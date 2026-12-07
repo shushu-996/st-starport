@@ -23,7 +23,7 @@ import { ILLUSTRATION_NAME } from './core/name';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from './core/think';
 import { installThinkFold, refreshThinkFold, thinkFoldSupported, thinkTags } from './tools/thinkFold';
 import { installStore } from './st/store';
-import { checkForUpdate, newVersion, updateNow, installedManifest, installedVersion, installUpdateCheck } from './tools/update';
+import { checkForUpdate, newVersion, updateNow, installedManifest, installedVersion, installUpdateCheck, loadInstalledManifest } from './tools/update';
 import { installModelGuard } from './tools/model';
 import { installCharactersWatch } from './shell/characters';
 import { closeDrawer, installDrawers, openDrawers } from './shell/drawers';
@@ -415,7 +415,7 @@ function addSlashCommand(): void {
 }
 
 async function init(): Promise<void> {
-  await preloadModules();
+  await Promise.all([preloadModules(), loadInstalledManifest()]);
   installLongTaskLog();
   applyLook();
   watchStThemeSwitch();

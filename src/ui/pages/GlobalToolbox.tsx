@@ -85,7 +85,7 @@ import { compact, shellOn } from '../../shell/Shell';
 import { PresetScriptsSection, ScriptsPage } from './ScriptsPage';
 import { IllustGlobalPage } from './IllustGlobalPage';
 import { WishPoolPage } from './WishPoolPage';
-import { AvatarRotationPage } from './AvatarRotationPage';
+import { AvatarRotationPage, AvatarRotationWorkspace } from './AvatarRotationPage';
 import { MenuHead, MenuOpt, ModelForm, PickRow, Popup, type Opt } from './setupParts';
 import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
@@ -718,10 +718,10 @@ function PersonasPage() {
   useEffect(watchPersonas, []);
   const ids = personaIds();
   const active = currentPersona();
-  const id = ids.includes(active) ? active : ids[0];
+  const id = active || ids[0];
   return (
     <div class="stn-page">
-      {id && <NavRow title="头像轮换" sub={personaName(id)} onClick={() => openDetail({ kind: 'persona-avatar-rotation', id }, GLOBAL_TAB_LABELS.personas)} />}
+      {id && <NavRow img={personaThumb(id)} title="头像轮换" onClick={() => openDetail({ kind: 'persona-avatar-rotation', id }, GLOBAL_TAB_LABELS.personas)} />}
       <EmbeddedWardrobeView />
     </div>
   );
@@ -1755,6 +1755,8 @@ function DetailBody() {
       {e.d.kind === 'theme' && <ThemeDetail name={e.d.name} />}
       {e.d.kind === 'persona' && <PersonaDetail key={e.d.id} id={e.d.id} />}
       {e.d.kind === 'persona-avatar-rotation' && <AvatarRotationPage key={e.d.id} id={e.d.id} />}
+      {e.d.kind === 'character-avatar-rotation' && <AvatarRotationWorkspace key={e.d.id}
+        target={{ kind: 'character', id: e.d.id }} name={e.d.name} avatarUrl={`/characters/${encodeURIComponent(e.d.id)}`} />}
       {e.d.kind === 'persona-new' && <PersonaNew forCard={e.d.forCard} forChat={e.d.forChat} />}
     </div>
   );

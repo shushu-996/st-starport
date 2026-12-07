@@ -556,6 +556,8 @@ export interface StnSettings {
   personaAppearances: Record<string, AppearanceAnchor>;
   /** 每个 User 人设各自的头像轮换设置和图片池。 */
   personaAvatarRotations?: Record<string, AvatarRotation>;
+  /** 每张 CHAR 角色卡各自的头像轮换设置和图片池。 */
+  characterAvatarRotations?: Record<string, AvatarRotation>;
   /** 跨聊天复用的全局角色锁脸库（键：`rc_*` 稳定角色 ID；同名时允许按卡或按聊天覆盖） */
   charRoster: Record<string, RosterCharacterEntry>;
   /** 按角色卡共用的角色锁脸库（键：`${charAvatar}::${entryId}`，同一角色卡下所有聊天存档自动共享同一套锁脸库） */

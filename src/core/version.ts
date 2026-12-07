@@ -19,6 +19,25 @@ export interface GitRemoteCandidate {
   remoteCommitHash?: string;
   currentCommitHash?: string;
   currentBranchName?: string;
+  remoteUrl?: string;
+}
+
+/** The extension loader can have two installations whose folder names differ only in case. */
+export function extensionIdFromModuleUrl(moduleUrl: string): string | null {
+  try {
+    const match = new URL(moduleUrl).pathname.match(/\/scripts\/extensions\/third-party\/([^/]+)\/dist\//);
+    const name = match && decodeURIComponent(match[1]);
+    return name && !/[\\/]/.test(name) ? `third-party/${name}` : null;
+  } catch { return null; }
+}
+
+export function manifestUrlForGitBranch(git: GitRemoteCandidate): string | null {
+  const remote = git.remoteUrl?.trim() ?? '';
+  const branch = git.currentBranchName?.trim();
+  const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+)\/([\w.-]+)\/?$/i.exec(remote);
+  if (!branch || !match) return null;
+  const ref = branch.split('/').map(encodeURIComponent).join('/');
+  return `https://raw.githubusercontent.com/${match[1]}/${match[2].replace(/\.git$/i, '')}/${ref}/manifest.json`;
 }
 
 export interface ResolvedUpdate {

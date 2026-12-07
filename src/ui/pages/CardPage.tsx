@@ -28,7 +28,7 @@ import { FoldSection, UseRow, MenuAct, MenuFoot, MenuOpt, PanelBtn, PickRow, Pil
 import { currentStTheme, loadThemes, lookOn, LOOKS, stThemes, themesLoading } from '../../look/look';
 import { appliedCardTheme, cardLookTick, cardThemeOf, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { stripBuiltInLookTag } from '../../core/legacyCompat';
-import { GLOBAL_TAB_LABELS, openDetail, openGlobal } from '../views';
+import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openView, shellActive } from '../views';
 import { extStatus, installedExtensions, requiredExtensions } from '../../tools/cards/cards';
 
 // ------------------------------------------------------------ 卡面 ---
@@ -496,7 +496,9 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
 
       {/* 顶部竖版书封英雄卡（2:3 画幅，告别旧版方形头像 + 折叠来源条） */}
       <section class="stm-card-hero">
-        <CardHeader info={info} embedded={embedded} notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((v) => !v)} />
+        <CardHeader info={info} embedded={embedded} notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((v) => !v)}
+          onAvatarRotation={() => openDetail({ kind: 'character-avatar-rotation', id: info.avatar, name: info.name },
+            embedded ? info.name : '本卡配套', undefined, embedded || shellActive.value ? undefined : () => openView('card'))} />
         {notesOpen && (
           <div class="stm-card-notes-drawer">
             <SourceSection info={info} bare />

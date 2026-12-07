@@ -1,27 +1,35 @@
 import { useRef, useState } from 'preact/hooks';
-import { rotationInterval, shuffleRotationImages, type AvatarRotation } from '../../core/avatarRotation';
-import { personaAvatarRotation, updatePersonaAvatarRotation, uploadRotationImage } from '../../st/avatarRotation';
-import { personaIds, personaName } from '../../st/personas';
+import { rotationInterval, shuffleRotationImages, type AvatarRotation, type AvatarRotationTarget } from '../../core/avatarRotation';
+import { avatarRotation, copyCurrentRotationImage, updateAvatarRotation, uploadRotationImage } from '../../st/avatarRotation';
 import { CheckRow, Empty } from '../common';
+import { EmbeddedWardrobeView } from '../EmbeddedWorkbenches';
 import { Section } from './parts';
 import './avatarRotation.css';
 
 export function AvatarRotationPage({ id }: { id: string }) {
-  const [personaId, setPersonaId] = useState(id);
-  return <AvatarRotationWorkspace key={personaId} id={personaId} onPersonaChange={setPersonaId} />;
+  return <EmbeddedWardrobeView initialAvatarId={id} renderDetail={(persona) => (
+    <AvatarRotationWorkspace key={persona.avatarId} target={{ kind: 'persona', id: persona.avatarId }}
+      name={persona.name} title={persona.title} avatarUrl={persona.avatarUrl} />
+  )} />;
 }
 
-function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPersonaChange: (id: string) => void }) {
-  const [rotation, setRotation] = useState(() => personaAvatarRotation(id));
+export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
+  target: AvatarRotationTarget;
+  name: string;
+  title?: string;
+  avatarUrl: string;
+}) {
+  const [rotation, setRotation] = useState(() => avatarRotation(target));
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const dragged = useRef('');
   const { images } = rotation;
+  const hasOriginal = images.some((image) => image.original);
 
   const update = (changes: Partial<AvatarRotation>) => {
-    updatePersonaAvatarRotation(id, changes);
-    setRotation(personaAvatarRotation(id));
+    updateAvatarRotation(target, changes);
+    setRotation(avatarRotation(target));
   };
 
   async function upload(files: File[]) {
@@ -33,7 +41,7 @@ function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPerson
       setStatus(`正在上传 ${index + 1} / ${files.length}`);
       try {
         const image = await uploadRotationImage(file);
-        update({ images: [...personaAvatarRotation(id).images, image] });
+        update({ images: [...avatarRotation(target).images, image] });
       } catch (error) {
         failed++;
         lastError = error instanceof Error ? error.message : '上传失败。';
@@ -43,8 +51,23 @@ function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPerson
     setStatus(failed ? `已添加 ${files.length - failed} 张，${failed} 张上传失败。${lastError}` : `已添加 ${files.length} 张`);
   }
 
+  async function addCurrentAvatar() {
+    if (!avatarUrl || uploading || hasOriginal) return;
+    setUploading(true);
+    setStatus('正在复制当前头像…');
+    try {
+      const image = await copyCurrentRotationImage(avatarUrl);
+      update({ images: [...avatarRotation(target).images, image] });
+      setStatus('已将当前头像加入轮换');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : '没能加入当前头像。');
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function move(path: string, to: number) {
-    const next = [...personaAvatarRotation(id).images];
+    const next = [...avatarRotation(target).images];
     const from = next.findIndex((image) => image.path === path);
     if (from < 0 || from === to || to < 0 || to >= next.length) return;
     const [image] = next.splice(from, 1);
@@ -55,16 +78,14 @@ function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPerson
   return (
     <div class="stn-page stn-avatar-rotation">
       <Section title="头像轮换">
+        <div class="stn-avatar-rotation-target">
+          {avatarUrl && <img src={avatarUrl} alt="" />}
+          <span><strong>{name}</strong>{title && <small>{title}</small>}</span>
+        </div>
         <CheckRow label="启用头像轮换" checked={rotation.enabled} onChange={(enabled) => update({ enabled })} />
         <div class="stn-avatar-rotation-options">
           <label class="stn-field">
-            <span class="stn-field-label">人设</span>
-            <select class="text_pole" value={id} disabled={uploading} onChange={(event) => onPersonaChange(event.currentTarget.value)}>
-              {personaIds().map((persona) => <option key={persona} value={persona}>{personaName(persona)}</option>)}
-            </select>
-          </label>
-          <label class="stn-field">
-            <span class="stn-field-label">每几条我的消息换一次</span>
+            <span class="stn-field-label">{target.kind === 'character' ? '每几条角色回复换一次' : '每几条我的消息换一次'}</span>
             <input type="number" min={1} step={1} class="text_pole" value={rotation.interval}
               onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
               onBlur={(event) => {
@@ -85,8 +106,10 @@ function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPerson
       </Section>
 
       <Section title={`头像列表 · ${images.length} 张`} hint="发过的楼层会记住当时的头像。" actions={<>
+        <button type="button" class="stn-btn stn-btn-small" disabled={uploading || !avatarUrl || hasOriginal}
+          onClick={() => void addCurrentAvatar()}>{hasOriginal ? '已加入当前头像' : '加入当前头像'}</button>
         <button type="button" class="stn-btn stn-btn-small" disabled={images.length < 2} onClick={() => {
-          update({ images: shuffleRotationImages(personaAvatarRotation(id).images), mode: 'ordered' });
+          update({ images: shuffleRotationImages(avatarRotation(target).images), mode: 'ordered' });
           setStatus('已打乱列表，按新顺序循环');
         }}>打乱顺序</button>
         <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={uploading} onClick={() => fileInput.current?.click()}>添加图片</button>
@@ -111,7 +134,7 @@ function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPerson
               onDrop={(event) => {
                 if (!dragged.current) return;
                 event.preventDefault();
-                move(dragged.current, personaAvatarRotation(id).images.findIndex((entry) => entry.path === image.path));
+                move(dragged.current, avatarRotation(target).images.findIndex((entry) => entry.path === image.path));
                 dragged.current = '';
               }}>
               <img src={image.path} alt="" loading="lazy" draggable={false} />
@@ -120,7 +143,7 @@ function AvatarRotationWorkspace({ id, onPersonaChange }: { id: string; onPerson
                 <button type="button" class="stn-btn stn-btn-small" aria-label={`上移 ${image.name}`} disabled={index === 0} onClick={() => move(image.path, index - 1)}>↑</button>
                 <button type="button" class="stn-btn stn-btn-small" aria-label={`下移 ${image.name}`} disabled={index === images.length - 1} onClick={() => move(image.path, index + 1)}>↓</button>
                 <button type="button" class="stn-btn stn-btn-small" aria-label={`从轮换移除 ${image.name}`} onClick={() => {
-                  update({ images: personaAvatarRotation(id).images.filter((entry) => entry.path !== image.path) });
+                  update({ images: avatarRotation(target).images.filter((entry) => entry.path !== image.path) });
                 }}>移除</button>
               </div>
             </li>
