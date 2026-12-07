@@ -1,0 +1,41 @@
+.stn-avatar-rotation-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+
+.stn-avatar-rotation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stn-avatar-rotation-grid > li {
+  min-width: 0;
+  display: grid;
+  gap: 0.35rem;
+  cursor: grab;
+}
+
+.stn-avatar-rotation-grid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 0.45rem;
+}
+
+.stn-avatar-rotation-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stn-avatar-rotation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}

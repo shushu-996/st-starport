@@ -13,6 +13,7 @@ import { SIDE_EFFECT_MACRO } from '../core/macros';
 import type { CardRecord, ModelChoice, RegexOwner, SourceRecord } from '../core/cards';
 import type { RosterCharacterEntry } from '../core/charRoster';
 import type { LookProfile } from '../core/lookProfile';
+import type { AvatarRotation } from '../core/avatarRotation';
 import { APP_NAME } from '../core/name';
 
 export type Any = any;
@@ -553,6 +554,8 @@ export interface StnSettings {
   charUserAppearances: Record<string, AppearanceAnchor>;
   /** 旧版按 User 人设 avatarId 存的外貌锚点库（保留兼容读取与清理） */
   personaAppearances: Record<string, AppearanceAnchor>;
+  /** 每个 User 人设各自的头像轮换设置和图片池。 */
+  personaAvatarRotations?: Record<string, AvatarRotation>;
   /** 跨聊天复用的全局角色锁脸库（键：`rc_*` 稳定角色 ID；同名时允许按卡或按聊天覆盖） */
   charRoster: Record<string, RosterCharacterEntry>;
   /** 按角色卡共用的角色锁脸库（键：`${charAvatar}::${entryId}`，同一角色卡下所有聊天存档自动共享同一套锁脸库） */

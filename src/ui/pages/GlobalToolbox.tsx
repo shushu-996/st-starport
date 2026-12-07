@@ -85,6 +85,7 @@ import { compact, shellOn } from '../../shell/Shell';
 import { PresetScriptsSection, ScriptsPage } from './ScriptsPage';
 import { IllustGlobalPage } from './IllustGlobalPage';
 import { WishPoolPage } from './WishPoolPage';
+import { AvatarRotationPage } from './AvatarRotationPage';
 import { MenuHead, MenuOpt, ModelForm, PickRow, Popup, type Opt } from './setupParts';
 import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
@@ -713,8 +714,14 @@ function ModelsPage() {
  * 下面是全部人设：头像、名字、描述，点进去改（PersonaDetail），不用先换成正在用的。
  */
 function PersonasPage() {
+  void personaTick.value;
+  useEffect(watchPersonas, []);
+  const ids = personaIds();
+  const active = currentPersona();
+  const id = ids.includes(active) ? active : ids[0];
   return (
     <div class="stn-page">
+      {id && <NavRow title="头像轮换" sub={personaName(id)} onClick={() => openDetail({ kind: 'persona-avatar-rotation', id }, GLOBAL_TAB_LABELS.personas)} />}
       <EmbeddedWardrobeView />
     </div>
   );
@@ -818,6 +825,7 @@ function PersonaDetail({ id }: { id: string }) {
         <div class="stn-persona-av">
           <img src={personaImage(id)} alt="" />
           <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={async () => { const p = await pickAvatar(); if (p) await run(() => setPersonaAvatar(id, p)); }}>换头像</button>
+          <button type="button" class="stn-btn stn-btn-small" onClick={() => openDetail({ kind: 'persona-avatar-rotation', id }, personaName(id))}>头像轮换 <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>
         </div>
         <label class="stn-field">
           <span class="stn-field-head"><span class="stn-field-label">名字</span><small class="stn-field-hint">发送给 AI，作为故事中的称呼。</small></span>
@@ -1746,6 +1754,7 @@ function DetailBody() {
       {e.d.kind === 'world' && <WorldDetail name={e.d.name} />}
       {e.d.kind === 'theme' && <ThemeDetail name={e.d.name} />}
       {e.d.kind === 'persona' && <PersonaDetail key={e.d.id} id={e.d.id} />}
+      {e.d.kind === 'persona-avatar-rotation' && <AvatarRotationPage key={e.d.id} id={e.d.id} />}
       {e.d.kind === 'persona-new' && <PersonaNew forCard={e.d.forCard} forChat={e.d.forChat} />}
     </div>
   );

@@ -64,6 +64,7 @@ import { registerPrivateGalleryAddon } from './privateSlot';
 import { startPrivateEdition } from './privateEntry';
 import { installBundledCompanionsIdleBoot } from './tools/ecosystem';
 import { installChatPersonaMismatchGuard } from './st/personas';
+import { installAvatarRotation } from './st/avatarRotation';
 import { IllustLightbox, installIllustChatIntegration, lightboxIllust } from './tools/illust/inlineMount';
 import { closeNaiInspector, naiInspectorOpen, naiInspectorState, openNaiInspector } from './tools/illust/naiInspect';
 import { closeParaEditor, closeSelectionIllust, getParaEditTrigger, installParagraphQuickEdit, paraEditorOpen, paraEditorState, selectionIllustOpen, selectionIllustState, setParaEditTrigger, type ParaEditTrigger } from './tools/paraEdit';
@@ -502,6 +503,7 @@ async function init(): Promise<void> {
   safeInstall('drawerPolish', installDrawerPolish);
   safeInstall('recentWatch', installRecentWatch);
   safeInstall('charactersWatch', installCharactersWatch);
+  safeInstall('avatarRotation', installAvatarRotation);
 
   // One focus at a time: an ST panel opening closes our overlay.
   openDrawers.subscribe((open) => { if (open.length && sheetOpen.value) closeSheet(); });

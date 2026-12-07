@@ -190,7 +190,7 @@ export function setGlobalTab(tab: GlobalTab): void {
 // ------------------------------------------------------------ detail ---
 
 export type Detail = { kind: 'card'; avatar: string } | { kind: 'preset'; name: string } | { kind: 'world'; name: string } | { kind: 'theme'; name: string }
-  | { kind: 'persona'; id: string } | { kind: 'persona-new'; forCard?: string; forChat?: string };
+  | { kind: 'persona'; id: string } | { kind: 'persona-avatar-rotation'; id: string } | { kind: 'persona-new'; forCard?: string; forChat?: string };
 interface DetailEntry {
   d: Detail;
   back: string;
