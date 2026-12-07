@@ -9,6 +9,7 @@
 import { effect, signal } from '@preact/signals';
 import { lookShown } from '../../look/look';
 import { getCompatStorage, readCompatUsage } from '../../core/legacyCompat';
+import { estimateTokens } from '../../core/text';
 import { floorStats, fmtDuration, fmtMoney, parseUsage, phaseOf, readSide, readTiming, readUsage, sideCost, splitClock, usageFrom, type FloorStat, type GenClock, type ReplyUsage } from '../../core/usage';
 import { cacheBreak, type Price } from '../../core/costSplit';
 import { captures, flowFocus, mainPromptAt } from './capture';
@@ -346,6 +347,38 @@ function moneyOf(u: ReplyUsage): { full: string; short: string } | null {
   return { full: sc ? `${total}${T.sideCost(fmtMoney(sc))}` : total, short: total };
 }
 
+const completedCounts = new WeakMap<object, { text: string; tokens: number }>();
+
+function positiveTokenCount(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** Count the body once per completed reply or swipe when the API omitted output usage. */
+function completedTokens(m: Any, usage: ReplyUsage): string {
+  const reported = positiveTokenCount(usage.output);
+  if (reported) return T.liveTokens(reported);
+  const native = positiveTokenCount(m.extra?.token_count);
+  if (native) return T.liveAbout(T.liveTokens(native));
+
+  const body = String(m.mes ?? '').replace(THINK_HEAD, '').trim();
+  if (!body) return '';
+  const cached = completedCounts.get(m);
+  if (cached?.text === body) return T.liveAbout(T.liveTokens(cached.tokens));
+
+  const entry = { text: body, tokens: estimateTokens(body) };
+  completedCounts.set(m, entry);
+  const c = ctx();
+  // Keep the estimate out of usage and price records. Refine the display without blocking the completed row.
+  void Promise.resolve().then(() => c.getTokenCountAsync?.(body)).then((n) => {
+    const exact = positiveTokenCount(n);
+    if (!exact || exact === entry.tokens || completedCounts.get(m) !== entry) return;
+    entry.tokens = exact;
+    if (ctx().chat?.at(-1) === m) paintRow();
+  }).catch(() => {});
+  return T.liveAbout(T.liveTokens(entry.tokens));
+}
+
 /** 写完以后，最新一楼底下那一行：写完了 / 已停止 · 用时 · tokens（或字数）· 花费。没有记录 = ''。 */
 function doneText(m: Any): string {
   const u = readUsage(m.extra);
@@ -356,7 +389,7 @@ function doneText(m: Any): string {
     return [T.liveStopped, t?.ok ? fmtDuration(t.total) : '', chars ? T.liveChars(chars) : ''].filter(Boolean).join(' · ');
   }
   const money = costOn() ? moneyOf(u)?.full ?? '' : '';
-  return [T.liveDone, t?.ok ? fmtDuration(t.total) : '', u.output ? T.liveTokens(u.output) : '', money].filter(Boolean).join(' · ');
+  return [T.liveDone, t?.ok ? fmtDuration(t.total) : '', completedTokens(m, u), money].filter(Boolean).join(' · ');
 }
 
 /**

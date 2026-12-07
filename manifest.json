@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9-test.3.js",
-  "css": "dist/style-3.1.9-test.3.css",
+  "js": "dist/entry-3.1.9-test.4.js",
+  "css": "dist/style-3.1.9-test.4.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9-test.3",
+  "version": "3.1.9-test.4",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "USER 入口移到选中人设的详情按钮区，聊天顶栏同步显示 USER 和 CHAR 最近使用的轮换头像。"
+  "stn_whats_new": "回复完成状态条在用时之后显示输出 tokens。接口未返回输出用量时，显示酒馆的计数或正文估算。"
 }
