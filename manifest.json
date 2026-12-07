@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9-test.5.js",
-  "css": "dist/style-3.1.9-test.5.css",
+  "js": "dist/entry-3.1.9-test.6.js",
+  "css": "dist/style-3.1.9-test.6.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9-test.5",
+  "version": "3.1.9-test.6",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "输入框旁的小魔棒菜单新增「星航台」入口。"
+  "stn_whats_new": "修复手机端星绘 Vibe 强度滑杆的黑底，拖动更容易看清。"
 }

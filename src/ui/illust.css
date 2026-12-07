@@ -3072,6 +3072,84 @@
   accent-color: var(--accent, #5b8def);
 }
 
+/* Mobile host themes can paint the input itself as an opaque pill.
+   Keep the native range interaction, but draw its track and thumb here. */
+@media (max-width: 720px) {
+  .stm-vibe-card-foot {
+    flex-wrap: wrap;
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+
+  .stm-vibe-slider-wrap {
+    flex: 1 1 140px;
+    --vibe-slider-accent: var(--accent, #5b8def);
+    --vibe-slider-track: color-mix(in srgb, var(--vibe-slider-accent) 25%, transparent);
+  }
+
+  .stm-vibe-slider-wrap > span,
+  .stm-vibe-slider-wrap > .stm-vibe-str-val {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .stm-vibe-slider-wrap input[type="range"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    flex: 1 1 0%;
+    width: 100%;
+    min-width: 56px;
+    height: 34px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 4px;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer;
+  }
+
+  .stm-vibe-slider-wrap input[type="range"]:focus-visible {
+    outline: 2px solid var(--vibe-slider-accent) !important;
+    outline-offset: 1px;
+  }
+
+  .stm-vibe-slider-wrap input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--vibe-slider-track) !important;
+    box-shadow: none;
+  }
+
+  .stm-vibe-slider-wrap input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border: 2px solid var(--vibe-slider-accent);
+    border-radius: 50%;
+    background: var(--card, #fff) !important;
+    box-shadow: none;
+  }
+
+  .stm-vibe-slider-wrap input[type="range"]::-moz-range-track {
+    height: 6px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--vibe-slider-track);
+  }
+
+  .stm-vibe-slider-wrap input[type="range"]::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--vibe-slider-accent);
+    border-radius: 50%;
+    background: var(--card, #fff);
+  }
+}
+
 .stm-vibe-str-val {
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
