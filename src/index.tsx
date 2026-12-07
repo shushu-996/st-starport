@@ -72,7 +72,7 @@ import { useLazyComponent } from './ui/LazyMount';
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
 import { Panel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
-import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarPaint, openView, resolveView, sheetOpen, sheetStandaloneIllust, shellActive } from './ui/views';
+import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarPaint, openView, resolveView, sheetOpen, sheetStandaloneIllust, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
 import { installThemeStudioRuntime } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
@@ -128,10 +128,24 @@ const SWITCH_WAIT_MS = 4000;
 function addMenuButton(): boolean {
   const menu = document.getElementById('extensionsMenu');
   if (!menu) return false;
+  const itemClass = 'list-group-item flex-container flexGap5 interactable';
+  if (!menu.querySelector('#stn_workbench_menu_button')) {
+    const workbench = document.createElement('div');
+    workbench.id = 'stn_workbench_menu_button';
+    workbench.className = itemClass;
+    workbench.tabIndex = 0;
+    workbench.setAttribute('role', 'button');
+    workbench.innerHTML = `<div class="fa-solid ${VIEW_ICONS.global} extensionsMenuExtensionButton" aria-hidden="true"></div><span>${VIEW_LABELS.global}</span>`;
+    workbench.addEventListener('click', () => {
+      dismissBlockingHostOverlays();
+      openGlobal();
+    });
+    menu.append(workbench);
+  }
   if (document.getElementById('stm_menu_button')) return true;
   const item = document.createElement('div');
   item.id = 'stm_menu_button';
-  item.className = 'list-group-item flex-container flexGap5 interactable';
+  item.className = itemClass;
   item.tabIndex = 0;
   item.innerHTML = `<div class="fa-solid fa-compass extensionsMenuExtensionButton"></div><span>${APP_NAME}</span>`;
   item.addEventListener('click', () => {
