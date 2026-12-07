@@ -53,6 +53,15 @@ export function rotationInterval(value: number): number {
   return Number.isSafeInteger(value) && value > 0 ? value : 1;
 }
 
+export function latestMessageAvatar(chat: RotationMessage[], target: AvatarRotationTarget, before = chat.length): AvatarAssignment | undefined {
+  const isUser = target.kind === 'persona';
+  for (let i = before - 1; i >= 0; i--) {
+    if (Boolean(chat[i]?.is_user) !== isUser) continue;
+    const avatar = messageAvatar(chat[i]);
+    if (avatar?.id === target.id) return avatar;
+  }
+}
+
 /** One assignment per floor. User and character counters are independent within a chat. */
 export function assignMessageAvatar(
   chat: RotationMessage[], index: number, target: AvatarRotationTarget, rotation: AvatarRotation, random = Math.random,
@@ -63,15 +72,7 @@ export function assignMessageAvatar(
   const paths = rotation.images.flatMap((image) => avatarRotationImagePath(image.path) ?? []);
   if (!paths.length) return;
 
-  let previous: AvatarAssignment | undefined;
-  for (let i = index - 1; i >= 0; i--) {
-    if (Boolean(chat[i]?.is_user) !== isUser) continue;
-    const avatar = messageAvatar(chat[i]);
-    if (avatar?.id === target.id) {
-      previous = avatar;
-      break;
-    }
-  }
+  const previous = latestMessageAvatar(chat, target, index);
   const previousIndex = previous ? paths.indexOf(previous.path) : -1;
   let nextIndex = 0;
   let uses = 1;

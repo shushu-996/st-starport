@@ -86,7 +86,7 @@ const state = {
   lastLeftRenderedHtml: '',
   lastRightRenderedHtml: '',
   lastModalRenderedHtml: '',
-  inlineDetail: null,
+  inlineOptions: null,
   savedInlineListScrollTop: 0,
   savedModalListScrollTop: 0,
   savedModalDetailScrollTop: 0,
@@ -6243,7 +6243,8 @@ function renderWardrobeModalContent({ force = false } = {}) {
     : [];
 
   const isEmbedded = modal.classList.contains('stm-embedded-wardrobe');
-  const inlineDetail = isEmbedded ? state.inlineDetail : null;
+  const inline = isEmbedded ? state.inlineOptions : null;
+  const inlineDetail = inline?.detail;
   if (inlineDetail) {
     const { avatarId, name, title, avatarUrl } = selectedPersona ?? {};
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
@@ -6324,7 +6325,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
               ? `<div class="st-pw-empty-state">未选择 User</div>`
               : inlineDetail
                 ? '<div data-st-pw-inline-detail></div>'
-                : renderSelectedPersonaDetail(selectedPersona, availableBooks, hostChars, currentCharName, settings)
+                : renderSelectedPersonaDetail(selectedPersona, availableBooks, hostChars, currentCharName, settings, Boolean(inline?.openAvatarRotation))
           }
         </main>
       </div>
@@ -6345,6 +6346,9 @@ function renderWardrobeModalContent({ force = false } = {}) {
   if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
   bindAvatarErrorFallback(modal);
   bindWardrobeModalEvents(modal, selectedPersona, personas);
+  if (selectedPersona && inline?.openAvatarRotation) {
+    modal.querySelector('.st-pw-avatar-rotation-btn')?.addEventListener('click', () => inline.openAvatarRotation(selectedPersona.avatarId));
+  }
 
   const nextListEl = modal.querySelector('.st-pw-persona-list');
   const nextDetailEl = modal.querySelector('.st-pw-detail-pane');
@@ -7675,7 +7679,7 @@ function renderPresetsAndCloneBlockHtml(persona) {
   `;
 }
 
-function renderSelectedPersonaDetail(persona, availableBooks, hostChars, currentCharName, settings) {
+function renderSelectedPersonaDetail(persona, availableBooks, hostChars, currentCharName, settings, showAvatarRotation = false) {
   const meta = persona.meta;
   const bookOptionsHtml = [
     `<option value="">— 未绑定 —</option>`,
@@ -7714,6 +7718,9 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
             <button type="button" class="menu_button st-pw-mini-btn st-pw-export-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="导出此人设分享包">
               <i class="fa-solid fa-file-export"></i> 导出分享包
             </button>
+            ${showAvatarRotation ? `<button type="button" class="menu_button st-pw-mini-btn st-pw-avatar-rotation-btn">
+              <i class="fa-regular fa-images" aria-hidden="true"></i> 头像轮换
+            </button>` : ''}
           </div>
           <div class="st-pw-detail-meta-inputs">
             <input type="text" id="st_pw_detail_tags" class="text_pole" placeholder="标签 (逗号分隔)" value="${escapeAttr(meta.tags.join(', '))}" />
@@ -12133,10 +12140,11 @@ export async function ensureBundledWardrobeInitialized({ backgroundHooks = false
   }
 }
 
-export async function mountInlineWardrobe(hostEl, initialAvatarId = null, inlineDetail = null) {
+export async function mountInlineWardrobe(hostEl, options = {}) {
   await ensureBundledWardrobeInitialized({ backgroundHooks: false });
   if (!hostEl.isConnected) return;
-  state.inlineDetail = inlineDetail;
+  state.inlineOptions = options;
+  const { initialAvatarId } = options;
   const personas = getHostPersonas();
   const activeId = getActiveAvatarId();
   if (initialAvatarId) {
@@ -12163,7 +12171,7 @@ export async function mountInlineWardrobe(hostEl, initialAvatarId = null, inline
 }
 
 export function unmountInlineWardrobe() {
-  state.inlineDetail = null;
+  state.inlineOptions = null;
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
     modal.classList.add('st-pw-hidden');
@@ -12173,7 +12181,7 @@ export function unmountInlineWardrobe() {
 
 export async function openStandaloneWardrobeModal(initialAvatarId = null) {
   await ensureBundledWardrobeInitialized({ backgroundHooks: false });
-  state.inlineDetail = null;
+  state.inlineOptions = null;
   const existing = document.querySelector('#stm_pw_wardrobe_modal');
   if (existing && existing.classList.contains('stm-embedded-wardrobe')) {
     existing.classList.remove('stm-embedded-wardrobe');

@@ -20,6 +20,7 @@ import { applyingCard, applyingPreset } from '../tools/env/autoapply';
 import { lookApplying } from '../look/cardLook';
 import { openPersonaPicker, personaStatus, StatusBar, worldStatus } from './StatusBar';
 import { personaThumb } from '../st/personas';
+import { ChatAvatar } from './ChatAvatar';
 import { DropHint, installWindowDrop, openImport, windowDrag } from '../ui/quickImport';
 import { StarNavNeedle } from '../ui/TitleBar';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
@@ -160,7 +161,7 @@ function PersonaButton() {
       aria-label={`人设快切：${p.name}`}
       onClick={(e) => openPersonaPicker(e.currentTarget as HTMLElement)}
     >
-      <img src={personaThumb(p.avatar)} alt="" />
+      <ChatAvatar target={{ kind: 'persona', id: p.avatar }} fallback={personaThumb(p.avatar)} />
     </button>
   );
 }
@@ -590,7 +591,8 @@ function NavBar() {
           ) : (
             <div class="stm-chat-id-group">
               <button type="button" class="stn-nav-who" title={group ? `编辑群聊「${name}」` : `查看「${name}」本卡配置`} onClick={() => (group ? openDrawer('characters') : openPanel('card'))}>
-                {char && <img class="stn-nav-avatar stm-nav-portrait" src={c.getThumbnailUrl('avatar', char.avatar)} alt="" />}
+                {char && <ChatAvatar className="stn-nav-avatar stm-nav-portrait" target={{ kind: 'character', id: char.avatar }}
+                  fallback={c.getThumbnailUrl('avatar', char.avatar)} />}
                 <span class="stn-nav-name">{name}</span>
               </button>
               {chatId && (
@@ -636,7 +638,8 @@ function NavBar() {
         ) : (
           <>
             <button type="button" class="stn-nav-who" title={group ? `编辑群聊「${name}」` : `查看「${name}」本卡配置`} onClick={() => (group ? openDrawer('characters') : openPanel('card'))}>
-              {char && <img class="stn-nav-avatar stm-nav-portrait" src={c.getThumbnailUrl('avatar', char.avatar)} alt="" />}
+              {char && <ChatAvatar className="stn-nav-avatar stm-nav-portrait" target={{ kind: 'character', id: char.avatar }}
+                fallback={c.getThumbnailUrl('avatar', char.avatar)} />}
               <span class="stn-nav-name">{name}</span>
             </button>
             {chatId && (

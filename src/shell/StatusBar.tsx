@@ -15,11 +15,12 @@ import { planForView, statusTick } from './EnvStatus';
 import { apiOnline, chatTick, personaTick } from './Shell';
 import { personaThumb } from '../st/personas';
 import { togglePersonaPopover } from '../ui/PersonaQuickPopover';
+import { ChatAvatar } from './ChatAvatar';
 
 interface ItemProps {
   kind: string;
   icon?: string;
-  img?: string;
+  personaAvatar?: string;
   text: string;
   title: string;
   warn?: string;
@@ -31,7 +32,7 @@ interface ItemProps {
   onOpen?: (el: HTMLElement) => void;
 }
 
-function Item({ kind, icon, img, text, title, warn, badge, drawer, busy, onOpen }: ItemProps) {
+function Item({ kind, icon, personaAvatar, text, title, warn, badge, drawer, busy, onOpen }: ItemProps) {
   const active = openDrawers.value.includes(drawer);
   return (
     <button
@@ -45,7 +46,8 @@ function Item({ kind, icon, img, text, title, warn, badge, drawer, busy, onOpen 
       }}
     >
       {busy ? <span class="stn-spin stn-stat-spin" role="status" aria-label="正在换" />
-        : img ? <img class="stn-stat-img" src={img} alt="" /> : <i class={`fa-solid ${icon} fa-fw`} />}
+        : personaAvatar ? <ChatAvatar className="stn-stat-img" target={{ kind: 'persona', id: personaAvatar }} fallback={personaThumb(personaAvatar)} />
+        : <i class={`fa-solid ${icon} fa-fw`} />}
       <span class="stn-stat-text">{text}</span>
       {badge && <i class={`fa-solid ${badge} stn-stat-badge`} />}
       {warn && <span class="stn-stat-dot" />}
@@ -130,7 +132,7 @@ export function StatusBar() {
         <Item
           kind="persona" drawer="persona"
           onOpen={openPersonaPicker}
-          img={personaThumb(p.avatar)}
+          personaAvatar={p.avatar}
           text={p.name || '人设'}
           badge={src?.icon}
           title={`人设：${p.name}\n${src ? src.label : '手动选的，没有绑定'}`}

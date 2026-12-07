@@ -30,9 +30,10 @@ export function CompanionTakeoverBanner() {
   );
 }
 
-export function EmbeddedWardrobeView({ initialAvatarId, renderDetail }: {
+export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation }: {
   initialAvatarId?: string;
   renderDetail?: (persona: WardrobeSelection) => ComponentChildren;
+  openAvatarRotation?: (avatarId: string) => void;
 } = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +55,11 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail }: {
     void import('../bundled/wardrobe').then(async (m) => {
       if (!alive || !hostRef.current) return;
       unmountFn = m.unmountInlineWardrobe;
-      await m.mountInlineWardrobe(hostRef.current, initialAvatarId, detailPortal ? { element: detailPortal, select: setSelected } : undefined);
+      await m.mountInlineWardrobe(hostRef.current, {
+        initialAvatarId,
+        detail: detailPortal ? { element: detailPortal, select: setSelected } : undefined,
+        openAvatarRotation,
+      });
       if (alive) setLoading(false);
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline wardrobe', err);
@@ -64,7 +69,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail }: {
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [detailPortal, initialAvatarId]);
+  }, [detailPortal, initialAvatarId, openAvatarRotation]);
 
   return (
     <div class="stm-embedded-host">

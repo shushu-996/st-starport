@@ -10,7 +10,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { APP_NAME, askText, confirmText, ctx, currentCharacter, loaded, saveSettings, settings, toast, type Any } from '../../st/st';
-import { createPersona, currentPersona, deletePersona, lockChatPersona, personaCards, personaDesc, personaIds, personaImage, personaLabel, personaName, personaThumb, personaTitle, pickAvatar, renamePersona, setPersonaAvatar, setPersonaDesc, setPersonaTitle, switchUserAvatarSafely, type PickedAvatar } from '../../st/personas';
+import { createPersona, currentPersona, deletePersona, lockChatPersona, personaCards, personaDesc, personaImage, personaLabel, personaName, personaThumb, personaTitle, pickAvatar, renamePersona, setPersonaAvatar, setPersonaDesc, setPersonaTitle, switchUserAvatarSafely, type PickedAvatar } from '../../st/personas';
 import {
   allCharacters,
   archiveVersion,
@@ -713,16 +713,14 @@ function ModelsPage() {
  * 正在聊的卡用自己的人设时，换全局不动现在的人设，离开这张卡后生效。
  * 下面是全部人设：头像、名字、描述，点进去改（PersonaDetail），不用先换成正在用的。
  */
+function openWardrobeAvatarRotation(id: string): void {
+  openDetail({ kind: 'persona-avatar-rotation', id }, GLOBAL_TAB_LABELS.personas);
+}
+
 function PersonasPage() {
-  void personaTick.value;
-  useEffect(watchPersonas, []);
-  const ids = personaIds();
-  const active = currentPersona();
-  const id = active || ids[0];
   return (
     <div class="stn-page">
-      {id && <NavRow img={personaThumb(id)} title="头像轮换" onClick={() => openDetail({ kind: 'persona-avatar-rotation', id }, GLOBAL_TAB_LABELS.personas)} />}
-      <EmbeddedWardrobeView />
+      <EmbeddedWardrobeView openAvatarRotation={openWardrobeAvatarRotation} />
     </div>
   );
 }
