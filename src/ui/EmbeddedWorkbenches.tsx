@@ -5,6 +5,9 @@
  * - 两个重型内核均为独立按需懒加载分包，进站 0 阻塞，点开对应页签秒级挂载。
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import type { ComponentChildren } from 'preact';
+import type { WardrobeSelection } from '../bundled/wardrobe';
 import { activeStandaloneCompanionExts, ecosystemTick, takeoverStandaloneCompanions } from '../tools/ecosystem';
 import { archiveVersion } from '../tools/cards/cards';
 import { refreshEnv } from '../tools/env/env';
@@ -27,9 +30,14 @@ export function CompanionTakeoverBanner() {
   );
 }
 
-export function EmbeddedWardrobeView() {
+export function EmbeddedWardrobeView({ initialAvatarId, renderDetail }: {
+  initialAvatarId?: string;
+  renderDetail?: (persona: WardrobeSelection) => ComponentChildren;
+} = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
+  const [detailPortal] = useState(() => renderDetail ? document.createElement('div') : null);
+  const [selected, setSelected] = useState<WardrobeSelection | null>(null);
 
   useEffect(() => {
     const onMutated = () => {
@@ -46,7 +54,7 @@ export function EmbeddedWardrobeView() {
     void import('../bundled/wardrobe').then(async (m) => {
       if (!alive || !hostRef.current) return;
       unmountFn = m.unmountInlineWardrobe;
-      await m.mountInlineWardrobe(hostRef.current);
+      await m.mountInlineWardrobe(hostRef.current, initialAvatarId, detailPortal ? { element: detailPortal, select: setSelected } : undefined);
       if (alive) setLoading(false);
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline wardrobe', err);
@@ -56,13 +64,14 @@ export function EmbeddedWardrobeView() {
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, []);
+  }, [detailPortal, initialAvatarId]);
 
   return (
     <div class="stm-embedded-host">
       <CompanionTakeoverBanner />
       {loading && <div class="stn-empty">正在载入内置人设衣柜…</div>}
       <div ref={hostRef} class="stm-inline-wb-slot" />
+      {detailPortal && selected && renderDetail && createPortal(renderDetail(selected), detailPortal)}
     </div>
   );
 }

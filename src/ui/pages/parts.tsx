@@ -183,7 +183,9 @@ export async function withCardOpen(info: CardInfo, then: () => void): Promise<vo
   then();
 }
 
-export function CardHeader({ info, embedded, onToggleNotes, notesOpen }: { info: CardInfo; embedded?: boolean; onToggleNotes?: () => void; notesOpen?: boolean }) {
+export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onAvatarRotation }: {
+  info: CardInfo; embedded?: boolean; onToggleNotes?: () => void; notesOpen?: boolean; onAvatarRotation?: () => void;
+}) {
   void charFoldersTick.value;
   const [firstLine, ...rest] = info.version.split(/\r?\n/);
   const metaParts = [info.creator ? `@${info.creator}` : '', firstLine ? `${firstLine}` : ''].filter(Boolean);
@@ -227,6 +229,9 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen }: { info:
           <button type="button" class="stm-ghost-pill" title={`在酒馆角色面板编辑「${info.name}」原卡`} onClick={() => { void withCardOpen(info, () => openDrawer('characters')); }}>
             <i class="fa-solid fa-pen-to-square" aria-hidden="true" /> 编辑原卡
           </button>
+          {onAvatarRotation && <button type="button" class="stm-ghost-pill" onClick={onAvatarRotation}>
+            <i class="fa-regular fa-images" aria-hidden="true" /> 头像轮换
+          </button>}
           <button type="button" class="stm-ghost-pill" title="设置此角色的所属分类夹" onClick={() => openCharFolderManager(cFolders[0])}>
             <i class="fa-regular fa-folder-open" aria-hidden="true" /> {cFolders.length ? '改分类' : '归分类'}
           </button>

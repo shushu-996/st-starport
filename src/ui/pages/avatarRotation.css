@@ -1,3 +1,21 @@
+.stn-avatar-rotation-target {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.stn-avatar-rotation-target img {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.4rem;
+  object-fit: cover;
+}
+
+.stn-avatar-rotation-target small {
+  display: block;
+  opacity: 0.75;
+}
+
 .stn-avatar-rotation-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

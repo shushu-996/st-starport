@@ -86,6 +86,7 @@ const state = {
   lastLeftRenderedHtml: '',
   lastRightRenderedHtml: '',
   lastModalRenderedHtml: '',
+  inlineDetail: null,
   savedInlineListScrollTop: 0,
   savedModalListScrollTop: 0,
   savedModalDetailScrollTop: 0,
@@ -6242,6 +6243,11 @@ function renderWardrobeModalContent({ force = false } = {}) {
     : [];
 
   const isEmbedded = modal.classList.contains('stm-embedded-wardrobe');
+  const inlineDetail = isEmbedded ? state.inlineDetail : null;
+  if (inlineDetail) {
+    const { avatarId, name, title, avatarUrl } = selectedPersona ?? {};
+    inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
+  }
   const nextModalHtml = `
     <div class="st-pw-wardrobe-dialog" role="dialog" aria-modal="true">
       <div class="st-pw-modal-header">
@@ -6316,7 +6322,9 @@ function renderWardrobeModalContent({ force = false } = {}) {
           ${
             !selectedPersona
               ? `<div class="st-pw-empty-state">未选择 User</div>`
-              : renderSelectedPersonaDetail(selectedPersona, availableBooks, hostChars, currentCharName, settings)
+              : inlineDetail
+                ? '<div data-st-pw-inline-detail></div>'
+                : renderSelectedPersonaDetail(selectedPersona, availableBooks, hostChars, currentCharName, settings)
           }
         </main>
       </div>
@@ -6334,6 +6342,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
 
   state.lastModalRenderedHtml = nextModalHtml;
   modal.innerHTML = nextModalHtml;
+  if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
   bindAvatarErrorFallback(modal);
   bindWardrobeModalEvents(modal, selectedPersona, personas);
 
@@ -12124,8 +12133,10 @@ export async function ensureBundledWardrobeInitialized({ backgroundHooks = false
   }
 }
 
-export async function mountInlineWardrobe(hostEl, initialAvatarId = null) {
+export async function mountInlineWardrobe(hostEl, initialAvatarId = null, inlineDetail = null) {
   await ensureBundledWardrobeInitialized({ backgroundHooks: false });
+  if (!hostEl.isConnected) return;
+  state.inlineDetail = inlineDetail;
   const personas = getHostPersonas();
   const activeId = getActiveAvatarId();
   if (initialAvatarId) {
@@ -12152,6 +12163,7 @@ export async function mountInlineWardrobe(hostEl, initialAvatarId = null) {
 }
 
 export function unmountInlineWardrobe() {
+  state.inlineDetail = null;
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
     modal.classList.add('st-pw-hidden');
@@ -12161,6 +12173,7 @@ export function unmountInlineWardrobe() {
 
 export async function openStandaloneWardrobeModal(initialAvatarId = null) {
   await ensureBundledWardrobeInitialized({ backgroundHooks: false });
+  state.inlineDetail = null;
   const existing = document.querySelector('#stm_pw_wardrobe_modal');
   if (existing && existing.classList.contains('stm-embedded-wardrobe')) {
     existing.classList.remove('stm-embedded-wardrobe');

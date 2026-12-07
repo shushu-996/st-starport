@@ -3,6 +3,7 @@ export const AVATAR_ROTATION_FOLDER = 'starport_avatar_rotation';
 export interface RotationImage {
   path: string;
   name: string;
+  original?: boolean;
 }
 
 export interface AvatarRotation {
@@ -14,15 +15,21 @@ export interface AvatarRotation {
 }
 
 export interface AvatarAssignment {
-  personaId: string;
+  id: string;
   path: string;
   uses: number;
+}
+
+export interface AvatarRotationTarget {
+  kind: 'persona' | 'character';
+  id: string;
 }
 
 interface RotationMessage {
   is_user?: boolean;
   is_system?: boolean;
-  extra?: { stnPersonaAvatar?: AvatarAssignment };
+  extra?: { stnPersonaAvatar?: Omit<AvatarAssignment, 'id'> & { personaId: string } };
+  stnCharacterAvatar?: AvatarAssignment;
 }
 
 export const DEFAULT_AVATAR_ROTATION: AvatarRotation = { enabled: false, interval: 1, mode: 'ordered', images: [] };
@@ -36,28 +43,31 @@ export function avatarRotationImagePath(value: unknown): string | undefined {
 }
 
 export function messageAvatar(message: RotationMessage | undefined): AvatarAssignment | undefined {
-  if (!message?.is_user || message.is_system) return;
-  const avatar = message.extra?.stnPersonaAvatar;
-  if (avatar && typeof avatar.personaId === 'string' && avatarRotationImagePath(avatar.path)) return avatar;
+  if (!message || message.is_system) return;
+  const persona = message.is_user ? message.extra?.stnPersonaAvatar : undefined;
+  const avatar = message.is_user ? persona && { id: persona.personaId, path: persona.path, uses: persona.uses } : message.stnCharacterAvatar;
+  if (avatar && typeof avatar.id === 'string' && avatarRotationImagePath(avatar.path)) return avatar;
 }
 
 export function rotationInterval(value: number): number {
   return Number.isSafeInteger(value) && value > 0 ? value : 1;
 }
 
-/** One assignment per new user message. The chat history supplies the counter, even after reload. */
+/** One assignment per floor. User and character counters are independent within a chat. */
 export function assignMessageAvatar(
-  chat: RotationMessage[], index: number, personaId: string, rotation: AvatarRotation, random = Math.random,
+  chat: RotationMessage[], index: number, target: AvatarRotationTarget, rotation: AvatarRotation, random = Math.random,
 ): AvatarAssignment | undefined {
   const message = chat[index];
-  if (!message?.is_user || message.is_system || messageAvatar(message) || !rotation.enabled) return;
+  const isUser = target.kind === 'persona';
+  if (!message || Boolean(message.is_user) !== isUser || message.is_system || messageAvatar(message) || !rotation.enabled) return;
   const paths = rotation.images.flatMap((image) => avatarRotationImagePath(image.path) ?? []);
   if (!paths.length) return;
 
   let previous: AvatarAssignment | undefined;
   for (let i = index - 1; i >= 0; i--) {
+    if (Boolean(chat[i]?.is_user) !== isUser) continue;
     const avatar = messageAvatar(chat[i]);
-    if (avatar?.personaId === personaId) {
+    if (avatar?.id === target.id) {
       previous = avatar;
       break;
     }
@@ -76,8 +86,11 @@ export function assignMessageAvatar(
     nextIndex = (previousIndex + 1) % paths.length;
   }
 
-  const assignment = { personaId, path: paths[nextIndex], uses };
-  (message.extra ??= {}).stnPersonaAvatar = assignment;
+  const path = paths[nextIndex];
+  const assignment = { id: target.id, path, uses };
+  if (isUser) (message.extra ??= {}).stnPersonaAvatar = { personaId: target.id, path, uses };
+  // SillyTavern replaces `extra` when swiping a character reply. This belongs to the floor itself.
+  else message.stnCharacterAvatar = assignment;
   return assignment;
 }
 

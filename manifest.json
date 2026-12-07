@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9.js",
-  "css": "dist/style-3.1.9.css",
+  "js": "dist/entry-3.1.9-test.2.js",
+  "css": "dist/style-3.1.9-test.2.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9",
+  "version": "3.1.9-test.2",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复手机端「新建/编辑角色」弹窗右侧 24px 空白缝隙与「全局角色库」标题在窄屏被挤压竖排的问题。"
+  "stn_whats_new": "人设轮换沿用衣柜侧栏，新增 CHAR 轮换与当前头像选项，更新跟随安装的仓库和分支。"
 }

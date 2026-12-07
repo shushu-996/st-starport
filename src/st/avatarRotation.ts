@@ -1,19 +1,21 @@
 import {
   assignMessageAvatar, AVATAR_ROTATION_FOLDER, avatarRotationImagePath, DEFAULT_AVATAR_ROTATION,
-  messageAvatar, type AvatarRotation, type RotationImage,
+  messageAvatar, type AvatarRotation, type AvatarRotationTarget, type RotationImage,
 } from '../core/avatarRotation';
 import { compressChatImageFile } from '../core/chatVision';
 import { uint8ToBase64 } from '../core/illust';
 import { currentPersona, extractAvatarIdFromForceAvatar } from './personas';
-import { ctx, saveSettings, settings } from './st';
+import { ctx, currentCharacter, saveSettings, settings, type Any } from './st';
 
-export function personaAvatarRotation(id: string): AvatarRotation {
-  return settings().personaAvatarRotations?.[id] ?? DEFAULT_AVATAR_ROTATION;
+const rotationKey = (kind: AvatarRotationTarget['kind']) => kind === 'persona' ? 'personaAvatarRotations' : 'characterAvatarRotations';
+
+export function avatarRotation(target: AvatarRotationTarget): AvatarRotation {
+  return settings()[rotationKey(target.kind)]?.[target.id] ?? DEFAULT_AVATAR_ROTATION;
 }
 
-export function updatePersonaAvatarRotation(id: string, changes: Partial<AvatarRotation>): void {
-  const value = { ...personaAvatarRotation(id), ...changes, updatedAt: new Date().toISOString() };
-  (settings().personaAvatarRotations ??= {})[id] = value;
+export function updateAvatarRotation(target: AvatarRotationTarget, changes: Partial<AvatarRotation>): void {
+  const value = { ...avatarRotation(target), ...changes, updatedAt: new Date().toISOString() };
+  (settings()[rotationKey(target.kind)] ??= {})[target.id] = value;
   saveSettings();
 }
 
@@ -40,10 +42,20 @@ export async function uploadRotationImage(file: File): Promise<RotationImage> {
   return { path, name: file.name };
 }
 
-const USER_FLOOR = '.mes[mesid][is_user="true"]';
+export async function copyCurrentRotationImage(source: string): Promise<RotationImage> {
+  const url = new URL(source, location.href);
+  if (!['https:', 'http:', 'blob:', 'data:'].includes(url.protocol)) throw new Error('读不到当前头像。');
+  const response = await fetch(url, { referrerPolicy: 'no-referrer' });
+  if (!response.ok) throw new Error('读不到当前头像。');
+  const image = await response.blob();
+  const copy = await uploadRotationImage(new File([image], '当前头像', { type: image.type }));
+  return { ...copy, original: true };
+}
 
-function paintAvatar(floor: Element): void {
-  const avatar = messageAvatar(ctx().chat?.[Number(floor.getAttribute('mesid'))]);
+const FLOOR = '.mes[mesid]';
+
+function paintAvatar(floor: Element, chat: Any[]): void {
+  const avatar = messageAvatar(chat[Number(floor.getAttribute('mesid'))]);
   const path = avatarRotationImagePath(avatar?.path);
   if (!path) return;
   const img = floor.querySelector<HTMLImageElement>('.avatar img');
@@ -61,35 +73,60 @@ function paintAvatar(floor: Element): void {
   img.src = path;
 }
 
+function speakerAvatar(c: Any, message: Any): string {
+  if (message.original_avatar && message.original_avatar !== 'none') return String(message.original_avatar);
+  const characters = (c.characters ?? []) as Any[];
+  if (message.force_avatar) {
+    const forced = extractAvatarIdFromForceAvatar(message.force_avatar);
+    return characters.find((character) => character.avatar === forced)?.avatar ?? '';
+  }
+  if (c.groupId) {
+    const group = (c.groups as Any[] | undefined)?.find((entry) => String(entry.id) === String(c.groupId));
+    const matching = characters.filter((character) => group?.members?.includes(character.avatar) && character.name === message.name);
+    return matching.length === 1 ? matching[0].avatar : '';
+  }
+  const character = currentCharacter();
+  return character?.name === message.name ? character?.avatar ?? '' : '';
+}
+
+const EXISTING_REPLY_TYPES = new Set(['first_message', 'swipe', 'continue', 'append', 'appendFinal']);
+
 export function installAvatarRotation(): void {
   const { eventSource, eventTypes } = ctx();
   if (!eventSource || !eventTypes) return;
 
-  if (eventTypes.MESSAGE_SENT) {
-    eventSource.on(eventTypes.MESSAGE_SENT, async (index: unknown) => {
-      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
-      const c = ctx();
-      const message = c.chat?.[index];
-      if (!message?.is_user || message.is_system) return;
-      const personaId = extractAvatarIdFromForceAvatar(message.force_avatar) || currentPersona();
-      if (!personaId || !assignMessageAvatar(c.chat, index, personaId, personaAvatarRotation(personaId))) return;
+  const assign = (kind: AvatarRotationTarget['kind']) => async (index: unknown, type?: string) => {
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
+    if (kind === 'character' && type && EXISTING_REPLY_TYPES.has(type)) return;
+    const c = ctx();
+    const message = c.chat?.[index];
+    if (!message || message.is_system || Boolean(message.is_user) !== (kind === 'persona')) return;
+    const id = kind === 'persona'
+      ? extractAvatarIdFromForceAvatar(message.force_avatar) || currentPersona()
+      : speakerAvatar(c, message);
+    const target = { kind, id };
+    if (!id || !assignMessageAvatar(c.chat, index, target, avatarRotation(target))) return;
 
-      // SillyTavern can save the new reply before emitting MESSAGE_SENT. Save again with the assignment.
-      try { await c.saveChat(); } catch (error) { console.warn('[StarPort] could not save the floor avatar', error); }
-    });
-  }
+    // SillyTavern can save an inserted reply before emitting its event.
+    try { await c.saveChat(); } catch (error) { console.warn('[StarPort] could not save the floor avatar', error); }
+  };
+  if (eventTypes.MESSAGE_SENT) eventSource.on(eventTypes.MESSAGE_SENT, assign('persona'));
+  if (eventTypes.MESSAGE_RECEIVED) eventSource.on(eventTypes.MESSAGE_RECEIVED, assign('character'));
 
   const paintVisible = () => {
     const chat = document.getElementById('chat');
-    chat?.querySelectorAll(USER_FLOOR).forEach(paintAvatar);
+    const messages = ctx().chat ?? [];
+    chat?.querySelectorAll(FLOOR).forEach((floor) => paintAvatar(floor, messages));
   };
   const paintFloor = (index: unknown) => {
-    if (typeof index !== 'number' || !Number.isInteger(index) || !messageAvatar(ctx().chat?.[index])) return;
-    const floor = document.querySelector(`#chat ${USER_FLOOR}[mesid="${index}"]`);
-    if (floor) paintAvatar(floor);
+    if (typeof index !== 'number' || !Number.isInteger(index)) return;
+    const messages = ctx().chat ?? [];
+    if (!messageAvatar(messages[index])) return;
+    const floor = document.querySelector(`#chat ${FLOOR}[mesid="${index}"]`);
+    if (floor) paintAvatar(floor, messages);
   };
 
-  for (const event of [eventTypes.USER_MESSAGE_RENDERED, eventTypes.MESSAGE_UPDATED]) {
+  for (const event of [eventTypes.USER_MESSAGE_RENDERED, eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.MESSAGE_SWIPED, eventTypes.MESSAGE_UPDATED]) {
     if (event) eventSource.on(event, paintFloor);
   }
   for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MORE_MESSAGES_LOADED, eventTypes.PERSONA_CHANGED, eventTypes.PERSONA_UPDATED]) {

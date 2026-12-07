@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersion, resolveRemoteUpdate, shouldPopUpdateToast } from './version';
+import { compareVersion, extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast } from './version';
 
 describe('compareVersion', () => {
   it('orders versions numerically', () => {
@@ -52,5 +52,17 @@ describe('shouldPopUpdateToast', () => {
     expect(shouldPopUpdateToast('sha:aaa1111', 'sha:aaa1111', null)).toBe(false);
     expect(shouldPopUpdateToast('sha:bbb2222', 'sha:aaa1111', null)).toBe(true);
     expect(shouldPopUpdateToast('sha:bbb2222', null, 'sha:bbb2222')).toBe(false);
+  });
+});
+
+describe('installed update source', () => {
+  it('preserves the exact case of the installation and reads the checked-out fork branch', () => {
+    expect(extensionIdFromModuleUrl('https://tavern.example/scripts/extensions/third-party/ST-StarPort/dist/chunk-index.js'))
+      .toBe('third-party/ST-StarPort');
+    expect(manifestUrlForGitBranch({ remoteUrl: 'https://github.com/shushu-996/ST-StarPort.git', currentBranchName: 'test/avatar-rotation' }))
+      .toBe('https://raw.githubusercontent.com/shushu-996/ST-StarPort/test/avatar-rotation/manifest.json');
+    expect(manifestUrlForGitBranch({ remoteUrl: 'git@github.com:Wellilam/st-starport.git', currentBranchName: 'main' }))
+      .toBe('https://raw.githubusercontent.com/Wellilam/st-starport/main/manifest.json');
+    expect(manifestUrlForGitBranch({ remoteUrl: 'https://github.com/shushu-996/ST-StarPort' })).toBeNull();
   });
 });

@@ -1,25 +1,30 @@
 /**
  * 新版本提醒（红鸟式丝滑一键更新，同时兼容公开仓库与私有 Git 仓库）：
- * 1. 同时检查 GitHub 公开 manifest 与酒馆原生 `/api/extensions/version`（走宿主已配置的 SSH 部署密钥或 PAT 链接执行 `git ls-remote`）；
- * 2. 只要远端有新版本或新提交：
+ * 1. 通过酒馆原生 `/api/extensions/version` 比较当前安装的 Git 远端与分支。
+ * 2. 该分支有新提交时，尝试读取同一分支的公开 manifest 来显示版本与更新内容：
  *    - 左栏品牌旁版本号自动亮起红点胶囊「有更新 🔴」；
  *    - 右下角主动弹出「星港有更新 · 点击一键更新」提示（按远端版本/提交 SHA 去重，同天多次发版也能每次准时提醒，同一提交不重复打扰）；
  *    - 点一下直接调用酒馆更新接口拉取最新代码，完成后询问是否立即刷新页面。
  */
 import { signal } from '@preact/signals';
-import { resolveRemoteUpdate, shouldPopUpdateToast, type GitRemoteCandidate, type ManifestRemoteCandidate, type ResolvedUpdate } from '../core/version';
+import { extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast, type GitRemoteCandidate, type ManifestRemoteCandidate, type ResolvedUpdate } from '../core/version';
 import { readCompatWhatsNew } from '../core/legacyCompat';
 import { APP_NAME, confirmText, ctx, loaded, stModule, toast } from '../st/st';
 
-const DEFAULT_REMOTE = 'https://raw.githubusercontent.com/Wellilam/st-starport/main/manifest.json';
 const NOTIFIED_REF_KEY = 'stm-update-notified-ref';
 const SKIP_KEY = 'stm-update-skip';
+const ownModuleUrl = import.meta.url;
+const ownExtensionId = extensionIdFromModuleUrl(ownModuleUrl);
+let ownManifest: { version: string; homePage?: string } | null = null;
 
 /** This extension's id as ST loaded it, e.g. 'third-party/st-starport' (folder names differ between installs). */
 export function installedId(): string | null {
+  if (ownExtensionId) return ownExtensionId;
   const names: string[] = loaded.extensions?.extensionNames ?? [];
+  const disabled: string[] = ctx().extensionSettings?.disabledExtensions ?? [];
+  const matches: string[] = [];
   for (const n of names) {
-    if (!n.startsWith('third-party/')) continue;
+    if (!n.startsWith('third-party/') || disabled.includes(n)) continue;
     try {
       const m = loaded.extensions?.getExtensionManifest?.(n);
       if (
@@ -30,27 +35,27 @@ export function installedId(): string | null {
           String(m.homePage ?? '').includes('st-starmap-tools') ||
           String(m.homePage ?? '').includes('st-starport'))
       ) {
-        return n;
+        matches.push(n);
       }
     } catch { /* ignore */ }
   }
-  return null;
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /** This extension's manifest as ST loaded it. */
 export function installedManifest(): { version: string; homePage?: string } | null {
+  if (ownExtensionId) return ownManifest;
   const id = installedId();
   try { return id ? loaded.extensions?.getExtensionManifest?.(id) ?? null : null; } catch { return null; }
 }
 
-function resolveRemoteManifestUrl(): string {
-  const home = String(installedManifest()?.homePage ?? '').trim();
-  const match = home.match(/^https?:\/\/github\.com\/([^/]+)\/([^/#?]+)/i);
-  if (match) {
-    const repo = match[2].replace(/\.git$/i, '');
-    return `https://raw.githubusercontent.com/${match[1]}/${repo}/main/manifest.json`;
-  }
-  return DEFAULT_REMOTE;
+/** The host's public manifest lookup is case-insensitive. Read this installation's exact file. */
+export async function loadInstalledManifest(): Promise<void> {
+  if (!ownExtensionId) return;
+  try {
+    const response = await fetch(new URL('../manifest.json', ownModuleUrl), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    if (response.ok) ownManifest = await response.json();
+  } catch { /* The extension can still run without version information. */ }
 }
 
 export function installedVersion(): string {
@@ -66,9 +71,11 @@ export const newVersion = signal<Latest | null>(null);
 /** 正在检查更新中（供界面按钮显示加载态） */
 export const checkingUpdate = signal(false);
 
-async function fetchManifestLatest(): Promise<ManifestRemoteCandidate | null> {
+async function fetchManifestLatest(git: GitRemoteCandidate): Promise<ManifestRemoteCandidate | null> {
+  const url = manifestUrlForGitBranch(git);
+  if (!url) return null;
   try {
-    const res = await fetch(`${resolveRemoteManifestUrl()}?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
     const m = await res.json();
     return m?.version ? { version: String(m.version), whatsNew: readCompatWhatsNew(m) } : null;
@@ -215,16 +222,13 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
   if (!current) return null;
   checkingUpdate.value = true;
   try {
-    const [manifest, git] = await Promise.all([
-      fetchManifestLatest(),
-      fetchGitLatest(),
-    ]);
-    const latest = resolveRemoteUpdate(current, manifest, git);
+    const git = await fetchGitLatest();
+    const latest = git?.isUpToDate === false ? resolveRemoteUpdate(current, await fetchManifestLatest(git), git) : null;
     newVersion.value = latest;
 
     if (!latest) {
       if (force) {
-        if (manifest || git) {
+        if (git?.currentBranchName && git.isUpToDate === true) {
           toast('success', `已经是最新版本（v${current}）。`, APP_NAME);
         } else {
           toast('info', `当前版本 v${current}（未检测到 Git 远端分支信息）。`, APP_NAME);
@@ -241,10 +245,12 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
 
     let shouldToast = true;
     try {
-      const lastRef = localStorage.getItem(NOTIFIED_REF_KEY);
-      const skipRef = localStorage.getItem(SKIP_KEY);
+      const id = installedId();
+      const notificationKey = `${NOTIFIED_REF_KEY}:${id}`;
+      const lastRef = localStorage.getItem(notificationKey);
+      const skipRef = localStorage.getItem(`${SKIP_KEY}:${id}`);
       shouldToast = shouldPopUpdateToast(latest.refKey, lastRef, skipRef);
-      if (shouldToast) localStorage.setItem(NOTIFIED_REF_KEY, latest.refKey);
+      if (shouldToast) localStorage.setItem(notificationKey, latest.refKey);
     } catch { /* 隐私模式下照常弹提示 */ }
 
     if (shouldToast) {
