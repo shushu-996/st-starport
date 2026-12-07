@@ -1,5 +1,5 @@
 {
-  "display_name": "星港",
+  "display_name": "星港 · 头像轮换测试",
   "loading_order": 200,
   "requires": [],
   "optional": [],
@@ -8,7 +8,7 @@
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
   "version": "3.1.9",
-  "auto_update": true,
+  "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
   "stn_whats_new": "修复手机端「新建/编辑角色」弹窗右侧 24px 空白缝隙与「全局角色库」标题在窄屏被挤压竖排的问题。"
 }
