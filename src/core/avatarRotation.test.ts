@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignMessageAvatar, avatarRotationImagePath, latestMessageAvatar, messageAvatar, type AvatarRotation } from './avatarRotation';
+import { assignMessageAvatar, avatarRotationImagePath, latestMessageAvatar, messageAvatar, moveRotationImages, type AvatarRotation } from './avatarRotation';
 
 const first = '/user/images/starport_avatar_rotation/first.png';
 const second = '/user/images/starport_avatar_rotation/second.webp';
@@ -74,5 +74,29 @@ describe('avatar rotation', () => {
     expect(avatarRotationImagePath(first.slice(1))).toBe(first);
     expect(avatarRotationImagePath('https://example.com/first.png')).toBeUndefined();
     expect(avatarRotationImagePath('/user/images/starport_avatar_rotation/../first.png')).toBeUndefined();
+  });
+});
+
+describe('moveRotationImages', () => {
+  const images = ['A', 'B', 'C', 'D', 'E', 'F'].map((path) => ({ path, name: path }));
+  const selected = new Set(['E', 'B', 'D']); // Not click order.
+  const names = (entries: typeof images) => entries.map((entry) => entry.path).join('');
+
+  it('moves a non-contiguous selection before or after a destination, keeping both orders', () => {
+    expect(names(moveRotationImages(images, selected, { anchor: 'C', side: 'before' }))).toBe('ABDECF');
+    expect(names(moveRotationImages(images, selected, { anchor: 'C', side: 'after' }))).toBe('ACBDEF');
+    expect(names(images)).toBe('ABCDEF');
+  });
+
+  it('supports moving the whole selection to either end', () => {
+    expect(names(moveRotationImages(images, selected, 'first'))).toBe('BDEACF');
+    expect(names(moveRotationImages(images, selected, 'last'))).toBe('ACFBDE');
+  });
+
+  it('ignores empty selection, no-op moves and stale or selected destinations', () => {
+    expect(moveRotationImages(images, new Set(), 'last')).toBe(images);
+    expect(moveRotationImages(images, new Set(['A']), 'first')).toBe(images);
+    expect(moveRotationImages(images, selected, { anchor: 'D', side: 'after' })).toBe(images);
+    expect(moveRotationImages(images, selected, { anchor: 'gone', side: 'after' })).toBe(images);
   });
 });

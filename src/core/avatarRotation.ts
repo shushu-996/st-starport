@@ -4,6 +4,7 @@ export interface RotationImage {
   path: string;
   name: string;
   original?: boolean;
+  sourceHash?: string;
 }
 
 export interface AvatarRotation {
@@ -102,4 +103,22 @@ export function shuffleRotationImages(images: RotationImage[]): RotationImage[] 
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
+}
+
+export type RotationPlacement = 'first' | 'last' | { anchor: string; side: 'before' | 'after' };
+
+/** Move selected images as one block, in their existing list order. */
+export function moveRotationImages(images: RotationImage[], selected: ReadonlySet<string>, placement: RotationPlacement): RotationImage[] {
+  const batch = images.filter((image) => selected.has(image.path));
+  if (!batch.length) return images;
+  const rest = images.filter((image) => !selected.has(image.path));
+  let index = 0;
+  if (placement === 'last') index = rest.length;
+  else if (typeof placement !== 'string') {
+    const anchor = rest.findIndex((image) => image.path === placement.anchor);
+    if (anchor < 0) return images;
+    index = anchor + Number(placement.side === 'after');
+  }
+  const next = [...rest.slice(0, index), ...batch, ...rest.slice(index)];
+  return next.every((image, i) => image === images[i]) ? images : next;
 }

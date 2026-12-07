@@ -9,7 +9,7 @@ import { currentPersona, extractAvatarIdFromForceAvatar } from './personas';
 import { ctx, currentCharacter, saveSettings, settings, type Any } from './st';
 
 const rotationKey = (kind: AvatarRotationTarget['kind']) => kind === 'persona' ? 'personaAvatarRotations' : 'characterAvatarRotations';
-const avatarRotationTick = signal(0);
+export const avatarRotationTick = signal(0);
 
 function refreshChatAvatars(): void {
   avatarRotationTick.value++;

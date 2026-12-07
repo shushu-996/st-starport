@@ -5,6 +5,7 @@
  * - 将生成结果上传至酒馆 `/api/images/upload`（沙盒/离线时回退 Data URL），并将元数据写入当前楼层及当前 Swipe；
  * - 支持一键将任意插图设为当前穿戴的 User 人设头像，或新建为独立 User 人设。
  */
+import { avatarRotation, updateAvatarRotation, uploadRotationImage } from '../../st/avatarRotation';
 import { signal } from '@preact/signals';
 import {
   applyComfyAiPlaceholderMapping,
@@ -4700,6 +4701,42 @@ export async function setIllustrationAsCurrentUserAvatar(imageUrl: string): Prom
   const blob = await imageUrlToBlob(imageUrl);
   await setPersonaAvatarFromBlob(user.id, blob);
   toast('success', `已将插图设为当前人设「${user.name}」的头像！`);
+}
+
+const pendingRotationUsers = new Set<string>();
+
+/** Keep a separate copy so deleting a generated illustration cannot break a floor's avatar. */
+export async function addIllustrationToUserRotation(imageUrl: string, caption: string): Promise<void> {
+  const user = activeUserInfo();
+  if (!user.id) {
+    toast('warning', '请先选择一个 User 人设，再把图片加入它的轮换池。');
+    return;
+  }
+  if (pendingRotationUsers.has(user.id)) {
+    toast('info', '正在添加图片，请稍等。');
+    return;
+  }
+  pendingRotationUsers.add(user.id);
+  const target = { kind: 'persona' as const, id: user.id };
+  try {
+    const blob = await imageUrlToBlob(imageUrl);
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' } as Record<string, string>)[blob.type];
+    if (!ext) throw new Error('这张插图不是受支持的图片格式。');
+    const digest = await globalThis.crypto.subtle?.digest('SHA-256', await blob.arrayBuffer());
+    const sourceHash = digest ? Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('') : undefined;
+    if (sourceHash && avatarRotation(target).images.some((entry) => entry.sourceHash === sourceHash)) {
+      toast('info', `这张插图已经在「${user.name}」的头像轮换池里。`);
+      return;
+    }
+    const name = caption.trim().slice(0, 55) || '星绘插图';
+    const copy = await uploadRotationImage(new File([blob], `${name}.${ext}`, { type: blob.type }));
+    updateAvatarRotation(target, { images: [...avatarRotation(target).images, { ...copy, ...(sourceHash ? { sourceHash } : {}) }] });
+    toast('success', `已加入「${user.name}」的头像轮换池，当前头像不变。`);
+  } catch (error) {
+    toast('error', `没能加入头像轮换池：${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    pendingRotationUsers.delete(user.id);
+  }
 }
 
 export async function createNewUserPersonaFromIllustration(imageUrl: string, suggestedName?: string): Promise<string | null> {

@@ -20,6 +20,7 @@ import {
   activateStylePreset,
   activeStylePreset,
   activeUserInfo,
+  addIllustrationToUserRotation,
   activeVibeItems,
   allIllustProfiles,
   allVibeItems,
@@ -801,6 +802,8 @@ export function IllustChatView() {
                       存角色
                     </button>
                     <button type="button" class="stn-linkbtn" onClick={() => { void setIllustrationAsCurrentUserAvatar(item.imageUrl); }} title={`设为「${user.name}」的头像`}>设头像</button>
+                    <button type="button" class="stn-linkbtn" title={`加入「${user.name}」的头像轮换池，不替换头像`}
+                      onClick={() => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); }}>加轮换池</button>
                   </div>
                 </div>
               </div>

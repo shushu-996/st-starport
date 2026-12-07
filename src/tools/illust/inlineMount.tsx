@@ -23,6 +23,7 @@ import {
 } from '../../core/illust';
 import { ctx, settings, toast, type Any, type IllustBackendId } from '../../st/st';
 import {
+  addIllustrationToUserRotation,
   bindImageAsCharacterRef,
   cancelFloorGeneration,
   cancelIllustCardGeneration,
@@ -228,6 +229,7 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
       onClick: () => { void bindImageAsCharacterRef(item.imageUrl, item.plan.presentCharacters?.[0]?.name); },
     },
     { icon: 'fa-user-check', text: busyAvatar ? '正在设为头像…' : '设为当前 User 头像', onClick: () => { void onUseAvatar(); } },
+    { icon: 'fa-images', text: '加入当前 User 头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); } },
     { icon: 'fa-user-plus', text: '用此图新建 User 人设', onClick: () => { void createNewUserPersonaFromIllustration(item.imageUrl); } },
     { icon: 'fa-magnifying-glass-sparkles', text: '解析此图画师串与参数', onClick: () => { void onInspectImage(); } },
     { icon: 'fa-eye-slash', text: '隐藏收起插图', onClick: () => toggleCollapse(true) },
@@ -664,6 +666,10 @@ export function IllustLightbox() {
           <div class="stm-lightbox-btns">
             <button type="button" class="stn-btn stn-btn-small" onClick={() => { void setIllustrationAsCurrentUserAvatar(liveItem.imageUrl); }}>
               <i class="fa-solid fa-user-check" /> 设为当前 User 头像
+            </button>
+            <button type="button" class="stn-btn stn-btn-small" title="加入当前 User 的轮换池，不替换头像"
+              onClick={() => { void addIllustrationToUserRotation(liveItem.imageUrl, liveItem.plan.captionZh); }}>
+              <i class="fa-solid fa-images" /> 加入头像轮换池
             </button>
             <button type="button" class="stn-btn stn-btn-small" onClick={() => downloadImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust')}>
               <i class="fa-solid fa-download" /> 下载原图
