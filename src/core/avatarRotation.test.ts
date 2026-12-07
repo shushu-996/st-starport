@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignMessageAvatar, avatarRotationImagePath, messageAvatar, type AvatarRotation } from './avatarRotation';
+import { assignMessageAvatar, avatarRotationImagePath, latestMessageAvatar, messageAvatar, type AvatarRotation } from './avatarRotation';
 
 const first = '/user/images/starport_avatar_rotation/first.png';
 const second = '/user/images/starport_avatar_rotation/second.webp';
@@ -63,6 +63,11 @@ describe('avatar rotation', () => {
     expect(messageAvatar(reloaded[1])?.path).toBe(first);
     expect(assignMessageAvatar(reloaded, 5, char, rotation)?.path).toBe(second);
     expect(assignMessageAvatar(reloaded, 6, persona, rotation)?.path).toBe(second);
+    expect(latestMessageAvatar(reloaded, persona)?.path).toBe(second);
+    expect(latestMessageAvatar(reloaded, char)?.path).toBe(second);
+    expect(latestMessageAvatar(reloaded, otherChar)?.path).toBe(first);
+    expect(latestMessageAvatar(reloaded.slice(0, 5), char)?.path).toBe(first);
+    expect(latestMessageAvatar([], char)).toBeUndefined();
   });
 
   it('only accepts image paths from the avatar workspace', () => {

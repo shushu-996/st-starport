@@ -1,6 +1,7 @@
+import { signal } from '@preact/signals';
 import {
   assignMessageAvatar, AVATAR_ROTATION_FOLDER, avatarRotationImagePath, DEFAULT_AVATAR_ROTATION,
-  messageAvatar, type AvatarRotation, type AvatarRotationTarget, type RotationImage,
+  latestMessageAvatar, messageAvatar, type AvatarRotation, type AvatarRotationTarget, type RotationImage,
 } from '../core/avatarRotation';
 import { compressChatImageFile } from '../core/chatVision';
 import { uint8ToBase64 } from '../core/illust';
@@ -8,6 +9,11 @@ import { currentPersona, extractAvatarIdFromForceAvatar } from './personas';
 import { ctx, currentCharacter, saveSettings, settings, type Any } from './st';
 
 const rotationKey = (kind: AvatarRotationTarget['kind']) => kind === 'persona' ? 'personaAvatarRotations' : 'characterAvatarRotations';
+const avatarRotationTick = signal(0);
+
+function refreshChatAvatars(): void {
+  avatarRotationTick.value++;
+}
 
 export function avatarRotation(target: AvatarRotationTarget): AvatarRotation {
   return settings()[rotationKey(target.kind)]?.[target.id] ?? DEFAULT_AVATAR_ROTATION;
@@ -17,6 +23,14 @@ export function updateAvatarRotation(target: AvatarRotationTarget, changes: Part
   const value = { ...avatarRotation(target), ...changes, updatedAt: new Date().toISOString() };
   (settings()[rotationKey(target.kind)] ??= {})[target.id] = value;
   saveSettings();
+  refreshChatAvatars();
+}
+
+/** The avatar last shown by this speaker in the current chat, including after a reload. */
+export function currentRotationImage(target: AvatarRotationTarget): string | undefined {
+  void avatarRotationTick.value;
+  if (!avatarRotation(target).enabled) return;
+  return avatarRotationImagePath(latestMessageAvatar(ctx().chat ?? [], target)?.path);
 }
 
 const FORMATS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -109,6 +123,7 @@ export function installAvatarRotation(): void {
 
     // SillyTavern can save an inserted reply before emitting its event.
     try { await c.saveChat(); } catch (error) { console.warn('[StarPort] could not save the floor avatar', error); }
+    refreshChatAvatars();
   };
   if (eventTypes.MESSAGE_SENT) eventSource.on(eventTypes.MESSAGE_SENT, assign('persona'));
   if (eventTypes.MESSAGE_RECEIVED) eventSource.on(eventTypes.MESSAGE_RECEIVED, assign('character'));
@@ -131,6 +146,9 @@ export function installAvatarRotation(): void {
   }
   for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MORE_MESSAGES_LOADED, eventTypes.PERSONA_CHANGED, eventTypes.PERSONA_UPDATED]) {
     if (event) eventSource.on(event, paintVisible);
+  }
+  for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MESSAGE_DELETED]) {
+    if (event) eventSource.on(event, refreshChatAvatars);
   }
   paintVisible();
 }
