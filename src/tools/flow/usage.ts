@@ -14,8 +14,7 @@ import { floorStats, fmtDuration, fmtMoney, parseUsage, phaseOf, readSide, readT
 import { cacheBreak, type Price } from '../../core/costSplit';
 import { captures, flowFocus, mainPromptAt } from './capture';
 import { openView } from '../../ui/views';
-import { fmtTokens } from '../../ui/common';
-import { floorStatsValues, userFloorCharCount } from '../../core/floorUsage';
+import { completedCharCount, floorStatsValues } from '../../core/floorUsage';
 import { USAGE_COPY as T } from '../../ui/copy';
 import { ctx, loaded, saveSettings, settings, type Any } from '../../st/st';
 import { slow } from '../../st/perf';
@@ -341,6 +340,16 @@ function liveCost(g: Gen): number | null {
 // --------------------------------------------------------- 星航状态栏那一行 ---
 
 const LIVE = 'stn-gen';
+let bottomFloor: number | null = null;
+
+/** 移除最新楼层的重复统计，并给刚变成历史楼层的回复补回头部。 */
+function setBottomFloor(id: number | null): void {
+  if (bottomFloor === id) return;
+  const previous = bottomFloor;
+  bottomFloor = id;
+  if (previous != null) renderFloor(previous);
+  if (id != null) renderFloor(id);
+}
 
 /** 酒馆的停止按钮还在 = 还在生成。 */
 function generating(): boolean {
@@ -363,42 +372,47 @@ function positiveTokenCount(value: unknown): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-/** Count the body once per completed reply or swipe when the API omitted output usage. */
-function completedTokens(m: Any, usage: ReplyUsage): string {
-  const reported = positiveTokenCount(usage.output);
+/** 沿用上游 3.2.4 的写完统计格式；打开旧聊天时不对每楼都发分词请求。 */
+function completedTokens(m: Any, usage: ReplyUsage | null, tokens: number | null, refine: boolean): string {
+  const reported = positiveTokenCount(usage?.output);
   if (reported) return T.liveTokens(reported);
-  const native = positiveTokenCount(m.extra?.token_count);
-  if (native) return T.liveAbout(T.liveTokens(native));
-
+  if (tokens == null) return '';
   const body = String(m.mes ?? '').replace(THINK_HEAD, '').trim();
-  if (!body) return '';
   const cached = completedCounts.get(m);
   if (cached?.text === body) return T.liveAbout(T.liveTokens(cached.tokens));
-
-  const entry = { text: body, tokens: estimateTokens(body) };
-  completedCounts.set(m, entry);
-  const c = ctx();
-  // Keep the estimate out of usage and price records. Refine the display without blocking the completed row.
-  void Promise.resolve().then(() => c.getTokenCountAsync?.(body)).then((n) => {
-    const exact = positiveTokenCount(n);
-    if (!exact || exact === entry.tokens || completedCounts.get(m) !== entry) return;
-    entry.tokens = exact;
-    if (ctx().chat?.at(-1) === m) paintRow();
-  }).catch(() => {});
-  return T.liveAbout(T.liveTokens(entry.tokens));
+  if (refine && body && !positiveTokenCount(m.extra?.token_count)) {
+    const entry = { text: body, tokens };
+    completedCounts.set(m, entry);
+    const c = ctx();
+    // 分词精确化只用于显示，不回写用量或费用。
+    void Promise.resolve().then(() => c.getTokenCountAsync?.(body)).then((n) => {
+      const exact = positiveTokenCount(n);
+      if (!exact || exact === entry.tokens || completedCounts.get(m) !== entry) return;
+      entry.tokens = exact;
+      const i = ctx().chat?.indexOf(m) ?? -1;
+      if (i >= 0) renderOne(i);
+    }).catch(() => {});
+  }
+  return T.liveAbout(T.liveTokens(tokens));
 }
 
-/** 写完以后，最新一楼底下那一行：写完了 / 已停止 · 用时 · tokens（或字数）· 花费。没有记录 = ''。 */
+function completedStatParts(m: Any, timeOn: boolean, countOn: boolean, refine = false): string[] {
+  const usage = readUsage(m.extra);
+  const { duration, tokens } = floorStatsValues(m, countOn);
+  const chars = countOn ? completedCharCount(m) : 0;
+  return [
+    timeOn && duration != null ? fmtDuration(duration) : '',
+    chars ? T.liveChars(chars) : '',
+    countOn ? completedTokens(m, usage, tokens, refine) : '',
+    costOn() && usage ? moneyOf(usage)?.full ?? '' : '',
+  ].filter(Boolean);
+}
+
+/** 星航底栏：沿用上游状态和统计顺序。 */
 function doneText(m: Any): string {
-  const u = readUsage(m.extra);
-  if (!u) return '';
-  const t = readTiming(m, u.output || null);
-  if (u.stopped) {
-    const chars = String(m.mes ?? '').length;
-    return [T.liveStopped, t?.ok ? fmtDuration(t.total) : '', chars ? T.liveChars(chars) : ''].filter(Boolean).join(' · ');
-  }
-  const money = costOn() ? moneyOf(u)?.full ?? '' : '';
-  return [T.liveDone, t?.ok ? fmtDuration(t.total) : '', completedTokens(m, u), money].filter(Boolean).join(' · ');
+  const usage = readUsage(m.extra);
+  const parts = completedStatParts(m, true, true, true);
+  return usage || parts.length ? [usage?.stopped ? T.liveStopped : T.liveDone, ...parts].join(' · ') : '';
 }
 
 /**
@@ -413,6 +427,7 @@ function paintRow(): void {
   const now = Date.now();
   let text: string;
   let state: string;
+  let owner: number | null = null;
   if (g && !g.endAt) {
     // 有的失败（比如没连上接口）不发「生成结束」：停止按钮不在了就当结束了。
     // 插件在回复前先找 AI 时，它一结束停止按钮会消失一下、再出来：连着两次没看到才算
@@ -421,6 +436,7 @@ function paintRow(): void {
   }
   if (!birdOn()) {
     document.querySelectorAll(`#chat .${LIVE}`).forEach((x) => x.remove());
+    setBottomFloor(null);
     return;
   }
   if (g && !g.endAt) {
@@ -438,10 +454,11 @@ function paintRow(): void {
     const i = chat.length - 1;
     const m = chat[i];
     text = m && !m.is_user && !m.is_system && document.querySelector(`#chat > .mes[mesid="${i}"]`) ? doneText(m) : '';
+    if (text) owner = i;
     state = readUsage(m?.extra)?.stopped ? 'stopped' : 'done';
   }
   let row = document.querySelector<HTMLElement>(`#chat .${LIVE}`);
-  if (!text) { row?.remove(); slow('星航状态栏那一行', t0); return; }
+  if (!text) { row?.remove(); setBottomFloor(null); slow('星航状态栏那一行', t0); return; }
   if (!row) {
     row = document.createElement('div');
     row.className = LIVE;
@@ -473,6 +490,7 @@ function paintRow(): void {
   if (row.dataset.s !== state) row.dataset.s = state;
   const span = row.lastElementChild!;
   if (span.textContent !== text) span.textContent = text;
+  setBottomFloor(owner);
   slow('星航状态栏那一行', t0);
 }
 
@@ -482,32 +500,22 @@ const LINE = 'stn-mes-usage';
 
 /** 每楼的统计跟着消息走，不依赖可能被主题移动或隐藏的原生计时节点。 */
 export function lineParts(m: Any): string[] {
-  const showTokens = tokensOn();
-  const { duration, tokens, estimated } = floorStatsValues(m, showTokens);
-  const parts: string[] = [];
-  if (timerOn() && duration != null) parts.push(fmtDuration(duration));
-  if (showTokens && tokens != null) {
-    const label = `${fmtTokens(tokens)} tokens`;
-    parts.push(estimated ? T.liveAbout(label) : label);
-  } else if (showTokens && m.is_user) {
-    const chars = userFloorCharCount(m.mes);
-    if (chars) parts.push(T.liveChars(chars));
-  }
-  const u = readUsage(m.extra);
-  const money = costOn() && u ? moneyOf(u) : null;
-  if (money) parts.push(money.full);
-  return parts;
+  return completedStatParts(m, timerOn(), tokensOn());
 }
 
 function renderOne(id: number, el = document.querySelector(`#chat > .mes[mesid="${id}"]`)): void {
   if (id === (ctx().chat?.length ?? 0) - 1) paintRow();
+  renderFloor(id, el);
+}
+
+function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid="${id}"]`)): void {
   const m = ctx().chat?.[id];
   if (!el || !m) return;
   const old = el.querySelector<HTMLButtonElement>(`.${LINE}`);
   const busy = !!cur && !cur.endAt && genIndex(cur) === id;
   // /hide 会设置 is_system，但这些仍是正文楼层；只跳过真正的系统小字条。
   const system = el.classList.contains('smallSysMes') || !!el.getAttribute('type');
-  const parts = busy || system || !lookShown() ? [] : lineParts(m);
+  const parts = id === bottomFloor || busy || system || !lookShown() ? [] : lineParts(m);
   const block = el.querySelector(':scope > .mes_block');
   const header = block?.querySelector(':scope > .ch_name');
   const name = header?.querySelector('.alignItemsBaseline');
@@ -588,9 +596,11 @@ export function installUsage(): void {
   // 消息放进聊天时画上那一行：换聊天、「显示更多」，还有别的插件或 TT 把滚出去的楼层拿掉又放回来（不发事件）
   const chatEl = document.getElementById('chat');
   if (chatEl) new MutationObserver((list) => {
+    const isMessage = (n: Node): n is Element => n instanceof Element && n.matches('.mes[mesid]');
     for (const r of list) for (const n of r.addedNodes) {
-      if (n instanceof Element && n.matches('.mes[mesid]')) renderOne(Number(n.getAttribute('mesid')), n);
+      if (isMessage(n)) renderOne(Number(n.getAttribute('mesid')), n);
     }
+    if (list.some((r) => Array.from(r.removedNodes).some(isMessage))) paintRow();
   }).observe(chatEl, { childList: true });
   // 在酒馆「用户设置」里改了这两个勾，这边也跟着重画
   window.jQuery?.(document).on('input', '#mesIDDisplayEnabled, #messageTimerEnabled, #messageTokensEnabled', () => setTimeout(() => { renderAll(); usageTick.value++; }, 0));

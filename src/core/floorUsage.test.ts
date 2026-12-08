@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorStatsValues, userFloorCharCount } from './floorUsage';
+import { floorStatsValues, completedCharCount } from './floorUsage';
 
 const times = { gen_started: '2026-12-08T04:00:00Z', gen_finished: '2026-12-08T04:02:18Z' };
 
@@ -23,15 +23,18 @@ describe('history floor statistics', () => {
     expect(floorStatsValues(m, false).tokens).toBeNull();
   });
 
-  it('can show U characters without faking generated tokens or duration', () => {
-    expect(userFloorCharCount(' 你 好\n🐱 ')).toBe(3);
-    expect(userFloorCharCount(' \n ')).toBe(0);
-    expect(userFloorCharCount(undefined)).toBe(0);
-    expect(floorStatsValues({ ...times, mes: '你好', is_user: true, extra: { token_count: 12 } })).toEqual({ duration: null, tokens: 12, estimated: false });
+  it('matches the upstream footer character count for both U and C', () => {
+    expect(completedCharCount({ mes: '你 好🐱' })).toBe(5);
+    expect(completedCharCount({ mes: '', extra: { reasoning: '思考' } })).toBe(2);
+    expect(completedCharCount({})).toBe(0);
   });
 
-  it('does not guess data for user messages, empty replies or invalid times', () => {
-    expect(floorStatsValues({ ...times, is_user: true, mes: '你好' })).toEqual({ duration: null, tokens: null, estimated: false });
+  it('shows real or estimated tokens on U but never a generation duration', () => {
+    expect(floorStatsValues({ ...times, mes: '你好', is_user: true, extra: { token_count: 12 } })).toEqual({ duration: null, tokens: 12, estimated: false });
+    expect(floorStatsValues({ ...times, is_user: true, mes: '你好' })).toEqual({ duration: null, tokens: 2, estimated: true });
+  });
+
+  it('does not guess data for empty replies or invalid times', () => {
     expect(floorStatsValues({ mes: '<think>未完成' })).toEqual({ duration: null, tokens: null, estimated: false });
     expect(floorStatsValues({ gen_started: times.gen_finished, gen_finished: times.gen_started })).toEqual({ duration: null, tokens: null, estimated: false });
   });

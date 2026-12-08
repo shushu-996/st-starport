@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9-test.9.js",
-  "css": "dist/style-3.1.9-test.9.css",
+  "js": "dist/entry-3.1.9-test.10.js",
+  "css": "dist/style-3.1.9-test.10.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9-test.9",
+  "version": "3.1.9-test.10",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "内置美化支持回看每楼统计；U 楼层有 Token 就显示 Token，否则显示正文字数。"
+  "stn_whats_new": "与 3.2.4 底栏统一：U 与历史 C 同显字数、Token；最新 C 不重复显示。"
 }
