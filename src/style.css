@@ -7377,6 +7377,7 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  margin-block-start: 8px;
   gap: 8px;
 }
 .stn-bgshade-presets {
