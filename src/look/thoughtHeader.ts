@@ -18,7 +18,7 @@ export function thoughtHeader(state: '' | 'thinking' | 'stopped' = '', count = 0
     + '</span><span class="stn-thought-label"><span class="stn-thought-title">思考片刻</span><span class="stn-thought-en" lang="en">THOUGHTS</span></span>'
     + '<span class="stn-thought-line" aria-hidden="true"></span>'
     + '<span class="stn-thought-meta"><span class="stn-thought-time"></span>'
-    + '<span class="stn-thought-active">思考中…</span><span class="stn-thought-stopped">已停止</span>'
+    + '<span class="stn-thought-active"><span>思</span><span>考</span><span>中</span>…</span><span class="stn-thought-stopped">已停止</span>'
     + (count ? `<span class="stn-thought-count">${count} 字</span>` : '')
     + '</span><svg class="stn-thought-arrow" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
 }

@@ -184,10 +184,16 @@ html.stn-look #chat .mes .custom-stn-think .custom-stn-think-set { color: var(--
   html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-dots, [data-stn-thought-state="thinking"] .custom-stn-thought-dots) circle {
     transform-box: fill-box;
     transform-origin: center;
-    animation: stn-thought-breathe 1.65s ease-in-out var(--stn-thought-breathe, 0ms) infinite;
+    animation: stn-thought-breathe 1.65s ease-in-out calc(var(--stn-thought-breathe, 0ms) + var(--stn-thought-dot-offset, 0ms)) infinite;
   }
-  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(2) { animation-delay: calc(var(--stn-thought-breathe, 0ms) - 250ms); }
-  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(3) { animation-delay: calc(var(--stn-thought-breathe, 0ms) - 500ms); }
+  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(2) { --stn-thought-dot-offset: 250ms; }
+  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(3) { --stn-thought-dot-offset: 500ms; }
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-active, [data-stn-thought-state="thinking"] .custom-stn-thought-active) > span {
+    display: inline-block;
+    animation: stn-thought-letter 1.7s ease-in-out calc(var(--stn-thought-wave, 0ms) + var(--stn-thought-letter-offset, 0ms)) infinite;
+  }
+  html.stn-look #chat .mes :is(.stn-thought-active, .custom-stn-thought-active) > span:nth-child(2) { --stn-thought-letter-offset: 145ms; }
+  html.stn-look #chat .mes :is(.stn-thought-active, .custom-stn-thought-active) > span:nth-child(3) { --stn-thought-letter-offset: 290ms; }
   @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
     html.stn-look #chat .mes :is(.mes_reasoning_details, .custom-stn-think) { interpolate-size: allow-keywords; }
     html.stn-look #chat .mes :is(.mes_reasoning_details, .custom-stn-think)::details-content {
@@ -214,5 +220,9 @@ html.stn-look #chat .mes .custom-stn-think .custom-stn-think-set { color: var(--
 @keyframes stn-thought-breathe {
   0%, 100% { transform: translateY(0) scale(.74); opacity: .52; }
   50% { transform: translateY(-2px) scale(1.45); opacity: 1; }
+}
+@keyframes stn-thought-letter {
+  0%, 53%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-4px); }
 }
 @keyframes stn-thought-reveal { from { opacity: 0; } to { opacity: 1; } }

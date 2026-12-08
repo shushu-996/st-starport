@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.14.js",
-  "css": "dist/style-3.2.5-test.14.css",
+  "js": "dist/entry-3.2.5-test.15.js",
+  "css": "dist/style-3.2.5-test.15.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.14",
+  "version": "3.2.5-test.15",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "加强护眼暖纸和午夜深海的思考中动效；白色主题和原有计时不变。"
+  "stn_whats_new": "「思考中」三字轮流起伏，保留各套主题的图标动效和真实计时。"
 }

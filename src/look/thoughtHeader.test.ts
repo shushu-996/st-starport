@@ -15,6 +15,7 @@ describe('thought block label and measured duration', () => {
     expect(streaming).toContain('思考片刻');
     expect(streaming).toContain('THOUGHTS');
     expect(streaming).toContain('34 字');
+    expect(streaming).toContain('<span>思</span><span>考</span><span>中</span>…');
     expect(streaming).toContain('data-stn-thought-state="thinking"');
     expect(thoughtHeader()).not.toContain('--stn-thought-turn:');
     expect(thoughtHeader('stopped')).toContain('data-stn-thought-state="stopped"');
