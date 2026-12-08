@@ -7349,66 +7349,42 @@ html.stm-slider-peeking .stn-panel {
   margin-top: 4px;
 }
 
-/* Background shade: a narrow track but a full-size touch target. */
+/* Background shade presets and precise entry. */
 .stn-bgshade-adjust {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
 }
-.stn-bgshade-adjust input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
+.stn-bgshade-presets {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.stn-bgshade-presets button {
   min-width: 0;
-  height: 44px;
-  margin: 0;
+  min-height: 44px;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  touch-action: none;
+  border: 1px solid var(--hair, var(--stnd-bg3));
+  border-radius: var(--stnd-r-s, 6px);
+  background: var(--g2, var(--stnd-bg3));
+  color: var(--t2, var(--stnd-text2));
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
-  --stn-bgshade-thumb: var(--accent, var(--stnd-accent, #3b6de8));
-  --stn-bgshade-track: linear-gradient(to right, var(--stn-bgshade-thumb) var(--stn-bgshade-fill), var(--stnd-bg3, #82899755) var(--stn-bgshade-fill));
+  touch-action: manipulation;
 }
-.stn-bgshade-adjust input[type="range"]::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 99px;
-  background: var(--stn-bgshade-track);
+.stn-bgshade-presets button[aria-pressed="true"] {
+  border-color: var(--accent, var(--stnd-accent, #3b6de8));
+  background: var(--accent-soft, var(--g2));
+  color: var(--t1, var(--stnd-text1));
 }
-.stn-bgshade-adjust input[type="range"]::-moz-range-track {
-  height: 6px;
-  border-radius: 99px;
-  background: var(--stn-bgshade-track);
-}
-.stn-bgshade-adjust input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  margin-top: -7px;
-  border: 2px solid var(--g2, var(--stnd-bg1, #fff));
-  border-radius: 50%;
-  background: var(--stn-bgshade-thumb);
-  box-shadow: 0 0 0 1px var(--stn-bgshade-thumb);
-}
-.stn-bgshade-adjust input[type="range"]::-moz-range-thumb {
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--g2, var(--stnd-bg1, #fff));
-  border-radius: 50%;
-  background: var(--stn-bgshade-thumb);
-  box-shadow: 0 0 0 1px var(--stn-bgshade-thumb);
-}
-.stn-bgshade-adjust input[type="range"]:focus-visible {
-  outline: 2px solid var(--stn-bgshade-thumb);
+.stn-bgshade-presets button:focus-visible {
+  outline: 2px solid var(--accent, var(--stnd-accent, #3b6de8));
   outline-offset: 2px;
 }
-.stn-bgshade-edit { display: flex; align-items: center; }
 .stn-bgshade-entry {
   display: flex;
   align-items: center;
@@ -7444,4 +7420,4 @@ html.stm-slider-peeking .stn-panel {
 .stn-bgshade-entry input:focus::placeholder { color: transparent; }
 .stn-bgshade-entry input:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .stn-bgshade-entry > span { pointer-events: none; }
-.stn-bgshade-adjust small { grid-column: 1 / -1; margin: -3px 0 6px; color: var(--t3, var(--stnd-text3)); }
+.stn-bgshade-adjust small { color: var(--t3, var(--stnd-text3)); }

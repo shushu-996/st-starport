@@ -109,7 +109,7 @@ export function setBgShade(mode: 'auto' | 'manual'): void {
   saveSettings();
 }
 
-/** Apply once the drag or direct entry has committed. */
+/** Apply a selected or confirmed manual dimming value. */
 export function setBgShadePercent(percent: number): void {
   const s = settings();
   s.bgShade = 'manual';
