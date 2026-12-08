@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9-test.7.js",
-  "css": "dist/style-3.1.9-test.7.css",
+  "js": "dist/entry-3.1.9-test.8.js",
+  "css": "dist/style-3.1.9-test.8.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9-test.7",
+  "version": "3.1.9-test.8",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "头像轮换新增批量移除和整组排序；星绘插图可直接加入当前 User 的轮换池。"
+  "stn_whats_new": "内置美化的大小头像布局都在每楼角色名下显示 Token 和生成用时，支持回看历史。"
 }

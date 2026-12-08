@@ -15,6 +15,7 @@ import { cacheBreak, type Price } from '../../core/costSplit';
 import { captures, flowFocus, mainPromptAt } from './capture';
 import { openView } from '../../ui/views';
 import { fmtTokens } from '../../ui/common';
+import { floorStatsValues } from '../../core/floorUsage';
 import { USAGE_COPY as T } from '../../ui/copy';
 import { ctx, loaded, saveSettings, settings, type Any } from '../../st/st';
 import { slow } from '../../st/perf';
@@ -30,11 +31,11 @@ export const usageTick = signal(0);
 // ---------------------------------------------------------------- 设置 ---
 
 export const floorOn = (): boolean => !!ctx().powerUserSettings?.mesIDDisplay_enabled;
-export const timerOn = (): boolean => !!ctx().powerUserSettings?.timer_enabled;
-export const tokensOn = (): boolean => !!ctx().powerUserSettings?.message_token_count_enabled;
+export const timerOn = (): boolean => lookShown() ? settings().showFloorDuration !== false : !!ctx().powerUserSettings?.timer_enabled;
+export const tokensOn = (): boolean => lookShown() ? settings().showFloorTokens !== false : !!ctx().powerUserSettings?.message_token_count_enabled;
 export const costOn = (): boolean => settings().showCost !== false;
 
-/** 「楼层号」「用时」「tokens」就是酒馆自己的三个设置：去点酒馆的勾，让它自己改、自己存。 */
+/** 第三方美化使用酒馆的显示开关；星港自带美化的每楼用时和 Token 独立设置，默认显示。 */
 function setStCheckbox(id: string, v: boolean): void {
   const el = window.jQuery?.(`#${id}`);
   if (!el?.length) return;
@@ -42,8 +43,16 @@ function setStCheckbox(id: string, v: boolean): void {
 }
 // 点了酒馆的勾，下面 installUsage 里的 input 监听会重画
 export function setFloorOn(v: boolean): void { setStCheckbox('mesIDDisplayEnabled', v); }
-export function setTimerOn(v: boolean): void { setStCheckbox('messageTimerEnabled', v); }
-export function setTokensOn(v: boolean): void { setStCheckbox('messageTokensEnabled', v); }
+export function setTimerOn(v: boolean): void {
+  if (!lookShown()) { setStCheckbox('messageTimerEnabled', v); return; }
+  settings().showFloorDuration = v;
+  saveSettings(); renderAll(); usageTick.value++;
+}
+export function setTokensOn(v: boolean): void {
+  if (!lookShown()) { setStCheckbox('messageTokensEnabled', v); return; }
+  settings().showFloorTokens = v;
+  saveSettings(); renderAll(); usageTick.value++;
+}
 export function setCostOn(v: boolean): void { settings().showCost = v; saveSettings(); renderAll(); usageTick.value++; }
 export const birdOn = (): boolean => settings().showBird !== false;
 export function setBirdOn(v: boolean): void { settings().showBird = v; saveSettings(); paintRow(); usageTick.value++; }
@@ -471,47 +480,46 @@ function paintRow(): void {
 
 const LINE = 'stn-mes-usage';
 
-/**
- * 一条消息名字下面（手机）或头像下面（电脑）那一行：用时 · tokens · 花费。
- * short 是电脑上头像下面那一窄栏用的短写法（和酒馆原来的「42t」一样短）。
- */
-export function lineParts(m: Any): { full: string; short: string }[] {
-  const u = readUsage(m.extra);
-  const parts: { full: string; short: string }[] = [];
-  const tokens = u?.output || Number(m.extra?.token_count) || null;
-  if (timerOn() && !m.is_user) {
-    const t = readTiming(m, tokens);
-    if (t?.ok) { const d = fmtDuration(t.total); parts.push({ full: d, short: d.replace(/ /g, '') }); }
+/** 每楼的统计跟着消息走，不依赖可能被主题移动或隐藏的原生计时节点。 */
+export function lineParts(m: Any): string[] {
+  const showTokens = tokensOn();
+  const { duration, tokens, estimated } = floorStatsValues(m, showTokens);
+  const parts: string[] = [];
+  if (timerOn() && duration != null) parts.push(fmtDuration(duration));
+  if (showTokens && tokens != null) {
+    const label = `${fmtTokens(tokens)} tokens`;
+    parts.push(estimated ? T.liveAbout(label) : label);
   }
-  if (tokensOn() && tokens) parts.push({ full: `${fmtTokens(tokens)} tokens`, short: `${fmtTokens(tokens)}t` });
-  // 写一个总数（这条回复 + 插件在后台为它花的），括号里说清插件那部分
+  const u = readUsage(m.extra);
   const money = costOn() && u ? moneyOf(u) : null;
-  if (money) parts.push(money);
+  if (money) parts.push(money.full);
   return parts;
 }
 
-const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-
 function renderOne(id: number, el = document.querySelector(`#chat > .mes[mesid="${id}"]`)): void {
-  // 最新一楼变了（写完、插件又花了钱、换了版本）：星航状态栏那一行也跟着改
   if (id === (ctx().chat?.length ?? 0) - 1) paintRow();
   const m = ctx().chat?.[id];
   if (!el || !m) return;
-  const timer = el.querySelector('.mes_timer');
-  if (!timer) return;
-  let line = el.querySelector<HTMLElement>(`.${LINE}`);
-  // 正在写这一楼：数字还是上一版的，等写完再显示（进度看星航状态栏那一行）
-  // 别人做的美化：不往消息里加东西（美化不认识它，会排乱），用酒馆自带的用时和 tokens
+  const old = el.querySelector<HTMLButtonElement>(`.${LINE}`);
   const busy = !!cur && !cur.endAt && genIndex(cur) === id;
-  const parts = busy || !lookShown() ? [] : lineParts(m);
-  if (!parts.length) { line?.remove(); return; }
-  if (!line) {
-    line = document.createElement('div');
-    line.className = LINE;
-  }
-  if (line.previousElementSibling !== timer) timer.after(line);
-  const html = parts.map((p) => `<span data-short="${esc(p.short)}">${esc(p.full)}</span>`).join('');
-  if (line.innerHTML !== html) line.innerHTML = html;
+  // /hide 会设置 is_system，但这些仍是正文楼层；只跳过真正的系统小字条。
+  const system = el.classList.contains('smallSysMes') || !!el.getAttribute('type');
+  const parts = busy || system || !lookShown() ? [] : lineParts(m);
+  const block = el.querySelector(':scope > .mes_block');
+  const header = block?.querySelector(':scope > .ch_name');
+  const name = header?.querySelector('.alignItemsBaseline');
+  if (!parts.length || !block) { old?.remove(); return; }
+  const line = old ?? document.createElement('button');
+  line.type = 'button';
+  line.className = LINE;
+  if (name) {
+    if (line.parentElement !== name) name.append(line);
+  } else if (header) {
+    if (line.previousElementSibling !== header) header.after(line);
+  } else if (block.firstElementChild !== line) block.prepend(line);
+  const label = parts.join(' · ');
+  if (line.textContent !== label) line.textContent = label;
+  line.title = '查看本楼用量明细';
 }
 
 export function renderAll(): void {

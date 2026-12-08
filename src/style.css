@@ -1836,15 +1836,20 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
 /* 酒馆自己的计时和 token 数换成我们这一行（它只在收到一段字时才更新，看起来会卡住） */
 html.stn-look body.stn-usage #chat .mes .mes_timer,
 html.stn-look body.stn-usage #chat .mes .tokenCounterDisplay { display: none !important; }
-.stn-mes-usage { font-size: calc(var(--mainFontSize, 15px) * 0.8); color: var(--stnd-text3, color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent)); font-variant-numeric: tabular-nums; }
-.stn-mes-usage span + span::before { content: ' · '; }
-/* 电脑上在头像下面的窄栏里：一项一行，用短写法 */
-.mesAvatarWrapper > .stn-mes-usage { text-align: center; font-weight: 600; }
-.mesAvatarWrapper > .stn-mes-usage span { display: block; font-size: 0; }
-.mesAvatarWrapper > .stn-mes-usage span::after { content: attr(data-short); font-size: calc(var(--mainFontSize, 15px) * 0.8); }
-.mesAvatarWrapper > .stn-mes-usage span + span::before { content: none; }
-/* 点它打开「花费明细」 */
-#chat .stn-mes-usage, #chat .stn-gen { cursor: pointer; }
+/* 每楼名字下的次要信息：不盖住立绘、不进入正文，也不新增底色。 */
+html.stn-look #chat .mes .ch_name .alignItemsBaseline:has(> .stn-mes-usage) {
+  flex-wrap: wrap; min-width: 0;
+}
+html.stn-look #chat .mes button.stn-mes-usage {
+  display: block; order: 2; flex: 0 1 100%; min-width: 0; height: auto;
+  border: 0; background: transparent; box-shadow: none; padding: 0; margin: 2px 0;
+  color: var(--stnd-text3, var(--SmartThemeBodyColor)); font: inherit; font-size: 11.5px;
+  line-height: 1.35; font-weight: 400; text-align: inherit; white-space: normal;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+#chat .stn-gen { cursor: pointer; }
+.stn-gen { cursor: pointer; }
 .stn-gen { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 13px; line-height: 1.5; color: var(--stnd-text2, color-mix(in srgb, var(--SmartThemeBodyColor) 66%, transparent)); font-variant-numeric: tabular-nums; }
 #chat > .stn-gen { padding-top: 6px; padding-bottom: 6px; box-sizing: border-box; }
 .stn-gen-bird { display: inline-block; flex: none; color: var(--stnd-accent, #7c8cff); font-size: 15px; }

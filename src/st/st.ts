@@ -538,6 +538,9 @@ export interface StnSettings {
   paraEditChannelId?: string;
   /** 聊天里显示每条回复的花费（信息流 › 在聊天里显示）。没设过 = 开；没有花费数据时开着也什么都不显示。 */
   showCost?: boolean;
+  /** 自带美化：每楼名字下的生成用时与回复 Token，默认显示。 */
+  showFloorDuration?: boolean;
+  showFloorTokens?: boolean;
   /** 最新一楼底下的星航状态栏那一行（生成进度和写完的结果）。没设过 = 开。 */
   showBird?: boolean;
   /** 当作思考的标签名；没有就用默认名单（core/think.ts）。 */

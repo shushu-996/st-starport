@@ -93,11 +93,11 @@ function ShowInChat() {
       </summary>
       <div class="stn-show-body">
       <div class="stn-show-block">
-      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{U.showUnderAvatar(phone)}</div>
+      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{U.showUnderAvatar(phone || ours)}</div>
       <div class="stn-show-list">
         <ShowRow label={U.showFloor} sample="#23" checked={floor} onChange={setFloorOn} />
-        <ShowRow label={U.showTimer} sample={!ours ? '54.2s' : phone ? '54 秒' : '54秒'} checked={timer} onChange={setTimerOn} />
-        <ShowRow label={U.showTokens} sample={phone && ours ? '949 tokens' : '949t'} checked={tokens} onChange={setTokensOn} />
+        <ShowRow label={U.showTimer} sample={ours ? '54 秒' : '54.2s'} checked={timer} onChange={setTimerOn} />
+        <ShowRow label={U.showTokens} sample={ours ? '949 tokens' : '949t'} checked={tokens} onChange={setTokensOn} />
         <ShowRow label={U.showCost} sample="$0.21" checked={cost} onChange={setCostOn} />
       </div>
       {!ours && <p class="stn-show-note">{U.showOthersLook}</p>}
