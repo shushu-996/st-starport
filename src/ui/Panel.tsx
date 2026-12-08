@@ -87,7 +87,13 @@ export function Panel() {
     if (!open) return;
     detectThemeLayout();
     setDockWidth(loadWidth());
+    let viewportWidth = window.innerWidth || document.documentElement.clientWidth;
     const onResize = () => {
+      // In some mobile WebViews the keyboard sends resize events for each height change.
+      // These dock calculations only depend on width; leave the browser's focus/scroll alone.
+      const width = window.innerWidth || document.documentElement.clientWidth;
+      if (width === viewportWidth) return;
+      viewportWidth = width;
       detectThemeLayout();
       setDockWidth(loadWidth());
     };
