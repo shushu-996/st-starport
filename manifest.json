@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.28.js",
-  "css": "dist/style-3.2.5-test.28.css",
+  "js": "dist/entry-3.2.5-test.29.js",
+  "css": "dist/style-3.2.5-test.29.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.28",
+  "version": "3.2.5-test.29",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "放宽背景图调暗控件的间距，统一模式下拉框和档位条的底色、边框和圆角。"
+  "stn_whats_new": "减少手输调暗百分比时收键盘的绘制负担；五档和手输界面不变。"
 }

@@ -8,7 +8,7 @@ import { ctx, saveSettings, settings, toast, escHtml } from '../st/st';
 import { LOOK_COPY, LOOK_NAME } from '../ui/copy';
 import { quoteColor, type LookKind } from '../core/quote';
 import { bgShadeMode, clampBgShadePercent, type BgShade } from '../core/bgShade';
-import { currentBgShadePercent, refreshShade } from './bgShade';
+import { currentBgShadePercent, queueShadeRefresh, refreshShade } from './bgShade';
 
 export const ACCENTS: { id: string; label: string; color: string }[] = [
   { id: 'starsea', label: '午夜星蓝', color: '#5b8def' },
@@ -110,15 +110,19 @@ export function setBgShade(mode: 'auto' | 'manual'): void {
 }
 
 /** Apply a selected or confirmed manual dimming value. */
-export function setBgShadePercent(percent: number): void {
+export function setBgShadePercent(percent: number, deferPaint = false): void {
   const s = settings();
   s.bgShade = 'manual';
   s.bgShadePercent = clampBgShadePercent(percent);
   bgShade.value = 'manual';
-  refreshShade();
+  if (deferPaint) {
+    currentBgShadePercent.value = s.bgShadePercent;
+    queueShadeRefresh();
+  } else {
+    refreshShade();
+  }
   saveSettings();
 }
-
 /** 酒馆「用户设置 › 聊天宽度」：屏幕宽度的百分之几（25–100）。别的美化在三栏界面里用它（见 shell.css「正文宽度」）。 */
 export function stChatWidth(): number {
   return Number(ctx().powerUserSettings?.chat_width) || 50;

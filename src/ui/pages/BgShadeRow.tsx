@@ -20,14 +20,14 @@ export function BgShadeRow() {
   const selectedIndex = PRESETS.findIndex((preset) => preset.value === percent);
   if (selectedIndex >= 0) selectionSlot.current = selectedIndex;
 
-  function applyPercent(value: number) {
-    if (value !== currentBgShadePercent.peek()) setBgShadePercent(value);
+  function applyPercent(value: number, deferPaint = false) {
+    if (value !== currentBgShadePercent.peek()) setBgShadePercent(value, deferPaint);
   }
 
   function finishEntry(input: HTMLInputElement, cancel = false) {
     const value = cancel ? null : parseBgShadePercent(input.value);
     if (input.value !== '') input.value = '';
-    if (value !== null) applyPercent(value);
+    if (value !== null) applyPercent(value, true);
   }
 
   useEffect(() => {

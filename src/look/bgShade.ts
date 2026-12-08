@@ -48,19 +48,46 @@ function averageColor(url: string): Promise<number[] | null> {
   });
 }
 
-/** Current rendered percentage, including automatic and legacy presets. */
+/** Current configured percentage, including automatic and legacy presets. */
 export const currentBgShadePercent = signal(SHADE_UNKNOWN * 100);
+
+let cancelQueuedPaint: (() => void) | undefined;
+
+/** Let a native input finish blurring and the browser paint before applying wallpaper shade. */
+export function queueShadeRefresh(): void {
+  if (cancelQueuedPaint) return;
+  let frame = requestAnimationFrame(() => {
+    frame = 0;
+    paintTask = setTimeout(refreshShade, 0);
+  });
+  let paintTask: ReturnType<typeof setTimeout> | undefined;
+  // Hidden tabs can stop receiving animation frames.
+  const fallback = setTimeout(refreshShade, 120);
+  cancelQueuedPaint = () => {
+    if (frame) cancelAnimationFrame(frame);
+    clearTimeout(paintTask);
+    clearTimeout(fallback);
+    cancelQueuedPaint = undefined;
+  };
+}
 
 /** Change just the image's shade. No image means no overlay, regardless of mode. */
 export function refreshShade(): void {
-  const root = document.documentElement;
+  cancelQueuedPaint?.();
   const s = settings();
   const q = quoteColor(s.quoteColor, 'dark');
   const base = lastAvg ? shadeFor(lastAvg, q ? [ON_IMAGE_TEXT, q] : [ON_IMAGE_TEXT]) : SHADE_UNKNOWN;
   const alpha = resolveBgShade(s.bgShade, s.bgShadePercent, base);
   currentBgShadePercent.value = Math.round(alpha * 100);
-  if (!lastUrl) { root.style.removeProperty('--stnd-shade'); return; }
-  root.style.setProperty('--stnd-shade', String(alpha));
+  // #bg1::after is the only consumer. Avoid invalidating an inherited variable across the chat.
+  const style = document.getElementById('bg1')?.style;
+  if (!style) return;
+  if (!lastUrl) {
+    if (style.getPropertyValue('--stnd-shade')) style.removeProperty('--stnd-shade');
+    return;
+  }
+  const value = String(alpha);
+  if (style.getPropertyValue('--stnd-shade') !== value) style.setProperty('--stnd-shade', value);
 }
 
 async function check(): Promise<void> {
