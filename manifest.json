@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.18.js",
-  "css": "dist/style-3.2.5-test.18.css",
+  "js": "dist/entry-3.2.5-test.19.js",
+  "css": "dist/style-3.2.5-test.19.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.18",
+  "version": "3.2.5-test.19",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "背景调暗拖动时只更新读数，松手应用；可点百分比直接输入。"
+  "stn_whats_new": "输入调暗百分比时滑杆同步，点空白或按完成保存；拖动仍是松手应用。"
 }
