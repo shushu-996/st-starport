@@ -15,7 +15,7 @@ import { cacheBreak, type Price } from '../../core/costSplit';
 import { captures, flowFocus, mainPromptAt } from './capture';
 import { openView } from '../../ui/views';
 import { fmtTokens } from '../../ui/common';
-import { floorStatsValues } from '../../core/floorUsage';
+import { floorStatsValues, userFloorCharCount } from '../../core/floorUsage';
 import { USAGE_COPY as T } from '../../ui/copy';
 import { ctx, loaded, saveSettings, settings, type Any } from '../../st/st';
 import { slow } from '../../st/perf';
@@ -489,6 +489,9 @@ export function lineParts(m: Any): string[] {
   if (showTokens && tokens != null) {
     const label = `${fmtTokens(tokens)} tokens`;
     parts.push(estimated ? T.liveAbout(label) : label);
+  } else if (showTokens && m.is_user) {
+    const chars = userFloorCharCount(m.mes);
+    if (chars) parts.push(T.liveChars(chars));
   }
   const u = readUsage(m.extra);
   const money = costOn() && u ? moneyOf(u) : null;

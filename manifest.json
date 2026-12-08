@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9-test.8.js",
-  "css": "dist/style-3.1.9-test.8.css",
+  "js": "dist/entry-3.1.9-test.9.js",
+  "css": "dist/style-3.1.9-test.9.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9-test.8",
+  "version": "3.1.9-test.9",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "内置美化的大小头像布局都在每楼角色名下显示 Token 和生成用时，支持回看历史。"
+  "stn_whats_new": "内置美化支持回看每楼统计；U 楼层有 Token 就显示 Token，否则显示正文字数。"
 }

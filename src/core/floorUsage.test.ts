@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorStatsValues } from './floorUsage';
+import { floorStatsValues, userFloorCharCount } from './floorUsage';
 
 const times = { gen_started: '2026-12-08T04:00:00Z', gen_finished: '2026-12-08T04:02:18Z' };
 
@@ -21,6 +21,13 @@ describe('history floor statistics', () => {
     expect(floorStatsValues(m).tokens).toBe(5);
     expect(m.extra).toEqual({});
     expect(floorStatsValues(m, false).tokens).toBeNull();
+  });
+
+  it('can show U characters without faking generated tokens or duration', () => {
+    expect(userFloorCharCount(' 你 好\n🐱 ')).toBe(3);
+    expect(userFloorCharCount(' \n ')).toBe(0);
+    expect(userFloorCharCount(undefined)).toBe(0);
+    expect(floorStatsValues({ ...times, mes: '你好', is_user: true, extra: { token_count: 12 } })).toEqual({ duration: null, tokens: 12, estimated: false });
   });
 
   it('does not guess data for user messages, empty replies or invalid times', () => {
