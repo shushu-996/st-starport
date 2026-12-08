@@ -11,6 +11,8 @@ import { render } from 'preact';
 import './style.css';
 import './shell/shell.css';
 import './look/look.css';
+import './look/thoughtLook.css';
+import { installThoughtLook } from './look/thoughtLook';
 import './shell/drawerPolish.css';
 import './ui/illust.css';
 import { LOOK_COPY } from './ui/copy';
@@ -573,6 +575,7 @@ async function init(): Promise<void> {
   safeInstall('chatVision', installChatVision);
   // 回复开头的思考过程收进框里，也不再发给 AI（只改显示和发出去的那份）
   safeInstall('thinkFold', installThinkFold);
+  safeInstall('thoughtLook', installThoughtLook);
   safeInstall('paragraphQuickEdit', installParagraphQuickEdit);
   safeInstall('bundledCompanions', installBundledCompanionsIdleBoot);
   safeInstall('privateEdition', startPrivateEdition);

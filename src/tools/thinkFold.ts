@@ -7,6 +7,7 @@
  */
 import { DEFAULT_THINK_TAGS, partialThinkOpen, prefixTag, splitThink } from '../core/think';
 import { ctx, escHtml, settings, type Any } from '../st/st';
+import { thoughtHeader } from '../look/thoughtHeader';
 import { openDrawer } from '../shell/drawers';
 
 /** 正则之后到 Markdown 之后，思考块先换成这个记号，Markdown 不会改动它 */
@@ -48,7 +49,10 @@ function foldHtml(think: string, closed: boolean, id: number): string {
   const stopped = !closed && !generating(id);
   // 停在思考中途：框外面放「继续生成」，不用展开就看得到。只有最后一条能接着写。
   const last = id === (ctx().chat?.length ?? 0) - 1;
-  return `<details class="stn-think"${open} data-stn-mesid="${id}"><summary>${closed ? '思考过程' : stopped ? '思考到一半停了' : thinkingLabel(think)}</summary>`
+  const state = closed ? '' : stopped ? 'stopped' : 'thinking';
+  const legacy = closed ? '思考过程' : stopped ? '思考到一半停了' : thinkingLabel(think);
+  return `<details class="stn-think"${open} data-stn-mesid="${id}"><summary><span class="stn-think-legacy">${legacy}</span>`
+    + thoughtHeader(state, state === 'thinking' ? think.replace(/\s/g, '').length : 0) + '</summary>'
     + `<div class="stn-think-body">${escHtml(think.trim())}</div>`
     + '<div class="stn-think-foot"><span class="stn-think-set">在设置里修改 ›</span></div></details>'
     + (stopped && last ? '<div class="stn-think-stop"><span class="stn-think-go">继续生成</span></div>' : '');

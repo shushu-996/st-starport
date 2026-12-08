@@ -295,6 +295,8 @@ async function onReceived(id: unknown, type: unknown): Promise<void> {
       if (syncTok > 0) rec.output = syncTok;
     }
     setExtra(m, 'stn_usage', rec);
+    // The Toolbox fold may have rendered before the measured phases were saved.
+    document.getElementById('chat')?.dispatchEvent(new CustomEvent('stn-thought-timing', { detail: i }));
     if (cap) { cap.usage = rec; captures.value = [...captures.value]; }
     return rec;
   };

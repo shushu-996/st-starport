@@ -1,0 +1,206 @@
+/* Toolbox inserts a second visual label into its existing summary. Outside the
+   built-ins, the original label remains the only visible content. */
+.custom-stn-think > summary > .custom-stn-think-legacy { display: contents; }
+.custom-stn-think > summary > .custom-stn-thought-head { display: none; }
+
+/* Colors follow the actual StarPort reading canvas, including the built-in
+   light styles' existing switch to light text over a wallpaper. */
+html.stn-look #chat {
+  --stn-thought-title: #e6edf6;
+  --stn-thought-meta: #a4b4ca;
+  --stn-thought-mark: #a3b8d2;
+  --stn-thought-rule: #526179;
+  --stn-thought-bg: #1d2430;
+  --stn-thought-body-bg: #222b39;
+  --stn-thought-text: #d2dbea;
+  --stn-thought-border: 1px solid var(--stn-thought-rule);
+  --stn-thought-radius: 24px;
+  --stn-thought-icon-bg: #2b384b;
+  --stn-thought-inset: 10px;
+  --stn-thought-rail: 0;
+  --stn-thought-body-radius: 10px;
+}
+html.stn-look.stn-look-light #chat {
+  --stn-thought-title: #30343a;
+  --stn-thought-meta: #626e7b;
+  --stn-thought-mark: #6c8196;
+  --stn-thought-rule: #d5dbe1;
+  --stn-thought-text: #505b68;
+  --stn-thought-bg: transparent;
+  --stn-thought-body-bg: transparent;
+  --stn-thought-border: 0;
+  --stn-thought-radius: 0;
+  --stn-thought-icon-bg: transparent;
+  --stn-thought-inset: 0px;
+  --stn-thought-rail: 1px solid var(--stn-thought-rule);
+  --stn-thought-body-radius: 0;
+}
+html.stn-look.stn-look-warm #chat {
+  --stn-thought-title: #403a33;
+  --stn-thought-meta: #71614f;
+  --stn-thought-mark: #88735a;
+  --stn-thought-rule: #aa9780;
+  --stn-thought-text: #574b3c;
+  --stn-thought-bg: transparent;
+  --stn-thought-body-bg: transparent;
+  --stn-thought-border: 0;
+  --stn-thought-radius: 0;
+  --stn-thought-icon-bg: transparent;
+  --stn-thought-inset: 0px;
+  --stn-thought-rail: 1px solid var(--stn-thought-rule);
+  --stn-thought-body-radius: 0;
+}
+html.stn-look.stn-has-bg:is(.stn-look-light, .stn-look-warm) #chat {
+  --stn-thought-title: #fff;
+  --stn-thought-meta: #e9e8e5;
+  --stn-thought-text: #f1eeea;
+  --stn-thought-mark: #d4e1ee;
+  --stn-thought-rule: #c4cedb;
+}
+html.stn-look.stn-has-bg.stn-look-warm #chat {
+  --stn-thought-mark: #e6ceb2;
+  --stn-thought-rule: #dbc4a8;
+}
+
+html.stn-look #chat .mes :is(details.mes_reasoning_details, details.custom-stn-think) {
+  min-inline-size: 0;
+  margin: 0 0 6px;
+}
+html.stn-look #chat .mes .mes_reasoning_summary {
+  margin: 0;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+html.stn-look #chat .mes .mes_reasoning_header_block {
+  flex: 1 1 min(100%, 185px);
+  min-inline-size: 0;
+}
+html.stn-look #chat .mes :is(.mes_reasoning_header:has(> .stn-thought-head), .custom-stn-think > summary:has(> .custom-stn-thought-head)) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px var(--stn-thought-inset);
+  border: var(--stn-thought-border);
+  border-radius: var(--stn-thought-radius);
+  background: var(--stn-thought-bg);
+  text-align: start;
+}
+html.stn-look #chat .mes .mes_reasoning_details:has(.reasoning_edit_textarea) .mes_reasoning_header { display: none; }
+html.stn-look #chat .mes .mes_reasoning_summary:focus-visible,
+html.stn-look #chat .mes .custom-stn-think > summary:focus-visible { outline: 2px solid var(--stn-thought-mark); outline-offset: 2px; }
+html.stn-look #chat .mes .mes_reasoning_header:has(> .stn-thought-head) > :is(.mes_reasoning_header_title, .mes_reasoning_arrow, .icon-svg),
+html.stn-look #chat .mes .custom-stn-think > summary > .custom-stn-think-legacy,
+html.stn-look #chat .mes .custom-stn-think > summary:has(> .custom-stn-thought-head)::after {
+  display: none;
+}
+html.stn-look #chat .mes :is(.stn-thought-head, .custom-stn-thought-head) {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(4px, 1.5vw, 10px);
+  inline-size: 100%;
+  min-inline-size: 0;
+  color: var(--stn-thought-title);
+  line-height: 1.16;
+}
+html.stn-look #chat .mes :is(.stn-thought-label, .custom-stn-thought-label) { display: grid; gap: 3px; min-inline-size: 0; overflow-wrap: anywhere; }
+html.stn-look #chat .mes :is(.stn-thought-title, .custom-stn-thought-title) { font-size: .97em; font-weight: 650; }
+html.stn-look #chat .mes :is(.stn-thought-en, .custom-stn-thought-en) { color: var(--stn-thought-meta); font: 600 9px/1.15 system-ui, sans-serif; letter-spacing: .16em; }
+html.stn-look #chat .mes :is(.stn-thought-meta, .custom-stn-thought-meta) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 2px 6px;
+  max-inline-size: 7em;
+  color: var(--stn-thought-meta);
+  font-size: .83em;
+  font-variant-numeric: tabular-nums;
+}
+html.stn-look #chat .mes :is(.stn-thought-time, .custom-stn-thought-time) { overflow-wrap: anywhere; min-inline-size: 0; }
+html.stn-look #chat .mes :is(.stn-thought-time, .custom-stn-thought-time):empty,
+html.stn-look #chat .mes :is(.stn-thought-active, .custom-stn-thought-active),
+html.stn-look #chat .mes :is(.stn-thought-stopped, .custom-stn-thought-stopped, .stn-thought-star, .custom-stn-thought-star, .stn-thought-wave, .custom-stn-thought-wave) { display: none; }
+html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-active, [data-stn-thought-state="thinking"] .custom-stn-thought-active, [data-stn-thought-state="stopped"] .custom-stn-thought-stopped) { display: inline; }
+html.stn-look #chat .mes :is(.stn-thought-icon, .custom-stn-thought-icon) {
+  display: grid;
+  place-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--stn-thought-icon-bg);
+  color: var(--stn-thought-mark);
+}
+html.stn-look #chat .mes :is(.stn-thought-icon, .custom-stn-thought-icon) svg { width: 20px; height: 20px; }
+html.stn-look #chat .mes :is(.stn-thought-arrow, .custom-stn-thought-arrow) {
+  color: var(--stn-thought-meta);
+  transition: transform .22s ease;
+}
+html.stn-look #chat .mes details[open] > summary :is(.stn-thought-arrow, .custom-stn-thought-arrow) { transform: rotate(180deg); }
+html.stn-look #chat .mes .mes_reasoning_details:not([data-has-content="true"]) .stn-thought-arrow { visibility: hidden; }
+
+html.stn-look.stn-look-light #chat .mes :is(.stn-thought-line, .custom-stn-thought-line) { border-block-start: 1px solid var(--stn-thought-rule); }
+html.stn-look:is(.stn-look-light, .stn-look-warm) #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) { display: none; }
+html.stn-look.stn-look-light #chat .mes :is(.stn-thought-star, .custom-stn-thought-star),
+html.stn-look.stn-look-warm #chat .mes :is(.stn-thought-wave, .custom-stn-thought-wave) { display: block; }
+html.stn-look.stn-look-warm #chat .mes :is(details.mes_reasoning_details, details.custom-stn-think) {
+  border-inline-start: var(--stn-thought-rail);
+  padding-inline-start: 9px;
+  border-radius: 0;
+}
+html.stn-look #chat .mes :is(.mes_reasoning_details > .mes_reasoning, .custom-stn-think > .custom-stn-think-body) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--stn-thought-body-radius);
+  background: var(--stn-thought-body-bg);
+  color: var(--stn-thought-text);
+  font-size: .91em;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+html.stn-look.stn-look-light #chat .mes :is(.mes_reasoning_details > .mes_reasoning, .custom-stn-think > .custom-stn-think-body) {
+  border-inline-start: var(--stn-thought-rail);
+  margin-inline-start: 13px;
+  max-inline-size: calc(100% - 13px);
+}
+html.stn-look.stn-look-warm #chat .mes :is(.mes_reasoning_details > .mes_reasoning, .custom-stn-think > .custom-stn-think-body) { padding-inline-start: 3px; }
+html.stn-look #chat .mes .custom-stn-think > .custom-stn-think-foot { color: var(--stn-thought-meta); padding-block: 4px 0; }
+html.stn-look #chat .mes .custom-stn-think .custom-stn-think-set { color: var(--stn-thought-meta); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-star, [data-stn-thought-state="thinking"] .custom-stn-thought-star) { animation: stn-thought-turn 5s linear var(--stn-thought-turn, 0ms) infinite; }
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-wave, [data-stn-thought-state="thinking"] .custom-stn-thought-wave) { animation: stn-thought-wave 1.7s ease-in-out var(--stn-thought-wave, 0ms) infinite; }
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-dots, [data-stn-thought-state="thinking"] .custom-stn-thought-dots) circle { animation: stn-thought-breathe 1.65s ease-in-out var(--stn-thought-breathe, 0ms) infinite; }
+  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(2) { animation-delay: calc(var(--stn-thought-breathe, 0ms) - 250ms); }
+  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(3) { animation-delay: calc(var(--stn-thought-breathe, 0ms) - 500ms); }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    html.stn-look #chat .mes :is(.mes_reasoning_details, .custom-stn-think) { interpolate-size: allow-keywords; }
+    html.stn-look #chat .mes :is(.mes_reasoning_details, .custom-stn-think)::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size .24s ease, opacity .19s ease, content-visibility .24s allow-discrete;
+    }
+    html.stn-look #chat .mes :is(.mes_reasoning_details, .custom-stn-think)[open]::details-content { block-size: auto; opacity: 1; }
+  }
+  @supports not ((interpolate-size: allow-keywords) and selector(details::details-content)) {
+    html.stn-look #chat .mes :is(.mes_reasoning_details, .custom-stn-think)[open] > :is(.mes_reasoning, .custom-stn-think-body) { animation: stn-thought-reveal .22s ease both; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.stn-look #chat .mes :is(.stn-thought-arrow, .custom-stn-thought-arrow) { transition: none; }
+}
+@keyframes stn-thought-turn { to { transform: rotate(360deg); } }
+@keyframes stn-thought-wave { 0%, 100% { transform: scaleY(.72); } 50% { transform: scaleY(1); } }
+@keyframes stn-thought-breathe { 0%, 100% { opacity: .58; } 50% { opacity: 1; } }
+@keyframes stn-thought-reveal { from { opacity: 0; } to { opacity: 1; } }

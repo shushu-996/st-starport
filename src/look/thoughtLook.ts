@@ -1,0 +1,98 @@
+import { readUsage } from '../core/usage';
+import { ctx } from '../st/st';
+import { thoughtHeader, thoughtTime } from './thoughtHeader';
+
+const NATIVE = 'details.mes_reasoning_details';
+const TAGGED = 'details.custom-stn-think';
+const FOLD = `${NATIVE}, ${TAGGED}`;
+const HEAD = ':is(.stn-thought-head, .custom-stn-thought-head)';
+
+export function installThoughtLook(): void {
+  const chat = document.getElementById('chat');
+  if (!chat) return;
+  const root = document.documentElement;
+  const nativeHeads = new Set<Element>();
+  const render = (fold: Element) => {
+    if (!chat.contains(fold) || !fold.closest('.mes')) return;
+    const tagged = fold.matches(TAGGED);
+    const header = tagged
+      ? fold.querySelector(':scope > summary')
+      : fold.querySelector(':scope > summary .mes_reasoning_header');
+    if (!header) return;
+    let head = header.querySelector(`:scope > ${HEAD}`);
+    if (!head && !tagged) {
+      header.insertAdjacentHTML('beforeend', thoughtHeader());
+      head = header.lastElementChild;
+      if (head) nativeHeads.add(head);
+    }
+    const time = head?.querySelector(':is(.stn-thought-time, .custom-stn-thought-time)');
+    if (!time) return;
+    let text = '';
+    if (tagged && head?.getAttribute('data-stn-thought-state') !== 'thinking') {
+      const id = Number(fold.getAttribute('data-stn-mesid') ?? -1);
+      const c = ctx();
+      const sp = c.streamingProcessor;
+      if (id >= 0 && !(sp && Number(sp.messageId) === id && !sp.isFinished && !sp.isStopped)) {
+        text = thoughtTime(readUsage(c.chat?.[id]?.extra)?.think, 'ms');
+      }
+    } else if (!tagged && fold.getAttribute('data-state') !== 'thinking') {
+      // Host's numeric data attribute, not its localized rounded title or the total reply time.
+      text = thoughtTime(fold.getAttribute('data-duration'), 's');
+    }
+    if (time.textContent !== text) time.textContent = text;
+  };
+  const refresh = () => chat.querySelectorAll(FOLD).forEach(render);
+  const watch = new MutationObserver((records) => {
+    const dirty = new Set<Element>();
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        if ((record.target as Element).matches(FOLD)) dirty.add(record.target as Element);
+      } else {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(FOLD)) dirty.add(node);
+          else if (node.matches('.mes, .mes_block, summary, .mes_text, .TH-streaming')) {
+            node.querySelectorAll(FOLD).forEach((fold) => dirty.add(fold));
+            if (node.matches('summary')) {
+              const fold = node.closest(FOLD);
+              if (fold) dirty.add(fold);
+            }
+          }
+        }
+      }
+    }
+    for (const head of nativeHeads) if (!chat.contains(head)) nativeHeads.delete(head);
+    dirty.forEach(render);
+  });
+  chat.addEventListener('stn-thought-timing', (event) => {
+    const id = (event as CustomEvent).detail;
+    if (on && Number.isSafeInteger(id)) chat.querySelectorAll(`.mes[mesid="${id}"] ${TAGGED}`).forEach(render);
+  });
+  let on = false;
+  chat.addEventListener('click', (event) => {
+    // The host ignores clicks on the summary itself (including its keyboard
+    // activation). Route those through the same header the pointer uses.
+    const target = event.target;
+    if (!on || !(target instanceof Element) || target.closest('.mes_reasoning_header, .mes_reasoning_actions')) return;
+    const summary = target.closest('.mes_reasoning_summary');
+    const header = summary?.querySelector<HTMLElement>('.mes_reasoning_header:has(> .stn-thought-head)');
+    if (!header || summary?.closest(NATIVE)?.getAttribute('data-has-content') !== 'true' || !header.getClientRects().length) return;
+    event.preventDefault();
+    header.click();
+  });
+  const sync = () => {
+    const next = root.classList.contains('stn-look');
+    if (next === on) return; // Switching between built-in styles is CSS-only.
+    on = next;
+    if (on) {
+      refresh();
+      watch.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-duration', 'data-state'] });
+    } else {
+      watch.disconnect();
+      nativeHeads.forEach((head) => head.remove());
+      nativeHeads.clear();
+    }
+  };
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
+  sync();
+}

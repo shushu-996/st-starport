@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.11.js",
-  "css": "dist/style-3.2.5-test.11.css",
+  "js": "dist/entry-3.2.5-test.12.js",
+  "css": "dist/style-3.2.5-test.12.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.11",
+  "version": "3.2.5-test.12",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步上游 3.2.5，保留个人测试版的楼层统计和头像轮换。"
+  "stn_whats_new": "三套内置主题的「思考片刻」折叠块焕新；支持读取宿主或星港记录的思考耗时。"
 }
