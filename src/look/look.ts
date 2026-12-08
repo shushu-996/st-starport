@@ -109,14 +109,14 @@ export function setBgShade(mode: 'auto' | 'manual'): void {
   saveSettings();
 }
 
-/** Preview while dragging, and persist only when the gesture or keyboard action commits. */
-export function setBgShadePercent(percent: number, commit: boolean): void {
+/** Apply once the drag or direct entry has committed. */
+export function setBgShadePercent(percent: number): void {
   const s = settings();
   s.bgShade = 'manual';
   s.bgShadePercent = clampBgShadePercent(percent);
   bgShade.value = 'manual';
   refreshShade();
-  if (commit) saveSettings();
+  saveSettings();
 }
 
 /** 酒馆「用户设置 › 聊天宽度」：屏幕宽度的百分之几（25–100）。别的美化在三栏界面里用它（见 shell.css「正文宽度」）。 */

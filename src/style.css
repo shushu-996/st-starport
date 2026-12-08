@@ -7408,5 +7408,33 @@ html.stm-slider-peeking .stn-panel {
   outline: 2px solid var(--stn-bgshade-thumb);
   outline-offset: 2px;
 }
-.stn-bgshade-adjust output { min-width: 3.1em; text-align: right; font-size: .88em; font-variant-numeric: tabular-nums; color: var(--t2, var(--stnd-text2)); }
+.stn-bgshade-entry {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding-inline-end: 8px;
+  border-radius: 8px;
+  background: var(--stnd-bg3, #82899722);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--t2, var(--stnd-text2));
+}
+.stn-bgshade-entry input[type="text"] {
+  box-sizing: border-box;
+  width: 3em;
+  min-height: 38px;
+  padding: 0 4px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+.stn-bgshade-entry:focus-within { outline: 2px solid var(--accent, var(--stnd-accent, #3b6de8)); outline-offset: 1px; }
+.stn-bgshade-entry > span { pointer-events: none; }
 .stn-bgshade-adjust small { grid-column: 1 / -1; margin: -3px 0 6px; color: var(--t3, var(--stnd-text3)); }
