@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { APP_NAME, confirmBox, confirmText, ctx, currentCharacter, loaded, toast } from '../../st/st';
 import { panelOpen } from '../Panel';
 import { bgFiles, chatUploads, currentChatBg, CUSTOM_BG, AVATAR_BG, loadBgFiles, lockedFile, setChatBg, uploadChatBg } from '../../look/chatBg';
-import { apiLabel, archiveTarget, archiveVersion, cardInfo, checkWorld, ensureFullCharacter, findChar, importCardWorld, presetApi, setCardTheme, thumbnailUrl, updateCardBook, worldNames, type CardInfo } from '../../tools/cards/cards';
+import { apiLabel, archiveTarget, archiveVersion, cardInfo, checkWorld, ensureFullCharacter, findChar, formatWorldBookCountText, getWorldBookCounts, importCardWorld, invalidateWorldBookCounts, presetApi, setCardTheme, thumbnailUrl, updateCardBook, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { decodeWardrobeSnapKey } from '../../core/ecosystem';
 import { globalValue, liveValue, overriddenKeys, profileOf, regexName, revertCard, setCardItem } from '../../tools/env/setup';
 import { readApiSwitcherStations, wardrobeMetaOf } from '../../tools/ecosystem';
@@ -72,7 +72,14 @@ function CardBook({ info }: { info: CardInfo }) {
     return () => { alive = false; };
   }, [info.avatar, w.name, w.state, archiveVersion.value]);
   if (w.state === 'none') return null;
-  const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } finally { setBusy(false); archiveVersion.value++; } };
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    try { await f(); } finally {
+      setBusy(false);
+      invalidateWorldBookCounts(w.name || w.importName);
+      archiveVersion.value++;
+    }
+  };
   const d = diff !== 'loading' ? diff : null;
   // 用词：「角色卡版本」= 卡里自带的世界书；「当前版本」= 世界书面板里那本现在的内容
   const book = w.state === 'ok' ? w.name : w.importName;
@@ -90,9 +97,10 @@ function CardBook({ info }: { info: CardInfo }) {
   const n = w.embedded !== null ? ` · ${w.embedded} 条` : '';
   const taken = worldNames().includes(w.importName);
   const differs = w.state === 'ok' && !!d && (d.onlyCard.length > 0 || d.onlyWorld.length > 0);
+  const bookCounts = w.state === 'ok' ? getWorldBookCounts(w.name) : null;
   return (
     <>
-      {w.state === 'ok' && <UseRow name={w.name} on sub={w.embedded !== null ? `${w.embedded} 条` : undefined} onEdit={() => openWorldInST(w.name)} />}
+      {w.state === 'ok' && <UseRow name={w.name} on sub={formatWorldBookCountText(bookCounts, w.embedded)} onEdit={() => openWorldInST(w.name)} />}
       {w.state === 'missing' && <UseRow name={w.name} on={false} sub="卡上绑了这本，但它已经不在了" />}
       {w.state === 'unbound' && <UseRow name={w.importName} on={false} sub={`卡里自带的还没导入${n}`} />}
       {(w.state === 'missing' || w.state === 'unbound') && w.embedded !== null && (

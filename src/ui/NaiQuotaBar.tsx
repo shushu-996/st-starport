@@ -1,0 +1,170 @@
+/**
+ * NovelAI 账户额度（Anlas 赠送/永久点数 + V5 免费电池剩余百分比）与上次生图花费速览条：
+ * - 在聊天侧栏「星绘」以紧凑单栏展示，在全局「星绘 › ① 生图接口」以完整详情卡展示；
+ * - 首次打开自动静默查询一次，每次生图完成后自动刷新并计算单张插图实际花费。
+ */
+import { useEffect } from 'preact/hooks';
+import {
+  fmtPct1,
+  formatNaiSpendShort,
+  formatNaiSpendTooltip,
+  formatNaiTierLabel,
+} from '../core/naiQuota';
+import {
+  fetchNaiSubscriptionQuota,
+  getIllustConfig,
+  illustTick,
+  naiLastSpend,
+  naiQuotaLoading,
+  naiQuotaSnap,
+  refreshNaiSubscriptionQuota,
+} from '../tools/illust/engine';
+
+export function NaiQuotaBar({ compact = false }: { compact?: boolean }) {
+  void illustTick.value;
+  const cfg = getIllustConfig();
+  const snap = naiQuotaSnap.value;
+  const loading = naiQuotaLoading.value;
+  const lastSpend = naiLastSpend.value;
+
+  const isNai = cfg.backend === 'novelai';
+  const ready = isNai && (cfg.naiMode === 'st-proxy' || Boolean(cfg.naiApiKey.trim()));
+
+  useEffect(() => {
+    if (!ready) return;
+    const cur = naiQuotaSnap.value;
+    if (!cur || Date.now() - cur.fetchedAt > 60_000) {
+      void fetchNaiSubscriptionQuota(cfg);
+    }
+  }, [ready, cfg.naiMode, cfg.naiApiUrl, Boolean(cfg.naiApiKey.trim())]);
+
+  if (!isNai) return null;
+
+  const tierLabel = snap ? formatNaiTierLabel(snap.tier) : '';
+
+  if (compact) {
+    if (!ready) return null;
+    return (
+      <div class="stm-nai-quota-strip">
+        <div class="stm-nai-quota-items">
+          {snap ? (
+            <>
+              <span
+                class="stm-nai-q-pill"
+                title={`订阅赠送：${snap.fixedAnlas.toLocaleString('zh-CN')} Anlas ｜ 永久购买：${snap.purchasedAnlas.toLocaleString('zh-CN')} Anlas`}
+              >
+                <i class="fa-solid fa-coins" aria-hidden="true" />
+                <b>{snap.totalAnlas.toLocaleString('zh-CN')}</b>
+                <small>Anlas（赠 {snap.fixedAnlas.toLocaleString('zh-CN')} + 永 {snap.purchasedAnlas.toLocaleString('zh-CN')}）</small>
+              </span>
+              {snap.batteryPercent !== null && (
+                <span class="stm-nai-q-pill is-battery" title="当前 V5 免费额度（电池）剩余百分比">
+                  <i class="fa-solid fa-battery-three-quarters" aria-hidden="true" />
+                  <span>V5 电量</span>
+                  <b>{fmtPct1(snap.batteryPercent)}%</b>
+                </span>
+              )}
+            </>
+          ) : (
+            <span class="stm-nai-q-muted">
+              {loading ? '正在查询 NAI 额度…' : '点右侧刷新查看 Anlas 与 V5 电量'}
+            </span>
+          )}
+
+          {lastSpend && (
+            <span class="stm-nai-q-pill is-spend" title={formatNaiSpendTooltip(lastSpend)}>
+              <i class="fa-solid fa-bolt" aria-hidden="true" />
+              <span>上次：{formatNaiSpendShort(lastSpend)}</span>
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          class="stn-iconbtn stm-nai-q-refresh"
+          disabled={loading}
+          title="刷新 NovelAI Anlas 点数与 V5 电池额度"
+          aria-label="刷新 NovelAI 额度"
+          onClick={() => { void refreshNaiSubscriptionQuota({ quiet: false }); }}
+        >
+          <i class={`fa-solid fa-rotate ${loading ? 'fa-spin' : ''}`} />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div class="stm-nai-quota-card">
+      <div class="stm-nai-quota-head">
+        <div class="stm-nai-quota-title">
+          <i class="fa-solid fa-bolt" aria-hidden="true" />
+          <strong>NovelAI 实时额度与生图花费</strong>
+          {tierLabel && <span class="stm-nai-tier-badge">{tierLabel}</span>}
+        </div>
+        <button
+          type="button"
+          class="stn-btn stn-btn-small"
+          disabled={!ready || loading}
+          onClick={() => { void refreshNaiSubscriptionQuota({ quiet: false }); }}
+        >
+          <i class={`fa-solid fa-rotate ${loading ? 'fa-spin' : ''}`} />
+          {loading ? '查询中…' : '查询额度'}
+        </button>
+      </div>
+
+      {!ready ? (
+        <small class="stn-muted">填写上方 `pst-...` 密钥后即可查询剩余 Anlas、V5 免费电池百分比及每次生图实际扣点。</small>
+      ) : !snap ? (
+        <small class="stn-muted">
+          {loading ? '正在向 NovelAI 查询账户订阅额度…' : '点击右上角「查询额度」可读取剩余赠送/永久 Anlas 与 V5 电池百分比。'}
+        </small>
+      ) : (
+        <div class="stm-nai-quota-grid">
+          <div class="stm-nai-quota-stat">
+            <span class="stm-nai-stat-label">总可用 Anlas</span>
+            <strong class="stm-nai-stat-val">{snap.totalAnlas.toLocaleString('zh-CN')}</strong>
+            <small class="stm-nai-stat-sub">
+              订阅赠送 {snap.fixedAnlas.toLocaleString('zh-CN')} · 永久 {snap.purchasedAnlas.toLocaleString('zh-CN')}
+            </small>
+          </div>
+
+          <div class="stm-nai-quota-stat">
+            <span class="stm-nai-stat-label">V5 免费额度（电池）</span>
+            {snap.batteryPercent !== null ? (
+              <>
+                <strong class="stm-nai-stat-val">{fmtPct1(snap.batteryPercent)}%</strong>
+                <div class="stm-nai-bat-bar" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, Math.max(0, snap.batteryPercent))}%` }} />
+                </div>
+              </>
+            ) : (
+              <>
+                <strong class="stm-nai-stat-val is-dim">—</strong>
+                <small class="stm-nai-stat-sub">当前接口未返回 V5 电池字段</small>
+              </>
+            )}
+          </div>
+
+          <div class="stm-nai-quota-stat">
+            <span class="stm-nai-stat-label">最近一次生图花费</span>
+            {lastSpend ? (
+              <>
+                <strong class="stm-nai-stat-val is-accent">{formatNaiSpendShort(lastSpend)}</strong>
+                <small class="stm-nai-stat-sub">
+                  {lastSpend.anlasSpent > 0
+                    ? `扣赠送 ${lastSpend.fixedSpent} / 扣永久 ${lastSpend.purchasedSpent}`
+                    : '未扣 Anlas 点数'}
+                </small>
+              </>
+            ) : (
+              <>
+                <strong class="stm-nai-stat-val is-dim">待生图统计</strong>
+                <small class="stm-nai-stat-sub">生图后自动对比前后差值</small>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

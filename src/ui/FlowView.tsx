@@ -105,7 +105,7 @@ function ShowInChat() {
       <div class="stn-show-block">
       <div class="stn-show-group"><PlaceIcon at="bottom" phone={phone} />{U.showBottom}</div>
       <div class="stn-show-list">
-        <ShowRow label={U.showBird} sample={<><i class="fa-solid fa-compass stn-show-crow" />写完了 · 54 秒 · 949 tokens · $0.21</>} checked={bird} onChange={setBirdOn} />
+        <ShowRow label={U.showBird} sample={<><i class="fa-solid fa-compass stn-show-crow" />写完了 · 54 秒 · $0.21</>} checked={bird} onChange={setBirdOn} />
       </div>
       </div>
       </div>

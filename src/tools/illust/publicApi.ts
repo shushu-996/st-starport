@@ -81,6 +81,7 @@ export interface StarPortIllustPublicApi {
   generateImageRaw: (opts: RawIllustGenerateOptions | string) => Promise<RawIllustGenerateResult>;
   openDraftDialog: (selectedText: string, mesId?: number) => boolean;
   openStudio: (tab?: IllustStudioTab) => void;
+  openGallery: () => void;
 }
 
 function resolveLatestStoryFloor(): number {
@@ -245,6 +246,10 @@ export function createStarPortIllustApi(): StarPortIllustPublicApi {
     openStudio(tab) {
       openStarPaint(tab);
     },
+
+    openGallery() {
+      openStarPaint('gallery');
+    },
   };
 }
 
@@ -282,6 +287,12 @@ export function registerStarPortIllustSlashCommands(): void {
       return String(n);
     }
 
+    const isGallery = String(args.gallery ?? '').toLowerCase() === 'true' || String(args.gallery ?? '') === '1';
+    if (isGallery) {
+      api.openGallery();
+      return '';
+    }
+
     const isDraft = String(args.draft ?? '').toLowerCase() === 'true';
     if (isDraft) {
       api.openDraftDialog(text || '（请在此输入或补充想拆解的画面片段）', targetFloor);
@@ -306,7 +317,7 @@ export function registerStarPortIllustSlashCommands(): void {
   };
 
   const helpString =
-    '调用星绘生图引擎。支持参数：floor=楼层号（省略为最新楼）、mode=default|comic|gaze_duo|gaze_c|gaze_u、style=画风名、pause=true|false（暂停或恢复自动生图）、stop=true（停止当前生图）、raw=true（纯生图返回图片URL不入楼）、draft=true（打开0点数生词微调窗）；末尾可附画面文字。';
+    '调用星绘生图引擎。支持参数：floor=楼层号（省略为最新楼）、mode=default|comic|gaze_duo|gaze_c|gaze_u、style=画风名、pause=true|false（暂停或恢复自动生图）、stop=true（停止当前生图）、gallery=true（打开插图画廊）、raw=true（纯生图返回图片URL不入楼）、draft=true（打开0点数生词微调窗）；末尾可附画面文字。';
 
   try {
     if (!c.SlashCommandParser.commands?.['starport-illust']) {
@@ -405,6 +416,10 @@ export function installStarPortIllustPublicApi(): StarPortIllustPublicApi {
             if (action === 'generateImageRaw') {
               const res = await api.generateImageRaw(payload as unknown as RawIllustGenerateOptions);
               return reply(true, res);
+            }
+            if (action === 'openGallery') {
+              api.openGallery();
+              return reply(true, true);
             }
             if (action === 'openDraftDialog') {
               return reply(

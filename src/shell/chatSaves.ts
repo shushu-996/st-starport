@@ -1,13 +1,27 @@
 /**
- * 存档页（酒馆的聊天记录列表）每一条的排法，只在三栏界面里：
+ * 存档页（酒馆的聊天记录列表 `#select_chat_div`）每一条的排法与增强：
  *
- *   存档名 ……………………………… ⋯      （⋯ 里是 改名 / 导出 JSONL / 导出 TXT / 删除…）
+ *   [📌] 备注别名（原存档名） ……… ⋯   （⋯ 里含 分支置顶 / 中文备注别名 / 改底层名 / 导出 / 删除…）
  *   最后一条消息，最多两行
  *   11/7 15:37 · 3.6 KB · 7 条消息
  *
- * 酒馆原来那排小图标（铅笔、导出、骷髅）藏起来，菜单里的每一项就是去点酒馆自己的那个按钮，
- * 改名、导出、删除都还是酒馆来做（删除照样先问）。每条只加一个「⋯」和一行灰字，不挪酒馆的东西。
+ * 安全铁律：绝不覆写酒馆原生 `.select_chat_block_filename` 的 `textContent`！
+ * 酒馆 jQuery 的 `.renameChatButton` 与 `.exportChatButton` 会直接读取 `.select_chat_block_filename` 文本拼 `.jsonl` 路径；
+ * 我们仅在三栏界面下用兄弟节点 `.stm-chat-title-view` 呈现中文备注与置顶徽标，底层原名原封不动保留。
  */
+import { effect } from '@preact/signals';
+import { normalizeChatId, type ChatSaveTarget } from '../core/chatNotes';
+import { toast } from '../st/st';
+import {
+  chatNotesTick,
+  currentChatOwnerTarget,
+  getChatAlias,
+  installChatNotesWatch,
+  isChatBranchPinned,
+  promptEditChatAlias,
+  setChatAlias,
+  toggleChatBranchPinned,
+} from '../tools/chatNotes';
 import { openFloatMenu } from '../ui/floatMenu';
 
 const DONE = 'stn-chat-enhanced';
@@ -18,7 +32,6 @@ function p2(n: number): string {
 
 /** 「Nov 7, 2026 3:37 PM」→「11/7 15:37」（不是今年的写年份）。读不懂就照原样。 */
 function shortDate(text: string): string {
-  // 酒馆按界面语言写日期：英文「Nov 7, 2026 3:37 PM」或中文「2026年11月7日 15:37」
   const zh = text.match(/(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})/);
   const t = zh ? new Date(+zh[1], +zh[2] - 1, +zh[3], +zh[4], +zh[5]).getTime() : Date.parse(text);
   if (Number.isNaN(t)) return text;
@@ -29,7 +42,9 @@ function shortDate(text: string): string {
 
 function metaText(block: Element): string {
   const date = block.querySelector('.chat_messages_date')?.textContent?.trim() ?? '';
-  const size = (block.querySelector('.chat_file_size')?.textContent ?? '').replace(/[(),\s]/g, '').replace(/([\d.]+)\s*([KMG]?B)/i, '$1 $2');
+  const size = (block.querySelector('.chat_file_size')?.textContent ?? '')
+    .replace(/[(),\s]/g, '')
+    .replace(/([\d.]+)\s*([KMG]?B)/i, '$1 $2');
   const num = (block.querySelector('.chat_messages_num')?.textContent ?? '').replace(/[^\d]/g, '');
   return [date && shortDate(date), size, num && `${num} 条消息`].filter(Boolean).join(' · ');
 }
@@ -41,12 +56,134 @@ function press(el: Element | null): void {
   else (el as HTMLElement).click();
 }
 
+function resolveBlockChatId(block: Element): string {
+  const attr = block.getAttribute('file_name') ?? '';
+  if (attr.trim()) return normalizeChatId(attr);
+  const raw = block.querySelector('.select_chat_block_filename')?.textContent ?? '';
+  return normalizeChatId(raw);
+}
+
+function resolveBlockTarget(block: Element): ChatSaveTarget {
+  return currentChatOwnerTarget(resolveBlockChatId(block));
+}
+
+function refreshBlockTitleView(block: Element): boolean {
+  const titleView = block.querySelector<HTMLElement>('.stm-chat-title-view');
+  if (!titleView) return false;
+  const rawName = (block.querySelector('.select_chat_block_filename')?.textContent ?? '').trim();
+  const cleanOrig = rawName.replace(/\.jsonl$/i, '');
+  const target = resolveBlockTarget(block);
+  const alias = getChatAlias(target);
+  const pinned = isChatBranchPinned(target);
+
+  block.classList.toggle('stm-branch-pinned', pinned);
+  titleView.textContent = '';
+
+  if (pinned) {
+    const pinEl = document.createElement('span');
+    pinEl.className = 'stm-chat-pin-badge';
+    pinEl.title = '已置顶存档分支';
+    pinEl.innerHTML = '<i class="fa-solid fa-thumbtack" aria-hidden="true"></i>';
+    titleView.appendChild(pinEl);
+  }
+
+  const mainEl = document.createElement('span');
+  mainEl.className = 'stm-chat-title-main';
+  mainEl.textContent = alias || rawName || '存档';
+  titleView.appendChild(mainEl);
+
+  if (alias && cleanOrig) {
+    const subEl = document.createElement('small');
+    subEl.className = 'stm-chat-title-orig';
+    subEl.textContent = cleanOrig;
+    titleView.appendChild(subEl);
+  }
+
+  return pinned;
+}
+
+let sortingList = false;
+
+function refreshAndSortChatList(list: HTMLElement): void {
+  if (sortingList) return;
+  const wrappers = Array.from(list.children).filter((el): el is HTMLElement =>
+    el.classList.contains('select_chat_block_wrapper') || el.classList.contains('select_chat_block'),
+  );
+  if (!wrappers.length) return;
+
+  wrappers.forEach((w, idx) => {
+    if (!w.dataset.stmOrigOrder) {
+      w.dataset.stmOrigOrder = String(idx);
+    }
+  });
+
+  const entries = wrappers.map((wrapper) => {
+    const block = wrapper.classList.contains('select_chat_block')
+      ? wrapper
+      : wrapper.querySelector('.select_chat_block');
+    const pinned = block ? refreshBlockTitleView(block) : false;
+    const origOrder = Number(wrapper.dataset.stmOrigOrder ?? 0);
+    return { wrapper, pinned, origOrder };
+  });
+
+  const desired = [...entries].sort(
+    (a, b) => Number(b.pinned) - Number(a.pinned) || a.origOrder - b.origOrder,
+  );
+
+  const changed = desired.some((item, i) => item.wrapper !== wrappers[i]);
+  if (!changed) return;
+
+  sortingList = true;
+  try {
+    for (const item of desired) {
+      list.appendChild(item.wrapper);
+    }
+  } finally {
+    sortingList = false;
+  }
+}
+
 // ---------------------------------------------------------------- 菜单 ---
 
-function openMenu(block: Element, anchor: HTMLElement): void {
-  const name = block.querySelector('.select_chat_block_filename')?.textContent?.trim() ?? '存档';
-  openFloatMenu(anchor, name, [
-    { label: '改名', icon: 'fa-pen', run: () => press(block.querySelector('.renameChatButton')) },
+function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void {
+  const rawName = block.querySelector('.select_chat_block_filename')?.textContent?.trim() ?? '存档';
+  const cleanOrig = rawName.replace(/\.jsonl$/i, '');
+  const target = resolveBlockTarget(block);
+  const alias = getChatAlias(target);
+  const pinned = isChatBranchPinned(target);
+
+  openFloatMenu(anchor, alias ? `${alias}（${cleanOrig}）` : cleanOrig, [
+    {
+      label: pinned ? '取消分支置顶' : '置顶此存档分支',
+      icon: 'fa-thumbtack',
+      run: () => {
+        const nextPinned = toggleChatBranchPinned(target);
+        refreshAndSortChatList(list);
+        toast('success', nextPinned ? '已置顶该存档分支' : '已取消存档分支置顶');
+      },
+    },
+    {
+      label: alias ? '修改中文备注名…' : '设置中文备注名（不改原档名）…',
+      icon: 'fa-tag',
+      run: async () => {
+        await promptEditChatAlias(target, cleanOrig);
+        refreshAndSortChatList(list);
+      },
+    },
+    ...(alias
+      ? [
+          {
+            label: '清除中文备注名',
+            icon: 'fa-eraser',
+            run: () => {
+              setChatAlias(target, '');
+              refreshAndSortChatList(list);
+              toast('info', '已恢复显示原存档文件名');
+            },
+          },
+        ]
+      : []),
+    { label: '改底层文件名…', icon: 'fa-pen', run: () => press(block.querySelector('.renameChatButton')) },
     { label: '导出 JSONL', icon: 'fa-file-export', run: () => press(block.querySelector('.exportRawChatButton')) },
     { label: '导出 TXT', icon: 'fa-file-lines', run: () => press(block.querySelector('.exportChatButton')) },
     { label: '删除…', icon: 'fa-trash-can', danger: true, run: () => press(block.querySelector('.PastChat_cross')) },
@@ -55,22 +192,32 @@ function openMenu(block: Element, anchor: HTMLElement): void {
 
 // ------------------------------------------------------------- 每一条 ---
 
-function enhance(block: Element): void {
+function enhance(block: Element, list: HTMLElement): void {
   if (block.classList.contains(DONE)) return;
-  block.classList.add(DONE);
+  block.classList.add(DONE, 'stm-title-managed');
+
+  const titleView = document.createElement('div');
+  titleView.className = 'stm-chat-title-view';
+
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'stn-chat-more';
-  more.title = '改名、导出、删除';
+  more.title = '分支置顶、中文备注名、改名、导出、删除';
   more.setAttribute('aria-label', '更多');
   more.setAttribute('aria-haspopup', 'menu');
   more.innerHTML = '<i class="fa-solid fa-ellipsis"></i>';
-  // 点「⋯」不要顺带打开这个存档（整条点一下是打开）
-  more.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openMenu(block, more); });
+  more.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    openMenu(block, more, list);
+  });
+
   const meta = document.createElement('div');
   meta.className = 'stn-chat-meta';
   meta.textContent = metaText(block);
-  block.append(more, meta);
+
+  block.append(titleView, more, meta);
+  refreshBlockTitleView(block);
 }
 
 let installed = false;
@@ -78,11 +225,26 @@ let installed = false;
 export function installChatSaves(): void {
   if (installed) return;
   const list = document.getElementById('select_chat_div');
-  if (!list) { setTimeout(installChatSaves, 1000); return; }
+  if (!list) {
+    setTimeout(installChatSaves, 1000);
+    return;
+  }
   installed = true;
-  const scan = () => { for (const b of list.querySelectorAll('.select_chat_block')) enhance(b); };
+  installChatNotesWatch();
+
+  const scan = () => {
+    if (sortingList) return;
+    for (const b of list.querySelectorAll('.select_chat_block')) enhance(b, list);
+    refreshAndSortChatList(list);
+  };
   scan();
-  // 每次打开存档页，酒馆都会重新生成这些条目
-  // 只看直接加进来的条目（我们自己往条目里加东西不会再触发）
-  new MutationObserver(scan).observe(list, { childList: true });
+
+  new MutationObserver(() => {
+    if (!sortingList) scan();
+  }).observe(list, { childList: true });
+
+  effect(() => {
+    void chatNotesTick.value;
+    refreshAndSortChatList(list);
+  });
 }

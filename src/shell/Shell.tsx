@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Menu } from '../ui/Menu';
 import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../tools/update';
 import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
-import { ctx, currentCharacter, saveSettings, settings, confirmText } from '../st/st';
+import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
 import { openGacha, openGlobal, openStarPaint, sheetOpen, sheetStandaloneIllust, shellActive } from '../ui/views';
 import { DRAWERS, drawerButtonHandlers, extButtonHandlers, extDrawers, openDrawer, openDrawers, openExt, type DrawerKey } from './drawers';
@@ -29,6 +29,7 @@ import { useLazyComponent } from '../ui/LazyMount';
 const loadHomeGallery = () => import('./Home');
 import { charsTick, isCurrent as isCurrentChar, listCharacters, openCharacter, sortCharacters, type CharItem } from './characters';
 import { openFloatMenu } from '../ui/floatMenu';
+import { chatNotesTick, getChatAlias, promptEditChatAlias, setChatAlias } from '../tools/chatNotes';
 import {
   currentChatKey,
   deleteRecentChat,
@@ -172,10 +173,28 @@ function newChat(): void {
 
 // ---------------------------------------------------------------- left ---
 
-/** 每一行右下角一个「⋯」：置顶、这张卡的所有存档、删除这个存档。 */
+/** 每一行右下角一个「⋯」：置顶、存档备注名、这张卡的所有存档、删除这个存档。 */
 function recentMenu(r: RecentChat, anchor: HTMLElement): void {
-  openFloatMenu(anchor, `${r.name} · ${prettyChatName(r.chatId, r.name)}`, [
+  const target = { avatar: r.avatar, group: r.group, chatId: r.chatId };
+  const alias = getChatAlias(target);
+  const origName = prettyChatName(r.chatId, r.name);
+  openFloatMenu(anchor, `${r.name} · ${alias || origName}`, [
     { label: r.pinned ? '取消置顶' : '置顶', icon: 'fa-thumbtack', run: () => togglePinnedChat(r) },
+    {
+      label: alias ? '修改存档备注名…' : '设置存档备注名…',
+      icon: 'fa-tag',
+      run: () => { void promptEditChatAlias(target, origName); },
+    },
+    ...(alias
+      ? [{
+          label: '清除存档备注名',
+          icon: 'fa-eraser',
+          run: () => {
+            setChatAlias(target, '');
+            toast('info', '已清除存档备注名');
+          },
+        }]
+      : []),
     { label: '所有存档', icon: 'fa-clock-rotate-left', run: async () => {
       await openRecentChat(r);
       // 等真的换到这个聊天再打开存档页（大聊天载入慢，不等的话会列出上一张卡的存档）
@@ -188,19 +207,22 @@ function recentMenu(r: RecentChat, anchor: HTMLElement): void {
 }
 
 function RecentRow({ r, current }: { r: RecentChat; current: boolean }) {
+  void chatNotesTick.value;
+  const alias = getChatAlias({ avatar: r.avatar, group: r.group, chatId: r.chatId });
   return (
     <div class="stn-recent-item">
-    <button type="button" class={`stn-recent-row ${current ? 'current' : ''}`} onClick={() => { void openRecentChat(r); }} title={`${r.name} · ${r.chatId}`}>
+    <button type="button" class={`stn-recent-row ${current ? 'current' : ''}`} onClick={() => { void openRecentChat(r); }} title={`${r.name}${alias ? ` · [${alias}]` : ''} · ${r.chatId}`}>
       <img class="stn-recent-avatar" src={r.thumb} alt="" loading="lazy" />
       <span class="stn-recent-main">
         <span class="stn-recent-line1">
           <span class="stn-recent-name">{r.name}</span>
+          {alias && <span class="stm-recent-alias-tag" title={`存档备注：${alias}`}>{alias}</span>}
           <span class="stn-recent-time">{shortTime(r.time)}</span>
         </span>
-        <span class="stn-recent-preview">{r.preview || prettyChatName(r.chatId, r.name)}</span>
+        <span class="stn-recent-preview">{r.preview || alias || prettyChatName(r.chatId, r.name)}</span>
       </span>
     </button>
-    <button type="button" class="stn-recent-more" title="置顶、所有存档、删除" aria-label="更多" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); recentMenu(r, e.currentTarget as HTMLElement); }}>
+    <button type="button" class="stn-recent-more" title="置顶、备注存档名、所有存档、删除" aria-label="更多" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); recentMenu(r, e.currentTarget as HTMLElement); }}>
       <i class="fa-solid fa-ellipsis" />
     </button>
     </div>
@@ -212,10 +234,18 @@ const RECENT_PAGE = 40;
 
 function ChatList({ q }: { q: string }) {
   void chatTick.value; // re-render current-chat highlight
+  void chatNotesTick.value;
   const [limit, setLimit] = useState(RECENT_PAGE);
   useEffect(() => { if (!recentChats.value.length) refreshRecentSoon(200); }, []);
   const query = q.trim().toLowerCase();
-  const matched = useMemo(() => recentChats.value.filter((r) => matchSearch(query, r.name, r.preview, r.chatId)), [recentChats.value, query]);
+  const matched = useMemo(
+    () =>
+      recentChats.value.filter((r) => {
+        const alias = getChatAlias({ avatar: r.avatar, group: r.group, chatId: r.chatId });
+        return matchSearch(query, r.name, alias, r.preview, r.chatId);
+      }),
+    [recentChats.value, query, chatNotesTick.value],
+  );
   const more = query ? 0 : Math.max(0, matched.length - limit);
   const groups = useMemo(() => {
     const out: { label: string; items: RecentChat[] }[] = [];
@@ -395,6 +425,15 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           <i class="fa-solid fa-wand-magic-sparkles fa-fw" aria-hidden="true" />
           <span>{ILLUSTRATION_NAME}</span>
         </button>
+        <button
+          type="button"
+          class="stm-ext-mini-pill"
+          title="一键打开星绘插图画廊（浏览当前对话插图、全角色历史相册与批量删图）"
+          onClick={() => { openStarPaint('gallery'); onAction?.(); }}
+        >
+          <i class="fa-regular fa-images fa-fw" aria-hidden="true" />
+          <span>画廊</span>
+        </button>
         {thirdPartyExts.map((x) => {
           const active = openExt.value.includes(x.id);
           const h = extButtonHandlers(x);
@@ -568,6 +607,7 @@ function SwitchProgress() {
 
 function NavBar() {
   void chatTick.value;
+  void chatNotesTick.value;
   void homeActive.value; // re-render when the temporary chat opens
   const c = ctx();
   const char = currentCharacter();

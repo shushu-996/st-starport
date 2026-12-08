@@ -322,3 +322,42 @@ export function isSafePureReadingTapTarget(
   if (target.closest(INTERACTIVE_CLOSEST_SEL)) return false;
   return Boolean(target.closest('#chat .mes_text') || target.id === 'chat' || target.classList.contains('mes'));
 }
+
+/* ============================================================================
+ * 删楼防跳回顶部（锁定最新楼层）纯判定算法（修复 TT iOS 等 WebView 删楼跳回第 1 楼）
+ * ============================================================================ */
+
+export function computeBottomScrollTop(scrollHeight: number, clientHeight: number): number {
+  const sh = Number(scrollHeight) || 0;
+  const ch = Number(clientHeight) || 0;
+  return Math.max(0, Math.round(sh - ch));
+}
+
+export function shouldSnapBackAfterDelete(params: {
+  enabled: boolean;
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+  userInteracted: boolean;
+  forceBottom?: boolean;
+}): boolean {
+  const { enabled, scrollTop, scrollHeight, clientHeight, userInteracted, forceBottom = false } = params;
+  if (!enabled || userInteracted) return false;
+  const maxScroll = computeBottomScrollTop(scrollHeight, clientHeight);
+  if (maxScroll <= 4) return false;
+  if (forceBottom) return true;
+  return scrollTop < Math.max(0, maxScroll - 24);
+}
+
+export function isChatMesRemovalMutation(params: {
+  enabled: boolean;
+  removedMesCount: number;
+  addedMesCount: number;
+  remainingMesCount: number;
+  sameChatIdentity: boolean;
+  hasDeleteIntent: boolean;
+}): boolean {
+  const { enabled, removedMesCount, addedMesCount, remainingMesCount, sameChatIdentity, hasDeleteIntent } = params;
+  if (!enabled || !sameChatIdentity || !hasDeleteIntent) return false;
+  return removedMesCount > 0 && addedMesCount === 0 && remainingMesCount > 0;
+}

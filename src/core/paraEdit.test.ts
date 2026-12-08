@@ -3,6 +3,7 @@ import {
   buildParagraphRewritePrompt,
   cleanRewrittenParagraph,
   computeSelectionPillPosition,
+  isFloatingSelectionObstacleCandidate,
   locateParagraphInRawMessage,
   locateUnprotectedSubstring,
   normalizeProseForMatch,
@@ -149,5 +150,95 @@ describe('paraEdit core', () => {
     };
     expect(rectsOverlapWithPad(sideRect, beFloatBar, 4)).toBe(false);
     expect(rectsOverlapWithPad(sideRect, mobileNativeMenuZone, 4)).toBe(false);
+  });
+
+  it('universally detects third-party floating selection buttons and never overlaps near bottom of viewport', () => {
+    const firstRect = { left: 32, top: 960, right: 760, bottom: 984, width: 728, height: 24 };
+    const lastRect = { left: 32, top: 990, right: 740, bottom: 1014, width: 708, height: 24 };
+
+    // 1. Universal detector recognizes arbitrary fixed/absolute pill near selection (e.g. BaiBai selection button)
+    const baibaiBtn = { left: 590, top: 1022, right: 750, bottom: 1058, width: 160, height: 36 };
+    expect(
+      isFloatingSelectionObstacleCandidate({
+        rect: baibaiBtn,
+        firstRect,
+        lastRect,
+        viewportWidth: 807,
+        viewportHeight: 1098,
+        position: 'fixed',
+        pointerEvents: 'auto',
+      }),
+    ).toBe(true);
+
+    // Rejects full-screen shadow host overlay with pointer-events: none or giant dimensions
+    expect(
+      isFloatingSelectionObstacleCandidate({
+        rect: { left: 0, top: 0, right: 807, bottom: 1098, width: 807, height: 1098 },
+        firstRect,
+        lastRect,
+        viewportWidth: 807,
+        viewportHeight: 1098,
+        position: 'fixed',
+        pointerEvents: 'none',
+      }),
+    ).toBe(false);
+
+    // Rejects distant top header pill far from selection
+    expect(
+      isFloatingSelectionObstacleCandidate({
+        rect: { left: 40, top: 12, right: 160, bottom: 44, width: 120, height: 32 },
+        firstRect,
+        lastRect,
+        viewportWidth: 807,
+        viewportHeight: 1098,
+        position: 'fixed',
+        pointerEvents: 'auto',
+      }),
+    ).toBe(false);
+
+    // 2. Near bottom of viewport (1098px high) where under-obstacle overflows bottom,
+    //    places pill side-by-side or above selection instead of falling back onto baibaiBtn
+    const pos = computeSelectionPillPosition({
+      firstRect,
+      lastRect,
+      pillWidth: 204,
+      pillHeight: 34,
+      viewportWidth: 807,
+      viewportHeight: 1098,
+      obstacleRects: [baibaiBtn],
+    });
+    const pillRect = {
+      left: pos.left,
+      top: pos.top,
+      right: pos.left + 204,
+      bottom: pos.top + 34,
+      width: 204,
+      height: 34,
+    };
+    expect(rectsOverlapWithPad(pillRect, baibaiBtn, 4)).toBe(false);
+
+    // 3. Even on narrow phone (360px wide) near bottom where side-by-side AND below-obstacle both cannot fit,
+    //    jumps cleanly above selection rather than covering the third-party button
+    const narrowFirst = { left: 16, top: 720, right: 344, bottom: 744, width: 328, height: 24 };
+    const narrowLast = { left: 16, top: 748, right: 340, bottom: 772, width: 324, height: 24 };
+    const narrowObs = { left: 70, top: 780, right: 290, bottom: 816, width: 220, height: 36 };
+    const narrowPos = computeSelectionPillPosition({
+      firstRect: narrowFirst,
+      lastRect: narrowLast,
+      pillWidth: 204,
+      pillHeight: 34,
+      viewportWidth: 360,
+      viewportHeight: 830,
+      obstacleRects: [narrowObs],
+    });
+    const narrowPill = {
+      left: narrowPos.left,
+      top: narrowPos.top,
+      right: narrowPos.left + 204,
+      bottom: narrowPos.top + 34,
+      width: 204,
+      height: 34,
+    };
+    expect(rectsOverlapWithPad(narrowPill, narrowObs, 4)).toBe(false);
   });
 });

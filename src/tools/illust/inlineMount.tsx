@@ -12,24 +12,31 @@ import { signal } from '@preact/signals';
 import {
   DISPLAY_SIZE_HEIGHTS,
   findBestParagraphIndex,
+  fmtPct1,
+  formatNaiSpendCompact,
+  formatNaiSpendShort,
+  formatNaiSpendTooltip,
+  formatNaiTierLabel,
   isAiStoryChatMessage,
   isErroredOrRateLimitedFloorMessage,
   isStoryChatMessage,
   NAI_MODELS,
   OAI_IMAGE_MODELS,
+  shouldTriggerAutoBonusOnFloor,
   type CastKind,
   type DirectorScenePlan,
   type MessageIllustration,
 } from '../../core/illust';
-import { ctx, settings, toast, type Any, type IllustBackendId } from '../../st/st';
+import { confirmText, ctx, settings, toast, type Any, type IllustBackendId } from '../../st/st';
 import {
   addIllustrationToUserRotation,
   bindImageAsCharacterRef,
   cancelFloorGeneration,
   cancelIllustCardGeneration,
   createNewUserPersonaFromIllustration,
-  deleteMessageIllustration,
+  fetchNaiSubscriptionQuota,
   floorErrors,
+  generateBonusBlindBoxForMessage,
   generateIllustrationForMessage,
   generatingFloorAnchors,
   generatingFloors,
@@ -38,22 +45,33 @@ import {
   handleMessageSwipedOrRegenerated,
   illustErrors,
   illustTick,
+  naiQuotaLoading,
+  naiQuotaSnap,
+  openBonusBoxDialog,
   pruneChatIllustrationsByImagePaths,
   pruneChatTimelineForCurrentFloors,
   readMessageIllustrations,
   reconcileMissingChatIllustrations,
+  refreshNaiSubscriptionQuota,
+  removeIllustrationAndFile,
   setAutoGeneratePaused,
   setIllustrationAsCurrentUserAvatar,
   setMessageIllustrationCollapsed,
   switchIllustrationVersion,
+  unwrapMessageBonusIllustration,
   updateIllustConfig,
 } from './engine';
+import { openStarPaint } from '../../ui/views';
 import { collectStoryParagraphBlocks, MOUNT_CLS, mountHostInStory, STATUS_MOUNT_CLS } from './domStory';
 import { openNaiInspector } from './naiInspect';
 import { Tag } from '../../ui/common';
 import { MoreMenu, type MoreItem } from '../../ui/Menu';
+import { NaiQuotaBar } from '../../ui/NaiQuotaBar';
 
 const BTN_CLS = 'stm-mes-illust-btn';
+const BONUS_BTN_CLS = 'stm-mes-bonus-btn';
+/** 会话内刚拆开盲盒的插图 ID（触发典藏画框揭晓闪光动画） */
+const recentlyUnwrappedSet = new Set<string>();
 
 /** 全屏灯箱预览状态 */
 export const lightboxIllust = signal<MessageIllustration | null>(null);
@@ -84,11 +102,16 @@ const CAST_LABELS: Record<CastKind, string> = {
 
 /** 会话内手动展开/折叠状态记忆（避免楼层重绘冲掉手动开关） */
 const manualCollapseMap = new Map<string, boolean>();
+/** 会话内单张插图卡展开的 NovelAI 剩余点数抽屉记忆 */
+const manualQuotaOpenSet = new Set<string>();
 
 function IllustCard({ messageId, item }: { messageId: number; item: MessageIllustration }) {
   void illustTick.value;
+  const liveQuotaSnap = naiQuotaSnap.value;
+  const quotaLoading = naiQuotaLoading.value;
   const cfg = getIllustConfig();
   const [editing, setEditing] = useState(false);
+  const [quotaOpen, setQuotaOpen] = useState<boolean>(() => manualQuotaOpenSet.has(item.id));
   const [quickRailOpen, setQuickRailOpen] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<boolean>(
@@ -144,6 +167,23 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     manualCollapseMap.set(item.id, next);
     setCollapsed(next);
     setMessageIllustrationCollapsed(messageId, item.id, next);
+  };
+
+  const setQuotaOpenState = (next: boolean) => {
+    if (next) manualQuotaOpenSet.add(item.id);
+    else manualQuotaOpenSet.delete(item.id);
+    setQuotaOpen(next);
+  };
+
+  const toggleQuotaDrawer = (forceOpen?: boolean) => {
+    const next = typeof forceOpen === 'boolean' ? forceOpen : !quotaOpen;
+    setQuotaOpenState(next);
+    if (next && cfg.backend === 'novelai') {
+      const cur = naiQuotaSnap.value;
+      if (!cur || Date.now() - cur.fetchedAt > 20_000) {
+        void fetchNaiSubscriptionQuota(cfg, { force: true });
+      }
+    }
   };
 
   const clearCardErr = () => {
@@ -209,6 +249,55 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     }
   };
 
+  if (item.bonusMeta && !item.bonusMeta.unwrapped) {
+    const boxStyle = item.bonusMeta.boxStyle || 'starlight';
+    const boxIcon =
+      boxStyle === 'capsule'
+        ? 'fa-circle-dot'
+        : boxStyle === 'envelope'
+          ? 'fa-envelope-open-text'
+          : 'fa-gift';
+    return (
+      <div
+        class={`stm-bonus-sealed-box theme-${boxStyle}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          recentlyUnwrappedSet.add(item.id);
+          unwrapMessageBonusIllustration(messageId, item.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            recentlyUnwrappedSet.add(item.id);
+            unwrapMessageBonusIllustration(messageId, item.id);
+          }
+        }}
+        title="点击拆开番外特典盲盒，揭晓典藏小卡"
+      >
+        <div class="stm-bonus-box-emblem" aria-hidden="true">
+          <i class={`fa-solid ${boxIcon}`} />
+        </div>
+        <div class="stm-bonus-box-copy">
+          <span class="stm-bonus-box-kicker">✦ 星绘番外特典盲盒 · 待拆封</span>
+          <b>「{item.bonusMeta.categoryLabel}」系列特典小卡已送达</b>
+          <small>轻点任意处拆开盲盒 ✨</small>
+        </div>
+        <button
+          type="button"
+          class="stm-bonus-box-del"
+          title="移除此盲盒"
+          onClick={(e) => {
+            e.stopPropagation();
+            void removeIllustrationAndFile(messageId, item.id, { deleteDiskFile: true });
+          }}
+        >
+          <i class="fa-solid fa-xmark" />
+        </button>
+      </div>
+    );
+  }
+
   if (collapsed) {
     return (
       <div class="stm-illust-collapsed" onClick={() => toggleCollapse(false)} title="点击展开插图">
@@ -222,7 +311,17 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     );
   }
 
+  const isNaiContext = cfg.backend === 'novelai' || item.backend === 'novelai' || Boolean(item.naiSpend);
   const moreItems: MoreItem[] = [
+    ...(isNaiContext
+      ? [
+          {
+            icon: 'fa-coins',
+            text: quotaOpen ? '收起 Key 剩余点数' : '查看当前 Key 剩余点数',
+            onClick: () => toggleQuotaDrawer(),
+          },
+        ]
+      : []),
     {
       icon: 'fa-id-card-clip',
       text: '将此图设为角色参考图',
@@ -234,14 +333,28 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     { icon: 'fa-magnifying-glass-sparkles', text: '解析此图画师串与参数', onClick: () => { void onInspectImage(); } },
     { icon: 'fa-eye-slash', text: '隐藏收起插图', onClick: () => toggleCollapse(true) },
     { icon: 'fa-download', text: '下载保存原图', onClick: () => downloadImage(item.imageUrl, item.plan.captionZh || 'illust') },
-    { icon: 'fa-trash-can', text: '从本楼移除插图', danger: true, onClick: () => deleteMessageIllustration(messageId, item.id) },
+    { icon: 'fa-trash-can', text: '从本楼移除并清理原图', danger: true, onClick: () => { void removeIllustrationAndFile(messageId, item.id, { deleteDiskFile: true }); } },
   ];
 
   const oaiKnownModels = OAI_IMAGE_MODELS.map((m) => m.id as string);
   const curOaiModel = cfg.oaiModel || 'image-2';
 
+  const isBonusCard = Boolean(item.bonusMeta);
+  const justUnwrapped = isBonusCard && recentlyUnwrappedSet.has(item.id);
+
   return (
-    <figure class={`stm-illust-card ${cardBusy ? 'is-regenerating' : ''}`} data-illust-id={item.id}>
+    <figure
+      class={`stm-illust-card ${cardBusy ? 'is-regenerating' : ''} ${isBonusCard ? 'is-bonus-frame' : ''} ${justUnwrapped ? 'is-just-unwrapped' : ''}`}
+      data-illust-id={item.id}
+    >
+      {item.bonusMeta && (
+        <div class="stm-bonus-frame-ribbon">
+          <span>
+            <i class="fa-solid fa-sparkles fa-wand-magic-sparkles" /> 番外特典 · {item.bonusMeta.categoryLabel}
+          </span>
+          <b>{item.bonusMeta.themeName}</b>
+        </div>
+      )}
       <div class="stm-illust-img-wrap" onClick={() => openIllustrationLightbox(item, messageId)} title="点击放大查看原图">
         <img
           src={item.imageUrl}
@@ -338,6 +451,24 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
         <div class="stm-illust-meta">
           <span class="stm-illust-caption" title={item.plan.captionZh || '剧情插图'}>{item.plan.captionZh || '剧情插图'}</span>
           <Tag>{CAST_LABELS[item.plan.cast] ?? '插图'}</Tag>
+          {item.naiSpend && (() => {
+            const compactSpend = formatNaiSpendCompact(item.naiSpend);
+            return (
+              <button
+                type="button"
+                class={`stm-nai-card-spend ${quotaOpen ? 'is-open' : ''} ${compactSpend.isBatteryOnly ? 'is-battery' : ''}`}
+                title={`${formatNaiSpendTooltip(item.naiSpend)}（点击展开当前 Key 实时剩余点数）`}
+                aria-expanded={quotaOpen}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleQuotaDrawer();
+                }}
+              >
+                <i class={`fa-solid ${compactSpend.isBatteryOnly ? 'fa-battery-three-quarters' : 'fa-bolt'}`} aria-hidden="true" />
+                <span>{compactSpend.text}</span>
+              </button>
+            );
+          })()}
         </div>
         <div class="stm-illust-actions">
           <button
@@ -347,11 +478,92 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
             onClick={() => setEditing(!editing)}
             title="查看分槽提示词、切换模型并微调重绘（自动保留旧图版本）"
           >
-            <i class="fa-solid fa-sliders" /> {editing ? '收起' : '微调重绘'}
+            <i class="fa-solid fa-sliders" /> {editing ? '收起' : <>微调<span class="stm-illust-edit-tail">重绘</span></>}
           </button>
           <MoreMenu title={item.plan.captionZh || '剧情插图'} img={item.imageUrl} items={moreItems} />
         </div>
       </figcaption>
+
+      {quotaOpen && (
+        <div class="stm-card-quota-pop" onClick={(e) => e.stopPropagation()}>
+          <div class="stm-nai-quota-items">
+            {liveQuotaSnap ? (
+              <>
+                <span class="stm-nai-q-pill">
+                  <i class="fa-solid fa-coins" aria-hidden="true" />
+                  <span>当前 Key 剩余</span>
+                  <b>{liveQuotaSnap.totalAnlas.toLocaleString('zh-CN')}</b>
+                  <small>Anlas（赠 {liveQuotaSnap.fixedAnlas.toLocaleString('zh-CN')} + 永 {liveQuotaSnap.purchasedAnlas.toLocaleString('zh-CN')}）</small>
+                  {formatNaiTierLabel(liveQuotaSnap.tier) && (
+                    <span class="stm-nai-tier-badge">{formatNaiTierLabel(liveQuotaSnap.tier)}</span>
+                  )}
+                </span>
+                {liveQuotaSnap.batteryPercent !== null && (
+                  <span class="stm-nai-q-pill is-battery">
+                    <i class="fa-solid fa-battery-three-quarters" aria-hidden="true" />
+                    <span>V5 电量</span>
+                    <b>{fmtPct1(liveQuotaSnap.batteryPercent)}%</b>
+                  </span>
+                )}
+              </>
+            ) : quotaLoading ? (
+              <span class="stm-nai-q-muted">
+                <i class="fa-solid fa-spinner fa-spin" aria-hidden="true" /> 正在查询当前 Key 剩余 Anlas 与 V5 电量…
+              </span>
+            ) : item.naiSpend ? (
+              <>
+                <span class="stm-nai-q-pill">
+                  <i class="fa-solid fa-coins" aria-hidden="true" />
+                  <span>生图后剩余</span>
+                  <b>{item.naiSpend.remainingAnlas.toLocaleString('zh-CN')}</b>
+                  <small>Anlas（赠 {item.naiSpend.remainingFixedAnlas.toLocaleString('zh-CN')} + 永 {item.naiSpend.remainingPurchasedAnlas.toLocaleString('zh-CN')}）</small>
+                </span>
+                {item.naiSpend.remainingBatteryPercent !== null && (
+                  <span class="stm-nai-q-pill is-battery">
+                    <i class="fa-solid fa-battery-three-quarters" aria-hidden="true" />
+                    <span>V5 电量</span>
+                    <b>{fmtPct1(item.naiSpend.remainingBatteryPercent)}%</b>
+                  </span>
+                )}
+              </>
+            ) : (
+              <span class="stm-nai-q-muted">点击右侧刷新读取当前 NovelAI Key 的剩余 Anlas 与 V5 电量</span>
+            )}
+
+            {item.naiSpend && (
+              <span class="stm-nai-q-pill is-spend">
+                <i class="fa-solid fa-bolt" aria-hidden="true" />
+                <span>
+                  本张：{formatNaiSpendShort(item.naiSpend)}
+                  {item.naiSpend.anlasSpent > 0 ? `（赠 ${item.naiSpend.fixedSpent} / 永 ${item.naiSpend.purchasedSpent}）` : ''}
+                </span>
+              </span>
+            )}
+          </div>
+
+          <div class="stm-card-quota-acts">
+            <button
+              type="button"
+              class="stn-iconbtn stm-nai-q-refresh"
+              disabled={quotaLoading}
+              title="实时刷新当前 Key 剩余 Anlas 与 V5 电池额度"
+              aria-label="刷新当前 Key 额度"
+              onClick={() => { void refreshNaiSubscriptionQuota({ quiet: false }); }}
+            >
+              <i class={`fa-solid fa-rotate ${quotaLoading ? 'fa-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              class="stn-iconbtn stm-nai-q-refresh"
+              title="收起额度详情"
+              aria-label="收起额度详情"
+              onClick={() => setQuotaOpenState(false)}
+            >
+              <i class="fa-solid fa-xmark" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {(cardBusy || cardErr) && (
         <div class={`stm-card-regen-status ${cardErr && !cardBusy ? 'is-error' : 'is-busy'}`} onClick={(e) => e.stopPropagation()}>
@@ -391,6 +603,7 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
 
       {editing && (
         <div class="stm-illust-editor" onClick={(e) => e.stopPropagation()}>
+          <NaiQuotaBar compact />
           <div class="stm-illust-editor-grid">
             <label class="stn-field">
               <span class="stn-field-head"><span class="stn-field-label">生图通道</span></span>
@@ -661,9 +874,22 @@ export function IllustLightbox() {
         <div class="stm-lightbox-foot">
           <div class="stm-lightbox-meta">
             <b>{liveItem.plan.captionZh}</b>
-            <small>{liveItem.backend} · {liveItem.model} · {liveItem.width}×{liveItem.height} · Seed {liveItem.seed}</small>
+            <small>
+              {liveItem.backend} · {liveItem.model} · {liveItem.width}×{liveItem.height} · Seed {liveItem.seed}
+              {liveItem.naiSpend && ` · ⚡ ${formatNaiSpendShort(liveItem.naiSpend)}（剩 ${liveItem.naiSpend.remainingAnlas.toLocaleString('zh-CN')} Anlas${liveItem.naiSpend.remainingBatteryPercent !== null ? ` / 电量 ${liveItem.naiSpend.remainingBatteryPercent}%` : ''}）`}
+            </small>
           </div>
           <div class="stm-lightbox-btns">
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              onClick={() => {
+                closeLb();
+                openStarPaint('gallery');
+              }}
+            >
+              <i class="fa-regular fa-images" /> 打开画廊
+            </button>
             <button type="button" class="stn-btn stn-btn-small" onClick={() => { void setIllustrationAsCurrentUserAvatar(liveItem.imageUrl); }}>
               <i class="fa-solid fa-user-check" /> 设为当前 User 头像
             </button>
@@ -674,6 +900,24 @@ export function IllustLightbox() {
             <button type="button" class="stn-btn stn-btn-small" onClick={() => downloadImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust')}>
               <i class="fa-solid fa-download" /> 下载原图
             </button>
+            {lbCtx && (
+              <button
+                type="button"
+                class="stn-btn stn-btn-small stm-stop-btn"
+                onClick={() => {
+                  const targetFloor = lbCtx.messageId;
+                  const targetId = lbCtx.illustId;
+                  void (async () => {
+                    if (!(await confirmText('删除这张插图？', '将从所在楼层移除并同步清理原图文件。', '删除'))) return;
+                    closeLb();
+                    await removeIllustrationAndFile(targetFloor, targetId, { deleteDiskFile: true });
+                    toast('info', '已删除该插图');
+                  })();
+                }}
+              >
+                <i class="fa-solid fa-trash-can" /> 删除此图
+              </button>
+            )}
             <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={closeLb}>关闭</button>
           </div>
         </div>
@@ -740,6 +984,42 @@ function ensureMesButton(mesEl: Element, mesId: number, enabled: boolean): void 
   buttons.insertBefore(btn, buttons.firstChild);
 }
 
+function ensureMesBonusButton(mesEl: Element, mesId: number, show: boolean): void {
+  const existing = mesEl.querySelector<HTMLElement>(`.${BONUS_BTN_CLS}`);
+  if (!show) {
+    existing?.remove();
+    return;
+  }
+  const host = mesEl.querySelector('.extraMesButtons') ?? mesEl.querySelector('.mes_buttons');
+  if (!host) return;
+  if (existing) {
+    existing.dataset.mesid = String(mesId);
+    existing.title = `抽取第 #${mesId} 楼番外特典盲盒`;
+    existing.setAttribute('aria-label', existing.title);
+    return;
+  }
+  const btn = document.createElement('div');
+  btn.className = `mes_button ${BONUS_BTN_CLS} fa-solid fa-gift interactable`;
+  btn.tabIndex = 0;
+  btn.dataset.mesid = String(mesId);
+  btn.title = `抽取第 #${mesId} 楼番外特典盲盒`;
+  btn.setAttribute('aria-label', btn.title);
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = Number(btn.dataset.mesid);
+    if (Number.isFinite(id) && id >= 0) openBonusBoxDialog(id, 'draw');
+  });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      btn.click();
+    }
+  });
+  host.insertBefore(btn, host.firstChild);
+}
+
 function clearMounts(mesText: Element): void {
   mesText.querySelectorAll(`.${MOUNT_CLS}`).forEach((el) => {
     render(null, el);
@@ -759,6 +1039,7 @@ function syncSingleMessageDom(mesEl: Element): void {
 
   const cfg = getIllustConfig();
   ensureMesButton(mesEl, mesId, cfg.enabled);
+  ensureMesBonusButton(mesEl, mesId, Boolean(cfg.enabled && !message.is_user && cfg.bonus?.showFloorBtn !== false));
 
   const mesText = mesEl.querySelector(':scope > .mes_block .mes_text') ?? mesEl.querySelector('.mes_text');
   if (!mesText) return;
@@ -798,14 +1079,16 @@ function syncSingleMessageDom(mesEl: Element): void {
     return;
   }
 
-  // 聚合落到同一段落后的多张插图（保持生成先后顺序）
+  // 聚合落到同一段落后的多张插图（保持生成先后顺序；番外特典盲盒统一挂在当楼末尾典藏位 idx = -1）
   const groupedByPara = new Map<number, MessageIllustration[]>();
   for (const item of list) {
-    let idx = cfg.placement === 'inline'
-      ? findBestParagraphIndex(paraTexts, item.plan.anchorText)
-      : -1;
+    let idx = item.bonusMeta
+      ? -1
+      : cfg.placement === 'inline'
+        ? findBestParagraphIndex(paraTexts, item.plan.anchorText)
+        : -1;
     // 若开启了文中内嵌但原句因跨轮微调仍未直接命中，尝试结合中文画面标题做宽松定位
-    if (cfg.placement === 'inline' && idx === -1 && item.plan.captionZh) {
+    if (!item.bonusMeta && cfg.placement === 'inline' && idx === -1 && item.plan.captionZh) {
       idx = findBestParagraphIndex(paraTexts, `${item.plan.anchorText} ${item.plan.captionZh}`, { allowLooseKeywordMatch: true });
     }
     const arr = groupedByPara.get(idx) ?? [];
@@ -930,13 +1213,15 @@ export function installIllustChatIntegration(): void {
     });
   }
 
-  // 开启「AI 回复自动配图」时，在收到角色新回复后自动触发导演拆解与生图（遇到手动暂停、玩家中途点停止、主楼 429 或报错时静默跳过）
+  // 开启「AI 回复自动配图」或「番外特典盲盒自动掉落」时，在收到角色新回复后自动触发导演拆解与生图（遇到手动暂停、玩家中途点停止、主楼 429 或报错时静默跳过）
   if (et.MESSAGE_RECEIVED) {
     es?.on(et.MESSAGE_RECEIVED, (mesId: unknown, type: unknown) => {
       if (type === 'first_message' || type === 'impersonate') return;
       if (Date.now() - lastGenerationStoppedAt < 1200) return;
       const cfg = getIllustConfig();
-      if (!cfg.enabled || !cfg.autoGenerate || cfg.autoGeneratePaused) return;
+      const wantAutoStory = Boolean(cfg.autoGenerate);
+      const wantAutoBonus = Boolean(cfg.bonus && cfg.bonus.triggerMode !== 'off');
+      if (!cfg.enabled || cfg.autoGeneratePaused || (!wantAutoStory && !wantAutoBonus)) return;
       const id = Number(mesId);
       const m: Any = c.chat?.[id];
       if (!Number.isFinite(id) || id < 0 || !isAiStoryChatMessage(m)) return;
@@ -948,11 +1233,25 @@ export function installIllustChatIntegration(): void {
       setTimeout(() => {
         if (Date.now() - lastGenerationStoppedAt < 1200) return;
         const liveCfg = getIllustConfig();
-        if (!liveCfg.enabled || !liveCfg.autoGenerate || liveCfg.autoGeneratePaused) return;
+        if (!liveCfg.enabled || liveCfg.autoGeneratePaused) return;
         const liveMsg: Any = c.chat?.[id];
         if (!isAiStoryChatMessage(liveMsg)) return;
         if (isErroredOrRateLimitedFloorMessage(liveMsg, settings().thinkTags).blocked) return;
-        void generateIllustrationForMessage(id, { isAutoTrigger: true });
+
+        void (async () => {
+          if (liveCfg.autoGenerate) {
+            await generateIllustrationForMessage(id, { isAutoTrigger: true });
+          }
+          const afterCfg = getIllustConfig();
+          if (
+            afterCfg.enabled &&
+            !afterCfg.autoGeneratePaused &&
+            Date.now() - lastGenerationStoppedAt >= 1200 &&
+            shouldTriggerAutoBonusOnFloor(afterCfg.bonus)
+          ) {
+            await generateBonusBlindBoxForMessage(id, { isAutoBonus: true });
+          }
+        })();
       }, 220);
     });
   }

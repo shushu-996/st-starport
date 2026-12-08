@@ -308,11 +308,65 @@ export function rectsOverlapWithPad(a: SelectionBoxRect, b: SelectionBoxRect, pa
   );
 }
 
+export interface FloatingObstacleCandidateInput {
+  rect: SelectionBoxRect;
+  firstRect: SelectionBoxRect;
+  lastRect: SelectionBoxRect;
+  viewportWidth: number;
+  viewportHeight: number;
+  position: string;
+  pointerEvents?: string;
+  knownMatch?: boolean;
+}
+
 /**
- * 计算划词悬浮胶囊（精修重写 | 划线生图）的无冲突坐标：
+ * 通用判定某个页面悬浮节点（含 Shadow DOM 内浮层）是否属于第三方划词悬浮按钮/工具条：
+ * - 已知白名单选择器（如书摘 `#be-float-bar`、柏宝系/划线系浮条）只要尺寸可见即纳入避让；
+ * - 任意未知插件挂载的 `position: fixed / absolute` 小型胶囊/按钮（宽 18..460px、高 16..128px、可交互），
+ *   只要落在当前选区周边（水平外扩 110px、垂直外扩 120px 内），一律自动识别为避让障碍物；
+ * - 自动排除全屏透明遮罩（`pointer-events: none` 或宽高过大）、侧栏、顶底常驻大栏与不可见节点。
+ */
+export function isFloatingSelectionObstacleCandidate(input: FloatingObstacleCandidateInput): boolean {
+  const {
+    rect,
+    firstRect,
+    lastRect,
+    viewportWidth,
+    viewportHeight,
+    position,
+    pointerEvents = 'auto',
+    knownMatch = false,
+  } = input;
+
+  if (rect.width < 16 || rect.height < 14) return false;
+  if (pointerEvents === 'none') return false;
+
+  const maxW = Math.min(480, Math.max(260, viewportWidth * 0.92));
+  if (rect.width > maxW || rect.height > 132) return false;
+  if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= viewportWidth || rect.top >= viewportHeight) {
+    return false;
+  }
+
+  if (knownMatch) return true;
+
+  const pos = String(position || '').toLowerCase();
+  if (pos !== 'fixed' && pos !== 'absolute') return false;
+
+  const selLeft = Math.min(firstRect.left, lastRect.left);
+  const selRight = Math.max(firstRect.right, lastRect.right);
+  const selTop = Math.min(firstRect.top, lastRect.top);
+  const selBottom = Math.max(firstRect.bottom, lastRect.bottom);
+
+  const nearHoriz = rect.right >= selLeft - 110 && rect.left <= selRight + 110;
+  const nearVert = rect.bottom >= selTop - 120 && rect.top <= selBottom + 120;
+  return nearHoriz && nearVert;
+}
+
+/**
+ * 计算划词悬浮胶囊（精修重写 | 划线生图 | 摘录）的无冲突坐标：
  * 1. 将选区首行正上方（`firstRect.top - 58 .. firstRect.top - 4`）划为手机系统原生菜单保留禁区，避免遮挡系统「复制 / 全选 / 分享」；
- * 2. 自动避让页面上已挂载的书摘等第三方选区浮条（如 `#be-float-bar`，常位于末行正下方居中），空间足够时与其左右水平并排；
- * 3. 落点句尾右侧有空白时优先贴在句尾同行右侧，其次贴末行下方靠右或与书摘并排。
+ * 2. 通用避让页面与 Shadow DOM 中已挂载的任意第三方划词浮条/按钮（柏宝绘、书摘 `#be-float-bar` 等），空间足够时与其左右水平并排，窄屏时自动上下错行；
+ * 3. 当选区靠近屏幕底部且下方已被第三方按钮占据时，自动跨过禁区跳到选区/障碍物上方，绝不回落叠压在第三方按钮上。
  */
 export function computeSelectionPillPosition(params: {
   firstRect: SelectionBoxRect;
@@ -362,8 +416,11 @@ export function computeSelectionPillPosition(params: {
         }
       : null;
 
+  const hitsRealObstacle = (box: SelectionBoxRect): boolean =>
+    obstacleRects.some((obs) => rectsOverlapWithPad(box, obs, 6));
+
   const hitsObstacle = (box: SelectionBoxRect): boolean => {
-    if (obstacleRects.some((obs) => rectsOverlapWithPad(box, obs, 6))) return true;
+    if (hitsRealObstacle(box)) return true;
     if (mobileNativeMenuZone && rectsOverlapWithPad(box, mobileNativeMenuZone, 2)) return true;
     return false;
   };
@@ -372,6 +429,7 @@ export function computeSelectionPillPosition(params: {
   const belowTop = lastRect.bottom + 8;
   const rightAlignedLastX = clampLeft(lastRect.right - pillWidth);
   const leftAlignedLastX = clampLeft(lastRect.left);
+  const centerAlignedLastX = clampLeft((lastRect.left + lastRect.right - pillWidth) / 2);
 
   const candidates: Array<{ left: number; top: number }> = [];
 
@@ -380,22 +438,24 @@ export function computeSelectionPillPosition(params: {
     candidates.push({ left: lastRect.right + endHandleGap, top: inlineEndTop });
   }
 
-  // 2. 若检测到书摘浮条（#be-float-bar 等），优先紧贴其右侧或左侧水平并排
+  // 2. 若检测到第三方划词按钮/浮条（柏宝绘、#be-float-bar 等），优先紧贴其右侧或左侧水平并排
   for (const obs of obstacleRects) {
+    const obsMidTop = clampTop(obs.top + (obs.height - pillHeight) / 2);
     const obsRight = obs.right + gap;
     if (obsRight + pillWidth <= viewportWidth - margin) {
-      candidates.push({ left: obsRight, top: clampTop(obs.top + (obs.height - pillHeight) / 2) });
+      candidates.push({ left: obsRight, top: obsMidTop });
     }
     const obsLeft = obs.left - pillWidth - gap;
     if (obsLeft >= margin) {
-      candidates.push({ left: obsLeft, top: clampTop(obs.top + (obs.height - pillHeight) / 2) });
+      candidates.push({ left: obsLeft, top: obsMidTop });
     }
   }
 
-  // 3. 末行正下方靠右或靠左
+  // 3. 末行正下方靠右、居中或靠左
   if (belowTop + pillHeight <= viewportHeight - margin) {
     candidates.push({ left: rightAlignedLastX, top: belowTop });
     candidates.push({ left: leftAlignedLastX, top: belowTop });
+    candidates.push({ left: centerAlignedLastX, top: belowTop });
   }
 
   // 4. 短选区靠屏幕右侧、左侧有充足空白时，贴在起点左侧
@@ -403,10 +463,34 @@ export function computeSelectionPillPosition(params: {
     candidates.push({ left: lastRect.left - endHandleGap - pillWidth, top: inlineEndTop });
   }
 
-  // 5. 若第三方浮条较宽占满同行，则落在该浮条正下方靠右
+  // 5. 若第三方浮条占满同行，落在该浮条正下方错行显示
   for (const obs of obstacleRects) {
-    if (obs.bottom + gap + pillHeight <= viewportHeight - margin) {
-      candidates.push({ left: rightAlignedLastX, top: obs.bottom + gap });
+    const underObsTop = obs.bottom + gap;
+    if (underObsTop + pillHeight <= viewportHeight - margin) {
+      candidates.push({ left: rightAlignedLastX, top: underObsTop });
+      candidates.push({ left: leftAlignedLastX, top: underObsTop });
+      candidates.push({ left: clampLeft(obs.left), top: underObsTop });
+    }
+  }
+  if (obstacleRects.length > 1) {
+    const maxObsBottom = Math.max(...obstacleRects.map((o) => o.bottom));
+    if (maxObsBottom + gap + pillHeight <= viewportHeight - margin) {
+      candidates.push({ left: rightAlignedLastX, top: maxObsBottom + gap });
+      candidates.push({ left: leftAlignedLastX, top: maxObsBottom + gap });
+    }
+  }
+
+  // 6. 当选区靠近屏幕底部（下方无空间或已被第三方按钮占满）时，跨过系统原生菜单禁区放到上方
+  const aboveMenuTop = firstRect.top - 64 - pillHeight;
+  if (aboveMenuTop >= margin) {
+    candidates.push({ left: rightAlignedLastX, top: aboveMenuTop });
+    candidates.push({ left: leftAlignedLastX, top: aboveMenuTop });
+  }
+  for (const obs of obstacleRects) {
+    const aboveObsTop = obs.top - gap - pillHeight;
+    if (aboveObsTop >= margin) {
+      candidates.push({ left: rightAlignedLastX, top: aboveObsTop });
+      candidates.push({ left: leftAlignedLastX, top: aboveObsTop });
     }
   }
 
@@ -417,7 +501,23 @@ export function computeSelectionPillPosition(params: {
     }
   }
 
-  // 兜底：若选区贴近屏幕最底部，放到选区上方更远处（跨过系统菜单禁区）或安全钳位
+  // 二次兜底：若选区极大导致系统菜单保留区与第三方按钮夹死所有候选，放宽原生菜单禁区但严格保证绝不压住真实第三方按钮
+  const emergencyCandidates: Array<{ left: number; top: number }> = [
+    ...candidates,
+    ...(firstRect.top - gap - pillHeight >= margin
+      ? [
+          { left: rightAlignedLastX, top: firstRect.top - gap - pillHeight },
+          { left: leftAlignedLastX, top: firstRect.top - gap - pillHeight },
+        ]
+      : []),
+  ];
+  for (const cand of emergencyCandidates) {
+    const rounded = { left: Math.round(clampLeft(cand.left)), top: Math.round(clampTop(cand.top)) };
+    if (!hitsRealObstacle(makeBox(rounded.left, rounded.top))) {
+      return rounded;
+    }
+  }
+
   if (belowTop + pillHeight > viewportHeight - margin && firstRect.top > pillHeight + 68) {
     return { left: Math.round(rightAlignedLastX), top: Math.round(clampTop(firstRect.top - pillHeight - 64)) };
   }

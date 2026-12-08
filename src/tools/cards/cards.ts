@@ -458,6 +458,82 @@ export async function switchPreset(name: string): Promise<boolean> {
 
 // ------------------------------------------------------------ lorebooks ---
 
+export interface WorldBookCounts {
+  enabled: number;
+  total: number;
+}
+
+export const worldCountsTick = signal(0);
+const worldCountsCache = new Map<string, WorldBookCounts>();
+const worldCountsLoading = new Set<string>();
+
+function computeWorldBookCounts(data: Any): WorldBookCounts | null {
+  if (!data || typeof data !== 'object') return null;
+  const rawEntries = data.entries;
+  const list: Any[] = Array.isArray(rawEntries)
+    ? rawEntries
+    : rawEntries && typeof rawEntries === 'object'
+      ? Object.values(rawEntries)
+      : [];
+  let enabled = 0;
+  for (const e of list) {
+    if (!e || typeof e !== 'object') continue;
+    if (!e.disable && e.enabled !== false) enabled++;
+  }
+  return { enabled, total: list.length };
+}
+
+export function invalidateWorldBookCounts(name?: string): void {
+  if (name) worldCountsCache.delete(name);
+  else worldCountsCache.clear();
+  worldCountsTick.value++;
+}
+
+async function fetchWorldBookCounts(name: string): Promise<void> {
+  if (!name || worldCountsLoading.has(name)) return;
+  worldCountsLoading.add(name);
+  try {
+    const loader = loaded.worldInfo?.loadWorldInfo ?? ctx().loadWorldInfo;
+    if (typeof loader !== 'function') return;
+    const data = await loader(name);
+    const counts = computeWorldBookCounts(data);
+    if (counts) {
+      worldCountsCache.set(name, counts);
+      worldCountsTick.value++;
+    }
+  } catch {
+    /* ignore */
+  } finally {
+    worldCountsLoading.delete(name);
+  }
+}
+
+/**
+ * 读取指定世界书的「启用条目 / 总条目数」（首次异步载入并缓存，条目开关变更时自动刷新）。
+ */
+export function getWorldBookCounts(name: string): WorldBookCounts | null {
+  void worldCountsTick.value;
+  const clean = String(name ?? '').trim();
+  if (!clean) return null;
+  const hit = worldCountsCache.get(clean);
+  if (hit) return hit;
+  void fetchWorldBookCounts(clean);
+  return null;
+}
+
+export function formatWorldBookCountText(
+  counts: WorldBookCounts | null,
+  fallbackTotal?: number | null,
+): string | undefined {
+  if (counts) {
+    return counts.total === 0 ? '0 条' : `${counts.enabled} / ${counts.total} 条启用`;
+  }
+  if (fallbackTotal !== null && fallbackTotal !== undefined) {
+    return `${fallbackTotal} 条`;
+  }
+  return undefined;
+}
+
 export async function checkWorld(info: CardInfo): Promise<BookDiff | null> {
   if (info.world.state !== 'ok' || info.world.embedded === null) return null;
   const f = findChar(info.avatar);
@@ -865,6 +941,22 @@ export function installCardsWatch(): void {
   });
   for (const ev of [c.eventTypes.SETTINGS_UPDATED, c.eventTypes.WORLDINFO_SETTINGS_UPDATED, c.eventTypes.OAI_PRESET_CHANGED_AFTER, c.eventTypes.CHARACTER_EDITED]) {
     if (ev) c.eventSource.on(ev, bump);
+  }
+  if (c.eventTypes.WORLDINFO_UPDATED) {
+    c.eventSource.on(c.eventTypes.WORLDINFO_UPDATED, (worldName: unknown, worldData: unknown) => {
+      if (typeof worldName === 'string' && worldName.trim()) {
+        const counts = computeWorldBookCounts(worldData);
+        if (counts) {
+          worldCountsCache.set(worldName.trim(), counts);
+          worldCountsTick.value++;
+        } else {
+          invalidateWorldBookCounts(worldName.trim());
+        }
+      } else {
+        invalidateWorldBookCounts();
+      }
+      bump();
+    });
   }
   // 在酒馆里改卡名，卡的文件名（avatar）也会跟着改：把档案、绑定、正则归属搬到新名字上，不然全部悄悄脱钩
   if (c.eventTypes.CHARACTER_RENAMED) {

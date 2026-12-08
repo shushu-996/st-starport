@@ -12,7 +12,10 @@
 import { SIDE_EFFECT_MACRO } from '../core/macros';
 import type { CardRecord, ModelChoice, RegexOwner, SourceRecord } from '../core/cards';
 import type { RosterCharacterEntry } from '../core/charRoster';
+import type { ChatSaveNote } from '../core/chatNotes';
 import type { LookProfile } from '../core/lookProfile';
+import type { MemoItem, QuoteMarkItem } from '../core/notebook';
+import type { GlobalTabPrefs } from '../core/tabPrefs';
 import type { AvatarRotation } from '../core/avatarRotation';
 import { APP_NAME } from '../core/name';
 
@@ -360,6 +363,14 @@ export interface IllustConfig {
   directorStream?: boolean;
   /** 导演请求采样温度（默认 1.0，对齐柏宝绘与 DeepSeek 思考模型推荐值） */
   directorTemperature?: number;
+  /** 当前生效导演副 API 的自定义请求头（支持每行 Key: Value 或 JSON 对象） */
+  directorCustomHeaders?: string;
+  /** 当前生效导演副 API 的附加请求体（标准 JSON 对象，如 {"route":"go"}） */
+  directorCustomBody?: string;
+  /** 当前生效导演副 API 是否合并 System 与 User 为严格交替轮次 */
+  directorMergeSystemUser?: boolean;
+  /** 导演副 API · ToolCall 工具包裹与末尾多角色预填传输层配置 */
+  directorTransport?: import('../core/directorTransport').DirectorTransportConfig;
   orientationMode: IllustOrientationMode;
   portraitWidth: number;
   portraitHeight: number;
@@ -411,6 +422,9 @@ export interface IllustConfig {
     reasoningEffort?: string;
     stream?: boolean;
     temperature?: number;
+    customHeaders?: string;
+    customBody?: string;
+    mergeSystemUser?: boolean;
     presetMode?: DirectorPresetMode;
     presetName?: string;
   }>;
@@ -462,10 +476,14 @@ export interface IllustConfig {
   enableNaiThinking?: boolean;
   /** 自定义 NAI 思维链文本（支持 {{#nl}}…{{/nl}} 与 {{^nl}}…{{/nl}} 宏，留空使用内置默认） */
   naiThinkingPrompt?: string;
+  /** 是否在聊天正文划词悬浮胶囊中显示「🎨 生图」快捷按钮（默认 true；双装其他生图插件时可按需单独关闭） */
+  selectionPillEnabled?: boolean;
   /** 点击「划线生图 / 为此段生图」时是否先通过副 API 生成生图词草稿并打开预览微调弹窗（默认 true，0 生图点数消耗） */
   selectionPreviewMode?: boolean;
   /** 划线生词专用的副 API 渠道选择（'' / 'auto-sub' 默认自动优先走副 API，可指定具体渠道 ID 或 'st-main'） */
   selectionChannelId?: string;
+  /** 星绘 · 番外特典盲盒系统配置与自建特典主题词库 */
+  bonus?: Partial<import('../core/illustBonus').BonusSettings>;
   /** 最近一次手动修改全局生图配置的时间戳（ISO 字符串，用于双份存档与本地防抖镜像按最新时间合并） */
   updatedAt?: string;
 }
@@ -581,6 +599,8 @@ export interface StnSettings {
   perfFloorWindowEnabled?: boolean;
   /** 轻触聊天正文空白处进入纯享全屏阅读（默认关闭，按需开启） */
   tapPureReading?: boolean;
+  /** 删除聊天消息后自动锁定在最新楼层底部（修复 TT iOS 等移动端删楼跳回第 1 楼的问题，默认开启） */
+  lockLatestOnDelete?: boolean;
   /** 粘贴/选图自动防 413 压缩、开启多模态识图与缩略图预览（默认开启） */
   chatVisionEnabled?: boolean;
   /** 在输入栏右侧显示快捷发图/表情包按钮（默认开启） */
@@ -589,6 +609,16 @@ export interface StnSettings {
   ignoredOverlapPlugins?: string[];
   /** 许愿池收信中转接口地址（留空时使用内置默认 Cloudflare Worker 地址） */
   wishEndpointUrl?: string;
+  /** 星航台页签显示开关与自定义排序偏好 */
+  globalTabPrefs?: GlobalTabPrefs;
+  /** 聊天存档中文备注别名与分支置顶记录（键：`char:<avatar>::<chatId>` 或 `group:<id>::<chatId>`） */
+  chatNotes: Record<string, ChatSaveNote>;
+  /** 手账 · 小剧场与常用指令备忘录（键：memo id） */
+  memos: Record<string, MemoItem>;
+  /** 手账 · 自定义备忘分组列表 */
+  memoGroups?: string[];
+  /** 手账 · 划线金句摘录本（键：quote id） */
+  quoteMarks: Record<string, QuoteMarkItem>;
   /** NovelAI Vibe 氛围参考库（键：vibe id；编码正文存 `/user/files/` 或本地 IndexedDB） */
   vibes: Record<string, VibeItem>;
 }
@@ -673,6 +703,9 @@ export function settings(): StnSettings {
   s.illustProfiles ??= {};
   s.lookProfiles ??= {};
   s.vibes ??= {};
+  s.chatNotes ??= {};
+  s.memos ??= {};
+  s.quoteMarks ??= {};
   s.illust ??= {};
   s.deleted ??= {};
   // 美化默认开着；已经在用别人的美化（酒馆主题带自定义 CSS）的，默认不开，免得两套打架

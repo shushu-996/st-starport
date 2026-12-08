@@ -5,7 +5,7 @@
 import { sharpImage, sharpNow } from './sharpImg';
 import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { openImport } from '../ui/quickImport';
 import { openCharFolderManager, openDetail, openGacha } from '../ui/views';
 import {
@@ -246,11 +246,12 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
   );
 }
 
-function Card({ it, managing, selected, onSelect }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void }) {
+function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
   const { src, ref: imgRef } = useCardImage(it);
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
   const [broken, setBroken] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [tagsExpanded, setTagsExpanded] = useState(false);
   const onLoad = (e: Event) => {
     if (tints.has(it.key)) return;
     const t = sampleTint(e.currentTarget as HTMLImageElement);
@@ -284,18 +285,50 @@ function Card({ it, managing, selected, onSelect }: { it: CharItem; managing?: b
           {it.kind === 'character' && it.note && <span class="stn-hcard-note">{it.note.slice(0, 160)}</span>}
           {(() => {
             const cFolders = it.kind === 'character' ? foldersOfCard(it.key.slice(2)) : [];
-            if (!cFolders.length && !it.tags.length) return null;
+            const totalCount = cFolders.length + it.tags.length;
+            if (!totalCount) return null;
+            const showAll = Boolean(isList && tagsExpanded);
+            const shownFolders = showAll ? cFolders : cFolders.slice(0, 2);
+            const shownTags = showAll ? it.tags : it.tags.slice(0, Math.max(0, 3 - shownFolders.length));
+            const hiddenCount = totalCount - shownFolders.length - shownTags.length;
             return (
-              <span class="stn-hcard-tags">
-                {cFolders.slice(0, 2).map((f) => (
+              <span class={`stn-hcard-tags ${showAll ? 'is-expanded' : ''}`}>
+                {shownFolders.map((f) => (
                   <span key={`f:${f}`} class="stn-hcard-tag stm-hcard-folder">
                     <i class="fa-solid fa-folder" aria-hidden="true" /> {f}
                   </span>
                 ))}
-                {it.tags.slice(0, Math.max(0, 3 - cFolders.length)).map((t) => (
+                {shownTags.map((t) => (
                   <span key={t.id} class="stn-hcard-tag" style={{ '--tag-bg': t.color || undefined, '--tag-fg': t.color2 || undefined }}>{t.name}</span>
                 ))}
-                {cFolders.length + it.tags.length > 3 && <span class="stn-hcard-tag more">+{cFolders.length + it.tags.length - 3}</span>}
+                {hiddenCount > 0 && (
+                  isList ? (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      class="stn-hcard-tag more is-interactive"
+                      title={`点击展开其余 ${hiddenCount} 个标签`}
+                      onClick={(e) => { e.stopPropagation(); e.preventDefault(); setTagsExpanded(true); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setTagsExpanded(true); } }}
+                    >
+                      +{hiddenCount}
+                    </span>
+                  ) : (
+                    <span class="stn-hcard-tag more">+{hiddenCount}</span>
+                  )
+                )}
+                {showAll && totalCount > 3 && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    class="stn-hcard-tag more is-interactive"
+                    title="收起标签"
+                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); setTagsExpanded(false); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setTagsExpanded(false); } }}
+                  >
+                    收起
+                  </span>
+                )}
               </span>
             );
           })()}
@@ -492,20 +525,57 @@ export function IconPicker({ icon, label, title, name, value, options, onChange,
 
 const HOME_PAGE = 60;
 
+/**
+ * 书架单次浏览会话状态：从书架点进角色卡再退回书架时，原样恢复刚才的搜索词、筛选分类、展开条数与滚动位置；
+ * 仅在整页刷新后才回到默认状态。
+ */
+const homeSession: { q: string; filter: Filter; limit: number; scrollTop: number } = {
+  q: '',
+  filter: 'all',
+  limit: HOME_PAGE,
+  scrollTop: 0,
+};
+
 export default HomeGallery;
 export function HomeGallery() {
   void charsTick.value;
   void charFoldersTick.value;
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
-  const [limit, setLimit] = useState(HOME_PAGE);
+  const galleryRef = useRef<HTMLElement>(null);
+  const [q, setQState] = useState(homeSession.q);
+  const [filter, setFilterState] = useState<Filter>(homeSession.filter);
+  const [limit, setLimitState] = useState(homeSession.limit);
+  const setQ = (nextQ: string) => {
+    homeSession.q = nextQ;
+    homeSession.scrollTop = 0;
+    setQState(nextQ);
+    if (galleryRef.current) galleryRef.current.scrollTop = 0;
+  };
+  const setLimit = (updater: number | ((prev: number) => number)) => {
+    setLimitState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      homeSession.limit = next;
+      return next;
+    });
+  };
   const moreRef = useRef<HTMLDivElement>(null);
   const [sort, setSortState] = useState<CharSort>(() => (getCompatStorage(SORT_KEY) as CharSort) || 'recent');
-  const setSort = (v: CharSort) => { setSortState(v); setLimit(HOME_PAGE); try { localStorage.setItem(SORT_KEY, v); } catch { /* ignore */ } };
+  const setSort = (v: CharSort) => {
+    setSortState(v);
+    setLimit(HOME_PAGE);
+    homeSession.scrollTop = 0;
+    if (galleryRef.current) galleryRef.current.scrollTop = 0;
+    try { localStorage.setItem(SORT_KEY, v); } catch { /* ignore */ }
+  };
   const [view, setViewState] = useState<HomeView>(() => (getCompatStorage(VIEW_KEY) === 'list' ? 'list' : 'grid'));
   const setView = (v: HomeView) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
   const [managing, setManaging] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  useLayoutEffect(() => {
+    if (galleryRef.current && homeSession.scrollTop > 0) {
+      galleryRef.current.scrollTop = homeSession.scrollTop;
+    }
+  }, []);
   const chars = ctx().characters;
   const all = useMemo(() => listCharacters(), [charsTick.value, charFoldersTick.value, chars, chars?.length, ctx().groups?.length]);
   const tags = useMemo(() => allTags(all), [all]);
@@ -557,10 +627,22 @@ export function HomeGallery() {
   };
   const toggleAll = () => setPicked(pickedItems.length === selectable.length ? new Set() : new Set(selectable.map((x) => x.key)));
   const stopManaging = () => { setManaging(false); setPicked(new Set()); };
-  const pickFilter = (f: Filter) => { setFilter(f); setLimit(HOME_PAGE); };
+  const pickFilter = (f: Filter) => {
+    homeSession.filter = f;
+    homeSession.scrollTop = 0;
+    setFilterState(f);
+    setLimit(HOME_PAGE);
+    if (galleryRef.current) galleryRef.current.scrollTop = 0;
+  };
 
   return (
-    <main class="stn-home-gallery stm-home-gallery" aria-label="角色书架" data-lint-spacing="ok">
+    <main
+      ref={galleryRef}
+      class="stn-home-gallery stm-home-gallery"
+      aria-label="角色书架"
+      data-lint-spacing="ok"
+      onScroll={(e) => { homeSession.scrollTop = (e.currentTarget as HTMLElement).scrollTop; }}
+    >
       <CompanionTakeoverBanner />
       <header class="stn-home-head stm-home-head">
         <div class="stm-home-title-row">
@@ -661,7 +743,7 @@ export function HomeGallery() {
         <div class="stn-home-note">这些角色卡缺少插件或世界书文件，点进卡片后可在右侧「星港 › 本卡配套」一键补齐。</div>
       )}
       <div class={'stn-home-grid' + (view === 'list' ? ' list' : '')}>
-        {visible.map((it) => <Card key={it.key} it={it} managing={managing} selected={picked.has(it.key)} onSelect={toggle} />)}
+        {visible.map((it) => <Card key={it.key} it={it} managing={managing} selected={picked.has(it.key)} onSelect={toggle} isList={view === 'list'} />)}
       </div>
       {hasMore && (
         <div ref={moreRef} class="stm-home-more">

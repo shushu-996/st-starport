@@ -8,13 +8,14 @@
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 
-export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'global';
-export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'backup' | 'wishes';
+export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'notebook' | 'global';
+export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'notebook' | 'backup' | 'wishes';
 
 export const VIEW_LABELS: Record<ViewId, string> = {
   card: '本卡配套',
   greetings: '开场白',
   illust: '星绘',
+  notebook: '手账',
   flow: '用量明细',
   vars: '变量状态',
   global: '星航台',
@@ -24,6 +25,7 @@ export const VIEW_ICONS: Record<ViewId, string> = {
   card: 'fa-id-card',
   greetings: 'fa-comments',
   illust: 'fa-wand-magic-sparkles',
+  notebook: 'fa-book-open',
   flow: 'fa-coins',
   vars: 'fa-compass-drafting',
   global: 'fa-globe',
@@ -41,10 +43,10 @@ export const GLOBAL_TAB_GROUPS: GlobalTabGroup[] = [
   { id: 'create', label: '角色与生图', shortLabel: '角色与生图', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust'] },
   { id: 'prompt', label: '预设与世界', shortLabel: '预设与世界', icon: 'fa-book-atlas', tabs: ['presets', 'worlds', 'models', 'regex'] },
   { id: 'ext', label: '美化与插件', shortLabel: '美化与插件', icon: 'fa-compass', tabs: ['looks', 'plugins', 'scripts'] },
-  { id: 'data', label: '存档与反馈', shortLabel: '备份', icon: 'fa-box-archive', tabs: ['backup', 'wishes'] },
+  { id: 'data', label: '手账与备份', shortLabel: '手账与备份', icon: 'fa-box-archive', tabs: ['notebook', 'backup', 'wishes'] },
 ];
 
-export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'backup', 'wishes'];
+export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'notebook', 'backup', 'wishes'];
 export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   cards: '角色总表',
   presets: '预设',
@@ -56,6 +58,7 @@ export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   scripts: '脚本',
   plugins: '扩展',
   looks: '主题美化',
+  notebook: '手账',
   backup: '备份',
   wishes: '许愿池',
 };
@@ -71,11 +74,12 @@ export const GLOBAL_TAB_ICONS: Record<GlobalTab, string> = {
   scripts: 'fa-scroll',
   plugins: 'fa-puzzle-piece',
   looks: 'fa-palette',
+  notebook: 'fa-book-open',
   backup: 'fa-box-archive',
   wishes: 'fa-paper-plane',
 };
 
-export type IllustStudioTab = 'conn' | 'styles' | 'director' | 'roster' | 'delivery';
+export type IllustStudioTab = 'conn' | 'styles' | 'director' | 'roster' | 'gallery' | 'delivery';
 
 /** Whether the 全局工具箱 overlay is shown (shell mode, or standalone 星绘 on any screen). */
 export const sheetOpen = signal(false);
@@ -121,6 +125,7 @@ const LEGACY: Record<string, { view: ViewId; tab?: GlobalTab }> = {
   presets: { view: 'global', tab: 'presets' }, models: { view: 'global', tab: 'models' }, worlds: { view: 'global', tab: 'worlds' },
   regex: { view: 'global', tab: 'regex' }, scripts: { view: 'global', tab: 'scripts' }, plugins: { view: 'global', tab: 'plugins' }, backup: { view: 'global', tab: 'backup' },
   looks: { view: 'global', tab: 'looks' }, themes: { view: 'global', tab: 'looks' },
+  memo: { view: 'notebook' }, memos: { view: 'notebook' }, quotes: { view: 'notebook' }, scrapbook: { view: 'notebook' },
   wish: { view: 'global', tab: 'wishes' }, wishes: { view: 'global', tab: 'wishes' }, feedback: { view: 'global', tab: 'wishes' },
 };
 

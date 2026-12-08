@@ -49,7 +49,9 @@ import { installUsage } from './tools/flow/usage';
 import { installKeep } from './tools/flow/keep';
 import { installVarsWatch } from './tools/vars/vars';
 import {
+  bonusBoxDialogState,
   bumpIllust,
+  closeBonusBoxDialog,
   collectCurrentChatGalleryRefs,
   installBaiBaiAutoTakeover,
   pruneChatIllustrationsByImagePaths,
@@ -76,6 +78,7 @@ import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpe
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
 import { installThemeStudioRuntime } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
+import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
 import { closeFloorCatalog, exitPureReading, floorCatalogOpen, installReadingExperience, openFloorCatalog, PureReadingHost, pureReadingActive } from './ui/FloorCatalogDialog';
 
@@ -85,6 +88,7 @@ const loadParagraphEditor = () => import('./ui/ParagraphEditorDialog');
 const loadSelectionIllust = () => import('./ui/SelectionIllustDialog');
 const loadGachaDialog = () => import('./ui/GachaDialog');
 const loadCharFolderModal = () => import('./ui/CharFolderModal');
+const loadBonusBoxDialog = () => import('./ui/BonusBoxDialog');
 
 function LazyGachaHost() {
   const open = gachaOpen.value;
@@ -119,6 +123,12 @@ function LazyParagraphEditorHost() {
 function LazySelectionIllustHost() {
   const open = selectionIllustState.value.open;
   const Comp = useLazyComponent(open, loadSelectionIllust);
+  return open && Comp ? <Comp /> : null;
+}
+
+function LazyBonusBoxHost() {
+  const open = bonusBoxDialogState.value.open;
+  const Comp = useLazyComponent(open, loadBonusBoxDialog);
   return open && Comp ? <Comp /> : null;
 }
 
@@ -236,6 +246,7 @@ function addSettingsDrawer(): boolean {
               <option value="off">关闭</option>
             </select>
           </div>
+          ${row('stn_lock_latest_on_del', '删楼防跳回顶部（锁定最新楼层）', '删除消息后自动稳在最新楼层底部，修复 TT iOS 等移动端删楼跳回第 1 楼')}
           <div id="stm_think_block">
             ${row('stn_think_fold', '收起回复开头的思考过程', '收进可以展开的框里，也不再发给 AI。消息原文不变，关掉就恢复原样')}
             <div class="stn-set-item" id="stn_think_tags_row">
@@ -292,6 +303,8 @@ function addSettingsDrawer(): boolean {
   mesLayoutOn.subscribe((v) => { mesCb.checked = v; });
   shellOn.subscribe((v) => { mesCb.closest('label')?.toggleAttribute('hidden', !v); });
   bind('stn_auto_world', () => settings().autoImportWorld, (v) => { settings().autoImportWorld = v; saveSettings(); });
+  const delLockCb = bind('stn_lock_latest_on_del', () => lockLatestOnDeleteOn.value, (v) => setLockLatestOnDeleteEnabled(v));
+  lockLatestOnDeleteOn.subscribe((v) => { delLockCb.checked = v; });
   bindThinkFold(wrap, bind);
   const ver = wrap.querySelector<HTMLElement>('#stn_version');
   if (ver) ver.textContent = installedVersion() || '?';
@@ -389,6 +402,7 @@ function installTauriTavernBackBridge(): void {
     if (floorCatalogOpen.value) { closeFloorCatalog(); return true; }
     if (lightboxIllust.value) { lightboxIllust.value = null; return true; }
     if (personaPopoverOpen()) { closePersonaPopover(); return true; }
+    if (bonusBoxDialogState.value.open) { closeBonusBoxDialog(); return true; }
     if (selectionIllustOpen()) { closeSelectionIllust(); return true; }
     if (paraEditorOpen()) { closeParaEditor(); return true; }
     if (naiInspectorOpen()) { closeNaiInspector(); return true; }
@@ -480,7 +494,7 @@ async function init(): Promise<void> {
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';
   document.body.appendChild(shellRoot);
-  render(<><Shell /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><IllustLightbox /><PureReadingHost /></>, shellRoot);
+  render(<><Shell /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><LazyBonusBoxHost /><IllustLightbox /><PureReadingHost /></>, shellRoot);
 
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
   const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openFloorCatalog, setShellEnabled, reloadChatSafe };
@@ -554,6 +568,7 @@ async function init(): Promise<void> {
   safeInstall('mesActions', installMesActions);
   // 百楼防卡防烫加速 + 首楼 <style> 驻留守护 + 楼层剧情目录与纯享全屏阅读
   safeInstall('perfEngine', installPerfEngine);
+  safeInstall('deleteScrollGuard', installDeleteScrollGuard);
   safeInstall('readingExperience', installReadingExperience);
   safeInstall('chatVision', installChatVision);
   // 回复开头的思考过程收进框里，也不再发给 AI（只改显示和发出去的那份）

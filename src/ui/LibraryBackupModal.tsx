@@ -1,0 +1,659 @@
+import { createPortal } from 'preact/compat';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  formatStyleBoundRecipeSummary,
+  hasStyleBoundRecipe,
+  listBonusBackupSelectableItems,
+  listDirectorBackupSelectableItems,
+  parseBonusLibraryBackup,
+  parseDirectorPresetsBackup,
+  resolveStylePresetSource,
+  serializeBonusLibraryBackup,
+  serializeDirectorPresetsBackup,
+  type LibraryDuplicateStrategy,
+  type LibraryImportMode,
+  type ParsedBonusLibraryBackup,
+} from '../core/illust';
+import {
+  computeStickyCollapseScrollTop,
+  shouldCompensateStickyCollapse,
+} from '../core/stickyScroll';
+import { settings, toast, type StylePreset } from '../st/st';
+import {
+  applySelectiveBonusLibraryImport,
+  applySelectiveDirectorPresetsImport,
+  commitSelectiveStylePresetsImport,
+  exportSelectedStylePresetsToFile,
+  getBonusSettings,
+  getDirectorPresets,
+  illustTick,
+  inspectStylePresetsBackupFile,
+} from '../tools/illust/engine';
+import { TitleBar } from './TitleBar';
+
+export type LibraryBackupKind = 'styles' | 'director' | 'bonus';
+export type LibraryBackupAction = 'export' | 'import';
+
+export interface LibraryBackupModalRequest {
+  kind: LibraryBackupKind;
+  action: LibraryBackupAction;
+  /** 若由外部文件选择器先拿到了 File，可直接传入立即解析预览 */
+  initialFile?: File | null;
+}
+
+interface SelectableRow {
+  key: string;
+  groupId: string;
+  groupTitle: string;
+  label: string;
+  detail: string;
+  badges: string[];
+  hasConflict?: boolean;
+}
+
+function downloadJsonText(filename: string, jsonText: string): void {
+  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+const KIND_TITLES: Record<LibraryBackupKind, string> = {
+  styles: '画风预设（画师串库）',
+  director: '导演分镜模式与思维链库',
+  bonus: '星绘 · 番外特典盲盒词库',
+};
+
+export function LibraryBackupModal({
+  request,
+  onClose,
+}: {
+  request: LibraryBackupModalRequest;
+  onClose: () => void;
+}) {
+  void illustTick.value;
+  const { kind, action } = request;
+
+  const [query, setQuery] = useState('');
+  const [importMode, setImportMode] = useState<LibraryImportMode>('merge');
+  const [dupStrategy, setDupStrategy] = useState<LibraryDuplicateStrategy>('overwrite');
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [loadedFileName, setLoadedFileName] = useState('');
+
+  // 导入解析态缓存
+  const [incomingStyles, setIncomingStyles] = useState<{
+    presets: StylePreset[];
+    coverFiles: Map<string, { bytes: Uint8Array; mime: string; ext: string }>;
+  } | null>(null);
+  const [incomingDirector, setIncomingDirector] = useState<ReturnType<typeof parseDirectorPresetsBackup> | null>(null);
+  const [incomingBonus, setIncomingBonus] = useState<ParsedBonusLibraryBackup | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const loadImportFile = async (file: File) => {
+    setBusy(true);
+    try {
+      setLoadedFileName(file.name);
+      if (kind === 'styles') {
+        const res = await inspectStylePresetsBackupFile(file);
+        setIncomingStyles(res);
+        setSelectedKeys(new Set(res.presets.map((p) => p.id)));
+      } else if (kind === 'director') {
+        const text = await file.text();
+        const parsed = parseDirectorPresetsBackup(text);
+        setIncomingDirector(parsed);
+        const items = listDirectorBackupSelectableItems(parsed);
+        setSelectedKeys(new Set(items.map((x) => x.key)));
+      } else {
+        const text = await file.text();
+        const parsed = parseBonusLibraryBackup(text);
+        setIncomingBonus(parsed);
+        const items = listBonusBackupSelectableItems(parsed);
+        setSelectedKeys(new Set(items.map((x) => x.key)));
+      }
+      setCollapsedGroups(new Set());
+    } catch (err) {
+      toast('error', `解析备份文件失败：${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (action === 'import' && request.initialFile) {
+      void loadImportFile(request.initialFile);
+    }
+  }, [action, kind, request.initialFile]);
+
+  const rows: SelectableRow[] = useMemo(() => {
+    if (kind === 'styles') {
+      const localMap = settings().stylePresets ?? {};
+      const localCustomNames = new Set(
+        Object.values(localMap)
+          .filter((p) => p && resolveStylePresetSource(p) === 'custom')
+          .map((p) => p.name.trim().toLowerCase()),
+      );
+      const list =
+        action === 'export'
+          ? Object.values(localMap)
+          : (incomingStyles?.presets ?? []);
+
+      return list.map((p) => {
+        const badges: string[] = [];
+        const hasCover =
+          action === 'export'
+            ? Boolean(p.previewPath?.trim())
+            : Boolean(p.previewPath?.trim() || incomingStyles?.coverFiles.has(p.id));
+        if (hasCover) badges.push('含封面');
+        if (hasStyleBoundRecipe(p.boundRecipe)) {
+          badges.push(`联动: ${formatStyleBoundRecipeSummary(p.boundRecipe)}`);
+        }
+        const conflict = action === 'import' && localCustomNames.has(p.name.trim().toLowerCase());
+        if (conflict) badges.push('本地已有同名');
+        const primaryTag = p.tags?.[0] ? `#${p.tags[0]}` : '未分类画风';
+        return {
+          key: p.id,
+          groupId: primaryTag,
+          groupTitle: primaryTag,
+          label: p.name,
+          detail: p.descZh || p.prefixTags.slice(0, 64) || p.suffixTags?.slice(0, 64) || '无正向标签描述',
+          badges,
+          hasConflict: conflict,
+        };
+      });
+    }
+
+    if (kind === 'director') {
+      const localDp = getDirectorPresets();
+      const localModeNames = new Set(localDp.customModes.map((m) => m.name.trim().toLowerCase()));
+      const localThinkNames = new Set(localDp.customThinkings.map((t) => t.name.trim().toLowerCase()));
+      const targetDp = action === 'export' ? localDp : incomingDirector;
+      if (!targetDp) return [];
+      const items = listDirectorBackupSelectableItems(targetDp);
+      const groupLabels: Record<string, string> = {
+        mode: '导演分镜模式',
+        thinking: '独立 NAI 思维链',
+        skeleton: '公共技术骨架',
+      };
+      return items.map((it) => {
+        const conflict =
+          action === 'import' &&
+          (it.key.startsWith('cm:')
+            ? localModeNames.has(it.label.trim().toLowerCase())
+            : it.key.startsWith('ct:')
+              ? localThinkNames.has(it.label.trim().toLowerCase())
+              : it.key.startsWith('bm:')
+                ? Boolean(localDp.builtinOverrides[it.key.slice(3) as keyof typeof localDp.builtinOverrides]?.trim())
+                : it.key.startsWith('bt:')
+                  ? Boolean(localDp.builtinThinkingOverrides[it.key.slice(3) as keyof typeof localDp.builtinThinkingOverrides]?.trim())
+                  : Boolean(localDp.baseSkeleton.trim()));
+        return {
+          key: it.key,
+          groupId: it.group,
+          groupTitle: groupLabels[it.group] || '词条',
+          label: it.label,
+          detail: it.detail,
+          badges: [
+            it.builtin ? '内置微调' : '自建词条',
+            ...(conflict ? ['本地已有同名/覆盖'] : []),
+          ],
+          hasConflict: conflict,
+        };
+      });
+    }
+
+    // bonus
+    const localBonus = getBonusSettings();
+    const localThemeNames = new Set(localBonus.customThemes.map((t) => t.name.trim().toLowerCase()));
+    const targetBonus = action === 'export' ? localBonus : incomingBonus;
+    if (!targetBonus) return [];
+    const items = listBonusBackupSelectableItems(targetBonus);
+    return items.map((it) => {
+      const conflict =
+        action === 'import' &&
+        (it.key.startsWith('ct:')
+          ? localThemeNames.has(it.label.trim().toLowerCase())
+          : Boolean(localBonus.builtinOverrides[it.key.slice(3)]));
+      return {
+        key: it.key,
+        groupId: it.categoryLabel,
+        groupTitle: it.categoryLabel,
+        label: it.label,
+        detail: it.detail,
+        badges: [
+          it.builtin ? '内置微调' : '自建特典',
+          ...(conflict ? ['本地已有同名'] : []),
+        ],
+        hasConflict: conflict,
+      };
+    });
+  }, [kind, action, incomingStyles, incomingDirector, incomingBonus, illustTick.value]);
+
+  // 导出模式下首次自动全选
+  useEffect(() => {
+    if (action === 'export') {
+      setSelectedKeys(new Set(rows.map((r) => r.key)));
+    }
+  }, [action, kind]);
+
+  const filteredRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.label.toLowerCase().includes(q) ||
+        r.detail.toLowerCase().includes(q) ||
+        r.groupTitle.toLowerCase().includes(q) ||
+        r.badges.some((b) => b.toLowerCase().includes(q)),
+    );
+  }, [rows, query]);
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, { id: string; title: string; items: SelectableRow[] }>();
+    for (const r of filteredRows) {
+      let g = map.get(r.groupId);
+      if (!g) {
+        g = { id: r.groupId, title: r.groupTitle, items: [] };
+        map.set(r.groupId, g);
+      }
+      g.items.push(r);
+    }
+    return [...map.values()];
+  }, [filteredRows]);
+
+  const toggleItem = (key: string) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleGroupSelection = (items: readonly SelectableRow[]) => {
+    const allChecked = items.every((x) => selectedKeys.has(x.key));
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      for (const x of items) {
+        if (allChecked) next.delete(x.key);
+        else next.add(x.key);
+      }
+      return next;
+    });
+  };
+
+  const toggleGroupCollapse = (groupId: string) => {
+    const isCollapsing = !collapsedGroups.has(groupId);
+    const bodyEl = scrollBodyRef.current;
+    let needCompensate = false;
+    if (isCollapsing && bodyEl) {
+      const secEl = bodyEl.querySelector<HTMLElement>(`section[data-group-id="${CSS.escape(groupId)}"]`);
+      if (secEl) {
+        needCompensate = shouldCompensateStickyCollapse({
+          isCollapsing: true,
+          containerTop: bodyEl.getBoundingClientRect().top,
+          sectionTopBefore: secEl.getBoundingClientRect().top,
+        });
+      }
+    }
+
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+
+    if (needCompensate && bodyEl) {
+      requestAnimationFrame(() => {
+        const secEl = bodyEl.querySelector<HTMLElement>(`section[data-group-id="${CSS.escape(groupId)}"]`);
+        if (!secEl) return;
+        bodyEl.scrollTop = computeStickyCollapseScrollTop({
+          currentScrollTop: bodyEl.scrollTop,
+          containerTop: bodyEl.getBoundingClientRect().top,
+          sectionTopAfter: secEl.getBoundingClientRect().top,
+        });
+      });
+    }
+  };
+
+  const conflictCount = useMemo(
+    () => rows.filter((r) => selectedKeys.has(r.key) && r.hasConflict).length,
+    [rows, selectedKeys],
+  );
+
+  const handleConfirm = async () => {
+    if (selectedKeys.size === 0) {
+      toast('warning', '请至少勾选 1 个条目');
+      return;
+    }
+    setBusy(true);
+    try {
+      const dateTag = new Date().toISOString().slice(0, 10);
+      if (action === 'export') {
+        if (kind === 'styles') {
+          await exportSelectedStylePresetsToFile(selectedKeys);
+        } else if (kind === 'director') {
+          const json = serializeDirectorPresetsBackup(getDirectorPresets(), selectedKeys);
+          downloadJsonText(`星绘-导演模式与思维链库-${dateTag}.json`, json);
+          toast('success', `已导出 ${selectedKeys.size} 项导演分镜/思维链纯词库配置`);
+        } else {
+          const json = serializeBonusLibraryBackup(getBonusSettings(), selectedKeys);
+          downloadJsonText(`星绘-番外特典盲盒词库-${dateTag}.json`, json);
+          toast('success', `已导出 ${selectedKeys.size} 条番外特典盲盒词条`);
+        }
+        onClose();
+        return;
+      }
+
+      // import
+      if (kind === 'styles') {
+        if (!incomingStyles) return;
+        const res = await commitSelectiveStylePresetsImport(incomingStyles.presets, incomingStyles.coverFiles, {
+          selectedIds: selectedKeys,
+          mode: importMode,
+          dupStrategy,
+        });
+        toast(
+          'success',
+          `画师串导入完成：新增 ${res.added} 条、覆盖 ${res.overwritten} 条${res.skipped ? `、跳过 ${res.skipped} 条` : ''}${res.coverCount ? `（还原 ${res.coverCount} 张封面）` : ''}`,
+        );
+      } else if (kind === 'director') {
+        if (!incomingDirector) return;
+        const res = applySelectiveDirectorPresetsImport(incomingDirector, {
+          selectedKeys,
+          mode: importMode,
+          dupStrategy,
+        });
+        toast(
+          'success',
+          `导演词库导入完成：新增 ${res.added} 项、覆盖 ${res.overwritten} 项${res.skipped ? `、跳过 ${res.skipped} 项` : ''}（未改动本地激活模式）`,
+        );
+      } else {
+        if (!incomingBonus) return;
+        const res = applySelectiveBonusLibraryImport(incomingBonus, {
+          selectedKeys,
+          mode: importMode,
+          dupStrategy,
+        });
+        toast(
+          'success',
+          `特典词库导入完成：新增 ${res.added} 条、覆盖 ${res.overwritten} 条${res.skipped ? `、跳过 ${res.skipped} 条` : ''}${res.createdCategories ? `（同步分类 ${res.createdCategories} 个）` : ''}`,
+        );
+      }
+      onClose();
+    } catch (err) {
+      toast('error', `执行失败：${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      class="stm-style-editor-backdrop stn-scope"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${action === 'export' ? '选择导出' : '选择导入'} · ${KIND_TITLES[kind]}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div class="stm-lib-backup-modal" onClick={(e) => e.stopPropagation()}>
+        <TitleBar
+          icon="fa-swatchbook"
+          title={`${action === 'export' ? '勾选导出' : '勾选导入'} · ${KIND_TITLES[kind]}`}
+          onClose={onClose}
+        />
+
+        {action === 'import' && (
+          <div class="stm-lib-file-bar">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={kind === 'styles' ? '.zip,.json,application/zip,application/json' : '.json,application/json'}
+              hidden
+              onChange={(e) => {
+                const f = (e.currentTarget as HTMLInputElement).files?.[0];
+                e.currentTarget.value = '';
+                if (f) void loadImportFile(f);
+              }}
+            />
+            <button
+              type="button"
+              class="stn-btn stn-btn-ghost stn-btn-small"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+            >
+              <i class="fa-solid fa-folder-open" /> {loadedFileName ? '更换备份文件' : '选择备份文件'}
+            </button>
+            <span class="stm-lib-file-name">
+              {loadedFileName
+                ? `已载入：${loadedFileName}（识别到 ${rows.length} 项，兼容星港与冬雪版备份）`
+                : kind === 'styles'
+                  ? '支持星绘 / 柏宝绘冬雪版带封面 .zip 画风包或 .json'
+                  : '支持星绘 / 柏宝绘冬雪版纯词库 .json 备份文件'}
+            </span>
+          </div>
+        )}
+
+        {action === 'import' && rows.length > 0 && (
+          <div class="stm-lib-strategy-bar">
+            <div class="stm-lib-strat-group">
+              <span>导入方式</span>
+              <div class="stm-style-view-seg">
+                <button
+                  type="button"
+                  class={importMode === 'merge' ? 'active' : ''}
+                  onClick={() => setImportMode('merge')}
+                >
+                  增量合并（推荐）
+                </button>
+                <button
+                  type="button"
+                  class={importMode === 'replace' ? 'active' : ''}
+                  onClick={() => setImportMode('replace')}
+                >
+                  全量替换
+                </button>
+              </div>
+            </div>
+            {importMode === 'merge' && (
+              <div class="stm-lib-strat-group">
+                <span>遇到同名{conflictCount > 0 ? `（${conflictCount} 项）` : ''}</span>
+                <div class="stm-style-view-seg">
+                  <button
+                    type="button"
+                    class={dupStrategy === 'overwrite' ? 'active' : ''}
+                    onClick={() => setDupStrategy('overwrite')}
+                  >
+                    覆盖更新
+                  </button>
+                  <button
+                    type="button"
+                    class={dupStrategy === 'skip' ? 'active' : ''}
+                    onClick={() => setDupStrategy('skip')}
+                  >
+                    跳过保留旧项
+                  </button>
+                  <button
+                    type="button"
+                    class={dupStrategy === 'copy' ? 'active' : ''}
+                    onClick={() => setDupStrategy('copy')}
+                  >
+                    另存为副本
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div class="stm-lib-toolbar">
+          <input
+            type="search"
+            class="text_pole stn-input"
+            placeholder={`搜索 ${rows.length} 个词条名称、标签或描述…`}
+            value={query}
+            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+          />
+          <div class="stm-lib-bulk-btns">
+            <button
+              type="button"
+              class="stn-btn stn-btn-ghost stn-btn-small"
+              onClick={() => setSelectedKeys(new Set(filteredRows.map((r) => r.key)))}
+            >
+              全选
+            </button>
+            <button
+              type="button"
+              class="stn-btn stn-btn-ghost stn-btn-small"
+              onClick={() =>
+                setSelectedKeys((prev) => {
+                  const next = new Set(prev);
+                  for (const r of filteredRows) {
+                    if (next.has(r.key)) next.delete(r.key);
+                    else next.add(r.key);
+                  }
+                  return next;
+                })
+              }
+            >
+              反选
+            </button>
+            <button
+              type="button"
+              class="stn-btn stn-btn-ghost stn-btn-small"
+              onClick={() => setSelectedKeys(new Set())}
+            >
+              清空
+            </button>
+          </div>
+        </div>
+
+        {/* 单层滚动 + 分类标题吸顶（收起长分类自动防跳位） */}
+        <div ref={scrollBodyRef} class="stm-single-scroll-body">
+          {rows.length === 0 ? (
+            <div class="stm-lib-empty">
+              {action === 'import'
+                ? '点击上方「选择备份文件」载入 .json / .zip 后即可在此逐条预览勾选'
+                : '当前还没有可导出的自建或微调词条'}
+            </div>
+          ) : grouped.length === 0 ? (
+            <div class="stm-lib-empty">没有匹配当前搜索词的条目</div>
+          ) : (
+            grouped.map((g) => {
+              const isCollapsed = !query.trim() && collapsedGroups.has(g.id);
+              const checkedInGroup = g.items.filter((x) => selectedKeys.has(x.key)).length;
+              return (
+                <section
+                  key={g.id}
+                  data-group-id={g.id}
+                  class={`stm-sticky-cat ${!isCollapsed ? 'is-open' : ''}`}
+                >
+                  <div class="stm-sticky-cat-head">
+                    <input
+                      type="checkbox"
+                      checked={checkedInGroup > 0 && checkedInGroup === g.items.length}
+                      onChange={() => toggleGroupSelection(g.items)}
+                      title="勾选/取消本组全部条目"
+                    />
+                    <button
+                      type="button"
+                      class="stm-sticky-cat-toggle"
+                      onClick={() => toggleGroupCollapse(g.id)}
+                    >
+                      <i class={`fa-solid fa-chevron-${isCollapsed ? 'right' : 'down'}`} />
+                      <b>{g.title}</b>
+                      <span class="stm-sticky-cat-count">
+                        {checkedInGroup}/{g.items.length}
+                      </span>
+                    </button>
+                  </div>
+                  {!isCollapsed && (
+                    <ul class="stm-sticky-cat-list">
+                      {g.items.map((item) => {
+                        const checked = selectedKeys.has(item.key);
+                        return (
+                          <li
+                            key={item.key}
+                            class={`stm-lib-item-row ${checked ? 'is-checked' : ''}`}
+                            onClick={() => toggleItem(item.key)}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => toggleItem(item.key)}
+                            />
+                            <div class="stm-lib-item-main">
+                              <div class="stm-lib-item-head">
+                                <b>{item.label}</b>
+                                {item.badges.map((b) => (
+                                  <span
+                                    key={b}
+                                    class={`stm-lib-badge ${b.includes('同名') ? 'is-warn' : ''}`}
+                                  >
+                                    {b}
+                                  </span>
+                                ))}
+                              </div>
+                              <small>{item.detail}</small>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })
+          )}
+        </div>
+
+        <div class="stm-lib-modal-foot">
+          <span class="stn-muted">
+            已勾选 <b>{selectedKeys.size}</b> / {rows.length} 项
+          </span>
+          <div class="stm-lib-foot-actions">
+            <button type="button" class="stn-btn stn-btn-ghost" onClick={onClose}>
+              取消
+            </button>
+            <button
+              type="button"
+              class="stn-btn stn-btn-primary"
+              disabled={busy || selectedKeys.size === 0}
+              onClick={() => void handleConfirm()}
+            >
+              <i class={`fa-solid ${action === 'export' ? 'fa-download' : 'fa-file-import'}`} />{' '}
+              {busy
+                ? '处理中…'
+                : action === 'export'
+                  ? `导出已勾选 (${selectedKeys.size})`
+                  : `确认导入 (${selectedKeys.size})`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

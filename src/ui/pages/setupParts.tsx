@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { isPhone } from '../Menu';
 import { APP_NAME, ctx, loaded, settings, toast, type Any } from '../../st/st';
-import { apiLabel, archiveVersion, bindCardWorld, currentPresetName, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
+import { apiLabel, archiveVersion, bindCardWorld, currentPresetName, formatWorldBookCountText, getWorldBookCounts, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { currentModel, modelLabel, modelsApply, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import { attachBook, attachedBooks, bookOwners, cardUses, detachBook, globalRegex, globalValue, makeGlobal, presetModel, profileOf, setCardItem, setCardUse, worldFacts } from '../../tools/env/setup';
 import { decodeWardrobeSnapKey, encodeWardrobeSnapKey } from '../../core/ecosystem';
@@ -622,7 +622,11 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
       )}
       {attached.length > 0 && <div class="stn-use-group">
         <GroupHead title="另外绑定的" count={attached.length} unit="本" />
-        {attached.map((w) => <UseRow key={`x${w}`} name={w} on={exists(w)} sub={exists(w) ? undefined : '这本已经不在了'} action={{ label: '移除', onClick: () => detach(w) }} onEdit={exists(w) ? () => openWorld(w) : undefined} />)}
+        {attached.map((w) => {
+          const ok = exists(w);
+          const sub = ok ? formatWorldBookCountText(getWorldBookCounts(w)) : '这本已经不在了';
+          return <UseRow key={`x${w}`} name={w} on={ok} sub={sub} action={{ label: '移除', onClick: () => detach(w) }} onEdit={ok ? () => openWorld(w) : undefined} />;
+        })}
       </div>}
       {globals.length > 0 && <div class="stn-use-group">
         <GroupHead title="全局" count={globals.length} unit="本" note="所有卡共用" />
@@ -630,13 +634,15 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
           const key = `w:${w}`;
           const on = !!cardUses(avatar, key);
           const owner = owners.get(w);
-          const sub = owner ? (on ? `角色卡「${owner}」的书，这张卡也启用` : `角色卡「${owner}」的书，进别的卡自动停用`)
+          const reasonSub = owner ? (on ? `角色卡「${owner}」的书，这张卡也启用` : `角色卡「${owner}」的书，进别的卡自动停用`)
             : w in set ? (set[w] ? '只在这张卡启用' : '只在这张卡停用') : undefined;
+          const countSub = formatWorldBookCountText(getWorldBookCounts(w));
+          const sub = [countSub, reasonSub].filter(Boolean).join(' · ') || undefined;
           return <UseRow key={`g${w}`} name={w} on={on} sub={sub} onToggle={(v) => { void setCardUse(avatar, info.name, key, v); }} onEdit={() => openWorld(w)} />;
         })}
       </div>}
-      {chat.length > 0 && <div class="stn-use-group"><GroupHead title="这个存档的" />{chat.map((w) => <UseRow key={`c${w}`} name={w} on onEdit={() => openWorld(w)} />)}</div>}
-      {persona.length > 0 && <div class="stn-use-group"><GroupHead title={`人设「${personaName(String(loaded.personas?.user_avatar ?? ''))}」的`} />{persona.map((w) => <UseRow key={`p${w}`} name={w} on onEdit={() => openWorld(w)} />)}</div>}
+      {chat.length > 0 && <div class="stn-use-group"><GroupHead title="这个存档的" />{chat.map((w) => <UseRow key={`c${w}`} name={w} on sub={formatWorldBookCountText(getWorldBookCounts(w))} onEdit={() => openWorld(w)} />)}</div>}
+      {persona.length > 0 && <div class="stn-use-group"><GroupHead title={`人设「${personaName(String(loaded.personas?.user_avatar ?? ''))}」的`} />{persona.map((w) => <UseRow key={`p${w}`} name={w} on sub={formatWorldBookCountText(getWorldBookCounts(w))} onEdit={() => openWorld(w)} />)}</div>}
       <Popup title="绑定世界书" open={open} onClose={() => setOpen(false)} wide
         options={addOpts}
         bottom={<>

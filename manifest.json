@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.1.9-test.10.js",
-  "css": "dist/style-3.1.9-test.10.css",
+  "js": "dist/entry-3.2.5-test.11.js",
+  "css": "dist/style-3.2.5-test.11.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.1.9-test.10",
+  "version": "3.2.5-test.11",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "与 3.2.4 底栏统一：U 与历史 C 同显字数、Token；最新 C 不重复显示。"
+  "stn_whats_new": "同步上游 3.2.5，保留个人测试版的楼层统计和头像轮换。"
 }

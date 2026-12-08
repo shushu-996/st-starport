@@ -1,5 +1,6 @@
 import { FlowView } from './FlowView';
 import { IllustChatView } from './IllustChatView';
+import { NotebookView } from './NotebookView';
 import { CardPage } from './pages/CardPage';
 import { GlobalTabs, GlobalToolbox } from './pages/GlobalToolbox';
 import { GreetingsView } from './pages/GreetingsView';
@@ -27,6 +28,7 @@ export default function PanelBody({ tab }: { tab: ViewId }) {
       {tab === 'card' && <CardPage />}
       {tab === 'greetings' && <GreetingsView />}
       {tab === 'illust' && <IllustChatView />}
+      {tab === 'notebook' && <NotebookView mode="chat" />}
       {tab === 'global' && <DockGlobal />}
     </>
   );

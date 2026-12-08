@@ -44,7 +44,7 @@ export function installedId(): string | null {
 
 /** This extension's manifest as ST loaded it. */
 export function installedManifest(): { version: string; homePage?: string } | null {
-  if (ownExtensionId) return ownManifest;
+  if (ownExtensionId && ownManifest) return ownManifest;
   const id = installedId();
   try { return id ? loaded.extensions?.getExtensionManifest?.(id) ?? null : null; } catch { return null; }
 }
@@ -223,12 +223,26 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
   checkingUpdate.value = true;
   try {
     const git = await fetchGitLatest();
-    const latest = git?.isUpToDate === false ? resolveRemoteUpdate(current, await fetchManifestLatest(git), git) : null;
+    let manifest: ManifestRemoteCandidate | null = null;
+    if (git?.isUpToDate === false) {
+      manifest = await fetchManifestLatest(git);
+    } else if (!git?.currentBranchName) {
+      const fallbackHome = String(installedManifest()?.homePage ?? '').trim();
+      if (fallbackHome.includes('st-starport')) {
+        manifest = await fetchManifestLatest({ remoteUrl: fallbackHome, currentBranchName: 'main' });
+      }
+    }
+    const latest =
+      git?.isUpToDate === false
+        ? resolveRemoteUpdate(current, manifest, git)
+        : !git?.currentBranchName && manifest
+          ? resolveRemoteUpdate(current, manifest, null)
+          : null;
     newVersion.value = latest;
 
     if (!latest) {
       if (force) {
-        if (git?.currentBranchName && git.isUpToDate === true) {
+        if ((git?.currentBranchName && git.isUpToDate === true) || (!git?.currentBranchName && manifest)) {
           toast('success', `已经是最新版本（v${current}）。`, APP_NAME);
         } else {
           toast('info', `当前版本 v${current}（未检测到 Git 远端分支信息）。`, APP_NAME);

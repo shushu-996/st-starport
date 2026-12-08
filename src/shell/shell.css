@@ -711,7 +711,7 @@ html[data-claude-mode] .stn-sheet:not(.stn-imp):not(.stm-nai-sheet) { z-index: 2
   border-bottom: 1px solid var(--stnd-hairline, color-mix(in srgb, var(--stnd-text1) 6%, transparent));
   flex-shrink: 0;
 }
-.stn-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); }
+.stn-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); }
 /* 电脑：左边竖排标签，右边内容。内容区自己当宽度容器，里面按宽度换布局的地方量的是内容区的宽 */
 .stn-sheet-main { flex: 1 1 auto; min-height: 0; display: flex; }
 .stn-sheet-main > .stn-sheet-body { flex: 1 1 auto; min-width: 0; container-type: inline-size; }
@@ -1127,14 +1127,26 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
   display: block; grid-area: note; min-width: 0;
   font-size: 12px; color: var(--stnd-text2, #9ca1aa); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.stn-home-grid.list .stn-hcard-tags { display: flex; grid-area: tags; gap: 4px; min-width: 0; text-shadow: none; }
+.stn-home-grid.list .stn-hcard-tags { display: flex; grid-area: tags; gap: 4px; min-width: 0; text-shadow: none; align-items: center; }
+.stn-home-grid.list .stn-hcard-tags.is-expanded { flex-wrap: wrap; white-space: normal; overflow: visible; }
 .stn-home-grid.list .stn-hcard-tag {
   flex: none; max-width: 120px; padding: 1px 8px; border-radius: 999px;
   background: var(--tag-bg, var(--stnd-bg2-hover, color-mix(in srgb, var(--stnd-text1, #fff) 10%, transparent))); color: var(--tag-fg, var(--stnd-text2, #9ca1aa));
   line-height: 18px; overflow: hidden; text-overflow: ellipsis;
 }
 .stn-home-grid.list .stn-hcard-tag + .stn-hcard-tag::before { content: none; }
-.stn-home-grid.list .stn-hcard-tag.more { display: block; background: none; padding: 1px 2px; color: var(--stnd-text2, #9ca1aa); }
+.stn-home-grid.list .stn-hcard-tag.more { display: block; background: none; padding: 1px 4px; color: var(--stnd-text2, #9ca1aa); }
+.stn-home-grid.list .stn-hcard-tag.more.is-interactive {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--stnd-accent, #5b8def) 14%, transparent);
+  color: var(--stnd-accent, #5b8def);
+  font-weight: 600;
+  cursor: pointer;
+}
+.stn-home-grid.list .stn-hcard-tag.more.is-interactive:hover {
+  background: color-mix(in srgb, var(--stnd-accent, #5b8def) 24%, transparent);
+}
 .stn-home-grid.list .stn-hcard-pill {
   grid-area: pill; justify-self: end; max-width: 120px; margin: 0; padding: 0;
   background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -2034,16 +2046,16 @@ body.stn-shell.stn-compact.stn-mes-layout #chat .mes .ch_name .name_text { line-
   .stn-home-tools { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; }
 }
 
-/* 顶栏的头像 + 名字可以点（打开编辑角色）：电脑上也是按钮，样子不变，悬停时有底色 */
+/* 顶栏的头像 + 名字可以点（打开编辑角色）：优先保留角色全名，空间不足时先缩短右侧存档名 */
 .stn-nav .stn-nav-who {
-  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; margin: 0;
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; max-width: min(240px, 60%); padding: 4px 8px 4px 4px; margin: 0;
   border: 0; border-radius: var(--stnd-r-s); background: transparent; color: var(--SmartThemeBodyColor); font: inherit; cursor: pointer;
 }
-/* 名字在按钮里：按百分比限宽会和按钮宽度互相等，结果名字被截得很短；改成固定上限 */
-.stn-nav .stn-nav-who > .stn-nav-name { flex-shrink: 1; min-width: 0; max-width: 240px; }
+.stn-nav .stn-nav-who > .stn-nav-name { flex-shrink: 1; min-width: 0; max-width: 100%; }
 /* 电脑上名字在 .stn-nav-who-text 里面，上面那条管不到：整块限一个上限 */
 .stn-nav:not(.stn-nav-phone) .stn-nav-who-text { max-width: 240px; }
 .stn-nav .stn-nav-who:hover { background: var(--stnd-bg2, color-mix(in srgb, var(--stnd-text1) 5%, transparent)); }
+.stn-nav .stn-nav-save { flex: 0 1 auto; min-width: 44px; }
 
 /* ============================================================ 存档页：每一条 ===
    存档名 ………… ⋯
@@ -2060,6 +2072,43 @@ body.stn-shell #select_chat_div .select_chat_block > .flex-container > .flex-con
 body.stn-shell #select_chat_div .select_chat_block .select_chat_block_filename {
   grid-area: name; width: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 15px; font-weight: 600; color: var(--stnd-text1, var(--SmartThemeBodyColor)); opacity: 1;
+}
+body.stn-shell #select_chat_div .select_chat_block.stm-title-managed .select_chat_block_filename {
+  display: none;
+}
+body.stn-shell #select_chat_div .select_chat_block .stm-chat-title-view {
+  grid-area: name;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+body.stn-shell #select_chat_div .select_chat_block .stm-chat-pin-badge {
+  flex: none;
+  color: var(--stnd-accent, #e2725b);
+  font-size: 12px;
+}
+body.stn-shell #select_chat_div .select_chat_block .stm-chat-title-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--stnd-text1, var(--SmartThemeBodyColor));
+}
+body.stn-shell #select_chat_div .select_chat_block .stm-chat-title-orig {
+  flex: 0 1 auto;
+  min-width: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--stnd-text3, color-mix(in srgb, var(--stnd-text1) 48%, transparent));
+}
+body.stn-shell #select_chat_div .select_chat_block.stm-branch-pinned {
+  background: color-mix(in srgb, var(--stnd-accent, #5b8def) 6%, transparent);
 }
 body.stn-shell #select_chat_div .select_chat_block :is(.renameChatButton, .select_chat_info, .select_chat_actions) { display: none; }
 body.stn-shell #select_chat_div .select_chat_block .select_chat_block_mes {
@@ -2090,7 +2139,23 @@ body.stn-shell #select_chat_div .stn-chat-more:hover { opacity: 1; background: v
   body.stn-shell #select_chat_div .select_chat_block { padding: 14px 8px 14px 16px; }
   body.stn-shell #select_chat_div .stn-chat-more { width: 40px; height: 36px; }
 }
-body:not(.stn-shell) :is(.stn-chat-more, .stn-chat-meta) { display: none; }
+body:not(.stn-shell) :is(.stn-chat-more, .stn-chat-meta, .stm-chat-title-view) { display: none; }
+
+.stm-recent-alias-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 88px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--stnd-accent, #5b8def) 15%, transparent);
+  color: var(--stnd-accent, #5b8def);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* 左栏「最近聊过」每行右下角的「⋯」（所有存档、删除）。一直显示，手机上也点得到 */
 .stn-recent-item { position: relative; }
@@ -2602,6 +2667,8 @@ body.stn-shell.stn-compact #Backgrounds :is(#bg_thumb_zoom_in, #bg_thumb_zoom_ou
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 42px;
   max-width: 112px;
   height: 24px;
   padding: 0 7px;

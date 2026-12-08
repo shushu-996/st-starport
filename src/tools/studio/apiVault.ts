@@ -1,5 +1,9 @@
 import { signal } from '@preact/signals';
-import { normalizeOpenAiBaseUrl } from '../../core/illust';
+import {
+  normalizeOpenAiBaseUrl,
+  unpackDirectorToolCallArguments,
+  type DirectorToolCallConfig,
+} from '../../core/illust';
 import { ctx, toast, type Any } from '../../st/st';
 import { withoutModelGuard } from '../model';
 import { idbGet, idbSet } from './idb';
@@ -668,21 +672,46 @@ function textOfChoiceField(v: unknown): string {
   return '';
 }
 
-function extractChatPayloadText(data: Any): string {
+function extractToolCallsPayload(msg: Any, toolCallConfig?: DirectorToolCallConfig): string {
+  if (!msg || typeof msg !== 'object') return '';
+  if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+    const unpackedList: string[] = [];
+    for (const tc of msg.tool_calls) {
+      const rawArgs = tc?.function?.arguments ?? tc?.arguments;
+      const unpacked = unpackDirectorToolCallArguments(rawArgs, toolCallConfig);
+      if (unpacked.trim()) unpackedList.push(unpacked.trim());
+    }
+    if (unpackedList.length > 0) return unpackedList.join('\n');
+  }
+  if (msg.function_call && msg.function_call.arguments !== undefined) {
+    const unpacked = unpackDirectorToolCallArguments(msg.function_call.arguments, toolCallConfig);
+    if (unpacked.trim()) return unpacked.trim();
+  }
+  return '';
+}
+
+function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConfig): string {
   const choice = data?.choices?.[0];
   const msg = choice?.message ?? choice?.delta ?? data;
+  const fromTool = extractToolCallsPayload(msg, toolCallConfig);
+  const reasoning = textOfChoiceField(msg?.reasoning_content) || textOfChoiceField(msg?.reasoning) || textOfChoiceField(msg?.thinking);
+  if (fromTool) {
+    if (reasoning.trim() && !/<(?:think|thinking|thought|reasoning)\b/i.test(fromTool)) {
+      return `<thinking>\n${reasoning.trim()}\n</thinking>\n${fromTool}`;
+    }
+    return fromTool;
+  }
   const content = textOfChoiceField(msg?.content) || textOfChoiceField(choice?.text) || textOfChoiceField(data?.content);
   if (content.trim()) return content;
-  const reasoning = textOfChoiceField(msg?.reasoning_content) || textOfChoiceField(msg?.reasoning) || textOfChoiceField(msg?.thinking);
   return reasoning;
 }
 
-async function readChatSseResponse(resp: Response): Promise<string> {
+async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorToolCallConfig): Promise<string> {
   const reader = resp.body?.getReader();
   if (!reader) {
     const data: Any = await resp.json().catch(() => null);
     if (data?.error) throw new Error(typeof data.error === 'string' ? data.error : data.error?.message || '流式请求返回错误');
-    return data ? extractChatPayloadText(data) : '';
+    return data ? extractChatPayloadText(data, toolCallConfig) : '';
   }
   const decoder = new TextDecoder();
   let buf = '';
@@ -690,6 +719,7 @@ async function readChatSseResponse(resp: Response): Promise<string> {
   let seenDataLine = false;
   let contentOut = '';
   let reasoningOut = '';
+  const toolArgsByIndex = new Map<number, string>();
 
   const consumeLine = (line: string) => {
     const t = line.trim();
@@ -708,6 +738,20 @@ async function readChatSseResponse(resp: Response): Promise<string> {
       if (piece) contentOut += piece;
       const rPiece = textOfChoiceField(src?.reasoning_content) || textOfChoiceField(src?.reasoning) || textOfChoiceField(src?.thinking);
       if (rPiece) reasoningOut += rPiece;
+      if (Array.isArray(src?.tool_calls)) {
+        for (let i = 0; i < src.tool_calls.length; i++) {
+          const tc = src.tool_calls[i];
+          const idx = typeof tc?.index === 'number' ? tc.index : i;
+          const argChunk = tc?.function?.arguments ?? tc?.arguments;
+          if (typeof argChunk === 'string' && argChunk) {
+            toolArgsByIndex.set(idx, (toolArgsByIndex.get(idx) ?? '') + argChunk);
+          } else if (argChunk && typeof argChunk === 'object') {
+            toolArgsByIndex.set(idx, JSON.stringify(argChunk));
+          }
+        }
+      } else if (typeof src?.function_call?.arguments === 'string' && src.function_call.arguments) {
+        toolArgsByIndex.set(0, (toolArgsByIndex.get(0) ?? '') + src.function_call.arguments);
+      }
     } catch (e) {
       if (e instanceof Error && !/JSON/.test(e.message)) throw e;
     }
@@ -733,9 +777,23 @@ async function readChatSseResponse(resp: Response): Promise<string> {
       if (fallbackJson?.error) {
         throw new Error(typeof fallbackJson.error === 'string' ? fallbackJson.error : fallbackJson.error?.message || '接口返回错误');
       }
-      return extractChatPayloadText(fallbackJson);
+      return extractChatPayloadText(fallbackJson, toolCallConfig);
     } catch (e) {
       if (e instanceof Error && !/JSON/.test(e.message)) throw e;
+    }
+  }
+
+  if (toolArgsByIndex.size > 0) {
+    const sortedIndices = Array.from(toolArgsByIndex.keys()).sort((a, b) => a - b);
+    const unpackedParts = sortedIndices
+      .map((idx) => unpackDirectorToolCallArguments(toolArgsByIndex.get(idx) ?? '', toolCallConfig).trim())
+      .filter(Boolean);
+    if (unpackedParts.length > 0) {
+      const joined = unpackedParts.join('\n');
+      if (reasoningOut.trim() && !/<(?:think|thinking|thought|reasoning)\b/i.test(joined)) {
+        return `<thinking>\n${reasoningOut.trim()}\n</thinking>\n${joined}`;
+      }
+      return joined;
     }
   }
   return contentOut.trim() ? contentOut : reasoningOut;
@@ -744,9 +802,9 @@ async function readChatSseResponse(resp: Response): Promise<string> {
 /**
  * 通过酒馆服务端 `/api/backends/chat-completions/generate` 代转发调用独立 OpenAI 兼容对话渠道（无酒馆后端时自动回退浏览器直连）：
  * - 规避火山方舟、天翼云等云厂商无浏览器 CORS 导致的 `Failed to fetch`；
- * - 当配置了 `reasoningEffort`（思考强度）时，自动改走 `custom` 源 + `custom_include_body` 原样透传（绕过酒馆对 `openai` 源仅放行 o1/o3/gpt-5 的模型白名单，使 DeepSeek-V4.1-Flash 等混合推理模型正常开启思考）；
- * - 支持 `stream` SSE 流式接收并兼容 `reasoning_content` 提取；
- * - 固定携带 `tool_choice: 'none'`，避免第三方前端拦截脚本将严格协议请求改写成工具调用；
+ * - 当配置了 `reasoningEffort`、`tools`（ToolCall 函数包裹破限）、`customHeaders` 或 `customBody` 时，自动走 `custom` 源 + `custom_include_headers` / `custom_include_body` 原样透传；
+ * - 支持 `stream` SSE 流式接收并同时兼容 `tool_calls` 参数流拼装与 `reasoning_content` 提取；
+ * - 未开启 ToolCall 时固定携带 `tool_choice: 'none'`，避免第三方前端拦截脚本将严格协议请求改写成工具调用；
  * - 不写入酒馆 secrets，也不污染主界面当前聊天模型。
  */
 export async function requestChatViaStProxy(opts: {
@@ -758,6 +816,11 @@ export async function requestChatViaStProxy(opts: {
   maxTokens?: number;
   reasoningEffort?: string;
   stream?: boolean;
+  tools?: unknown[];
+  toolChoice?: unknown;
+  toolCallConfig?: DirectorToolCallConfig;
+  customHeaders?: Record<string, string>;
+  customBody?: Record<string, unknown>;
   signal?: AbortSignal;
 }): Promise<string> {
   const base = normalizeOpenAiBaseUrl(opts.rawUrl);
@@ -768,25 +831,46 @@ export async function requestChatViaStProxy(opts: {
   const useStream = Boolean(opts.stream);
   const temp = opts.temperature ?? 1.0;
   const maxTokens = opts.maxTokens ?? 16384;
+  const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
+  const extraHeaders = opts.customHeaders && Object.keys(opts.customHeaders).length > 0 ? opts.customHeaders : null;
+  const extraBody = opts.customBody && Object.keys(opts.customBody).length > 0 ? opts.customBody : null;
+  const useCustomSource = Boolean(effort || hasTools || extraHeaders || extraBody);
   const c = ctx();
 
   if (typeof c?.getRequestHeaders === 'function') {
-    const commonBody = {
+    const commonBody: Record<string, unknown> = {
       model,
       messages: opts.messages,
       temperature: temp,
       max_tokens: maxTokens,
       stream: useStream,
-      tool_choice: 'none',
+      ...(hasTools
+        ? {
+            tools: opts.tools,
+            tool_choice: opts.toolChoice ?? 'required',
+          }
+        : {
+            tool_choice: 'none',
+          }),
       presence_penalty: 0,
       frequency_penalty: 0,
     };
-    const proxyPayload = effort
+    const mergedIncludeHeaders: Record<string, string> = {
+      ...(cleanKey ? { Authorization: `Bearer ${cleanKey}` } : {}),
+      ...(extraHeaders ?? {}),
+    };
+    const mergedIncludeBody: Record<string, unknown> = {
+      ...(effort ? { reasoning_effort: effort } : {}),
+      ...(extraBody ?? {}),
+    };
+    const proxyPayload = useCustomSource
       ? {
           chat_completion_source: 'custom',
           custom_url: base,
-          custom_include_headers: JSON.stringify({ Authorization: `Bearer ${cleanKey}` }),
-          custom_include_body: JSON.stringify({ reasoning_effort: effort }),
+          custom_include_headers: JSON.stringify(mergedIncludeHeaders),
+          ...(Object.keys(mergedIncludeBody).length > 0
+            ? { custom_include_body: JSON.stringify(mergedIncludeBody) }
+            : {}),
           ...commonBody,
         }
       : {
@@ -808,7 +892,7 @@ export async function requestChatViaStProxy(opts: {
         throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ''}`);
       }
       if (useStream) {
-        const streamed = await readChatSseResponse(resp);
+        const streamed = await readChatSseResponse(resp, opts.toolCallConfig);
         if (!streamed.trim()) throw new Error('流式返回内容为空（可能被上游内容安全截断）');
         return streamed;
       }
@@ -818,7 +902,7 @@ export async function requestChatViaStProxy(opts: {
         throw new Error(errMsg);
       }
       const finishReason = data?.choices?.[0]?.finish_reason;
-      const content = extractChatPayloadText(data);
+      const content = extractChatPayloadText(data, opts.toolCallConfig);
       if (!content) {
         if (finishReason === 'content_filter') throw new Error('触发上游接口内容安全拦截 (content_filter)');
         throw new Error('返回内容为空');
@@ -828,8 +912,13 @@ export async function requestChatViaStProxy(opts: {
   }
 
   const endpoint = `${base}/chat/completions`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(extraHeaders ?? {}),
+  };
+  if (cleanKey && !('Authorization' in headers) && !('authorization' in headers)) {
+    headers.Authorization = `Bearer ${cleanKey}`;
+  }
   const res = await fetch(endpoint, {
     method: 'POST',
     headers,
@@ -838,8 +927,15 @@ export async function requestChatViaStProxy(opts: {
       model,
       temperature: temp,
       max_tokens: maxTokens,
-      stream: false,
+      stream: useStream,
       ...(effort ? { reasoning_effort: effort } : {}),
+      ...(hasTools
+        ? {
+            tools: opts.tools,
+            tool_choice: opts.toolChoice ?? 'required',
+          }
+        : {}),
+      ...(extraBody ?? {}),
       messages: opts.messages,
     }),
   });
@@ -847,8 +943,13 @@ export async function requestChatViaStProxy(opts: {
     const detail = (await res.text().catch(() => '')).slice(0, 180);
     throw new Error(`HTTP ${res.status}${detail ? `：${detail}` : ''}`);
   }
+  if (useStream) {
+    const streamed = await readChatSseResponse(res, opts.toolCallConfig);
+    if (!streamed.trim()) throw new Error('流式返回内容为空');
+    return streamed;
+  }
   const data: Any = await res.json();
-  const content = extractChatPayloadText(data);
+  const content = extractChatPayloadText(data, opts.toolCallConfig);
   if (!content) throw new Error('返回内容为空');
   return content;
 }

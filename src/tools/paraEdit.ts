@@ -10,6 +10,7 @@ import {
   buildParagraphRewritePrompt,
   cleanRewrittenParagraph,
   computeSelectionPillPosition,
+  isFloatingSelectionObstacleCandidate,
   locateParagraphInRawMessage,
   locateUnprotectedSubstring,
   normalizeProseForMatch,
@@ -19,6 +20,7 @@ import {
 } from '../core/paraEdit';
 import { APP_NAME, chatBusy, ctx, saveSettings, settings, toast } from '../st/st';
 import { callDirectorModel, generateIllustrationForMessage, getIllustConfig } from './illust/engine';
+import { addQuoteMarkFromChatFloor, openNotebook } from './notebook';
 
 export type ParaEditTrigger = 'select' | 'dblclick' | 'triple' | 'off';
 
@@ -272,16 +274,23 @@ export function installParagraphQuickEdit(): void {
   if (installed) return;
   installed = true;
 
-  // 1. 划选文字悬浮双联胶囊（「✦ 精修重写 | 🎨 划线生图」）+ 「先选中文字再连点两下」保留快照
+  // 1. 划选文字悬浮三联胶囊（「✦ 精修 | 🎨 生图 | ★ 摘录」）+ 「先选中文字再连点两下」保留快照
   type SelectionSnap = { mesEl: HTMLElement; mesText: HTMLElement; blockEl: HTMLElement | null; text: string };
   let pillEl: HTMLDivElement | null = null;
   let editBtnEl: HTMLButtonElement | null = null;
   let sepEl: HTMLSpanElement | null = null;
   let illustBtnEl: HTMLButtonElement | null = null;
+  let sep2El: HTMLSpanElement | null = null;
+  let quoteBtnEl: HTMLButtonElement | null = null;
   let pendingSelection: SelectionSnap | null = null;
   let recentSelection: (SelectionSnap & { expiresAt: number }) | null = null;
   let selTimer: ReturnType<typeof setTimeout> | undefined;
-  let followObstacleTimer: ReturnType<typeof setTimeout> | undefined;
+  let followObstacleTimers: Array<ReturnType<typeof setTimeout>> = [];
+
+  const clearFollowTimers = () => {
+    for (const t of followObstacleTimers) clearTimeout(t);
+    followObstacleTimers = [];
+  };
 
   const toBoxRect = (r: DOMRect): SelectionBoxRect => ({
     left: r.left,
@@ -292,17 +301,126 @@ export function installParagraphQuickEdit(): void {
     height: r.height,
   });
 
-  const collectThirdPartySelectionObstacles = (selfEl: HTMLElement | null): SelectionBoxRect[] => {
+  const KNOWN_SELECTION_BAR_SELECTOR = [
+    '#be-float-bar',
+    '.be-float-bar',
+    '#bbi-select-draw-bar',
+    '.bbi-select-draw-bar',
+    '[id*="excerpt"][id*="bar"]',
+    '[class*="excerpt"][class*="float"]',
+    '[id*="bbi"][class*="float"]',
+    '[class*="bbi-"][class*="sel"]',
+    '[class*="baibai"][class*="sel"]',
+    '[class*="selection"][class*="float"]',
+    '[class*="selection"][class*="bar"]',
+    '[class*="selection"][class*="btn"]',
+    '[class*="selection"][class*="pop"]',
+    '[class*="selection"][class*="pill"]',
+  ].join(', ');
+
+  const SKIP_CHROME_SELECTOR = [
+    '#top-bar',
+    '#top-settings-holder',
+    '#form_sheld',
+    '#send_form',
+    '#left-nav-panel',
+    '#right-nav-panel',
+    '#movingDivs',
+    '#extensionsMenu',
+    '#options',
+    '#toast-container',
+    '.toast',
+    '.stn-scope',
+    '.stn-shell-left',
+    '.stn-shell-right',
+    '.stn-shell-top',
+    '.mes_buttons',
+    '.extraMesButtons',
+    '.mes_edit_buttons',
+    '.stm-illust-mount',
+  ].join(', ');
+
+  const collectThirdPartySelectionObstacles = (
+    selfEl: HTMLElement | null,
+    firstRect: SelectionBoxRect,
+    lastRect: SelectionBoxRect,
+    vw: number,
+    vh: number,
+  ): SelectionBoxRect[] => {
     const out: SelectionBoxRect[] = [];
-    const nodes = document.querySelectorAll<HTMLElement>(
-      '#be-float-bar, .be-float-bar, [id*="excerpt"][id*="bar"], [class*="excerpt"][class*="float"]',
-    );
-    for (const node of nodes) {
-      if (node === selfEl || node.hidden) continue;
+    const acceptedEls = new Set<Element>();
+
+    const tryAccept = (node: Element, knownMatch: boolean): boolean => {
+      if (!(node instanceof HTMLElement)) return false;
+      if (node === selfEl || (selfEl && selfEl.contains(node)) || node.hidden) return false;
+      for (const acc of acceptedEls) {
+        if (acc.contains(node)) return true;
+      }
+      if (!knownMatch && node.closest(SKIP_CHROME_SELECTOR)) return false;
+      // 排除聊天正文内部常规排版块（仅放行真正脱离文档流的 fixed/absolute 悬浮工具按钮）
+      if (!knownMatch && node.closest('#chat .mes .mes_text')) return false;
+
       const st = getComputedStyle(node);
-      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) <= 0.05) return false;
       const r = node.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) out.push(toBoxRect(r));
+      if (r.width <= 0 || r.height <= 0) return false;
+      const box = toBoxRect(r);
+
+      if (
+        isFloatingSelectionObstacleCandidate({
+          rect: box,
+          firstRect,
+          lastRect,
+          viewportWidth: vw,
+          viewportHeight: vh,
+          position: st.position,
+          pointerEvents: st.pointerEvents,
+          knownMatch,
+        })
+      ) {
+        acceptedEls.add(node);
+        out.push(box);
+        return true;
+      }
+      return false;
+    };
+
+    // 1. 已知第三方划词浮条选择器优先精确采集
+    for (const node of Array.from(document.querySelectorAll<HTMLElement>(KNOWN_SELECTION_BAR_SELECTOR))) {
+      tryAccept(node, true);
+    }
+
+    // 2. 通用扫描 body / #sheld / #chat 浅层挂载的第三方悬浮胶囊，以及开放 Shadow DOM（如 #bbi-app-host 等）内的悬浮按钮
+    const scanTree = (root: ParentNode, maxDepth: number, depth = 0) => {
+      if (depth > maxDepth) return;
+      const children = root instanceof ShadowRoot || root instanceof Document || root instanceof HTMLElement
+        ? Array.from(root.children)
+        : [];
+      for (const child of children) {
+        const tag = child.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'SVG') continue;
+        if (child === selfEl) continue;
+        if (child instanceof HTMLElement && child.id === 'chat' && depth === 0) {
+          // #chat 只检查非 .mes 直接挂载的悬浮子节点，不遍历成百上千条历史消息正文
+          for (const chatChild of Array.from(child.children)) {
+            if (!chatChild.classList.contains('mes')) scanTree(chatChild, 2, 1);
+          }
+          continue;
+        }
+        if (child instanceof HTMLElement && child.matches?.(SKIP_CHROME_SELECTOR)) continue;
+
+        const accepted = tryAccept(child, false);
+        if (!accepted) {
+          scanTree(child, maxDepth, depth + 1);
+        }
+        if (child instanceof HTMLElement && child.shadowRoot) {
+          scanTree(child.shadowRoot, 4, 0);
+        }
+      }
+    };
+
+    if (document.body) {
+      scanTree(document.body, 3, 0);
     }
     return out;
   };
@@ -353,7 +471,7 @@ export function installParagraphQuickEdit(): void {
   };
 
   const hidePill = (preserveRecentMs = 750) => {
-    clearTimeout(followObstacleTimer);
+    clearFollowTimers();
     if (pendingSelection && preserveRecentMs > 0) {
       recentSelection = { ...pendingSelection, expiresAt: performance.now() + preserveRecentMs };
     }
@@ -368,6 +486,22 @@ export function installParagraphQuickEdit(): void {
     return snap;
   };
 
+  const triggerSelectionQuote = (snap: SelectionSnap) => {
+    const mesId = Number(snap.mesEl.getAttribute('mesid'));
+    if (!Number.isFinite(mesId) || mesId < 0) return;
+    try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+    const saved = addQuoteMarkFromChatFloor(mesId, snap.text);
+    if (!saved) return;
+    if (snap.blockEl) {
+      snap.blockEl.classList.add('stm-para-active');
+      setTimeout(() => snap.blockEl?.classList.remove('stm-para-active'), 1100);
+    }
+    toast('success', '已摘录到金句手账 · 点此打开手账查看', APP_NAME, {
+      timeOut: 4500,
+      onclick: () => openNotebook('quotes'),
+    });
+  };
+
   const ensurePill = (): HTMLDivElement => {
     if (pillEl && document.body.contains(pillEl)) return pillEl;
     pillEl = document.createElement('div');
@@ -379,7 +513,8 @@ export function installParagraphQuickEdit(): void {
     editBtnEl = document.createElement('button');
     editBtnEl.type = 'button';
     editBtnEl.className = 'stm-sel-pill-act';
-    editBtnEl.innerHTML = '<span class="stm-sel-pill-star">✦</span><span>精修重写</span>';
+    editBtnEl.title = '局部精修重写选中段落';
+    editBtnEl.innerHTML = '<span class="stm-sel-pill-star">✦</span><span>精修</span>';
     editBtnEl.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -394,7 +529,8 @@ export function installParagraphQuickEdit(): void {
     illustBtnEl = document.createElement('button');
     illustBtnEl.type = 'button';
     illustBtnEl.className = 'stm-sel-pill-act';
-    illustBtnEl.innerHTML = '<i class="fa-solid fa-palette stm-sel-pill-pal" aria-hidden="true"></i><span>划线生图</span>';
+    illustBtnEl.title = '围绕选中文字划线生图';
+    illustBtnEl.innerHTML = '<i class="fa-solid fa-palette stm-sel-pill-pal" aria-hidden="true"></i><span>生图</span>';
     illustBtnEl.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -402,12 +538,28 @@ export function installParagraphQuickEdit(): void {
       if (snap) triggerSelectionIllust(snap);
     });
 
+    sep2El = document.createElement('span');
+    sep2El.className = 'stm-sel-pill-sep';
+    sep2El.setAttribute('aria-hidden', 'true');
+
+    quoteBtnEl = document.createElement('button');
+    quoteBtnEl.type = 'button';
+    quoteBtnEl.className = 'stm-sel-pill-act';
+    quoteBtnEl.title = '一键收藏到金句摘录手账';
+    quoteBtnEl.innerHTML = '<i class="fa-solid fa-star stm-sel-pill-mark" aria-hidden="true"></i><span>摘录</span>';
+    quoteBtnEl.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const snap = consumeSnap();
+      if (snap) triggerSelectionQuote(snap);
+    });
+
     pillEl.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
     });
 
-    pillEl.append(editBtnEl, sepEl, illustBtnEl);
+    pillEl.append(editBtnEl, sepEl, illustBtnEl, sep2El, quoteBtnEl);
     document.body.appendChild(pillEl);
     return pillEl;
   };
@@ -417,27 +569,46 @@ export function installParagraphQuickEdit(): void {
     const bounding = range.getBoundingClientRect();
     const firstDomRect = clientRects[0] ?? bounding;
     const lastDomRect = clientRects[clientRects.length - 1] ?? bounding;
+    const firstBox = toBoxRect(firstDomRect);
+    const lastBox = toBoxRect(lastDomRect);
     const vw = window.innerWidth || 390;
     const vh = window.innerHeight || 800;
     const pillW = pill.offsetWidth || estW;
     const pillH = pill.offsetHeight || 34;
     const pos = computeSelectionPillPosition({
-      firstRect: toBoxRect(firstDomRect),
-      lastRect: toBoxRect(lastDomRect),
+      firstRect: firstBox,
+      lastRect: lastBox,
       pillWidth: pillW,
       pillHeight: pillH,
       viewportWidth: vw,
       viewportHeight: vh,
-      obstacleRects: collectThirdPartySelectionObstacles(pill),
+      obstacleRects: collectThirdPartySelectionObstacles(pill, firstBox, lastBox, vw, vh),
     });
     pill.style.left = `${pos.left}px`;
     pill.style.top = `${pos.top}px`;
   };
 
+  const scheduleObstacleFollowUps = (delays: readonly number[], estW: number) => {
+    clearFollowTimers();
+    for (const ms of delays) {
+      followObstacleTimers.push(
+        setTimeout(() => {
+          if (pillEl && !pillEl.hidden && pendingSelection) {
+            const liveSel = window.getSelection();
+            if (liveSel && !liveSel.isCollapsed && liveSel.rangeCount > 0) {
+              applyPillLayout(pillEl, liveSel.getRangeAt(0), estW);
+            }
+          }
+        }, ms),
+      );
+    }
+  };
+
   const updateSelectionPill = () => {
     const canEdit = getParaEditTrigger() !== 'off';
-    const canIllust = getIllustConfig().enabled !== false;
-    if ((!canEdit && !canIllust) || paraEditorOpen() || selectionIllustOpen() || chatBusy()) {
+    const illustCfg = getIllustConfig();
+    const canIllust = illustCfg.enabled !== false && illustCfg.selectionPillEnabled !== false;
+    if (paraEditorOpen() || selectionIllustOpen() || chatBusy()) {
       hidePill(0);
       return;
     }
@@ -465,27 +636,34 @@ export function installParagraphQuickEdit(): void {
     if (editBtnEl) editBtnEl.hidden = !canEdit;
     if (illustBtnEl) illustBtnEl.hidden = !canIllust;
     if (sepEl) sepEl.hidden = !(canEdit && canIllust);
+    if (sep2El) sep2El.hidden = !(canEdit || canIllust);
+    if (quoteBtnEl) quoteBtnEl.hidden = false;
 
-    const estW = canEdit && canIllust ? 196 : 112;
+    const btnCount = (canEdit ? 1 : 0) + (canIllust ? 1 : 0) + 1;
+    const estW = btnCount * 68;
     pill.hidden = false;
     applyPillLayout(pill, range, estW);
 
-    // 兼容第三方划线书摘条（如 #be-float-bar）在 selectionchange 后延迟挂载，85ms 二次对齐实现并排避让
-    clearTimeout(followObstacleTimer);
-    followObstacleTimer = setTimeout(() => {
-      if (!pill.hidden && pendingSelection) {
-        const liveSel = window.getSelection();
-        if (liveSel && !liveSel.isCollapsed && liveSel.rangeCount > 0) {
-          applyPillLayout(pill, liveSel.getRangeAt(0), estW);
-        }
-      }
-    }, 85);
+    // 兼容第三方划线按钮（柏宝绘、#be-float-bar 等）延迟挂载，在 85ms / 240ms 自动二次对齐避让
+    scheduleObstacleFollowUps([85, 240], estW);
   };
 
   document.addEventListener('selectionchange', () => {
     clearTimeout(selTimer);
     selTimer = setTimeout(updateSelectionPill, 120);
   });
+  // 许多插件在松手（mouseup / touchend / pointerup）时才弹出划词按钮，松手后立即补跑两次对齐实现零遮挡
+  const recheckAfterPointerRelease = () => {
+    if (!captureLiveSelection()) return;
+    if (!pillEl || pillEl.hidden) {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(updateSelectionPill, 40);
+      return;
+    }
+    scheduleObstacleFollowUps([35, 160], pillEl.offsetWidth || 180);
+  };
+  document.addEventListener('pointerup', recheckAfterPointerRelease, { passive: true });
+  document.addEventListener('touchend', recheckAfterPointerRelease, { passive: true });
   window.addEventListener('scroll', () => hidePill(0), true);
 
   // 2. 连点触发：

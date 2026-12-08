@@ -192,8 +192,8 @@ const KNOWN_RULES: KnownOverlapRule[] = [
     starportEntry: '星航台 › 模型与 API',
   },
   {
-    matchIds: /^(?:ST-BaiBai-Image|st-baibai-image|st-chatu8|ST-Chatu8)$/i,
-    matchRepos: /(?:baibai-git\/st-baibai-image|damoshen123\/st-chatu8)$/i,
+    matchIds: /^(?:ST-BaiBai-Image(?:-R\d+)?|st-baibai-image(?:-r\d+)?|st-chatu8|ST-Chatu8)$/i,
+    matchRepos: /(?:baibai-git\/st-baibai-image|dtpqs\/st-baibai-image-r\d+|damoshen123\/st-chatu8)$/i,
     tier: 'replaceable',
     category: '剧情配图生图工坊',
     reason: '与「星绘」同属剧情生图插件（星绘支持一键导入柏宝绘/智绘姬画风预设与角色库；但智绘姬独有的视频生成与 ComfyUI 节点工作流星绘不含，按需留一个主力即可，避免同时开多个自动生图重复请求）。',

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFloorCatalogEntries,
+  computeBottomScrollTop,
   extractFloorCatalogTitle,
   extractSafeStyleCss,
+  isChatMesRemovalMutation,
   partitionChatFloors,
+  shouldSnapBackAfterDelete,
 } from './readingTools';
 
 describe('readingTools pure algorithms', () => {
@@ -69,5 +72,76 @@ describe('readingTools pure algorithms', () => {
 
     const byFloorNum = buildFloorCatalogEntries(chat, { bookmarks, filter: 'all', query: '#1' });
     expect(byFloorNum.items.map((x) => x.mesId)).toEqual([1]);
+  });
+
+  it('locks chat scroll to latest floor on message delete and cancels when user manually scrolls', () => {
+    expect(computeBottomScrollTop(4200, 700)).toBe(3500);
+    expect(computeBottomScrollTop(500, 700)).toBe(0);
+
+    // TT iOS jumped scrollTop back to 0 right after deleting a message -> snap back to latest floor
+    expect(
+      shouldSnapBackAfterDelete({
+        enabled: true,
+        scrollTop: 0,
+        scrollHeight: 4200,
+        clientHeight: 700,
+        userInteracted: false,
+      }),
+    ).toBe(true);
+
+    // Already settled at bottom -> no redundant scroll write
+    expect(
+      shouldSnapBackAfterDelete({
+        enabled: true,
+        scrollTop: 3490,
+        scrollHeight: 4200,
+        clientHeight: 700,
+        userInteracted: false,
+      }),
+    ).toBe(false);
+
+    // User touched screen / wheeled -> never fight manual scrolling
+    expect(
+      shouldSnapBackAfterDelete({
+        enabled: true,
+        scrollTop: 0,
+        scrollHeight: 4200,
+        clientHeight: 700,
+        userInteracted: true,
+        forceBottom: true,
+      }),
+    ).toBe(false);
+
+    // Mutation predicate distinguishes real message delete from chat switch (clearChat)
+    expect(
+      isChatMesRemovalMutation({
+        enabled: true,
+        removedMesCount: 1,
+        addedMesCount: 0,
+        remainingMesCount: 24,
+        sameChatIdentity: true,
+        hasDeleteIntent: true,
+      }),
+    ).toBe(true);
+    expect(
+      isChatMesRemovalMutation({
+        enabled: true,
+        removedMesCount: 24,
+        addedMesCount: 0,
+        remainingMesCount: 0,
+        sameChatIdentity: true,
+        hasDeleteIntent: true,
+      }),
+    ).toBe(false);
+    expect(
+      isChatMesRemovalMutation({
+        enabled: true,
+        removedMesCount: 1,
+        addedMesCount: 0,
+        remainingMesCount: 24,
+        sameChatIdentity: false,
+        hasDeleteIntent: true,
+      }),
+    ).toBe(false);
   });
 });

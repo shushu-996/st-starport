@@ -528,25 +528,309 @@ export function listDirectorThinkingOptions(config: DirectorPresetsConfig): Dire
   return [...builtins, ...customs];
 }
 
-export function serializeDirectorPresetsBackup(config: DirectorPresetsConfig): string {
+export type LibraryImportMode = 'merge' | 'replace';
+export type LibraryDuplicateStrategy = 'skip' | 'overwrite' | 'copy';
+
+export interface DirectorBackupSelectableItem {
+  key: string;
+  group: 'mode' | 'thinking' | 'skeleton';
+  label: string;
+  detail: string;
+  builtin: boolean;
+}
+
+export function listDirectorBackupSelectableItems(config: DirectorPresetsConfig): DirectorBackupSelectableItem[] {
   const norm = normalizeDirectorPresets(config);
+  const items: DirectorBackupSelectableItem[] = [];
+
+  for (const m of norm.customModes) {
+    items.push({
+      key: `cm:${m.id}`,
+      group: 'mode',
+      label: m.name.trim() || '未命名导演模式',
+      detail: `自定义分镜模式（${m.spec.trim().length} 字）`,
+      builtin: false,
+    });
+  }
+  for (const id of BUILTIN_DIRECTOR_MODE_IDS) {
+    const spec = norm.builtinOverrides[id]?.trim();
+    if (spec) {
+      items.push({
+        key: `bm:${id}`,
+        group: 'mode',
+        label: `${BUILTIN_DIRECTOR_MODE_LABELS[id]}（微调版）`,
+        detail: `内置分镜模式自定义微调（${spec.length} 字）`,
+        builtin: true,
+      });
+    }
+  }
+  for (const t of norm.customThinkings) {
+    items.push({
+      key: `ct:${t.id}`,
+      group: 'thinking',
+      label: t.name.trim() || '未命名思维链',
+      detail: `自定义 NAI 思维链（${t.text.trim().length} 字）`,
+      builtin: false,
+    });
+  }
+  for (const id of BUILTIN_DIRECTOR_MODE_IDS) {
+    const txt = norm.builtinThinkingOverrides[id]?.trim();
+    if (txt) {
+      items.push({
+        key: `bt:${id}`,
+        group: 'thinking',
+        label: `${BUILTIN_DIRECTOR_MODE_LABELS[id]} · 思维链（微调版）`,
+        detail: `内置绑定思维链微调（${txt.length} 字）`,
+        builtin: true,
+      });
+    }
+  }
+  if (norm.baseSkeleton.trim()) {
+    items.push({
+      key: 'sk:base',
+      group: 'skeleton',
+      label: '公共 NAI 规范骨架覆盖',
+      detail: `自定义底层公共骨架（${norm.baseSkeleton.trim().length} 字）`,
+      builtin: true,
+    });
+  }
+  return items;
+}
+
+export function serializeDirectorPresetsBackup(
+  config: DirectorPresetsConfig,
+  selectedKeys?: ReadonlySet<string>,
+): string {
+  const norm = normalizeDirectorPresets(config);
+  const pick = (k: string) => !selectedKeys || selectedKeys.has(k);
+
+  const builtinOverrides: Record<BuiltinDirectorModeId, string> = {
+    default: '',
+    comic: '',
+    gaze_duo: '',
+    gaze_c: '',
+    gaze_u: '',
+  };
+  const builtinThinkingOverrides: Record<BuiltinDirectorModeId, string> = {
+    default: '',
+    comic: '',
+    gaze_duo: '',
+    gaze_c: '',
+    gaze_u: '',
+  };
+  for (const id of BUILTIN_DIRECTOR_MODE_IDS) {
+    if (pick(`bm:${id}`)) builtinOverrides[id] = norm.builtinOverrides[id];
+    if (pick(`bt:${id}`)) builtinThinkingOverrides[id] = norm.builtinThinkingOverrides[id];
+  }
+  const customModes = norm.customModes.filter((m) => pick(`cm:${m.id}`));
+  const customThinkings = norm.customThinkings.filter((t) => pick(`ct:${t.id}`));
+  const validModeIds = new Set(customModes.map((m) => m.id));
+  const customModeThinkingBindings: Record<string, string> = {};
+  for (const [mId, tId] of Object.entries(norm.customModeThinkingBindings)) {
+    if (validModeIds.has(mId)) customModeThinkingBindings[mId] = tId;
+  }
+
   return JSON.stringify(
     {
       type: 'starport-director-modes',
       version: 2,
       exportedAt: new Date().toISOString(),
       directorPresets: {
-        baseSkeleton: norm.baseSkeleton,
-        builtinOverrides: norm.builtinOverrides,
-        customModes: norm.customModes,
-        builtinThinkingOverrides: norm.builtinThinkingOverrides,
-        customThinkings: norm.customThinkings,
-        customModeThinkingBindings: norm.customModeThinkingBindings,
+        baseSkeleton: pick('sk:base') ? norm.baseSkeleton : '',
+        builtinOverrides,
+        customModes,
+        builtinThinkingOverrides,
+        customThinkings,
+        customModeThinkingBindings,
       },
     },
     null,
     2,
   );
+}
+
+export function applyDirectorPresetsSelectiveImport(
+  current: DirectorPresetsConfig,
+  incoming: DirectorPresetsConfig,
+  opts?: {
+    selectedKeys?: ReadonlySet<string>;
+    mode?: LibraryImportMode;
+    dupStrategy?: LibraryDuplicateStrategy;
+  },
+): { next: DirectorPresetsConfig; added: number; overwritten: number; skipped: number } {
+  const cur = normalizeDirectorPresets(current);
+  const inc = normalizeDirectorPresets(incoming);
+  const mode = opts?.mode ?? 'merge';
+  const dupStrategy = opts?.dupStrategy ?? 'overwrite';
+  const selected = opts?.selectedKeys;
+  const pick = (k: string) => !selected || selected.has(k);
+
+  const base: DirectorPresetsConfig =
+    mode === 'replace'
+      ? {
+          activeModeId: cur.activeModeId,
+          baseSkeleton: '',
+          builtinOverrides: { default: '', comic: '', gaze_duo: '', gaze_c: '', gaze_u: '' },
+          customModes: [],
+          builtinThinkingOverrides: { default: '', comic: '', gaze_duo: '', gaze_c: '', gaze_u: '' },
+          customThinkings: [],
+          customModeThinkingBindings: {},
+        }
+      : {
+          activeModeId: cur.activeModeId,
+          baseSkeleton: cur.baseSkeleton,
+          builtinOverrides: { ...cur.builtinOverrides },
+          customModes: cur.customModes.map((m) => ({ ...m })),
+          builtinThinkingOverrides: { ...cur.builtinThinkingOverrides },
+          customThinkings: cur.customThinkings.map((t) => ({ ...t })),
+          customModeThinkingBindings: { ...cur.customModeThinkingBindings },
+        };
+
+  let added = 0;
+  let overwritten = 0;
+  let skipped = 0;
+
+  if (inc.baseSkeleton.trim() && pick('sk:base')) {
+    if (mode === 'merge' && base.baseSkeleton.trim()) {
+      if (dupStrategy === 'skip') {
+        skipped++;
+      } else {
+        base.baseSkeleton = inc.baseSkeleton;
+        overwritten++;
+      }
+    } else {
+      base.baseSkeleton = inc.baseSkeleton;
+      added++;
+    }
+  }
+
+  const thinkingIdMap = new Map<string, string>();
+  const usedThinkIds = new Set<string>([...BUILTIN_DIRECTOR_MODE_IDS, ...base.customThinkings.map((t) => t.id)]);
+  const usedThinkNames = new Set<string>(base.customThinkings.map((t) => t.name.trim()));
+  const uniqueCopyLabel = (rawName: string, used: Set<string>): string => {
+    const baseLabel = `${rawName} 副本`;
+    if (!used.has(baseLabel)) return baseLabel;
+    let n = 2;
+    while (used.has(`${baseLabel} ${n}`)) n++;
+    return `${baseLabel} ${n}`;
+  };
+
+  for (const t of inc.customThinkings) {
+    if (!pick(`ct:${t.id}`)) continue;
+    const cleanName = t.name.trim() || '未命名思维链';
+    const existing = mode === 'merge' ? base.customThinkings.find((x) => x.name.trim() === cleanName) : undefined;
+    if (existing) {
+      if (dupStrategy === 'skip') {
+        thinkingIdMap.set(t.id, existing.id);
+        skipped++;
+        continue;
+      }
+      if (dupStrategy === 'overwrite') {
+        existing.text = t.text;
+        thinkingIdMap.set(t.id, existing.id);
+        overwritten++;
+        continue;
+      }
+      let nid = `dt_${Date.now().toString(36)}_${++customSeq}`;
+      while (usedThinkIds.has(nid)) nid = `dt_${Date.now().toString(36)}_${++customSeq}`;
+      const copyName = uniqueCopyLabel(cleanName, usedThinkNames);
+      usedThinkIds.add(nid);
+      usedThinkNames.add(copyName);
+      base.customThinkings.push({ id: nid, name: copyName, text: t.text });
+      thinkingIdMap.set(t.id, nid);
+      added++;
+      continue;
+    }
+    let nid = t.id && !usedThinkIds.has(t.id) ? t.id : `dt_${Date.now().toString(36)}_${++customSeq}`;
+    while (usedThinkIds.has(nid)) nid = `dt_${Date.now().toString(36)}_${++customSeq}`;
+    usedThinkIds.add(nid);
+    usedThinkNames.add(cleanName);
+    base.customThinkings.push({ id: nid, name: cleanName, text: t.text });
+    thinkingIdMap.set(t.id, nid);
+    added++;
+  }
+
+  for (const id of BUILTIN_DIRECTOR_MODE_IDS) {
+    const txt = inc.builtinThinkingOverrides[id]?.trim();
+    if (!txt || !pick(`bt:${id}`)) continue;
+    const hasLocal = Boolean(base.builtinThinkingOverrides[id]?.trim());
+    if (mode === 'merge' && hasLocal) {
+      if (dupStrategy === 'skip' || dupStrategy === 'copy') {
+        skipped++;
+      } else {
+        base.builtinThinkingOverrides[id] = txt;
+        overwritten++;
+      }
+    } else {
+      base.builtinThinkingOverrides[id] = txt;
+      added++;
+    }
+  }
+
+  const usedModeIds = new Set<string>([...BUILTIN_DIRECTOR_MODE_IDS, ...base.customModes.map((m) => m.id)]);
+  const usedModeNames = new Set<string>(base.customModes.map((m) => m.name.trim()));
+  const validThinkingSet = new Set<string>([...BUILTIN_DIRECTOR_MODE_IDS, ...base.customThinkings.map((t) => t.id)]);
+
+  for (const m of inc.customModes) {
+    if (!pick(`cm:${m.id}`)) continue;
+    const cleanName = m.name.trim() || '未命名导演模式';
+    const rawBound = inc.customModeThinkingBindings[m.id];
+    const mappedBound = rawBound ? (thinkingIdMap.get(rawBound) ?? rawBound) : '';
+    const safeBound = mappedBound && validThinkingSet.has(mappedBound) ? mappedBound : '';
+
+    const existing = mode === 'merge' ? base.customModes.find((x) => x.name.trim() === cleanName) : undefined;
+    if (existing) {
+      if (dupStrategy === 'skip') {
+        skipped++;
+        continue;
+      }
+      if (dupStrategy === 'overwrite') {
+        existing.spec = m.spec;
+        if (safeBound) base.customModeThinkingBindings[existing.id] = safeBound;
+        overwritten++;
+        continue;
+      }
+      let nid = `dm_${Date.now().toString(36)}_${++customSeq}`;
+      while (usedModeIds.has(nid)) nid = `dm_${Date.now().toString(36)}_${++customSeq}`;
+      const copyName = uniqueCopyLabel(cleanName, usedModeNames);
+      usedModeIds.add(nid);
+      usedModeNames.add(copyName);
+      base.customModes.push({ id: nid, name: copyName, spec: m.spec });
+      if (safeBound) base.customModeThinkingBindings[nid] = safeBound;
+      added++;
+      continue;
+    }
+    let nid = m.id && !usedModeIds.has(m.id) ? m.id : `dm_${Date.now().toString(36)}_${++customSeq}`;
+    while (usedModeIds.has(nid)) nid = `dm_${Date.now().toString(36)}_${++customSeq}`;
+    usedModeIds.add(nid);
+    usedModeNames.add(cleanName);
+    base.customModes.push({ id: nid, name: cleanName, spec: m.spec });
+    if (safeBound) base.customModeThinkingBindings[nid] = safeBound;
+    added++;
+  }
+
+  for (const id of BUILTIN_DIRECTOR_MODE_IDS) {
+    const spec = inc.builtinOverrides[id]?.trim();
+    if (!spec || !pick(`bm:${id}`)) continue;
+    const hasLocal = Boolean(base.builtinOverrides[id]?.trim());
+    if (mode === 'merge' && hasLocal) {
+      if (dupStrategy === 'skip' || dupStrategy === 'copy') {
+        skipped++;
+      } else {
+        base.builtinOverrides[id] = spec;
+        overwritten++;
+      }
+    } else {
+      base.builtinOverrides[id] = spec;
+      added++;
+    }
+  }
+
+  const normalized = normalizeDirectorPresets(base);
+  if (!isValidDirectorModeId(normalized, normalized.activeModeId)) {
+    normalized.activeModeId = 'default';
+  }
+  return { next: normalized, added, overwritten, skipped };
 }
 
 export function parseDirectorPresetsBackup(jsonText: string): DirectorPresetsConfig {

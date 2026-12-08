@@ -19,13 +19,10 @@ import { askText, ctx, currentCharacter, settings, toast, type Any, type IllustB
 import {
   activateStylePreset,
   activeStylePreset,
-  activeUserInfo,
-  addIllustrationToUserRotation,
   activeVibeItems,
   allIllustProfiles,
   allVibeItems,
   applyIllustProfile,
-  bindImageAsCharacterRef,
   cancelAllIllustGenerations,
   clearCurrentCardIllustOverride,
   currentCardIllustOverrideInfo,
@@ -42,18 +39,16 @@ import {
   reconcileMissingChatIllustrations,
   saveCurrentAsIllustProfile,
   setActiveDirectorMode,
-  setAllChatIllustrationsCollapsed,
   setAutoGeneratePaused,
-  setIllustrationAsCurrentUserAvatar,
   setVibeStrength,
   toggleAutoGeneratePaused,
   toggleVibeActive,
   updateIllustConfig,
   visibleStylePresets,
 } from '../tools/illust/engine';
-import { openIllustrationLightbox } from '../tools/illust/inlineMount';
-import { privateGalleryAddon } from '../privateSlot';
 import { CharacterRosterSection } from './CharacterRosterSection';
+import { IllustGalleryPanel } from './IllustGalleryPanel';
+import { NaiQuotaBar } from './NaiQuotaBar';
 import { Empty, Tag, Toggle } from './common';
 import { personaTick, Section, watchPersonas } from './pages/parts';
 import { ILLUSTRATION_NAME } from '../core/name';
@@ -72,7 +67,6 @@ export function IllustChatView() {
   void personaTick.value;
   const c = ctx();
   const char = currentCharacter();
-  const privAddon = privateGalleryAddon.value;
 
   useEffect(watchPersonas, []);
   useEffect(() => {
@@ -93,7 +87,6 @@ export function IllustChatView() {
   const activeVibes = cfg.backend === 'novelai' ? activeVibeItems(cfg) : [];
   const activeVibeSet = new Set(activeVibes.map((v) => v.id));
   const bookOnline = hasBaiBaiBookAvailable();
-  const user = activeUserInfo();
 
   const [chatSubTab, setChatSubTab] = useState<'draw' | 'roster' | 'gallery'>('draw');
   const [manualMode, setManualMode] = useState<'zh-director' | 'en-tags'>('zh-director');
@@ -130,11 +123,6 @@ export function IllustChatView() {
   const busyCardCount = Object.keys(generatingIllusts.value).length;
   const anyGenerating = busyFloorList.length > 0 || busyCardCount > 0;
   const autoPaused = Boolean(cfg.autoGenerate && cfg.autoGeneratePaused);
-
-  const jumpToFloor = (floor: number) => {
-    const el = document.querySelector(`#chat > .mes[mesid="${floor}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
 
   if (!char && !c.groupId) {
     return (
@@ -210,9 +198,19 @@ export function IllustChatView() {
       <Section
         title="当前聊天配图"
         actions={
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPaint()}>
-            全局{ILLUSTRATION_NAME}设置 <i class="fa-solid fa-chevron-right" />
-          </button>
+          <span class="stm-sec-act-group">
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              title="查看当前对话插图或全角色历史生图相册"
+              onClick={() => openStarPaint('gallery')}
+            >
+              <i class="fa-regular fa-images" /> 大屏画廊{gallery.length > 0 ? ` (${gallery.length})` : ''}
+            </button>
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPaint()}>
+              全局{ILLUSTRATION_NAME}设置 <i class="fa-solid fa-chevron-right" />
+            </button>
+          </span>
         }
       >
         {missingBackendKey && (
@@ -229,6 +227,7 @@ export function IllustChatView() {
 
         {/* 首屏主操作区：目标楼层选择与一键生成 */}
         <div class="stm-chat-hero-box">
+          <NaiQuotaBar compact />
           <div class="stm-quick-gen-row">
             {storyFloors.length > 0 && (
               <select
@@ -728,90 +727,7 @@ export function IllustChatView() {
 
       {chatSubTab === 'roster' && <CharacterRosterSection scope="card" />}
 
-      {chatSubTab === 'gallery' && (
-      <Section
-        title={`本存档画廊 (${gallery.length})`}
-        actions={(gallery.length > 0 || privAddon) ? (
-          <span class="stm-sec-act-group">
-            {privAddon && (
-              <button
-                type="button"
-                class="stn-btn stn-btn-small stn-btn-primary"
-                title={privAddon.title || privAddon.label}
-                onClick={() => privAddon.open()}
-              >
-                <i class={`fa-solid ${privAddon.icon || 'fa-images'}`} /> {privAddon.label}
-              </button>
-            )}
-            {gallery.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small stn-btn-quiet"
-                  title="一键将本存档正文中所有插图收起为折叠细条（防窥省屏）"
-                  onClick={() => {
-                    const n = setAllChatIllustrationsCollapsed(true);
-                    toast('info', `已隐藏收起本存档 ${n} 张插图`);
-                  }}
-                >
-                  全部隐藏
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small stn-btn-quiet"
-                  title="一键展开本存档正文中所有已隐藏的插图"
-                  onClick={() => {
-                    const n = setAllChatIllustrationsCollapsed(false);
-                    toast('info', `已展开本存档 ${n} 张插图`);
-                  }}
-                >
-                  全部展开
-                </button>
-              </>
-            )}
-          </span>
-        ) : undefined}
-      >
-        {gallery.length === 0 ? (
-          <small class="stn-muted">本段聊天还没有插图。点上方按钮或聊天楼层右上角调色盘即可生成。</small>
-        ) : (
-          <div class="stm-gallery-grid">
-            {gallery.slice().reverse().map(({ floor, item }) => (
-              <div key={item.id} class="stm-gallery-item">
-                <button type="button" class="stm-gallery-thumb" onClick={() => openIllustrationLightbox(item, floor)} title="点击放大查看原图">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.plan.captionZh}
-                    loading="lazy"
-                    onError={() => {
-                      void reconcileMissingChatIllustrations([item.imageUrl]);
-                    }}
-                  />
-                  <span class="stm-gallery-floor">#{floor}</span>
-                </button>
-                <div class="stm-gallery-foot">
-                  <span class="stm-gallery-cap" title={item.plan.captionZh}>{item.plan.captionZh || '剧情插图'}</span>
-                  <div class="stm-gallery-btns">
-                    <button type="button" class="stn-linkbtn" onClick={() => jumpToFloor(floor)} title="定位到所在楼层">定位</button>
-                    <button
-                      type="button"
-                      class="stn-linkbtn"
-                      onClick={() => { void bindImageAsCharacterRef(item.imageUrl, item.plan.presentCharacters?.[0]?.name || char?.name); }}
-                      title="将这张满意的插图存为角色参考图"
-                    >
-                      存角色
-                    </button>
-                    <button type="button" class="stn-linkbtn" onClick={() => { void setIllustrationAsCurrentUserAvatar(item.imageUrl); }} title={`设为「${user.name}」的头像`}>设头像</button>
-                    <button type="button" class="stn-linkbtn" title={`加入「${user.name}」的头像轮换池，不替换头像`}
-                      onClick={() => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); }}>加轮换池</button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-      )}
+      {chatSubTab === 'gallery' && <IllustGalleryPanel mode="chat" />}
     </div>
   );
 }

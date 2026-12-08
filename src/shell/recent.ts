@@ -5,6 +5,7 @@
  */
 import { signal } from '@preact/signals';
 import { canSwitchChat, confirmText, ctx, currentCharacter, openGroup, stModule, toast, type Any } from '../st/st';
+import { currentChatOwnerTarget, getChatAlias } from '../tools/chatNotes';
 
 export interface RecentChat {
   key: string;
@@ -236,8 +237,19 @@ export function prettyChatName(chatId: string, charName?: string): string {
   return s;
 }
 
-/** 顶栏里用的短名字：今年的存档不写年份（「11-06 02:45」），改过名的照原样。 */
-export function shortSaveName(chatId: string, charName?: string): string {
+/** 顶栏里用的短名字：优先展示玩家设置的中文备注别名；未设置备注时今年的存档不写年份（「11-06 02:45」）。 */
+export function shortSaveName(
+  chatId: string,
+  charName?: string,
+  opts?: { avatar?: string; group?: string; includeAlias?: boolean },
+): string {
+  if (opts?.includeAlias !== false) {
+    const target = opts?.avatar || opts?.group
+      ? { avatar: opts.avatar, group: opts.group, chatId }
+      : currentChatOwnerTarget(chatId);
+    const alias = getChatAlias(target);
+    if (alias) return alias;
+  }
   const s = prettyChatName(chatId, charName);
   const y = `${new Date().getFullYear()}-`;
   return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s) && s.startsWith(y) ? s.slice(y.length) : s;

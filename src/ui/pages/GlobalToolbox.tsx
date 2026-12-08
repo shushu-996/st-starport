@@ -8,7 +8,9 @@
  * - 开关就是开关，按钮就是按钮；其余文字不可点，也不上色。
  */
 import { signal } from '@preact/signals';
+import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { moveGlobalTab, resolveOrderedGlobalTabs, toggleGlobalTabVisible, type GlobalTabPrefs } from '../../core/tabPrefs';
 import { APP_NAME, askText, confirmText, ctx, currentCharacter, loaded, saveSettings, settings, toast, type Any } from '../../st/st';
 import { createPersona, currentPersona, deletePersona, lockChatPersona, personaCards, personaDesc, personaImage, personaLabel, personaName, personaThumb, personaTitle, pickAvatar, renamePersona, setPersonaAvatar, setPersonaDesc, setPersonaTitle, switchUserAvatarSafely, type PickedAvatar } from '../../st/personas';
 import {
@@ -53,6 +55,7 @@ import { apiLiveTick } from '../../tools/studio/apiVault';
 import { RegexHubSection } from './RegexHubSection';
 import { BigAvatarStudioCard, CoversAndTextsPanel, FontsTypoPanel, MaterialLabPanel, PaletteRemapPanel } from './ThemeStudioView';
 import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWindowEnabled } from '../../tools/perfEngine';
+import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
 import { openFloorCatalog, tapPureReadingOn, setTapPureReadingEnabled } from '../FloorCatalogDialog';
 import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
 import { DuplicatePluginScanner } from '../DuplicatePluginScanner';
@@ -85,6 +88,7 @@ import { compact, shellOn } from '../../shell/Shell';
 import { PresetScriptsSection, ScriptsPage } from './ScriptsPage';
 import { IllustGlobalPage } from './IllustGlobalPage';
 import { WishPoolPage } from './WishPoolPage';
+import { NotebookView } from '../NotebookView';
 import { AvatarRotationPage, AvatarRotationWorkspace } from './AvatarRotationPage';
 import { MenuHead, MenuOpt, ModelForm, PickRow, Popup, type Opt } from './setupParts';
 import { MoreMenu } from '../Menu';
@@ -1521,6 +1525,12 @@ function LooksPage() {
                 onChange={setTapPureReadingEnabled}
               />
               <CheckRow
+                label="删楼防跳回顶部（锁定最新楼层）"
+                detail="删除单条或多条消息后自动稳在最新楼层底部，修复 TT iOS 等移动端删楼意外跳回第 1 楼的问题"
+                checked={lockLatestOnDeleteOn.value}
+                onChange={setLockLatestOnDeleteEnabled}
+              />
+              <CheckRow
                 label="发图与表情包自动压图防 413 及识图守护"
                 detail="粘贴截图或选图时自动瘦身防反代 413 报错、显示缩略图预览，并在多模态模型下自动帮开内联识图（纯文本模型自动防呆提示）"
                 checked={chatVisionOn.value}
@@ -1776,13 +1786,156 @@ const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
   'looks',
   'plugins',
   'scripts',
+  'notebook',
   'backup',
   'wishes',
 ];
 
+const globalTabPrefsTick = signal(0);
+
+function readGlobalTabPrefs(): GlobalTabPrefs<GlobalTab> | undefined {
+  void globalTabPrefsTick.value;
+  return settings().globalTabPrefs as GlobalTabPrefs<GlobalTab> | undefined;
+}
+
+function writeGlobalTabPrefs(next: GlobalTabPrefs<GlobalTab> | undefined): void {
+  const s = settings();
+  if (!next || (!next.order?.length && !next.hidden?.length)) {
+    delete s.globalTabPrefs;
+  } else {
+    s.globalTabPrefs = next;
+  }
+  saveSettings();
+  globalTabPrefsTick.value++;
+}
+
+function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
+  void globalTabPrefsTick.value;
+  const prefs = readGlobalTabPrefs();
+  const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  const handleMove = (tab: GlobalTab, dir: -1 | 1) => {
+    const next = moveGlobalTab(HORIZONTAL_GLOBAL_TABS, prefs, tab, dir);
+    writeGlobalTabPrefs(next);
+  };
+
+  const handleToggle = (tab: GlobalTab, wantVisible: boolean) => {
+    const res = toggleGlobalTabVisible(HORIZONTAL_GLOBAL_TABS, prefs, tab, wantVisible);
+    if (res.blockedLast) {
+      toast('info', '至少需要保留 1 个可见页签');
+      return;
+    }
+    writeGlobalTabPrefs(res.prefs);
+    if (!wantVisible && globalTab.value === tab) {
+      const nextResolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, res.prefs);
+      if (nextResolved.visibleTabs[0]) {
+        setGlobalTab(nextResolved.visibleTabs[0]);
+      }
+    }
+  };
+
+  const handleReset = () => {
+    writeGlobalTabPrefs(undefined);
+    toast('success', '已恢复默认页签顺序与全部显示');
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div class="stn-scope stm-gtab-cust-backdrop" onClick={onClose}>
+      <div
+        class="stm-gtab-cust-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="自定义星航台页签"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div class="stm-gtab-cust-head">
+          <div>
+            <strong>自定义星航台页签</strong>
+            <p>可隐藏不常用的分区、把高频页签挪到前面。隐藏页签不会关闭对应后台功能。</p>
+          </div>
+          <button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
+            <i class="fa-solid fa-xmark" />
+          </button>
+        </div>
+
+        <div class="stm-gtab-cust-list">
+          {resolved.allOrdered.map(({ tab, visible }, idx) => (
+            <div key={tab} class={`stm-gtab-cust-row ${visible ? '' : 'is-hidden'}`}>
+              <span class="stm-gtab-cust-name">
+                <i class={`fa-solid ${GLOBAL_TAB_ICONS[tab]} fa-fw`} aria-hidden="true" />
+                <span>{GLOBAL_TAB_LABELS[tab]}</span>
+              </span>
+              <span class="stm-gtab-cust-acts">
+                <button
+                  type="button"
+                  class="stn-iconbtn"
+                  title="上移"
+                  aria-label={`上移 ${GLOBAL_TAB_LABELS[tab]}`}
+                  disabled={idx === 0}
+                  onClick={() => handleMove(tab, -1)}
+                >
+                  <i class="fa-solid fa-arrow-up" />
+                </button>
+                <button
+                  type="button"
+                  class="stn-iconbtn"
+                  title="下移"
+                  aria-label={`下移 ${GLOBAL_TAB_LABELS[tab]}`}
+                  disabled={idx === resolved.allOrdered.length - 1}
+                  onClick={() => handleMove(tab, 1)}
+                >
+                  <i class="fa-solid fa-arrow-down" />
+                </button>
+                <Toggle
+                  checked={visible}
+                  onChange={(v) => handleToggle(tab, v)}
+                  title={`${visible ? '隐藏' : '显示'}「${GLOBAL_TAB_LABELS[tab]}」页签`}
+                />
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div class="stm-gtab-cust-foot">
+          <button
+            type="button"
+            class="stn-btn stn-btn-small"
+            disabled={!resolved.isCustomOrder && !resolved.hasHidden}
+            onClick={handleReset}
+          >
+            <i class="fa-solid fa-rotate-left" /> 恢复默认
+          </button>
+          <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={onClose}>
+            完成
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailing?: ComponentChildren } = {}) {
   const cur = globalTab.value;
   const trackRef = useRef<HTMLDivElement>(null);
+  const [custOpen, setCustOpen] = useState(false);
+  const prefs = readGlobalTabPrefs();
+  const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, cur);
+  const displaySet = new Set<GlobalTab>(resolved.displayTabs);
+  const hiddenCount = HORIZONTAL_GLOBAL_TABS.length - resolved.visibleTabs.length;
 
   useEffect(() => {
     if (vertical) return;
@@ -1794,47 +1947,98 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
 
   if (vertical) {
     return (
-      <nav class="stn-sheet-rail stm-atlas-rail" aria-label="全局管理分区">
-        {GLOBAL_TAB_GROUPS.map((g) => (
-          <div key={g.id} class="stm-rail-group">
-            <div class="stm-rail-group-title">{g.label}</div>
-            {g.tabs.map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={cur === t}
-                class={cur === t ? 'active' : ''}
-                onClick={() => setGlobalTab(t)}
-              >
-                <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
-                <span>{GLOBAL_TAB_LABELS[t]}</span>
-              </button>
-            ))}
+      <>
+        <nav class="stn-sheet-rail stm-atlas-rail" aria-label="全局管理分区">
+          {resolved.isCustomOrder ? (
+            <div class="stm-rail-group">
+              <div class="stm-rail-group-title">自定义导航</div>
+              {resolved.displayTabs.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={cur === t}
+                  class={cur === t ? 'active' : ''}
+                  onClick={() => setGlobalTab(t)}
+                >
+                  <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
+                  <span>{GLOBAL_TAB_LABELS[t]}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            GLOBAL_TAB_GROUPS.map((g) => {
+              const shown = g.tabs.filter((t) => displaySet.has(t));
+              if (!shown.length) return null;
+              return (
+                <div key={g.id} class="stm-rail-group">
+                  <div class="stm-rail-group-title">{g.label}</div>
+                  {shown.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="tab"
+                      aria-selected={cur === t}
+                      class={cur === t ? 'active' : ''}
+                      onClick={() => setGlobalTab(t)}
+                    >
+                      <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
+                      <span>{GLOBAL_TAB_LABELS[t]}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })
+          )}
+          <div class="stm-rail-foot">
+            <button
+              type="button"
+              class="stm-rail-cust-btn"
+              title="自定义星航台页签显示与排序"
+              onClick={() => setCustOpen(true)}
+            >
+              <i class="fa-solid fa-sliders fa-fw" aria-hidden="true" />
+              <span>页签管理{hiddenCount > 0 ? ` (${hiddenCount}隐藏)` : ''}</span>
+            </button>
           </div>
-        ))}
-      </nav>
+        </nav>
+        {custOpen && <GlobalTabsCustomizeModal onClose={() => setCustOpen(false)} />}
+      </>
     );
   }
 
   return (
-    <div class="stm-gtabs-bar">
-      <div ref={trackRef} class="stm-gtabs-track" role="tablist" aria-label="全局管理分区">
-        {HORIZONTAL_GLOBAL_TABS.map((t) => (
+    <>
+      <div class="stm-gtabs-bar">
+        <div ref={trackRef} class="stm-gtabs-track" role="tablist" aria-label="全局管理分区">
+          {resolved.displayTabs.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={cur === t}
+              class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
+              onClick={() => setGlobalTab(t)}
+            >
+              {GLOBAL_TAB_LABELS[t]}
+            </button>
+          ))}
+        </div>
+        <div class="stm-gtabs-trail">
           <button
-            key={t}
             type="button"
-            role="tab"
-            aria-selected={cur === t}
-            class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
-            onClick={() => setGlobalTab(t)}
+            class={`stm-gtab-cust-btn ${resolved.isCustomOrder || hiddenCount > 0 ? 'is-customized' : ''}`}
+            title="自定义星航台页签显示与排序"
+            aria-label="自定义星航台页签显示与排序"
+            onClick={() => setCustOpen(true)}
           >
-            {GLOBAL_TAB_LABELS[t]}
+            <i class="fa-solid fa-sliders" aria-hidden="true" />
           </button>
-        ))}
+          {trailing}
+        </div>
       </div>
-      {trailing && <div class="stm-gtabs-trail">{trailing}</div>}
-    </div>
+      {custOpen && <GlobalTabsCustomizeModal onClose={() => setCustOpen(false)} />}
+    </>
   );
 }
 
@@ -1853,6 +2057,7 @@ export function GlobalToolbox() {
   if (t === 'scripts') return <ScriptsPage />;
   if (t === 'plugins') return <PluginsPage />;
   if (t === 'looks') return <LooksPage />;
+  if (t === 'notebook') return <NotebookView mode="global" />;
   if (t === 'backup') return <BackupPage />;
   if (t === 'wishes') return <WishPoolPage />;
   return <Empty>没有这个标签。</Empty>;

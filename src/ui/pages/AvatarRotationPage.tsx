@@ -38,7 +38,6 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
 
   const update = (changes: Partial<AvatarRotation>) => {
     updateAvatarRotation(target, changes);
-
   };
 
   async function upload(files: File[]) {
@@ -187,7 +186,7 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
         </div>}
         {!!images.length && <ul class="stn-avatar-rotation-grid" aria-label="头像顺序">
           {images.map((image, index) => (
-            <li key={image.path} draggable={!managing} class={managing ? "stn-avatar-managing" : undefined}
+            <li key={image.path} draggable={!managing} class={managing ? 'stn-avatar-managing' : undefined}
               onDragStart={(event) => {
                 dragged.current = image.path;
                 event.dataTransfer?.setData('text/plain', image.path);

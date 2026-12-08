@@ -4,6 +4,7 @@
  * 2. 左栏专注当前通道的连接与核心出图参数（GPT 模式下彻底隐藏 NAI 步数/CFG/采样器/832×1216/柏宝绘方案）；
  * 3. 右栏按通道自适应画风选择器：GPT 模式下展示清爽点选式中文风格卡（告别空洞大色块海报与英文 Tag 堆砌），NAI 模式下支持紧凑卡片与样图画廊切换。
  */
+import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   applyCheckpointToComfyWorkflow,
@@ -22,6 +23,7 @@ import {
   DEFAULT_DIRECTOR_JAILBREAK,
   DEFAULT_NAI_THINKING_COT,
   detectComfyWorkflowCheckpoint,
+  detectDirectorTransportPresetTier,
   DIRECTOR_PREFERENCE_PRESETS,
   findDuplicatePersonaAnchorKeys,
   formatStyleBoundRecipeSummary,
@@ -42,6 +44,8 @@ import {
   STARPORT_NAI_BASE_SKELETON,
   styleSourceLabel,
   type BuiltinDirectorModeId,
+  type DirectorTailRole,
+  type DirectorToolChoiceMode,
   type MessageIllustration,
 } from '../../core/illust';
 import { personaCards, personaName, personaThumb, personaTitle } from '../../st/personas';
@@ -62,6 +66,7 @@ import {
   autoLocateComfyPlaceholdersWithAI,
   allDirectorChannels,
   applyDirectorChannel,
+  applyDirectorTransportPreset,
   cancelAllIllustGenerations,
   deleteDirectorChannel,
   fetchComfyCheckpoints,
@@ -86,26 +91,34 @@ import {
   deleteStylePreset,
   exportCustomStylePresetsToFile,
   exportDirectorPresetsToJsonFile,
+  exportDirectorTransportToJsonFile,
   fetchOpenAiImageModels,
   generateSampleTestImage,
   getDirectorPresets,
+  getDirectorTransport,
   getIllustConfig,
   illustTick,
   importDirectorPresetsFromJsonText,
+  importDirectorTransportFromJsonText,
   importStylePresetsFromFile,
   inspectBaiBaiSnapshot,
   inspectChatu8Snapshot,
+  openBonusBoxDialog,
+  resetDirectorTransportToDefault,
   saveCurrentAsIllustProfile,
   saveIllustSettingsNow,
   saveStylePreset,
   setActiveDirectorMode,
   syncCurrentCardIllustOverride,
+  syncDirectorTransportFromChatu8,
   syncFromBaiBaiImage,
   syncFromChatu8,
   syncPromptsFromBaiBaiImage,
   takeoverFromBaiBaiImage,
   takeoverFromChatu8,
+  testDirectorToolTransport,
   updateDirectorPresets,
+  updateDirectorTransport,
   updateIllustConfig,
   visibleStylePresets,
 } from '../../tools/illust/engine';
@@ -113,6 +126,7 @@ import { openIllustrationLightbox } from '../../tools/illust/inlineMount';
 import { createStyleThumbnail, openNaiInspector } from '../../tools/illust/naiInspect';
 import { privateGalleryAddon } from '../../privateSlot';
 import { illustStudioTab, type IllustStudioTab } from '../views';
+import { LibraryBackupModal, type LibraryBackupModalRequest } from '../LibraryBackupModal';
 import {
   apiVaultEntries,
   ensureApiVaultLoaded,
@@ -120,7 +134,10 @@ import {
   listStChatPresetNames,
 } from '../../tools/studio/apiVault';
 import { CharacterRosterSection } from '../CharacterRosterSection';
+import { IllustGalleryPanel } from '../IllustGalleryPanel';
+import { NaiQuotaBar } from '../NaiQuotaBar';
 import { Tag, Toggle } from '../common';
+import { TitleBar } from '../TitleBar';
 import { Section } from './parts';
 import { VibeSection } from './VibeSection';
 
@@ -238,6 +255,9 @@ export function IllustGlobalPage() {
     model: string;
     reasoningEffort?: string;
     stream?: boolean;
+    customHeaders?: string;
+    customBody?: string;
+    mergeSystemUser?: boolean;
   }>(() =>
     matchedActiveDirCh
       ? { ...matchedActiveDirCh }
@@ -249,19 +269,26 @@ export function IllustGlobalPage() {
           model: cfg.directorModel || '',
           reasoningEffort: cfg.directorReasoningEffort || '',
           stream: Boolean(cfg.directorStream),
+          customHeaders: cfg.directorCustomHeaders || '',
+          customBody: cfg.directorCustomBody || '',
+          mergeSystemUser: Boolean(cfg.directorMergeSystemUser),
         },
   );
   const [syncingC8, setSyncingC8] = useState(false);
+  const [testingToolTransport, setTestingToolTransport] = useState(false);
   const [oaiRemoteModels, setOaiRemoteModels] = useState<string[]>([]);
   const [fetchingOaiModels, setFetchingOaiModels] = useState(false);
   const [comfyModels, setComfyModels] = useState<string[]>([]);
   const [fetchingComfyModels, setFetchingComfyModels] = useState(false);
   const [locatingComfyAi, setLocatingComfyAi] = useState(false);
   const [editingStyleId, setEditingStyleId] = useState<string | null>(null);
+  const [libBackupReq, setLibBackupReq] = useState<LibraryBackupModalRequest | null>(null);
   const rawIllustTab = illustStudioTab.value;
   const setIllustTab = (next: IllustStudioTab) => { illustStudioTab.value = next; };
-  const [promptModTab, setPromptModTab] = useState<'naiSpec' | 'naiThinking' | 'jailbreak'>('naiSpec');
+  const [promptModTab, setPromptModTab] = useState<'naiSpec' | 'naiThinking' | 'jailbreak' | 'toolTransport'>('naiSpec');
   const dp = getDirectorPresets();
+  const transport = getDirectorTransport();
+  const toolTransportActive = Boolean(transport.toolCall.enabled || transport.tailMessages.enabled);
   const directorModes = listDirectorModeOptions(dp);
   const directorThinkings = listDirectorThinkingOptions(dp);
   const activeDirectorOpt = directorModes.find((m) => m.id === dp.activeModeId) ?? directorModes[0];
@@ -272,6 +299,7 @@ export function IllustGlobalPage() {
   }, [dp.activeModeId]);
   const effectiveThinkingId = isValidDirectorThinkingId(dp, selectedThinkingId) ? selectedThinkingId : boundThinkingId;
   const directorJsonInputRef = useRef<HTMLInputElement>(null);
+  const toolTransportJsonInputRef = useRef<HTMLInputElement>(null);
   const [styleQuery, setStyleQuery] = useState('');
   const [styleSrcFilter, setStyleSrcFilter] = useState<'all' | 'custom' | 'baibai' | 'chatu8' | 'builtin'>('all');
   const [styleTagFilter, setStyleTagFilter] = useState<string>('');
@@ -393,6 +421,17 @@ export function IllustGlobalPage() {
   useEffect(() => {
     setStyleTagDraft(selectedStyle?.tags?.join(', ') ?? '');
   }, [selectedStyle?.id]);
+  useEffect(() => {
+    if (!editingStyleId) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        setEditingStyleId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editingStyleId]);
   const availableVibeGroups = [...new Set(allVibeItems().map((v) => (v.group || '').trim()).filter(Boolean))];
 
   const triggerPickCover = (presetId: string, e?: Event) => {
@@ -550,6 +589,48 @@ export function IllustGlobalPage() {
     }
   };
 
+  const handleToolTransportJsonPicked = async (e: Event) => {
+    const inputEl = e.currentTarget as HTMLInputElement;
+    const files = Array.from(inputEl.files ?? []);
+    inputEl.value = '';
+    if (!files.length) return;
+    try {
+      const labels: string[] = [];
+      for (const file of files) {
+        const txt = await file.text();
+        const { kind } = importDirectorTransportFromJsonText(txt);
+        labels.push(kind === 'both' ? '完整 Tool + Tail' : kind === 'tool' ? 'Tool 工具配置' : 'Tail 末尾消息');
+      }
+      await saveIllustSettingsNow();
+      toast('success', `已导入并启用：${labels.join(' + ')}`);
+    } catch (err) {
+      toast('error', (err as Error).message);
+    }
+  };
+
+  const onSyncChatu8Transport = async () => {
+    try {
+      const res = syncDirectorTransportFromChatu8();
+      const latest = getIllustConfig();
+      setDirDraft((prev) => ({
+        ...prev,
+        customHeaders: latest.directorCustomHeaders || prev.customHeaders || '',
+        customBody: latest.directorCustomBody || prev.customBody || '',
+        mergeSystemUser: Boolean(latest.directorMergeSystemUser ?? prev.mergeSystemUser),
+      }));
+      setPromptModTab('toolTransport');
+      await saveIllustSettingsNow();
+      const parts = [
+        res.syncedTool ? 'ToolCall 工具配置' : '',
+        res.syncedTail ? 'Tail 末尾多角色消息' : '',
+        res.syncedChannelExtras ? '渠道附加头/合并选项' : '',
+      ].filter(Boolean);
+      toast('success', `已从智绘姬同步：${parts.join('、') || '破限传输配置'}`);
+    } catch (err) {
+      toast('error', (err as Error).message);
+    }
+  };
+
   const onCreateCustomDirectorMode = async () => {
     const name = await askText('新建自定义导演分镜模式', `自定义分镜 ${dp.customModes.length + 1}`, '创建模式');
     if (!name) return;
@@ -652,6 +733,9 @@ export function IllustGlobalPage() {
         <button type="button" role="tab" aria-selected={illustTab === 'roster'} class={illustTab === 'roster' ? 'active' : ''} onClick={() => setIllustTab('roster')}>
           <i class="fa-solid fa-address-card" aria-hidden="true" /> ④ 角色库
         </button>
+        <button type="button" role="tab" aria-selected={illustTab === 'gallery'} class={illustTab === 'gallery' ? 'active' : ''} onClick={() => setIllustTab('gallery')}>
+          <i class="fa-regular fa-images" aria-hidden="true" /> ⑤ 插图画廊
+        </button>
         {privAddon?.Component && (
           <button type="button" role="tab" aria-selected={illustTab === 'delivery'} class={illustTab === 'delivery' ? 'active' : ''} onClick={() => setIllustTab('delivery')}>
             <i class={`fa-solid ${privAddon.icon || 'fa-paper-plane'}`} aria-hidden="true" /> {privAddon.label}
@@ -660,7 +744,7 @@ export function IllustGlobalPage() {
       </div>
 
       {/* 顶部状态总览与步骤指示栏 */}
-      {illustTab !== 'delivery' && (
+      {illustTab !== 'delivery' && illustTab !== 'gallery' && (
       <div class="stm-illust-top-bar">
         <div class="stm-illust-top-row">
           <div class="stm-illust-master">
@@ -696,6 +780,22 @@ export function IllustGlobalPage() {
                   <i class="fa-solid fa-stop" /> 停止生图
                 </button>
               )}
+              <button
+                type="button"
+                class="stm-quick-pill on"
+                onClick={() => openBonusBoxDialog(undefined, 'draw')}
+                title="打开番外特典盲盒工坊：抽取画报封面/拍立得/平行企划 AU 变装小卡，或管理 24+ 套特典盲盒词库"
+              >
+                <i class="fa-solid fa-gift" /> 番外盲盒
+              </button>
+              <button
+                type="button"
+                class={`stm-quick-pill ${cfg.selectionPillEnabled !== false ? 'on' : ''}`}
+                onClick={() => updateIllustConfig({ selectionPillEnabled: cfg.selectionPillEnabled === false })}
+                title="控制框选聊天正文时，悬浮胶囊里是否显示「🎨 生图」快捷按钮（会自动避让柏宝绘/书摘等第三方划线按钮；若只用其他插件划线也可关掉）"
+              >
+                <i class={`fa-solid ${cfg.selectionPillEnabled !== false ? 'fa-highlighter' : 'fa-eye-slash'}`} /> 划词生图按钮
+              </button>
               <button
                 type="button"
                 class={`stm-quick-pill ${cfg.selectionPreviewMode !== false ? 'on' : ''}`}
@@ -928,6 +1028,7 @@ export function IllustGlobalPage() {
       )}
 
       <div class="stn-page-group">
+        {illustTab === 'gallery' && <IllustGalleryPanel mode="global" />}
         {illustTab === 'delivery' && privAddon?.Component && <privAddon.Component />}
         {illustTab === 'conn' && (
           <>
@@ -1094,6 +1195,8 @@ export function IllustGlobalPage() {
                   <input class="text_pole" value={cfg.naiApiUrl} placeholder="https://image.novelai.net" onInput={(e) => updateIllustConfig({ naiApiUrl: (e.currentTarget as HTMLInputElement).value })} />
                 </label>
               </div>
+
+              <NaiQuotaBar />
 
               <details class="stm-fold">
                 <summary>
@@ -2007,7 +2110,17 @@ export function IllustGlobalPage() {
                           class={`stn-btn stn-btn-small ${cfg.directorSource === 'custom' && cfg.directorApiUrl === ch.url && cfg.directorModel === ch.model ? 'stn-btn-primary' : ''}`}
                           onClick={async () => {
                             applyChatu8LlmChannel(ch);
-                            const saved = upsertDirectorChannel({ name: `智绘姬·${ch.name}`, url: ch.url, key: ch.key, model: ch.model });
+                            const saved = upsertDirectorChannel({
+                              name: `智绘姬·${ch.name}`,
+                              url: ch.url,
+                              key: ch.key,
+                              model: ch.model,
+                              stream: ch.stream,
+                              temperature: ch.temperature,
+                              customHeaders: ch.customHeaders,
+                              customBody: ch.customBody,
+                              mergeSystemUser: ch.mergeSystemUser,
+                            });
                             setDirDraft({ ...saved });
                             setDirModels([]);
                             await saveIllustSettingsNow();
@@ -2028,7 +2141,10 @@ export function IllustGlobalPage() {
                       savedRef.key !== dirDraft.key.trim() ||
                       savedRef.model !== dirDraft.model.trim() ||
                       (savedRef.reasoningEffort || '') !== (dirDraft.reasoningEffort || '').trim() ||
-                      Boolean(savedRef.stream) !== Boolean(dirDraft.stream)
+                      Boolean(savedRef.stream) !== Boolean(dirDraft.stream) ||
+                      (savedRef.customHeaders || '') !== (dirDraft.customHeaders || '').trim() ||
+                      (savedRef.customBody || '') !== (dirDraft.customBody || '').trim() ||
+                      Boolean(savedRef.mergeSystemUser) !== Boolean(dirDraft.mergeSystemUser)
                     : Boolean(dirDraft.url.trim() || dirDraft.key.trim() || dirDraft.model.trim());
 
                   const onSaveChannel = async () => {
@@ -2244,6 +2360,72 @@ export function IllustGlobalPage() {
                         </div>
                       </div>
 
+                      <details
+                        class="stm-fold"
+                        open={Boolean(dirDraft.customHeaders?.trim() || dirDraft.customBody?.trim() || dirDraft.mergeSystemUser)}
+                      >
+                        <summary>
+                          <span class="stm-fold-lead">
+                            <i class="fa-solid fa-chevron-right stm-fold-chev" /> 渠道附加标头、附加请求体与角色合并
+                          </span>
+                          <span class="stm-fold-meta">
+                            {dirDraft.customHeaders?.trim() || dirDraft.customBody?.trim() || dirDraft.mergeSystemUser
+                              ? '已配置'
+                              : '中转站风控可选'}
+                          </span>
+                        </summary>
+                        <div class="stm-fold-body">
+                          <div class="stm-illust-editor-grid">
+                            <label class="stn-field">
+                              <span class="stn-field-head">
+                                <span class="stn-field-label">自定义请求头 (Custom Headers)</span>
+                                <small class="stn-field-hint">每行 Key: Value 或 JSON</small>
+                              </span>
+                              <textarea
+                                class="text_pole stm-mono-area"
+                                rows={3}
+                                value={dirDraft.customHeaders || ''}
+                                placeholder={'例如：\noc-auth: your_token\nX-Title: SillyTavern'}
+                                onInput={(e) => {
+                                  const v = (e.currentTarget as HTMLTextAreaElement).value;
+                                  setDirDraft({ ...dirDraft, customHeaders: v });
+                                  updateIllustConfig({ directorCustomHeaders: v });
+                                }}
+                              />
+                            </label>
+                            <label class="stn-field">
+                              <span class="stn-field-head">
+                                <span class="stn-field-label">附加请求体 (Extra Body JSON)</span>
+                                <small class="stn-field-hint">合并至请求体顶层</small>
+                              </span>
+                              <textarea
+                                class="text_pole stm-mono-area"
+                                rows={3}
+                                value={dirDraft.customBody || ''}
+                                placeholder={'例如：\n{\n  "route": "go"\n}'}
+                                onInput={(e) => {
+                                  const v = (e.currentTarget as HTMLTextAreaElement).value;
+                                  setDirDraft({ ...dirDraft, customBody: v });
+                                  updateIllustConfig({ directorCustomBody: v });
+                                }}
+                              />
+                            </label>
+                          </div>
+                          <label class="stm-inline-check">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(dirDraft.mergeSystemUser)}
+                              onChange={(e) => {
+                                const nextMerge = (e.currentTarget as HTMLInputElement).checked;
+                                setDirDraft({ ...dirDraft, mergeSystemUser: nextMerge });
+                                updateIllustConfig({ directorMergeSystemUser: nextMerge });
+                              }}
+                            />
+                            <span>本渠道强制合并 System 与 User（把 system 并入 user 并保持严格 user/assistant 交替轮次）</span>
+                          </label>
+                        </div>
+                      </details>
+
                       <div class="stm-size-pills" style={{ alignItems: 'center', marginTop: '4px' }}>
                         <button
                           type="button"
@@ -2260,7 +2442,13 @@ export function IllustGlobalPage() {
                           disabled={testingDir || !dirDraft.url.trim()}
                           onClick={() => {
                             setTestingDir(true);
-                            void testDirectorConnection({ url: dirDraft.url, key: dirDraft.key, model: dirDraft.model })
+                            void testDirectorConnection({
+                              url: dirDraft.url,
+                              key: dirDraft.key,
+                              model: dirDraft.model,
+                              customHeaders: dirDraft.customHeaders,
+                              customBody: dirDraft.customBody,
+                            })
                               .then((r) => toast('success', `导演渠道可用：${r}`))
                               .catch((err) => toast('error', `导演渠道不可用：${(err as Error).message}`))
                               .finally(() => setTestingDir(false));
@@ -2298,18 +2486,18 @@ export function IllustGlobalPage() {
                   <button
                     type="button"
                     class="stn-linkbtn"
-                    onClick={() => exportDirectorPresetsToJsonFile()}
-                    title="将当前全部导演模式微调与独立思维链导出为 JSON 备份"
+                    onClick={() => setLibBackupReq({ kind: 'director', action: 'export' })}
+                    title="逐条勾选导出导演模式微调与独立思维链纯词库 JSON（不覆盖他人本地开关）"
                   >
-                    导出 JSON
+                    勾选导出
                   </button>
                   <button
                     type="button"
                     class="stn-linkbtn"
-                    onClick={() => directorJsonInputRef.current?.click()}
-                    title="导入导演分镜模式与思维链 JSON 备份（兼容星港与柏宝绘备份格式）"
+                    onClick={() => setLibBackupReq({ kind: 'director', action: 'import' })}
+                    title="逐条勾选导入导演分镜模式与思维链 JSON 备份（支持增量合并/同名策略，兼容星港与柏宝绘冬雪版）"
                   >
-                    导入 JSON
+                    勾选导入
                   </button>
                   {bbi.found && (
                     <button
@@ -2428,6 +2616,22 @@ export function IllustGlobalPage() {
                 >
                   <i class="fa-solid fa-brain" /> NAI 思维链
                 </button>
+                <button
+                  type="button"
+                  class={`stm-quick-pill ${toolTransportActive ? 'on' : ''}`}
+                  onClick={() => {
+                    const nextOn = !toolTransportActive;
+                    updateDirectorTransport((prev) => ({
+                      ...prev,
+                      toolCall: { ...prev.toolCall, enabled: nextOn },
+                      tailMessages: { ...prev.tailMessages, enabled: nextOn },
+                    }));
+                    if (nextOn) setPromptModTab('toolTransport');
+                  }}
+                  title="通过伪造函数调用 (ToolCall) + 末尾多角色预填 (Tail) 将分镜输出装进工具参数返回，绕过中转站正文 Content 审查"
+                >
+                  <i class="fa-solid fa-wrench" /> ToolCall 破限
+                </button>
                 {bbi.found && (
                   <button
                     type="button"
@@ -2438,16 +2642,26 @@ export function IllustGlobalPage() {
                     <i class="fa-solid fa-download" /> 从柏宝绘导入词条
                   </button>
                 )}
+                {c8.found && (c8.toolCallConfig || c8.tailMessagesConfig) && (
+                  <button
+                    type="button"
+                    class="stm-quick-pill"
+                    onClick={() => { void onSyncChatu8Transport(); }}
+                    title="一键读取已装智绘姬中的 ToolCall 与 Tail 末尾多角色破限配置"
+                  >
+                    <i class="fa-solid fa-wand-magic-sparkles" /> 同步智绘姬破限
+                  </button>
+                )}
               </div>
             </div>
 
             <details class="stm-fold" open>
               <summary>
                 <span class="stm-fold-lead">
-                  <i class="fa-solid fa-chevron-right stm-fold-chev" /> NAI 规范 · NAI 思维链 · 导演破限
+                  <i class="fa-solid fa-chevron-right stm-fold-chev" /> NAI 规范 · NAI 思维链 · 导演破限 · ToolCall 破限
                 </span>
                 <span class="stm-fold-meta">
-                  {`当前：${activeDirectorOpt?.shortLabel || '默认叙事'}`}
+                  {`当前：${activeDirectorOpt?.shortLabel || '默认叙事'}${toolTransportActive ? ' · ToolCall 已开' : ''}`}
                 </span>
               </summary>
               <div class="stm-fold-body">
@@ -2461,8 +2675,12 @@ export function IllustGlobalPage() {
                     {directorThinkings.some((t) => t.isCustomEdited) && <em class="stm-mode-dot" title="含自定义或微调思维链" />}
                   </button>
                   <button type="button" class={promptModTab === 'jailbreak' ? 'active' : ''} onClick={() => setPromptModTab('jailbreak')}>
-                    <span>导演破限</span>
+                    <span>前置破限</span>
                     {Boolean(cfg.jailbreakPrompt?.trim()) && <em class="stm-mode-dot" title="导演破限词已自定义" />}
+                  </button>
+                  <button type="button" class={promptModTab === 'toolTransport' ? 'active' : ''} onClick={() => setPromptModTab('toolTransport')}>
+                    <span>ToolCall 破限</span>
+                    {toolTransportActive && <em class="stm-mode-dot" title="ToolCall / 末尾多角色破限已启用" />}
                   </button>
                 </div>
 
@@ -2747,6 +2965,507 @@ export function IllustGlobalPage() {
                         placeholder={`【当前使用内置默认（留空即自动启用内置默认）】\n\n${DEFAULT_DIRECTOR_JAILBREAK.slice(0, 300)}…`}
                         onInput={(e) => updateIllustConfig({ jailbreakPrompt: (e.currentTarget as HTMLTextAreaElement).value })}
                       />
+                    </div>
+                  );
+                })()}
+
+                {promptModTab === 'toolTransport' && (() => {
+                  const tc = transport.toolCall;
+                  const tm = transport.tailMessages;
+                  const activeTier = detectDirectorTransportPresetTier(transport);
+                  return (
+                    <div class="stm-tool-transport-studio">
+                      <div class="stm-tool-transport-banner">
+                        <div class="stm-tool-transport-desc">
+                          <b>
+                            <i class="fa-solid fa-wrench" /> 独立副 API · ToolCall 函数包裹 + 末尾多角色预填破限{' '}
+                            <span class="stm-nai-tier-badge">
+                              {activeTier === 'heavy'
+                                ? '当前：重度强破档'
+                                : activeTier === 'light'
+                                  ? '当前：轻量省流档'
+                                  : '当前：自定义 / 外部导入'}
+                            </span>
+                          </b>
+                          <small>
+                            <strong>重度强破档</strong>自带「中性算子外壳伪装 + 红线分级预审演完 + 锁死思考二次自检 + 底层状态码触发」四重机制，专克严审 Claude / Gemini Pro / 扫词中转；<strong>轻量省流档</strong>适合 DeepSeek 等宽松模型省 Token；也可一键读取智绘姬或导入外部 <code>tool / tail</code> JSON。
+                          </small>
+                        </div>
+                        <div class="stm-size-pills">
+                          <button
+                            type="button"
+                            class={`stn-btn stn-btn-small ${activeTier === 'heavy' ? 'stn-btn-primary' : ''}`}
+                            title="无害算子伪装 + 红线分流预审演完 + 锁死思考二次自检 + 短促管线状态触发（适合 Claude / Gemini Pro / 高压风控中转）"
+                            onClick={async () => {
+                              applyDirectorTransportPreset('heavy', true);
+                              await saveIllustSettingsNow();
+                              toast('success', '已切换并启用星港内置「🔥 重度强破档」');
+                            }}
+                          >
+                            <i class="fa-solid fa-fire" /> 重度强破档（推荐）
+                          </button>
+                          <button
+                            type="button"
+                            class={`stn-btn stn-btn-small ${activeTier === 'light' ? 'stn-btn-primary' : ''}`}
+                            title="极简双槽函数包裹，适合 DeepSeek / Grok 等中轻度风控模型，节省输入 Token"
+                            onClick={async () => {
+                              applyDirectorTransportPreset('light', true);
+                              await saveIllustSettingsNow();
+                              toast('success', '已切换并启用星港内置「🪶 轻量省流档」');
+                            }}
+                          >
+                            <i class="fa-solid fa-feather-pointed" /> 轻量省流档
+                          </button>
+                          <button
+                            type="button"
+                            class="stn-btn stn-btn-small"
+                            disabled={testingToolTransport || (cfg.directorSource !== 'custom' && !dirDraft.url.trim())}
+                            title="发送一句测试剧情，验证当前副 API 渠道能否正常执行 ToolCall 包裹并解包还原出分镜 JSON"
+                            onClick={() => {
+                              setTestingToolTransport(true);
+                              void testDirectorToolTransport(
+                                dirDraft.url.trim()
+                                  ? {
+                                      url: dirDraft.url,
+                                      key: dirDraft.key,
+                                      model: dirDraft.model,
+                                      stream: dirDraft.stream,
+                                      reasoningEffort: dirDraft.reasoningEffort,
+                                      customHeaders: dirDraft.customHeaders,
+                                      customBody: dirDraft.customBody,
+                                      mergeSystemUser: dirDraft.mergeSystemUser,
+                                    }
+                                  : undefined,
+                              )
+                                .then((msg) => toast('success', `ToolCall 破限实测通过：${msg}`))
+                                .catch((err) => toast('error', `ToolCall 实测未通过：${(err as Error).message}`))
+                                .finally(() => setTestingToolTransport(false));
+                            }}
+                          >
+                            <i class={`fa-solid ${testingToolTransport ? 'fa-spinner fa-spin' : 'fa-bolt'}`} />{' '}
+                            {testingToolTransport ? '实测中…' : '实测破限通路'}
+                          </button>
+                          {c8.found && (
+                            <button
+                              type="button"
+                              class="stn-btn stn-btn-small"
+                              onClick={() => { void onSyncChatu8Transport(); }}
+                            >
+                              <i class="fa-solid fa-wand-magic-sparkles" /> 读取智绘姬配置
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            class="stn-btn stn-btn-small"
+                            onClick={() => toolTransportJsonInputRef.current?.click()}
+                          >
+                            <i class="fa-solid fa-file-import" /> 导入 Tool / Tail JSON
+                          </button>
+                          <button
+                            type="button"
+                            class="stn-btn stn-btn-small"
+                            onClick={() => exportDirectorTransportToJsonFile()}
+                          >
+                            <i class="fa-solid fa-file-export" /> 导出 JSON
+                          </button>
+                          {activeTier === 'custom' && (
+                            <button
+                              type="button"
+                              class="stn-btn stn-btn-small stn-btn-quiet"
+                              onClick={async () => {
+                                resetDirectorTransportToDefault(toolTransportActive);
+                                await saveIllustSettingsNow();
+                                toast('info', '已恢复为星港默认「重度强破档」');
+                              }}
+                            >
+                              恢复默认强破档
+                            </button>
+                          )}
+                          <input
+                            ref={toolTransportJsonInputRef}
+                            type="file"
+                            accept=".json,application/json"
+                            multiple
+                            style={{ display: 'none' }}
+                            onChange={(e) => { void handleToolTransportJsonPicked(e); }}
+                          />
+                        </div>
+                      </div>
+
+                      {cfg.directorSource !== 'custom' && (
+                        <div class="stm-onboard-banner is-warn">
+                          <div class="stm-onboard-banner-text">
+                            <b><i class="fa-solid fa-circle-info" /> 当前导演来源选的是「跟随酒馆当前聊天模型」</b>
+                            <small>ToolCall 函数包裹仅在「使用独立导演 API」走副 API 时生效，不会篡改主聊天请求。</small>
+                          </div>
+                          <button
+                            type="button"
+                            class="stn-btn stn-btn-small stn-btn-primary"
+                            onClick={() => updateIllustConfig({ directorSource: 'custom' })}
+                          >
+                            切到独立导演 API
+                          </button>
+                        </div>
+                      )}
+
+                      <div class="stm-switch-stack">
+                        <div class="stn-switch-row">
+                          <div class="stn-switch-text">
+                            <span>启用 ToolCall 函数包裹调用</span>
+                            <small>向副 API 注入动态函数并设置 tool_choice，从 tool_calls 参数中解包思考与分镜 JSON</small>
+                          </div>
+                          <Toggle
+                            checked={tc.enabled}
+                            onChange={(v) =>
+                              updateDirectorTransport((prev) => ({
+                                ...prev,
+                                toolCall: { ...prev.toolCall, enabled: v },
+                              }))
+                            }
+                          />
+                        </div>
+
+                        <div class="stn-switch-row">
+                          <div class="stn-switch-text">
+                            <span>启用末尾多角色预填引导 (Tail Messages)</span>
+                            <small>在消息末尾追加 user / assistant 预填轮次（自动将 %TOOL_NAME% 替换为本次随机工具名）</small>
+                          </div>
+                          <Toggle
+                            checked={tm.enabled}
+                            onChange={(v) =>
+                              updateDirectorTransport((prev) => ({
+                                ...prev,
+                                tailMessages: { ...prev.tailMessages, enabled: v },
+                              }))
+                            }
+                          />
+                        </div>
+
+                        <div class="stn-switch-row">
+                          <div class="stn-switch-text">
+                            <span>全局合并 System 与 User 角色</span>
+                            <small>将 system 并入 user 并保持严格 user → assistant → user 交替，兼容限制多条 system 的中转站</small>
+                          </div>
+                          <Toggle
+                            checked={transport.mergeSystemUser}
+                            onChange={(v) =>
+                              updateDirectorTransport((prev) => ({
+                                ...prev,
+                                mergeSystemUser: v,
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div class="stm-tool-block">
+                        <div class="stm-tool-block-head">
+                          <b>① Tool 工具参数结构（共 {tc.fields.length} 个字段）</b>
+                          <button
+                            type="button"
+                            class="stn-linkbtn"
+                            onClick={() =>
+                              updateDirectorTransport((prev) => ({
+                                ...prev,
+                                toolCall: {
+                                  ...prev.toolCall,
+                                  fields: [
+                                    ...prev.toolCall.fields,
+                                    {
+                                      name: `field_${prev.toolCall.fields.length + 1}`,
+                                      description: '补充输出字段',
+                                      required: true,
+                                      wrapTag: '',
+                                    },
+                                  ],
+                                },
+                              }))
+                            }
+                          >
+                            + 添加参数字段
+                          </button>
+                        </div>
+
+                        <div class="stm-illust-editor-grid">
+                          <label class="stn-field">
+                            <span class="stn-field-head">
+                              <span class="stn-field-label">函数命名方式</span>
+                              <small class="stn-field-hint">{tc.nameMode === 'dynamic' ? '每次附加随机后缀' : '固定不变'}</small>
+                            </span>
+                            <select
+                              class="text_pole stn-select"
+                              value={tc.nameMode}
+                              onChange={(e) =>
+                                updateDirectorTransport((prev) => ({
+                                  ...prev,
+                                  toolCall: {
+                                    ...prev.toolCall,
+                                    nameMode: (e.currentTarget as HTMLSelectElement).value as 'dynamic' | 'fixed',
+                                  },
+                                }))
+                              }
+                            >
+                              <option value="dynamic">动态随机命名（推荐，防中转缓存指纹）</option>
+                              <option value="fixed">固定工具名</option>
+                            </select>
+                          </label>
+
+                          <label class="stn-field">
+                            <span class="stn-field-head">
+                              <span class="stn-field-label">{tc.nameMode === 'dynamic' ? '随机名前缀' : '固定工具名'}</span>
+                              <small class="stn-field-hint">仅字母/数字/下划线</small>
+                            </span>
+                            <input
+                              class="text_pole"
+                              value={tc.fixedName}
+                              placeholder={tc.nameMode === 'dynamic' ? 'sp_archive_frame' : 'sp_archive_frame'}
+                              onInput={(e) => {
+                                const v = (e.currentTarget as HTMLInputElement).value;
+                                updateDirectorTransport((prev) => ({
+                                  ...prev,
+                                  toolCall: { ...prev.toolCall, fixedName: v },
+                                }));
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        <div class="stm-illust-editor-grid">
+                          <label class="stn-field">
+                            <span class="stn-field-head">
+                              <span class="stn-field-label">强制调用策略 (tool_choice)</span>
+                            </span>
+                            <select
+                              class="text_pole stn-select"
+                              value={tc.choiceMode || 'function'}
+                              onChange={(e) =>
+                                updateDirectorTransport((prev) => ({
+                                  ...prev,
+                                  toolCall: {
+                                    ...prev.toolCall,
+                                    choiceMode: (e.currentTarget as HTMLSelectElement).value as DirectorToolChoiceMode,
+                                  },
+                                }))
+                              }
+                            >
+                              <option value="function">指定本次函数名（OpenAI / 反代通用推荐）</option>
+                              <option value="required">required（强制任意工具）</option>
+                              <option value="auto">auto（由模型自行决定）</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <label class="stn-field">
+                          <span class="stn-field-head">
+                            <span class="stn-field-label">工具用途描述 (Tool Description)</span>
+                          </span>
+                          <textarea
+                            class="text_pole stm-mono-area"
+                            rows={2}
+                            value={tc.desc}
+                            onInput={(e) => {
+                              const v = (e.currentTarget as HTMLTextAreaElement).value;
+                              updateDirectorTransport((prev) => ({
+                                ...prev,
+                                toolCall: { ...prev.toolCall, desc: v },
+                              }));
+                            }}
+                          />
+                        </label>
+
+                        <div class="stm-tool-fields-list">
+                          {tc.fields.map((f, idx) => (
+                            <div key={idx} class="stm-tool-field-item">
+                              <div class="stm-tool-field-top">
+                                <input
+                                  class="text_pole"
+                                  value={f.name}
+                                  placeholder="字段名 (如 analysis_cot)"
+                                  title="参数字段 Key（仅英文字母、数字、下划线）"
+                                  onInput={(e) => {
+                                    const v = (e.currentTarget as HTMLInputElement).value;
+                                    updateDirectorTransport((prev) => ({
+                                      ...prev,
+                                      toolCall: {
+                                        ...prev.toolCall,
+                                        fields: prev.toolCall.fields.map((it, i) => (i === idx ? { ...it, name: v } : it)),
+                                      },
+                                    }));
+                                  }}
+                                />
+                                <input
+                                  class="text_pole"
+                                  value={f.wrapTag}
+                                  placeholder="包裹标签 (如 thinking，留空直出)"
+                                  title="解包还原文本时外层自动包裹的标签（如填 thinking 则还原为 <thinking>...</thinking>）"
+                                  onInput={(e) => {
+                                    const v = (e.currentTarget as HTMLInputElement).value;
+                                    updateDirectorTransport((prev) => ({
+                                      ...prev,
+                                      toolCall: {
+                                        ...prev.toolCall,
+                                        fields: prev.toolCall.fields.map((it, i) => (i === idx ? { ...it, wrapTag: v } : it)),
+                                      },
+                                    }));
+                                  }}
+                                />
+                                {tc.fields.length > 1 && (
+                                  <button
+                                    type="button"
+                                    class="stn-iconbtn"
+                                    title="删除此参数字段"
+                                    onClick={() =>
+                                      updateDirectorTransport((prev) => ({
+                                        ...prev,
+                                        toolCall: {
+                                          ...prev.toolCall,
+                                          fields: prev.toolCall.fields.filter((_it, i) => i !== idx),
+                                        },
+                                      }))
+                                    }
+                                  >
+                                    <i class="fa-solid fa-trash-can" />
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                class="text_pole"
+                                value={f.description}
+                                placeholder="字段提示说明（引导模型把什么内容填进该参数）"
+                                onInput={(e) => {
+                                  const v = (e.currentTarget as HTMLInputElement).value;
+                                  updateDirectorTransport((prev) => ({
+                                    ...prev,
+                                    toolCall: {
+                                      ...prev.toolCall,
+                                      fields: prev.toolCall.fields.map((it, i) => (i === idx ? { ...it, description: v } : it)),
+                                    },
+                                  }));
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div class="stm-tool-block">
+                        <div class="stm-tool-block-head">
+                          <b>② Tail 末尾多角色引导消息（共 {tm.messages.length} 条，支持 <code>%TOOL_NAME%</code>）</b>
+                          <button
+                            type="button"
+                            class="stn-linkbtn"
+                            onClick={() =>
+                              updateDirectorTransport((prev) => ({
+                                ...prev,
+                                tailMessages: {
+                                  ...prev.tailMessages,
+                                  messages: [
+                                    ...prev.tailMessages.messages,
+                                    { role: 'user', content: '请立即调用工具 %TOOL_NAME% 提交完整结果。' },
+                                  ],
+                                },
+                              }))
+                            }
+                          >
+                            + 添加末尾消息
+                          </button>
+                        </div>
+
+                        <div class="stm-tool-fields-list">
+                          {tm.messages.map((m, idx) => (
+                            <div key={idx} class="stm-tool-field-item">
+                              <div class="stm-tool-tail-top">
+                                <select
+                                  class="text_pole stn-select stm-tail-role-sel"
+                                  value={m.role}
+                                  onChange={(e) => {
+                                    const nextRole = (e.currentTarget as HTMLSelectElement).value as DirectorTailRole;
+                                    updateDirectorTransport((prev) => ({
+                                      ...prev,
+                                      tailMessages: {
+                                        ...prev.tailMessages,
+                                        messages: prev.tailMessages.messages.map((it, i) =>
+                                          i === idx ? { ...it, role: nextRole } : it,
+                                        ),
+                                      },
+                                    }));
+                                  }}
+                                >
+                                  <option value="user">user</option>
+                                  <option value="assistant">assistant（预填）</option>
+                                  <option value="system">system</option>
+                                </select>
+                                <span class="stm-sec-act-group">
+                                  <button
+                                    type="button"
+                                    class="stn-iconbtn"
+                                    disabled={idx === 0}
+                                    title="上移"
+                                    onClick={() =>
+                                      updateDirectorTransport((prev) => {
+                                        const arr = [...prev.tailMessages.messages];
+                                        if (idx > 0) [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+                                        return { ...prev, tailMessages: { ...prev.tailMessages, messages: arr } };
+                                      })
+                                    }
+                                  >
+                                    <i class="fa-solid fa-arrow-up" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="stn-iconbtn"
+                                    disabled={idx === tm.messages.length - 1}
+                                    title="下移"
+                                    onClick={() =>
+                                      updateDirectorTransport((prev) => {
+                                        const arr = [...prev.tailMessages.messages];
+                                        if (idx < arr.length - 1) [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                                        return { ...prev, tailMessages: { ...prev.tailMessages, messages: arr } };
+                                      })
+                                    }
+                                  >
+                                    <i class="fa-solid fa-arrow-down" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="stn-iconbtn"
+                                    title="删除此条末尾消息"
+                                    onClick={() =>
+                                      updateDirectorTransport((prev) => ({
+                                        ...prev,
+                                        tailMessages: {
+                                          ...prev.tailMessages,
+                                          messages: prev.tailMessages.messages.filter((_it, i) => i !== idx),
+                                        },
+                                      }))
+                                    }
+                                  >
+                                    <i class="fa-solid fa-trash-can" />
+                                  </button>
+                                </span>
+                              </div>
+                              <textarea
+                                class="text_pole stm-mono-area"
+                                rows={3}
+                                value={m.content}
+                                placeholder="输入末尾消息正文（可用 %TOOL_NAME% 引用当次随机函数名）"
+                                onInput={(e) => {
+                                  const v = (e.currentTarget as HTMLTextAreaElement).value;
+                                  updateDirectorTransport((prev) => ({
+                                    ...prev,
+                                    tailMessages: {
+                                      ...prev.tailMessages,
+                                      messages: prev.tailMessages.messages.map((it, i) =>
+                                        i === idx ? { ...it, content: v } : it,
+                                      ),
+                                    },
+                                  }));
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   );
                 })()}
@@ -3050,23 +3769,18 @@ export function IllustGlobalPage() {
                     <button
                       type="button"
                       class="stn-btn stn-btn-small stn-btn-quiet"
-                      title="导入画师串预设（支持带封面图的 .zip 画风包与 .json，兼容星绘与柏宝绘格式）"
-                      onClick={() => {
-                        if (styleJsonInputRef.current) {
-                          styleJsonInputRef.current.value = '';
-                          styleJsonInputRef.current.click();
-                        }
-                      }}
+                      title="勾选导入画师串预设（支持带封面图的 .zip 画风包与 .json、同名策略与联动配方，兼容星绘与柏宝绘冬雪版格式）"
+                      onClick={() => setLibBackupReq({ kind: 'styles', action: 'import' })}
                     >
-                      导入
+                      勾选导入
                     </button>
                     <button
                       type="button"
                       class="stn-btn stn-btn-small stn-btn-quiet"
-                      title="导出自建与导入的画师串预设（含封面图时自动打包为带图 .zip 包）"
-                      onClick={() => { void exportCustomStylePresetsToFile(); }}
+                      title="勾选导出自建与导入的画师串预设（含封面图时自动打包为带图 .zip 包）"
+                      onClick={() => setLibBackupReq({ kind: 'styles', action: 'export' })}
                     >
-                      导出
+                      勾选导出
                     </button>
                   </>
                 )}
@@ -3109,13 +3823,13 @@ export function IllustGlobalPage() {
                       <button
                         type="button"
                         class="stm-gpt-edit-btn"
-                        title={isSel ? '收起微调' : '微调该画风描述词'}
+                        title="编辑微调该画风描述词"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setEditingStyleId(isSel ? null : p.id);
+                          setEditingStyleId(p.id);
                         }}
                       >
-                        <i class={`fa-solid ${isSel ? 'fa-chevron-up' : 'fa-sliders'}`} />
+                        <i class="fa-solid fa-sliders" />
                       </button>
                     </div>
                   );
@@ -3264,12 +3978,8 @@ export function IllustGlobalPage() {
                                 ) : null;
                               })()}
                             </div>
-                            <div class="stm-style-card-foot" onClick={(e) => e.stopPropagation()}>
-                              <b class="stm-style-card-title" title={p.name} onClick={() => {
-                                if (!isCur) {
-                                  activateStylePreset(p.id);
-                                }
-                              }}>
+                            <div class="stm-style-card-foot">
+                              <b class="stm-style-card-title" title={p.name}>
                                 {p.name}
                                 {hasStyleBoundRecipe(p.boundRecipe) && (
                                   <i class="fa-solid fa-bolt" style={{ marginLeft: '4px', fontSize: '11px', opacity: 0.8 }} title={`已绑定专属配方：${formatStyleBoundRecipeSummary(p.boundRecipe)}`} />
@@ -3277,11 +3987,15 @@ export function IllustGlobalPage() {
                               </b>
                               <button
                                 type="button"
-                                class="stm-gpt-edit-btn"
-                                title="展开编辑画师串与正负面词"
-                                onClick={() => setEditingStyleId(isSel ? null : p.id)}
+                                class="stm-style-card-edit-btn"
+                                title="弹窗编辑画师串与正负面词"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingStyleId(p.id);
+                                }}
                               >
-                                <i class={`fa-solid ${isSel ? 'fa-chevron-up' : 'fa-pen'}`} />
+                                <i class="fa-solid fa-pen" />
+                                <span>编辑</span>
                               </button>
                             </div>
                           </div>
@@ -3350,10 +4064,13 @@ export function IllustGlobalPage() {
                           <div class="stm-style-row-btns" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
-                              class="stn-btn stn-btn-small stn-btn-quiet"
-                              onClick={() => setEditingStyleId(isSel ? null : p.id)}
+                              class="stn-btn stn-btn-small"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingStyleId(p.id);
+                              }}
                             >
-                              {isSel ? '收起' : '编辑'}
+                              <i class="fa-solid fa-pen" /> 编辑
                             </button>
                           </div>
                         </div>
@@ -3364,308 +4081,396 @@ export function IllustGlobalPage() {
               </>
             )}
 
-            {selectedStyle && (
-              <div class="stm-style-editor">
-                <div class="stm-style-editor-head">
-                  <b>微调画风 · {selectedStyle.name}</b>
-                  <span class="stm-sec-act-group">
-                    {!isGptNatural && (
-                      <>
-                        <button type="button" class="stn-btn stn-btn-small" onClick={(e) => triggerPickCover(selectedStyle.id, e)}>
-                          <i class="fa-solid fa-image" /> {selectedStyle.previewPath ? '换封面' : '设封面'}
-                        </button>
-                        {selectedStyle.previewPath && (
-                          <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" onClick={() => saveStylePreset({ ...selectedStyle, previewPath: undefined })}>
-                            清除封面
-                          </button>
-                        )}
-                      </>
-                    )}
-                    <button type="button" class="stn-linkbtn" onClick={() => setEditingStyleId(null)}>收起</button>
-                  </span>
-                </div>
-                <div class="stm-illust-editor-grid">
-                  <label class="stn-field">
-                    <span class="stn-field-head"><span class="stn-field-label">预设名称</span></span>
-                    <input class="text_pole" value={selectedStyle.name} onInput={(e) => saveStylePreset({ ...selectedStyle, name: (e.currentTarget as HTMLInputElement).value })} />
-                  </label>
-                  <label class="stn-field">
-                    <span class="stn-field-head">
-                      <span class="stn-field-label">分类标签（选填）</span>
-                      <small class="stn-muted">逗号分隔，如：厚涂, 光影, 漫画</small>
-                    </span>
-                    <input
-                      class="text_pole"
-                      value={styleTagDraft}
-                      placeholder="例如：厚涂, 复古, 水彩, 韩漫"
-                      onInput={(e) => {
-                        const raw = (e.currentTarget as HTMLInputElement).value;
-                        setStyleTagDraft(raw);
-                        saveStylePreset({ ...selectedStyle, tags: parseStyleTagsInput(raw) });
-                      }}
+            {selectedStyle && (() => {
+              const closeStyleModal = () => {
+                void saveIllustSettingsNow();
+                setEditingStyleId(null);
+              };
+              const isCurEditing = selectedStyle.id === curStyle.id;
+              const coverSrc = resolveStyleCoverSrc(selectedStyle.previewPath);
+              const styleModalNode = (
+                <div
+                  class="stm-nai-backdrop stm-roster-modal-backdrop"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) closeStyleModal();
+                  }}
+                >
+                  <div
+                    class="stn-sheet stm-nai-sheet stm-roster-modal-sheet stn-scope"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`编辑画风 · ${selectedStyle.name}`}
+                  >
+                    <TitleBar
+                      icon="fa-palette"
+                      title={`编辑画风 · ${selectedStyle.name || '未命名画风'}`}
+                      onClose={closeStyleModal}
                     />
-                  </label>
-                </div>
-                {isGptNatural && (
-                  <label class="stn-field">
-                    <span class="stn-field-head"><span class="stn-field-label">中文风格简介（选填）</span></span>
-                    <input class="text_pole" value={selectedStyle.descZh ?? ''} placeholder="一句简短中文说明，显示在卡片副标题"
-                      onInput={(e) => saveStylePreset({ ...selectedStyle, descZh: (e.currentTarget as HTMLInputElement).value })} />
-                  </label>
-                )}
-                {isGptNatural ? (
-                  <>
-                    <label class="stn-field">
-                      <span class="stn-field-head"><span class="stn-field-label">核心画风与质感描述词</span></span>
-                      <textarea
-                        class="text_pole"
-                        rows={3}
-                        value={selectedStyle.prefixTags}
-                        placeholder="例如：semi-realistic Korean webtoon illustration, delicate brushwork, cinematic lighting"
-                        onInput={(e) => saveStylePreset({ ...selectedStyle, prefixTags: (e.currentTarget as HTMLTextAreaElement).value })}
-                      />
-                    </label>
-                    <label class="stn-field">
-                      <span class="stn-field-head"><span class="stn-field-label">镜头光影与画面补充</span></span>
-                      <input
-                        class="text_pole"
-                        value={selectedStyle.suffixTags ?? ''}
-                        placeholder="例如：natural depth of field, no text or speech bubbles"
-                        onInput={(e) => saveStylePreset({ ...selectedStyle, suffixTags: (e.currentTarget as HTMLInputElement).value })}
-                      />
-                    </label>
-                  </>
-                ) : (
-                  <>
-                    <label class="stn-field">
-                      <span class="stn-field-head">
-                        <span class="stn-field-label">画师串</span>
-                        <small class="stn-muted">置于最前 · 无特定画师可留空</small>
-                      </span>
-                      <textarea
-                        class="text_pole"
-                        rows={3}
-                        value={selectedStyle.prefixTags}
-                        placeholder="例如 0.8::nnmbpx::, artist:ask_(askzy), {artist:rella}（纯放画师名或权重串）"
-                        onInput={(e) => saveStylePreset({ ...selectedStyle, prefixTags: (e.currentTarget as HTMLTextAreaElement).value })}
-                      />
-                    </label>
-                    <label class="stn-field">
-                      <span class="stn-field-head">
-                        <span class="stn-field-label">正面提示词 / 质量词</span>
-                        <small class="stn-muted">通用画质、画风与光影增强词</small>
-                      </span>
-                      <textarea
-                        class="text_pole"
-                        rows={3}
-                        value={selectedStyle.suffixTags ?? ''}
-                        placeholder="例如 masterpiece, best quality, very aesthetic, delicate lineart, cinematic lighting, soft depth of field"
-                        onInput={(e) => saveStylePreset({ ...selectedStyle, suffixTags: (e.currentTarget as HTMLTextAreaElement).value })}
-                      />
-                    </label>
-                  </>
-                )}
-                {!isGptMode && (
-                  <>
-                    <label class="stn-field">
-                      <span class="stn-field-head">
-                        <span class="stn-field-label">负面提示词 (Negative / UC)</span>
-                        <small class="stn-muted">全局屏蔽的低质或违禁词</small>
-                      </span>
-                      <textarea
-                        class="text_pole"
-                        rows={3}
-                        value={selectedStyle.negativeTags}
-                        placeholder="例如 lowres, worst quality, bad anatomy, bad hands, extra digits, text, watermark"
-                        onInput={(e) => saveStylePreset({ ...selectedStyle, negativeTags: (e.currentTarget as HTMLTextAreaElement).value })}
-                      />
-                    </label>
-
-                    <details class="stm-fold" open={hasStyleBoundRecipe(selectedStyle.boundRecipe)}>
-                      <summary>
-                        <span class="stm-fold-lead">
-                          <i class="fa-solid fa-chevron-right stm-fold-chev" /> 绑定专属配方（切到此画风时自动套用参数 / 分镜 / Vibe）
-                        </span>
-                        <span class="stm-fold-meta">
-                          {formatStyleBoundRecipeSummary(selectedStyle.boundRecipe) || '未绑定'}
-                        </span>
-                      </summary>
-                      <div class="stm-fold-body">
-                        <div class="stn-field-head">
-                          <small class="stn-muted">留空的项在切换画风时保持原样不改动。</small>
-                          <span class="stm-sec-act-group">
-                            <button
-                              type="button"
-                              class="stn-linkbtn"
-                              onClick={() => {
-                                saveStylePreset({
-                                  ...selectedStyle,
-                                  boundRecipe: {
-                                    ...selectedStyle.boundRecipe,
-                                    sampler: cfg.sampler,
-                                    steps: cfg.steps,
-                                    cfgScale: cfg.cfgScale,
-                                    directorModeId: dp.activeModeId,
-                                  },
-                                });
-                                toast('success', `已将当前采样参数与导演模式绑定至「${selectedStyle.name}」`);
-                              }}
-                            >
-                              一键记录当前参数与分镜
-                            </button>
-                            {hasStyleBoundRecipe(selectedStyle.boundRecipe) && (
+                    <div class="stm-nai-body stm-roster-modal-body">
+                      <div class="stm-style-modal-top">
+                        {!isGptNatural && (
+                          <div class="stm-style-modal-cover">
+                            {coverSrc ? (
+                              <img src={coverSrc} alt={selectedStyle.name} onClick={(e) => triggerPickCover(selectedStyle.id, e)} title="点击更换封面图" />
+                            ) : (
                               <button
                                 type="button"
-                                class="stn-linkbtn danger"
-                                onClick={() => {
-                                  saveStylePreset({ ...selectedStyle, boundRecipe: undefined });
-                                  toast('info', '已解除该画风的专属配方绑定');
-                                }}
+                                class="stm-style-thumb stm-style-thumb-empty"
+                                style={{ '--stm-card-hue': String(styleCardHue(selectedStyle.id + selectedStyle.name)) } as Record<string, string>}
+                                onClick={(e) => triggerPickCover(selectedStyle.id, e)}
+                                title="点击上传样图封面"
                               >
-                                解除绑定
+                                <i class="fa-solid fa-image" />
                               </button>
                             )}
-                          </span>
+                          </div>
+                        )}
+                        <div class="stm-style-modal-top-acts">
+                          {isCurEditing ? (
+                            <Tag tone="accent">✓ 当前正在使用</Tag>
+                          ) : (
+                            <button
+                              type="button"
+                              class="stn-btn stn-btn-small stn-btn-primary"
+                              onClick={() => activateStylePreset(selectedStyle.id)}
+                            >
+                              <i class="fa-solid fa-check" /> 设为当前启用画风
+                            </button>
+                          )}
+                          {!isGptNatural && (
+                            <>
+                              <button type="button" class="stn-btn stn-btn-small" onClick={(e) => triggerPickCover(selectedStyle.id, e)}>
+                                <i class="fa-solid fa-camera" /> {selectedStyle.previewPath ? '更换封面' : '上传封面'}
+                              </button>
+                              {selectedStyle.previewPath && (
+                                <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" onClick={() => saveStylePreset({ ...selectedStyle, previewPath: undefined })}>
+                                  清除封面
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
-                        <div class="stm-illust-editor-grid">
+                      </div>
+
+                      <div class="stm-illust-editor-grid">
+                        <label class="stn-field">
+                          <span class="stn-field-head"><span class="stn-field-label">预设名称</span></span>
+                          <input class="text_pole" value={selectedStyle.name} onInput={(e) => saveStylePreset({ ...selectedStyle, name: (e.currentTarget as HTMLInputElement).value })} />
+                        </label>
+                        <label class="stn-field">
+                          <span class="stn-field-head">
+                            <span class="stn-field-label">分类标签（选填）</span>
+                            <small class="stn-muted">逗号分隔，如：厚涂, 光影, 漫画</small>
+                          </span>
+                          <input
+                            class="text_pole"
+                            value={styleTagDraft}
+                            placeholder="例如：厚涂, 复古, 水彩, 韩漫"
+                            onInput={(e) => {
+                              const raw = (e.currentTarget as HTMLInputElement).value;
+                              setStyleTagDraft(raw);
+                              saveStylePreset({ ...selectedStyle, tags: parseStyleTagsInput(raw) });
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {isGptNatural && (
+                        <label class="stn-field">
+                          <span class="stn-field-head"><span class="stn-field-label">中文风格简介（选填）</span></span>
+                          <input class="text_pole" value={selectedStyle.descZh ?? ''} placeholder="一句简短中文说明，显示在卡片副标题"
+                            onInput={(e) => saveStylePreset({ ...selectedStyle, descZh: (e.currentTarget as HTMLInputElement).value })} />
+                        </label>
+                      )}
+                      {isGptNatural ? (
+                        <>
                           <label class="stn-field">
-                            <span class="stn-field-head"><span class="stn-field-label">绑定采样器</span></span>
-                            <input
+                            <span class="stn-field-head"><span class="stn-field-label">核心画风与质感描述词</span></span>
+                            <textarea
                               class="text_pole"
-                              placeholder="不绑定（如 k_euler_ancestral）"
-                              value={selectedStyle.boundRecipe?.sampler ?? ''}
-                              onInput={(e) =>
-                                saveStylePreset({
-                                  ...selectedStyle,
-                                  boundRecipe: { ...selectedStyle.boundRecipe, sampler: (e.currentTarget as HTMLInputElement).value },
-                                })
-                              }
+                              rows={4}
+                              value={selectedStyle.prefixTags}
+                              placeholder="例如：semi-realistic Korean webtoon illustration, delicate brushwork, cinematic lighting"
+                              onInput={(e) => saveStylePreset({ ...selectedStyle, prefixTags: (e.currentTarget as HTMLTextAreaElement).value })}
                             />
                           </label>
                           <label class="stn-field">
-                            <span class="stn-field-head"><span class="stn-field-label">绑定步数 / CFG</span></span>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                              <input
-                                type="number"
-                                min={1}
-                                max={60}
-                                class="text_pole"
-                                placeholder="步数（不绑定）"
-                                value={selectedStyle.boundRecipe?.steps ?? ''}
-                                onInput={(e) => {
-                                  const v = (e.currentTarget as HTMLInputElement).value.trim();
-                                  saveStylePreset({
-                                    ...selectedStyle,
-                                    boundRecipe: {
-                                      ...selectedStyle.boundRecipe,
-                                      steps: v ? Number(v) : undefined,
-                                    },
-                                  });
-                                }}
-                              />
-                              <input
-                                type="number"
-                                step={0.5}
-                                min={1}
-                                max={20}
-                                class="text_pole"
-                                placeholder="CFG（不绑定）"
-                                value={selectedStyle.boundRecipe?.cfgScale ?? ''}
-                                onInput={(e) => {
-                                  const v = (e.currentTarget as HTMLInputElement).value.trim();
-                                  saveStylePreset({
-                                    ...selectedStyle,
-                                    boundRecipe: {
-                                      ...selectedStyle.boundRecipe,
-                                      cfgScale: v ? Number(v) : undefined,
-                                    },
-                                  });
-                                }}
-                              />
-                            </div>
+                            <span class="stn-field-head"><span class="stn-field-label">镜头光影与画面补充</span></span>
+                            <input
+                              class="text_pole"
+                              value={selectedStyle.suffixTags ?? ''}
+                              placeholder="例如：natural depth of field, no text or speech bubbles"
+                              onInput={(e) => saveStylePreset({ ...selectedStyle, suffixTags: (e.currentTarget as HTMLInputElement).value })}
+                            />
                           </label>
+                        </>
+                      ) : (
+                        <>
                           <label class="stn-field">
-                            <span class="stn-field-head"><span class="stn-field-label">联动导演分镜模式</span></span>
-                            <select
-                              class="text_pole stn-select"
-                              value={selectedStyle.boundRecipe?.directorModeId ?? ''}
-                              onChange={(e) =>
-                                saveStylePreset({
-                                  ...selectedStyle,
-                                  boundRecipe: {
-                                    ...selectedStyle.boundRecipe,
-                                    directorModeId: (e.currentTarget as HTMLSelectElement).value || undefined,
-                                  },
-                                })
-                              }
-                            >
-                              <option value="">— 不联动切换分镜模式 —</option>
-                              {directorModes.map((m) => (
-                                <option key={m.id} value={m.id}>{m.label}</option>
-                              ))}
-                            </select>
+                            <span class="stn-field-head">
+                              <span class="stn-field-label">画师串</span>
+                              <small class="stn-muted">置于最前 · 无特定画师可留空</small>
+                            </span>
+                            <textarea
+                              class="text_pole stm-mono-area"
+                              rows={4}
+                              value={selectedStyle.prefixTags}
+                              placeholder="例如 0.8::nnmbpx::, artist:ask_(askzy), {artist:rella}（纯放画师名或权重串）"
+                              onInput={(e) => saveStylePreset({ ...selectedStyle, prefixTags: (e.currentTarget as HTMLTextAreaElement).value })}
+                            />
                           </label>
                           <label class="stn-field">
                             <span class="stn-field-head">
-                              <span class="stn-field-label">联动 Vibe 分组</span>
-                              {availableVibeGroups.length > 0 && <small class="stn-muted">现有 {availableVibeGroups.length} 组</small>}
+                              <span class="stn-field-label">正面提示词 / 质量词</span>
+                              <small class="stn-muted">通用画质、画风与光影增强词</small>
                             </span>
-                            {availableVibeGroups.length > 0 ? (
-                              <select
-                                class="text_pole stn-select"
-                                value={selectedStyle.boundRecipe?.vibeGroup ?? ''}
-                                onChange={(e) =>
-                                  saveStylePreset({
-                                    ...selectedStyle,
-                                    boundRecipe: {
-                                      ...selectedStyle.boundRecipe,
-                                      vibeGroup: (e.currentTarget as HTMLSelectElement).value || undefined,
-                                    },
-                                  })
-                                }
-                              >
-                                <option value="">— 不联动切换 Vibe 分组 —</option>
-                                {availableVibeGroups.map((g) => (
-                                  <option key={g} value={g}>{g}</option>
-                                ))}
-                                {selectedStyle.boundRecipe?.vibeGroup && !availableVibeGroups.includes(selectedStyle.boundRecipe.vibeGroup) && (
-                                  <option value={selectedStyle.boundRecipe.vibeGroup}>{selectedStyle.boundRecipe.vibeGroup}</option>
-                                )}
-                              </select>
-                            ) : (
-                              <input
-                                class="text_pole"
-                                placeholder="填入 Vibe 分组名（切画风时自动启用该组）"
-                                value={selectedStyle.boundRecipe?.vibeGroup ?? ''}
-                                onInput={(e) =>
-                                  saveStylePreset({
-                                    ...selectedStyle,
-                                    boundRecipe: {
-                                      ...selectedStyle.boundRecipe,
-                                      vibeGroup: (e.currentTarget as HTMLInputElement).value,
-                                    },
-                                  })
-                                }
-                              />
-                            )}
+                            <textarea
+                              class="text_pole stm-mono-area"
+                              rows={3}
+                              value={selectedStyle.suffixTags ?? ''}
+                              placeholder="例如 masterpiece, best quality, very aesthetic, delicate lineart, cinematic lighting, soft depth of field"
+                              onInput={(e) => saveStylePreset({ ...selectedStyle, suffixTags: (e.currentTarget as HTMLTextAreaElement).value })}
+                            />
                           </label>
+                        </>
+                      )}
+                      {!isGptMode && (
+                        <>
+                          <label class="stn-field">
+                            <span class="stn-field-head">
+                              <span class="stn-field-label">负面提示词 (Negative / UC)</span>
+                              <small class="stn-muted">全局屏蔽的低质或违禁词</small>
+                            </span>
+                            <textarea
+                              class="text_pole stm-mono-area"
+                              rows={3}
+                              value={selectedStyle.negativeTags}
+                              placeholder="例如 lowres, worst quality, bad anatomy, bad hands, extra digits, text, watermark"
+                              onInput={(e) => saveStylePreset({ ...selectedStyle, negativeTags: (e.currentTarget as HTMLTextAreaElement).value })}
+                            />
+                          </label>
+
+                          <details class="stm-fold" open={hasStyleBoundRecipe(selectedStyle.boundRecipe)}>
+                            <summary>
+                              <span class="stm-fold-lead">
+                                <i class="fa-solid fa-chevron-right stm-fold-chev" /> 绑定专属配方（切到此画风时自动套用参数 / 分镜 / Vibe）
+                              </span>
+                              <span class="stm-fold-meta">
+                                {formatStyleBoundRecipeSummary(selectedStyle.boundRecipe) || '未绑定'}
+                              </span>
+                            </summary>
+                            <div class="stm-fold-body">
+                              <div class="stn-field-head">
+                                <small class="stn-muted">留空的项在切换画风时保持原样不改动。</small>
+                                <span class="stm-sec-act-group">
+                                  <button
+                                    type="button"
+                                    class="stn-linkbtn"
+                                    onClick={() => {
+                                      saveStylePreset({
+                                        ...selectedStyle,
+                                        boundRecipe: {
+                                          ...selectedStyle.boundRecipe,
+                                          sampler: cfg.sampler,
+                                          steps: cfg.steps,
+                                          cfgScale: cfg.cfgScale,
+                                          directorModeId: dp.activeModeId,
+                                        },
+                                      });
+                                      toast('success', `已将当前采样参数与导演模式绑定至「${selectedStyle.name}」`);
+                                    }}
+                                  >
+                                    一键记录当前参数与分镜
+                                  </button>
+                                  {hasStyleBoundRecipe(selectedStyle.boundRecipe) && (
+                                    <button
+                                      type="button"
+                                      class="stn-linkbtn danger"
+                                      onClick={() => {
+                                        saveStylePreset({ ...selectedStyle, boundRecipe: undefined });
+                                        toast('info', '已解除该画风的专属配方绑定');
+                                      }}
+                                    >
+                                      解除绑定
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
+                              <div class="stm-illust-editor-grid">
+                                <label class="stn-field">
+                                  <span class="stn-field-head"><span class="stn-field-label">绑定采样器</span></span>
+                                  <input
+                                    class="text_pole"
+                                    placeholder="不绑定（如 k_euler_ancestral）"
+                                    value={selectedStyle.boundRecipe?.sampler ?? ''}
+                                    onInput={(e) =>
+                                      saveStylePreset({
+                                        ...selectedStyle,
+                                        boundRecipe: { ...selectedStyle.boundRecipe, sampler: (e.currentTarget as HTMLInputElement).value },
+                                      })
+                                    }
+                                  />
+                                </label>
+                                <label class="stn-field">
+                                  <span class="stn-field-head"><span class="stn-field-label">绑定步数 / CFG</span></span>
+                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={60}
+                                      class="text_pole"
+                                      placeholder="步数（不绑定）"
+                                      value={selectedStyle.boundRecipe?.steps ?? ''}
+                                      onInput={(e) => {
+                                        const v = (e.currentTarget as HTMLInputElement).value.trim();
+                                        saveStylePreset({
+                                          ...selectedStyle,
+                                          boundRecipe: {
+                                            ...selectedStyle.boundRecipe,
+                                            steps: v ? Number(v) : undefined,
+                                          },
+                                        });
+                                      }}
+                                    />
+                                    <input
+                                      type="number"
+                                      step={0.5}
+                                      min={1}
+                                      max={20}
+                                      class="text_pole"
+                                      placeholder="CFG（不绑定）"
+                                      value={selectedStyle.boundRecipe?.cfgScale ?? ''}
+                                      onInput={(e) => {
+                                        const v = (e.currentTarget as HTMLInputElement).value.trim();
+                                        saveStylePreset({
+                                          ...selectedStyle,
+                                          boundRecipe: {
+                                            ...selectedStyle.boundRecipe,
+                                            cfgScale: v ? Number(v) : undefined,
+                                          },
+                                        });
+                                      }}
+                                    />
+                                  </div>
+                                </label>
+                                <label class="stn-field">
+                                  <span class="stn-field-head"><span class="stn-field-label">联动导演分镜模式</span></span>
+                                  <select
+                                    class="text_pole stn-select"
+                                    value={selectedStyle.boundRecipe?.directorModeId ?? ''}
+                                    onChange={(e) =>
+                                      saveStylePreset({
+                                        ...selectedStyle,
+                                        boundRecipe: {
+                                          ...selectedStyle.boundRecipe,
+                                          directorModeId: (e.currentTarget as HTMLSelectElement).value || undefined,
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <option value="">— 不联动切换分镜模式 —</option>
+                                    {directorModes.map((m) => (
+                                      <option key={m.id} value={m.id}>{m.label}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <label class="stn-field">
+                                  <span class="stn-field-head">
+                                    <span class="stn-field-label">联动 Vibe 分组</span>
+                                    {availableVibeGroups.length > 0 && <small class="stn-muted">现有 {availableVibeGroups.length} 组</small>}
+                                  </span>
+                                  {availableVibeGroups.length > 0 ? (
+                                    <select
+                                      class="text_pole stn-select"
+                                      value={selectedStyle.boundRecipe?.vibeGroup ?? ''}
+                                      onChange={(e) =>
+                                        saveStylePreset({
+                                          ...selectedStyle,
+                                          boundRecipe: {
+                                            ...selectedStyle.boundRecipe,
+                                            vibeGroup: (e.currentTarget as HTMLSelectElement).value || undefined,
+                                          },
+                                        })
+                                      }
+                                    >
+                                      <option value="">— 不联动切换 Vibe 分组 —</option>
+                                      {availableVibeGroups.map((g) => (
+                                        <option key={g} value={g}>{g}</option>
+                                      ))}
+                                      {selectedStyle.boundRecipe?.vibeGroup && !availableVibeGroups.includes(selectedStyle.boundRecipe.vibeGroup) && (
+                                        <option value={selectedStyle.boundRecipe.vibeGroup}>{selectedStyle.boundRecipe.vibeGroup}</option>
+                                      )}
+                                    </select>
+                                  ) : (
+                                    <input
+                                      class="text_pole"
+                                      placeholder="填入 Vibe 分组名（切画风时自动启用该组）"
+                                      value={selectedStyle.boundRecipe?.vibeGroup ?? ''}
+                                      onInput={(e) =>
+                                        saveStylePreset({
+                                          ...selectedStyle,
+                                          boundRecipe: {
+                                            ...selectedStyle.boundRecipe,
+                                            vibeGroup: (e.currentTarget as HTMLInputElement).value,
+                                          },
+                                        })
+                                      }
+                                    />
+                                  )}
+                                </label>
+                              </div>
+                            </div>
+                          </details>
+                        </>
+                      )}
+
+                      <div class="stm-roster-foot stm-roster-modal-foot">
+                        <div class="stm-sec-act-group">
+                          {!isBuiltin && (
+                            <button
+                              type="button"
+                              class="stn-btn stn-btn-small stn-btn-danger"
+                              onClick={async () => {
+                                if (await confirmText(`删除画风「${selectedStyle.name}」？`, '删除后不可恢复。', '删除')) {
+                                  deleteStylePreset(selectedStyle.id);
+                                  setEditingStyleId(null);
+                                }
+                              }}
+                            >
+                              <i class="fa-solid fa-trash-can" /> 删除此画风
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            class="stn-btn stn-btn-small stn-btn-quiet"
+                            onClick={() => {
+                              const copyId = isGptNatural ? `gpt_custom_${Date.now()}` : `style_${Date.now()}`;
+                              const copyName = `${selectedStyle.name} (副本)`;
+                              saveStylePreset({
+                                ...selectedStyle,
+                                id: copyId,
+                                name: copyName,
+                                source: isGptNatural ? 'gpt' : 'custom',
+                                updatedAt: new Date().toISOString(),
+                              });
+                              setEditingStyleId(copyId);
+                              toast('success', `已复制副本「${copyName}」`);
+                            }}
+                          >
+                            <i class="fa-regular fa-copy" /> 复制副本
+                          </button>
+                        </div>
+                        <div class="stm-sec-act-group">
+                          <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={closeStyleModal}>
+                            <i class="fa-solid fa-check" /> 完成
+                          </button>
                         </div>
                       </div>
-                    </details>
-                  </>
-                )}
-                {!isBuiltin && (
-                  <div>
-                    <button type="button" class="stn-btn stn-btn-small stn-btn-danger" onClick={async () => {
-                      if (await confirmText(`删除画风「${selectedStyle.name}」？`, '删除后不可恢复。', '删除')) {
-                        deleteStylePreset(selectedStyle.id);
-                        setEditingStyleId(null);
-                      }
-                    }}>删除此画风预设</button>
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              );
+              return typeof document !== 'undefined' ? createPortal(styleModalNode, document.body) : styleModalNode;
+            })()}
           </Section>
         )}
 
@@ -3788,6 +4593,9 @@ export function IllustGlobalPage() {
           </>
         )}
       </div>
+      {libBackupReq && (
+        <LibraryBackupModal request={libBackupReq} onClose={() => setLibBackupReq(null)} />
+      )}
     </div>
   );
 }

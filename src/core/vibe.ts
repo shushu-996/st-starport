@@ -13,6 +13,12 @@
  */
 
 import type { IllustConfig, StylePreset, VibeItem } from '../st/st';
+import {
+  normalizeTailMessagesConfig,
+  normalizeToolCallConfig,
+  type DirectorTailMessagesConfig,
+  type DirectorToolCallConfig,
+} from './directorTransport';
 export type { VibeItem } from '../st/st';
 
 /** 官方 `.naiv4vibe` 内层固定参数哈希键 */
@@ -390,6 +396,11 @@ export interface Chatu8LlmChannelOption {
   url: string;
   key: string;
   model: string;
+  stream?: boolean;
+  temperature?: number;
+  mergeSystemUser?: boolean;
+  customHeaders?: string;
+  customBody?: string;
 }
 
 export interface Chatu8MigrationBundle {
@@ -407,6 +418,8 @@ export interface Chatu8MigrationBundle {
     size: string;
   } | null;
   llmChannels: Chatu8LlmChannelOption[];
+  toolCallConfig: DirectorToolCallConfig | null;
+  tailMessagesConfig: DirectorTailMessagesConfig | null;
   illustPatch: Partial<IllustConfig>;
   summary: {
     artistCount: number;
@@ -514,6 +527,8 @@ export function extractChatu8MigrationData(chatu8Raw: unknown): Chatu8MigrationB
     activeNaiProfileId: '',
     bananaConfig: null,
     llmChannels: [],
+    toolCallConfig: null,
+    tailMessagesConfig: null,
     illustPatch: {},
     summary: {
       artistCount: 0,
@@ -632,7 +647,7 @@ export function extractChatu8MigrationData(chatu8Raw: unknown): Chatu8MigrationB
     }
   }
 
-  // 5) LLM 独立导演渠道 (`llm_profiles`)
+  // 5) LLM 独立导演渠道 (`llm_profiles`) + ToolCall / Tail 传输配置
   const llmChannels: Chatu8LlmChannelOption[] = [];
   if (root.llm_profiles && typeof root.llm_profiles === 'object') {
     for (const [cName, val] of Object.entries(root.llm_profiles as Record<string, unknown>)) {
@@ -643,15 +658,36 @@ export function extractChatu8MigrationData(chatu8Raw: unknown): Chatu8MigrationB
       const key = String(co.api_key ?? '').trim();
       const model = String(co.model ?? '').trim();
       if (!url) continue;
+      const customHeaders = parseBoolLoose(co.enable_custom_headers, false)
+        ? String(co.custom_headers ?? '').trim()
+        : '';
+      const customBody = parseBoolLoose(co.enable_custom_body_params, false)
+        ? String(co.custom_body_params ?? '').trim()
+        : '';
+      const rawTemp = Number(co.temperature);
       llmChannels.push({
         id: `c8_llm_${slugId(cName)}`,
         name: cName.trim() || model || '智绘姬 LLM',
         url,
         key,
         model,
+        stream: parseBoolLoose(co.stream, false),
+        ...(Number.isFinite(rawTemp) ? { temperature: rawTemp } : {}),
+        mergeSystemUser: parseBoolLoose(co.merge_system_user, false),
+        ...(customHeaders ? { customHeaders } : {}),
+        ...(customBody ? { customBody } : {}),
       });
     }
   }
+
+  const toolCallConfig =
+    root.tool_call_config && typeof root.tool_call_config === 'object'
+      ? normalizeToolCallConfig(root.tool_call_config)
+      : null;
+  const tailMessagesConfig =
+    root.tail_messages_config && typeof root.tail_messages_config === 'object'
+      ? normalizeTailMessagesConfig(root.tail_messages_config)
+      : null;
 
   // 6) 生成推荐配置补丁
   const illustPatch: Partial<IllustConfig> = {};
@@ -711,6 +747,10 @@ export function extractChatu8MigrationData(chatu8Raw: unknown): Chatu8MigrationB
     illustPatch.directorApiUrl = preferredLlm.url;
     illustPatch.directorApiKey = preferredLlm.key;
     if (preferredLlm.model) illustPatch.directorModel = preferredLlm.model;
+    if (typeof preferredLlm.stream === 'boolean') illustPatch.directorStream = preferredLlm.stream;
+    if (typeof preferredLlm.mergeSystemUser === 'boolean') illustPatch.directorMergeSystemUser = preferredLlm.mergeSystemUser;
+    if (preferredLlm.customHeaders) illustPatch.directorCustomHeaders = preferredLlm.customHeaders;
+    if (preferredLlm.customBody) illustPatch.directorCustomBody = preferredLlm.customBody;
   }
 
   return {
@@ -722,6 +762,8 @@ export function extractChatu8MigrationData(chatu8Raw: unknown): Chatu8MigrationB
     activeNaiProfileId: activeNai?.id ?? '',
     bananaConfig,
     llmChannels,
+    toolCallConfig,
+    tailMessagesConfig,
     illustPatch,
     summary: {
       artistCount: stylePresets.length,
