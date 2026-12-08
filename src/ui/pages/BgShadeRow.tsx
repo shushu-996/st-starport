@@ -7,28 +7,26 @@ export function BgShadeRow() {
   const mode = bgShadeMode(bgShade.value);
   const percent = currentBgShadePercent.value;
   const [drag, setDrag] = useState<number | null>(null);
-  const [typed, setTyped] = useState<string | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const entryGroup = useRef<HTMLDivElement>(null);
   const entry = useRef<HTMLInputElement>(null);
-  const editing = useRef(false);
-  const shown = drag ?? (typed === null ? null : parseBgShadePercent(typed)) ?? percent;
+  const shown = drag ?? preview ?? percent;
 
   function finishEntry(input: HTMLInputElement, cancel = false) {
-    if (!editing.current) return;
-    editing.current = false;
     const value = cancel ? null : parseBgShadePercent(input.value);
-    // Commit before letting the controls fall back to the stored percentage.
     if (value !== null && value !== currentBgShadePercent.peek()) setBgShadePercent(value);
-    input.value = String(currentBgShadePercent.peek());
-    setTyped(null);
+    // Never write into the native editor during typing, selection, or IME updates.
+    if (input.value !== '') input.value = '';
+    setPreview(null);
   }
 
   useEffect(() => {
-    // On touch, the next tap can hide or unmount the panel before the field blurs.
+    // A tap outside can dismiss the whole panel before its input gets a blur event.
     function outsidePress(event: PointerEvent) {
       const input = entry.current;
-      if (!input || !editing.current || input.parentElement?.contains(event.target as Node)) return;
+      const group = entryGroup.current;
+      if (!input?.value || !group || event.composedPath().includes(group)) return;
       finishEntry(input);
-      input.blur();
     }
     document.addEventListener('pointerdown', outsidePress, true);
     return () => document.removeEventListener('pointerdown', outsidePress, true);
@@ -41,8 +39,7 @@ export function BgShadeRow() {
         <select aria-label="背景图调暗" class="text_pole stn-select" value={mode}
           onChange={(e) => {
             setDrag(null);
-            editing.current = false;
-            setTyped(null);
+            setPreview(null);
             setBgShade(e.currentTarget.value === 'manual' ? 'manual' : 'auto');
           }}>
           <option value="auto">自动 · 按图的亮度调</option>
@@ -61,32 +58,29 @@ export function BgShadeRow() {
             }}
             onBlur={() => setDrag(null)}
             style={{ '--stn-bgshade-fill': `${shown}%` }} />
-          <label class="stn-bgshade-entry">
-            <input ref={entry} type="text" inputMode="numeric" enterKeyHint="done" maxLength={9}
-              aria-label="输入调暗百分比" placeholder={String(percent)} value={typed ?? String(shown)}
-              onFocus={(e) => {
-                editing.current = true;
-                // A blank edit field makes the first mobile keystroke replace the old value.
-                e.currentTarget.value = '';
-                setTyped('');
-              }}
-              onInput={(e) => {
-                editing.current = true;
-                setTyped(e.currentTarget.value);
-              }}
-              onCompositionEnd={(e) => setTyped(e.currentTarget.value)}
-              onChange={(e) => finishEntry(e.currentTarget)}
-              onBlur={(e) => finishEntry(e.currentTarget)}
-              onKeyDown={(e) => {
-                if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
-                e.preventDefault();
-                e.stopPropagation();
-                finishEntry(e.currentTarget, e.key === 'Escape');
-                e.currentTarget.blur();
-              }} />
-            <span aria-hidden="true">%</span>
-          </label>
-          <small>松手或输完应用 · 0% 不调暗</small>
+          <div class="stn-bgshade-edit" ref={entryGroup}>
+            <label class="stn-bgshade-entry">
+              <input ref={entry} type="text" inputMode="numeric" enterKeyHint="done"
+                autocomplete="off" aria-label="输入调暗百分比" placeholder={String(drag ?? percent)}
+                onInput={(e) => setPreview(parseBgShadePercent(e.currentTarget.value))}
+                onCompositionEnd={(e) => setPreview(parseBgShadePercent(e.currentTarget.value))}
+                onBlur={(e) => finishEntry(e.currentTarget)}
+                onKeyDown={(e) => {
+                  if (e.isComposing || e.keyCode === 229 || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  finishEntry(e.currentTarget, e.key === 'Escape');
+                  e.currentTarget.blur();
+                }} />
+              <span aria-hidden="true">%</span>
+            </label>
+            <button type="button" class="stn-btn stn-btn-small stn-bgshade-confirm" aria-label="确定调暗百分比"
+              onClick={() => {
+                const input = entry.current;
+                if (input) { finishEntry(input); input.blur(); }
+              }}>确定</button>
+          </div>
+          <small>拖动松手生效 · 0% 不调暗</small>
         </div>
       )}
     </div>

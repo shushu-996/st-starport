@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.19.js",
-  "css": "dist/style-3.2.5-test.19.css",
+  "js": "dist/entry-3.2.5-test.20.js",
+  "css": "dist/style-3.2.5-test.20.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.19",
+  "version": "3.2.5-test.20",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "输入调暗百分比时滑杆同步，点空白或按完成保存；拖动仍是松手应用。"
+  "stn_whats_new": "修复手机输入调暗百分比，滑杆同步预览，新增「确定」按钮。"
 }

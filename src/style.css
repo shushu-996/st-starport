@@ -7408,6 +7408,8 @@ html.stm-slider-peeking .stn-panel {
   outline: 2px solid var(--stn-bgshade-thumb);
   outline-offset: 2px;
 }
+.stn-bgshade-edit { display: flex; align-items: center; gap: 6px; }
+.stn-bgshade-confirm { min-height: 38px; white-space: nowrap; }
 .stn-bgshade-entry {
   display: flex;
   align-items: center;
@@ -7433,8 +7435,14 @@ html.stm-slider-peeking .stn-panel {
   box-shadow: none;
   color: inherit;
   font: inherit;
+  font-size: 16px;
+  pointer-events: auto;
+  user-select: text !important;
+  -webkit-user-select: text !important;
   text-align: right;
 }
+.stn-bgshade-entry input::placeholder { color: inherit; opacity: 1; }
+.stn-bgshade-entry input:focus::placeholder { opacity: .55; }
 .stn-bgshade-entry:focus-within { outline: 2px solid var(--accent, var(--stnd-accent, #3b6de8)); outline-offset: 1px; }
 .stn-bgshade-entry > span { pointer-events: none; }
 .stn-bgshade-adjust small { grid-column: 1 / -1; margin: -3px 0 6px; color: var(--t3, var(--stnd-text3)); }
