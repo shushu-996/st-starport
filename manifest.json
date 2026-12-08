@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.22.js",
-  "css": "dist/style-3.2.5-test.22.css",
+  "js": "dist/entry-3.2.5-test.23.js",
+  "css": "dist/style-3.2.5-test.23.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.22",
+  "version": "3.2.5-test.23",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "手机键盘弹出时跳过只改变高度的面板宽度计算；百分比输入保持不变。"
+  "stn_whats_new": "修复拖动滑杆后输入百分比被旧值覆盖；拖动只更新滑杆和读数，松手才应用背景。"
 }
