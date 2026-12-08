@@ -3,13 +3,22 @@ import { bgShadeMode, parseBgShadePercent } from '../../core/bgShade';
 import { currentBgShadePercent } from '../../look/bgShade';
 import { bgShade, setBgShade, setBgShadePercent } from '../../look/look';
 
-const PRESETS = [0, 25, 50, 75, 100];
+const PRESETS = [
+  { label: '关闭', value: 0 },
+  { label: '浅', value: 25 },
+  { label: '中', value: 50 },
+  { label: '暗', value: 75 },
+  { label: '最暗', value: 100 },
+];
 
 export function BgShadeRow() {
   const mode = bgShadeMode(bgShade.value);
   const percent = currentBgShadePercent.value;
   const entryGroup = useRef<HTMLLabelElement>(null);
   const entry = useRef<HTMLInputElement>(null);
+  const selectionSlot = useRef(0);
+  const selectedIndex = PRESETS.findIndex((preset) => preset.value === percent);
+  if (selectedIndex >= 0) selectionSlot.current = selectedIndex;
 
   function applyPercent(value: number) {
     if (value !== currentBgShadePercent.peek()) setBgShadePercent(value);
@@ -44,13 +53,15 @@ export function BgShadeRow() {
       </label>
       {mode === 'manual' && (
         <div class="stn-bgshade-adjust">
-          <div class="stn-bgshade-presets" role="group" aria-label="常用调暗强度">
-            {PRESETS.map((value) => (
-              <button key={value} type="button" aria-pressed={value === percent}
-                onClick={() => applyPercent(value)}>{value}%</button>
+          <div class="stn-bgshade-presets" role="group" aria-label="背景图调暗档位"
+            style={{ '--stn-bgshade-slot': selectionSlot.current }}>
+            {PRESETS.map(({ label, value }) => (
+              <button key={value} type="button" title={`${value}%`} aria-pressed={value === percent}
+                onClick={() => applyPercent(value)}>{label}</button>
             ))}
+            <span class="stn-bgshade-selection" aria-hidden="true"
+              data-custom-value={selectedIndex < 0 ? '' : undefined} />
           </div>
-          <small>也可直接输入 · 0% 不调暗</small>
           <label class="stn-bgshade-entry" ref={entryGroup}>
             <input ref={entry} type="text" inputMode="numeric" enterKeyHint="done"
               autocomplete="off" aria-label="输入调暗百分比" placeholder={String(percent)}
@@ -64,6 +75,7 @@ export function BgShadeRow() {
               }} />
             <span aria-hidden="true">%</span>
           </label>
+          <small>点选档位，或直接输入百分比。</small>
         </div>
       )}
     </div>

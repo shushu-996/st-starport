@@ -7350,40 +7350,89 @@ html.stm-slider-peeking .stn-panel {
 }
 
 /* Background shade presets and precise entry. */
+.stn-bgshade {
+  --stn-bgshade-track: var(--g3, #eceef2);
+  --stn-bgshade-selected-bg: var(--g2h, #fff);
+  --stn-bgshade-selected-ink: var(--t1, #1c2431);
+  --stn-bgshade-selected-shadow: 0 1px 3px #20263322;
+}
+html.stn-look.stn-look-warm .stn-bgshade {
+  --stn-bgshade-track: #eeeadd;
+  --stn-bgshade-selected-bg: #faf7ed;
+  --stn-bgshade-selected-ink: #465f86;
+  --stn-bgshade-selected-shadow: 0 1px 3px #4b3d2920;
+}
+html.stn-look.stn-look-light .stn-bgshade {
+  --stn-bgshade-track: #eceef2;
+  --stn-bgshade-selected-bg: #fff;
+  --stn-bgshade-selected-ink: #36527b;
+}
+html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
+  --stn-bgshade-track: #111825;
+  --stn-bgshade-selected-bg: #28354a;
+  --stn-bgshade-selected-ink: #c4d9ff;
+  --stn-bgshade-selected-shadow: 0 1px 3px #0005;
+}
 .stn-bgshade-adjust {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 12px;
+  gap: 8px;
 }
 .stn-bgshade-presets {
-  grid-column: 1 / -1;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  border-radius: 8px;
+  background: var(--stn-bgshade-track);
+  box-shadow: inset 0 0 0 1px var(--hair, #0001);
 }
 .stn-bgshade-presets button {
+  position: relative;
+  z-index: 1;
+  appearance: none;
   min-width: 0;
   min-height: 44px;
+  margin: 0;
   padding: 0;
-  border: 1px solid var(--hair, var(--stnd-bg3));
-  border-radius: var(--stnd-r-s, 6px);
-  background: var(--g2, var(--stnd-bg3));
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
   color: var(--t2, var(--stnd-text2));
   font: inherit;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+  transition: color 150ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 .stn-bgshade-presets button[aria-pressed="true"] {
-  border-color: var(--accent, var(--stnd-accent, #3b6de8));
-  background: var(--accent-soft, var(--g2));
-  color: var(--t1, var(--stnd-text1));
+  color: var(--stn-bgshade-selected-ink);
+  font-weight: 650;
 }
+.stn-bgshade-presets button:focus { outline: none; }
 .stn-bgshade-presets button:focus-visible {
-  outline: 2px solid var(--accent, var(--stnd-accent, #3b6de8));
-  outline-offset: 2px;
+  outline: 1px dashed currentColor;
+  outline-offset: -4px;
+}
+.stn-bgshade-selection {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 20%;
+  border-radius: 7px;
+  background: var(--stn-bgshade-selected-bg);
+  box-shadow: var(--stn-bgshade-selected-shadow);
+  pointer-events: none;
+  transform: translateX(calc(var(--stn-bgshade-slot) * 100%));
+  transition: transform 190ms cubic-bezier(.22,.75,.3,1), opacity 120ms ease;
+}
+.stn-bgshade-selection[data-custom-value] { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .stn-bgshade-selection, .stn-bgshade-presets button { transition: none; }
 }
 .stn-bgshade-entry {
   display: flex;
@@ -7408,16 +7457,27 @@ html.stm-slider-peeking .stn-panel {
   background: transparent;
   box-shadow: none;
   color: inherit;
-  caret-color: var(--accent, var(--stnd-accent, #3b6de8));
+  caret-color: currentColor;
   font: inherit;
   font-size: 16px;
   pointer-events: auto;
   user-select: text !important;
   -webkit-user-select: text !important;
+  -webkit-tap-highlight-color: transparent;
   text-align: right;
 }
 .stn-bgshade-entry input::placeholder { color: inherit; opacity: 1; }
 .stn-bgshade-entry input:focus::placeholder { color: transparent; }
-.stn-bgshade-entry input:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.stn-bgshade-entry input[type="text"]:focus {
+  outline: none;
+  box-shadow: none;
+  text-decoration: underline;
+  text-decoration-color: var(--t3, var(--stnd-text3));
+  text-underline-offset: 4px;
+}
 .stn-bgshade-entry > span { pointer-events: none; }
-.stn-bgshade-adjust small { color: var(--t3, var(--stnd-text3)); }
+.stn-bgshade-adjust small {
+  grid-column: 1 / -1;
+  padding-block: 4px;
+  color: var(--t3, var(--stnd-text3));
+}

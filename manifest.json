@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.25.js",
-  "css": "dist/style-3.2.5-test.25.css",
+  "js": "dist/entry-3.2.5-test.26.js",
+  "css": "dist/style-3.2.5-test.26.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.25",
+  "version": "3.2.5-test.26",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "背景图调暗改为点选常用百分比，保留自定义数字输入，确认后更新背景。"
+  "stn_whats_new": "背景图调暗采用五个文字档位，选中底色平滑切换并适配三套内置美化。支持手动输入百分比。"
 }
