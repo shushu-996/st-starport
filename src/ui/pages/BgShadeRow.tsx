@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { bgShadeMode, parseBgShadePercent } from '../../core/bgShade';
 import { currentBgShadePercent } from '../../look/bgShade';
 import { bgShade, setBgShade, setBgShadePercent } from '../../look/look';
@@ -6,42 +6,30 @@ import { bgShade, setBgShade, setBgShadePercent } from '../../look/look';
 export function BgShadeRow() {
   const mode = bgShadeMode(bgShade.value);
   const percent = currentBgShadePercent.value;
+  const [drag, setDrag] = useState<number | null>(null);
   const pendingDrag = useRef<number | null>(null);
-  const range = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const entryGroup = useRef<HTMLDivElement>(null);
   const entry = useRef<HTMLInputElement>(null);
-  const shown = preview ?? percent;
+  const shown = drag ?? preview ?? percent;
 
-  function paintSlider(value: number) {
-    const slider = range.current;
-    if (!slider) return;
-    if (slider.valueAsNumber !== value) slider.valueAsNumber = value;
-    slider.style.setProperty('--stn-bgshade-fill', `${value}%`);
-    slider.setAttribute('aria-valuetext', value === 0 ? '0%，不调暗' : `${value}%`);
-  }
-
-  useLayoutEffect(() => {
-    if (pendingDrag.current === null) paintSlider(shown);
-  }, [mode, shown]);
-
-  function finishDrag(cancel = false) {
+  function finishDrag() {
+    // Commit only values from an actual range input event. A change arriving after
+    // the field has moved on to text editing must not overwrite the new number.
     const value = pendingDrag.current;
-    if (value === null) return; // Ignore late/duplicate change events with no uncommitted drag.
+    if (value === null) return;
     pendingDrag.current = null;
-    if (!cancel && value !== currentBgShadePercent.peek()) setBgShadePercent(value);
-    const saved = currentBgShadePercent.peek();
-    paintSlider(saved);
-    if (entry.current) entry.current.placeholder = String(saved);
+    if (value !== currentBgShadePercent.peek()) setBgShadePercent(value);
+    setDrag(null);
   }
 
   function finishEntry(input: HTMLInputElement, cancel = false) {
     const value = cancel ? null : parseBgShadePercent(input.value);
     if (value !== null) {
       pendingDrag.current = null;
+      setDrag(null);
       if (value !== currentBgShadePercent.peek()) setBgShadePercent(value);
     }
-    paintSlider(currentBgShadePercent.peek());
     // Never write into the native editor during typing, selection, or IME updates.
     if (input.value !== '') input.value = '';
     setPreview(null);
@@ -58,13 +46,15 @@ export function BgShadeRow() {
     document.addEventListener('pointerdown', outsidePress, true);
     return () => document.removeEventListener('pointerdown', outsidePress, true);
   }, []);
+  const valueText = shown === 0 ? '0%，不调暗' : `${shown}%`;
   return (
     <div class="stn-bgshade">
       <label class="stn-frow stn-look-frow">
         <span class="stn-frow-k">背景图调暗</span>
         <select aria-label="背景图调暗" class="text_pole stn-select" value={mode}
           onChange={(e) => {
-            finishDrag();
+            pendingDrag.current = null;
+            setDrag(null);
             setPreview(null);
             setBgShade(e.currentTarget.value === 'manual' ? 'manual' : 'auto');
           }}>
@@ -74,28 +64,22 @@ export function BgShadeRow() {
       </label>
       {mode === 'manual' && (
         <div class="stn-bgshade-adjust">
-          <input ref={range} type="range" min={0} max={100} step={1}
-            aria-label="背景图调暗强度"
+          <input type="range" min={0} max={100} step={1} value={shown}
+            aria-label="背景图调暗强度" aria-valuetext={valueText}
+            /* Keep drag updates local: changing the root shade every time repaints the full wallpaper. */
             onInput={(e) => {
-              // Keep native dragging out of component render and wallpaper updates.
               const value = e.currentTarget.valueAsNumber;
               pendingDrag.current = value;
-              paintSlider(value);
-              if (entry.current) entry.current.placeholder = String(value);
+              setDrag(value);
             }}
-            onChange={() => {
-              if (pendingDrag.current !== null) finishDrag();
-              else paintSlider(preview ?? currentBgShadePercent.peek());
-            }}
-            onPointerUp={() => finishDrag()}
-            onTouchEnd={() => finishDrag()}
-            onPointerCancel={() => finishDrag(true)}
-            onBlur={() => finishDrag()} />
+            onChange={finishDrag}
+            onBlur={finishDrag}
+            style={{ '--stn-bgshade-fill': `${shown}%` }} />
           <div class="stn-bgshade-edit" ref={entryGroup}>
             <label class="stn-bgshade-entry">
               <input ref={entry} type="text" inputMode="numeric" enterKeyHint="done"
-                autocomplete="off" aria-label="输入调暗百分比" placeholder={String(percent)}
-                onFocus={() => finishDrag()}
+                autocomplete="off" aria-label="输入调暗百分比" placeholder={String(drag ?? percent)}
+                onFocus={finishDrag}
                 onInput={(e) => setPreview(parseBgShadePercent(e.currentTarget.value))}
                 onCompositionEnd={(e) => setPreview(parseBgShadePercent(e.currentTarget.value))}
                 onBlur={(e) => finishEntry(e.currentTarget)}
