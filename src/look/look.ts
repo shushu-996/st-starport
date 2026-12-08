@@ -7,8 +7,8 @@ import { signal } from '@preact/signals';
 import { ctx, saveSettings, settings, toast, escHtml } from '../st/st';
 import { LOOK_COPY, LOOK_NAME } from '../ui/copy';
 import { quoteColor, type LookKind } from '../core/quote';
-import { refreshShade, type BgShade } from './bgShade';
-export { BG_SHADES } from './bgShade';
+import { bgShadeMode, clampBgShadePercent, type BgShade } from '../core/bgShade';
+import { currentBgShadePercent, refreshShade } from './bgShade';
 
 export const ACCENTS: { id: string; label: string; color: string }[] = [
   { id: 'starsea', label: '午夜星蓝', color: '#5b8def' },
@@ -95,11 +95,28 @@ export function setReadWidth(id: 'normal' | 'wide' | 'full'): void {
 }
 
 export const bgShade = signal<BgShade>('auto');
-export function setBgShade(id: BgShade): void {
-  settings().bgShade = id;
-  bgShade.value = id;
-  saveSettings();
+
+export function setBgShade(mode: 'auto' | 'manual'): void {
+  const s = settings();
+  if (mode === 'manual') {
+    // Preserve an old preset's visible opacity on first edit; otherwise recall the last manual value.
+    const previous = bgShadeMode(s.bgShade) === 'auto' ? s.bgShadePercent : undefined;
+    s.bgShadePercent = clampBgShadePercent(previous, currentBgShadePercent.value);
+  }
+  s.bgShade = mode;
+  bgShade.value = mode;
   refreshShade();
+  saveSettings();
+}
+
+/** Preview while dragging, and persist only when the gesture or keyboard action commits. */
+export function setBgShadePercent(percent: number, commit: boolean): void {
+  const s = settings();
+  s.bgShade = 'manual';
+  s.bgShadePercent = clampBgShadePercent(percent);
+  bgShade.value = 'manual';
+  refreshShade();
+  if (commit) saveSettings();
 }
 
 /** 酒馆「用户设置 › 聊天宽度」：屏幕宽度的百分之几（25–100）。别的美化在三栏界面里用它（见 shell.css「正文宽度」）。 */

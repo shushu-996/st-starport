@@ -33,6 +33,13 @@ describe('look profile packing', () => {
     expect(parseLookProfileJson(serializeLookProfile(profile))).toEqual(profile);
   });
 
+  it('preserves an explicit zero when sharing a manual shade profile', () => {
+    const p = packLookProfile('原亮度', { ...source, bgShade: 'manual', bgShadePercent: 0 }, 'zero', '2026-12-08T00:00:00Z');
+    const settings = applyLookProfile(parseLookProfileJson(serializeLookProfile(p))).settings;
+    expect(settings.bgShade).toBe('manual');
+    expect(settings.bgShadePercent).toBe(0);
+  });
+
   it('snapshots palette, text and cover references from theme studio records', () => {
     const snap = snapshotLookThemeMods({ DemoTheme: { palette: { mainText: '#222' }, texts: { '.demo': '示例' }, covers: { '/a.png': {} } } });
     expect(snap).toEqual({ DemoTheme: { palette: { mainText: '#222' }, texts: { '.demo': '示例' }, coverRefs: ['/a.png'] } });

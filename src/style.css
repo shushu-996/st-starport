@@ -7348,3 +7348,65 @@ html.stm-slider-peeking .stn-panel {
   gap: 8px;
   margin-top: 4px;
 }
+
+/* Background shade: a narrow track but a full-size touch target. */
+.stn-bgshade-adjust {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+}
+.stn-bgshade-adjust input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  touch-action: none;
+  cursor: pointer;
+  --stn-bgshade-thumb: var(--accent, var(--stnd-accent, #3b6de8));
+  --stn-bgshade-track: linear-gradient(to right, var(--stn-bgshade-thumb) var(--stn-bgshade-fill), var(--stnd-bg3, #82899755) var(--stn-bgshade-fill));
+}
+.stn-bgshade-adjust input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--stn-bgshade-track);
+}
+.stn-bgshade-adjust input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--stn-bgshade-track);
+}
+.stn-bgshade-adjust input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 2px solid var(--g2, var(--stnd-bg1, #fff));
+  border-radius: 50%;
+  background: var(--stn-bgshade-thumb);
+  box-shadow: 0 0 0 1px var(--stn-bgshade-thumb);
+}
+.stn-bgshade-adjust input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--g2, var(--stnd-bg1, #fff));
+  border-radius: 50%;
+  background: var(--stn-bgshade-thumb);
+  box-shadow: 0 0 0 1px var(--stn-bgshade-thumb);
+}
+.stn-bgshade-adjust input[type="range"]:focus-visible {
+  outline: 2px solid var(--stn-bgshade-thumb);
+  outline-offset: 2px;
+}
+.stn-bgshade-adjust output { min-width: 3.1em; text-align: right; font-size: .88em; font-variant-numeric: tabular-nums; color: var(--t2, var(--stnd-text2)); }
+.stn-bgshade-adjust small { grid-column: 1 / -1; margin: -3px 0 6px; color: var(--t3, var(--stnd-text3)); }

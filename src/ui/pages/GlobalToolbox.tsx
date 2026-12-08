@@ -1,3 +1,4 @@
+import { BgShadeRow } from './BgShadeRow';
 /**
  * 全局工具箱：按酒馆自己的东西分标签——预设、世界书、正则、插件、美化，加一个备份。
  * 「对所有卡生效」不再是一个标签，而是每样东西身上的标记（全局开着 / 正在用）。
@@ -95,7 +96,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  ACCENTS, accentId, BG_SHADES, bgShade, currentStTheme, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setBgShade, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  ACCENTS, accentId, currentStTheme, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1479,13 +1480,7 @@ function LooksPage() {
                     ))}
                   </div>
                   <QuoteColorRow />
-                  {/* 有背景图时聊天区盖多暗：自动按图的亮度调，看着花就往暗里调 */}
-                  <div class="stn-frow stn-look-frow">
-                    <span class="stn-frow-k">背景图调暗</span>
-                    <select class="text_pole stn-select" value={bgShade.value} onChange={(e) => setBgShade((e.currentTarget as HTMLSelectElement).value as typeof bgShade.value)}>
-                      {BG_SHADES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-                    </select>
-                  </div>
+                  <BgShadeRow />
                   {/* 手机屏幕本来就窄，正文总是铺满，这一项只在电脑上有用 */}
                   {!compact.value && (
                     <div class="stn-frow stn-look-frow">

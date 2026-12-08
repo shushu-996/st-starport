@@ -9,6 +9,7 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { BgShade } from '../core/bgShade';
 import { SIDE_EFFECT_MACRO } from '../core/macros';
 import type { CardRecord, ModelChoice, RegexOwner, SourceRecord } from '../core/cards';
 import type { RosterCharacterEntry } from '../core/charRoster';
@@ -542,8 +543,9 @@ export interface StnSettings {
   quoteColor?: string;
   /** 电脑上正文多宽（星航适配美化）：适中（默认，一行约 44 字）/ 宽（约 60 字）/ 铺满 */
   readWidth?: 'normal' | 'wide' | 'full';
-  /** 有背景图时聊天区盖多暗（星航适配美化）：自动（默认，按图的亮度算）/ 更暗 / 最暗 */
-  bgShade?: 'auto' | 'darker' | 'darkest';
+  /** 背景图调暗：自动或手动，旧版预设继续兼容。 */
+  bgShade?: BgShade;
+  bgShadePercent?: number;
   /** Don't warn again before switching to someone else's look. */
   themeWarnOff?: boolean;
   /** 「可能是同一系列」的提示里点了「不是」的：按种类（preset / world / theme）记下那个词，以后不再提。 */

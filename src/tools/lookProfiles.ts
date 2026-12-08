@@ -59,6 +59,7 @@ function profileSource(): LookProfileSource {
     quoteColor: quoteId.value ?? undefined,
     readWidth: readWidth.value,
     bgShade: bgShade.value,
+    bgShadePercent: settings().bgShadePercent,
     phoneMesLayout: mesLayoutOn.value,
     stTheme: lookOn.value ? undefined : currentStTheme(),
     activeFontId: activeFontId.value,
@@ -127,6 +128,8 @@ export async function applyStoredLookProfile(profileId: string, quiet = false): 
   if (applied.settings.quoteColor) s.quoteColor = applied.settings.quoteColor; else delete s.quoteColor;
   s.readWidth = applied.settings.readWidth;
   s.bgShade = applied.settings.bgShade;
+  if (applied.settings.bgShadePercent === undefined) delete s.bgShadePercent;
+  else s.bgShadePercent = applied.settings.bgShadePercent;
   s.phoneMesLayout = applied.settings.phoneMesLayout;
   s.activeLookProfileId = profile.id;
   saveSettings();
