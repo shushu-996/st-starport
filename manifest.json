@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.12.js",
-  "css": "dist/style-3.2.5-test.12.css",
+  "js": "dist/entry-3.2.5-test.13.js",
+  "css": "dist/style-3.2.5-test.13.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.12",
+  "version": "3.2.5-test.13",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "三套内置主题的「思考片刻」折叠块焕新；支持读取宿主或星港记录的思考耗时。"
+  "stn_whats_new": "修复「思考片刻」右侧耗时；兼容酒馆保存的计时，并为流式标签思考独立记录时长。"
 }
