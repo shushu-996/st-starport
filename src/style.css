@@ -7408,25 +7408,23 @@ html.stm-slider-peeking .stn-panel {
   outline: 2px solid var(--stn-bgshade-thumb);
   outline-offset: 2px;
 }
-.stn-bgshade-edit { display: flex; align-items: center; gap: 6px; }
-.stn-bgshade-confirm { min-height: 38px; white-space: nowrap; }
+.stn-bgshade-edit { display: flex; align-items: center; }
 .stn-bgshade-entry {
   display: flex;
   align-items: center;
-  min-height: 38px;
+  min-height: 44px;
   box-sizing: border-box;
-  padding-inline-end: 8px;
-  border-radius: 8px;
-  background: var(--stnd-bg3, #82899722);
+  padding-inline: 4px;
+  cursor: text;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--t2, var(--stnd-text2));
 }
 .stn-bgshade-entry input[type="text"] {
   box-sizing: border-box;
-  width: 3em;
-  min-height: 38px;
-  padding: 0 4px;
+  width: calc(3ch + 5px);
+  min-height: 44px;
+  padding: 0 1px;
   margin: 0;
   border: 0;
   border-radius: 0;
@@ -7434,6 +7432,7 @@ html.stm-slider-peeking .stn-panel {
   background: transparent;
   box-shadow: none;
   color: inherit;
+  caret-color: var(--accent, var(--stnd-accent, #3b6de8));
   font: inherit;
   font-size: 16px;
   pointer-events: auto;
@@ -7442,7 +7441,7 @@ html.stm-slider-peeking .stn-panel {
   text-align: right;
 }
 .stn-bgshade-entry input::placeholder { color: inherit; opacity: 1; }
-.stn-bgshade-entry input:focus::placeholder { opacity: .55; }
-.stn-bgshade-entry:focus-within { outline: 2px solid var(--accent, var(--stnd-accent, #3b6de8)); outline-offset: 1px; }
+.stn-bgshade-entry input:focus::placeholder { color: transparent; }
+.stn-bgshade-entry input:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .stn-bgshade-entry > span { pointer-events: none; }
 .stn-bgshade-adjust small { grid-column: 1 / -1; margin: -3px 0 6px; color: var(--t3, var(--stnd-text3)); }

@@ -74,11 +74,6 @@ export function BgShadeRow() {
                 }} />
               <span aria-hidden="true">%</span>
             </label>
-            <button type="button" class="stn-btn stn-btn-small stn-bgshade-confirm" aria-label="确定调暗百分比"
-              onClick={() => {
-                const input = entry.current;
-                if (input) { finishEntry(input); input.blur(); }
-              }}>确定</button>
           </div>
           <small>拖动松手生效 · 0% 不调暗</small>
         </div>
