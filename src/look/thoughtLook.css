@@ -136,7 +136,25 @@ html.stn-look #chat .mes :is(.stn-thought-icon, .custom-stn-thought-icon) {
   background: var(--stn-thought-icon-bg);
   color: var(--stn-thought-mark);
 }
-html.stn-look #chat .mes :is(.stn-thought-icon, .custom-stn-thought-icon) svg { width: 20px; height: 20px; }
+html.stn-look #chat .mes :is(.stn-thought-icon, .custom-stn-thought-icon) svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.33px;
+  width: 20px;
+  height: 20px;
+}
+html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) > span {
+  flex: 0 0 2.67px;
+  height: 2.67px;
+  border-radius: 50%;
+  background: currentColor;
+}
 html.stn-look #chat .mes :is(.stn-thought-arrow, .custom-stn-thought-arrow) {
   color: var(--stn-thought-meta);
   transition: transform .22s ease;
@@ -178,16 +196,16 @@ html.stn-look #chat .mes .custom-stn-think > .custom-stn-think-foot { color: var
 html.stn-look #chat .mes .custom-stn-think .custom-stn-think-set { color: var(--stn-thought-meta); }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Animate HTML carriers, not SVG geometry, so the browser can composite the icons like the status text. */
   /* Keep these cycle lengths in sync with the streaming redraw offsets in thoughtHeader.ts. */
-  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-star, [data-stn-thought-state="thinking"] .custom-stn-thought-star) { animation: stn-thought-turn 5s linear var(--stn-thought-turn, 0ms) infinite; }
-  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-wave, [data-stn-thought-state="thinking"] .custom-stn-thought-wave) { animation: stn-thought-wave 1.7s ease-in-out var(--stn-thought-wave, 0ms) infinite; }
-  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-dots, [data-stn-thought-state="thinking"] .custom-stn-thought-dots) circle {
-    transform-box: fill-box;
-    transform-origin: center;
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-star, [data-stn-thought-state="thinking"] .custom-stn-thought-star) { will-change: transform; animation: stn-thought-turn 5s linear var(--stn-thought-turn, 0ms) infinite; }
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-wave, [data-stn-thought-state="thinking"] .custom-stn-thought-wave) { will-change: transform; animation: stn-thought-wave 1.7s ease-in-out var(--stn-thought-wave, 0ms) infinite; }
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-dots, [data-stn-thought-state="thinking"] .custom-stn-thought-dots) > span {
+    will-change: transform, opacity;
     animation: stn-thought-breathe 1.65s ease-in-out calc(var(--stn-thought-breathe, 0ms) + var(--stn-thought-dot-offset, 0ms)) infinite;
   }
-  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(2) { --stn-thought-dot-offset: 250ms; }
-  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) circle:nth-child(3) { --stn-thought-dot-offset: 500ms; }
+  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) > span:nth-child(2) { --stn-thought-dot-offset: 250ms; }
+  html.stn-look #chat .mes :is(.stn-thought-dots, .custom-stn-thought-dots) > span:nth-child(3) { --stn-thought-dot-offset: 500ms; }
   html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"] .stn-thought-active, [data-stn-thought-state="thinking"] .custom-stn-thought-active) > span {
     display: inline-block;
     animation: stn-thought-letter 1.7s ease-in-out calc(var(--stn-thought-wave, 0ms) + var(--stn-thought-letter-offset, 0ms)) infinite;

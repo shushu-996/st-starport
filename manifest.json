@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.15.js",
-  "css": "dist/style-3.2.5-test.15.css",
+  "js": "dist/entry-3.2.5-test.16.js",
+  "css": "dist/style-3.2.5-test.16.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.15",
+  "version": "3.2.5-test.16",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "「思考中」三字轮流起伏，保留各套主题的图标动效和真实计时。"
+  "stn_whats_new": "优化思考块图标动画的渲染，保留三套主题的原样式和真实计时。"
 }
