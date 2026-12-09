@@ -208,8 +208,14 @@ async function apply(): Promise<void> {
     ownCss(false);
     appliedCardTheme.value = name;
     lastTheme = t;
-    // 底色直接用这套美化的颜色算，不去问浏览器（问一次它就要按几百 KB 的新 CSS 把整页重算一遍）
-    refreshSurface({ body: str(t.main_text_color), tint: str(t.blur_tint_color) });
+    // 底色与和谐强调色直接用这套美化的颜色算，不去问浏览器（问一次它就要按几百 KB 的新 CSS 把整页重算一遍）
+    refreshSurface({
+      body: str(t.main_text_color),
+      tint: str(t.blur_tint_color),
+      quote: str(t.quote_text_color),
+      underline: str(t.underline_text_color),
+      em: str(t.italics_text_color),
+    });
     lookOverride.value = null;
     if (!lookSuspended.value) { lookSuspended.value = true; applyLook(); }
   } finally {

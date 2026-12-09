@@ -65,7 +65,10 @@ export function Panel() {
 
   useEffect(() => {
     document.body.classList.toggle('stn-docked', open);
-    if (!open) return;
+    if (!open) {
+      document.body.classList.remove('stn-theme-layout');
+      return;
+    }
     detectThemeLayout();
     setDockWidth(loadWidth());
     let viewportWidth = window.innerWidth || document.documentElement.clientWidth;
@@ -134,7 +137,16 @@ export function Panel() {
       <div class="stn-header-tabs">
         <div class="stn-tabs stm-constellation-tabs" role="tablist">
           {tabsNow().map((id) => (
-            <button key={id} role="tab" aria-selected={activeTab.value === id} class={activeTab.value === id ? 'active' : ''} onClick={() => { activeTab.value = id; }}>
+            <button
+              key={id}
+              role="tab"
+              aria-selected={activeTab.value === id}
+              class={activeTab.value === id ? 'active' : ''}
+              onClick={(e) => {
+                activeTab.value = id;
+                (e.currentTarget as HTMLButtonElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+              }}
+            >
               <span>{id === 'global' ? '全局' : VIEW_LABELS[id]}</span>
             </button>
           ))}

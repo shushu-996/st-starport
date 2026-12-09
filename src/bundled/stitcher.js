@@ -453,7 +453,7 @@ function promptUserInput(
       finish(null);
     });
     inputEl?.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
+      if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
         ev.preventDefault();
         finish(String(inputEl.value ?? ''));
       }
@@ -481,6 +481,209 @@ function promptUserInput(
       inputEl?.focus();
       inputEl?.select?.();
     }, 10);
+  });
+}
+
+const GROUP_PICKER_DIALOG_ID = 'stm_ps_group_picker_dialog';
+
+function dismissBaibaiGroupPicker() {
+  const button = document.getElementById(GROUP_PICKER_DIALOG_ID)?.querySelector('[data-grp-action="cancel"]');
+  button?.click();
+  return Boolean(button);
+}
+
+function promptBaibaiGroupPicker({ selectedCount, groups }) {
+  if (document.getElementById(GROUP_PICKER_DIALOG_ID)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.id = GROUP_PICKER_DIALOG_ID;
+    dialog.setAttribute('aria-labelledby', 'stm_ps_group_picker_title');
+    dialog.className = 'st-ps-async-dialog st-ps-group-picker-dialog';
+    dialog.innerHTML = `
+      <div class="st-ps-dialog-card st-ps-grp-card">
+        <div class="st-ps-grp-head">
+          <div class="st-ps-grp-head-left">
+            <div class="st-ps-dialog-title" id="stm_ps_group_picker_title">归入分组</div>
+            <span class="st-ps-grp-count-pill">已选 ${selectedCount} 项</span>
+          </div>
+          <button type="button" class="st-ps-grp-close" data-grp-action="cancel" aria-label="关闭">×</button>
+        </div>
+
+        <div class="st-ps-grp-body">
+          <div class="st-ps-grp-section">
+            <div class="st-ps-grp-section-head">
+              <span class="st-ps-grp-section-label">选择已有分组</span>
+              <span class="st-ps-grp-section-count">${groups.length > 0 ? `共 ${groups.length} 组` : '暂无分组'}</span>
+            </div>
+            ${groups.length > 4 ? `
+              <div class="st-ps-grp-search-wrap">
+                <input type="text" class="text_pole st-ps-grp-search-input" placeholder="筛选已有分组..." aria-label="筛选已有分组" autocomplete="off" />
+              </div>
+            ` : ''}
+            <div class="st-ps-grp-list"></div>
+          </div>
+
+          <div class="st-ps-grp-divider"></div>
+
+          <div class="st-ps-grp-create-card">
+            <button type="button" class="st-ps-grp-create-trigger" data-grp-action="activate-create" aria-controls="stm_ps_group_picker_create">
+              <span class="st-ps-grp-plus">+</span>
+              <span>新建分组</span>
+            </button>
+            <div class="st-ps-grp-create-field" id="stm_ps_group_picker_create">
+              <input type="text" class="text_pole st-ps-grp-new-input" placeholder="输入新分组名称，如：世界观设定" aria-label="新分组名称" autocomplete="off" />
+              <div class="st-ps-grp-hint" aria-live="polite">保存后与柏宝箱（ST-BaiBai-Tools）分组双向同步</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="st-ps-dialog-actions st-ps-grp-foot">
+          <button type="button" class="menu_button interactable" data-grp-action="cancel">取消</button>
+          <button type="button" class="menu_button interactable st-ps-btn-accent st-ps-grp-confirm-btn" data-grp-action="confirm" disabled>请选择或新建分组</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dialog);
+
+    const listEl = dialog.querySelector('.st-ps-grp-list');
+    const searchEl = dialog.querySelector('.st-ps-grp-search-input');
+    const createCardEl = dialog.querySelector('.st-ps-grp-create-card');
+    const createButton = dialog.querySelector('.st-ps-grp-create-trigger');
+    const newInputEl = dialog.querySelector('.st-ps-grp-new-input');
+    const hintEl = dialog.querySelector('.st-ps-grp-hint');
+    const confirmBtn = dialog.querySelector('.st-ps-grp-confirm-btn');
+
+    let creating = groups.length === 0;
+    let selectedIndex = creating ? -1 : 0;
+    const indexedGroups = groups.map((group, index) => ({ ...group, index }));
+
+    const renderList = () => {
+      const searchQuery = searchEl?.value.trim() ?? '';
+      const q = searchQuery.toLowerCase();
+      const filtered = indexedGroups.filter((group) => group.name.toLowerCase().includes(q));
+      if (!filtered.some((group) => group.index === selectedIndex)) selectedIndex = -1;
+
+      if (groups.length === 0) {
+        listEl.innerHTML = `<div class="st-ps-grp-empty">当前预设还没有分组，请在下方新建一个分组</div>`;
+      } else if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="st-ps-grp-empty">未找到包含「${escapeHtml(searchQuery)}」的分组，可直接点击下方「新建分组」</div>`;
+      } else {
+        listEl.innerHTML = filtered
+          .map((g) => `
+              <button type="button" class="st-ps-grp-option" data-pick-group-index="${g.index}">
+                <span class="st-ps-grp-option-left">
+                  <span class="st-ps-grp-radio"></span>
+                  <span class="st-ps-grp-option-name">${escapeHtml(g.name)}</span>
+                </span>
+                <span class="st-ps-grp-option-meta">${g.count} 条 · ${g.enabled ? '已开' : '已停'}</span>
+              </button>
+            `)
+          .join('');
+      }
+    };
+
+    const getSelection = () => {
+      if (!creating) return groups[selectedIndex] ?? null;
+      const name = newInputEl.value.trim();
+      if (!name) return null;
+      return groups.find((group) => group.name.toLowerCase() === name.toLowerCase()) ?? { name };
+    };
+
+    const syncSelection = () => {
+      for (const button of listEl.querySelectorAll('[data-pick-group-index]')) {
+        const selected = !creating && Number(button.dataset.pickGroupIndex) === selectedIndex;
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      }
+      createCardEl.classList.toggle('is-active', creating);
+      createButton.setAttribute('aria-expanded', String(creating));
+      const selection = getSelection();
+      const duplicate = creating && selection?.id;
+      hintEl.classList.toggle('is-warn', Boolean(duplicate));
+      hintEl.textContent = duplicate
+        ? `已存在同名分组「${selection.name}」，确认后将直接归入该组`
+        : '保存预设后即可在柏宝箱中使用此分组';
+      confirmBtn.disabled = !selection;
+      confirmBtn.textContent = selection
+        ? `${selection.id ? '归入' : '新建并归入'}「${selection.name}」`
+        : creating ? '请输入新分组名称' : '请选择或新建分组';
+    };
+
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (dialog.open) dialog.close();
+      } catch (_e) {}
+      dialog.remove();
+      resolve(val);
+    };
+
+    const submitSelection = () => {
+      const selection = getSelection();
+      if (selection) finish(selection);
+    };
+
+    dialog.addEventListener('cancel', (ev) => {
+      ev.preventDefault();
+      finish(null);
+    });
+    dialog.addEventListener('close', () => finish(null), { once: true });
+
+    searchEl?.addEventListener('input', () => {
+      renderList();
+      syncSelection();
+    });
+    newInputEl.addEventListener('input', syncSelection);
+
+    dialog.addEventListener('keydown', (ev) => {
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(null);
+      } else if (ev.key === 'Enter' && ev.target === newInputEl && !confirmBtn.disabled) {
+        ev.preventDefault();
+        submitSelection();
+      }
+    });
+
+    dialog.addEventListener('click', (ev) => {
+      if (ev.target === dialog) {
+        finish(null);
+        return;
+      }
+      const pickBtn = ev.target.closest('[data-pick-group-index]');
+      if (pickBtn) {
+        creating = false;
+        selectedIndex = Number(pickBtn.dataset.pickGroupIndex);
+        syncSelection();
+        return;
+      }
+      const actBtn = ev.target.closest('[data-grp-action]');
+      if (!actBtn) return;
+      const act = actBtn.getAttribute('data-grp-action');
+      if (act === 'cancel') {
+        finish(null);
+      } else if (act === 'activate-create') {
+        creating = true;
+        if (!newInputEl.value.trim()) newInputEl.value = searchEl?.value.trim() ?? '';
+        syncSelection();
+        newInputEl.focus();
+      } else if (act === 'confirm') {
+        submitSelection();
+      }
+    });
+
+    renderList();
+    syncSelection();
+    try {
+      dialog.showModal();
+    } catch (_e) {
+      dialog.setAttribute('open', 'open');
+    }
+    if (creating) newInputEl.focus();
   });
 }
 
@@ -2954,7 +3157,7 @@ function resolvePromptGroupNameMapForPreset(presetData) {
   return map;
 }
 
-function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName) {
+function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName, groupId) {
   const cleanName = String(groupName || '').trim();
   if (!cleanName || !Array.isArray(promptIds) || promptIds.length === 0) return;
   if (!draftData.extensions || typeof draftData.extensions !== 'object') {
@@ -2978,9 +3181,10 @@ function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName) {
   if (!Array.isArray(ppg.groups)) ppg.groups = [];
   if (!ppg.prompts || typeof ppg.prompts !== 'object') ppg.prompts = {};
 
-  let hitGroup = ppg.groups.find(
-    (g) => String(g?.name || '').trim().toLowerCase() === cleanName.toLowerCase()
-  );
+  let hitGroup = groupId
+    ? ppg.groups.find((g) => String(g?.id ?? '') === groupId)
+    : ppg.groups.find((g) => String(g?.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+  if (groupId && !hitGroup) return;
   if (!hitGroup) {
     const newGid = `st_ps_grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     hitGroup = {
@@ -9469,6 +9673,7 @@ function cleanupPointerDragState() {
 }
 
 function closeWorkbenchModal() {
+  dismissBaibaiGroupPicker();
   cleanupPointerDragState();
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
@@ -11910,26 +12115,41 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'assign-manage-baibai-group') {
       ev.stopPropagation();
       resetPresetDraftFromHost(false);
-      if (!state.presetDraft || state.manageSelectedPresetIds.size === 0) return;
-      const existingNames = (
-        state.presetDraft.data?.extensions?.baibaiToolkit?.presetPromptGroups?.groups || []
-      )
-        .map((g) => String(g?.name || '').trim())
-        .filter(Boolean);
-      const hintText = existingNames.length
-        ? `（已有分组：${existingNames.slice(0, 6).join('、')}${existingNames.length > 6 ? '…' : ''}；输入同名即归入该组）`
-        : '（保存后与柏宝箱 ST-BaiBai-Tools 双向同步）';
-      const rawName = window.prompt(
-        `请输入分组名称${hintText}：`,
-        existingNames[0] || '新建模块组'
-      );
-      const cleanName = String(rawName || '').trim();
-      if (!cleanName) return;
+      const draft = state.presetDraft;
+      if (!draft || state.manageSelectedPresetIds.size === 0) return;
+      const ppg = draft.data?.extensions?.baibaiToolkit?.presetPromptGroups;
+      const rawGroups = Array.isArray(ppg?.groups) ? ppg.groups : [];
+      const rawPrompts = ppg?.prompts && typeof ppg.prompts === 'object' ? ppg.prompts : {};
+      const countByGid = new Map();
+      for (const meta of Object.values(rawPrompts)) {
+        const gid = typeof meta === 'string' ? meta : String(meta?.groupId ?? '');
+        if (!gid) continue;
+        countByGid.set(gid, (countByGid.get(gid) || 0) + 1);
+      }
+      const existingGroups = rawGroups
+        .map((g) => ({
+          id: String(g?.id ?? ''),
+          name: String(g?.name ?? '').trim(),
+          count: countByGid.get(String(g?.id ?? '')) || 0,
+          enabled: g?.enabled !== false && g?.disabled !== true,
+        }))
+        .filter((g) => g.id && g.name);
+
       const ids = [...state.manageSelectedPresetIds];
-      attachPromptIdsToTargetBaibaiGroup(state.presetDraft.data, ids, cleanName);
-      state.presetDraft.dirty = true;
+      const picked = await promptBaibaiGroupPicker({
+        selectedCount: ids.length,
+        groups: existingGroups,
+      });
+      if (!picked || state.presetDraft !== draft || !modal.isConnected || modal.hidden) return;
+      attachPromptIdsToTargetBaibaiGroup(draft.data, ids, picked.name, picked.id);
+      draft.dirty = true;
       state.presetTargetGroupMode = 'grouped';
-      notifyToast('success', `已将 ${ids.length} 条预设条目归入柏宝箱分组「${cleanName}」`);
+      notifyToast(
+        'success',
+        picked.id
+          ? `已将 ${ids.length} 条预设条目归入柏宝箱分组「${escapeHtml(picked.name)}」`
+          : `已新建柏宝箱分组「${escapeHtml(picked.name)}」并归入 ${ids.length} 条预设条目`
+      );
       renderWorkbenchModal();
       return;
     }
@@ -11960,13 +12180,18 @@ function bindModalDelegatedEvents(modal) {
       resetPresetDraftFromHost(false);
       const gid = actionEl.getAttribute('data-group-id');
       const prevName = actionEl.getAttribute('data-group-name') || '';
-      if (!gid || !state.presetDraft) return;
-      const rawNext = window.prompt('重命名柏宝箱预设分组：', prevName);
+      const draft = state.presetDraft;
+      if (!gid || !draft) return;
+      const rawNext = await promptUserInput('重命名预设分组', '', prevName, {
+        okText: '确认重命名',
+        cancelText: '取消',
+        placeholder: '输入新的分组名称',
+      });
       const cleanNext = String(rawNext || '').trim();
-      if (!cleanNext || cleanNext === prevName) return;
-      if (renameBaibaiGroupOnDraft(state.presetDraft.data, gid, cleanNext)) {
-        state.presetDraft.dirty = true;
-        notifyToast('success', `已将分组重命名为「${cleanNext}」`);
+      if (!cleanNext || cleanNext === prevName || state.presetDraft !== draft || !modal.isConnected || modal.hidden) return;
+      if (renameBaibaiGroupOnDraft(draft.data, gid, cleanNext)) {
+        draft.dirty = true;
+        notifyToast('success', `已将分组重命名为「${escapeHtml(cleanNext)}」`);
         renderWorkbenchModal();
       }
       return;
@@ -13276,7 +13501,8 @@ function registerSlashCommand() {
 
 function registerBackGestureAndEsc() {
   const onKeyDown = (ev) => {
-    if (ev.key === 'Escape' && state.modalOpen && !document.getElementById('stm_ps_confirm_dialog')) {
+    if (ev.key === 'Escape' && !ev.defaultPrevented && state.modalOpen &&
+      !document.getElementById('stm_ps_confirm_dialog') && !document.getElementById(GROUP_PICKER_DIALOG_ID)) {
       ev.stopPropagation();
       closeWorkbenchModal();
     }
@@ -13288,6 +13514,7 @@ function registerBackGestureAndEsc() {
   state.prevBackHandler = typeof prevBack === 'function' ? prevBack : null;
 
   const ourBackHandler = () => {
+    if (dismissBaibaiGroupPicker()) return true;
     const confirmDlg = document.getElementById('stm_ps_confirm_dialog');
     if (confirmDlg) {
       confirmDlg.querySelector('[data-dialog-action="cancel"]')?.click();
@@ -13473,6 +13700,7 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
 }
 
 export function unmountInlineStitcher() {
+  dismissBaibaiGroupPicker();
   cleanupPointerDragState();
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');

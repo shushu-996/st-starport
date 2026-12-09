@@ -257,16 +257,21 @@ export function IllustChatView() {
               type="button"
               class="stn-btn stn-btn-primary stm-main-gen-btn"
               disabled={activeTargetFloor < 0 || Boolean(generatingFloors.value[activeTargetFloor])}
+              title={activeTargetFloor >= 0 && generatingFloors.value[activeTargetFloor]
+                ? `第 #${activeTargetFloor} 楼：${generatingFloors.value[activeTargetFloor]}`
+                : undefined}
               onClick={() => { if (activeTargetFloor >= 0) void generateIllustrationForMessage(activeTargetFloor); }}
             >
               <i class={`fa-solid ${activeTargetFloor >= 0 && generatingFloors.value[activeTargetFloor] ? 'fa-spinner fa-spin' : 'fa-palette'}`} />
-              {activeTargetFloor < 0
-                ? '还没有可生图的楼层'
-                : generatingFloors.value[activeTargetFloor]
-                  ? `第 #${activeTargetFloor} 楼：${generatingFloors.value[activeTargetFloor]}`
-                  : activeTargetFloor === lastAiFloor
-                    ? `生成最新楼插图 (#${activeTargetFloor})`
-                    : `生成第 #${activeTargetFloor} 楼插图`}
+              <span class="stm-main-gen-label">
+                {activeTargetFloor < 0
+                  ? '还没有可生图的楼层'
+                  : generatingFloors.value[activeTargetFloor]
+                    ? `第 #${activeTargetFloor} 楼：${generatingFloors.value[activeTargetFloor]}`
+                    : activeTargetFloor === lastAiFloor
+                      ? `生成最新楼插图 (#${activeTargetFloor})`
+                      : `生成第 #${activeTargetFloor} 楼插图`}
+              </span>
             </button>
             <button
               type="button"

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.18-test.32.js",
-  "css": "dist/style-3.2.18-test.32.css",
+  "js": "dist/entry-3.2.19-test.33.js",
+  "css": "dist/style-3.2.19-test.33.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.18-test.32",
+  "version": "3.2.19-test.33",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "精简当前对话顶栏，星绘页保留画廊与全局设置，角色头像保持圆形。"
+  "stn_whats_new": "同步上游星港 3.2.19，预设建组、归组和改名使用主题弹窗。"
 }

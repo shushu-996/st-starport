@@ -7,6 +7,7 @@ import { signal } from '@preact/signals';
 import { ctx, saveSettings, settings, toast, escHtml } from '../st/st';
 import { LOOK_COPY, LOOK_NAME } from '../ui/copy';
 import { quoteColor, type LookKind } from '../core/quote';
+import { deriveThemeAccent } from '../core/themeAccent';
 import { bgShadeMode, clampBgShadePercent, type BgShade } from '../core/bgShade';
 import { scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
 import { currentBgShadePercent, queueShadeRefresh, refreshShade } from './bgShade';
@@ -43,20 +44,26 @@ export function lookShown(): boolean {
 }
 /** Set while the toolbox itself switches ST's theme dropdown, so the watcher below ignores it. */
 let switching = false;
+export const AUTO_ACCENT_ID = 'auto';
 /** Bumped when the ST theme in use changes, so views re-read it. */
 export const themeTick = signal(0);
-export const accentId = signal('starsea');
+export const accentId = signal(AUTO_ACCENT_ID);
+/** 第三方主题下自动派生的和谐强调色（无彩色主题回退 null）。 */
+export const derivedAccent = signal<string | null>(null);
 /** 对白颜色（core/quote.ts 的 id），null = 不上色。 */
 export const quoteId = signal<string | null>(null);
 
 export function accentColor(id = accentId.value): string {
+  if (id === AUTO_ACCENT_ID && !lookShown() && derivedAccent.value) {
+    return derivedAccent.value;
+  }
   return (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).color;
 }
 
 export function applyLook(): void {
   const s = settings();
   lookOn.value = !!s.look;
-  accentId.value = s.accent ?? 'starsea';
+  accentId.value = s.accent ?? AUTO_ACCENT_ID;
   lookId.value = LOOKS.some((l) => l.id === s.lookId) ? s.lookId! : 'dark';
   // 这张卡专用星航自带美化的某一套：页面上用它，设置里的 lookId 不动
   const ov = lookOverride.value;
@@ -65,7 +72,6 @@ export function applyLook(): void {
   const shown = lookShown();
   root.classList.toggle('stn-look', shown);
   for (const l of LOOKS) root.classList.toggle(`stn-look-${l.id}`, shown && eff === l.id && l.id !== 'dark');
-  root.style.setProperty('--stnd-accent', accentColor());
   // 对白颜色：同一种颜色在三套美化上各用调好的那个值（写在 <html> 上，盖过 look.css 里的默认）
   quoteId.value = s.quoteColor ?? null;
   const qc = shown ? quoteColor(quoteId.value, eff as LookKind) : null;
@@ -79,6 +85,7 @@ export function applyLook(): void {
   root.classList.toggle('stn-read-wide', readWidth.value === 'wide');
   root.classList.toggle('stn-read-full', readWidth.value === 'full');
   solidSurface();
+  root.style.setProperty('--stnd-accent', accentColor());
 }
 
 /** 正文宽度的三档。只给三档、不给滑块：随手拖到很宽或很窄都不好读。 */
@@ -171,8 +178,8 @@ export function rgba(css: string): [number, number, number, number] | null {
  * 聊天区背后的背景图不受影响（那是 --stnd-canvas）。
  */
 let lastSolid = '';
-/** 主题的两个颜色：正文、模糊色调（左栏、顶栏和面板）。 */
-export interface SurfaceVars { body?: string; tint?: string }
+/** 主题的关键颜色：正文、模糊色调（左栏、顶栏和面板），以及用于自动派生和谐强调色的对白/下划线/斜体色。 */
+export interface SurfaceVars { body?: string; tint?: string; quote?: string; underline?: string; em?: string }
 /** 卡的美化盖着时，用它的颜色，不用酒馆全局主题的（见 cardLook.ts）。 */
 let override: SurfaceVars | null = null;
 /**
@@ -186,6 +193,9 @@ function surfaceVars(): Required<SurfaceVars> {
   return {
     body: read('--SmartThemeBodyColor', override?.body),
     tint: read('--SmartThemeBlurTintColor', override?.tint),
+    quote: read('--SmartThemeQuoteColor', override?.quote),
+    underline: read('--SmartThemeUnderlineColor', override?.underline),
+    em: read('--SmartThemeEmColor', override?.em),
   };
 }
 function solidSurface(): void {
@@ -219,6 +229,7 @@ function solidSurface(): void {
   ];
   // 开着自带美化时，底色是自带美化的实色（写在 CSS 里；行内样式会压过它，所以要拿掉）
   if (lookShown() || !document.body) {
+    derivedAccent.value = null;
     const eff = lookOverride.value && LOOKS.some((l) => l.id === lookOverride.value) ? lookOverride.value : lookId.value;
     setVars(clearKeys, eff === 'dark' ? 'dark' : 'light');
     ink('');
@@ -261,8 +272,12 @@ function solidSurface(): void {
   ];
   const cardRgb = isLightSurface ? mixRgb(bgRgb, [255, 255, 255], 0.55) : mixRgb(bgRgb, [255, 255, 255], 0.055);
   const hoverRgb = isLightSurface ? mixRgb(bgRgb, fgRgb, 0.08) : mixRgb(bgRgb, [255, 255, 255], 0.105);
+  const autoAccent = deriveThemeAccent(v, bgRgb, isLightSurface, rgba);
+  derivedAccent.value = autoAccent;
+  const nextAccent = accentId.value === AUTO_ACCENT_ID ? (autoAccent ?? ACCENTS[0].color) : accentColor();
 
   setVars([
+    ['--stnd-accent', nextAccent],
     ['--stnd-bg1', panel],
     ['--stnd-canvas-solid', panel || v.tint],
     ['--stn-t2', t3 > T3 ? `${Math.round(Math.max(T2, Math.min(1, t3 + 0.14)) * 100)}%` : ''],
@@ -348,8 +363,10 @@ export function setQuoteColor(id: string | null): void {
 }
 
 export function setAccent(id: string): void {
-  settings().accent = id;
+  if (!id || id === AUTO_ACCENT_ID) delete settings().accent;
+  else settings().accent = id;
   saveSettings();
+  lastSolid = '';
   applyLook();
 }
 

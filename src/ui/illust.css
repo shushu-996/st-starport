@@ -859,6 +859,9 @@
 
 .stm-main-gen-btn {
   flex: 1 1 156px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   height: 36px !important;
   min-height: 36px !important;
   margin: 0 !important;
@@ -867,6 +870,15 @@
   padding: 0 14px;
   font-weight: 600;
   letter-spacing: 0.01em;
+}
+.stm-main-gen-btn > i {
+  flex-shrink: 0;
+}
+.stm-main-gen-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 390px) {
@@ -4399,16 +4411,16 @@
 }
 
 .stm-top-mode-pick > select {
-  appearance: auto;
+  appearance: none;
   border: 0 !important;
-  background: transparent !important;
+  background-color: transparent !important;
   box-shadow: none !important;
   color: var(--t1);
   font: inherit;
   font-weight: 600;
   height: 28px !important;
   min-height: 0 !important;
-  padding: 0 2px !important;
+  padding: 0 22px 0 2px !important;
   margin: 0 !important;
   cursor: pointer;
   max-width: 156px;

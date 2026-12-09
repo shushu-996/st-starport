@@ -97,7 +97,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  ACCENTS, accentId, currentStTheme, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  ACCENTS, AUTO_ACCENT_ID, accentId, currentStTheme, derivedAccent, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1475,9 +1475,12 @@ function LooksPage() {
                 <>
                   <div class="stn-look-accents">
                     <small>强调色</small>
-                    {ACCENTS.map((a) => (
-                      <button key={a.id} type="button" class={`stn-accent-dot ${accentId.value === a.id ? 'on' : ''}`} title={a.label} aria-label={a.label} style={{ '--c': a.color }} onClick={() => setAccent(a.id)} />
-                    ))}
+                    {ACCENTS.map((a) => {
+                      const isOn = accentId.value === AUTO_ACCENT_ID ? a.id === ACCENTS[0].id : accentId.value === a.id;
+                      return (
+                        <button key={a.id} type="button" class={`stn-accent-dot ${isOn ? 'on' : ''}`} title={a.label} aria-label={a.label} aria-pressed={isOn} style={{ '--c': a.color }} onClick={() => setAccent(a.id)} />
+                      );
+                    })}
                   </div>
                   <QuoteColorRow />
                   <BgShadeRow />
@@ -1493,8 +1496,25 @@ function LooksPage() {
                 </>
               ) : (
                 <>
+                  <div class="stn-look-accents">
+                    <small>强调色</small>
+                    <button
+                      type="button"
+                      class={`stn-accent-dot stn-accent-auto ${accentId.value === AUTO_ACCENT_ID ? 'on' : ''}`}
+                      title="自动跟随当前主题色调"
+                      aria-label="自动跟随当前主题色调"
+                      aria-pressed={accentId.value === AUTO_ACCENT_ID}
+                      style={{ '--c': derivedAccent.value ?? ACCENTS[0].color }}
+                      onClick={() => setAccent(AUTO_ACCENT_ID)}
+                    >
+                      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />
+                    </button>
+                    {ACCENTS.map((a) => (
+                      <button key={a.id} type="button" class={`stn-accent-dot ${accentId.value === a.id ? 'on' : ''}`} title={a.label} aria-label={a.label} aria-pressed={accentId.value === a.id} style={{ '--c': a.color }} onClick={() => setAccent(a.id)} />
+                    ))}
+                  </div>
                   {shellOn.value && !compact.value && <ChatWidthRow />}
-                  <small class="stn-muted">星港面板已自动跟随「{cur || '当前主题'}」的浅色/深色底面与文字对比度。</small>
+                  <small class="stn-muted">星港面板已自动跟随「{cur || '当前主题'}」的底面对比度与主题色调（也可在上方手动指定强调色）。</small>
                 </>
               )}
               {/* 手机沉浸阅读对所有美化都生效，算全局美化的一项 */}

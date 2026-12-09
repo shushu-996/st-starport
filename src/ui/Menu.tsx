@@ -50,16 +50,29 @@ export function MoreMenu({ title, img, items, children }: { title: string; img?:
     }
     setOpen(!open);
   };
-  // 全局工具箱的窗口带 transform，fixed 是相对窗口算的：量一下实际位置，差多少挪多少
+  // 全局工具箱的窗口带 transform，fixed 是相对窗口算的：量一下实际位置，差多少挪多少；窄右栏内再做左右边界夹紧避免溢出
   useLayoutEffect(() => {
     const m = menuRef.current; const b = ref.current?.getBoundingClientRect();
     if (!open || !m || !b || isPhone()) return;
-    const r = m.getBoundingClientRect();
+    let r = m.getBoundingClientRect();
     const up = m.style.bottom && m.style.bottom !== 'auto';
     const dy = up ? (b.top - 4) - r.bottom : (b.bottom + 4) - r.top;
     const dx = children ? b.left - r.left : b.right - r.right;
     if (Math.abs(dy) > 1) { if (up) m.style.bottom = `${parseFloat(m.style.bottom) - dy}px`; else m.style.top = `${parseFloat(m.style.top) + dy}px`; }
     if (Math.abs(dx) > 1) { if (children) m.style.left = `${parseFloat(m.style.left) + dx}px`; else m.style.right = `${parseFloat(m.style.right) - dx}px`; }
+    r = m.getBoundingClientRect();
+    const hostPanel = ref.current?.closest('.stn-panel')?.getBoundingClientRect();
+    const minLeft = hostPanel ? Math.max(8, hostPanel.left + 8) : 8;
+    const maxRight = hostPanel ? Math.min(window.innerWidth - 8, hostPanel.right - 8) : window.innerWidth - 8;
+    if (r.left < minLeft) {
+      const shift = minLeft - r.left;
+      if (children) m.style.left = `${(parseFloat(m.style.left) || 0) + shift}px`;
+      else m.style.right = `${Math.max(8, (parseFloat(m.style.right) || 0) - shift)}px`;
+    } else if (r.right > maxRight) {
+      const shift = r.right - maxRight;
+      if (children) m.style.left = `${Math.max(minLeft, (parseFloat(m.style.left) || 0) - shift)}px`;
+      else m.style.right = `${(parseFloat(m.style.right) || 0) + shift}px`;
+    }
   }, [open]);
   useEffect(() => {
     if (!open) return;

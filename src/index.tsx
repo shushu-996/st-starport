@@ -400,6 +400,13 @@ function installTauriTavernBackBridge(): void {
   const g = globalThis as unknown as { __TAURITAVERN_HANDLE_BACK__?: () => boolean };
   const prev = g.__TAURITAVERN_HANDLE_BACK__;
   g.__TAURITAVERN_HANDLE_BACK__ = (): boolean => {
+    const stitcherCancel = document.querySelector<HTMLElement>(
+      '#stm_ps_group_picker_dialog[open] [data-grp-action="cancel"], #stm_ps_confirm_dialog[open] [data-dialog-action="cancel"]',
+    );
+    if (stitcherCancel) {
+      stitcherCancel.click();
+      return true;
+    }
     if (pureReadingActive.value) { exitPureReading(); return true; }
     if (floorCatalogOpen.value) { closeFloorCatalog(); return true; }
     if (lightboxIllust.value) { lightboxIllust.value = null; return true; }
