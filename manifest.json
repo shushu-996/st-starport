@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.63.js",
-  "css": "dist/style-3.2.19-test.63.css",
+  "js": "dist/entry-3.2.19-test.64.js",
+  "css": "dist/style-3.2.19-test.64.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.63",
+  "version": "3.2.19-test.64",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "重做新建分组，支持同名建议折叠、全选切换和原位搜索上级大类；固定手机键盘弹窗位置，补齐电脑端统计底部留白。"
+  "stn_whats_new": "上级大类搜索使用向下覆盖的长列表，保持弹窗原位；新建组加轻边框。"
 }

@@ -7130,6 +7130,14 @@ function openGroupMemberPickerModal({
     parentOptions.hidden = !open;
     parentTrigger.setAttribute('aria-expanded', String(open));
     if (open && parentSearch) {
+      // Anchor below the parent row and borrow the space over the member list.
+      // Don't follow the visual viewport: a mobile keyboard may cover the bottom.
+      const row = parentTrigger.closest('.st-pw-gp-parent-row').getBoundingClientRect();
+      const anchor = parentTrigger.getBoundingClientRect();
+      const availableBottom = dialog.querySelector('.st-pw-gp-main').getBoundingClientRect().bottom;
+      const top = anchor.bottom + 5;
+      parentOptions.style.setProperty('--pw-gp-choices-top', (top - row.top) + 'px');
+      parentOptions.style.setProperty('--pw-gp-choices-room', Math.max(82, availableBottom - top - 6) + 'px');
       parentSearch.value = '';
       parentSearch.dispatchEvent(new Event('input'));
     }
