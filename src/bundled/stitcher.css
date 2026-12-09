@@ -2701,3 +2701,31 @@ select.st-ps-select {
   opacity: 0.42;
   cursor: not-allowed;
 }
+
+.st-ps-group-picker-dialog .st-ps-grp-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 0 16px 10px;
+  color: var(--ps-text-muted);
+  font-size: 12px;
+}
+.st-ps-group-picker-dialog .st-ps-grp-order label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  cursor: pointer;
+}
+.st-ps-group-picker-dialog .st-ps-grp-order button {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+}
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-hint {
+  flex-basis: 100%;
+}

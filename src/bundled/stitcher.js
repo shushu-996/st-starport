@@ -492,7 +492,7 @@ function dismissBaibaiGroupPicker() {
   return Boolean(button);
 }
 
-function promptBaibaiGroupPicker({ selectedCount, groups }) {
+function promptBaibaiGroupPicker({ selectedItems, groups }) {
   if (document.getElementById(GROUP_PICKER_DIALOG_ID)) return Promise.resolve(null);
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
@@ -504,12 +504,13 @@ function promptBaibaiGroupPicker({ selectedCount, groups }) {
         <div class="st-ps-grp-head">
           <div class="st-ps-grp-head-left">
             <div class="st-ps-dialog-title" id="stm_ps_group_picker_title">归入分组</div>
-            <span class="st-ps-grp-count-pill">已选 ${selectedCount} 项</span>
+            <span class="st-ps-grp-count-pill">已选 ${selectedItems.length} 项</span>
           </div>
           <button type="button" class="st-ps-grp-close" data-grp-action="cancel" aria-label="关闭">×</button>
         </div>
 
         <div class="st-ps-grp-body">
+          <div class="st-ps-grp-hint">本次：${selectedItems.slice(0, 3).map((item) => escapeHtml(item.name)).join('、')}${selectedItems.length > 3 ? ` 等 ${selectedItems.length} 项` : ''}</div>
           <div class="st-ps-grp-section">
             <div class="st-ps-grp-section-head">
               <span class="st-ps-grp-section-label">选择已有分组</span>
@@ -537,6 +538,11 @@ function promptBaibaiGroupPicker({ selectedCount, groups }) {
           </div>
         </div>
 
+        <div class="st-ps-grp-order">
+          <label><input type="checkbox" data-grp-keep-order /> 不调整条目顺序</label>
+          <button type="button" class="menu_button" data-grp-action="order-help" aria-label="查看排序说明" aria-expanded="false" aria-controls="stm_ps_group_order_help">?</button>
+          <div id="stm_ps_group_order_help" class="st-ps-grp-hint" hidden>只改分组，条目留在原位。相隔的条目可能显示成几段同名分组。</div>
+        </div>
         <div class="st-ps-dialog-actions st-ps-grp-foot">
           <button type="button" class="menu_button interactable" data-grp-action="cancel">取消</button>
           <button type="button" class="menu_button interactable st-ps-btn-accent st-ps-grp-confirm-btn" data-grp-action="confirm" disabled>请选择或新建分组</button>
@@ -622,7 +628,7 @@ function promptBaibaiGroupPicker({ selectedCount, groups }) {
 
     const submitSelection = () => {
       const selection = getSelection();
-      if (selection) finish(selection);
+      if (selection) finish({ ...selection, keepOrder: dialog.querySelector('[data-grp-keep-order]').checked });
     };
 
     dialog.addEventListener('cancel', (ev) => {
@@ -666,6 +672,10 @@ function promptBaibaiGroupPicker({ selectedCount, groups }) {
       const act = actBtn.getAttribute('data-grp-action');
       if (act === 'cancel') {
         finish(null);
+      } else if (act === 'order-help') {
+        const help = dialog.querySelector('#stm_ps_group_order_help');
+        help.hidden = !help.hidden;
+        actBtn.setAttribute('aria-expanded', String(!help.hidden));
       } else if (act === 'activate-create') {
         creating = true;
         if (!newInputEl.value.trim()) newInputEl.value = searchEl?.value.trim() ?? '';
@@ -2712,7 +2722,8 @@ function extractExplicitPresetGroupingState(presetData, list) {
       groupById.set(gid, grpObj);
       orderedGroups.push(grpObj);
     });
-    if (!orderedGroups.length) continue;
+    const authoritative = cand.native && ppg.starportExplicitGroups === true;
+    if (!orderedGroups.length && !authoritative) continue;
 
     const promptsMap = {};
     const rawPrompts = ppg.prompts && typeof ppg.prompts === 'object' ? ppg.prompts : null;
@@ -2730,7 +2741,7 @@ function extractExplicitPresetGroupingState(presetData, list) {
     }
 
     // 兼容部分预设直接把条目 ID 列表或起止锚点写在 group 对象内
-    for (const grpObj of orderedGroups) {
+    for (const grpObj of authoritative ? [] : orderedGroups) {
       const g = grpObj.rawGroup;
       const directList =
         g.promptIds ?? g.identifiers ?? g.memberIdentifiers ?? g.items ?? g.prompts;
@@ -2759,11 +2770,12 @@ function extractExplicitPresetGroupingState(presetData, list) {
       }
     }
 
-    if (Object.keys(promptsMap).length > 0) {
+    if (authoritative || Object.keys(promptsMap).length > 0) {
       return {
         groups: orderedGroups,
         prompts: promptsMap,
         isNativeBaibai: cand.native,
+        authoritative,
       };
     }
   }
@@ -3022,7 +3034,7 @@ function buildPresetGroupingModel(items, presetData) {
 
   // 2) 对未被显式分组的连续区段，智能识别 ┏…┓/┗…┛ 成对框线或零字数分隔标题
   let i = 0;
-  while (i < list.length) {
+  while (!bbt?.authoritative && i < list.length) {
     if (assigned[i] || list[i].isPureMarker) {
       i += 1;
       continue;
@@ -3157,38 +3169,45 @@ function resolvePromptGroupNameMapForPreset(presetData) {
   return map;
 }
 
-function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName, groupId) {
-  const cleanName = String(groupName || '').trim();
-  if (!cleanName || !Array.isArray(promptIds) || promptIds.length === 0) return;
-  if (!draftData.extensions || typeof draftData.extensions !== 'object') {
-    draftData.extensions = {};
-  }
-  if (
-    !draftData.extensions.baibaiToolkit ||
-    typeof draftData.extensions.baibaiToolkit !== 'object'
-  ) {
-    draftData.extensions.baibaiToolkit = {};
-  }
-  const bbt = draftData.extensions.baibaiToolkit;
-  if (!bbt.presetPromptGroups || typeof bbt.presetPromptGroups !== 'object') {
-    bbt.presetPromptGroups = {
-      version: 1,
-      groups: [],
-      prompts: {},
-    };
-  }
-  const ppg = bbt.presetPromptGroups;
-  if (!Array.isArray(ppg.groups)) ppg.groups = [];
-  if (!ppg.prompts || typeof ppg.prompts !== 'object') ppg.prompts = {};
+function getBaibaiGroupId(meta) {
+  return (typeof meta === 'string' ? meta : String(meta?.groupId ?? meta?.group_id ?? meta?.id ?? '')).trim();
+}
 
+function planPresetGroupMove(order, movingIds, targetId, prompts) {
+  const moving = order.filter((entry) => movingIds.has(String(entry?.identifier || '')));
+  if (!moving.length) return order;
+  const lookup = (entry) => getBaibaiGroupId(prompts[String(entry?.identifier || '')]);
+  const rest = order.filter((entry) => !movingIds.has(String(entry?.identifier || '')));
+  const firstMovedAt = order.findIndex((entry) => movingIds.has(String(entry?.identifier || '')));
+  let insertion = firstMovedAt; // No earlier item was removed.
+  if (targetId) {
+    for (let idx = rest.length - 1; idx >= 0; idx--) {
+      if (lookup(rest[idx]) === targetId) {
+        insertion = idx + 1;
+        break;
+      }
+    }
+  }
+  // Never insert between two remaining members of an unrelated group.
+  const enclosing = insertion > 0 ? lookup(rest[insertion - 1]) : '';
+  if (enclosing && enclosing !== targetId) {
+    while (insertion < rest.length && lookup(rest[insertion]) === enclosing) insertion++;
+  }
+  rest.splice(insertion, 0, ...moving);
+  return rest;
+}
+
+function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName, groupId, keepOrder = false) {
+  const cleanName = String(groupName || '').trim();
+  if (!cleanName || !Array.isArray(promptIds) || !promptIds.length) return null;
+  const ppg = ensureWritableBaibaiGroupContainer(draftData);
   let hitGroup = groupId
     ? ppg.groups.find((g) => String(g?.id ?? '') === groupId)
     : ppg.groups.find((g) => String(g?.name || '').trim().toLowerCase() === cleanName.toLowerCase());
-  if (groupId && !hitGroup) return;
+  if (groupId && !hitGroup) return null;
   if (!hitGroup) {
-    const newGid = `st_ps_grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     hitGroup = {
-      id: newGid,
+      id: `st_ps_grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       name: cleanName,
       order: ppg.groups.length,
       collapsed: true,
@@ -3196,9 +3215,22 @@ function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName, gro
     };
     ppg.groups.push(hitGroup);
   }
-  for (const pid of promptIds) {
-    ppg.prompts[pid] = { groupId: hitGroup.id };
+  if (!keepOrder) {
+    const ids = new Set(promptIds);
+    for (const bucket of draftData.prompt_order || []) {
+      if (Array.isArray(bucket?.order)) {
+        bucket.order = planPresetGroupMove(bucket.order, ids, hitGroup.id, ppg.prompts);
+      }
+    }
   }
+  for (const pid of promptIds) {
+    const oldMeta = Object.hasOwn(ppg.prompts, pid) ? ppg.prompts[pid] : null;
+    Object.defineProperty(ppg.prompts, pid, {
+      value: { ...(oldMeta && typeof oldMeta === 'object' ? oldMeta : {}), groupId: hitGroup.id },
+      enumerable: true, configurable: true, writable: true,
+    });
+  }
+  return hitGroup;
 }
 
 function ensureTargetGroupsExpandedForIds(targetIds) {
@@ -3218,36 +3250,51 @@ function ensureTargetGroupsExpandedForIds(targetIds) {
   }
 }
 
-function ensureWritableBaibaiGroupContainer(draftData) {
-  if (!draftData.extensions || typeof draftData.extensions !== 'object') {
-    draftData.extensions = {};
+function getCanonicalPresetGrouping(presetData) {
+  const existing = presetData?.extensions?.baibaiToolkit?.presetPromptGroups;
+  if (existing?.starportExplicitGroups === true && Array.isArray(existing.groups)) return existing;
+  const all = extractPresetInspectItems(presetData);
+  const explicit = extractExplicitPresetGroupingState(presetData, all);
+  const groups = (explicit?.groups || []).map((group, idx) => ({
+    ...group.rawGroup,
+    id: group.id,
+    name: group.name,
+    order: idx,
+    collapsed: group.collapsed !== false,
+    enabled: group.enabled !== false,
+  }));
+  for (const group of Array.isArray(existing?.groups) ? existing.groups : []) {
+    const id = String(group?.id ?? '').trim();
+    if (id && !groups.some((current) => current.id === id)) groups.push({ ...group, id, order: groups.length });
   }
+  const nativeMetadata = existing?.prompts || {};
+  const prompts = Object.fromEntries(Object.entries(explicit?.prompts || {}).map(([id, meta]) => [
+    id, { ...(nativeMetadata[id] && typeof nativeMetadata[id] === 'object' ? nativeMetadata[id] : {}), ...meta },
+  ]));
+  // Snapshot existing visual groups before the first write, so a later move cannot
+  // make a nearby separator pull unrelated or explicitly detached entries back in.
+  const ordered = all.filter((item) => item.inOrder);
+  for (const entry of buildPresetGroupingModel(ordered, presetData).entries) {
+    if (entry.kind !== 'group' || entry.isBaibaiGroup) continue;
+    const anchor = entry.items[0]?.identifier;
+    let id = `st_ps_vis_${anchor}`;
+    while (groups.some((group) => group.id === id)) id += '_';
+    groups.push({ id, name: entry.groupName, order: groups.length, collapsed: true, enabled: true });
+    for (const item of entry.items) if (!Object.hasOwn(prompts, item.identifier)) {
+      Object.defineProperty(prompts, item.identifier, { value: { groupId: id }, writable: true, configurable: true, enumerable: true });
+    }
+  }
+  return { ...existing, version: existing?.version ?? 1, starportExplicitGroups: true, groups, prompts };
+}
+
+function ensureWritableBaibaiGroupContainer(draftData) {
+  const canonical = getCanonicalPresetGrouping(draftData);
+  if (!draftData.extensions || typeof draftData.extensions !== 'object') draftData.extensions = {};
   if (!draftData.extensions.baibaiToolkit || typeof draftData.extensions.baibaiToolkit !== 'object') {
     draftData.extensions.baibaiToolkit = {};
   }
-  const bbt = draftData.extensions.baibaiToolkit;
-  if (!bbt.presetPromptGroups || typeof bbt.presetPromptGroups !== 'object') {
-    // 若原先使用 luker.prompt_groups / baibai_toolkit / entryGrouping，首次编辑时无损升格为标准可写分组结构
-    const ordered = extractPresetInspectItems(draftData).filter((x) => x.inOrder);
-    const explicit = extractExplicitPresetGroupingState(draftData, ordered);
-    bbt.presetPromptGroups = explicit
-      ? {
-          version: 1,
-          groups: explicit.groups.map((g, idx) => ({
-            id: g.id,
-            name: g.name,
-            order: idx,
-            collapsed: g.collapsed !== false,
-            enabled: g.enabled !== false,
-          })),
-          prompts: deepClone(explicit.prompts),
-        }
-      : { version: 1, groups: [], prompts: {} };
-  }
-  const ppg = bbt.presetPromptGroups;
-  if (!Array.isArray(ppg.groups)) ppg.groups = [];
-  if (!ppg.prompts || typeof ppg.prompts !== 'object') ppg.prompts = {};
-  return ppg;
+  draftData.extensions.baibaiToolkit.presetPromptGroups = canonical;
+  return canonical;
 }
 
 function detachPromptIdsFromTargetBaibaiGroup(draftData, promptIds) {
@@ -3255,8 +3302,6 @@ function detachPromptIdsFromTargetBaibaiGroup(draftData, promptIds) {
   for (const pid of promptIds) {
     delete ppg.prompts[pid];
   }
-  const usedIds = new Set(Object.values(ppg.prompts).map((v) => String(v?.groupId || '')).filter(Boolean));
-  ppg.groups = ppg.groups.filter((g) => usedIds.has(String(g?.id || ''))).map((g, idx) => ({ ...g, order: idx }));
 }
 
 function toggleBaibaiGroupEnabledOnDraft(draftData, groupId) {
@@ -12117,7 +12162,7 @@ function bindModalDelegatedEvents(modal) {
       resetPresetDraftFromHost(false);
       const draft = state.presetDraft;
       if (!draft || state.manageSelectedPresetIds.size === 0) return;
-      const ppg = draft.data?.extensions?.baibaiToolkit?.presetPromptGroups;
+      const ppg = getCanonicalPresetGrouping(draft.data);
       const rawGroups = Array.isArray(ppg?.groups) ? ppg.groups : [];
       const rawPrompts = ppg?.prompts && typeof ppg.prompts === 'object' ? ppg.prompts : {};
       const countByGid = new Map();
@@ -12135,15 +12180,18 @@ function bindModalDelegatedEvents(modal) {
         }))
         .filter((g) => g.id && g.name);
 
-      const ids = [...state.manageSelectedPresetIds];
-      const picked = await promptBaibaiGroupPicker({
-        selectedCount: ids.length,
-        groups: existingGroups,
-      });
+      const selectedItems = extractPresetInspectItems(draft.data)
+        .filter((item) => item.inOrder && state.manageSelectedPresetIds.has(item.identifier));
+      if (!selectedItems.length) return;
+      const ids = selectedItems.map((item) => item.identifier);
+      const picked = await promptBaibaiGroupPicker({ selectedItems, groups: existingGroups });
       if (!picked || state.presetDraft !== draft || !modal.isConnected || modal.hidden) return;
-      attachPromptIdsToTargetBaibaiGroup(draft.data, ids, picked.name, picked.id);
+      if (!attachPromptIdsToTargetBaibaiGroup(draft.data, ids, picked.name, picked.id, picked.keepOrder)) return;
+      state.manageSelectedPresetIds.clear();
+      state.manageLastClickedPresetId = '';
       draft.dirty = true;
       state.presetTargetGroupMode = 'grouped';
+      ensureTargetGroupsExpandedForIds(ids);
       notifyToast(
         'success',
         picked.id
@@ -12159,6 +12207,8 @@ function bindModalDelegatedEvents(modal) {
       if (!state.presetDraft || state.manageSelectedPresetIds.size === 0) return;
       const ids = [...state.manageSelectedPresetIds];
       detachPromptIdsFromTargetBaibaiGroup(state.presetDraft.data, ids);
+      state.manageSelectedPresetIds.clear();
+      state.manageLastClickedPresetId = '';
       state.presetDraft.dirty = true;
       notifyToast('info', `已将 ${ids.length} 条预设条目移出所属分组`);
       renderWorkbenchModal();
@@ -13740,4 +13790,4 @@ export async function openStandaloneStitcherModal(initialMode = 'preset', target
   await openWorkbenchModal(initialMode);
 }
 
-export { buildPresetGroupingModel, extractPresetInspectItems };
+export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems };

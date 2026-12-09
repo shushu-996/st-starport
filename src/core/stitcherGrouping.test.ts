@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPresetGroupingModel, extractPresetInspectItems } from '../bundled/stitcher';
+import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems } from '../bundled/stitcher';
 
 describe('stitcher preset grouping model', () => {
   const samplePrompts = [
@@ -121,5 +121,85 @@ describe('stitcher preset grouping model', () => {
     const model = buildPresetGroupingModel(items, preset);
     const groups = model.entries.filter((e) => e.kind === 'group');
     expect(groups[0]?.groupName).toBe('状态栏与思维链');
+  });
+});
+
+describe('moving preset groups without collateral changes', () => {
+  const make = (legacy = false) => {
+    const names: Record<string, string> = { h: '──目录──', loose: '散项', status: '状态栏', ch: '现代汉语' };
+    return {
+      prompts: ['body1', 'body2', 'write1', 'ch', 'write2', 'status', 'h', 'loose', 'note'].map((identifier) => ({
+        identifier, name: names[identifier] || identifier, content: identifier === 'h' ? '' : 'prompt',
+      })),
+      prompt_order: [
+        { character_id: 100001, order: ['body1', 'body2', 'write1', 'ch', 'write2', 'status', 'h', 'loose', 'note'].map((identifier) => ({ identifier, enabled: identifier !== 'ch' })) },
+        { character_id: 42, order: ['write1', 'ch', 'write2', 'body2', 'status'].map((identifier) => ({ identifier, enabled: identifier === 'ch' })) },
+      ],
+      extensions: legacy
+        ? { luker: { prompt_groups: [
+          { id: 'body', name: '正文', identifiers: ['body1', 'body2'] },
+          { id: 'write', name: '创作要求', identifiers: ['write1', 'ch', 'write2'] },
+        ] } }
+        : { baibaiToolkit: { presetPromptGroups: {
+          groups: [{ id: 'body', name: '正文' }, { id: 'write', name: '创作要求' }],
+          prompts: { body1: 'body', body2: 'body', write1: 'write', ch: 'write', write2: 'write' },
+        } } },
+    };
+  };
+  const order = (p: ReturnType<typeof make>, i = 0) => p.prompt_order[i].order.map((entry) => entry.identifier);
+  const entries = (p: ReturnType<typeof make>) => buildPresetGroupingModel(extractPresetInspectItems(p).filter((x) => x.inOrder), p).entries;
+  const groupFor = (p: ReturnType<typeof make>, id: string) => {
+    const entry = entries(p).find((row) => row.kind === 'group' && row.items.some((item) => item.identifier === id));
+    return entry?.kind === 'group' ? entry.groupName : undefined;
+  };
+
+  it.each([false, true])('moves only the selected item to the top group; legacy=%s', (legacy) => {
+    const p = make(legacy);
+    const beforeFlags = p.prompt_order.map(({ order }) => Object.fromEntries(order.map((item) => [item.identifier, item.enabled])));
+    const initialOtherBucket = order(p, 1);
+    expect(attachPromptIdsToTargetBaibaiGroup(p, ['status'], '正文', 'body')?.id).toBe('body');
+    expect(order(p)).toEqual(['body1', 'body2', 'status', 'write1', 'ch', 'write2', 'h', 'loose', 'note']);
+    expect(order(p, 1)).toEqual(initialOtherBucket);
+    expect(p.prompt_order.map(({ order }) => Object.fromEntries(order.map((item) => [item.identifier, item.enabled])))).toEqual(beforeFlags);
+    const reopened = JSON.parse(JSON.stringify(p));
+    expect(groupFor(reopened, 'status')).toBe('正文');
+    expect(groupFor(reopened, 'ch')).toBe('创作要求');
+    expect(groupFor(reopened, 'loose')).toBe('目录');
+  });
+
+  it('gathers the highest and lowest selected items without reversing them', () => {
+    const p = make();
+    attachPromptIdsToTargetBaibaiGroup(p, ['note', 'body1'], '新组');
+    expect(order(p).slice(0, 4)).toEqual(['body1', 'note', 'body2', 'write1']);
+    expect(groupFor(p, 'note')).toBe('新组');
+  });
+  it('does not split the source group when creating a group from its middle', () => {
+    const p = make();
+    attachPromptIdsToTargetBaibaiGroup(p, ['ch', 'status'], '新组');
+    expect(order(p).slice(2, 6)).toEqual(['write1', 'write2', 'ch', 'status']);
+    expect(groupFor(p, 'write2')).toBe('创作要求');
+  });
+  it('keeps order and flags if the advanced setting is enabled', () => {
+    const p = make();
+    const original = JSON.stringify(p.prompt_order);
+    attachPromptIdsToTargetBaibaiGroup(p, ['status'], '正文', 'body', true);
+    expect(JSON.stringify(p.prompt_order)).toBe(original);
+    expect(groupFor(p, 'status')).toBe('正文');
+  });
+  it('does not re-infer a group for detached items after reopening', () => {
+    const p = make();
+    detachPromptIdsFromTargetBaibaiGroup(p, ['loose']);
+    expect(groupFor(JSON.parse(JSON.stringify(p)), 'loose')).toBeUndefined();
+    expect(groupFor(p, 'note')).toBe('目录');
+    const legacy = make(true);
+    detachPromptIdsFromTargetBaibaiGroup(legacy, ['body1', 'body2', 'write1', 'ch', 'write2', 'h', 'loose', 'note']);
+    expect(entries(JSON.parse(JSON.stringify(legacy))).every((e) => e.kind === 'item')).toBe(true);
+  });
+  it('repeated moves never move or rename unrelated groups', () => {
+    const p = make(true);
+    attachPromptIdsToTargetBaibaiGroup(p, ['status'], '正文', 'body');
+    attachPromptIdsToTargetBaibaiGroup(p, ['status'], '创作要求', 'write');
+    expect(order(p)).toEqual(['body1', 'body2', 'write1', 'ch', 'write2', 'status', 'h', 'loose', 'note']);
+    expect(groupFor(p, 'ch')).toBe('创作要求');
   });
 });

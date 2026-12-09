@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.33.js",
-  "css": "dist/style-3.2.19-test.33.css",
+  "js": "dist/entry-3.2.19-test.34.js",
+  "css": "dist/style-3.2.19-test.34.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.33",
+  "version": "3.2.19-test.34",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步上游星港 3.2.19，预设建组、归组和改名使用主题弹窗。"
+  "stn_whats_new": "预设归组默认移动选中条目，支持不调整顺序；修复旧分组丢失和串组。"
 }
