@@ -351,24 +351,21 @@
   width: auto !important;
 }
 
-.st-pw-toggle-more-tools-btn.is-active-mode,
+.st-pw-inline-left-top > button, .st-pw-list-tools-buttons > button { white-space: nowrap; }
+
 .st-pw-toggle-samename-btn.is-active-mode {
   background: var(--st-pw-pill-active-bg) !important;
   border-color: var(--st-pw-border-strong) !important;
   font-weight: 700 !important;
 }
 
-.st-pw-left-more-drawer {
-  display: flex;
-  flex-direction: column;
+.st-pw-list-tools {
+  display: grid;
   gap: 6px;
-  padding: 7px 8px;
-  background: var(--st-pw-card-bg);
-  border: 1px solid var(--st-pw-border);
-  border-radius: 6px;
+  min-width: 0;
 }
 
-.st-pw-left-more-btns {
+.st-pw-list-tools-buttons {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

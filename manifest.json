@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.46.js",
-  "css": "dist/style-3.2.19-test.46.css",
+  "js": "dist/entry-3.2.19-test.47.js",
+  "css": "dist/style-3.2.19-test.47.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.46",
+  "version": "3.2.19-test.47",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "电脑上拉长人设描述时，衣柜和星航台会利用屏幕下方空位自动跟着加高。"
+  "stn_whats_new": "人设衣柜导入与新建并排，单人设导出直接可见，左栏扫描统计等工具不用再展开菜单。"
 }

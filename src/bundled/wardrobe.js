@@ -54,7 +54,6 @@ const state = {
   activeFilter: 'all', // 'all' | 'global' | 'dedicated' | 'chatted' | 'fav' | 'char:<charKey>' | 'group:<groupName>' | 'ungrouped'
   collapsedSections: new Set(),
   hydratedCollapsedFromSettings: false,
-  showLeftMoreTools: false,
   expandedBoundCharsForAvatar: new Set(),
   popupObserver: null,
   pendingNewChatPersonaChoice: null,
@@ -6162,57 +6161,48 @@ function renderLeftHeaderControlsHtml({
           <button type="button" class="menu_button st-pw-mini-btn ${uploadBtnCls}">用头像新建</button>
         </div>
       </details>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-more-tools-btn ${state.showLeftMoreTools ? 'is-active-mode' : ''}" title="列表工具">
-        <i class="fa-solid fa-ellipsis"></i>
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-import-share-pack-btn" title="从分享包新建人设">
+        <i class="fa-solid fa-file-import" aria-hidden="true"></i> 导入
       </button>
     </div>
 
-    ${
-      state.showLeftMoreTools
-        ? `
-          <div class="st-pw-left-more-drawer">
-            <div class="st-pw-left-more-btns">
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-import-share-pack-btn" title="导入单人设或多选人设分享包 (.json)">
-                <i class="fa-solid fa-file-import"></i> 导入
-              </button>
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-scan-history-btn" ${state.isScanningHistory ? 'disabled' : ''} title="扫描全部历史聊天存档的使用时长与场次">
-                <i class="fa-solid fa-${state.isScanningHistory ? 'spinner fa-spin' : 'chart-simple'}"></i> ${state.isScanningHistory ? sanitizeHtml(state.scanProgressText || '扫描中…') : '扫描统计'}
-              </button>
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" title="开启后，名字相同的多个人设（≥2 个同名）将自动归为一组">
-                <i class="fa-solid fa-user-group"></i> 同名成组${sameNameGroupCount > 0 ? ` (${sameNameGroupCount})` : ''}
-              </button>
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-fold-all-btn">全部收起</button>
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-sync-cloud-avatars-btn" title="同步刷新图床或云端头像缓存">
-                刷新头像
-              </button>
-              ${
-                isInline
-                  ? `
-                    <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-raw-list-btn" title="切换到酒馆原生平铺列表">
-                      原生列表
-                    </button>
-                  `
-                  : ''
-              }
-            </div>
-            <div class="st-pw-sidebar-create-bar">
-              <select id="${escapeAttr(charSelectId)}" class="text_pole st-pw-flex-select" title="选一个角色卡，把多个人设绑到它下面自动归为一组">
-                <option value="">+ 按角色绑一组人设…</option>
-                ${
-                  currentCharName
-                    ? `<option value="${escapeAttr(currentCharName)}">当前角色：${sanitizeHtml(currentCharName)}</option>`
-                    : ''
-                }
-                ${hostChars
-                  .filter((c) => c.name !== currentCharName)
-                  .map((c) => `<option value="${escapeAttr(c.name)}">${sanitizeHtml(c.name)}</option>`)
-                  .join('')}
-              </select>
-            </div>
-          </div>
-        `
-        : ''
-    }
+    <div class="st-pw-list-tools">
+      <div class="st-pw-list-tools-buttons">
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-scan-history-btn" ${state.isScanningHistory ? 'disabled' : ''} title="扫描全部历史聊天存档的使用时长与场次">
+        <i class="fa-solid fa-${state.isScanningHistory ? 'spinner fa-spin' : 'chart-simple'}"></i> ${state.isScanningHistory ? sanitizeHtml(state.scanProgressText || '扫描中…') : '扫描统计'}
+      </button>
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" title="开启后，名字相同的多个人设（≥2 个同名）将自动归为一组">
+        <i class="fa-solid fa-user-group"></i> 同名成组${sameNameGroupCount > 0 ? ` (${sameNameGroupCount})` : ''}
+      </button>
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-fold-all-btn">全部收起</button>
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-sync-cloud-avatars-btn" title="同步刷新图床或云端头像缓存">
+        刷新头像
+      </button>
+      ${
+        isInline
+          ? `
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-raw-list-btn" title="切换到酒馆原生平铺列表">
+              原生列表
+            </button>
+          `
+          : ''
+      }
+    </div>
+    <div class="st-pw-sidebar-create-bar">
+      <select id="${escapeAttr(charSelectId)}" class="text_pole st-pw-flex-select" title="选一个角色卡，把多个人设绑到它下面自动归为一组">
+        <option value="">+ 按角色绑一组人设…</option>
+        ${
+          currentCharName
+            ? `<option value="${escapeAttr(currentCharName)}">当前角色：${sanitizeHtml(currentCharName)}</option>`
+            : ''
+        }
+        ${hostChars
+          .filter((c) => c.name !== currentCharName)
+          .map((c) => `<option value="${escapeAttr(c.name)}">${sanitizeHtml(c.name)}</option>`)
+          .join('')}
+      </select>
+    </div>
+    </div>
 
     <div class="st-pw-list-prefs-bar">
       <select class="text_pole st-pw-sort-select" title="选择人设排序方式">
@@ -7757,10 +7747,12 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
             ${showAvatarRotation ? `<button type="button" class="menu_button st-pw-mini-btn st-pw-avatar-rotation-btn">
               <i class="fa-solid fa-images" aria-hidden="true"></i> 头像轮换
             </button>` : ''}
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-export-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="导出这个人设的分享包">
+              <i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出
+            </button>
             <details class="st-pw-action-menu st-pw-persona-actions">
               <summary class="menu_button st-pw-mini-btn" title="人设操作" aria-label="人设操作"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
               <div class="st-pw-action-menu-items">
-                <button type="button" class="menu_button st-pw-mini-btn st-pw-export-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}">导出</button>
                 <button type="button" class="menu_button st-pw-mini-btn st-pw-delete-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" ${persona.isActive || persona.avatarId === 'user-default.png' || persona.avatarId.startsWith('luker_dedicated__') ? 'disabled title="当前使用中或受保护的人设不可删除"' : ''}>删除</button>
               </div>
             </details>
@@ -8055,15 +8047,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
 
   modal.querySelector('.st-pw-modal-upload-btn')?.addEventListener('click', async () => {
     await triggerPersonaAvatarUpload({ targetAvatarId: '' });
-  });
-
-  modal.querySelectorAll('.st-pw-toggle-more-tools-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      state.showLeftMoreTools = !state.showLeftMoreTools;
-      invalidateRenderedHtmlCache();
-      rerenderPanels();
-    });
   });
 
   modal.querySelectorAll('.st-pw-sort-select').forEach((sel) => {
