@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.38.js",
-  "css": "dist/style-3.2.19-test.38.css",
+  "js": "dist/entry-3.2.19-test.39.js",
+  "css": "dist/style-3.2.19-test.39.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.38",
+  "version": "3.2.19-test.39",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "单独排序管理支持拖动组名搬整组，手机长按，不会插进别组中间。"
+  "stn_whats_new": "条目拖到组名可归入该组，整组拖动显示清晰的插入横线。"
 }

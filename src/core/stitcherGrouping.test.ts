@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems, movePresetGroupBlock } from '../bundled/stitcher';
+import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, movePresetGroupBlock } from '../bundled/stitcher';
 
 describe('stitcher preset grouping model', () => {
   const samplePrompts = [
@@ -257,5 +257,45 @@ describe('dragging an entire preset group', () => {
     expect(model.entries.some((e) => e.kind === 'item' && e.item.identifier === 'solo')).toBe(true);
     const moved = model.entries.find((e) => e.kind === 'group' && e.groupName === '目录');
     expect(moved?.kind === 'group' && moved.items.map((i) => i.identifier)).toEqual(['a1', 'a2']);
+  });
+});
+
+describe('dropping preset rows onto a group title', () => {
+  it('joins a collapsed legacy group without moving unrelated rows or changing flags', () => {
+    const ids = ['a1', 'a2', 'b1', 'status', 'b2'];
+    const p = {
+      prompts: ids.map((identifier) => ({ identifier, name: identifier === 'status' ? '状态栏' : identifier, content: 'prompt' })),
+      prompt_order: [{ character_id: 100001, order: ids.map((identifier) => ({ identifier, enabled: identifier !== 'status' })) }],
+      extensions: { luker: { prompt_groups: [
+        { id: 'a', name: '正文', collapsed: true, identifiers: ['a1', 'a2'] },
+        { id: 'b', name: '创作要求', identifiers: ['b1', 'status', 'b2'] },
+      ] } },
+    };
+    expect(dropPresetItemsIntoGroup(p, ['status'], 'bbt:a')?.id).toBe('a');
+    expect(p.prompt_order[0].order.map((e) => e.identifier)).toEqual(['a1', 'a2', 'status', 'b1', 'b2']);
+    expect(p.prompt_order[0].order[2].enabled).toBe(false);
+    const reopened = JSON.parse(JSON.stringify(p));
+    const model = buildPresetGroupingModel(extractPresetInspectItems(reopened), reopened);
+    expect(model.entries.map((entry) => entry.kind === 'group' && [entry.groupName, entry.items.map((e) => e.identifier)])).toEqual([['正文',['a1','a2','status']], ['创作要求',['b1','b2']]]);
+    const before = JSON.stringify(p);
+    expect(dropPresetItemsIntoGroup(p, ['a1','a2','status'], 'bbt:a')).toBeNull();
+    expect(dropPresetItemsIntoGroup(p, ['status'], 'bbt:missing')).toBeNull();
+    expect(JSON.stringify(p)).toBe(before);
+  });
+
+  it('can drop onto a group defined by a visual separator', () => {
+    const ids = ['top', 'style', 'status', 'context'];
+    const p = {
+      prompts: ids.map((identifier) => ({ identifier, name: identifier === 'top' ? '──正文──' : identifier, content: identifier === 'top' ? '' : 'prompt', system_prompt: identifier === 'context' })),
+      prompt_order: [{ character_id: 100001, order: ids.map((identifier) => ({ identifier, enabled: true })) }],
+    };
+    // Only style is shown under the divider; a built-in boundary protects the loose row.
+    p.prompt_order[0].order = [0,1,3,2].map((i) => p.prompt_order[0].order[i]);
+    const model = buildPresetGroupingModel(extractPresetInspectItems(p), p);
+    const target = model.entries.find((entry) => entry.kind === 'group');
+    expect(target?.kind).toBe('group');
+    if (target?.kind !== 'group') return;
+    expect(dropPresetItemsIntoGroup(p, ['status'], target.groupKey)?.name).toBe('正文');
+    expect(p.prompt_order[0].order.map((e) => e.identifier)).toEqual(['top','style','status','context']);
   });
 });

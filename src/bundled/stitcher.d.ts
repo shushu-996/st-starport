@@ -50,3 +50,6 @@ export function detachPromptIdsFromTargetBaibaiGroup(presetData: unknown, prompt
 export function movePresetGroupBlock(
   presetData: unknown, movingIds: string[], anchorIds: string[], side: 'before' | 'after'
 ): boolean;
+export function dropPresetItemsIntoGroup(
+  presetData: unknown, movingIds: string[], groupKey: string
+): { id: string; name: string } | null;

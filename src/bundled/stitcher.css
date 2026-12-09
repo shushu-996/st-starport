@@ -2781,3 +2781,20 @@ select.st-ps-select {
 
 .st-ps-group-card[data-preset-group-block].is-drop-before::after { top: -2px; }
 .st-ps-group-card[data-preset-group-block].is-drop-after::after { bottom: -2px; }
+
+/* Keep the line just inside the card, where themes with overflow clipping
+   can't hide it. Dropping an item into a group is intentionally distinct. */
+.st-ps-group-card[data-preset-group-block]:is(.is-drop-before, .is-drop-after)::after {
+  height: 3px;
+  inset-inline: 6px;
+  background: var(--accent, var(--stnd-accent, #5386cf));
+  box-shadow: 0 0 0 1px var(--ps-bg-card, #ffffff);
+  z-index: 2;
+}
+.st-ps-group-card[data-preset-group-block].is-drop-before::after { top: 1px; }
+.st-ps-group-card[data-preset-group-block].is-drop-after::after { bottom: 1px; }
+.st-ps-group-card[data-preset-group-block].is-drop-into > .st-ps-group-head {
+  outline: 2px solid var(--accent, var(--stnd-accent, #5386cf));
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5386cf)) 15%, transparent) !important;
+}
