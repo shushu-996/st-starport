@@ -378,7 +378,7 @@ export function extractAvatarIdFromForceAvatar(raw: unknown): string {
 export function wardrobePersonaForMessage(message: Any): string {
   const known = pu().personas ?? {};
   const active = currentPersona();
-  const exact = [message?.extra?.stnPersonaAvatar?.personaId, extractAvatarIdFromForceAvatar(message?.force_avatar)]
+  const exact = [message?.extra?.stnPersonaAvatar?.personaId, extractAvatarIdFromForceAvatar(message?.force_avatar), message?.extra?.stnPersonaBaseAvatar]
     .find((id): id is string => typeof id === 'string' && Object.prototype.hasOwnProperty.call(known, id));
   return exact || active;
 }

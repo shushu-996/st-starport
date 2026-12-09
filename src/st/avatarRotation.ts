@@ -5,6 +5,7 @@ import {
 } from '../core/avatarRotation';
 import { compressChatImageFile } from '../core/chatVision';
 import { uint8ToBase64 } from '../core/illust';
+import { resolveHighResAvatarUrl } from '../core/themeCssScan';
 import { currentPersona, extractAvatarIdFromForceAvatar } from './personas';
 import { ctx, currentCharacter, saveSettings, settings, type Any } from './st';
 
@@ -82,23 +83,137 @@ export async function copyCurrentRotationImage(source: string): Promise<Rotation
 
 const FLOOR = '.mes[mesid]';
 
-function paintAvatar(floor: Element, chat: Any[]): void {
-  const avatar = messageAvatar(chat[Number(floor.getAttribute('mesid'))]);
-  const path = avatarRotationImagePath(avatar?.path);
-  if (!path) return;
-  const img = floor.querySelector<HTMLImageElement>('.avatar img');
-  const fallback = img?.getAttribute('src');
-  if (!img || !fallback || fallback === path) return;
+type ImagePaint = { path: string; fallback: string; srcset: string | null };
 
-  // Let the host handle its own image errors, but restore its avatar if our file is missing.
-  const restore = (event: Event) => {
-    if (img.getAttribute('src') !== path) return;
-    event.stopImmediatePropagation();
-    img.src = fallback;
+function observedLocalAvatar(src: string | null): string | undefined {
+  if (!src || avatarRotationImagePath(src)) return;
+  try {
+    const url = new URL(src, location.href);
+    if (url.origin === location.origin && ['http:', 'https:'].includes(url.protocol) && !avatarRotationImagePath(url.pathname)) return src;
+  } catch { /* not a usable previously-rendered avatar */ }
+}
+
+function sameAvatarSource(src: string | null, target: string): boolean {
+  if (src === target) return true;
+  if (!src) return false;
+  // The big-avatar renderer upgrades a native thumbnail to its matching
+  // original. Accept that equivalent URL instead of fighting over img.src.
+  const key = (value: string) => {
+    const url = new URL(value, location.href);
+    const hi = url.origin === location.origin ? resolveHighResAvatarUrl(url.href) : null;
+    return hi ? new URL(hi, location.href).href : url.href;
   };
-  img.addEventListener('error', restore, { capture: true, once: true });
-  img.addEventListener('load', () => img.removeEventListener('error', restore, true), { once: true });
-  img.src = path;
+  try { return key(src) === key(target); } catch { return false; }
+}
+
+function personaAvatarId(value: unknown): string {
+  return typeof value === 'string' && value !== '.' && value !== '..' && /^[^/\\\x00-\x1f?#]+$/.test(value)
+    ? value : '';
+}
+
+function messagePersona(c: Any, message: Any): string {
+  const active = personaAvatarId(currentPersona());
+  const forced = personaAvatarId(extractAvatarIdFromForceAvatar(message.force_avatar));
+  if (forced && (forced === active || Object.hasOwn(c.powerUserSettings?.personas ?? {}, forced)
+    || Object.hasOwn(settings().personaAvatarRotations ?? {}, forced))) return forced;
+  return active;
+}
+
+/**
+ * Only watch src/srcset on actual avatar images, not streamed message content.
+ * Old unpinned floors may keep the image already seen in this session, but never
+ * infer or save an original avatar for a past message.
+ */
+function installFloorAvatarPainter() {
+  const viewed = new WeakMap<object, string>();
+  const paints = new WeakMap<HTMLImageElement, ImagePaint>();
+  const failed = new WeakMap<HTMLImageElement, string>();
+  const errorBound = new WeakSet<HTMLImageElement>();
+  let mountedChat: HTMLElement | null = null;
+  let watched = new WeakSet<HTMLImageElement>();
+
+  const paintAvatar = (floor: Element, c = ctx()) => {
+    const rawIndex = floor.getAttribute('mesid');
+    if (!rawIndex || !/^\d+$/.test(rawIndex)) return;
+    const message = c.chat?.[Number(rawIndex)];
+    if (!message || message.is_system) return;
+    const img = floor.querySelector<HTMLImageElement>('.mesAvatarWrapper .avatar img')
+      ?? floor.querySelector<HTMLImageElement>('.avatar img');
+    if (!img) return;
+    const raw = img.getAttribute('src');
+    const saved = avatarRotationImagePath(messageAvatar(message)?.path);
+    const original = message.is_user && !message.force_avatar
+      ? personaAvatarId(message.extra?.stnPersonaBaseAvatar) : '';
+    if (message.is_user && !message.force_avatar && !saved && !original && !viewed.has(message)) {
+      const visible = observedLocalAvatar(raw || img.currentSrc);
+      if (visible) viewed.set(message, visible);
+    }
+    const pinned = original
+      ? c.getThumbnailUrl?.('persona', original) || '/thumbnail?type=persona&file=' + encodeURIComponent(original)
+      : undefined;
+    const path = saved ?? pinned ?? (message.is_user && !message.force_avatar ? viewed.get(message) : undefined);
+    if (!path || failed.get(img) === path) return;
+
+    if (!watched.has(img)) {
+      watched.add(img);
+      observer.observe(img, { attributes: true, attributeFilter: ['src', 'srcset'] });
+    }
+    if (!errorBound.has(img)) {
+      errorBound.add(img);
+      img.addEventListener('error', event => {
+        const record = paints.get(img);
+        if (!record || img.getAttribute('src') !== record.path) return;
+        failed.set(img, record.path);
+        paints.delete(img);
+        event.stopImmediatePropagation();
+        if (record.srcset !== null) img.setAttribute('srcset', record.srcset);
+        img.src = record.fallback;
+      }, true);
+    }
+
+    const srcset = img.getAttribute('srcset');
+    const same = sameAvatarSource(raw, path);
+    if (same && !srcset) return;
+    const earlier = paints.get(img);
+    if (raw && !same) paints.set(img, { path, fallback: raw, srcset });
+    else if (earlier?.fallback) paints.set(img, { ...earlier, path, srcset: srcset ?? earlier.srcset });
+    if (srcset) img.removeAttribute('srcset');
+    if (!same) img.src = path;
+  };
+
+  const observer = new MutationObserver(records => {
+    const c = ctx();
+    const floors = new Set<Element>();
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        const floor = (record.target as Element).closest(FLOOR);
+        if (floor?.isConnected && mountedChat?.contains(floor)) floors.add(floor);
+      } else {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.matches(FLOOR)) floors.add(node);
+        }
+      }
+    }
+    for (const floor of floors) paintAvatar(floor, c);
+  });
+
+  const paintVisible = (reset = false) => {
+    const chat = document.getElementById('chat');
+    if (reset || mountedChat !== chat) {
+      observer.disconnect();
+      watched = new WeakSet();
+      mountedChat = chat;
+      if (chat) observer.observe(chat, { childList: true });
+    }
+    const c = ctx();
+    chat?.querySelectorAll(FLOOR).forEach(floor => paintAvatar(floor, c));
+  };
+  const paintFloor = (index: unknown) => {
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
+    const floor = document.querySelector(`#chat ${FLOOR}[mesid="${index}"]`);
+    if (floor) paintAvatar(floor);
+  };
+  return { paintVisible, paintFloor };
 }
 
 function speakerAvatar(c: Any, message: Any): string {
@@ -123,46 +238,44 @@ export function installAvatarRotation(): void {
   const { eventSource, eventTypes } = ctx();
   if (!eventSource || !eventTypes) return;
 
+  const { paintVisible, paintFloor } = installFloorAvatarPainter();
   const assign = (kind: AvatarRotationTarget['kind']) => async (index: unknown, type?: string) => {
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
     if (kind === 'character' && type && EXISTING_REPLY_TYPES.has(type)) return;
     const c = ctx();
     const message = c.chat?.[index];
     if (!message || message.is_system || Boolean(message.is_user) !== (kind === 'persona')) return;
-    const id = kind === 'persona'
-      ? extractAvatarIdFromForceAvatar(message.force_avatar) || currentPersona()
-      : speakerAvatar(c, message);
-    const target = { kind, id };
-    if (!id || !assignMessageAvatar(c.chat, index, target, avatarRotation(target))) return;
+    const id = kind === 'persona' ? messagePersona(c, message) : speakerAvatar(c, message);
+    if (!id) return;
 
-    // SillyTavern can save an inserted reply before emitting its event.
-    try { await c.saveChat(); } catch (error) { console.warn('[StarPort] could not save the floor avatar', error); }
+    // Only newly sent USER messages get a new original-avatar pin. Leave past chats alone.
+    let pinned = false;
+    if (kind === 'persona' && !message.force_avatar && !message.extra?.stnPersonaBaseAvatar) {
+      (message.extra ??= {}).stnPersonaBaseAvatar = id;
+      pinned = true;
+    }
+    const target = { kind, id };
+    const assigned = assignMessageAvatar(c.chat, index, target, avatarRotation(target));
+    if (!assigned && !pinned) return;
+    // The header and the already-rendered floor use the same saved assignment.
+    paintFloor(index);
     refreshChatAvatars();
+    try { await c.saveChat(); } catch (error) { console.warn('[StarPort] could not save the floor avatar', error); }
   };
   if (eventTypes.MESSAGE_SENT) eventSource.on(eventTypes.MESSAGE_SENT, assign('persona'));
   if (eventTypes.MESSAGE_RECEIVED) eventSource.on(eventTypes.MESSAGE_RECEIVED, assign('character'));
 
-  const paintVisible = () => {
-    const chat = document.getElementById('chat');
-    const messages = ctx().chat ?? [];
-    chat?.querySelectorAll(FLOOR).forEach((floor) => paintAvatar(floor, messages));
-  };
-  const paintFloor = (index: unknown) => {
-    if (typeof index !== 'number' || !Number.isInteger(index)) return;
-    const messages = ctx().chat ?? [];
-    if (!messageAvatar(messages[index])) return;
-    const floor = document.querySelector(`#chat ${FLOOR}[mesid="${index}"]`);
-    if (floor) paintAvatar(floor, messages);
-  };
-
   for (const event of [eventTypes.USER_MESSAGE_RENDERED, eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.MESSAGE_SWIPED, eventTypes.MESSAGE_UPDATED]) {
     if (event) eventSource.on(event, paintFloor);
   }
-  for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MORE_MESSAGES_LOADED, eventTypes.PERSONA_CHANGED, eventTypes.PERSONA_UPDATED]) {
-    if (event) eventSource.on(event, paintVisible);
+  for (const event of [eventTypes.MORE_MESSAGES_LOADED, eventTypes.PERSONA_CHANGED, eventTypes.PERSONA_UPDATED]) {
+    if (event) eventSource.on(event, () => paintVisible());
   }
   for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MESSAGE_DELETED]) {
-    if (event) eventSource.on(event, refreshChatAvatars);
+    if (event) eventSource.on(event, () => {
+      paintVisible(true);
+      refreshChatAvatars();
+    });
   }
   paintVisible();
 }

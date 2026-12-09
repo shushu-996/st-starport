@@ -29,7 +29,7 @@ export interface AvatarRotationTarget {
 interface RotationMessage {
   is_user?: boolean;
   is_system?: boolean;
-  extra?: { stnPersonaAvatar?: Omit<AvatarAssignment, 'id'> & { personaId: string } };
+  extra?: { stnPersonaAvatar?: Omit<AvatarAssignment, 'id'> & { personaId: string }; stnPersonaBaseAvatar?: string };
   stnCharacterAvatar?: AvatarAssignment;
 }
 

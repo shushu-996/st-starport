@@ -396,6 +396,7 @@ describe('chat avatar wardrobe target', () => {
         .toBe('rotating.png');
       expect(wardrobePersonaForMessage({ force_avatar, extra: { stnPersonaAvatar: { personaId: 'deleted.png' } } }))
         .toBe('original.png');
+      expect(wardrobePersonaForMessage({ extra: { stnPersonaBaseAvatar: 'original.png' } })).toBe('original.png');
       expect(wardrobePersonaForMessage({ force_avatar: 'User Avatars/deleted.png' })).toBe('active.png');
       expect(wardrobePersonaForMessage(undefined)).toBe('active.png');
     } finally {
