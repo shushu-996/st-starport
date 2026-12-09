@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { matchSearch } from '../../core/text';
 import { confirmText, currentCharacter, toast } from '../../st/st';
 import { archiveVersion } from '../../tools/cards/cards';
@@ -11,6 +11,7 @@ import {
   type UnifiedRegexItem,
 } from '../../tools/studio/regexHub';
 import { Empty } from '../common';
+import { requestedRegex } from '../views';
 
 const SCOPE_LABELS: Record<'all' | RegexScope, string> = {
   all: '全部同屏',
@@ -32,6 +33,22 @@ export function RegexHubSection() {
   const [batchMode, setBatchMode] = useState(false);
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
+  const request = requestedRegex.value;
+  const revealKey = useRef<string | null>(null);
+  const ruleRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!request || requestedRegex.peek() !== request) return;
+    revealKey.current = request.id ? `${request.scope}:${request.id}` : null;
+    setScope(request.scope);
+    setEditingKey(revealKey.current);
+    setGroupFilter('ALL');
+    setQ('');
+    setShowAll(false);
+    setBatchMode(false);
+    setPickedKeys([]);
+    requestedRegex.value = null;
+  }, [request]);
 
   const reload = async () => {
     setLoading(true);
@@ -68,6 +85,15 @@ export function RegexHubSection() {
   const REGEX_CAP = 30;
   const capped = !batchMode && !q.trim() && !showAll && shown.length > REGEX_CAP;
   const visibleItems = capped ? shown.slice(0, REGEX_CAP) : shown;
+  const extraRule = capped ? shown.slice(REGEX_CAP).find((it) => `${it.scope}:${it.id}` === editingKey) : undefined;
+  if (extraRule) visibleItems.push(extraRule);
+
+  useEffect(() => {
+    const rule = ruleRef.current;
+    if (!rule || revealKey.current !== editingKey) return;
+    revealKey.current = null;
+    rule.scrollIntoView({ block: 'center' });
+  }, [editingKey, loading, items]);
 
   const pickedSet = useMemo(() => new Set(pickedKeys), [pickedKeys]);
   const allShownSelected = shown.length > 0 && shown.every((it) => pickedSet.has(`${it.scope}:${it.id}`));
@@ -281,7 +307,7 @@ export function RegexHubSection() {
             const open = !batchMode && editingKey === uKey;
             const picked = pickedSet.has(uKey);
             return (
-              <div key={uKey} class={`stm-regex-card ${it.enabled ? 'is-on' : 'is-off'}`}>
+              <div key={uKey} ref={open ? ruleRef : undefined} class={`stm-regex-card ${it.enabled ? 'is-on' : 'is-off'}`}>
                 <div
                   class="stm-regex-row"
                   onClick={() => {
@@ -384,9 +410,9 @@ export function RegexHubSection() {
               </div>
             );
           })}
-          {capped && (
+          {capped && visibleItems.length < shown.length && (
             <button type="button" class="stn-btn stn-btn-small" style={{ alignSelf: 'center', marginTop: '6px' }} onClick={() => setShowAll(true)}>
-              展开其余 {shown.length - REGEX_CAP} 条正则规则
+              展开其余 {shown.length - visibleItems.length} 条正则规则
             </button>
           )}
         </div>

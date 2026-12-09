@@ -28,15 +28,16 @@ import { cardIssues, LEVEL_ICON, statusTick } from '../../shell/EnvStatus';
 import { Empty } from '../common';
 import { countScripts, currentGroups, thInstalled, thTick, cardGroup } from '../../tools/scripts/th';
 import { AllowRow, NodeRows } from './ScriptsPage';
-import { EditButton, openRegexManager, openScriptManager } from './GlobalPage';
+import { EditButton } from './GlobalPage';
+import { openStarPortRegex, showSeg } from './scope';
 import { CompanionTakeoverBanner } from '../EmbeddedWorkbenches';
 import { switchUserAvatarSafely } from '../../st/personas';
-import { bindPersona, boundPersonas, CardHeader, DiffList, ExtSection, openWorldInST, personaTick, SourceSection, unbindPersona, withCardOpen } from './parts';
+import { bindPersona, boundPersonas, CardHeader, DiffList, ExtSection, personaTick, SourceSection, unbindPersona } from './parts';
 import { FoldSection, UseRow, MenuAct, MenuFoot, MenuOpt, PanelBtn, PickRow, Pill, PersonaSetupSection, PresetModelSection, RegexSetupSection, WorldSetupSection, type Opt } from './setupParts';
 import { currentStTheme, loadThemes, lookOn, LOOKS, stThemes, themesLoading } from '../../look/look';
 import { appliedCardTheme, cardLookTick, cardThemeOf, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { stripBuiltInLookTag } from '../../core/legacyCompat';
-import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openView, shellActive } from '../views';
+import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortWorldbook, openView, shellActive } from '../views';
 import { extStatus, installedExtensions, requiredExtensions } from '../../tools/cards/cards';
 
 // ------------------------------------------------------------ 卡面 ---
@@ -108,7 +109,7 @@ function CardBook({ info }: { info: CardInfo }) {
   const bookCounts = w.state === 'ok' ? getWorldBookCounts(w.name) : null;
   return (
     <>
-      {w.state === 'ok' && <UseRow name={w.name} on sub={formatWorldBookCountText(bookCounts, w.embedded)} onEdit={() => openWorldInST(w.name)} />}
+      {w.state === 'ok' && <UseRow name={w.name} on sub={formatWorldBookCountText(bookCounts, w.embedded)} onEdit={() => openStarPortWorldbook(w.name, { asSheet: true })} />}
       {w.state === 'missing' && <UseRow name={w.name} on={false} sub="卡上绑了这本，但它已经不在了" />}
       {w.state === 'unbound' && <UseRow name={w.importName} on={false} sub={`卡里自带的还没导入${n}`} />}
       {(w.state === 'missing' || w.state === 'unbound') && w.embedded !== null && (
@@ -156,7 +157,7 @@ function ScriptsSetupSection({ info }: { info: CardInfo }) {
   const summary = !total ? '没有' : own && g && !g.allowed ? `${own} 个 · 没允许运行` : `${total} 个`;
   return (
     <FoldSection title="脚本" summary={summary} tone={!total ? 'dim' : own && g && !g.allowed ? 'warn' : undefined}
-      action={info.isCurrent ? <PanelBtn label="脚本面板" onClick={openScriptManager} /> : undefined}>
+      action={info.isCurrent ? <PanelBtn label="脚本面板" onClick={() => { showSeg('scripts', 'cards'); openGlobal('scripts', { asSheet: true }); }} /> : undefined}>
       {total > 0 && <>
         {g && own > 0 && <>
           <AllowRow g={g} />
@@ -185,7 +186,7 @@ function PluginsSetupSection({ info }: { info: CardInfo }) {
   if (!list.length) return null;
   const summary = !list.length ? '没有' : missing ? `${missing} 个没装` : bad.length ? `${bad.length} 个没启用` : list.length === 1 ? `${list[0].match?.name ?? ''}已启用` : '都启用了';
   return (
-    <FoldSection title="插件" summary={summary} tone={!list.length ? 'dim' : bad.length ? 'warn' : 'ok'} action={<PanelBtn label="插件面板" onClick={() => openGlobal('plugins')} />}>
+    <FoldSection title="插件" summary={summary} tone={!list.length ? 'dim' : bad.length ? 'warn' : 'ok'} action={<PanelBtn label="插件面板" onClick={() => openGlobal('plugins', { asSheet: true })} />}>
       <ExtSection info={info} bare />
     </FoldSection>
   );
@@ -615,8 +616,15 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
       <div class="stm-insp-block">
         <div class="stm-insp-eyebrow">世界书与规则</div>
         <div class="stm-insp-surface stm-insp-rules">
-          <WorldSetupSection info={info} openWorld={openWorldInST} cardBook={<CardBook info={info} />} />
-          <RegexSetupSection info={info} openScoped={() => { void withCardOpen(info, () => openRegexManager('scoped')); }} />
+          <WorldSetupSection info={info} openWorld={(name) => openStarPortWorldbook(name, { asSheet: true })} cardBook={<CardBook info={info} />} />
+          <RegexSetupSection info={info} openScoped={() => {
+            if (info.isCurrent) {
+              openStarPortRegex('character');
+            } else {
+              showSeg('regex', 'cards');
+              openGlobal('regex', { asSheet: true });
+            }
+          }} />
           <ScriptsSetupSection info={info} />
           <PluginsSetupSection info={info} />
         </div>

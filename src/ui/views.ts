@@ -7,6 +7,7 @@
  */
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
+import type { RegexScope } from '../tools/studio/regexHub';
 
 export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'notebook' | 'global';
 export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'notebook' | 'backup' | 'wishes';
@@ -135,19 +136,28 @@ export function resolveView(name: string): { view: ViewId; tab?: GlobalTab } | n
 }
 
 /** 外部（如酒馆世界书抽屉或世界书详情）指定直达「星航台 › 世界书工作台」并自动选中的世界书名。 */
-export const requestedWorldBook = signal<string>('');
+export const requestedWorldBook = signal<string | null>(null);
+export const requestedPreset = signal<string | null>(null);
+export const requestedRegex = signal<{ scope: 'all' | RegexScope; id?: string } | null>(null);
 
-export function openStarPortWorldbook(bookName?: string): void {
-  if (bookName?.trim()) requestedWorldBook.value = bookName.trim();
-  openGlobal('worlds');
+interface GlobalOpenOptions { asSheet?: boolean }
+
+export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions): void {
+  requestedWorldBook.value = bookName?.trim() ?? '';
+  openGlobal('worlds', options);
 }
 
-export function openGlobal(tab?: GlobalTab): void {
+export function openStarPortPreset(presetName?: string, options?: GlobalOpenOptions): void {
+  requestedPreset.value = presetName?.trim() ?? '';
+  openGlobal('presets', options);
+}
+
+export function openGlobal(tab?: GlobalTab, { asSheet = false }: GlobalOpenOptions = {}): void {
   if (tab) globalTab.value = tab;
   sheetStandaloneIllust.value = false;
   detailStack.value = [];
-  if (shellActive.value) {
-    beforeSheet(); // one focus at a time: close any open ST panel first
+  if (asSheet || shellActive.value || sheetOpen.value) {
+    beforeSheet();
     sheetOpen.value = true;
     return;
   }
@@ -218,7 +228,7 @@ export function currentDetail(): DetailEntry | null {
 export function openDetail(d: Detail, back: string, focus?: string, onBack?: () => void): void {
   focusSection.value = focus ?? null;
   let closeSheetOnBack = false;
-  if (shellActive.value) {
+  if (shellActive.value || sheetOpen.value) {
     if (!sheetOpen.value) {
       beforeSheet();
       sheetOpen.value = true;

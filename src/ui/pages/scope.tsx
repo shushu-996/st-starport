@@ -4,12 +4,25 @@
  */
 import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
+import type { RegexScope } from '../../tools/studio/regexHub';
+import { openGlobal, requestedRegex } from '../views';
 
 export type Seg = 'now' | 'presets' | 'cards';
 
 const remembered = signal<Record<string, Seg>>({});
 /** 从别处跳过来时先选好分段（比如预设脚本的通知 → 「预设自带」） */
 export function showSeg(id: string, seg: Seg): void { remembered.value = { ...remembered.value, [id]: seg }; }
+
+export function openStarPortRegex(scope: 'all' | RegexScope, id?: string): void {
+  showSeg('regex', 'now');
+  requestedRegex.value = { scope, id };
+  openGlobal('regex', { asSheet: true });
+}
+
+export function openStarPortApiSettings(): void {
+  showSeg('models', 'now');
+  openGlobal('models', { asSheet: true });
+}
 
 export function ScopePage({ id, lead, nowCount, presetCount, cardCount, labels, now, presets, cards, focus }: {
   /** 记住选了哪段用的名字（正则 / 脚本各一个） */

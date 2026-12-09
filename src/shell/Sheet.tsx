@@ -1,7 +1,7 @@
 /**
  * 全局工具箱与单卡独立配套面板的大 overlay（三栏外壳里）。首次打开时按需加载并带错误兜底，杜绝静默白页。
  */
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../ui/LazyMount';
@@ -13,6 +13,7 @@ const loadSheetBody = () => import('./SheetBody');
 
 export function SheetHost() {
   const open = sheetOpen.value;
+  const sheetRef = useRef<HTMLElement>(null);
   const stack = detailStack.value;
   const isPaintSolo = sheetStandaloneIllust.value && stack.length === 0;
   const standalone = isPaintSolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
@@ -28,7 +29,9 @@ export function SheetHost() {
     document.body.classList.toggle('stn-sheet-open', open);
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const sheet = sheetRef.current;
+      if (!sheet || getComputedStyle(sheet).visibility === 'hidden') return;
       if (document.querySelector('dialog[open]:not(.ugd-main)') || document.querySelector('.stn-imp')) return;
       closeSheet();
     };
@@ -54,7 +57,7 @@ export function SheetHost() {
   return (
     <>
       <div class="stn-sheet-backdrop" onMouseDown={() => closeSheet()} />
-      <section class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''}`} role="dialog" aria-label={ariaTitle}>
+      <section ref={sheetRef} class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''}`} role="dialog" aria-label={ariaTitle}>
         {Body ? (
           <ViewErrorBoundary resetKey={resetKey} onClose={() => closeSheet()}>
             <Body title={headTitle} icon={headIcon} phone={phone} standalone={standalone} />

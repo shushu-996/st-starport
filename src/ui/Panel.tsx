@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { getCompatStorage } from '../core/legacyCompat';
 import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { exportDiagnostics } from '../tools/diag';
@@ -59,6 +59,7 @@ export function openPanel(tab?: TabId): void {
 
 export function Panel() {
   const open = panelOpen.value;
+  const dockRef = useRef<HTMLElement>(null);
   const { Comp: Body, error, retry } = useLazyState(open, loadPanelBody);
   if (!tabsNow().includes(activeTab.value)) activeTab.value = 'card';
 
@@ -78,15 +79,17 @@ export function Panel() {
       setDockWidth(loadWidth());
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (window.innerWidth || 1280) > 1000) return;
-      if (document.querySelector('dialog[open]:not(.ugd-main), .stn-imp, .stm-nai-sheet, .stm-lightbox, .stn-asheet')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || (window.innerWidth || 1280) > 1000) return;
+      const dock = dockRef.current;
+      if (!dock || getComputedStyle(dock).visibility === 'hidden') return;
+      if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;
       panelOpen.value = false;
     };
     window.addEventListener('resize', onResize);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('resize', onResize);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
   }, [open]);
 
@@ -111,7 +114,7 @@ export function Panel() {
   };
 
   return (
-    <aside class="stn-panel stn-dock stn-scope" role="dialog" aria-label={APP_NAME}>
+    <aside ref={dockRef} class="stn-panel stn-dock stn-scope" role="dialog" aria-label={APP_NAME}>
       <div class="stn-resize-handle" title="拖动调整宽度" onPointerDown={onResizeStart} />
       <TitleBar
         class="stn-dock-titlebar"

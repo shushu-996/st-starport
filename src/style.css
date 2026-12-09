@@ -112,6 +112,25 @@ body.clawd-mobile-layout .stn-panel {
   }
 }
 
+/* Keep the dock mounted while a native drawer or the database editor owns the foreground. */
+@media (max-width: 1000px) {
+  body.stn-open-modal .stn-dock {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+:is(html[data-cw-v4], html[data-claude-mode]) body.stn-open-modal .stn-dock,
+body.clawd-mobile-layout.stn-open-modal .stn-dock,
+body:has(
+  #acu-app-v2:not([hidden], [style*="display: none"], [style*="display:none"])
+    .acu-v2-app__shell:not([hidden], [style*="display: none"], [style*="display:none"]),
+  .acu-window[id^="shujuku_"]:is([id$="-main-window"], [id$="-visualizer-window"]):not([hidden], [style*="display: none"], [style*="display:none"])
+) :is(.stn-dock, #stn-shell-root > .stn-sheet, #stn-shell-root > .stn-sheet-backdrop) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .stn-header {
   display: flex;
   align-items: center;

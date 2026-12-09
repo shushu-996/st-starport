@@ -48,7 +48,7 @@ import { Empty, NavRow, CheckRow, Tag, Toggle, useTokenCount } from '../common';
 import { attachBook, detachBook, globalValue, heldByCard, keptForCard, modelHolder, presetModel, setCardItem, setGlobal, setGlobalModel, setPresetModel, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import type { ComponentChildren } from 'preact';
-import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, goBack, openDetail, openStarPortWorldbook, requestedWorldBook, setGlobalTab, VIEW_LABELS, type GlobalTab } from '../views';
+import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, goBack, openDetail, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWorldBook, setGlobalTab, VIEW_LABELS, type GlobalTab } from '../views';
 import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiVaultSection } from './ApiVaultSection';
@@ -589,26 +589,18 @@ function AvatarStack({ cards }: { cards: { avatar: string; name: string }[] }) {
 
 // ----------------------------------------------------------- presets ---
 
-const pendingWorkbenchPreset = signal<string>('');
-
-function openPresetInStarPortWorkbench(name: string): void {
-  pendingWorkbenchPreset.value = name;
-  goBack();
-}
-
 function PresetsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
-  const requestedPreset = pendingWorkbenchPreset.value;
-  const [tabMode, setTabMode] = useState<'workbench' | 'library'>(() => (requestedPreset ? 'workbench' : 'workbench'));
-  const [focusPreset, setFocusPreset] = useState<string>(() => requestedPreset);
+  const presetRequest = requestedPreset.value;
+  const [tabMode, setTabMode] = useState<'workbench' | 'library'>('workbench');
+  const [focusPreset, setFocusPreset] = useState(presetRequest ?? '');
   useEffect(() => {
-    if (pendingWorkbenchPreset.value) {
-      setFocusPreset(pendingWorkbenchPreset.value);
-      setTabMode('workbench');
-      pendingWorkbenchPreset.value = '';
-    }
-  }, [requestedPreset]);
+    if (presetRequest === null) return;
+    setFocusPreset(presetRequest);
+    setTabMode('workbench');
+    requestedPreset.value = null;
+  }, [presetRequest]);
   const report = envReport.value;
   useEffect(() => { if (tabMode === 'library') refreshEnv(); }, [tabMode]);
   const names = presetNames();
@@ -936,7 +928,7 @@ function PresetDetail({ name }: { name: string }) {
         tags={<>{name === cur && <Tag tone="accent">正在用</Tag>}{name === global && <Tag>全局</Tag>}{grpCount > 0 && <Tag>{grpCount} 个条目组</Tag>}</>}
         note={exists && name !== cur ? '这个预设没在用。酒馆只能编辑正在用的预设。' : undefined}
         actions={exists ? <>
-          <button type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={() => openPresetInStarPortWorkbench(name)}>
+          <button type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={() => openStarPortPreset(name)}>
             <i class="fa-solid fa-pen-to-square" /> 在星港工作台编辑
           </button>
           {toGlobal && <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={async () => { setBusy(true); try { await setGlobal('preset', name); } finally { setBusy(false); } }}>设为全局预设</button>}
@@ -966,14 +958,13 @@ function WorldsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
   const requestedBook = requestedWorldBook.value;
-  const [tabMode, setTabMode] = useState<'workbench' | 'library'>(() => (requestedBook ? 'workbench' : 'workbench'));
-  const [focusBook, setFocusBook] = useState<string>(() => requestedBook);
+  const [tabMode, setTabMode] = useState<'workbench' | 'library'>('workbench');
+  const [focusBook, setFocusBook] = useState(requestedBook ?? '');
   useEffect(() => {
-    if (requestedWorldBook.value) {
-      setFocusBook(requestedWorldBook.value);
-      setTabMode('workbench');
-      requestedWorldBook.value = '';
-    }
+    if (requestedBook === null) return;
+    setFocusBook(requestedBook);
+    setTabMode('workbench');
+    requestedWorldBook.value = null;
   }, [requestedBook]);
   const report = envReport.value;
   useEffect(() => { if (tabMode === 'library') refreshEnv(); }, [tabMode]);

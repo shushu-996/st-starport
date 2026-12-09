@@ -17,22 +17,18 @@ import { unnamedRegex } from '../../core/setup';
 import {
   currentApiStationId,
   ecosystemTick,
-  openPersonaWardrobe,
-  openPromptStitcher,
   readApiSwitcherStations,
   readLukerDedicatedPersonas,
-  stitcherAvailable,
   wardrobeAvailable,
   wardrobeMetaOf,
 } from '../../tools/ecosystem';
 import { buildEnvReport } from '../../tools/env/env';
-import { openDrawer } from '../../shell/drawers';
 import { working } from '../../st/busy';
 import { bindPersona, boundPersonas, personaTick, unbindPersona, watchPersonas } from './parts';
 import { createPersona, lockChatPersona, markManualChatPersonaChoice, personaDesc, personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
 import { shortSaveName } from '../../shell/recent';
-import { editRegex } from './GlobalPage';
-import { GLOBAL_TAB_LABELS, openDetail, openGlobal, pickPersona, useFocusSection, type Detail } from '../views';
+import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortPreset, openStarPortWorldbook, pickPersona, useFocusSection, type Detail } from '../views';
+import { openStarPortApiSettings, openStarPortRegex } from './scope';
 export { pickPersona };
 import { Toggle } from '../common';
 
@@ -176,7 +172,7 @@ export function MenuFoot({ label, onClick, inside }: { label: string; onClick: (
   return <div class="stn-menu-foot"><button type="button" class="stn-btn stn-btn-small" onClick={onClick}><span class="stn-menu-foot-t">{label}</span> <i class={`fa-solid ${inside ? 'fa-chevron-right' : 'fa-arrow-up-right-from-square'}`} aria-hidden="true" /></button></div>;
 }
 
-/** 去酒馆面板的入口（分区右上角）。 */
+/** 分区右上角的面板快捷入口。 */
 export function PanelBtn({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" class="stn-btn stn-btn-small" onClick={(e) => { e.stopPropagation(); onClick(); }}>{label} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></button>;
 }
@@ -284,7 +280,6 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
   const shownStationId = live ? liveStationId || ownStationId || '' : ownStationId || globalStationId;
   const shownStation = stations.find((s) => s.id === shownStationId);
   const globalStation = stations.find((s) => s.id === globalStationId);
-  const hasStitcher = stitcherAvailable();
 
   // 模型：本卡专用 > 预设专用模型 > 全局
   const fromPreset = presetModel(preset) ?? undefined;
@@ -303,14 +298,8 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
         head={`${info.name}专用`}
         options={names.map((n) => ({ key: n, title: n, selected: own === n, onPick: () => run({ k: 'preset', value: n }, () => setCardItem(info.avatar, info.name, 'preset', n)) }))}
         bottom={<>
-          {hasStitcher && (
-            <>
-              <MenuAct icon="fa-arrows-up-down" title="自由拖动排序当前预设条目" onPick={() => { close(); void openPromptStitcher('manage', preset || undefined); }} />
-              <MenuAct icon="fa-scissors" title="双栏拆解缝合预设 / 正则" onPick={() => { close(); void openPromptStitcher('preset', preset || undefined); }} />
-            </>
-          )}
-          {preset && names.includes(preset) && <MenuFoot inside label={`「${preset}」的详情`} onClick={() => { close(); openGlobal('presets'); openDetail({ kind: 'preset', name: preset }, GLOBAL_TAB_LABELS.presets); }} />}
-          <MenuFoot label="原生预设设置" onClick={() => { close(); openDrawer('preset'); }} />
+          {preset && names.includes(preset) && <MenuFoot inside label={`「${preset}」的详情`} onClick={() => { close(); openGlobal('presets', { asSheet: true }); openDetail({ kind: 'preset', name: preset }, GLOBAL_TAB_LABELS.presets); }} />}
+          <MenuFoot inside label="预设工作台" onClick={() => { close(); openStarPortPreset(preset, { asSheet: true }); }} />
         </>} />
       {p?.preset && p.preset.api === api && !names.includes(p.preset.name) && <div class="stn-pick-hint warn">这张卡专用的「{p.preset.name}」已经删掉了，现在用全局的。</div>}
       {p?.preset && p.preset.api !== api && <div class="stn-pick-hint warn">这张卡专用的「{p.preset.name}」是「{apiLabel(p.preset.api)}」的预设，现在用的是「{apiLabel(api)}」，所以没换。</div>}
@@ -336,7 +325,7 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
             selected: ownStationId === st.id,
             onPick: () => run({ k: 'apiStation', value: st.name, sub: st.model }, () => setCardItem(info.avatar, info.name, 'apiStation', st.id)),
           }))}
-          bottom={<MenuFoot label="API 连接设置" onClick={() => { close(); openDrawer('api'); }} />}
+          bottom={<MenuFoot inside label="API 连接设置" onClick={() => { close(); openStarPortApiSettings(); }} />}
         />
       )}
 
@@ -354,7 +343,7 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
           bottom={<>
             <MenuHead>列表里没有，手动填写</MenuHead>
             <ModelForm initial={p?.model ?? model ?? undefined} onUse={pickModel} />
-            <MenuFoot label="API 连接设置" onClick={() => { close(); openDrawer('api'); }} />
+            <MenuFoot inside label="API 连接设置" onClick={() => { close(); openStarPortApiSettings(); }} />
           </>} />
       )}
       {modelsApply() && live && !model && <div class="stn-pick-hint">连上 API 后才能选模型。</div>}
@@ -364,9 +353,8 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
   if (bare) return inner;
   return (
     <FoldSection title="预设和模型" summary={preset || '没有预设'} defaultOpen action={<>
-      {hasStitcher && <PanelBtn label="缝合/拖排" onClick={() => { void openPromptStitcher('manage', preset || undefined); }} />}
-      <PanelBtn label="预设设置" onClick={() => openDrawer('preset')} />
-      <PanelBtn label="API 设置" onClick={() => openDrawer('api')} />
+      <PanelBtn label="预设工作台" onClick={() => openStarPortPreset(preset, { asSheet: true })} />
+      <PanelBtn label="API 设置" onClick={openStarPortApiSettings} />
     </>}>
       {inner}
     </FoldSection>
@@ -462,13 +450,13 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
         toast('success', `已复制成「${to}」，这段聊天现在用它。`);
       }
       personaTick.value++;
-      openGlobal('personas');
+      openGlobal('personas', { asSheet: true });
       openDetail({ kind: 'persona', id }, GLOBAL_TAB_LABELS.personas);
     } catch (e) { toast('error', `没能复制人设。请再试一次。（${(e as Error).message}）`); }
   };
-  const newFor = (d: Detail) => { close(); openGlobal('personas'); openDetail(d, GLOBAL_TAB_LABELS.personas); };
+  const newFor = (d: Detail) => { close(); openGlobal('personas', { asSheet: true }); openDetail(d, GLOBAL_TAB_LABELS.personas); };
   // 编辑现在这个人设：打开全局工具箱里它的页面（不用先换成正在用的；不常用的设置在那页的「高级设置 ↗」里）
-  const edit = () => { close(); if (cur) newFor({ kind: 'persona', id: cur }); else openDrawer('persona'); };
+  const edit = () => { close(); if (cur) newFor({ kind: 'persona', id: cur }); else openGlobal('personas', { asSheet: true }); };
   const chatScope = live && scope === 'chat';
   const makeDefault = (id: string) => {
     close();
@@ -518,9 +506,9 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
         })}
         bottom={<>
           <MenuLine />
-          {hasWardrobe && <MenuAct icon="fa-shirt" title="打开内置人设衣柜（分组 / 快照 / 详情）" onPick={() => { close(); void openPersonaWardrobe(); }} />}
+          {hasWardrobe && <MenuAct icon="fa-shirt" title="打开内置人设衣柜（分组 / 快照 / 详情）" onPick={() => { close(); openGlobal('personas', { asSheet: true }); }} />}
           {cur && <MenuAct icon="fa-copy" title={chatScope ? `复制「${personaName(cur)}」给本存档用` : `复制「${personaName(cur)}」给「${info.name}」用`} sub={`在原来的基础上改，不影响「${personaName(cur)}」`} onPick={() => { void copyFor(cur, chatScope ? 'chat' : 'card'); }} />}
-          <MenuFoot inside label="人设衣柜管理" onClick={() => { close(); void openPersonaWardrobe(); }} />
+          <MenuFoot inside label="人设衣柜管理" onClick={() => { close(); openGlobal('personas', { asSheet: true }); }} />
         </>} />
       {cur && wMeta && wMeta.presets.length > 0 && (
         <PickRow
@@ -539,7 +527,7 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
             selected: boundSnap?.id === pr.id,
             onPick: () => { close(); void setCardItem(info.avatar, info.name, 'wardrobeSnap', encodeWardrobeSnapKey(cur, pr.id)); },
           }))}
-          bottom={<MenuFoot inside label="打开人设衣柜管理快照" onClick={() => { close(); void openPersonaWardrobe(); }} />}
+          bottom={<MenuFoot inside label="打开人设衣柜管理快照" onClick={() => { close(); openGlobal('personas', { asSheet: true }); }} />}
         />
       )}
       {lukerDedicated.length > 0 && (
@@ -556,7 +544,7 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
   if (bare) return inner;
   return (
     <FoldSection title="用户人设" summary={cur ? personaLabel(cur) : '没有人设'} defaultOpen want={want} action={<>
-      {hasWardrobe && <PanelBtn label="人设衣柜" onClick={() => { void openPersonaWardrobe(); }} />}
+      {hasWardrobe && <PanelBtn label="人设衣柜" onClick={() => { openGlobal('personas', { asSheet: true }); }} />}
       <PanelBtn label="编辑人设" onClick={edit} />
     </>}>
       {inner}
@@ -608,7 +596,6 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
   // 导入卡时没绑上：世界书和卡同名、又没绑给别的卡，多半就是这张卡的
   const guess = own ? known.find((w) => (w === info.name || w === info.world.importName) && !attached.includes(w) && !owners.get(w)) : undefined;
   const onCount = (info.world.state === 'ok' ? 1 : 0) + attached.filter(exists).length + globals.filter((w) => cardUses(avatar, `w:${w}`)).length + chat.length + persona.length;
-  const hasStitcher = stitcherAvailable();
   const preferredCardBook =
     (info.world.state === 'ok' && info.world.name) ||
     attached.find(exists) ||
@@ -618,7 +605,7 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
     undefined;
   return (
     <FoldSection title="世界书" summary={onCount ? `${onCount} 本启用` : '没有'} defaultOpen={info.world.state === 'missing' || info.world.state === 'unbound'} action={<>
-      {hasStitcher && <PanelBtn label="工作台" onClick={() => { void openPromptStitcher('manage_wb', preferredCardBook); }} />}
+      <PanelBtn label="工作台" onClick={() => openStarPortWorldbook(preferredCardBook, { asSheet: true })} />
     </>}>
       {info.world.state !== 'none' && <div class="stn-use-group"><GroupHead title="角色卡自带" />{cardBook}</div>}
       {guess && (
@@ -706,13 +693,13 @@ export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openSc
           <GroupHead title="角色卡里的" count={cardRows.length} />
           {!allowed && <GroupIssue text="酒馆还没允许这张卡的正则运行" button={live ? '允许运行' : undefined} onClick={() => { void cardItem?.toggle?.(true); }} />}
           {cardRows.filter((r) => match(r.name)).map((r) => (
-            <UseRow key={`c${r.key}`} name={r.name} on={r.on && allowed} onToggle={flip(r, allowed)} onEdit={live ? () => editRegex(r.key) : undefined} />
+            <UseRow key={`c${r.key}`} name={r.name} on={r.on && allowed} onToggle={flip(r, allowed)} onEdit={live ? () => openStarPortRegex('character', r.key) : undefined} />
           ))}
         </div>}
         {globRows.length > 0 && <div class="stn-use-group">
           <GroupHead title="全局" count={globRows.length} note="所有卡共用" />
           {globRows.filter((r) => match(r.name)).map((r) => (
-            <UseRow key={`g${r.id}`} name={r.name} on={r.on} sub={r.sub} onEdit={() => editRegex(r.id)}
+            <UseRow key={`g${r.id}`} name={r.name} on={r.on} sub={r.sub} onEdit={() => openStarPortRegex('global', r.id)}
               onToggle={(v) => { void setCardUse(avatar, info.name, r.key, v); }} />
           ))}
         </div>}
@@ -720,7 +707,7 @@ export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openSc
           <GroupHead title={`预设「${preset}」里的`} count={presetRows.length} note="改了会存进预设" />
           {!presetAllowed && <GroupIssue text={`酒馆还没允许预设「${preset}」的正则运行`} button="允许运行" onClick={() => { void presetItem?.toggle?.(true); }} />}
           {presetRows.filter((r) => match(r.name)).map((r) => (
-            <UseRow key={`p${r.key}`} name={r.name} on={r.on && presetAllowed} onToggle={flip(r, presetAllowed)} onEdit={() => editRegex(r.key)} />
+            <UseRow key={`p${r.key}`} name={r.name} on={r.on && presetAllowed} onToggle={flip(r, presetAllowed)} onEdit={() => openStarPortRegex('preset', r.key)} />
           ))}
         </div>}
       </>}

@@ -12,9 +12,7 @@ import { floorsText } from '../core/budget';
 import type { SentGroup, SentItem, SentView } from '../core/sentItems';
 import type { ActivatedWI } from '../tools/flow/capture';
 import type { WIInfo } from '../core/sentItems';
-import { currentPresetName } from '../tools/cards/cards';
-import { openDrawer } from '../shell/drawers';
-import { openWorldInST } from './pages/parts';
+import { openStarPortPreset, openStarPortWorldbook } from './views';
 
 export const PART_NAME: Record<Part, string> = {
   chat: '聊天记录', preset: '预设', character: '角色卡', persona: '用户人设', wi: '世界书', extension: '插件插入', other: '其他',
@@ -152,7 +150,7 @@ export function SentItemPage({ it, presetName }: { it: SentItem; presetName: str
   const where = it.part === 'wi' && w ? `世界书「${w.book}」${w.place ? ` · 插在${w.place}` : ''}`
     : it.part === 'preset' && presetName ? `预设「${presetName}」`
     : PART_NAME[it.part];
-  const canEditPreset = it.part === 'preset' && presetName && presetName === currentPresetName();
+  const canEditPreset = it.part === 'preset' && Boolean(presetName);
   return (
     <div class="stn-sent-item">
       <h3 class="stn-sent-title">{it.part === 'chat' ? it.label : fullName(it)}<Tags tags={tagsOf([it])} /></h3>
@@ -161,8 +159,8 @@ export function SentItemPage({ it, presetName }: { it: SentItem; presetName: str
       <pre class="stn-content">{it.text}</pre>
       {(w || canEditPreset) && (
         <div class="stn-row stn-sent-actions">
-          {w && <button type="button" class="stn-btn stn-btn-small" onClick={() => openWorldInST(w.book)}>编辑世界书 <i class="fa-solid fa-arrow-up-right-from-square" /></button>}
-          {canEditPreset && <button type="button" class="stn-btn stn-btn-small" onClick={() => openDrawer('preset')}>编辑预设 <i class="fa-solid fa-arrow-up-right-from-square" /></button>}
+          {w && <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortWorldbook(w.book, { asSheet: true })}>编辑世界书 <i class="fa-solid fa-arrow-up-right-from-square" /></button>}
+          {canEditPreset && <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortPreset(presetName, { asSheet: true })}>编辑预设 <i class="fa-solid fa-arrow-up-right-from-square" /></button>}
         </div>
       )}
     </div>
