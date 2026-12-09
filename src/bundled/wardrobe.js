@@ -6958,11 +6958,13 @@ function openGroupMemberPickerModal({
     document.body.appendChild(modal);
   }
   inheritEmbeddedWardrobePalette(modal);
+  // Lock to the opening layout viewport; the mobile keyboard may cover the lower part.
+  modal.style.setProperty('--pw-gp-open-height', Math.max(window.innerHeight, document.documentElement.clientHeight) + 'px');
   bindModalBackdropEvents(modal);
   modal.classList.remove('st-pw-hidden');
 
   const headerTitle = isCreate
-    ? '新建分组并选择成员'
+    ? '新建分组'
     : isMetaOnly
       ? `编辑分组「${cleanTarget}」`
       : isChar
@@ -6972,59 +6974,66 @@ function openGroupMemberPickerModal({
   const ungroupedTotal = personas.filter((p) => getProfileGroups(p.meta).length === 0).length;
   const favTotal = personas.filter((p) => p.meta.favorite).length;
   const isCustomParentSelected = initialParent === '__custom_parent__';
-  const noneParentLabel =
-    !isCreate && spOld.isSubgroup
-      ? `上级大类：无（移出「${sanitizeHtml(spOld.parent)}」，恢复为一级分组）`
-      : '上级大类：无（作为一级独立分组）';
+  const parents = [
+    { value: '', label: '无（一级分组）' },
+    ...existingParents.map(name => ({ value: name, label: name })),
+    { value: '__custom_parent__', label: '新建上级大类…' },
+  ];
+  const initialSelection = parents.find(item => item.value === initialParent) || parents[0];
 
   modal.innerHTML = `
-    <div class="st-pw-group-picker-dialog ${isMetaOnly ? 'st-pw-gp-meta-only-dialog' : ''}" role="dialog" aria-modal="true" aria-label="${escapeAttr(headerTitle)}">
+    <div class="st-pw-group-picker-dialog st-pw-gp-polished ${isMetaOnly ? 'st-pw-gp-meta-only-dialog' : ''}" role="dialog" aria-modal="true" aria-label="${escapeAttr(headerTitle)}">
       <div class="st-pw-modal-header">
         <div class="st-pw-header-left">
           <span class="st-pw-modal-title">${sanitizeHtml(headerTitle)}</span>
         </div>
         <div class="st-pw-modal-header-actions">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-gp-close-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
+          <button type="button" class="st-pw-gp-close-btn" aria-label="关闭" title="关闭"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
       </div>
 
+      <div class="st-pw-gp-main">
       <div class="st-pw-gp-controls">
         ${
           hasGroupMetaFields
             ? `
               <div class="st-pw-gp-name-wrap">
-                <div class="st-pw-gp-field-head">
-                  <span class="st-pw-gp-field-label">所属上级大类</span>
-                  <button type="button" class="st-pw-link-btn st-pw-gp-quick-new-parent" title="创建一个新的上级大类文件夹并将当前分组放进去">+ 新建大类</button>
-                </div>
+                <input type="text" id="st_pw_gp_group_name" class="text_pole st-pw-gp-name-input" aria-label="分组名称"
+                  placeholder="输入分组名称（支持 大类/子组）" value="${escapeAttr(initialGroupName)}" autocomplete="off" />
                 <div class="st-pw-gp-parent-row">
-                  <select id="st_pw_gp_parent_select" class="text_pole st-pw-gp-parent-select" title="选择已有上级大类、新建上级大类，或设为一级独立分组">
-                    <option value="" ${!initialParent ? 'selected' : ''}>${noneParentLabel}</option>
-                    ${existingParents
-                      .map(
-                        (pName) =>
-                          `<option value="${escapeAttr(pName)}" ${initialParent === pName ? 'selected' : ''}>📁 归入大类：${sanitizeHtml(pName)}</option>`
-                      )
-                      .join('')}
-                    <option value="__custom_parent__" ${isCustomParentSelected ? 'selected' : ''}>+ 新建上级大类…</option>
+                  <span class="st-pw-gp-field-label">上级大类</span>
+                  <select id="st_pw_gp_parent_select" hidden>
+                    ${parents.map(item => `<option value="${escapeAttr(item.value)}" ${item === initialSelection ? 'selected' : ''}>${sanitizeHtml(item.label)}</option>`).join('')}
                   </select>
-                  <input type="text" id="st_pw_gp_custom_parent" class="text_pole st-pw-gp-custom-parent ${isCustomParentSelected ? '' : 'st-pw-hidden'}" placeholder="输入新大类名称（如：古风）…" value="${escapeAttr(initialCustomParent)}" autocomplete="off" />
+                  <button type="button" class="st-pw-gp-parent-trigger" aria-label="选择上级大类" aria-expanded="false"
+                    aria-controls="st_pw_gp_parent_options"><span>${sanitizeHtml(initialSelection.label)}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+                  <button type="button" class="st-pw-link-btn st-pw-gp-quick-new-parent" title="创建新的上级大类">+ 新建大类</button>
+                  <div id="st_pw_gp_parent_options" class="st-pw-gp-parent-options" hidden>
+                    <input type="search" class="st-pw-themed-search" aria-label="搜索上级大类" placeholder="搜索上级大类…" autocomplete="off">
+                    <div class="st-pw-gp-parent-matches">
+                      ${parents.map(item => `<button type="button" data-pw-parent-value="${escapeAttr(item.value)}"
+                        aria-pressed="${item === initialSelection}">${sanitizeHtml(item.label)}</button>`).join('')}
+                      <div class="st-pw-gp-no-parent-match" role="status" hidden>没有匹配的大类</div>
+                    </div>
+                  </div>
+                  <input type="text" id="st_pw_gp_custom_parent" class="text_pole st-pw-gp-custom-parent ${isCustomParentSelected ? '' : 'st-pw-hidden'}"
+                    aria-label="新建上级大类名称" placeholder="输入新大类名称…" value="${escapeAttr(initialCustomParent)}" autocomplete="off" />
                 </div>
-                <div class="st-pw-gp-field-head">
-                  <span class="st-pw-gp-field-label">分组名称</span>
-                  <span class="st-pw-gp-path-preview"></span>
-                </div>
-                <input type="text" id="st_pw_gp_group_name" class="text_pole st-pw-gp-name-input" placeholder="${initialParent && !isCustomParentSelected ? `在「${escapeAttr(initialParent)}」下输入子分组名称…` : '输入组名（也可直接写 大类/子组，如：古风/仙侠）…'}" value="${escapeAttr(initialGroupName)}" autocomplete="off" />
                 <div class="st-pw-gp-name-err st-pw-hidden">请先填写分组名称</div>
                 ${
                   !isMetaOnly && sameNameBuckets.length > 0
                     ? `
                       <div class="st-pw-gp-samename-bar">
                         <div class="st-pw-gp-samename-head">
-                          <span><i class="fa-solid fa-user-group"></i> 发现同名 User（点名字一键填组名并勾选全部同名成员）：</span>
-                          <button type="button" class="st-pw-link-btn st-pw-gp-auto-all-samename" title="将所有 ≥2 个同名的 User 直接按名字各自创建并保存为分组">一键全部按同名建组 (${sameNameBuckets.length}组)</button>
+                          <span><i class="fa-solid fa-user-group" aria-hidden="true"></i> 发现 ${sameNameBuckets.length} 组同名人设</span>
+                          <div class="st-pw-gp-samename-actions">
+                            <button type="button" class="st-pw-link-btn st-pw-gp-auto-all-samename" title="按同名创建并保存所有分组">一键全建</button>
+                            <button type="button" class="st-pw-gp-samename-toggle" aria-label="收起同名建议" aria-expanded="true" aria-controls="st_pw_gp_samename_chips">
+                              <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+                            </button>
+                          </div>
                         </div>
-                        <div class="st-pw-gp-samename-chips">
+                        <div id="st_pw_gp_samename_chips" class="st-pw-gp-samename-chips ${sameNameBuckets.length > 4 ? 'is-two-rows' : ''}">
                           ${sameNameBuckets
                             .map(
                               (b) => `
@@ -7051,36 +7060,26 @@ function openGroupMemberPickerModal({
               <div class="st-pw-gp-search-row">
                 <div class="st-pw-gp-search-input-wrap">
                   <i class="fa-solid fa-magnifying-glass st-pw-gp-search-icon"></i>
-                  <input type="text" id="st_pw_gp_search" class="text_pole st-pw-gp-search-input st-pw-themed-search" placeholder="搜索 User 名称、分组、标签、世界书或角色…" autocomplete="off" />
+                  <input type="text" id="st_pw_gp_search" class="text_pole st-pw-gp-search-input st-pw-themed-search" aria-label="搜索成员" placeholder="搜索成员名称、分组或标签…" autocomplete="off" />
                   <button type="button" class="st-pw-gp-search-clear st-pw-hidden" title="清空搜索">×</button>
                 </div>
               </div>
 
               <div class="st-pw-gp-toolbar-row">
                 <div class="st-pw-group-tabs st-pw-gp-tabs">
-                  <button type="button" class="st-pw-filter-pill active" data-gp-tab="all">全部 (${personas.length})</button>
-                  <button type="button" class="st-pw-filter-pill" data-gp-tab="checked">已选 (<span class="st-pw-gp-tab-checked-num">${checkedSet.size}</span>)</button>
-                  <button type="button" class="st-pw-filter-pill" data-gp-tab="ungrouped">未分组 (${ungroupedTotal})</button>
-                  ${favTotal > 0 ? `<button type="button" class="st-pw-filter-pill" data-gp-tab="fav">收藏 (${favTotal})</button>` : ''}
+                  <button type="button" class="st-pw-filter-pill active" data-gp-tab="all">全部 ${personas.length}</button>
+                  <button type="button" class="st-pw-filter-pill" data-gp-tab="checked">已选 <span class="st-pw-gp-tab-checked-num">${checkedSet.size}</span></button>
+                  <button type="button" class="st-pw-filter-pill" data-gp-tab="ungrouped">未分组 ${ungroupedTotal}</button>
+                  <button type="button" class="st-pw-filter-pill" data-gp-tab="fav">收藏 ${favTotal}</button>
                 </div>
-                <div class="st-pw-gp-batch-btns">
-                  <button type="button" class="menu_button st-pw-mini-btn st-pw-gp-select-visible">全选当前</button>
-                  <button type="button" class="menu_button st-pw-mini-btn st-pw-gp-clear-visible">取消当前</button>
-                </div>
-              </div>
-
-              <div class="st-pw-gp-subhint">
-                ${
-                  isChar
-                    ? '默认多选：点击整行即可勾选/取消绑定到此角色（支持 Shift 连选）'
-                    : '默认多选：点击整行即可勾选，同一个 User 可同时放进多个分组（不会从原分组移出）'
-                }
+                <button type="button" class="st-pw-link-btn st-pw-gp-select-visible" aria-pressed="false" title="只操作当前筛选结果">全选</button>
               </div>
             `
         }
       </div>
 
       ${isMetaOnly ? '' : `<div class="st-pw-gp-list"></div>`}
+      </div>
 
       <div class="st-pw-gp-footer">
         ${
@@ -7090,7 +7089,7 @@ function openGroupMemberPickerModal({
                 <i class="fa-solid fa-user-plus"></i> 顺便增减组内 User (${checkedSet.size})
               </button>
             `
-            : `<span class="st-pw-gp-selected-summary">当前已勾选 <strong class="st-pw-gp-count-num">${checkedSet.size}</strong> 个 User</span>`
+            : `<span class="st-pw-gp-selected-summary">已选 <strong class="st-pw-gp-count-num">${checkedSet.size}</strong> 人</span>`
         }
         <div class="st-pw-gp-footer-btns">
           <button type="button" class="menu_button st-pw-gp-cancel-btn">取消</button>
@@ -7104,71 +7103,99 @@ function openGroupMemberPickerModal({
   const parentSelect = modal.querySelector('#st_pw_gp_parent_select');
   const customParentInput = modal.querySelector('#st_pw_gp_custom_parent');
   const quickNewParentBtn = modal.querySelector('.st-pw-gp-quick-new-parent');
-  const pathPreviewEl = modal.querySelector('.st-pw-gp-path-preview');
   const nameInput = modal.querySelector('#st_pw_gp_group_name');
   const nameErrEl = modal.querySelector('.st-pw-gp-name-err');
   const searchInput = modal.querySelector('#st_pw_gp_search');
   const searchClearBtn = modal.querySelector('.st-pw-gp-search-clear');
   const confirmBtn = modal.querySelector('.st-pw-gp-confirm-btn');
 
-  function updatePathPreview() {
-    if (!pathPreviewEl) return;
-    let chosenParent = '';
-    if (parentSelect) {
-      if (parentSelect.value === '__custom_parent__') {
-        chosenParent = String(customParentInput?.value || '').replaceAll('/', '·').trim();
-      } else {
-        chosenParent = String(parentSelect.value || '').trim();
-      }
+  const selectVisibleBtn = modal.querySelector('.st-pw-gp-select-visible');
+  const dialog = modal.querySelector('.st-pw-gp-polished');
+  const parentTrigger = modal.querySelector('.st-pw-gp-parent-trigger');
+  const parentOptions = modal.querySelector('.st-pw-gp-parent-options');
+  const parentSearch = parentOptions?.querySelector('input');
+  const parentMatches = [...(parentOptions?.querySelectorAll('[data-pw-parent-value]') || [])];
+  const sameNameToggle = modal.querySelector('.st-pw-gp-samename-toggle');
+  const sameNameChips = modal.querySelector('.st-pw-gp-samename-chips');
+
+  function syncParentPicker() {
+    if (!parentTrigger || !parentSelect) return;
+    parentTrigger.querySelector('span').textContent = parentSelect.selectedOptions[0]?.textContent || parents[0].label;
+    for (const button of parentMatches) {
+      button.setAttribute('aria-pressed', String(button.dataset.pwParentValue === parentSelect.value));
     }
-    const rawChild = String(nameInput?.value || '').trim();
-    if (parentSelect?.value === '__custom_parent__' && !chosenParent) {
-      pathPreviewEl.textContent = `待输入新大类名称 ▸ 📂 ${rawChild.replaceAll('/', '·') || '子分组'}`;
-      return;
-    }
-    if (chosenParent) {
-      pathPreviewEl.textContent = `保存后：📁 ${chosenParent} / 📂 ${rawChild.replaceAll('/', '·') || '子分组'}`;
-      return;
-    }
-    if (rawChild.includes('/')) {
-      const sp = splitGroupPath(rawChild);
-      if (sp.isSubgroup) {
-        pathPreviewEl.textContent = `保存后：📁 ${sp.parent} / 📂 ${sp.child}`;
-        return;
-      }
-    }
-    pathPreviewEl.textContent = `保存后：📁 ${rawChild || '未命名'}（一级分组）`;
   }
+  function toggleParentPicker(open) {
+    if (!parentOptions || !parentTrigger) return;
+    parentOptions.hidden = !open;
+    parentTrigger.setAttribute('aria-expanded', String(open));
+    if (open && parentSearch) {
+      parentSearch.value = '';
+      parentSearch.dispatchEvent(new Event('input'));
+    }
+  }
+  parentTrigger?.addEventListener('click', () => toggleParentPicker(parentOptions.hidden));
+  parentOptions?.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggleParentPicker(false);
+    parentTrigger.focus({ preventScroll: true });
+  });
+  dialog?.addEventListener('click', event => {
+    if (parentOptions && !parentOptions.hidden && !event.target.closest('.st-pw-gp-parent-row')) {
+      toggleParentPicker(false);
+    }
+  });
+  parentSearch?.addEventListener('input', () => {
+    const query = parentSearch.value.trim().toLowerCase();
+    let found = false;
+    for (const option of parentMatches) {
+      option.hidden = !option.textContent.toLowerCase().includes(query);
+      if (!option.hidden) found = true;
+    }
+    parentOptions.querySelector('[role="status"]').hidden = found;
+    parentOptions.querySelector('.st-pw-gp-parent-matches').scrollTop = 0;
+  });
+  for (const option of parentMatches) {
+    option.addEventListener('click', () => {
+      parentSelect.value = option.dataset.pwParentValue;
+      toggleParentPicker(false);
+      parentSelect.dispatchEvent(new Event('change'));
+    });
+  }
+  sameNameToggle?.addEventListener('click', () => {
+    if (!sameNameChips) return;
+    const collapsed = sameNameChips.hidden = !sameNameChips.hidden;
+    sameNameToggle.setAttribute('aria-expanded', String(!collapsed));
+    sameNameToggle.setAttribute('aria-label', collapsed ? '展开同名建议' : '收起同名建议');
+  });
 
   parentSelect?.addEventListener('change', () => {
     const isCustom = parentSelect.value === '__custom_parent__';
     customParentInput?.classList.toggle('st-pw-hidden', !isCustom);
     customParentInput?.classList.remove('st-pw-input-invalid');
     nameErrEl?.classList.add('st-pw-hidden');
-    updatePathPreview();
+    syncParentPicker();
     if (isCustom) {
       customParentInput?.focus();
     } else if (nameInput) {
       nameInput.placeholder = parentSelect.value
         ? `在「${parentSelect.value}」下输入子分组名称…`
-        : '输入组名（也可直接写 大类/子组，如：古风/仙侠）…';
-      nameInput.focus();
+        : '输入分组名称（支持 大类/子组）';
     }
   });
 
   quickNewParentBtn?.addEventListener('click', () => {
     if (!parentSelect) return;
     parentSelect.value = '__custom_parent__';
-    customParentInput?.classList.remove('st-pw-hidden');
-    customParentInput?.classList.remove('st-pw-input-invalid');
-    updatePathPreview();
-    customParentInput?.focus();
+    toggleParentPicker(false);
+    parentSelect.dispatchEvent(new Event('change'));
   });
 
   customParentInput?.addEventListener('input', () => {
     customParentInput.classList.remove('st-pw-input-invalid');
     nameErrEl?.classList.add('st-pw-hidden');
-    updatePathPreview();
   });
 
   customParentInput?.addEventListener('keydown', (e) => {
@@ -7186,14 +7213,11 @@ function openGroupMemberPickerModal({
     chip.addEventListener('click', () => {
       const targetSameName = chip.getAttribute('data-samename') || '';
       if (!targetSameName) return;
-      const bucket = sameNameBuckets.find(
-        (b) => b.keyLower === targetSameName.toLowerCase()
-      );
+      const bucket = sameNameBuckets.find((b) => b.keyLower === targetSameName.toLowerCase());
       if (nameInput) {
         nameInput.value = targetSameName;
         nameInput.classList.remove('st-pw-input-invalid');
         nameErrEl?.classList.add('st-pw-hidden');
-        updatePathPreview();
       }
       if (bucket) {
         checkedSet.clear();
@@ -7282,6 +7306,12 @@ function openGroupMemberPickerModal({
 
   function syncCountsAndFooter() {
     const count = checkedSet.size;
+    if (selectVisibleBtn) {
+      const allSelected = lastVisibleIds.length > 0 && lastVisibleIds.every(id => checkedSet.has(id));
+      selectVisibleBtn.disabled = !lastVisibleIds.length;
+      selectVisibleBtn.textContent = allSelected ? '取消全选' : '全选';
+      selectVisibleBtn.setAttribute('aria-pressed', String(allSelected));
+    }
     modal.querySelectorAll('.st-pw-gp-count-num, .st-pw-gp-tab-checked-num').forEach((el) => {
       el.textContent = String(count);
     });
@@ -7292,8 +7322,8 @@ function openGroupMemberPickerModal({
       if (isCreate) {
         confirmBtn.innerHTML =
           count > 0
-            ? `<i class="fa-solid fa-check"></i> 创建并加入 (${count})`
-            : `<i class="fa-solid fa-folder-plus"></i> 创建空分组`;
+            ? `创建分组（${count} 人）`
+            : '创建空分组';
       } else if (isMetaOnly) {
         confirmBtn.innerHTML = `<i class="fa-solid fa-check"></i> 保存修改`;
       } else if (isEditGroup) {
@@ -7305,10 +7335,10 @@ function openGroupMemberPickerModal({
   }
 
   function renderListItems() {
+    const visible = listEl ? getFilteredPersonas() : [];
+    lastVisibleIds = visible.map((p) => p.avatarId);
     syncCountsAndFooter();
     if (!listEl) return;
-    const visible = getFilteredPersonas();
-    lastVisibleIds = visible.map((p) => p.avatarId);
 
     if (visible.length === 0) {
       listEl.innerHTML = `<div class="st-pw-empty-state">${
@@ -7431,7 +7461,6 @@ function openGroupMemberPickerModal({
   nameInput?.addEventListener('input', () => {
     nameErrEl?.classList.add('st-pw-hidden');
     nameInput.classList.remove('st-pw-input-invalid');
-    updatePathPreview();
   });
 
   nameInput?.addEventListener('keydown', (e) => {
@@ -7485,28 +7514,21 @@ function openGroupMemberPickerModal({
     });
   });
 
-  modal.querySelector('.st-pw-gp-select-visible')?.addEventListener('click', () => {
-    if (!listEl) return;
-    for (const id of lastVisibleIds) checkedSet.add(id);
-    listEl.querySelectorAll('.st-pw-gp-item').forEach((row) => {
-      row.classList.add('is-checked');
-      const cb = row.querySelector('.st-pw-gp-check');
-      if (cb) cb.checked = true;
-    });
-    syncCountsAndFooter();
-  });
-
-  modal.querySelector('.st-pw-gp-clear-visible')?.addEventListener('click', () => {
-    if (!listEl) return;
-    for (const id of lastVisibleIds) checkedSet.delete(id);
-    if (activeTab === 'checked') {
+  selectVisibleBtn?.addEventListener('click', () => {
+    const turnOff = lastVisibleIds.length > 0 && lastVisibleIds.every(id => checkedSet.has(id));
+    for (const id of lastVisibleIds) {
+      if (turnOff) checkedSet.delete(id);
+      else checkedSet.add(id);
+    }
+    if (activeTab === 'checked' && turnOff) {
       renderListItems();
       return;
     }
-    listEl.querySelectorAll('.st-pw-gp-item').forEach((row) => {
-      row.classList.remove('is-checked');
-      const cb = row.querySelector('.st-pw-gp-check');
-      if (cb) cb.checked = false;
+    listEl?.querySelectorAll('.st-pw-gp-item').forEach(row => {
+      const selected = checkedSet.has(row.dataset.avatarId);
+      row.classList.toggle('is-checked', selected);
+      const checkbox = row.querySelector('.st-pw-gp-check');
+      if (checkbox) checkbox.checked = selected;
     });
     syncCountsAndFooter();
   });
@@ -7646,9 +7668,13 @@ function openGroupMemberPickerModal({
     }
   });
 
-  updatePathPreview();
   renderListItems();
   requestAnimationFrame(() => {
+    if (!dialog?.isConnected || modal.classList.contains('st-pw-hidden')) return;
+    if (matchMedia('(pointer: coarse)').matches) {
+      dialog.querySelector('.st-pw-gp-close-btn')?.focus({ preventScroll: true });
+      return;
+    }
     if (isCustomParentSelected && customParentInput) {
       customParentInput.focus({ preventScroll: true });
     } else if ((isCreate || isMetaOnly) && nameInput) {
@@ -8487,7 +8513,7 @@ function inheritEmbeddedWardrobePalette(modal) {
   const wardrobe = document.querySelector('#stm_pw_wardrobe_modal.stm-embedded-wardrobe');
   modal.classList.toggle('st-pw-themed-aux', Boolean(wardrobe));
   const css = wardrobe && getComputedStyle(wardrobe);
-  for (const token of ['text','em','accent','dialog-bg','input-bg','border','border-subtle','hover-bg']) {
+  for (const token of ['text','em','accent','dialog-bg','input-bg','border','border-subtle','border-strong','hover-bg','selected-bg']) {
     const prop = '--st-pw-' + token;
     const value = css?.getPropertyValue(prop).trim();
     if (value) modal.style.setProperty(prop, value);
