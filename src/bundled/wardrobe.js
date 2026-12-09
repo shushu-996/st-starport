@@ -3704,11 +3704,12 @@ function syncMultiSelectionDomInPlace() {
 
   document
     .querySelectorAll(
-      '.st-pw-multi-group-select, .st-pw-multi-char-select, .st-pw-multi-book-select, .st-pw-multi-fav-on, .st-pw-multi-fav-off, .st-pw-multi-export, .st-pw-multi-delete, .st-pw-multi-clear'
+      '.st-pw-multi-group-select, .st-pw-multi-char-select, .st-pw-multi-book-select, .st-pw-multi-fav-on, .st-pw-multi-fav-off, .st-pw-multi-export, .st-pw-multi-delete, .st-pw-multi-clear, [data-pw-needs-selection]'
     )
     .forEach((ctrl) => {
       ctrl.disabled = !hasAny;
     });
+  document.querySelectorAll('[data-pw-bulk-gate]').forEach(ctrl => ctrl.setAttribute('aria-disabled', String(!hasAny)));
 }
 
 async function executeBatchMoveToGroup(rawTargetGroup) {
@@ -5848,6 +5849,58 @@ function openWardrobeModal(initialAvatarId = null) {
   renderWardrobeModalContent({ force: true });
 }
 
+function renderWardrobeBulkHeader() {
+  return `<div class="st-pw-bulk-header">
+    <span class="st-pw-multi-count" aria-live="polite">已选 <strong class="st-pw-multi-count-num">${state.multiSelectedIds.size}</strong> 项</span>
+    <div class="st-pw-bulk-header-actions">
+      <button type="button" class="st-pw-multi-select-visible" title="全选当前列表中的可见人设">全选</button>
+      <button type="button" class="st-pw-multi-invert-visible" title="反选当前列表中的可见人设">反选</button>
+      <button type="button" class="st-pw-multi-clear" ${state.multiSelectedIds.size ? '' : 'disabled'}>清空</button>
+      <button type="button" class="st-pw-multi-exit">完成</button>
+    </div>
+  </div><div class="st-pw-bulk-search">
+    <input type="text" id="st_pw_search_input" class="text_pole st-pw-sidebar-search" aria-label="搜索要勾选的人设"
+      placeholder="搜索要勾选的人设…" value="${escapeAttr(state.searchQuery)}" autocomplete="off" />
+  </div>`;
+}
+
+function renderWardrobeBulkFooter(settings, hostChars, currentCharName, availableBooks) {
+  const disabled = state.multiSelectedIds.size ? '' : 'disabled';
+  const action = (icon, label, className, attrs = '') =>
+    `<button type="button" class="${className}" ${attrs}><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
+  const option = (kind, key, label, icon) => `<button type="button" data-pw-multi-kind="${kind}"
+    data-pw-multi-value="${escapeAttr(key)}" data-pw-needs-selection ${disabled}>
+    ${icon ? `<i class="fa-solid fa-${icon}" aria-hidden="true"></i>` : ''}<span>${sanitizeHtml(label)}</span></button>`;
+  const menu = (icon, label, heading, options, optional = false) => `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-bulk-menu">
+    <summary aria-label="${label}" ${optional ? '' : `data-pw-bulk-gate aria-disabled="${Boolean(disabled)}"`}><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></summary>
+    <div class="st-pw-action-menu-items"><span class="st-pw-menu-section">${heading}</span>${options}</div>
+  </details>`;
+  const currentGroup = state.activeFilter.startsWith('group:') ? state.activeFilter.slice('group:'.length) : '';
+  const groupOptions = (settings.groups || []).map(g => option('group', 'add:' + g, '加入分组：' + g)).join('')
+    + option('group', '__new__', '新建分组并加入', 'folder-plus')
+    + (currentGroup ? option('group', 'remove:' + currentGroup, '从当前分组移出') : '')
+    + option('group', '__ungroup__', '清空所选的全部分组');
+  const charOptions = hostChars.map(c => option('character', c.name, c.name === currentCharName ? '当前角色：' + c.name : c.name)).join('')
+    + option('character', '__custom_char__', '手动输入角色名')
+    + option('character', '__clear_all_chars__', '清空所选的角色绑定');
+  const bookOptions = `<details class="st-pw-choice st-pw-bulk-book">
+    <summary><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>批量设世界书</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+    <div class="st-pw-choice-list">
+      ${availableBooks.map(b => option('book', b, '设为主书：' + b)).join('')}
+      ${option('book', '__clear_book__', '解绑主世界书')}
+    </div>
+  </details>`;
+  return `<footer class="st-pw-bulk-footer" aria-label="批量操作">
+    ${menu('folder', '分组', '批量分组', groupOptions)}
+    ${menu('link', '绑卡', '批量绑定角色', charOptions)}
+    ${action('file-export', '导出', 'st-pw-multi-export', disabled)}
+    ${action('trash-can', '删除', 'st-pw-multi-delete st-pw-danger', disabled)}
+    ${menu('ellipsis', '更多', '更多批量操作', bookOptions
+      + action('star', '批量收藏', 'st-pw-multi-fav-on', disabled)
+      + action('star-half-stroke', '批量取消收藏', 'st-pw-multi-fav-off', disabled), true)}
+  </footer>`;
+}
+
 function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks) {
   if (!state.multiSelectMode) return '';
   const selectedCount = state.multiSelectedIds.size;
@@ -6580,10 +6633,11 @@ function renderWardrobeModalContent({ force = false } = {}) {
     : [];
 
   const isEmbedded = modal.classList.contains('stm-embedded-wardrobe');
+  const bulkMode = isEmbedded && state.multiSelectMode;
   const inline = isEmbedded ? state.inlineOptions : null;
   const inlineDetail = inline?.detail;
-  const useDetailPage = isEmbedded && (state.wardrobeDetailPage || Boolean(inlineDetail));
-  const reordering = isEmbedded && !inlineDetail && state.wardrobeReorderParent !== null;
+  const useDetailPage = isEmbedded && !bulkMode && (state.wardrobeDetailPage || Boolean(inlineDetail));
+  const reordering = isEmbedded && !bulkMode && !inlineDetail && state.wardrobeReorderParent !== null;
   if (inlineDetail) {
     const { avatarId, name, title, avatarUrl } = selectedPersona ?? {};
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
@@ -6631,9 +6685,9 @@ function renderWardrobeModalContent({ force = false } = {}) {
         </div>
       </div>`}
 
-      <div class="st-pw-workbench ${useDetailPage ? 'st-pw-show-detail' : 'st-pw-show-list'}${inlineDetail ? ' st-pw-external-detail' : ''}"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
+      <div class="st-pw-workbench ${bulkMode ? 'st-pw-bulk-mode' : ''} ${useDetailPage ? 'st-pw-show-detail' : 'st-pw-show-list'}${inlineDetail ? ' st-pw-external-detail' : ''}"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
         <aside class="st-pw-sidebar" tabindex="-1" aria-label="人设列表">
-          ${isEmbedded ? '<div class="st-pw-wardrobe-home-card">' + compactActive : ''}
+          ${bulkMode ? renderWardrobeBulkHeader() : `${isEmbedded ? '<div class="st-pw-wardrobe-home-card">' + compactActive : ''}
           ${renderLeftHeaderControlsHtml({
             mode: 'modal',
             compact: isEmbedded,
@@ -6654,10 +6708,10 @@ function renderWardrobeModalContent({ force = false } = {}) {
             </div><progress aria-label="扫描使用统计进度"></progress>
           </div></div>` : ''}
           ${reordering ? '' : compactPrefs}
-          ${reordering ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}
+          ${reordering || isEmbedded ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}`}
 
           <!-- 分组树列表：同一角色下绑的多个 User 自动归在一组，自定义组也自动归在一组 -->
-          <div class="st-pw-persona-list is-view-${escapeAttr(settings.viewMode || 'standard')}" ${reordering ? 'hidden' : ''}>
+          <div class="st-pw-persona-list is-view-${escapeAttr(bulkMode ? 'standard' : settings.viewMode || 'standard')}" ${reordering ? 'hidden' : ''}>
             ${buildGroupedTreeSectionsHtml(
               personas,
               selectedPersona?.avatarId,
@@ -6669,6 +6723,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
             )}
           </div>
           ${reordering ? renderWardrobeGroupOrder(customGroups, state.wardrobeReorderParent) : ''}
+          ${bulkMode ? renderWardrobeBulkFooter(settings, hostChars, currentCharName, availableBooks) : ''}
         </aside>
 
         <div class="st-pw-column-resize" role="separator" aria-label="调整人设列表宽度" aria-orientation="vertical" tabindex="0"></div>
@@ -7823,7 +7878,7 @@ function renderRightBlockToggleHtml(blockId, titleText, summaryText = '', collap
   `;
 }
 
-function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharName = '') {
+function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharName = '', compact = false) {
   const rawList = Array.isArray(persona?.meta?.boundCharacters) ? persona.meta.boundCharacters : [];
   const curLower = String(currentCharName || '').toLowerCase();
   const sortedBound = [...rawList].sort((a, b) => {
@@ -7874,18 +7929,25 @@ function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharNam
           `
           : ''
       }
-      <select id="st_pw_bind_char_select" class="text_pole st-pw-char-add-select">
+      ${compact ? `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-detail-char-picker">
+        <summary aria-label="选择角色卡加入该角色组">+ 选择角色卡加入该角色组 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+        <div class="st-pw-action-menu-items">
+          <input type="search" class="st-pw-choice-search" aria-label="搜索角色卡" placeholder="搜索角色卡…" autocomplete="off">
+          ${unboundHostChars.map(c => `<button type="button" data-pw-detail-bind-char="${escapeAttr(c.name)}">${sanitizeHtml(c.name)}</button>`).join('')}
+          <button type="button" data-pw-detail-bind-char="__custom__">手动输入角色名…</button>
+        </div>
+      </details>` : `<select id="st_pw_bind_char_select" class="text_pole st-pw-char-add-select">
         <option value="">+ 选择角色卡加入该角色组…</option>
         ${unboundHostChars
           .map((c) => `<option value="${escapeAttr(c.name)}">${sanitizeHtml(c.name)}</option>`)
           .join('')}
         <option value="__custom__">手动输入角色名…</option>
-      </select>
+      </select>`}
     </div>
   `;
 }
 
-function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('right:stats')) {
+function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('right:stats'), compact = false) {
   const stats = getPersonaUsageSummary(persona.avatarId);
   const collapsedSummary = `${stats.charCount}角 · ${stats.chatCount}档 · ${formatDurationShort(stats.durationMs)}`;
   return `
@@ -7895,7 +7957,7 @@ function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('r
         <div class="st-pw-inline-header-btns">
 
           ${
-            !collapsed && stats.byCharacter.length > 0
+            !compact && !collapsed && stats.byCharacter.length > 0
               ? `
                 <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-stats-detail-btn">
                   ${state.showStatsDetail ? '收起明细' : '角色明细'}
@@ -7939,7 +8001,7 @@ function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('r
             </div>
 
             ${
-              state.showStatsDetail && stats.byCharacter.length > 0
+              !compact && state.showStatsDetail && stats.byCharacter.length > 0
                 ? `
                   <div class="st-pw-compact-rows">
                     ${stats.byCharacter
@@ -8285,14 +8347,14 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
             : ''
         }
       </div>
-      ${bindingCollapsed ? '' : renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharName)}
+      ${bindingCollapsed ? '' : renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharName, compact)}
     </div>
 
     <!-- 变体克隆 & 状态快照预设 -->
     ${renderPresetsAndCloneBlockHtml(persona, collapsedBlock('right:presets'))}
 
     <!-- 使用足迹统计 -->
-    ${renderUsageStatsBlockHtml(persona, collapsedBlock('right:stats'))}
+    ${renderUsageStatsBlockHtml(persona, collapsedBlock('right:stats'), compact)}
     ${compact ? '</section>' : ''}
 
     <!-- 独立衣柜保留原版描述编辑器 -->
@@ -9142,6 +9204,21 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
     });
   });
 
+  modal.querySelectorAll('[data-pw-bulk-gate]').forEach(summary => {
+    summary.addEventListener('click', event => {
+      if (!state.multiSelectedIds.size) event.preventDefault();
+    });
+  });
+  modal.querySelectorAll('[data-pw-multi-kind]').forEach(button => {
+    button.addEventListener('click', async () => {
+      if (!getValidMultiSelectedIds().length) return;
+      const value = button.dataset.pwMultiValue;
+      if (button.dataset.pwMultiKind === 'group') await executeBatchMoveToGroup(value);
+      else if (button.dataset.pwMultiKind === 'character') await executeBatchCharacterAction(value);
+      else if (button.dataset.pwMultiKind === 'book') await executeBatchWorldbookAction(value);
+    });
+  });
+
   modal.querySelectorAll('.st-pw-multi-group-select').forEach((sel) => {
     sel.addEventListener('change', async (e) => {
       const val = e.target.value;
@@ -9404,21 +9481,24 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
     }
   });
 
-  modal.querySelector('#st_pw_bind_char_select')?.addEventListener('change', async (e) => {
-    const selectEl = e.target;
-    let val = selectEl.value;
-    if (!val) return;
-    if (val === '__custom__') {
-      val =
-        (await promptUserText('手动输入角色卡名称', '', {
-          placeholder: '输入要绑定的角色卡名称…',
-        })) || '';
-    }
-    if (val.trim()) {
-      await bindPersonaToCharacter(selectedPersona.avatarId, val.trim());
-    } else {
-      selectEl.value = '';
-    }
+  const bindFromDetail = async value => {
+    if (!value) return;
+    const name = value === '__custom__'
+      ? (await promptUserText('手动输入角色卡名称', '', { placeholder: '输入要绑定的角色卡名称…' })) || ''
+      : value;
+    if (name.trim()) await bindPersonaToCharacter(selectedPersona.avatarId, name.trim());
+  };
+  modal.querySelector('#st_pw_bind_char_select')?.addEventListener('change', event => {
+    const value = event.target.value;
+    event.target.value = '';
+    void bindFromDetail(value);
+  });
+  modal.querySelectorAll('[data-pw-detail-bind-char]').forEach(button => {
+    button.addEventListener('click', () => {
+      const menu = button.closest('details');
+      if (menu) menu.open = false;
+      void bindFromDetail(button.dataset.pwDetailBindChar);
+    });
   });
 
   modal.querySelectorAll('.st-pw-chip-remove').forEach((btn) => {
@@ -10053,7 +10133,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 ? `<button type="button" class="st-pw-link-btn st-pw-multi-select-section" title="全选或取消本组所有可见人设">全选本组</button>`
                 : ''
             }
-            ${compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
+            ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
               <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(isSubfolder ? splitGroupPath(grp.name).parent : '')}"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
               <button type="button" class="st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此分组</span></button>
               <button type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-user-plus"></i><span>添加成员</span></button>
@@ -10176,7 +10256,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
               <span class="st-pw-tiny-tag">${node.children.length}子组</span>
             </div>
             <div class="st-pw-folder-actions">
-              ${compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
+              ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
                 <button type="button" class="st-pw-open-reorder"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
                 <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-list-ol"></i><span>调整子组顺序</span></button>
                 <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此大类</span></button>
