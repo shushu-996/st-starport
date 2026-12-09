@@ -2469,14 +2469,38 @@ select.st-ps-select {
   color: var(--ps-text-main, #f4f6f9);
 }
 
+/* Only the existing-group list should shrink when the footer help expands. */
 .st-ps-grp-body {
-  padding: 14px 16px;
+  padding: 14px 16px 8px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
+  gap: 10px;
   min-height: 0;
+}
+
+.st-ps-grp-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.st-ps-grp-selection-summary {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-ps-grp-create-area {
+  flex: none;
+  padding: 0 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.st-ps-grp-card > :is(.st-ps-grp-head, .st-ps-grp-foot, .st-ps-grp-order) {
+  flex: none;
 }
 
 .st-ps-grp-section-head {

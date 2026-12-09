@@ -510,7 +510,7 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
         </div>
 
         <div class="st-ps-grp-body">
-          <div class="st-ps-grp-hint">本次：${selectedItems.slice(0, 3).map((item) => escapeHtml(item.name)).join('、')}${selectedItems.length > 3 ? ` 等 ${selectedItems.length} 项` : ''}</div>
+          <div class="st-ps-grp-hint st-ps-grp-selection-summary">本次：${selectedItems.slice(0, 3).map((item) => escapeHtml(item.name)).join('、')}${selectedItems.length > 3 ? ` 等 ${selectedItems.length} 项` : ''}</div>
           <div class="st-ps-grp-section">
             <div class="st-ps-grp-section-head">
               <span class="st-ps-grp-section-label">选择已有分组</span>
@@ -523,9 +523,10 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
             ` : ''}
             <div class="st-ps-grp-list"></div>
           </div>
+        </div>
 
+        <div class="st-ps-grp-create-area">
           <div class="st-ps-grp-divider"></div>
-
           <div class="st-ps-grp-create-card">
             <button type="button" class="st-ps-grp-create-trigger" data-grp-action="activate-create" aria-controls="stm_ps_group_picker_create">
               <span class="st-ps-grp-plus">+</span>
@@ -540,7 +541,7 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
 
         <div class="st-ps-grp-order">
           <label><input type="checkbox" data-grp-keep-order /> 不调整条目顺序</label>
-          <button type="button" class="menu_button" data-grp-action="order-help" aria-label="查看排序说明" aria-expanded="false" aria-controls="stm_ps_group_order_help">?</button>
+          <button type="button" class="st-ps-grp-help-button" data-grp-action="order-help" aria-label="查看排序说明" aria-expanded="false" aria-controls="stm_ps_group_order_help">?</button>
           <div id="stm_ps_group_order_help" class="st-ps-grp-hint" hidden>只改分组，条目留在原位。相隔的条目可能显示成几段同名分组。</div>
         </div>
         <div class="st-ps-dialog-actions st-ps-grp-foot">
@@ -556,7 +557,7 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
     const createCardEl = dialog.querySelector('.st-ps-grp-create-card');
     const createButton = dialog.querySelector('.st-ps-grp-create-trigger');
     const newInputEl = dialog.querySelector('.st-ps-grp-new-input');
-    const hintEl = dialog.querySelector('.st-ps-grp-hint');
+    const hintEl = dialog.querySelector('.st-ps-grp-create-field .st-ps-grp-hint');
     const confirmBtn = dialog.querySelector('.st-ps-grp-confirm-btn');
 
     let creating = groups.length === 0;
@@ -4041,9 +4042,35 @@ function reorderPresetDraftEntry(sourceId, targetId, pos = 'before') {
   reorderPresetDraftItemsRelative([sourceId], targetId, pos);
 }
 
+function stepPresetItemInGroupedOrder(presetData, itemId, direction) {
+  if (direction !== 'up' && direction !== 'down') return false;
+  const ordered = extractPresetInspectItems(presetData).filter((item) => item.inOrder);
+  const index = ordered.findIndex((item) => item.identifier === itemId);
+  const neighbor = ordered[index + (direction === 'up' ? -1 : 1)];
+  if (index < 0 || !neighbor) return false;
+  const groups = buildPresetGroupingModel(ordered, presetData).entries.filter((entry) => entry.kind === 'group');
+  const source = groups.find((entry) => entry.items.some((item) => item.identifier === itemId));
+  const target = groups.find((entry) => entry.items.some((item) => item.identifier === neighbor.identifier));
+  const side = direction === 'up' ? 'before' : 'after';
+  if (target && target.groupKey !== source?.groupKey) {
+    return Boolean(dropPresetItemsIntoGroup(presetData, [itemId], target.groupKey, { identifier: neighbor.identifier, side }));
+  }
+  const moved = movePresetGroupBlock(presetData, [itemId], [neighbor.identifier], side);
+  if (moved && source && !target) detachPromptIdsFromTargetBaibaiGroup(presetData, [itemId]);
+  return moved;
+}
+
 function stepMovePresetDraftEntry(itemId, direction) {
   if (!state.presetDraft || !itemId) return;
   const draftData = state.presetDraft.data;
+  if (state.workspaceView === 'manage' && state.presetTargetGroupMode !== 'flat' &&
+      state.managePresetFilter === 'all_ordered' && !state.manageSearch.trim()) {
+    if (stepPresetItemInGroupedOrder(draftData, itemId, direction)) {
+      state.presetDraft.dirty = true;
+      ensureTargetGroupsExpandedForIds([itemId]);
+    }
+    return;
+  }
   for (const bucket of draftData.prompt_order) {
     if (!Array.isArray(bucket?.order)) continue;
     const idx = bucket.order.findIndex((o) => String(o?.identifier || '') === itemId);
@@ -14003,4 +14030,4 @@ export async function openStandaloneStitcherModal(initialMode = 'preset', target
   await openWorkbenchModal(initialMode);
 }
 
-export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, movePresetGroupBlock };
+export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, movePresetGroupBlock, stepPresetItemInGroupedOrder };

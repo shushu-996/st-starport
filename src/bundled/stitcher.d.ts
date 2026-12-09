@@ -53,3 +53,6 @@ export function movePresetGroupBlock(
 export function dropPresetItemsIntoGroup(
   presetData: unknown, movingIds: string[], groupKey: string, position?: { identifier: string; side: 'before' | 'after' } | null
 ): { id: string; name: string } | null;
+export function stepPresetItemInGroupedOrder(
+  presetData: unknown, itemId: string, direction: 'up' | 'down'
+): boolean;

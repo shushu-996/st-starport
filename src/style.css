@@ -8575,20 +8575,25 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 }
 
 /* The circle is a quiet inline hint; keep the actual hit area larger. */
-.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"] {
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button {
   width: 30px !important;
   min-width: 30px !important;
   height: 30px;
   padding: 0;
   border: 0 !important;
   border-radius: 50% !important;
-  box-shadow: none;
+  display: inline-grid;
+  place-items: center;
+  appearance: none;
+  box-shadow: none !important;
   background: transparent !important;
   color: var(--ps-text-muted) !important;
   font-size: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"]::before {
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button::before {
   content: "?";
   display: grid;
   place-items: center;
@@ -8600,17 +8605,21 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   font: 600 10px/1 system-ui, sans-serif;
 }
 
-.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"]:is(:hover, [aria-expanded="true"]) {
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button:is(:hover, [aria-expanded="true"]) {
   color: var(--ps-text-main) !important;
 }
 
-.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"]:focus-visible {
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button:focus {
+  outline: none;
+}
+
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button:focus-visible::before {
   outline: 2px solid var(--ps-ice);
-  outline-offset: 0;
+  outline-offset: 2px;
 }
 
 @media (max-width: 600px), (pointer: coarse) {
-  .st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"] {
+  .st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button {
     width: 44px !important;
     min-width: 44px !important;
     height: 44px;

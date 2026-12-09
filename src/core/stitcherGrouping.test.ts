@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, movePresetGroupBlock } from '../bundled/stitcher';
+import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, movePresetGroupBlock, stepPresetItemInGroupedOrder } from '../bundled/stitcher';
 
 describe('stitcher preset grouping model', () => {
   const samplePrompts = [
@@ -338,5 +338,41 @@ describe('inserting a dragged row between the rows of a different group', () => 
     const before = JSON.stringify(p);
     expect(dropPresetItemsIntoGroup(p, ['mo'], 'bbt:jail', { identifier: 'other', side: 'before' })).toBeNull();
     expect(JSON.stringify(p)).toBe(before);
+  });
+});
+
+describe('preset arrow keys follow the neighboring row in grouped view', () => {
+  it('moves 1→2→3, joins the destination group in the first step, and never splits it', () => {
+    const initial = ['mo', 'j1', 'j2', 'j3', 'loose', 't2'];
+    const preset = {
+      prompts: initial.map(identifier => ({ identifier, name: identifier, content: 'prompt' })),
+      prompt_order: [
+        { character_id: 100001, order: initial.map(identifier => ({ identifier, enabled: identifier === 'mo' })) },
+        { character_id: 17, order: initial.map(identifier => ({ identifier, enabled: identifier !== 'mo' })) },
+      ],
+      extensions: {
+        luker: { prompt_groups: [
+          { id: 'top', name: '顶部', identifiers: ['mo','t2'] },
+          { id: 'jail', name: '顶部越狱', identifiers: ['j1','j2','j3'], collapsed: true },
+        ] },
+      },
+    };
+    const model = () => buildPresetGroupingModel(extractPresetInspectItems(preset), preset).entries;
+    const groupNames = () => model().filter(e => e.kind === 'group').map(e => e.groupName);
+    const order = () => preset.prompt_order[0].order.map(row => row.identifier);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'up')).toBe(false);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'down')).toBe(true);
+    expect(order()).toEqual(['j1','mo','j2','j3','loose','t2']);
+    expect(groupNames()).toEqual(['顶部越狱','顶部']);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'down')).toBe(true);
+    expect(order()).toEqual(['j1','j2','mo','j3','loose','t2']);
+    expect(groupNames()).toEqual(['顶部越狱','顶部']);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'down')).toBe(true);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'down')).toBe(true);
+    expect(model().some(e => e.kind === 'item' && e.item.identifier === 'mo')).toBe(true);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'up')).toBe(true);
+    expect(stepPresetItemInGroupedOrder(preset, 'mo', 'up')).toBe(true);
+    expect(groupNames()).toEqual(['顶部越狱','顶部']);
+    expect(preset.prompt_order.map(b => b.order.find(row => row.identifier === 'mo')?.enabled)).toEqual([true,false]);
   });
 });

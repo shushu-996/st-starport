@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.40.js",
-  "css": "dist/style-3.2.19-test.40.css",
+  "js": "dist/entry-3.2.19-test.41.js",
+  "css": "dist/style-3.2.19-test.41.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.40",
+  "version": "3.2.19-test.41",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "组内条目可拖到别组的具体行间，并同步改变归属；整组拖动保持不变。"
+  "stn_whats_new": "分组视图的上下箭头跨组时同步归组；问号说明不再挤掉新建分组。"
 }
