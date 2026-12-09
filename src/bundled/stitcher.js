@@ -540,8 +540,8 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
         </div>
 
         <div class="st-ps-grp-order">
-          <label><input type="checkbox" data-grp-keep-order /> 不调整条目顺序</label>
-          <button type="button" class="st-ps-grp-help-button" data-grp-action="order-help" aria-label="查看排序说明" aria-expanded="false" aria-controls="stm_ps_group_order_help">?</button>
+          <label><input type="checkbox" data-grp-keep-order /><span>不调整条目顺序</span></label>
+          <button type="button" class="st-ps-grp-help-button" data-grp-action="order-help" aria-label="查看排序说明" aria-expanded="false" aria-controls="stm_ps_group_order_help"><span class="st-ps-grp-help-glyph" aria-hidden="true">?</span></button>
           <div id="stm_ps_group_order_help" class="st-ps-grp-hint" hidden>只改分组，条目留在原位。相隔的条目可能显示成几段同名分组。</div>
         </div>
         <div class="st-ps-dialog-actions st-ps-grp-foot">
@@ -696,6 +696,68 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
     }
     if (creating) newInputEl.focus();
   });
+}
+
+const PRESET_CONTENT_EDITOR_ID = 'stm_ps_preset_content_editor';
+
+function renderPresetContentExpandButton(identifier) {
+  return `<button type="button" class="st-ps-preset-content-expand" data-action="expand-draft-preset-content" data-item-id="${escapeAttr(identifier)}" aria-label="全屏编辑条目正文" title="全屏编辑条目正文"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5H2.5V6m7.5-3.5h3.5V6M2.5 10v3.5H6m4 0h3.5V10"/></svg></button>`;
+}
+
+function openPresetContentEditor(itemId) {
+  const draft = state.presetDraft;
+  const item = draft?.data?.prompts?.find((entry) => entry?.identifier === itemId);
+  if (!item || isPureMarkerPrompt(item) || document.getElementById(PRESET_CONTENT_EDITOR_ID)) return;
+  const originalValue = String(item.content ?? '');
+  const dialog = document.createElement('dialog');
+  dialog.id = PRESET_CONTENT_EDITOR_ID;
+  dialog.className = 'st-ps-async-dialog st-ps-preset-content-dialog';
+  dialog.setAttribute('aria-labelledby', 'stm_ps_preset_content_title');
+  dialog.innerHTML = `
+    <div class="st-ps-dialog-card st-ps-preset-content-card">
+      <header class="st-ps-preset-content-header">
+        <button type="button" class="st-ps-preset-content-close" data-preset-content-close aria-label="关闭全屏编辑" autofocus>×</button>
+        <div class="st-ps-dialog-title" id="stm_ps_preset_content_title">${escapeHtml(item.name || '编辑条目')}</div>
+        <button type="button" class="menu_button st-ps-btn-accent" data-preset-content-save>保存条目</button>
+      </header>
+      <textarea class="text_pole st-ps-preset-content-text" aria-label="条目正文" spellcheck="false"></textarea>
+    </div>
+  `;
+  const field = dialog.querySelector('.st-ps-preset-content-text');
+  field.value = originalValue;
+  let asking = false;
+  const close = () => {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  };
+  const cancel = async () => {
+    if (asking) return;
+    if (field.value !== originalValue) {
+      asking = true;
+      try {
+        if (!await confirmUserAction('放弃本次编辑？', '条目正文有未保存的改动。', { okText: '放弃改动', cancelText: '继续编辑', danger: true })) return;
+      } finally { asking = false; }
+    }
+    close();
+  };
+  dialog.querySelector('[data-preset-content-close]').addEventListener('click', cancel);
+  dialog.addEventListener('cancel', (ev) => { ev.preventDefault(); void cancel(); });
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.querySelector('[data-preset-content-save]').addEventListener('click', () => {
+    const currentItem = state.presetDraft === draft && draft.data.prompts.find((entry) => entry?.identifier === itemId);
+    if (currentItem !== item || String(item.content ?? '') !== originalValue) {
+      notifyToast('warning', '这个条目已在别处改动，请先复制当前正文，再重新打开条目。');
+      return;
+    }
+    if (field.value !== originalValue) {
+      item.content = field.value;
+      draft.dirty = true;
+    }
+    close();
+    renderWorkbenchModal();
+  });
+  document.body.appendChild(dialog);
+  try { dialog.showModal(); } catch (_e) { dialog.setAttribute('open', 'open'); }
 }
 
 function notifyHostResourcesMutated() {
@@ -8119,6 +8181,7 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
                         ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}" title="剥去外层 {{setvar::...}} 壳，保留内部正文直接发送给 AI">剥去 setvar 变量壳</button>`
                         : ''
                     }
+                    ${renderPresetContentExpandButton(item.identifier)}
                   </div>
                   <textarea class="text_pole st-ps-ed-textarea" rows="4" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
                 </div>`
@@ -9011,6 +9074,7 @@ function renderStandaloneManagePaneHtml() {
                         ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}">剥去 setvar 变量壳</button>`
                         : ''
                     }
+                    ${renderPresetContentExpandButton(item.identifier)}
                   </div>
                   <textarea class="text_pole st-ps-ed-textarea" rows="5" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
                 </div>`
@@ -9798,6 +9862,7 @@ function cleanupPointerDragState() {
 
 function closeWorkbenchModal() {
   dismissBaibaiGroupPicker();
+  document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
@@ -12845,6 +12910,11 @@ function bindModalDelegatedEvents(modal) {
       }
       return;
     }
+    if (action === 'expand-draft-preset-content') {
+      ev.stopPropagation();
+      openPresetContentEditor(actionEl.getAttribute('data-item-id'));
+      return;
+    }
     if (action === 'move-draft-preset-item') {
       ev.stopPropagation();
       stepMovePresetDraftEntry(
@@ -13792,7 +13862,8 @@ function registerSlashCommand() {
 function registerBackGestureAndEsc() {
   const onKeyDown = (ev) => {
     if (ev.key === 'Escape' && !ev.defaultPrevented && state.modalOpen &&
-      !document.getElementById('stm_ps_confirm_dialog') && !document.getElementById(GROUP_PICKER_DIALOG_ID)) {
+      !document.getElementById('stm_ps_confirm_dialog') && !document.getElementById(GROUP_PICKER_DIALOG_ID) &&
+      !document.getElementById(PRESET_CONTENT_EDITOR_ID)) {
       ev.stopPropagation();
       closeWorkbenchModal();
     }
@@ -13808,6 +13879,11 @@ function registerBackGestureAndEsc() {
     const confirmDlg = document.getElementById('stm_ps_confirm_dialog');
     if (confirmDlg) {
       confirmDlg.querySelector('[data-dialog-action="cancel"]')?.click();
+      return true;
+    }
+    const contentEditor = document.getElementById(PRESET_CONTENT_EDITOR_ID);
+    if (contentEditor) {
+      contentEditor.querySelector('[data-preset-content-close]')?.click();
       return true;
     }
     if (state.modalOpen) {
@@ -13991,6 +14067,7 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
 
 export function unmountInlineStitcher() {
   dismissBaibaiGroupPicker();
+  document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');

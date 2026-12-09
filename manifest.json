@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.41.js",
-  "css": "dist/style-3.2.19-test.41.css",
+  "js": "dist/entry-3.2.19-test.42.js",
+  "css": "dist/style-3.2.19-test.42.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.41",
+  "version": "3.2.19-test.42",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "分组视图的上下箭头跨组时同步归组；问号说明不再挤掉新建分组。"
+  "stn_whats_new": "条目正文可全屏编辑，顶部保存条目；排序说明小问号与文字对齐。"
 }

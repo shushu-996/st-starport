@@ -2822,3 +2822,85 @@ select.st-ps-select {
   outline-offset: -2px;
   background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5386cf)) 15%, transparent) !important;
 }
+
+.st-ps-editor-row .st-ps-preset-content-expand,
+.st-ps-preset-content-close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ps-text-muted, currentColor);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.st-ps-editor-row .st-ps-preset-content-expand { margin-inline-start: auto; }
+.st-ps-editor-row .st-ps-preset-content-expand:is(:hover, :focus-visible),
+.st-ps-preset-content-close:is(:hover, :focus-visible) {
+  background: var(--ps-bg-button-hover, transparent);
+  color: var(--ps-text-main, currentColor);
+}
+dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
+  box-sizing: border-box;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+}
+.st-ps-preset-content-card {
+  box-sizing: border-box;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+  gap: 0;
+}
+.st-ps-preset-content-header {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ps-border-strong);
+}
+.st-ps-preset-content-header .st-ps-dialog-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-ps-preset-content-header .menu_button {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.st-ps-preset-content-close {
+  width: 36px;
+  height: 36px;
+  font-size: 22px;
+}
+.st-ps-preset-content-dialog .st-ps-preset-content-text {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 !important;
+  padding: 12px 14px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  resize: none !important;
+  background: var(--ps-bg-input) !important;
+  color: var(--ps-text-main) !important;
+  font: 16px/1.55 ui-monospace, monospace !important;
+  outline: none;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .st-ps-editor-row .st-ps-preset-content-expand { width: 36px; height: 32px; }
+  .st-ps-preset-content-header :is(.menu_button, .st-ps-preset-content-close) { min-height: 42px; }
+}

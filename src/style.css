@@ -8575,10 +8575,22 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 }
 
 /* The circle is a quiet inline hint; keep the actual hit area larger. */
+.st-ps-group-picker-dialog .st-ps-grp-order {
+  align-items: center;
+  gap: 4px 0;
+}
+
+.st-ps-group-picker-dialog .st-ps-grp-order label {
+  align-items: center;
+  line-height: 1.2;
+}
+
 .st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button {
+  flex: 0 0 30px;
   width: 30px !important;
   min-width: 30px !important;
   height: 30px;
+  margin: 0;
   padding: 0;
   border: 0 !important;
   border-radius: 50% !important;
@@ -8588,21 +8600,19 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   box-shadow: none !important;
   background: transparent !important;
   color: var(--ps-text-muted) !important;
-  font-size: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button::before {
-  content: "?";
+.st-ps-grp-help-glyph {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
   border: 1px solid currentColor;
   border-radius: 50%;
-  font: 600 10px/1 system-ui, sans-serif;
+  font: 600 8px/1 system-ui, sans-serif;
 }
 
 .st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button:is(:hover, [aria-expanded="true"]) {
@@ -8613,15 +8623,16 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   outline: none;
 }
 
-.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button:focus-visible::before {
-  outline: 2px solid var(--ps-ice);
+.st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button:focus-visible .st-ps-grp-help-glyph {
+  outline: 1px solid var(--ps-ice);
   outline-offset: 2px;
 }
 
 @media (max-width: 600px), (pointer: coarse) {
   .st-ps-group-picker-dialog .st-ps-grp-order .st-ps-grp-help-button {
+    flex-basis: 44px;
     width: 44px !important;
     min-width: 44px !important;
-    height: 44px;
+    height: 40px;
   }
 }

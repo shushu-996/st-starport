@@ -402,7 +402,7 @@ function installTauriTavernBackBridge(): void {
   g.__TAURITAVERN_HANDLE_BACK__ = (): boolean => {
     const stitcherCancel = document.querySelector<HTMLElement>(
       '#stm_ps_group_picker_dialog[open] [data-grp-action="cancel"], #stm_ps_confirm_dialog[open] [data-dialog-action="cancel"]',
-    );
+    ) ?? document.querySelector<HTMLElement>('#stm_ps_preset_content_editor[open] [data-preset-content-close]');
     if (stitcherCancel) {
       stitcherCancel.click();
       return true;
