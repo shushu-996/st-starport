@@ -1,4 +1,5 @@
 import './wardrobe.css';
+import { clonePersonaAvatarRotation } from '../st/avatarRotation';
 /**
  * st-persona-wardrobe — User 人设与世界书管理
  * Copyright (C) 2026 Wellilam
@@ -4234,9 +4235,9 @@ async function applyPersonaSnapshotPreset(persona, presetId) {
 }
 
 /**
- * 完整克隆 User 变体（连带头像文件、人设描述、主世界书、附加世界书、随身设定、所属自定义组、绑定角色组与全部快照预设）
+ * 完整克隆 User 变体（连带头像文件、头像轮换、人设描述、主世界书、附加世界书、随身设定、所属自定义组、绑定角色组与全部快照预设）
  */
-async function clonePersonaVariant(sourcePersona, { customName = '', fromPreset = null } = {}) {
+export async function clonePersonaVariant(sourcePersona, { customName = '', fromPreset = null } = {}) {
   if (!sourcePersona) return null;
   await probeHostModules();
 
@@ -4246,7 +4247,7 @@ async function clonePersonaVariant(sourcePersona, { customName = '', fromPreset 
   const rawName =
     customName ||
     (await promptUserText('输入克隆出的新 User 变体名称', defaultVariantName, {
-      subtitle: '将连同头像、世界书、随身设定与状态快照完整克隆',
+      subtitle: '将连同头像、头像轮换、世界书、随身设定与状态快照完整克隆',
     }));
   if (!rawName || !rawName.trim()) return null;
   const cleanName = rawName.trim();
@@ -4366,6 +4367,7 @@ async function clonePersonaVariant(sourcePersona, { customName = '', fromPreset 
     await bindPersonaToCharacter(newAvatarId, charName);
   }
 
+  clonePersonaAvatarRotation(sourcePersona.avatarId, newAvatarId);
   saveSettings();
 
   if (state.diskAvatarSet instanceof Set) {

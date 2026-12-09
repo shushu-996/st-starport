@@ -8,3 +8,7 @@ export function mountInlineWardrobe(hostEl: HTMLElement, options?: {
 export function unmountInlineWardrobe(): void;
 export function openStandaloneWardrobeModal(initialAvatarId?: string | null): Promise<void>;
 export function runBundledWardrobeInterceptor(chat: unknown[], contextSize: number, abort: unknown, type: string): Promise<void>;
+export function clonePersonaVariant(
+  sourcePersona: { avatarId: string; name: string; avatarUrl?: string; description?: string; lorebook?: string; meta: object },
+  options?: { customName?: string; fromPreset?: { id: string; name: string; description?: string; lorebook?: string } | null },
+): Promise<string | null>;

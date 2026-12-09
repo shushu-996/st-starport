@@ -26,6 +26,14 @@ export function updateAvatarRotation(target: AvatarRotationTarget, changes: Part
   refreshChatAvatars();
 }
 
+/** Copy the pool and settings, not any avatar already assigned to chat messages. */
+export function clonePersonaAvatarRotation(sourceId: string, newId: string): void {
+  if (!sourceId || !newId || sourceId === newId) return;
+  const rotations = settings().personaAvatarRotations;
+  if (!rotations || !Object.hasOwn(rotations, sourceId)) return;
+  updateAvatarRotation({ kind: 'persona', id: newId }, structuredClone(rotations[sourceId]));
+}
+
 /** The avatar last shown by this speaker in the current chat, including after a reload. */
 export function currentRotationImage(target: AvatarRotationTarget): string | undefined {
   void avatarRotationTick.value;

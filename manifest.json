@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.42.js",
-  "css": "dist/style-3.2.19-test.42.css",
+  "js": "dist/entry-3.2.19-test.43.js",
+  "css": "dist/style-3.2.19-test.43.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.42",
+  "version": "3.2.19-test.43",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "条目正文可全屏编辑，顶部保存条目；排序说明小问号与文字对齐。"
+  "stn_whats_new": "克隆 User 变体时保留头像轮换池及设置，原人设与副本可独立编辑。"
 }
