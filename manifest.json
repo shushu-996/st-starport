@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.34.js",
-  "css": "dist/style-3.2.19-test.34.css",
+  "js": "dist/entry-3.2.19-test.35.js",
+  "css": "dist/style-3.2.19-test.35.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.34",
+  "version": "3.2.19-test.35",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设归组默认移动选中条目，支持不调整顺序；修复旧分组丢失和串组。"
+  "stn_whats_new": "工作台改名、确认和建组弹窗跟随内置主题，移动端触控更方便。"
 }
