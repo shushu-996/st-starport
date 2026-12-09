@@ -6111,8 +6111,48 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
   `;
 }
 
+
+function renderWardrobeMenu(label, content, trigger = '') {
+  return `<details class="st-pw-action-menu st-pw-quiet-menu">
+    <summary class="${trigger ? 'menu_button st-pw-mini-btn st-pw-primary-btn' : 'st-pw-quiet-icon'}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}">${trigger || '<i class="fa-solid fa-ellipsis" aria-hidden="true"></i>'}</summary>
+    <div class="st-pw-action-menu-items">${content}</div>
+  </details>`;
+}
+
+function renderWardrobeGroupOrder(customGroups, parent) {
+  const hierarchy = buildCustomGroupHierarchy(customGroups);
+  const move = (name, direction, symbol, label, enabled, isTop = false) =>
+    `<button type="button" class="st-pw-quiet-icon ${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
+      ${isTop ? 'data-parent-name' : 'data-group-name'}="${escapeAttr(name)}" data-move-dir="${direction}"
+      aria-label="${escapeAttr(label + ' ' + name)}" title="${escapeAttr(label)}" ${enabled ? '' : 'disabled'}>${symbol}</button>`;
+  const row = (name, label, count, index, total, isTop = false) =>
+    `<div class="st-pw-reorder-row">
+      <span class="st-pw-reorder-name">${sanitizeHtml(label)} <small>${count}</small></span>
+      <span class="st-pw-reorder-buttons">
+        ${move(name, 'top', '⇈', '置顶', index > 0, isTop)}
+        ${move(name, 'up', '↑', '上移', index > 0, isTop)}
+        ${move(name, 'down', '↓', '下移', index < total - 1, isTop)}
+      </span>
+    </div>`;
+  const root = hierarchy.find(node => node.kind === 'parent' && node.parentName === parent);
+  const nested = node => `<div class="st-pw-reorder-nested">${node.children.map((child, i) =>
+    row(child.group.name, child.childName, child.group.members.length, i, node.children.length)
+  ).join('')}</div>`;
+  return `<section class="st-pw-reorder-body" aria-label="调整分组顺序">
+    <div class="st-pw-reorder-head"><strong>${root ? sanitizeHtml(root.parentName) + ' · 子组顺序' : '调整分组顺序'}</strong>
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-finish-reorder">完成</button>
+    </div>
+    <div class="st-pw-reorder-rows">${root ? nested(root) : hierarchy.map((node, i) => node.kind === 'leaf'
+      ? row(node.group.name, node.group.name, node.group.members.length, i, hierarchy.length, true)
+      : row(node.parentName, node.parentName, node.uniqueCount, i, hierarchy.length, true) + nested(node)
+    ).join('') || '<p class="st-pw-muted-hint">还没有可调整的自定义分组。</p>'}</div>
+  </section>`;
+}
+
 function renderLeftHeaderControlsHtml({
   mode = 'inline',
+  compact = false,
+  customGroups = [],
   searchId,
   charSelectId,
   hostChars,
@@ -6130,7 +6170,7 @@ function renderLeftHeaderControlsHtml({
 
   const showUpdateBanner = state.updateAvailable && !state.updateDismissedThisSession;
 
-  return `
+  const markup = `
     ${
       showUpdateBanner
         ? `
@@ -6225,6 +6265,26 @@ function renderLeftHeaderControlsHtml({
       </button>
     </div>
   `;
+  if (!compact) return markup;
+  // Read the original control markup once so compact and legacy entry points keep the same handlers.
+  const start = markup.indexOf('<div class="st-pw-inline-left-top">');
+  const fragment = document.createElement('template');
+  fragment.innerHTML = markup.slice(start);
+  const from = selector => fragment.content.querySelector(selector)?.outerHTML || '';
+  return markup.slice(0, start) + `<div class="st-pw-list-head-primary">
+      ${renderWardrobeMenu('新建菜单',
+        from('.' + createBtnCls) + from('.' + uploadBtnCls) + from('.st-pw-import-share-pack-btn') + from('.' + addGroupBtnCls),
+        '+ 新建 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>')}
+    </div>
+    <div class="st-pw-compact-search">
+      ${from('.st-pw-sidebar-search')}
+      ${from('.st-pw-toggle-multi-btn')}
+      ${renderWardrobeMenu('整理人设',
+        from('.st-pw-fold-all-btn') + from('.st-pw-sync-cloud-avatars-btn') + from('.st-pw-toggle-samename-btn')
+        + from('.st-pw-scan-history-btn') + from('.st-pw-sidebar-create-bar')
+        + `<button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>调整分组顺序</button>`
+        + from('.st-pw-sort-select') + from('.st-pw-view-seg'))}
+    </div>`;
 }
 
 function renderWardrobeModalContent({ force = false } = {}) {
@@ -6296,6 +6356,8 @@ function renderWardrobeModalContent({ force = false } = {}) {
   const isEmbedded = modal.classList.contains('stm-embedded-wardrobe');
   const inline = isEmbedded ? state.inlineOptions : null;
   const inlineDetail = inline?.detail;
+  const useDetailPage = isEmbedded && (state.wardrobeDetailPage || Boolean(inlineDetail));
+  const reordering = isEmbedded && !inlineDetail && state.wardrobeReorderParent !== null;
   if (inlineDetail) {
     const { avatarId, name, title, avatarUrl } = selectedPersona ?? {};
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
@@ -6324,15 +6386,17 @@ function renderWardrobeModalContent({ force = false } = {}) {
         </div>
         <div class="st-pw-modal-header-actions">
           <button type="button" class="menu_button st-pw-mini-btn st-pw-preview-active-prompt-btn">生效预览</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-refresh-host-btn" title="同步列表"><i class="fa-solid fa-rotate"></i></button>
+          ${isEmbedded ? '' : '<button type="button" class="menu_button st-pw-mini-btn st-pw-refresh-host-btn" title="同步列表"><i class="fa-solid fa-rotate"></i></button>'}
           <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wardrobe-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
         </div>
       </div>
 
-      <div class="st-pw-workbench"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
-        <aside class="st-pw-sidebar">
+      <div class="st-pw-workbench ${useDetailPage ? 'st-pw-show-detail' : 'st-pw-show-list'}${inlineDetail ? ' st-pw-external-detail' : ''}"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
+        <aside class="st-pw-sidebar" tabindex="-1" aria-label="人设列表">
           ${renderLeftHeaderControlsHtml({
             mode: 'modal',
+            compact: isEmbedded,
+            customGroups,
             searchId: 'st_pw_search_input',
             charSelectId: 'st_pw_create_char_group_select',
             hostChars,
@@ -6342,29 +6406,32 @@ function renderWardrobeModalContent({ force = false } = {}) {
           })}
 
           ${renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungroupedMembers)}
-          ${renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}
+          ${reordering ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}
 
           <!-- 分组树列表：同一角色下绑的多个 User 自动归在一组，自定义组也自动归在一组 -->
-          <div class="st-pw-persona-list is-view-${escapeAttr(settings.viewMode || 'standard')}">
+          <div class="st-pw-persona-list is-view-${escapeAttr(settings.viewMode || 'standard')}" ${reordering ? 'hidden' : ''}>
             ${buildGroupedTreeSectionsHtml(
               personas,
               selectedPersona?.avatarId,
               characterGroups,
               customGroups,
               ungroupedMembers,
-              q
+              q,
+              isEmbedded
             )}
           </div>
+          ${reordering ? renderWardrobeGroupOrder(customGroups, state.wardrobeReorderParent) : ''}
         </aside>
 
         <div class="st-pw-column-resize" role="separator" aria-label="调整人设列表宽度" aria-orientation="vertical" tabindex="0"></div>
         <main class="st-pw-detail-pane">
+          ${isEmbedded && !inlineDetail ? '<button type="button" class="st-pw-detail-back"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 人设衣柜</button>' : ''}
           ${
             !selectedPersona
               ? `<div class="st-pw-empty-state">未选择 User</div>`
               : inlineDetail
                 ? '<div data-st-pw-inline-detail></div>'
-                : renderSelectedPersonaDetail(selectedPersona, availableBooks, hostChars, currentCharName, settings, Boolean(inline?.openAvatarRotation))
+                : renderSelectedPersonaDetail(selectedPersona, availableBooks, hostChars, currentCharName, settings, Boolean(inline?.openAvatarRotation), isEmbedded)
           }
         </main>
       </div>
@@ -6377,12 +6444,16 @@ function renderWardrobeModalContent({ force = false } = {}) {
 
   const prevListEl = modal.querySelector('.st-pw-persona-list');
   const prevDetailEl = modal.querySelector('.st-pw-detail-pane');
-  const savedListScroll = prevListEl ? prevListEl.scrollTop : state.savedModalListScrollTop;
+  const savedListScroll = prevListEl?.clientHeight ? prevListEl.scrollTop : state.savedModalListScrollTop;
+  const prevReorder = modal.querySelector('.st-pw-reorder-body');
+  const savedOrderScroll = prevReorder?.scrollTop || 0;
   const savedDetailScroll = prevDetailEl ? prevDetailEl.scrollTop : state.savedModalDetailScrollTop;
 
   state.lastModalRenderedHtml = nextModalHtml;
   modal.innerHTML = nextModalHtml;
   if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
+  const createMenu = modal.querySelector('.st-pw-list-head-primary');
+  if (createMenu) modal.querySelector('.st-pw-modal-header-actions')?.append(createMenu);
   bindAvatarErrorFallback(modal);
   bindWardrobeModalEvents(modal, selectedPersona, personas);
   bindDesktopEditorGrowth(modal);
@@ -6392,8 +6463,10 @@ function renderWardrobeModalContent({ force = false } = {}) {
 
   const nextListEl = modal.querySelector('.st-pw-persona-list');
   const nextDetailEl = modal.querySelector('.st-pw-detail-pane');
+  const nextReorder = modal.querySelector('.st-pw-reorder-body');
+  if (nextReorder) nextReorder.scrollTop = savedOrderScroll;
   if (nextListEl) {
-    nextListEl.scrollTop = savedListScroll;
+    if (nextListEl.clientHeight) nextListEl.scrollTop = savedListScroll;
     nextListEl.addEventListener(
       'scroll',
       () => {
@@ -7554,9 +7627,8 @@ function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharNam
   `;
 }
 
-function renderUsageStatsBlockHtml(persona) {
+function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('right:stats')) {
   const stats = getPersonaUsageSummary(persona.avatarId);
-  const collapsed = isRightBlockCollapsed('right:stats');
   const collapsedSummary = `${stats.charCount}角 · ${stats.chatCount}档 · ${formatDurationShort(stats.durationMs)}`;
   return `
     <div class="st-pw-block ${collapsed ? 'is-block-collapsed' : ''}">
@@ -7632,22 +7704,21 @@ function renderUsageStatsBlockHtml(persona) {
   `;
 }
 
-function renderPresetsAndCloneBlockHtml(persona) {
+function renderPresetsAndCloneBlockHtml(persona, collapsed = isRightBlockCollapsed('right:presets')) {
   const meta = persona.meta;
   const presets = Array.isArray(meta.presets) ? meta.presets : [];
-  const collapsed = isRightBlockCollapsed('right:presets');
   return `
     <div class="st-pw-block ${collapsed ? 'is-block-collapsed' : ''}">
       <div class="st-pw-block-header">
         ${renderRightBlockToggleHtml('right:presets', `变体与状态快照 (${presets.length})`, `${presets.length} 套快照`)}
-        <div class="st-pw-inline-header-btns">
+        ${collapsed ? '' : `        <div class="st-pw-inline-header-btns">
           <button type="button" class="menu_button st-pw-mini-btn st-pw-save-preset-btn" title="将当前人设描述、主世界书及条目开关、附加书与随身设定保存为一套状态快照">
             + 存快照
           </button>
           <button type="button" class="menu_button st-pw-mini-btn st-pw-clone-variant-btn" title="完整克隆此 User（连带头像、描述、世界书、随身设定、所属角色组/自定义组及快照）">
             <i class="fa-solid fa-copy"></i> 克隆变体
           </button>
-        </div>
+        </div>`}
       </div>
       ${
         collapsed
@@ -7710,7 +7781,7 @@ function renderPresetsAndCloneBlockHtml(persona) {
   `;
 }
 
-function renderSelectedPersonaDetail(persona, availableBooks, hostChars, currentCharName, settings, showAvatarRotation = false) {
+function renderSelectedPersonaDetail(persona, availableBooks, hostChars, currentCharName, settings, showAvatarRotation = false, compact = false) {
   const meta = persona.meta;
   const bookOptionsHtml = [
     `<option value="">— 未绑定 —</option>`,
@@ -7728,17 +7799,35 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
     (c) => !meta.boundCharacters.some((bc) => bc.toLowerCase() === c.name.toLowerCase())
   );
 
-  const bindingCollapsed = isRightBlockCollapsed('right:binding');
-  const wbCollapsed = isRightBlockCollapsed('right:worldbooks');
-  const traitsCollapsed = isRightBlockCollapsed('right:traits');
+  const collapsedBlock = id => compact ? !state.wardrobeExpandedBlocks?.has(id) : isRightBlockCollapsed(id);
+  const bindingCollapsed = collapsedBlock('right:binding');
+  const wbCollapsed = collapsedBlock('right:worldbooks');
+  const traitsCollapsed = collapsedBlock('right:traits');
   const descCollapsed = isRightBlockCollapsed('right:desc');
   const enabledExtraCount = meta.extraWorldbooks.filter((b) => b.enabled).length;
   const enabledTraitCount = meta.traits.filter((t) => t.enabled).length;
 
+  const draft = compact && state.wardrobeDraft?.id === persona.avatarId ? state.wardrobeDraft : null;
+  const noteTab = Boolean(draft?.noteTab);
+  const descText = draft?.desc ?? persona.description ?? '';
+  const noteText = draft?.note ?? meta.note ?? '';
+  const editor = `<section class="st-pw-profile-editor" data-persona="${escapeAttr(persona.avatarId)}">
+    <div class="st-pw-profile-editor-top">
+      <div class="st-pw-editor-tabs" role="group" aria-label="编辑内容">
+        <button type="button" data-st-pw-editor-tab="description" aria-pressed="${!noteTab}">人设描述</button>
+        <button type="button" data-st-pw-editor-tab="note" aria-pressed="${noteTab}">私密备注</button>
+      </div>
+      <button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存</button>
+    </div>
+    <textarea id="st_pw_base_description" class="text_pole" rows="6" aria-label="人设描述" placeholder="发送给 AI 的基础人设描述…" ${noteTab ? 'hidden' : ''}>${sanitizeHtml(descText)}</textarea>
+    <textarea id="st_pw_private_note" class="text_pole" rows="6" aria-label="私密备注" placeholder="仅自己可见，不发给 AI…" ${noteTab ? '' : 'hidden'}>${sanitizeHtml(noteText)}</textarea>
+  </section>`;
+  const uploadStart = compact ? `<button type="button" class="st-pw-change-avatar-btn st-pw-avatar-trigger" data-avatar-id="${escapeAttr(persona.avatarId)}" title="点击更换头像" aria-label="更换头像">` : '';
+  const rotationButton = showAvatarRotation ? `<button type="button" class="menu_button st-pw-mini-btn st-pw-avatar-rotation-btn"><i class="fa-solid fa-images" aria-hidden="true"></i> 头像轮换</button>` : '';
   return `
     <div class="st-pw-detail-top">
       <div class="st-pw-detail-user-row">
-        <img class="st-pw-detail-avatar b-loaded loaded" src="${escapeAttr(persona.avatarUrl)}" data-real-src="${escapeAttr(persona.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(persona.avatarId)}" data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(persona.avatarId))}" decoding="async" alt="" />
+        ${compact ? '<div class="st-pw-avatar-stack">' : ''}${uploadStart}<img class="st-pw-detail-avatar b-loaded loaded" src="${escapeAttr(persona.avatarUrl)}" data-real-src="${escapeAttr(persona.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(persona.avatarId)}" data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(persona.avatarId))}" decoding="async" alt="" />${compact ? '</button>' + rotationButton + '</div>' : ''}
         <div class="st-pw-detail-user-info">
           <div class="st-pw-detail-name-line">
             <span class="st-pw-detail-name">
@@ -7748,18 +7837,16 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
               </button>
             </span>
             <span class="st-pw-mono-id">${sanitizeHtml(persona.avatarId)}</span>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-change-avatar-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="直接上传更换该 User 的头像">
+            ${compact ? '' : `<button type="button" class="menu_button st-pw-mini-btn st-pw-change-avatar-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="直接上传更换该 User 的头像">
               <i class="fa-solid fa-image"></i> 换头像
-            </button>
-            ${showAvatarRotation ? `<button type="button" class="menu_button st-pw-mini-btn st-pw-avatar-rotation-btn">
-              <i class="fa-solid fa-images" aria-hidden="true"></i> 头像轮换
-            </button>` : ''}
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-export-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="导出这个人设的分享包">
-              <i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出
+            </button>`}
+            ${compact ? '' : rotationButton}
+            ${((actions) => compact ? renderWardrobeMenu('更多人设操作', actions) : actions)(`<button type="button" class="menu_button st-pw-mini-btn st-pw-export-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="导出这个人设的分享包">
+              <i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出人设
             </button>
             <button type="button" class="menu_button st-pw-mini-btn st-pw-delete-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" ${persona.isActive || persona.avatarId === 'user-default.png' || persona.avatarId.startsWith('luker_dedicated__') ? 'disabled title="当前使用中或受保护的人设不可删除"' : 'title="删除此人设（需确认）"'}>
-              <i class="fa-solid fa-trash-can" aria-hidden="true"></i> 删除
-            </button>
+              <i class="fa-solid fa-trash-can" aria-hidden="true"></i> 删除人设
+            </button>`)}
           </div>
           <div class="st-pw-detail-meta-inputs">
             <input type="text" id="st_pw_detail_tags" class="text_pole" placeholder="标签 (逗号分隔)" value="${escapeAttr(meta.tags.join(', '))}" />
@@ -7776,24 +7863,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
       </div>
     </div>
 
-    <!-- 使用足迹统计 -->
-    ${renderUsageStatsBlockHtml(persona)}
-
-    <!-- 绑定角色卡（绑在同一个角色卡下的多个 User 会自动在左侧归为一组） -->
-    <div class="st-pw-block ${bindingCollapsed ? 'is-block-collapsed' : ''}">
-      <div class="st-pw-block-header">
-        ${renderRightBlockToggleHtml('right:binding', '绑定角色卡', `已绑 ${meta.boundCharacters.length} 卡`)}
-        ${
-          currentCharName && !isCurrentCharBound
-            ? `<button type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
-            : ''
-        }
-      </div>
-      ${bindingCollapsed ? '' : renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharName)}
-    </div>
-
-    <!-- 变体克隆 & 状态快照预设 -->
-    ${renderPresetsAndCloneBlockHtml(persona)}
+    ${compact ? editor : ''}
 
     <!-- 世界书绑定 -->
     <div class="st-pw-block ${wbCollapsed ? 'is-block-collapsed' : ''}">
@@ -7923,8 +7993,27 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
       }
     </div>
 
-    <!-- 人设描述 & 备注 -->
-    <div class="st-pw-block ${descCollapsed ? 'is-block-collapsed' : ''}">
+    <!-- 绑定角色卡（绑在同一个角色卡下的多个 User 会自动在左侧归为一组） -->
+    <div class="st-pw-block ${bindingCollapsed ? 'is-block-collapsed' : ''}">
+      <div class="st-pw-block-header">
+        ${renderRightBlockToggleHtml('right:binding', '绑定角色卡', `已绑 ${meta.boundCharacters.length} 卡`)}
+        ${
+          currentCharName && !isCurrentCharBound && (!compact || !bindingCollapsed)
+            ? `<button type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
+            : ''
+        }
+      </div>
+      ${bindingCollapsed ? '' : renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharName)}
+    </div>
+
+    <!-- 变体克隆 & 状态快照预设 -->
+    ${renderPresetsAndCloneBlockHtml(persona, collapsedBlock('right:presets'))}
+
+    <!-- 使用足迹统计 -->
+    ${renderUsageStatsBlockHtml(persona, collapsedBlock('right:stats'))}
+
+    <!-- 独立衣柜保留原版描述编辑器 -->
+    ${compact ? '' : `<div class="st-pw-block ${descCollapsed ? 'is-block-collapsed' : ''}">
       <div class="st-pw-block-header">
         ${renderRightBlockToggleHtml(
           'right:desc',
@@ -7953,7 +8042,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
             </div>
           `
       }
-    </div>
+    </div>`}
   `;
 }
 
@@ -7988,6 +8077,28 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
     syncNativePersonaPanelEnhancement({ forceRight: true });
     renderWardrobeModalContent({ force: true });
   };
+
+  const goBack = modal.querySelector('.st-pw-detail-back');
+  goBack?.addEventListener('click', () => {
+    state.wardrobeDetailPage = false;
+    if (state.wardrobeDraft && state.wardrobeDraft.desc === selectedPersona?.description &&
+        state.wardrobeDraft.note === (selectedPersona?.meta.note || '')) state.wardrobeDraft = null;
+    renderWardrobeModalContent({ force: true });
+    state.wardrobeListScrollers?.forEach(([el, offset]) => { if (el.isConnected) el.scrollTop = offset; });
+    modal.querySelector('.st-pw-sidebar')?.focus({ preventScroll: true });
+  });
+
+  modal.querySelectorAll('.st-pw-open-reorder').forEach(button => {
+    button.addEventListener('click', () => {
+      state.wardrobeReorderParent = button.dataset.orderParent || '';
+      renderWardrobeModalContent({ force: true });
+      modal.querySelector('.st-pw-finish-reorder')?.focus({ preventScroll: true });
+    });
+  });
+  modal.querySelector('.st-pw-finish-reorder')?.addEventListener('click', () => {
+    state.wardrobeReorderParent = null;
+    renderWardrobeModalContent({ force: true });
+  });
 
   const divider = modal.querySelector('.st-pw-column-resize');
   if (divider) {
@@ -8143,6 +8254,36 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   });
 
   modal.querySelectorAll('.st-pw-action-menu').forEach((menu) => {
+    if (menu.classList.contains('st-pw-quiet-menu')) {
+      const trigger = menu.querySelector('summary');
+      const options = menu.querySelector('.st-pw-action-menu-items');
+      if (options && typeof options.showPopover === 'function') {
+        options.popover = 'auto';
+        options.addEventListener('toggle', event => {
+          if (event.newState === 'closed' && menu.open) menu.open = false;
+        });
+        menu.addEventListener('toggle', () => {
+          if (!menu.isConnected) return;
+          if (!menu.open) {
+            if (options.matches(':popover-open')) options.hidePopover();
+            return;
+          }
+          options.showPopover();
+          const anchor = trigger.getBoundingClientRect();
+          const dialog = modal.querySelector('.st-pw-wardrobe-dialog').getBoundingClientRect();
+          const leftBound = Math.max(8, dialog.left + 6);
+          const rightBound = Math.min(window.innerWidth - 8, dialog.right - 6);
+          options.style.maxWidth = Math.max(100, rightBound - leftBound) + 'px';
+          const below = window.innerHeight - anchor.bottom - 10;
+          const above = anchor.top - 10;
+          const useAbove = below < options.scrollHeight && above > below;
+          options.style.maxHeight = Math.max(48, useAbove ? above : below) + 'px';
+          const box = options.getBoundingClientRect();
+          options.style.left = Math.max(leftBound, Math.min(rightBound - box.width, anchor.right - box.width)) + 'px';
+          options.style.top = (useAbove ? Math.max(6, anchor.top - box.height - 4) : anchor.bottom + 4) + 'px';
+        });
+      }
+    }
     menu.addEventListener('focusout', (event) => {
       if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
     });
@@ -8203,7 +8344,11 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       e.stopPropagation();
       const blockId = btn.getAttribute('data-block-id');
       if (!blockId) return;
-      toggleRightBlockCollapsed(blockId);
+      if (modal.classList.contains('stm-embedded-wardrobe')) {
+        const expanded = state.wardrobeExpandedBlocks ??= new Set();
+        if (expanded.has(blockId)) expanded.delete(blockId);
+        else expanded.add(blockId);
+      } else toggleRightBlockCollapsed(blockId);
       rerenderPanels();
     });
   });
@@ -8708,9 +8853,24 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       }
 
       if (modal.id === 'stm_pw_wardrobe_modal') {
+        if (modal.classList.contains('stm-embedded-wardrobe')) {
+          state.wardrobeDetailPage = true;
+          state.wardrobeListRow = id;
+          state.wardrobeListScrollers = [];
+          for (let el = modal.parentElement; el && el !== document.body; el = el.parentElement) {
+            if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) state.wardrobeListScrollers.push([el, el.scrollTop]);
+          }
+        }
         state.selectedAvatarId = id;
         state.expandedTraitIdx = null;
-        renderWardrobeModalContent();
+        state.savedModalDetailScrollTop = 0;
+        if (modal.querySelector('.st-pw-detail-pane')) modal.querySelector('.st-pw-detail-pane').scrollTop = 0;
+        renderWardrobeModalContent({ force: true });
+        const back = modal.querySelector('.st-pw-detail-back');
+        if (back?.getClientRects().length) {
+          state.wardrobeListScrollers.forEach(([el]) => { el.scrollTop = 0; });
+          back.focus({ preventScroll: true });
+        }
       }
     });
   });
@@ -8978,15 +9138,52 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
     });
   });
 
-  modal.querySelector('#st_pw_save_base_desc_btn')?.addEventListener('click', () => {
+  const profileEditor = modal.querySelector('.st-pw-profile-editor');
+  const descriptionField = modal.querySelector('#st_pw_base_description');
+  const noteField = modal.querySelector('#st_pw_private_note');
+  if (profileEditor && descriptionField && noteField) {
+    const rememberDraft = () => {
+      state.wardrobeDraft = {
+        id: selectedPersona.avatarId,
+        noteTab: descriptionField.hidden,
+        desc: descriptionField.value,
+        note: noteField.value,
+      };
+    };
+    profileEditor.querySelectorAll('[data-st-pw-editor-tab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const isNote = tab.dataset.stPwEditorTab === 'note';
+        descriptionField.hidden = isNote;
+        noteField.hidden = !isNote;
+        profileEditor.querySelectorAll('[data-st-pw-editor-tab]').forEach(other => {
+          other.setAttribute('aria-pressed', String(other === tab));
+        });
+        rememberDraft();
+      });
+    });
+    descriptionField.addEventListener('input', rememberDraft);
+    noteField.addEventListener('input', rememberDraft);
+  }
+
+  modal.querySelector('#st_pw_save_base_desc_btn')?.addEventListener('click', async e => {
     const newDesc = modal.querySelector('#st_pw_base_description')?.value ?? '';
     const newNote = modal.querySelector('#st_pw_private_note')?.value ?? '';
-    meta.note = newNote;
-    updateHostPersonaData(selectedPersona.avatarId, { description: newDesc });
-    globalThis.toastr?.success?.('已保存');
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      if (!(await updateHostPersonaData(selectedPersona.avatarId, { description: newDesc }))) {
+        globalThis.toastr?.error?.('人设描述未保存，请重试');
+        return;
+      }
+      meta.note = newNote;
+      saveSettings();
+      globalThis.toastr?.success?.('已保存');
+    } finally {
+      button.disabled = false;
+    }
   });
 
-  modal.querySelector('#st_pw_private_note')?.addEventListener('change', (e) => {
+  if (!profileEditor) modal.querySelector('#st_pw_private_note')?.addEventListener('change', (e) => {
     meta.note = e.target.value;
     saveSettings();
   });
@@ -9177,7 +9374,7 @@ async function openActivePromptPreviewModal() {
  * - 左栏 (.persona_management_left_column)：直接接管为「按绑定角色自动成组 + 自定义分组折叠树 + 搜索 + 新建/上传头像 + 一键切回原生平铺列表」
  * - 右栏 (.persona_management_right_column)：在保留原生改名/换头像/复制/删除/描述/位置/连接的前提下，原位嵌入「分组与角色绑定、主/附加世界书（下拉+查看条目+跳转编辑器）、随身设定、生效预览与私密备注」
  */
-function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroups, customGroups, ungroupedMembers, q) {
+function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroups, customGroups, ungroupedMembers, q, compact = false) {
   const sortBy = getSettings().sortBy || 'default';
 
   // 单项模式筛选：收藏 / 全局人设 / 卡内专属 / 已聊过
@@ -9415,6 +9612,12 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 ? `<button type="button" class="st-pw-link-btn st-pw-multi-select-section" title="全选或取消本组所有可见人设">全选本组</button>`
                 : ''
             }
+            ${compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
+              <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(isSubfolder ? splitGroupPath(grp.name).parent : '')}">调整分组顺序</button>
+              <button type="button" class="st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top">置顶此分组</button>
+              <button type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}">添加成员</button>
+              <button type="button" class="st-pw-rename-group-btn" data-group-name="${escapeAttr(grp.name)}">重命名</button>
+              <button type="button" class="st-pw-delete-group-btn st-pw-danger" data-group-name="${escapeAttr(grp.name)}">删除分组</button>`) : `
             ${
               allowReorder && idx > 1
                 ? `<button type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top" title="置顶此分组"><i class="fa-solid fa-angles-up"></i></button>`
@@ -9438,7 +9641,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             </button>
             <button type="button" class="st-pw-icon-btn st-pw-delete-group-btn" data-group-name="${escapeAttr(grp.name)}" title="删除分组">
               <i class="fa-solid fa-trash-can"></i>
-            </button>
+            </button>`}
           </div>
         </div>
         ${isBatchOpen ? renderBatchChecklistHtml('group', grp.name, personas) : ''}
@@ -9451,7 +9654,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                         renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName: grp.name })
                       )
                       .join('')
-                  : `<div class="st-pw-muted-hint">组内暂无 User，点右上角小人图标可批量勾选加入</div>`
+                  : `<div class="st-pw-muted-hint">组内暂无 User，${compact ? '在分组菜单里添加成员' : '点右上角小人图标可批量勾选加入'}</div>`
               }</div>`
             : ''
         }
@@ -9532,6 +9735,12 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
               <span class="st-pw-tiny-tag">${node.children.length}子组</span>
             </div>
             <div class="st-pw-folder-actions">
+              ${compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
+                <button type="button" class="st-pw-open-reorder">调整分组顺序</button>
+                <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top">置顶此大类</button>
+                <button type="button" class="st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}">新建子组</button>
+                <button type="button" class="st-pw-rename-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}">编辑大类</button>
+                <button type="button" class="st-pw-delete-parent-group-btn st-pw-danger" data-parent-name="${escapeAttr(node.parentName)}">删除大类</button>`) : `
               ${
                 showTopReorder && topIdx > 1
                   ? `<button type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top" title="置顶此大类"><i class="fa-solid fa-angles-up"></i></button>`
@@ -9555,7 +9764,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
               </button>
               <button type="button" class="st-pw-icon-btn st-pw-delete-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" title="删除大类「${escapeAttr(node.parentName)}」及其子分组">
                 <i class="fa-solid fa-trash-can"></i>
-              </button>
+              </button>`}
             </div>
           </div>
           ${
@@ -12234,6 +12443,10 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
   if (!hostEl.isConnected) return;
   state.inlineOptions = options;
   const { initialAvatarId } = options;
+  state.wardrobeDetailPage = Boolean(initialAvatarId);
+  state.wardrobeReorderParent = null;
+  state.wardrobeListScrollers = [];
+  state.wardrobeExpandedBlocks = new Set();
   const personas = getHostPersonas();
   const activeId = getActiveAvatarId();
   if (initialAvatarId) {
@@ -12263,6 +12476,8 @@ export function unmountInlineWardrobe() {
   state.editorResizeObserver?.disconnect();
   state.editorResizeObserver = null;
   state.inlineOptions = null;
+  state.wardrobeListScrollers = [];
+  state.wardrobeDraft = null;
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
     modal.classList.add('st-pw-hidden');

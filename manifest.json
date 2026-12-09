@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.52.js",
-  "css": "dist/style-3.2.19-test.52.css",
+  "js": "dist/entry-3.2.19-test.53.js",
+  "css": "dist/style-3.2.19-test.53.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.52",
+  "version": "3.2.19-test.53",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "人设衣柜在详情名字旁新增重命名入口，可直接修改该 User 的聊天名字。"
+  "stn_whats_new": "精简人设衣柜工具栏，手机列表与详情分开，支持在列表原地调整分组顺序；详情可点头像换图，并直接编辑描述和私密备注。"
 }

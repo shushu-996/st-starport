@@ -8808,3 +8808,120 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   display: inline-flex;
   gap: 6px;
 }
+
+/* Embedded wardrobe: flat list tools, inline group order, and single-pane navigation at narrow widths. */
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe {
+  --pw-quiet-divider: var(--st-pw-border, var(--hair));
+  --pw-quiet-fill: var(--st-pw-card-inner-bg, var(--surface-2));
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe [hidden] { display: none !important; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-list-head-primary,
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-header-left { min-width: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-modal-header-actions { gap: 4px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search input { width: 100%; min-width: 0; margin: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-compact-search > .menu_button:not(.is-active-mode),
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-preview-active-prompt-btn,
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-avatar-rotation-btn {
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe :is(.st-pw-quiet-icon,.st-pw-detail-back,.st-pw-editor-tabs button) {
+  appearance: none; color: inherit; background: transparent; border: 0; border-radius: 8px;
+  display: inline-grid; place-items: center; cursor: pointer;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-icon { min-inline-size: 34px; min-block-size: 34px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe :is(.st-pw-quiet-icon,.st-pw-detail-back):hover:not(:disabled) {
+  background: var(--st-pw-hover-bg);
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-icon:disabled { opacity: .35; cursor: default; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu[open] { z-index: 2; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu .st-pw-action-menu-items {
+  padding: 6px; gap: 1px; min-inline-size: 145px; width: max-content; max-width: calc(100vw - 22px);
+  text-align: start; overflow: auto; border-radius: 11px;
+  color: var(--st-pw-text);
+  background: var(--st-pw-dialog-bg);
+  background: rgb(from var(--st-pw-dialog-bg) r g b / 1);
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu .st-pw-action-menu-items[popover] {
+  position: fixed; inset: auto; margin: 0;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu .st-pw-action-menu-items[popover]:not(:popover-open) { display: none; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-quiet-menu .st-pw-action-menu-items > button {
+  display: block; padding: 7px 10px; min-height: 34px; width: 100%; text-align: start;
+  margin: 0; color: inherit; border: 0; border-radius: 6px; background: transparent !important; box-shadow: none !important;
+  font: inherit; cursor: pointer;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-quiet-menu .st-pw-action-menu-items > button:hover:not(:disabled) {
+  background: var(--st-pw-hover-bg) !important;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu .st-pw-action-menu-items > button:disabled { opacity: .48; cursor: default; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-quiet-menu button:is(.st-pw-danger,.st-pw-delete-persona-btn) { color: var(--stnd-danger, #c85b64); border-top: 1px solid var(--pw-quiet-divider); border-radius: 0 0 6px 6px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu :is(.st-pw-sidebar-create-bar,.st-pw-sort-select,.st-pw-view-seg) { box-sizing: border-box; margin: 3px 0 0; min-width: 0; width: 100%; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu .st-pw-sidebar-create-bar select { width: 100%; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-quiet-menu .st-pw-view-seg { justify-content: space-around; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-body {
+  overflow: auto; min-height: 0; flex: 1; text-align: start;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 4px;
+  border-bottom: 1px solid var(--pw-quiet-divider);
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 43px;
+  padding: 2px 3px; border-bottom: 1px solid var(--pw-quiet-divider);
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-name small { font-weight: 400; color: var(--st-pw-muted); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-buttons { display: flex; flex-shrink: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-nested { padding-inline-start: 12px; border-inline-start: 1px solid var(--pw-quiet-divider); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-back { display: none !important; align-self: flex-start; gap: 7px; min-height: 36px; padding: 0 8px 0 4px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-trigger {
+  display: inline-flex; align-self: start; padding: 0; border: 0; background: transparent; border-radius: 10px; flex: none; cursor: pointer;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-trigger img { display: block; border-radius: inherit; width: 52px; height: 52px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-top { padding: 10px; border: 1px solid var(--pw-quiet-divider); border-radius: 12px; background: var(--pw-quiet-fill); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-top .st-pw-detail-user-row {
+  display: grid !important; grid-template-columns: auto minmax(0, 1fr); align-items: start !important; gap: 9px !important;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-user-row > :last-child { grid-column: 1 / -1; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-switch-btn { width: 100%; margin: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line { position: relative; padding-inline-end: 34px; flex-wrap: wrap; gap: 3px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line > :is(.st-pw-detail-name,.st-pw-mono-id,.st-pw-avatar-rotation-btn) { flex-basis: 100%; min-width: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line > .st-pw-quiet-menu { position: absolute; inset-inline-end: 0; top: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack .st-pw-avatar-rotation-btn { margin: 0; padding-inline: 0; white-space: nowrap; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor { display: grid; gap: 7px; padding: 9px; border: 1px solid var(--pw-quiet-divider); border-radius: 12px; background: var(--pw-quiet-fill); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor-top { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-editor-tabs { display: flex; gap: 1px; min-width: 0; padding: 2px; border-radius: 9px; background: var(--st-pw-hover-bg); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-editor-tabs button { min-height: 30px; padding: 2px 7px; white-space: nowrap; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-editor-tabs button[aria-pressed="true"] { background: var(--st-pw-dialog-bg); font-weight: 650; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor textarea { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; resize: vertical; }
+
+@media (max-width: 1000px) {
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe:has(.st-pw-show-detail:not(.st-pw-external-detail)) .st-pw-modal-header { display: none !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-workbench { display: flex !important; flex-direction: column !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-show-list > .st-pw-detail-pane,
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-show-detail > .st-pw-sidebar { display: none !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-back { display: inline-flex !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-body { min-height: 125px; max-height: 52dvh; flex: 0 0 auto; }
+}
+@container stm-wb-slot (max-width: 780px) {
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe:has(.st-pw-show-detail:not(.st-pw-external-detail)) .st-pw-modal-header { display: none !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-workbench { grid-template-rows: minmax(0, 1fr) !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-show-list > .st-pw-detail-pane,
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-show-detail > .st-pw-sidebar { display: none !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-back { display: inline-flex !important; }
+}
+
+.stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-workbench { grid-template-rows: minmax(0, 1fr) !important; }
+.stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-show-list > .st-pw-detail-pane,
+.stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-show-detail > .st-pw-sidebar,
+.stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe:has(.st-pw-show-detail:not(.st-pw-external-detail)) .st-pw-modal-header { display: none !important; }
+.stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-back { display: inline-flex !important; }
+
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane > .st-pw-block.is-block-collapsed {
+  margin-block: -5px; padding: 5px 7px; border: 0; border-bottom: 1px solid var(--pw-quiet-divider); border-radius: 0; background: transparent;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane > .st-pw-block.is-block-collapsed .st-pw-block-header { margin: 0; min-height: 30px; }
