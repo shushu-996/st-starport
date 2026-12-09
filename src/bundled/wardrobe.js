@@ -1,5 +1,6 @@
 import './wardrobe.css';
-import { clonePersonaAvatarRotation } from '../st/avatarRotation';
+import { avatarRotation, clonePersonaAvatarRotation, restoreRotationImage, updateAvatarRotation } from '../st/avatarRotation';
+import { createRotationPackReader, createRotationPackWriter } from '../core/avatarRotationPack';
 /**
  * st-persona-wardrobe — User 人设与世界书管理
  * Copyright (C) 2026 Wellilam
@@ -4396,8 +4397,8 @@ function triggerJsonDownload(filename, dataObj) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // 适配 TauriTavern download-bridge：保留 Blob URL 足够时长供异步原生文件落盘
-  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+  // 适配 Android DocumentsUI「选择保存位置」与 TauriTavern：保留 Blob URL 5 分钟防过早回收报「无法保存文档」
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
 }
 
 function blobToDataUri(blob) {
@@ -4483,10 +4484,49 @@ async function capturePersonaAvatarForSharePack(persona) {
   return { avatarDataUri: '', externalAvatarUrl };
 }
 
+function pickPersonaShareOptions(bookCount, imageCount) {
+  if (document.querySelector('dialog.st-pw-share-options[open]')) return Promise.resolve(null);
+
+  syncHostThemePalette();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'st-pw-share-options';
+  dialog.setAttribute('aria-labelledby', 'st-pw-share-options-title');
+  dialog.innerHTML = `
+    <form method="dialog">
+      <h3 id="st-pw-share-options-title">导出人设分享包</h3>
+      <p>人设和头像会照常导出。还想一起带走什么？</p>
+      ${bookCount ? `<label><input type="checkbox" name="worldbooks"><span>关联世界书 <small>${bookCount} 本</small></span></label>` : ''}
+      ${imageCount ? `<label><input type="checkbox" name="rotation"><span>头像轮换池 <small>${imageCount} 张图片及轮换设置 · 文件会变大</small></span></label>` : ''}
+      <footer>
+        <button type="button" class="menu_button st-pw-mini-btn" autofocus>取消</button>
+        <button type="submit" class="menu_button st-pw-mini-btn st-pw-primary-btn" value="export">导出</button>
+      </footer>
+    </form>`;
+  document.body.append(dialog);
+
+  return new Promise((resolve) => {
+    dialog.querySelector('button[type="button"]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+      const options = dialog.returnValue === 'export' ? {
+        worldbooks: dialog.querySelector('input[name="worldbooks"]')?.checked === true,
+        rotation: dialog.querySelector('input[name="rotation"]')?.checked === true,
+      } : null;
+      dialog.remove();
+      resolve(options);
+    }, { once: true });
+    try { dialog.showModal(); }
+    catch (err) {
+      dialog.remove();
+      globalThis.toastr?.error?.('当前浏览器无法打开导出选项');
+      resolve(null);
+    }
+  });
+}
+
 /**
  * 导出单个或多选 User「人设分享包」（含头像图片、原生描述与注入位置、随身设定、状态快照及可选关联世界书）
  */
-async function exportPersonaSharePack(rawIds) {
+export async function exportPersonaSharePack(rawIds) {
   const targetIds = (Array.isArray(rawIds) ? rawIds : [rawIds])
     .map((x) => String(x || '').trim())
     .filter(Boolean);
@@ -4514,15 +4554,21 @@ async function exportPersonaSharePack(rawIds) {
     }
   }
 
-  let includeWorldbooks = false;
-  if (referencedBooks.size > 0) {
-    const bookPreview = [...referencedBooks].slice(0, 3).join('、');
-    includeWorldbooks = await confirmUserAction(
+  const rotations = new Map(targets.map(p => [
+    p.avatarId, avatarRotation({ kind: 'persona', id: p.avatarId }),
+  ]));
+  const imageCount = new Set([...rotations.values()].flatMap(r => r.images.map(image => image.path))).size;
+  // No rotation pool: keep the existing optional worldbook prompt and one-click export.
+  const options = imageCount ? await pickPersonaShareOptions(referencedBooks.size, imageCount) : {
+    rotation: false,
+    worldbooks: referencedBooks.size > 0 && await confirmUserAction(
       '附带打包关联世界书？',
-      `检测到所选人设关联了 ${referencedBooks.size} 本世界书（${bookPreview}${referencedBooks.size > 3 ? '…' : ''}）。点「确定」将世界书条目一并打包方便好友导入；点「否/取消」仅导出人设与头像。`
-    );
-  }
+      `所选人设关联了 ${referencedBooks.size} 本世界书。点「确定」一并打包；点「取消」只导出人设和头像。`,
+    ),
+  };
+  if (!options) return false;
 
+  const rotationWriter = options.rotation ? createRotationPackWriter() : null;
   const context = getContext();
   const pu = context.powerUserSettings || globalThis.power_user || {};
   const exportedPersonas = [];
@@ -4538,8 +4584,19 @@ async function exportPersonaSharePack(rawIds) {
     const rawDescObj = pu.persona_descriptions?.[p.avatarId] || {};
     const { avatarDataUri, externalAvatarUrl } = await capturePersonaAvatarForSharePack(p);
 
+    let rotation;
+    if (rotationWriter) {
+      try {
+        rotation = await rotationWriter.add(rotations.get(p.avatarId));
+      } catch (err) {
+        globalThis.toastr?.error?.(`没有导出分享包：${err.message}。也可以取消勾选头像轮换池再导出。`);
+        return false;
+      }
+    }
+
     exportedPersonas.push({
       name: p.name,
+      ...(rotation ? { avatarRotation: rotation } : {}),
       originalAvatarId: p.avatarId,
       avatarDataUri,
       externalAvatarUrl,
@@ -4564,7 +4621,7 @@ async function exportPersonaSharePack(rawIds) {
   }
 
   const bundledWorldbooks = {};
-  if (includeWorldbooks) {
+  if (options.worldbooks) {
     for (const bName of referencedBooks) {
       try {
         const wData = await fetchWorldbookData(bName);
@@ -4583,6 +4640,7 @@ async function exportPersonaSharePack(rawIds) {
     exportedAt: new Date().toISOString(),
     personas: exportedPersonas,
     bundledWorldbooks,
+    ...(rotationWriter?.assets.length ? { rotationImages: rotationWriter.assets } : {}),
   };
 
   const datePart = new Date().toISOString().slice(0, 10);
@@ -4598,7 +4656,7 @@ async function exportPersonaSharePack(rawIds) {
 
   triggerJsonDownload(filename, pack);
   globalThis.toastr?.success?.(
-    `已导出 ${exportedPersonas.length} 个人设分享包${Object.keys(bundledWorldbooks).length ? `（含 ${Object.keys(bundledWorldbooks).length} 本世界书）` : ''}`
+    `已导出 ${exportedPersonas.length} 个人设分享包${Object.keys(bundledWorldbooks).length ? `（含 ${Object.keys(bundledWorldbooks).length} 本世界书）` : ''}${rotationWriter?.assets.length ? `（含 ${rotationWriter.assets.length} 张轮换图片）` : ''}`
   );
   return true;
 }
@@ -4606,7 +4664,7 @@ async function exportPersonaSharePack(rawIds) {
 /**
  * 导入单人设 / 多选人设分享包（自动上传还原头像、人设描述、随身设定、状态快照，并安全补齐缺失世界书）
  */
-async function importPersonaSharePackData(parsed) {
+export async function importPersonaSharePackData(parsed) {
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('无效的 JSON 文件内容');
   }
@@ -4652,6 +4710,8 @@ async function importPersonaSharePackData(parsed) {
     }
   }
 
+  const readRotation = createRotationPackReader(parsed.rotationImages, restoreRotationImage);
+  let skippedRotationImages = 0;
   const createdIds = [];
   const baseTs = Date.now();
 
@@ -4768,6 +4828,10 @@ async function importPersonaSharePackData(parsed) {
       },
     };
 
+    const { rotation, skipped } = await readRotation(item.avatarRotation);
+    if (rotation) updateAvatarRotation({ kind: 'persona', id: newAvatarId }, rotation);
+    skippedRotationImages += skipped;
+
     if (state.diskAvatarSet instanceof Set) {
       state.diskAvatarSet.add(newAvatarId);
     }
@@ -4791,6 +4855,9 @@ async function importPersonaSharePackData(parsed) {
   globalThis.toastr?.success?.(
     `成功导入 ${createdIds.length} 个人设${importedBookCount ? `（自动补齐 ${importedBookCount} 本世界书）` : ''}`
   );
+  if (skippedRotationImages) {
+    globalThis.toastr?.warning?.(`有 ${skippedRotationImages} 张轮换图片无法恢复；人设和其他可用图片已导入。`);
+  }
   return createdIds;
 }
 

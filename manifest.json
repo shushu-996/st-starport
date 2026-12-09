@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.43.js",
-  "css": "dist/style-3.2.19-test.43.css",
+  "js": "dist/entry-3.2.19-test.44.js",
+  "css": "dist/style-3.2.19-test.44.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.43",
+  "version": "3.2.19-test.44",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "克隆 User 变体时保留头像轮换池及设置，原人设与副本可独立编辑。"
+  "stn_whats_new": "User 人设分享包可选附带头像轮换池，换设备导入会恢复图片和轮换设置。"
 }

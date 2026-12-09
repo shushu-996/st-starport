@@ -12,3 +12,5 @@ export function clonePersonaVariant(
   sourcePersona: { avatarId: string; name: string; avatarUrl?: string; description?: string; lorebook?: string; meta: object },
   options?: { customName?: string; fromPreset?: { id: string; name: string; description?: string; lorebook?: string } | null },
 ): Promise<string | null>;
+export function exportPersonaSharePack(rawIds: string | string[]): Promise<boolean>;
+export function importPersonaSharePackData(parsed: unknown): Promise<string[]>;

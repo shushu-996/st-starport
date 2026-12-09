@@ -2413,3 +2413,45 @@ dialog.popup.st-pw-newchat-expanded-dialog {
     min-height: 80px;
   }
 }
+
+/* Portable persona share pack options */
+dialog.st-pw-share-options {
+  box-sizing: border-box;
+  inline-size: min(400px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  margin: auto;
+  padding: 18px;
+  color: var(--st-pw-text);
+  background: var(--st-pw-dialog-bg);
+  background: rgb(from var(--st-pw-dialog-bg) r g b / 1);
+  border: 1px solid var(--st-pw-border);
+  border-radius: 12px;
+  box-shadow: var(--st-pw-shadow);
+  overflow: auto;
+}
+dialog.st-pw-share-options::backdrop { background: rgb(0 0 0 / .32); }
+.st-pw-share-options form { display: grid; gap: 6px; }
+.st-pw-share-options h3,
+.st-pw-share-options p { margin: 0 0 4px; }
+.st-pw-share-options p,
+.st-pw-share-options small { opacity: .78; }
+.st-pw-share-options label {
+  display: flex;
+  min-block-size: 44px;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+.st-pw-share-options input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--st-pw-accent);
+}
+.st-pw-share-options small { display: block; }
+.st-pw-share-options footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-block-start: 8px;
+}
+.st-pw-share-options footer button { min-block-size: 38px; color: inherit; }

@@ -46,6 +46,12 @@ const FORMATS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg
 export async function uploadRotationImage(file: File): Promise<RotationImage> {
   if (!Object.hasOwn(FORMATS, file.type)) throw new Error('请选择 PNG、JPEG、WebP 或 GIF 图片。');
   const { file: image } = await compressChatImageFile(file, { maxEdge: 768 });
+  return restoreRotationImage(image, file.name);
+}
+
+/** Store the same image bytes when importing a portable rotation pool. */
+export async function restoreRotationImage(image: File, name = image.name): Promise<RotationImage> {
+  if (!Object.hasOwn(FORMATS, image.type)) throw new Error('请选择 PNG、JPEG、WebP 或 GIF 图片。');
   const filename = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join('-');
   const c = ctx();
   const response = await fetch('/api/images/upload', {
@@ -61,7 +67,7 @@ export async function uploadRotationImage(file: File): Promise<RotationImage> {
   if (!response.ok) throw new Error(`上传失败（${response.status}）。`);
   const path = avatarRotationImagePath((await response.json()).path);
   if (!path) throw new Error('酒馆没有返回可用的图片地址。');
-  return { path, name: file.name };
+  return { path, name };
 }
 
 export async function copyCurrentRotationImage(source: string): Promise<RotationImage> {
