@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.54.js",
-  "css": "dist/style-3.2.19-test.54.css",
+  "js": "dist/entry-3.2.19-test.55.js",
+  "css": "dist/style-3.2.19-test.55.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.54",
+  "version": "3.2.19-test.55",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "按参考图重排人设衣柜首页，手机面板铺满，分组可按住拖动排序。"
+  "stn_whats_new": "人设衣柜固定四个标签，细筛和维护各归其位，扫描进度单列；分组的置顶、上移、下移直接显示。"
 }

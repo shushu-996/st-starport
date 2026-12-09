@@ -71,6 +71,7 @@ const state = {
   showStatsDetail: false,
   isScanningHistory: false,
   scanProgressText: '',
+  wardrobeScanProgress: null,
   hasCompletedAutoStatsScan: false,
   autoStatsScanTimerId: null,
   cachedHostCharacters: [],
@@ -1717,11 +1718,36 @@ function recordCurrentOpenChatStats() {
 /**
  * 一键扫描酒馆内所有角色卡与群聊的历史聊天档，回溯每个 User 聊过几个角色卡、几个聊天档、聊了多久
  */
+function syncWardrobeScanProgress(modal = document.querySelector('#stm_pw_wardrobe_modal')) {
+  const strip = modal?.querySelector('.st-pw-scan-status');
+  if (!strip) return;
+  const scan = state.wardrobeScanProgress;
+  strip.hidden = !scan;
+  strip.querySelector('[data-pw-scan-label]').textContent = scan?.name
+    ? `正在扫描统计 · ${scan.name}` : '正在扫描统计';
+  strip.querySelector('[data-pw-scan-count]').textContent = scan?.total ? `${scan.current} / ${scan.total}` : '';
+  const progress = strip.querySelector('progress');
+  if (scan?.total) {
+    progress.max = scan.total;
+    progress.value = scan.current;
+  } else {
+    progress.removeAttribute('value');
+  }
+  modal.querySelector('.st-pw-home-scan-btn').disabled = state.isScanningHistory;
+  modal.querySelector('.st-pw-scan-indicator').hidden = !scan;
+}
+
+function reportWardrobeScanStep(current, total, name) {
+  state.wardrobeScanProgress = { current, total, name };
+  syncWardrobeScanProgress();
+}
+
 async function scanAllHistoricalChatsForStats({ silent = false } = {}) {
   if (state.isScanningHistory) return;
   state.isScanningHistory = true;
   if (!silent) {
     state.scanProgressText = '准备扫描…';
+    reportWardrobeScanStep(0, 0, '');
     invalidateRenderedHtmlCache();
     refreshAllViews();
   }
@@ -1765,6 +1791,7 @@ async function scanAllHistoricalChatsForStats({ silent = false } = {}) {
 
     let scannedChars = 0;
     let scannedChatFiles = 0;
+    const scanTotal = rawChars.length + hostGroups.length;
 
     // 1) 扫描全部单人角色卡聊天档
     for (let i = 0; i < rawChars.length; i++) {
@@ -1774,7 +1801,8 @@ async function scanAllHistoricalChatsForStats({ silent = false } = {}) {
       if (!charName || !charAvatar) continue;
 
       if (!silent) {
-        state.scanProgressText = `扫描中 (${i + 1}/${rawChars.length})：${charName}`;
+        state.scanProgressText = `扫描中 (${i + 1}/${scanTotal})：${charName}`;
+        reportWardrobeScanStep(i + 1, scanTotal, charName);
         syncNativePersonaPanelEnhancement({ forceRight: true });
       }
 
@@ -1872,6 +1900,7 @@ async function scanAllHistoricalChatsForStats({ silent = false } = {}) {
       const rawGroupName = String(group?.name || group?.id || '').trim();
       if (!rawGroupName) continue;
       const groupDisplayName = `${rawGroupName} (群聊)`;
+      if (!silent) reportWardrobeScanStep(rawChars.length + gIdx + 1, scanTotal, groupDisplayName);
       const groupAvatarKey = String(group?.avatar_url || `group:${group.id}`).trim();
 
       const groupChatIds = new Set();
@@ -1961,6 +1990,8 @@ async function scanAllHistoricalChatsForStats({ silent = false } = {}) {
   } finally {
     state.isScanningHistory = false;
     state.scanProgressText = '';
+    state.wardrobeScanProgress = null;
+    syncWardrobeScanProgress();
     invalidateRenderedHtmlCache();
     refreshAllViews();
   }
@@ -5976,7 +6007,7 @@ function matchesSearch(p, q) {
   return hay.includes(q);
 }
 
-function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungroupedMembers) {
+function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungroupedMembers, compact = false) {
   const dedicatedCount = personas.filter((p) => p.isLukerCharacterOnly).length;
   const globalCount = personas.length - dedicatedCount;
   const favCount = personas.filter((p) => p.meta.favorite).length;
@@ -5985,6 +6016,16 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
     return u.chatCount > 0 || u.durationMs > 0;
   }).length;
 
+  if (compact) {
+    const tile = (id, label, count) => `<button type="button" class="st-pw-filter-pill ${state.activeFilter === id ? 'active' : ''}"
+      data-filter="${id}" aria-pressed="${state.activeFilter === id}"><span>${label}</span><small>${count}</small></button>`;
+    return `<div class="st-pw-group-tabs st-pw-four-filters">
+      ${tile('all', '全部', personas.length)}
+      ${tile('global', '全局', globalCount)}
+      ${tile('dedicated', '卡内专属', dedicatedCount)}
+      ${tile('chatted', '已聊过', chattedCount)}
+    </div>`;
+  }
   const dedupParts = [];
   if (state.lastExcludedOrphanCount > 0) {
     dedupParts.push(`已过滤 ${state.lastExcludedOrphanCount} 条无头像残留`);
@@ -6118,6 +6159,40 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
 }
 
 
+function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers) {
+  const active = state.activeFilter;
+  const activeExtra = !['all', 'global', 'dedicated', 'chatted'].includes(active);
+  const nodes = buildCustomGroupHierarchy(customGroups);
+  const pick = (id, label) => `<option value="${escapeAttr(id)}" ${active === id ? 'selected' : ''}>${sanitizeHtml(label)}</option>`;
+  const chip = (id, label, count) => `<button type="button" class="st-pw-filter-pill ${active === id ? 'active' : ''}"
+    data-filter="${id}" aria-pressed="${active === id}">${label} (${count})</button>`;
+  return `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-filter-menu ${activeExtra ? 'is-filtering' : ''}">
+    <summary class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i> 筛选</summary>
+    <div class="st-pw-action-menu-items st-pw-filter-card">
+      <div class="st-pw-filter-heading"><strong>更多筛选</strong><button type="button" class="st-pw-filter-pill st-pw-filter-reset" data-filter="all">重置</button></div>
+      <div class="st-pw-filter-field"><span>快捷标签</span><div class="st-pw-filter-chips">
+        ${chip('fav', '<i class="fa-solid fa-star" aria-hidden="true"></i> 收藏', personas.filter(p => p.meta.favorite).length)}
+        ${chip('ungrouped', '未分组', ungroupedMembers.length)}
+      </div></div>
+      <label class="st-pw-filter-field"><span>按角色筛选</span>
+        <select class="text_pole st-pw-char-filter-select" aria-label="按角色筛选">
+          <option value="all">全部角色 (${characterGroups.length})</option>
+          ${characterGroups.map(g => pick(g.id, (g.isCurrentChar ? '★ ' : '') + g.name + ' (' + g.members.length + ')')).join('')}
+        </select>
+      </label>
+      <label class="st-pw-filter-field"><span>按分组筛选</span>
+        <select class="text_pole st-pw-char-filter-select st-pw-group-filter-select" aria-label="按分组筛选">
+          <option value="all">全部分组 (${customGroups.length})</option>
+          ${nodes.map(node => node.kind === 'leaf' ? pick(node.group.id, node.group.name + ' (' + node.uniqueCount + ')') :
+            pick(node.sectionId, node.parentName + ' · 全部 (' + node.uniqueCount + ')')
+            + node.children.map(child => pick(child.group.id, '　├ ' + child.childName + ' (' + child.group.members.length + ')')).join('')
+          ).join('')}
+        </select>
+      </label>
+    </div>
+  </details>`;
+}
+
 function renderWardrobeMenu(label, content, trigger = '') {
   return `<details class="st-pw-action-menu st-pw-quiet-menu">
     <summary class="${trigger ? 'menu_button st-pw-mini-btn st-pw-primary-btn' : 'st-pw-quiet-icon'}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}">${trigger || '<i class="fa-solid fa-ellipsis" aria-hidden="true"></i>'}</summary>
@@ -6129,10 +6204,10 @@ function renderWardrobeMenu(label, content, trigger = '') {
 function renderWardrobeGroupOrder(customGroups, parent) {
   const hierarchy = buildCustomGroupHierarchy(customGroups);
   const root = hierarchy.find(node => node.kind === 'parent' && node.parentName === parent);
-  const move = (name, direction, label, enabled, isTop) =>
-    `<button type="button" class="${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
+  const move = (name, direction, label, icon, enabled, isTop) =>
+    `<button type="button" class="st-pw-quiet-icon ${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
       ${isTop ? 'data-parent-name' : 'data-group-name'}="${escapeAttr(name)}" data-move-dir="${direction}"
-      aria-label="${escapeAttr(label + ' ' + name)}" ${enabled ? '' : 'disabled'}>${label}</button>`;
+      aria-label="${escapeAttr(label + ' ' + name)}" title="${label}" ${enabled ? '' : 'disabled'}><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`;
   const row = ({ name, label, count, index, total, isTop, group, children }) => {
     const icon = group?.isSameNameGroup ? 'fa-solid fa-user-group' : 'fa-regular fa-folder';
     return `<div class="st-pw-folder-section st-pw-reorder-unit" data-pw-order-name="${escapeAttr(name)}">
@@ -6145,9 +6220,11 @@ function renderWardrobeGroupOrder(customGroups, parent) {
           ${group?.isSameNameGroup ? '<span class="st-pw-tiny-tag st-pw-samename-tag">同名</span>' : ''}
           ${children ? `<span class="st-pw-tiny-tag">${children}子组</span>` : ''}
         </button>
-        <div class="st-pw-folder-actions">${renderWardrobeMenu('移动分组：' + label,
-          move(name, 'top', '置顶', index > 0, isTop) + move(name, 'up', '上移', index > 0, isTop) + move(name, 'down', '下移', index < total - 1, isTop)
-          + (children && isTop ? `<button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(name)}">调整子组顺序</button>` : ''))}</div>
+        <div class="st-pw-folder-actions st-pw-sort-arrows">
+          ${move(name, 'top', '置顶', 'angles-up', index > 0, isTop)}
+          ${move(name, 'up', '上移', 'arrow-up', index > 0, isTop)}
+          ${move(name, 'down', '下移', 'arrow-down', index < total - 1, isTop)}
+        </div>
       </div>
     </div>`;
   };
@@ -6285,6 +6362,7 @@ function renderLeftHeaderControlsHtml({
   mode = 'inline',
   compact = false,
   customGroups = [],
+  filterMenu = '',
   searchId,
   charSelectId,
   hostChars,
@@ -6386,21 +6464,29 @@ function renderLeftHeaderControlsHtml({
   const fragment = document.createElement('template');
   fragment.innerHTML = markup.slice(start);
   const from = selector => fragment.content.querySelector(selector)?.outerHTML || '';
+  const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i> `;
   return markup.slice(0, start) + `<div class="st-pw-compact-search">
-      ${from('.st-pw-sidebar-search')}
-      ${renderWardrobeMenu('新建菜单', from('.' + createBtnCls) + from('.' + uploadBtnCls),
-        '+ 新建 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>')}
+      ${icon('magnifying-glass')}${from('.st-pw-sidebar-search')}
+      ${renderWardrobeMenu('新建菜单', from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建')}
     </div>
     <div class="st-pw-home-quick-actions">
       ${from('.st-pw-import-share-pack-btn')}
-      ${from('.st-pw-toggle-multi-btn')}
-      ${from('.st-pw-scan-history-btn')}
-      ${renderWardrobeMenu('整理人设',
-        from('.st-pw-fold-all-btn') + from('.st-pw-sync-cloud-avatars-btn') + from('.st-pw-toggle-samename-btn')
-        + from('.st-pw-sidebar-create-bar')
-        + `<button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>调整分组顺序</button>`)}
-    </div>
-    `;
+      ${from('.st-pw-toggle-multi-btn').replace('>\n        ', '>\n        ' + icon('square-check'))}
+      ${filterMenu}
+      <div class="st-pw-organize-wrap">${renderWardrobeMenu('整理人设', `
+        <span class="st-pw-menu-section">分组整理</span>
+        <button type="button" class="st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" aria-pressed="${Boolean(settings.autoGroupSameName)}">
+          ${icon('user-group')}<span>同名成组</span>${sameNameGroupCount ? `<small>${sameNameGroupCount}</small>` : ''}
+        </button>
+        <label class="st-pw-organize-by-character">${icon('link')}<span>按角色绑一组人设</span>${icon('chevron-right')}${from('.st-pw-sidebar-create-bar').replace('title="选一个角色卡', 'aria-label="按角色绑一组人设" title="选一个角色卡')}</label>
+        <button type="button" class="st-pw-fold-all-btn">${icon('arrows-up-down')}<span>全部收起</span></button>
+        <button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>${icon('sort')}<span>调整分组顺序</span></button>
+        <span class="st-pw-menu-section">数据维护</span>
+        <button type="button" class="st-pw-scan-history-btn st-pw-home-scan-btn" ${state.isScanningHistory ? 'disabled' : ''}>${icon('chart-simple')}<span>扫描使用统计</span></button>
+        <button type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>
+      `)}<span class="st-pw-scan-indicator" aria-hidden="true" hidden></span></div>
+    </div>`;
+
 }
 
 function renderWardrobeModalContent({ force = false } = {}) {
@@ -6479,9 +6565,21 @@ function renderWardrobeModalContent({ force = false } = {}) {
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
   }
   const compactPrefs = isEmbedded ? renderWardrobeListPrefs(settings, 'st-pw-add-group-btn') : '';
+  const compactActive = isEmbedded ? `<div class="st-pw-active-banner">
+    <span class="st-pw-active-dot" aria-hidden="true"></span>
+    <strong title="${escapeAttr(activePersona?.name || '无')}">${sanitizeHtml(activePersona?.name || '无')}</strong>
+    <span class="st-pw-active-label">当前生效</span>
+    <button type="button" class="st-pw-preview-active-prompt-btn" aria-label="生效预览">预览 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+  </div>
+  ${activePersona?.lorebook || activeExtraBooks.length || activeTraits.length ? `<div class="st-pw-active-extras">
+    ${activePersona?.lorebook ? `<span>世界书：${sanitizeHtml(activePersona.lorebook)}</span>
+      <button type="button" class="st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>
+      <button type="button" class="st-pw-act-jump-book" data-book="${escapeAttr(activePersona.lorebook)}">跳转</button>` : ''}
+    ${activeExtraBooks.length || activeTraits.length ? `<span>附加书 ${activeExtraBooks.length} · 随身设定 ${activeTraits.length}</span>` : ''}
+  </div>` : ''}` : '';
   const nextModalHtml = `
     <div class="st-pw-wardrobe-dialog" role="dialog" aria-modal="true">
-      <div class="st-pw-modal-header">
+      ${isEmbedded ? '' : `<div class="st-pw-modal-header">
         <div class="st-pw-header-left">
           ${isEmbedded ? '' : '<span class="st-pw-modal-title">人设管理</span>'}
           <span class="st-pw-header-meta">当前生效：<strong>${sanitizeHtml(activePersona ? activePersona.name : '无')}</strong></span>
@@ -6506,14 +6604,16 @@ function renderWardrobeModalContent({ force = false } = {}) {
           ${isEmbedded ? '' : '<button type="button" class="menu_button st-pw-mini-btn st-pw-refresh-host-btn" title="同步列表"><i class="fa-solid fa-rotate"></i></button>'}
           <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wardrobe-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
         </div>
-      </div>
+      </div>`}
 
       <div class="st-pw-workbench ${useDetailPage ? 'st-pw-show-detail' : 'st-pw-show-list'}${inlineDetail ? ' st-pw-external-detail' : ''}"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
         <aside class="st-pw-sidebar" tabindex="-1" aria-label="人设列表">
+          ${isEmbedded ? '<div class="st-pw-wardrobe-home-card">' + compactActive : ''}
           ${renderLeftHeaderControlsHtml({
             mode: 'modal',
             compact: isEmbedded,
             customGroups,
+            filterMenu: isEmbedded ? renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers) : '',
             searchId: 'st_pw_search_input',
             charSelectId: 'st_pw_create_char_group_select',
             hostChars,
@@ -6522,7 +6622,12 @@ function renderWardrobeModalContent({ force = false } = {}) {
             sameNameBuckets,
           })}
 
-          ${renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungroupedMembers)}
+          ${renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungroupedMembers, isEmbedded)}
+          ${isEmbedded ? `<div class="st-pw-scan-status" hidden>
+            <div class="st-pw-scan-status-line"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+              <span data-pw-scan-label role="status"></span><strong data-pw-scan-count></strong>
+            </div><progress aria-label="扫描使用统计进度"></progress>
+          </div></div>` : ''}
           ${reordering ? '' : compactPrefs}
           ${reordering ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}
 
@@ -6573,6 +6678,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
   bindAvatarErrorFallback(modal);
   bindWardrobeModalEvents(modal, selectedPersona, personas);
   bindWardrobeGroupDrag(modal);
+  syncWardrobeScanProgress(modal);
   bindDesktopEditorGrowth(modal);
   if (selectedPersona && inline?.openAvatarRotation) {
     modal.querySelector('.st-pw-avatar-rotation-btn')?.addEventListener('click', () => inline.openAvatarRotation(selectedPersona.avatarId));
@@ -8348,7 +8454,8 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   if (foldButton) {
     const hasExpanded = Boolean(modal.querySelector('.st-pw-folder-toggle > .fa-chevron-down'));
     const hasFolders = Boolean(modal.querySelector('.st-pw-folder-toggle'));
-    foldButton.textContent = hasExpanded ? '全部收起' : '全部展开';
+    const foldLabel = foldButton.querySelector('span') || foldButton;
+    foldLabel.textContent = hasExpanded ? '全部收起' : '全部展开';
     foldButton.disabled = !hasFolders || Boolean(String(state.searchQuery || '').trim());
     foldButton.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -8412,6 +8519,14 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       event.preventDefault();
       menu.open = false;
       menu.querySelector('summary')?.focus();
+    });
+  });
+  modal.querySelectorAll('.st-pw-scan-history-btn').forEach((btn) => {
+    btn.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const menu = btn.closest('details');
+      if (menu) menu.open = false;
+      await scanAllHistoricalChatsForStats();
     });
   });
   const renameButton = modal.querySelector('.st-pw-rename-persona-btn');
@@ -9387,13 +9502,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   });
 
   // ==================== 使用足迹统计（聊过角色卡 · 聊天档 · 时长）事件 ====================
-  modal.querySelectorAll('.st-pw-scan-history-btn').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await scanAllHistoricalChatsForStats();
-    });
-  });
-
   modal.querySelectorAll('.st-pw-toggle-stats-detail-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -9854,6 +9962,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             <div class="st-pw-folder-actions">
               ${compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
                 <button type="button" class="st-pw-open-reorder"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
+                <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-list-ol"></i><span>调整子组顺序</span></button>
                 <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此大类</span></button>
                 <button type="button" class="st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-folder-plus"></i><span>新建子组</span></button>
                 <button type="button" class="st-pw-rename-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-pen"></i><span>编辑大类</span></button>
