@@ -22,6 +22,7 @@ import { envReport } from '../../tools/env/env';
 import { currentModel, modelLabel, modelsApply, stModelList, type ModelChoice } from '../../tools/model';
 import { APP_NAME, ctx, currentCharacter, loaded, settings, toast, type Any, type EnvProfile } from '../../st/st';
 import { undoable } from '../undo';
+import { openImport } from '../quickImport';
 import { personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
 import { LOOK_NAME } from '../copy';
 import { Empty, Tag } from '../common';
@@ -355,9 +356,14 @@ export function CardsTablePage() {
             </button>
           )}
         </div>
-        <button type="button" class="stm-ghost-pill primary" onClick={() => openCharFolderManager(folderFilter !== 'ALL' && folderFilter !== '__UNCAT__' ? folderFilter : undefined)}>
-          <i class="fa-solid fa-folder-tree" aria-hidden="true" /> 分类整理
-        </button>
+        <div class="stm-table-head-acts">
+          <button type="button" class="stm-ghost-pill" title="打开星航台导入窗口" onClick={() => { void openImport(); }}>
+            <i class="fa-solid fa-file-import" aria-hidden="true" /> 导入
+          </button>
+          <button type="button" class="stm-ghost-pill primary" onClick={() => openCharFolderManager(folderFilter !== 'ALL' && folderFilter !== '__UNCAT__' ? folderFilter : undefined)}>
+            <i class="fa-solid fa-folder-tree" aria-hidden="true" /> 分类整理
+          </button>
+        </div>
       </div>
       <Toolbar q={q} setQ={(v) => { setQ(v); setLimit(TABLE_PAGE); }} sort={sort} setSort={setSort} count={shown.length} />
       {!shown.length && <Empty>没有符合的角色。</Empty>}

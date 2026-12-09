@@ -663,7 +663,7 @@ export function HomeGallery() {
             <button type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
               <i class="fa-solid fa-folder-open" /> 分类管理
             </button>
-            <button type="button" class="stn-home-btn accent stn-home-import" onClick={() => { void openImport(); }}><i class="fa-solid fa-plus" /> 导入</button>
+            <button type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>
             <NewMenu />
           </div>
         </div>

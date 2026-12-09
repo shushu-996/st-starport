@@ -32,7 +32,7 @@ import { EditButton } from './GlobalPage';
 import { openStarPortRegex, showSeg } from './scope';
 import { CompanionTakeoverBanner } from '../EmbeddedWorkbenches';
 import { switchUserAvatarSafely } from '../../st/personas';
-import { bindPersona, boundPersonas, CardHeader, DiffList, ExtSection, personaTick, SourceSection, unbindPersona } from './parts';
+import { bindPersona, boundPersonas, CardHeader, CardInlineEditor, DiffList, ExtSection, personaTick, SourceSection, unbindPersona } from './parts';
 import { FoldSection, UseRow, MenuAct, MenuFoot, MenuOpt, PanelBtn, PickRow, Pill, PersonaSetupSection, PresetModelSection, RegexSetupSection, WorldSetupSection, type Opt } from './setupParts';
 import { currentStTheme, loadThemes, lookOn, LOOKS, stThemes, themesLoading } from '../../look/look';
 import { appliedCardTheme, cardLookTick, cardThemeOf, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
@@ -558,12 +558,12 @@ function RevertRow({ info }: { info: CardInfo }) {
 export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedded?: boolean } = {}) {
   void archiveVersion.value;
   void statusTick.value;
-  const [notesOpen, setNotesOpen] = useState(false);
+  const [drawer, setDrawer] = useState<{ avatar: string; kind: 'notes' | 'edit' } | null>(null);
   const cur = currentCharacter();
   const avatar = forced ?? archiveTarget.value ?? cur?.avatar;
   useEffect(() => {
-    setNotesOpen(false);
-    if (avatar) void ensureFullCharacter(avatar);
+    setDrawer(null);
+    if (avatar) void ensureFullCharacter(avatar).catch((error) => console.warn('[StarMap] load character failed', error));
   }, [avatar]);
   const f = avatar ? findChar(avatar) : null;
   if (!f) {
@@ -581,16 +581,23 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
     );
   }
   const info = cardInfo(f.char);
+  const activeDrawer = drawer?.avatar === info.avatar ? drawer.kind : null;
+  const toggleDrawer = (kind: 'notes' | 'edit') => {
+    setDrawer(activeDrawer === kind ? null : { avatar: info.avatar, kind });
+  };
   return (
     <div class="stn-page stm-card-inspector">
       <CompanionTakeoverBanner />
 
       {/* 顶部竖版书封英雄卡（2:3 画幅，告别旧版方形头像 + 折叠来源条） */}
       <section class="stm-card-hero">
-        <CardHeader info={info} embedded={embedded} notesOpen={notesOpen} onToggleNotes={() => setNotesOpen((v) => !v)}
+        <CardHeader key={info.avatar} info={info} embedded={embedded}
+          notesOpen={activeDrawer === 'notes'} onToggleNotes={() => toggleDrawer('notes')}
+          descOpen={activeDrawer === 'edit'} onToggleDesc={() => toggleDrawer('edit')}
           onAvatarRotation={() => openDetail({ kind: 'character-avatar-rotation', id: info.avatar, name: info.name },
             embedded ? info.name : '本卡配套', undefined, embedded || shellActive.value ? undefined : () => openView('card'))} />
-        {notesOpen && (
+        {activeDrawer === 'edit' && <CardInlineEditor key={info.avatar} info={info} onClose={() => setDrawer((value) => value?.avatar === info.avatar && value.kind === 'edit' ? null : value)} />}
+        {activeDrawer === 'notes' && (
           <div class="stm-card-notes-drawer">
             <SourceSection info={info} bare />
           </div>

@@ -896,11 +896,10 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
   color: var(--SmartThemeBodyColor); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
 }
 .stn-home-btn:hover { background: var(--stnd-bg2-hover, color-mix(in srgb, var(--stnd-text1) 12%, transparent)); }
-/* 「导入文件」：只在手机上出现（电脑上用左栏那个），和左栏一样是主题色浅底 */
+/* 角色书架的「导入」使用主题色底。 */
 .stn-home-btn.accent { background: var(--stnd-accent, #0a84ff); color: #fff; }
 .stn-home-btn.accent i { opacity: 1; }
 .stn-home-btn.accent:hover { background: color-mix(in srgb, var(--stnd-accent, #0a84ff) 88%, #fff); }
-.stn-home-import { display: none !important; }
 /* 手机上的菜单：底部弹出的面板（标题 + 选项 + 取消），不在原地弹小框 */
 /* 三栏界面里页面根元素高度是 0，所以用 top/left + 100dvw/100dvh 铺满（和导入窗口一样），不能用 inset/bottom */
 .stn-asheet-wrap {
@@ -1419,7 +1418,6 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
   .stn-home-head h1 { font-size: 22px; }
   .stn-home-search { order: 3; width: 100%; }
   .stn-home-actions { order: 2; margin-left: auto; flex-wrap: nowrap; }
-  .stn-home-import { display: inline-flex !important; }
   .stn-home-actions::-webkit-scrollbar { display: none; }
   .stn-home-btn { flex: none; }
   .stn-home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

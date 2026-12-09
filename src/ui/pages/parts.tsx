@@ -3,14 +3,17 @@
  */
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { normalizeUrl, splitLinks } from '../../core/cards';
 import { APP_NAME, canSwitchChat, ctx, currentCharacter, loaded, toast } from '../../st/st';
 import { ensureDescriptor, extractLukerDedicatedIds, syncLukerCharacterDedicatedPersona } from '../../st/personas';
 import { openFloatMenu } from '../floatMenu';
+import { isPhone, Menu } from '../Menu';
 import {
   archiveTarget,
   extStatus,
+  findChar,
   installedExtensions,
   requiredExtensions,
   thumbnailUrl,
@@ -22,7 +25,9 @@ import { Chip } from '../common';
 import { SourceLine } from '../SourceEditor';
 import { sourceFor, sourcesTick, updateSource, type SourceKind } from '../../tools/sources';
 import { openDrawer } from '../../shell/drawers';
-import { closeSheet, openCharFolderManager, openView, useFocusSection } from '../views';
+import { deleteCharacters, listCharacters } from '../../shell/characters';
+import { closeSheet, openCharFolderManager, useFocusSection } from '../views';
+import { charDropdownOption, charEditableTabs, exportCharacterCard, hasNativeCharacterForm, isWelcomePageAssistant, nativeCardExport, readCharEditableFields, saveCharEditableFields, triggerCharDropdownAction, triggerNativeCharButton, type CharEditableFields } from '../../st/charActions';
 import { charFoldersTick, foldersOfCard } from '../../tools/cards/charFolders';
 import { openBookInEditor } from '../../shell/worldNote';
 
@@ -168,23 +173,35 @@ export function inputValue(e: Event): string {
  * 角色档案里的按钮在哪里打开都一样。编辑角色、编辑这张卡的正则和脚本，酒馆只能对正在聊的卡做，
  * 所以看的不是正在聊的卡时（比如从全局工具箱点进来），先打开这张卡，再打开对应的面板。
  */
-export async function withCardOpen(info: CardInfo, then: () => void): Promise<void> {
-  if (!info.isCurrent) {
-    const c = ctx();
-    const idx = (c.characters ?? []).findIndex((x: { avatar?: string }) => x.avatar === info.avatar);
-    if (idx < 0 || !canSwitchChat()) return;
+export async function withCardOpen(info: CardInfo, then: () => void | Promise<void>): Promise<void> {
+  if (currentCharacter()?.avatar !== info.avatar) {
+    const target = findChar(info.avatar);
+    if (!target || !canSwitchChat()) return;
     closeSheet();
-    await c.selectCharacterById(idx);
-    // 酒馆没换到这张卡：不打开面板，不然改的是正在聊的那张
-    if (String(ctx().characterId) !== String(idx)) return;
-    // 换卡时会关掉开着的面板，等它关完再打开
-    await new Promise((r) => setTimeout(r, 400));
+    await ctx().selectCharacterById(target.chid);
+    if (currentCharacter()?.avatar !== info.avatar) return;
+    // 换卡时会关掉开着的面板，等它关完再打开。
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
-  then();
+  if (currentCharacter()?.avatar === info.avatar) await then();
 }
 
-export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onAvatarRotation }: {
-  info: CardInfo; embedded?: boolean; onToggleNotes?: () => void; notesOpen?: boolean; onAvatarRotation?: () => void;
+async function withNativeCardForm(info: CardInfo, run: () => void): Promise<void> {
+  await withCardOpen(info, async () => {
+    if (!hasNativeCharacterForm(info.avatar)) {
+      const target = findChar(info.avatar);
+      if (!target) return;
+      await ctx().selectCharacterById(target.chid);
+    }
+    if (currentCharacter()?.avatar !== info.avatar || !hasNativeCharacterForm(info.avatar)) {
+      throw new Error('酒馆未打开这张角色卡的原生表单');
+    }
+    run();
+  });
+}
+
+export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleDesc, descOpen, onAvatarRotation }: {
+  info: CardInfo; embedded?: boolean; onToggleNotes?: () => void; notesOpen?: boolean; onToggleDesc: () => void; descOpen?: boolean; onAvatarRotation?: () => void;
 }) {
   void charFoldersTick.value;
   const [firstLine, ...rest] = info.version.split(/\r?\n/);
@@ -193,63 +210,212 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onAvatarR
   const cFolders = foldersOfCard(info.avatar);
 
   return (
-    <div class="stm-card-hero-inner">
-      <img class="stm-card-cover" src={thumbnailUrl(info.avatar)} alt="" loading="lazy" />
-      <div class="stm-card-hero-main">
-        <div class="stm-card-hero-top">
-          <b class="stm-card-hero-name">{info.name}</b>
-        </div>
-        {metaParts.length > 0 && (
-          rest.length ? (
-            <details class="stn-inline-details stm-card-ver-details">
-              <summary class="stm-card-hero-meta">{metaParts.join(' · ')}（+{rest.length} 行记录）</summary>
-              <div class="stn-pre">{rest.join('\n')}</div>
-            </details>
-          ) : (
-            <div class="stm-card-hero-meta">{metaParts.join(' · ')}</div>
-          )
-        )}
-        {(cFolders.length > 0 || info.tags.length > 0) && (
-          <div class="stm-card-hero-tags">
-            {cFolders.map((f) => (
-              <button key={`f:${f}`} type="button" class="stm-hero-tag folder" title="管理角色分类" onClick={() => openCharFolderManager(f)}>
-                <i class="fa-solid fa-folder" aria-hidden="true" /> {f}
-              </button>
-            ))}
-            {info.tags.slice(0, Math.max(0, 6 - cFolders.length)).map((t) => <span key={t} class="stm-hero-tag">{t}</span>)}
-            {info.tags.length + cFolders.length > 6 && <span class="stm-hero-tag more">+{info.tags.length + cFolders.length - 6}</span>}
+    <>
+      <div class="stm-card-hero-inner">
+        <img class="stm-card-cover" src={thumbnailUrl(info.avatar)} alt="" loading="lazy" />
+        <div class="stm-card-hero-main">
+          <div class="stm-card-hero-top">
+            <b class="stm-card-hero-name">{info.name}</b>
           </div>
+          {metaParts.length > 0 && (
+            rest.length ? (
+              <details class="stn-inline-details stm-card-ver-details">
+                <summary class="stm-card-hero-meta">{metaParts.join(' · ')}（+{rest.length} 行记录）</summary>
+                <div class="stn-pre">{rest.join('\n')}</div>
+              </details>
+            ) : (
+              <div class="stm-card-hero-meta">{metaParts.join(' · ')}</div>
+            )
+          )}
+          {(cFolders.length > 0 || info.tags.length > 0) && (
+            <div class="stm-card-hero-tags">
+              {cFolders.map((f) => (
+                <button key={`f:${f}`} type="button" class="stm-hero-tag folder" title="管理角色分类" onClick={() => openCharFolderManager(f)}>
+                  <i class="fa-solid fa-folder" aria-hidden="true" /> {f}
+                </button>
+              ))}
+              {info.tags.slice(0, Math.max(0, 6 - cFolders.length)).map((t) => <span key={t} class="stm-hero-tag">{t}</span>)}
+              {info.tags.length + cFolders.length > 6 && <span class="stm-hero-tag more">+{info.tags.length + cFolders.length - 6}</span>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div class="stm-card-hero-acts">
+        <button type="button" class={`stm-ghost-pill primary ${descOpen ? 'active' : ''}`} aria-expanded={descOpen} onClick={onToggleDesc}>
+          <i class="fa-solid fa-pen-to-square" aria-hidden="true" /> 编辑设定
+        </button>
+        <button type="button" class="stm-ghost-pill" title="设置此角色的所属分类夹" onClick={() => openCharFolderManager(cFolders[0])}>
+          <i class="fa-solid fa-folder-open" aria-hidden="true" /> {cFolders.length ? '改分类' : '归分类'}
+        </button>
+        {onToggleNotes && (
+          <button type="button" class={`stm-ghost-pill ${notesOpen ? 'active' : ''}`} aria-expanded={notesOpen} onClick={onToggleNotes}>
+            <i class="fa-solid fa-link" aria-hidden="true" /> 备注与来源{linkCount > 0 ? ` (${linkCount})` : ''}
+          </button>
         )}
-        <div class="stm-card-hero-acts">
-          {!info.isCurrent && (
-            <button type="button" class="stm-ghost-pill primary" title={`打开和「${info.name}」的聊天`} onClick={() => { void withCardOpen(info, () => {}); }}>
-              <i class="fa-solid fa-comment" aria-hidden="true" /> 去聊天
-            </button>
-          )}
-          <button type="button" class="stm-ghost-pill" title={`在酒馆角色面板编辑「${info.name}」原卡`} onClick={() => { void withCardOpen(info, () => openDrawer('characters')); }}>
-            <i class="fa-solid fa-pen-to-square" aria-hidden="true" /> 编辑原卡
+        {!embedded && !info.isCurrent && currentCharacter() && (
+          <button type="button" class="stm-ghost-pill" onClick={() => { archiveTarget.value = null; }}>回到当前卡</button>
+        )}
+        <CardActionsMenu info={info} onAvatarRotation={onAvatarRotation} />
+      </div>
+    </>
+  );
+}
+
+
+function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarRotation?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const pop = menu.current;
+    const bounds = anchor.current?.getBoundingClientRect();
+    if (!open || !pop || !bounds) return;
+    pop.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    if (isPhone()) return;
+    const height = pop.offsetHeight;
+    const top = bounds.bottom + height + 12 < window.innerHeight ? bounds.bottom + 6 : bounds.top - height - 6;
+    pop.style.top = `${Math.max(8, top)}px`;
+    pop.style.left = `${Math.max(8, Math.min(bounds.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8))}px`;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const away = (event: Event) => {
+      const target = event.target as Node;
+      if (!anchor.current?.contains(target) && !menu.current?.contains(target)) close();
+    };
+    const scroll = (event: Event) => {
+      if (!menu.current?.contains(event.target as Node)) close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      anchor.current?.focus();
+    };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', escape, true);
+    window.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', escape, true);
+      window.removeEventListener('scroll', scroll, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  const run = (action: () => void | Promise<void>) => {
+    setOpen(false);
+    void (async () => {
+      try { await action(); }
+      catch (error) {
+        console.warn('[StarMap] character action failed', error);
+        toast('error', '没能完成角色卡操作，请重试或打开酒馆原卡。');
+      }
+    })();
+  };
+  const native = (action: () => void) => run(() => withNativeCardForm(info, action));
+  const exportCard = (format: 'png' | 'json') => {
+    const option = nativeCardExport(format);
+    if (option) native(() => option.click());
+    else run(() => exportCharacterCard(info.avatar, format));
+  };
+  const assistantOn = open && isWelcomePageAssistant(info.avatar);
+  const item = (icon: string, label: string, action: () => void, options?: { hint?: string; danger?: boolean }) => (
+    <button type="button" class={`stm-more-item${options?.danger ? ' is-danger' : ''}`} role="menuitem" onClick={action}>
+      <span><i class={`fa-solid ${icon} fa-fw`} aria-hidden="true" /> {label}</span>
+      {options?.hint && <small>{options.hint}</small>}
+    </button>
+  );
+  const content = open && <div class="stm-card-more-content">
+    <div class="stm-more-label">更新与导出</div>
+    <div class="stm-card-export-row">
+      <span>导出角色卡</span>
+      <span class="stm-card-export-pills">
+        <button type="button" role="menuitem" class="stm-export-pill" onClick={() => exportCard('png')}>PNG</button>
+        <button type="button" role="menuitem" class="stm-export-pill" onClick={() => exportCard('json')}>JSON</button>
+      </span>
+    </div>
+    {charDropdownOption('replace_update') && item('fa-arrows-rotate', '替换 / 更新角色卡', () => native(() => triggerCharDropdownAction('replace_update')), { hint: '保留存档' })}
+    {item('fa-copy', '复制为新角色卡', () => native(() => triggerNativeCharButton('#dupe_button')))}
+    <div class="stm-more-div" />
+    <div class="stm-more-label">管理与外观</div>
+    {charDropdownOption('renameCharButton') && item('fa-i-cursor', '重命名角色卡', () => native(() => triggerCharDropdownAction('renameCharButton')))}
+    {onAvatarRotation && item('fa-images', '头像轮换池', () => run(onAvatarRotation))}
+    {item('fa-image', '更换封面头像', () => native(() => triggerNativeCharButton('#add_avatar_button')))}
+    {charDropdownOption('set_as_assistant') && item('fa-user-graduate', assistantOn ? '取消欢迎页助理' : '设为欢迎页助理', () => native(() => triggerCharDropdownAction('set_as_assistant')))}
+    {item('fa-arrow-up-right-from-square', '跳转酒馆原卡', () => native(() => openDrawer('characters')))}
+    {!info.isCurrent && item('fa-comment', '去聊天', () => run(() => withCardOpen(info, () => {})))}
+    <div class="stm-more-div" />
+    {item('fa-trash-can', '删除角色卡', () => run(async () => {
+      const target = listCharacters().find((card) => card.key === `c:${info.avatar}`);
+      if (target) await deleteCharacters([target]);
+    }), { danger: true })}
+  </div>;
+
+  return <div class="stm-card-more-wrap">
+    <button type="button" ref={anchor} class={`stm-ghost-pill stm-card-more-btn ${open ? 'active' : ''}`}
+      title="更多角色卡操作" aria-label="更多角色卡操作" aria-haspopup="menu" aria-expanded={open}
+      onClick={() => setOpen((value) => !value)}>
+      <i class="fa-solid fa-ellipsis" aria-hidden="true" />
+    </button>
+    {content && (isPhone()
+      ? <Menu title={info.name} cls="stm-card-more-pop" menuRef={menu} onClose={() => setOpen(false)}>{content}</Menu>
+      : createPortal(<div class="stn-float-menu stm-card-more-pop" role="menu" aria-label={info.name} ref={menu}>{content}</div>, document.body))}
+  </div>;
+}
+
+export function CardInlineEditor({ info, onClose }: { info: CardInfo; onClose: () => void }) {
+  const char = findChar(info.avatar)?.char;
+  if (!char || char.shallow) return <div class="stm-card-desc-editor" role="status">正在加载角色设定…</div>;
+  return <CardEditableForm info={info} onClose={onClose} fields={readCharEditableFields(char)} />;
+}
+
+function CardEditableForm({ info, onClose, fields }: { info: CardInfo; onClose: () => void; fields: CharEditableFields }) {
+  const initial = useRef(fields);
+  const [tab, setTab] = useState<keyof CharEditableFields>('description');
+  const [draft, setDraft] = useState(fields);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const label = charEditableTabs.find((entry) => entry.key === tab)?.label;
+
+  const onSave = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await saveCharEditableFields(info.avatar, initial.current, draft);
+      onClose();
+    } catch (cause) {
+      console.warn('[StarMap] character settings save failed', cause);
+      setError('保存失败，请重试。');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div class="stm-card-desc-editor">
+      <div class="stm-desc-tab-group">
+        {charEditableTabs.map(({ key, label: title }) => (
+          <button key={key} type="button" class={`stm-desc-tab ${tab === key ? 'active' : ''}`} aria-pressed={tab === key} onClick={() => setTab(key)}>
+            {title}
           </button>
-          {onAvatarRotation && <button type="button" class="stm-ghost-pill" onClick={onAvatarRotation}>
-            <i class="fa-solid fa-images" aria-hidden="true" /> 头像轮换
-          </button>}
-          <button type="button" class="stm-ghost-pill" title="设置此角色的所属分类夹" onClick={() => openCharFolderManager(cFolders[0])}>
-            <i class="fa-solid fa-folder-open" aria-hidden="true" /> {cFolders.length ? '改分类' : '归分类'}
+        ))}
+      </div>
+      <textarea class="stn-textarea stm-desc-textarea" rows={6} value={draft[tab]} aria-label={label} disabled={saving}
+        onInput={(event) => setDraft({ ...draft, [tab]: inputValue(event) })} />
+      {error && <div class="stm-desc-error" role="alert">{error}</div>}
+      <div class="stm-desc-foot">
+        <span class="stm-desc-count">{draft[tab].length} 字</span>
+        <div class="stm-desc-foot-acts">
+          <button type="button" class="stm-ghost-pill" disabled={saving} onClick={onClose}>收起</button>
+          <button type="button" class="stm-ghost-pill primary" disabled={saving} onClick={() => { void onSave(); }}>
+            {saving ? '保存中…' : '保存设定'}
           </button>
-          {info.isCurrent && (
-            <button type="button" class="stm-ghost-pill" title="浏览、搜索或一键切换本卡全部开场白" onClick={() => openView('greetings')}>
-              <i class="fa-solid fa-comments" aria-hidden="true" /> 开场白
-            </button>
-          )}
-          {onToggleNotes && (
-            <button type="button" class={`stm-ghost-pill ${notesOpen ? 'active' : ''}`} onClick={onToggleNotes}>
-              <i class="fa-solid fa-link" aria-hidden="true" /> 备注与来源{linkCount > 0 ? ` (${linkCount})` : ''}
-            </button>
-          )}
-          {!embedded && !info.isCurrent && currentCharacter() && (
-            <button type="button" class="stm-ghost-pill" onClick={() => { archiveTarget.value = null; }}>
-              回到当前卡
-            </button>
-          )}
         </div>
       </div>
     </div>
