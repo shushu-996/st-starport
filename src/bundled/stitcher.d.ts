@@ -51,5 +51,5 @@ export function movePresetGroupBlock(
   presetData: unknown, movingIds: string[], anchorIds: string[], side: 'before' | 'after'
 ): boolean;
 export function dropPresetItemsIntoGroup(
-  presetData: unknown, movingIds: string[], groupKey: string
+  presetData: unknown, movingIds: string[], groupKey: string, position?: { identifier: string; side: 'before' | 'after' } | null
 ): { id: string; name: string } | null;

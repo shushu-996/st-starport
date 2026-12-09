@@ -299,3 +299,44 @@ describe('dropping preset rows onto a group title', () => {
     expect(p.prompt_order[0].order.map((e) => e.identifier)).toEqual(['top','style','status','context']);
   });
 });
+
+describe('inserting a dragged row between the rows of a different group', () => {
+  function example(initial: string[]) {
+    return {
+      prompts: initial.map((identifier) => ({ identifier, name: identifier, content: 'prompt' })),
+      prompt_order: [
+        { character_id: 100001, order: initial.map((identifier) => ({ identifier, enabled: identifier !== 'mo' })) },
+        { character_id: 17, order: initial.map((identifier) => ({ identifier, enabled: identifier === 'mo' })) },
+      ],
+      extensions: { baibaiToolkit: { presetPromptGroups: {
+        groups: [{ id: 'top', name: '顶部' }, { id: 'jail', name: '顶部越狱' }],
+        prompts: { mo: 'top', other: 'top', j1: 'jail', j2: 'jail', j3: 'jail' },
+      } } },
+    };
+  }
+  it.each([
+    ['mo','other','j1','j2','j3'],
+    ['other','j1','j2','mo','j3'],
+  ])('moves and regroups, including a row already physically at the target slot: %j', (...initial) => {
+    const p = example(initial);
+    const targetKey = buildPresetGroupingModel(extractPresetInspectItems(p), p).entries.find(
+      (entry) => entry.kind === 'group' && entry.items.some((item) => item.identifier === 'j3'),
+    );
+    expect(targetKey?.kind).toBe('group');
+    if (targetKey?.kind !== 'group') return;
+    const beforeFlags = p.prompt_order.map((bucket) => Object.fromEntries(bucket.order.map((row) => [row.identifier, row.enabled])));
+    expect(dropPresetItemsIntoGroup(p, ['mo'], targetKey.groupKey, { identifier: 'j3', side: 'before' })?.name).toBe('顶部越狱');
+    expect(p.prompt_order[0].order.map((row) => row.identifier)).toEqual(['other','j1','j2','mo','j3']);
+    expect(p.prompt_order.map((bucket) => Object.fromEntries(bucket.order.map((row) => [row.identifier, row.enabled])))).toEqual(beforeFlags);
+    const reopened = JSON.parse(JSON.stringify(p));
+    expect(buildPresetGroupingModel(extractPresetInspectItems(reopened), reopened).entries.map((e) =>
+      e.kind === 'group' && [e.groupName, e.items.map((item) => item.identifier)],
+    )).toEqual([['顶部',['other']],['顶部越狱',['j1','j2','mo','j3']]]);
+  });
+  it('does not accept an anchor outside the destination group', () => {
+    const p = example(['mo','other','j1','j2','j3']);
+    const before = JSON.stringify(p);
+    expect(dropPresetItemsIntoGroup(p, ['mo'], 'bbt:jail', { identifier: 'other', side: 'before' })).toBeNull();
+    expect(JSON.stringify(p)).toBe(before);
+  });
+});

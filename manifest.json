@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.39.js",
-  "css": "dist/style-3.2.19-test.39.css",
+  "js": "dist/entry-3.2.19-test.40.js",
+  "css": "dist/style-3.2.19-test.40.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.39",
+  "version": "3.2.19-test.40",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "条目拖到组名可归入该组，整组拖动显示清晰的插入横线。"
+  "stn_whats_new": "组内条目可拖到别组的具体行间，并同步改变归属；整组拖动保持不变。"
 }

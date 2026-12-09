@@ -3264,7 +3264,7 @@ function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName, gro
   return hitGroup;
 }
 
-function dropPresetItemsIntoGroup(presetData, movingIds, groupKey) {
+function dropPresetItemsIntoGroup(presetData, movingIds, groupKey, position = null) {
   const ordered = extractPresetInspectItems(presetData).filter((item) => item.inOrder);
   const ids = new Set(movingIds);
   const selected = ordered.filter((item) => ids.has(item.identifier)).map((item) => item.identifier);
@@ -3274,7 +3274,15 @@ function dropPresetItemsIntoGroup(presetData, movingIds, groupKey) {
   const targetId = getBaibaiGroupId(grouping.prompts[target.items[0].identifier]);
   const group = grouping.groups.find((item) => item.id === targetId);
   if (!group) return null;
-  return attachPromptIdsToTargetBaibaiGroup(presetData, selected, group.name, targetId);
+  if (position) {
+    const { identifier, side } = position;
+    if (ids.has(identifier) || !target.items.some((item) => item.identifier === identifier) ||
+      (side !== 'before' && side !== 'after')) return null;
+    movePresetGroupBlock(presetData, selected, [identifier], side);
+  }
+  // A no-op spatial move can still repair membership (the row was between
+  // target rows already, but belonged to a different group).
+  return attachPromptIdsToTargetBaibaiGroup(presetData, selected, group.name, targetId, Boolean(position));
 }
 
 function ensureTargetGroupsExpandedForIds(targetIds) {
@@ -11212,6 +11220,7 @@ function bindUniversalPointerDragEvents(modal) {
       .forEach((el) => el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into'));
     pd.dropTargetId = null;
     pd.dropGroupKey = null;
+    pd.dropGroupPosition = null;
 
     const hitEl = document.elementFromPoint(clientX, clientY);
     if (!hitEl) return;
@@ -11246,13 +11255,35 @@ function bindUniversalPointerDragEvents(modal) {
       return;
     }
     if (pd.itemGroupTargets) {
+      const block = hitEl.closest('[data-preset-group-block]');
       const header = hitEl.closest('.st-ps-group-head');
-      const block = header?.closest('[data-preset-group-block]');
       const key = block?.dataset.presetGroupBlock;
       const target = key && pd.itemGroupTargets.get(key);
       if (target && block.closest('.st-ps-list') === pd.listEl &&
           target.items.some((item) => !pd.movingSet.has(item.identifier))) {
-        block.classList.add('is-drop-into');
+        if (!header) {
+          let row = hitEl.closest('[data-drag-kind="preset"]');
+          // Between rows, use the nearest edge inside this same group.
+          if (!row) {
+            let nearest = Infinity;
+            for (const candidate of block.querySelectorAll('[data-drag-kind="preset"]')) {
+              const rect = candidate.getBoundingClientRect();
+              const distance = Math.min(Math.abs(clientY - rect.top), Math.abs(clientY - rect.bottom));
+              if (distance < nearest) {
+                nearest = distance;
+                row = candidate;
+              }
+            }
+          }
+          const identifier = row?.dataset.targetPresetId;
+          if (!identifier || pd.movingSet.has(identifier) || !target.items.some((item) => item.identifier === identifier)) return;
+          const rect = row.getBoundingClientRect();
+          const side = clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+          row.classList.add(side === 'after' ? 'is-drop-after' : 'is-drop-before');
+          pd.dropGroupPosition = { identifier, side };
+        } else {
+          block.classList.add('is-drop-into');
+        }
         pd.dropGroupKey = key;
         const label = `归入：${target.groupName.slice(0, 26)}`;
         if (pd.ghostEl.textContent !== label) pd.ghostEl.textContent = label;
@@ -11518,12 +11549,12 @@ function bindUniversalPointerDragEvents(modal) {
     const pd = state.pointerDrag;
     if (!pd || ev.pointerId !== pd.pointerId) return;
     suppressClickUntil = Date.now() + 260;
-    const { kind, movingIds, dropTargetId, dropPos, presetGroupDrag, dropGroupKey, groupDraft } = pd;
+    const { kind, movingIds, dropTargetId, dropPos, presetGroupDrag, dropGroupKey, dropGroupPosition, groupDraft } = pd;
     cleanupPointerDragState();
     clearVisualDropClasses();
 
     if (commitDrop && dropGroupKey && state.presetDraft === groupDraft) {
-      const group = dropPresetItemsIntoGroup(groupDraft.data, movingIds, dropGroupKey);
+      const group = dropPresetItemsIntoGroup(groupDraft.data, movingIds, dropGroupKey, dropGroupPosition);
       if (group) {
         groupDraft.dirty = true;
         state.manageSelectedPresetIds.clear();
