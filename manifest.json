@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.56.js",
-  "css": "dist/style-3.2.19-test.56.css",
+  "js": "dist/entry-3.2.19-test.57.js",
+  "css": "dist/style-3.2.19-test.57.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.56",
+  "version": "3.2.19-test.57",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复手机筛选菜单遮挡并跟随衣柜主题；全展开和收起可反复切换，调整首页按钮层级与排序箭头。"
+  "stn_whats_new": "可从当前生效人设直接跳到详情；重排资料卡、描述与设置列表，标签失焦保存，人设操作收入右上角菜单。"
 }
