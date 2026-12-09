@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.60.js",
-  "css": "dist/style-3.2.19-test.60.css",
+  "js": "dist/entry-3.2.19-test.61.js",
+  "css": "dist/style-3.2.19-test.61.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.60",
+  "version": "3.2.19-test.61",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "衣柜搜索统一跟随星港主题；世界书、角色卡与批量操作使用大列表搜索；补齐世界书绑定底部分隔线。"
+  "stn_whats_new": "按角色和分组筛选复用世界书的大搜索面板，手机键盘打开时只调整列表高度，不再翻转小弹框。"
 }

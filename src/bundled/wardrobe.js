@@ -6213,20 +6213,16 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
 
 
 
-function renderWardrobeChoice(label, value, choices, data, { searchable = false, hideFieldLabel = false } = {}) {
+function renderWardrobeFilterPicker(kind, label, value, choices) {
   const chosen = choices.find(option => option.id === value) || choices[0];
   return `<div class="st-pw-choice-field">
-    ${hideFieldLabel ? '' : `<span class="st-pw-choice-label">${sanitizeHtml(label)}</span>`}
-    <details class="st-pw-choice">
-      <summary aria-label="${escapeAttr(label + '：' + chosen.label)}">
-        <span>${sanitizeHtml(chosen.label)}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-      </summary>
-      <div class="st-pw-choice-list">
-        ${searchable ? `<input class="st-pw-choice-search st-pw-themed-search" type="search" aria-label="${escapeAttr(label + '的选项')}" placeholder="搜索选项…" autocomplete="off">` : ''}
-        ${choices.map(option => `<button type="button" ${data}="${escapeAttr(option.id)}"
-          aria-pressed="${option === chosen}">${sanitizeHtml(option.label)}</button>`).join('')}
-      </div>
-    </details>
+    <span class="st-pw-choice-label">${sanitizeHtml(label)}</span>
+    <button type="button" class="st-pw-picker-trigger st-pw-open-filter-picker"
+      data-pw-filter-picker="${kind}" data-pw-filter-selected="${escapeAttr(chosen.id)}"
+      aria-label="${escapeAttr(label + '：' + chosen.label)}" aria-haspopup="dialog">
+      <span>${sanitizeHtml(chosen.label)}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+    </button>
+    <template>${choices.map(option => `<option value="${escapeAttr(option.id)}">${sanitizeHtml(option.label)}</option>`).join('')}</template>
   </div>`;
 }
 
@@ -6251,8 +6247,8 @@ function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungro
         ${chip('fav', '<i class="fa-solid fa-star" aria-hidden="true"></i> 收藏', personas.filter(p => p.meta.favorite).length)}
         ${chip('ungrouped', '未分组', ungroupedMembers.length)}
       </div></div>
-      ${renderWardrobeChoice('按角色筛选', active, chars, 'data-pw-filter-choice', { searchable: true })}
-      ${renderWardrobeChoice('按分组筛选', active, groups, 'data-pw-filter-choice', { searchable: true })}
+      ${renderWardrobeFilterPicker('character', '按角色筛选', active, chars)}
+      ${renderWardrobeFilterPicker('group', '按分组筛选', active, groups)}
     </div>
   </details>`;
 }
@@ -8750,11 +8746,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
           window.removeEventListener('resize', place);
           if (modal.wardrobePopoverCleanup === release) modal.wardrobePopoverCleanup = null;
         };
-        if (filterCard) {
-          const reflow = () => requestAnimationFrame(place);
-          options.addEventListener('toggle', reflow, true);
-          options.addEventListener('input', reflow);
-        }
         menu.addEventListener('toggle', () => {
           if (!menu.isConnected) return release();
           if (!menu.open) {
@@ -8922,11 +8913,26 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
     applyMainSearchRedraw(e.target);
   });
 
-  // 顶部筛选胶囊与角色筛选下拉框
-  modal.querySelectorAll('.st-pw-filter-pill[data-filter], [data-pw-filter-choice]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.activeFilter = btn.dataset.pwFilterChoice || btn.dataset.filter || 'all';
-      rerenderPanels();
+  const applyFilter = value => {
+    state.activeFilter = value || 'all';
+    rerenderPanels();
+  };
+  modal.querySelectorAll('.st-pw-filter-pill[data-filter]').forEach(button => {
+    button.addEventListener('click', () => applyFilter(button.dataset.filter));
+  });
+  modal.querySelectorAll('[data-pw-filter-picker]').forEach(button => {
+    button.addEventListener('click', () => {
+      const menu = button.closest('details');
+      if (menu) menu.open = false;
+      const character = button.dataset.pwFilterPicker === 'character';
+      openWardrobeSearchPicker(modal, {
+        title: character ? '按角色筛选' : '按分组筛选',
+        search: character ? '搜索角色' : '搜索分组',
+        choices: wardrobePickerOptions(button.nextElementSibling?.content.querySelectorAll('option')),
+        selected: button.dataset.pwFilterSelected,
+        returnFocus: menu?.querySelector('summary'),
+        onPick: applyFilter,
+      });
     });
   });
 
@@ -8987,23 +8993,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       rerenderPanels();
     });
   });
-  modal.querySelectorAll('.st-pw-choice-search').forEach(input => {
-    input.addEventListener('input', () => {
-      const term = input.value.trim().toLowerCase();
-      input.parentElement.querySelectorAll('button').forEach(button => {
-        button.hidden = !button.textContent.toLowerCase().includes(term);
-      });
-    });
-  });
-  modal.querySelectorAll('.st-pw-choice').forEach(choice => {
-    choice.addEventListener('toggle', () => {
-      if (!choice.open) return;
-      choice.closest('.st-pw-action-menu-items')?.querySelectorAll('.st-pw-choice[open]').forEach(other => {
-        if (other !== choice) other.open = false;
-      });
-    });
-  });
-
   // 点击某个角色组标题右侧的「👤+」弹出带搜索多选弹窗管理该角色下的多个 User
   modal.querySelectorAll('.st-pw-open-batch-char').forEach((btn) => {
     btn.addEventListener('click', (e) => {
