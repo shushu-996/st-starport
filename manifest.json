@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.61.js",
-  "css": "dist/style-3.2.19-test.61.css",
+  "js": "dist/entry-3.2.19-test.62.js",
+  "css": "dist/style-3.2.19-test.62.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.61",
+  "version": "3.2.19-test.62",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "按角色和分组筛选复用世界书的大搜索面板，手机键盘打开时只调整列表高度，不再翻转小弹框。"
+  "stn_whats_new": "电脑端人设详情去掉空顶栏，将使用状态和更多并到头像同排，加高描述及备注编辑框；手机布局不变。"
 }

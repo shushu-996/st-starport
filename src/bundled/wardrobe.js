@@ -8155,28 +8155,30 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
   const switchUser = persona.isActive ? '<span class="st-pw-current-pill">当前使用中</span>'
     : `<button type="button" class="menu_button st-pw-primary-btn st-pw-detail-switch-btn" data-avatar-id="${escapeAttr(persona.avatarId)}">切换为此 User</button>`;
   const compactDetail = `
-    <div class="st-pw-persona-detail-nav">
-      <button type="button" class="st-pw-detail-back"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 人设衣柜</button>
-      ${renderWardrobeMenu('更多人设操作', changeAvatar + rotation + actions)}
-    </div>
-    <section class="st-pw-profile-hero">
-      <button type="button" class="st-pw-change-avatar-btn st-pw-avatar-trigger st-pw-hero-avatar"
-        data-avatar-id="${escapeAttr(persona.avatarId)}" aria-label="点击头像更换头像">
-        ${avatar}<span class="st-pw-camera-mark" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
-      </button>
-      <div class="st-pw-hero-info">
-        <div class="st-pw-detail-name"><strong>${sanitizeHtml(persona.name)}</strong>${rename}</div>
-        <div class="st-pw-hero-statline">已绑 ${meta.boundCharacters.length} 卡 · ${stats?.charCount ?? 0}角 / ${stats?.chatCount ?? 0}档</div>
-        <div class="st-pw-hero-chips">
-          ${renderCustomGroupChipsHtml(persona, settings, true)}
-          <div class="st-pw-persona-tag-list">${renderPersonaDetailTagChips(meta.tags)}</div>
-          <button type="button" class="st-pw-persona-add st-pw-persona-add-tag" aria-expanded="false">+ 标签</button>
-        </div>
+    <div class="st-pw-profile-top">
+      <div class="st-pw-persona-detail-nav">
+        <button type="button" class="st-pw-detail-back"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 人设衣柜</button>
+        ${renderWardrobeMenu('更多人设操作', changeAvatar + rotation + actions)}
       </div>
-      <input type="text" class="st-pw-persona-tag-input text_pole" hidden aria-label="添加标签" autocomplete="off"
-        placeholder="输入标签，逗号分隔，如：古风，现代" />
-      <div class="st-pw-hero-switch">${switchUser}</div>
-    </section>`;
+      <section class="st-pw-profile-hero">
+        <button type="button" class="st-pw-change-avatar-btn st-pw-avatar-trigger st-pw-hero-avatar"
+          data-avatar-id="${escapeAttr(persona.avatarId)}" aria-label="点击头像更换头像">
+          ${avatar}<span class="st-pw-camera-mark" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
+        </button>
+        <div class="st-pw-hero-info">
+          <div class="st-pw-detail-name"><strong>${sanitizeHtml(persona.name)}</strong>${rename}</div>
+          <div class="st-pw-hero-statline">已绑 ${meta.boundCharacters.length} 卡 · ${stats?.charCount ?? 0}角 / ${stats?.chatCount ?? 0}档</div>
+          <div class="st-pw-hero-chips">
+            ${renderCustomGroupChipsHtml(persona, settings, true)}
+            <div class="st-pw-persona-tag-list">${renderPersonaDetailTagChips(meta.tags)}</div>
+            <button type="button" class="st-pw-persona-add st-pw-persona-add-tag" aria-expanded="false">+ 标签</button>
+          </div>
+        </div>
+        <input type="text" class="st-pw-persona-tag-input text_pole" hidden aria-label="添加标签" autocomplete="off"
+          placeholder="输入标签，逗号分隔，如：古风，现代" />
+        <div class="st-pw-hero-switch">${switchUser}</div>
+      </section>
+    </div>`;
   return `
     ${compact ? compactDetail : `
       <div class="st-pw-detail-top">

@@ -9312,7 +9312,8 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   margin-inline-start: 1px;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane,
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane > :is(.st-pw-persona-detail-nav,.st-pw-profile-hero,.st-pw-profile-editor,.st-pw-profile-settings) {
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-top > :is(.st-pw-persona-detail-nav,.st-pw-profile-hero),
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane > :is(.st-pw-profile-editor,.st-pw-profile-settings) {
   box-sizing: border-box; max-width: 100%;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor textarea {
@@ -9557,4 +9558,78 @@ input.st-pw-themed-search:focus-visible {
     inline-size: 100%; block-size: calc(100dvh - 16px); max-block-size: calc(100dvh - 16px);
   }
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-filter-card { width: calc(100dvw - 16px); }
+}
+
+/* On narrow layouts the wrapper contributes no box: keep the mobile flow as-is. */
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-top { display: contents; }
+
+/* Desktop detail: keep status and actions with the persona, not in their own rows. */
+@media (min-width: 1001px) and (pointer: fine) {
+  @container stm-wb-slot (min-width: 781px) {
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane {
+      container: stm-wb-detail / inline-size;
+      --pw-detail-inset: clamp(16px, 1.65vw, 28px);
+      scrollbar-gutter: stable;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-top {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      align-items: center; column-gap: 10px;
+      box-sizing: border-box; flex: none; min-width: 0;
+      margin-inline: var(--pw-detail-inset);
+      padding-block: 22px 18px;
+      border-block-end: 1px solid var(--pw-quiet-divider);
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero { display: contents; }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar {
+      grid-column: 1; grid-row: 1; align-self: center; margin-inline-end: 6px;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar img {
+      inline-size: 88px; block-size: 88px;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-info {
+      grid-column: 2; grid-row: 1;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero .st-pw-hero-switch {
+      grid-column: 3; grid-row: 1;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero .st-pw-persona-tag-input {
+      grid-column: 2 / -1; grid-row: 3; margin-block-start: 8px;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-detail-nav {
+      grid-column: 4; grid-row: 1; min-height: 0; padding: 0; border: 0;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-detail-nav .st-pw-quiet-menu > summary {
+      border: 1px solid var(--pw-quiet-divider); border-radius: 9px;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-switch > :is(.st-pw-current-pill,.st-pw-detail-switch-btn) {
+      min-height: 35px; padding: 5px 11px; white-space: nowrap; font-size: .82rem;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-switch > .st-pw-current-pill::before {
+      content: ""; display: inline-block; flex: none; width: 6px; height: 6px;
+      border-radius: 50%; background: currentColor; margin-inline-end: 6px;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor {
+      padding: 15px var(--pw-detail-inset) 18px; border-bottom: 0; gap: 10px;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor :is(#st_pw_base_description,#st_pw_private_note) {
+      min-block-size: clamp(260px, 34dvh, 420px);
+      padding: 12px; resize: vertical;
+    }
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-settings {
+      margin-inline: var(--pw-detail-inset); border: 1px solid var(--pw-quiet-divider);
+      border-radius: 10px; background: var(--pw-quiet-fill);
+    }
+    @container stm-wb-detail (max-width: 460px) {
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-top {
+        grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 7px;
+      }
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar { grid-row: 1 / 3; }
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar img { inline-size: 70px; block-size: 70px; }
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero .st-pw-hero-switch {
+        grid-column: 2; grid-row: 2; justify-self: start;
+      }
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-detail-nav { grid-column: 3; grid-row: 2; }
+    }
+  }
 }
