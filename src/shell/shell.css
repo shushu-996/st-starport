@@ -2994,3 +2994,38 @@ body.stn-shell .stn-nav.stm-nav-home {
     justify-content: space-between;
   }
 }
+
+.stn-wardrobe-resize-edge { display: none; }
+@media (min-width: 1001px) and (pointer: fine) {
+  .stn-sheet.stn-wardrobe-resizable {
+    --stn-wardrobe-safe-right: min(var(--stn-wardrobe-right, 50dvw), calc(100dvw - 8px));
+    --stn-wardrobe-safe-top: clamp(8px, var(--stn-wardrobe-top, 50dvh), calc(100dvh - 140px));
+    --stn-wardrobe-safe-width: min(var(--stn-wardrobe-width, 0px), calc(var(--stn-wardrobe-safe-right) - 8px));
+    left: calc(var(--stn-wardrobe-safe-right) - var(--stn-wardrobe-safe-width));
+    top: var(--stn-wardrobe-safe-top);
+    width: var(--stn-wardrobe-safe-width, min(1320px, calc(100dvw - 96px)));
+    height: min(var(--stn-wardrobe-height, 90dvh), calc(100dvh - var(--stn-wardrobe-safe-top) - 8px));
+    transform: none;
+    max-height: calc(100dvh - 16px);
+  }
+  .stn-sheet.stn-wardrobe-resizable:not([style*="--stn-wardrobe-width:"]) {
+    left: 50dvw;
+    width: min(1320px, calc(100dvw - 96px));
+    translate: -50% 0;
+  }
+  .stn-sheet.stn-wardrobe-resizable:not([style*="--stn-wardrobe-height:"]) {
+    top: 50dvh;
+    height: min(90dvh, 1040px);
+    transform: translateY(-50%);
+  }
+  .stn-wardrobe-resize-edge {
+    display: block;
+    position: absolute;
+    z-index: 5;
+    touch-action: none;
+    user-select: none;
+  }
+  .stn-wardrobe-resize-edge:is(:hover, :focus-visible, :active) { background: color-mix(in srgb, var(--accent, #5b8def) 45%, transparent); }
+  .stn-wardrobe-resize-width { inset: 10px auto 10px 0; width: 6px; cursor: ew-resize; }
+  .stn-wardrobe-resize-height { inset: auto 10px 0; height: 6px; cursor: ns-resize; }
+}

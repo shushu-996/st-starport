@@ -2455,3 +2455,55 @@ dialog.st-pw-share-options::backdrop { background: rgb(0 0 0 / .32); }
   margin-block-start: 8px;
 }
 .st-pw-share-options footer button { min-block-size: 38px; color: inherit; }
+
+/* Keep group actions in their own line when the header is too narrow. */
+.st-pw-folder-header { flex-wrap: wrap; }
+.st-pw-folder-title-wrap { flex: 1 1 8rem; overflow: hidden; }
+.st-pw-folder-title-wrap > :not(.st-pw-folder-name) { flex: 0 0 auto; }
+.st-pw-folder-actions {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+.st-pw-folder-actions .st-pw-multi-select-section { white-space: nowrap; }
+
+.st-pw-action-menu { position: relative; flex: none; }
+.st-pw-action-menu summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; }
+.st-pw-action-menu summary::-webkit-details-marker { display: none; }
+.st-pw-action-menu-items {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 5px);
+  inset-inline-end: 0;
+  display: grid;
+  min-inline-size: max-content;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--st-pw-border);
+  border-radius: 8px;
+  color: var(--st-pw-text);
+  background: var(--st-pw-dialog-bg);
+  background: rgb(from var(--st-pw-dialog-bg) r g b / 1);
+  box-shadow: var(--st-pw-shadow);
+}
+.st-pw-action-menu:not([open]) .st-pw-action-menu-items { display: none; }
+.st-pw-action-menu-items button { margin: 0; white-space: nowrap; }
+.st-pw-delete-persona-btn:not(:disabled) { color: var(--stnd-danger, #c64c55); }
+.st-pw-column-resize { display: none; }
+@media (min-width: 1001px) and (pointer: fine) {
+  #stm_pw_wardrobe_modal .st-pw-workbench {
+    grid-template-columns: minmax(0, min(var(--st-pw-sidebar-w, clamp(310px, 31%, 480px)), 56%)) 5px minmax(0, 1fr);
+  }
+  #stm_pw_wardrobe_modal .st-pw-column-resize {
+    display: block;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    margin-inline-start: -2px;
+  }
+  .st-pw-column-resize:is(:hover, :focus-visible, :active) { background: var(--st-pw-border-strong); }
+  #stm_pw_wardrobe_modal .st-pw-form-grid textarea { resize: vertical; min-block-size: 8rem; max-block-size: none; }
+  #stm_pw_wardrobe_modal #st_pw_base_description { min-block-size: clamp(10rem, 24dvh, 19rem); }
+}

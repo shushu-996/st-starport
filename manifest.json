@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.44.js",
-  "css": "dist/style-3.2.19-test.44.css",
+  "js": "dist/entry-3.2.19-test.45.js",
+  "css": "dist/style-3.2.19-test.45.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.44",
+  "version": "3.2.19-test.45",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "User 人设分享包可选附带头像轮换池，换设备导入会恢复图片和轮换设置。"
+  "stn_whats_new": "精简人设衣柜入口，分组标题不再重叠，桌面窗口可向左和向下拉大。"
 }

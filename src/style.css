@@ -8636,3 +8636,26 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
     height: 40px;
   }
 }
+
+/* Desktop persona wardrobe uses the sheet's actual available height. */
+@media (min-width: 1001px) and (pointer: fine) {
+  .stn-sheet .stn-sheet-body > .stn-page:has(#stm_pw_wardrobe_modal.stm-embedded-wardrobe),
+  .stn-sheet .stm-embedded-host:has(#stm_pw_wardrobe_modal.stm-embedded-wardrobe),
+  .stn-sheet .stm-inline-wb-slot:has(#stm_pw_wardrobe_modal.stm-embedded-wardrobe),
+  .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
+    height: 100% !important;
+  }
+  .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe > .st-pw-wardrobe-dialog { height: 100% !important; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-group-tabs {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-group-tabs > * {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+@container stm-wb-slot (max-width: 780px) {
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-column-resize { display: none; }
+}
+.stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-column-resize { display: none; }

@@ -11,6 +11,54 @@ import { compact } from './Shell';
 
 const loadSheetBody = () => import('./SheetBody');
 
+/** Resize from the actual sheet edge, keeping the opposite edge in place. */
+function resizeWardrobeSheet(sheet: HTMLElement, axis: 'width' | 'height', delta: number, start?: DOMRect): void {
+  const box = start ?? sheet.getBoundingClientRect();
+  if (axis === 'width') {
+    const right = Math.min(window.innerWidth - 8, box.right);
+    const width = Math.max(760, Math.min(right - 8, box.width + delta));
+    sheet.style.setProperty('--stn-wardrobe-right', `${right}px`);
+    sheet.style.setProperty('--stn-wardrobe-width', `${width}px`);
+  } else {
+    const top = Math.max(8, box.top);
+    const height = Math.max(480, Math.min(window.innerHeight - top - 8, box.height + delta));
+    sheet.style.setProperty('--stn-wardrobe-top', `${top}px`);
+    sheet.style.setProperty('--stn-wardrobe-height', `${height}px`);
+  }
+}
+
+function WardrobeResizeEdge({ axis, sheet }: { axis: 'width' | 'height'; sheet: { current: HTMLElement | null } }) {
+  const drag = useRef<{ pointerId: number; start: DOMRect; point: number } | null>(null);
+  const horizontal = axis === 'width';
+  return <div
+    class={`stn-wardrobe-resize-edge stn-wardrobe-resize-${axis}`}
+    role="separator"
+    aria-label={horizontal ? '调整星航台宽度' : '调整星航台高度'}
+    aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+    tabIndex={0}
+    onPointerDown={event => {
+      if (event.button !== 0 || !sheet.current) return;
+      event.preventDefault();
+      drag.current = { pointerId: event.pointerId, start: sheet.current.getBoundingClientRect(), point: horizontal ? event.clientX : event.clientY };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={event => {
+      const session = drag.current;
+      if (!sheet.current || session?.pointerId !== event.pointerId) return;
+      resizeWardrobeSheet(sheet.current, axis, horizontal ? session.point - event.clientX : event.clientY - session.point, session.start);
+    }}
+    onLostPointerCapture={() => { drag.current = null; }}
+    onKeyDown={event => {
+      const keys = horizontal ? ['ArrowRight', 'ArrowLeft'] : ['ArrowUp', 'ArrowDown'];
+      const index = keys.indexOf(event.key);
+      if (index < 0 || !sheet.current) return;
+      event.preventDefault();
+      resizeWardrobeSheet(sheet.current, axis, index ? 32 : -32);
+    }}
+  />;
+}
+
+
 export function SheetHost() {
   const open = sheetOpen.value;
   const sheetRef = useRef<HTMLElement>(null);
@@ -52,12 +100,17 @@ export function SheetHost() {
     />
   );
   const phone = compact.value;
+  const wardrobeResize = !phone && !standalone && !stack.length && globalTab.value === 'personas';
   const resetKey = `${globalTab.value}:${stack.length}:${stack[stack.length - 1]?.back ?? ''}`;
 
   return (
     <>
       <div class="stn-sheet-backdrop" onMouseDown={() => closeSheet()} />
-      <section ref={sheetRef} class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''}`} role="dialog" aria-label={ariaTitle}>
+      <section ref={sheetRef} class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''} ${wardrobeResize ? 'stn-wardrobe-resizable' : ''}`} role="dialog" aria-label={ariaTitle}>
+        {wardrobeResize && <>
+          <WardrobeResizeEdge axis="width" sheet={sheetRef} />
+          <WardrobeResizeEdge axis="height" sheet={sheetRef} />
+        </>}
         {Body ? (
           <ViewErrorBoundary resetKey={resetKey} onClose={() => closeSheet()}>
             <Body title={headTitle} icon={headIcon} phone={phone} standalone={standalone} />
