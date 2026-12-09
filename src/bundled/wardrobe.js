@@ -1,4 +1,5 @@
 import './wardrobe.css';
+import { dropWardrobeGroup, rankWardrobeGroups } from '../core/wardrobeGroupOrder';
 import { avatarRotation, clonePersonaAvatarRotation, restoreRotationImage, updateAvatarRotation } from '../st/avatarRotation';
 import { createRotationPackReader, createRotationPackWriter } from '../core/avatarRotationPack';
 import { renamePersona } from '../st/personas';
@@ -1179,7 +1180,7 @@ function sortPersonasList(list, sortBy = 'default') {
   });
 }
 
-function getAllOrderedGroupNames(settings) {
+function getAllOrderedGroupNames(settings, includeAutomatic = false) {
   const allNames = [
     ...new Set((settings.groups || []).map((g) => normalizeSingleGroupPath(g)).filter(Boolean)),
   ];
@@ -1188,14 +1189,25 @@ function getAllOrderedGroupNames(settings) {
       if (g && !allNames.includes(g)) allNames.push(g);
     }
   }
-  return allNames;
+  if (!includeAutomatic) return allNames;
+  const { customGroups } = buildUnifiedPersonaGroups(getHostPersonas());
+  return rankWardrobeGroups([...new Set([...allNames, ...customGroups.map(group => group.name)])], Array.isArray(settings.wardrobeGroupOrder) ? settings.wardrobeGroupOrder : []);
+}
+
+function saveWardrobeGroupOrder(settings, names) {
+  const manual = new Set(getAllOrderedGroupNames(settings));
+  settings.groups = names.filter(name => manual.has(name));
+  settings.wardrobeGroupOrder = names;
+  invalidateRenderedHtmlCache();
+  saveSettings();
+  refreshAllViews();
 }
 
 function moveCustomGroupOrder(groupName, direction) {
   const clean = normalizeSingleGroupPath(groupName);
   if (!clean) return;
   const settings = getSettings();
-  const allNames = getAllOrderedGroupNames(settings);
+  const allNames = getAllOrderedGroupNames(settings, true);
   const sp = splitGroupPath(clean);
 
   // 若为二级子组（如「古风/仙侠」），在同一上级大类内部调整子组顺序
@@ -1230,10 +1242,7 @@ function moveCustomGroupOrder(groupName, direction) {
     siblingIndices.forEach((origIdx, k) => {
       allNames[origIdx] = siblingNames[k];
     });
-    settings.groups = allNames;
-    invalidateRenderedHtmlCache();
-    saveSettings();
-    refreshAllViews();
+    saveWardrobeGroupOrder(settings, allNames);
     return;
   }
 
@@ -1247,7 +1256,7 @@ function moveTopLevelGroupBlockOrder(topKey, direction) {
   const cleanKey = String(topKey || '').trim();
   if (!cleanKey) return;
   const settings = getSettings();
-  const allNames = getAllOrderedGroupNames(settings);
+  const allNames = getAllOrderedGroupNames(settings, true);
 
   const blocks = [];
   const blockMap = new Map();
@@ -1276,10 +1285,7 @@ function moveTopLevelGroupBlockOrder(topKey, direction) {
     return;
   }
 
-  settings.groups = blocks.flatMap((b) => b.items);
-  invalidateRenderedHtmlCache();
-  saveSettings();
-  refreshAllViews();
+  saveWardrobeGroupOrder(settings, blocks.flatMap((b) => b.items));
 }
 
 const IGNORED_HEADER_USER_NAMES = new Set([
@@ -3434,7 +3440,7 @@ function buildUnifiedPersonaGroups(personas) {
   }
 
   const groupedAvatarIds = new Set();
-  const customGroups = [...customGroupNames].map((gName) => {
+  const customGroups = rankWardrobeGroups([...customGroupNames], Array.isArray(settings.wardrobeGroupOrder) ? settings.wardrobeGroupOrder : []).map((gName) => {
     const snMeta = sameNameMetaByGroup.get(gName) || null;
     const members = personas.filter((p) => {
       if (hasProfileGroup(p.meta, gName)) return true;
@@ -6119,34 +6125,160 @@ function renderWardrobeMenu(label, content, trigger = '') {
   </details>`;
 }
 
+
 function renderWardrobeGroupOrder(customGroups, parent) {
   const hierarchy = buildCustomGroupHierarchy(customGroups);
-  const move = (name, direction, symbol, label, enabled, isTop = false) =>
-    `<button type="button" class="st-pw-quiet-icon ${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
-      ${isTop ? 'data-parent-name' : 'data-group-name'}="${escapeAttr(name)}" data-move-dir="${direction}"
-      aria-label="${escapeAttr(label + ' ' + name)}" title="${escapeAttr(label)}" ${enabled ? '' : 'disabled'}>${symbol}</button>`;
-  const row = (name, label, count, index, total, isTop = false) =>
-    `<div class="st-pw-reorder-row">
-      <span class="st-pw-reorder-name">${sanitizeHtml(label)} <small>${count}</small></span>
-      <span class="st-pw-reorder-buttons">
-        ${move(name, 'top', '⇈', '置顶', index > 0, isTop)}
-        ${move(name, 'up', '↑', '上移', index > 0, isTop)}
-        ${move(name, 'down', '↓', '下移', index < total - 1, isTop)}
-      </span>
-    </div>`;
   const root = hierarchy.find(node => node.kind === 'parent' && node.parentName === parent);
-  const nested = node => `<div class="st-pw-reorder-nested">${node.children.map((child, i) =>
-    row(child.group.name, child.childName, child.group.members.length, i, node.children.length)
-  ).join('')}</div>`;
-  return `<section class="st-pw-reorder-body" aria-label="调整分组顺序">
-    <div class="st-pw-reorder-head"><strong>${root ? sanitizeHtml(root.parentName) + ' · 子组顺序' : '调整分组顺序'}</strong>
+  const move = (name, direction, label, enabled, isTop) =>
+    `<button type="button" class="${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
+      ${isTop ? 'data-parent-name' : 'data-group-name'}="${escapeAttr(name)}" data-move-dir="${direction}"
+      aria-label="${escapeAttr(label + ' ' + name)}" ${enabled ? '' : 'disabled'}>${label}</button>`;
+  const row = ({ name, label, count, index, total, isTop, group, children }) => {
+    const icon = group?.isSameNameGroup ? 'fa-solid fa-user-group' : 'fa-regular fa-folder';
+    return `<div class="st-pw-folder-section st-pw-reorder-unit" data-pw-order-name="${escapeAttr(name)}">
+      <div class="st-pw-folder-header">
+        <button type="button" class="st-pw-folder-title-wrap st-pw-drag-group"
+          title="拖动以调整顺序，也可用方向键" aria-label="${escapeAttr('拖动 ' + label)}">
+          <span class="st-pw-drag-dots" aria-hidden="true">⠿</span><i class="${icon} st-pw-folder-icon" aria-hidden="true"></i>
+          <span class="st-pw-folder-name">${sanitizeHtml(label)}</span>
+          <span class="st-pw-folder-count">${count}</span>
+          ${group?.isSameNameGroup ? '<span class="st-pw-tiny-tag st-pw-samename-tag">同名</span>' : ''}
+          ${children ? `<span class="st-pw-tiny-tag">${children}子组</span>` : ''}
+        </button>
+        <div class="st-pw-folder-actions">${renderWardrobeMenu('移动分组：' + label,
+          move(name, 'top', '置顶', index > 0, isTop) + move(name, 'up', '上移', index > 0, isTop) + move(name, 'down', '下移', index < total - 1, isTop)
+          + (children && isTop ? `<button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(name)}">调整子组顺序</button>` : ''))}</div>
+      </div>
+    </div>`;
+  };
+  const rows = root ? root.children.map((child, index) =>
+    row({ name: child.group.name, label: child.childName, count: child.group.members.length,
+      index, total: root.children.length, group: child.group, isTop: false })
+  ) : hierarchy.map((node, index) =>
+    row({ name: node.key, label: node.key, count: node.uniqueCount, index, total: hierarchy.length,
+      group: node.kind === 'leaf' ? node.group : node.directGroup, children: node.children?.length, isTop: true })
+  );
+  return `<section class="st-pw-reorder-body" aria-label="调整分组顺序" data-pw-order-parent="${escapeAttr(root?.parentName || '')}">
+    <header class="st-pw-reorder-head"><strong>${root ? sanitizeHtml(root.parentName) + ' · 子组顺序' : '调整分组顺序'}</strong>
       <button type="button" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-finish-reorder">完成</button>
-    </div>
-    <div class="st-pw-reorder-rows">${root ? nested(root) : hierarchy.map((node, i) => node.kind === 'leaf'
-      ? row(node.group.name, node.group.name, node.group.members.length, i, hierarchy.length, true)
-      : row(node.parentName, node.parentName, node.uniqueCount, i, hierarchy.length, true) + nested(node)
-    ).join('') || '<p class="st-pw-muted-hint">还没有可调整的自定义分组。</p>'}</div>
+    </header>
+    <div class="st-pw-reorder-rows">${rows.join('') || '<p class="st-pw-muted-hint">还没有可调整的分组。</p>'}</div>
   </section>`;
+}
+
+function bindWardrobeGroupDrag(modal) {
+  const area = modal.querySelector('.st-pw-reorder-body');
+  const list = area?.querySelector('.st-pw-reorder-rows');
+  if (!list) return;
+  const rows = Array.from(list.children).filter(row => row.hasAttribute('data-pw-order-name'));
+  if (rows.length < 2) return;
+  const parent = area.dataset.pwOrderParent || '';
+  const commit = (source, target, after) => {
+    const settings = getSettings();
+    const names = getAllOrderedGroupNames(settings, true);
+    const next = dropWardrobeGroup(names, source.dataset.pwOrderName, target.dataset.pwOrderName, after, parent);
+    if (next.length === names.length && next.some((name, i) => name !== names[i])) saveWardrobeGroupOrder(settings, next);
+  };
+  let drag = null;
+  let frame = 0;
+  const mark = () => {
+    if (!drag) return;
+    const bounds = list.getBoundingClientRect();
+    if (drag.x < bounds.left - 20 || drag.x > bounds.right + 20 ||
+        drag.y < bounds.top - 24 || drag.y > bounds.bottom + 24) {
+      drag.target?.removeAttribute('data-pw-drop');
+      drag.target = null;
+      return;
+    }
+    const candidates = rows.filter(row => row !== drag.source);
+    const target = candidates.find(row => row.getBoundingClientRect().bottom >= drag.y) || candidates.at(-1);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const after = drag.y > (rect.top + rect.bottom) / 2;
+    if (target !== drag.target) drag.target?.removeAttribute('data-pw-drop');
+    drag.target = target;
+    drag.after = after;
+    target.dataset.pwDrop = after ? 'after' : 'before';
+  };
+  const autoScroll = () => {
+    if (!drag || !list.isConnected || !drag.moved) { frame = 0; return; }
+    const box = list.getBoundingClientRect();
+    if (drag.x >= box.left - 20 && drag.x <= box.right + 20 && drag.y >= box.top - 24 && drag.y <= box.bottom + 24) {
+      const edge = Math.min(48, box.height / 4);
+      if (drag.y < box.top + edge) list.scrollTop -= 8;
+      else if (drag.y > box.bottom - edge) list.scrollTop += 8;
+      mark();
+    }
+    frame = requestAnimationFrame(autoScroll);
+  };
+  const finish = (event, save) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (save && drag.moved) mark();
+    const last = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    last.source.classList.remove('is-group-dragging');
+    last.target?.removeAttribute('data-pw-drop');
+    if (save && last.moved && last.target) commit(last.source, last.target, last.after);
+  };
+  for (const [index, source] of rows.entries()) {
+    const handle = source.querySelector('.st-pw-drag-group');
+    handle.addEventListener('pointerdown', event => {
+      if (drag || event.button !== 0 || !event.isPrimary) return;
+      handle.setPointerCapture(event.pointerId);
+      drag = { id: event.pointerId, source, initial: event.clientY, x: event.clientX, y: event.clientY, moved: false, target: null };
+    });
+    handle.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      if (!drag.moved && Math.abs(drag.y - drag.initial) >= 5) {
+        drag.moved = true;
+        source.classList.add('is-group-dragging');
+        frame = requestAnimationFrame(autoScroll);
+      }
+      if (drag.moved) mark();
+    });
+    handle.addEventListener('pointerup', event => finish(event, true));
+    handle.addEventListener('pointercancel', event => finish(event, false));
+    handle.addEventListener('lostpointercapture', event => finish(event, false));
+    handle.addEventListener('keydown', event => {
+      const target = event.key === 'ArrowUp' ? rows[index - 1] : event.key === 'ArrowDown' ? rows[index + 1] : null;
+      if (!target) return;
+      event.preventDefault();
+      event.stopPropagation();
+      commit(source, target, event.key === 'ArrowDown');
+      Array.from(modal.querySelectorAll('[data-pw-order-name]'))
+        .find(row => row.dataset.pwOrderName === source.dataset.pwOrderName)
+        ?.querySelector('.st-pw-drag-group')?.focus({ preventScroll: true });
+    });
+  }
+}
+
+function renderWardrobeListPrefs(settings, addGroupBtnCls) {
+  const sortBy = settings.sortBy || 'default';
+  const viewMode = settings.viewMode || 'standard';
+  return `
+    <div class="st-pw-list-prefs-bar">
+      <select class="text_pole st-pw-sort-select" title="选择人设排序方式">
+        <option value="default" ${sortBy === 'default' ? 'selected' : ''}>排序：默认</option>
+        <option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>排序：最近使用</option>
+        <option value="duration" ${sortBy === 'duration' ? 'selected' : ''}>排序：聊天时长</option>
+        <option value="chats" ${sortBy === 'chats' ? 'selected' : ''}>排序：聊天档数</option>
+        <option value="fav" ${sortBy === 'fav' ? 'selected' : ''}>排序：收藏优先</option>
+        <option value="name" ${sortBy === 'name' ? 'selected' : ''}>排序：名称 A-Z</option>
+      </select>
+      <div class="st-pw-view-seg" role="group" aria-label="列表视图切换">
+        <button type="button" class="st-pw-view-seg-btn ${viewMode === 'standard' ? 'active' : ''}" data-view-mode="standard" title="标准卡片"><i class="fa-solid fa-bars"></i></button>
+        <button type="button" class="st-pw-view-seg-btn ${viewMode === 'compact' ? 'active' : ''}" data-view-mode="compact" title="紧凑单行"><i class="fa-solid fa-grip-lines"></i></button>
+        <button type="button" class="st-pw-view-seg-btn ${viewMode === 'grid' ? 'active' : ''}" data-view-mode="grid" title="头像宫格"><i class="fa-solid fa-border-all"></i></button>
+      </div>
+      <button type="button" class="menu_button st-pw-mini-btn ${addGroupBtnCls}" title="新建自定义分组">
+        + 新建组
+      </button>
+    </div>
+  `;
 }
 
 function renderLeftHeaderControlsHtml({
@@ -6246,24 +6378,7 @@ function renderLeftHeaderControlsHtml({
     </div>
     </div>
 
-    <div class="st-pw-list-prefs-bar">
-      <select class="text_pole st-pw-sort-select" title="选择人设排序方式">
-        <option value="default" ${sortBy === 'default' ? 'selected' : ''}>排序：默认</option>
-        <option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>排序：最近使用</option>
-        <option value="duration" ${sortBy === 'duration' ? 'selected' : ''}>排序：聊天时长</option>
-        <option value="chats" ${sortBy === 'chats' ? 'selected' : ''}>排序：聊天档数</option>
-        <option value="fav" ${sortBy === 'fav' ? 'selected' : ''}>排序：收藏优先</option>
-        <option value="name" ${sortBy === 'name' ? 'selected' : ''}>排序：名称 A-Z</option>
-      </select>
-      <div class="st-pw-view-seg" role="group" aria-label="列表视图切换">
-        <button type="button" class="st-pw-view-seg-btn ${viewMode === 'standard' ? 'active' : ''}" data-view-mode="standard" title="标准卡片"><i class="fa-solid fa-bars"></i></button>
-        <button type="button" class="st-pw-view-seg-btn ${viewMode === 'compact' ? 'active' : ''}" data-view-mode="compact" title="紧凑单行"><i class="fa-solid fa-grip-lines"></i></button>
-        <button type="button" class="st-pw-view-seg-btn ${viewMode === 'grid' ? 'active' : ''}" data-view-mode="grid" title="头像宫格"><i class="fa-solid fa-border-all"></i></button>
-      </div>
-      <button type="button" class="menu_button st-pw-mini-btn ${addGroupBtnCls}" title="新建自定义分组">
-        + 新建组
-      </button>
-    </div>
+    ${renderWardrobeListPrefs(settings, addGroupBtnCls)}
   `;
   if (!compact) return markup;
   // Read the original control markup once so compact and legacy entry points keep the same handlers.
@@ -6271,20 +6386,21 @@ function renderLeftHeaderControlsHtml({
   const fragment = document.createElement('template');
   fragment.innerHTML = markup.slice(start);
   const from = selector => fragment.content.querySelector(selector)?.outerHTML || '';
-  return markup.slice(0, start) + `<div class="st-pw-list-head-primary">
-      ${renderWardrobeMenu('新建菜单',
-        from('.' + createBtnCls) + from('.' + uploadBtnCls) + from('.st-pw-import-share-pack-btn') + from('.' + addGroupBtnCls),
+  return markup.slice(0, start) + `<div class="st-pw-compact-search">
+      ${from('.st-pw-sidebar-search')}
+      ${renderWardrobeMenu('新建菜单', from('.' + createBtnCls) + from('.' + uploadBtnCls),
         '+ 新建 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>')}
     </div>
-    <div class="st-pw-compact-search">
-      ${from('.st-pw-sidebar-search')}
+    <div class="st-pw-home-quick-actions">
+      ${from('.st-pw-import-share-pack-btn')}
       ${from('.st-pw-toggle-multi-btn')}
+      ${from('.st-pw-scan-history-btn')}
       ${renderWardrobeMenu('整理人设',
         from('.st-pw-fold-all-btn') + from('.st-pw-sync-cloud-avatars-btn') + from('.st-pw-toggle-samename-btn')
-        + from('.st-pw-scan-history-btn') + from('.st-pw-sidebar-create-bar')
-        + `<button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>调整分组顺序</button>`
-        + from('.st-pw-sort-select') + from('.st-pw-view-seg'))}
-    </div>`;
+        + from('.st-pw-sidebar-create-bar')
+        + `<button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>调整分组顺序</button>`)}
+    </div>
+    `;
 }
 
 function renderWardrobeModalContent({ force = false } = {}) {
@@ -6362,6 +6478,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
     const { avatarId, name, title, avatarUrl } = selectedPersona ?? {};
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
   }
+  const compactPrefs = isEmbedded ? renderWardrobeListPrefs(settings, 'st-pw-add-group-btn') : '';
   const nextModalHtml = `
     <div class="st-pw-wardrobe-dialog" role="dialog" aria-modal="true">
       <div class="st-pw-modal-header">
@@ -6406,6 +6523,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
           })}
 
           ${renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungroupedMembers)}
+          ${reordering ? '' : compactPrefs}
           ${reordering ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}
 
           <!-- 分组树列表：同一角色下绑的多个 User 自动归在一组，自定义组也自动归在一组 -->
@@ -6445,17 +6563,16 @@ function renderWardrobeModalContent({ force = false } = {}) {
   const prevListEl = modal.querySelector('.st-pw-persona-list');
   const prevDetailEl = modal.querySelector('.st-pw-detail-pane');
   const savedListScroll = prevListEl?.clientHeight ? prevListEl.scrollTop : state.savedModalListScrollTop;
-  const prevReorder = modal.querySelector('.st-pw-reorder-body');
+  const prevReorder = modal.querySelector('.st-pw-reorder-rows');
   const savedOrderScroll = prevReorder?.scrollTop || 0;
   const savedDetailScroll = prevDetailEl ? prevDetailEl.scrollTop : state.savedModalDetailScrollTop;
 
   state.lastModalRenderedHtml = nextModalHtml;
   modal.innerHTML = nextModalHtml;
   if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
-  const createMenu = modal.querySelector('.st-pw-list-head-primary');
-  if (createMenu) modal.querySelector('.st-pw-modal-header-actions')?.append(createMenu);
   bindAvatarErrorFallback(modal);
   bindWardrobeModalEvents(modal, selectedPersona, personas);
+  bindWardrobeGroupDrag(modal);
   bindDesktopEditorGrowth(modal);
   if (selectedPersona && inline?.openAvatarRotation) {
     modal.querySelector('.st-pw-avatar-rotation-btn')?.addEventListener('click', () => inline.openAvatarRotation(selectedPersona.avatarId));
@@ -6463,7 +6580,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
 
   const nextListEl = modal.querySelector('.st-pw-persona-list');
   const nextDetailEl = modal.querySelector('.st-pw-detail-pane');
-  const nextReorder = modal.querySelector('.st-pw-reorder-body');
+  const nextReorder = modal.querySelector('.st-pw-reorder-rows');
   if (nextReorder) nextReorder.scrollTop = savedOrderScroll;
   if (nextListEl) {
     if (nextListEl.clientHeight) nextListEl.scrollTop = savedListScroll;
@@ -9613,11 +9730,11 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 : ''
             }
             ${compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
-              <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(isSubfolder ? splitGroupPath(grp.name).parent : '')}">调整分组顺序</button>
-              <button type="button" class="st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top">置顶此分组</button>
-              <button type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}">添加成员</button>
-              <button type="button" class="st-pw-rename-group-btn" data-group-name="${escapeAttr(grp.name)}">重命名</button>
-              <button type="button" class="st-pw-delete-group-btn st-pw-danger" data-group-name="${escapeAttr(grp.name)}">删除分组</button>`) : `
+              <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(isSubfolder ? splitGroupPath(grp.name).parent : '')}"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
+              <button type="button" class="st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此分组</span></button>
+              <button type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-user-plus"></i><span>添加成员</span></button>
+              <button type="button" class="st-pw-rename-group-btn" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-pen"></i><span>重命名</span></button>
+              <button type="button" class="st-pw-delete-group-btn st-pw-danger" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>删除分组</span></button>`) : `
             ${
               allowReorder && idx > 1
                 ? `<button type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top" title="置顶此分组"><i class="fa-solid fa-angles-up"></i></button>`
@@ -9736,11 +9853,11 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             </div>
             <div class="st-pw-folder-actions">
               ${compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
-                <button type="button" class="st-pw-open-reorder">调整分组顺序</button>
-                <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top">置顶此大类</button>
-                <button type="button" class="st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}">新建子组</button>
-                <button type="button" class="st-pw-rename-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}">编辑大类</button>
-                <button type="button" class="st-pw-delete-parent-group-btn st-pw-danger" data-parent-name="${escapeAttr(node.parentName)}">删除大类</button>`) : `
+                <button type="button" class="st-pw-open-reorder"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
+                <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此大类</span></button>
+                <button type="button" class="st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-folder-plus"></i><span>新建子组</span></button>
+                <button type="button" class="st-pw-rename-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-pen"></i><span>编辑大类</span></button>
+                <button type="button" class="st-pw-delete-parent-group-btn st-pw-danger" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>删除大类</span></button>`) : `
               ${
                 showTopReorder && topIdx > 1
                   ? `<button type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top" title="置顶此大类"><i class="fa-solid fa-angles-up"></i></button>`

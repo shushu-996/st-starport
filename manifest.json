@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.53.js",
-  "css": "dist/style-3.2.19-test.53.css",
+  "js": "dist/entry-3.2.19-test.54.js",
+  "css": "dist/style-3.2.19-test.54.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.53",
+  "version": "3.2.19-test.54",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "精简人设衣柜工具栏，手机列表与详情分开，支持在列表原地调整分组顺序；详情可点头像换图，并直接编辑描述和私密备注。"
+  "stn_whats_new": "按参考图重排人设衣柜首页，手机面板铺满，分组可按住拖动排序。"
 }
