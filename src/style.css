@@ -9357,7 +9357,9 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 .stn-dock-global > .stn-page:has(#stm_pw_wardrobe_modal.stm-embedded-wardrobe) { padding: 0 !important; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe { --pw-flat-inset: 12px; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe > .st-pw-wardrobe-dialog {
-  border: 0 !important; border-radius: 0 !important; background: transparent !important;
+  box-sizing: border-box;
+  border: 1px solid var(--pw-quiet-divider) !important; border-radius: 11px !important;
+  background: var(--st-pw-dialog-bg) !important;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar { padding: 0 !important; gap: 0 !important; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-home-card {
@@ -9386,7 +9388,21 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-body { padding-inline: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-head { padding-inline: var(--pw-flat-inset); }
 
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane { padding: 0 !important; gap: 0 !important; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane {
+  min-block-size: 0 !important; overflow-y: auto !important;
+  padding: 0 0 max(12px, env(safe-area-inset-bottom)) !important; gap: 0 !important;
+  overscroll-behavior-y: contain;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-filter-card {
+  overscroll-behavior: contain;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-filter-card .st-pw-choice-list {
+  max-height: none; overflow: visible;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-info .st-pw-rename-persona-btn {
+  min-inline-size: 30px; min-block-size: 32px; width: 30px; font-size: .82rem;
+  color: var(--st-pw-accent); opacity: 1;
+}
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-detail-nav {
   padding: 5px var(--pw-flat-inset); min-height: 40px; border-bottom: 1px solid var(--pw-quiet-divider);
 }
@@ -9479,4 +9495,41 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-char-picker input:focus-visible {
   outline: 2px solid var(--st-pw-accent); outline-offset: -2px;
+}
+
+/* Choose the character in its own themed surface instead of widening the three-dot menu. */
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker {
+  position: fixed; inset: var(--pw-picker-top, 0px) 0 auto; margin: 12px auto 0; padding: 0;
+  box-sizing: border-box; width: min(500px, calc(100% - 24px)); max-width: none;
+  height: min(620px, calc(var(--pw-picker-height, 100dvh) - 24px)); max-height: none;
+  border-radius: 13px; border: 1px solid var(--pw-quiet-divider); overflow: hidden;
+  color: var(--st-pw-text); background: var(--st-pw-dialog-bg);
+  background: rgb(from var(--st-pw-dialog-bg) r g b / 1);
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker[open] { display: flex; flex-direction: column; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker::backdrop { background: rgb(0 0 0 / .32); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-header {
+  display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; gap: 8px; flex: none;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-search { flex: none; padding: 0 12px 8px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-search input {
+  box-sizing: border-box; width: 100%; min-height: 38px; margin: 0; padding: 6px 9px; font: inherit;
+  background: var(--st-pw-input-bg); color: var(--st-pw-text);
+  border: 1px solid var(--pw-quiet-divider); border-radius: 8px;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 8px;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-list button {
+  display: block; width: 100%; min-height: 43px; padding: 7px 8px; margin: 0;
+  color: inherit; border: 0; border-bottom: 1px solid var(--pw-quiet-divider);
+  background: transparent; text-align: start; font: inherit; overflow-wrap: anywhere; cursor: pointer;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-list button:hover { background: var(--st-pw-hover-bg); }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-list [hidden] { display: none !important; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker-empty { padding: 12px 8px; color: var(--st-pw-em); }
+@media (max-width: 600px) {
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-character-picker {
+    width: calc(100% - 16px); margin-top: 8px; height: calc(var(--pw-picker-height, 100dvh) - 16px);
+  }
 }

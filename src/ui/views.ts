@@ -140,7 +140,12 @@ export const requestedWorldBook = signal<string | null>(null);
 export const requestedPreset = signal<string | null>(null);
 export const requestedRegex = signal<{ scope: 'all' | RegexScope; id?: string } | null>(null);
 
-interface GlobalOpenOptions { asSheet?: boolean }
+export const requestedWardrobeTarget = signal<{ avatarId: string } | null>(null);
+interface GlobalOpenOptions { asSheet?: boolean; wardrobeAvatarId?: string }
+
+export function openStarPortWardrobe(avatarId: string): void {
+  openGlobal('personas', { asSheet: true, wardrobeAvatarId: avatarId });
+}
 
 export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions): void {
   requestedWorldBook.value = bookName?.trim() ?? '';
@@ -152,7 +157,8 @@ export function openStarPortPreset(presetName?: string, options?: GlobalOpenOpti
   openGlobal('presets', options);
 }
 
-export function openGlobal(tab?: GlobalTab, { asSheet = false }: GlobalOpenOptions = {}): void {
+export function openGlobal(tab?: GlobalTab, { asSheet = false, wardrobeAvatarId }: GlobalOpenOptions = {}): void {
+  requestedWardrobeTarget.value = wardrobeAvatarId ? { avatarId: wardrobeAvatarId } : null;
   if (tab) globalTab.value = tab;
   sheetStandaloneIllust.value = false;
   detailStack.value = [];
@@ -190,6 +196,7 @@ export function openView(view: ViewId): void {
 export const focusSection = signal<string | null>(null);
 
 export function closeSheet(): void {
+  requestedWardrobeTarget.value = null;
   focusSection.value = null;
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
@@ -197,6 +204,7 @@ export function closeSheet(): void {
 }
 
 export function setGlobalTab(tab: GlobalTab): void {
+  requestedWardrobeTarget.value = null;
   sheetStandaloneIllust.value = false;
   globalTab.value = tab;
   detailStack.value = [];

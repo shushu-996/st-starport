@@ -16,7 +16,8 @@ import { computed, signal } from '@preact/signals';
 import type { BigAvatarMode } from '../core/themeCssScan';
 import { ctx, saveSettings, settings, toast } from '../st/st';
 import { compact, shellOn } from './Shell';
-import { openDrawer } from './drawers';
+import { openStarPortWardrobe } from '../ui/views';
+import { wardrobePersonaForMessage } from '../st/personas';
 import { openFloatMenu, type FloatMenuItem } from '../ui/floatMenu';
 import { lookShown, useBuiltInLook } from '../look/look';
 import { LOOK_COPY } from '../ui/copy';
@@ -287,14 +288,16 @@ export function installMesActions(): void {
     }
   });
   phoneOn.subscribe((on) => { if (on) editMo.observe(chat, { childList: true, subtree: true }); else editMo.disconnect(); });
-  // 点自己消息的头像：打开人设面板改人设（酒馆原本是放大头像）
+  // 点自己的聊天头像只打开星港衣柜，不切换正在用的人设。
   document.addEventListener('click', (e) => {
-    if (!shellOn.value) return;
-    const av = (e.target as Element | null)?.closest?.('#chat .mes[is_user="true"] .avatar');
-    if (!av) return;
+    const target = e.target as Element | null;
+    const avatar = target?.closest?.('#chat .mes[is_user="true"] .avatar');
+    if (!avatar || target?.closest('.mes_text')) return;
+    const mesId = avatar.closest('.mes')?.getAttribute('mesid');
+    const index = mesId && /^\d+$/.test(mesId) ? Number(mesId) : -1;
     e.preventDefault();
     e.stopImmediatePropagation();
-    openDrawer('persona');
+    openStarPortWardrobe(wardrobePersonaForMessage(ctx().chat?.[index]));
   }, true);
     // 只看点在聊天里的（编辑、保存、取消都在消息上）；点别处不用每次都把所有消息检查一遍
   document.addEventListener('click', (e) => { if (phoneOn.value && (e.target as Element | null)?.closest?.('#chat')) syncSoon(); }, true);

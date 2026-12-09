@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.58.js",
-  "css": "dist/style-3.2.19-test.58.css",
+  "js": "dist/entry-3.2.19-test.59.js",
+  "css": "dist/style-3.2.19-test.59.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.58",
+  "version": "3.2.19-test.59",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "衣柜首页和 USER 详情去掉重复外框；多选改为独立的勾选列表，批量操作移到固定底栏；绑定角色卡的搜索跟随主题，移除角色明细按钮。"
+  "stn_whats_new": "筛选按可用空间展开；按角色绑一组人设改用可搜索的大面板；恢复改名铅笔与衣柜外框；聊天里的用户头像直达人设衣柜。"
 }

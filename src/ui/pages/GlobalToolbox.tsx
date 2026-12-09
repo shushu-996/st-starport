@@ -48,7 +48,7 @@ import { Empty, NavRow, CheckRow, Tag, Toggle, useTokenCount } from '../common';
 import { attachBook, detachBook, globalValue, heldByCard, keptForCard, modelHolder, presetModel, setCardItem, setGlobal, setGlobalModel, setPresetModel, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import type { ComponentChildren } from 'preact';
-import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, goBack, openDetail, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWorldBook, setGlobalTab, VIEW_LABELS, type GlobalTab } from '../views';
+import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, goBack, openDetail, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWardrobeTarget, requestedWorldBook, setGlobalTab, VIEW_LABELS, type GlobalTab } from '../views';
 import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiVaultSection } from './ApiVaultSection';
@@ -717,9 +717,10 @@ function openWardrobeAvatarRotation(id: string): void {
 }
 
 function PersonasPage() {
+  const target = requestedWardrobeTarget.value;
   return (
     <div class="stn-page">
-      <EmbeddedWardrobeView openAvatarRotation={openWardrobeAvatarRotation} />
+      <EmbeddedWardrobeView openRequest={target} initialAvatarId={target?.avatarId} openAvatarRotation={openWardrobeAvatarRotation} />
     </div>
   );
 }

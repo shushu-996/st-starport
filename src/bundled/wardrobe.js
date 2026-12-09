@@ -6551,11 +6551,9 @@ function renderLeftHeaderControlsHtml({
         <button type="button" class="st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" aria-pressed="${Boolean(settings.autoGroupSameName)}">
           ${icon('user-group')}<span>同名成组</span>${sameNameGroupCount ? `<small>${sameNameGroupCount}</small>` : ''}
         </button>
-        <details class="st-pw-choice st-pw-organize-by-character">
-          <summary>${icon('link')}<span>按角色绑一组人设</span>${icon('chevron-right')}</summary>
-          <div class="st-pw-choice-list">${hostChars.length ? hostChars.map(c =>
-            `<button type="button" data-pw-bind-char="${escapeAttr(c.name)}">${sanitizeHtml(c.name === currentCharName ? '当前角色：' + c.name : c.name)}</button>`).join('') : '<span class="st-pw-choice-empty">暂无角色</span>'}</div>
-        </details>
+        <button type="button" class="st-pw-open-character-picker" ${hostChars.length ? '' : 'disabled'}>
+          ${icon('link')}<span>按角色绑一组人设</span>${icon('chevron-right')}
+        </button>
         <button type="button" class="st-pw-fold-all-btn">${icon('arrows-up-down')}<span>全部收起</span></button>
         <button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>${icon('sort')}<span>调整分组顺序</span></button>
         <span class="st-pw-menu-section">数据维护</span>
@@ -6753,6 +6751,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
 
   state.lastModalRenderedHtml = nextModalHtml;
   modal.wardrobePopoverCleanup?.();
+  modal.wardrobeCharacterPickerCleanup?.();
   modal.innerHTML = nextModalHtml;
   if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
   bindAvatarErrorFallback(modal);
@@ -8150,7 +8149,8 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
   </section>`;
   const stats = compact ? getPersonaUsageSummary(persona.avatarId) : null;
   const avatar = `<img class="st-pw-detail-avatar b-loaded loaded" src="${escapeAttr(persona.avatarUrl)}" data-real-src="${escapeAttr(persona.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(persona.avatarId)}" data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(persona.avatarId))}" decoding="async" alt="" />`;
-  const rename = ``;
+  const rename = `<button type="button" class="st-pw-rename-persona-btn${compact ? ' st-pw-quiet-icon' : ' menu_button'}"
+    aria-label="重命名人设" title="重命名人设"><i class="fa-solid fa-pencil" aria-hidden="true"></i></button>`;
   const protectedPersona = persona.isActive || persona.avatarId === 'user-default.png' || persona.avatarId.startsWith('luker_dedicated__');
   const detailButton = (classes, icon, label, attrs = '') => `<button type="button" class="${classes}" ${attrs}>
     <i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
@@ -8643,6 +8643,7 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
           if (event.newState === 'closed' && menu.open) menu.open = false;
         });
         const viewport = window.visualViewport;
+        const filterCard = options.classList.contains('st-pw-filter-card');
         const place = () => {
           if (!menu.isConnected || !menu.open || !options.matches(':popover-open')) return;
           const anchor = trigger.getBoundingClientRect();
@@ -8652,13 +8653,15 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
           const leftBound = Math.max(8, dialog.left + 6);
           const rightBound = Math.min(window.innerWidth - 8, dialog.right - 6);
           options.style.maxWidth = Math.max(100, rightBound - leftBound) + 'px';
-          const below = viewportBottom - anchor.bottom - 10;
-          const above = anchor.top - Math.max(viewportTop, dialog.top) - 10;
+          const topBound = filterCard ? viewportTop + 8 : Math.max(viewportTop + 6, dialog.top + 2);
+          const bottomBound = viewportBottom - 8;
+          const below = Math.max(0, bottomBound - anchor.bottom - 4);
+          const above = Math.max(0, anchor.top - topBound - 4);
           const useAbove = below < options.scrollHeight && above > below;
-          options.style.maxHeight = Math.max(48, useAbove ? above : below) + 'px';
+          options.style.maxHeight = Math.max(0, useAbove ? above : below) + 'px';
           const box = options.getBoundingClientRect();
           options.style.left = Math.max(leftBound, Math.min(rightBound - box.width, anchor.right - box.width)) + 'px';
-          options.style.top = (useAbove ? Math.max(viewportTop + 6, dialog.top + 2, anchor.top - box.height - 4) : anchor.bottom + 4) + 'px';
+          options.style.top = (useAbove ? Math.max(topBound, anchor.top - box.height - 4) : Math.max(topBound, anchor.bottom + 4)) + 'px';
         };
         const release = () => {
           viewport?.removeEventListener('resize', place);
@@ -8666,6 +8669,11 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
           window.removeEventListener('resize', place);
           if (modal.wardrobePopoverCleanup === release) modal.wardrobePopoverCleanup = null;
         };
+        if (filterCard) {
+          const reflow = () => requestAnimationFrame(place);
+          options.addEventListener('toggle', reflow, true);
+          options.addEventListener('input', reflow);
+        }
         menu.addEventListener('toggle', () => {
           if (!menu.isConnected) return release();
           if (!menu.open) {
@@ -8878,14 +8886,74 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       });
     });
 
-  modal.querySelectorAll('[data-pw-bind-char]').forEach(button => {
-    button.addEventListener('click', () => {
+  modal.querySelector('.st-pw-open-character-picker')?.addEventListener('click', event => {
+    const trigger = event.currentTarget;
+    const menu = trigger.closest('details');
+    if (menu) menu.open = false;
+    const chars = getHostCharacters();
+    const currentCharName = getCurrentCharacter()?.name || '';
+    const picker = document.createElement('dialog');
+    picker.className = 'st-pw-character-picker';
+    picker.setAttribute('aria-label', '选择要绑定人设的角色');
+    picker.innerHTML = `
+      <div class="st-pw-character-picker-header">
+        <strong>选择要绑定人设的角色</strong>
+        <button type="button" class="st-pw-quiet-icon" data-close aria-label="关闭" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+      <div class="st-pw-character-picker-search"><input type="search" aria-label="搜索角色" placeholder="搜索角色…" autocomplete="off"></div>
+      <div class="st-pw-character-picker-list">
+        ${chars.map(c => `<button type="button" data-pw-bind-char="${escapeAttr(c.name)}">${sanitizeHtml(c.name === currentCharName ? '当前角色：' + c.name : c.name)}</button>`).join('')}
+        <div class="st-pw-character-picker-empty" role="status" ${chars.length ? 'hidden' : ''}>没有找到角色</div>
+      </div>`;
+    modal.append(picker);
+    const list = picker.querySelector('.st-pw-character-picker-list');
+    const choices = [...picker.querySelectorAll('[data-pw-bind-char]')];
+    let picked = false;
+    picker.addEventListener('close', () => {
+      picker.remove();
+      if (!picked) menu?.querySelector('summary')?.focus({ preventScroll: true });
+    }, { once: true });
+    picker.querySelector('[data-close]').addEventListener('click', () => picker.close());
+    picker.addEventListener('click', event => { if (event.target === picker) picker.close(); });
+    picker.querySelector('input').addEventListener('input', event => {
+      const term = event.target.value.trim().toLowerCase();
+      let found = false;
+      for (const button of choices) {
+        button.hidden = !button.dataset.pwBindChar.toLowerCase().includes(term);
+        if (!button.hidden) found = true;
+      }
+      list.querySelector('[role="status"]').hidden = found;
+      list.scrollTop = 0;
+    });
+    list.addEventListener('click', event => {
+      const button = event.target.closest('[data-pw-bind-char]');
+      if (!button) return;
+      picked = true;
+      picker.close();
       openGroupMemberPickerModal({
         mode: 'edit_character',
         targetName: button.dataset.pwBindChar,
         preselectedIds: selectedPersona ? [selectedPersona.avatarId] : [],
       });
     });
+    picker.showModal();
+    const viewport = window.visualViewport;
+    const fit = () => {
+      if (!picker.open) return;
+      const height = viewport?.height || window.innerHeight;
+      picker.style.setProperty('--pw-picker-height', height + 'px');
+      picker.style.setProperty('--pw-picker-top', (viewport?.offsetTop || 0) + 'px');
+    };
+    fit();
+    viewport?.addEventListener('resize', fit);
+    viewport?.addEventListener('scroll', fit);
+    const cleanup = () => {
+      viewport?.removeEventListener('resize', fit);
+      viewport?.removeEventListener('scroll', fit);
+      if (modal.wardrobeCharacterPickerCleanup === cleanup) modal.wardrobeCharacterPickerCleanup = null;
+    };
+    modal.wardrobeCharacterPickerCleanup = cleanup;
+    picker.addEventListener('close', cleanup, { once: true });
   });
   modal.querySelectorAll('[data-pw-sort-choice]').forEach(button => {
     button.addEventListener('click', () => {
@@ -12966,6 +13034,12 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
   state.inlineOptions = options;
   const { initialAvatarId } = options;
   state.wardrobeDetailPage = Boolean(initialAvatarId);
+  if (initialAvatarId) {
+    state.savedModalDetailScrollTop = 0;
+    state.multiSelectMode = false;
+    state.multiSelectedIds.clear();
+    state.wardrobeDraft = null;
+  }
   state.wardrobeReorderParent = null;
   state.wardrobeListScrollers = [];
   state.wardrobeExpandedBlocks = new Set();
@@ -13003,6 +13077,7 @@ export function unmountInlineWardrobe() {
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
     modal.wardrobePopoverCleanup?.();
+    modal.wardrobeCharacterPickerCleanup?.();
     modal.classList.add('st-pw-hidden');
     modal.remove();
   }

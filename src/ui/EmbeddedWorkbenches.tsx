@@ -30,8 +30,9 @@ export function CompanionTakeoverBanner() {
   );
 }
 
-export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation }: {
+export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation, openRequest }: {
   initialAvatarId?: string;
+  openRequest?: object | null;
   renderDetail?: (persona: WardrobeSelection) => ComponentChildren;
   openAvatarRotation?: (avatarId: string) => void;
 } = {}) {
@@ -69,7 +70,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [detailPortal, initialAvatarId, openAvatarRotation]);
+  }, [detailPortal, initialAvatarId, openAvatarRotation, openRequest]);
 
   return (
     <div class="stm-embedded-host">

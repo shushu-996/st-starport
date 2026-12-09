@@ -7,6 +7,7 @@ import {
   repairCurrentChatPersonaMismatch,
   syncLukerCharacterDedicatedPersona,
   switchUserAvatarSafely,
+  wardrobePersonaForMessage,
 } from './personas';
 import { loaded, type Any } from './st';
 
@@ -374,6 +375,29 @@ describe('persona switching chat-lock protection & historical mis-lock self-heal
         title: '主线',
       });
       expect(calls).toHaveLength(2);
+    } finally {
+      (globalThis as Any).window = prevWin;
+      loaded.personas = prevLoaded;
+    }
+  });
+});
+
+describe('chat avatar wardrobe target', () => {
+  it('opens the owner of a historical rotation photo, then the exact original avatar, then the active persona', () => {
+    const prevWin = (globalThis as Any).window;
+    const prevLoaded = loaded.personas;
+    try {
+      loaded.personas = { user_avatar: 'active.png' };
+      (globalThis as Any).window = { SillyTavern: { getContext: () => ({
+        powerUserSettings: { personas: { 'active.png': '同名', 'rotating.png': '同名', 'original.png': '同名' } },
+      }) } };
+      const force_avatar = '/thumbnail?type=persona&file=original.png';
+      expect(wardrobePersonaForMessage({ force_avatar, extra: { stnPersonaAvatar: { personaId: 'rotating.png' } } }))
+        .toBe('rotating.png');
+      expect(wardrobePersonaForMessage({ force_avatar, extra: { stnPersonaAvatar: { personaId: 'deleted.png' } } }))
+        .toBe('original.png');
+      expect(wardrobePersonaForMessage({ force_avatar: 'User Avatars/deleted.png' })).toBe('active.png');
+      expect(wardrobePersonaForMessage(undefined)).toBe('active.png');
     } finally {
       (globalThis as Any).window = prevWin;
       loaded.personas = prevLoaded;

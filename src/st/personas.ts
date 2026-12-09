@@ -374,6 +374,15 @@ export function extractAvatarIdFromForceAvatar(raw: unknown): string {
   try { return decodeURIComponent(base); } catch { return base; }
 }
 
+/** 历史楼层的轮换图属于原人设，不是独立人设；找不到时回到当前人设。 */
+export function wardrobePersonaForMessage(message: Any): string {
+  const known = pu().personas ?? {};
+  const active = currentPersona();
+  const exact = [message?.extra?.stnPersonaAvatar?.personaId, extractAvatarIdFromForceAvatar(message?.force_avatar)]
+    .find((id): id is string => typeof id === 'string' && Object.prototype.hasOwnProperty.call(known, id));
+  return exact || active;
+}
+
 export interface ChatPersonaMismatch {
   lockedId: string;
   lockedName: string;
