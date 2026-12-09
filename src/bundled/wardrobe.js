@@ -91,6 +91,7 @@ const state = {
   inlineOptions: null,
   savedInlineListScrollTop: 0,
   desktopSidebarWidth: 0,
+  editorResizeObserver: null,
   savedModalListScrollTop: 0,
   savedModalDetailScrollTop: 0,
   lastUsageDirty: false,
@@ -6392,6 +6393,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
   if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
   bindAvatarErrorFallback(modal);
   bindWardrobeModalEvents(modal, selectedPersona, personas);
+  bindDesktopEditorGrowth(modal);
   if (selectedPersona && inline?.openAvatarRotation) {
     modal.querySelector('.st-pw-avatar-rotation-btn')?.addEventListener('click', () => inline.openAvatarRotation(selectedPersona.avatarId));
   }
@@ -7957,6 +7959,31 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
       }
     </div>
   `;
+}
+
+function bindDesktopEditorGrowth(modal) {
+  state.editorResizeObserver?.disconnect();
+  state.editorResizeObserver = null;
+  if (!modal.closest('.stn-wardrobe-resizable') || !window.matchMedia('(min-width: 1001px) and (pointer: fine)').matches) return;
+
+  const editor = modal.querySelector('#st_pw_base_description');
+  const pane = modal.querySelector('.st-pw-detail-pane');
+  if (!editor || !pane) return;
+  // The browser's own textarea grip writes the height as an inline style.
+  let lastInlineHeight = editor.style.height;
+  state.editorResizeObserver = new MutationObserver(() => {
+    const next = editor.style.height;
+    if (next === lastInlineHeight) return;
+    const before = parseFloat(lastInlineHeight) || 0;
+    lastInlineHeight = next;
+    if (!(parseFloat(next) > before) || !editor.isConnected) return;
+
+    const needed = Math.ceil(editor.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom + 12);
+    if (needed > 0) {
+      editor.dispatchEvent(new CustomEvent('stm:wardrobe-editor-grow', { bubbles: true, detail: needed }));
+    }
+  });
+  state.editorResizeObserver.observe(editor, { attributes: true, attributeFilter: ['style'] });
 }
 
 function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
@@ -12228,6 +12255,8 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
 }
 
 export function unmountInlineWardrobe() {
+  state.editorResizeObserver?.disconnect();
+  state.editorResizeObserver = null;
   state.inlineOptions = null;
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {

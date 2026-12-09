@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.45.js",
-  "css": "dist/style-3.2.19-test.45.css",
+  "js": "dist/entry-3.2.19-test.46.js",
+  "css": "dist/style-3.2.19-test.46.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.45",
+  "version": "3.2.19-test.46",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "精简人设衣柜入口，分组标题不再重叠，桌面窗口可向左和向下拉大。"
+  "stn_whats_new": "电脑上拉长人设描述时，衣柜和星航台会利用屏幕下方空位自动跟着加高。"
 }

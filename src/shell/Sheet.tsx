@@ -90,6 +90,22 @@ export function SheetHost() {
     };
   }, [open]);
 
+  const phone = compact.value;
+  const wardrobeResize = !phone && !standalone && !stack.length && globalTab.value === 'personas';
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!open || !wardrobeResize || !sheet) return;
+    const grow = (event: Event) => {
+      const needed = (event as CustomEvent<number>).detail;
+      if (!Number.isFinite(needed) || needed <= 0) return;
+      const box = sheet.getBoundingClientRect();
+      const space = window.innerHeight - box.bottom - 8;
+      if (space > 1) resizeWardrobeSheet(sheet, 'height', Math.min(needed, space), box);
+    };
+    sheet.addEventListener('stm:wardrobe-editor-grow', grow);
+    return () => sheet.removeEventListener('stm:wardrobe-editor-grow', grow);
+  }, [open, wardrobeResize]);
+
   if (!open) return null;
 
   const ariaTitle = `${APP_NAME} · ${subLabel}`;
@@ -99,8 +115,6 @@ export function SheetHost() {
       subLabel={subLabel}
     />
   );
-  const phone = compact.value;
-  const wardrobeResize = !phone && !standalone && !stack.length && globalTab.value === 'personas';
   const resetKey = `${globalTab.value}:${stack.length}:${stack[stack.length - 1]?.back ?? ''}`;
 
   return (
