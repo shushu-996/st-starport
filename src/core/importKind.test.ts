@@ -28,6 +28,27 @@ describe('detectJson', () => {
     expect(detectJson({ type: 'folder', name: 'F', scripts: [] })).toBe('script');
     expect(detectJson({ name: 'A', content: 'x', buttons: [] })).toBe('script');
   });
+  it('recognises StarPort and BaiBai R3 bonus preset library JSONs', () => {
+    expect(
+      detectJson({
+        type: 'baibai-bonus-presets',
+        version: 2,
+        library: { customPresets: [], builtinOverrides: {} },
+      }),
+    ).toBe('bonus_library');
+    expect(
+      detectJson({
+        format: 'starport-bonus-library',
+        customThemes: [],
+        builtinOverrides: {},
+      }),
+    ).toBe('bonus_library');
+    expect(
+      detectJson([
+        { name: '花房下午茶', prompt: 'Sunlit greenhouse tea', category: 'daily', restyleOutfit: true },
+      ]),
+    ).toBe('bonus_library');
+  });
   it('returns unknown otherwise', () => {
     expect(detectJson({ foo: 1 })).toBe('unknown');
     expect(detectJson(null)).toBe('unknown');

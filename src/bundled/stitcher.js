@@ -1,4 +1,6 @@
 import './stitcher.css';
+import { detectDynamicMemoryWorldEntry } from '../core/ecosystem';
+import { matchHybridQuery } from '../core/hybridSearch';
 /**
  * st-prompt-stitcher — 预设与世界书缝合管理
  * Copyright (C) 2026 Wellilam
@@ -1454,10 +1456,32 @@ async function saveHostWorldbook(targetName, worldData) {
   try {
     await probeHostModules();
     state.hostWorldInfoModule?.worldInfoCache?.delete?.(cleanName);
+    if (!savedViaContext) {
+      const evTypes = ctx?.event_types || ctx?.eventTypes || {};
+      const worldUpdatedEvt = evTypes.WORLDINFO_UPDATED || 'worldinfo_updated';
+      await ctx?.eventSource?.emit?.(worldUpdatedEvt, cleanName, normalized);
+    }
     if (typeof ctx.updateWorldInfoList === 'function') {
       await ctx.updateWorldInfoList();
     } else if (typeof state.hostWorldInfoModule?.updateWorldInfoList === 'function') {
       await state.hostWorldInfoModule.updateWorldInfoList();
+    }
+    // 若酒馆原生世界书面板当前正打开着同一本书，主动触发 reloadEditor 原地热重绘条目 DOM（无需 F5 刷新网页）
+    if (typeof state.hostWorldInfoModule?.reloadEditor === 'function') {
+      state.hostWorldInfoModule.reloadEditor(cleanName, false);
+    } else {
+      const curEditorName = document
+        .querySelector('#world_editor_select option:checked')
+        ?.textContent?.trim();
+      if (curEditorName && curEditorName === cleanName) {
+        if (typeof state.hostWorldInfoModule?.showWorldEditor === 'function') {
+          await state.hostWorldInfoModule.showWorldEditor(cleanName);
+        } else {
+          document
+            .getElementById('world_editor_select')
+            ?.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
     }
   } catch (err) {
     console.warn(`[${MODULE_ID}] 刷新世界书下拉列表提示:`, err);
@@ -4255,18 +4279,29 @@ function unstitchBatchFromPresetData(
  * ========================================================================== */
 
 function normalizePositionNumberFromAny(rawPos, extPos) {
-  if (Number.isInteger(Number(extPos)) && Number(extPos) >= 0 && Number(extPos) <= 7) {
-    return Number(extPos);
-  }
   if (typeof rawPos === 'number' && Number.isFinite(rawPos)) {
     return Math.max(0, Math.min(7, Math.trunc(rawPos)));
   }
-  const str = String(rawPos || '').trim().toLowerCase();
-  if (str === 'before_char' || str === 'before') return 0;
-  if (str === 'after_char' || str === 'after') return 1;
-  if (str === 'an_top' || str === 'antop') return 2;
-  if (str === 'an_bottom' || str === 'anbottom') return 3;
-  if (str === 'at_depth' || str === 'atdepth') return 4;
+  const str = String(rawPos ?? '').trim().toLowerCase();
+  if (str !== '') {
+    const asNum = Number(str);
+    if (Number.isInteger(asNum) && asNum >= 0 && asNum <= 7) return asNum;
+    if (str === 'before_char' || str === 'before') return 0;
+    if (str === 'after_char' || str === 'after') return 1;
+    if (str === 'an_top' || str === 'antop') return 2;
+    if (str === 'an_bottom' || str === 'anbottom') return 3;
+    if (str === 'at_depth' || str === 'atdepth') return 4;
+  }
+  if (
+    extPos !== undefined &&
+    extPos !== null &&
+    String(extPos).trim() !== '' &&
+    Number.isInteger(Number(extPos)) &&
+    Number(extPos) >= 0 &&
+    Number(extPos) <= 7
+  ) {
+    return Number(extPos);
+  }
   return 0;
 }
 
@@ -4316,6 +4351,9 @@ function normalizeSingleWorldbookEntry(rawEntry, fallbackUid = 0) {
   const outletName = String(r.outletName ?? ext.outlet_name ?? '');
   const nextExt = deepClone(ext);
   nextExt.display_index = displayIndex;
+  nextExt.position = position;
+  nextExt.depth = depth;
+  nextExt.role = role;
   if (outletName) {
     nextExt.outlet_name = outletName;
   }
@@ -4470,11 +4508,14 @@ function ensureValidWorldbookObject(rawObj) {
 }
 
 function mapWorldEntryToInspectItem(entry) {
+  const title = String(entry.comment || entry.key?.[0] || `条目 #${entry.uid}`);
+  const comment = String(entry.comment || '');
   return {
     uid: entry.uid,
     displayIndex: Number(entry.displayIndex ?? entry.extensions?.display_index ?? entry.uid),
-    title: String(entry.comment || entry.key?.[0] || `条目 #${entry.uid}`),
-    comment: String(entry.comment || ''),
+    title,
+    comment,
+    dynamicMemory: detectDynamicMemoryWorldEntry(comment || title),
     keys: Array.isArray(entry.key) ? entry.key : [],
     secondaryKeys: Array.isArray(entry.keysecondary) ? entry.keysecondary : [],
     content: String(entry.content || ''),
@@ -5776,7 +5817,8 @@ function syncDefaultSelections() {
     }
   }
 
-  // 3) 右侧目标世界书：若酒馆内有已安装的世界书，默认选中第一本（即使首次异步拉列表前曾暂落为 __NEW_BLANK__，拉到列表后也自动选上第一本）
+  // 3) 右侧目标世界书：优先自动选中当前角色卡/当前存档绑定的世界书，其次再回退第一本已安装世界书
+  const preferredCardWb = getActiveCardPreferredWorldbookName();
   if (
     !state.wbTargetName ||
     (state.wbTargetName === '__NEW_BLANK__' &&
@@ -5785,7 +5827,8 @@ function syncDefaultSelections() {
     (state.wbTargetName !== '__NEW_BLANK__' &&
       !state.hostWorldbookNames.includes(state.wbTargetName))
   ) {
-    state.wbTargetName = state.hostWorldbookNames[0] || '__NEW_BLANK__';
+    state.wbTargetName =
+      preferredCardWb || state.hostWorldbookNames[0] || '__NEW_BLANK__';
     state.wbNewNameDirty = false;
   }
   if (state.wbTargetName === '__NEW_BLANK__' && state.wbSaveMode === 'overwrite') {
@@ -5821,6 +5864,59 @@ function syncDefaultSelections() {
 
   resetPresetDraftFromHost(false);
   resetWbDraftFromHost(false);
+}
+
+function getActiveCardPreferredWorldbookName() {
+  const known = Array.isArray(state.hostWorldbookNames) ? state.hostWorldbookNames : [];
+  const matchKnown = (candidate) => {
+    const clean = String(candidate || '')
+      .trim()
+      .replace(/\.json$/i, '');
+    if (!clean) return '';
+    if (known.length === 0) return clean;
+    const exact = known.find((n) => n === clean);
+    if (exact) return exact;
+    const ci = known.find((n) => n.toLowerCase() === clean.toLowerCase());
+    return ci || '';
+  };
+
+  try {
+    const ctx = getContext();
+    if (ctx && !ctx.groupId && ctx.characterId !== undefined && ctx.characterId !== null && ctx.characterId !== '') {
+      const ch = ctx.characters?.[Number(ctx.characterId)];
+      const cardWorld = matchKnown(ch?.data?.extensions?.world);
+      if (cardWorld) return cardWorld;
+
+      const avatarStem = String(ch?.avatar || '').replace(/\.[^/.]+$/, '');
+      const charLore = ctx.extensionSettings?.world_info?.charLore;
+      if (avatarStem && Array.isArray(charLore)) {
+        const rec = charLore.find((x) => String(x?.name || '') === avatarStem);
+        if (Array.isArray(rec?.extraBooks)) {
+          for (const eb of rec.extraBooks) {
+            const hit = matchKnown(eb);
+            if (hit) return hit;
+          }
+        }
+      }
+    }
+
+    const chatWorld = matchKnown(ctx?.chatMetadata?.world_info);
+    if (chatWorld) return chatWorld;
+
+    const editorSelected = matchKnown(
+      document.querySelector('#world_editor_select option:checked')?.textContent
+    );
+    if (editorSelected) return editorSelected;
+
+    const activeGlobals = state.hostWorldInfoModule?.selected_world_info;
+    if (Array.isArray(activeGlobals)) {
+      for (const gw of activeGlobals) {
+        const hit = matchKnown(gw);
+        if (hit) return hit;
+      }
+    }
+  } catch (_e) {}
+  return '';
 }
 
 function getActivePresetSourceData() {
@@ -8144,6 +8240,7 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
               </div>
               <div class="st-ps-row-meta-line">
                 <span class="st-ps-meta-tag">${escapeHtml(posText)}</span>
+                ${item.dynamicMemory ? `<span class="st-ps-meta-tag" style="color:#f0b860;border-color:rgba(240,184,96,0.38);" title="${escapeAttr(item.dynamicMemory.tip)}">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
                 <label class="st-ps-order-chip" title="酒馆世界书 Order 顺序权重（默认越小越先发给 AI，直接输入数字回车即生效）">
                   <span>Order</span>
                   <input type="number" class="st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" />
@@ -8331,17 +8428,15 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
 
 function getFilteredManagePresetItems(orderedItems) {
   const qRaw = state.manageSearch.trim();
-  const q = qRaw.toLowerCase();
   const numMatch = qRaw.match(/^#?(\d+)$/);
   const exactRowIdx = numMatch ? Number(numMatch[1]) - 1 : -1;
 
   return orderedItems.filter((item, idx) => {
     if (state.managePresetFilter === 'custom_only' && item.isBuiltin) return false;
     if (state.managePresetFilter === 'enabled_only' && !item.enabled) return false;
-    if (q) {
+    if (qRaw) {
       if (exactRowIdx >= 0 && idx === exactRowIdx) return true;
-      const hay = `${item.slotLabel || ''}\n${item.name}\n${item.identifier}\n${item.content}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!matchHybridQuery(qRaw, item.slotLabel || '', item.name, item.identifier, item.content)) return false;
     }
     return true;
   });
@@ -8349,7 +8444,6 @@ function getFilteredManagePresetItems(orderedItems) {
 
 function getFilteredManageWbItems(orderedItems) {
   const qRaw = state.manageSearch.trim();
-  const q = qRaw.toLowerCase();
   const numMatch = qRaw.match(/^#?(\d+)$/);
   const exactRowIdx = numMatch ? Number(numMatch[1]) - 1 : -1;
 
@@ -8357,10 +8451,9 @@ function getFilteredManageWbItems(orderedItems) {
     if (state.manageWbFilter === 'constant' && !item.constant) return false;
     if (state.manageWbFilter === 'keyword' && item.constant) return false;
     if (state.manageWbFilter === 'enabled' && !item.enabled) return false;
-    if (q) {
+    if (qRaw) {
       if (exactRowIdx >= 0 && idx === exactRowIdx) return true;
-      const hay = `${item.title}\n${item.keys.join(' ')}\n${item.content}\norder:${item.order}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!matchHybridQuery(qRaw, item.title, item.keys.join(' '), item.content, `order:${item.order}`)) return false;
     }
     return true;
   });
@@ -8964,6 +9057,7 @@ function renderStandaloneManagePaneHtml() {
                     </div>
                     <div class="st-ps-row-meta-line">
                       <span class="st-ps-meta-tag">${escapeHtml(posText)}</span>
+                      ${item.dynamicMemory ? `<span class="st-ps-meta-tag" style="color:#f0b860;border-color:rgba(240,184,96,0.38);" title="${escapeAttr(item.dynamicMemory.tip)}">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
                       <label class="st-ps-order-chip" title="酒馆原生 Order 权重数字（默认越小越先发给 AI，直接输入回车自动归位）">
                         <span>Order</span>
                         <input type="number" class="st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" />
@@ -12529,6 +12623,11 @@ function bindModalDelegatedEvents(modal) {
       ev.stopPropagation();
       const uid = Number(actionEl.getAttribute('data-uid'));
       const wasStaged = state.wbDraft?.stagedMeta?.get(uid);
+      const rawEntry = state.wbDraft?.data?.entries?.[String(uid)];
+      const dynInfo = !wasStaged && rawEntry ? detectDynamicMemoryWorldEntry(rawEntry.comment || rawEntry.key?.[0] || '') : null;
+      if (dynInfo && typeof window !== 'undefined' && !window.confirm(`条目「${rawEntry?.comment || `#${uid}`}」是 ${dynInfo.badge} 自动维护的实时记忆快照，确定要手动移除它吗？`)) {
+        return;
+      }
       deleteWbDraftEntry(uid);
       state.justInsertedWbUids.delete(uid);
       if (wasStaged) {
@@ -12868,7 +12967,11 @@ function bindModalDelegatedEvents(modal) {
       const u = Number(target.getAttribute('data-uid'));
       const e = state.wbDraft?.data?.entries?.[String(u)];
       if (e) {
-        e.position = Number(target.value);
+        const nextPos = Number(target.value);
+        e.position = nextPos;
+        if (e.extensions && typeof e.extensions === 'object') {
+          e.extensions.position = nextPos;
+        }
         state.wbDraft.dirty = true;
         renderWorkbenchModal();
       }
@@ -13038,7 +13141,11 @@ function bindModalDelegatedEvents(modal) {
       const u = Number(target.getAttribute('data-uid'));
       const e = state.wbDraft?.data?.entries?.[String(u)];
       if (e) {
-        e.depth = Math.max(0, Number(target.value) || 0);
+        const nextDepth = Math.max(0, Number(target.value) || 0);
+        e.depth = nextDepth;
+        if (e.extensions && typeof e.extensions === 'object') {
+          e.extensions.depth = nextDepth;
+        }
         state.wbDraft.dirty = true;
       }
     } else if (inputKey === 'edit-draft-wb-content') {
@@ -13245,6 +13352,21 @@ async function initExtensionRuntime() {
     state.disposers.push(() => evSource.removeListener?.(presetChangedEvt, onHostPresetChanged));
   }
 
+  const chatChangedEvt = evTypes.CHAT_CHANGED || 'chat_id_changed';
+  if (evSource?.on && chatChangedEvt) {
+    const onHostChatChanged = () => {
+      if (state.modalOpen) return;
+      if (!state.wbDraft?.dirty) {
+        const preferredWb = getActiveCardPreferredWorldbookName();
+        state.wbTargetName = preferredWb || '';
+        state.wbNewNameDirty = false;
+        state.wbDraft = null;
+      }
+    };
+    evSource.on(chatChangedEvt, onHostChatChanged);
+    state.disposers.push(() => evSource.removeListener?.(chatChangedEvt, onHostChatChanged));
+  }
+
   const worldUpdatedEvt = evTypes.WORLDINFO_UPDATED || 'worldinfo_updated';
   if (evSource?.on && worldUpdatedEvt) {
     const onHostWorldInfoUpdated = (updatedName, updatedData) => {
@@ -13332,10 +13454,19 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
   if (cleanTarget) {
     if (initialMode === 'manage_wb' || initialMode === 'worldbook') {
       state.wbTargetName = cleanTarget;
+      state.wbNewNameDirty = false;
       state.wbDraft = null;
     } else if (initialMode === 'manage_preset' || initialMode === 'preset') {
       state.presetTargetName = cleanTarget;
+      state.presetNewNameDirty = false;
       state.presetDraft = null;
+    }
+  } else if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && !state.wbDraft?.dirty) {
+    const preferredWb = getActiveCardPreferredWorldbookName();
+    if (preferredWb && state.wbTargetName !== preferredWb) {
+      state.wbTargetName = preferredWb;
+      state.wbNewNameDirty = false;
+      state.wbDraft = null;
     }
   }
   await openWorkbenchModal(initialMode);
@@ -13352,12 +13483,31 @@ export function unmountInlineStitcher() {
   }
 }
 
-export async function openStandaloneStitcherModal(initialMode = 'preset') {
+export async function openStandaloneStitcherModal(initialMode = 'preset', targetName = '') {
   await ensureBundledStitcherInitialized();
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal && modal.classList.contains('stm-embedded-stitcher')) {
     modal.classList.remove('stm-embedded-stitcher');
     document.body.appendChild(modal);
+  }
+  const cleanTarget = String(targetName || '').trim();
+  if (cleanTarget) {
+    if (initialMode === 'manage_wb' || initialMode === 'worldbook') {
+      state.wbTargetName = cleanTarget;
+      state.wbNewNameDirty = false;
+      state.wbDraft = null;
+    } else if (initialMode === 'manage' || initialMode === 'manage_preset' || initialMode === 'preset') {
+      state.presetTargetName = cleanTarget;
+      state.presetNewNameDirty = false;
+      state.presetDraft = null;
+    }
+  } else if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && !state.wbDraft?.dirty) {
+    const preferredWb = getActiveCardPreferredWorldbookName();
+    if (preferredWb && state.wbTargetName !== preferredWb) {
+      state.wbTargetName = preferredWb;
+      state.wbNewNameDirty = false;
+      state.wbDraft = null;
+    }
   }
   await openWorkbenchModal(initialMode);
 }

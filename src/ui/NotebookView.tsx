@@ -657,7 +657,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       title="复制全文"
                       onClick={() => { void copyTextToClipboard(m.content || m.title); }}
                     >
-                      <i class="fa-regular fa-copy" /> 复制
+                      <i class="fa-solid fa-copy" /> 复制
                     </button>
                     <div class="stm-nb-card-icons">
                       <button
@@ -682,7 +682,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                         title="删除"
                         onClick={() => { void handleDeleteMemo(m); }}
                       >
-                        <i class="fa-regular fa-trash-can" />
+                        <i class="fa-solid fa-trash-can" />
                       </button>
                     </div>
                   </div>
@@ -727,7 +727,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
 
           {shownQuotes.length === 0 ? (
             <div class="stm-nb-empty">
-              <i class="fa-regular fa-star" aria-hidden="true" />
+              <i class="fa-solid fa-star" aria-hidden="true" />
               <p>
                 {allQuotes.length === 0
                   ? '在聊天正文里划选任意心动台词或神仙描写，点浮出的「★ 摘录」胶囊，就能一键收藏进这里并生成高清语录分享卡。'
@@ -742,7 +742,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
 
                   {q.note && (
                     <div class="stm-nb-quote-note" onClick={() => { void handleEditQuoteNote(q); }} title="点击修改批注">
-                      <i class="fa-regular fa-comment-dots" aria-hidden="true" />
+                      <i class="fa-solid fa-comment-dots" aria-hidden="true" />
                       <span>{q.note}</span>
                     </div>
                   )}
@@ -762,7 +762,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                         title="导出高清 PNG 语录分享卡"
                         onClick={() => { void handleExportQuotePng(q); }}
                       >
-                        <i class="fa-regular fa-image" /> {exportingCardId === q.id ? '生成中…' : '语录卡'}
+                        <i class="fa-solid fa-image" /> {exportingCardId === q.id ? '生成中…' : '语录卡'}
                       </button>
                       {(q.chatId || q.charAvatar || q.groupId) && (
                         <button
@@ -780,7 +780,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                         title={q.note ? '修改批注' : '写批注'}
                         onClick={() => { void handleEditQuoteNote(q); }}
                       >
-                        <i class="fa-regular fa-pen-to-square" />
+                        <i class="fa-solid fa-pen-to-square" />
                       </button>
                       <button
                         type="button"
@@ -788,7 +788,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                         title="复制句子"
                         onClick={() => { void copyTextToClipboard(q.text); }}
                       >
-                        <i class="fa-regular fa-copy" />
+                        <i class="fa-solid fa-copy" />
                       </button>
                       <button
                         type="button"
@@ -804,7 +804,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                         title="删除摘录"
                         onClick={() => { void handleDeleteQuote(q); }}
                       >
-                        <i class="fa-regular fa-trash-can" />
+                        <i class="fa-solid fa-trash-can" />
                       </button>
                     </div>
                   </div>

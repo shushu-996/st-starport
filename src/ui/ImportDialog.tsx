@@ -24,6 +24,12 @@ import { loadThemes, useStTheme } from '../look/look';
 import { setGlobalTab, sheetOpen } from './views';
 import { importThScripts } from '../tools/scripts/th';
 import { openNaiInspector } from '../tools/illust/naiInspect';
+import {
+  hasIncomingCustomBonusCategories,
+  parseBonusLibraryBackup,
+  suggestBonusImportCategoryName,
+} from '../core/illust';
+import { applySelectiveBonusLibraryImport, openBonusBoxDialog } from '../tools/illust/engine';
 import { importModalActive } from './quickImport';
 
 const draft = signal<ImportItem[] | null>(null);
@@ -113,7 +119,7 @@ const dropHandlers = {
 const KINDS: { label: string; icon: string }[] = [
   { label: '角色卡', icon: 'fa-user' }, { label: '预设', icon: 'fa-sliders' }, { label: '世界书', icon: 'fa-book' },
   { label: '正则', icon: 'fa-code' }, { label: '美化', icon: 'fa-palette' }, { label: '酒馆助手脚本', icon: 'fa-scroll' },
-  { label: 'NAI 原图', icon: 'fa-wand-magic-sparkles' },
+  { label: '番外词库', icon: 'fa-gift' }, { label: 'NAI 原图', icon: 'fa-wand-magic-sparkles' },
 ];
 
 /** First step: one big drop area that is also the file picker. */
@@ -173,7 +179,15 @@ function AddFiles({ disabled }: { disabled: boolean }) {
 }
 
 const KIND_ICON: Record<ImportItem['kind'], string> = {
-  character: 'fa-user', preset: 'fa-sliders', world: 'fa-book', regex: 'fa-code', theme: 'fa-palette', script: 'fa-scroll', nai_image: 'fa-wand-magic-sparkles', unknown: 'fa-file-circle-question',
+  character: 'fa-user',
+  preset: 'fa-sliders',
+  world: 'fa-book',
+  regex: 'fa-code',
+  theme: 'fa-palette',
+  script: 'fa-scroll',
+  nai_image: 'fa-wand-magic-sparkles',
+  bonus_library: 'fa-gift',
+  unknown: 'fa-file-circle-question',
 };
 
 /** 「导入后」的选项。名字自己就说清楚，不靠上面的小标题。 */
@@ -200,6 +214,7 @@ function facts(it: ImportItem): string {
   if (it.kind === 'regex') return `${k}${it.entries ? ` · ${it.entries} 条` : ''} · 导入时酒馆会问放到哪里`;
   if (it.kind === 'theme') return `${k} · 以后也能在「用户设置 › 界面主题」里换`;
   if (it.kind === 'script') return `${k}${it.entries ? ` · ${it.entries} 个` : ''} · 放进全局脚本`;
+  if (it.kind === 'bonus_library') return `${k}${it.entries !== undefined ? ` · ${it.entries} 条特典` : ''} · 合入星绘番外盲盒词库（兼容冬雪版）`;
   return k;
 }
 
@@ -270,7 +285,7 @@ function Item({ it, onChange, cardName, nested, children }: {
 
       {!it.skip && it.sameName && <SameName it={it} onChange={onChange} />}
 
-      {(bindWorld || bindPreset || bindTheme || act || it.kind === 'nai_image') && (
+      {(bindWorld || bindPreset || bindTheme || act || it.kind === 'nai_image' || it.kind === 'bonus_library') && (
         <div class="stn-imp-actions">
           {it.kind === 'nai_image' && (
             <button
@@ -282,7 +297,20 @@ function Item({ it, onChange, cardName, nested, children }: {
                 void openNaiInspector({ blob: targetFile, fileName: targetFile.name });
               }}
             >
-              <i class="fa-solid fa-magnifying-glass-sparkles" /> 打开 NAI 原图解析台（提取画师串 / 人物外貌 / 参数）
+              <i class="fa-solid fa-wand-magic-sparkles" /> 打开 NAI 原图解析台（提取画师串 / 人物外貌 / 参数）
+            </button>
+          )}
+          {it.kind === 'bonus_library' && (
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              onClick={() => {
+                const targetFile = it.file;
+                closeImport();
+                openBonusBoxDialog(undefined, 'library', targetFile);
+              }}
+            >
+              <i class="fa-solid fa-swatchbook" /> 打开番外工坊逐条勾选 / 设置分类策略
             </button>
           )}
           {bindWorld && <CheckRow label={`绑到「${cardName}」上`} detail={it.note || undefined} checked={!!it.toCard} onChange={(v) => onChange({ toCard: v })} />}
@@ -400,6 +428,21 @@ export function ImportDialog() {
         },
         useTheme: useStTheme,
         importScript: importThScripts,
+        importBonusLibrary: async (file) => {
+          const parsed = parseBonusLibraryBackup(await file.text());
+          const suggested = suggestBonusImportCategoryName(file.name);
+          const res = applySelectiveBonusLibraryImport(parsed, {
+            mode: 'merge',
+            dupStrategy: 'overwrite',
+            categoryStrategy: hasIncomingCustomBonusCategories(parsed) ? 'single' : 'keep',
+            singleCategoryName: suggested,
+          });
+          toast(
+            'success',
+            `番外特典词库导入完成：新增 ${res.added} 条、覆盖 ${res.overwritten} 条${res.createdCategories ? `（归入分类「${suggested}」）` : ''}`,
+          );
+          return suggested;
+        },
         // 不能先 await：酒馆要在这一步里马上发出导入请求，工具箱才拿得到它的回复
         replaceCharacter: (file, avatar) => {
           if (typeof script?.processDroppedFiles !== 'function') return Promise.reject(new Error('没找到酒馆的替换角色卡功能'));

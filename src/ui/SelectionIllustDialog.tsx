@@ -5,10 +5,18 @@
  * 3. 可随时展开查看带画师串与锁脸词的最终合成提示词，满意后一键复制或直接传入引擎出图（免二次请求导演模型）。
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { listDirectorModeOptions, type CastKind, type DirectorScenePlan } from '../core/illust';
+import {
+  listDirectorModeOptions,
+  syncPlanSlotsFromPresentCharacters,
+  syncPresentCharactersFromLegacySlot,
+  type CastKind,
+  type DirectorScenePlan,
+  type SceneCharacterAppearance,
+} from '../core/illust';
 import { APP_NAME, toast } from '../st/st';
 import { apiLiveTick } from '../tools/studio/apiVault';
 import {
+  activeUserInfo,
   generateIllustrationForMessage,
   generateSelectionPlanDrafts,
   getDirectorPresets,
@@ -58,6 +66,7 @@ export function SelectionIllustDialog() {
   const modeOptions = listDirectorModeOptions(dp);
   const [selectedModeId, setSelectedModeId] = useState<string>(() => dp.activeModeId);
   const [instruction, setInstruction] = useState('');
+  const [appliedNote, setAppliedNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -87,8 +96,8 @@ export function SelectionIllustDialog() {
     keepExistingForRefine?: boolean;
     overrideChannelId?: string;
     overrideModeId?: string;
-  }) => {
-    if (!st.open || st.mesId < 0) return;
+  }): Promise<DirectorScenePlan[] | null> => {
+    if (!st.open || st.mesId < 0) return null;
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
@@ -112,16 +121,36 @@ export function SelectionIllustDialog() {
         directorModeId: targetModeId,
         signal: ac.signal,
       });
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted) return null;
       if (!plans.length) {
         setErrMsg('模型未返回有效分镜，可点「重试拆词」或直接手动填写标签。');
-        return;
+        return null;
       }
-      setDrafts(plans);
-      setActiveIdx((prev) => Math.min(prev, plans.length - 1));
+      const userNameNow = activeUserInfo().name;
+      const syncedPlans = plans.map((p) =>
+        p.presentCharacters?.length
+          ? {
+              ...p,
+              ...syncPlanSlotsFromPresentCharacters(p, p.presentCharacters, {
+                charName: st.charName,
+                userName: userNameNow,
+              }),
+            }
+          : p,
+      );
+      setDrafts(syncedPlans);
+      setActiveIdx((prev) => Math.min(prev, syncedPlans.length - 1));
+      if (promptToUse) {
+        setAppliedNote(promptToUse);
+        setInstruction('');
+      } else {
+        setAppliedNote('');
+      }
+      return syncedPlans;
     } catch (err) {
-      if (ac.signal.aborted || (err as { name?: string })?.name === 'AbortError') return;
+      if (ac.signal.aborted || (err as { name?: string })?.name === 'AbortError') return null;
       setErrMsg((err as Error)?.message || String(err));
+      return null;
     } finally {
       if (abortRef.current === ac) abortRef.current = null;
       setLoading(false);
@@ -140,6 +169,7 @@ export function SelectionIllustDialog() {
     setShotCount(1);
     setSelectedModeId(initMode);
     setInstruction('');
+    setAppliedNote('');
     setErrMsg('');
     void runDraftGen({ nextCount: 1, customInstruction: '', keepExistingForRefine: false, overrideModeId: initMode });
     return () => {
@@ -163,9 +193,24 @@ export function SelectionIllustDialog() {
   if (!st.open) return null;
 
   const activePlan: DirectorScenePlan | undefined = drafts[activeIdx] ?? drafts[0];
+  const currentUserName = activeUserInfo().name;
 
   const patchActivePlan = (patch: Partial<DirectorScenePlan>) => {
     setDrafts((prev) => prev.map((item, idx) => (idx === activeIdx ? { ...item, ...patch } : item)));
+  };
+
+  const patchPresentCharacters = (
+    nextChars: SceneCharacterAppearance[],
+    extraPatch?: Partial<DirectorScenePlan>,
+  ) => {
+    if (!activePlan) return;
+    const nextCast = extraPatch?.cast ?? activePlan.cast;
+    const synced = syncPlanSlotsFromPresentCharacters(
+      { ...activePlan, cast: nextCast },
+      nextChars,
+      { charName: st.charName, userName: currentUserName },
+    );
+    patchActivePlan({ ...extraPatch, ...synced });
   };
 
   const assembledPreview = useMemo(() => {
@@ -191,15 +236,36 @@ export function SelectionIllustDialog() {
     }
   };
 
-  const handleConfirmGenerate = () => {
-    if (!drafts.length) return;
+  const handleConfirmGenerate = async () => {
+    if (!drafts.length || loading) return;
+    let sourcePlans = drafts;
+    // 若玩家在顶部「输入修改想法…」里填了新要求但忘了先点「副 API 改词」，直接点确认生图时自动先套用改词再出图，杜绝修改要求被静默丢弃！
+    const pendingInstruction = instruction.trim();
+    if (pendingInstruction) {
+      toast('info', '正在先按你输入的修改想法更新生图词，完成后立即提交生图…', APP_NAME, { timeOut: 2600 });
+      const refined = await runDraftGen({
+        customInstruction: pendingInstruction,
+        keepExistingForRefine: drafts.length > 0,
+      });
+      if (!refined || !refined.length) return;
+      sourcePlans = refined;
+    }
     const mesId = st.mesId;
     const anchorOverride = st.anchorText || st.selectedText;
-    const finalPlans = drafts.map((p) => ({
-      ...p,
-      directorModeId: p.directorModeId || selectedModeId,
-      anchorText: p.anchorText?.trim() || anchorOverride,
-    }));
+    const finalPlans = sourcePlans.map((p) => {
+      const synced = p.presentCharacters?.length
+        ? syncPlanSlotsFromPresentCharacters(p, p.presentCharacters, {
+            charName: st.charName,
+            userName: currentUserName,
+          })
+        : {};
+      return {
+        ...p,
+        ...synced,
+        directorModeId: p.directorModeId || selectedModeId,
+        anchorText: p.anchorText?.trim() || anchorOverride,
+      };
+    });
     handleClose();
     toast('info', `已提交 ${finalPlans.length} 张分镜，正在请求生图接口…`, APP_NAME, { timeOut: 3000 });
     void generateIllustrationForMessage(mesId, {
@@ -378,11 +444,16 @@ export function SelectionIllustDialog() {
                   class="stn-btn stn-btn-primary stm-para-ai-btn"
                   onClick={() => { void runDraftGen({ keepExistingForRefine: drafts.length > 0 }); }}
                 >
-                  <i class="fa-solid fa-sparkles" />
+                  <i class="fa-solid fa-wand-magic-sparkles" />
                   <span>{drafts.length > 0 ? '副 API 改词' : '生成生图词'}</span>
                 </button>
               )}
             </div>
+            {appliedNote && !instruction.trim() && (
+              <small class="stn-muted" style={{ display: 'block', marginTop: '4px' }}>
+                ✓ 已将「{appliedNote.slice(0, 42)}{appliedNote.length > 42 ? '…' : ''}」融入下方分镜词条
+              </small>
+            )}
           </div>
 
           {loading && drafts.length === 0 && (
@@ -506,7 +577,14 @@ export function SelectionIllustDialog() {
                   <select
                     class="text_pole stn-select"
                     value={activePlan.cast}
-                    onChange={(e) => patchActivePlan({ cast: (e.currentTarget as HTMLSelectElement).value as CastKind })}
+                    onChange={(e) => {
+                      const nextCast = (e.currentTarget as HTMLSelectElement).value as CastKind;
+                      if (presentList.length > 0 && nextCast !== 'scenery') {
+                        patchPresentCharacters(presentList, { cast: nextCast });
+                      } else {
+                        patchActivePlan({ cast: nextCast });
+                      }
+                    }}
                   >
                     <option value="char">单人 / 角色主场</option>
                     <option value="both">双人或多人同框</option>
@@ -525,7 +603,7 @@ export function SelectionIllustDialog() {
                       class="stm-subapi-cfg-btn"
                       onClick={() => {
                         const nextChars = [...presentList, { name: '', dynamicTags: 'looking at viewer' }];
-                        patchActivePlan({ presentCharacters: nextChars });
+                        patchPresentCharacters(nextChars);
                       }}
                     >
                       + 添加人物
@@ -542,8 +620,7 @@ export function SelectionIllustDialog() {
                           class="stm-para-chip"
                           onClick={() => {
                             const nextChars = [...presentList, { name: r.name, dynamicTags: 'looking at viewer' }];
-                            patchActivePlan({
-                              presentCharacters: nextChars,
+                            patchPresentCharacters(nextChars, {
                               cast: nextChars.length >= 2 ? 'both' : activePlan.cast,
                             });
                           }}
@@ -566,7 +643,7 @@ export function SelectionIllustDialog() {
                             onInput={(e) => {
                               const val = (e.currentTarget as HTMLInputElement).value;
                               const next = presentList.map((item, i) => (i === idx ? { ...item, name: val } : item));
-                              patchActivePlan({ presentCharacters: next });
+                              patchPresentCharacters(next);
                             }}
                           />
                           <input
@@ -576,8 +653,13 @@ export function SelectionIllustDialog() {
                             value={ch.dynamicTags || ''}
                             onInput={(e) => {
                               const val = (e.currentTarget as HTMLInputElement).value;
-                              const next = presentList.map((item, i) => (i === idx ? { ...item, dynamicTags: val } : item));
-                              patchActivePlan({ presentCharacters: next });
+                              const next = presentList.map((item, i) => {
+                                if (i !== idx) return item;
+                                // 手动微调人物 Tag 时自动清掉旧的角色级 nl，防止 NAI V4.5 自然语言旧句覆盖新改的 Tag
+                                const { nl: _staleNl, ...rest } = item;
+                                return { ...rest, dynamicTags: val };
+                              });
+                              patchPresentCharacters(next);
                             }}
                           />
                           <button
@@ -586,7 +668,7 @@ export function SelectionIllustDialog() {
                             title="从本张画面移除此人物"
                             onClick={() => {
                               const next = presentList.filter((_, i) => i !== idx);
-                              patchActivePlan({ presentCharacters: next });
+                              patchPresentCharacters(next);
                             }}
                           >
                             <i class="fa-solid fa-xmark" />
@@ -603,7 +685,19 @@ export function SelectionIllustDialog() {
                           class="text_pole stn-input"
                           value={activePlan.charDynamicTags || ''}
                           placeholder="如：smiling, leaning forward, holding umbrella"
-                          onInput={(e) => patchActivePlan({ charDynamicTags: (e.currentTarget as HTMLInputElement).value })}
+                          onInput={(e) => {
+                            const val = (e.currentTarget as HTMLInputElement).value;
+                            const syncedPresent = syncPresentCharactersFromLegacySlot(
+                              activePlan.presentCharacters,
+                              'char',
+                              val,
+                              { charName: st.charName, userName: currentUserName, cast: activePlan.cast },
+                            );
+                            patchActivePlan({
+                              charDynamicTags: val,
+                              ...(syncedPresent ? { presentCharacters: syncedPresent } : {}),
+                            });
+                          }}
                         />
                       </label>
                       {(activePlan.cast === 'both' || activePlan.cast === 'user') && (
@@ -614,7 +708,19 @@ export function SelectionIllustDialog() {
                             class="text_pole stn-input"
                             value={activePlan.userDynamicTags || ''}
                             placeholder="如：from behind, reaching out"
-                            onInput={(e) => patchActivePlan({ userDynamicTags: (e.currentTarget as HTMLInputElement).value })}
+                            onInput={(e) => {
+                              const val = (e.currentTarget as HTMLInputElement).value;
+                              const syncedPresent = syncPresentCharactersFromLegacySlot(
+                                activePlan.presentCharacters,
+                                'user',
+                                val,
+                                { charName: st.charName, userName: currentUserName, cast: activePlan.cast },
+                              );
+                              patchActivePlan({
+                                userDynamicTags: val,
+                                ...(syncedPresent ? { presentCharacters: syncedPresent } : {}),
+                              });
+                            }}
                           />
                         </label>
                       )}
@@ -671,17 +777,27 @@ export function SelectionIllustDialog() {
                         void copyActivePrompt();
                       }}
                     >
-                      <i class="fa-regular fa-copy" /> 复制正向词
+                      <i class="fa-solid fa-copy" /> 复制正向词
                     </button>
                   </summary>
                   <div class="stm-sel-preview-box">
-                    <code>{assembledPreview.fullPrompt}</code>
-                    {assembledPreview.characterPrompts.length > 0 && (
-                      <div class="stm-sel-preview-parts">
-                        {assembledPreview.characterPrompts.map((cp, idx) => (
-                          <div key={idx}><b>角色分区 {idx + 1}：</b><code>{cp.prompt}</code></div>
-                        ))}
-                      </div>
+                    {assembledPreview.characterPrompts.length > 0 ? (
+                      <>
+                        <div>
+                          <b>全局底包 (Base Prompt)：</b>
+                          <code>{assembledPreview.basePrompt}</code>
+                        </div>
+                        <div class="stm-sel-preview-parts">
+                          {assembledPreview.characterPrompts.map((cp, idx) => (
+                            <div key={idx}>
+                              <b>角色分区 {idx + 1}：</b>
+                              <code>{cp.prompt}{cfg.naiNaturalLanguage && cp.nl ? `. ${cp.nl}` : ''}</code>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <code>{assembledPreview.fullPrompt}</code>
                     )}
                   </div>
                 </details>
@@ -697,7 +813,7 @@ export function SelectionIllustDialog() {
             disabled={!activePlan}
             onClick={() => { void copyActivePrompt(); }}
           >
-            <i class="fa-regular fa-copy" /> 仅复制生图词
+            <i class="fa-solid fa-copy" /> 仅复制生图词
           </button>
           <div class="stm-para-foot-right">
             <button

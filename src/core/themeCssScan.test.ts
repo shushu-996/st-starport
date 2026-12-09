@@ -7,6 +7,7 @@ import {
   DEFAULT_BIG_AVATAR,
   DEFAULT_TYPOGRAPHY,
   detectExternalBigAvatarHints,
+  encodeCssAssetUrl,
   generateHarmonyPalette,
   INSTANT_SLICED_FONTS,
   normalizeBigAvatarConfig,
@@ -17,17 +18,33 @@ import {
 } from './themeCssScan';
 
 describe('themeCssScan utilities', () => {
-  it('scans theme background images while skipping @font-face urls', () => {
+  it('scans theme background images while skipping @font-face urls and extracts :root CSS variable labels', () => {
     const css = `
       @font-face { font-family: "MyFont"; src: url("https://cdn.example.com/font.woff2"); }
+      :root {
+        --custom-bg-url: url("https://img.example.com/root-wall.jpg");
+        --deco-slot: url("https://img.example.com/var-only.png");
+      }
       #chat { background-image: url("https://img.example.com/paper.webp"); }
       .mes_block::after { background: url('https://img.example.com/stamp.png'); }
     `;
     const imgs = scanCssImages(css);
     expect(imgs.map((x) => x.url)).toEqual([
+      'https://img.example.com/root-wall.jpg',
+      'https://img.example.com/var-only.png',
       'https://img.example.com/paper.webp',
       'https://img.example.com/stamp.png',
     ]);
+    expect(imgs[0]).toMatchObject({ selector: ':root', propName: '--custom-bg-url', label: '全局背景层' });
+    expect(imgs[1]).toMatchObject({ selector: ':root', propName: '--deco-slot', label: '主题变量插图' });
+  });
+
+  it('encodes relative ST background asset paths safely for CSS url(...) without double-encoding', () => {
+    expect(encodeCssAssetUrl('backgrounds/cozy room (night).jpg')).toBe('backgrounds/cozy%20room%20%28night%29.jpg');
+    expect(encodeCssAssetUrl('backgrounds/cozy%20room%20%28night%29.jpg')).toBe('backgrounds/cozy%20room%20%28night%29.jpg');
+    expect(encodeCssAssetUrl("user/images/月色/书房'1.png?t=99")).toBe('user/images/%E6%9C%88%E8%89%B2/%E4%B9%A6%E6%88%BF%271.png?t=99');
+    expect(encodeCssAssetUrl('blob:https://example.com/1234')).toBe('blob:https://example.com/1234');
+    expect(encodeCssAssetUrl('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
   });
 
   it('scans decorative CSS content strings while ignoring FontAwesome PUA codepoints', () => {

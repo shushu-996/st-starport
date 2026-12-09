@@ -17,6 +17,8 @@ export interface StoreSnapshot {
   deleted: Tombstones;
   /** 全局剧情生图配置快照（按 `updatedAt` 保留最新修改，防止多标签页旧内存覆盖或刷新丢配置） */
   illust?: Rec;
+  /** 主题美化实时排版、云字体与实验室参数轻量快照（按 `updatedAt` 保留最新修改，跨链接/换域名自动恢复） */
+  themeStudioSync?: Rec;
 }
 
 /** When a record was last changed (ISO string; '' = unknown, which loses to anything dated). */
@@ -68,13 +70,22 @@ export function mergeStores(local: StoreSnapshot, remote: StoreSnapshot): StoreS
   const la = hasIllustKeys(local.illust) ? local.illust : undefined;
   const rb = hasIllustKeys(remote.illust) ? remote.illust : undefined;
   const illust = !la ? rb : !rb ? la : illustStampOf(rb) > illustStampOf(la) ? rb : la;
-  return illust ? { data, deleted, illust } : { data, deleted };
+  const ta = hasIllustKeys(local.themeStudioSync) ? local.themeStudioSync : undefined;
+  const tb = hasIllustKeys(remote.themeStudioSync) ? remote.themeStudioSync : undefined;
+  const themeStudioSync = !ta ? tb : !tb ? ta : illustStampOf(tb) > illustStampOf(ta) ? tb : ta;
+  return {
+    data,
+    deleted,
+    ...(illust ? { illust } : {}),
+    ...(themeStudioSync ? { themeStudioSync } : {}),
+  };
 }
 
 /** Cheap equality for "did the merge change anything". */
 export function sameStore(a: StoreSnapshot, b: StoreSnapshot): boolean {
   return (
     JSON.stringify(a.data) === JSON.stringify(b.data) &&
-    JSON.stringify(a.illust ?? null) === JSON.stringify(b.illust ?? null)
+    JSON.stringify(a.illust ?? null) === JSON.stringify(b.illust ?? null) &&
+    JSON.stringify(a.themeStudioSync ?? null) === JSON.stringify(b.themeStudioSync ?? null)
   );
 }

@@ -121,4 +121,26 @@ SillyTavern 扩展插件。AI 辅助生成用户设定，支持历史记录、�
     expect(byId.get('mystery-quote-tint')?.tier).toBe('replaceable');
     expect(byId.get('mystery-quote-tint')?.evidence).toContain('.mes_text q');
   });
+
+  it('never misflags protected infrastructure & proxy companions (shujuku / ST-BaiBai-Image-Proxy)', () => {
+    const res = scanOverlappingPlugins(
+      [
+        { id: 'st-starmap-tools', name: '星港', enabled: true },
+        {
+          id: 'ST-BaiBai-Image-Proxy',
+          name: '生图转发桥接',
+          enabled: true,
+          manifest: { homePage: 'https://github.com/Minecraft-ZB/ST-BaiBai-Image-Proxy.git' },
+        },
+        {
+          id: 'acu-star-database-iii',
+          name: '数据库',
+          enabled: true,
+          manifest: { homePage: 'https://github.com/AlbusKen/shujuku' },
+        },
+      ],
+      { selfId: 'st-starmap-tools' },
+    );
+    expect(res).toHaveLength(0);
+  });
 });

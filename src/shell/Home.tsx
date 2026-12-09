@@ -232,7 +232,7 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
             }
           }}
         >
-          <i class="fa-regular fa-folder-open fa-fw" /> 归入分类{curFolders.length ? ` (${curFolders.join('、')})` : '…'}
+          <i class="fa-solid fa-folder-open fa-fw" /> 归入分类{curFolders.length ? ` (${curFolders.join('、')})` : '…'}
         </button>
       )}
       <button type="button" role="menuitem" onClick={run(() => toggleFavorite(it))}><i class="fa-solid fa-thumbtack fa-fw" /> {it.fav ? '取消置顶' : '置顶'}</button>
@@ -661,7 +661,7 @@ export function HomeGallery() {
               </button>
             )}
             <button type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
-              <i class="fa-regular fa-folder-open" /> 分类管理
+              <i class="fa-solid fa-folder-open" /> 分类管理
             </button>
             <button type="button" class="stn-home-btn accent stn-home-import" onClick={() => { void openImport(); }}><i class="fa-solid fa-plus" /> 导入</button>
             <NewMenu />
@@ -686,7 +686,7 @@ export function HomeGallery() {
                   class={`stm-folder-chip ${filter === key ? 'active' : ''}`}
                   onClick={() => pickFilter(filter === key ? 'all' : key)}
                 >
-                  <i class="fa-regular fa-folder" aria-hidden="true" />
+                  <i class="fa-solid fa-folder" aria-hidden="true" />
                   <span>{f.name}</span>
                   <small>{f.count}</small>
                 </button>

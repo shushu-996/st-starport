@@ -346,7 +346,7 @@ export function CardsTablePage() {
           </button>
           {folderInfo.folders.map((f) => (
             <button key={f.name} type="button" class={`stm-pill ${folderFilter === f.name ? 'active' : ''}`} onClick={() => setFolderFilter(f.name)}>
-              <i class="fa-regular fa-folder" aria-hidden="true" /> {f.name} ({f.count})
+              <i class="fa-solid fa-folder" aria-hidden="true" /> {f.name} ({f.count})
             </button>
           ))}
           {folderInfo.folders.length > 0 && folderInfo.uncategorizedCount > 0 && (

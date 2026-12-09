@@ -78,7 +78,7 @@ import { Panel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
 import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarPaint, openView, resolveView, sheetOpen, sheetStandaloneIllust, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
-import { installThemeStudioRuntime } from './tools/studio/themeStudio';
+import { installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
 import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
@@ -462,6 +462,7 @@ async function init(): Promise<void> {
       refreshEnv();
       refreshStatus();
       bumpIllust();
+      void reconcileThemeStudioFromServer();
     }
   });
   installModelGuard();

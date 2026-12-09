@@ -8,7 +8,9 @@ import {
   readPngMetadataChunks,
   splitCharacterAppearanceTags,
   splitNaiPromptRoles,
+  stripPngMetadataChunks,
   tokenizeNaiTags,
+  wipeStealthFromRgbaInPlace,
 } from './naiMeta';
 
 async function compressBytes(input: Uint8Array, format: 'deflate' | 'gzip'): Promise<Uint8Array> {
@@ -288,5 +290,68 @@ describe('naiMeta 核心解析与拆分', () => {
     expect(c.tags).toContain('twintails');
     expect(c.outfitTags).toContain('serafuku');
     expect(c.dynamicTags).toContain('smiling');
+  });
+
+  it('stripPngMetadataChunks 与 wipeStealthFromRgbaInPlace 可彻底抹除文件头块及 Alpha/RGB 隐写水印', async () => {
+    // 1. PNG 文件头文本块剥离校验
+    const pngWithMeta = buildSyntheticPng([
+      makeTextChunk('Software', 'NovelAI'),
+      makeTextChunk('Description', 'artist:secret_artist, 1girl'),
+      await makeCompressedItxtChunk('Comment', JSON.stringify({ prompt: 'artist:secret_artist, 1girl', seed: 42 })),
+    ]);
+    const beforePng = await readPngMetadataChunks(pngWithMeta);
+    expect(Object.keys(beforePng.chunks).length).toBe(3);
+
+    const cleanedPng = stripPngMetadataChunks(pngWithMeta);
+    const afterPng = await readPngMetadataChunks(cleanedPng);
+    expect(afterPng.chunks).toEqual({});
+    expect(afterPng.width).toBe(1216);
+    expect(afterPng.height).toBe(832);
+
+    // 2. Alpha 透明通道隐写抹除校验
+    const alphaRgba = await embedAlphaStealth(64, 64, {
+      Software: 'NovelAI',
+      Description: 'artist:secret_alpha, silver hair',
+      Comment: JSON.stringify({ prompt: 'artist:secret_alpha, silver hair', seed: 777 }),
+    });
+    expect(await extractStealthChunksFromRgba(alphaRgba, 64, 64)).not.toBeNull();
+    const alphaRes = wipeStealthFromRgbaInPlace(alphaRgba, 64, 64);
+    expect(alphaRes.wipedAlpha).toBe(true);
+    expect(await extractStealthChunksFromRgba(alphaRgba, 64, 64)).toBeNull();
+    for (let i = 3; i < alphaRgba.length; i += 4) {
+      expect(alphaRgba[i]).toBe(255);
+    }
+
+    // 3. RGB 最低位隐写抹除校验
+    const rgbRgba = new Uint8ClampedArray(64 * 64 * 4);
+    rgbRgba.fill(200);
+    for (let i = 3; i < rgbRgba.length; i += 4) rgbRgba[i] = 255;
+    const sig = new TextEncoder().encode('stealth_rgbcomp');
+    const compPayload = await compressBytes(
+      new TextEncoder().encode(JSON.stringify({ Description: 'artist:secret_rgb' })),
+      'gzip',
+    );
+    const lenBuf = new Uint8Array(4);
+    new DataView(lenBuf.buffer).setUint32(0, compPayload.length * 8, false);
+    const rgbStream = new Uint8Array(sig.length + 4 + compPayload.length);
+    rgbStream.set(sig, 0);
+    rgbStream.set(lenBuf, sig.length);
+    rgbStream.set(compPayload, sig.length + 4);
+    let bitIdx = 0;
+    for (let x = 0; x < 64 && bitIdx < rgbStream.length * 8; x++) {
+      for (let y = 0; y < 64 && bitIdx < rgbStream.length * 8; y++) {
+        for (let ch = 0; ch < 3 && bitIdx < rgbStream.length * 8; ch++) {
+          const byte = rgbStream[bitIdx >> 3];
+          const bit = (byte >> (7 - (bitIdx & 7))) & 1;
+          const pos = (y * 64 + x) * 4 + ch;
+          rgbRgba[pos] = (rgbRgba[pos] & 0xfe) | bit;
+          bitIdx++;
+        }
+      }
+    }
+    expect((await extractStealthChunksFromRgba(rgbRgba, 64, 64))?.mode).toBe('stealth-rgb');
+    const rgbRes = wipeStealthFromRgbaInPlace(rgbRgba, 64, 64);
+    expect(rgbRes.wipedRgb).toBe(true);
+    expect(await extractStealthChunksFromRgba(rgbRgba, 64, 64)).toBeNull();
   });
 });

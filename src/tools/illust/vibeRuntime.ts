@@ -790,8 +790,16 @@ export async function syncChatu8VibesToStore(
   return { imported, duplicates, failed };
 }
 
-/** 将任意角色头像/插图路径或 File/Blob 压缩为适合多模态生图垫图锁脸的 640px JPEG Data URL */
-export async function resolveRefImageToDataUrl(rawSource: string | Blob, maxEdge = 640): Promise<string> {
+/**
+ * 将任意角色头像/插图路径或 File/Blob 编码为高清多模态垫图锁脸 Data URL（默认 1024px / 0.92 高清质量）：
+ * - 当 `opts.enhanceFaceDetail` 为 true 且输入为竖长全身/半身立绘（`高 >= 宽 * 1.28`）时，自动合成「左：上半身面部五官 3 倍高清放大特写 + 右：原立绘整体发型轮廓」双焦参考板，
+ *   彻底解决全身卡面压图后脸部不足 70px 导致瞳色、泪痣、刘海糊掉以及全身站桩姿势锁死的问题！
+ */
+export async function resolveRefImageToDataUrl(
+  rawSource: string | Blob,
+  maxEdge = 1024,
+  opts?: { enhanceFaceDetail?: boolean },
+): Promise<string> {
   try {
     let blob: Blob;
     if (rawSource instanceof Blob) {
@@ -799,7 +807,7 @@ export async function resolveRefImageToDataUrl(rawSource: string | Blob, maxEdge
     } else {
       const s = String(rawSource || '').trim();
       if (!s) return '';
-      if (s.startsWith('data:image/') && s.length < 180_000) return s;
+      if (!opts?.enhanceFaceDetail && s.startsWith('data:image/') && s.length < 180_000 && maxEdge <= 640) return s;
       const fetchUrl = s.startsWith('data:') || s.startsWith('http') || s.startsWith('/') ? s : `/${s}`;
       const res = await fetch(fetchUrl);
       if (!res.ok) return s.startsWith('data:image/') ? s : '';
@@ -814,9 +822,55 @@ export async function resolveRefImageToDataUrl(rawSource: string | Blob, maxEdge
         img.onerror = () => reject(new Error('decode failed'));
         img.src = objUrl;
       });
-      const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-      const w = Math.max(1, Math.round((img.naturalWidth || 256) * scale));
-      const h = Math.max(1, Math.round((img.naturalHeight || 256) * scale));
+      const nw = img.naturalWidth || 256;
+      const nh = img.naturalHeight || 256;
+
+      // 竖长全身/膝上立绘自动启用「左：头部五官高清特写 + 右：完整发型轮廓」双焦锁脸板
+      if (opts?.enhanceFaceDetail && nh >= nw * 1.28 && nh >= 480) {
+        const sheetW = Math.max(768, Math.min(1280, maxEdge));
+        const sheetH = Math.round(sheetW * 0.72);
+        const gap = 6;
+        const leftW = Math.round((sheetW - gap) * 0.54);
+        const rightW = sheetW - gap - leftW;
+        const canvas = document.createElement('canvas');
+        canvas.width = sheetW;
+        canvas.height = sheetH;
+        const g = canvas.getContext('2d');
+        if (!g) return '';
+        g.fillStyle = '#f4f4f6';
+        g.fillRect(0, 0, sheetW, sheetH);
+
+        // 左栏：截取原立绘顶部 46%（头顶发饰 + 刘海 + 眼睛泪痣 + 领口）居中放大铺满
+        const cropH = Math.min(nh, Math.round(nh * 0.46));
+        const cropAspect = nw / cropH;
+        const leftAspect = leftW / sheetH;
+        let sx = 0;
+        let sy = 0;
+        let sw = nw;
+        let sh = cropH;
+        if (cropAspect > leftAspect) {
+          sw = Math.round(cropH * leftAspect);
+          sx = Math.round((nw - sw) / 2);
+        } else {
+          sh = Math.min(nh, Math.round(nw / leftAspect));
+          sy = 0;
+        }
+        g.drawImage(img, sx, sy, sw, sh, 0, 0, leftW, sheetH);
+
+        // 右栏：等比完整保留原立绘整体发型长短与身形轮廓
+        const fitScale = Math.min(rightW / nw, sheetH / nh);
+        const dw = Math.round(nw * fitScale);
+        const dh = Math.round(nh * fitScale);
+        const dx = leftW + gap + Math.round((rightW - dw) / 2);
+        const dy = Math.round((sheetH - dh) / 2);
+        g.drawImage(img, 0, 0, nw, nh, dx, dy, dw, dh);
+
+        return canvas.toDataURL('image/jpeg', 0.92);
+      }
+
+      const scale = Math.min(1, maxEdge / Math.max(nw, nh));
+      const w = Math.max(1, Math.round(nw * scale));
+      const h = Math.max(1, Math.round(nh * scale));
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
@@ -825,12 +879,84 @@ export async function resolveRefImageToDataUrl(rawSource: string | Blob, maxEdge
       g.fillStyle = '#ffffff';
       g.fillRect(0, 0, w, h);
       g.drawImage(img, 0, 0, w, h);
-      return canvas.toDataURL('image/jpeg', 0.84);
+      return canvas.toDataURL('image/jpeg', maxEdge >= 900 ? 0.92 : 0.86);
     } finally {
       URL.revokeObjectURL(objUrl);
     }
   } catch {
     return typeof rawSource === 'string' && rawSource.startsWith('data:image/') ? rawSource : '';
+  }
+}
+
+/**
+ * 将 1～3 位出镜角色的参考图合成为单个标准 JPEG `Blob`，供 OpenAI `/images/edits` (`multipart/form-data` `image` 字段) 一次性锁死单人或多人五官：
+ * - 单人出镜：直接将高清参考图转为二进制 `Blob`；
+ * - 双人/三人同框：按从左到右等宽分栏拼接（左栏 `#1`、中/右栏 `#2`/`#3`），兼容所有只接收单个 `image` 文件字段的中转网关与官方 `gpt-image-1` / `image-2`。
+ */
+export async function buildCompositeRefSheetBlob(
+  refs: ReadonlyArray<{ name: string; dataUrl: string }>,
+  maxEdge = 1280,
+): Promise<Blob | null> {
+  if (!refs.length) return null;
+  if (refs.length === 1) {
+    try {
+      const res = await fetch(refs[0].dataUrl);
+      return res.ok ? await res.blob() : null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const imgs: HTMLImageElement[] = [];
+    for (const r of refs.slice(0, 3)) {
+      const im = new Image();
+      im.decoding = 'async';
+      await new Promise<void>((resolve, reject) => {
+        im.onload = () => resolve();
+        im.onerror = () => reject(new Error('ref load failed'));
+        im.src = r.dataUrl;
+      });
+      imgs.push(im);
+    }
+    const n = imgs.length;
+    const gap = 8;
+    const sheetW = maxEdge;
+    const sheetH = n === 2 ? Math.round(maxEdge * 0.68) : Math.round(maxEdge * 0.56);
+    const colW = Math.floor((sheetW - gap * (n - 1)) / n);
+    const canvas = document.createElement('canvas');
+    canvas.width = sheetW;
+    canvas.height = sheetH;
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.fillStyle = '#f4f4f6';
+    g.fillRect(0, 0, sheetW, sheetH);
+
+    imgs.forEach((im, idx) => {
+      const nw = im.naturalWidth || 256;
+      const nh = im.naturalHeight || 256;
+      const x0 = idx * (colW + gap);
+      // 优先框入人物上半身与头部（顶部对齐 cover 裁剪），确保多人拼板中每张脸都清晰硕大
+      const colAspect = colW / sheetH;
+      const imgAspect = nw / nh;
+      let sx = 0;
+      let sy = 0;
+      let sw = nw;
+      let sh = nh;
+      if (imgAspect > colAspect) {
+        sw = Math.round(nh * colAspect);
+        sx = Math.round((nw - sw) / 2);
+      } else {
+        sh = Math.round(nw / colAspect);
+        sy = 0;
+      }
+      g.drawImage(im, sx, sy, sw, sh, x0, 0, colW, sheetH);
+    });
+
+    return await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
+    });
+  } catch {
+    return null;
   }
 }
 

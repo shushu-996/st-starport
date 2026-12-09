@@ -5,6 +5,7 @@
  */
 import { signal } from '@preact/signals';
 import { resolveBgShade } from '../core/bgShade';
+import { scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
 import { ON_IMAGE_TEXT, quoteColor, relLum, SHADE_UNKNOWN, shadeFor } from '../core/quote';
 import { settings } from '../st/st';
 
@@ -51,29 +52,23 @@ function averageColor(url: string): Promise<number[] | null> {
 /** Current configured percentage, including automatic and legacy presets. */
 export const currentBgShadePercent = signal(SHADE_UNKNOWN * 100);
 
-let cancelQueuedPaint: (() => void) | undefined;
+let queuedPaintActive = false;
 
-/** Let a native input finish blurring and the browser paint before applying wallpaper shade. */
+function runQueuedShadeRefresh(): void {
+  if (!queuedPaintActive) return;
+  refreshShade();
+}
+
+/** Let a native input finish blurring and any mobile keyboard collapse settle before applying wallpaper shade. */
 export function queueShadeRefresh(): void {
-  if (cancelQueuedPaint) return;
-  let frame = requestAnimationFrame(() => {
-    frame = 0;
-    paintTask = setTimeout(refreshShade, 0);
-  });
-  let paintTask: ReturnType<typeof setTimeout> | undefined;
-  // Hidden tabs can stop receiving animation frames.
-  const fallback = setTimeout(refreshShade, 120);
-  cancelQueuedPaint = () => {
-    if (frame) cancelAnimationFrame(frame);
-    clearTimeout(paintTask);
-    clearTimeout(fallback);
-    cancelQueuedPaint = undefined;
-  };
+  if (queuedPaintActive) return;
+  queuedPaintActive = true;
+  scheduleAfterKeyboardSettle(runQueuedShadeRefresh);
 }
 
 /** Change just the image's shade. No image means no overlay, regardless of mode. */
 export function refreshShade(): void {
-  cancelQueuedPaint?.();
+  queuedPaintActive = false;
   const s = settings();
   const q = quoteColor(s.quoteColor, 'dark');
   const base = lastAvg ? shadeFor(lastAvg, q ? [ON_IMAGE_TEXT, q] : [ON_IMAGE_TEXT]) : SHADE_UNKNOWN;

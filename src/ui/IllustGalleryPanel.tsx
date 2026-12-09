@@ -26,6 +26,7 @@ import {
 } from '../tools/illust/engine';
 import { openIllustrationLightbox } from '../tools/illust/inlineMount';
 import { openNaiInspector } from '../tools/illust/naiInspect';
+import { downloadCleanImage, downloadOriginalImage } from '../tools/illust/cleanDownload';
 import { Empty } from './common';
 import { Section } from './pages/parts';
 import { closeSheet } from './views';
@@ -239,7 +240,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
             class={sourceTab === 'chat' ? 'active' : ''}
             onClick={() => setSourceTab('chat')}
           >
-            <i class="fa-regular fa-comments" /> 当前对话 ({chatItems.length})
+            <i class="fa-solid fa-comments" /> 当前对话 ({chatItems.length})
           </button>
           <button
             type="button"
@@ -248,7 +249,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
             class={sourceTab === 'album' ? 'active' : ''}
             onClick={() => setSourceTab('album')}
           >
-            <i class="fa-regular fa-folder-open" /> 全角色相册
+            <i class="fa-solid fa-folder-open" /> 全角色相册
           </button>
         </div>
 
@@ -272,7 +273,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                 setPickedKeys(new Set());
               }}
             >
-              <i class="fa-regular fa-square-check" /> 批量删图
+              <i class="fa-solid fa-square-check" /> 批量删图
             </button>
           )}
           {selecting && (
@@ -377,7 +378,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                           aria-label="选择此图"
                           onClick={() => togglePick(pickKey)}
                         >
-                          <i class={`fa-solid ${isPicked ? 'fa-square-check' : 'fa-regular fa-square'}`} />
+                          {isPicked ? <i class="fa-solid fa-square-check" /> : <span class="stm-hollow-sq" aria-hidden="true" />}
                         </button>
                       ) : (
                         <button
@@ -422,6 +423,22 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                           onClick={() => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); }}
                         >
                           加轮换池
+                        </button>
+                        <button
+                          type="button"
+                          class="stn-linkbtn"
+                          title="剥离文件头与隐写水印，下载纯净无元图"
+                          onClick={() => { void downloadCleanImage(item.imageUrl, item.plan.captionZh || 'illust'); }}
+                        >
+                          去元
+                        </button>
+                        <button
+                          type="button"
+                          class="stn-linkbtn"
+                          title="下载保存原图（含参数）"
+                          onClick={() => downloadOriginalImage(item.imageUrl, item.plan.captionZh || 'illust')}
+                        >
+                          下载
                         </button>
                       </div>
                     </div>
@@ -491,7 +508,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                           aria-label="选择此图"
                           onClick={() => togglePick(item.relPath)}
                         >
-                          <i class={`fa-solid ${isPicked ? 'fa-square-check' : 'fa-regular fa-square'}`} />
+                          {isPicked ? <i class="fa-solid fa-square-check" /> : <span class="stm-hollow-sq" aria-hidden="true" />}
                         </button>
                       ) : (
                         <button
@@ -527,6 +544,14 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                           title="设为角色参考图"
                         >
                           存角色
+                        </button>
+                        <button
+                          type="button"
+                          class="stn-linkbtn"
+                          onClick={() => { void downloadCleanImage(item.url, item.fileName); }}
+                          title="剥离文件头与隐写水印，下载纯净无元图"
+                        >
+                          去元
                         </button>
                         <button
                           type="button"
@@ -577,7 +602,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                   class="stn-btn stn-btn-small"
                   onClick={() => { void onInspectUrl(previewAlbumUrl.url, previewAlbumUrl.fileName); }}
                 >
-                  <i class="fa-solid fa-magnifying-glass-sparkles" /> 解析参数
+                  <i class="fa-solid fa-wand-magic-sparkles" /> 解析参数
                 </button>
                 <button
                   type="button"
@@ -585,6 +610,14 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                   onClick={() => { void setIllustrationAsCurrentUserAvatar(previewAlbumUrl.url); }}
                 >
                   <i class="fa-solid fa-user-check" /> 设为 User 头像
+                </button>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small"
+                  title="抹除文件头块与透明通道/RGB隐写水印，导出安全晒图用纯净 PNG"
+                  onClick={() => { void downloadCleanImage(previewAlbumUrl.url, previewAlbumUrl.fileName); }}
+                >
+                  <i class="fa-solid fa-shield-halved" /> 去元下载
                 </button>
                 <button
                   type="button"

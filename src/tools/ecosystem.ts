@@ -93,10 +93,10 @@ export function stitcherAvailable(): boolean {
 
 export type StitcherMode = 'preset' | 'manage' | 'wb' | 'manage_wb' | 'convert';
 
-export async function openPromptStitcher(mode: StitcherMode = 'preset'): Promise<void> {
+export async function openPromptStitcher(mode: StitcherMode = 'preset', targetName?: string): Promise<void> {
   const mapped = mode === 'wb' ? 'worldbook' : mode;
   const mod = await import('../bundled/stitcher');
-  await mod.openStandaloneStitcherModal(mapped);
+  await mod.openStandaloneStitcherModal(mapped, targetName);
 }
 
 // ------------------------------------------------ 2. 内置 User 人设衣柜 & Luker 专属人设 ---
@@ -511,4 +511,157 @@ export function subscribeBaiBaiBook(onChange: () => void): () => void {
     window.removeEventListener('st-baibai-book:ready', onReady);
     try { unsub?.(); } catch { /* ignore */ }
   };
+}
+
+// ------------------------------------------------ 5. 龙血玄黄·数据库 (AlbusKen/shujuku · AutoCardUpdaterAPI) 联动桥接 ---
+
+import {
+  formatAcuLiveDirectorContext,
+  parseAcuTableSnapshot,
+  type AcuParsedLedger,
+} from '../core/ecosystem';
+
+export type { AcuParsedLedger };
+
+/** 检测「龙血玄黄·数据库 (`AutoCardUpdaterAPI`)」公开 API 是否已挂载在线 */
+export function hasAcuDatabaseAvailable(): boolean {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  return Boolean(api && typeof api.exportTableAsJson === 'function');
+}
+
+/** 同步读取龙血玄黄·数据库当前合并表格快照并解析为结构化台账 */
+export function readAcuFullLedger(): AcuParsedLedger | null {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (typeof api?.exportTableAsJson !== 'function') return null;
+  try {
+    const raw = api.exportTableAsJson();
+    return parseAcuTableSnapshot(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** 读取龙血玄黄·数据库的实时导演防穿帮上下文 */
+export function readAcuLiveDirectorContext(charName: string, userName: string): string {
+  return formatAcuLiveDirectorContext(readAcuFullLedger(), charName, userName);
+}
+
+/** 订阅龙血玄黄·数据库填表完成事件（支持延迟挂载） */
+export function subscribeAcuDatabase(onChange: () => void): () => void {
+  let registered = false;
+  const cb = () => onChange();
+  const tryBind = () => {
+    const api = (window as Any).AutoCardUpdaterAPI;
+    if (!registered && typeof api?.registerTableUpdateCallback === 'function') {
+      try {
+        api.registerTableUpdateCallback(cb);
+        registered = true;
+      } catch { /* ignore */ }
+    }
+  };
+  tryBind();
+  const timer = window.setInterval(() => {
+    if (!registered) tryBind();
+    else window.clearInterval(timer);
+  }, 2500);
+  return () => {
+    window.clearInterval(timer);
+    if (registered) {
+      try {
+        (window as Any).AutoCardUpdaterAPI?.unregisterTableUpdateCallback?.(cb);
+      } catch { /* ignore */ }
+    }
+  };
+}
+
+/** 一键唤起龙血玄黄·数据库的可视化看表 / 主面板 */
+export function openAcuVisualizer(): boolean {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (!api) return false;
+  try {
+    if (typeof api.openVisualizer === 'function') {
+      void api.openVisualizer();
+      return true;
+    }
+    if (typeof api.open === 'function') {
+      void api.open();
+      return true;
+    }
+    if (typeof api.openSettings === 'function') {
+      void api.openSettings();
+      return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+/** 获取龙血玄黄·数据库的全局表格模板预设名称列表 */
+export function readAcuTemplatePresetNames(): string[] {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (typeof api?.getTemplatePresetNames !== 'function') return [];
+  try {
+    const list = api.getTemplatePresetNames();
+    return Array.isArray(list) ? list.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 获取龙血玄黄·数据库的剧情推进预设名称列表 */
+export function readAcuPlotPresetNames(): string[] {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (typeof api?.getPlotPresetNames !== 'function') return [];
+  try {
+    const list = api.getPlotPresetNames();
+    return Array.isArray(list) ? list.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 获取龙血玄黄·数据库当前正在生效的剧情推进预设名 */
+export function currentAcuPlotPresetName(): string {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (typeof api?.getCurrentPlotPreset !== 'function') return '';
+  try {
+    return String(api.getCurrentPlotPreset() ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 将指定的龙血表格模板预设仅注入当前聊天（不污染全局默认模板；传空串恢复当前聊天默认快照）。
+ */
+export async function injectAcuTemplatePresetToCurrentChat(presetName: string): Promise<boolean> {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (!api) return false;
+  const clean = String(presetName ?? '').trim();
+  try {
+    if (typeof api.injectTemplatePresetToCurrentChat === 'function') {
+      const res = await api.injectTemplatePresetToCurrentChat(clean);
+      return typeof res === 'object' && res !== null ? Boolean((res as Any).success) : Boolean(res);
+    }
+    if (typeof api.switchTemplatePreset === 'function') {
+      const res = await api.switchTemplatePreset(clean, { scope: 'chat' });
+      return typeof res === 'object' && res !== null ? Boolean((res as Any).success) : Boolean(res);
+    }
+  } catch (e) {
+    console.warn('[StarPort] injectAcuTemplatePresetToCurrentChat failed', e);
+  }
+  return false;
+}
+
+/**
+ * 将指定的龙血剧情推进预设仅注入当前聊天（不修改全局 lastUsedPresetName；传空串恢复跟随全局）。
+ */
+export function injectAcuPlotPresetToCurrentChat(presetName: string): boolean {
+  const api = (window as Any).AutoCardUpdaterAPI;
+  if (typeof api?.injectPlotPresetToCurrentChat !== 'function') return false;
+  try {
+    return Boolean(api.injectPlotPresetToCurrentChat(String(presetName ?? '').trim()));
+  } catch (e) {
+    console.warn('[StarPort] injectAcuPlotPresetToCurrentChat failed', e);
+    return false;
+  }
 }

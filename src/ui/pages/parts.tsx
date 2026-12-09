@@ -116,7 +116,7 @@ export function NotesSection({ kind, id, sub, startEditing, onDone }: { kind: So
   if (!sub && !editing && !hasAny) {
     return (
       <div class="stm-slim-action-row">
-        <span class="stm-slim-label"><i class="fa-regular fa-note-sticky" aria-hidden="true" /> 来源与版本备注</span>
+        <span class="stm-slim-label"><i class="fa-solid fa-note-sticky" aria-hidden="true" /> 来源与版本备注</span>
         <button type="button" class="stm-ghost-pill" onClick={start}><i class="fa-solid fa-plus" aria-hidden="true" /> 添加备注</button>
       </div>
     );
@@ -213,7 +213,7 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onAvatarR
           <div class="stm-card-hero-tags">
             {cFolders.map((f) => (
               <button key={`f:${f}`} type="button" class="stm-hero-tag folder" title="管理角色分类" onClick={() => openCharFolderManager(f)}>
-                <i class="fa-regular fa-folder" aria-hidden="true" /> {f}
+                <i class="fa-solid fa-folder" aria-hidden="true" /> {f}
               </button>
             ))}
             {info.tags.slice(0, Math.max(0, 6 - cFolders.length)).map((t) => <span key={t} class="stm-hero-tag">{t}</span>)}
@@ -230,14 +230,14 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onAvatarR
             <i class="fa-solid fa-pen-to-square" aria-hidden="true" /> 编辑原卡
           </button>
           {onAvatarRotation && <button type="button" class="stm-ghost-pill" onClick={onAvatarRotation}>
-            <i class="fa-regular fa-images" aria-hidden="true" /> 头像轮换
+            <i class="fa-solid fa-images" aria-hidden="true" /> 头像轮换
           </button>}
           <button type="button" class="stm-ghost-pill" title="设置此角色的所属分类夹" onClick={() => openCharFolderManager(cFolders[0])}>
-            <i class="fa-regular fa-folder-open" aria-hidden="true" /> {cFolders.length ? '改分类' : '归分类'}
+            <i class="fa-solid fa-folder-open" aria-hidden="true" /> {cFolders.length ? '改分类' : '归分类'}
           </button>
           {info.isCurrent && (
             <button type="button" class="stm-ghost-pill" title="浏览、搜索或一键切换本卡全部开场白" onClick={() => openView('greetings')}>
-              <i class="fa-regular fa-comments" aria-hidden="true" /> 开场白
+              <i class="fa-solid fa-comments" aria-hidden="true" /> 开场白
             </button>
           )}
           {onToggleNotes && (

@@ -11,7 +11,15 @@ import { bgFiles, chatUploads, currentChatBg, CUSTOM_BG, AVATAR_BG, loadBgFiles,
 import { apiLabel, archiveTarget, archiveVersion, cardInfo, checkWorld, ensureFullCharacter, findChar, formatWorldBookCountText, getWorldBookCounts, importCardWorld, invalidateWorldBookCounts, presetApi, setCardTheme, thumbnailUrl, updateCardBook, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { decodeWardrobeSnapKey } from '../../core/ecosystem';
 import { globalValue, liveValue, overriddenKeys, profileOf, regexName, revertCard, setCardItem } from '../../tools/env/setup';
-import { readApiSwitcherStations, wardrobeMetaOf } from '../../tools/ecosystem';
+import {
+  currentAcuPlotPresetName,
+  hasAcuDatabaseAvailable,
+  openAcuVisualizer,
+  readAcuPlotPresetNames,
+  readAcuTemplatePresetNames,
+  readApiSwitcherStations,
+  wardrobeMetaOf,
+} from '../../tools/ecosystem';
 import { stylePresetsForBackend } from '../../core/illust';
 import { allIllustProfiles, allStylePresets, currentLiveIllustTarget, getIllustConfig, illustTargetLabel, illustTick } from '../../tools/illust/engine';
 import { modelLabel, sameModel, type ModelChoice } from '../../tools/model';
@@ -280,6 +288,74 @@ function IllustSetupRow({ info }: { info: CardInfo }) {
   );
 }
 
+// ------------------------------------------------ 龙血玄黄·数据库（表格模板 & 剧情推进预设） ---
+
+function AcuSetupRows({ info }: { info: CardInfo }) {
+  void archiveVersion.value;
+  const [openKind, setOpenKind] = useState<'tpl' | 'plot' | null>(null);
+  const p = profileOf(info.avatar);
+  const acuOnline = hasAcuDatabaseAvailable();
+  if (!acuOnline && !p?.acuTemplate && !p?.acuPlot) return null;
+
+  const tplNames = acuOnline ? readAcuTemplatePresetNames() : [];
+  const plotNames = acuOnline ? readAcuPlotPresetNames() : [];
+  const globalPlot = acuOnline ? currentAcuPlotPresetName() : '';
+  const ownTpl = p?.acuTemplate;
+  const ownPlot = p?.acuPlot;
+
+  const pickTpl = (val: string | null) => {
+    setOpenKind(null);
+    void setCardItem(info.avatar, info.name, 'acuTemplate', val);
+  };
+  const pickPlot = (val: string | null) => {
+    setOpenKind(null);
+    void setCardItem(info.avatar, info.name, 'acuPlot', val);
+  };
+
+  return (
+    <>
+      {(tplNames.length > 0 || ownTpl) && (
+        <PickRow
+          k="龙血模板"
+          value={ownTpl || '跟随默认模板'}
+          pill={<Pill kind={ownTpl ? 'card' : 'global'} img={thumbnailUrl(info.avatar)} />}
+          open={openKind === 'tpl'}
+          onToggle={() => setOpenKind(openKind === 'tpl' ? null : 'tpl')}
+          onClose={() => setOpenKind(null)}
+          top={<MenuOpt title="跟随全局模板" sub="不单独覆写本聊天的填表模板" selected={!ownTpl} onPick={() => pickTpl(null)} />}
+          head={`进「${info.name}」自动向当前聊天注入模板`}
+          options={tplNames.map((n) => ({
+            key: n,
+            title: n,
+            selected: ownTpl === n,
+            onPick: () => pickTpl(n),
+          }))}
+          bottom={acuOnline ? <MenuFoot inside label="打开龙血数据库面板" onClick={() => { setOpenKind(null); openAcuVisualizer(); }} /> : undefined}
+        />
+      )}
+      {(plotNames.length > 0 || ownPlot) && (
+        <PickRow
+          k="龙血推进"
+          value={ownPlot || (globalPlot ? `全局：${globalPlot}` : '跟随全局推进')}
+          pill={<Pill kind={ownPlot ? 'card' : 'global'} img={thumbnailUrl(info.avatar)} />}
+          open={openKind === 'plot'}
+          onToggle={() => setOpenKind(openKind === 'plot' ? null : 'plot')}
+          onClose={() => setOpenKind(null)}
+          top={<MenuOpt title="跟随全局剧情推进" sub={globalPlot ? `当前全局：${globalPlot}` : '不单独绑定剧情推进预设'} selected={!ownPlot} onPick={() => pickPlot(null)} />}
+          head={`进「${info.name}」自动向当前聊天注入推进预设`}
+          options={plotNames.map((n) => ({
+            key: n,
+            title: n,
+            selected: ownPlot === n,
+            onPick: () => pickPlot(n),
+          }))}
+          bottom={acuOnline ? <MenuFoot inside label="打开龙血数据库面板" onClick={() => { setOpenKind(null); openAcuVisualizer(); }} /> : undefined}
+        />
+      )}
+    </>
+  );
+}
+
 // ----------------------------------------------------------- 美化 ---
 
 function LookSetupRow({ info }: { info: CardInfo }) {
@@ -395,6 +471,8 @@ function differences(info: CardInfo): [string, string, string, string][] {
     if (key === 'apiStation') return v ? stationLabel(v) : '跟随默认连接';
     if (key === 'illustTarget') return illustTargetLabel(String(v ?? ''));
     if (key === 'wardrobeSnap') return v ? snapLabel(v) : '保持当前状态';
+    if (key === 'acuTemplate') return v ? String(v) : '跟随默认模板';
+    if (key === 'acuPlot') return v ? String(v) : '跟随全局推进';
     if (key.startsWith('w:') || key.startsWith('r:')) return v ? '启用' : '停用';
     return String(v ?? '—');
   };
@@ -406,12 +484,16 @@ function differences(info: CardInfo): [string, string, string, string][] {
       : k === 'apiStation' ? 'API 站点'
       : k === 'illustTarget' ? '生图画风方案'
       : k === 'wardrobeSnap' ? '人设衣柜快照'
+      : k === 'acuTemplate' ? '龙血表格模板'
+      : k === 'acuPlot' ? '龙血推进预设'
       : k.startsWith('w:') ? `世界书「${k.slice(2)}」` : `正则「${regexName(k.slice(2))}」`;
     const now = k === 'preset' ? p?.preset?.name
       : k === 'model' ? p?.model
       : k === 'apiStation' ? p?.apiStation
       : k === 'illustTarget' ? p?.illustTarget
       : k === 'wardrobeSnap' ? p?.wardrobeSnap
+      : k === 'acuTemplate' ? p?.acuTemplate
+      : k === 'acuPlot' ? p?.acuPlot
       : k.startsWith('w:') ? p?.worlds?.[k.slice(2)] : p?.regex?.[k.slice(2)];
     // 全局是什么不一定知道（升级前留下来的就是这张卡的）：一样的也列出来，写「全局也是它」
     const g = globalValue(k);
@@ -524,6 +606,7 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
           <PresetModelSection info={info} bare />
           <PersonaSetupSection info={info} bare />
           <IllustSetupRow info={info} />
+          <AcuSetupRows info={info} />
           <LookSetupRow info={info} />
         </div>
       </div>

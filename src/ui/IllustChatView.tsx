@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import {
+  ILLUST_WIDE_FIT_OPTIONS,
   isStoryChatMessage,
   listDirectorModeOptions,
   NAI_MODELS,
@@ -30,11 +31,14 @@ import {
   generateManualFloorIllustration,
   generatingFloors,
   generatingIllusts,
+  getBonusSettings,
   getDirectorPresets,
   getIllustConfig,
+  activeMemoryBookNames,
   hasBaiBaiBookAvailable,
   illustTick,
   inspectBaiBaiSnapshot,
+  openBonusBoxDialog,
   readMessageIllustrations,
   reconcileMissingChatIllustrations,
   saveCurrentAsIllustProfile,
@@ -43,6 +47,7 @@ import {
   setVibeStrength,
   toggleAutoGeneratePaused,
   toggleVibeActive,
+  updateBonusSettings,
   updateIllustConfig,
   visibleStylePresets,
 } from '../tools/illust/engine';
@@ -186,7 +191,7 @@ export function IllustChatView() {
           class={chatSubTab === 'gallery' ? 'active' : ''}
           onClick={() => setChatSubTab('gallery')}
         >
-          <i class="fa-regular fa-images" aria-hidden="true" /> 画廊 ({gallery.length})
+          <i class="fa-solid fa-images" aria-hidden="true" /> 画廊 ({gallery.length})
         </button>
       </div>
 
@@ -205,7 +210,7 @@ export function IllustChatView() {
               title="查看当前对话插图或全角色历史生图相册"
               onClick={() => openStarPaint('gallery')}
             >
-              <i class="fa-regular fa-images" /> 大屏画廊{gallery.length > 0 ? ` (${gallery.length})` : ''}
+              <i class="fa-solid fa-images" /> 大屏画廊{gallery.length > 0 ? ` (${gallery.length})` : ''}
             </button>
             <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPaint()}>
               全局{ILLUSTRATION_NAME}设置 <i class="fa-solid fa-chevron-right" />
@@ -261,6 +266,15 @@ export function IllustChatView() {
                   : activeTargetFloor === lastAiFloor
                     ? `生成最新楼插图 (#${activeTargetFloor})`
                     : `生成第 #${activeTargetFloor} 楼插图`}
+            </button>
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              disabled={activeTargetFloor < 0 || Boolean(generatingFloors.value[activeTargetFloor])}
+              title="为所选楼层手动抽取番外特典盲盒（32 套画报/日常/AU变身/私密词库）"
+              onClick={() => openBonusBoxDialog(activeTargetFloor >= 0 ? activeTargetFloor : undefined, 'draw')}
+            >
+              <i class="fa-solid fa-gift" /> 抽番外
             </button>
             {anyGenerating && (
               <button
@@ -324,7 +338,46 @@ export function IllustChatView() {
                 : '酒馆当前预设'}
             </Tag>
           )}
-          {bookOnline && cfg.useBaiBaiBook !== false && <Tag tone="ok">柏宝书穿搭已联动</Tag>}
+          {bookOnline && cfg.useBaiBaiBook !== false && (
+            <Tag tone="ok">{(activeMemoryBookNames().join('+') || '记忆台账')}穿搭已联动</Tag>
+          )}
+          {(() => {
+            const bonusCfg = getBonusSettings();
+            const bonusOn = bonusCfg.triggerMode !== 'off';
+            return (
+              <button
+                type="button"
+                class={`stm-quick-pill ${bonusOn ? 'on' : ''}`}
+                style={{ height: '22px', padding: '0 8px', fontSize: '11px' }}
+                onClick={() => {
+                  if (bonusOn) {
+                    updateBonusSettings({
+                      triggerMode: 'off',
+                      lastActiveTriggerMode: bonusCfg.triggerMode === 'always' ? 'always' : 'random',
+                    });
+                    toast('info', '已关闭番外盲盒自动随楼掉落');
+                  } else {
+                    const nextMode = bonusCfg.lastActiveTriggerMode || 'random';
+                    updateBonusSettings({ triggerMode: nextMode });
+                    toast(
+                      'success',
+                      nextMode === 'always'
+                        ? '已开启番外盲盒每楼常驻掉落'
+                        : `已开启番外盲盒自动掉落（${bonusCfg.dropChance}%）`,
+                    );
+                  }
+                }}
+                title={bonusOn ? '点此关闭番外盲盒自动掉落' : '点此开启番外盲盒自动掉落'}
+              >
+                <i class={`fa-solid ${bonusOn ? 'fa-check' : 'fa-gift'}`} />{' '}
+                {bonusOn
+                  ? bonusCfg.triggerMode === 'always'
+                    ? '番外自动:常驻'
+                    : `番外自动:${bonusCfg.dropChance}%`
+                  : '番外自动:关'}
+              </button>
+            );
+          })()}
           {cfg.backend === 'novelai' && (
             <>
               <button
@@ -612,7 +665,7 @@ export function IllustChatView() {
                   return (
                     <div key={v.id} class={`stm-chat-vibe-row ${on ? 'on' : ''}`}>
                       <button type="button" class="stm-chat-vibe-pick" onClick={() => toggleVibeActive(v.id)}>
-                        <i class={`fa-solid ${on ? 'fa-square-check' : 'fa-regular fa-square'}`} />
+                        {on ? <i class="fa-solid fa-square-check" /> : <span class="stm-hollow-sq" aria-hidden="true" />}
                         <span>{v.name}</span>
                         {v.group && <small>({v.group})</small>}
                       </button>
@@ -719,6 +772,24 @@ export function IllustChatView() {
             <div class="stn-switch-text"><span>插在正文对应描写段落下方</span></div>
             <Toggle checked={cfg.placement === 'inline'} onChange={(v) => updateIllustConfig({ placement: v ? 'inline' : 'bottom' })} />
           </div>
+          <label class="stn-field" style={{ marginTop: '4px', marginBottom: 0 }}>
+            <span class="stn-field-label">宽屏插图排布 / 填满方式</span>
+            <select
+              class="text_pole stn-select"
+              value={cfg.wideFitMode ?? 'compact'}
+              onChange={(e) =>
+                updateIllustConfig({
+                  wideFitMode: (e.currentTarget as HTMLSelectElement).value as NonNullable<typeof cfg.wideFitMode>,
+                })
+              }
+            >
+              {ILLUST_WIDE_FIT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <small class="stn-muted">提示：在聊天正文里框选任意一句或一段话，可直接点击悬浮「🎨 划线生图」为该处单独配图。</small>
       </Section>

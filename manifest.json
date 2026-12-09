@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.5-test.29.js",
-  "css": "dist/style-3.2.5-test.29.css",
+  "js": "dist/entry-3.2.18-test.30.js",
+  "css": "dist/style-3.2.18-test.30.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.5-test.29",
+  "version": "3.2.18-test.30",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "减少手输调暗百分比时收键盘的绘制负担；五档和手输界面不变。"
+  "stn_whats_new": "同步上游星港 3.2.18，保留头像轮换测试版配置。"
 }

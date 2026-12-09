@@ -151,7 +151,7 @@ export default function CharFolderModal() {
                       onClick={() => setSelectedFolder(f.name)}
                     >
                       <span class="stm-catmgr-item-name">
-                        <i class={`fa-regular ${active ? 'fa-folder-open' : 'fa-folder'}`} aria-hidden="true" />
+                        <i class={`fa-solid ${active ? 'fa-folder-open' : 'fa-folder'}`} aria-hidden="true" />
                         <b>{f.name}</b>
                         <small>{f.count}</small>
                       </span>
@@ -182,7 +182,7 @@ export default function CharFolderModal() {
                             }
                           }}
                         >
-                          <i class="fa-regular fa-trash-can" />
+                          <i class="fa-solid fa-trash-can" />
                         </button>
                       </span>
                     </div>

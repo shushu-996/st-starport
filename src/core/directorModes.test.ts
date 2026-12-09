@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_DIRECTOR_MODE_IDS,
+  BUILTIN_STYLE_PRESETS,
   buildComicRandomDirectorNote,
   buildDirectorPrompt,
+  buildDirectorSampleScene,
   buildGazeDirectorNote,
   COMIC_GEOMETRIES,
   COMIC_TECHNIQUES,
@@ -13,6 +15,7 @@ import {
   detectRecentComicGeometryIds,
   detectRecentGazeFlavorIds,
   directorPresetsDefaults,
+  directorThinkingSupplement,
   ensureComicPanelPositiveAnchor,
   GAZE_CAMERA_FLAVORS,
   listDirectorModeOptions,
@@ -20,16 +23,19 @@ import {
   mergeDirectorPresetsImport,
   normalizeDirectorPresets,
   normalizeLegacyBuiltinModeId,
+  parseDirectorPlans,
   parseDirectorPresetsBackup,
   resolveDirectorModeSpec,
   resolveDirectorThinkingForMode,
+  resolveGenerationSize,
   resolveIllustConfig,
   serializeDirectorPresetsBackup,
   stripConflictingNegativeTags,
   STYLE_MODE_INJECTORS,
+  toNaiCharCaptionPrompt,
   validateAndAssemblePrompts,
 } from './illust';
-import { normalizeRosterEntry } from './charRoster';
+import { extractDirectorFloorSnapshots, normalizeRosterEntry } from './charRoster';
 
 describe('directorModes & bound CoT library', () => {
   it('supports 5 builtin modes and losslessly migrates BaiBai R3 momo aliases', () => {
@@ -289,5 +295,255 @@ describe('negative prompt conflict stripping & faceless observer trait isolation
     expect(assembled.refImages).toEqual([{ name: '沈执', imageUrl: '/user/images/shen.png' }]);
     // CG zoom inset automatically stripped multiple views from NAI official UC
     expect(assembled.negativePrompt).not.toMatch(/\bmultiple views\b/i);
+  });
+
+  it('prevents all 8 prompt pollutions: red-ears gating, sample isomorphism, per-char nl, old-outfit stacking, faceless user leak, default nsfw negative, gaze portrait default, and subset outfit truncation', () => {
+    // 1. Context-gated micro-expressions: zero un-gated red ears in camera flavors, calm gaze sample, or positive recommendation lists
+    expect(GAZE_CAMERA_FLAVORS.every((f) => !f.guide.includes('泛红耳根') && !f.guide.includes('red ears'))).toBe(true);
+    for (const m of ['gaze_duo', 'gaze_c', 'gaze_u'] as const) {
+      expect(STYLE_MODE_INJECTORS[m]).toContain('严禁凭空添加 `red ears`');
+      expect(directorThinkingSupplement(m)).toContain('严禁凭空机械添加 red ears');
+      const note = buildGazeDirectorNote({ variant: m, charName: '沈执', userName: '小满' });
+      expect(note).toContain('严禁**凭空加 `red ears');
+    }
+
+    // 2. Mode-isomorphic JSON samples: zero nl keys when nlOn=false; calm solo + POV touch dual samples in gaze_c
+    const gazeSampleTagOnly = JSON.stringify(
+      buildDirectorSampleScene({ modeId: 'gaze_c', charName: '沈执', userName: '小满', nlOn: false, multiMode: true }),
+    );
+    expect(gazeSampleTagOnly).not.toContain('"nl"');
+    expect(gazeSampleTagOnly).not.toContain('"nlSummary"');
+    expect(gazeSampleTagOnly).not.toContain('red ears');
+    expect(gazeSampleTagOnly).toContain('male focus, female pov, pov hands, female out of frame');
+
+    const gazeSampleWithNl = buildDirectorSampleScene({
+      modeId: 'gaze_c',
+      charName: '沈执',
+      userName: '小满',
+      nlOn: true,
+      multiMode: false,
+    }) as { nlSummary?: string; presentCharacters?: Array<{ nl?: string }> };
+    expect(gazeSampleWithNl.nlSummary).toBeTruthy();
+    expect(gazeSampleWithNl.presentCharacters?.[0]?.nl).toBeTruthy();
+
+    // 3. Per-character nl assembly + old default outfit suppression + head/ear/horn faceless filtering + un-rostered User non-pollution
+    const demonChar = normalizeRosterEntry({
+      name: '沈执',
+      sex: '1boy',
+      hair: 'short black hair',
+      eyes: 'golden eyes',
+      extra: 'scar on chest',
+      outfit: 'tailored black suit, white dress shirt, leather shoes',
+    })!;
+    const hornedObserver = normalizeRosterEntry({
+      name: '阿璃',
+      sex: '1girl',
+      hair: 'long silver hair',
+      eyes: 'red eyes',
+      extra: 'fox ears, demon horns, halo, black mask, silver bracelet',
+      outfit: 'gothic dress, high heels',
+    })!;
+
+    const assembledRobe = validateAndAssemblePrompts({
+      directorModeId: 'gaze_c',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-5-full',
+      naiUseCharPrompts: true,
+      naiNaturalLanguage: true,
+      roster: [demonChar, hornedObserver],
+      charName: '沈执',
+      userName: '阿璃',
+      plan: {
+        cast: 'both',
+        anchorText: '他敞着浴袍靠在床头。',
+        captionZh: '灯下审视',
+        charDynamicTags: 'open bathrobe, bare chest, sharp gaze, serious, looking at viewer',
+        userDynamicTags: 'long silver hair, red eyes, blushing, gothic dress',
+        interactionTags: 'upper body, from above, male focus, female pov, pov hands, female out of frame, depth of field',
+        sceneTags: 'dim bedroom, warm lamp',
+        nlSummary: 'A close high-angle first-person shot in warm bedside lamp shadow.',
+        presentCharacters: [
+          {
+            name: '沈执',
+            dynamicTags: 'open bathrobe, bare chest, sharp gaze, serious, looking at viewer',
+            nl: 'Centered in the frame, he leans back in an open bathrobe with a calm sharp gaze.',
+          },
+          {
+            name: '阿璃',
+            dynamicTags: 'girl, faceless female, head out of frame, slender hand, reaching out',
+            nl: 'A slender hand with a silver bracelet enters from the lower edge, head out of frame.',
+          },
+        ],
+      },
+    });
+
+    // Old suit/shoes suppressed when character is wearing open bathrobe!
+    expect(assembledRobe.characterPrompts[0].prompt).toContain('open bathrobe');
+    expect(assembledRobe.characterPrompts[0].prompt).not.toContain('tailored black suit');
+    expect(assembledRobe.characterPrompts[0].prompt).not.toContain('leather shoes');
+    // Per-character nl preserved and formatted into char_caption
+    expect(
+      toNaiCharCaptionPrompt(assembledRobe.characterPrompts[0].prompt, assembledRobe.characterPrompts[0].nl),
+    ).toContain('. Centered in the frame, he leans back in an open bathrobe');
+    // Horned faceless observer keeps silver bracelet, strips fox ears / horns / halo / mask / eyes / dress
+    const obsP = assembledRobe.characterPrompts[1].prompt;
+    expect(obsP).toContain('silver bracelet');
+    expect(obsP).not.toMatch(/\b(?:fox ears|horns|halo|mask|red eyes|gothic dress|high heels)\b/i);
+
+    // Un-rostered User faceless observer is NOT polluted by plan.userDynamicTags
+    const unrosteredObs = validateAndAssemblePrompts({
+      directorModeId: 'gaze_c',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+      naiUseCharPrompts: true,
+      roster: [demonChar],
+      charName: '沈执',
+      userName: '未锁主控',
+      plan: {
+        cast: 'both',
+        anchorText: '指尖挑起他的下巴。',
+        captionZh: '挑起下巴',
+        charDynamicTags: 'shirtless, narrowed eyes, looking at viewer',
+        userDynamicTags: 'long brown hair, brown eyes, blush, white dress',
+        interactionTags: 'close-up, male focus, female pov, pov hands, female out of frame',
+        sceneTags: 'night, indoor',
+        presentCharacters: [
+          { name: '沈执', dynamicTags: 'shirtless, narrowed eyes, looking at viewer' },
+          { name: '未锁主控', dynamicTags: 'girl, faceless female, head out of frame, fair skin, slender hands' },
+        ],
+      },
+    });
+    expect(unrosteredObs.characterPrompts[1].prompt).toContain('faceless female');
+    expect(unrosteredObs.characterPrompts[1].prompt).not.toMatch(/\b(?:brown eyes|long brown hair|blush|white dress)\b/i);
+
+    // 4. Default builtin style has no hardcoded nsfw negative or global expressive eyes; explicit NSFW strips negative nsfw
+    expect(BUILTIN_STYLE_PRESETS[0].negativeTags).not.toMatch(/\bnsfw\b/i);
+    expect(BUILTIN_STYLE_PRESETS[0].suffixTags).not.toMatch(/\bexpressive eyes\b/i);
+    expect(
+      stripConflictingNegativeTags('nsfw, rating:general, lowres, bad hands', {
+        positiveCorpus: '1boy, 1girl, nude, nipples, sex',
+      }),
+    ).toBe('lowres, bad hands');
+
+    // 5. Gaze mode defaults unspecified cast="both" orientation to portrait instead of horizontal two-shot landscape
+    const parsedGaze = parseDirectorPlans(
+      JSON.stringify({
+        cast: 'both',
+        anchorText: '指尖扣住他的手腕',
+        captionZh: '扣腕',
+        presentCharacters: [
+          { name: '沈执', dynamicTags: 'black shirt, sharp gaze, looking at viewer' },
+          { name: '未锁主控', dynamicTags: 'girl, faceless female, head out of frame, pov hands' },
+        ],
+        interactionTags: 'upper body, male focus, female pov, pov hands',
+        sceneTags: 'indoors',
+      }),
+      '指尖扣住他的手腕。',
+      { defaultModeId: 'gaze_c' },
+    )[0];
+    expect(parsedGaze.orientation).toBe('portrait');
+    expect(
+      resolveGenerationSize(
+        {
+          orientationMode: 'auto',
+          portraitWidth: 832,
+          portraitHeight: 1216,
+          landscapeWidth: 1216,
+          landscapeHeight: 832,
+          width: 832,
+          height: 1216,
+        },
+        { cast: 'both', directorModeId: 'gaze_c' },
+      ).orientation,
+    ).toBe('portrait');
+
+    // 6. Upper-body close-up subset crop or temporary towel does NOT amputate character's lower-body outfit in timeline
+    const snaps = extractDirectorFloorSnapshots(
+      {},
+      [
+        {
+          captionZh: '半身特写',
+          presentCharacters: [{ name: '沈执', dynamicTags: 'tailored black suit, white dress shirt, serious' }],
+        },
+        {
+          captionZh: '擦发',
+          presentCharacters: [{ name: '沈执', dynamicTags: 'towel, wet hair' }],
+        },
+      ],
+      [demonChar],
+      8,
+    );
+    expect(snaps).toHaveLength(0);
+
+    // 7. Demon-horn guard: human cast sanitizes fake 'horny' / 'devilish grin' & injects negative 'horns, demon horns', while real horned fantasy chars keep horns
+    const humanRes = validateAndAssemblePrompts({
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-5-full',
+      naiUseCharPrompts: true,
+      naiNaturalLanguage: true,
+      roster: [demonChar], // demonChar has only 'scar on chest', zero horns!
+      charName: '沈执',
+      userName: '未锁主控',
+      plan: {
+        cast: 'char',
+        anchorText: '他露出小恶魔般的坏笑。',
+        captionZh: '坏笑',
+        charDynamicTags: 'black shirt, horny, devilish grin, demon horns, looking at viewer',
+        userDynamicTags: '',
+        interactionTags: 'upper body',
+        sceneTags: 'night',
+        nlSummary: 'He leans close like a demon with a devilish grin.',
+        presentCharacters: [
+          {
+            name: '沈执',
+            dynamicTags: 'black shirt, horny, devilish grin, demon horns, looking at viewer',
+            nl: 'He looks horny with an impish smile.',
+          },
+        ],
+      },
+    });
+    expect(humanRes.characterPrompts[0].prompt).toContain('aroused');
+    expect(humanRes.characterPrompts[0].prompt).toContain('smirk');
+    expect(humanRes.characterPrompts[0].prompt).not.toMatch(/\b(?:horny|devilish|demon|horns)\b/i);
+    expect(humanRes.characterPrompts[0].nl).toContain('aroused');
+    expect(humanRes.characterPrompts[0].nl).not.toMatch(/\b(?:horny|impish)\b/i);
+    expect(humanRes.basePrompt).not.toMatch(/\blike a demon\b/i);
+    expect(humanRes.negativePrompt).toContain('horns, demon horns');
+
+    const realHornedChar = normalizeRosterEntry({
+      name: '魅魔莉莉丝',
+      sex: '1girl',
+      hair: 'long pink hair',
+      eyes: 'purple eyes',
+      extra: 'curved demon horns, heart tail',
+      outfit: 'black dress',
+    })!;
+    const fantasyRes = validateAndAssemblePrompts({
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-5-full',
+      naiUseCharPrompts: true,
+      roster: [realHornedChar],
+      charName: '魅魔莉莉丝',
+      userName: '主控',
+      plan: {
+        cast: 'char',
+        anchorText: '她歪了歪头顶的魔角。',
+        captionZh: '歪头',
+        charDynamicTags: 'black dress, seductive smile, looking at viewer',
+        userDynamicTags: '',
+        interactionTags: 'upper body',
+        sceneTags: 'castle',
+      },
+    });
+    expect(fantasyRes.characterPrompts[0].prompt).toContain('curved demon horns');
+    expect(fantasyRes.negativePrompt).not.toContain('demon horns');
+
+    // 8. Multi-view photobooth / sticker-sheet bonus cards strip conflicting 'multiple views' negative tag without injecting 'comic'
+    expect(
+      stripConflictingNegativeTags(heavyNeg, {
+        directorModeId: 'default',
+        positiveCorpus: '1girl, photobooth, 4-shot contact strip, multiple views',
+      }),
+    ).not.toMatch(/\bmultiple views\b/i);
   });
 });

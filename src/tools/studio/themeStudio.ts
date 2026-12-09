@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import {
   buildMaterialLabCss,
   DEFAULT_MATERIAL_LAB,
@@ -6,6 +6,16 @@ import {
   rewriteCssHardcodedColors,
   type MaterialLabConfig,
 } from '../../core/materialLab';
+import {
+  buildServerFontFileName,
+  buildThemeStudioSyncSnapshot,
+  hydrateThemeStudioFromSync,
+  normalizeServerFontPath,
+  parseThemeStudioSync,
+  resolveBootThemeStudioSync,
+  type LookProfile,
+  type ThemeStudioSyncSnapshot,
+} from '../../core/lookProfile';
 import { syncSoftBreakIndentsInRoot } from '../../core/readingTools';
 import {
   buildBigAvatarCss,
@@ -15,6 +25,7 @@ import {
   DEFAULT_BIG_AVATAR,
   DEFAULT_TYPOGRAPHY,
   detectExternalBigAvatarHints,
+  encodeCssAssetUrl,
   escapeCssString,
   INSTANT_SLICED_FONTS,
   normalizeBigAvatarConfig,
@@ -25,9 +36,10 @@ import {
   type SlicedCloudFontPreset,
   type TypographyConfig,
 } from '../../core/themeCssScan';
+import { bgTick, currentChatBg } from '../../look/chatBg';
 import { currentStTheme, lookOn, stThemes, watchSurface } from '../../look/look';
 import { bigAvatarLayoutMode } from '../../shell/mesActions';
-import { ctx, toast } from '../../st/st';
+import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
 import { invalidatePerfFloorHeights } from '../perfEngine';
 import { idbGet, idbSet } from './idb';
 
@@ -36,6 +48,8 @@ const TYPO_STORE_KEY = 'stm_studio_typo_v1';
 const BIG_AVATAR_STORE_KEY = 'stm_studio_big_avatar_v1';
 const MATERIAL_LAB_STORE_KEY = 'stm_studio_material_lab_v1';
 const THEME_MODS_KEY = 'stm_studio_theme_mods_v1';
+const SYNC_META_KEY = 'stm_studio_sync_meta_v1';
+const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export interface StoredFontRecord {
   id: string;
@@ -43,15 +57,21 @@ export interface StoredFontRecord {
   family: string;
   kind: 'local' | 'url';
   url?: string;
+  /** 酒馆服务端 `/user/files/stn-font-*` 相对路径（已同步服务端时切链接/换设备可直连加载） */
+  serverPath?: string;
   blob?: Blob;
   createdAt: number;
 }
 
 export interface ReplacedCoverSlot {
-  blob: Blob;
-  compressed: boolean;
-  origKB: number;
-  newKB: number;
+  /** 'local'（默认兼容旧数据）= 本地相册上传；'st-bg' = 指定酒馆背景图片；'follow-st-bg' = 实时跟随酒馆当前背景 */
+  mode?: 'local' | 'st-bg' | 'follow-st-bg';
+  blob?: Blob;
+  compressed?: boolean;
+  origKB?: number;
+  newKB?: number;
+  stBgPath?: string;
+  stBgLabel?: string;
 }
 
 export interface ThemeModRecord {
@@ -128,9 +148,10 @@ export function startSliderPeek(): void {
   window.addEventListener('touchend', end, true);
 }
 
-export function setCompressCoversDefault(v: boolean): void {
+export function setCompressCoversDefault(v: boolean, persist = true): void {
   compressCoversDefault.value = v;
   try { localStorage.setItem('stm-cover-webp', v ? '1' : '0'); } catch { /* ignore */ }
+  if (persist) scheduleServerStudioSync();
 }
 
 export async function compressImageToWebp(file: File | Blob, maxDim = 2048, quality = 0.86): Promise<{ blob: Blob; compressed: boolean }> {
@@ -189,10 +210,16 @@ export function applyFontsAndTypoToDom(): void {
   let faceCss = '';
 
   if (fontRec) {
-    if (fontRec.kind === 'local' && fontRec.blob) {
-      if (linkEl) linkEl.href = '';
-      const bUrl = getBlobUrl(`font:${fontRec.id}`, fontRec.blob);
-      faceCss = `@font-face { font-family: "${fontRec.family}"; src: url("${bUrl}"); font-display: swap; }\n`;
+    if (fontRec.kind === 'local') {
+      const cleanServerPath = normalizeServerFontPath(fontRec.serverPath);
+      if (fontRec.blob) {
+        if (linkEl) linkEl.href = '';
+        const bUrl = getBlobUrl(`font:${fontRec.id}`, fontRec.blob);
+        faceCss = `@font-face { font-family: "${fontRec.family}"; src: url("${bUrl}"); font-display: swap; }\n`;
+      } else if (cleanServerPath) {
+        if (linkEl) linkEl.href = '';
+        faceCss = `@font-face { font-family: "${fontRec.family}"; src: url("/${cleanServerPath}"); font-display: swap; }\n`;
+      }
     } else if (fontRec.kind === 'url' && fontRec.url) {
       if (fontRec.url.includes('zeoseven.com') && !document.getElementById('stm-zeoseven-preconnect')) {
         const pre = document.createElement('link');
@@ -522,6 +549,42 @@ export function applyBigAvatarToDom(): void {
   scheduleExternalAvatarFit(!cfg.autoFitExternal || cfg.mode !== 'off' || lookOn.value);
 }
 
+function resolveCoverSlotCssUrl(themeName: string, origUrl: string, slot: ReplacedCoverSlot | undefined): string | null {
+  if (!slot) return null;
+  if (slot.mode === 'follow-st-bg') {
+    const bg = currentChatBg();
+    return bg.path ? encodeCssAssetUrl(bg.path) : TRANSPARENT_PIXEL;
+  }
+  if (slot.mode === 'st-bg' && slot.stBgPath) {
+    return encodeCssAssetUrl(slot.stBgPath);
+  }
+  if (slot.blob) {
+    return getBlobUrl(`cover:${themeName}:${origUrl}`, slot.blob);
+  }
+  return null;
+}
+
+export function getThemeCoverPreviewUrl(themeName: string, origUrl: string, slot?: ReplacedCoverSlot): string {
+  if (!slot) return origUrl;
+  if (slot.mode === 'follow-st-bg') {
+    const bg = currentChatBg();
+    return bg.thumb || (bg.path ? encodeCssAssetUrl(bg.path) : '');
+  }
+  if (slot.mode === 'st-bg' && slot.stBgPath) {
+    const cleanPath = slot.stBgPath.replace(/^\/+/, '');
+    if (cleanPath.startsWith('backgrounds/')) {
+      let file = cleanPath.slice('backgrounds/'.length);
+      try { file = decodeURIComponent(file); } catch { /* keep raw */ }
+      return ctx().getThumbnailUrl?.('bg', file) ?? encodeCssAssetUrl(cleanPath);
+    }
+    return encodeCssAssetUrl(cleanPath);
+  }
+  if (slot.blob) {
+    return getBlobUrl(`cover:${themeName}:${origUrl}`, slot.blob);
+  }
+  return origUrl;
+}
+
 export function applyActiveThemeModsToDom(): void {
   const tName = !lookOn.value ? currentStTheme() : '';
   const mod = tName ? themeModsMap.value[tName] : undefined;
@@ -559,9 +622,9 @@ export function applyActiveThemeModsToDom(): void {
       patched = rewriteCssHardcodedColors(patched, { hueShift, colorMap });
     }
     for (const [origUrl, slot] of Object.entries(covers)) {
-      if (!slot?.blob) continue;
-      const bUrl = getBlobUrl(`cover:${tName}:${origUrl}`, slot.blob);
-      patched = patched.split(origUrl).join(bUrl);
+      const replacementUrl = resolveCoverSlotCssUrl(tName, origUrl, slot);
+      if (!replacementUrl) continue;
+      patched = patched.split(origUrl).join(replacementUrl);
     }
     ensureStyleTag('stm-studio-covers-style').textContent = patched;
   } else {
@@ -577,56 +640,248 @@ export function applyActiveThemeModsToDom(): void {
   ensureStyleTag('stm-studio-texts-style').textContent = textRules.join('\n');
 }
 
+let studioBootReady = false;
+let lastSyncedStamp = '';
+let serverSyncTimer: number | null = null;
+
+function readServerStudioSync(): ThemeStudioSyncSnapshot | null {
+  try {
+    return parseThemeStudioSync(settings().themeStudioSync);
+  } catch {
+    return null;
+  }
+}
+
+function readActiveLookProfileSafe(): LookProfile | null {
+  try {
+    const s = settings();
+    const id = s.activeLookProfileId;
+    return id && s.lookProfiles?.[id] ? s.lookProfiles[id] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeLocalIdbCacheOnly(stamp?: string): Promise<void> {
+  await Promise.all([
+    idbSet(FONTS_STORE_KEY, {
+      fonts: studioFonts.value,
+      activeFontId: activeFontId.value,
+    }),
+    idbSet(TYPO_STORE_KEY, studioTypo.value),
+    idbSet(BIG_AVATAR_STORE_KEY, studioBigAvatar.value),
+    idbSet(MATERIAL_LAB_STORE_KEY, studioMaterialLab.value),
+    idbSet(THEME_MODS_KEY, themeModsMap.value),
+    ...(stamp ? [idbSet(SYNC_META_KEY, { updatedAt: stamp })] : []),
+  ]);
+}
+
+function commitStudioSyncToServer(stamp = new Date().toISOString(), flushFast = true): void {
+  lastSyncedStamp = stamp;
+  void idbSet(SYNC_META_KEY, { updatedAt: stamp });
+  try {
+    const snap = buildThemeStudioSyncSnapshot(
+      {
+        fonts: studioFonts.value,
+        activeFontId: activeFontId.value,
+        studioTypo: studioTypo.value,
+        bigAvatar: studioBigAvatar.value,
+        materialLab: studioMaterialLab.value,
+        themeMods: themeModsMap.value,
+        compressCoversDefault: compressCoversDefault.value,
+      },
+      stamp,
+    );
+    settings().themeStudioSync = snap;
+    if (flushFast) void flushSettingsNow();
+    else saveSettings();
+  } catch {
+    // 非完整酒馆上下文（如离线单测环境）下安全跳过服务端写入
+  }
+}
+
+function scheduleServerStudioSync(delayMs = 140): void {
+  const stamp = new Date().toISOString();
+  lastSyncedStamp = stamp;
+  void idbSet(SYNC_META_KEY, { updatedAt: stamp });
+  if (serverSyncTimer !== null) window.clearTimeout(serverSyncTimer);
+  serverSyncTimer = window.setTimeout(() => {
+    serverSyncTimer = null;
+    commitStudioSyncToServer(stamp, true);
+  }, delayMs);
+}
+
+async function applyServerSyncSnapshotToStudio(snap: ThemeStudioSyncSnapshot): Promise<void> {
+  const hydrated = hydrateThemeStudioFromSync(studioFonts.value, themeModsMap.value, snap);
+  studioFonts.value = hydrated.fonts as StoredFontRecord[];
+  activeFontId.value = hydrated.activeFontId;
+  studioTypo.value = hydrated.studioTypo;
+  studioBigAvatar.value = hydrated.bigAvatar;
+  studioMaterialLab.value = hydrated.materialLab;
+  themeModsMap.value = hydrated.themeMods as Record<string, ThemeModRecord>;
+  compressCoversDefault.value = hydrated.compressCoversDefault;
+  try { localStorage.setItem('stm-cover-webp', hydrated.compressCoversDefault ? '1' : '0'); } catch { /* ignore */ }
+  lastSyncedStamp = snap.updatedAt;
+
+  applyActiveThemeModsToDom();
+  applyMaterialLabToDom();
+  applyFontsAndTypoToDom();
+  studioTick.value++;
+  await writeLocalIdbCacheOnly(snap.updatedAt);
+}
+
+/** 当 `starmap-tools.json` 异步对账合并拉回了更新的 `themeStudioSync` 时，无缝刷新内存、DOM 与本地缓存。 */
+export async function reconcileThemeStudioFromServer(): Promise<void> {
+  if (!studioBootReady) return;
+  const serverSync = readServerStudioSync();
+  if (serverSync && serverSync.updatedAt > lastSyncedStamp) {
+    await applyServerSyncSnapshotToStudio(serverSync);
+  }
+}
+
 async function persistFontsState(): Promise<void> {
   await idbSet(FONTS_STORE_KEY, {
     fonts: studioFonts.value,
     activeFontId: activeFontId.value,
   });
+  scheduleServerStudioSync();
 }
 
 async function persistTypoState(): Promise<void> {
   await idbSet(TYPO_STORE_KEY, studioTypo.value);
+  scheduleServerStudioSync();
 }
 
 async function persistBigAvatarState(): Promise<void> {
   await idbSet(BIG_AVATAR_STORE_KEY, studioBigAvatar.value);
+  scheduleServerStudioSync();
 }
 
 async function persistMaterialLabState(): Promise<void> {
   await idbSet(MATERIAL_LAB_STORE_KEY, studioMaterialLab.value);
+  scheduleServerStudioSync();
 }
 
 async function persistThemeMods(): Promise<void> {
   await idbSet(THEME_MODS_KEY, themeModsMap.value);
+  scheduleServerStudioSync();
 }
 
-/** 将方案应用后的字体、排版、大头模式、材质实验室与主题改装快照写回浏览器本地库。 */
+/** 将方案应用后的字体、排版、大头模式、材质实验室与主题改装快照写回浏览器本地库并同步服务端。 */
 export async function persistThemeStudioState(): Promise<void> {
-  await Promise.all([
-    persistFontsState(),
-    persistTypoState(),
-    persistBigAvatarState(),
-    persistMaterialLabState(),
-    persistThemeMods(),
-  ]);
+  const stamp = new Date().toISOString();
+  await writeLocalIdbCacheOnly(stamp);
+  if (serverSyncTimer !== null) {
+    window.clearTimeout(serverSyncTimer);
+    serverSyncTimer = null;
+  }
+  commitStudioSyncToServer(stamp, true);
+}
+
+const MAX_SERVER_FONT_UPLOAD_BYTES = 35 * 1024 * 1024;
+const attemptedFontBackfillIds = new Set<string>();
+
+function blobToRawBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const str = String(fr.result ?? '');
+      const comma = str.indexOf(',');
+      resolve(comma >= 0 ? str.slice(comma + 1) : str);
+    };
+    fr.onerror = () => reject(fr.error ?? new Error('读取字体文件失败'));
+    fr.readAsDataURL(blob);
+  });
+}
+
+async function uploadFontBlobToServer(fontId: string, blob: Blob, origFileName?: string): Promise<string | null> {
+  if (!blob || blob.size <= 0 || blob.size > MAX_SERVER_FONT_UPLOAD_BYTES) return null;
+  try {
+    const fileName = buildServerFontFileName(fontId, origFileName, blob.type);
+    const data = await blobToRawBase64(blob);
+    if (!data) return null;
+    const res = await fetch('/api/files/upload', {
+      method: 'POST',
+      headers: ctx().getRequestHeaders(),
+      body: JSON.stringify({ name: fileName, data }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as { path?: unknown } | null;
+    return normalizeServerFontPath(json?.path) ?? normalizeServerFontPath(`user/files/${fileName}`);
+  } catch {
+    return null;
+  }
+}
+
+async function deleteServerFontFile(rawPath?: string): Promise<void> {
+  const clean = normalizeServerFontPath(rawPath);
+  if (!clean) return;
+  try {
+    await fetch('/api/files/delete', {
+      method: 'POST',
+      headers: ctx().getRequestHeaders(),
+      body: JSON.stringify({ path: clean }),
+    });
+  } catch { /* ignore */ }
+}
+
+async function backfillLegacyLocalFontsToServer(): Promise<void> {
+  const pending = studioFonts.value.filter(
+    (f) => f.kind === 'local' && f.blob && !normalizeServerFontPath(f.serverPath) && !attemptedFontBackfillIds.has(f.id),
+  );
+  if (pending.length === 0) return;
+
+  let anyUploaded = false;
+  for (const item of pending) {
+    attemptedFontBackfillIds.add(item.id);
+    if (!item.blob) continue;
+    const serverPath = await uploadFontBlobToServer(item.id, item.blob, item.name);
+    if (!serverPath) continue;
+    if (!studioFonts.value.some((f) => f.id === item.id)) {
+      // 上传期间用户已删掉该字体，顺手清理刚传上去的文件
+      void deleteServerFontFile(serverPath);
+      continue;
+    }
+    studioFonts.value = studioFonts.value.map((f) => (f.id === item.id ? { ...f, serverPath } : f));
+    anyUploaded = true;
+  }
+  if (anyUploaded) {
+    studioTick.value++;
+    await persistFontsState();
+  }
 }
 
 export async function addLocalFontFile(file: File): Promise<void> {
   const baseName = file.name.replace(/\.(?:ttf|otf|woff2?)$/i, '').trim() || '自定义字体';
+  const id = `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
   const family = `StmFont_${Date.now().toString(36)}`;
   const rec: StoredFontRecord = {
-    id: `f_${Date.now().toString(36)}`,
+    id,
     name: baseName,
     family,
     kind: 'local',
     blob: file,
     createdAt: Date.now(),
   };
+  attemptedFontBackfillIds.add(id);
   studioFonts.value = [rec, ...studioFonts.value];
   activeFontId.value = rec.id;
   applyFontsAndTypoToDom();
   await persistFontsState();
-  toast('success', `已导入并启用字体「${baseName}」`);
+
+  const serverPath = await uploadFontBlobToServer(id, file, file.name);
+  if (serverPath) {
+    if (studioFonts.value.some((f) => f.id === id)) {
+      studioFonts.value = studioFonts.value.map((f) => (f.id === id ? { ...f, serverPath } : f));
+      studioTick.value++;
+      await persistFontsState();
+      toast('success', `已导入并同步字体「${baseName}」（切链接、换设备不丢）`);
+    } else {
+      void deleteServerFontFile(serverPath);
+    }
+  } else {
+    toast('success', `已导入并启用字体「${baseName}」（受限于文件体积或反代上限，仅保存在当前链接本地）`);
+  }
 }
 
 export async function addCloudFontUrl(name: string, url: string, familyHint?: string): Promise<void> {
@@ -677,11 +932,15 @@ export async function selectStudioFont(id: string): Promise<void> {
 }
 
 export async function deleteStudioFont(id: string): Promise<void> {
+  const target = studioFonts.value.find((f) => f.id === id);
   revokeBlobKey(`font:${id}`);
   studioFonts.value = studioFonts.value.filter((f) => f.id !== id);
   if (activeFontId.value === id) activeFontId.value = '';
   applyFontsAndTypoToDom();
   await persistFontsState();
+  if (target?.serverPath) {
+    void deleteServerFontFile(target.serverPath);
+  }
 }
 
 let typoSaveTimer: number | null = null;
@@ -753,6 +1012,7 @@ export function resetStudioMaterialLab(): void {
   void persistMaterialLabState();
 }
 
+let paletteSaveTimer: number | null = null;
 export function updateThemePalette(
   themeName: string,
   patch: (Partial<HarmonyPalette> & { lockSidebarNeutral?: boolean; hueShift?: number; colorMap?: Record<string, string> }) | null,
@@ -768,7 +1028,11 @@ export function updateThemePalette(
   themeModsMap.value = map;
   studioTick.value++;
   applyActiveThemeModsToDom();
-  void persistThemeMods();
+  if (paletteSaveTimer !== null) window.clearTimeout(paletteSaveTimer);
+  paletteSaveTimer = window.setTimeout(() => {
+    paletteSaveTimer = null;
+    void persistThemeMods();
+  }, 240);
 }
 
 export async function replaceThemeCoverSlot(themeName: string, origUrl: string, file: File): Promise<void> {
@@ -781,7 +1045,7 @@ export async function replaceThemeCoverSlot(themeName: string, origUrl: string, 
 
   const map = { ...themeModsMap.value };
   const cur = { ...(map[themeName] ?? {}) };
-  const slot: ReplacedCoverSlot = { blob: res.blob, compressed: res.compressed, origKB, newKB };
+  const slot: ReplacedCoverSlot = { mode: 'local', blob: res.blob, compressed: res.compressed, origKB, newKB };
   cur.covers = {
     ...(cur.covers ?? {}),
     [origUrl]: slot,
@@ -796,6 +1060,58 @@ export async function replaceThemeCoverSlot(themeName: string, origUrl: string, 
   applyActiveThemeModsToDom();
   await persistThemeMods();
   toast('success', res.compressed ? `已替换为 WebP（${origKB}KB → ${newKB}KB）` : '已替换主题插图');
+}
+
+export async function replaceThemeCoverWithStBg(
+  themeName: string,
+  origUrl: string,
+  stBgPath: string,
+  stBgLabel?: string,
+): Promise<void> {
+  const cleanPath = stBgPath.trim().replace(/^\/+/, '');
+  if (!cleanPath) return;
+  revokeBlobKey(`cover:${themeName}:${origUrl}`);
+
+  const map = { ...themeModsMap.value };
+  const cur = { ...(map[themeName] ?? {}) };
+  const label = stBgLabel?.trim() || (cleanPath.split('/').pop() ?? cleanPath).replace(/\.[^.]+$/, '');
+  const slot: ReplacedCoverSlot = { mode: 'st-bg', stBgPath: cleanPath, stBgLabel: label };
+  cur.covers = {
+    ...(cur.covers ?? {}),
+    [origUrl]: slot,
+  };
+  cur.vaultCovers = {
+    ...(cur.vaultCovers ?? {}),
+    [origUrl]: slot,
+  };
+  map[themeName] = cur;
+  themeModsMap.value = map;
+  studioTick.value++;
+  applyActiveThemeModsToDom();
+  await persistThemeMods();
+  toast('success', `已换为酒馆背景「${label}」`);
+}
+
+export async function setThemeCoverFollowStBg(themeName: string, origUrl: string): Promise<void> {
+  revokeBlobKey(`cover:${themeName}:${origUrl}`);
+
+  const map = { ...themeModsMap.value };
+  const cur = { ...(map[themeName] ?? {}) };
+  const slot: ReplacedCoverSlot = { mode: 'follow-st-bg' };
+  cur.covers = {
+    ...(cur.covers ?? {}),
+    [origUrl]: slot,
+  };
+  cur.vaultCovers = {
+    ...(cur.vaultCovers ?? {}),
+    [origUrl]: slot,
+  };
+  map[themeName] = cur;
+  themeModsMap.value = map;
+  studioTick.value++;
+  applyActiveThemeModsToDom();
+  await persistThemeMods();
+  toast('success', '已绑定跟随酒馆当前背景（在酒馆背景面板切图会自动同步）');
 }
 
 export async function resetThemeCoverSlot(themeName: string, origUrl?: string): Promise<void> {
@@ -842,6 +1158,31 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+async function resolveSlotForThemeExport(slot: ReplacedCoverSlot | undefined): Promise<string | null> {
+  if (!slot) return null;
+  if (slot.blob) return blobToDataUrl(slot.blob);
+  const livePath = slot.mode === 'follow-st-bg'
+    ? currentChatBg().path
+    : slot.mode === 'st-bg'
+      ? (slot.stBgPath ?? '')
+      : '';
+  if (!livePath) {
+    return slot.mode === 'follow-st-bg' ? TRANSPARENT_PIXEL : null;
+  }
+  const encodedUrl = encodeCssAssetUrl(livePath);
+  try {
+    const res = await fetch(encodedUrl);
+    if (res.ok) {
+      const rawBlob = await res.blob();
+      const finalBlob = compressCoversDefault.value
+        ? (await compressImageToWebp(rawBlob)).blob
+        : rawBlob;
+      return await blobToDataUrl(finalBlob);
+    }
+  } catch { /* fallback to relative URL */ }
+  return encodedUrl;
+}
+
 export async function exportModifiedStTheme(themeName: string): Promise<void> {
   const base = stThemes.value.find((x) => x.name === themeName);
   if (!base) {
@@ -867,9 +1208,9 @@ export async function exportModifiedStTheme(themeName: string): Promise<void> {
     });
   }
   for (const [origUrl, slot] of Object.entries(mod.covers ?? {})) {
-    if (!slot?.blob) continue;
-    const dataUrl = await blobToDataUrl(slot.blob);
-    css = css.split(origUrl).join(dataUrl);
+    const exportedUrl = await resolveSlotForThemeExport(slot);
+    if (!exportedUrl) continue;
+    css = css.split(origUrl).join(exportedUrl);
   }
   const textExtras: string[] = [];
   for (const [sel, val] of Object.entries(mod.texts ?? {})) {
@@ -892,12 +1233,13 @@ export async function installThemeStudioRuntime(): Promise<void> {
   if (bootInstalled) return;
   bootInstalled = true;
 
-  const [fontsData, typoData, bigAvatarData, labData, modsData] = await Promise.all([
+  const [fontsData, typoData, bigAvatarData, labData, modsData, syncMeta] = await Promise.all([
     idbGet<{ fonts?: StoredFontRecord[]; activeFontId?: string }>(FONTS_STORE_KEY),
     idbGet<TypographyConfig>(TYPO_STORE_KEY),
     idbGet<Partial<BigAvatarConfig>>(BIG_AVATAR_STORE_KEY),
     idbGet<Partial<MaterialLabConfig>>(MATERIAL_LAB_STORE_KEY),
     idbGet<Record<string, ThemeModRecord>>(THEME_MODS_KEY),
+    idbGet<{ updatedAt?: string }>(SYNC_META_KEY),
   ]);
 
   if (fontsData) {
@@ -917,15 +1259,62 @@ export async function installThemeStudioRuntime(): Promise<void> {
     themeModsMap.value = modsData;
   }
 
-  applyActiveThemeModsToDom();
-  applyMaterialLabToDom();
-  applyFontsAndTypoToDom();
+  const hasLocalIdbData = Boolean(
+    fontsData !== undefined ||
+    typoData !== undefined ||
+    bigAvatarData !== undefined ||
+    labData !== undefined ||
+    modsData !== undefined,
+  );
+  const serverSync = readServerStudioSync();
+  const decision = resolveBootThemeStudioSync({
+    hasLocalIdbData,
+    localSyncUpdatedAt: syncMeta?.updatedAt,
+    serverSync,
+    activeProfile: readActiveLookProfileSafe(),
+  });
+
+  if (decision.action === 'use-server') {
+    await applyServerSyncSnapshotToStudio(decision.snapshot);
+    if (!serverSync) {
+      commitStudioSyncToServer(decision.snapshot.updatedAt, false);
+    }
+  } else {
+    if (decision.action === 'backfill-server') {
+      commitStudioSyncToServer(decision.updatedAt, false);
+    } else {
+      lastSyncedStamp = syncMeta?.updatedAt || serverSync?.updatedAt || '';
+    }
+    applyActiveThemeModsToDom();
+    applyMaterialLabToDom();
+    applyFontsAndTypoToDom();
+  }
+
+  studioBootReady = true;
+  const latestServer = readServerStudioSync();
+  if (latestServer && latestServer.updatedAt > lastSyncedStamp) {
+    await applyServerSyncSnapshotToStudio(latestServer);
+  }
+  void backfillLegacyLocalFontsToServer();
+
+  effect(() => {
+    void bgTick.value;
+    const tName = !lookOn.value ? currentStTheme() : '';
+    const covers = tName ? themeModsMap.value[tName]?.covers : undefined;
+    if (covers && Object.values(covers).some((s) => s?.mode === 'follow-st-bg')) {
+      applyActiveThemeModsToDom();
+      studioTick.value++;
+    }
+  });
 
   const es = ctx().eventSource;
   const et = ctx().eventTypes;
   if (es && et) {
     for (const ev of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED']) {
       if (et[ev]) es.on(et[ev], () => scheduleExternalAvatarFit(false));
+    }
+    if (et.CHAT_CHANGED) {
+      es.on(et.CHAT_CHANGED, () => { bgTick.value++; });
     }
   }
 

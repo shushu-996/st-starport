@@ -63,9 +63,9 @@ export interface KnownOverlapRule {
 /**
  * 经核验的底层底座与互补创作扩展（按 ID 或仓库指纹双重保护）：
  */
-const PROTECTED_ID_RE = /^(?:JS-Slash-Runner|TavernHelper|ST-Prompt-Template|LittleWhiteBox|QR|QuickReply|novel-injector|ST-BaiBai-Book|ST-BaiBai-Tools|st-persona-weaver|st-input-helper|auto-wrap-fix|chat-companion-stats|vertex-anti-truncation|claude-web|html2canvas-pro|TypingIndicator)$/i;
+const PROTECTED_ID_RE = /^(?:JS-Slash-Runner|TavernHelper|ST-Prompt-Template|LittleWhiteBox|QR|QuickReply|novel-injector|ST-BaiBai-Book|ST-BaiBai-Tools|ST-BaiBai-Image-Proxy|st-image-proxy|acu-star-database-iii|AutoCardUpdater|shujuku|st-persona-weaver|st-input-helper|auto-wrap-fix|chat-companion-stats|vertex-anti-truncation|claude-web|html2canvas-pro|TypingIndicator)$/i;
 
-const PROTECTED_REPO_RE = /(?:n0vi028\/js-slash-runner|zonde306\/st-prompt-template|rt15548\/littlewhitebox|baibai-git\/st-baibai-book|zzza-o\/novel-injector|junejulyz\/chat-companion-stats|mooooooon\/st-input-helper|claudenoshujin\/claude-web|ken050210\/vertex-streaming-anti-truncation|sillytavern\/extension-typingindicator)/i;
+const PROTECTED_REPO_RE = /(?:n0vi028\/js-slash-runner|zonde306\/st-prompt-template|rt15548\/littlewhitebox|baibai-git\/st-baibai-book|minecraft-zb\/st-baibai-image-proxy|albusken\/shujuku|zzza-o\/novel-injector|junejulyz\/chat-companion-stats|mooooooon\/st-input-helper|claudenoshujin\/claude-web|ken050210\/vertex-streaming-anti-truncation|sillytavern\/extension-typingindicator)/i;
 
 const SELF_REPO_RE = /wellilam\/(?:st-starmap-tools|st-starport|st-starnav-tools)$/i;
 

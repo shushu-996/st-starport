@@ -7,6 +7,7 @@ export function mountInlineStitcher(
 export function unmountInlineStitcher(): void;
 export function openStandaloneStitcherModal(
   initialMode?: 'manage' | 'manage_preset' | 'manage_wb' | 'preset' | 'worldbook' | 'convert',
+  targetName?: string,
 ): Promise<void>;
 export function extractPresetInspectItems(presetData: unknown): Array<{
   identifier: string;

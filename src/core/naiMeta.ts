@@ -1057,3 +1057,151 @@ export function parseAiAppearanceRefineResponse(rawReply: string): { subjectTag:
     outfitTags: splitCleanTags(String(obj.outfitTags ?? '')).join(', '),
   };
 }
+
+// ------------------------------------------------ 4. 三层彻底去元数据与隐写水印抹除 ---
+
+const STRIPPABLE_PNG_CHUNKS = new Set(['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME']);
+
+/**
+ * 字节级剥离 PNG 文件中的 `tEXt`、`zTXt`、`iTXt`、`eXIf`、`tIME` 元数据块，保留完整图像块与色彩配置块。
+ */
+export function stripPngMetadataChunks(bytes: Uint8Array): Uint8Array {
+  if (!isPngBytes(bytes)) return bytes;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const keptSlices: Array<{ start: number; end: number }> = [{ start: 0, end: 8 }];
+  let p = 8;
+  let strippedAny = false;
+
+  while (p + 12 <= bytes.length) {
+    const len = view.getUint32(p, false);
+    const chunkTotal = 12 + len;
+    if (p + chunkTotal > bytes.length) {
+      // 异常截断尾部原样返回避免破坏二进制
+      return bytes;
+    }
+    const type = latin1Decoder.decode(bytes.subarray(p + 4, p + 8));
+    if (STRIPPABLE_PNG_CHUNKS.has(type)) {
+      strippedAny = true;
+    } else {
+      keptSlices.push({ start: p, end: p + chunkTotal });
+    }
+    p += chunkTotal;
+    if (type === 'IEND') break;
+  }
+
+  if (!strippedAny) return bytes;
+  const totalLen = keptSlices.reduce((acc, s) => acc + (s.end - s.start), 0);
+  const out = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const s of keptSlices) {
+    out.set(bytes.subarray(s.start, s.end), offset);
+    offset += s.end - s.start;
+  }
+  return out;
+}
+
+/**
+ * 原地彻底抹除 RGBA 像素矩阵中的 `Stealth PNG Info` 隐写水印：
+ * 1. 检测并覆盖 `stealth_pngcomp` / `stealth_pnginfo`（Alpha 透明通道按列最低位隐写，含签名头、长度字段与全部压缩载荷）；
+ * 2. 若整张图为近不透明插图（所有像素 Alpha >= 254，即 NAI 隐写特征），统一归一化为 255 完全不透明，根绝任何残余 Alpha 最低位信息；
+ * 3. 检测并归零 `stealth_rgbcomp` / `stealth_rgbinfo`（RGB 像素按列最低位隐写，仅在命中签名时抹除签名与载荷位，非隐写图 RGB 0 改动）。
+ */
+export function wipeStealthFromRgbaInPlace(
+  rgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+): { wipedAlpha: boolean; wipedRgb: boolean; normalizedAlpha: boolean } {
+  if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
+    return { wipedAlpha: false, wipedRgb: false, normalizedAlpha: false };
+  }
+
+  let wipedAlpha = false;
+  let wipedRgb = false;
+  let normalizedAlpha = false;
+  const totalPixels = width * height;
+
+  // 1) Alpha 通道隐写检测与全流覆盖
+  const alphaReader = createAlphaBitReader(rgba, width, height);
+  const alphaSigBytes = new Uint8Array(15);
+  let alphaSigOk = true;
+  for (let i = 0; i < 15; i++) {
+    const b = alphaReader.nextByte();
+    if (b === null) {
+      alphaSigOk = false;
+      break;
+    }
+    alphaSigBytes[i] = b;
+  }
+  if (alphaSigOk) {
+    const sig = latin1Decoder.decode(alphaSigBytes);
+    if (sig === STEALTH_ALPHA_COMP || sig === STEALTH_ALPHA_INFO) {
+      const lenBytes = new Uint8Array(4);
+      for (let i = 0; i < 4; i++) lenBytes[i] = alphaReader.nextByte() ?? 0;
+      const bitLen = new DataView(lenBytes.buffer).getUint32(0, false);
+      const wipeBits = Math.min(totalPixels, 152 + Math.min(bitLen, MAX_STEALTH_BYTES * 8));
+      let wiped = 0;
+      for (let x = 0; x < width && wiped < wipeBits; x++) {
+        for (let y = 0; y < height && wiped < wipeBits; y++) {
+          rgba[(y * width + x) * 4 + 3] = 255;
+          wiped++;
+        }
+      }
+      wipedAlpha = true;
+    }
+  }
+
+  // 2) 若所有像素 Alpha 均 >= 254（典型 NAI 254/255 隐写画布），统一拉平为 255
+  let minAlpha = 255;
+  for (let i = 3; i < totalPixels * 4; i += 4) {
+    const a = rgba[i];
+    if (a < minAlpha) {
+      minAlpha = a;
+      if (minAlpha < 254) break;
+    }
+  }
+  if (minAlpha >= 254) {
+    let changed = false;
+    for (let i = 3; i < totalPixels * 4; i += 4) {
+      if (rgba[i] !== 255) {
+        rgba[i] = 255;
+        changed = true;
+      }
+    }
+    if (changed) normalizedAlpha = true;
+  }
+
+  // 3) RGB 通道隐写检测与全流最低位清零
+  const rgbReader = createRgbBitReader(rgba, width, height);
+  const rgbSigBytes = new Uint8Array(15);
+  let rgbSigOk = true;
+  for (let i = 0; i < 15; i++) {
+    const b = rgbReader.nextByte();
+    if (b === null) {
+      rgbSigOk = false;
+      break;
+    }
+    rgbSigBytes[i] = b;
+  }
+  if (rgbSigOk) {
+    const sig = latin1Decoder.decode(rgbSigBytes);
+    if (sig === STEALTH_RGB_COMP || sig === STEALTH_RGB_INFO) {
+      const lenBytes = new Uint8Array(4);
+      for (let i = 0; i < 4; i++) lenBytes[i] = rgbReader.nextByte() ?? 0;
+      const bitLen = new DataView(lenBytes.buffer).getUint32(0, false);
+      const wipeSamples = Math.min(totalPixels * 3, 152 + Math.min(bitLen, MAX_STEALTH_BYTES * 8));
+      let wiped = 0;
+      for (let x = 0; x < width && wiped < wipeSamples; x++) {
+        for (let y = 0; y < height && wiped < wipeSamples; y++) {
+          for (let c = 0; c < 3 && wiped < wipeSamples; c++) {
+            const pos = (y * width + x) * 4 + c;
+            rgba[pos] &= 0xfe;
+            wiped++;
+          }
+        }
+      }
+      wipedRgb = true;
+    }
+  }
+
+  return { wipedAlpha, wipedRgb, normalizedAlpha };
+}

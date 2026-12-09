@@ -11,6 +11,7 @@
  * 注意：酒馆只在条目展开时才生成编辑区（关键词输入框在里面），收起后还会把它拆掉，
  * 所以收起时的关键词从世界书数据里读。
  */
+import { createWidthOnlyResizeHandler } from '../core/mobileViewportGuard';
 import { ctx } from '../st/st';
 
 type Entries = Record<string, { key?: string[]; constant?: boolean }>;
@@ -184,10 +185,27 @@ export function installWorldEntries(tries = 0): void {
   installed = true;
   // 翻页、排序、换一本书、展开收起时酒馆会重画条目
   new MutationObserver(onMutations).observe(list, { childList: true, subtree: true });
-  // 改了关键词以后，世界书数据要重新读（收起时的摘要用它）
+  // 改了关键词或从星港世界书保存更新后，世界书摘要缓存要立刻刷新
   let t: ReturnType<typeof setTimeout> | undefined;
   list.addEventListener('change', () => { clearTimeout(t); t = setTimeout(() => { books.delete(bookName()); scan(); }, 1500); });
-  // 别人的排版可能只在某个宽度以下生效（手机横过来、拖窗口）
-  window.addEventListener('resize', detectMoved);
+  const flushSummaryCache = (updatedBook?: unknown) => {
+    if (typeof updatedBook === 'string' && updatedBook.trim()) {
+      books.delete(updatedBook.trim().replace(/\.json$/i, ''));
+    } else {
+      books.clear();
+    }
+    scan();
+  };
+  try {
+    const c = ctx();
+    const evt = c?.eventTypes?.WORLDINFO_UPDATED || 'worldinfo_updated';
+    c?.eventSource?.on?.(evt, flushSummaryCache);
+  } catch { /* ignore */ }
+  window.addEventListener('stm:resources-mutated', () => flushSummaryCache());
+  // 别人的排版可能只在某个宽度以下生效（手机横过来、拖窗口）；纯软键盘高度变化跳过强制样式重算
+  window.addEventListener(
+    'resize',
+    createWidthOnlyResizeHandler(() => window.innerWidth || document.documentElement.clientWidth || 0, detectMoved),
+  );
   scan();
 }

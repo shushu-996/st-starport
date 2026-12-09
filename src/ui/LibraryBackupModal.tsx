@@ -1,7 +1,10 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  BONUS_BUILTIN_CATEGORY_IDS,
+  BONUS_BUILTIN_CATEGORY_LABELS,
   formatStyleBoundRecipeSummary,
+  hasIncomingCustomBonusCategories,
   hasStyleBoundRecipe,
   listBonusBackupSelectableItems,
   listDirectorBackupSelectableItems,
@@ -10,6 +13,9 @@ import {
   resolveStylePresetSource,
   serializeBonusLibraryBackup,
   serializeDirectorPresetsBackup,
+  suggestBonusImportCategoryName,
+  type BonusBuiltinCategoryId,
+  type BonusImportCategoryStrategy,
   type LibraryDuplicateStrategy,
   type LibraryImportMode,
   type ParsedBonusLibraryBackup,
@@ -39,6 +45,8 @@ export interface LibraryBackupModalRequest {
   action: LibraryBackupAction;
   /** 若由外部文件选择器先拿到了 File，可直接传入立即解析预览 */
   initialFile?: File | null;
+  /** 是否打开时直接展开「粘贴 JSON 文本」输入框（方便手机端从聊天软件复制文本直接导入） */
+  initialPasteOpen?: boolean;
 }
 
 interface SelectableRow {
@@ -82,10 +90,15 @@ export function LibraryBackupModal({
   const [query, setQuery] = useState('');
   const [importMode, setImportMode] = useState<LibraryImportMode>('merge');
   const [dupStrategy, setDupStrategy] = useState<LibraryDuplicateStrategy>('overwrite');
+  const [bonusCatStrategy, setBonusCatStrategy] = useState<BonusImportCategoryStrategy>('keep');
+  const [singleCatName, setSingleCatName] = useState('导入特典合集');
+  const [singleCatBase, setSingleCatBase] = useState<BonusBuiltinCategoryId>('daily');
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [loadedFileName, setLoadedFileName] = useState('');
+  const [pasteOpen, setPasteOpen] = useState<boolean>(() => Boolean(request.initialPasteOpen));
+  const [pasteText, setPasteText] = useState('');
 
   // 导入解析态缓存
   const [incomingStyles, setIncomingStyles] = useState<{
@@ -106,28 +119,46 @@ export function LibraryBackupModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const loadImportFile = async (file: File) => {
-    setBusy(true);
+  const loadImportJsonText = (rawText: string, sourceLabel: string): boolean => {
     try {
-      setLoadedFileName(file.name);
-      if (kind === 'styles') {
-        const res = await inspectStylePresetsBackupFile(file);
-        setIncomingStyles(res);
-        setSelectedKeys(new Set(res.presets.map((p) => p.id)));
-      } else if (kind === 'director') {
-        const text = await file.text();
-        const parsed = parseDirectorPresetsBackup(text);
+      if (kind === 'director') {
+        const parsed = parseDirectorPresetsBackup(rawText);
         setIncomingDirector(parsed);
+        setLoadedFileName(sourceLabel);
         const items = listDirectorBackupSelectableItems(parsed);
         setSelectedKeys(new Set(items.map((x) => x.key)));
-      } else {
-        const text = await file.text();
-        const parsed = parseBonusLibraryBackup(text);
+      } else if (kind === 'bonus') {
+        const parsed = parseBonusLibraryBackup(rawText);
         setIncomingBonus(parsed);
+        setLoadedFileName(sourceLabel);
+        setBonusCatStrategy(hasIncomingCustomBonusCategories(parsed) ? 'single' : 'keep');
+        setSingleCatName(suggestBonusImportCategoryName(sourceLabel === '剪贴板 JSON' ? '' : sourceLabel));
         const items = listBonusBackupSelectableItems(parsed);
         setSelectedKeys(new Set(items.map((x) => x.key)));
       }
       setCollapsedGroups(new Set());
+      return true;
+    } catch (err) {
+      toast('error', `解析词库 JSON 失败：${(err as Error).message}`);
+      return false;
+    }
+  };
+
+  const loadImportFile = async (file: File) => {
+    setBusy(true);
+    try {
+      if (kind === 'styles') {
+        setLoadedFileName(file.name);
+        const res = await inspectStylePresetsBackupFile(file);
+        setIncomingStyles(res);
+        setSelectedKeys(new Set(res.presets.map((p) => p.id)));
+        setCollapsedGroups(new Set());
+      } else {
+        const text = await file.text();
+        if (loadImportJsonText(text, file.name)) {
+          setPasteOpen(false);
+        }
+      }
     } catch (err) {
       toast('error', `解析备份文件失败：${(err as Error).message}`);
     } finally {
@@ -223,13 +254,22 @@ export function LibraryBackupModal({
     const localThemeNames = new Set(localBonus.customThemes.map((t) => t.name.trim().toLowerCase()));
     const targetBonus = action === 'export' ? localBonus : incomingBonus;
     if (!targetBonus) return [];
-    const items = listBonusBackupSelectableItems(targetBonus);
+    const items = listBonusBackupSelectableItems(targetBonus, {
+      includeAllBuiltins: action === 'export',
+    });
     return items.map((it) => {
+      const builtinId = it.key.startsWith('bo:') ? it.key.slice(3) : '';
+      const hasLocalBuiltinOv = Boolean(builtinId && localBonus.builtinOverrides[builtinId]);
       const conflict =
         action === 'import' &&
         (it.key.startsWith('ct:')
           ? localThemeNames.has(it.label.trim().toLowerCase())
-          : Boolean(localBonus.builtinOverrides[it.key.slice(3)]));
+          : hasLocalBuiltinOv);
+      const badgeLabel = !it.builtin
+        ? '自建特典'
+        : it.label.includes('内置微调')
+          ? '内置微调'
+          : '内置同款';
       return {
         key: it.key,
         groupId: it.categoryLabel,
@@ -237,7 +277,7 @@ export function LibraryBackupModal({
         label: it.label,
         detail: it.detail,
         badges: [
-          it.builtin ? '内置微调' : '自建特典',
+          badgeLabel,
           ...(conflict ? ['本地已有同名'] : []),
         ],
         hasConflict: conflict,
@@ -245,10 +285,15 @@ export function LibraryBackupModal({
     });
   }, [kind, action, incomingStyles, incomingDirector, incomingBonus, illustTick.value]);
 
-  // 导出模式下首次自动全选
+  // 导出模式下首次默认选中自建与微调项（若尚无自建项则默认全选方便直接分享）
   useEffect(() => {
     if (action === 'export') {
-      setSelectedKeys(new Set(rows.map((r) => r.key)));
+      if (kind === 'bonus') {
+        const customOrEdited = rows.filter((r) => !r.badges.includes('内置同款'));
+        setSelectedKeys(new Set((customOrEdited.length > 0 ? customOrEdited : rows).map((r) => r.key)));
+      } else {
+        setSelectedKeys(new Set(rows.map((r) => r.key)));
+      }
     }
   }, [action, kind]);
 
@@ -391,10 +436,13 @@ export function LibraryBackupModal({
           selectedKeys,
           mode: importMode,
           dupStrategy,
+          categoryStrategy: bonusCatStrategy,
+          singleCategoryName: singleCatName,
+          singleCategoryBase: singleCatBase,
         });
         toast(
           'success',
-          `特典词库导入完成：新增 ${res.added} 条、覆盖 ${res.overwritten} 条${res.skipped ? `、跳过 ${res.skipped} 条` : ''}${res.createdCategories ? `（同步分类 ${res.createdCategories} 个）` : ''}`,
+          `特典词库导入完成：新增 ${res.added} 条、覆盖 ${res.overwritten} 条${res.skipped ? `、跳过 ${res.skipped} 条` : ''}${res.createdCategories ? `（新建分类 ${res.createdCategories} 个）` : ''}${res.overflowToBaseCount ? `（${res.overflowToBaseCount} 个超限分类已自动归回基础大类）` : ''}`,
         );
       }
       onClose();
@@ -425,34 +473,83 @@ export function LibraryBackupModal({
         />
 
         {action === 'import' && (
-          <div class="stm-lib-file-bar">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={kind === 'styles' ? '.zip,.json,application/zip,application/json' : '.json,application/json'}
-              hidden
-              onChange={(e) => {
-                const f = (e.currentTarget as HTMLInputElement).files?.[0];
-                e.currentTarget.value = '';
-                if (f) void loadImportFile(f);
-              }}
-            />
-            <button
-              type="button"
-              class="stn-btn stn-btn-ghost stn-btn-small"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={busy}
-            >
-              <i class="fa-solid fa-folder-open" /> {loadedFileName ? '更换备份文件' : '选择备份文件'}
-            </button>
-            <span class="stm-lib-file-name">
-              {loadedFileName
-                ? `已载入：${loadedFileName}（识别到 ${rows.length} 项，兼容星港与冬雪版备份）`
-                : kind === 'styles'
-                  ? '支持星绘 / 柏宝绘冬雪版带封面 .zip 画风包或 .json'
-                  : '支持星绘 / 柏宝绘冬雪版纯词库 .json 备份文件'}
-            </span>
-          </div>
+          <>
+            <div class="stm-lib-file-bar">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={kind === 'styles' ? '.zip,.json,application/zip,application/json' : '.json,application/json'}
+                hidden
+                onChange={(e) => {
+                  const f = (e.currentTarget as HTMLInputElement).files?.[0];
+                  e.currentTarget.value = '';
+                  if (f) void loadImportFile(f);
+                }}
+              />
+              <button
+                type="button"
+                class="stn-btn stn-btn-primary stn-btn-small"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy}
+              >
+                <i class="fa-solid fa-folder-open" /> {loadedFileName ? '更换 JSON 文件' : '选择文件导入'}
+              </button>
+              {kind !== 'styles' && (
+                <button
+                  type="button"
+                  class={`stn-btn stn-btn-small ${pasteOpen ? 'stn-btn-primary' : 'stn-btn-ghost'}`}
+                  onClick={() => setPasteOpen((v) => !v)}
+                  disabled={busy}
+                >
+                  <i class="fa-solid fa-paste" /> {pasteOpen ? '收起粘贴框' : '粘贴 JSON 文本'}
+                </button>
+              )}
+              <span class="stm-lib-file-name">
+                {loadedFileName
+                  ? `已载入：${loadedFileName}（识别到 ${rows.length} 项，兼容星绘与冬雪版备份）`
+                  : kind === 'styles'
+                    ? '支持星绘 / 柏宝绘冬雪版带封面 .zip 画风包或 .json'
+                    : '支持星绘 / 柏宝绘冬雪版词库或整包 .json，也可直接粘贴 JSON 文本'}
+              </span>
+            </div>
+            {kind !== 'styles' && pasteOpen && (
+              <div class="stm-lib-strategy-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}>
+                <textarea
+                  class="text_pole stn-textarea"
+                  rows={4}
+                  placeholder={
+                    kind === 'bonus'
+                      ? '粘贴番外特典 JSON 内容（兼容冬雪版画集特典备份、星绘番外词库、[{"name":"…","prompt":"…"}] 数组或单条 JSON）…'
+                      : '粘贴导演分镜模式与思维链 JSON 内容…'
+                  }
+                  value={pasteText}
+                  onInput={(e) => setPasteText((e.currentTarget as HTMLTextAreaElement).value)}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button
+                    type="button"
+                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    onClick={() => setPasteText('')}
+                    disabled={!pasteText.trim()}
+                  >
+                    清空
+                  </button>
+                  <button
+                    type="button"
+                    class="stn-btn stn-btn-primary stn-btn-small"
+                    disabled={!pasteText.trim()}
+                    onClick={() => {
+                      if (loadImportJsonText(pasteText, '剪贴板 JSON')) {
+                        setPasteOpen(false);
+                      }
+                    }}
+                  >
+                    <i class="fa-solid fa-check" /> 解析粘贴的 JSON
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {action === 'import' && rows.length > 0 && (
@@ -502,6 +599,60 @@ export function LibraryBackupModal({
                     另存为副本
                   </button>
                 </div>
+              </div>
+            )}
+            {kind === 'bonus' && hasIncomingCustomBonusCategories(incomingBonus) && (
+              <div class="stm-lib-strat-group" style={{ width: '100%' }}>
+                <span>分类收口（防分类爆满）</span>
+                <div class="stm-style-view-seg">
+                  <button
+                    type="button"
+                    class={bonusCatStrategy === 'single' ? 'active' : ''}
+                    onClick={() => setBonusCatStrategy('single')}
+                  >
+                    归入单一合集（推荐）
+                  </button>
+                  <button
+                    type="button"
+                    class={bonusCatStrategy === 'keep' ? 'active' : ''}
+                    onClick={() => setBonusCatStrategy('keep')}
+                  >
+                    保留原包分类
+                  </button>
+                  <button
+                    type="button"
+                    class={bonusCatStrategy === 'base' ? 'active' : ''}
+                    onClick={() => setBonusCatStrategy('base')}
+                  >
+                    归回四大基础类
+                  </button>
+                </div>
+                {bonusCatStrategy === 'single' && (
+                  <>
+                    <input
+                      type="text"
+                      class="text_pole stn-input"
+                      style={{ maxWidth: '170px' }}
+                      value={singleCatName}
+                      placeholder="合集子分类名"
+                      onInput={(e) => setSingleCatName((e.currentTarget as HTMLInputElement).value)}
+                    />
+                    <select
+                      class="text_pole stn-select"
+                      style={{ width: 'auto' }}
+                      value={singleCatBase}
+                      onChange={(e) =>
+                        setSingleCatBase((e.currentTarget as HTMLSelectElement).value as BonusBuiltinCategoryId)
+                      }
+                    >
+                      {BONUS_BUILTIN_CATEGORY_IDS.map((id) => (
+                        <option key={id} value={id}>
+                          归属：{BONUS_BUILTIN_CATEGORY_LABELS[id]}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
               </div>
             )}
           </div>

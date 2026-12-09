@@ -52,6 +52,7 @@ import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL
 import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiVaultSection } from './ApiVaultSection';
+import { MvuApiConfigCard } from '../MvuApiConfigCard';
 import { apiLiveTick } from '../../tools/studio/apiVault';
 import { RegexHubSection } from './RegexHubSection';
 import { BigAvatarStudioCard, CoversAndTextsPanel, FontsTypoPanel, MaterialLabPanel, PaletteRemapPanel } from './ThemeStudioView';
@@ -683,6 +684,7 @@ function ModelsPage() {
     return (
       <div class="stn-page stm-studio-stack">
         <ApiVaultSection />
+        <MvuApiConfigCard />
         <Empty>当前处于文本补全模式；切回聊天补全 (Chat Completion) 后可在下方设置预设与角色专属模型。</Empty>
       </div>
     );
@@ -694,7 +696,7 @@ function ModelsPage() {
   return (
     <ScopePage id="models" lead="进卡时用哪个模型：角色卡专用模型 → 预设专用模型 → 全局模型，排在前面的优先。"
       labels={['全局与连接库', '预设专用', '角色卡专用']} presetCount={presets.length} cardCount={cards.length}
-      now={<><GlobalModelSection /><ApiVaultSection /></>}
+      now={<><GlobalModelSection /><ApiVaultSection /><MvuApiConfigCard /></>}
       presets={
         <Section title="预设专用模型" hint="换到这些预设时，换成这个模型。没设专用模型的卡也用它">
           {!presetBindsConnection() ? <small class="stn-muted">酒馆关着「将预设与 API 配置绑定」，换预设时不换模型。</small>
@@ -795,7 +797,7 @@ function PersonaDetail({ id }: { id: string }) {
         actions={<>
           {!isDef && <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={() => void run(() => setGlobalPersona(id))}>设为全局人设</button>}
           {hasWardrobe && <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPersonaWardrobe()}><i class="fa-solid fa-shirt" aria-hidden="true" /> 在衣柜打开 ↗</button>}
-          <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void copy()}><i class="fa-regular fa-copy" aria-hidden="true" /> 复制一份</button>
+          <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void copy()}><i class="fa-solid fa-copy" aria-hidden="true" /> 复制一份</button>
           <button type="button" class="stn-btn stn-btn-small" onClick={() => void advanced()}>高级设置 <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></button>
         </>} />
       {wm && (wm.presets.length > 0 || wm.groups.length > 0 || wm.note) && (
@@ -938,7 +940,7 @@ function PresetDetail({ name }: { name: string }) {
             <i class="fa-solid fa-pen-to-square" /> 在星港工作台编辑
           </button>
           {toGlobal && <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={async () => { setBusy(true); try { await setGlobal('preset', name); } finally { setBusy(false); } }}>设为全局预设</button>}
-          {hasStitcher && <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('preset')}><i class="fa-solid fa-scissors" /> 弹窗双栏缝合 ↗</button>}
+          {hasStitcher && <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('preset', name)}><i class="fa-solid fa-scissors" /> 弹窗双栏缝合 ↗</button>}
           <button type="button" class="stn-btn stn-btn-small" aria-disabled={name !== cur} onClick={() => name === cur ? openDrawer('preset')
             : void editOtherPreset(name, 'preset')}>酒馆原生面板 <i class="fa-solid fa-arrow-up-right-from-square" /></button>
         </> : undefined} />
@@ -984,6 +986,13 @@ function WorldsPage() {
   const back = GLOBAL_TAB_LABELS.worlds;
   const scopes = currentBookScopes();
   const viaChat = [...scopes.character, ...scopes.chat].filter((n) => !scopes.global.has(n));
+  const curChar = currentCharacter();
+  const curCardWorld = curChar ? cardInfo(curChar).world : null;
+  const activeCardBook =
+    (curCardWorld?.state === 'ok' && curCardWorld.name) ||
+    [...scopes.character][0] ||
+    [...scopes.chat][0] ||
+    '';
   const org = organizing.value === 'world';
   return (
     <div class="stn-page">
@@ -1008,7 +1017,7 @@ function WorldsPage() {
         </button>
       </div>
       {tabMode === 'workbench' ? (
-        <EmbeddedStitcherView domain="worldbook" targetName={focusBook || undefined} />
+        <EmbeddedStitcherView domain="worldbook" targetName={focusBook || activeCardBook || undefined} />
       ) : (
         <div class={`stn-page-cols ${org ? 'one' : ''}`}>
           {!org && (
@@ -1445,7 +1454,7 @@ function LooksPage() {
             <i class="fa-solid fa-droplet" aria-hidden="true" /> 调色重映射
           </button>
           <button type="button" role="tab" aria-selected={subMode === 'assets'} class={subMode === 'assets' ? 'active' : ''} onClick={() => setSubMode('assets')}>
-            <i class="fa-regular fa-images" aria-hidden="true" /> 换图与文案
+            <i class="fa-solid fa-images" aria-hidden="true" /> 换图与文案
           </button>
         </div>
       )}
@@ -1622,7 +1631,7 @@ function PreviewSection({ name }: { name: string }) {
   if (!cur) {
     return (
       <div class="stm-slim-action-row">
-        <span class="stm-slim-label"><i class="fa-regular fa-image" aria-hidden="true" /> 主题界面截图 <small>未上传</small></span>
+        <span class="stm-slim-label"><i class="fa-solid fa-image" aria-hidden="true" /> 主题界面截图 <small>未上传</small></span>
         <button type="button" class="stm-ghost-pill" disabled={busy} onClick={() => void upload()}>
           <i class="fa-solid fa-upload" aria-hidden="true" /> {busy ? '上传中…' : '上传预览图'}
         </button>

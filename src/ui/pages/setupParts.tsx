@@ -43,7 +43,7 @@ const PILL_TEXT: Record<PillKind, string> = { global: '全局', card: '本卡专
 
 /** 谁在用这一项：灰色「全局」，其余蓝色带图标。 */
 export function Pill({ kind, img }: { kind: PillKind; img?: string }) {
-  const icon = kind === 'chat' ? <i class="fa-regular fa-message" aria-hidden="true" />
+  const icon = kind === 'chat' ? <i class="fa-solid fa-message" aria-hidden="true" />
     : kind === 'preset' ? <i class="fa-solid fa-sliders" aria-hidden="true" />
       : (kind === 'card' || kind === 'persona') && img ? <img class="stn-pill-av" src={img} alt="" /> : null;
   return <span class={`stn-pill ${kind === 'global' ? 'stn-pill-g' : 'stn-pill-c'}`}>{icon}{PILL_TEXT[kind]}</span>;
@@ -305,8 +305,8 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
         bottom={<>
           {hasStitcher && (
             <>
-              <MenuAct icon="fa-arrows-up-down" title="自由拖动排序当前预设条目" onPick={() => { close(); void openPromptStitcher('manage'); }} />
-              <MenuAct icon="fa-scissors" title="双栏拆解缝合预设 / 正则" onPick={() => { close(); void openPromptStitcher('preset'); }} />
+              <MenuAct icon="fa-arrows-up-down" title="自由拖动排序当前预设条目" onPick={() => { close(); void openPromptStitcher('manage', preset || undefined); }} />
+              <MenuAct icon="fa-scissors" title="双栏拆解缝合预设 / 正则" onPick={() => { close(); void openPromptStitcher('preset', preset || undefined); }} />
             </>
           )}
           {preset && names.includes(preset) && <MenuFoot inside label={`「${preset}」的详情`} onClick={() => { close(); openGlobal('presets'); openDetail({ kind: 'preset', name: preset }, GLOBAL_TAB_LABELS.presets); }} />}
@@ -364,7 +364,7 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
   if (bare) return inner;
   return (
     <FoldSection title="预设和模型" summary={preset || '没有预设'} defaultOpen action={<>
-      {hasStitcher && <PanelBtn label="缝合/拖排" onClick={() => { void openPromptStitcher('manage'); }} />}
+      {hasStitcher && <PanelBtn label="缝合/拖排" onClick={() => { void openPromptStitcher('manage', preset || undefined); }} />}
       <PanelBtn label="预设设置" onClick={() => openDrawer('preset')} />
       <PanelBtn label="API 设置" onClick={() => openDrawer('api')} />
     </>}>
@@ -609,9 +609,16 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
   const guess = own ? known.find((w) => (w === info.name || w === info.world.importName) && !attached.includes(w) && !owners.get(w)) : undefined;
   const onCount = (info.world.state === 'ok' ? 1 : 0) + attached.filter(exists).length + globals.filter((w) => cardUses(avatar, `w:${w}`)).length + chat.length + persona.length;
   const hasStitcher = stitcherAvailable();
+  const preferredCardBook =
+    (info.world.state === 'ok' && info.world.name) ||
+    attached.find(exists) ||
+    chat[0] ||
+    persona[0] ||
+    globals.find((w) => cardUses(avatar, `w:${w}`)) ||
+    undefined;
   return (
     <FoldSection title="世界书" summary={onCount ? `${onCount} 本启用` : '没有'} defaultOpen={info.world.state === 'missing' || info.world.state === 'unbound'} action={<>
-      {hasStitcher && <PanelBtn label="工作台" onClick={() => { void openPromptStitcher('manage_wb'); }} />}
+      {hasStitcher && <PanelBtn label="工作台" onClick={() => { void openPromptStitcher('manage_wb', preferredCardBook); }} />}
     </>}>
       {info.world.state !== 'none' && <div class="stn-use-group"><GroupHead title="角色卡自带" />{cardBook}</div>}
       {guess && (

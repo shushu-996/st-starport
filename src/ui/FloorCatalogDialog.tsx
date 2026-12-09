@@ -54,7 +54,7 @@ function ensurePureReadingCss(): void {
     document.head.appendChild(el);
   }
   el.textContent = `
-/* 纯 GPU 合成层平滑收起顶栏与底栏（不改 #sheld/#chat 宽度，0 像素重排跳字） */
+/* 纯享沉浸阅读：收起顶栏与底部输入栏，并将 #sheld 与 #chat 顶天立地拉伸至 100dvh 覆盖上下留白 */
 body.stn-pure-reading .stn-nav,
 body.stn-pure-reading #top-bar,
 body.stn-pure-reading #top-settings-holder {
@@ -63,7 +63,36 @@ body.stn-pure-reading #top-settings-holder {
   pointer-events: none !important;
   transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-body.stn-pure-reading #form_sheld {
+body.stn-pure-reading #sheld:not(#stn-a):not(#stn-b) {
+  top: 0 !important;
+  bottom: 0 !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+}
+body.stn-pure-reading #chat:not(#stn-a):not(#stn-b),
+body.stn-pure-reading #sheld #chat:not(#stn-a):not(#stn-b) {
+  flex: 1 1 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  padding-top: max(12px, env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
+  box-sizing: border-box !important;
+}
+body.stn-pure-reading #form_sheld:not(#stn-a):not(#stn-b),
+body.stn-pure-reading #sheld #form_sheld:not(#stn-a):not(#stn-b) {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
   opacity: 0 !important;
   transform: translate3d(0, 100%, 0) !important;
   pointer-events: none !important;
@@ -235,6 +264,9 @@ body.stn-pure-reading:not(.stn-compact) .stn-left {
 .stm-catalog-star i {
   font-size: 11.5px !important;
   color: currentColor !important;
+}
+.stm-catalog-star:not(.on) i.fa-star {
+  opacity: 0.38;
 }
 .stm-catalog-star:hover {
   opacity: 1;
@@ -497,7 +529,7 @@ function FloorCatalogModal() {
           <input
             type="search"
             class="text_pole"
-            placeholder="搜索楼层号 (#12)、场景头或台词关键词…"
+            placeholder="搜索楼层号 (#12)、多关键词（如 钟楼 怀表）或全文台词…"
             value={query}
             onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
           />
@@ -519,7 +551,7 @@ function FloorCatalogModal() {
                 title="一键把当前最新一楼加入书签并填写备注"
                 onClick={bookmarkLatestFloor}
               >
-                <i class={latestBookmarked ? 'fa-solid fa-star' : 'fa-regular fa-star'} aria-hidden="true" /> {latestBookmarked ? `最新 #${latestAiFloor} 已藏` : `收藏最新 #${latestAiFloor} 楼`}
+                <i class="fa-solid fa-star" style={latestBookmarked ? { color: '#f5b942' } : { opacity: 0.42 }} aria-hidden="true" /> {latestBookmarked ? `最新 #${latestAiFloor} 已藏` : `收藏最新 #${latestAiFloor} 楼`}
               </button>
             )}
           </div>
@@ -539,6 +571,11 @@ function FloorCatalogModal() {
                   {it.hasHeading && <span class="stm-catalog-heading-badge">章节/场景</span>}
                 </div>
                 <div class="stm-catalog-text">{it.displayTitle}</div>
+                {it.matchSnippet && (
+                  <small class="stn-muted" style={{ display: 'block', marginTop: '2px', fontSize: '11.5px', lineHeight: 1.38 }}>
+                    ↳ {it.matchSnippet}
+                  </small>
+                )}
               </button>
 
               <div class="stm-catalog-acts">
@@ -563,7 +600,7 @@ function FloorCatalogModal() {
                   title={it.bookmarked ? '取消书签' : '加入书签'}
                   onClick={(e) => { e.stopPropagation(); toggleStar(it.mesId); }}
                 >
-                  <i class={it.bookmarked ? 'fa-solid fa-star' : 'fa-regular fa-star'} />
+                  <i class="fa-solid fa-star" />
                   <span>{it.bookmarked ? '已藏' : '书签'}</span>
                 </button>
               </div>

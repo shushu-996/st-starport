@@ -1336,10 +1336,32 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
 
   /* ---- 全局工具箱：全屏，标签单独一行 ---- */
   .stn-sheet-backdrop { inset: auto; top: 0; left: 0; width: 100dvw; height: 100dvh; }
+  html:not(.stm-slider-peeking) .stn-sheet-backdrop:has(+ .stn-sheet:not(.stn-imp):not(.stm-nai-sheet)) { display: none; }
   .stn-sheet {
     top: 0; left: 0; transform: none;
     width: 100dvw; height: 100dvh; max-height: none;
-    border: 0; border-radius: 0;
+    border: 0; border-radius: 0; box-shadow: none;
+    contain: layout style;
+  }
+  /* 失焦收键盘瞬间一步恢复静止全屏高度，避免 Android 软键盘下滑 ~250ms 逐帧触发 100dvh 全面板重排；输入聚焦期仍用 100dvh 保证键盘上方自由滚动 */
+  html:not(.stn-kb-editing) .stn-sheet:not(.stn-imp):not(.stm-nai-sheet) {
+    height: var(--stn-full-vh, 100dvh);
+  }
+  /* 手机全屏打开星航台或工具箱面板时（非拖动滑块透视状态），冻结背面被完全遮挡的 #sheld / 画廊 / 侧栏高度为静止高度，彻底消除收键盘时背面聊天区陪跑重排 */
+  html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) #sheld {
+    height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h)) !important;
+    max-height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h)) !important;
+    contain: layout style;
+    pointer-events: none !important;
+  }
+  html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) .stn-home-gallery {
+    height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h));
+    contain: layout style;
+    pointer-events: none;
+  }
+  html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) .stn-left {
+    height: var(--stn-full-vh, 100dvh);
+    contain: layout style;
   }
   .stn-sheet-bar { flex-wrap: wrap; row-gap: var(--stnd-s-2); padding: var(--stnd-s-2) var(--stnd-s-2) var(--stnd-s-3) var(--stnd-inset); }
   .stn-sheet-bar .stn-sheet-title { flex: 1; }

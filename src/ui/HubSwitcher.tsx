@@ -1,0 +1,206 @@
+import { createPortal } from 'preact/compat';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
+import { charsTick } from '../shell/characters';
+import { ctx, currentCharacter } from '../st/st';
+import { activeTab, panelOpen } from './Panel';
+import {
+  closeSheet,
+  detailStack,
+  openGlobal,
+  openStarPaint,
+  openView,
+  sheetOpen,
+  sheetStandaloneIllust,
+  shellActive,
+} from './views';
+
+export type HubTargetId = 'hub' | 'paint' | 'chat';
+
+const HUB_ITEMS: ReadonlyArray<{
+  id: HubTargetId;
+  label: string;
+  desc: string;
+  icon: string;
+}> = [
+  {
+    id: 'hub',
+    label: '星航台',
+    desc: '角色总表 · 预设 · 世界书 · 模型 · 美化总控',
+    icon: 'fa-compass',
+  },
+  {
+    id: 'paint',
+    label: ILLUSTRATION_NAME,
+    desc: '独立剧情生图 · 画师串 · 角色锁脸 · 插图画廊',
+    icon: 'fa-wand-magic-sparkles',
+  },
+  {
+    id: 'chat',
+    label: '当前对话',
+    desc: '本卡配套 · 开场白 · 变量状态 · 用量与手账',
+    icon: 'fa-comments',
+  },
+];
+
+export function switchStarPortHub(target: HubTargetId): void {
+  if (target === 'hub') {
+    if (sheetOpen.value) {
+      // 已在大面板中（如独立星绘或单卡详情）时原地无缝切至完整星航台
+      sheetStandaloneIllust.value = false;
+      detailStack.value = [];
+      return;
+    }
+    if (shellActive.value && (window.innerWidth || 1280) <= 1000) {
+      panelOpen.value = false;
+    }
+    openGlobal();
+    return;
+  }
+
+  if (target === 'paint') {
+    if ((window.innerWidth || 1280) <= 1000) {
+      panelOpen.value = false;
+    }
+    openStarPaint();
+    return;
+  }
+
+  // target === 'chat'
+  if (sheetOpen.value) {
+    closeSheet();
+  }
+  const nextTab = activeTab.value === 'global' ? 'card' : activeTab.value;
+  openView(nextTab);
+}
+
+export function HubMastheadSwitcher({
+  current,
+  subLabel,
+  showCharAvatar = false,
+}: {
+  current: HubTargetId;
+  subLabel?: string;
+  showCharAvatar?: boolean;
+}) {
+  void charsTick.value;
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 48, left: 12 });
+
+  const c = ctx();
+  const char = showCharAvatar ? currentCharacter() : null;
+  const displaySub =
+    subLabel ??
+    (current === 'paint' ? ILLUSTRATION_NAME : current === 'hub' ? '星航台' : '当前对话');
+
+  useEffect(() => {
+    if (!open) return;
+    const updatePos = () => {
+      const rect = btnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const vw = window.innerWidth || 1280;
+      const left = Math.max(8, Math.min(rect.left, vw - 276));
+      setPos({ top: Math.round(rect.bottom + 6), left: Math.round(left) });
+    };
+    updatePos();
+
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (t && (btnRef.current?.contains(t) || menuRef.current?.contains(t))) return;
+      setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('resize', updatePos);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        class={`stm-masthead stm-masthead-btn ${open ? 'is-open' : ''}`}
+        title="点击快速切换：星航台 / 星绘 / 当前对话"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+      >
+        <b>{APP_NAME}</b>
+        {displaySub && (
+          <>
+            <span class="stm-masthead-sep">·</span>
+            <span class="stm-masthead-sub">{displaySub}</span>
+          </>
+        )}
+        {char && (
+          <img
+            class="stn-title-who"
+            src={c.getThumbnailUrl('avatar', char.avatar)}
+            alt={char.name}
+            title={char.name}
+          />
+        )}
+        <i class="fa-solid fa-chevron-down stm-masthead-caret" aria-hidden="true" />
+      </button>
+
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            class="stn-scope stm-hub-switch-popover"
+            role="menu"
+            aria-label="切换星港工作台"
+            style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
+          >
+            {HUB_ITEMS.map((item) => {
+              const isCurrent = item.id === current;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isCurrent}
+                  class={`stm-hub-switch-item ${isCurrent ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setOpen(false);
+                    if (!isCurrent || (item.id === 'hub' && detailStack.value.length > 0)) {
+                      switchStarPortHub(item.id);
+                    }
+                  }}
+                >
+                  <span class="stm-hub-switch-ico">
+                    <i class={`fa-solid ${item.icon} fa-fw`} aria-hidden="true" />
+                  </span>
+                  <span class="stm-hub-switch-text">
+                    <span class="stm-hub-switch-row">
+                      <b>{item.label}</b>
+                      {isCurrent && <small class="stm-hub-switch-cur">当前</small>}
+                    </span>
+                    <small>{item.desc}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

@@ -274,11 +274,11 @@ export function GreetingsView() {
                     </label>
                     <div class="stm-greet-foot">
                       <button type="button" class="stm-ghost-pill" onClick={() => duplicateItem(it)}>
-                        <i class="fa-regular fa-copy" aria-hidden="true" /> 复制成新条
+                        <i class="fa-solid fa-copy" aria-hidden="true" /> 复制成新条
                       </button>
                       {items.length > 1 && (
                         <button type="button" class="stm-ghost-pill danger" onClick={() => void removeItem(it)}>
-                          <i class="fa-regular fa-trash-can" aria-hidden="true" /> 删除此条
+                          <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除此条
                         </button>
                       )}
                       <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving} onClick={() => void saveAll()}>

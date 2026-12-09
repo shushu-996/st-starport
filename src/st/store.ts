@@ -23,10 +23,14 @@ function localSnapshot(): StoreSnapshot {
   const rawIllust = s.illust && typeof s.illust === 'object' && Object.keys(s.illust as object).length > 0
     ? { ...(s.illust as Record<string, unknown>) }
     : undefined;
+  const rawThemeStudioSync = s.themeStudioSync && typeof s.themeStudioSync === 'object' && Object.keys(s.themeStudioSync as object).length > 0
+    ? { ...(s.themeStudioSync as Record<string, unknown>) }
+    : undefined;
   return {
     data,
     deleted: (settings().deleted ?? {}) as StoreSnapshot['deleted'],
     ...(rawIllust ? { illust: rawIllust } : {}),
+    ...(rawThemeStudioSync ? { themeStudioSync: rawThemeStudioSync } : {}),
   };
 }
 
@@ -41,6 +45,14 @@ function applySnapshot(snap: StoreSnapshot): void {
       s.illust = { ...snap.illust };
     }
   }
+  if (snap.themeStudioSync && typeof snap.themeStudioSync === 'object' && Object.keys(snap.themeStudioSync).length > 0) {
+    const curSync = s.themeStudioSync as Record<string, unknown> | undefined;
+    const curStamp = typeof curSync?.updatedAt === 'string' ? curSync.updatedAt : '';
+    const snapStamp = typeof snap.themeStudioSync.updatedAt === 'string' ? snap.themeStudioSync.updatedAt : '';
+    if (!curSync || Object.keys(curSync).length === 0 || snapStamp >= curStamp) {
+      s.themeStudioSync = { ...snap.themeStudioSync };
+    }
+  }
   settings().deleted = snap.deleted as Record<string, Record<string, string>>;
 }
 
@@ -51,7 +63,15 @@ async function readFile(): Promise<StoreSnapshot | null> {
     const j = await res.json();
     if (j?.format !== FORMAT) return null;
     const illust = j.illust && typeof j.illust === 'object' && Object.keys(j.illust).length > 0 ? j.illust : undefined;
-    return { data: j.data ?? {}, deleted: j.deleted ?? {}, ...(illust ? { illust } : {}) };
+    const themeStudioSync = j.themeStudioSync && typeof j.themeStudioSync === 'object' && Object.keys(j.themeStudioSync).length > 0
+      ? j.themeStudioSync
+      : undefined;
+    return {
+      data: j.data ?? {},
+      deleted: j.deleted ?? {},
+      ...(illust ? { illust } : {}),
+      ...(themeStudioSync ? { themeStudioSync } : {}),
+    };
   } catch {
     return null;
   }

@@ -57,4 +57,30 @@ describe('mergeStores', () => {
     const baselineNormalized = mergeStores(freshNai, freshNai);
     expect(sameStore(baselineNormalized, mergeStores(staleGpt, freshNai))).toBe(true);
   });
+
+  it('merges themeStudioSync by updatedAt so switching links or stale tabs never reverts newer typography', () => {
+    const legacyBackfill: StoreSnapshot = {
+      data: {},
+      deleted: {},
+      themeStudioSync: {
+        updatedAt: '2000-01-01T00:00:00.000Z',
+        activeFontId: '',
+        cloudFonts: [],
+        studioTypo: { fontSize: 15, lineHeight: 1.75 },
+      },
+    };
+    const freshLinkEdit: StoreSnapshot = {
+      data: {},
+      deleted: {},
+      themeStudioSync: {
+        updatedAt: T2,
+        activeFontId: 'zs_lxgw_wenkai',
+        cloudFonts: [{ id: 'zs_lxgw_wenkai', name: '霞鹜文楷', family: 'LXGW WenKai', url: 'https://cdn.example/wenkai.css' }],
+        studioTypo: { fontSize: 17, lineHeight: 1.9 },
+      },
+    };
+    expect((mergeStores(legacyBackfill, freshLinkEdit).themeStudioSync as { activeFontId: string }).activeFontId).toBe('zs_lxgw_wenkai');
+    expect((mergeStores(freshLinkEdit, legacyBackfill).themeStudioSync as { activeFontId: string }).activeFontId).toBe('zs_lxgw_wenkai');
+    expect(sameStore(legacyBackfill, freshLinkEdit)).toBe(false);
+  });
 });

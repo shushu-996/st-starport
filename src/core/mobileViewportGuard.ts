@@ -1,0 +1,323 @@
+/**
+ * 移动端软键盘收起防卡顿护栏：
+ * 1. 维护静止态全屏视口高度 `--stn-full-vh`：软键盘弹出期间锁定背景层高度不变，
+ *    输入失焦瞬间让全屏面板一步回到静止高度，避免 Android 软键盘下滑 ~250ms 期间逐帧触发
+ *    前景面板与背面整个 `#sheld / #chat` 双重巨树同步重排（Layout Thrashing）。
+ * 2. 提供「仅宽度变化才触发」的 `resize` 过滤器，屏蔽软键盘只改高度时连发的无谓强制样式重算。
+ * 3. 提供软键盘收起稳定后的延后任务队列（带隐藏页兜底与 `pagehide` / 切后台立即落盘保护）。
+ */
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'submit',
+  'reset',
+  'checkbox',
+  'radio',
+  'range',
+  'color',
+  'file',
+  'image',
+  'hidden',
+]);
+
+/** 判断目标节点是否属于会唤起移动端软键盘的文本输入控件（排除按钮、滑块、勾选框等）。 */
+export function isTextEntryTarget(target: unknown): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as {
+    tagName?: unknown;
+    type?: unknown;
+    disabled?: unknown;
+    readOnly?: unknown;
+    isContentEditable?: unknown;
+    getAttribute?: (name: string) => string | null;
+  };
+  if (el.disabled === true || el.readOnly === true) return false;
+  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const inputType = typeof el.type === 'string' && el.type ? el.type.toLowerCase() : 'text';
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  if (el.isContentEditable === true) return true;
+  if (typeof el.getAttribute === 'function') {
+    const ce = el.getAttribute('contenteditable');
+    if (ce === '' || ce === 'true' || ce === 'plaintext-only') return true;
+  }
+  return false;
+}
+
+/** 包装只关心视口宽度变化的 `resize` 回调，软键盘弹收仅改变高度时直接零开销跳过。 */
+export function createWidthOnlyResizeHandler(
+  getWidth: () => number,
+  onWidthChange: (width: number) => void,
+): () => void {
+  let lastWidth = getWidth();
+  return () => {
+    const width = getWidth();
+    if (width <= 0 || width === lastWidth) return;
+    lastWidth = width;
+    onWidthChange(width);
+  };
+}
+
+export interface ViewportGuardAdapter {
+  getViewportSize: () => { width: number; height: number };
+  setFullVhPx: (px: number) => void;
+  setKeyboardEditingClass: (editing: boolean) => void;
+  now?: () => number;
+  requestFrame?: (cb: () => void) => number;
+  cancelFrame?: (id: number) => void;
+}
+
+export interface ViewportFreezeController {
+  onFocusIn: (target: unknown) => void;
+  onFocusOut: (nextFocusedTarget: unknown) => void;
+  onViewportResize: () => void;
+  scheduleAfterSettle: (task: () => void) => void;
+  flushPendingNow: () => void;
+  getFullHeight: () => number;
+  isEditing: () => boolean;
+}
+
+const SETTLE_QUIET_MS = 130;
+const KEYBOARD_CLOSE_WINDOW_MS = 260;
+const MAX_DEFER_MS = 360;
+
+export function createViewportFreezeController(adapter: ViewportGuardAdapter): ViewportFreezeController {
+  const now = adapter.now ?? (() => Date.now());
+  const reqFrame = adapter.requestFrame ?? ((cb) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : Number(setTimeout(cb, 16))));
+  const canFrame = adapter.cancelFrame ?? ((id) => {
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+    else clearTimeout(id);
+  });
+
+  const init = adapter.getViewportSize();
+  let lastWidth = init.width;
+  let fullHeight = init.height;
+  if (fullHeight > 0) adapter.setFullVhPx(Math.round(fullHeight));
+
+  let editing = false;
+  let heightAnimating = false;
+  let closingUntil = 0;
+
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  let maxDeadlineTimer: ReturnType<typeof setTimeout> | undefined;
+  let fastFrameId = 0;
+  let fastTimer: ReturnType<typeof setTimeout> | undefined;
+  let fastFallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const pendingTasks = new Set<() => void>();
+
+  function clearFastTimers(): void {
+    if (fastFrameId) {
+      canFrame(fastFrameId);
+      fastFrameId = 0;
+    }
+    if (fastTimer !== undefined) {
+      clearTimeout(fastTimer);
+      fastTimer = undefined;
+    }
+    if (fastFallbackTimer !== undefined) {
+      clearTimeout(fastFallbackTimer);
+      fastFallbackTimer = undefined;
+    }
+  }
+
+  function clearSettleTimers(): void {
+    if (settleTimer !== undefined) {
+      clearTimeout(settleTimer);
+      settleTimer = undefined;
+    }
+    if (maxDeadlineTimer !== undefined) {
+      clearTimeout(maxDeadlineTimer);
+      maxDeadlineTimer = undefined;
+    }
+  }
+
+  function flushPendingNow(): void {
+    clearFastTimers();
+    clearSettleTimers();
+    heightAnimating = false;
+    closingUntil = 0;
+    if (pendingTasks.size === 0) return;
+    const tasks = [...pendingTasks];
+    pendingTasks.clear();
+    for (const fn of tasks) {
+      try {
+        fn();
+      } catch (err) {
+        console.warn('[StarPort] post-keyboard settle task failed', err);
+      }
+    }
+  }
+
+  function syncSettledHeight(): void {
+    heightAnimating = false;
+    closingUntil = 0;
+    if (!editing) {
+      const { width, height } = adapter.getViewportSize();
+      if (width > 0) lastWidth = width;
+      if (height > 0 && Math.abs(height - fullHeight) >= 1) {
+        fullHeight = height;
+        adapter.setFullVhPx(Math.round(fullHeight));
+      }
+    }
+    flushPendingNow();
+  }
+
+  function armSettleWait(quietMs = SETTLE_QUIET_MS): void {
+    clearFastTimers();
+    if (settleTimer !== undefined) clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      settleTimer = undefined;
+      syncSettledHeight();
+    }, quietMs);
+    if (maxDeadlineTimer === undefined && pendingTasks.size > 0) {
+      maxDeadlineTimer = setTimeout(() => {
+        maxDeadlineTimer = undefined;
+        syncSettledHeight();
+      }, MAX_DEFER_MS);
+    }
+  }
+
+  function armFastFlush(): void {
+    if (fastFrameId || fastTimer !== undefined || fastFallbackTimer !== undefined) return;
+    fastFrameId = reqFrame(() => {
+      fastFrameId = 0;
+      fastTimer = setTimeout(flushPendingNow, 0);
+    });
+    // 隐藏标签页下 rAF 可能暂停，保底 120ms 执行
+    fastFallbackTimer = setTimeout(flushPendingNow, 120);
+  }
+
+  return {
+    onFocusIn(target: unknown): void {
+      if (!isTextEntryTarget(target)) return;
+      closingUntil = 0;
+      if (!editing) {
+        editing = true;
+        adapter.setKeyboardEditingClass(true);
+      }
+    },
+
+    onFocusOut(nextFocusedTarget: unknown): void {
+      if (isTextEntryTarget(nextFocusedTarget)) {
+        if (!editing) {
+          editing = true;
+          adapter.setKeyboardEditingClass(true);
+        }
+        return;
+      }
+      if (!editing) return;
+      editing = false;
+      adapter.setKeyboardEditingClass(false);
+      closingUntil = now() + KEYBOARD_CLOSE_WINDOW_MS;
+      armSettleWait(SETTLE_QUIET_MS);
+    },
+
+    onViewportResize(): void {
+      const { width, height } = adapter.getViewportSize();
+      if (width <= 0 || height <= 0) return;
+      if (width !== lastWidth) {
+        lastWidth = width;
+        if (!editing || height > fullHeight) {
+          fullHeight = height;
+          adapter.setFullVhPx(Math.round(fullHeight));
+        }
+        return;
+      }
+      // 同一宽度下仅高度变化（软键盘弹起/收起或移动端地址栏伸缩）
+      if (editing) {
+        if (height > fullHeight) {
+          fullHeight = height;
+          adapter.setFullVhPx(Math.round(fullHeight));
+        }
+        return;
+      }
+      heightAnimating = true;
+      armSettleWait(SETTLE_QUIET_MS);
+    },
+
+    scheduleAfterSettle(task: () => void): void {
+      pendingTasks.add(task);
+      const inClosingWindow = heightAnimating || now() < closingUntil;
+      if (inClosingWindow) {
+        armSettleWait(SETTLE_QUIET_MS);
+      } else {
+        armFastFlush();
+      }
+    },
+
+    flushPendingNow,
+    getFullHeight: () => fullHeight,
+    isEditing: () => editing,
+  };
+}
+
+let activeController: ViewportFreezeController | null = null;
+
+function readBrowserViewportSize(): { width: number; height: number } {
+  const width = Math.round(window.innerWidth || document.documentElement.clientWidth || 0);
+  const height = Math.round(window.innerHeight || document.documentElement.clientHeight || 0);
+  return { width, height };
+}
+
+/** 安装全局移动端视口高度冻结与软键盘收起调度器（幂等，只装一次）。 */
+export function installMobileViewportGuard(): ViewportFreezeController {
+  if (activeController) return activeController;
+  const root = document.documentElement;
+  const ctrl = createViewportFreezeController({
+    getViewportSize: readBrowserViewportSize,
+    setFullVhPx: (px) => {
+      const val = `${px}px`;
+      if (root.style.getPropertyValue('--stn-full-vh') !== val) {
+        root.style.setProperty('--stn-full-vh', val);
+      }
+    },
+    setKeyboardEditingClass: (on) => {
+      root.classList.toggle('stn-kb-editing', on);
+    },
+  });
+  activeController = ctrl;
+
+  if (isTextEntryTarget(document.activeElement)) {
+    ctrl.onFocusIn(document.activeElement);
+  }
+
+  document.addEventListener('focusin', (e) => ctrl.onFocusIn(e.target), true);
+  document.addEventListener('focusout', (e) => {
+    const related = (e as FocusEvent).relatedTarget;
+    if (related) {
+      ctrl.onFocusOut(related);
+      return;
+    }
+    // 部分 Android WebView 在切换输入框或点空白时 relatedTarget 为 null，微任务后再核对 activeElement
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      ctrl.onFocusOut(active && active !== document.body ? active : null);
+    });
+  }, true);
+
+  window.addEventListener('resize', () => ctrl.onViewportResize(), { passive: true });
+  window.visualViewport?.addEventListener('resize', () => ctrl.onViewportResize(), { passive: true });
+
+  window.addEventListener('pagehide', () => ctrl.flushPendingNow());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') ctrl.flushPendingNow();
+  });
+
+  return ctrl;
+}
+
+/** 将非紧急副作用（如 `#bg1` 遮罩重绘、酒馆 `saveSettingsDebounced` 序列化）排到软键盘收起动画稳定之后执行。 */
+export function scheduleAfterKeyboardSettle(task: () => void): void {
+  if (activeController) {
+    activeController.scheduleAfterSettle(task);
+    return;
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    installMobileViewportGuard().scheduleAfterSettle(task);
+    return;
+  }
+  task();
+}

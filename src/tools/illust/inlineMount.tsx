@@ -7,28 +7,35 @@
  * 4. 插图卡支持：点击大图灯箱预览、展开分槽 Tag 微调重绘、一键设为当前 User 头像、用此图新建人设、下载与删除。
  */
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import {
   DISPLAY_SIZE_HEIGHTS,
+  drawRandomBonusThemes,
   findBestParagraphIndex,
   fmtPct1,
   formatNaiSpendCompact,
   formatNaiSpendShort,
   formatNaiSpendTooltip,
   formatNaiTierLabel,
+  ILLUST_WIDE_FIT_OPTIONS,
   isAiStoryChatMessage,
   isErroredOrRateLimitedFloorMessage,
   isStoryChatMessage,
   NAI_MODELS,
+  normalizeBonusSettings,
+  normalizeDirectorPresets,
   OAI_IMAGE_MODELS,
   shouldTriggerAutoBonusOnFloor,
+  syncPlanSlotsFromPresentCharacters,
   type CastKind,
   type DirectorScenePlan,
   type MessageIllustration,
+  type SceneCharacterAppearance,
 } from '../../core/illust';
-import { confirmText, ctx, settings, toast, type Any, type IllustBackendId } from '../../st/st';
+import { confirmText, ctx, currentCharacter, settings, toast, type Any, type IllustBackendId } from '../../st/st';
 import {
+  activeUserInfo,
   addIllustrationToUserRotation,
   bindImageAsCharacterRef,
   cancelFloorGeneration,
@@ -48,6 +55,7 @@ import {
   naiQuotaLoading,
   naiQuotaSnap,
   openBonusBoxDialog,
+  previewAssembledPromptForPlan,
   pruneChatIllustrationsByImagePaths,
   pruneChatTimelineForCurrentFloors,
   readMessageIllustrations,
@@ -55,23 +63,24 @@ import {
   refreshNaiSubscriptionQuota,
   removeIllustrationAndFile,
   setAutoGeneratePaused,
+  setFloorBonusDeckUnwrapped,
   setIllustrationAsCurrentUserAvatar,
   setMessageIllustrationCollapsed,
   switchIllustrationVersion,
-  unwrapMessageBonusIllustration,
+  updateBonusSettings,
   updateIllustConfig,
 } from './engine';
+import { BonusDeckStage } from './BonusDeckStage';
 import { openStarPaint } from '../../ui/views';
 import { collectStoryParagraphBlocks, MOUNT_CLS, mountHostInStory, STATUS_MOUNT_CLS } from './domStory';
 import { openNaiInspector } from './naiInspect';
+import { downloadCleanImage, downloadOriginalImage } from './cleanDownload';
 import { Tag } from '../../ui/common';
 import { MoreMenu, type MoreItem } from '../../ui/Menu';
 import { NaiQuotaBar } from '../../ui/NaiQuotaBar';
 
 const BTN_CLS = 'stm-mes-illust-btn';
 const BONUS_BTN_CLS = 'stm-mes-bonus-btn';
-/** 会话内刚拆开盲盒的插图 ID（触发典藏画框揭晓闪光动画） */
-const recentlyUnwrappedSet = new Set<string>();
 
 /** 全屏灯箱预览状态 */
 export const lightboxIllust = signal<MessageIllustration | null>(null);
@@ -80,17 +89,6 @@ export const lightboxContext = signal<{ messageId: number; illustId: string } | 
 export function openIllustrationLightbox(item: MessageIllustration, messageId?: number): void {
   lightboxIllust.value = item;
   lightboxContext.value = typeof messageId === 'number' && messageId >= 0 ? { messageId, illustId: item.id } : null;
-}
-
-function downloadImage(url: string, name: string): void {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${name.replace(/[\\/:*?"<>|]+/g, '_')}.png`;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
 }
 
 const CAST_LABELS: Record<CastKind, string> = {
@@ -105,7 +103,15 @@ const manualCollapseMap = new Map<string, boolean>();
 /** 会话内单张插图卡展开的 NovelAI 剩余点数抽屉记忆 */
 const manualQuotaOpenSet = new Set<string>();
 
-function IllustCard({ messageId, item }: { messageId: number; item: MessageIllustration }) {
+function IllustCard({
+  messageId,
+  item,
+  embeddedInBonusDeck = false,
+}: {
+  messageId: number;
+  item: MessageIllustration;
+  embeddedInBonusDeck?: boolean;
+}) {
   void illustTick.value;
   const liveQuotaSnap = naiQuotaSnap.value;
   const quotaLoading = naiQuotaLoading.value;
@@ -121,8 +127,16 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(item.plan.orientation ?? (item.width > item.height ? 'landscape' : 'portrait'));
   const [captionZh, setCaptionZh] = useState(item.plan.captionZh);
   const [anchorText, setAnchorText] = useState(item.plan.anchorText);
-  const [charTags, setCharTags] = useState(item.plan.charDynamicTags);
-  const [userTags, setUserTags] = useState(item.plan.userDynamicTags);
+  const [charTags, setCharTags] = useState(
+    () => item.plan.charDynamicTags || item.plan.presentCharacters?.[0]?.dynamicTags || '',
+  );
+  const [userTags, setUserTags] = useState(
+    () => item.plan.userDynamicTags || item.plan.presentCharacters?.[1]?.dynamicTags || '',
+  );
+  const [presentChars, setPresentChars] = useState<SceneCharacterAppearance[]>(
+    () => item.plan.presentCharacters?.map((c) => ({ ...c })) ?? [],
+  );
+  const [nlSummary, setNlSummary] = useState(() => item.plan.nlSummary ?? '');
   const [interTags, setInterTags] = useState(item.plan.interactionTags);
   const [sceneTags, setSceneTags] = useState(item.plan.sceneTags);
   const [busyAvatar, setBusyAvatar] = useState(false);
@@ -133,8 +147,10 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     setOrientation(item.plan.orientation ?? (item.width > item.height ? 'landscape' : 'portrait'));
     setCaptionZh(item.plan.captionZh);
     setAnchorText(item.plan.anchorText);
-    setCharTags(item.plan.charDynamicTags);
-    setUserTags(item.plan.userDynamicTags);
+    setCharTags(item.plan.charDynamicTags || item.plan.presentCharacters?.[0]?.dynamicTags || '');
+    setUserTags(item.plan.userDynamicTags || item.plan.presentCharacters?.[1]?.dynamicTags || '');
+    setPresentChars(item.plan.presentCharacters?.map((c) => ({ ...c })) ?? []);
+    setNlSummary(item.plan.nlSummary ?? '');
     setInterTags(item.plan.interactionTags);
     setSceneTags(item.plan.sceneTags);
   }, [item.activeVersionIndex, item.imageUrl]);
@@ -161,7 +177,16 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
   const cardErr = illustErrors.value[item.id];
   const verCount = item.versions?.length ?? 1;
   const verIdx = typeof item.activeVersionIndex === 'number' ? item.activeVersionIndex : Math.max(0, verCount - 1);
-  const maxHeightPx = DISPLAY_SIZE_HEIGHTS[cfg.displaySize ?? 'medium'];
+  const wideFit = cfg.wideFitMode ?? 'compact';
+  const maxHeightPx = wideFit === 'compact' || wideFit === 'ambient'
+    ? DISPLAY_SIZE_HEIGHTS[cfg.displaySize ?? 'medium']
+    : null;
+  const nextWideFitCycle = (): NonNullable<typeof cfg.wideFitMode> => {
+    const order = ILLUST_WIDE_FIT_OPTIONS.map((o) => o.id);
+    const idx = order.indexOf(wideFit);
+    return order[(idx + 1) % order.length] ?? 'compact';
+  };
+  const curFitMeta = ILLUST_WIDE_FIT_OPTIONS.find((o) => o.id === wideFit) ?? ILLUST_WIDE_FIT_OPTIONS[0];
 
   const toggleCollapse = (next: boolean) => {
     manualCollapseMap.set(item.id, next);
@@ -193,20 +218,81 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     illustErrors.value = next;
   };
 
-  const buildCurrentPlan = (): DirectorScenePlan => ({
+  const cardCharName = String(currentCharacter()?.name || ctx()?.chat?.[messageId]?.name || '');
+  const cardUserName = activeUserInfo().name;
+
+  const updatePresentCharsSynced = (nextList: SceneCharacterAppearance[], nextCastOverride?: CastKind) => {
+    setPresentChars(nextList);
+    if (nextList.length > 0) {
+      const synced = syncPlanSlotsFromPresentCharacters(
+        { cast: nextCastOverride ?? cast, charDynamicTags: charTags, userDynamicTags: userTags },
+        nextList,
+        { charName: cardCharName, userName: cardUserName },
+      );
+      setCharTags(synced.charDynamicTags);
+      setUserTags(synced.userDynamicTags);
+    }
+  };
+
+  const buildCurrentPlan = (): DirectorScenePlan => {
+    const cleanedPresent =
+      cast !== 'scenery'
+        ? presentChars
+            .map((c) => ({
+              name: c.name.trim(),
+              ...(c.form ? { form: c.form } : {}),
+              ...(c.dynamicTags?.trim() ? { dynamicTags: c.dynamicTags.trim() } : {}),
+              ...(c.nl?.trim() ? { nl: c.nl.trim() } : {}),
+            }))
+            .filter((c) => Boolean(c.name || c.dynamicTags))
+        : [];
+    const syncedSlots =
+      cleanedPresent.length > 0
+        ? syncPlanSlotsFromPresentCharacters(
+            { cast, charDynamicTags: charTags, userDynamicTags: userTags },
+            cleanedPresent,
+            { charName: cardCharName, userName: cardUserName },
+          )
+        : null;
+    const trimmedNl = nlSummary.trim();
+    return {
+      cast,
+      orientation,
+      captionZh: captionZh.trim() || item.plan.captionZh,
+      anchorText: anchorText.trim() || item.plan.anchorText,
+      charDynamicTags: syncedSlots ? syncedSlots.charDynamicTags : charTags,
+      userDynamicTags: syncedSlots ? syncedSlots.userDynamicTags : userTags,
+      interactionTags: interTags,
+      sceneTags: sceneTags,
+      ...(item.plan.directorModeId ? { directorModeId: item.plan.directorModeId } : {}),
+      ...(trimmedNl ? { nlSummary: trimmedNl } : {}),
+      ...(cleanedPresent.length > 0 ? { presentCharacters: cleanedPresent } : {}),
+    };
+  };
+
+  const liveAssembledPreview = useMemo(() => {
+    if (!editing) return null;
+    try {
+      const p = buildCurrentPlan();
+      return previewAssembledPromptForPlan(messageId, p, p.anchorText, p.directorModeId);
+    } catch {
+      return null;
+    }
+  }, [
+    editing,
+    messageId,
     cast,
     orientation,
-    captionZh: captionZh.trim() || item.plan.captionZh,
-    anchorText: anchorText.trim() || item.plan.anchorText,
-    charDynamicTags: charTags,
-    userDynamicTags: userTags,
-    interactionTags: interTags,
-    sceneTags: sceneTags,
-    ...(item.plan.nlSummary ? { nlSummary: item.plan.nlSummary } : {}),
-    ...(cast !== 'scenery' && item.plan.presentCharacters?.length
-      ? { presentCharacters: item.plan.presentCharacters }
-      : {}),
-  });
+    captionZh,
+    anchorText,
+    charTags,
+    userTags,
+    presentChars,
+    nlSummary,
+    interTags,
+    sceneTags,
+    illustTick.value,
+  ]);
 
   const onRedraw = () => {
     const nextPlan = buildCurrentPlan();
@@ -249,56 +335,7 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     }
   };
 
-  if (item.bonusMeta && !item.bonusMeta.unwrapped) {
-    const boxStyle = item.bonusMeta.boxStyle || 'starlight';
-    const boxIcon =
-      boxStyle === 'capsule'
-        ? 'fa-circle-dot'
-        : boxStyle === 'envelope'
-          ? 'fa-envelope-open-text'
-          : 'fa-gift';
-    return (
-      <div
-        class={`stm-bonus-sealed-box theme-${boxStyle}`}
-        role="button"
-        tabIndex={0}
-        onClick={() => {
-          recentlyUnwrappedSet.add(item.id);
-          unwrapMessageBonusIllustration(messageId, item.id);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            recentlyUnwrappedSet.add(item.id);
-            unwrapMessageBonusIllustration(messageId, item.id);
-          }
-        }}
-        title="点击拆开番外特典盲盒，揭晓典藏小卡"
-      >
-        <div class="stm-bonus-box-emblem" aria-hidden="true">
-          <i class={`fa-solid ${boxIcon}`} />
-        </div>
-        <div class="stm-bonus-box-copy">
-          <span class="stm-bonus-box-kicker">✦ 星绘番外特典盲盒 · 待拆封</span>
-          <b>「{item.bonusMeta.categoryLabel}」系列特典小卡已送达</b>
-          <small>轻点任意处拆开盲盒 ✨</small>
-        </div>
-        <button
-          type="button"
-          class="stm-bonus-box-del"
-          title="移除此盲盒"
-          onClick={(e) => {
-            e.stopPropagation();
-            void removeIllustrationAndFile(messageId, item.id, { deleteDiskFile: true });
-          }}
-        >
-          <i class="fa-solid fa-xmark" />
-        </button>
-      </div>
-    );
-  }
-
-  if (collapsed) {
+  if (!embeddedInBonusDeck && collapsed) {
     return (
       <div class="stm-illust-collapsed" onClick={() => toggleCollapse(false)} title="点击展开插图">
         <span>
@@ -330,32 +367,49 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
     { icon: 'fa-user-check', text: busyAvatar ? '正在设为头像…' : '设为当前 User 头像', onClick: () => { void onUseAvatar(); } },
     { icon: 'fa-images', text: '加入当前 User 头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); } },
     { icon: 'fa-user-plus', text: '用此图新建 User 人设', onClick: () => { void createNewUserPersonaFromIllustration(item.imageUrl); } },
-    { icon: 'fa-magnifying-glass-sparkles', text: '解析此图画师串与参数', onClick: () => { void onInspectImage(); } },
-    { icon: 'fa-eye-slash', text: '隐藏收起插图', onClick: () => toggleCollapse(true) },
-    { icon: 'fa-download', text: '下载保存原图', onClick: () => downloadImage(item.imageUrl, item.plan.captionZh || 'illust') },
+    { icon: 'fa-wand-magic-sparkles', text: '解析此图画师串与参数', onClick: () => { void onInspectImage(); } },
+    {
+      icon: 'fa-left-right',
+      text: `宽屏排布：${curFitMeta.shortLabel}（点此切换填满方式）`,
+      onClick: () => {
+        const nextMode = nextWideFitCycle();
+        const nextMeta = ILLUST_WIDE_FIT_OPTIONS.find((o) => o.id === nextMode);
+        updateIllustConfig({ wideFitMode: nextMode });
+        toast('info', `已切换插图宽屏排布为「${nextMeta?.label ?? nextMode}」`);
+      },
+    },
+    ...(!embeddedInBonusDeck
+      ? [{ icon: 'fa-eye-slash', text: '隐藏收起插图', onClick: () => toggleCollapse(true) }]
+      : []),
+    {
+      icon: 'fa-shield-halved',
+      text: '去元数据纯净下载（防扒串）',
+      onClick: () => { void downloadCleanImage(item.imageUrl, item.plan.captionZh || 'illust'); },
+    },
+    { icon: 'fa-download', text: '下载保存原图（含参数）', onClick: () => downloadOriginalImage(item.imageUrl, item.plan.captionZh || 'illust') },
     { icon: 'fa-trash-can', text: '从本楼移除并清理原图', danger: true, onClick: () => { void removeIllustrationAndFile(messageId, item.id, { deleteDiskFile: true }); } },
   ];
 
   const oaiKnownModels = OAI_IMAGE_MODELS.map((m) => m.id as string);
   const curOaiModel = cfg.oaiModel || 'image-2';
 
-  const isBonusCard = Boolean(item.bonusMeta);
-  const justUnwrapped = isBonusCard && recentlyUnwrappedSet.has(item.id);
+  const isBonusCard = Boolean(item.bonusMeta) && !embeddedInBonusDeck;
 
   return (
     <figure
-      class={`stm-illust-card ${cardBusy ? 'is-regenerating' : ''} ${isBonusCard ? 'is-bonus-frame' : ''} ${justUnwrapped ? 'is-just-unwrapped' : ''}`}
+      class={`stm-illust-card fit-${wideFit} ${cardBusy ? 'is-regenerating' : ''} ${isBonusCard ? 'is-bonus-frame' : ''}`}
       data-illust-id={item.id}
     >
-      {item.bonusMeta && (
-        <div class="stm-bonus-frame-ribbon">
-          <span>
-            <i class="fa-solid fa-sparkles fa-wand-magic-sparkles" /> 番外特典 · {item.bonusMeta.categoryLabel}
-          </span>
-          <b>{item.bonusMeta.themeName}</b>
-        </div>
-      )}
-      <div class="stm-illust-img-wrap" onClick={() => openIllustrationLightbox(item, messageId)} title="点击放大查看原图">
+      <div
+        class="stm-illust-img-wrap"
+        style={
+          wideFit === 'ambient'
+            ? ({ '--stm-ambient-url': `url("${item.imageUrl.replace(/"/g, '\\"')}")` } as Record<string, string>)
+            : undefined
+        }
+        onClick={() => openIllustrationLightbox(item, messageId)}
+        title="点击放大查看原图"
+      >
         <img
           src={item.imageUrl}
           alt={item.plan.captionZh}
@@ -404,28 +458,33 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
               <button
                 type="button"
                 class="stm-img-act-btn"
-                title="下载保存原图"
-                aria-label="下载原图"
+                title={cfg.cleanDownloadByDefault ? '去元数据纯净下载（已开启快捷下载默认去元）' : '下载保存原图（可在 ⋯ 菜单选去元数据纯净下载）'}
+                aria-label={cfg.cleanDownloadByDefault ? '去元数据纯净下载' : '下载原图'}
                 onClick={() => {
                   setQuickRailOpen(false);
-                  downloadImage(item.imageUrl, item.plan.captionZh || 'illust');
+                  if (cfg.cleanDownloadByDefault) {
+                    void downloadCleanImage(item.imageUrl, item.plan.captionZh || 'illust');
+                  } else {
+                    downloadOriginalImage(item.imageUrl, item.plan.captionZh || 'illust');
+                  }
                 }}
               >
-                <i class="fa-solid fa-download" />
-                <span>原图</span>
+                <i class={`fa-solid ${cfg.cleanDownloadByDefault ? 'fa-shield-halved' : 'fa-download'}`} />
+                <span>{cfg.cleanDownloadByDefault ? '纯净' : '原图'}</span>
               </button>
               <button
                 type="button"
                 class="stm-img-act-btn"
-                title="隐藏收起此插图（点击折叠细条可随时展开）"
-                aria-label="隐藏插图"
+                title={embeddedInBonusDeck ? '收起合回 3D 盲盒' : '隐藏收起此插图（点击折叠细条可随时展开）'}
+                aria-label={embeddedInBonusDeck ? '收起盲盒' : '隐藏插图'}
                 onClick={() => {
                   setQuickRailOpen(false);
-                  toggleCollapse(true);
+                  if (embeddedInBonusDeck) setFloorBonusDeckUnwrapped(messageId, false);
+                  else toggleCollapse(true);
                 }}
               >
                 <i class="fa-solid fa-eye-slash" />
-                <span>隐藏</span>
+                <span>{embeddedInBonusDeck ? '合盒' : '隐藏'}</span>
               </button>
               <button
                 type="button"
@@ -647,7 +706,17 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
           <div class="stm-illust-editor-grid">
             <label class="stn-field">
               <span class="stn-field-head"><span class="stn-field-label">登场人物范围</span></span>
-              <select class="text_pole stn-select" value={cast} onChange={(e) => setCast((e.currentTarget as HTMLSelectElement).value as CastKind)}>
+              <select
+                class="text_pole stn-select"
+                value={cast}
+                onChange={(e) => {
+                  const nextCast = (e.currentTarget as HTMLSelectElement).value as CastKind;
+                  setCast(nextCast);
+                  if (presentChars.length > 0 && nextCast !== 'scenery') {
+                    updatePresentCharsSynced(presentChars, nextCast);
+                  }
+                }}
+              >
                 <option value="char">仅角色 (Char + solo)</option>
                 <option value="user">仅玩家 (User + solo)</option>
                 <option value="both">双人同框 (自动去 solo + 分区)</option>
@@ -666,13 +735,69 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
             <span class="stn-field-head"><span class="stn-field-label">画面小标题</span></span>
             <input class="text_pole" value={captionZh} onInput={(e) => setCaptionZh((e.currentTarget as HTMLInputElement).value)} />
           </label>
-          {cast !== 'user' && cast !== 'scenery' && (
+          {cast !== 'scenery' && presentChars.length > 0 && (
+            <div class="stm-sel-chars-box" style={{ marginBottom: '6px' }}>
+              <div class="stm-sel-chars-head">
+                <span>出场人物与神态动作（直接写入对应角色分区）</span>
+                <button
+                  type="button"
+                  class="stm-subapi-cfg-btn"
+                  onClick={() => updatePresentCharsSynced([...presentChars, { name: '', dynamicTags: 'looking at viewer' }])}
+                >
+                  + 添加人物
+                </button>
+              </div>
+              <div class="stm-sel-char-rows">
+                {presentChars.map((ch, idx) => (
+                  <div key={idx} class="stm-sel-char-row">
+                    <input
+                      type="text"
+                      class="text_pole stn-input stm-sel-char-name"
+                      placeholder="角色真名"
+                      value={ch.name}
+                      onInput={(e) => {
+                        const val = (e.currentTarget as HTMLInputElement).value;
+                        updatePresentCharsSynced(
+                          presentChars.map((c, i) => (i === idx ? { ...c, name: val } : c)),
+                        );
+                      }}
+                    />
+                    <input
+                      type="text"
+                      class="text_pole stn-input stm-sel-char-tags"
+                      placeholder="本幕神态、动作、临时服饰（英文 Tag，逗号分隔）"
+                      value={ch.dynamicTags || ''}
+                      onInput={(e) => {
+                        const val = (e.currentTarget as HTMLInputElement).value;
+                        updatePresentCharsSynced(
+                          presentChars.map((c, i) => {
+                            if (i !== idx) return c;
+                            const { nl: _staleNl, ...rest } = c;
+                            return { ...rest, dynamicTags: val };
+                          }),
+                        );
+                      }}
+                    />
+                    <button
+                      type="button"
+                      class="stm-sel-char-del"
+                      title="移除此人物分槽"
+                      onClick={() => updatePresentCharsSynced(presentChars.filter((_, i) => i !== idx))}
+                    >
+                      <i class="fa-solid fa-xmark" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {cast !== 'user' && cast !== 'scenery' && presentChars.length === 0 && (
             <label class="stn-field">
               <span class="stn-field-head"><span class="stn-field-label">角色动态神态 / 动作 / 临时服饰 Tag</span></span>
               <input class="text_pole" value={charTags} placeholder="例如 smiling, looking at viewer, white dress" onInput={(e) => setCharTags((e.currentTarget as HTMLInputElement).value)} />
             </label>
           )}
-          {(cast === 'user' || cast === 'both') && (
+          {(cast === 'user' || cast === 'both') && presentChars.length === 0 && (
             <label class="stn-field">
               <span class="stn-field-head"><span class="stn-field-label">User 动态神态 / 动作 / 临时服饰 Tag</span></span>
               <input class="text_pole" value={userTags} placeholder="例如 surprised, holding umbrella" onInput={(e) => setUserTags((e.currentTarget as HTMLInputElement).value)} />
@@ -686,12 +811,46 @@ function IllustCard({ messageId, item }: { messageId: number; item: MessageIllus
             <span class="stn-field-head"><span class="stn-field-label">场景环境与光影氛围 Tag</span></span>
             <input class="text_pole" value={sceneTags} placeholder="例如 night, rain, warm indoor lighting" onInput={(e) => setSceneTags((e.currentTarget as HTMLInputElement).value)} />
           </label>
+          {(Boolean(nlSummary.trim()) || (cfg.backend === 'novelai' && cfg.naiNaturalLanguage)) && (
+            <label class="stn-field">
+              <span class="stn-field-head"><span class="stn-field-label">英文自然语言画面补充（NAI 自然语言增强）</span></span>
+              <input
+                class="text_pole"
+                value={nlSummary}
+                placeholder="可留空；若与新改的 Tag 不符可直接清空或改写"
+                onInput={(e) => setNlSummary((e.currentTarget as HTMLInputElement).value)}
+              />
+            </label>
+          )}
           <label class="stn-field">
             <span class="stn-field-head"><span class="stn-field-label">锚定正文原句</span><small class="stn-field-hint">用于定位内嵌段落</small></span>
             <input class="text_pole" value={anchorText} onInput={(e) => setAnchorText((e.currentTarget as HTMLInputElement).value)} />
           </label>
+          {liveAssembledPreview && (
+            <details class="stm-illust-raw-preview">
+              <summary>查看重绘将发送给 {cfg.backend} 的实时合成提示词</summary>
+              {liveAssembledPreview.characterPrompts.length > 0 ? (
+                <div class="stm-sel-preview-box">
+                  <div>
+                    <b>全局底包 (Base Prompt)：</b>
+                    <code>{liveAssembledPreview.basePrompt}</code>
+                  </div>
+                  <div class="stm-sel-preview-parts">
+                    {liveAssembledPreview.characterPrompts.map((cp, idx) => (
+                      <div key={idx}>
+                        <b>角色分区 {idx + 1}：</b>
+                        <code>{cp.prompt}{cfg.naiNaturalLanguage && cp.nl ? `. ${cp.nl}` : ''}</code>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <code>{liveAssembledPreview.fullPrompt}</code>
+              )}
+            </details>
+          )}
           <details class="stm-illust-raw-preview">
-            <summary>查看上次发送给 {item.backend} 的完整提示词（Seed: {item.seed}）</summary>
+            <summary>查看上次出图记录（{item.backend} · Seed: {item.seed}）</summary>
             <code>{item.assembled.fullPrompt}</code>
           </details>
           <div class="stm-illust-editor-foot">
@@ -888,7 +1047,7 @@ export function IllustLightbox() {
                 openStarPaint('gallery');
               }}
             >
-              <i class="fa-regular fa-images" /> 打开画廊
+              <i class="fa-solid fa-images" /> 打开画廊
             </button>
             <button type="button" class="stn-btn stn-btn-small" onClick={() => { void setIllustrationAsCurrentUserAvatar(liveItem.imageUrl); }}>
               <i class="fa-solid fa-user-check" /> 设为当前 User 头像
@@ -897,7 +1056,15 @@ export function IllustLightbox() {
               onClick={() => { void addIllustrationToUserRotation(liveItem.imageUrl, liveItem.plan.captionZh); }}>
               <i class="fa-solid fa-images" /> 加入头像轮换池
             </button>
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => downloadImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust')}>
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              title="抹除文件头块与透明通道/RGB隐写水印，导出安全晒图用纯净 PNG"
+              onClick={() => { void downloadCleanImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust'); }}
+            >
+              <i class="fa-solid fa-shield-halved" /> 去元下载
+            </button>
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => downloadOriginalImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust')}>
               <i class="fa-solid fa-download" /> 下载原图
             </button>
             {lbCtx && (
@@ -1079,16 +1246,17 @@ function syncSingleMessageDom(mesEl: Element): void {
     return;
   }
 
-  // 聚合落到同一段落后的多张插图（保持生成先后顺序；番外特典盲盒统一挂在当楼末尾典藏位 idx = -1）
+  // 聚合正文段落插图与当楼末尾的番外特典 3D 盲盒卡组
+  const storyItems = list.filter((it) => !it.bonusMeta);
+  const bonusItems = list.filter((it) => Boolean(it.bonusMeta));
+
   const groupedByPara = new Map<number, MessageIllustration[]>();
-  for (const item of list) {
-    let idx = item.bonusMeta
-      ? -1
-      : cfg.placement === 'inline'
-        ? findBestParagraphIndex(paraTexts, item.plan.anchorText)
-        : -1;
+  for (const item of storyItems) {
+    let idx = cfg.placement === 'inline'
+      ? findBestParagraphIndex(paraTexts, item.plan.anchorText)
+      : -1;
     // 若开启了文中内嵌但原句因跨轮微调仍未直接命中，尝试结合中文画面标题做宽松定位
-    if (!item.bonusMeta && cfg.placement === 'inline' && idx === -1 && item.plan.captionZh) {
+    if (cfg.placement === 'inline' && idx === -1 && item.plan.captionZh) {
       idx = findBestParagraphIndex(paraTexts, `${item.plan.anchorText} ${item.plan.captionZh}`, { allowLooseKeywordMatch: true });
     }
     const arr = groupedByPara.get(idx) ?? [];
@@ -1107,6 +1275,20 @@ function syncSingleMessageDom(mesEl: Element): void {
         ))}
       </>,
       host,
+    );
+  }
+
+  if (bonusItems.length > 0) {
+    const bonusHost = document.createElement('div');
+    bonusHost.className = `${MOUNT_CLS} stn-scope`;
+    mountHostInStory(mesText, blocks, -1, '', bonusHost);
+    render(
+      <BonusDeckStage
+        messageId={mesId}
+        items={bonusItems}
+        renderCard={(it) => <IllustCard key={it.id} messageId={mesId} item={it} embeddedInBonusDeck />}
+      />,
+      bonusHost,
     );
   }
 }
@@ -1239,6 +1421,29 @@ export function installIllustChatIntegration(): void {
         if (isErroredOrRateLimitedFloorMessage(liveMsg, settings().thinkTags).blocked) return;
 
         void (async () => {
+          const bonusCfg = normalizeBonusSettings(liveCfg.bonus);
+          const triggerBonusNow = shouldTriggerAutoBonusOnFloor(bonusCfg);
+          const activeMode = normalizeDirectorPresets(liveCfg.directorPresets).activeModeId;
+          const canSameRound =
+            Boolean(liveCfg.autoGenerate) &&
+            triggerBonusNow &&
+            bonusCfg.apiMode === 'same_round' &&
+            activeMode !== 'comic';
+
+          if (canSameRound) {
+            const rolled = drawRandomBonusThemes(bonusCfg, { count: bonusCfg.drawCount });
+            if (rolled.length > 0) {
+              updateBonusSettings({
+                recentThemeIds: [...bonusCfg.recentThemeIds, ...rolled.map((t) => t.id)].slice(-12),
+              });
+            }
+            await generateIllustrationForMessage(id, {
+              isAutoTrigger: true,
+              sameRoundBonusThemes: rolled.length > 0 ? rolled : undefined,
+            });
+            return;
+          }
+
           if (liveCfg.autoGenerate) {
             await generateIllustrationForMessage(id, { isAutoTrigger: true });
           }
@@ -1247,7 +1452,7 @@ export function installIllustChatIntegration(): void {
             afterCfg.enabled &&
             !afterCfg.autoGeneratePaused &&
             Date.now() - lastGenerationStoppedAt >= 1200 &&
-            shouldTriggerAutoBonusOnFloor(afterCfg.bonus)
+            triggerBonusNow
           ) {
             await generateBonusBlindBoxForMessage(id, { isAutoBonus: true });
           }

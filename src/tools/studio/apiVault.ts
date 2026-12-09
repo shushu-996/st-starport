@@ -4,11 +4,36 @@ import {
   unpackDirectorToolCallArguments,
   type DirectorToolCallConfig,
 } from '../../core/illust';
+import {
+  rewriteToolCallJsonPayload,
+  unwrapPresetToolCallResponse,
+} from '../../core/presetToolUnwrap';
 import { ctx, toast, type Any } from '../../st/st';
 import { withoutModelGuard } from '../model';
 import { idbGet, idbSet } from './idb';
 
 const VAULT_KEY = 'starmap_api_vault_v1';
+const ACTIVE_VAULT_ID_KEY = 'starmap_api_active_id_v1';
+
+function loadSavedActiveVaultId(): string {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return String(window.localStorage.getItem(ACTIVE_VAULT_ID_KEY) || '').trim();
+    }
+  } catch { /* ignore */ }
+  return '';
+}
+
+export function setSavedActiveVaultId(id: string): void {
+  const clean = String(id || '').trim();
+  activeVaultId.value = clean;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (clean) window.localStorage.setItem(ACTIVE_VAULT_ID_KEY, clean);
+      else window.localStorage.removeItem(ACTIVE_VAULT_ID_KEY);
+    }
+  } catch { /* ignore */ }
+}
 
 export interface ApiSourceDef {
   value: string;
@@ -54,7 +79,7 @@ export interface NativeConnProfile {
 
 export const apiVaultEntries = signal<ApiVaultEntry[]>([]);
 export const apiVaultLoaded = signal(false);
-export const activeVaultId = signal<string>('');
+export const activeVaultId = signal<string>(loadSavedActiveVaultId());
 export const apiLiveTick = signal<number>(0);
 
 let liveEventsBound = false;
@@ -123,7 +148,7 @@ export async function ensureApiVaultLoaded(): Promise<void> {
           return sameUrl;
         });
         if (hit) {
-          activeVaultId.value = hit.id;
+          setSavedActiveVaultId(hit.id);
           void syncVaultEntryToNativeProfile(hit);
         }
       }
@@ -184,7 +209,7 @@ export async function deleteApiVaultEntry(id: string): Promise<void> {
   await ensureApiVaultLoaded();
   const next = apiVaultEntries.value.filter((x) => x.id !== id);
   apiVaultEntries.value = next;
-  if (activeVaultId.value === id) activeVaultId.value = '';
+  if (activeVaultId.value === id) setSavedActiveVaultId('');
   await idbSet(VAULT_KEY, next);
 }
 
@@ -193,6 +218,7 @@ export function getLiveApiState(): {
   meta: ApiSourceDef;
   url: string;
   model: string;
+  apiKey: string;
 } {
   const c = ctx();
   const oai: Any = c.chatCompletionSettings ?? {};
@@ -209,7 +235,75 @@ export function getLiveApiState(): {
   if (!model && source === 'custom') {
     model = String(document.querySelector<HTMLSelectElement>('#model_custom_select')?.value || '').trim();
   }
-  return { source, meta, url, model };
+
+  let apiKey = '';
+  try {
+    if (meta.keySel) {
+      apiKey = String(document.querySelector<HTMLInputElement>(meta.keySel)?.value || '').trim();
+    }
+  } catch { /* ignore */ }
+
+  return { source, meta, url, model, apiKey };
+}
+
+/**
+ * 精准匹配当前生效的 API 保险箱条目（对齐 SidebarStudio v1.1 多密钥防全亮修复）：
+ * 1. 若当前选中了酒馆原生连接预设，优先精确命中绑定了该 `nativeProfileId` 的唯一卡片；
+ * 2. 多条卡片共享同渠道 + 同反代地址 + 同模型名但填写了不同 API Key 时：
+ *    优先按当前实时可见密钥或上次持久化切换的 `activeId` 唯一命中；若均无法区分不同密钥，绝不把多张不同密钥卡片全部误标为「当前」。
+ */
+export function findMatchedActiveVaultEntry(
+  vault: readonly ApiVaultEntry[],
+  live: { source: string; url: string; model: string; apiKey?: string },
+  activeId: string,
+  activeNative?: NativeConnProfile | null,
+): ApiVaultEntry | null {
+  if (!Array.isArray(vault) || vault.length === 0) return null;
+
+  if (activeNative?.id) {
+    const nativeHit = vault.find((r) => r.nativeProfileId === activeNative.id);
+    if (nativeHit) return nativeHit;
+  }
+
+  const basicMatches = vault.filter((rec) => {
+    if (activeNative?.id && rec.nativeProfileId && rec.nativeProfileId !== activeNative.id) return false;
+    if (!rec.model && !rec.url) return false;
+    if (live.source !== rec.source) return false;
+    if (rec.model && live.model !== rec.model) return false;
+    const sameUrl = rec.url
+      ? normalizeOpenAiBaseUrl(live.url) === normalizeOpenAiBaseUrl(rec.url)
+      : !live.url;
+    return sameUrl;
+  });
+
+  if (basicMatches.length === 0) {
+    return !activeNative && activeId ? (vault.find((r) => r.id === activeId) ?? null) : null;
+  }
+
+  let candidates = basicMatches;
+  const liveKey = String(live.apiKey || '').trim();
+  if (liveKey) {
+    const exactKeyHits = basicMatches.filter((r) => r.apiKey.trim() === liveKey);
+    if (exactKeyHits.length > 0) {
+      candidates = exactKeyHits;
+    } else {
+      const keylessHits = basicMatches.filter((r) => !r.apiKey.trim());
+      if (keylessHits.length > 0) candidates = keylessHits;
+      else return null;
+    }
+  }
+
+  if (activeId) {
+    const hitActive = candidates.find((r) => r.id === activeId);
+    if (hitActive) return hitActive;
+  }
+
+  if (candidates.length === 1) return candidates[0];
+
+  const distinctKeys = new Set(candidates.map((r) => r.apiKey.trim()));
+  if (distinctKeys.size > 1) return null;
+
+  return candidates[0];
 }
 
 export function getNativeConnectionProfiles(): NativeConnProfile[] {
@@ -286,7 +380,7 @@ export async function switchNativeProfile(profileId: string): Promise<boolean> {
       const profileName = String(profile?.name || profileId);
 
       const linkedVault = apiVaultEntries.value.find((e) => e.nativeProfileId === String(profileId));
-      activeVaultId.value = linkedVault?.id ?? '';
+      setSavedActiveVaultId(linkedVault?.id ?? '');
       apiLiveTick.value++;
 
       const waitLoaded = () => new Promise<void>((resolve) => {
@@ -555,7 +649,7 @@ export async function applyApiVaultEntry(rec: ApiVaultEntry): Promise<boolean> {
       const connBtn = document.querySelector<HTMLElement>('#api_button_openai');
       if (connBtn) setTimeout(() => { try { connBtn.click(); } catch { /* ignore */ } }, 100);
 
-      activeVaultId.value = rec.id;
+      setSavedActiveVaultId(rec.id);
       apiLiveTick.value++;
       toast('success', `已切换至 API「${rec.name}」并同步酒馆连接预设`);
       return true;
@@ -691,8 +785,10 @@ function extractToolCallsPayload(msg: Any, toolCallConfig?: DirectorToolCallConf
 }
 
 function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConfig): string {
-  const choice = data?.choices?.[0];
-  const msg = choice?.message ?? choice?.delta ?? data;
+  const unwrapped = !toolCallConfig ? rewriteToolCallJsonPayload(data) : null;
+  const effective: Any = unwrapped ?? data;
+  const choice = effective?.choices?.[0];
+  const msg = choice?.message ?? choice?.delta ?? effective;
   const fromTool = extractToolCallsPayload(msg, toolCallConfig);
   const reasoning = textOfChoiceField(msg?.reasoning_content) || textOfChoiceField(msg?.reasoning) || textOfChoiceField(msg?.thinking);
   if (fromTool) {
@@ -701,7 +797,17 @@ function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConf
     }
     return fromTool;
   }
-  const content = textOfChoiceField(msg?.content) || textOfChoiceField(choice?.text) || textOfChoiceField(data?.content);
+  const geminiParts = Array.isArray(effective?.candidates?.[0]?.content?.parts)
+    ? (effective.candidates[0].content.parts as Any[])
+        .filter((p) => !p?.thought && typeof p?.text === 'string')
+        .map((p) => String(p.text))
+        .join('')
+    : '';
+  const content =
+    textOfChoiceField(msg?.content) ||
+    textOfChoiceField(choice?.text) ||
+    textOfChoiceField(effective?.content) ||
+    geminiParts;
   if (content.trim()) return content;
   return reasoning;
 }
@@ -1072,6 +1178,67 @@ function readPresetEffortFallback(th: TavernHelperPresetBridge, presetName: stri
 const PRESET_DIRECTOR_REMINDER =
   '[Format Reminder] Follow the illustration director protocol placed in the chatHistory slot above: do NOT continue novel prose or output status bars; output `<thinking>...</thinking>` immediately followed by the single valid JSON object (no markdown fences).';
 
+// 仅在星绘发起「酒馆预设模式」后台导演请求的活跃生命周期内启用响应解包；
+// 平时计数为 0 直接原样透传，主聊天与其他扩展 100% 零干扰。
+const activePresetDirectorFingerprints = new Set<string[]>();
+let presetUnwrapShimInstalled = false;
+
+function extractFetchUrlString(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  if (typeof URL !== 'undefined' && input instanceof URL) return input.href;
+  if (input && typeof input === 'object' && 'url' in input && typeof input.url === 'string') {
+    return input.url;
+  }
+  return '';
+}
+
+function ensureScopedPresetFetchUnwrapperInstalled(): void {
+  if (presetUnwrapShimInstalled || typeof globalThis.fetch !== 'function') return;
+  presetUnwrapShimInstalled = true;
+  const baseFetch = globalThis.fetch;
+  const wrappedFetch: typeof fetch = async function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    if (activePresetDirectorFingerprints.size === 0) {
+      return baseFetch.call(globalThis, input, init);
+    }
+    const url = extractFetchUrlString(input);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    let matchedOwnDirectorRequest = false;
+    if (url.includes('/api/backends/chat-completions/generate') && body) {
+      if (body.includes('Follow the illustration director protocol')) {
+        matchedOwnDirectorRequest = true;
+      } else {
+        for (const probes of activePresetDirectorFingerprints) {
+          if (probes.length > 0 && probes.every((p) => body.includes(p))) {
+            matchedOwnDirectorRequest = true;
+            break;
+          }
+        }
+      }
+    }
+    const resp = await baseFetch.call(globalThis, input, init);
+    if (!matchedOwnDirectorRequest) return resp;
+    return unwrapPresetToolCallResponse(resp);
+  };
+  globalThis.fetch = wrappedFetch;
+}
+
+function acquireScopedPresetDirectorUnwrap(
+  messages: Array<{ role: string; content: string }>,
+): () => void {
+  ensureScopedPresetFetchUnwrapperInstalled();
+  const probes = messages
+    .map((m) => JSON.stringify(m.content.trim().slice(0, 48)).slice(1, -1))
+    .filter((s) => s.length >= 10)
+    .slice(0, 2);
+  activePresetDirectorFingerprints.add(probes);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activePresetDirectorFingerprints.delete(probes);
+  };
+}
+
 function spliceDirectorIntoPresetChat(
   eventData: unknown,
   reqMarker: string,
@@ -1280,6 +1447,7 @@ export async function requestChatViaStPreset(opts: {
       c,
       '为上方已完结的剧情正文提取插画分镜并输出 <thinking>...</thinking> 与唯一合法 JSON 对象（不要续写小说正文）。',
     );
+    const releaseToolUnwrap = acquireScopedPresetDirectorUnwrap(tailMessages);
     const restoreGuards = () => {
       releaseExtShield?.();
       releaseExtShield = null;
@@ -1352,6 +1520,7 @@ export async function requestChatViaStPreset(opts: {
       if (!out) throw new Error('酒馆预设模式下导演模型返回内容为空');
       return out;
     } finally {
+      releaseToolUnwrap();
       restoreGuards();
       const unbind = es?.off ? es.off.bind(es) : es?.removeListener?.bind(es);
       unbind?.(promptReadyEvt, onPromptReady);

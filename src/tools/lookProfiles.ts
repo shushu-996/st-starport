@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import {
   applyLookProfile as mapLookProfile,
   mergeLookThemeMods,
+  normalizeServerFontPath,
   packLookProfile,
   parseLookProfileJson,
   snapshotLookThemeMods,
@@ -74,6 +75,16 @@ function profileSource(): LookProfileSource {
           },
         }
       : {}),
+    ...(curFont && curFont.kind === 'local' && normalizeServerFontPath(curFont.serverPath)
+      ? {
+          activeServerFont: {
+            id: curFont.id,
+            name: curFont.name,
+            family: curFont.family,
+            serverPath: normalizeServerFontPath(curFont.serverPath)!,
+          },
+        }
+      : {}),
     studioTypo: { ...studioTypo.value },
     bigAvatar: { ...studioBigAvatar.value },
     materialLab: { ...studioMaterialLab.value },
@@ -134,7 +145,7 @@ export async function applyStoredLookProfile(profileId: string, quiet = false): 
   s.activeLookProfileId = profile.id;
   saveSettings();
 
-  // 网络字体随方案自动注册；本地字体若跨设备 ID 不同则按名称智能回退匹配
+  // 网络字体与已同步到酒馆服务端的上传字体随方案自动注册；纯本地字体若跨设备 ID 不同则按名称智能回退匹配
   let resolvedFontId = applied.activeFontId;
   if (applied.activeCloudFont?.url) {
     const cf = applied.activeCloudFont;
@@ -144,6 +155,24 @@ export async function applyStoredLookProfile(profileId: string, quiet = false): 
     } else {
       studioFonts.value = [{ id: cf.id, name: cf.name, family: cf.family, kind: 'url', url: cf.url, createdAt: Date.now() }, ...studioFonts.value];
       resolvedFontId = cf.id;
+    }
+  } else if (applied.activeServerFont && normalizeServerFontPath(applied.activeServerFont.serverPath)) {
+    const sf = applied.activeServerFont;
+    const cleanPath = normalizeServerFontPath(sf.serverPath)!;
+    const hit = studioFonts.value.find(
+      (f) => f.id === sf.id || (f.kind === 'local' && normalizeServerFontPath(f.serverPath) === cleanPath),
+    );
+    if (hit) {
+      if (!hit.serverPath) {
+        studioFonts.value = studioFonts.value.map((f) => (f.id === hit.id ? { ...f, serverPath: cleanPath } : f));
+      }
+      resolvedFontId = hit.id;
+    } else {
+      studioFonts.value = [
+        { id: sf.id, name: sf.name, family: sf.family, kind: 'local', serverPath: cleanPath, createdAt: Date.now() },
+        ...studioFonts.value,
+      ];
+      resolvedFontId = sf.id;
     }
   } else if (resolvedFontId && !studioFonts.value.some((f) => f.id === resolvedFontId) && applied.activeFontName) {
     const byName = studioFonts.value.find((f) => f.name === applied.activeFontName);
@@ -155,7 +184,7 @@ export async function applyStoredLookProfile(profileId: string, quiet = false): 
   studioBigAvatar.value = { ...applied.bigAvatar };
   studioMaterialLab.value = { ...applied.materialLab };
   themeModsMap.value = mergeLookThemeMods(themeModsMap.value, applied.themeMods) as typeof themeModsMap.value;
-  setCompressCoversDefault(applied.compressCoversDefault);
+  setCompressCoversDefault(applied.compressCoversDefault, false);
   mesLayoutOn.value = applied.settings.phoneMesLayout;
   applyFontsAndTypoToDom();
   applyMaterialLabToDom();

@@ -270,7 +270,7 @@ export function syncQuickVisionButton(): void {
   if (!btn) {
     btn = document.createElement('div');
     btn.id = VISION_BTN_ID;
-    btn.className = 'fa-regular fa-image interactable';
+    btn.className = 'fa-solid fa-image interactable';
     btn.title = '发送图片 / 表情包（自动防 413 压图与开启模型识图）';
     btn.setAttribute('role', 'button');
     btn.setAttribute('aria-label', '发送图片或表情包');

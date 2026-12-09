@@ -256,7 +256,7 @@ export default function GachaDialog() {
                 class={`stm-fate-chip subtle ${folderPool === f.name ? 'active' : ''}`}
                 onClick={() => setFolderPool(folderPool === f.name ? 'ALL' : f.name)}
               >
-                <i class="fa-regular fa-folder" aria-hidden="true" /> {f.name} ({f.count})
+                <i class="fa-solid fa-folder" aria-hidden="true" /> {f.name} ({f.count})
               </button>
             ))}
             {folderInfo.folders.length > 0 && folderInfo.uncategorizedCount > 0 && (
@@ -283,7 +283,7 @@ export default function GachaDialog() {
 
           {!candidates.length ? (
             <div class="stm-fate-empty">
-              <i class="fa-regular fa-compass" aria-hidden="true" />
+              <i class="fa-solid fa-compass" aria-hidden="true" />
               <p>当前筛选组合下没有符合条件的角色卡</p>
               <button type="button" class="stm-ghost-pill" onClick={() => { setStatusPool('all'); setFolderPool('ALL'); }}>
                 重置筛选条件

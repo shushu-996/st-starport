@@ -8,6 +8,7 @@ import { ctx, saveSettings, settings, toast, escHtml } from '../st/st';
 import { LOOK_COPY, LOOK_NAME } from '../ui/copy';
 import { quoteColor, type LookKind } from '../core/quote';
 import { bgShadeMode, clampBgShadePercent, type BgShade } from '../core/bgShade';
+import { scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
 import { currentBgShadePercent, queueShadeRefresh, refreshShade } from './bgShade';
 
 export const ACCENTS: { id: string; label: string; color: string }[] = [
@@ -118,10 +119,11 @@ export function setBgShadePercent(percent: number, deferPaint = false): void {
   if (deferPaint) {
     currentBgShadePercent.value = s.bgShadePercent;
     queueShadeRefresh();
+    scheduleAfterKeyboardSettle(saveSettings);
   } else {
     refreshShade();
+    saveSettings();
   }
-  saveSettings();
 }
 /** 酒馆「用户设置 › 聊天宽度」：屏幕宽度的百分之几（25–100）。别的美化在三栏界面里用它（见 shell.css「正文宽度」）。 */
 export function stChatWidth(): number {

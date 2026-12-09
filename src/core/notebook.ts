@@ -4,7 +4,7 @@
  * - 金句摘录记录角色名、头像、存档 ID、楼层号、原句正文与玩家批注；
  * - 支持整套手账 JSON 备份导出与合并导入。
  */
-import { matchSearch } from './text';
+import { rankHybridDocuments } from './hybridSearch';
 
 export const DEFAULT_MEMO_GROUPS = ['小剧场', '常用指令', '剧情灵感', '随手记'] as const;
 
@@ -108,7 +108,7 @@ export function filterMemos(
   const scope = opts.scope ?? 'all';
   const curAv = String(opts.currentAvatar ?? '').trim();
 
-  return sortMemos(memos).filter((m) => {
+  const scoped = sortMemos(memos).filter((m) => {
     if (grp && grp !== 'all' && normalizeMemoGroup(m.group) !== grp) return false;
     const boundAv = String(m.cardAvatar ?? '').trim();
     if (scope === 'available' && curAv) {
@@ -118,9 +118,20 @@ export function filterMemos(
     } else if (scope === 'global-only') {
       if (boundAv) return false;
     }
-    if (q && !matchSearch(q, m.title, m.content, m.group, m.cardName)) return false;
     return true;
   });
+
+  if (!q) return scoped;
+  return rankHybridDocuments(
+    scoped.map((m, i) => ({
+      item: m,
+      titleText: `${m.title} ${m.group ?? ''} ${m.cardName ?? ''}`,
+      bodyText: m.content ?? '',
+      recencyOrder: scoped.length - i,
+      boost: m.pinned ? 0.8 : 0,
+    })),
+    q,
+  ).map((h) => h.item);
 }
 
 export function sortQuotes(quotes: readonly QuoteMarkItem[]): QuoteMarkItem[] {
@@ -140,11 +151,21 @@ export function filterQuotes(
 ): QuoteMarkItem[] {
   const q = String(opts.query ?? '').trim();
   const wantChar = String(opts.charName ?? '').trim();
-  return sortQuotes(quotes).filter((item) => {
+  const scoped = sortQuotes(quotes).filter((item) => {
     if (wantChar && wantChar !== 'all' && item.charName !== wantChar) return false;
-    if (q && !matchSearch(q, item.text, item.note, item.charName)) return false;
     return true;
   });
+  if (!q) return scoped;
+  return rankHybridDocuments(
+    scoped.map((item, i) => ({
+      item,
+      titleText: `${item.charName} ${item.note ?? ''}`,
+      bodyText: item.text,
+      recencyOrder: scoped.length - i,
+      boost: item.pinned ? 0.8 : 0,
+    })),
+    q,
+  ).map((h) => h.item);
 }
 
 export function serializeNotebookBundle(

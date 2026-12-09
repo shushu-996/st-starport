@@ -3,9 +3,12 @@ import {
   anchorToRosterEntry,
   buildRosterAutoExtractPrompt,
   buildRosterJsonExport,
+  composeAdaptiveRosterStaticTags,
+  detectCharacterFormMode,
   emptyRosterFields,
   extractBaiBaiRosterEntries,
   extractChatu8RosterEntries,
+  extractDirectorFloorSnapshots,
   formatRosterForDirectorPrompt,
   inferCharacterNameFromFileName,
   looksLikeBookOrCardTitle,
@@ -698,5 +701,330 @@ describe('charRoster — card-shared face-lock library, cover direct lock, on-de
     expect(c8Imported[0].name).toBe('阿黎');
     expect(c8Imported[0].aliases).toEqual(['小黎']);
     expect(c8Imported[0].refImage).toBe('data:image/png;base64,iVBORw0KGgo=');
+  });
+
+  it('performs morphological state-aware character prompt rewriting for animal transformation, age shift, chibi, hairstyle disguise, and permanent changes (v3.5.18)', () => {
+    const maleLead = makeEntry('沈清晏', {
+      fields: {
+        sex: '1boy',
+        hair: 'long silver hair',
+        eyes: 'golden eyes',
+        skin: 'pale skin',
+        body: 'tall, muscular, broad shoulders, mature male',
+        extra: 'silver glasses, small scar on brow',
+        outfit: 'black trench coat, white dress shirt, black tie',
+      },
+      refImage: 'user/images/shen_human.png',
+    });
+    const heroine = makeEntry('林晚', {
+      fields: {
+        sex: '1girl',
+        hair: 'very long black hair, hime cut',
+        eyes: 'emerald eyes',
+        body: 'tall, mature female, large breasts, long legs',
+        extra: 'mole under eye, red hair ribbon',
+        outfit: 'navy office blazer, pencil skirt',
+      },
+      refImage: 'user/images/lin_human.png',
+    });
+
+    // 1) 单人完全兽化（变成小猫）：彻底剔除 1boy/tall/muscular/long hair/旧风衣，继承 golden eyes + silver fur + 小配饰，且 GPT 不垫入人类肖像图
+    const soloAnimalNai = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '沈清晏在一阵白雾后缩成了一只毛茸茸的猫咪',
+        captionZh: '魔药变猫',
+        charDynamicTags: 'boy, fluffy kitten, curled up, peeking out from oversized black coat, surprised',
+        userDynamicTags: '',
+        interactionTags: 'close-up, from above',
+        sceneTags: 'oversized black trench coat piled on wooden floor, fallen eyeglasses beside paws, indoor lighting',
+        presentCharacters: [
+          {
+            name: '沈清晏',
+            form: 'full_animal',
+            dynamicTags: 'boy, fluffy kitten, curled up, peeking out from oversized black coat, surprised',
+          },
+        ],
+      },
+      roster: [maleLead],
+      charName: '沈清晏',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+      naiUseCharPrompts: true,
+    });
+    expect(soloAnimalNai.basePrompt).toContain('no humans, animal focus');
+    expect(soloAnimalNai.basePrompt).not.toContain('1boy');
+    expect(soloAnimalNai.characterPrompts).toHaveLength(1);
+    const catPartition = toNaiCharCaptionPrompt(soloAnimalNai.characterPrompts[0].prompt);
+    expect(catPartition).toContain('golden eyes');
+    expect(catPartition).toContain('silver fur');
+    expect(catPartition).toContain('fluffy kitten');
+    expect(catPartition).not.toMatch(/\b(?:1boy|boy|tall|muscular|broad shoulders|long silver hair|white dress shirt)\b/i);
+
+    const soloAnimalGpt = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '沈清晏变成了一只小猫',
+        captionZh: '魔药变猫',
+        charDynamicTags: 'fluffy kitten, curled up in oversized coat',
+        userDynamicTags: '',
+        interactionTags: 'close-up',
+        sceneTags: 'wooden floor',
+        presentCharacters: [
+          { name: '沈清晏', dynamicTags: 'fluffy kitten, feral, curled up in oversized coat' },
+        ],
+      },
+      roster: [maleLead],
+      charName: '沈清晏',
+      backend: 'openai',
+      oaiModel: 'image-2',
+    });
+    expect(soloAnimalGpt.refImages).toBeUndefined();
+    expect(soloAnimalGpt.fullPrompt).toContain('Transformed non-human animal form');
+    expect(soloAnimalGpt.fullPrompt).not.toContain('Bound to Reference Portrait');
+    expect(soloAnimalGpt.fullPrompt).not.toContain('muscular');
+
+    // 2) 双人同框（女主常态人形抱着变猫的男主）：顶层人数为 1girl, animal，仅保留女主的参考立绘垫图
+    const duoHumanAndCatNai = validateAndAssemblePrompts({
+      plan: {
+        cast: 'both',
+        anchorText: '林晚弯腰抱起变成小猫的沈清晏',
+        captionZh: '抱起变猫的他',
+        charDynamicTags: 'fluffy kitten, resting in arms, narrowed eyes',
+        userDynamicTags: 'holding cat, gentle smile, looking down',
+        interactionTags: 'upper body, holding animal',
+        sceneTags: 'living room, oversized coat piled on floor',
+        presentCharacters: [
+          { name: '林晚', form: 'normal', dynamicTags: 'smile, looking down, white cardigan' },
+          { name: '沈清晏', form: 'full_animal', dynamicTags: 'fluffy kitten, resting in arms, narrowed eyes' },
+        ],
+      },
+      roster: [maleLead, heroine],
+      charName: '沈清晏',
+      userName: '林晚',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+      naiUseCharPrompts: true,
+    });
+    expect(duoHumanAndCatNai.basePrompt).toContain('1girl, animal');
+    expect(duoHumanAndCatNai.basePrompt).not.toContain('1boy');
+    expect(duoHumanAndCatNai.basePrompt).not.toContain('solo');
+    expect(duoHumanAndCatNai.refImages).toEqual([{ name: '林晚', imageUrl: 'user/images/lin_human.png' }]);
+
+    // 3) 防误判：常态人类角色怀里抱着一只宠物小猫时，绝不能误判成 full_animal！
+    expect(
+      detectCharacterFormMode({
+        dynamicTags: 'smile, looking at viewer, holding a cute white kitten, white sweater',
+      }),
+    ).toBe('normal');
+
+    // 4) 幼年化（age_shift）与 Q版（chibi）：剥离 tall / mature / large breasts 等冲突成人体态词，保留发色瞳色与泪痣
+    const deAgedNai = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '林晚变成了五岁的小女孩',
+        captionZh: '童年回溯',
+        charDynamicTags: 'young child, little girl, oversized shirt, surprised, looking up',
+        userDynamicTags: '',
+        interactionTags: 'full body, from above',
+        sceneTags: 'bedroom',
+        presentCharacters: [
+          { name: '林晚', dynamicTags: 'young child, little girl, oversized shirt, surprised, looking up' },
+        ],
+      },
+      roster: [heroine],
+      charName: '林晚',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+    });
+    expect(deAgedNai.fullPrompt).toContain('emerald eyes');
+    expect(deAgedNai.fullPrompt).toContain('mole under eye');
+    expect(deAgedNai.fullPrompt).not.toMatch(/\b(?:tall|mature female|large breasts|long legs|navy office blazer)\b/i);
+
+    // 5) 伪装剪短/盘发（outfit_hair）：保留原发色兜底，不再硬塞冲突旧发长或误删新短发 Tag
+    expect(
+      composeAdaptiveRosterStaticTags(heroine, 'outfit_hair', 'short hair, bob cut, black hoodie, serious, looking away'),
+    ).toContain('black hair');
+    expect(
+      composeAdaptiveRosterStaticTags(heroine, 'outfit_hair', 'short hair, bob cut, black hoodie, serious, looking away'),
+    ).not.toContain('very long');
+    const disguisedNai = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '林晚戴上短假发伪装潜入',
+        captionZh: '短发潜入',
+        charDynamicTags: 'short hair, bob cut, black hoodie, serious, looking away',
+        userDynamicTags: '',
+        interactionTags: 'upper body',
+        sceneTags: 'night street',
+        presentCharacters: [
+          { name: '林晚', form: 'outfit_hair', dynamicTags: 'short hair, bob cut, black hoodie, serious, looking away' },
+        ],
+      },
+      roster: [heroine],
+      charName: '林晚',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+    });
+    expect(disguisedNai.fullPrompt).toContain('short hair');
+    expect(disguisedNai.fullPrompt).toContain('bob cut');
+    expect(disguisedNai.fullPrompt).not.toContain('very long black hair');
+
+    // 6) 楼层演进快照：吸收永久 changes（且保护 [全局锁定] 角色），临时变身绝不污染永久常服台账
+    const rawWithChangesAndAnimal = JSON.stringify({
+      scenes: [
+        {
+          cast: 'both',
+          captionZh: '断发与变猫',
+          presentCharacters: [
+            { name: '林晚', form: 'outfit_hair', dynamicTags: 'short black hair, white shirt, serious, looking ahead' },
+            { name: '沈清晏', form: 'full_animal', dynamicTags: 'fluffy silver kitten, collar with bell' },
+          ],
+        },
+      ],
+      changes: [
+        { name: '林晚', field: 'hair', value: 'short black hair, bob cut' },
+        { name: '沈清晏', field: 'hair', value: 'bald' },
+      ],
+    });
+    const parsedPlans = parseDirectorPlans(rawWithChangesAndAnimal, '林晚挥剑斩断长发。');
+    const lockedSet = new Set<string>(['沈清晏']);
+    const deltas = extractDirectorFloorSnapshots(
+      rawWithChangesAndAnimal,
+      parsedPlans,
+      [maleLead, heroine],
+      12,
+      lockedSet,
+    );
+    // 沈清晏既处于 [全局锁定] 又处于 full_animal 临时变身，绝不写入楼层持久快照；林晚记录剪发与白衬衫
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0].name).toBe('林晚');
+    expect(deltas[0].snap.hair).toBe('short black hair, bob cut');
+    expect(deltas[0].snap.outfit).toContain('white shirt');
+  });
+
+  it('guards strictly against new prompt pollution and false-positive form misfires on normal scenes (v3.5.19)', () => {
+    const heroine = makeEntry('林晚', {
+      fields: {
+        sex: '1girl',
+        hair: 'very long black hair, blunt bangs, hime cut',
+        eyes: 'emerald eyes, long eyelashes',
+        body: 'tall, mature female, large breasts, long legs',
+        extra: 'silver glasses, scar across chest',
+        outfit: 'navy office blazer, pencil skirt',
+      },
+      refImage: 'user/images/lin_human.png',
+    });
+
+    // 1) 常态防短发漂移零退化：未显式标 form="outfit_hair" 时，弱副 API 幻觉出的 short hair 仍被 100% 拦截，且刘海/姬发式/常服毫发无损
+    const normalAntiDrift = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '林晚站在办公室窗前微笑',
+        captionZh: '窗前微笑',
+        charDynamicTags: 'short hair, bob cut, smile, looking at viewer',
+        userDynamicTags: '',
+        interactionTags: 'upper body',
+        sceneTags: 'office, window light',
+        presentCharacters: [{ name: '林晚', dynamicTags: 'short hair, bob cut, smile, looking at viewer' }],
+      },
+      roster: [heroine],
+      charName: '林晚',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+    });
+    expect(normalAntiDrift.fullPrompt).toContain('very long black hair');
+    expect(normalAntiDrift.fullPrompt).toContain('blunt bangs');
+    expect(normalAntiDrift.fullPrompt).toContain('hime cut');
+    expect(normalAntiDrift.fullPrompt).toContain('navy office blazer');
+    expect(normalAntiDrift.fullPrompt).not.toContain('short hair');
+
+    // 2) 毛领大衣（white fur collar / fur trim）与猫玩偶（cat plushie）绝不误判为 full_animal
+    expect(
+      detectCharacterFormMode({
+        dynamicTags: 'white fur collar, faux fur, fur trim, holding cat plushie, serious, looking at viewer',
+      }),
+    ).toBe('normal');
+
+    // 3) 浅蓝吊带睡裙（baby blue / babydoll）与“怀抱小孩”绝不误判为 age_shift（成人体态词完整保留）
+    expect(
+      detectCharacterFormMode({
+        dynamicTags: 'baby blue dress, babydoll, holding a young child, smile, looking down',
+        nl: 'She gently holds a baby in her arms while talking to an old man.',
+      }),
+    ).toBe('normal');
+    const babyBlueAssembled = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '林晚穿着浅蓝色睡裙',
+        captionZh: '浅蓝睡裙',
+        charDynamicTags: 'baby blue dress, smile, looking at viewer',
+        userDynamicTags: '',
+        interactionTags: 'full body',
+        sceneTags: 'bedroom',
+        presentCharacters: [{ name: '林晚', dynamicTags: 'baby blue dress, smile, looking at viewer' }],
+      },
+      roster: [heroine],
+      charName: '林晚',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+    });
+    expect(babyBlueAssembled.fullPrompt).toContain('large breasts');
+    expect(babyBlueAssembled.fullPrompt).toContain('tall');
+
+    // 4) 原生狐耳/兽耳角色卡在日常楼层保持 normal，绝不丢默认常服、不断穿搭快照时间线
+    const innateFoxGirl = makeEntry('涂山铃', {
+      fields: {
+        sex: '1girl',
+        hair: 'long white hair',
+        eyes: 'amber eyes',
+        body: 'slender',
+        extra: 'fox ears, fluffy fox tail',
+        outfit: 'red miko kimono, white kosode',
+      },
+    });
+    expect(
+      detectCharacterFormMode({
+        dynamicTags: 'fox ears, fox tail, grin, looking at viewer',
+        baseEntry: innateFoxGirl,
+      }),
+    ).toBe('normal');
+    const foxAssembled = validateAndAssemblePrompts({
+      plan: {
+        cast: 'char',
+        anchorText: '涂山铃晃了晃狐狸耳朵',
+        captionZh: '狐耳少女',
+        charDynamicTags: 'fox ears, grin, looking at viewer',
+        userDynamicTags: '',
+        interactionTags: 'upper body',
+        sceneTags: 'shrine',
+        presentCharacters: [{ name: '涂山铃', dynamicTags: 'fox ears, grin, looking at viewer' }],
+      },
+      roster: [innateFoxGirl],
+      charName: '涂山铃',
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+    });
+    expect(foxAssembled.fullPrompt).toContain('red miko kimono');
+
+    // 5) 完全兽化时不自动把 glasses / scar across chest / long eyelashes 硬塞到猫咪脸上（防与地上掉落眼镜重复成两副或诱发人类胸耳）
+    const catStatic = composeAdaptiveRosterStaticTags(heroine, 'full_animal', 'fluffy kitten, sitting');
+    expect(catStatic).toContain('emerald eyes');
+    expect(catStatic).toContain('black fur');
+    expect(catStatic).not.toMatch(/glasses|scar|eyelashes/i);
+
+    // 6) changes 台账防污染：拒绝把临时湿发/凌乱（wet hair, messy hair）写进永久快照，且漏写颜色的剪短发自动补回原发色
+    const wetHairJson = JSON.stringify({
+      scenes: [{ cast: 'char', presentCharacters: [{ name: '林晚', dynamicTags: 'wet hair, smile' }] }],
+      changes: [{ name: '林晚', field: 'hair', value: 'wet hair, messy hair' }],
+    });
+    expect(extractDirectorFloorSnapshots(wetHairJson, parseDirectorPlans(wetHairJson, '雨夜'), [heroine], 5)).toEqual([]);
+
+    const colorlessCutJson = JSON.stringify({
+      scenes: [{ cast: 'char', presentCharacters: [{ name: '林晚', form: 'outfit_hair', dynamicTags: 'short hair, smile' }] }],
+      changes: [{ name: '林晚', field: 'hair', value: 'short hair, bob cut' }],
+    });
+    const cutDeltas = extractDirectorFloorSnapshots(colorlessCutJson, parseDirectorPlans(colorlessCutJson, '断发'), [heroine], 6);
+    expect(cutDeltas[0].snap.hair).toBe('black hair, short hair, bob cut');
   });
 });

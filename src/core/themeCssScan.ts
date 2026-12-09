@@ -2,6 +2,7 @@ export interface ScannedCssImage {
   url: string;
   selector: string;
   label: string;
+  propName?: string;
 }
 
 export interface ScannedDecorText {
@@ -373,16 +374,42 @@ function findSelectorBefore(css: string, bracePos: number): string {
   return css.slice(i + 1, bracePos).replace(/\s+/g, ' ').trim();
 }
 
-function friendlySelectorLabel(sel: string): string {
-  const s = sel.toLowerCase();
-  if (s.includes('#chat') && s.includes('mes')) return '聊天气泡 / 消息区';
-  if (s.includes('#chat')) return '聊天主视窗';
-  if (s.includes('avatar')) return '头像框装饰';
-  if (s.includes('send_form') || s.includes('send_textarea')) return '底部输入栏';
-  if (s.includes('top-bar') || s.includes('top-settings')) return '顶部栏装饰';
+function friendlySelectorLabel(sel: string, propName = ''): string {
+  const s = `${sel} ${propName}`.toLowerCase();
+  if ((s.includes('#chat') && s.includes('mes')) || s.includes('bubble')) return '聊天气泡 / 消息区';
+  if (s.includes('avatar') || (s.includes('frame') && !s.includes('bg'))) return '头像框装饰';
+  if (s.includes('send_form') || s.includes('send_textarea') || s.includes('input')) return '底部输入栏';
+  if (s.includes('top-bar') || s.includes('top-settings') || s.includes('header')) return '顶部栏装饰';
   if (s.includes('qr') || s.includes('quick')) return '快捷回复栏';
-  if (s.includes('body') || s.includes('bg')) return '全局背景层';
-  return sel.length > 42 ? `${sel.slice(0, 42)}…` : (sel || '全局样式');
+  if (s.includes('sticker') || s.includes('stamp') || s.includes('corner') || s.includes('ornament')) return '贴纸 / 装饰角标';
+  if (s.includes('#chat')) return '聊天主视窗';
+  if (s.includes('body') || s.includes('bg') || s.includes('back') || s.includes('wall') || s.includes('paper') || s.includes('cover')) return '全局背景层';
+  const cleanSel = sel.trim();
+  if ((cleanSel === ':root' || cleanSel === 'html') && propName.startsWith('--')) return '主题变量插图';
+  if (cleanSel === ':root' || cleanSel === 'html') return '全局主题插图';
+  return cleanSel.length > 42 ? `${cleanSel.slice(0, 42)}…` : (cleanSel || '全局样式');
+}
+
+/**
+ * 将酒馆相对资源路径（如 backgrounds/room (night).jpg）安全编码为可直接拼入 CSS url(...) 的路径，
+ * 兼容无引号 url(...)、单双引号以及已含 %20 的路径（不重复二次编码）。
+ */
+export function encodeCssAssetUrl(rawPath: string): string {
+  const trimmed = String(rawPath ?? '').trim();
+  if (!trimmed || /^(?:blob:|data:|https?:)/i.test(trimmed)) return trimmed;
+  const qIdx = trimmed.indexOf('?');
+  const pathname = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+  const query = qIdx >= 0 ? trimmed.slice(qIdx) : '';
+  const encoded = pathname
+    .split('/')
+    .map((seg) => {
+      if (!seg) return '';
+      let decoded = seg;
+      try { decoded = decodeURIComponent(seg); } catch { /* keep raw */ }
+      return encodeURIComponent(decoded).replace(/[()']/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    })
+    .join('/');
+  return `${encoded}${query}`;
 }
 
 export function scanCssImages(rawCss: string): ScannedCssImage[] {
@@ -404,11 +431,17 @@ export function scanCssImages(rawCss: string): ScannedCssImage[] {
     const selector = braceIdx >= 0 ? findSelectorBefore(clean, braceIdx) : ':root';
     if (/@font-face/i.test(selector)) continue;
 
+    const declStart = Math.max(braceIdx >= 0 ? braceIdx + 1 : 0, clean.lastIndexOf(';', m.index) + 1);
+    const declHead = clean.slice(declStart, m.index);
+    const propMatch = declHead.match(/([-\w]+)\s*:/);
+    const propName = propMatch ? propMatch[1].trim() : '';
+
     seen.add(u);
     out.push({
       url: u,
       selector,
-      label: friendlySelectorLabel(selector),
+      label: friendlySelectorLabel(selector, propName),
+      ...(propName ? { propName } : {}),
     });
   }
   return out;

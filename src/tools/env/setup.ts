@@ -13,7 +13,15 @@ import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe,
 import { markDeleted } from '../../st/store';
 import { decodeWardrobeSnapKey } from '../../core/ecosystem';
 import { migrateProfile, migrateWorlds, unnamedRegex, worldDefault, type WorldFacts } from '../../core/setup';
-import { applyWardrobeSnapshot, currentApiStationId, currentWardrobeSnapKey, switchApiStationById } from '../ecosystem';
+import {
+  applyWardrobeSnapshot,
+  currentAcuPlotPresetName,
+  currentApiStationId,
+  currentWardrobeSnapKey,
+  injectAcuPlotPresetToCurrentChat,
+  injectAcuTemplatePresetToCurrentChat,
+  switchApiStationById,
+} from '../ecosystem';
 import { applyIllustTarget, currentLiveIllustTarget } from '../illust/engine';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, setModel, withoutModelGuard, writePresetModel, type ModelChoice } from '../model';
 import { updateSource } from '../sources';
@@ -63,7 +71,7 @@ export function migrateAll(): void {
 }
 
 export function profileEmpty(p: EnvProfile): boolean {
-  return !p.preset && !p.model && !p.apiStation && !p.illustTarget && !p.wardrobeSnap && !p.theme && !Object.keys(p.worlds ?? {}).length && !Object.keys(p.regex ?? {}).length;
+  return !p.preset && !p.model && !p.apiStation && !p.illustTarget && !p.wardrobeSnap && !p.acuTemplate && !p.acuPlot && !p.theme && !Object.keys(p.worlds ?? {}).length && !Object.keys(p.regex ?? {}).length;
 }
 
 /** 这张卡哪些项是本卡专用（美化、人设除外）。 */
@@ -75,6 +83,8 @@ export function overriddenKeys(p: EnvProfile | undefined): string[] {
     ...(p.model ? ['model'] : []),
     ...(p.illustTarget ? ['illustTarget'] : []),
     ...(p.wardrobeSnap ? ['wardrobeSnap'] : []),
+    ...(p.acuTemplate ? ['acuTemplate'] : []),
+    ...(p.acuPlot ? ['acuPlot'] : []),
     ...Object.keys(p.worlds ?? {}).map((w) => `w:${w}`),
     ...Object.keys(p.regex ?? {}).map((id) => `r:${id}`),
   ];
@@ -104,6 +114,8 @@ function setProfileKey(p: EnvProfile, key: string, value: unknown): void {
   else if (key === 'apiStation') { if (!value) delete p.apiStation; else p.apiStation = String(value); }
   else if (key === 'illustTarget') { if (!value) delete p.illustTarget; else p.illustTarget = String(value); }
   else if (key === 'wardrobeSnap') { if (!value) delete p.wardrobeSnap; else p.wardrobeSnap = String(value); }
+  else if (key === 'acuTemplate') { if (!value) delete p.acuTemplate; else p.acuTemplate = String(value); }
+  else if (key === 'acuPlot') { if (!value) delete p.acuPlot; else p.acuPlot = String(value); }
   else if (key.startsWith('w:')) { const w = key.slice(2); p.worlds ??= {}; if (value === undefined) delete p.worlds[w]; else p.worlds[w] = !!value; }
   else if (key.startsWith('r:')) { const id = key.slice(2); p.regex ??= {}; if (value === undefined) delete p.regex[id]; else p.regex[id] = !!value; }
 }
@@ -115,6 +127,8 @@ export function profileValue(p: EnvProfile, key: string): unknown {
   if (key === 'apiStation') return p.apiStation;
   if (key === 'illustTarget') return p.illustTarget;
   if (key === 'wardrobeSnap') return p.wardrobeSnap;
+  if (key === 'acuTemplate') return p.acuTemplate;
+  if (key === 'acuPlot') return p.acuPlot;
   if (key.startsWith('w:')) return p.worlds?.[key.slice(2)];
   if (key.startsWith('r:')) return p.regex?.[key.slice(2)];
   return undefined;
@@ -129,6 +143,8 @@ export function liveValue(key: string): unknown {
   if (key === 'apiStation') return currentApiStationId();
   if (key === 'illustTarget') return currentLiveIllustTarget();
   if (key === 'wardrobeSnap') return currentWardrobeSnapKey();
+  if (key === 'acuTemplate') return '';
+  if (key === 'acuPlot') return currentAcuPlotPresetName();
   if (key.startsWith('w:')) return globalWorlds().includes(key.slice(2));
   if (key.startsWith('r:')) {
     const r = globalRegex().find((x: Any) => String(x.id) === key.slice(2));
@@ -173,6 +189,18 @@ export async function applyLive(changes: Record<string, unknown>, { inChatLoad =
     const parsed = decodeWardrobeSnapKey(wardrobeSnap);
     if (parsed && (await applyWardrobeSnapshot(parsed.avatarId, parsed.presetId, true))) {
       done.push('wardrobeSnap');
+    }
+  }
+  if ('acuTemplate' in changes) {
+    const tpl = String(changes.acuTemplate ?? '').trim();
+    if (await injectAcuTemplatePresetToCurrentChat(tpl)) {
+      done.push('acuTemplate');
+    }
+  }
+  if ('acuPlot' in changes) {
+    const plot = String(changes.acuPlot ?? '').trim();
+    if (injectAcuPlotPresetToCurrentChat(plot)) {
+      done.push('acuPlot');
     }
   }
   for (const [key, v] of Object.entries(changes)) {

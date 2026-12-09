@@ -1,18 +1,23 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   MATERIAL_LAB_PRESETS,
   scanCssHardcodedColors,
 } from '../../core/materialLab';
 import {
+  encodeCssAssetUrl,
   generateHarmonyPalette,
   INSTANT_SLICED_FONTS,
   scanCssDecorTexts,
   scanCssImages,
   TEXT_STYLE_RECIPES,
   type BigAvatarMode,
+  type ScannedCssImage,
   type TextDecoStyle,
 } from '../../core/themeCssScan';
+import { bgFiles, bgTick, chatUploads, currentChatBg, loadBgFiles } from '../../look/chatBg';
 import { currentStTheme, loadThemes, lookOn, stThemes } from '../../look/look';
+import { openDrawer } from '../../shell/drawers';
+import { ctx, currentCharacter } from '../../st/st';
 import {
   activeFontId,
   addCloudFontUrl,
@@ -20,9 +25,11 @@ import {
   compressCoversDefault,
   deleteStudioFont,
   exportModifiedStTheme,
+  getThemeCoverPreviewUrl,
   readNativeStAvatarStyle,
   recheckExternalAvatarFit,
   replaceThemeCoverSlot,
+  replaceThemeCoverWithStBg,
   resetStudioBigAvatar,
   resetStudioMaterialLab,
   resetStudioTypo,
@@ -31,6 +38,7 @@ import {
   setCompressCoversDefault,
   setNativeStAvatarStyle,
   setStudioBigAvatarMode,
+  setThemeCoverFollowStBg,
   startSliderPeek,
   studioBigAvatar,
   studioFonts,
@@ -44,6 +52,7 @@ import {
   updateThemeDecorText,
   updateThemePalette,
   useInstantSlicedFont,
+  type ReplacedCoverSlot,
 } from '../../tools/studio/themeStudio';
 import { Empty } from '../common';
 import { Section } from './parts';
@@ -121,7 +130,7 @@ export function BigAvatarStudioCard() {
               onClick={() => updateStudioBigAvatar({ hiResExternal: !cfg.hiResExternal })}
               title="无需改服务器 config.yaml，自动将聊天中的 96×144 压缩缩略图替换为无损角色原图"
             >
-              <i class="fa-regular fa-image" aria-hidden="true" /> 高清原图防糊：{cfg.hiResExternal ? '开' : '关'}
+              <i class="fa-solid fa-image" aria-hidden="true" /> 高清原图防糊：{cfg.hiResExternal ? '开' : '关'}
             </button>
             <button
               type="button"
@@ -352,7 +361,15 @@ export function BigAvatarStudioCard() {
                 onClick={() => updateStudioBigAvatar({ cardFrame: !cfg.cardFrame })}
                 title="为每条消息加上微光高光圆角卡片边框与底面，让立绘与底层暗纹收束在精致卡片内"
               >
-                <i class="fa-regular fa-square" aria-hidden="true" /> 精致消息卡片框：{cfg.cardFrame ? '开' : '关'}
+                {cfg.cardFrame ? (
+                  <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+                    <rect x="1" y="1" width="12" height="12" rx="3" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.4" />
+                    <path d="M3.8 7.1L6 9.3L10.3 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                ) : (
+                  <span class="stm-hollow-sq" aria-hidden="true" />
+                )}{' '}
+                精致消息卡片框：{cfg.cardFrame ? '开' : '关'}
               </button>
               {!isPoster && cfg.mode !== 'polaroid' && (
                 <>
@@ -628,7 +645,7 @@ export function FontsTypoPanel() {
 
       <Section
         title="自定义字体库"
-        hint="支持上传本地 .ttf / .otf / .woff2 字体文件（保存在本地浏览器数据库）或添加在线字体 CSS 链接。"
+        hint="排版滑块、在线字体与上传的 .ttf / .otf / .woff2 字体文件都会自动同步到酒馆后台（切链接、换设备不丢；若超大字体被反代限额拦截则自动回退保存在当前浏览器）。"
         actions={
           <>
             <input
@@ -737,7 +754,7 @@ export function FontsTypoPanel() {
                 <div class="stm-api-card-main">
                   <div class="stm-greet-title-row">
                     <b>{f.name}</b>
-                    <span class="stm-greet-grp">{f.kind === 'local' ? '本地字体' : '在线字体'}</span>
+                    <span class="stm-greet-grp">{f.kind === 'local' ? (f.serverPath ? '本地上传 · 已同步后台' : '本地上传 · 仅当前链接') : '在线字体'}</span>
                   </div>
                 </div>
                 <div class="stm-greet-acts">
@@ -747,7 +764,7 @@ export function FontsTypoPanel() {
                     </button>
                   )}
                   <button type="button" class="stm-ghost-pill danger" onClick={() => void deleteStudioFont(f.id)}>
-                    <i class="fa-regular fa-trash-can" aria-hidden="true" />
+                    <i class="fa-solid fa-trash-can" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -1085,14 +1102,270 @@ export function MaterialLabPanel() {
   );
 }
 
+function CoverSlotThumb({ src, className = 'stm-cover-slot-thumb' }: { src: string; className?: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) {
+    return (
+      <span class={`${className} is-fallback`} title="原外链图片无法加载或当前未选背景">
+        <i class="fa-solid fa-image" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <img
+      class={className}
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
+interface StBgCandidate {
+  key: string;
+  path: string;
+  label: string;
+  thumb: string;
+}
+
+function describeCoverSlotSubtitle(sl: ScannedCssImage, rep: ReplacedCoverSlot | undefined, curBgName: string): string {
+  const baseLoc = sl.propName?.startsWith('--') ? `${sl.selector} · ${sl.propName}` : sl.selector;
+  if (!rep) return baseLoc;
+  if (rep.mode === 'follow-st-bg') {
+    return curBgName ? `已绑定跟随酒馆背景 · ${curBgName}` : '已绑定跟随酒馆背景（当前未选背景）';
+  }
+  if (rep.mode === 'st-bg') {
+    return `已选酒馆背景 · ${rep.stBgLabel || rep.stBgPath || ''}`;
+  }
+  if (rep.origKB && rep.newKB) {
+    return `已换本地图 (${rep.origKB}KB → ${rep.newKB}KB)`;
+  }
+  return '已替换本地图片';
+}
+
+function ThemeCoverPickerModal({
+  themeName,
+  slot,
+  rep,
+  onClose,
+}: {
+  themeName: string;
+  slot: ScannedCssImage;
+  rep: ReplacedCoverSlot | undefined;
+  onClose: () => void;
+}) {
+  void bgTick.value;
+  void bgFiles.value;
+  const [search, setSearch] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void loadBgFiles();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  const curBg = currentChatBg();
+  const char = currentCharacter();
+  const charAvatar = String(char?.avatar ?? '');
+  const uploads = chatUploads();
+  const files = bgFiles.value;
+
+  const candidates: StBgCandidate[] = [];
+  if (charAvatar && charAvatar !== 'none') {
+    const charPath = `characters/${charAvatar}`;
+    candidates.push({
+      key: `char:${charAvatar}`,
+      path: charPath,
+      label: `当前角色卡图 · ${String(char?.name || charAvatar)}`,
+      thumb: ctx().getThumbnailUrl?.('avatar', charAvatar) ?? encodeCssAssetUrl(charPath),
+    });
+  }
+  for (const up of uploads) {
+    const rawName = (up.split('/').pop() ?? up).replace(/\.[^.]+$/, '');
+    candidates.push({
+      key: `up:${up}`,
+      path: up,
+      label: `本聊天 · ${rawName}`,
+      thumb: encodeCssAssetUrl(up),
+    });
+  }
+  for (const f of files) {
+    const rawName = f.replace(/\.[^.]+$/, '');
+    const bgPath = `backgrounds/${f}`;
+    candidates.push({
+      key: `bg:${f}`,
+      path: bgPath,
+      label: rawName,
+      thumb: ctx().getThumbnailUrl?.('bg', f) ?? encodeCssAssetUrl(bgPath),
+    });
+  }
+
+  const q = search.trim().toLowerCase();
+  const filtered = q
+    ? candidates.filter((c) => c.label.toLowerCase().includes(q) || c.path.toLowerCase().includes(q))
+    : candidates;
+
+  const isFollowing = rep?.mode === 'follow-st-bg';
+
+  return (
+    <div
+      class="stm-style-editor-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div class="stm-cover-picker-modal" role="dialog" aria-modal="true" aria-label={`换图：${slot.label}`}>
+        <div class="stm-cover-picker-head">
+          <b>换图 · {slot.label}</b>
+          <button type="button" class="stm-ghost-pill" onClick={onClose} aria-label="关闭">
+            <i class="fa-solid fa-xmark" aria-hidden="true" /> 关闭
+          </button>
+        </div>
+
+        <div class="stm-cover-picker-body">
+          <div class={`stm-cover-quick-card ${isFollowing ? 'is-active' : ''}`}>
+            <CoverSlotThumb src={curBg.thumb} />
+            <div class="stm-cover-quick-main">
+              <b>跟随酒馆当前背景</b>
+              <small>
+                {curBg.name
+                  ? `当前：${curBg.name}（以后在酒馆背景面板或单卡背景切图会自动同步）`
+                  : '当前未选背景（在酒馆背景面板选图后此处自动同步）'}
+              </small>
+            </div>
+            <div class="stm-cover-quick-acts">
+              <button
+                type="button"
+                class="stm-ghost-pill primary"
+                onClick={async () => {
+                  await setThemeCoverFollowStBg(themeName, slot.url);
+                  onClose();
+                }}
+              >
+                {isFollowing ? '已绑定' : '跟随此背景'}
+              </button>
+              <button
+                type="button"
+                class="stm-ghost-pill"
+                onClick={() => {
+                  onClose();
+                  openDrawer('backgrounds');
+                }}
+                title="打开酒馆自带背景管理面板"
+              >
+                <i class="fa-solid fa-panorama" aria-hidden="true" /> 酒馆背景
+              </button>
+            </div>
+          </div>
+
+          <div class="stm-cover-quick-card">
+            <div class="stm-cover-quick-main">
+              <b>手机 / 电脑本地相册上传</b>
+              <small>
+                {compressCoversDefault.value
+                  ? '默认自动压成高清 WebP 省内存（动图 GIF 原样保留）'
+                  : '按原文件格式存入本机浏览器'}
+              </small>
+            </div>
+            <div class="stm-cover-quick-acts">
+              <button
+                type="button"
+                class="stm-ghost-pill primary"
+                onClick={() => fileRef.current?.click()}
+              >
+                <i class="fa-solid fa-upload" aria-hidden="true" /> 本地选图
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  const input = e.currentTarget as HTMLInputElement;
+                  const f = input.files?.[0];
+                  input.value = '';
+                  if (f) {
+                    await replaceThemeCoverSlot(themeName, slot.url, f);
+                    onClose();
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <div class="stm-cover-lib-head">
+            <b>从酒馆背景库直接选图（{filtered.length}）</b>
+            {candidates.length > 6 && (
+              <input
+                type="search"
+                class="text_pole"
+                style={{ width: '170px', maxWidth: '100%', padding: '4px 8px', fontSize: '12px' }}
+                placeholder="搜索背景名…"
+                value={search}
+                onInput={(e) => setSearch((e.currentTarget as HTMLInputElement).value)}
+              />
+            )}
+          </div>
+
+          {!filtered.length ? (
+            <small class="stn-muted">
+              {candidates.length ? '没有匹配该名字的酒馆背景。' : '酒馆背景库暂无图片，可点上方「酒馆背景」面板上传或直接本地选图。'}
+            </small>
+          ) : (
+            <div class="stm-cover-lib-grid">
+              {filtered.map((item) => {
+                const active = rep?.mode === 'st-bg' && rep.stBgPath === item.path;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    class={`stm-cover-lib-item ${active ? 'is-active' : ''}`}
+                    title={item.label}
+                    onClick={async () => {
+                      await replaceThemeCoverWithStBg(themeName, slot.url, item.path, item.label);
+                      onClose();
+                    }}
+                  >
+                    <img class="stm-cover-lib-img" src={item.thumb} alt="" loading="lazy" />
+                    <span class="stm-cover-lib-name">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function CoversAndTextsPanel() {
   void studioTick.value;
+  void bgTick.value;
   void loadThemes();
+  const [pickingSlot, setPickingSlot] = useState<ScannedCssImage | null>(null);
   const tName = !lookOn.value ? currentStTheme() : '';
   const baseTheme = stThemes.value.find((x) => x.name === tName);
 
   if (!tName || !baseTheme) {
-    return <Empty>请先切到一套酒馆第三方美化（如月色书房），即可自动扫描其中的背景插图与装饰文案。</Empty>;
+    return (
+      <Empty>
+        请先切到一套酒馆第三方美化（如月色书房），即可自动扫描其中的背景插图与装饰文案。
+        <div style={{ marginTop: '10px' }}>
+          <button type="button" class="stm-ghost-pill primary" onClick={() => openDrawer('backgrounds')}>
+            <i class="fa-solid fa-panorama" aria-hidden="true" /> 打开酒馆背景面板
+          </button>
+        </div>
+      </Empty>
+    );
   }
 
   const css = String(baseTheme.custom_css ?? '');
@@ -1101,12 +1374,14 @@ export function CoversAndTextsPanel() {
   const mod = themeModsMap.value[tName] ?? {};
   const replacedCovers = mod.covers ?? {};
   const replacedTexts = mod.texts ?? {};
+  const curBg = currentChatBg();
+  const activeModalSlot = pickingSlot ? (slots.find((s) => s.url === pickingSlot.url) ?? pickingSlot) : null;
 
   return (
     <div class="stm-studio-stack">
       <Section
         title={`主题插图替换（共扫出 ${slots.length} 处图片）`}
-        hint="自动提取当前美化 CSS 中的背景图、贴纸与装饰框；上传新图时默认自动压成高清 WebP（动图 GIF 原样保留），省内存不卡顿。"
+        hint="自动提取当前美化 CSS 中的背景图、贴纸与装饰框；点「换图」可直接选用酒馆背景库、绑定跟随酒馆当前背景，或从本地相册上传（默认自动压成高清 WebP）。"
         actions={
           <>
             {Object.keys(replacedCovers).length > 0 && (
@@ -1139,27 +1414,22 @@ export function CoversAndTextsPanel() {
           <div class="stm-cover-slot-grid">
             {slots.map((sl) => {
               const rep = replacedCovers[sl.url];
+              const previewUrl = getThemeCoverPreviewUrl(tName, sl.url, rep);
               return (
                 <div key={sl.url} class={`stm-cover-slot-card ${rep ? 'is-replaced' : ''}`}>
-                  <img class="stm-cover-slot-thumb" src={sl.url} alt="" loading="lazy" />
+                  <CoverSlotThumb src={previewUrl} />
                   <div class="stm-cover-slot-main">
                     <b>{sl.label}</b>
-                    <small class="stn-muted">{rep ? `已替换 (${rep.origKB}KB → ${rep.newKB}KB)` : sl.selector}</small>
+                    <small class="stn-muted">{describeCoverSlotSubtitle(sl, rep, curBg.name)}</small>
                   </div>
                   <div class="stm-greet-acts">
-                    <label class="stm-ghost-pill primary" style={{ cursor: 'pointer' }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          const f = (e.currentTarget as HTMLInputElement).files?.[0];
-                          if (f) void replaceThemeCoverSlot(tName, sl.url, f);
-                          (e.currentTarget as HTMLInputElement).value = '';
-                        }}
-                      />
+                    <button
+                      type="button"
+                      class="stm-ghost-pill primary"
+                      onClick={() => setPickingSlot(sl)}
+                    >
                       换图
-                    </label>
+                    </button>
                     {rep && (
                       <button type="button" class="stm-ghost-pill" onClick={() => void resetThemeCoverSlot(tName, sl.url)}>
                         还原
@@ -1172,6 +1442,15 @@ export function CoversAndTextsPanel() {
           </div>
         )}
       </Section>
+
+      {activeModalSlot && (
+        <ThemeCoverPickerModal
+          themeName={tName}
+          slot={activeModalSlot}
+          rep={replacedCovers[activeModalSlot.url]}
+          onClose={() => setPickingSlot(null)}
+        />
+      )}
 
       <Section
         title={`装饰文案改写（共扫出 ${texts.length} 处）`}

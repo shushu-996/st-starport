@@ -3656,7 +3656,7 @@ function syncMultiSelectionDomInPlace() {
       btn.innerHTML = `<i class="fa-solid fa-check-double"></i> 完成${count > 0 ? ` (${count})` : ''}`;
     } else {
       btn.classList.remove('is-active-mode');
-      btn.innerHTML = `<i class="fa-regular fa-square-check"></i> 多选`;
+      btn.innerHTML = `<i class="fa-solid fa-square-check"></i> 多选`;
     }
   });
 
@@ -5793,7 +5793,7 @@ function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, avai
           <i class="fa-solid fa-star"></i> 收藏
         </button>
         <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-fav-off" ${disAttr} title="批量取消收藏">
-          <i class="fa-regular fa-star"></i> 取消收藏
+          <i class="fa-solid fa-star"></i> 取消收藏
         </button>
         <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-export" ${disAttr} title="将已勾选的多个 User（含头像、描述、随身设定、状态快照）一键打包导出为分享包">
           <i class="fa-solid fa-file-export"></i> 导出分享包
@@ -5988,7 +5988,7 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
               node.kind === 'parent'
                 ? `
                   <button type="button" class="st-pw-filter-pill ${state.activeFilter === node.sectionId ? 'active' : ''}" data-filter="${escapeAttr(node.sectionId)}" title="筛选大类「${escapeAttr(node.parentName)}」及其全部子分组">
-                    <i class="fa-regular fa-folder-open"></i> ${sanitizeHtml(node.parentName)} (${node.uniqueCount})
+                    <i class="fa-solid fa-folder-open"></i> ${sanitizeHtml(node.parentName)} (${node.uniqueCount})
                   </button>
                 `
                 : `
@@ -6420,7 +6420,7 @@ function renderCustomGroupChipsHtml(persona, settings) {
               .map(
                 (gName) => `
                   <span class="st-pw-char-chip st-pw-group-chip">
-                    <span class="st-pw-group-chip-jump" data-group="${escapeAttr(gName)}" title="点击在左侧筛选该分组下的所有 User"><i class="fa-regular fa-folder" style="opacity:0.75;margin-right:3px;"></i>${sanitizeHtml(gName)}</span>
+                    <span class="st-pw-group-chip-jump" data-group="${escapeAttr(gName)}" title="点击在左侧筛选该分组下的所有 User"><i class="fa-solid fa-folder" style="opacity:0.75;margin-right:3px;"></i>${sanitizeHtml(gName)}</span>
                     <button type="button" class="st-pw-chip-remove st-pw-group-chip-remove" data-group="${escapeAttr(gName)}" title="从分组「${escapeAttr(gName)}」移出">×</button>
                   </span>
                 `
@@ -7719,7 +7719,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
               <i class="fa-solid fa-file-export"></i> 导出分享包
             </button>
             ${showAvatarRotation ? `<button type="button" class="menu_button st-pw-mini-btn st-pw-avatar-rotation-btn">
-              <i class="fa-regular fa-images" aria-hidden="true"></i> 头像轮换
+              <i class="fa-solid fa-images" aria-hidden="true"></i> 头像轮换
             </button>` : ''}
           </div>
           <div class="st-pw-detail-meta-inputs">
@@ -9436,7 +9436,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
           <div class="st-pw-folder-header st-pw-parent-folder-header">
             <div class="st-pw-folder-title-wrap st-pw-folder-toggle" data-section-id="${escapeAttr(node.sectionId)}">
               <i class="fa-solid fa-chevron-${isParentCollapsed ? 'right' : 'down'} st-pw-folder-arrow"></i>
-              <i class="fa-regular fa-folder${isParentCollapsed ? '' : '-open'} st-pw-folder-icon"></i>
+              <i class="fa-solid fa-folder${isParentCollapsed ? '' : '-open'} st-pw-folder-icon"></i>
               <span class="st-pw-folder-name">${sanitizeHtml(node.parentName)}</span>
               <span class="st-pw-folder-count">${node.uniqueCount}</span>
               <span class="st-pw-tiny-tag">${node.children.length}子组</span>
@@ -10459,7 +10459,7 @@ function mountWardrobePickerWidget(
                 <div class="st-pw-folder-header st-pw-parent-folder-header">
                   <div class="st-pw-folder-title-wrap st-pw-picker-folder-toggle" data-section-id="${escapeAttr(node.sectionId)}">
                     <i class="fa-solid fa-chevron-${isParentCol ? 'right' : 'down'} st-pw-folder-arrow"></i>
-                    <i class="fa-regular fa-folder${isParentCol ? '' : '-open'} st-pw-folder-icon"></i>
+                    <i class="fa-solid fa-folder${isParentCol ? '' : '-open'} st-pw-folder-icon"></i>
                     <span class="st-pw-folder-name">${sanitizeHtml(node.parentName)}</span>
                     <span class="st-pw-folder-count">${node.uniqueCount}</span>
                     <span class="st-pw-tiny-tag">${node.children.length}子组</span>
@@ -10586,7 +10586,7 @@ function mountWardrobePickerWidget(
                     node.kind === 'parent'
                       ? `
                         <button type="button" class="st-pw-filter-pill ${activeTab === node.sectionId ? 'active' : ''}" data-picker-tab="${escapeAttr(node.sectionId)}">
-                          <i class="fa-regular fa-folder-open"></i> ${sanitizeHtml(node.parentName)} (${node.uniqueCount})
+                          <i class="fa-solid fa-folder-open"></i> ${sanitizeHtml(node.parentName)} (${node.uniqueCount})
                         </button>
                       `
                       : `

@@ -3,7 +3,7 @@
  * 导航条上的「环境」按钮显示问题数；完整内容在「这张卡」页面里。
  */
 import { computed, signal } from '@preact/signals';
-import { currentCharacter, loaded, reloadChatSafe, saveSettings, type Any } from '../st/st';
+import { currentCharacter, loaded, reloadChatSafe, saveSettings, toast, type Any } from '../st/st';
 import { archiveVersion, cardInfo, currentPresetName, importCardWorld } from '../tools/cards/cards';
 import { enablePluginsAndReload, planFor } from '../tools/env/autoapply';
 import { currentBookScopes } from '../tools/flow/capture';
@@ -14,6 +14,7 @@ import { chatTick } from './Shell';
 import { openDrawers } from './drawers';
 import { sourcesTick } from '../tools/sources';
 import { cardGroup, setGroupAllowed, thTick } from '../tools/scripts/th';
+import { fixMvuScriptHealth, inspectMvuScriptHealth } from '../tools/vars/mvuControl';
 
 /** Bumped after actions so the panel re-reads ST state. */
 export const statusTick = signal(0);
@@ -122,9 +123,45 @@ function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
       ? { level: 'ok', text: `酒馆助手角色脚本 ${info.scripts.total} 个已启用`, detail: info.scripts.names.slice(0, 4).join('、') }
       : { level: 'warn', text: '这张卡的脚本还没允许运行', detail: `${info.scripts.total} 个`,
         action: { label: '允许运行', run: async () => { const g = cardGroup(info.avatar); if (g) await setGroupAllowed(g, true); bump(); } } });
-    const mvu = mvuState(info.avatar);
-    if (mvu) sc.push({ level: mvu.running ? 'ok' : 'warn', text: mvu.running ? 'MVU 变量正常更新' : 'MVU 变量不会更新', detail: mvu.why });
+    if (!info.isCurrent) {
+      const mvu = mvuState(info.avatar);
+      if (mvu) sc.push({ level: mvu.running ? 'ok' : 'warn', text: mvu.running ? 'MVU 变量正常更新' : 'MVU 变量不会更新', detail: mvu.why });
+    }
   } else sc.push({ level: 'info', text: '这张卡没有酒馆助手脚本' });
+  if (info.isCurrent) {
+    const health = inspectMvuScriptHealth();
+    if (health.state === 'conflict') {
+      sc.push({
+        level: 'warn',
+        text: 'MVU 框架多脚本双开冲突',
+        detail: health.summary,
+        action: {
+          label: '一键去重',
+          run: async () => {
+            const msg = await fixMvuScriptHealth();
+            toast('success', msg);
+            bump();
+          },
+        },
+      });
+    } else if (health.state === 'disabled') {
+      sc.push({
+        level: 'warn',
+        text: 'MVU 变量不会更新',
+        detail: health.summary,
+        action: {
+          label: '一键启用',
+          run: async () => {
+            const msg = await fixMvuScriptHealth();
+            toast('success', msg);
+            bump();
+          },
+        },
+      });
+    } else if (health.state === 'healthy' && health.allLoaders.length > 0) {
+      sc.push({ level: 'ok', text: 'MVU 变量正常更新', detail: health.summary });
+    }
+  }
   sections.push({ title: '脚本', lines: sc });
 
   // ---- 插件

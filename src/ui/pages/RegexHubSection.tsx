@@ -264,7 +264,7 @@ export function RegexHubSection() {
           </button>
           {groups.map((g) => (
             <button key={g} type="button" class={`stm-pill ${groupFilter === g ? 'active' : ''}`} onClick={() => setGroupFilter(g)}>
-              <i class="fa-regular fa-folder" aria-hidden="true" /> {g}
+              <i class="fa-solid fa-folder" aria-hidden="true" /> {g}
             </button>
           ))}
         </div>
@@ -370,10 +370,10 @@ export function RegexHubSection() {
                     </label>
                     <div class="stm-greet-foot">
                       <button type="button" class="stm-ghost-pill" onClick={() => void duplicateItem(it)}>
-                        <i class="fa-regular fa-copy" aria-hidden="true" /> 复制
+                        <i class="fa-solid fa-copy" aria-hidden="true" /> 复制
                       </button>
                       <button type="button" class="stm-ghost-pill danger" onClick={() => void removeItem(it)}>
-                        <i class="fa-regular fa-trash-can" aria-hidden="true" /> 删除
+                        <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除
                       </button>
                       <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => void saveEdited(it)}>
                         保存规则

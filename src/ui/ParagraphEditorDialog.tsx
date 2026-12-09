@@ -373,7 +373,7 @@ export function ParagraphEditorDialog() {
                       disabled={saving}
                       onClick={() => { void runRewrite(); }}
                     >
-                      <i class="fa-solid fa-sparkles" />
+                      <i class="fa-solid fa-wand-magic-sparkles" />
                       <span>AI 重写</span>
                     </button>
                   )}

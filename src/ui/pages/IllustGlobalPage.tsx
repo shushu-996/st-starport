@@ -28,6 +28,7 @@ import {
   findDuplicatePersonaAnchorKeys,
   formatStyleBoundRecipeSummary,
   hasStyleBoundRecipe,
+  ILLUST_WIDE_FIT_OPTIONS,
   isBuiltinDirectorModeId,
   isValidDirectorThinkingId,
   listDirectorModeOptions,
@@ -94,6 +95,7 @@ import {
   exportDirectorTransportToJsonFile,
   fetchOpenAiImageModels,
   generateSampleTestImage,
+  getBonusSettings,
   getDirectorPresets,
   getDirectorTransport,
   getIllustConfig,
@@ -117,6 +119,7 @@ import {
   takeoverFromBaiBaiImage,
   takeoverFromChatu8,
   testDirectorToolTransport,
+  updateBonusSettings,
   updateDirectorPresets,
   updateDirectorTransport,
   updateIllustConfig,
@@ -734,7 +737,7 @@ export function IllustGlobalPage() {
           <i class="fa-solid fa-address-card" aria-hidden="true" /> ④ 角色库
         </button>
         <button type="button" role="tab" aria-selected={illustTab === 'gallery'} class={illustTab === 'gallery' ? 'active' : ''} onClick={() => setIllustTab('gallery')}>
-          <i class="fa-regular fa-images" aria-hidden="true" /> ⑤ 插图画廊
+          <i class="fa-solid fa-images" aria-hidden="true" /> ⑤ 插图画廊
         </button>
         {privAddon?.Component && (
           <button type="button" role="tab" aria-selected={illustTab === 'delivery'} class={illustTab === 'delivery' ? 'active' : ''} onClick={() => setIllustTab('delivery')}>
@@ -780,13 +783,63 @@ export function IllustGlobalPage() {
                   <i class="fa-solid fa-stop" /> 停止生图
                 </button>
               )}
+              {(() => {
+                const bonusCfg = getBonusSettings();
+                const bonusAutoOn = bonusCfg.triggerMode !== 'off';
+                return (
+                  <button
+                    type="button"
+                    class={`stm-quick-pill ${bonusAutoOn ? 'on' : ''}`}
+                    onClick={() => {
+                      if (bonusAutoOn) {
+                        updateBonusSettings({
+                          triggerMode: 'off',
+                          lastActiveTriggerMode: bonusCfg.triggerMode === 'always' ? 'always' : 'random',
+                        });
+                        toast('info', '已关闭番外盲盒自动掉落（仍可点右侧「🎁 番外工坊」或楼层礼盒手动抽取）');
+                      } else {
+                        const nextMode = bonusCfg.lastActiveTriggerMode || 'random';
+                        updateBonusSettings({ triggerMode: nextMode });
+                        toast(
+                          'success',
+                          nextMode === 'always'
+                            ? '已开启番外盲盒自动掉落（每层 AI 回复必掉）'
+                            : `已开启番外盲盒自动掉落（每楼 ${bonusCfg.dropChance}% 概率惊喜掉落）`,
+                        );
+                      }
+                    }}
+                    title={
+                      bonusAutoOn
+                        ? '点一下立即关闭番外盲盒自动随楼掉落'
+                        : '当前未开启番外自动掉落；点一下即可开启（具体概率与 32 套词库可点右侧「番外工坊」调整）'
+                    }
+                  >
+                    <i class={`fa-solid ${bonusAutoOn ? 'fa-check' : 'fa-gift'}`} />{' '}
+                    {bonusAutoOn
+                      ? bonusCfg.triggerMode === 'always'
+                        ? '番外自动：常驻'
+                        : `番外自动：${bonusCfg.dropChance}%`
+                      : '番外自动：关'}
+                  </button>
+                );
+              })()}
               <button
                 type="button"
-                class="stm-quick-pill on"
-                onClick={() => openBonusBoxDialog(undefined, 'draw')}
-                title="打开番外特典盲盒工坊：抽取画报封面/拍立得/平行企划 AU 变装小卡，或管理 24+ 套特典盲盒词库"
+                class={`stm-quick-pill ${cfg.autoLockCharacters !== false ? 'on' : ''}`}
+                onClick={() => {
+                  const next = cfg.autoLockCharacters === false;
+                  updateIllustConfig({ autoLockCharacters: next });
+                  toast(
+                    'info',
+                    next
+                      ? '已开启正文新登场人物自动建档（番外盲盒永不自动生成人物）'
+                      : '已关闭自动生成新人物：后续生图不再自动往角色库加人',
+                  );
+                }}
+                title="控制正文生图遇到新具名角色时是否自动写入本卡角色库（番外盲盒永不自动生成人物；可在角色库内多选批量删除）"
               >
-                <i class="fa-solid fa-gift" /> 番外盲盒
+                <i class={`fa-solid ${cfg.autoLockCharacters !== false ? 'fa-check' : 'fa-user-slash'}`} />{' '}
+                {cfg.autoLockCharacters !== false ? '自动建人物：开' : '自动建人物：关'}
               </button>
               <button
                 type="button"
@@ -810,12 +863,20 @@ export function IllustGlobalPage() {
                 onClick={() => setShowHowTo((v) => !v)}
                 title="查看聊天里的三种生图方式"
               >
-                <i class="fa-regular fa-circle-question" /> 使用说明
+                <i class="fa-solid fa-circle-question" /> 使用说明
               </button>
             </div>
           </div>
 
           <div class="stm-illust-top-picks">
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              title="打开番外特典盲盒工坊：手动抽取番外小卡、管理 32 套冬雪版精雕词库或调整掉落概率与 3D 皮肤"
+              onClick={() => openBonusBoxDialog(undefined, 'draw')}
+            >
+              <i class="fa-solid fa-gift" /> 番外工坊
+            </button>
             <label class="stm-top-mode-pick" title={activeDirectorOpt?.hint || '切换导演分镜模式'}>
               <i class="fa-solid fa-clapperboard" aria-hidden="true" />
               <select
@@ -917,7 +978,7 @@ export function IllustGlobalPage() {
         {showHowTo && (
           <div class="stm-howto-card">
             <div class="stm-howto-head">
-              <b><i class="fa-regular fa-compass" /> 聊天里的三种生图方式</b>
+              <b><i class="fa-solid fa-compass" /> 聊天里的三种生图方式</b>
               <button type="button" class="stn-linkbtn" onClick={() => setShowHowTo(false)}>收起</button>
             </div>
             <div class="stm-howto-grid">
@@ -1497,8 +1558,8 @@ export function IllustGlobalPage() {
                   </div>
                   <div class="stn-switch-row">
                     <div class="stn-switch-text">
-                      <span>对话式生图附带角色参考图垫图</span>
-                      <small>对 `gpt-4o-image` / `gemini-*-image` 自动发送角色参考立绘，不支持时无感回退纯文本外貌设定</small>
+                      <span>附带角色库参考图真垫图锁脸</span>
+                      <small>标准图像接口自动走 `/images/edits` 垫图、对话接口走多模态参考图（竖立绘自动放大五官特写），中转不支持时无感回退文字锁脸</small>
                     </div>
                     <Toggle
                       checked={cfg.oaiSendRefImages !== false}
@@ -1861,9 +1922,9 @@ export function IllustGlobalPage() {
                 type="button"
                 class={`stm-quick-pill ${cfg.useBaiBaiBook !== false ? 'on' : ''}`}
                 onClick={() => updateIllustConfig({ useBaiBaiBook: cfg.useBaiBaiBook === false })}
-                title="同步读取柏宝书记录的当前楼层服装与场景状态"
+                title="自动同步读取柏宝书或龙血玄黄·数据库记录的当前楼层人物穿着、伤势与场景状态，防生图穿帮"
               >
-                <i class="fa-solid fa-shirt" /> 同步柏宝书服装状态
+                <i class="fa-solid fa-shirt" /> 同步柏宝书 / 龙血服装状态
               </button>
               <button
                 type="button"
@@ -1873,7 +1934,36 @@ export function IllustGlobalPage() {
               >
                 <i class="fa-solid fa-eye-slash" /> 新图默认收起
               </button>
+              <button
+                type="button"
+                class={`stm-quick-pill ${cfg.cleanDownloadByDefault ? 'on' : ''}`}
+                onClick={() => updateIllustConfig({ cleanDownloadByDefault: !cfg.cleanDownloadByDefault })}
+                title="开启后，点击楼层插图右上角快捷下载按钮时默认自动抹除文件头与隐写水印（⋯ 菜单与灯箱仍可单独选择）"
+              >
+                <i class="fa-solid fa-shield-halved" /> 快捷下载默认去元
+              </button>
             </div>
+
+            <label class="stn-field" style={{ marginTop: '4px' }}>
+              <span class="stn-field-head">
+                <span class="stn-field-label">宽屏楼层插图排布与填满方式（消除竖图右侧留空）</span>
+              </span>
+              <select
+                class="text_pole stn-select"
+                value={cfg.wideFitMode ?? 'compact'}
+                onChange={(e) =>
+                  updateIllustConfig({
+                    wideFitMode: (e.currentTarget as HTMLSelectElement).value as NonNullable<typeof cfg.wideFitMode>,
+                  })
+                }
+              >
+                {ILLUST_WIDE_FIT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             {!isGptMode && (
               <details class="stm-fold">
@@ -3764,7 +3854,7 @@ export function IllustGlobalPage() {
                       title="拖入或粘贴 NovelAI 原图，一键提取画师串、隐写水印与参数"
                       onClick={() => { void openNaiInspector({ preferredTab: 'style' }); }}
                     >
-                      <i class="fa-solid fa-magnifying-glass-sparkles" /> 解析 NAI 图
+                      <i class="fa-solid fa-wand-magic-sparkles" /> 解析 NAI 图
                     </button>
                     <button
                       type="button"
@@ -4456,7 +4546,7 @@ export function IllustGlobalPage() {
                               toast('success', `已复制副本「${copyName}」`);
                             }}
                           >
-                            <i class="fa-regular fa-copy" /> 复制副本
+                            <i class="fa-solid fa-copy" /> 复制副本
                           </button>
                         </div>
                         <div class="stm-sec-act-group">

@@ -11,6 +11,7 @@ import {
   ensureApiLiveEventsBound,
   ensureApiVaultLoaded,
   fetchModelsFromEndpoint,
+  findMatchedActiveVaultEntry,
   getApiSourceMeta,
   getLiveApiState,
   getNativeConnectionProfiles,
@@ -66,7 +67,7 @@ export function ApiVaultSection() {
       group: inferApiGroup(cur.source, cur.model, ''),
       source: cur.source,
       url: cur.url,
-      apiKey: '',
+      apiKey: cur.apiKey || '',
       model: cur.model,
     });
   };
@@ -119,21 +120,8 @@ export function ApiVaultSection() {
     toast('success', '已存入本地 API 连接库');
   };
 
-  const isEntryActive = (rec: ApiVaultEntry): boolean => {
-    const sameUrl = rec.url
-      ? normalizeOpenAiBaseUrl(live.url) === normalizeOpenAiBaseUrl(rec.url)
-      : !live.url;
-    const matchesLive =
-      Boolean(rec.model || rec.url) &&
-      live.source === rec.source &&
-      (!rec.model || live.model === rec.model) &&
-      sameUrl;
-    const linkedActive = Boolean(activeNative && rec.nativeProfileId && activeNative.id === rec.nativeProfileId);
-    const otherNativeSelected = Boolean(activeNative && rec.nativeProfileId && activeNative.id !== rec.nativeProfileId);
-    return linkedActive || (!otherNativeSelected && (matchesLive || (!activeNative && curId === rec.id)));
-  };
-
-  const activeVaultEntry = entries.find(isEntryActive);
+  const activeVaultEntry = findMatchedActiveVaultEntry(entries, live, curId, activeNative);
+  const isEntryActive = (rec: ApiVaultEntry): boolean => Boolean(activeVaultEntry && activeVaultEntry.id === rec.id);
   const activeBannerLabel = activeNative?.name || activeVaultEntry?.name || '';
 
   return (
@@ -437,7 +425,7 @@ export function ApiVaultSection() {
                         }
                       }}
                     >
-                      <i class="fa-regular fa-trash-can" aria-hidden="true" />
+                      <i class="fa-solid fa-trash-can" aria-hidden="true" />
                     </button>
                   </div>
                 </div>

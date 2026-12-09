@@ -42,10 +42,13 @@
 
 .st-ps-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100vw;
   width: 100dvw;
+  height: 100vh;
   height: 100dvh;
-  z-index: 100150;
+  z-index: 2147483626;
   background: var(--ps-overlay, rgba(4, 5, 8, 0.76));
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -526,7 +529,7 @@
 .st-ps-picker-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 100155;
+  z-index: 2147483627;
   background: var(--ps-overlay-soft);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
@@ -1144,7 +1147,7 @@ select.st-ps-select {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 100165;
+  z-index: 2147483629;
   pointer-events: none;
   padding: 5px 10px;
   border-radius: 6px;
@@ -1994,7 +1997,7 @@ select.st-ps-select {
   padding: 0;
   background: transparent;
   color: inherit;
-  z-index: 100160;
+  z-index: 2147483628;
   max-width: min(400px, 92dvw);
 }
 

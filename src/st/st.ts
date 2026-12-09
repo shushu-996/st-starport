@@ -14,7 +14,8 @@ import { SIDE_EFFECT_MACRO } from '../core/macros';
 import type { CardRecord, ModelChoice, RegexOwner, SourceRecord } from '../core/cards';
 import type { RosterCharacterEntry } from '../core/charRoster';
 import type { ChatSaveNote } from '../core/chatNotes';
-import type { LookProfile } from '../core/lookProfile';
+import type { LookProfile, ThemeStudioSyncSnapshot } from '../core/lookProfile';
+import type { MvuSnapshotRecord } from '../core/mvu';
 import type { MemoItem, QuoteMarkItem } from '../core/notebook';
 import type { GlobalTabPrefs } from '../core/tabPrefs';
 import type { AvatarRotation } from '../core/avatarRotation';
@@ -289,6 +290,7 @@ export type IllustBackendId = 'novelai' | 'sdwebui' | 'comfyui' | 'openai';
 
 export type IllustOrientationMode = 'auto' | 'portrait' | 'landscape';
 export type IllustDisplaySize = 'small' | 'medium' | 'large' | 'full';
+export type IllustWideFitMode = 'compact' | 'ambient' | 'full-width' | 'cover' | 'stretch';
 export type NaiUcPresetId = 'heavy' | 'light' | 'human_focus' | 'none';
 
 /** 玩家在星港内自建保存的整套生图方案（一键切换通道、模型、采样、尺寸、画风与 Vibe） */
@@ -378,10 +380,14 @@ export interface IllustConfig {
   landscapeWidth: number;
   landscapeHeight: number;
   displaySize: IllustDisplaySize;
+  /** 宽屏聊天栏内插图横向排布与填满方式：compact=默认520px卡片 / ambient=满宽流光虚化底 / full-width=全宽原比例放大 / cover=满宽CG裁切填满 / stretch=满宽强制横向拉伸 */
+  wideFitMode?: IllustWideFitMode;
   /** 画师串预设库视图模式：九宫格画廊 (grid) / 紧凑列表 (list) */
   styleViewMode?: 'grid' | 'list';
   autoCollapse: boolean;
   useBaiBaiBook: boolean;
+  /** 快捷下载按钮是否默认执行三层去元数据纯净下载（防晒图被扒画师串与隐写参数） */
+  cleanDownloadByDefault?: boolean;
   /** 单楼最少生成插图张数（0 = 允许平淡过渡楼层自动跳过不出图；手动点击与划线生图保底至少 1 张） */
   minImages?: number;
   /** 单楼最多生成插图张数（>= 1 不设硬上限，导演按不同高光场景拆解，不凑数） */
@@ -595,6 +601,8 @@ export interface StnSettings {
   lookProfiles: Record<string, LookProfile>;
   /** 当前选中的星航美化方案（仅用于方案栏高亮） */
   activeLookProfileId?: string;
+  /** 主题美化实时排版、云端字体与实验室参数的轻量服务端同步快照（切链接/换域名/换设备自动恢复） */
+  themeStudioSync?: ThemeStudioSyncSnapshot;
   /** 百楼防卡防烫与第 0 楼美化 <style> 驻留守护（默认开启） */
   perfEngineEnabled?: boolean;
   /** 动态楼层渲染窗口（默认开启：手机保留 28 楼 / 电脑保留 64 楼，上翻按需展开） */
@@ -623,6 +631,8 @@ export interface StnSettings {
   quoteMarks: Record<string, QuoteMarkItem>;
   /** NovelAI Vibe 氛围参考库（键：vibe id；编码正文存 `/user/files/` 或本地 IndexedDB） */
   vibes: Record<string, VibeItem>;
+  /** 按聊天存档保存的 MVU 变量 SL 快照点（键：`char:<avatar>::<chatId>` 或 `group:<id>::<chatId>`） */
+  mvuSnapshots?: Record<string, MvuSnapshotRecord[]>;
 }
 
 /**
@@ -655,6 +665,10 @@ export interface EnvProfile {
   illustTarget?: string;
   /** 本卡专用人设衣柜状态快照（`<avatarId>::<presetId>`） */
   wardrobeSnap?: string;
+  /** 本卡专用「龙血玄黄·数据库」表格模板预设名（仅注入当前聊天，不污染全局） */
+  acuTemplate?: string;
+  /** 本卡专用「龙血玄黄·数据库」剧情推进预设名（仅注入当前聊天，不污染全局） */
+  acuPlot?: string;
   /** 卡的美化：和这张卡聊天时整个界面换成这套酒馆主题（见 look/cardLook.ts）。 */
   theme?: string;
   /** 全局世界书在这张卡和默认不一样时：停用（false）/ 启用（true），按书名。只给这张卡用的书挂成附加世界书，不记在这里。 */
@@ -705,6 +719,7 @@ export function settings(): StnSettings {
   s.illustProfiles ??= {};
   s.lookProfiles ??= {};
   s.vibes ??= {};
+  s.mvuSnapshots ??= {};
   s.chatNotes ??= {};
   s.memos ??= {};
   s.quoteMarks ??= {};

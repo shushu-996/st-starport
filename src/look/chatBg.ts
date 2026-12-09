@@ -14,12 +14,21 @@ function watch(): void {
   const el = document.getElementById('bg1');
   if (!el) return;
   watching = true;
-  new MutationObserver(() => { bgTick.value++; }).observe(el, { attributes: true, attributeFilter: ['style'] });
+  let lastBgImg = el.style.backgroundImage;
+  new MutationObserver(() => {
+    const nextBgImg = el.style.backgroundImage;
+    if (nextBgImg !== lastBgImg) {
+      lastBgImg = nextBgImg;
+      bgTick.value++;
+    }
+  }).observe(el, { attributes: true, attributeFilter: ['style'] });
 }
 
 export interface ChatBg {
   /** 酒馆写在 #bg1 上的 url(...)，没有背景时是 '' */
   url: string;
+  /** 从 url(...) 中解出的原始资源路径（如 backgrounds/xxx.jpg 或 user/images/...） */
+  path: string;
   /** 给人看的名字（文件名去掉扩展名） */
   name: string;
   /** 缩略图地址 */
@@ -28,17 +37,26 @@ export interface ChatBg {
   locked: boolean;
 }
 
+/** 安全提取 CSS url(...) 内的路径，兼容文件名带空格或括号如 room (night).jpg。 */
+export function extractCssUrlPath(cssVal: string): string {
+  const m = String(cssVal ?? '').match(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)"']+))\s*\)/i);
+  return (m?.[1] || m?.[2] || m?.[3] || '').trim();
+}
+
 export function currentChatBg(): ChatBg {
   watch();
   void bgTick.value;
   const c = ctx();
   const lockedUrl: string = c.chatMetadata?.custom_background ?? '';
   const url = lockedUrl || document.getElementById('bg1')?.style.backgroundImage || '';
-  const path = url.match(/url\(\s*["']?([^"')]+)["']?\s*\)/)?.[1] ?? '';
-  const file = decodeURIComponent(path.split('/').pop() ?? '');
+  const path = extractCssUrlPath(url);
+  let file = path.split('/').pop() ?? '';
+  try { file = decodeURIComponent(file); } catch { /* keep raw */ }
   const sys = path.match(/^\/?backgrounds\/(.+)$/);
-  const thumb = sys ? (c.getThumbnailUrl?.('bg', decodeURIComponent(sys[1])) ?? path) : path;
-  return { url, name: file.replace(/\.[^.]+$/, ''), thumb, locked: !!lockedUrl };
+  let sysName = sys ? sys[1] : '';
+  if (sysName) { try { sysName = decodeURIComponent(sysName); } catch { /* keep raw */ } }
+  const thumb = sys ? (c.getThumbnailUrl?.('bg', sysName) ?? path) : path;
+  return { url, path, name: file.replace(/\.[^.]+$/, ''), thumb, locked: !!lockedUrl };
 }
 
 /** 酒馆里的背景图（文件名）。只读一次，换背景面板里上传了新的，下次打开角色档案时会重读。 */
@@ -79,11 +97,17 @@ export function lockedFile(): string {
   void bgTick.value;
   const u: string = ctx().chatMetadata?.custom_background ?? '';
   if (!u) return '';
-  if (/url\(\s*["']?\/?characters\//.test(u)) return AVATAR_BG;
-  const up = u.match(/url\(\s*["']?\/?(user\/images\/[^"')]+)["']?\s*\)/)?.[1];
-  if (up) { try { return decodeURIComponent(up); } catch { return up; } }
-  const p = u.match(/url\(\s*["']?\/?backgrounds\/([^"')]+)["']?\s*\)/)?.[1];
-  return p ? decodeURIComponent(p) : CUSTOM_BG;
+  const inner = extractCssUrlPath(u).replace(/^\/+/, '');
+  if (!inner) return '';
+  if (inner.startsWith('characters/')) return AVATAR_BG;
+  if (inner.startsWith('user/images/')) {
+    try { return decodeURIComponent(inner); } catch { return inner; }
+  }
+  if (inner.startsWith('backgrounds/')) {
+    const rest = inner.slice('backgrounds/'.length);
+    try { return decodeURIComponent(rest); } catch { return rest; }
+  }
+  return CUSTOM_BG;
 }
 
 /**

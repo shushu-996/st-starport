@@ -128,6 +128,8 @@ export function partitionChatFloors<T>(items: T[], awakeTail = 8, minTotal = 12)
  * 零 Token 本地楼层剧情目录提取与书签检索
  * ============================================================================ */
 
+import { rankHybridDocuments } from './hybridSearch';
+
 export interface FloorCatalogItem {
   mesId: number;
   isUser: boolean;
@@ -137,6 +139,8 @@ export interface FloorCatalogItem {
   bookmarked: boolean;
   bookmarkNote: string;
   displayTitle: string;
+  /** 搜索命中正文深处时的原句上下文摘要（无搜索词或标题已完整覆盖时为空） */
+  matchSnippet?: string;
 }
 
 function clampSnippet(text: string, maxChars = 36): string {
@@ -244,7 +248,7 @@ export function buildFloorCatalogEntries(
   const filter = opts.filter ?? 'ai';
   const q = String(opts.query ?? '').trim().toLowerCase();
 
-  const all: (FloorCatalogItem & { haystack: string })[] = [];
+  const all: (FloorCatalogItem & { plainText: string })[] = [];
   for (let idx = 0; idx < chat.length; idx++) {
     const msg = chat[idx];
     if (!msg || typeof msg !== 'object') continue;
@@ -257,7 +261,6 @@ export function buildFloorCatalogEntries(
     const bookmarked = Object.prototype.hasOwnProperty.call(bookmarks, bmKey);
     const bookmarkNote = bookmarked ? String(bookmarks[bmKey] || '').trim() : '';
     const displayTitle = bookmarkNote || autoTitle;
-    const haystack = `${idx} #${idx} ${name} ${displayTitle} ${autoTitle} ${plainText.slice(0, 600)}`.toLowerCase();
     all.push({
       mesId: idx,
       isUser,
@@ -267,7 +270,7 @@ export function buildFloorCatalogEntries(
       bookmarked,
       bookmarkNote,
       displayTitle,
-      haystack,
+      plainText,
     });
   }
 
@@ -279,18 +282,36 @@ export function buildFloorCatalogEntries(
   if (effectiveFilter === 'ai') filtered = all.filter((x) => !x.isUser);
   else if (effectiveFilter === 'bookmarked') filtered = all.filter((x) => x.bookmarked);
 
+  let outItems: FloorCatalogItem[];
   if (q) {
     const numM = q.match(/^#?(\d+)$/);
     if (numM) {
       const targetNum = Number(numM[1]);
-      filtered = filtered.filter((x) => x.mesId === targetNum || x.haystack.includes(q));
+      outItems = filtered
+        .filter((x) => x.mesId === targetNum || x.plainText.toLowerCase().includes(q) || x.displayTitle.toLowerCase().includes(q))
+        .map(({ plainText: _p, ...rest }) => rest);
     } else {
-      filtered = filtered.filter((x) => x.haystack.includes(q));
+      const ranked = rankHybridDocuments(
+        filtered.map((x) => ({
+          item: x,
+          titleText: `#${x.mesId} ${x.name} ${x.bookmarkNote} ${x.autoTitle}`,
+          bodyText: x.plainText,
+          recencyOrder: x.mesId,
+          boost: (x.bookmarked ? 0.6 : 0) + (x.hasHeading ? 0.35 : 0),
+        })),
+        opts.query ?? '',
+        { withSnippet: true },
+      );
+      outItems = ranked.map(({ item: { plainText: _p, ...rest }, matchSnippet }) =>
+        matchSnippet ? { ...rest, matchSnippet } : rest,
+      );
     }
+  } else {
+    outItems = filtered.map(({ plainText: _p, ...rest }) => rest);
   }
 
   return {
-    items: filtered.map(({ haystack: _h, ...rest }) => rest),
+    items: outItems,
     totalCount: all.length,
     aiCount,
     bookmarkCount,

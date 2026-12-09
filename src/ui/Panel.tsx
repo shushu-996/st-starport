@@ -1,11 +1,10 @@
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { getCompatStorage } from '../core/legacyCompat';
-import { charsTick } from '../shell/characters';
-import { ctx, currentCharacter } from '../st/st';
+import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { exportDiagnostics } from '../tools/diag';
 import { dismissBlockingHostOverlays } from './hostCompat';
+import { HubMastheadSwitcher } from './HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { TitleBar } from './TitleBar';
 import { openFloorCatalog } from './FloorCatalogDialog';
@@ -56,25 +55,6 @@ export function openPanel(tab?: TabId): void {
   dismissBlockingHostOverlays();
   if (tab) activeTab.value = tab;
   panelOpen.value = true;
-}
-
-/** 「星港 / 当前对话 [头像]」：清晰具备星港辨识度，同时一眼看出针对当前聊天。 */
-function ToolboxTitle({ sub }: { sub?: string }) {
-  void charsTick.value;
-  const c = ctx();
-  const char = currentCharacter();
-  return (
-    <span class="stm-masthead">
-      <b>{APP_NAME}</b>
-      {sub && (
-        <>
-          <span class="stm-masthead-sep">·</span>
-          <span class="stm-masthead-sub">{sub}</span>
-        </>
-      )}
-      {char && <img class="stn-title-who" src={c.getThumbnailUrl('avatar', char.avatar)} alt={char.name} title={char.name} />}
-    </span>
-  );
 }
 
 export function Panel() {
@@ -133,9 +113,20 @@ export function Panel() {
   return (
     <aside class="stn-panel stn-dock stn-scope" role="dialog" aria-label={APP_NAME}>
       <div class="stn-resize-handle" title="拖动调整宽度" onPointerDown={onResizeStart} />
-      <TitleBar class="stn-dock-titlebar" icon={shellActive.value ? 'fa-toolbox' : 'fa-compass'} title={<ToolboxTitle sub={shellActive.value ? '当前对话' : undefined} />} onClose={() => { panelOpen.value = false; }}>
+      <TitleBar
+        class="stn-dock-titlebar"
+        icon={shellActive.value ? 'fa-toolbox' : 'fa-compass'}
+        title={
+          <HubMastheadSwitcher
+            current={!shellActive.value && activeTab.value === 'global' ? 'hub' : 'chat'}
+            subLabel={!shellActive.value && activeTab.value === 'global' ? '星航台' : '当前对话'}
+            showCharAvatar={shellActive.value || activeTab.value !== 'global'}
+          />
+        }
+        onClose={() => { panelOpen.value = false; }}
+      >
         <button type="button" class="stn-titlebar-btn" title="打开当前聊天楼层剧情目录与书签" aria-label="打开楼层目录" onClick={openFloorCatalog}><i class="fa-solid fa-book-bookmark" /></button>
-        <button type="button" class="stn-titlebar-btn" title={`打开${ILLUSTRATION_NAME}插图画廊（单张/批量删图、全角色历史相册）`} aria-label="打开插图画廊" onClick={() => openStarPaint('gallery')}><i class="fa-regular fa-images" /></button>
+        <button type="button" class="stn-titlebar-btn" title={`打开${ILLUSTRATION_NAME}插图画廊（单张/批量删图、全角色历史相册）`} aria-label="打开插图画廊" onClick={() => openStarPaint('gallery')}><i class="fa-solid fa-images" /></button>
         <button type="button" class="stn-titlebar-btn" title={`独立打开${ILLUSTRATION_NAME}生图工坊`} aria-label={`打开${ILLUSTRATION_NAME}`} onClick={() => openStarPaint()}><i class="fa-solid fa-wand-magic-sparkles" /></button>
         <button type="button" class="stn-titlebar-btn" title="导出诊断文件，用来排查问题" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>
       </TitleBar>

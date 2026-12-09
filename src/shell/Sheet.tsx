@@ -3,6 +3,7 @@
  */
 import { useEffect } from 'preact/hooks';
 import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
+import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../ui/LazyMount';
 import { TitleBar } from '../ui/TitleBar';
 import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust } from '../ui/views';
@@ -24,6 +25,7 @@ export function SheetHost() {
   const { Comp: Body, error, retry } = useLazyState(open, loadSheetBody);
 
   useEffect(() => {
+    document.body.classList.toggle('stn-sheet-open', open);
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -31,18 +33,20 @@ export function SheetHost() {
       closeSheet();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('stn-sheet-open');
+    };
   }, [open]);
 
   if (!open) return null;
 
   const ariaTitle = `${APP_NAME} · ${subLabel}`;
   const headTitle = (
-    <span class="stm-masthead">
-      <b>{APP_NAME}</b>
-      <span class="stm-masthead-sep">·</span>
-      <span class="stm-masthead-sub">{subLabel}</span>
-    </span>
+    <HubMastheadSwitcher
+      current={isPaintSolo ? 'paint' : 'hub'}
+      subLabel={subLabel}
+    />
   );
   const phone = compact.value;
   const resetKey = `${globalTab.value}:${stack.length}:${stack[stack.length - 1]?.back ?? ''}`;

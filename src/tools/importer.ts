@@ -9,12 +9,25 @@ import type { GlobalTab } from '../ui/views';
 
 import { detectJson, scriptWaitsForTheme, type ImportKind } from '../core/importKind';
 import { cardFromPng, looksLikeCardBook, summarizeCard, worldEntryCount, worldEntryPrints, type CardSummary } from '../core/cardFile';
+import {
+  listBonusBackupSelectableItems,
+  parseBonusLibraryBackup,
+  suggestBonusImportCategoryName,
+} from '../core/illustBonus';
 import type { ParsedAiImageMeta } from '../core/naiMeta';
 import { inspectImageBlob } from './illust/naiInspect';
 export type { ImportKind };
 
 export const KIND_LABEL: Record<ImportKind, string> = {
-  preset: '预设', world: '世界书', regex: '正则', character: '角色卡', theme: '美化', script: '酒馆助手脚本', nai_image: 'NAI 原图', unknown: '认不出的文件',
+  preset: '预设',
+  world: '世界书',
+  regex: '正则',
+  character: '角色卡',
+  theme: '美化',
+  script: '酒馆助手脚本',
+  nai_image: 'NAI 原图',
+  bonus_library: '星绘番外词库',
+  unknown: '认不出的文件',
 };
 
 export const KIND_TAB: Partial<Record<ImportKind, GlobalTab>> = { preset: 'presets', world: 'worlds', regex: 'regex', theme: 'looks', script: 'scripts' };
@@ -151,6 +164,13 @@ export async function prepareImport(files: File[]): Promise<ImportItem[]> {
         if (list.length === 1 && list[0]?.scriptName) it.title = String(list[0].scriptName);
         else if (list.length > 1) it.entries = list.length;
       }
+      if (it.kind === 'bonus_library') {
+        const parsed = parseBonusLibraryBackup(await file.text());
+        const selectable = listBonusBackupSelectableItems(parsed);
+        it.entries = selectable.length;
+        const suggested = suggestBonusImportCategoryName(file.name);
+        it.title = suggested === '导入特典合集' ? '番外特典盲盒词库' : suggested;
+      }
     } catch { /* unreadable: import as-is */ }
     out.push(it);
   }
@@ -270,6 +290,8 @@ export async function runImport(items: ImportItem[], hooks: {
   replaceCharacter: (file: File, avatar: string) => Promise<void>;
   /** 酒馆助手脚本：放进全局脚本。`run`：导入后马上运行。返回脚本名，没导进去返回 null。 */
   importScript: (data: unknown, run: boolean) => Promise<string | null>;
+  /** 星绘番外特典词库（含冬雪版画集特典备份）：合并入番外词库，返回导入标题。 */
+  importBonusLibrary?: (file: File) => Promise<string | null>;
 }): Promise<ImportDone[]> {
   const done: ImportDone[] = [];
   items = items.filter((i) => !i.skip);
@@ -313,6 +335,17 @@ export async function runImport(items: ImportItem[], hooks: {
   for (const it of items.filter((i) => i.kind === 'script')) {
     let name: string | null = null;
     try { name = await hooks.importScript(JSON.parse(await it.file.text()), it.activate); } catch (e) { toast('error', `没能导入脚本「${it.file.name}」。这个文件可能坏了，或者不是酒馆助手的脚本。（${(e as Error).message}）`, '导入'); }
+    done.push({ item: it, name });
+  }
+  for (const it of items.filter((i) => i.kind === 'bonus_library')) {
+    let name: string | null = null;
+    try {
+      name = hooks.importBonusLibrary ? await hooks.importBonusLibrary(it.file) : it.title;
+    } catch (e) {
+      toast('error', `没能导入番外特典词库「${it.file.name}」：${(e as Error).message}`, '导入');
+      done.push({ item: it, name: null, failed: true });
+      continue;
+    }
     done.push({ item: it, name });
   }
   const rx = items.filter((i) => i.kind === 'regex');
