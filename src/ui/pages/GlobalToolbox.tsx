@@ -1374,9 +1374,11 @@ function LooksPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${profile.name}-星航美化方案.json`;
+    a.download = `${profile.name}-星航美化方案.json`.replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, '_');
+    document.body.appendChild(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => a.remove(), 1200);
+    setTimeout(() => URL.revokeObjectURL(url), 300_000);
     toast('success', `已导出美化方案「${profile.name}」`);
   };
 

@@ -6,15 +6,18 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  extractStoryBodyForDirector,
   listDirectorModeOptions,
+  MAX_MULTI_SELECTION_PASSAGES,
   syncPlanSlotsFromPresentCharacters,
   syncPresentCharactersFromLegacySlot,
   type CastKind,
   type DirectorScenePlan,
   type SceneCharacterAppearance,
 } from '../core/illust';
-import { APP_NAME, toast } from '../st/st';
+import { APP_NAME, ctx, settings, toast } from '../st/st';
 import { apiLiveTick } from '../tools/studio/apiVault';
+import { readRenderedFloorParagraphList } from '../tools/illust/domStory';
 import {
   activeUserInfo,
   generateIllustrationForMessage,
@@ -27,7 +30,12 @@ import {
   previewAssembledPromptForPlan,
   updateIllustConfig,
 } from '../tools/illust/engine';
-import { closeSelectionIllust, selectionIllustState } from '../tools/paraEdit';
+import {
+  closeSelectionIllust,
+  selectionIllustState,
+  setMultiSelectionQueue,
+  type QueuedSelectionPassage,
+} from '../tools/paraEdit';
 import { TitleBar } from './TitleBar';
 import { openStarPaint } from './views';
 
@@ -60,6 +68,9 @@ export function SelectionIllustDialog() {
   const cfg = getIllustConfig();
 
   const [drafts, setDrafts] = useState<DirectorScenePlan[]>([]);
+  const [segments, setSegments] = useState<QueuedSelectionPassage[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerChecked, setPickerChecked] = useState<string[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
   const [shotCount, setShotCount] = useState(1);
   const dp = getDirectorPresets();
@@ -79,6 +90,15 @@ export function SelectionIllustDialog() {
     [st.open, st.mesId, illustTick.value],
   );
 
+  const floorParagraphs = useMemo(() => {
+    if (!st.open || st.mesId < 0) return [];
+    const rawMes = String(ctx().chat?.[st.mesId]?.mes ?? '');
+    const cleaned = extractStoryBodyForDirector(rawMes, settings().thinkTags);
+    return readRenderedFloorParagraphList(st.mesId, cleaned);
+  }, [st.open, st.mesId]);
+
+  const isMultiSegments = segments.length >= 2;
+
   const cancelRequest = () => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -90,8 +110,20 @@ export function SelectionIllustDialog() {
     closeSelectionIllust();
   };
 
+  const handleReturnToChatSelectMore = () => {
+    if (!st.open || st.mesId < 0) return;
+    cancelRequest();
+    const currentSegs = segments.length > 0
+      ? segments
+      : [{ id: 'seg_0', text: st.selectedText, anchorText: st.anchorText || st.selectedText }];
+    setMultiSelectionQueue(st.mesId, st.charName, currentSegs);
+    closeSelectionIllust();
+    toast('info', `已保留当前 ${currentSegs.length} 段选区，继续在本楼框选文字即可追加，选完点下方「一次解析生词」`, APP_NAME, { timeOut: 3200 });
+  };
+
   const runDraftGen = async (opts?: {
     nextCount?: number;
+    nextPassages?: readonly QueuedSelectionPassage[];
     customInstruction?: string;
     keepExistingForRefine?: boolean;
     overrideChannelId?: string;
@@ -102,18 +134,22 @@ export function SelectionIllustDialog() {
     const ac = new AbortController();
     abortRef.current = ac;
 
-    const targetCount = opts?.nextCount ?? shotCount;
+    const activePassages = opts?.nextPassages ?? segments;
+    const multiNow = activePassages.length >= 2;
+    const targetCount = multiNow ? activePassages.length : (opts?.nextCount ?? shotCount);
     const promptToUse = (opts?.customInstruction ?? instruction).trim();
     const channelChoiceId = opts?.overrideChannelId ?? (activeChannelOpt?.id || 'auto-sub');
     const targetModeId = opts?.overrideModeId ?? selectedModeId;
+    const primarySeg = activePassages[0];
 
     setLoading(true);
     setErrMsg('');
     try {
       const plans = await generateSelectionPlanDrafts({
         messageId: st.mesId,
-        selectedText: st.selectedText,
-        anchorText: st.anchorText || st.selectedText,
+        selectedText: primarySeg?.text || st.selectedText,
+        anchorText: primarySeg?.anchorText || st.anchorText || st.selectedText,
+        passages: multiNow ? activePassages : undefined,
         count: targetCount,
         instruction: promptToUse || undefined,
         existingDrafts: opts?.keepExistingForRefine && drafts.length > 0 ? drafts : undefined,
@@ -164,19 +200,30 @@ export function SelectionIllustDialog() {
       return;
     }
     const initMode = getDirectorPresets().activeModeId;
+    const initSegs: QueuedSelectionPassage[] = st.passages && st.passages.length > 0
+      ? st.passages.slice(0, MAX_MULTI_SELECTION_PASSAGES)
+      : [{ id: 'seg_0', text: st.selectedText, anchorText: st.anchorText || st.selectedText }];
+    setSegments(initSegs);
+    setPickerOpen(false);
     setDrafts([]);
     setActiveIdx(0);
-    setShotCount(1);
+    setShotCount(initSegs.length >= 2 ? initSegs.length : 1);
     setSelectedModeId(initMode);
     setInstruction('');
     setAppliedNote('');
     setErrMsg('');
-    void runDraftGen({ nextCount: 1, customInstruction: '', keepExistingForRefine: false, overrideModeId: initMode });
+    void runDraftGen({
+      nextPassages: initSegs,
+      nextCount: initSegs.length >= 2 ? initSegs.length : 1,
+      customInstruction: '',
+      keepExistingForRefine: false,
+      overrideModeId: initMode,
+    });
     return () => {
       abortRef.current?.abort();
       abortRef.current = null;
     };
-  }, [st.open, st.mesId, st.selectedText]);
+  }, [st.open, st.mesId, st.selectedText, st.passages]);
 
   useEffect(() => {
     if (!st.open) return;
@@ -213,14 +260,38 @@ export function SelectionIllustDialog() {
     patchActivePlan({ ...extraPatch, ...synced });
   };
 
+  const activeSegment = isMultiSegments
+    ? (segments[activeIdx] ?? segments[0])
+    : (segments[0] ?? { id: 'seg_0', text: st.selectedText, anchorText: st.anchorText || st.selectedText });
+
   const assembledPreview = useMemo(() => {
     if (!activePlan || st.mesId < 0) return null;
     try {
-      return previewAssembledPromptForPlan(st.mesId, activePlan, st.anchorText || st.selectedText, selectedModeId);
+      const paraAnchor = activePlan.anchorText?.trim() || activeSegment?.anchorText || activeSegment?.text || st.anchorText || st.selectedText;
+      return previewAssembledPromptForPlan(st.mesId, activePlan, paraAnchor, selectedModeId);
     } catch {
       return null;
     }
-  }, [activePlan, st.mesId, st.anchorText, st.selectedText, selectedModeId, illustTick.value]);
+  }, [activePlan, activeSegment, st.mesId, st.anchorText, st.selectedText, selectedModeId, illustTick.value]);
+
+  const copyAllPrompts = async () => {
+    if (!drafts.length || st.mesId < 0) return;
+    const blocks = drafts.map((plan, idx) => {
+      const seg = segments[idx] ?? segments[0];
+      const paraAnchor = plan.anchorText?.trim() || seg?.anchorText || seg?.text || st.anchorText || st.selectedText;
+      let full = plan.sceneTags || '';
+      try {
+        full = previewAssembledPromptForPlan(st.mesId, plan, paraAnchor, selectedModeId).fullPrompt || full;
+      } catch { /* fallback to sceneTags */ }
+      return `【画面 ${idx + 1}${plan.captionZh ? ` · ${plan.captionZh}` : ''}】\n${full}`;
+    });
+    try {
+      await navigator.clipboard.writeText(blocks.join('\n\n'));
+      toast('success', `已一次性复制全部 ${drafts.length} 组完整正向生图词`);
+    } catch {
+      toast('error', '复制失败，请展开下方预览框手动复制');
+    }
+  };
 
   const copyActivePrompt = async () => {
     const text = assembledPreview?.fullPrompt || activePlan?.sceneTags || '';
@@ -251,8 +322,10 @@ export function SelectionIllustDialog() {
       sourcePlans = refined;
     }
     const mesId = st.mesId;
-    const anchorOverride = st.anchorText || st.selectedText;
-    const finalPlans = sourcePlans.map((p) => {
+    const fallbackAnchor = st.anchorText || st.selectedText;
+    const finalPlans = sourcePlans.map((p, idx) => {
+      const segForIdx = isMultiSegments ? segments[idx] : segments[0];
+      const perSegAnchor = segForIdx?.anchorText || segForIdx?.text || fallbackAnchor;
       const synced = p.presentCharacters?.length
         ? syncPlanSlotsFromPresentCharacters(p, p.presentCharacters, {
             charName: st.charName,
@@ -263,14 +336,14 @@ export function SelectionIllustDialog() {
         ...p,
         ...synced,
         directorModeId: p.directorModeId || selectedModeId,
-        anchorText: p.anchorText?.trim() || anchorOverride,
+        anchorText: p.anchorText?.trim() || perSegAnchor,
       };
     });
     handleClose();
     toast('info', `已提交 ${finalPlans.length} 张分镜，正在请求生图接口…`, APP_NAME, { timeOut: 3000 });
     void generateIllustrationForMessage(mesId, {
       overridePlans: finalPlans,
-      anchorOverride,
+      ...(finalPlans.length === 1 ? { anchorOverride: finalPlans[0].anchorText || fallbackAnchor } : {}),
       directorModeId: selectedModeId,
     });
   };
@@ -342,23 +415,29 @@ export function SelectionIllustDialog() {
               </select>
             </label>
 
-            <label class="stm-para-trig" title="将所选文字拆解为几张不同机位的画面">
-              <span>张数</span>
-              <select
-                value={String(shotCount)}
-                disabled={loading}
-                onChange={(e) => {
-                  const n = Math.max(1, Math.min(4, Number((e.currentTarget as HTMLSelectElement).value) || 1));
-                  setShotCount(n);
-                  void runDraftGen({ nextCount: n, keepExistingForRefine: false });
-                }}
-              >
-                <option value="1">1 张画面</option>
-                <option value="2">2 张连贯分镜</option>
-                <option value="3">3 张多机位</option>
-                <option value="4">4 张分镜组图</option>
-              </select>
-            </label>
+            {isMultiSegments ? (
+              <span class="stm-sel-multi-badge" title="同一楼多段一对一模式：单次调用同步拆解出全部选中段落的生图 Tag">
+                <i class="fa-solid fa-layer-group" /> {segments.length} 段一对一
+              </span>
+            ) : (
+              <label class="stm-para-trig" title="将所选文字拆解为几张不同机位的画面">
+                <span>张数</span>
+                <select
+                  value={String(shotCount)}
+                  disabled={loading}
+                  onChange={(e) => {
+                    const n = Math.max(1, Math.min(4, Number((e.currentTarget as HTMLSelectElement).value) || 1));
+                    setShotCount(n);
+                    void runDraftGen({ nextCount: n, keepExistingForRefine: false });
+                  }}
+                >
+                  <option value="1">1 张画面</option>
+                  <option value="2">2 张连贯分镜</option>
+                  <option value="3">3 张多机位</option>
+                  <option value="4">4 张分镜组图</option>
+                </select>
+              </label>
+            )}
 
             <label class="stm-sel-illust-pref" title="取消勾选后，下次点「划线生图」将跳过此预览窗直接出图（可在星绘顶栏随时重开）">
               <input
@@ -378,9 +457,141 @@ export function SelectionIllustDialog() {
         </div>
 
         <div class="stm-para-body stm-sel-illust-body">
-          <div class="stm-sel-illust-quote" title={st.selectedText}>
-            <span class="stm-sel-illust-quote-k">选中片段</span>
-            <p>{st.selectedText}</p>
+          <div class="stm-sel-illust-quote" title={activeSegment?.text || st.selectedText}>
+            <div class="stm-sel-quote-head">
+              <span class="stm-sel-illust-quote-k">
+                {isMultiSegments ? `同楼多段选区（共 ${segments.length} 段 · 单次调用批量出词）` : '选中片段'}
+              </span>
+              <div class="stm-sel-quote-acts">
+                {floorParagraphs.length > 1 && (
+                  <button
+                    type="button"
+                    class="stm-subapi-cfg-btn"
+                    disabled={loading}
+                    title="直接勾选本楼任意几段剧情，单次调用批量生成多组出图 Tag"
+                    onClick={() => {
+                      if (!pickerOpen) {
+                        const matched = floorParagraphs.filter((fp) =>
+                          segments.some((s) => fp === s.text || fp === s.anchorText || fp.includes(s.text.slice(0, 14))),
+                        );
+                        setPickerChecked(matched.length > 0 ? matched : [floorParagraphs[0]]);
+                      }
+                      setPickerOpen((v) => !v);
+                    }}
+                  >
+                    <i class="fa-solid fa-list-check" /> {pickerOpen ? '收起段落表' : '+ 点选本楼多段'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="stm-subapi-cfg-btn"
+                  disabled={loading}
+                  title="暂存当前已选片段回到聊天正文，继续自由框选其他句子追加"
+                  onClick={handleReturnToChatSelectMore}
+                >
+                  <i class="fa-solid fa-highlighter" /> 回正文继续加选
+                </button>
+              </div>
+            </div>
+
+            {pickerOpen && floorParagraphs.length > 0 && (
+              <div class="stm-sel-para-picker">
+                <div class="stm-sel-para-picker-head">
+                  <small>勾选本楼要出图的自然段（最多 {MAX_MULTI_SELECTION_PASSAGES} 段，一次 API 调用全部解析）：</small>
+                  <button
+                    type="button"
+                    class="stn-btn stn-btn-small stn-btn-primary"
+                    disabled={pickerChecked.length === 0 || loading}
+                    onClick={() => {
+                      const ordered = floorParagraphs
+                        .filter((p) => pickerChecked.includes(p))
+                        .slice(0, MAX_MULTI_SELECTION_PASSAGES)
+                        .map((p, i) => ({ id: `seg_p_${i}_${Date.now()}`, text: p, anchorText: p }));
+                      if (!ordered.length) return;
+                      setSegments(ordered);
+                      setPickerOpen(false);
+                      setActiveIdx(0);
+                      setShotCount(ordered.length);
+                      void runDraftGen({ nextPassages: ordered, nextCount: ordered.length, keepExistingForRefine: false });
+                    }}
+                  >
+                    <i class="fa-solid fa-bolt" /> 按已选 {pickerChecked.length} 段一次解析
+                  </button>
+                </div>
+                <div class="stm-sel-para-picker-list">
+                  {floorParagraphs.map((para, pIdx) => {
+                    const checked = pickerChecked.includes(para);
+                    return (
+                      <label key={pIdx} class={`stm-sel-para-opt ${checked ? 'is-checked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setPickerChecked((prev) => {
+                              if (prev.includes(para)) return prev.filter((x) => x !== para);
+                              if (prev.length >= MAX_MULTI_SELECTION_PASSAGES) {
+                                toast('warning', `同一楼一次最多选择 ${MAX_MULTI_SELECTION_PASSAGES} 段`);
+                                return prev;
+                              }
+                              return [...prev, para];
+                            });
+                          }}
+                        />
+                        <span class="stm-sel-para-idx">P{pIdx + 1}</span>
+                        <span class="stm-sel-para-txt">{para}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {isMultiSegments && (
+              <div class="stm-sel-seg-bar" role="tablist" aria-label="已选多段原文">
+                {segments.map((seg, sIdx) => {
+                  const preview = seg.text.replace(/\s+/g, ' ').trim();
+                  return (
+                    <span key={seg.id} class={`stm-sel-seg-chip ${sIdx === activeIdx ? 'active' : ''}`}>
+                      <button
+                        type="button"
+                        class="stm-sel-seg-pick"
+                        onClick={() => setActiveIdx(Math.min(sIdx, Math.max(0, drafts.length - 1)))}
+                        title={seg.text}
+                      >
+                        <b>片段 {sIdx + 1}</b>
+                        <span>{preview.length > 14 ? `${preview.slice(0, 14)}…` : preview}</span>
+                      </button>
+                      {segments.length > 1 && !loading && (
+                        <button
+                          type="button"
+                          class="stm-sel-seg-del"
+                          aria-label={`移除片段 ${sIdx + 1}`}
+                          title="移除此片段与对应分镜"
+                          onClick={() => {
+                            const nextSegs = segments.filter((_, i) => i !== sIdx);
+                            setSegments(nextSegs);
+                            if (drafts.length === segments.length) {
+                              const nextDrafts = drafts.filter((_, i) => i !== sIdx);
+                              setDrafts(nextDrafts);
+                              setActiveIdx((prev) => Math.max(0, Math.min(prev, nextDrafts.length - 1)));
+                              setShotCount(nextDrafts.length || 1);
+                            } else {
+                              setActiveIdx(0);
+                              setShotCount(nextSegs.length);
+                              void runDraftGen({ nextPassages: nextSegs, nextCount: nextSegs.length, keepExistingForRefine: false });
+                            }
+                          }}
+                        >
+                          <i class="fa-solid fa-xmark" />
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <p>{activeSegment?.text || st.selectedText}</p>
           </div>
 
           <div class="stm-para-ai-box">
@@ -459,7 +670,10 @@ export function SelectionIllustDialog() {
           {loading && drafts.length === 0 && (
             <div class="stm-sel-illust-status">
               <i class="fa-solid fa-spinner fa-spin" />
-              <span>正在通过 <b>{activeChannelOpt?.shortLabel || '副 API'}</b> 拆解画面提示词…</span>
+              <span>
+                正在通过 <b>{activeChannelOpt?.shortLabel || '副 API'}</b>
+                {isMultiSegments ? ` 单次调用拆解 ${segments.length} 段选区的生图 Tag…` : ' 拆解画面提示词…'}
+              </span>
             </div>
           )}
 
@@ -506,7 +720,7 @@ export function SelectionIllustDialog() {
                   ))}
                 </div>
                 <div class="stm-sel-illust-tab-acts">
-                  {drafts.length < 4 && (
+                  {!isMultiSegments && drafts.length < 4 && (
                     <button
                       type="button"
                       class="stm-subapi-cfg-btn"
@@ -526,7 +740,7 @@ export function SelectionIllustDialog() {
                       + 新增机位
                     </button>
                   )}
-                  {drafts.length > 1 && (
+                  {!isMultiSegments && drafts.length > 1 && (
                     <button
                       type="button"
                       class="stm-subapi-cfg-btn is-danger"
@@ -807,14 +1021,26 @@ export function SelectionIllustDialog() {
         </div>
 
         <div class="stm-para-foot">
-          <button
-            type="button"
-            class="stn-btn stn-btn-small stn-btn-quiet"
-            disabled={!activePlan}
-            onClick={() => { void copyActivePrompt(); }}
-          >
-            <i class="fa-solid fa-copy" /> 仅复制生图词
-          </button>
+          <div class="stm-para-foot-left">
+            <button
+              type="button"
+              class="stn-btn stn-btn-small stn-btn-quiet"
+              disabled={!activePlan}
+              onClick={() => { void copyActivePrompt(); }}
+            >
+              <i class="fa-solid fa-copy" /> {drafts.length > 1 ? `复制画面 ${activeIdx + 1} 词` : '仅复制生图词'}
+            </button>
+            {drafts.length > 1 && (
+              <button
+                type="button"
+                class="stn-btn stn-btn-small"
+                onClick={() => { void copyAllPrompts(); }}
+                title="一键复制本次批量解析出的全部正向生图 Tag"
+              >
+                <i class="fa-solid fa-layer-group" /> 复制全部 {drafts.length} 组词
+              </button>
+            )}
+          </div>
           <div class="stm-para-foot-right">
             <button
               type="button"

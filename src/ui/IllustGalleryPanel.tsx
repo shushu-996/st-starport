@@ -32,14 +32,7 @@ import { Section } from './pages/parts';
 import { closeSheet } from './views';
 
 function downloadGalleryImage(url: string, name: string): void {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = /\.(png|webp|jpe?g|gif)$/i.test(name) ? name : `${name.replace(/[\\/:*?"<>|]+/g, '_')}.png`;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadOriginalImage(url, name);
 }
 
 export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
@@ -365,6 +358,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                           src={item.imageUrl}
                           alt={item.plan.captionZh}
                           loading="lazy"
+                          referrerPolicy="no-referrer"
                           onError={() => {
                             void reconcileMissingChatIllustrations([item.imageUrl]);
                           }}

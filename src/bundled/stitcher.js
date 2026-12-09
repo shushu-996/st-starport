@@ -817,10 +817,8 @@ function downloadJsonFile(fileName, dataObj) {
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
-  setTimeout(() => {
-    link.remove();
-    URL.revokeObjectURL(url);
-  }, 1500);
+  setTimeout(() => link.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
 }
 
 function sanitizeFileStem(raw, fallback = '未命名') {

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.64.js",
-  "css": "dist/style-3.2.19-test.64.css",
+  "js": "dist/entry-3.2.22-test.65.js",
+  "css": "dist/style-3.2.22-test.65.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.64",
+  "version": "3.2.22-test.65",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "上级大类搜索使用向下覆盖的长列表，保持弹窗原位；新建组加轻边框。"
+  "stn_whats_new": "同步上游 3.2.22（星绘服务端生图和图片转存修复），保留个人测试版 .64 的人设衣柜、角色书架及头像轮换改动。"
 }

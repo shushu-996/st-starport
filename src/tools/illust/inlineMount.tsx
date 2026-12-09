@@ -414,6 +414,7 @@ function IllustCard({
           src={item.imageUrl}
           alt={item.plan.captionZh}
           loading="lazy"
+          referrerPolicy="no-referrer"
           style={maxHeightPx ? { maxHeight: `${maxHeightPx}px`, objectFit: 'contain' } : undefined}
           onError={() => { void reconcileMissingChatIllustrations([item.imageUrl]); }}
         />
@@ -1012,7 +1013,7 @@ export function IllustLightbox() {
     <div class="stm-lightbox stn-scope" role="dialog" aria-modal="true" aria-label={liveItem.plan.captionZh || '插图预览'} onClick={closeLb}>
       <div class="stm-lightbox-inner" onClick={(e) => e.stopPropagation()}>
         <div class="stm-lightbox-stage">
-          <img src={liveItem.imageUrl} alt={liveItem.plan.captionZh} />
+          <img src={liveItem.imageUrl} alt={liveItem.plan.captionZh} referrerPolicy="no-referrer" />
           {lbCtx && verCount > 1 && (
             <div class="stm-ver-overlay" role="group" aria-label="切换重绘版本">
               <button type="button" class="stm-ver-btn" title="上一版 (←)" aria-label="上一版" onClick={() => switchIllustrationVersion(lbCtx.messageId, lbCtx.illustId, -1)}>‹</button>

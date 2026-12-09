@@ -331,7 +331,7 @@ export function exportWishAsOfflineZipDownload(payload: WishSubmissionPayload): 
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
 
   appendWishHistory({
     id: archive.wishId,

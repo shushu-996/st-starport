@@ -64,11 +64,11 @@ function downloadJsonText(filename: string, jsonText: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = filename.replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, '_');
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => a.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
 }
 
 const KIND_TITLES: Record<LibraryBackupKind, string> = {

@@ -80,6 +80,24 @@ export function readRenderedStoryTextForFloor(messageId: number): string {
     .join('\n\n');
 }
 
+/**
+ * 提取某楼可供「同楼多段点选生图」的可见自然段列表（兼容 <p>/<div> 叶子块与单 <div> 内 <br><br> 分段）。
+ */
+export function readRenderedFloorParagraphList(messageId: number, fallbackText = ''): string[] {
+  const raw = readRenderedStoryTextForFloor(messageId) || fallbackText;
+  if (!raw.trim()) return [];
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const line of raw.split(/\n+/)) {
+    const t = line.trim();
+    if (t.length < 4) continue;
+    if (seen.has(t)) continue;
+    seen.add(t);
+    list.push(t);
+  }
+  return list;
+}
+
 function normSimple(s: string): string {
   return String(s ?? '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 }

@@ -1222,9 +1222,11 @@ export async function exportModifiedStTheme(themeName: string): Promise<void> {
   const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${themeName}-星航改装.json`;
+  a.download = `${themeName}-星航改装.json`.replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, '_');
+  document.body.appendChild(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setTimeout(() => a.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(a.href), 300_000);
   toast('success', `已导出改装美化「${String(exported.name)}」`);
 }
 

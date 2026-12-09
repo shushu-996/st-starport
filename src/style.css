@@ -3311,11 +3311,193 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 .stm-sel-illust-quote {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding: 9px 12px;
   border-radius: 8px;
   background: var(--g2);
   border-left: 3px solid var(--stnd-accent, #5b8def);
+}
+
+.stm-sel-quote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stm-sel-quote-acts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stm-sel-multi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(91, 141, 239, 0.16));
+  color: var(--accent, var(--stnd-accent, #5b8def));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stm-sel-seg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.stm-sel-seg-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  background: var(--g3);
+  border: 1px solid var(--hair);
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.stm-sel-seg-chip.active {
+  background: var(--accent-soft, rgba(91, 141, 239, 0.16));
+  border-color: color-mix(in srgb, var(--accent, #5b8def) 48%, transparent);
+}
+
+.stm-sel-seg-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.stm-sel-seg-chip.active .stm-sel-seg-pick {
+  color: var(--t1);
+}
+
+.stm-sel-seg-pick b {
+  flex-shrink: 0;
+  color: var(--accent, var(--stnd-accent, #5b8def));
+  font-weight: 600;
+}
+
+.stm-sel-seg-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.stm-sel-seg-del {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--hair);
+  background: transparent;
+  color: var(--t3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.stm-sel-seg-del:hover {
+  color: #ff6961;
+  background: rgba(255, 105, 97, 0.12);
+}
+
+.stm-sel-para-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--g3);
+  border: 1px solid var(--hair);
+}
+
+.stm-sel-para-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stm-sel-para-picker-head small {
+  color: var(--t2);
+  font-size: 11.5px;
+}
+
+.stm-sel-para-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.stm-sel-para-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--g2);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--t2);
+}
+
+.stm-sel-para-opt.is-checked {
+  border-color: color-mix(in srgb, var(--accent, #5b8def) 45%, transparent);
+  background: color-mix(in srgb, var(--accent, #5b8def) 10%, var(--g2));
+  color: var(--t1);
+}
+
+.stm-sel-para-opt input[type="checkbox"] {
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+
+.stm-sel-para-idx {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--g3);
+  color: var(--accent, var(--stnd-accent, #5b8def));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.stm-sel-para-txt {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.stm-para-foot-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .stm-sel-illust-quote-k {
@@ -3673,6 +3855,112 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 .stm-sel-pill-mark {
   color: #f5c451;
   font-size: 11.5px;
+}
+
+.stm-sel-pill-layers {
+  color: #63c7b2;
+  font-size: 11.5px;
+}
+
+#chat .mes .mes_text .stm-para-queued {
+  border-left: 3px solid var(--stnd-accent, #5b8def) !important;
+  padding-left: 8px !important;
+  background: color-mix(in srgb, var(--stnd-accent, #5b8def) 9%, transparent) !important;
+  border-radius: 4px;
+  transition: background 0.16s ease;
+}
+
+.stm-multisel-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 2147483625;
+  width: min(560px, calc(100dvw - 20px));
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--stm-surface-1, var(--stnd-bg1, rgba(22, 26, 36, 0.96)));
+  color: var(--t1, #eceff4);
+  border: 1px solid color-mix(in srgb, var(--stnd-accent, #5b8def) 42%, var(--hair, rgba(255, 255, 255, 0.16)));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stm-multisel-bar[hidden] {
+  display: none !important;
+}
+
+.stm-multisel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stm-multisel-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.stm-multisel-title > i {
+  color: var(--stnd-accent, #5b8def);
+}
+
+.stm-multisel-title > small {
+  color: var(--t3, #9ca3b4);
+  font-size: 11.5px;
+}
+
+.stm-multisel-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.stm-multisel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 62px;
+  overflow-y: auto;
+}
+
+.stm-multisel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--g3, rgba(128, 138, 160, 0.14));
+  color: var(--t2, #cfd5e2);
+  font-size: 11.5px;
+  max-width: 100%;
+}
+
+.stm-multisel-chip > button {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--t3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.stm-multisel-chip > button:hover {
+  color: #ff6961;
+  background: rgba(255, 105, 97, 0.14);
 }
 
 /* ============================================================ 星港手账（小剧场备忘 + 金句摘录） === */
@@ -8328,7 +8616,7 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  margin: -4px -6px;
+  margin: -4px 0;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -8338,6 +8626,12 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   max-width: 100%;
   min-width: 0;
   transition: background 0.15s ease, border-color 0.15s ease;
+}
+.stn-sheet-bar .stm-masthead-btn {
+  max-width: none;
+}
+.stn-sheet-bar .stm-masthead-sub {
+  flex-shrink: 0;
 }
 .stm-masthead-btn:hover,
 .stm-masthead-btn.is-open {

@@ -2035,6 +2035,13 @@ export interface DirectorChatMessage {
   content: string;
 }
 
+export const MAX_MULTI_SELECTION_PASSAGES = 8;
+
+export interface SelectionPassageItem {
+  text: string;
+  anchorText?: string;
+}
+
 export function buildDirectorPrompt(opts: {
   messageText: string;
   recentContext?: string;
@@ -2065,7 +2072,9 @@ export function buildDirectorPrompt(opts: {
   maxImages?: number;
   /** 玩家框选「🎨 划线生图」时传入的指定原文片段（优先且专门围绕该片段拆解画面） */
   focusPassage?: string;
-  /** 划线生词请求拆解的画面张数（1 ~ 4，默认 1） */
+  /** 玩家在同一楼中分别选中的多段原文列表（2~8 段，单次 API 调用按顺序一对一拆解出对应数量的出图方案） */
+  focusPassages?: readonly string[];
+  /** 划线生词请求拆解的画面张数（单段时 1 ~ 4，默认 1） */
   selectionCount?: number;
   /** 划线生词弹窗中玩家填写的具体画面修改或指定要求（最高优先级） */
   selectionInstruction?: string;
@@ -2093,12 +2102,18 @@ export function buildDirectorPrompt(opts: {
   const dp = normalizeDirectorPresets(opts.directorPresets);
   const requestedModeId = normalizeLegacyBuiltinModeId(opts.directorModeId || dp.activeModeId);
   const activeModeId = isValidDirectorModeId(dp, requestedModeId) ? requestedModeId : 'default';
-  const focus = String(opts.focusPassage ?? '').trim();
+  const rawPassages = Array.isArray(opts.focusPassages)
+    ? opts.focusPassages.map((s) => String(s ?? '').trim()).filter(Boolean).slice(0, MAX_MULTI_SELECTION_PASSAGES)
+    : [];
+  const isMultiPassageFocus = rawPassages.length >= 2;
+  const focus = isMultiPassageFocus ? '' : (rawPassages[0] ?? String(opts.focusPassage ?? '').trim());
   const clampedSelCount = Math.max(1, Math.min(4, Math.round(opts.selectionCount ?? 1)));
-  const range = focus
-    ? { minImages: clampedSelCount, maxImages: clampedSelCount }
-    : normalizeImageCountRange(opts.minImages ?? 1, opts.maxImages ?? 1);
-  const multiMode = focus ? clampedSelCount > 1 : (range.maxImages > 1 || range.minImages === 0);
+  const range = isMultiPassageFocus
+    ? { minImages: rawPassages.length, maxImages: rawPassages.length }
+    : focus
+      ? { minImages: clampedSelCount, maxImages: clampedSelCount }
+      : normalizeImageCountRange(opts.minImages ?? 1, opts.maxImages ?? 1);
+  const multiMode = isMultiPassageFocus || (focus ? clampedSelCount > 1 : (range.maxImages > 1 || range.minImages === 0));
   const enableAutoProfile = opts.autoLockCharacters !== false;
 
   const isNaiBackend = (opts.backend ?? 'novelai') === 'novelai' && !opts.wantFullNaturalPrompt;
@@ -2124,9 +2139,11 @@ export function buildDirectorPrompt(opts: {
     '  "cast": "char" | "user" | "both" | "scenery", // 画面登场人物：仅角色(char)、仅玩家(user)、双人或含局部触碰入镜(both)、纯环境空镜(scenery)',
     presentCharItemLine,
     orientationSchemaLine,
-    focus
-      ? '  "anchorText": "原样摘抄<玩家划线指定生图片段>中的核心原句（10~40个字）",'
-      : '  "anchorText": "必须从<最新剧情正文>里原封不动摘抄触发该画面的那一句原文（12~40个字，一字不差来自<最新剧情正文>内部段落，严禁摘抄<前文参考>，以便插图自然嵌在对应段落下方）",',
+    isMultiPassageFocus
+      ? '  "anchorText": "原样摘抄本张画面所对应的那一段[片段 k]中的核心原句（10~40个字）",'
+      : focus
+        ? '  "anchorText": "原样摘抄<玩家划线指定生图片段>中的核心原句（10~40个字）",'
+        : '  "anchorText": "必须从<最新剧情正文>里原封不动摘抄触发该画面的那一句原文（12~40个字，一字不差来自<最新剧情正文>内部段落，严禁摘抄<前文参考>，以便插图自然嵌在对应段落下方）",',
     '  "captionZh": "15字以内的中文画面小标题",',
     '  "charDynamicTags": "主要角色当前的表情、视线、局部动作与当前可见着装（英文 Danbooru Tag，与 presentCharacters 中对应项保持一致；若无该人物填 \\"\\"）",',
     '  "userDynamicTags": "玩家User当前的表情、动作与当前可见着装（若为第一视角无脸局部入镜则只写无脸局部隔离词；若画面无User填 \\"\\"）",',
@@ -2149,15 +2166,21 @@ export function buildDirectorPrompt(opts: {
       ].join('\n')
     : '';
 
-  const countGuide = focus
-    ? clampedSelCount > 1
-      ? [
-          `玩家已明确框选了<玩家划线指定生图片段>，要求严格围绕该片段输出恰好 ${clampedSelCount} 个画面，严格输出 {"scenes": [ ... ]${enableAutoProfile ? ', "newCharacters": [ ... ]' : ''}} JSON 对象（不要输出任何额外解释）：`,
-          `- 这 ${clampedSelCount} 张图同属这段划选情节，必须拆解为不同的瞬间、景别或机位角度（例如全景/中景交代互动 vs 面部眼神特写 vs 局部动作或环境细节），严禁输出构图与角度雷同的重复画面；`,
-          `- 其余未划选的正文段落仅供确认人物当前服饰、环境光影与前后关系，严禁跑去画同楼其他无关段落。`,
-        ].join('\n')
-      : '玩家已明确框选了<玩家划线指定生图片段>！请严格围绕该划线片段所描写的动作、神态、构图与氛围拆解 1 个画面（同时结合<最新剧情正文>与穿搭台账确认人物当前服饰与环境），严禁跑去画同楼其他无关段落，输出单个 JSON 对象（不要输出任何额外解释）。'
-    : multiMode
+  const countGuide = isMultiPassageFocus
+    ? [
+        `玩家已在同一楼正文中分别框选了 ${rawPassages.length} 段不同的指定生图片段（下方编号为 [片段 1] ～ [片段 ${rawPassages.length}]）！请在一次回复中按顺序【一对一】为每一段各自拆解 1 个画面，严格输出包含恰好 ${rawPassages.length} 个元素的 {"scenes": [ ... ]${enableAutoProfile ? ', "newCharacters": [ ... ]' : ''}} JSON 对象（不要输出任何额外解释）：`,
+        `- 严格按编号顺序一对一输出：scenes[0] 必须专门描绘 [片段 1]，scenes[1] 必须专门描绘 [片段 2]……scenes[${rawPassages.length - 1}] 必须专门描绘 [片段 ${rawPassages.length}]，每段对应 1 张独立出图方案，严禁漏画、合并或打乱顺序；`,
+        `- 其余未框选的正文段落仅供确认人物当前服饰、环境光影与前后关系，严禁跑去画未框选的无关段落。`,
+      ].join('\n')
+    : focus
+      ? clampedSelCount > 1
+        ? [
+            `玩家已明确框选了<玩家划线指定生图片段>，要求严格围绕该片段输出恰好 ${clampedSelCount} 个画面，严格输出 {"scenes": [ ... ]${enableAutoProfile ? ', "newCharacters": [ ... ]' : ''}} JSON 对象（不要输出任何额外解释）：`,
+            `- 这 ${clampedSelCount} 张图同属这段划选情节，必须拆解为不同的瞬间、景别或机位角度（例如全景/中景交代互动 vs 面部眼神特写 vs 局部动作或环境细节），严禁输出构图与角度雷同的重复画面；`,
+            `- 其余未划选的正文段落仅供确认人物当前服饰、环境光影与前后关系，严禁跑去画同楼其他无关段落。`,
+          ].join('\n')
+        : '玩家已明确框选了<玩家划线指定生图片段>！请严格围绕该划线片段所描写的动作、神态、构图与氛围拆解 1 个画面（同时结合<最新剧情正文>与穿搭台账确认人物当前服饰与环境），严禁跑去画同楼其他无关段落，输出单个 JSON 对象（不要输出任何额外解释）。'
+      : multiMode
       ? [
           `请阅读<最新剧情正文>，按视觉明确度、剧情重要度、动作完整度与场景差异度挑选最值得绘制的画面，严格输出 {"scenes": [ ... ]${enableAutoProfile ? ', "newCharacters": [ ... ]' : ''}} JSON 对象（不要输出任何额外解释）。`,
           `画面数量规则（最少 ${range.minImages} 张 ～ 最多 ${range.maxImages} 张）：`,
@@ -2277,7 +2300,7 @@ export function buildDirectorPrompt(opts: {
   const draftPlansBlock = Array.isArray(opts.existingDraftPlans) && opts.existingDraftPlans.length > 0
     ? [
         '<当前生图词草稿（请在此基础上按下方画面调整要求定向优化）>',
-        ...opts.existingDraftPlans.slice(0, 4).map((p, idx) => JSON.stringify({
+        ...opts.existingDraftPlans.slice(0, MAX_MULTI_SELECTION_PASSAGES).map((p, idx) => JSON.stringify({
           index: idx + 1,
           captionZh: p.captionZh,
           cast: p.cast,
@@ -2320,9 +2343,18 @@ export function buildDirectorPrompt(opts: {
     `<最新剧情正文>`,
     cleanStory.slice(0, range.maxImages > 5 ? 10000 : 5200),
     `</最新剧情正文>`,
-    cleanFocus
-      ? `<玩家划线指定生图片段（本次必须且仅围绕此片段生成恰好 ${clampedSelCount} 张插图）>\n${cleanFocus.slice(0, 1400)}\n</玩家划线指定生图片段>`
-      : '',
+    isMultiPassageFocus
+      ? [
+          `<玩家同楼多段划线指定生图片段列表（共 ${rawPassages.length} 段，请按顺序一对一输出恰好 ${rawPassages.length} 个画面，scenes[i] 对应 [片段 i+1]）>`,
+          ...rawPassages.map((seg, i) => {
+            const cleanedSeg = extractStoryBodyForDirector(seg, opts.extraThinkTags) || seg;
+            return `[片段 ${i + 1}]\n${cleanedSeg.slice(0, 900)}`;
+          }),
+          `</玩家同楼多段划线指定生图片段列表>`,
+        ].join('\n\n')
+      : cleanFocus
+        ? `<玩家划线指定生图片段（本次必须且仅围绕此片段生成恰好 ${clampedSelCount} 张插图）>\n${cleanFocus.slice(0, 1400)}\n</玩家划线指定生图片段>`
+        : '',
     dynamicModeNote,
     draftPlansBlock,
     selInstruction
@@ -2462,6 +2494,8 @@ export function parseDirectorPlans(
     maxImages?: number;
     extraThinkTags?: string[];
     focusAnchor?: string;
+    /** 同楼多段划线时按顺序一对一绑定的段落锚点数组（focusAnchors[idx] 对应 scenes[idx]） */
+    focusAnchors?: readonly string[];
     defaultModeId?: string;
   },
 ): DirectorScenePlan[] {
@@ -2518,7 +2552,7 @@ export function parseDirectorPlans(
   }
 
   if (rawItems.length === 0) {
-    if (range.minImages === 0 && !opts?.focusAnchor) return [];
+    if (range.minImages === 0 && !opts?.focusAnchor && !opts?.focusAnchors?.length) return [];
     throw new Error('导演模型未返回任何可绘制的画面方案');
   }
 
@@ -2531,9 +2565,10 @@ export function parseDirectorPlans(
     : [];
   const usedParaIndices = new Set<number>();
 
-  return capped.map((item, idx) =>
-    normalizeSinglePlanObject(item, storyParas, usedParaIndices, idx, capped.length, opts?.focusAnchor, opts?.defaultModeId),
-  );
+  return capped.map((item, idx) => {
+    const itemAnchor = opts?.focusAnchors?.[idx]?.trim() || opts?.focusAnchor;
+    return normalizeSinglePlanObject(item, storyParas, usedParaIndices, idx, capped.length, itemAnchor, opts?.defaultModeId);
+  });
 }
 
 /** 剥离模型输出中的思考块（如 <think>...</think>）并提取首个合法 JSON 对象，同时校验修复跑偏的 anchorText */

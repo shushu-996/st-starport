@@ -6,43 +6,36 @@
  * 3. 编码为无损 PNG 后再执行 `stripPngMetadataChunks` 字节级过滤，确保任何浏览器扩展或宿主注入的 `tEXt/iTXt/zTXt/eXIf` 块一并清空。
  */
 
+import { sanitizeDownloadFileName, sanitizeDownloadStem } from '../../core/downloadName';
 import { stripPngMetadataChunks, wipeStealthFromRgbaInPlace } from '../../core/naiMeta';
+import { saveSingleBlob, triggerBlobDownload } from '../../st/saveFile';
 import { toast } from '../../st/st';
 
-function sanitizeBaseFileName(rawName: string): string {
-  const withoutExt = String(rawName || 'illust')
-    .trim()
-    .replace(/\.(?:png|webp|jpe?g|gif|bmp)$/i, '')
-    .replace(/[\\/:*?"<>|]+/g, '_')
-    .trim();
-  return withoutExt || 'illust';
-}
-
-function triggerBlobDownload(blob: Blob, fileName: string): void {
-  const objUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = objUrl;
-  a.download = fileName;
-  a.rel = 'noopener';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objUrl), 15_000);
-}
-
-/** 原图直下（保留完整生图参数与隐写水印） */
+/** 原图直下（保留完整生图参数与隐写水印；对超长 Data URL 自动转 Blob 防止 Android Chrome >2MB 导航上限报错） */
 export function downloadOriginalImage(url: string, baseName: string): void {
-  const cleanBase = sanitizeBaseFileName(baseName);
-  const hasExt = /\.(?:png|webp|jpe?g|gif)$/i.test(String(baseName || '').trim());
+  const safeFileName = sanitizeDownloadFileName(baseName, 'png', 'illust');
+  if (url.startsWith('data:')) {
+    void fetch(url)
+      .then((r) => r.blob())
+      .then((blob) => triggerBlobDownload(blob, safeFileName, 'png'))
+      .catch(() => {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = safeFileName;
+        a.rel = 'noopener';
+        document.body.append(a);
+        a.click();
+        a.remove();
+      });
+    return;
+  }
   const a = document.createElement('a');
   a.href = url;
-  a.download = hasExt
-    ? String(baseName).trim().replace(/[\\/:*?"<>|]+/g, '_')
-    : `${cleanBase}.png`;
+  a.download = safeFileName;
   a.rel = 'noopener';
   document.body.append(a);
   a.click();
-  a.remove();
+  window.setTimeout(() => a.remove(), 1200);
 }
 
 async function loadDrawableImage(source: string | Blob): Promise<{
@@ -145,10 +138,10 @@ export async function downloadCleanImage(
 ): Promise<boolean> {
   try {
     const cleanBlob = await stripImageMetadataToCleanPngBlob(source);
-    const cleanBase = sanitizeBaseFileName(baseName).replace(/_clean$/i, '');
-    triggerBlobDownload(cleanBlob, `${cleanBase}_clean.png`);
+    const cleanBase = sanitizeDownloadStem(baseName, 'illust', 110).replace(/_clean$/i, '') || 'illust';
+    await saveSingleBlob(cleanBlob, `${cleanBase}_clean.png`, 'png');
     if (!opts?.silent) {
-      toast('success', '已下载无元数据纯净图（文件头与隐写水印均已抹除）');
+      toast('success', '已准备无元数据纯净图（文件头与隐写水印均已抹除）');
     }
     return true;
   } catch (err) {

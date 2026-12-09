@@ -72,6 +72,7 @@ import {
   isNaiV5Medium,
   isStoryChatMessage,
   isValidDirectorModeId,
+  MAX_MULTI_SELECTION_PASSAGES,
   mergeDirectorPresetsImport,
   naiSkipCfgAboveSigma,
   normalizeDirectorPresets,
@@ -113,6 +114,7 @@ import {
   type BaiBaiApiChannelOption,
   type BaiBaiMigrationBundle,
   type BaiBaiPlanOption,
+  type SelectionPassageItem,
   type DirectorPresetsConfig,
   type DirectorScenePlan,
   type IllustrationVersion,
@@ -167,6 +169,15 @@ import {
   parseRetryHintMs,
   runWithIllustRateLimit,
 } from '../../core/illustRateLimit';
+import {
+  buildLukerChatImageDispatchBody,
+  buildLukerOpenAiImagesDispatchBody,
+  fingerprintApiKey,
+  isMissingSecretIdError,
+  isServerInternalEndpointUrl,
+  normalizeServerImageApiBaseUrl,
+  type ServerManagedReferenceInput,
+} from '../../core/oaiImageProxy';
 import {
   applyVibesToNaiParameters,
   CHATU8_SETTINGS_KEY,
@@ -550,8 +561,8 @@ export function exportDirectorPresetsToJsonFile(): void {
   a.download = `星绘-导演分镜与思维链-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => a.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
   toast('success', '已导出导演分镜模式与思维链 JSON 备份');
 }
 
@@ -863,8 +874,8 @@ export async function exportSelectedStylePresetsToFile(selectedIds?: ReadonlySet
     a.download = `星绘-画师串画风包-${dateTag}.zip`;
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => a.remove(), 1200);
+    setTimeout(() => URL.revokeObjectURL(url), 300_000);
     toast('success', `已导出 ${list.length} 条画师串预设（含 ${imageEntries.length} 张封面样图 ZIP 包）`);
     return;
   }
@@ -877,8 +888,8 @@ export async function exportSelectedStylePresetsToFile(selectedIds?: ReadonlySet
   a.download = `星绘-画师串预设库-${dateTag}.json`;
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => a.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
   toast('success', `已导出 ${list.length} 条画师串预设`);
 }
 
@@ -1971,21 +1982,10 @@ export async function extractVisualCharacterFieldsFromImage(
     ];
 
     let txt = '';
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ model, temperature: 0.25, messages }),
-      });
-      if (res.ok) {
-        const j = await res.json();
-        txt = String(j?.choices?.[0]?.message?.content ?? '');
-      }
-    } catch {
-      const c = ctx();
-      if (rawBaseUrl && typeof c?.getRequestHeaders === 'function') {
+    const c = ctx();
+    let handledByServer = false;
+    if (rawBaseUrl && typeof c?.getRequestHeaders === 'function') {
+      try {
         const proxyRes = await fetch('/api/backends/chat-completions/generate', {
           method: 'POST',
           headers: c.getRequestHeaders(),
@@ -1999,11 +1999,31 @@ export async function extractVisualCharacterFieldsFromImage(
             messages,
           }),
         });
-        if (proxyRes.ok) {
-          const j = await proxyRes.json();
+        if (proxyRes.status !== 404) {
+          handledByServer = true;
+          if (proxyRes.ok) {
+            const j = await proxyRes.json();
+            txt = String(j?.choices?.[0]?.message?.content ?? '');
+          }
+        }
+      } catch {
+        // 无酒馆后端时回退浏览器直连
+      }
+    }
+    if (!handledByServer && !isServerInternalEndpointUrl(endpoint)) {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model, temperature: 0.25, messages }),
+        });
+        if (res.ok) {
+          const j = await res.json();
           txt = String(j?.choices?.[0]?.message?.content ?? '');
         }
-      }
+      } catch { /* ignore */ }
     }
     if (!txt.trim()) return null;
     const parsed = parseRosterAutoExtractResponse(txt);
@@ -2522,8 +2542,8 @@ export function exportRosterToJsonFile(scope: 'global' | 'card' | 'all' = 'all')
   a.download = `星港-${tag.replace(/[\\/:*?"<>|]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => a.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
   toast('success', `已导出 ${list.length} 位角色档案`);
 }
 
@@ -4035,8 +4055,8 @@ export function exportDirectorTransportToJsonFile(): void {
   a.download = `starport-director-tool-tail-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => a.remove(), 1200);
+  setTimeout(() => URL.revokeObjectURL(url), 300_000);
 }
 
 export function importDirectorTransportFromJsonText(rawText: string): { kind: 'both' | 'tool' | 'tail' } {
@@ -4191,6 +4211,282 @@ const unsupportedEditsEndpoints = new Set<string>();
 /** 记录当前会话已尝试过静默 AI 识图补齐五官文字的纯参考图 URL，避免重复请求 */
 const attemptedSilentRefExtractUrls = new Set<string>();
 
+const ILLUST_SECRET_LABEL = 'starport_oai_illust';
+const ILLUST_SECRET_CACHE_KEY = 'starmap_oai_illust_secret_v1';
+let cachedIllustSecret: { fp: string; id: string } | null = null;
+let illustSecretSyncChain: Promise<string> = Promise.resolve('');
+const stagedServerRefCache = new Map<string, string>();
+let lukerChatImageRouteState: 'unknown' | 'supported' | 'unsupported' = 'unknown';
+
+function isLukerServerHost(): boolean {
+  if (lukerChatImageRouteState === 'supported') return true;
+  if (typeof document === 'undefined') return false;
+  return Boolean(
+    document.getElementById('luker_update_controls') ||
+      document.querySelector('script[src*="luker-toast"], link[href*="luker-"]'),
+  );
+}
+
+/**
+ * 在酒馆服务端 `secrets.json` 的 `api_key_custom` 桶内注册一条带独立标签 `starport_oai_illust` 的 `secret_id`，
+ * 并在写入后立即通过 `/api/secrets/rotate` 将玩家原本激活的主聊天自定义 Key 旋回原位，做到 100% 零串号零污染。
+ */
+async function ensureIsolatedIllustSecretId(
+  apiKey: string,
+  opts?: { forceRefresh?: boolean },
+): Promise<string> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) return '';
+  const c = ctx();
+  if (typeof c?.getRequestHeaders !== 'function') return '';
+  const fp = fingerprintApiKey(cleanKey);
+
+  const task = illustSecretSyncChain.then(async () => {
+    if (!opts?.forceRefresh) {
+      if (cachedIllustSecret && cachedIllustSecret.fp === fp && cachedIllustSecret.id) {
+        return cachedIllustSecret.id;
+      }
+      try {
+        const rawSaved = typeof localStorage !== 'undefined' ? localStorage.getItem(ILLUST_SECRET_CACHE_KEY) : null;
+        if (rawSaved) {
+          const parsed = JSON.parse(rawSaved) as { fp?: string; id?: string };
+          if (parsed?.fp === fp && typeof parsed.id === 'string' && parsed.id.trim()) {
+            cachedIllustSecret = { fp, id: parsed.id.trim() };
+            return cachedIllustSecret.id;
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    const headers = c.getRequestHeaders();
+    let prevActiveId = '';
+    const staleIds: string[] = [];
+    try {
+      const readRes = await fetch('/api/secrets/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      if (readRes.ok) {
+        const state: Any = await readRes.json();
+        const arr: Any[] = Array.isArray(state?.api_key_custom) ? state.api_key_custom : [];
+        for (const item of arr) {
+          const id = String(item?.id ?? '').trim();
+          const label = String(item?.label ?? '').trim();
+          if (!id) continue;
+          if (label === ILLUST_SECRET_LABEL) {
+            staleIds.push(id);
+          } else if (item?.active && !prevActiveId) {
+            prevActiveId = id;
+          }
+        }
+      }
+    } catch { /* ignore */ }
+
+    let newId = '';
+    try {
+      const writeRes = await fetch('/api/secrets/write', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          key: 'api_key_custom',
+          value: cleanKey,
+          label: ILLUST_SECRET_LABEL,
+        }),
+      });
+      if (!writeRes.ok) return '';
+      const written: Any = await writeRes.json();
+      newId = String(written?.id ?? '').trim();
+    } catch {
+      return '';
+    }
+    if (!newId) return '';
+
+    for (const oldId of staleIds) {
+      if (oldId === newId) continue;
+      try {
+        await fetch('/api/secrets/delete', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ key: 'api_key_custom', id: oldId }),
+        });
+      } catch { /* ignore */ }
+    }
+
+    if (prevActiveId && prevActiveId !== newId) {
+      try {
+        await fetch('/api/secrets/rotate', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ key: 'api_key_custom', id: prevActiveId }),
+        });
+      } catch { /* ignore */ }
+    }
+
+    cachedIllustSecret = { fp, id: newId };
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(ILLUST_SECRET_CACHE_KEY, JSON.stringify(cachedIllustSecret));
+      }
+    } catch { /* ignore */ }
+    return newId;
+  });
+
+  illustSecretSyncChain = task.catch(() => '');
+  return task;
+}
+
+/**
+ * 将已裁剪增强的角色面部参考图缓存上传至酒馆隐藏目录 `user/images/_ai_attachments/`（画廊自动隐藏该目录），
+ * 供服务端 `/api/openai/generate-image` 与 `/api/sd/chat-image/generate` 的 `loadReferenceInputs` 直接读取垫图。
+ */
+async function stageRefsForServerDispatch(
+  resolvedRefs: ReadonlyArray<{ name: string; dataUrl: string }>,
+  signal?: AbortSignal,
+): Promise<ServerManagedReferenceInput[]> {
+  const c = ctx();
+  if (typeof c?.getRequestHeaders !== 'function' || resolvedRefs.length === 0) return [];
+  const out: ServerManagedReferenceInput[] = [];
+  for (const r of resolvedRefs) {
+    if (signal?.aborted) throw makeUserAbortError();
+    const m = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/.exec(r.dataUrl.trim());
+    if (!m) continue;
+    const mime = m[1].toLowerCase();
+    const b64 = m[2].replace(/\s+/g, '');
+    const ext = mime.includes('webp') ? 'webp' : mime.includes('png') ? 'png' : 'jpg';
+    const fp = fingerprintApiKey(`${r.name}::${b64.length}::${b64.slice(0, 120)}::${b64.slice(-120)}`);
+    let relPath = stagedServerRefCache.get(fp) || '';
+    if (!relPath) {
+      try {
+        const upRes = await fetch('/api/images/upload', {
+          method: 'POST',
+          headers: c.getRequestHeaders(),
+          signal,
+          body: JSON.stringify({
+            image: b64,
+            format: ext,
+            ch_name: '_ai_attachments',
+            filename: `starport_ref_${fp}`,
+          }),
+        });
+        if (upRes.ok) {
+          const data: Any = await upRes.json();
+          relPath = String(data?.path ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+          if (relPath) stagedServerRefCache.set(fp, relPath);
+        }
+      } catch (e) {
+        if (signal?.aborted || isAbortError(e)) throw e;
+      }
+    }
+    if (relPath) {
+      out.push({
+        role: 'character',
+        label: `${r.name} — strictly preserve exact face, eye shape/color, hair color, bangs/hairstyle, and signature marks`,
+        imagePath: relPath,
+      });
+    }
+  }
+  return out;
+}
+
+function probeBrowserImageReachable(url: string, signal?: AbortSignal, timeoutMs = 12000): Promise<boolean> {
+  if (typeof Image === 'undefined') return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const img = new Image();
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      img.onload = null;
+      img.onerror = null;
+      resolve(ok);
+    };
+    const onAbort = () => finish(false);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    if (signal?.aborted) {
+      finish(false);
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => finish(img.naturalWidth > 0);
+    img.onerror = () => finish(false);
+    img.src = url;
+  });
+}
+
+/**
+ * 当生图接口仅返回远程图床 URL 时：
+ * 1) 优先尝试无 Referer 抓取二进制转存进酒馆本地 `user/images/<角色>/`（彻底防过期裂图且同步进入全角色相册）；
+ * 2) 跨域受阻时尝试酒馆服务端 `/proxy/<url>` 代拉取；
+ * 3) 若仍只能保留外链，先在浏览器实测 `<img>` 是否真能加载该图床；若因海外图床被墙、填了服务端内网图床或死链打不开，
+ *    立即抛出清晰报错，绝不静默塞入灰底裂图卡片欺骗玩家以为生图成功。
+ */
+async function resolveRemoteGeneratedImageOrThrow(
+  remoteUrl: string,
+  model: string,
+  signal?: AbortSignal,
+): Promise<{ base64?: string; remoteUrl?: string; mime: string; model: string }> {
+  const cleanUrl = String(remoteUrl ?? '').trim();
+  if (!cleanUrl) throw new Error('生图接口未返回有效的图片地址');
+
+  if (!isServerInternalEndpointUrl(cleanUrl)) {
+    try {
+      const imgRes = await fetch(cleanUrl, { signal, referrerPolicy: 'no-referrer' });
+      if (imgRes.ok) {
+        const ct = imgRes.headers.get('content-type') || 'image/png';
+        if (!ct || ct.startsWith('image/') || ct.includes('octet-stream')) {
+          const bytes = new Uint8Array(await imgRes.arrayBuffer());
+          if (bytes.length > 64) {
+            return { base64: uint8ToBase64(bytes), mime: ct.startsWith('image/') ? ct : 'image/png', model };
+          }
+        }
+      }
+    } catch (e) {
+      if (signal?.aborted || isAbortError(e)) throw e;
+    }
+  }
+
+  try {
+    const proxyRes = await fetch(`/proxy/${encodeURIComponent(cleanUrl)}`, { signal });
+    if (proxyRes.ok) {
+      const ct = proxyRes.headers.get('content-type') || '';
+      if (ct.startsWith('image/') || ct.includes('octet-stream')) {
+        const bytes = new Uint8Array(await proxyRes.arrayBuffer());
+        if (bytes.length > 64) {
+          return { base64: uint8ToBase64(bytes), mime: ct.startsWith('image/') ? ct : 'image/png', model };
+        }
+      }
+    }
+  } catch (e) {
+    if (signal?.aborted || isAbortError(e)) throw e;
+  }
+
+  if (signal?.aborted) throw makeUserAbortError();
+  let hostLabel = cleanUrl.slice(0, 48);
+  try {
+    hostLabel = new URL(cleanUrl).host || hostLabel;
+  } catch { /* ignore */ }
+
+  if (isServerInternalEndpointUrl(cleanUrl)) {
+    throw new Error(
+      `生图接口返回了仅服务端内网可达的图片地址（${hostLabel}），手机/浏览器无法直接加载该内网图床。请在「星绘 › ① 生图接口」将返回格式切换为「Base64 (b64_json)」，或让生图网关直接返回 Base64 数据。`,
+    );
+  }
+
+  const reachable = await probeBrowserImageReachable(cleanUrl, signal, 12000);
+  if (!reachable) {
+    if (signal?.aborted) throw makeUserAbortError();
+    throw new Error(
+      `生图接口虽已出图，但返回的外链图床（${hostLabel}）在当前设备网络无法打开（常见于海外图床被墙或临时链接失效）。请在「星绘 › ① 生图接口」将返回格式切换为「Base64 (b64_json)」或开启代理后重试。`,
+    );
+  }
+
+  return { remoteUrl: cleanUrl, mime: 'image/png', model };
+}
+
 async function generateViaOpenAIImage(
   cfg: IllustConfig,
   assembled: AssembledPrompt,
@@ -4203,6 +4499,10 @@ async function generateViaOpenAIImage(
   const model = cfg.oaiModel.trim() || 'image-2';
   const protocol = resolveOpenAiProtocol(cfg.oaiApiUrl, model, cfg.oaiProtocol);
   const endpoint = buildOpenAiImageEndpointUrl(cfg.oaiApiUrl, protocol);
+  const serverApiBaseUrl = normalizeServerImageApiBaseUrl(cfg.oaiApiUrl) || 'https://api.openai.com/v1';
+  const c = ctx();
+  const hasStServer = typeof c?.getRequestHeaders === 'function';
+  const isInternalUrl = isServerInternalEndpointUrl(cfg.oaiApiUrl);
 
   const textPromptForChat = `Please generate an illustration based on the following scene description. Output the generated image directly without extra commentary:\n\n${assembled.fullPrompt}\n\nTarget aspect size: ${sizeStr}`;
 
@@ -4220,6 +4520,11 @@ async function generateViaOpenAIImage(
     }
   }
 
+  const refPoseLockNote =
+    resolvedRefs.length > 0
+      ? `Generate a brand-new illustration for the scene below. Keep each referenced character's facial identity, eye color/shape, and hairstyle 100% consistent with their Reference Portrait, while freely re-posing them into the new camera angle, expression, and scene lighting (do NOT copy the static standing pose or background of the reference portrait). Output the generated image directly without extra commentary:\n\n${assembled.fullPrompt}\n\nTarget aspect size: ${sizeStr}`
+      : textPromptForChat;
+
   let multimodalReqBody: Record<string, unknown> | null = null;
   if (protocol === 'chat' && resolvedRefs.length > 0) {
     const contentParts: Array<Record<string, unknown>> = [];
@@ -4235,7 +4540,7 @@ async function generateViaOpenAIImage(
     });
     contentParts.push({
       type: 'text',
-      text: `Generate a brand-new illustration for the scene below. Keep each referenced character's facial identity, eye color/shape, and hairstyle 100% consistent with their Reference Portrait # above, while freely re-posing them into the new camera angle, expression, and scene lighting (do NOT copy the static standing pose or background of the reference portrait). Output the generated image directly without extra commentary:\n\n${assembled.fullPrompt}\n\nTarget aspect size: ${sizeStr}`,
+      text: refPoseLockNote,
     });
     multimodalReqBody = {
       model,
@@ -4244,20 +4549,254 @@ async function generateViaOpenAIImage(
     };
   }
 
-  // 标准图像接口（如 gpt-image-1 / image-2 / flux-kontext）存在角色参考垫图时，优先尝试标准 `/images/edits` multipart 真垫图生成；中转网关不支持时自动无感降级回 `/images/generations`
+  // =========================================================================
+  // A) 对话式生图协议 (/chat/completions)：100% 优先走酒馆 / Luker 服务端代转发
+  //    - 彻底兼容 CPA 等服务端本机/Docker 内网地址（如 http://127.0.0.1:8317/v1）；
+  //    - 在 Luker 服务端优先走 `/api/sd/chat-image/generate`，由服务端直接拉取外链图片并转回 Base64 落盘入画廊。
+  // =========================================================================
+  if (protocol === 'chat') {
+    if (hasStServer && lukerChatImageRouteState !== 'unsupported') {
+      let secretId = await ensureIsolatedIllustSecretId(key);
+      if (secretId) {
+        const serverRefs = resolvedRefs.length > 0 ? await stageRefsForServerDispatch(resolvedRefs, signal) : [];
+        const callLukerChatImage = async (sid: string, refs: readonly ServerManagedReferenceInput[]) => {
+          const r = await fetch('/api/sd/chat-image/generate', {
+            method: 'POST',
+            headers: c.getRequestHeaders(),
+            signal,
+            body: JSON.stringify(
+              buildLukerChatImageDispatchBody({
+                prompt: refs.length > 0 ? refPoseLockNote : textPromptForChat,
+                model,
+                apiUrl: serverApiBaseUrl,
+                secretId: sid,
+                sizeStr,
+                references: refs,
+              }),
+            ),
+          });
+          return { res: r, text: await r.text() };
+        };
+
+        let { res: lkRes, text: lkRaw } = await callLukerChatImage(secretId, serverRefs);
+        if (lkRes.status === 404 && /Cannot POST \/api\/sd\/chat-image\/generate/i.test(lkRaw)) {
+          lukerChatImageRouteState = 'unsupported';
+        } else {
+          lukerChatImageRouteState = 'supported';
+          if (!lkRes.ok && isMissingSecretIdError(lkRes.status, lkRaw)) {
+            secretId = await ensureIsolatedIllustSecretId(key, { forceRefresh: true });
+            if (secretId) {
+              ({ res: lkRes, text: lkRaw } = await callLukerChatImage(secretId, serverRefs));
+            }
+          }
+          if (!lkRes.ok && serverRefs.length > 0 && (lkRes.status === 400 || lkRes.status === 415 || lkRes.status === 422)) {
+            console.info(`[StarPort] 对话生图接口不支持参考图输入 (HTTP ${lkRes.status})，1.2s 后自动回退纯文本五官硬锁脸重试`);
+            await raceWithAbort(new Promise((r) => setTimeout(r, 1200)), signal);
+            ({ res: lkRes, text: lkRaw } = await callLukerChatImage(secretId, []));
+          }
+          if (!lkRes.ok) {
+            throw new IllustHttpError(
+              `生图接口返回 HTTP ${lkRes.status}${lkRaw ? `：${lkRaw.slice(0, 200)}` : ''}`,
+              lkRes.status,
+              parseRetryHintMs(lkRes.headers.get('retry-after'), lkRaw),
+            );
+          }
+          let parsedJson: Any = null;
+          try { parsedJson = JSON.parse(lkRaw); } catch { /* ignore */ }
+          if (typeof parsedJson?.image === 'string' && parsedJson.image.trim()) {
+            const fmt = String(parsedJson.format || 'png').toLowerCase();
+            const mime = fmt === 'webp' ? 'image/webp' : fmt === 'jpg' || fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+            return { base64: parsedJson.image.trim(), mime, model };
+          }
+          const lkExt = extractGeneratedImageFromApiPayload(lkRaw);
+          if (lkExt?.base64) return { base64: lkExt.base64, mime: lkExt.mime || 'image/png', model };
+          if (lkExt?.url) return resolveRemoteGeneratedImageOrThrow(lkExt.url, model, signal);
+          throw new Error(`生图接口未返回可识别的图片数据（${lkRaw.slice(0, 140)}）`);
+        }
+      }
+    }
+
+    const textOnlyChatBody = {
+      model,
+      stream: false,
+      messages: [{ role: 'user', content: textPromptForChat }],
+    };
+    const initialChatPayload = multimodalReqBody ?? textOnlyChatBody;
+
+    const postChatServerFirst = async (payload: Record<string, unknown>) => {
+      if (hasStServer) {
+        const proxyRes = await fetch('/api/backends/chat-completions/generate', {
+          method: 'POST',
+          headers: c.getRequestHeaders(),
+          body: JSON.stringify({
+            chat_completion_source: 'openai',
+            reverse_proxy: serverApiBaseUrl,
+            proxy_password: key,
+            tool_choice: 'none',
+            ...payload,
+          }),
+          signal,
+        });
+        const proxyText = await proxyRes.text();
+        if (!(proxyRes.status === 404 && /Cannot POST \/api\/backends\/chat-completions\/generate/i.test(proxyText))) {
+          return { res: proxyRes, text: proxyText };
+        }
+      }
+      if (isInternalUrl) {
+        throw new Error(
+          `当前生图接口地址（${cfg.oaiApiUrl}）为服务端本机/内网地址（如 CPA），无法从浏览器直接连接，且未检测到可用的酒馆服务端转发通道。`,
+        );
+      }
+      const directRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal,
+      });
+      return { res: directRes, text: await directRes.text() };
+    };
+
+    let { res, text: rawText } = await postChatServerFirst(initialChatPayload);
+    if (!res.ok && multimodalReqBody && (res.status === 400 || res.status === 415 || res.status === 422)) {
+      console.info(`[StarPort] 对话生图接口不支持参考图输入 (HTTP ${res.status})，1.4s 后自动回退纯文本五官硬锁脸重试`);
+      await raceWithAbort(new Promise((r) => setTimeout(r, 1400)), signal);
+      ({ res, text: rawText } = await postChatServerFirst(textOnlyChatBody));
+    }
+    if (!res.ok) {
+      throw new IllustHttpError(
+        `生图接口返回 HTTP ${res.status}${rawText ? `：${rawText.slice(0, 200)}` : ''}`,
+        res.status,
+        parseRetryHintMs(res.headers.get('retry-after'), rawText),
+      );
+    }
+    const extracted = extractGeneratedImageFromApiPayload(rawText);
+    if (!extracted) {
+      throw new Error(`生图接口未返回可识别的图片数据（${rawText.slice(0, 140)}）`);
+    }
+    if (extracted.base64) {
+      return { base64: extracted.base64, mime: extracted.mime || 'image/png', model };
+    }
+    return resolveRemoteGeneratedImageOrThrow(String(extracted.url ?? ''), model, signal);
+  }
+
+  // =========================================================================
+  // B) 标准图像生成协议 (/images/generations & /images/edits)
+  //    - 在 Luker 服务端优先走 `/api/openai/generate-image`（服务端代连 CPA / 中转，并在服务端自动把外链 url 下载转成 b64_json 返回）；
+  //    - 在原版酒馆或纯前端环境下保留浏览器 `/images/edits` -> `/images/generations` 与 `/proxy/` 兜底。
+  // =========================================================================
   const isDalleLegacy = /^dall-e-[23]$/i.test(model);
-  if (protocol === 'images' && resolvedRefs.length > 0 && !isDalleLegacy) {
-    const editsEndpoint = buildOpenAiImageEditsEndpointUrl(cfg.oaiApiUrl);
-    const editsCacheKey = `${editsEndpoint}::${model.toLowerCase()}`;
+  const editsEndpoint = buildOpenAiImageEditsEndpointUrl(cfg.oaiApiUrl);
+  const editsCacheKey = `${editsEndpoint}::${model.toLowerCase()}`;
+  const reqBody = buildOpenAiImagesRequestBody({
+    model,
+    prompt: assembled.fullPrompt,
+    size: sizeStr,
+    seed,
+    quality: cfg.oaiQuality,
+    resolution: cfg.oaiResolution,
+    responseFormat: cfg.oaiResponseFormat,
+  });
+
+  const panelMapDesc =
+    resolvedRefs.length === 1
+      ? `[ATTACHED CHARACTER REFERENCE PORTRAIT = "${resolvedRefs[0].name}": Strictly preserve this character's exact face, eye shape/color, hair color, bangs/hairstyle, and signature marks from the attached reference image, while re-posing naturally into the new scene below (do NOT copy the static standing pose or background of the reference card).]`
+      : resolvedRefs.length > 1
+        ? `[ATTACHED MULTI-CHARACTER REFERENCE SHEET (${resolvedRefs.length} equal columns from left to right: ${resolvedRefs
+            .map((r, idx) => `Column #${idx + 1} = "${r.name}"`)
+            .join('; ')}): Strictly preserve each character's exact face, eye color/shape, hair color, and hairstyle from their assigned column while composing a brand-new unified scene below (do NOT render a split reference sheet in the output).]`
+        : '';
+
+  if (hasStServer && isLukerServerHost()) {
+    let secretId = await ensureIsolatedIllustSecretId(key);
+    if (secretId) {
+      const wantServerEdits = resolvedRefs.length > 0 && !isDalleLegacy && !unsupportedEditsEndpoints.has(editsCacheKey);
+      const serverRefs = wantServerEdits ? await stageRefsForServerDispatch(resolvedRefs, signal) : [];
+
+      const postLukerOpenAiImages = async (
+        sid: string,
+        bodyPayload: Record<string, unknown>,
+        refs: readonly ServerManagedReferenceInput[],
+      ) => {
+        const effectivePayload =
+          refs.length > 0 && panelMapDesc
+            ? { ...bodyPayload, prompt: `${panelMapDesc}\n\n${assembled.fullPrompt}` }
+            : bodyPayload;
+        const r = await fetch('/api/openai/generate-image', {
+          method: 'POST',
+          headers: c.getRequestHeaders(),
+          signal,
+          body: JSON.stringify(
+            buildLukerOpenAiImagesDispatchBody(effectivePayload, {
+              apiUrl: serverApiBaseUrl,
+              secretId: sid,
+              references: refs,
+            }),
+          ),
+        });
+        return { res: r, text: await r.text() };
+      };
+
+      let { res: srvRes, text: srvRaw } = await postLukerOpenAiImages(secretId, reqBody, serverRefs);
+      if (!srvRes.ok && isMissingSecretIdError(srvRes.status, srvRaw)) {
+        secretId = await ensureIsolatedIllustSecretId(key, { forceRefresh: true });
+        if (secretId) {
+          ({ res: srvRes, text: srvRaw } = await postLukerOpenAiImages(secretId, reqBody, serverRefs));
+        }
+      }
+
+      if (
+        !srvRes.ok &&
+        serverRefs.length > 0 &&
+        srvRes.status !== 401 &&
+        srvRes.status !== 402 &&
+        srvRes.status !== 403 &&
+        srvRes.status !== 429 &&
+        !/safety|moderation|content[_ -]?policy|nsfw|blocked|insufficient|quota|balance|credit/i.test(srvRaw)
+      ) {
+        if (srvRes.status === 404 || srvRes.status === 405 || srvRes.status === 501) {
+          unsupportedEditsEndpoints.add(editsCacheKey);
+        }
+        console.info(`[StarPort] 当前网关 /images/edits 未接受服务端垫图请求 (HTTP ${srvRes.status})，1.2s 后自动回退 /images/generations 文字硬锁脸`);
+        await raceWithAbort(new Promise((r) => setTimeout(r, 1200)), signal);
+        ({ res: srvRes, text: srvRaw } = await postLukerOpenAiImages(secretId, reqBody, []));
+      }
+
+      if (!srvRes.ok) {
+        const fallbackBody = buildFallbackMinimalImagesBody(reqBody, srvRes.status, srvRaw);
+        if (fallbackBody) {
+          console.info(`[StarPort] 生图接口返回 HTTP ${srvRes.status}，1.2s 后剥离可选画质参数回退最简请求重试`);
+          await raceWithAbort(new Promise((r) => setTimeout(r, 1200)), signal);
+          ({ res: srvRes, text: srvRaw } = await postLukerOpenAiImages(secretId, fallbackBody, []));
+        }
+      }
+
+      if (!srvRes.ok) {
+        throw new IllustHttpError(
+          `生图接口返回 HTTP ${srvRes.status}${srvRaw ? `：${srvRaw.slice(0, 200)}` : ''}`,
+          srvRes.status,
+          parseRetryHintMs(srvRes.headers.get('retry-after'), srvRaw),
+        );
+      }
+
+      const srvExt = extractGeneratedImageFromApiPayload(srvRaw);
+      if (!srvExt) {
+        throw new Error(`生图接口未返回可识别的图片数据（${srvRaw.slice(0, 140)}）`);
+      }
+      if (srvExt.base64) {
+        return { base64: srvExt.base64, mime: srvExt.mime || 'image/png', model };
+      }
+      return resolveRemoteGeneratedImageOrThrow(String(srvExt.url ?? ''), model, signal);
+    }
+  }
+
+  // 非 Luker 环境下的标准图像接口（支持服务端 /proxy/ 代转发内网/跨域请求 + 浏览器直连）
+  if (resolvedRefs.length > 0 && !isDalleLegacy && !isInternalUrl) {
     if (!unsupportedEditsEndpoints.has(editsCacheKey)) {
       const refBlob = await buildCompositeRefSheetBlob(resolvedRefs, 1280);
       if (refBlob) {
-        const panelMapDesc =
-          resolvedRefs.length === 1
-            ? `[ATTACHED CHARACTER REFERENCE PORTRAIT = "${resolvedRefs[0].name}": Strictly preserve this character's exact face, eye shape/color, hair color, bangs/hairstyle, and signature marks from the attached reference image, while re-posing naturally into the new scene below (do NOT copy the static standing pose or background of the reference card).]`
-            : `[ATTACHED MULTI-CHARACTER REFERENCE SHEET (${resolvedRefs.length} equal columns from left to right: ${resolvedRefs
-                .map((r, idx) => `Column #${idx + 1} = "${r.name}"`)
-                .join('; ')}): Strictly preserve each character's exact face, eye color/shape, hair color, and hairstyle from their assigned column while composing a brand-new unified scene below (do NOT render a split reference sheet in the output).]`;
         const form = new FormData();
         form.append('model', model);
         form.append('prompt', `${panelMapDesc}\n\n${assembled.fullPrompt}`);
@@ -4285,17 +4824,7 @@ async function generateViaOpenAIImage(
               return { base64: editsExtracted.base64, mime: editsExtracted.mime || 'image/png', model };
             }
             if (editsExtracted?.url) {
-              const eUrl = String(editsExtracted.url);
-              try {
-                const imgRes = await fetch(eUrl, { signal });
-                if (imgRes.ok) {
-                  const bytes = new Uint8Array(await imgRes.arrayBuffer());
-                  return { base64: uint8ToBase64(bytes), mime: imgRes.headers.get('content-type') || 'image/png', model };
-                }
-              } catch (e) {
-                if (signal?.aborted || isAbortError(e)) throw e;
-              }
-              return { remoteUrl: eUrl, mime: 'image/png', model };
+              return resolveRemoteGeneratedImageOrThrow(String(editsExtracted.url), model, signal);
             }
           } else if (editsRes.status === 404 || editsRes.status === 405 || editsRes.status === 501) {
             unsupportedEditsEndpoints.add(editsCacheKey);
@@ -4318,73 +4847,56 @@ async function generateViaOpenAIImage(
     }
   }
 
-  const textOnlyChatBody = {
-    model,
-    stream: false,
-    messages: [{ role: 'user', content: textPromptForChat }],
-  };
+  const postImagesBody = async (payload: Record<string, unknown>) => {
+    const reqInit: RequestInit = {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal,
+    };
 
-  const reqBody = protocol === 'chat'
-    ? (multimodalReqBody ?? textOnlyChatBody)
-    : buildOpenAiImagesRequestBody({
-        model,
-        prompt: assembled.fullPrompt,
-        size: sizeStr,
-        seed,
-        quality: cfg.oaiQuality,
-        resolution: cfg.oaiResolution,
-        responseFormat: cfg.oaiResponseFormat,
-      });
-
-  const postBody = async (payload: Record<string, unknown>) => {
-    try {
-      const r = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal,
-      });
-      return { res: r, text: await r.text() };
-    } catch (err) {
-      if (signal?.aborted || isAbortError(err)) throw err;
-      // 若对话式生图接口拦截浏览器跨域直连，自动改走酒馆服务端 /generate 代转发
-      const c = ctx();
-      if (protocol === 'chat' && typeof c?.getRequestHeaders === 'function') {
-        const proxyRes = await fetch('/api/backends/chat-completions/generate', {
-          method: 'POST',
-          headers: c.getRequestHeaders(),
-          body: JSON.stringify({
-            chat_completion_source: 'openai',
-            reverse_proxy: normalizeOpenAiBaseUrl(cfg.oaiApiUrl),
-            proxy_password: key,
-            tool_choice: 'none',
-            ...payload,
-          }),
-          signal,
-        });
-        return { res: proxyRes, text: await proxyRes.text() };
+    if (!isInternalUrl) {
+      try {
+        const r = await fetch(endpoint, reqInit);
+        return { res: r, text: await r.text() };
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) throw err;
       }
-      throw err;
     }
+
+    // 内网地址（如 CPA 127.0.0.1:8317）或跨域拦截时尝试酒馆服务端 `/proxy/` 转发
+    if (hasStServer) {
+      try {
+        const proxyRes = await fetch(`/proxy/${encodeURIComponent(endpoint)}`, reqInit);
+        const proxyTxt = await proxyRes.text();
+        if (!/CORS proxy is disabled/i.test(proxyTxt) && proxyRes.status !== 404) {
+          return { res: proxyRes, text: proxyTxt };
+        }
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) throw err;
+      }
+    }
+
+    if (isInternalUrl) {
+      throw new Error(
+        `当前生图接口地址（${cfg.oaiApiUrl}）是服务端本机/内网地址（如 CPA），浏览器无法直连。若使用原版酒馆，请在「星绘 › ① 生图接口」将协议切换为「对话生图 (/chat/completions)」走服务端转发，或在酒馆 config.yaml 开启 enableCorsProxy: true。`,
+      );
+    }
+
+    const r = await fetch(endpoint, reqInit);
+    return { res: r, text: await r.text() };
   };
 
-  let { res, text: rawText } = await postBody(reqBody);
-  // 若对话式网关不支持多模态 image_url 数组返回 400 / 415 / 422，错峰 1.4s 自动无感降级为纯文本高精度锁脸提示词重试
-  if (!res.ok && protocol === 'chat' && multimodalReqBody && (res.status === 400 || res.status === 415 || res.status === 422)) {
-    console.info(`[StarNav] 对话生图接口不支持参考图输入 (HTTP ${res.status})，1.4s 后自动回退纯文本五官硬锁脸重试`);
-    await raceWithAbort(new Promise((r) => setTimeout(r, 1400)), signal);
-    ({ res, text: rawText } = await postBody(textOnlyChatBody));
-  }
-  // 若中转网关因不支持某个可选字段（如 quality / resolution / response_format）返回 400 / 422，先错峰等待 1.4s 再剥离可选字段重试，防止回退请求自身撞上「每 1 秒只能请求一次」
-  if (!res.ok && protocol === 'images') {
+  let { res, text: rawText } = await postImagesBody(reqBody);
+  if (!res.ok) {
     const fallbackBody = buildFallbackMinimalImagesBody(reqBody, res.status, rawText);
     if (fallbackBody) {
-      console.info(`[StarNav] 生图接口返回 HTTP ${res.status}，1.4s 后剥离可选画质参数回退最简请求重试`);
+      console.info(`[StarPort] 生图接口返回 HTTP ${res.status}，1.4s 后剥离可选画质参数回退最简请求重试`);
       await raceWithAbort(new Promise((r) => setTimeout(r, 1400)), signal);
-      ({ res, text: rawText } = await postBody(fallbackBody));
+      ({ res, text: rawText } = await postImagesBody(fallbackBody));
     }
   }
 
@@ -4402,19 +4914,7 @@ async function generateViaOpenAIImage(
   if (extracted.base64) {
     return { base64: extracted.base64, mime: extracted.mime || 'image/png', model };
   }
-  const url = String(extracted.url ?? '');
-  if (!url) throw new Error('生图接口未返回有效的图片地址');
-  try {
-    const imgRes = await fetch(url, { signal });
-    if (imgRes.ok) {
-      const bytes = new Uint8Array(await imgRes.arrayBuffer());
-      return { base64: uint8ToBase64(bytes), mime: imgRes.headers.get('content-type') || 'image/png', model };
-    }
-  } catch (e) {
-    if (signal?.aborted || isAbortError(e)) throw e;
-    /* 若中转图床跨域禁 fetch，直接保留原始图片 URL 供 <img> 正常渲染 */
-  }
-  return { remoteUrl: url, mime: 'image/png', model };
+  return resolveRemoteGeneratedImageOrThrow(String(extracted.url ?? ''), model, signal);
 }
 
 /** 将生成的 Base64 图像存进酒馆 `user/images/<角色名>/`，避免撑大聊天 JSONL 文件 */
@@ -4546,6 +5046,8 @@ export async function generateSelectionPlanDrafts(opts: {
   messageId: number;
   selectedText: string;
   anchorText?: string;
+  /** 同楼多段划线选区列表（>= 2 段时单次 API 一对一拆解出对应数量的出图方案） */
+  passages?: readonly SelectionPassageItem[];
   count?: number;
   instruction?: string;
   existingDrafts?: DirectorScenePlan[];
@@ -4558,12 +5060,23 @@ export async function generateSelectionPlanDrafts(opts: {
   if (!message || typeof message.mes !== 'string' || !message.mes.trim()) {
     throw new Error('这条消息还没有正文内容，无法生成生图词');
   }
-  const focusPassage = String(opts.selectedText ?? '').trim();
-  if (!focusPassage) {
+  const multiPassages = Array.isArray(opts.passages)
+    ? opts.passages
+        .map((p) => ({ text: String(p?.text ?? '').trim(), anchorText: String(p?.anchorText ?? '').trim() }))
+        .filter((p) => p.text.length > 0)
+        .slice(0, MAX_MULTI_SELECTION_PASSAGES)
+    : [];
+  const isMultiPassage = multiPassages.length >= 2;
+  const focusPassage = isMultiPassage
+    ? ''
+    : (multiPassages[0]?.text || String(opts.selectedText ?? '').trim());
+  if (!isMultiPassage && !focusPassage) {
     throw new Error('未检测到选中的正文片段');
   }
 
-  const count = Math.max(1, Math.min(4, Math.round(opts.count ?? 1)));
+  const count = isMultiPassage
+    ? multiPassages.length
+    : Math.max(1, Math.min(4, Math.round(opts.count ?? 1)));
   const cfg = getIllustConfig();
   const char = currentCharacter();
   const user = activeUserInfo();
@@ -4617,7 +5130,8 @@ export async function generateSelectionPlanDrafts(opts: {
     lockedGlobalNames: rosterState.lockedGlobalNames,
     autoLockCharacters: cfg.autoLockCharacters !== false,
     extraThinkTags,
-    focusPassage,
+    focusPassage: isMultiPassage ? undefined : focusPassage,
+    focusPassages: isMultiPassage ? multiPassages.map((p) => p.text) : undefined,
     selectionCount: count,
     selectionInstruction: opts.instruction,
     existingDraftPlans: opts.existingDrafts,
@@ -4671,10 +5185,18 @@ export async function generateSelectionPlanDrafts(opts: {
     minImages: count,
     maxImages: count,
     extraThinkTags,
-    focusAnchor: (opts.anchorText || focusPassage).trim() || undefined,
+    focusAnchor: isMultiPassage
+      ? undefined
+      : ((multiPassages[0]?.anchorText || opts.anchorText || focusPassage).trim() || undefined),
+    focusAnchors: isMultiPassage
+      ? multiPassages.map((p) => (p.anchorText || p.text).trim())
+      : undefined,
     defaultModeId: effectiveDirectorModeId,
-  }).map((p) => ({
+  }).map((p, idx) => ({
     ...p,
+    ...(isMultiPassage && multiPassages[idx]
+      ? { anchorText: p.anchorText?.trim() || (multiPassages[idx].anchorText || multiPassages[idx].text).trim().slice(0, 48) }
+      : {}),
     directorModeId: effectiveDirectorModeId,
   }));
 }
@@ -4740,6 +5262,8 @@ export async function generateIllustrationForMessage(
     isAutoTrigger?: boolean;
     /** 玩家框选「🎨 划线生图」时指定的原文片段（专门围绕该段生成插图） */
     focusPassage?: string;
+    /** 玩家在同一楼中分别选中的多段原文列表（单次 API 批量解析并逐段生图挂载） */
+    focusPassages?: readonly SelectionPassageItem[];
     /** 划线生图锁定的自然段原文（确保插图精准挂载在框选段落正下方） */
     anchorOverride?: string;
     /** 显式覆盖本次拆词渠道 ID（如划线一键直出时优先走副 API） */
@@ -4930,16 +5454,27 @@ export async function generateIllustrationForMessage(
     const sameRoundThemes = !isBonusDraw && Array.isArray(opts.sameRoundBonusThemes) ? opts.sameRoundBonusThemes : [];
     const reqMode = normalizeLegacyBuiltinModeId(opts.directorModeId || (isBonusDraw ? 'default' : dp.activeModeId));
     const effectiveDirectorModeId = isValidDirectorModeId(dp, reqMode) ? reqMode : 'default';
-    const focusPassage = String(opts.focusPassage ?? '').trim();
+    const multiFocusList = Array.isArray(opts.focusPassages)
+      ? opts.focusPassages
+          .map((p) => ({ text: String(p?.text ?? '').trim(), anchorText: String(p?.anchorText ?? '').trim() }))
+          .filter((p) => p.text.length > 0)
+          .slice(0, MAX_MULTI_SELECTION_PASSAGES)
+      : [];
+    const isMultiFocus = multiFocusList.length >= 2;
+    const focusPassage = isMultiFocus
+      ? ''
+      : (multiFocusList[0]?.text || String(opts.focusPassage ?? '').trim());
     const rawRange = normalizeImageCountRange(cfg.minImages, cfg.maxImages);
     const effectiveRange = isBonusDraw
       ? { minImages: bonusThemes.length, maxImages: bonusThemes.length }
-      : focusPassage || opts.replaceIllustId
-        ? { minImages: 1, maxImages: 1 }
-        : {
-            minImages: opts.isAutoTrigger ? rawRange.minImages : Math.max(1, rawRange.minImages),
-            maxImages: rawRange.maxImages,
-          };
+      : isMultiFocus
+        ? { minImages: multiFocusList.length, maxImages: multiFocusList.length }
+        : focusPassage || opts.replaceIllustId
+          ? { minImages: 1, maxImages: 1 }
+          : {
+              minImages: opts.isAutoTrigger ? rawRange.minImages : Math.max(1, rawRange.minImages),
+              maxImages: rawRange.maxImages,
+            };
 
     if (Array.isArray(opts.overridePlans) && opts.overridePlans.length > 0) {
       plans = opts.overridePlans;
@@ -4951,9 +5486,11 @@ export async function generateIllustrationForMessage(
       setStatus(
         isBonusDraw
           ? `🎁 正在构思番外特典企划（${bonusThemes.map((t) => t.name).join(' / ')}）…`
-          : focusPassage
-            ? '正在解析框选段落画面…'
-            : '导演拆解画面中…',
+          : isMultiFocus
+            ? `正在单次批量解析 ${multiFocusList.length} 段划线画面…`
+            : focusPassage
+              ? '正在解析框选段落画面…'
+              : '导演拆解画面中…',
       );
       const extraThinkTags = settings().thinkTags;
       const useBonusStoryMood = !isBonusDraw || opts.bonusDraw?.useStoryMood !== false;
@@ -4974,7 +5511,7 @@ export async function generateIllustrationForMessage(
         : undefined;
       const effectiveExplicitChannel = opts.channelChoiceId !== undefined ? opts.channelChoiceId : effectiveBonusChannel;
 
-      const bypassPresetNow = effectiveExplicitChannel !== undefined || Boolean(focusPassage);
+      const bypassPresetNow = effectiveExplicitChannel !== undefined || Boolean(focusPassage) || isMultiFocus;
       const usingStPreset =
         !bypassPresetNow && (cfg.directorPresetMode === 'current-preset' || cfg.directorPresetMode === 'named-preset');
       const hasThPresetEngine = typeof (globalThis as { TavernHelper?: { generate?: unknown } }).TavernHelper?.generate === 'function';
@@ -5039,6 +5576,7 @@ export async function generateIllustrationForMessage(
         minImages: effectiveRange.minImages,
         maxImages: effectiveRange.maxImages,
         focusPassage: focusPassage || undefined,
+        focusPassages: isMultiFocus ? multiFocusList.map((p) => p.text) : undefined,
         directorCustomPrompt: combinedCustomPrompt,
         backend: cfg.backend,
         enableJailbreak: usingStPreset ? false : cfg.enableJailbreak !== false,
@@ -5056,7 +5594,7 @@ export async function generateIllustrationForMessage(
         signal,
         ...(effectiveExplicitChannel !== undefined
           ? { channelChoiceId: effectiveExplicitChannel, bypassPreset: true }
-          : focusPassage
+          : focusPassage || isMultiFocus
             ? { channelChoiceId: cfg.selectionChannelId || 'auto-sub', bypassPreset: true }
             : {}),
       });
@@ -5091,7 +5629,12 @@ export async function generateIllustrationForMessage(
         minImages: effectiveRange.minImages,
         maxImages: effectiveRange.maxImages,
         extraThinkTags,
-        focusAnchor: isBonusDraw ? undefined : ((opts.anchorOverride || focusPassage || '').trim() || undefined),
+        focusAnchor: isBonusDraw || isMultiFocus
+          ? undefined
+          : ((multiFocusList[0]?.anchorText || opts.anchorOverride || focusPassage || '').trim() || undefined),
+        focusAnchors: !isBonusDraw && isMultiFocus
+          ? multiFocusList.map((p) => (p.anchorText || p.text).trim())
+          : undefined,
         defaultModeId: effectiveDirectorModeId,
       }).map((p, idx) => {
         const bTheme = isBonusDraw ? bonusThemes[Math.min(idx, bonusThemes.length - 1)] : null;

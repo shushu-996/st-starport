@@ -5,7 +5,8 @@
  * 2. 支持在设置或弹窗顶栏勾选切换「直接双击段落 / 三击段落」快捷免划选触发；
  * 3. 保存时严格对齐酒馆原生 `messageEditDone` 链路（同步更新 `mes.mes` 与 `mes.swipes[swipe_id]`、派发 `MESSAGE_EDITED`、重绘并落盘，带 8 秒撤销）。
  */
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
+import { MAX_MULTI_SELECTION_PASSAGES } from '../core/illust';
 import {
   buildParagraphRewritePrompt,
   cleanRewrittenParagraph,
@@ -73,12 +74,19 @@ export function setParaEditChannelId(id: string): void {
   saveSettings();
 }
 
+export interface QueuedSelectionPassage {
+  id: string;
+  text: string;
+  anchorText: string;
+}
+
 export interface SelectionIllustState {
   open: boolean;
   mesId: number;
   charName: string;
   selectedText: string;
   anchorText: string;
+  passages?: QueuedSelectionPassage[];
 }
 
 const INITIAL_SEL_ILLUST_STATE: SelectionIllustState = {
@@ -87,9 +95,131 @@ const INITIAL_SEL_ILLUST_STATE: SelectionIllustState = {
   charName: '',
   selectedText: '',
   anchorText: '',
+  passages: undefined,
 };
 
 export const selectionIllustState = signal<SelectionIllustState>({ ...INITIAL_SEL_ILLUST_STATE });
+
+export interface MultiSelectionQueueState {
+  mesId: number;
+  charName: string;
+  items: QueuedSelectionPassage[];
+}
+
+export const multiSelectionQueue = signal<MultiSelectionQueueState>({
+  mesId: -1,
+  charName: '',
+  items: [],
+});
+
+function makePassageId(): string {
+  return `sel_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function clearMultiSelectionQueue(): void {
+  if (typeof document !== 'undefined') {
+    document.querySelectorAll('.stm-para-queued').forEach((el) => el.classList.remove('stm-para-queued'));
+  }
+  if (multiSelectionQueue.value.items.length > 0 || multiSelectionQueue.value.mesId >= 0) {
+    multiSelectionQueue.value = { mesId: -1, charName: '', items: [] };
+  }
+}
+
+export function setMultiSelectionQueue(mesId: number, charName: string, items: readonly QueuedSelectionPassage[]): void {
+  const normalized = items
+    .map((it) => ({
+      id: it.id || makePassageId(),
+      text: String(it.text ?? '').trim(),
+      anchorText: String(it.anchorText || it.text || '').trim(),
+    }))
+    .filter((it) => it.text.length > 0)
+    .slice(0, MAX_MULTI_SELECTION_PASSAGES);
+  if (!normalized.length || mesId < 0) {
+    clearMultiSelectionQueue();
+    return;
+  }
+  multiSelectionQueue.value = { mesId, charName, items: normalized };
+}
+
+export function removeQueuedSelectionPassage(id: string): void {
+  const cur = multiSelectionQueue.value;
+  const next = cur.items.filter((x) => x.id !== id);
+  if (!next.length) {
+    clearMultiSelectionQueue();
+    return;
+  }
+  multiSelectionQueue.value = { ...cur, items: next };
+}
+
+export function enqueueSelectionPassage(
+  mesId: number,
+  charName: string,
+  rawText: string,
+  rawAnchor?: string,
+): { added: boolean; count: number; switchedFloor?: boolean; reason?: 'duplicate' | 'limit' } {
+  const text = String(rawText ?? '').trim();
+  const anchorText = String(rawAnchor || text).trim();
+  const cur = multiSelectionQueue.value;
+  if (!text || mesId < 0) return { added: false, count: cur.items.length };
+
+  const switchedFloor = cur.items.length > 0 && cur.mesId !== mesId;
+  const baseItems = switchedFloor ? [] : cur.items;
+  if (baseItems.some((x) => x.text === text)) {
+    return { added: false, count: baseItems.length, reason: 'duplicate' };
+  }
+  if (baseItems.length >= MAX_MULTI_SELECTION_PASSAGES) {
+    return { added: false, count: baseItems.length, reason: 'limit' };
+  }
+  const nextItems = [...baseItems, { id: makePassageId(), text, anchorText }];
+  multiSelectionQueue.value = { mesId, charName, items: nextItems };
+  return { added: true, count: nextItems.length, switchedFloor };
+}
+
+export function launchMultiSelectionIllust(
+  mesId: number,
+  charName: string,
+  items: readonly QueuedSelectionPassage[],
+  opts?: { forceDirectDraw?: boolean },
+): void {
+  const valid = items
+    .map((it) => ({
+      id: it.id || makePassageId(),
+      text: String(it.text ?? '').trim(),
+      anchorText: String(it.anchorText || it.text || '').trim(),
+    }))
+    .filter((it) => it.text.length > 0)
+    .slice(0, MAX_MULTI_SELECTION_PASSAGES);
+  if (!valid.length || mesId < 0) return;
+
+  clearMultiSelectionQueue();
+  const cfg = getIllustConfig();
+  const wantDirect = opts?.forceDirectDraw || cfg.selectionPreviewMode === false;
+  if (wantDirect) {
+    toast(
+      'info',
+      valid.length >= 2
+        ? `正在单次调用批量解析 ${valid.length} 段选区并逐段生图…`
+        : '正在围绕框选段落拆解画面并生图…',
+      APP_NAME,
+      { timeOut: 3200 },
+    );
+    void generateIllustrationForMessage(mesId, {
+      ...(valid.length >= 2
+        ? { focusPassages: valid }
+        : { focusPassage: valid[0].text, anchorOverride: valid[0].anchorText || valid[0].text }),
+      channelChoiceId: cfg.selectionChannelId || 'auto-sub',
+    });
+    return;
+  }
+
+  openSelectionIllust({
+    mesId,
+    charName,
+    selectedText: valid[0].text,
+    anchorText: valid[0].anchorText || valid[0].text,
+    passages: valid,
+  });
+}
 
 export function selectionIllustOpen(): boolean {
   return selectionIllustState.value.open;
@@ -107,7 +237,7 @@ export function closeSelectionIllust(): void {
 const IGNORE_SELECTOR = [
   'a', 'button', 'input', 'textarea', 'select', 'label',
   'summary', 'details', 'code', 'pre', 'img', 'svg', 'canvas', 'audio', 'video', 'iframe',
-  '.stm-illust-mount', '.custom-stn-think', '.stn-think', '.stn-bird', '.mes_buttons', '.mes_edit_buttons', '.stm-sel-pill',
+  '.stm-illust-mount', '.custom-stn-think', '.stn-think', '.stn-bird', '.mes_buttons', '.mes_edit_buttons', '.stm-sel-pill', '.stm-multisel-bar',
 ].join(', ');
 
 function findProseBlock(target: HTMLElement, mesText: HTMLElement): HTMLElement | null {
@@ -280,8 +410,11 @@ export function installParagraphQuickEdit(): void {
   let editBtnEl: HTMLButtonElement | null = null;
   let sepEl: HTMLSpanElement | null = null;
   let illustBtnEl: HTMLButtonElement | null = null;
+  let sepMultiEl: HTMLSpanElement | null = null;
+  let multiBtnEl: HTMLButtonElement | null = null;
   let sep2El: HTMLSpanElement | null = null;
   let quoteBtnEl: HTMLButtonElement | null = null;
+  let multiBarEl: HTMLDivElement | null = null;
   let pendingSelection: SelectionSnap | null = null;
   let recentSelection: (SelectionSnap & { expiresAt: number }) | null = null;
   let selTimer: ReturnType<typeof setTimeout> | undefined;
@@ -431,6 +564,17 @@ export function installParagraphQuickEdit(): void {
     const blockText = (snap.blockEl ? (snap.blockEl.innerText || snap.blockEl.textContent || '') : snap.text).trim();
     const charName = String(ctx().chat?.[mesId]?.name ?? '');
     try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+
+    // 若本楼多段待生图篮里已有前序片段，直接点「生图」自动把当前新片段一并合并进去，一次 API 全部解析！
+    const q = multiSelectionQueue.value;
+    if (q.mesId === mesId && q.items.length > 0) {
+      const merged = q.items.some((x) => x.text === snap.text)
+        ? q.items
+        : [...q.items, { id: makePassageId(), text: snap.text, anchorText: blockText || snap.text }].slice(0, MAX_MULTI_SELECTION_PASSAGES);
+      launchMultiSelectionIllust(mesId, charName, merged);
+      return;
+    }
+
     const cfg = getIllustConfig();
     if (cfg.selectionPreviewMode !== false) {
       document.querySelectorAll('.stm-para-active').forEach((el) => el.classList.remove('stm-para-active'));
@@ -453,6 +597,29 @@ export function installParagraphQuickEdit(): void {
       anchorOverride: blockText || snap.text,
       channelChoiceId: cfg.selectionChannelId || 'auto-sub',
     });
+  };
+
+  const triggerQueueMultiPassage = (snap: SelectionSnap) => {
+    const mesId = Number(snap.mesEl.getAttribute('mesid'));
+    if (!Number.isFinite(mesId) || mesId < 0) return;
+    const blockText = (snap.blockEl ? (snap.blockEl.innerText || snap.blockEl.textContent || '') : snap.text).trim();
+    const charName = String(ctx().chat?.[mesId]?.name ?? '');
+    try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+
+    const res = enqueueSelectionPassage(mesId, charName, snap.text, blockText || snap.text);
+    if (!res.added) {
+      if (res.reason === 'duplicate') {
+        toast('info', '这一段已在同楼待生图篮中，请继续框选其他段落或点底部「一次解析生词」');
+      } else if (res.reason === 'limit') {
+        toast('warning', `同一楼一次最多批量选择 ${MAX_MULTI_SELECTION_PASSAGES} 段`);
+      }
+      return;
+    }
+    if (res.switchedFloor) {
+      toast('info', `已切换到第 #${mesId} 楼，重新加入第 1 段（继续框选本楼其他段落，完事点下方一次解析）`, APP_NAME, { timeOut: 2600 });
+    } else if (res.count === 1) {
+      toast('info', `已加入第 1 段！继续在本楼框选其他段落点「+第2段」，选完单次调用批量解析`, APP_NAME, { timeOut: 2800 });
+    }
   };
 
   const captureLiveSelection = (): SelectionSnap | null => {
@@ -530,12 +697,28 @@ export function installParagraphQuickEdit(): void {
     illustBtnEl.type = 'button';
     illustBtnEl.className = 'stm-sel-pill-act';
     illustBtnEl.title = '围绕选中文字划线生图';
-    illustBtnEl.innerHTML = '<i class="fa-solid fa-palette stm-sel-pill-pal" aria-hidden="true"></i><span>生图</span>';
+    illustBtnEl.innerHTML = '<i class="fa-solid fa-palette stm-sel-pill-pal" aria-hidden="true"></i><span data-sel-illust-label>生图</span>';
     illustBtnEl.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       const snap = consumeSnap();
       if (snap) triggerSelectionIllust(snap);
+    });
+
+    sepMultiEl = document.createElement('span');
+    sepMultiEl.className = 'stm-sel-pill-sep';
+    sepMultiEl.setAttribute('aria-hidden', 'true');
+
+    multiBtnEl = document.createElement('button');
+    multiBtnEl.type = 'button';
+    multiBtnEl.className = 'stm-sel-pill-act stm-sel-pill-multi';
+    multiBtnEl.title = '加入同楼多段选区篮（可在一层内连续选好几段，单次调用解析出全部生图 Tag）';
+    multiBtnEl.innerHTML = '<i class="fa-solid fa-layer-group stm-sel-pill-layers" aria-hidden="true"></i><span data-sel-multi-label>+多段</span>';
+    multiBtnEl.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const snap = consumeSnap();
+      if (snap) triggerQueueMultiPassage(snap);
     });
 
     sep2El = document.createElement('span');
@@ -559,7 +742,7 @@ export function installParagraphQuickEdit(): void {
       ev.stopPropagation();
     });
 
-    pillEl.append(editBtnEl, sepEl, illustBtnEl, sep2El, quoteBtnEl);
+    pillEl.append(editBtnEl, sepEl, illustBtnEl, sepMultiEl, multiBtnEl, sep2El, quoteBtnEl);
     document.body.appendChild(pillEl);
     return pillEl;
   };
@@ -633,14 +816,30 @@ export function installParagraphQuickEdit(): void {
     recentSelection = { ...snap, expiresAt: performance.now() + 2500 };
 
     const pill = ensurePill();
+    const snapMesId = Number(snap.mesEl.getAttribute('mesid'));
+    const q = multiSelectionQueue.value;
+    const sameFloorCount = q.mesId === snapMesId ? q.items.length : 0;
+    const alreadyInQueue = sameFloorCount > 0 && q.items.some((x) => x.text === snap.text);
+    const mergedPreviewCount = sameFloorCount > 0 ? (alreadyInQueue ? sameFloorCount : Math.min(MAX_MULTI_SELECTION_PASSAGES, sameFloorCount + 1)) : 1;
+
     if (editBtnEl) editBtnEl.hidden = !canEdit;
-    if (illustBtnEl) illustBtnEl.hidden = !canIllust;
+    if (illustBtnEl) {
+      illustBtnEl.hidden = !canIllust;
+      const lbl = illustBtnEl.querySelector('[data-sel-illust-label]');
+      if (lbl) lbl.textContent = sameFloorCount > 0 ? `合并生图(${mergedPreviewCount})` : '生图';
+    }
+    if (sepMultiEl) sepMultiEl.hidden = !canIllust;
+    if (multiBtnEl) {
+      multiBtnEl.hidden = !canIllust;
+      const mlbl = multiBtnEl.querySelector('[data-sel-multi-label]');
+      if (mlbl) mlbl.textContent = sameFloorCount > 0 ? `+第${Math.min(MAX_MULTI_SELECTION_PASSAGES, sameFloorCount + 1)}段` : '+多段';
+    }
     if (sepEl) sepEl.hidden = !(canEdit && canIllust);
     if (sep2El) sep2El.hidden = !(canEdit || canIllust);
     if (quoteBtnEl) quoteBtnEl.hidden = false;
 
-    const btnCount = (canEdit ? 1 : 0) + (canIllust ? 1 : 0) + 1;
-    const estW = btnCount * 68;
+    const btnCount = (canEdit ? 1 : 0) + (canIllust ? 2 : 0) + 1;
+    const estW = btnCount * 66;
     pill.hidden = false;
     applyPillLayout(pill, range, estW);
 
@@ -750,4 +949,109 @@ export function installParagraphQuickEdit(): void {
       openForTextOrBlock(mesEl, mesText, block);
     }
   }, { passive: true });
+
+  // 3. 同楼多段划线待生图悬浮篮（自动高亮已选段落，支持一键单次 API 批量拆解全部生图词或直接批量出图）
+  const syncMultiSelectionDom = () => {
+    const q = multiSelectionQueue.value;
+    const dialogOpen = selectionIllustState.value.open;
+    document.querySelectorAll('.stm-para-queued').forEach((el) => el.classList.remove('stm-para-queued'));
+
+    if (q.items.length > 0 && q.mesId >= 0) {
+      const mesText = document.querySelector<HTMLElement>(`#chat .mes[mesid="${q.mesId}"] .mes_text`);
+      if (mesText) {
+        const blocks = Array.from(mesText.querySelectorAll<HTMLElement>('p, li, blockquote, div'));
+        for (const item of q.items) {
+          const probe = (item.anchorText || item.text).slice(0, 18);
+          if (!probe) continue;
+          const hit = blocks.find((b) => !b.querySelector('p') && (b.textContent || '').includes(probe));
+          hit?.classList.add('stm-para-queued');
+        }
+      }
+    }
+
+    if (q.items.length === 0 || dialogOpen) {
+      if (multiBarEl) multiBarEl.hidden = true;
+      return;
+    }
+
+    if (!multiBarEl || !document.body.contains(multiBarEl)) {
+      multiBarEl = document.createElement('div');
+      multiBarEl.className = 'stm-multisel-bar stn-scope';
+      multiBarEl.setAttribute('role', 'region');
+      multiBarEl.setAttribute('aria-label', '同楼多段划线生图篮');
+      document.body.appendChild(multiBarEl);
+    }
+
+    multiBarEl.hidden = false;
+    multiBarEl.replaceChildren();
+
+    const head = document.createElement('div');
+    head.className = 'stm-multisel-head';
+    const title = document.createElement('span');
+    title.className = 'stm-multisel-title';
+    title.innerHTML = `<i class="fa-solid fa-layer-group" aria-hidden="true"></i> <b>第 #${q.mesId} 楼已选 ${q.items.length} 段</b> <small>可继续在本楼划选，一次 API 解析全部 Tag</small>`;
+    head.appendChild(title);
+
+    const acts = document.createElement('div');
+    acts.className = 'stm-multisel-acts';
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'stn-btn stn-btn-small stn-btn-quiet';
+    clearBtn.textContent = '清空';
+    clearBtn.addEventListener('click', () => clearMultiSelectionQueue());
+
+    const parseBtn = document.createElement('button');
+    parseBtn.type = 'button';
+    parseBtn.className = 'stn-btn stn-btn-small stn-btn-primary';
+    parseBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> 一次解析生词 (${q.items.length})`;
+    parseBtn.addEventListener('click', () => {
+      openSelectionIllust({
+        mesId: q.mesId,
+        charName: q.charName,
+        selectedText: q.items[0].text,
+        anchorText: q.items[0].anchorText || q.items[0].text,
+        passages: [...q.items],
+      });
+      clearMultiSelectionQueue();
+    });
+
+    const drawBtn = document.createElement('button');
+    drawBtn.type = 'button';
+    drawBtn.className = 'stn-btn stn-btn-small';
+    drawBtn.title = '跳过预览，单次调用拆词后直接为每段生成插图';
+    drawBtn.innerHTML = `<i class="fa-solid fa-palette" aria-hidden="true"></i> 直接出图`;
+    drawBtn.addEventListener('click', () => {
+      launchMultiSelectionIllust(q.mesId, q.charName, [...q.items], { forceDirectDraw: true });
+    });
+
+    acts.append(clearBtn, drawBtn, parseBtn);
+    head.appendChild(acts);
+    multiBarEl.appendChild(head);
+
+    const chips = document.createElement('div');
+    chips.className = 'stm-multisel-chips';
+    q.items.forEach((item, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'stm-multisel-chip';
+      chip.title = item.text;
+      const txt = document.createElement('span');
+      const snippet = item.text.replace(/\s+/g, ' ').trim();
+      txt.textContent = `${idx + 1}. ${snippet.length > 16 ? `${snippet.slice(0, 16)}…` : snippet}`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.setAttribute('aria-label', `移除第 ${idx + 1} 段`);
+      del.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+      del.addEventListener('click', () => removeQueuedSelectionPassage(item.id));
+      chip.append(txt, del);
+      chips.appendChild(chip);
+    });
+    multiBarEl.appendChild(chips);
+  };
+
+  effect(syncMultiSelectionDom);
+  const c = ctx();
+  c.eventSource?.on(c.eventTypes.CHAT_CHANGED, () => {
+    clearMultiSelectionQueue();
+  });
 }
