@@ -3197,6 +3197,37 @@ function planPresetGroupMove(order, movingIds, targetId, prompts) {
   return rest;
 }
 
+// A group drop is an order-only edit. Each order bucket keeps its own
+// rows and enabled flags, rather than copying the global bucket's flags.
+function movePresetGroupBlock(presetData, movingIds, anchorIds, side) {
+  const movingSet = new Set(movingIds);
+  const anchorSet = new Set(anchorIds);
+  if (!movingSet.size || !anchorSet.size || [...anchorSet].some((id) => movingSet.has(id))) return false;
+  const primary = getPrimaryOrderListFromPreset(presetData);
+  const plans = [];
+  for (const bucket of presetData?.prompt_order || []) {
+    const order = bucket?.order;
+    if (!Array.isArray(order)) continue;
+    const moving = order.filter((row) => movingSet.has(String(row?.identifier || '')));
+    if (!moving.length) continue;
+    const rest = order.filter((row) => !movingSet.has(String(row?.identifier || '')));
+    const boundary = side === 'after'
+      ? rest.findLastIndex((row) => anchorSet.has(String(row?.identifier || '')))
+      : rest.findIndex((row) => anchorSet.has(String(row?.identifier || '')));
+    if (boundary < 0) continue;
+    rest.splice(boundary + (side === 'after' ? 1 : 0), 0, ...moving);
+    if (rest.some((row, i) => row !== order[i])) plans.push({ bucket, order, next: rest });
+  }
+  if (!plans.some((plan) => plan.order === primary)) return false;
+  // Preserve inferred groups before moving their visual separators to new positions.
+  const items = extractPresetInspectItems(presetData).filter((item) => item.inOrder);
+  if (buildPresetGroupingModel(items, presetData).entries.some((entry) => entry.kind === 'group' && !entry.isBaibaiGroup)) {
+    ensureWritableBaibaiGroupContainer(presetData);
+  }
+  for (const plan of plans) plan.bucket.order = plan.next;
+  return true;
+}
+
 function attachPromptIdsToTargetBaibaiGroup(draftData, promptIds, groupName, groupId, keepOrder = false) {
   const cleanName = String(groupName || '').trim();
   if (!cleanName || !Array.isArray(promptIds) || !promptIds.length) return null;
@@ -8967,7 +8998,7 @@ function renderStandaloneManagePaneHtml() {
             ) ?? 0) + 1;
 
           return `
-            <div class="st-ps-group-card ${isOpen ? 'is-open' : ''} ${selInGrp > 0 ? 'has-checked' : ''}">
+            <div class="st-ps-group-card ${isOpen ? 'is-open' : ''} ${selInGrp > 0 ? 'has-checked' : ''}" ${state.managePresetFilter === 'all_ordered' && !isSearching ? `data-preset-group-block="${escapeAttr(entry.groupKey)}"` : ''}>
               <div class="st-ps-group-head" data-action="toggle-target-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
                 <input type="checkbox"
                        class="st-ps-cb st-ps-manage-cb"
@@ -11170,6 +11201,22 @@ function bindUniversalPointerDragEvents(modal) {
 
     const hitEl = document.elementFromPoint(clientX, clientY);
     if (!hitEl) return;
+    if (pd.presetGroupDrag) {
+      const block = hitEl.closest('[data-preset-group-block]');
+      const row = block || hitEl.closest('[data-drag-kind="preset"]');
+      if (!row || row.closest('.st-ps-list') !== pd.listEl) return;
+      // Reject rows inside a group card that is not a drop block.
+      if (!block && row.closest('.st-ps-group-card')) return;
+      const target = block ? pd.presetGroupDrag.blocks.get(block.dataset.presetGroupBlock) : null;
+      const ids = block ? target?.items.map((item) => item.identifier) : [row.dataset.targetPresetId];
+      if (!ids?.length || ids.some((id) => !id || pd.movingSet.has(id))) return;
+      const rect = row.getBoundingClientRect();
+      const isAfter = clientY > rect.top + rect.height / 2;
+      row.classList.add(isAfter ? 'is-drop-after' : 'is-drop-before');
+      pd.dropTargetId = ids;
+      pd.dropPos = isAfter ? 'after' : 'before';
+      return;
+    }
     const candRow = hitEl.closest(`[data-drag-kind="${pd.kind}"]`);
     if (!candRow || (pd.listEl && !pd.listEl.contains(candRow))) return;
 
@@ -11188,20 +11235,44 @@ function bindUniversalPointerDragEvents(modal) {
   };
 
   let pendingMouseDrag = null;
+  let pendingGroupDrag = null;
   let suppressClickUntil = 0;
 
-  const startPointerDragForRow = (row, captureEl, ev) => {
-    const kind = row.getAttribute('data-drag-kind');
+  const clearPendingGroupDrag = () => {
+    if (pendingGroupDrag?.timer) clearTimeout(pendingGroupDrag.timer);
+    pendingGroupDrag = null;
+  };
+  const startGroupDrag = (hint, ev) => {
+    if (!hint?.block.isConnected || state.pointerDrag || state.presetDraft !== hint.draft) return false;
+    const ordered = extractPresetInspectItems(hint.draft.data).filter((item) => item.inOrder);
+    const model = buildPresetGroupingModel(ordered, hint.draft.data);
+    const blocks = new Map(model.entries.filter((e) => e.kind === 'group').map((entry) => [entry.groupKey, entry]));
+    const source = blocks.get(hint.block.dataset.presetGroupBlock);
+    if (!source) return false;
+    const entries = source.sourceGroupId
+      ? [...blocks.values()].filter((entry) => entry.sourceGroupId === source.sourceGroupId)
+      : [source];
+    const movingIds = [...new Set(entries.flatMap((entry) => entry.items.map((item) => item.identifier)))];
+    if (!movingIds.length) return false;
+    const presetGroupDrag = { draft: hint.draft, blocks, entries, title: source.groupName };
+    if (!startPointerDragForRow(hint.block, hint.handle, ev, presetGroupDrag, movingIds)) return false;
+    suppressClickUntil = Date.now() + 320;
+    try { window.getSelection?.()?.removeAllRanges?.(); } catch (_e) {}
+    return true;
+  };
+
+  const startPointerDragForRow = (row, captureEl, ev, presetGroupDrag = null, groupMovingIds = []) => {
+    const kind = presetGroupDrag ? 'preset' : row.getAttribute('data-drag-kind');
     const primaryId =
-      kind === 'preset'
+      presetGroupDrag ? groupMovingIds[0] : kind === 'preset'
         ? row.getAttribute('data-target-preset-id')
         : Number(row.getAttribute('data-target-wb-uid'));
     if (primaryId === null || primaryId === '' || Number.isNaN(primaryId)) return false;
 
     cleanupPointerDragState();
 
-    let movingIds = [primaryId];
-    if (state.workspaceView === 'manage') {
+    let movingIds = presetGroupDrag ? groupMovingIds : [primaryId];
+    if (!presetGroupDrag && state.workspaceView === 'manage') {
       if (
         kind === 'preset' &&
         state.manageSelectedPresetIds.has(primaryId) &&
@@ -11232,7 +11303,7 @@ function bindUniversalPointerDragEvents(modal) {
 
     const ghostEl = document.createElement('div');
     ghostEl.className = 'st-ps-drag-ghost';
-    ghostEl.textContent =
+    ghostEl.textContent = presetGroupDrag ? `整组：${presetGroupDrag.title.slice(0, 26)}` :
       movingIds.length > 1
         ? `拖动已选 ${movingIds.length} 项`
         : `拖动：${titleText.slice(0, 26)}`;
@@ -11247,12 +11318,19 @@ function bindUniversalPointerDragEvents(modal) {
       if (movingSet.has(rid)) rEl.classList.add('is-dragging');
     });
 
+    if (presetGroupDrag) {
+      const sourceKeys = new Set(presetGroupDrag.entries.map((entry) => entry.groupKey));
+      listEl?.querySelectorAll('[data-preset-group-block]').forEach((block) => {
+        if (sourceKeys.has(block.dataset.presetGroupBlock)) block.classList.add('is-dragging');
+      });
+    }
     try {
       captureEl?.setPointerCapture?.(ev.pointerId);
     } catch (_e) {}
 
     const pd = {
       kind,
+      presetGroupDrag,
       movingIds,
       movingSet,
       listEl,
@@ -11290,6 +11368,25 @@ function bindUniversalPointerDragEvents(modal) {
 
   modal.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (!ev.isPrimary || state.pointerDrag) return;
+    clearPendingGroupDrag();
+    const groupTitle = ev.target.closest('.st-ps-group-main');
+    const block = groupTitle?.closest('[data-preset-group-block]');
+    if (block && state.presetDraft && !ev.target.closest('button, input, select, textarea, label, a')) {
+      const hint = {
+        block, handle: groupTitle, draft: state.presetDraft, pointerId: ev.pointerId,
+        pointerType: ev.pointerType, startX: ev.clientX, startY: ev.clientY, timer: 0,
+      };
+      pendingGroupDrag = hint;
+      if (ev.pointerType !== 'mouse') {
+        hint.timer = setTimeout(() => {
+          if (pendingGroupDrag !== hint) return;
+          clearPendingGroupDrag();
+          startGroupDrag(hint, ev);
+        }, 360);
+      }
+      return;
+    }
     const handle = ev.target.closest('.st-ps-drag-handle');
     if (handle) {
       const row = handle.closest('[data-drag-kind]');
@@ -11321,7 +11418,21 @@ function bindUniversalPointerDragEvents(modal) {
     }
   });
 
+  // Cancel a pending hold when the finger starts scrolling. Only interrupt
+  // native touch scrolling once the group is actually picked up.
+  modal.addEventListener('touchmove', (ev) => {
+    if (state.pointerDrag?.presetGroupDrag && ev.cancelable) ev.preventDefault();
+  }, { passive: false });
+  modal.addEventListener('contextmenu', (ev) => {
+    if ((pendingGroupDrag || state.pointerDrag?.presetGroupDrag) && ev.target.closest('.st-ps-group-main')) ev.preventDefault();
+  });
   modal.addEventListener('pointermove', (ev) => {
+    const groupHint = pendingGroupDrag;
+    if (groupHint && groupHint.pointerId === ev.pointerId &&
+        Math.hypot(ev.clientX - groupHint.startX, ev.clientY - groupHint.startY) >= 6) {
+      clearPendingGroupDrag();
+      if (groupHint.pointerType === 'mouse') startGroupDrag(groupHint, ev);
+    }
     if (pendingMouseDrag && ev.pointerId === pendingMouseDrag.pointerId && !state.pointerDrag) {
       if (
         Math.hypot(
@@ -11348,18 +11459,25 @@ function bindUniversalPointerDragEvents(modal) {
   });
 
   const finishPointerDrag = (ev, commitDrop) => {
+    if (pendingGroupDrag?.pointerId === ev.pointerId) clearPendingGroupDrag();
     if (pendingMouseDrag && ev.pointerId === pendingMouseDrag.pointerId) {
       pendingMouseDrag = null;
     }
     const pd = state.pointerDrag;
     if (!pd || ev.pointerId !== pd.pointerId) return;
     suppressClickUntil = Date.now() + 260;
-    const { kind, movingIds, dropTargetId, dropPos } = pd;
+    const { kind, movingIds, dropTargetId, dropPos, presetGroupDrag } = pd;
     cleanupPointerDragState();
     clearVisualDropClasses();
 
     if (commitDrop && dropTargetId !== null && dropTargetId !== undefined) {
-      if (kind === 'preset') {
+      if (presetGroupDrag) {
+        const draft = presetGroupDrag.draft;
+        if (state.presetDraft === draft && movePresetGroupBlock(draft.data, movingIds, dropTargetId, dropPos)) {
+          draft.dirty = true;
+          renderWorkbenchModal();
+        }
+      } else if (kind === 'preset') {
         const moved = reorderPresetDraftItemsRelative(movingIds, dropTargetId, dropPos);
         if (moved.length > 0) {
           state.justInsertedPresetIds = new Set(moved);
@@ -13790,4 +13908,4 @@ export async function openStandaloneStitcherModal(initialMode = 'preset', target
   await openWorkbenchModal(initialMode);
 }
 
-export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems };
+export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems, movePresetGroupBlock };

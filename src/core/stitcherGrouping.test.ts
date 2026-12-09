@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems } from '../bundled/stitcher';
+import { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, extractPresetInspectItems, movePresetGroupBlock } from '../bundled/stitcher';
 
 describe('stitcher preset grouping model', () => {
   const samplePrompts = [
@@ -201,5 +201,61 @@ describe('moving preset groups without collateral changes', () => {
     attachPromptIdsToTargetBaibaiGroup(p, ['status'], '创作要求', 'write');
     expect(order(p)).toEqual(['body1', 'body2', 'write1', 'ch', 'write2', 'status', 'h', 'loose', 'note']);
     expect(groupFor(p, 'ch')).toBe('创作要求');
+  });
+});
+
+describe('dragging an entire preset group', () => {
+  const create = () => {
+    const ids = ['a1', 'a2', 'b1', 'b2', 'solo', 'c1', 'c2'];
+    return {
+      prompts: ids.map((identifier) => ({ identifier, name: identifier, content: 'prompt' })),
+      prompt_order: [
+        { character_id: 100001, order: ids.map((identifier) => ({ identifier, enabled: identifier !== 'b2' })) },
+        { character_id: 17, order: ['c1', 'a1', 'a2', 'solo', 'b2', 'b1'].map((identifier) => ({ identifier, enabled: identifier === 'b2' })) },
+        { character_id: 42, order: ['b2', 'b1'].map((identifier) => ({ identifier, enabled: false })) },
+      ],
+      extensions: { baibaiToolkit: { presetPromptGroups: {
+        groups: [{ id: 'a', name: '正文' }, { id: 'b', name: '创作要求' }, { id: 'c', name: '结尾' }],
+        prompts: { a1: 'a', a2: 'a', b1: 'b', b2: 'b', c1: 'c', c2: 'c' },
+      } } },
+    };
+  };
+
+  it('moves the selected block after the entire destination and preserves each character’s row flags and memberships', () => {
+    const p = create();
+    const flags = p.prompt_order.map((bucket) => Object.fromEntries(bucket.order.map((r) => [r.identifier, r.enabled])));
+    const grouping = JSON.stringify(p.extensions);
+    expect(movePresetGroupBlock(p, ['a1', 'a2'], ['b1', 'b2'], 'after')).toBe(true);
+    expect(p.prompt_order.map((bucket) => bucket.order.map((row) => row.identifier))).toEqual([
+      ['b1', 'b2', 'a1', 'a2', 'solo', 'c1', 'c2'], ['c1', 'solo', 'b2', 'b1', 'a1', 'a2'], ['b2', 'b1'],
+    ]);
+    expect(p.prompt_order.map((bucket) => Object.fromEntries(bucket.order.map((r) => [r.identifier, r.enabled])))).toEqual(flags);
+    expect(JSON.stringify(p.extensions)).toBe(grouping);
+    const reopened = JSON.parse(JSON.stringify(p));
+    const model = buildPresetGroupingModel(extractPresetInspectItems(reopened).filter((i) => i.inOrder), reopened);
+    expect(model.entries.filter((e) => e.kind === 'group').map((e) => e.groupName)).toEqual(['创作要求', '正文', '结尾']);
+  });
+
+  it('rejects self drops, unknown targets and no-op drops without editing other character orders', () => {
+    const p = create();
+    const before = JSON.stringify(p);
+    expect(movePresetGroupBlock(p, ['a1', 'a2'], ['a1', 'a2'], 'before')).toBe(false);
+    expect(movePresetGroupBlock(p, ['a1', 'a2'], ['missing'], 'after')).toBe(false);
+    expect(movePresetGroupBlock(p, ['a1', 'a2'], ['b1', 'b2'], 'before')).toBe(false);
+    expect(JSON.stringify(p)).toBe(before);
+  });
+
+  it('keeps a purely visual divider group from swallowing a loose row after a move', () => {
+    const p = create();
+    p.prompts[0] = { identifier: 'a1', name: '──目录──', content: '' };
+    p.extensions.baibaiToolkit.presetPromptGroups = {
+      groups: p.extensions.baibaiToolkit.presetPromptGroups.groups.slice(1),
+      prompts: { a1: '', a2: '', b1: 'b', b2: 'b', c1: 'c', c2: 'c' },
+    };
+    expect(movePresetGroupBlock(p, ['a1', 'a2'], ['solo'], 'before')).toBe(true);
+    const model = buildPresetGroupingModel(extractPresetInspectItems(p).filter((i) => i.inOrder), p);
+    expect(model.entries.some((e) => e.kind === 'item' && e.item.identifier === 'solo')).toBe(true);
+    const moved = model.entries.find((e) => e.kind === 'group' && e.groupName === '目录');
+    expect(moved?.kind === 'group' && moved.items.map((i) => i.identifier)).toEqual(['a1', 'a2']);
   });
 });
