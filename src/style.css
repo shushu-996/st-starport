@@ -6916,6 +6916,10 @@ html.stm-slider-peeking .stn-panel {
 /* 角色书架与角色总表顶部分类条 */
 .stm-home-folder-strip {
   display: flex;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overscroll-behavior-x: contain;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
@@ -8737,7 +8741,7 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   display: inline-flex;
   gap: 4px;
 }
-.stm-card-export-pills .stm-export-pill {
+.stm-card-more-content .stm-card-export-pills .stm-export-pill {
   height: 30px;
   border: 1px solid var(--stnd-line, rgba(255, 255, 255, 0.16));
   background: var(--g3, rgba(255, 255, 255, 0.06));
@@ -8749,7 +8753,7 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   border-radius: 6px;
   cursor: pointer;
 }
-.stm-card-export-pills .stm-export-pill:hover {
+.stm-card-more-content .stm-card-export-pills .stm-export-pill:hover {
   background: var(--accent, #3b6de8);
   border-color: var(--accent, #3b6de8);
   color: #ffffff;

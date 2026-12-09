@@ -1413,12 +1413,14 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
   .stn-imp-foot .stn-btn { padding: 9px 18px; font-size: 14px; }
 
   /* ---- 首页：角色画廊手机一行两张；iPad 竖着这种宽度按宽度排（一行三到五张），两张太大 ---- */
-  .stn-home-gallery { padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); }
+  .stn-home-gallery {
+    padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6);
+    overflow-x: hidden;
+  }
   .stn-home-head { gap: 10px; }
   .stn-home-head h1 { font-size: 22px; }
   .stn-home-search { order: 3; width: 100%; }
-  .stn-home-actions { order: 2; margin-left: auto; flex-wrap: nowrap; }
-  .stn-home-actions::-webkit-scrollbar { display: none; }
+  .stn-home-actions { order: 2; margin-left: auto; min-width: 0; max-width: 100%; }
   .stn-home-btn { flex: none; }
   .stn-home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   @media (min-width: 600px) { .stn-home-grid:not(.list) { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
@@ -2869,6 +2871,7 @@ body.stn-shell .stn-nav.stm-nav-home {
 .stm-home-head {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 14px;
   margin-bottom: 22px;
@@ -2968,8 +2971,11 @@ body.stn-shell .stn-nav.stm-nav-home {
 
   .stm-home-quick-tabs {
     order: 3;
-    width: 100%;
+    flex: 0 0 100%;
+    min-width: 0;
+    box-sizing: border-box;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
 
@@ -2987,8 +2993,10 @@ body.stn-shell .stn-nav.stm-nav-home {
     width: 100%;
   }
 
-  .stm-home-toolbar .stn-home-tools {
+  .stm-home-head .stn-home-tools {
     width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 }

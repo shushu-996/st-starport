@@ -540,6 +540,7 @@ export default HomeGallery;
 export function HomeGallery() {
   void charsTick.value;
   void charFoldersTick.value;
+  const phone = compact.value;
   const galleryRef = useRef<HTMLElement>(null);
   const [q, setQState] = useState(homeSession.q);
   const [filter, setFilterState] = useState<Filter>(homeSession.filter);
@@ -663,7 +664,7 @@ export function HomeGallery() {
             <button type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
               <i class="fa-solid fa-folder-open" /> 分类管理
             </button>
-            <button type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>
+            {!phone && <button type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>}
             <NewMenu />
           </div>
         </div>
@@ -757,7 +758,7 @@ export function HomeGallery() {
         : <div class="stn-home-empty">
             <p>书架里还没有角色卡。</p>
             <div class="stn-empty-actions">
-              <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void openImport(); }}><i class="fa-solid fa-plus" /> 导入角色卡</button>
+              {!phone && <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void openImport(); }}><i class="fa-solid fa-plus" /> 导入角色卡</button>}
               <button type="button" class="stn-btn" onClick={() => createCharacter()}><i class="fa-solid fa-user-plus" /> 新建角色</button>
             </div>
           </div>)}
