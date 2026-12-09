@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.50.js",
-  "css": "dist/style-3.2.19-test.50.css",
+  "js": "dist/entry-3.2.19-test.51.js",
+  "css": "dist/style-3.2.19-test.51.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.50",
+  "version": "3.2.19-test.51",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复手机书架横向拖动及重复导入入口，补齐角色卡 JSON 导出按钮边框。"
+  "stn_whats_new": "手机角色书架改为固定单行操作栏与筛选栏，搜索和分类样式随主题变化。"
 }

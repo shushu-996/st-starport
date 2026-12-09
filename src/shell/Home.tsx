@@ -172,7 +172,7 @@ function NewMenu() {
   return (
     <div class="stn-home-new" ref={ref}>
       <button type="button" class={'stn-home-btn' + (open ? ' active' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <i class="fa-solid fa-plus" /> 新建 <i class="fa-solid fa-chevron-down stn-home-new-chev" />
+        <i class="fa-solid fa-plus" aria-hidden="true" /> 新建 <i class="fa-solid fa-chevron-down stn-home-new-chev" aria-hidden="true" />
       </button>
       {open && (
         <Menu title="新建" cls="stn-home-newmenu" menuRef={menuRef} onClose={() => setOpen(false)}>
@@ -648,24 +648,24 @@ export function HomeGallery() {
       <header class="stn-home-head stm-home-head">
         <div class="stm-home-title-row">
           <h1>角色书架 <small>{all.length}</small></h1>
+          <div class="stn-home-actions">
+            {all.length > 1 && (
+              <button type="button" class="stn-home-btn" title="按分类、开荒或熟人卡池抽取角色卡" onClick={openGacha}>
+                <i class="fa-solid fa-dice-five" aria-hidden="true" /> 今日选卡
+              </button>
+            )}
+            <button type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
+              <i class="fa-solid fa-folder-open" aria-hidden="true" /> 分类管理
+            </button>
+            {!phone && <button type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>}
+            <NewMenu />
+          </div>
           <div class="stm-home-quick-tabs" role="tablist" aria-label="快捷分类">
             <button type="button" role="tab" aria-selected={filter === 'all'} class={filter === 'all' ? 'active' : ''} onClick={() => pickFilter('all')}>全部</button>
             {nFav > 0 && <button type="button" role="tab" aria-selected={filter === 'fav'} class={filter === 'fav' ? 'active' : ''} onClick={() => pickFilter('fav')}>置顶 <small>{nFav}</small></button>}
             {nUnplayed > 0 && <button type="button" role="tab" aria-selected={filter === 'unplayed'} class={filter === 'unplayed' ? 'active' : ''} onClick={() => pickFilter('unplayed')}>未聊开荒 <small>{nUnplayed}</small></button>}
             {nGroup > 0 && <button type="button" role="tab" aria-selected={filter === 'group'} class={filter === 'group' ? 'active' : ''} onClick={() => pickFilter('group')}>群组 <small>{nGroup}</small></button>}
             {nProblem > 0 && <button type="button" role="tab" aria-selected={filter === 'problem'} class={filter === 'problem' ? 'active' : ''} onClick={() => pickFilter('problem')}><span class="stn-home-dot" aria-hidden="true" />待处理 <small>{nProblem}</small></button>}
-          </div>
-          <div class="stn-home-actions">
-            {all.length > 1 && (
-              <button type="button" class="stn-home-btn" title="按分类、开荒或熟人卡池抽取角色卡" onClick={openGacha}>
-                <i class="fa-solid fa-dice-five" /> 今日选卡
-              </button>
-            )}
-            <button type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
-              <i class="fa-solid fa-folder-open" /> 分类管理
-            </button>
-            {!phone && <button type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>}
-            <NewMenu />
           </div>
         </div>
 
@@ -712,30 +712,34 @@ export function HomeGallery() {
             <input type="search" placeholder="搜索角色、备注或标签…" value={q} onInput={(e) => { setQ((e.currentTarget as HTMLInputElement).value); setLimit(HOME_PAGE); }} />
           </label>
           <div class="stn-home-tools">
-            {tags.length > 0 && (
-              <IconPicker
-                icon="fa-tag"
-                name="标签筛选"
-                label={activeTag ?? '标签'}
-                title="按角色标签筛选"
-                active={!!activeTag}
-                placeholder="搜索标签…"
-                value={filter.startsWith('tag:') ? filter : 'all'}
-                onChange={(v) => pickFilter(v as Filter)}
-                options={[
-                  { value: 'all', text: `全部标签（${all.length}）` },
-                  ...tags.map(({ tag, count }) => ({ value: 'tag:' + tag.id, text: `${tag.name}（${count}）`, group: '标签' })),
-                ]}
-              />
-            )}
-            <IconPicker icon="fa-arrow-down-wide-short" name="排序" label={SORT_TEXT[sort]} title="排序方式" value={sort} onChange={(v) => setSort(v as CharSort)}
-              options={(Object.keys(SORT_TEXT) as CharSort[]).map((k) => ({ value: k, text: SORT_TEXT[k] }))} />
-            <button type="button" class={'stn-home-select stn-home-manage' + (managing ? ' active' : '')} title="多选：批量置顶、加减标签、导出、删除" onClick={() => (managing ? stopManaging() : setManaging(true))}>
-              <i class="fa-solid fa-check-double fa-fw" /> <span class="stn-home-picker-text">{managing ? '完成' : '多选'}</span>
-            </button>
-            <div class="stn-home-view" role="group" aria-label="显示方式">
-              <button type="button" class={view === 'grid' ? 'active' : ''} aria-pressed={view === 'grid'} title="画廊视图" aria-label="画廊视图" onClick={() => setView('grid')}><i class="fa-solid fa-table-cells-large" /></button>
-              <button type="button" class={view === 'list' ? 'active' : ''} aria-pressed={view === 'list'} title="列表视图" aria-label="列表视图" onClick={() => setView('list')}><i class="fa-solid fa-list" /></button>
+            <div class="stm-home-filter-tools">
+              {tags.length > 0 && (
+                <IconPicker
+                  icon="fa-tag"
+                  name="标签筛选"
+                  label={activeTag ?? '标签'}
+                  title="按角色标签筛选"
+                  active={!!activeTag}
+                  placeholder="搜索标签…"
+                  value={filter.startsWith('tag:') ? filter : 'all'}
+                  onChange={(v) => pickFilter(v as Filter)}
+                  options={[
+                    { value: 'all', text: `全部标签（${all.length}）` },
+                    ...tags.map(({ tag, count }) => ({ value: 'tag:' + tag.id, text: `${tag.name}（${count}）`, group: '标签' })),
+                  ]}
+                />
+              )}
+              <IconPicker icon="fa-arrow-down-wide-short" name="排序" label={SORT_TEXT[sort]} title="排序方式" value={sort} onChange={(v) => setSort(v as CharSort)}
+                options={(Object.keys(SORT_TEXT) as CharSort[]).map((k) => ({ value: k, text: SORT_TEXT[k] }))} />
+            </div>
+            <div class="stm-home-view-tools">
+              <button type="button" class={'stn-home-select stn-home-manage' + (managing ? ' active' : '')} title="多选：批量置顶、加减标签、导出、删除" aria-pressed={managing} onClick={() => (managing ? stopManaging() : setManaging(true))}>
+                <i class="fa-solid fa-check-double fa-fw" /> <span class="stn-home-picker-text">{managing ? '完成' : '多选'}</span>
+              </button>
+              <div class="stn-home-view" role="group" aria-label="显示方式">
+                <button type="button" class={view === 'grid' ? 'active' : ''} aria-pressed={view === 'grid'} title="画廊视图" aria-label="画廊视图" onClick={() => setView('grid')}><i class="fa-solid fa-table-cells-large" /></button>
+                <button type="button" class={view === 'list' ? 'active' : ''} aria-pressed={view === 'list'} title="列表视图" aria-label="列表视图" onClick={() => setView('list')}><i class="fa-solid fa-list" /></button>
+              </div>
             </div>
           </div>
         </div>
