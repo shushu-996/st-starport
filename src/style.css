@@ -1148,7 +1148,7 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
 .stn-titlebar-title > i { flex: none; font-size: 16px; color: var(--stnd-text3, #6b707a); }
 .stn-titlebar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 聊天工具箱标题后面：这段聊天的角色头像和名字 */
-.stn-title-who { width: 22px; height: 22px; margin: 0 0 0 8px; border-radius: 50%; object-fit: cover; vertical-align: -5px; }
+.stn-title-who { flex: none; width: 22px; height: 22px; margin: 0 0 0 8px; border-radius: 50%; object-fit: cover; vertical-align: -5px; }
 .stn-titlebar-x, .stn-titlebar-btn {
   flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
   border: 0; border-radius: 50%; background: transparent;

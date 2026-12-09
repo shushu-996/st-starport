@@ -134,8 +134,9 @@ export function IllustChatView() {
       <div class="stn-page">
         <Empty>
           先打开一张角色卡开始聊天，就能在这里使用角色库、生成轻小说式内嵌插图。
-          <div style={{ marginTop: '12px' }}>
-            <button type="button" class="stn-btn stn-btn-primary" onClick={() => openStarPaint()}>打开{ILLUSTRATION_NAME}全局设置 ›</button>
+          <div class="stm-sec-act-group" style={{ marginTop: '12px' }}>
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPaint('gallery')}>大屏画廊</button>
+            <button type="button" class="stn-btn stn-btn-primary" onClick={() => openStarPaint('conn')}>打开{ILLUSTRATION_NAME}全局设置 ›</button>
           </div>
         </Empty>
       </div>
@@ -212,7 +213,7 @@ export function IllustChatView() {
             >
               <i class="fa-solid fa-images" /> 大屏画廊{gallery.length > 0 ? ` (${gallery.length})` : ''}
             </button>
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPaint()}>
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPaint('conn')}>
               全局{ILLUSTRATION_NAME}设置 <i class="fa-solid fa-chevron-right" />
             </button>
           </span>
