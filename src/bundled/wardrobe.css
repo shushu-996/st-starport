@@ -1484,6 +1484,28 @@
   margin-bottom: 6px;
 }
 
+.st-pw-detail-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.st-pw-detail-name > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.st-pw-rename-persona-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  opacity: 0.8;
+}
+
 .st-pw-mono-id {
   font-family: monospace;
   font-size: 0.78rem;
@@ -1761,6 +1783,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+  }
+  .st-pw-detail-name-line > :is(.st-pw-detail-name, .st-pw-mono-id) {
+    flex-basis: 100%;
   }
   .st-pw-detail-meta-inputs,
   .st-pw-wb-detail-grid,

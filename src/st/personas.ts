@@ -246,13 +246,43 @@ export async function createPersona({ name, description, avatar, from }: { name:
 }
 
 export async function renamePersona(id: string, name: string): Promise<void> {
-  const p = pu();
-  const oldName = p.personas?.[id];
-  if (!name || oldName === undefined || oldName === name) return;
-  p.personas[id] = name;
-  if (id === currentPersona()) (await stModule('/script.js'))?.setUserName?.(name, { toastPersonaNameChange: false });
-  ctx().saveSettingsDebounced();
-  emit('PERSONA_RENAMED', { avatarId: id, oldName, newName: name });
+  const newName = name.trim();
+  if (!id || !newName) return;
+  const c = ctx();
+  const host = loaded.personas ?? await stModule('/scripts/personas.js');
+  const script = await stModule('/script.js');
+  const names = pu().personas;
+  const hasGlobalName = names && Object.hasOwn(names, id);
+  let oldName: string | undefined = hasGlobalName ? String(names[id]) : undefined;
+  let changed = false;
+
+  // Luker 还会从角色卡里的专属人设读取名字。按头像 ID 更新，和同名人设无关。
+  if (typeof host?.setCharacterDedicatedPersonaEntries === 'function') {
+    for (const character of c.characters ?? []) {
+      const entries: Any[] = host.getDedicatedPersonaEntriesFromCharacter?.(character) ?? [];
+      const matchesAvatar = (item: Any) => String(item?.avatar ?? '').trim() === id;
+      const entry = entries.find(matchesAvatar);
+      if (!entry) continue;
+      oldName ??= String(entry.name ?? id);
+      if (entry.name === newName) continue;
+      const next = entries.map((item) => matchesAvatar(item) ? { ...item, name: newName } : item);
+      if (!await host.setCharacterDedicatedPersonaEntries(character.avatar, next)) {
+        throw new Error(changed ? '部分角色卡已保存，请再试一次。' : '酒馆未能保存此卡的专属人设。');
+      }
+      changed = true;
+    }
+  }
+
+  if (hasGlobalName && Object.hasOwn(names, id) && names[id] !== newName) {
+    names[id] = newName;
+    changed = true;
+  }
+  if (oldName === undefined) throw new Error('找不到这个人设。');
+  if (!changed) return;
+
+  if (id === currentPersona()) script?.setUserName?.(newName, { toastPersonaNameChange: false });
+  c.saveSettingsDebounced();
+  emit('PERSONA_RENAMED', { avatarId: id, oldName, newName });
   await refreshPanel(id);
 }
 

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.51.js",
-  "css": "dist/style-3.2.19-test.51.css",
+  "js": "dist/entry-3.2.19-test.52.js",
+  "css": "dist/style-3.2.19-test.52.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.51",
+  "version": "3.2.19-test.52",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "手机角色书架改为固定单行操作栏与筛选栏，搜索和分类样式随主题变化。"
+  "stn_whats_new": "人设衣柜在详情名字旁新增重命名入口，可直接修改该 User 的聊天名字。"
 }

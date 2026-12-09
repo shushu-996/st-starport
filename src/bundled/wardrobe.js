@@ -1,6 +1,8 @@
 import './wardrobe.css';
 import { avatarRotation, clonePersonaAvatarRotation, restoreRotationImage, updateAvatarRotation } from '../st/avatarRotation';
 import { createRotationPackReader, createRotationPackWriter } from '../core/avatarRotationPack';
+import { renamePersona } from '../st/personas';
+import { toast } from '../st/st';
 /**
  * st-persona-wardrobe — User 人设与世界书管理
  * Copyright (C) 2026 Wellilam
@@ -7739,7 +7741,12 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         <img class="st-pw-detail-avatar b-loaded loaded" src="${escapeAttr(persona.avatarUrl)}" data-real-src="${escapeAttr(persona.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(persona.avatarId)}" data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(persona.avatarId))}" decoding="async" alt="" />
         <div class="st-pw-detail-user-info">
           <div class="st-pw-detail-name-line">
-            <strong>${sanitizeHtml(persona.name)}</strong>
+            <span class="st-pw-detail-name">
+              <strong>${sanitizeHtml(persona.name)}</strong>
+              <button type="button" class="st-pw-icon-btn st-pw-rename-persona-btn" title="重命名人设" aria-label="重命名人设">
+                <i class="fa-solid fa-pencil" aria-hidden="true"></i>
+              </button>
+            </span>
             <span class="st-pw-mono-id">${sanitizeHtml(persona.avatarId)}</span>
             <button type="button" class="menu_button st-pw-mini-btn st-pw-change-avatar-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="直接上传更换该 User 的头像">
               <i class="fa-solid fa-image"></i> 换头像
@@ -8149,6 +8156,24 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       menu.querySelector('summary')?.focus();
     });
   });
+  const renameButton = modal.querySelector('.st-pw-rename-persona-btn');
+  if (selectedPersona && renameButton) {
+    renameButton.addEventListener('click', async () => {
+      renameButton.disabled = true;
+      try {
+        const name = (await promptUserText('重命名人设', selectedPersona.name))?.trim();
+        if (!name || name === selectedPersona.name) return;
+        await renamePersona(selectedPersona.avatarId, name);
+        toast('success', '已重命名人设');
+      } catch (error) {
+        toast('error', error instanceof Error ? error.message : '人设改名失败，请重试。');
+      } finally {
+        renameButton.disabled = false;
+        refreshAllViews();
+      }
+    });
+  }
+
   modal.querySelectorAll('.st-pw-delete-persona-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-avatar-id');
