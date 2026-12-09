@@ -6159,36 +6159,47 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
 }
 
 
+
+function renderWardrobeChoice(label, value, choices, data, { searchable = false, hideFieldLabel = false } = {}) {
+  const chosen = choices.find(option => option.id === value) || choices[0];
+  return `<div class="st-pw-choice-field">
+    ${hideFieldLabel ? '' : `<span class="st-pw-choice-label">${sanitizeHtml(label)}</span>`}
+    <details class="st-pw-choice">
+      <summary aria-label="${escapeAttr(label + '：' + chosen.label)}">
+        <span>${sanitizeHtml(chosen.label)}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <div class="st-pw-choice-list">
+        ${searchable && choices.length > 6 ? `<input class="st-pw-choice-search" type="search" aria-label="${escapeAttr(label + '的选项')}" placeholder="搜索选项…" autocomplete="off">` : ''}
+        ${choices.map(option => `<button type="button" ${data}="${escapeAttr(option.id)}"
+          aria-pressed="${option === chosen}">${sanitizeHtml(option.label)}</button>`).join('')}
+      </div>
+    </details>
+  </div>`;
+}
+
 function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers) {
   const active = state.activeFilter;
   const activeExtra = !['all', 'global', 'dedicated', 'chatted'].includes(active);
   const nodes = buildCustomGroupHierarchy(customGroups);
-  const pick = (id, label) => `<option value="${escapeAttr(id)}" ${active === id ? 'selected' : ''}>${sanitizeHtml(label)}</option>`;
   const chip = (id, label, count) => `<button type="button" class="st-pw-filter-pill ${active === id ? 'active' : ''}"
     data-filter="${id}" aria-pressed="${active === id}">${label} (${count})</button>`;
+  const chars = [{ id: 'all', label: `全部角色 (${characterGroups.length})` },
+    ...characterGroups.map(g => ({ id: g.id, label: (g.isCurrentChar ? '★ ' : '') + g.name + ' (' + g.members.length + ')' }))];
+  const groups = [{ id: 'all', label: `全部分组 (${customGroups.length})` },
+    ...nodes.flatMap(node => node.kind === 'leaf'
+      ? [{ id: node.group.id, label: node.group.name + ' (' + node.uniqueCount + ')' }]
+      : [{ id: node.sectionId, label: node.parentName + ' · 全部 (' + node.uniqueCount + ')' },
+         ...node.children.map(child => ({ id: child.group.id, label: '　├ ' + child.childName + ' (' + child.group.members.length + ')' }))])];
   return `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-filter-menu ${activeExtra ? 'is-filtering' : ''}">
-    <summary class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i> 筛选</summary>
+    <summary class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>筛选</span></summary>
     <div class="st-pw-action-menu-items st-pw-filter-card">
       <div class="st-pw-filter-heading"><strong>更多筛选</strong><button type="button" class="st-pw-filter-pill st-pw-filter-reset" data-filter="all">重置</button></div>
       <div class="st-pw-filter-field"><span>快捷标签</span><div class="st-pw-filter-chips">
         ${chip('fav', '<i class="fa-solid fa-star" aria-hidden="true"></i> 收藏', personas.filter(p => p.meta.favorite).length)}
         ${chip('ungrouped', '未分组', ungroupedMembers.length)}
       </div></div>
-      <label class="st-pw-filter-field"><span>按角色筛选</span>
-        <select class="text_pole st-pw-char-filter-select" aria-label="按角色筛选">
-          <option value="all">全部角色 (${characterGroups.length})</option>
-          ${characterGroups.map(g => pick(g.id, (g.isCurrentChar ? '★ ' : '') + g.name + ' (' + g.members.length + ')')).join('')}
-        </select>
-      </label>
-      <label class="st-pw-filter-field"><span>按分组筛选</span>
-        <select class="text_pole st-pw-char-filter-select st-pw-group-filter-select" aria-label="按分组筛选">
-          <option value="all">全部分组 (${customGroups.length})</option>
-          ${nodes.map(node => node.kind === 'leaf' ? pick(node.group.id, node.group.name + ' (' + node.uniqueCount + ')') :
-            pick(node.sectionId, node.parentName + ' · 全部 (' + node.uniqueCount + ')')
-            + node.children.map(child => pick(child.group.id, '　├ ' + child.childName + ' (' + child.group.members.length + ')')).join('')
-          ).join('')}
-        </select>
-      </label>
+      ${renderWardrobeChoice('按角色筛选', active, chars, 'data-pw-filter-choice', { searchable: true })}
+      ${renderWardrobeChoice('按分组筛选', active, groups, 'data-pw-filter-choice', { searchable: true })}
     </div>
   </details>`;
 }
@@ -6333,19 +6344,28 @@ function bindWardrobeGroupDrag(modal) {
   }
 }
 
-function renderWardrobeListPrefs(settings, addGroupBtnCls) {
+function renderWardrobeListPrefs(settings, addGroupBtnCls, compact = false) {
   const sortBy = settings.sortBy || 'default';
   const viewMode = settings.viewMode || 'standard';
+  const sortChoices = [
+    { id: 'default', label: '默认排序' }, { id: 'recent', label: '最近使用' },
+    { id: 'duration', label: '聊天时长' }, { id: 'chats', label: '聊天档数' },
+    { id: 'fav', label: '收藏优先' }, { id: 'name', label: '名称 A-Z' },
+  ];
+  const inlineSort = `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-inline-sort">
+    <summary aria-label="人设排序">${sanitizeHtml(sortChoices.find(x => x.id === sortBy)?.label || '默认排序')}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+    <div class="st-pw-action-menu-items">${sortChoices.map(x => `<button type="button" data-pw-sort-choice="${x.id}" aria-pressed="${x.id === sortBy}">${x.label}</button>`).join('')}</div>
+  </details>`;
   return `
     <div class="st-pw-list-prefs-bar">
-      <select class="text_pole st-pw-sort-select" title="选择人设排序方式">
+      ${compact ? inlineSort : `<select class="text_pole st-pw-sort-select" title="选择人设排序方式">
         <option value="default" ${sortBy === 'default' ? 'selected' : ''}>排序：默认</option>
         <option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>排序：最近使用</option>
         <option value="duration" ${sortBy === 'duration' ? 'selected' : ''}>排序：聊天时长</option>
         <option value="chats" ${sortBy === 'chats' ? 'selected' : ''}>排序：聊天档数</option>
         <option value="fav" ${sortBy === 'fav' ? 'selected' : ''}>排序：收藏优先</option>
         <option value="name" ${sortBy === 'name' ? 'selected' : ''}>排序：名称 A-Z</option>
-      </select>
+      </select>`}
       <div class="st-pw-view-seg" role="group" aria-label="列表视图切换">
         <button type="button" class="st-pw-view-seg-btn ${viewMode === 'standard' ? 'active' : ''}" data-view-mode="standard" title="标准卡片"><i class="fa-solid fa-bars"></i></button>
         <button type="button" class="st-pw-view-seg-btn ${viewMode === 'compact' ? 'active' : ''}" data-view-mode="compact" title="紧凑单行"><i class="fa-solid fa-grip-lines"></i></button>
@@ -6478,7 +6498,11 @@ function renderLeftHeaderControlsHtml({
         <button type="button" class="st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" aria-pressed="${Boolean(settings.autoGroupSameName)}">
           ${icon('user-group')}<span>同名成组</span>${sameNameGroupCount ? `<small>${sameNameGroupCount}</small>` : ''}
         </button>
-        <label class="st-pw-organize-by-character">${icon('link')}<span>按角色绑一组人设</span>${icon('chevron-right')}${from('.st-pw-sidebar-create-bar').replace('title="选一个角色卡', 'aria-label="按角色绑一组人设" title="选一个角色卡')}</label>
+        <details class="st-pw-choice st-pw-organize-by-character">
+          <summary>${icon('link')}<span>按角色绑一组人设</span>${icon('chevron-right')}</summary>
+          <div class="st-pw-choice-list">${hostChars.length ? hostChars.map(c =>
+            `<button type="button" data-pw-bind-char="${escapeAttr(c.name)}">${sanitizeHtml(c.name === currentCharName ? '当前角色：' + c.name : c.name)}</button>`).join('') : '<span class="st-pw-choice-empty">暂无角色</span>'}</div>
+        </details>
         <button type="button" class="st-pw-fold-all-btn">${icon('arrows-up-down')}<span>全部收起</span></button>
         <button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>${icon('sort')}<span>调整分组顺序</span></button>
         <span class="st-pw-menu-section">数据维护</span>
@@ -6564,7 +6588,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
     const { avatarId, name, title, avatarUrl } = selectedPersona ?? {};
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
   }
-  const compactPrefs = isEmbedded ? renderWardrobeListPrefs(settings, 'st-pw-add-group-btn') : '';
+  const compactPrefs = isEmbedded ? renderWardrobeListPrefs(settings, 'st-pw-add-group-btn', true) : '';
   const compactActive = isEmbedded ? `<div class="st-pw-active-banner">
     <span class="st-pw-active-dot" aria-hidden="true"></span>
     <strong title="${escapeAttr(activePersona?.name || '无')}">${sanitizeHtml(activePersona?.name || '无')}</strong>
@@ -6673,6 +6697,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
   const savedDetailScroll = prevDetailEl ? prevDetailEl.scrollTop : state.savedModalDetailScrollTop;
 
   state.lastModalRenderedHtml = nextModalHtml;
+  modal.wardrobePopoverCleanup?.();
   modal.innerHTML = nextModalHtml;
   if (inlineDetail) modal.querySelector('[data-st-pw-inline-detail]')?.append(inlineDetail.element);
   bindAvatarErrorFallback(modal);
@@ -8452,20 +8477,31 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
 
   const foldButton = modal.querySelector('.st-pw-fold-all-btn');
   if (foldButton) {
-    const hasExpanded = Boolean(modal.querySelector('.st-pw-folder-toggle > .fa-chevron-down'));
-    const hasFolders = Boolean(modal.querySelector('.st-pw-folder-toggle'));
+    const embedded = modal.classList.contains('stm-embedded-wardrobe');
+    const folders = [...modal.querySelectorAll('.st-pw-persona-list .st-pw-folder-toggle')];
+    const groupIds = collectAllCollapsibleSectionIds();
+    const hasExpanded = folders.length
+      ? folders.some(folder => Boolean(folder.querySelector(':scope > .fa-chevron-down')))
+      : embedded && groupIds.some(id => !['other_chars_archive', 'multi_char_general', 'ungrouped'].includes(id) && !state.collapsedSections.has(id));
     const foldLabel = foldButton.querySelector('span') || foldButton;
     foldLabel.textContent = hasExpanded ? '全部收起' : '全部展开';
-    foldButton.disabled = !hasFolders || Boolean(String(state.searchQuery || '').trim());
-    foldButton.addEventListener('click', (e) => {
-      e.stopPropagation();
-      for (const id of collectAllCollapsibleSectionIds()) {
+    foldButton.disabled = !folders.length && (!embedded || groupIds.length <= 3);
+    if (!embedded && state.searchQuery.trim()) foldButton.disabled = true;
+    foldButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (embedded && state.searchQuery.trim()) state.wardrobeSearchFolding = true;
+      for (const id of groupIds) {
         if (hasExpanded) state.collapsedSections.add(id);
         else state.collapsedSections.delete(id);
       }
       syncCollapsedSectionsToSettings();
       invalidateRenderedHtmlCache();
       rerenderPanels();
+      if (embedded) {
+        const replacement = modal.querySelector('.st-pw-fold-all-btn');
+        const menu = replacement?.closest('details');
+        if (menu) menu.open = true;
+      }
     });
   }
 
@@ -8486,25 +8522,43 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
         options.addEventListener('toggle', event => {
           if (event.newState === 'closed' && menu.open) menu.open = false;
         });
-        menu.addEventListener('toggle', () => {
-          if (!menu.isConnected) return;
-          if (!menu.open) {
-            if (options.matches(':popover-open')) options.hidePopover();
-            return;
-          }
-          options.showPopover();
+        const viewport = window.visualViewport;
+        const place = () => {
+          if (!menu.isConnected || !menu.open || !options.matches(':popover-open')) return;
           const anchor = trigger.getBoundingClientRect();
           const dialog = modal.querySelector('.st-pw-wardrobe-dialog').getBoundingClientRect();
+          const viewportTop = viewport?.offsetTop || 0;
+          const viewportBottom = viewportTop + (viewport?.height || window.innerHeight);
           const leftBound = Math.max(8, dialog.left + 6);
           const rightBound = Math.min(window.innerWidth - 8, dialog.right - 6);
           options.style.maxWidth = Math.max(100, rightBound - leftBound) + 'px';
-          const below = window.innerHeight - anchor.bottom - 10;
-          const above = anchor.top - 10;
+          const below = viewportBottom - anchor.bottom - 10;
+          const above = anchor.top - Math.max(viewportTop, dialog.top) - 10;
           const useAbove = below < options.scrollHeight && above > below;
           options.style.maxHeight = Math.max(48, useAbove ? above : below) + 'px';
           const box = options.getBoundingClientRect();
           options.style.left = Math.max(leftBound, Math.min(rightBound - box.width, anchor.right - box.width)) + 'px';
-          options.style.top = (useAbove ? Math.max(6, anchor.top - box.height - 4) : anchor.bottom + 4) + 'px';
+          options.style.top = (useAbove ? Math.max(viewportTop + 6, dialog.top + 2, anchor.top - box.height - 4) : anchor.bottom + 4) + 'px';
+        };
+        const release = () => {
+          viewport?.removeEventListener('resize', place);
+          viewport?.removeEventListener('scroll', place);
+          window.removeEventListener('resize', place);
+          if (modal.wardrobePopoverCleanup === release) modal.wardrobePopoverCleanup = null;
+        };
+        menu.addEventListener('toggle', () => {
+          if (!menu.isConnected) return release();
+          if (!menu.open) {
+            if (options.matches(':popover-open')) options.hidePopover();
+            return release();
+          }
+          modal.wardrobePopoverCleanup?.();
+          options.showPopover();
+          place();
+          viewport?.addEventListener('resize', place);
+          viewport?.addEventListener('scroll', place);
+          window.addEventListener('resize', place);
+          modal.wardrobePopoverCleanup = release;
         });
       }
     }
@@ -8644,13 +8698,14 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   searchInput?.addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
     if (mainSearchComposing || e.isComposing) return;
+    state.wardrobeSearchFolding = false;
     applyMainSearchRedraw(e.target);
   });
 
   // 顶部筛选胶囊与角色筛选下拉框
-  modal.querySelectorAll('.st-pw-filter-pill[data-filter]').forEach((btn) => {
+  modal.querySelectorAll('.st-pw-filter-pill[data-filter], [data-pw-filter-choice]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.activeFilter = btn.getAttribute('data-filter') || 'all';
+      state.activeFilter = btn.dataset.pwFilterChoice || btn.dataset.filter || 'all';
       rerenderPanels();
     });
   });
@@ -8691,6 +8746,40 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
         preselectedIds: selectedPersona ? [selectedPersona.avatarId] : [],
       });
     });
+
+  modal.querySelectorAll('[data-pw-bind-char]').forEach(button => {
+    button.addEventListener('click', () => {
+      openGroupMemberPickerModal({
+        mode: 'edit_character',
+        targetName: button.dataset.pwBindChar,
+        preselectedIds: selectedPersona ? [selectedPersona.avatarId] : [],
+      });
+    });
+  });
+  modal.querySelectorAll('[data-pw-sort-choice]').forEach(button => {
+    button.addEventListener('click', () => {
+      settings.sortBy = button.dataset.pwSortChoice || 'default';
+      saveSettings();
+      invalidateRenderedHtmlCache();
+      rerenderPanels();
+    });
+  });
+  modal.querySelectorAll('.st-pw-choice-search').forEach(input => {
+    input.addEventListener('input', () => {
+      const term = input.value.trim().toLowerCase();
+      input.parentElement.querySelectorAll('button').forEach(button => {
+        button.hidden = !button.textContent.toLowerCase().includes(term);
+      });
+    });
+  });
+  modal.querySelectorAll('.st-pw-choice').forEach(choice => {
+    choice.addEventListener('toggle', () => {
+      if (!choice.open) return;
+      choice.closest('.st-pw-action-menu-items')?.querySelectorAll('.st-pw-choice[open]').forEach(other => {
+        if (other !== choice) other.open = false;
+      });
+    });
+  });
 
   // 点击某个角色组标题右侧的「👤+」弹出带搜索多选弹窗管理该角色下的多个 User
   modal.querySelectorAll('.st-pw-open-batch-char').forEach((btn) => {
@@ -9601,9 +9690,32 @@ async function openActivePromptPreviewModal() {
  */
 function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroups, customGroups, ungroupedMembers, q, compact = false) {
   const sortBy = getSettings().sortBy || 'default';
+  let viewFilter = state.activeFilter;
+  const scope = compact ? {
+    global: p => !p.isLukerCharacterOnly,
+    dedicated: p => p.isLukerCharacterOnly,
+    fav: p => p.meta.favorite,
+    chatted: p => {
+      const usage = getPersonaUsageSummary(p.avatarId);
+      return usage.chatCount > 0 || usage.durationMs > 0;
+    },
+  }[viewFilter] : null;
+  if (scope) {
+    personas = personas.filter(scope);
+    const byId = new Set(personas.map(p => p.avatarId));
+    const inScope = p => byId.has(p.avatarId);
+    const clipGroups = groups => groups.map(group => ({ ...group, members: group.members.filter(inScope) }))
+      .filter(group => group.members.length);
+    characterGroups = clipGroups(characterGroups);
+    customGroups = clipGroups(customGroups);
+    ungroupedMembers = ungroupedMembers.filter(inScope);
+    viewFilter = 'all';
+  }
+  const useFoldState = !q || (compact && state.wardrobeSearchFolding);
+
 
   // 单项模式筛选：收藏 / 全局人设 / 卡内专属 / 已聊过
-  if (state.activeFilter === 'fav') {
+  if (viewFilter === 'fav') {
     const favList = sortPersonasList(
       personas.filter((p) => p.meta.favorite && matchesSearch(p, q)),
       sortBy
@@ -9612,7 +9724,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       ? `<div class="st-pw-flat-list-body">${favList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
       : `<div class="st-pw-empty-state">暂无收藏的 User</div>`;
   }
-  if (state.activeFilter === 'global') {
+  if (viewFilter === 'global') {
     const globalList = sortPersonasList(
       personas.filter((p) => !p.isLukerCharacterOnly && matchesSearch(p, q)),
       sortBy
@@ -9621,7 +9733,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       ? `<div class="st-pw-flat-list-body">${globalList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
       : `<div class="st-pw-empty-state">无匹配的全局人设</div>`;
   }
-  if (state.activeFilter === 'dedicated') {
+  if (viewFilter === 'dedicated') {
     const dedList = sortPersonasList(
       personas.filter((p) => p.isLukerCharacterOnly && matchesSearch(p, q)),
       sortBy
@@ -9630,7 +9742,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       ? `<div class="st-pw-flat-list-body">${dedList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
       : `<div class="st-pw-empty-state">无匹配的卡内专属人设</div>`;
   }
-  if (state.activeFilter === 'chatted') {
+  if (viewFilter === 'chatted') {
     const chattedList = sortPersonasList(
       personas.filter((p) => {
         const u = getPersonaUsageSummary(p.avatarId);
@@ -9665,7 +9777,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     if (q && visibleMembers.length === 0) return '';
-    const isCollapsed = !q && state.collapsedSections.has(cg.id);
+    const isCollapsed = useFoldState && state.collapsedSections.has(cg.id);
 
     return `
       <div class="st-pw-folder-section ${isNested ? 'st-pw-subfolder-section' : ''}" data-section-id="${escapeAttr(cg.id)}">
@@ -9714,10 +9826,10 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
   let otherCharGroupCount = 0;
 
   for (const cg of characterGroups) {
-    if (state.activeFilter !== 'all' && state.activeFilter !== cg.id) continue;
+    if (viewFilter !== 'all' && viewFilter !== cg.id) continue;
 
     // 若用户专门筛选了某一个角色，或它是当前正在聊天的角色，直接在顶层展示
-    if (state.activeFilter === cg.id || cg.isCurrentChar) {
+    if (viewFilter === cg.id || cg.isCurrentChar) {
       const html = renderCharFolderSection(cg, { isNested: false });
       if (html) sections.push(html);
       continue;
@@ -9746,7 +9858,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
   }
 
   // 绑定了 >= 3 个单人角色卡的通用人设聚合组，也一并归入「其他角色绑定」内部
-  if (state.activeFilter === 'all' && generalMultiBoundMap.size > 0) {
+  if (viewFilter === 'all' && generalMultiBoundMap.size > 0) {
     const generalMembers = sortPersonasList(
       [...generalMultiBoundMap.values()].filter(
         (p) => getProfileGroups(p.meta).length === 0 && matchesSearch(p, q)
@@ -9754,7 +9866,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     if (generalMembers.length > 0) {
-      const isGenCollapsed = !q && state.collapsedSections.has('multi_char_general');
+      const isGenCollapsed = useFoldState && state.collapsedSections.has('multi_char_general');
       for (const m of generalMembers) otherCharUniqueIds.add(m.avatarId);
       otherCharGroupCount++;
       otherCharSubHtmls.push(`
@@ -9784,8 +9896,8 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
     }
   }
 
-  if (state.activeFilter === 'all' && otherCharSubHtmls.length > 0) {
-    const isArchiveCollapsed = !q && state.collapsedSections.has('other_chars_archive');
+  if (viewFilter === 'all' && otherCharSubHtmls.length > 0) {
+    const isArchiveCollapsed = useFoldState && state.collapsedSections.has('other_chars_archive');
     sections.push(`
       <div class="st-pw-folder-section st-pw-parent-folder-section st-pw-char-archive-section" data-section-id="other_chars_archive">
         <div class="st-pw-folder-header">
@@ -9816,7 +9928,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     if (q && visibleMembers.length === 0) return '';
-    const isCollapsed = !q && state.collapsedSections.has(grp.id);
+    const isCollapsed = useFoldState && state.collapsedSections.has(grp.id);
     const isBatchOpen =
       state.batchAssignTarget?.type === 'group' &&
       state.batchAssignTarget?.name === grp.name;
@@ -9887,8 +9999,8 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
     `;
   };
 
-  if (state.activeFilter.startsWith('group:')) {
-    const targetGrp = customGroups.find((g) => g.id === state.activeFilter);
+  if (viewFilter.startsWith('group:')) {
+    const targetGrp = customGroups.find((g) => g.id === viewFilter);
     if (targetGrp) {
       const html = renderCustomLeafFolder(targetGrp, {
         displayTitle: targetGrp.name,
@@ -9897,13 +10009,13 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       });
       if (html) sections.push(html);
     }
-  } else if (state.activeFilter === 'all' || state.activeFilter.startsWith('gparent:')) {
+  } else if (viewFilter === 'all' || viewFilter.startsWith('gparent:')) {
     const hierarchy = buildCustomGroupHierarchy(customGroups);
-    const showTopReorder = state.activeFilter === 'all' && hierarchy.length > 1;
+    const showTopReorder = viewFilter === 'all' && hierarchy.length > 1;
 
     for (let topIdx = 0; topIdx < hierarchy.length; topIdx++) {
       const node = hierarchy[topIdx];
-      if (state.activeFilter.startsWith('gparent:') && state.activeFilter !== node.sectionId) {
+      if (viewFilter.startsWith('gparent:') && viewFilter !== node.sectionId) {
         continue;
       }
 
@@ -9945,8 +10057,8 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       }
 
       const isParentCollapsed =
-        !q &&
-        state.activeFilter !== node.sectionId &&
+        useFoldState &&
+        (compact || viewFilter !== node.sectionId) &&
         state.collapsedSections.has(node.sectionId);
 
       sections.push(`
@@ -10017,7 +10129,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
   }
 
   // 3) 未分组 User
-  if (state.activeFilter === 'all' || state.activeFilter === 'ungrouped') {
+  if (viewFilter === 'all' || viewFilter === 'ungrouped') {
     const visibleUngrouped = sortPersonasList(
       ungroupedMembers.filter((p) => matchesSearch(p, q)),
       sortBy
@@ -10027,7 +10139,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
         ? `<div class="st-pw-flat-list-body">${visibleUngrouped.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
         : `<div class="st-pw-empty-state">无匹配人设</div>`;
     }
-    if (visibleUngrouped.length > 0 || state.activeFilter === 'ungrouped') {
+    if (visibleUngrouped.length > 0 || viewFilter === 'ungrouped') {
       const isCollapsed = state.collapsedSections.has('ungrouped');
       sections.push(`
         <div class="st-pw-folder-section" data-section-id="ungrouped">
@@ -12706,6 +12818,7 @@ export function unmountInlineWardrobe() {
   state.wardrobeDraft = null;
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
+    modal.wardrobePopoverCleanup?.();
     modal.classList.add('st-pw-hidden');
     modal.remove();
   }

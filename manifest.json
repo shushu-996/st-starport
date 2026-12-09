@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.55.js",
-  "css": "dist/style-3.2.19-test.55.css",
+  "js": "dist/entry-3.2.19-test.56.js",
+  "css": "dist/style-3.2.19-test.56.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.55",
+  "version": "3.2.19-test.56",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "人设衣柜固定四个标签，细筛和维护各归其位，扫描进度单列；分组的置顶、上移、下移直接显示。"
+  "stn_whats_new": "修复手机筛选菜单遮挡并跟随衣柜主题；全展开和收起可反复切换，调整首页按钮层级与排序箭头。"
 }
