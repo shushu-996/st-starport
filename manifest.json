@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.59.js",
-  "css": "dist/style-3.2.19-test.59.css",
+  "js": "dist/entry-3.2.19-test.60.js",
+  "css": "dist/style-3.2.19-test.60.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.59",
+  "version": "3.2.19-test.60",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "筛选按可用空间展开；按角色绑一组人设改用可搜索的大面板；恢复改名铅笔与衣柜外框；聊天里的用户头像直达人设衣柜。"
+  "stn_whats_new": "衣柜搜索统一跟随星港主题；世界书、角色卡与批量操作使用大列表搜索；补齐世界书绑定底部分隔线。"
 }
