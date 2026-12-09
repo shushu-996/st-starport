@@ -8434,22 +8434,22 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   line-height: 1.35;
 }
 
-/* 工作台弹窗挂在 body 下，不在星航台内部。三套主题在弹窗上取色。 */
+/* 工作台弹窗只跟随主题明暗；宿主的半透明底色不能用于对话框或主按钮文字。 */
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-async-dialog {
   color-scheme: light;
-  --ps-bg-surface-raised: var(--stnd-bg2, #ffffff);
-  --ps-bg-input: var(--stnd-bg1, #f6f7f9);
-  --ps-bg-button: var(--stnd-bg2, #ffffff);
-  --ps-bg-button-hover: var(--stnd-bg2-hover, #eceef2);
+  --ps-bg-surface-raised: #ffffff;
+  --ps-bg-input: #f4f4f8;
+  --ps-bg-button: #ffffff;
+  --ps-bg-button-hover: #eceef2;
   --ps-border-subtle: var(--hair, rgba(40, 38, 34, 0.1));
   --ps-border-strong: var(--stnd-line, rgba(40, 38, 34, 0.18));
   --ps-border-input: var(--hair, rgba(40, 38, 34, 0.16));
-  --ps-text-main: var(--stnd-text1, #262421);
+  --ps-text-main: #1a1d24;
   --ps-text-button: var(--ps-text-main);
   --ps-text-bright: var(--ps-text-main);
   --ps-text-on-bright: var(--ps-bg-surface-raised);
-  --ps-text-dim: var(--stnd-text2, #545961);
-  --ps-text-muted: var(--stnd-text3, #666c76);
+  --ps-text-dim: #46505d;
+  --ps-text-muted: #59616e;
   --ps-ice: var(--accent, #3d68b8);
   --ps-dialog-shadow: rgba(30, 27, 22, 0.22);
   --ps-overlay-soft: rgba(32, 36, 45, 0.35);
@@ -8460,6 +8460,8 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
 html.stn-look.stn-look-warm .st-ps-async-dialog {
   --ps-bg-surface-raised: #faf6ec;
   --ps-bg-input: #f4eedf;
+  --ps-bg-button: #faf6ec;
+  --ps-bg-button-hover: #f2ead8;
   --ps-text-main: #2c241b;
   --ps-text-dim: #594c3d;
   --ps-text-muted: #6c5c4b;
@@ -8467,13 +8469,13 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   --ps-overlay-soft: rgba(49, 36, 21, 0.36);
 }
 
-html.stn-look:not(.stn-look-light, .stn-look-warm) .st-ps-async-dialog {
-  --ps-bg-surface-raised: var(--stnd-bg2, #181e2a);
-  --ps-bg-input: var(--stnd-bg1, #101620);
-  --ps-bg-button: var(--stnd-bg2-hover, #222b3a);
-  --ps-bg-button-hover: color-mix(in srgb, var(--stnd-bg2-hover, #2d384c) 85%, #ffffff);
-  --ps-text-main: var(--stnd-text1, #e1e7f1);
-  --ps-text-dim: var(--stnd-text2, #b9c4d3);
+:is(html[data-stm-surface="dark"]:not(.stn-look), html.stn-look:not(.stn-look-light, .stn-look-warm)) .st-ps-async-dialog {
+  --ps-bg-surface-raised: #161d2b;
+  --ps-bg-input: #101620;
+  --ps-bg-button: #222b3a;
+  --ps-bg-button-hover: #2d384c;
+  --ps-text-main: #edf1f8;
+  --ps-text-dim: #b9c4d3;
   --ps-text-muted: #9babc2;
   --ps-text-on-bright: #121824;
   --ps-ice: var(--accent, #a3b8d2);
@@ -8533,8 +8535,8 @@ html.stn-look:not(.stn-look-light, .stn-look-warm) .st-ps-async-dialog {
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-group-picker-dialog :is(.st-ps-grp-search-input, .st-ps-grp-new-input) {
-  background: var(--g1, #f4eedf) !important;
-  color: var(--t1, #2c241b) !important;
+  background: var(--ps-bg-input) !important;
+  color: var(--ps-text-main) !important;
   border-color: var(--stnd-line, rgba(82, 60, 30, 0.18)) !important;
 }
 

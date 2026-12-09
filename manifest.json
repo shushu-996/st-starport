@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.35.js",
-  "css": "dist/style-3.2.19-test.35.css",
+  "js": "dist/entry-3.2.19-test.36.js",
+  "css": "dist/style-3.2.19-test.36.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.35",
+  "version": "3.2.19-test.36",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "工作台改名、确认和建组弹窗跟随内置主题，移动端触控更方便。"
+  "stn_whats_new": "工作台弹窗只跟随主题明暗，修复第三方浅色主题下归组和改名透底。"
 }
