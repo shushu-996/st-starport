@@ -8434,7 +8434,7 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   line-height: 1.35;
 }
 
-/* 工作台弹窗只跟随主题明暗；宿主的半透明底色不能用于对话框或主按钮文字。 */
+/* 工作台弹窗的实底和对比色；第三方主题在下方复用星航台已经生成的面板色。 */
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-async-dialog {
   color-scheme: light;
   --ps-bg-surface-raised: #ffffff;
@@ -8548,4 +8548,71 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-group-picker-dialog .st-ps-grp-hint.is-warn {
   background: rgba(180, 118, 20, 0.1);
   color: #8c5a08;
+}
+
+/* 使用星港从第三方主题生成的卡片色。强制 alpha 为 1，
+   即使颜色被第三方改成半透明，也不会露出工作台内容。 */
+@supports (color: rgb(from #fff r g b / 1)) {
+  html[data-stm-surface="light"]:not(.stn-look) .st-ps-async-dialog {
+    --ps-host-panel-solid: rgb(from var(--stm-surface-2, #ffffff) r g b / 1);
+    --ps-bg-surface-raised: color-mix(in srgb, var(--ps-host-panel-solid) 93%, #ffffff);
+    --ps-bg-input: color-mix(in srgb, var(--ps-host-panel-solid) 92%, #eef0f4);
+    --ps-bg-button: var(--ps-bg-surface-raised);
+    --ps-bg-button-hover: color-mix(in srgb, var(--ps-host-panel-solid) 91%, #262b34);
+  }
+
+  html[data-stm-surface="dark"]:not(.stn-look) .st-ps-async-dialog {
+    --ps-host-panel-solid: rgb(from var(--stm-surface-2, #161d2b) r g b / 1);
+    --ps-bg-surface-raised: color-mix(in srgb, var(--ps-host-panel-solid) 70%, #101620);
+    --ps-bg-input: color-mix(in srgb, var(--ps-bg-surface-raised) 82%, #070b12);
+    --ps-bg-button: color-mix(in srgb, var(--ps-bg-surface-raised) 92%, #f4f6f9);
+    --ps-bg-button-hover: color-mix(in srgb, var(--ps-bg-surface-raised) 86%, #f4f6f9);
+  }
+
+  html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st-ps-grp-search-input, .st-ps-grp-new-input):focus {
+    background: var(--ps-bg-surface-raised) !important;
+  }
+}
+
+/* The circle is a quiet inline hint; keep the actual hit area larger. */
+.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"] {
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 50% !important;
+  box-shadow: none;
+  background: transparent !important;
+  color: var(--ps-text-muted) !important;
+  font-size: 0;
+}
+
+.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"]::before {
+  content: "?";
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 600 10px/1 system-ui, sans-serif;
+}
+
+.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"]:is(:hover, [aria-expanded="true"]) {
+  color: var(--ps-text-main) !important;
+}
+
+.st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"]:focus-visible {
+  outline: 2px solid var(--ps-ice);
+  outline-offset: 0;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .st-ps-group-picker-dialog .st-ps-grp-order .menu_button[data-grp-action="order-help"] {
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px;
+  }
 }
