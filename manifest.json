@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.19-test.47.js",
-  "css": "dist/style-3.2.19-test.47.css",
+  "js": "dist/entry-3.2.19-test.48.js",
+  "css": "dist/style-3.2.19-test.48.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.19-test.47",
+  "version": "3.2.19-test.48",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "人设衣柜导入与新建并排，单人设导出直接可见，左栏扫描统计等工具不用再展开菜单。"
+  "stn_whats_new": "人设详情直接显示删除按钮，保留二次确认与受保护人设拦截。"
 }

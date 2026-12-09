@@ -7750,12 +7750,9 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
             <button type="button" class="menu_button st-pw-mini-btn st-pw-export-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="导出这个人设的分享包">
               <i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出
             </button>
-            <details class="st-pw-action-menu st-pw-persona-actions">
-              <summary class="menu_button st-pw-mini-btn" title="人设操作" aria-label="人设操作"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
-              <div class="st-pw-action-menu-items">
-                <button type="button" class="menu_button st-pw-mini-btn st-pw-delete-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" ${persona.isActive || persona.avatarId === 'user-default.png' || persona.avatarId.startsWith('luker_dedicated__') ? 'disabled title="当前使用中或受保护的人设不可删除"' : ''}>删除</button>
-              </div>
-            </details>
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-delete-persona-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" ${persona.isActive || persona.avatarId === 'user-default.png' || persona.avatarId.startsWith('luker_dedicated__') ? 'disabled title="当前使用中或受保护的人设不可删除"' : 'title="删除此人设（需确认）"'}>
+              <i class="fa-solid fa-trash-can" aria-hidden="true"></i> 删除
+            </button>
           </div>
           <div class="st-pw-detail-meta-inputs">
             <input type="text" id="st_pw_detail_tags" class="text_pole" placeholder="标签 (逗号分隔)" value="${escapeAttr(meta.tags.join(', '))}" />

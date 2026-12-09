@@ -2487,7 +2487,7 @@ dialog.st-pw-share-options::backdrop { background: rgb(0 0 0 / .32); }
 }
 .st-pw-action-menu:not([open]) .st-pw-action-menu-items { display: none; }
 .st-pw-action-menu-items button { margin: 0; white-space: nowrap; }
-.st-pw-delete-persona-btn:not(:disabled) { color: var(--stnd-danger, #c64c55); }
+.st-pw-delete-persona-btn:not(:disabled):is(:hover, :focus-visible) { color: var(--stnd-danger, #c64c55); }
 .st-pw-column-resize { display: none; }
 @media (min-width: 1001px) and (pointer: fine) {
   #stm_pw_wardrobe_modal .st-pw-workbench {
