@@ -8729,18 +8729,17 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       }
       syncCollapsedSectionsToSettings();
       invalidateRenderedHtmlCache();
+      const menu = foldButton.closest('details');
+      if (menu) menu.open = false;
       rerenderPanels();
-      if (embedded) {
-        const replacement = modal.querySelector('.st-pw-fold-all-btn');
-        const menu = replacement?.closest('details');
-        if (menu) menu.open = true;
-      }
     });
   }
 
   modal.querySelectorAll('.st-pw-sync-cloud-avatars-btn').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
+      const menu = btn.closest('details');
+      if (menu) menu.open = false;
       await refreshDiskAvatarSet();
       await runUniversalNativeAvatarHarvest({ manual: true });
     });

@@ -19,6 +19,7 @@ import { Popup, type Opt } from './setupParts';
 import { MoreMenu } from '../Menu';
 import { regexHubTick } from '../../tools/studio/regexHub';
 import { openPromptStitcher, stitcherAvailable } from '../../tools/ecosystem';
+import { ImeSearchInput } from './LibraryWorkbench';
 import type { ComponentChildren } from 'preact';
 
 const KIND_LABEL: Record<EnvItem['kind'], string> = {
@@ -113,7 +114,7 @@ export function SubItemList({ items, groupOff }: { items: EnvSubItem[]; groupOff
       {groupOff && <div class="stn-hint">上面的总开关关着，所以下面这些都不会运行。</div>}
       {items.length > 10 && (
         <div class="stn-sub-tools">
-          <input class="text_pole stn-input" placeholder="搜索正则…" value={filter} onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)} />
+          <ImeSearchInput value={filter} onSearch={setFilter} placeholder="搜索正则…" />
           <label class="stn-check-row stn-check-inline"><CheckMark checked={onlyOn} onChange={setOnlyOn} /><span class="stn-check-text"><span>只看开着的</span></span></label>
         </div>
       )}

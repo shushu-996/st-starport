@@ -291,7 +291,7 @@ export function installMobileViewportGuard(): ViewportFreezeController {
     if (target instanceof Element && isTextEntryTarget(target)) {
       // Top-of-panel and picker search bars stay visible at the top; let the keyboard cover
       // the lower half without shrinking the sheet or exposing the backdrop.
-      const topSearchInput = target.matches('.st-ps-find-in, .st-ps-search-in, .st-ps-search, .st-ps-picker-search, .stm-folder-search');
+      const topSearchInput = target.matches('.st-ps-find-in, .st-ps-search-in, .st-ps-search, .st-ps-picker-search, .stm-folder-search, .stm-lib-search, .st-pw-sidebar-search');
       for (let el = target.closest(keyboardSurfaces); el; el = el.parentElement?.closest(keyboardSurfaces) ?? null) {
         // The role table puts search at the top; the keyboard may cover its
         // lower half without resizing the table or exposing the backdrop.

@@ -16,6 +16,7 @@ import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
 import { archiveVersion } from '../../tools/cards/cards';
 import { charsTick } from '../../shell/characters';
 import { GLOBAL_TAB_LABELS, openDetail } from '../views';
+import { CollapsibleSectionCard } from './LibraryWorkbench';
 
 const KIND_TITLE = (g: ThGroup) => (g.kind === 'global' ? '全局脚本' : g.kind === 'preset' ? `正在用的预设：${g.label}` : `正在聊的角色卡：${g.label}`);
 const KIND_HINT = (g: ThGroup) => (g.kind === 'global' ? '酒馆助手（JS-Slash-Runner）的脚本，装了酒馆助手才会运行 · 所有聊天都运行' : g.kind === 'preset' ? '使用此预设时运行' : '与这个角色聊天时运行');
@@ -194,12 +195,34 @@ export function ScriptsPage() {
   );
 }
 
-/** 预设详情里用：这个预设带的脚本（没有就不显示）。不用先换到这个预设也能开关。 */
+/** 预设详情里用：默认折叠为单行手风琴，展开后才挂载 AllowRow 与脚本列表 DOM。 */
 export function PresetScriptsSection({ name }: { name: string }) {
   void thTick.value;
   if (!thInstalled()) return null;
   const g = presetGroup(name);
-  if (!countScripts(g.nodes)) return null;
-  return <ScriptGroupSection g={g} title="预设脚本" />;
+  const total = countScripts(g.nodes);
+  if (!total) return null;
+  const running = countRunning(g.nodes, g.allowed);
+  return (
+    <CollapsibleSectionCard
+      title="预设自带脚本"
+      summary={`已绑定 ${total} 个脚本 · ${running} 个运行中`}
+      trailing={
+        g.editable ? (
+          <button type="button" class="stn-btn stn-btn-small" title="在酒馆助手里编辑脚本" onClick={openScriptManager}>
+            编辑 ↗
+          </button>
+        ) : undefined
+      }
+    >
+      {() => (
+        <>
+          <AllowRow g={g} />
+          {!g.editable && <small class="stn-muted">切到此预设后，可开关单个脚本。</small>}
+          <NodeRows g={g} />
+        </>
+      )}
+    </CollapsibleSectionCard>
+  );
 }
 
