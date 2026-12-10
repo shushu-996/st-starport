@@ -8273,8 +8273,8 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
 
     if (targetScripts.length > 0) {
       listRowsHtml += `
-        <div class="st-ps-section-divider">
-          <span>预设绑定脚本 (${targetScripts.length})</span>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定脚本 (${targetScripts.length})</span>
         </div>
       `;
       targetScripts.forEach((sc, sIdx) => {
@@ -8285,52 +8285,49 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
         const isScExpanded = state.expandedTargetScriptIds.has(sc.id);
 
         listRowsHtml += `
-          <div class="st-ps-row st-ps-target-row ${isScStaged ? 'is-staged' : ''} ${isScJustInserted ? 'is-just-inserted' : ''}"
+          <div class="st-ps-flat-item st-ps-target-row ${isScExpanded ? 'is-expanded' : ''} ${isScStaged ? 'is-staged' : ''} ${isScJustInserted ? 'is-just-inserted' : ''}"
                data-target-script-id="${escapeAttr(sc.id)}">
-            <div class="st-ps-row-head" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
-              <span class="st-ps-idx">S${sIdx + 1}</span>
-              <input type="checkbox" class="st-ps-cb" ${sc.enabled ? 'checked' : ''} data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}" title="启用/禁用此条预设脚本" />
-              <div class="st-ps-row-main">
-                <div class="st-ps-row-title-line">
-                  <span class="st-ps-row-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span>
-                </div>
-                <div class="st-ps-row-meta-line">
-                  <span class="st-ps-script-tag">${sc.isFolder ? '脚本夹' : '脚本'}</span>
-                  <span class="st-ps-meta-tag">${escapeHtml(sc.scopeLabel)}</span>
-                  <span class="st-ps-char-count">${sc.lineCount}行</span>
-                  ${isScStaged ? `<span class="st-ps-staged-tag" title="来自：${escapeAttr(scStagedInfo?.sourceName || '')}">新插入</span>` : ''}
+            <div class="st-ps-flat-row" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
+              <div class="st-ps-flat-left">
+                <span class="st-ps-flat-idx">S${sIdx + 1}</span>
+                <div class="st-ps-flat-texts">
+                  <div class="st-ps-flat-title-line">
+                    <span class="st-ps-flat-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span>
+                    ${isScStaged ? `<span class="st-ps-flat-tag" title="来自：${escapeAttr(scStagedInfo?.sourceName || '')}">新缝入</span>` : ''}
+                  </div>
+                  <div class="st-ps-flat-sub">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行</div>
                 </div>
               </div>
-              ${
-                isScStaged
-                  ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}" title="从 B 中拆回此条脚本">拆回</button>`
-                  : savedScBatch
-                    ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}" title="来自「${escapeAttr(savedScBatch.sourceName)}」，点击整批拆回">拆回</button>`
-                    : ''
-              }
-              <div class="st-ps-row-btns">
-                <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}" title="上移"><i class="fa-solid fa-arrow-up"></i></button>
-                <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}" title="下移"><i class="fa-solid fa-arrow-down"></i></button>
-                <button type="button" class="st-ps-icon-act" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}" title="展开查看或微调脚本"><i class="fa-solid ${isScExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
+              <div class="st-ps-flat-right">
                 ${
-                  isScStaged || savedScBatch
-                    ? ''
-                    : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}" title="移除此条预设脚本"><i class="fa-solid fa-xmark"></i></button>`
+                  isScStaged
+                    ? `<button type="button" class="st-ps-unsew-pill" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}">拆回</button>`
+                    : savedScBatch
+                      ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}">拆回</button>`
+                      : ''
                 }
+                <button type="button" class="st-ps-switch ${sc.enabled ? 'is-on' : ''}" data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}" role="switch" aria-checked="${sc.enabled ? 'true' : 'false'}" title="切换脚本开关"></button>
+                <svg class="st-ps-flat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
               </div>
             </div>
             ${
               isScExpanded
-                ? `<div class="st-ps-inline-editor">
-                    <div class="st-ps-editor-row">
-                      <input type="text" class="text_pole st-ps-ed-title" placeholder="脚本名称" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
+                ? `<div class="st-ps-flat-editor">
+                    <div class="st-ps-ed-meta-grid is-one">
+                      <input type="text" class="st-ps-ed-in" placeholder="脚本名称" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
                     </div>
                     ${sc.buttonNames.length ? `<div class="st-ps-detail-keys">快捷按钮：<code>${escapeHtml(sc.buttonNames.join(' · '))}</code></div>` : ''}
-                    ${
-                      sc.isFolder
-                        ? `<div class="st-ps-detail-keys">脚本文件夹（共包含 ${sc.childCount} 个子脚本）</div>`
-                        : `<textarea class="text_pole st-ps-ed-textarea" rows="5" placeholder="酒馆助手脚本源码" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`
-                    }
+                    ${sc.isFolder ? `<div class="st-ps-detail-keys">脚本文件夹（共 ${sc.childCount} 项）</div>` : `<textarea class="st-ps-ed-mono" rows="5" placeholder="酒馆助手脚本源码" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`}
+                    <div class="st-ps-ed-foot">
+                      <div class="st-ps-ed-foot-group">
+                        <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}">↑ 上移</button>
+                        <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}">↓ 下移</button>
+                      </div>
+                      <div class="st-ps-ed-foot-group">
+                        ${isScStaged || savedScBatch ? '' : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}">删除</button>`}
+                        <button type="button" class="st-ps-ed-link" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">收起</button>
+                      </div>
+                    </div>
                   </div>`
                 : ''
             }
@@ -9437,8 +9434,20 @@ function renderStandaloneManagePaneHtml() {
         ${
           stagedGroups.length === 0 && batches.length === 0
             ? '<div class="st-ps-muted">当前世界书暂无缝合拆回批次</div>'
-            : batches
-                .map(
+            : [
+                ...stagedGroups.map(
+                  (g) => `
+              <div class="st-ps-history-item is-staged-batch">
+                <div class="st-ps-history-meta">
+                  <span class="st-ps-staged-tag">未保存新放入</span>
+                  <b>${escapeHtml(g.sourceName)}</b>
+                  <span class="st-ps-meta-tag">${g.uids.length}条</span>
+                  <div class="st-ps-muted st-ps-ellipsis">${escapeHtml(g.items.map((x) => x.name).join(' / '))}</div>
+                </div>
+                <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-btn-danger" data-action="unstitch-staged-wb-source" data-source-name="${escapeAttr(g.sourceName)}">拆回</button>
+              </div>`
+                ),
+                ...batches.map(
                   (b) => `
               <div class="st-ps-history-item">
                 <div class="st-ps-history-meta">
@@ -9449,8 +9458,8 @@ function renderStandaloneManagePaneHtml() {
                 </div>
                 <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-btn-danger" data-action="unstitch-wb-batch" data-batch-id="${escapeAttr(b.batchId)}">拆回</button>
               </div>`
-                )
-                .join('')
+                ),
+              ].join('')
         }
       </div>`
     : '';
@@ -9926,6 +9935,7 @@ function renderWorkbenchModal() {
  * ========================================================================== */
 
 async function openWorkbenchModal(initialMode = null) {
+  state.openPopoverId = '';
   if (initialMode === 'manage' || initialMode === 'manage_preset') {
     state.workspaceView = 'manage';
     state.manageDomain = 'preset';
@@ -9933,8 +9943,24 @@ async function openWorkbenchModal(initialMode = null) {
     state.workspaceView = 'manage';
     state.manageDomain = 'worldbook';
   } else if (initialMode && ['preset', 'worldbook', 'convert'].includes(initialMode)) {
+    const prevMode = state.mode;
+    const prevView = state.workspaceView;
     state.workspaceView = 'stitch';
     state.mode = initialMode;
+    const hasPendingPresetWork =
+      state.selectedPresetItemIds.size > 0 ||
+      state.selectedPresetRegexIds.size > 0 ||
+      state.selectedPresetScriptIds.size > 0 ||
+      (state.presetDraft?.stagedMeta?.size || 0) > 0 ||
+      (state.presetDraft?.stagedRegexMeta?.size || 0) > 0 ||
+      (state.presetDraft?.stagedScriptMeta?.size || 0) > 0;
+    const hasPendingWbWork =
+      state.selectedWbItemUids.size > 0 ||
+      (state.wbDraft?.stagedMeta?.size || 0) > 0;
+    const hasWork = initialMode === 'worldbook' ? hasPendingWbWork : hasPendingPresetWork;
+    if (prevMode !== initialMode || (prevView !== 'stitch' && !hasWork)) {
+      state.mobilePane = 'left';
+    }
   } else if (!state.modalOpen) {
     const savedView = getSettings().lastWorkspaceView;
     if (savedView === 'manage' || savedView === 'stitch') {
@@ -11595,7 +11621,7 @@ function bindUniversalPointerDragEvents(modal) {
     const listEl = row.closest('.st-ps-list');
     const scrollEl = resolveEffectiveScrollContainer(listEl || row);
     const titleText =
-      row.querySelector('.st-ps-row-title')?.textContent?.trim() || String(primaryId);
+      row.querySelector('.st-ps-flat-title, .st-ps-row-title')?.textContent?.trim() || String(primaryId);
 
     const ghostEl = document.createElement('div');
     ghostEl.className = 'st-ps-drag-ghost';
@@ -12589,7 +12615,7 @@ function bindModalDelegatedEvents(modal) {
       return;
     }
     if (action === 'toggle-source-preset-group') {
-      if (ev.target.closest('.st-ps-cb') || ev.target.closest('.st-ps-icon-act')) {
+      if (ev.target.closest('.st-ps-cb, .st-ps-icon-act, .st-ps-pick-btn, .st-ps-group-acts')) {
         return;
       }
       const gKey = actionEl.getAttribute('data-group-key');
@@ -14202,6 +14228,59 @@ async function initExtensionRuntime() {
   await probeHostModules();
   registerSlashCommand();
 
+  const onDocPointerDown = (ev) => {
+    if (!state.modalOpen || !state.openPopoverId) return;
+    const t = ev.target instanceof Element ? ev.target : ev.target?.parentElement;
+    if (!t || !t.closest('#stm_ps_workbench_modal')) {
+      state.openPopoverId = '';
+      renderWorkbenchModal();
+    }
+  };
+  document.addEventListener('pointerdown', onDocPointerDown, true);
+  state.disposers.push(() => document.removeEventListener('pointerdown', onDocPointerDown, true));
+
+  const onDocKeyDown = (ev) => {
+    if (ev.key !== 'Escape' || ev.defaultPrevented || !state.modalOpen) return;
+    if (
+      document.getElementById('stm_ps_confirm_dialog') ||
+      document.getElementById(GROUP_PICKER_DIALOG_ID) ||
+      document.getElementById(PRESET_CONTENT_EDITOR_ID)
+    ) {
+      return;
+    }
+    if (state.openPopoverId) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.openPopoverId = '';
+      renderWorkbenchModal();
+      return;
+    }
+    if (state.insertPickerOpen) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.insertPickerOpen = false;
+      state.insertPickerPending = null;
+      renderWorkbenchModal();
+      return;
+    }
+    if (state.pickerOpenFor) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.pickerOpenFor = '';
+      state.pickerShowAll = false;
+      renderWorkbenchModal();
+      return;
+    }
+    const modal = document.getElementById('stm_ps_workbench_modal');
+    if (modal && !modal.classList.contains('stm-embedded-stitcher')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeWorkbenchModal();
+    }
+  };
+  document.addEventListener('keydown', onDocKeyDown, true);
+  state.disposers.push(() => document.removeEventListener('keydown', onDocKeyDown, true));
+
   const ctx = getContext();
   const evSource = ctx.eventSource;
   const evTypes = ctx.event_types || {};
@@ -14314,9 +14393,10 @@ export async function ensureBundledStitcherInitialized() {
   }
 }
 
-export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset', targetName = '') {
+export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset', targetName = '', defaultTargetName = '') {
   await ensureBundledStitcherInitialized();
   let modal = document.getElementById('stm_ps_workbench_modal');
+  const alreadyMountedHere = Boolean(modal && modal.parentElement === hostEl && state.modalOpen);
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'stm_ps_workbench_modal';
@@ -14330,19 +14410,25 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
     hostEl.appendChild(modal);
   }
   const cleanTarget = String(targetName || '').trim();
+  const cleanDefault = String(defaultTargetName || '').trim();
   if (cleanTarget) {
-    if (initialMode === 'manage_wb' || initialMode === 'worldbook') {
+    if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && state.wbTargetName !== cleanTarget) {
       state.wbTargetName = cleanTarget;
       state.wbNewNameDirty = false;
       state.wbDraft = null;
-    } else if (initialMode === 'manage_preset' || initialMode === 'preset') {
+    } else if ((initialMode === 'manage_preset' || initialMode === 'preset') && state.presetTargetName !== cleanTarget) {
       state.presetTargetName = cleanTarget;
       state.presetNewNameDirty = false;
       state.presetDraft = null;
     }
-  } else if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && !state.wbDraft?.dirty) {
-    const preferredWb = getActiveCardPreferredWorldbookName();
-    if (preferredWb && state.wbTargetName !== preferredWb) {
+  } else if (
+    !alreadyMountedHere &&
+    (initialMode === 'manage_wb' || initialMode === 'worldbook') &&
+    !state.wbDraft?.dirty &&
+    !state.wbTargetName
+  ) {
+    const preferredWb = cleanDefault || getActiveCardPreferredWorldbookName();
+    if (preferredWb) {
       state.wbTargetName = preferredWb;
       state.wbNewNameDirty = false;
       state.wbDraft = null;
@@ -14355,6 +14441,11 @@ export function unmountInlineStitcher() {
   dismissBaibaiGroupPicker();
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
+  state.openPopoverId = '';
+  state.pickerOpenFor = '';
+  state.pickerShowAll = false;
+  state.insertPickerOpen = false;
+  state.insertPickerPending = null;
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal && modal.classList.contains('stm-embedded-stitcher')) {

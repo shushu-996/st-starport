@@ -462,14 +462,22 @@ export function installDrawers(): void {
     document.addEventListener(type, nestedLayerGuard.onLayerPress, { capture: true, passive: true });
   }
   // 监听原生嵌套弹窗（如 #character_popup）的显示/样式变化，防止第三方主题将其 z-index 压到抽屉下面
-  // 兼容 Luker 异步模板渲染：用 WeakSet 按需补挂 observer，不假设安装时节点已存在
+  // 兼容 Luker 异步模板渲染：用 WeakSet 按需补挂 observer，并轻量监听 body / #movingDivs 直接子节点挂载
   const observedPopups = new WeakSet<HTMLElement>();
+  const observedPopupRoots = new WeakSet<HTMLElement>();
   const popupMo = new MutationObserver((mutations) => {
     for (const m of mutations) {
       if (m.target instanceof HTMLElement) syncNestedPopupLayer(m.target);
     }
   });
+  const popupRootMo = new MutationObserver(() => ensurePopupObservers());
   const ensurePopupObservers = () => {
+    for (const root of [document.body, document.getElementById('movingDivs')]) {
+      if (root && !observedPopupRoots.has(root)) {
+        observedPopupRoots.add(root);
+        popupRootMo.observe(root, { childList: true });
+      }
+    }
     for (const sel of NESTED_POPUP_SELECTORS) {
       const popupEl = document.querySelector<HTMLElement>(sel);
       if (!popupEl) continue;
@@ -490,6 +498,7 @@ export function installDrawers(): void {
     if (el?.closest('#advanced_div')) {
       ensurePopupObservers();
       requestAnimationFrame(ensurePopupObservers);
+      setTimeout(ensurePopupObservers, 90);
     }
   }, true);
   // 换到别的聊天、回首页时，关掉还开着的面板（手机上面板是整页的，不关就一直盖在新页面上）

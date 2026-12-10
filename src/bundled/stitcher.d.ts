@@ -3,6 +3,7 @@ export function mountInlineStitcher(
   hostEl: HTMLElement,
   initialMode?: 'manage' | 'manage_preset' | 'manage_wb' | 'preset' | 'worldbook' | 'convert',
   targetName?: string,
+  defaultTargetName?: string,
 ): Promise<void>;
 export function unmountInlineStitcher(): void;
 export function openStandaloneStitcherModal(

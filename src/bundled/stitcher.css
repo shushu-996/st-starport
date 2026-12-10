@@ -2990,15 +2990,17 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   transition: background 0.15s, border-color 0.15s;
 }
 
-.st-ps-preset-zone .st-ps-picker-trigger:hover {
-  background: color-mix(in srgb, var(--psf-text) 8%, var(--psf-surface));
+.st-ps-preset-zone .st-ps-picker-trigger:hover,
+.st-ps-preset-zone .st-ps-picker-trigger.is-open {
+  background: color-mix(in srgb, var(--psf-text) 8%, var(--psf-surface)) !important;
+  border-color: var(--psf-border-strong) !important;
 }
 
 .st-ps-preset-zone .st-ps-trig-kind {
   font-size: 11px;
   font-weight: 600;
-  color: var(--psf-accent);
-  background: var(--psf-accent-soft);
+  color: var(--psf-accent) !important;
+  background: var(--psf-accent-soft) !important;
   padding: 2px 7px;
   border-radius: 6px;
   white-space: nowrap;
@@ -3315,8 +3317,17 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   cursor: pointer;
 }
 
-.st-ps-ab-picker.is-b {
+.st-ps-ab-picker:hover,
+.st-ps-ab-picker.is-open {
+  background: color-mix(in srgb, var(--psf-text) 8%, var(--psf-surface)) !important;
+  border-color: var(--psf-border-strong) !important;
+}
+
+.st-ps-ab-picker.is-b,
+.st-ps-ab-picker.is-b:hover,
+.st-ps-ab-picker.is-b.is-open {
   background: var(--psf-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--psf-accent) 28%, transparent) !important;
 }
 
 .st-ps-ab-picker .st-ps-trig-kind {
@@ -3476,6 +3487,11 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   position: relative;
 }
 
+.st-ps-flat-group.is-dragging,
+.st-ps-flat-item.is-dragging {
+  opacity: 0.38;
+}
+
 .st-ps-flat-group[data-preset-group-block]:is(.is-drop-before, .is-drop-after)::after {
   content: '';
   position: absolute;
@@ -3560,6 +3576,107 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
 
 .st-ps-flat-item.is-selected {
   background: color-mix(in srgb, var(--psf-accent) 7%, var(--psf-surface));
+}
+
+.st-ps-flat-item.is-anchor-target {
+  background: color-mix(in srgb, var(--psf-accent) 8%, var(--psf-surface));
+  box-shadow: inset 3px 0 0 var(--psf-accent);
+}
+
+.st-ps-flat-item.is-staged {
+  background: color-mix(in srgb, var(--psf-accent) 5.5%, var(--psf-surface));
+  box-shadow: inset 2px 0 0 var(--psf-accent);
+}
+
+.st-ps-flat-item.is-just-inserted {
+  background: color-mix(in srgb, var(--psf-accent) 12%, var(--psf-surface));
+  box-shadow: inset 3px 0 0 var(--psf-accent);
+}
+
+.st-ps-flat-item.is-marker {
+  opacity: 0.72;
+}
+
+.st-ps-flat-item:is(.is-drop-before, .is-drop-after)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--psf-accent);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.st-ps-flat-item.is-drop-before::after { top: 0; }
+.st-ps-flat-item.is-drop-after::after { bottom: 0; }
+
+/* 扁平模式下的多选复选框、拆回抽屉与锚点插入线（浅色/深色主题统一高对比） */
+.st-ps-pane.is-flat-surface :is(.st-ps-manage-cb, .st-ps-meta-check .st-ps-cb) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 17px !important;
+  height: 17px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  border-radius: 5px !important;
+  border: 1.5px solid color-mix(in srgb, var(--psf-text) 28%, transparent) !important;
+  background: var(--psf-surface) !important;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.st-ps-pane.is-flat-surface .st-ps-meta-check .st-ps-cb {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 4px !important;
+}
+
+.st-ps-pane.is-flat-surface :is(.st-ps-manage-cb, .st-ps-meta-check .st-ps-cb):checked {
+  background-color: var(--psf-accent) !important;
+  border-color: var(--psf-accent) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") !important;
+  background-size: 11px 11px !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+.st-ps-pane.is-flat-surface .st-ps-drawer-box {
+  margin: 8px 16px;
+  background: var(--psf-soft);
+  border: 1px solid var(--psf-border-strong);
+  color: var(--psf-text);
+}
+
+.st-ps-pane.is-flat-surface .st-ps-history-item {
+  background: var(--psf-surface);
+  border-color: var(--psf-border);
+}
+
+.st-ps-pane.is-flat-surface .st-ps-insert-line {
+  margin: 4px 12px;
+  padding: 5px 10px;
+  background: var(--psf-accent-soft);
+  border: 1px dashed color-mix(in srgb, var(--psf-accent) 45%, transparent);
+  color: var(--psf-accent);
+}
+
+.st-ps-pane.is-flat-surface .st-ps-insert-line::before {
+  background: var(--psf-accent);
+  box-shadow: none;
+}
+
+.st-ps-pane.is-flat-surface .st-ps-beam-btn {
+  background: var(--psf-surface);
+  border-color: var(--psf-border-strong);
+  color: var(--psf-text-sec);
+}
+
+.st-ps-pane.is-flat-surface .st-ps-beam-btn.is-primary {
+  background: var(--psf-accent);
+  border-color: var(--psf-accent);
+  color: #ffffff;
 }
 
 .st-ps-flat-row {

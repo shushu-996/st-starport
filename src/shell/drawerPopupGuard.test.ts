@@ -3,6 +3,8 @@ import { createNestedLayerGuard, NESTED_POPUP_Z_INDEX, resolveEventElement, sync
 
 interface MockStyle {
   display: string;
+  visibility: string;
+  opacity: string;
   zIndex: string;
   position: string;
   pointerEvents: string;
@@ -34,6 +36,8 @@ function makeEl(opts: {
   id?: string;
   classes?: string[];
   display?: string;
+  visibility?: string;
+  opacity?: string;
   zIndex?: string;
   position?: string;
   pointerEvents?: string;
@@ -44,6 +48,8 @@ function makeEl(opts: {
   const priorities: Record<string, string> = {};
   const style: MockStyle = {
     display: opts.display ?? 'flex',
+    visibility: opts.visibility ?? 'visible',
+    opacity: opts.opacity ?? '1',
     zIndex: opts.zIndex ?? '4001',
     position: opts.position ?? 'absolute',
     pointerEvents: opts.pointerEvents ?? 'auto',
@@ -215,6 +221,57 @@ describe('drawerPopupGuard (#character_popup layering & outside-click close prot
       expect(rightDrawer.classes.has('pinnedOpen')).toBe(false);
       expect(guard.shouldCloseNestedLayer('#character_popup')).toBe(true);
     });
+  });
+
+  it('lifts multi-child #movingDivs stacking context without forcing pointer-events:auto on the pass-through container', () => {
+    withMockDom(['stn-shell', 'stn-open-modal'], [], ({ body }) => {
+      const movingDivs = makeEl({ id: 'movingDivs', parent: body, zIndex: '999', position: 'fixed', pointerEvents: 'none', display: 'block' });
+      const popup = makeEl({ id: 'character_popup', classes: ['open'], parent: movingDivs, zIndex: '4001', display: 'flex', pointerEvents: 'none' });
+      makeEl({ id: 'world_popup', parent: movingDivs, zIndex: '4001', display: 'none' });
+
+      syncNestedPopupLayer(popup as unknown as HTMLElement);
+      expect(movingDivs.style.getPropertyValue('z-index')).toBe(String(NESTED_POPUP_Z_INDEX));
+      expect(movingDivs.style.getPropertyValue('pointer-events')).toBe('');
+      expect(popup.style.getPropertyValue('z-index')).toBe(String(NESTED_POPUP_Z_INDEX));
+      expect(popup.style.getPropertyValue('pointer-events')).toBe('auto');
+
+      popup.style.display = 'none';
+      syncNestedPopupLayer(popup as unknown as HTMLElement);
+      expect(movingDivs.style.getPropertyValue('z-index')).toBe('');
+      expect(popup.style.getPropertyValue('z-index')).toBe('');
+      expect(popup.style.getPropertyValue('pointer-events')).toBe('');
+    });
+  });
+
+  it('does not lift or enable pointer-events on a theme-hidden closed #character_popup (opacity:0 without .open)', () => {
+    withMockDom(['stn-shell', 'stn-open-modal'], [], ({ body }) => {
+      const popup = makeEl({ id: 'character_popup', parent: body, display: 'flex', opacity: '0', pointerEvents: 'none' });
+      syncNestedPopupLayer(popup as unknown as HTMLElement);
+      expect(popup.style.getPropertyValue('z-index')).toBe('');
+      expect(popup.style.getPropertyValue('pointer-events')).toBe('');
+    });
+  });
+
+  it('keeps temporary drawer pin intact across >500ms long-press / text selection until click release', () => {
+    vi.useFakeTimers();
+    try {
+      const rightDrawer = makeEl({ id: 'right-nav-panel', classes: ['drawer-content', 'openDrawer'] });
+      withMockDom(['stn-shell', 'stn-open-modal'], [rightDrawer], ({ body, listeners }) => {
+        const popup = makeEl({ id: 'character_popup', classes: ['open'], parent: body });
+        const header = makeEl({ id: 'character_popup_text', parent: popup });
+        const guard = createNestedLayerGuard();
+
+        guard.onLayerPress({ target: header } as unknown as Event);
+        vi.advanceTimersByTime(800);
+        expect(rightDrawer.classes.has('pinnedOpen')).toBe(true);
+
+        for (const cb of listeners.get('click') ?? []) cb({} as Event);
+        vi.advanceTimersByTime(0);
+        expect(rightDrawer.classes.has('pinnedOpen')).toBe(false);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('resolves parent element when event target is a Text-like node', () => {

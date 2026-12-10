@@ -18,7 +18,7 @@ export const NESTED_POPUP_SELECTORS = [
 ] as const;
 
 const RECENT_NESTED_PRESS_MS = 600;
-const TEMP_PIN_FALLBACK_MS = 450;
+const TEMP_PIN_FALLBACK_MS = 3000;
 
 /** 从事件 target 解析出最近的 Element（兼容部分 WebView 将 Text 节点作为 event.target 的情况）。 */
 export function resolveEventElement(target: EventTarget | null): Element | null {
@@ -31,7 +31,10 @@ export function resolveEventElement(target: EventTarget | null): Element | null 
 function isPopupVisible(el: HTMLElement): boolean {
   if (el.hidden) return false;
   const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
-  if (cs && cs.display === 'none') return false;
+  if (!cs) return true;
+  if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+  // 部分第三方主题保持 #character_popup 常驻 display:flex，靠去掉 .open + opacity:0 隐藏；此时不能当成可见抬高或强开 pointer-events
+  if (el.id === 'character_popup' && !el.classList.contains('open') && cs.opacity === '0') return false;
   return true;
 }
 
@@ -69,34 +72,86 @@ function liftElementAboveDrawer(el: HTMLElement): void {
 }
 
 /**
- * 若某第三方主题把弹窗套在一个独立外层包装里（非 body / #top-settings-holder / #sheld），
- * 顺手把包装层也抬高，避免子元素被父层 stacking context 锁死在抽屉下面。
+ * 抬高外层容器（如 #movingDivs 或第三方主题自定义包装层）的层叠上下文，但绝不改其 pointer-events，
+ * 也绝不把 static 容器强改成 fixed（只用 relative 建立层叠层级），防止外层全屏穿透容器挡住背景点击。
  */
-function findDedicatedPopupWrapper(el: HTMLElement): HTMLElement | null {
-  const parent = el.parentElement;
-  if (!parent || !document.body) return null;
-  if (parent === document.body || parent === document.documentElement) return null;
-  if (parent.id === 'top-settings-holder' || parent.id === 'sheld') return null;
-  const idLower = (parent.id || '').toLowerCase();
-  if (idLower.includes('popup') || parent.children.length === 1) return parent;
-  return null;
+function liftWrapperStackingContext(wrapper: HTMLElement): void {
+  const cs = typeof getComputedStyle === 'function' ? getComputedStyle(wrapper) : null;
+  const z = cs ? Number.parseInt(cs.zIndex, 10) : Number.NaN;
+  const targetZ = String(NESTED_POPUP_Z_INDEX);
+  if ((!Number.isFinite(z) || z < NESTED_POPUP_Z_INDEX) && (wrapper.style.getPropertyValue('z-index') !== targetZ || wrapper.style.getPropertyPriority('z-index') !== 'important')) {
+    wrapper.style.setProperty('z-index', targetZ, 'important');
+    if (wrapper.dataset) wrapper.dataset.stnPopupLifted = '1';
+  }
+  if (cs && cs.position === 'static' && wrapper.style.getPropertyValue('position') !== 'relative') {
+    wrapper.style.setProperty('position', 'relative', 'important');
+    if (wrapper.dataset) wrapper.dataset.stnPopupPos = '1';
+  }
+}
+
+function createsTrappingStackingContext(el: HTMLElement): boolean {
+  const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+  if (!cs) return false;
+  if (cs.position && cs.position !== 'static' && cs.zIndex && cs.zIndex !== 'auto') return true;
+  if (cs.isolation === 'isolate') return true;
+  if (cs.transform && cs.transform !== 'none') return true;
+  if (cs.filter && cs.filter !== 'none') return true;
+  const anyCs = cs as unknown as Record<string, string | undefined>;
+  if (anyCs.backdropFilter && anyCs.backdropFilter !== 'none') return true;
+  if (anyCs.contain && anyCs.contain !== 'none') return true;
+  return false;
 }
 
 /**
- * 三栏模式下存在打开的抽屉弹窗时，确保酒馆原生嵌套弹窗（如 #character_popup）层级严格高于
+ * 收集弹窗到 <body> 之间所有可能锁死层叠上下文的父容器（例如酒馆原生的多子节点 #movingDivs、
+ * 或第三方主题包在外面的 shadow/popup 容器），一并抬高其 stacking context。
+ */
+function collectPopupWrappers(el: HTMLElement): HTMLElement[] {
+  const wrappers: HTMLElement[] = [];
+  let cur = el.parentElement;
+  while (cur && document.body && cur !== document.body && cur !== document.documentElement) {
+    if (cur.id === 'top-settings-holder' || cur.id === 'sheld') break;
+    const idLower = (cur.id || '').toLowerCase();
+    if (
+      cur.id === 'movingDivs' ||
+      idLower.includes('popup') ||
+      cur.children.length === 1 ||
+      createsTrappingStackingContext(cur) ||
+      cur.dataset?.stnPopupLifted === '1'
+    ) {
+      wrappers.push(cur);
+    }
+    cur = cur.parentElement;
+  }
+  return wrappers;
+}
+
+function wrapperHasOtherVisibleNestedPopup(wrapper: HTMLElement, current: HTMLElement): boolean {
+  if (typeof wrapper.querySelector !== 'function') return false;
+  for (const sel of NESTED_POPUP_SELECTORS) {
+    const found = wrapper.querySelector<HTMLElement>(sel);
+    if (found && found !== current && isPopupVisible(found)) return true;
+  }
+  return false;
+}
+
+/**
+ * 三栏模式下存在打开的抽屉弹窗时，确保酒馆原生嵌套弹窗（如 #character_popup）及其父级层叠容器严格高于
  * 暗色遮罩 (2147481000) 与 #top-settings-holder (2147481001)；退出三栏或弹窗关闭后清理自身添加的行内样式。
  */
 export function syncNestedPopupLayer(el: HTMLElement | null): void {
   if (!el || typeof document === 'undefined' || !document.body) return;
   const shellOpen = document.body.classList.contains('stn-shell') && document.body.classList.contains('stn-open-modal');
-  const wrapper = findDedicatedPopupWrapper(el);
+  const wrappers = collectPopupWrappers(el);
   if (!shellOpen || !isPopupVisible(el)) {
     restoreLiftedElement(el);
-    if (wrapper) restoreLiftedElement(wrapper);
+    for (const w of wrappers) {
+      if (!shellOpen || !wrapperHasOtherVisibleNestedPopup(w, el)) restoreLiftedElement(w);
+    }
     return;
   }
   liftElementAboveDrawer(el);
-  if (wrapper) liftElementAboveDrawer(wrapper);
+  for (const w of wrappers) liftWrapperStackingContext(w);
 }
 
 export function syncAllNestedPopupLayers(): void {
@@ -155,6 +210,9 @@ export function createNestedLayerGuard(): NestedLayerGuard {
     document.addEventListener('mouseup', onReleaseEvent, true);
     document.addEventListener('pointercancel', onReleaseEvent, true);
     document.addEventListener('touchend', onReleaseEvent, true);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', releaseTemporaryPins);
+    }
   };
 
   const detachReleaseListeners = () => {
@@ -165,6 +223,9 @@ export function createNestedLayerGuard(): NestedLayerGuard {
     document.removeEventListener('mouseup', onReleaseEvent, true);
     document.removeEventListener('pointercancel', onReleaseEvent, true);
     document.removeEventListener('touchend', onReleaseEvent, true);
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('blur', releaseTemporaryPins);
+    }
   };
 
   const onLayerPress = (e: Event): void => {

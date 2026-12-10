@@ -247,11 +247,13 @@ html body :is(
 }
 html body :is(
   #completion_prompt_manager_popup,
-  #character_popup,
+  #character_popup.open,
   #select_chat_popup,
   #dialogue_popup,
-  #shadow_popup,
-  #shadow_select_chat_popup
+  #shadow_popup[style*="block"],
+  #shadow_popup[style*="flex"],
+  #shadow_select_chat_popup[style*="block"],
+  #shadow_select_chat_popup[style*="flex"]
 ):not(#stn-a):not(#stn-b) {
   pointer-events: auto !important;
 }

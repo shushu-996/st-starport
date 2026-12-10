@@ -589,15 +589,19 @@ function AvatarStack({ cards }: { cards: { avatar: string; name: string }[] }) {
 
 // ----------------------------------------------------------- presets ---
 
+let stitcherTargetSeq = 0;
+
 function PresetsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
   const presetRequest = requestedPreset.value;
   const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>('manage');
-  const [focusPreset, setFocusPreset] = useState(presetRequest ?? '');
+  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
+    presetRequest ? { name: presetRequest, seq: ++stitcherTargetSeq } : null,
+  );
   useEffect(() => {
     if (presetRequest === null) return;
-    setFocusPreset(presetRequest);
+    if (presetRequest) setFocusReq({ name: presetRequest, seq: ++stitcherTargetSeq });
     setTabMode('manage');
     requestedPreset.value = null;
   }, [presetRequest]);
@@ -632,7 +636,7 @@ function PresetsPage() {
         )}
       </div>
       {tabMode !== 'library' ? (
-        <EmbeddedStitcherView domain="preset" view={tabMode} targetName={focusPreset || undefined} />
+        <EmbeddedStitcherView domain="preset" view={tabMode} targetRequest={focusReq} />
       ) : (
         <div class={`stn-page-cols ${org ? 'one' : ''}`}>
           {!org && (
@@ -965,10 +969,12 @@ function WorldsPage() {
   void sourcesTick.value;
   const requestedBook = requestedWorldBook.value;
   const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>('manage');
-  const [focusBook, setFocusBook] = useState(requestedBook ?? '');
+  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
+    requestedBook ? { name: requestedBook, seq: ++stitcherTargetSeq } : null,
+  );
   useEffect(() => {
     if (requestedBook === null) return;
-    setFocusBook(requestedBook);
+    if (requestedBook) setFocusReq({ name: requestedBook, seq: ++stitcherTargetSeq });
     setTabMode('manage');
     requestedWorldBook.value = null;
   }, [requestedBook]);
@@ -1019,7 +1025,7 @@ function WorldsPage() {
         )}
       </div>
       {tabMode !== 'library' ? (
-        <EmbeddedStitcherView domain="worldbook" view={tabMode} targetName={focusBook || activeCardBook || undefined} />
+        <EmbeddedStitcherView domain="worldbook" view={tabMode} targetRequest={focusReq} defaultTargetName={activeCardBook || undefined} />
       ) : (
         <div class={`stn-page-cols ${org ? 'one' : ''}`}>
           {!org && (

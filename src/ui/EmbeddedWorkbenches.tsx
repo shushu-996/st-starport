@@ -82,9 +82,26 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   );
 }
 
-export function EmbeddedStitcherView({ domain, view = 'manage', targetName }: { domain: 'preset' | 'worldbook'; view?: 'manage' | 'stitch'; targetName?: string }) {
+export interface StitcherTargetRequest {
+  name: string;
+  seq: number;
+}
+
+export function EmbeddedStitcherView({
+  domain,
+  view = 'manage',
+  targetRequest = null,
+  defaultTargetName,
+}: {
+  domain: 'preset' | 'worldbook';
+  view?: 'manage' | 'stitch';
+  targetRequest?: StitcherTargetRequest | null;
+  defaultTargetName?: string;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const unmountRef = useRef<(() => void) | undefined>(undefined);
+  const appliedSeqRef = useRef<number>(0);
+  const mountedOnceRef = useRef<boolean>(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -98,6 +115,7 @@ export function EmbeddedStitcherView({ domain, view = 'manage', targetName }: { 
 
   useEffect(() => {
     return () => {
+      mountedOnceRef.current = false;
       try { unmountRef.current?.(); } catch { /* ignore */ }
       unmountRef.current = undefined;
     };
@@ -108,12 +126,24 @@ export function EmbeddedStitcherView({ domain, view = 'manage', targetName }: { 
     const mode = domain === 'preset'
       ? (view === 'stitch' ? 'preset' : 'manage_preset')
       : (view === 'stitch' ? 'worldbook' : 'manage_wb');
-    setLoading(true);
+    const explicitTarget =
+      targetRequest && targetRequest.seq !== appliedSeqRef.current
+        ? targetRequest.name
+        : '';
+    if (targetRequest && targetRequest.seq !== appliedSeqRef.current) {
+      appliedSeqRef.current = targetRequest.seq;
+    }
+    if (!mountedOnceRef.current) {
+      setLoading(true);
+    }
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
       unmountRef.current = m.unmountInlineStitcher;
-      await m.mountInlineStitcher(hostRef.current, mode, targetName);
-      if (alive) setLoading(false);
+      await m.mountInlineStitcher(hostRef.current, mode, explicitTarget, defaultTargetName ?? '');
+      if (alive) {
+        mountedOnceRef.current = true;
+        setLoading(false);
+      }
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline stitcher', err);
       if (alive) setLoading(false);
@@ -121,7 +151,7 @@ export function EmbeddedStitcherView({ domain, view = 'manage', targetName }: { 
     return () => {
       alive = false;
     };
-  }, [domain, view, targetName]);
+  }, [domain, view, targetRequest, defaultTargetName]);
 
   return (
     <div class="stm-embedded-host stm-embedded-flat">
