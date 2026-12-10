@@ -1,5 +1,37 @@
+import { h } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
+
 const UNDO_MS = 15000;
 const CONTAINER = 'stn-theme-undo-stack';
+
+const SLOT = 'stn-theme-undo-slot';
+
+/** A visible slot outside the workbench scroll, under the title and tabs. */
+export function ThemeUndoHeaderSlot() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const slot = ref.current;
+    const stack = document.getElementById(CONTAINER);
+    if (slot && stack && stack.parentElement === document.body) slot.append(stack);
+    return () => {
+      const current = document.getElementById(CONTAINER);
+      if (current && current.parentElement === slot) document.body.append(current);
+    };
+  }, []);
+  return h('div', { ref, class: SLOT });
+}
+
+function visibleHeaderSlot(): HTMLElement | null {
+  // The slot itself is empty before the first notice. Check its surface
+  // instead, so a hidden/docked panel can't steal the visible sheet's notice.
+  const visible = (slots: NodeListOf<HTMLElement>) => [...slots].reverse().find((slot) => {
+    const surface = slot.closest<HTMLElement>('.stn-sheet, .stn-panel');
+    return !!surface?.getClientRects().length && getComputedStyle(surface).visibility === 'visible';
+  });
+  return visible(document.querySelectorAll<HTMLElement>(`.stn-sheet > .${SLOT}`))
+    ?? visible(document.querySelectorAll<HTMLElement>(`.stn-panel > .${SLOT}`))
+    ?? null;
+}
 
 function button(className: string, label: string): HTMLButtonElement {
   const el = document.createElement('button');
@@ -15,7 +47,7 @@ export function showThemeUndo(what: string, skipped: number, undo: () => Promise
   if (!stack) {
     stack = document.createElement('div');
     stack.id = CONTAINER;
-    document.body.append(stack);
+    (visibleHeaderSlot() ?? document.body).append(stack);
   }
 
   const row = document.createElement('div');

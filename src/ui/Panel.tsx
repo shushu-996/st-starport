@@ -1,3 +1,4 @@
+import { ThemeUndoHeaderSlot } from './themeUndoNotice';
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { getCompatStorage } from '../core/legacyCompat';
@@ -148,6 +149,7 @@ export function Panel() {
           ))}
         </div>
       </div>
+      <ThemeUndoHeaderSlot />
       <div class="stn-body">
         {Body ? (
           <ViewErrorBoundary resetKey={activeTab.value} onClose={() => { panelOpen.value = false; }}>

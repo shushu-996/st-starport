@@ -130,7 +130,12 @@ export async function deleteNativeTheme(name: string): Promise<'deleted' | 'canc
         const previous = Array.from(select.options).find(
           (o) => themeName(o) === beforeName && o.dataset.themeSource === beforeSource,
         );
-        if (previous && select.selectedOptions[0] !== previous) await selectNative(previous);
+        if (previous && select.selectedOptions[0] !== previous) {
+          // Failure to restore the prior appearance does not undo a successful
+          // native deletion, and must not suppress its recovery action.
+          try { await selectNative(previous); }
+          catch (error) { console.warn('[StarMap] restore appearance after theme deletion', error); }
+        }
       }
     } finally {
       deleting = false;

@@ -443,18 +443,23 @@ export const stThemes = signal<StTheme[]>([]);
 export const themesLoading = signal(false);
 
 /** All theme files, read the same way ST reads them on start-up (no side effects). */
+let themeListRequest = 0;
+
 export async function loadThemes(): Promise<void> {
+  const request = ++themeListRequest;
   themesLoading.value = true;
   try {
     const res = await fetch('/api/settings/get', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' });
     const j = await res.json();
     const list: StTheme[] = Array.isArray(j?.themes) ? j.themes : [];
+    if (request !== themeListRequest) return;
     stThemes.value = list.filter((t) => t && typeof t.name === 'string').sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   } catch {
     // Fall back to the names in ST's own dropdown.
+    if (request !== themeListRequest) return;
     stThemes.value = [...document.querySelectorAll<HTMLOptionElement>('#themes option')].map((o) => ({ name: o.value }));
   } finally {
-    themesLoading.value = false;
+    if (request === themeListRequest) themesLoading.value = false;
   }
 }
 

@@ -167,8 +167,7 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
   }
   const outcome = { cancelled: false };
   const done = await remove(items, outcome);
-  if (kind === 'theme') await loadThemes();
-  after(kind);
+  if (kind !== 'theme') after(kind);
   if (!done.length && outcome.cancelled) return 0;
   if (!done.length) {
     toast('error', kind === 'theme'
@@ -194,6 +193,12 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
         toast('error', `没能撤销删除，备份仍在文件里。（${(error as Error).message}）`, '撤销删除');
       }
     });
+    const removed = new Set(done.map((item) => item.id));
+    // Native deletion has already succeeded. Neither a slow settings response
+    // nor refreshing auxiliary views should hold up the undo bar or the button.
+    stThemes.value = stThemes.value.filter((theme) => theme.source === 'builtin' || !removed.has(theme.name));
+    void loadThemes();
+    try { after(kind); } catch (error) { console.warn('[StarMap] post-delete view refresh', error); }
     onRemoved?.(done.map((item) => item.id));
     return done.length;
   }

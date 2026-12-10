@@ -10775,12 +10775,19 @@ input.st-pw-themed-search:focus-visible {
   position: fixed;
   z-index: 2147483647;
   inset-inline: 0;
-  inset-block-end: calc(14px + env(safe-area-inset-bottom, 0px));
+  inset-block-start: calc(12px + env(safe-area-inset-top, 0px));
   width: min(420px, calc(100% - 28px));
   margin-inline: auto;
   display: grid;
   gap: 8px;
   pointer-events: none;
+}
+/* In the StarPort panel the bar is pinned outside the scrolling body. */
+.stn-theme-undo-slot { flex: 0 0 auto; min-width: 0; }
+.stn-theme-undo-slot:empty { display: none; }
+.stn-theme-undo-slot > #stn-theme-undo-stack {
+  position: static;
+  margin-block: 7px 4px;
 }
 .stn-theme-undo-bar {
   --undo-bg: var(--stm-surface-2, var(--stnd-bg1, #121720));
