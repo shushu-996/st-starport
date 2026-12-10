@@ -96,10 +96,10 @@ textarea,
     box-shadow: none;
     contain: layout style;
   }
-  html:not(.stn-kb-editing) .stn-panel {
+  .stn-panel:not(.stn-kb-editing) {
     height: calc(var(--stn-full-vh, 100dvh) - var(--topBarBlockSize, 40px));
   }
-  html:not(.stn-kb-editing) body.stn-shell .stn-dock {
+  body.stn-shell .stn-dock:not(.stn-kb-editing) {
     height: var(--stn-full-vh, 100dvh);
   }
   .stn-panel .stn-body {
@@ -123,8 +123,8 @@ body.clawd-mobile-layout .stn-panel {
   z-index: 2147483610;
 }
 @media (max-width: 1000px) {
-  html:not(.stn-kb-editing):is([data-cw-v4], [data-claude-mode]) .stn-panel,
-  html:not(.stn-kb-editing) body.clawd-mobile-layout .stn-panel {
+  html:is([data-cw-v4], [data-claude-mode]) .stn-panel:not(.stn-kb-editing),
+  body.clawd-mobile-layout .stn-panel:not(.stn-kb-editing) {
     height: calc(var(--stn-full-vh, 100dvh) - env(safe-area-inset-top, 0px));
   }
 }

@@ -1343,7 +1343,7 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
     contain: layout style;
   }
   /* 失焦收键盘瞬间一步恢复静止全屏高度，避免 Android 软键盘下滑 ~250ms 逐帧触发 100dvh 全面板重排；输入聚焦期仍用 100dvh 保证键盘上方自由滚动 */
-  html:not(.stn-kb-editing) .stn-sheet:not(.stn-imp):not(.stm-nai-sheet) {
+  .stn-sheet:not(.stn-kb-editing):not(.stn-imp):not(.stm-nai-sheet) {
     height: var(--stn-full-vh, 100dvh);
   }
   /* 手机全屏打开星航台或工具箱面板时（非拖动滑块透视状态），冻结背面被完全遮挡的 #sheld / 画廊 / 侧栏高度为静止高度，彻底消除收键盘时背面聊天区陪跑重排 */

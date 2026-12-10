@@ -277,6 +277,21 @@ export function installMobileViewportGuard(): ViewportFreezeController {
   const root = document.documentElement;
   let viewportSize = readBrowserViewportSize();
   const canObserveViewport = typeof ResizeObserver === 'function';
+  // Mark only the StarPort surfaces that contain the focused editor. A class
+  // on <html> makes even a native or third-party input invalidate page styles.
+  const keyboardSurfaces = '.stn-sheet, .stn-panel, .stn-dock';
+  let editingSurfaces = new Set<Element>();
+  const updateEditingSurfaces = (target: unknown) => {
+    const next = new Set<Element>();
+    if (target instanceof Element && isTextEntryTarget(target)) {
+      for (let el = target.closest(keyboardSurfaces); el; el = el.parentElement?.closest(keyboardSurfaces) ?? null) {
+        next.add(el);
+      }
+    }
+    for (const el of editingSurfaces) if (!next.has(el)) el.classList.remove('stn-kb-editing');
+    for (const el of next) if (!editingSurfaces.has(el)) el.classList.add('stn-kb-editing');
+    editingSurfaces = next;
+  };
   const ctrl = createViewportFreezeController({
     getViewportSize: () => viewportSize,
     setFullVhPx: (px) => {
@@ -285,27 +300,31 @@ export function installMobileViewportGuard(): ViewportFreezeController {
         root.style.setProperty('--stn-full-vh', val);
       }
     },
-    setKeyboardEditingClass: (on) => {
-      root.classList.toggle('stn-kb-editing', on);
-    },
+    setKeyboardEditingClass: () => {}, // Global timing is independent of local panel styling.
   });
   activeController = ctrl;
 
   if (isTextEntryTarget(document.activeElement)) {
     ctrl.onFocusIn(document.activeElement);
+    updateEditingSurfaces(document.activeElement);
   }
 
-  document.addEventListener('focusin', (e) => ctrl.onFocusIn(e.target), true);
+  document.addEventListener('focusin', (e) => {
+    ctrl.onFocusIn(e.target);
+    updateEditingSurfaces(e.target);
+  }, true);
   document.addEventListener('focusout', (e) => {
     const related = (e as FocusEvent).relatedTarget;
     if (related) {
       ctrl.onFocusOut(related);
+      updateEditingSurfaces(related);
       return;
     }
     // 部分 Android WebView 在切换输入框或点空白时 relatedTarget 为 null，微任务后再核对 activeElement
     queueMicrotask(() => {
       const active = document.activeElement;
       ctrl.onFocusOut(active && active !== document.body ? active : null);
+      updateEditingSurfaces(active);
     });
   }, true);
 

@@ -641,7 +641,18 @@ export function installUsage(): void {
   if (et.MESSAGE_DELETED) es.on(et.MESSAGE_DELETED, () => setTimeout(renderAll, 50));
   // 输入框出现、变宽变窄（打开页面时输入框比聊天晚显示、窗口大小、手机电脑布局、换美化）：星航状态栏重新对齐 ☰
   const form = document.getElementById('send_form');
-  if (form) new ResizeObserver(() => { if (document.querySelector(`#chat > .${LIVE}`)) paintRow(); }).observe(form);
+  if (form && typeof ResizeObserver === 'function') {
+    let lastWidth = -1;
+    new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      // The row is aligned horizontally; height-only composer changes do
+      // not warrant re-measuring the buttons or doing chat layout work.
+      const width = entry.contentRect.width;
+      if (width === lastWidth) return;
+      lastWidth = width;
+      if (document.querySelector(`#chat > .${LIVE}`)) paintRow();
+    }).observe(form);
+  }
   // 消息放进聊天时画上那一行：换聊天、「显示更多」，还有别的插件或 TT 把滚出去的楼层拿掉又放回来（不发事件）
   const chatEl = document.getElementById('chat');
   if (chatEl) new MutationObserver((list) => {
