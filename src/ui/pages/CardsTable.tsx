@@ -750,8 +750,9 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
               <div class="stn-ct-config-head">
                 <b>{fields[key]}</b>
                 {r && <small>默认：{hint}</small>}
-                {canPick && <button type="button" class="stn-ct-link" disabled={busy} onClick={() => setField(key)}>
-                  {!r || (bindings && key !== 'worlds' && key !== 'regex') ? '更换 ›' : '+ 选… ›'}
+                {canPick && <button type="button" class={r ? 'stn-ct-link stn-ct-config-pick' : 'stn-ct-link'}
+                  aria-label={`选择${fields[key]}`} disabled={busy} onClick={() => setField(key)}>
+                  {r ? <span aria-hidden="true">›</span> : '更换 ›'}
                 </button>}
               </div>
               {bindings || (!r && <span class="stn-ct-card-chip">{defaultValue}</span>)}
