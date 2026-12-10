@@ -31,6 +31,7 @@ import {
   cardsMissingWorld,
   cardsWithRegexSummary,
   currentPresetName,
+  globalRegexScripts,
   dropRecord,
   exportArchive,
   importAllMissingWorlds,
@@ -47,7 +48,7 @@ import {
   zhCompare,
   type CardInfo,
 } from '../../tools/cards/cards';
-import { envReport, refreshEnv, type EnvItem } from '../../tools/env/env';
+import { envReport, refreshEnv } from '../../tools/env/env';
 import { currentBookScopes } from '../../tools/flow/capture';
 import { compareVersions, renameSeries, setSeries, sourceFor, sourcesTick, suggestSeries, updateSource, type SourceKind } from '../../tools/sources';
 import { openDrawer } from '../../shell/drawers';
@@ -83,7 +84,8 @@ import { bindPersona, NotesSection, organizing, personaTick, Section, unbindPers
 import { QUOTE_COLORS, type LookKind } from '../../core/quote';
 import { personaStatus } from '../../shell/StatusBar';
 import { CardsTablePage } from './CardsTable';
-import { ScopePage } from './scope';
+import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
+import { regexHubTick } from '../../tools/studio/regexHub';
 import { LOOK_COPY, LOOK_NAME } from '../copy';
 import {
   applyWardrobeSnapshot,
@@ -1111,34 +1113,23 @@ function WorldDetail({ name }: { name: string }) {
 // ------------------------------------------------------------- regex ---
 
 function RegexPage() {
-  const ver = archiveVersion.value;
-  const report = envReport.value;
-  useEffect(() => {
-    const t = window.setTimeout(refreshEnv, 0);
-    return () => window.clearTimeout(t);
-  }, []);
-  const items = report?.items ?? [];
-  const regex = items.filter((i: EnvItem) => i.scope === 'global' && i.kind === 'regex');
-  const curAvatar = currentCharacter()?.avatar as string | undefined;
-  // 正在聊的卡、正在用的预设排第一，标「正在聊」「正在用」；使用轻量索引避免每次点击全量克隆卡与预设卡死
-  const cardRx = useMemo(
-    () =>
-      cardsWithRegexSummary().sort(
-        (a, b) => Number(b.avatar === curAvatar) - Number(a.avatar === curAvatar) || b.total - a.total,
-      ),
-    [ver, curAvatar],
-  );
-  const cur = currentPresetName();
-  const presetRx = useMemo(
-    () => presetsWithRegexCounts().sort((a, b) => Number(b.p === cur) - Number(a.p === cur)),
-    [ver, cur],
-  );
-  const back = GLOBAL_TAB_LABELS.regex;
-  // 「管理」时只留全局正则的列表（useOrganize）；必须保持同一个 GlobalRegexList 实例挂载不卸载，否则卸载副作用会立刻把 organizing 重置回 null 导致闪回顶部
   const org = organizing.value === 'regex';
+  const seg = org ? 'now' : scopeSegment('regex');
+  const report = envReport.value;
+  const curAvatar = currentCharacter()?.avatar as string | undefined;
+  const cur = currentPresetName();
+  const revision = JSON.stringify([archiveVersion.value, charsTick.value, regexHubTick.value, report?.presetApi, cur, curAvatar]);
+  const cards = useScopeData(seg === 'cards', cardsWithRegexSummary, revision);
+  const presets = useScopeData(seg === 'presets', presetsWithRegexCounts, revision);
+  const cardRx = useMemo(() => cards?.slice().sort(
+    (a, b) => Number(b.avatar === curAvatar) - Number(a.avatar === curAvatar) || b.total - a.total,
+  ), [cards, curAvatar]);
+  const presetRx = useMemo(() => presets?.slice().sort((a, b) => Number(b.p === cur) - Number(a.p === cur)), [presets, cur]);
+  const back = GLOBAL_TAB_LABELS.regex;
   const [foldOpen, setFoldOpen] = useState(false);
+  const globalCount = globalRegexScripts().length;
   return (
-    <ScopePage id="regex" nowCount={regex.length} presetCount={presetRx.length} cardCount={cardRx.length} focus={org}
+    <ScopePage id="regex" nowCount={globalCount} presetCount={presetRx?.length} cardCount={cardRx?.length} focus={org}
       now={
         <>
           {!org && <RegexHubSection />}
@@ -1147,35 +1138,33 @@ function RegexPage() {
             open={org || foldOpen}
             style={org ? { border: 'none', background: 'transparent', padding: 0 } : undefined}
             onToggle={(e) => {
-              if (!org) setFoldOpen((e.currentTarget as HTMLDetailsElement).open);
+              if (!org) setFoldOpen(e.currentTarget.open);
             }}
           >
             <summary style={org ? { display: 'none' } : undefined}>
               <span class="stm-fold-lead">
-                <i class="fa-solid fa-chevron-right stm-fold-chev" /> 批量迁移与删除全局正则 ({regex.length})
+                <i class="fa-solid fa-chevron-right stm-fold-chev" /> 批量迁移与删除全局正则 ({globalCount})
               </span>
               <span class="stm-fold-meta">点击展开批量管理或打开原生面板</span>
             </summary>
-            <div class="stm-fold-body" style={org ? { padding: 0, borderTop: 'none' } : undefined}>
-              <GlobalRegexList items={regex} footer={<div class="stn-row"><button type="button" class="stn-btn" onClick={() => openRegexManager()}>打开酒馆原生正则面板 <i class="fa-solid fa-arrow-up-right-from-square" /></button></div>} />
-            </div>
+            {(foldOpen || org) && <div class="stm-fold-body" style={org ? { padding: 0, borderTop: 'none' } : undefined}>
+              <GlobalRegexList footer={<div class="stn-row"><button type="button" class="stn-btn" onClick={() => openRegexManager()}>打开酒馆原生正则面板 <i class="fa-solid fa-arrow-up-right-from-square" /></button></div>} />
+            </div>}
           </details>
         </>
       }
       presets={
         <Section title="含正则的预设" hint="使用这个预设时生效">
-          {presetRx.map(({ p, n }) => <NavRow key={p} title={p} sub={`${n} 条正则`} trailing={p === cur ? <Tag tone="accent">正在用</Tag> : undefined} onClick={() => openDetail({ kind: 'preset', name: p }, back, '预设自带正则')} />)}
-          {!presetRx.length && <small class="stn-muted">暂无含正则的预设。</small>}
+          <ScopeRows items={presetRx} empty="暂无含正则的预设。" render={({ p, n }) =>
+            <NavRow key={p} title={p} sub={`${n} 条正则`} trailing={p === cur ? <Tag tone="accent">正在用</Tag> : undefined} onClick={() => openDetail({ kind: 'preset', name: p }, back, '预设自带正则')} />} />
         </Section>
       }
       cards={
         <Section title="含正则的角色卡" hint="和对应的角色聊天时生效">
-          {cardRx.map((c) => (
+          <ScopeRows items={cardRx} empty="暂无含正则的角色卡。" render={(c) =>
             <NavRow key={c.avatar} img={thumbnailUrl(c.avatar)} title={c.name} sub={`${c.total} 条正则`}
               trailing={!c.allowed ? <Tag tone="bad">未允许运行</Tag> : c.avatar === curAvatar ? <Tag tone="accent">正在聊</Tag> : undefined}
-              onClick={() => openDetail({ kind: 'card', avatar: c.avatar }, back, '正则')} />
-          ))}
-          {!cardRx.length && <small class="stn-muted">暂无含正则的角色卡。</small>}
+              onClick={() => openDetail({ kind: 'card', avatar: c.avatar }, back, '正则')} />} />
         </Section>
       }
     />

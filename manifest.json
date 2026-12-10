@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.99.js",
-  "css": "dist/style-3.3.0-test.99.css",
+  "js": "dist/entry-3.3.0-test.100.js",
+  "css": "dist/style-3.3.0-test.100.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.99",
+  "version": "3.3.0-test.100",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色总表的单卡配置入口改为大号右箭头，更容易看清和点按。"
+  "stn_whats_new": "改善正则和脚本首次打开的卡顿。未选中的分组按需读取，长列表分批显示。"
 }

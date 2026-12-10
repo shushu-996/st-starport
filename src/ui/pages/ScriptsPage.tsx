@@ -6,13 +6,15 @@
  * 编辑脚本内容、新建、导入还是去酒馆助手（「编辑脚本 ↗」）。
  */
 import { signal } from '@preact/signals';
-import { useMemo, useState } from 'preact/hooks';
-import { cardGroup, presetGroup, countRunning, countScripts, currentGroups, presetsWithScripts, cardsWithScripts, setGroupAllowed, setNodeEnabled, thInstalled, thTick, type ThGroup, type ThScript } from '../../tools/scripts/th';
-import { guessFrontend } from '../../tools/scripts/frontend';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { cardGroup, presetGroup, countRunning, countScripts, currentGroups, presetsWithScripts, cardsWithScripts, setGroupAllowed, setNodeEnabled, thInstalled, thTick, type ThFolder, type ThGroup, type ThScript } from '../../tools/scripts/th';
+import { frontendTick, guessFrontend } from '../../tools/scripts/frontend';
 import { Empty, NavRow, Tag, Toggle } from '../common';
 import { openScriptManager } from './GlobalPage';
 import { Section } from './parts';
-import { ScopePage } from './scope';
+import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
+import { archiveVersion } from '../../tools/cards/cards';
+import { charsTick } from '../../shell/characters';
 import { GLOBAL_TAB_LABELS, openDetail } from '../views';
 
 const KIND_TITLE = (g: ThGroup) => (g.kind === 'global' ? '全局脚本' : g.kind === 'preset' ? `正在用的预设：${g.label}` : `正在聊的角色卡：${g.label}`);
@@ -52,31 +54,52 @@ function CheckLine({ icon, name, sub, checked, dim, disabled, nested, onChange, 
 }
 
 /** 灰字：可能有前端 · 按钮「…」 · 脚本简介。前两样放最前面，简介再长也能看到。 */
-function scriptSub(s: ThScript): string {
+function scriptSub(s: ThScript, frontend: boolean): string {
   const b = s.buttons;
   const btn = b.length ? `按钮${b.slice(0, 3).map((x) => `「${x}」`).join('')}${b.length > 3 ? ` 等 ${b.length} 个` : ''}` : '';
-  return [guessFrontend(s.id, s.content) ? '可能有前端' : '', btn, s.info].filter(Boolean).join(' · ');
+  return [frontend ? '可能有前端' : '', btn, s.info].filter(Boolean).join(' · ');
 }
 
 /** 文件夹展开 / 收起，按「组 + 文件夹」记住。没点过的：里面超过 5 个脚本就先收起来。 */
 const folderOpen = signal<Record<string, boolean>>({});
 const FOLD_OVER = 5;
 
+function ScriptLine({ script, group, folder }: { script: ThScript; group: ThGroup; folder?: ThFolder }) {
+  const [frontend, setFrontend] = useState(false);
+  const scanVersion = frontendTick.value;
+  // The check is only for a hint. Let the row and its toggle paint before reading script text.
+  useEffect(() => {
+    setFrontend(guessFrontend(script.id, script.content) === true);
+  }, [script.id, script.content, scanVersion]);
+  return <CheckLine nested={!!folder} icon="fa-code" name={script.name} sub={scriptSub(script, frontend)}
+    checked={script.enabled} dim={!group.allowed || folder?.enabled === false || !script.enabled} disabled={!group.editable}
+    onChange={(v) => { void setNodeEnabled(group, script.id, v); }} />;
+}
+
 export function NodeRows({ g }: { g: ThGroup }) {
-  const set = (id: string) => (v: boolean) => { void setNodeEnabled(g, id, v); };
-  const rows: preact.JSX.Element[] = [];
-  for (const n of g.nodes) {
-    if (n.type === 'folder') {
-      const k = `${g.kind}:${g.key}:${n.id}`;
-      const open = folderOpen.value[k] ?? n.scripts.length <= FOLD_OVER;
-      const fold = n.scripts.length ? { open, onToggle: () => { folderOpen.value = { ...folderOpen.value, [k]: !open }; } } : undefined;
-      rows.push(<CheckLine key={n.id} icon={open ? 'fa-folder-open' : 'fa-folder'} name={n.name} sub={`文件夹 · ${n.scripts.length} 个脚本`} checked={n.enabled} dim={!g.allowed || !n.enabled} disabled={!g.editable} onChange={set(n.id)} fold={fold} />);
-      if (open) for (const sc of n.scripts) rows.push(<CheckLine key={sc.id} nested icon="fa-code" name={sc.name} sub={scriptSub(sc)} checked={sc.enabled} dim={!g.allowed || !n.enabled || !sc.enabled} disabled={!g.editable} onChange={set(sc.id)} />);
-    } else {
-      rows.push(<CheckLine key={n.id} icon="fa-code" name={n.name} sub={scriptSub(n)} checked={n.enabled} dim={!g.allowed || !n.enabled} disabled={!g.editable} onChange={set(n.id)} />);
+  const openState = folderOpen.value;
+  const folderKey = (id: string) => `${g.kind}:${g.key}:${id}`;
+  const rows = useMemo(() => {
+    const visible: { node: ThScript | ThFolder; folder?: ThFolder }[] = [];
+    for (const node of g.nodes) {
+      visible.push({ node });
+      if (node.type === 'folder' && (openState[folderKey(node.id)] ?? node.scripts.length <= FOLD_OVER)) {
+        for (const script of node.scripts) visible.push({ node: script, folder: node });
+      }
     }
-  }
-  return <div class="stn-script-list">{rows}</div>;
+    return visible;
+  }, [g.nodes, g.kind, g.key, openState]);
+  return <div class="stn-script-list">
+    <ScopeRows items={rows} empty="没有脚本。" render={({ node, folder }) => {
+      if (node.type === 'script') return <ScriptLine key={node.id} script={node} group={g} folder={folder} />;
+      const k = folderKey(node.id);
+      const open = openState[k] ?? node.scripts.length <= FOLD_OVER;
+      const fold = node.scripts.length ? { open, onToggle: () => { folderOpen.value = { ...folderOpen.value, [k]: !open }; } } : undefined;
+      return <CheckLine key={node.id} icon={open ? 'fa-folder-open' : 'fa-folder'} name={node.name}
+        sub={`文件夹 · ${node.scripts.length} 个脚本`} checked={node.enabled} dim={!g.allowed || !node.enabled} disabled={!g.editable}
+        onChange={(v) => { void setNodeEnabled(g, node.id, v); }} fold={fold} />;
+    }} />
+  </div>;
 }
 
 /** 「允许运行」是酒馆助手自己的安全开关：预设、角色卡里的脚本要玩家允许一次才跑。 */
@@ -114,9 +137,24 @@ export function ScriptGroupSection({ g, title, hint }: { g: ThGroup; title?: str
   );
 }
 
+const readCurrentGroup = {
+  now: () => currentGroups('global'),
+  presets: () => currentGroups('preset'),
+  cards: () => currentGroups('character'),
+};
+
 export function ScriptsPage() {
-  void thTick.value;
-  if (!thInstalled()) {
+  const tick = thTick.value;
+  const installed = thInstalled();
+  const seg = scopeSegment('scripts');
+  const globalGroup = useScopeData(installed && seg === 'now', readCurrentGroup.now, tick)?.[0];
+  const presetGroup = useScopeData(installed && seg === 'presets', readCurrentGroup.presets, tick)?.[0];
+  const cardGroup = useScopeData(installed && seg === 'cards', readCurrentGroup.cards, tick)?.[0];
+  const presets = useScopeData(installed && seg === 'presets', presetsWithScripts, `${tick}:${archiveVersion.value}`);
+  const cards = useScopeData(installed && seg === 'cards', cardsWithScripts, `${tick}:${charsTick.value}`);
+  const otherPresets = useMemo(() => presets?.filter((p) => p.name !== presetGroup?.key), [presets, presetGroup?.key]);
+  const otherCards = useMemo(() => cards?.filter((c) => c.avatar !== cardGroup?.key), [cards, cardGroup?.key]);
+  if (!installed) {
     return (
       <Empty>
         未安装酒馆助手（JS-Slash-Runner）。
@@ -125,39 +163,31 @@ export function ScriptsPage() {
       </Empty>
     );
   }
-  const tick = thTick.value;
-  const groups = useMemo(() => currentGroups(), [tick]);
-  const presets = useMemo(() => presetsWithScripts(), [tick]);
-  const cards = useMemo(() => cardsWithScripts(), [tick]);
   const back = GLOBAL_TAB_LABELS.scripts;
-  const cur = (kind: ThGroup['kind']) => groups.find((g) => g.kind === kind && countScripts(g.nodes) > 0);
-  const glob = groups.find((g) => g.kind === 'global')!;
-  const curPreset = cur('preset'), curCard = cur('character');
-  const runHint = (g: ThGroup, pre = '') => { const n = countScripts(g.nodes); return n ? `${pre}${n} 个脚本里 ${countRunning(g.nodes, g.allowed)} 个正在运行` : pre.replace(/ · $/, ''); };
-  // 正在用的预设、正在聊的卡排第一；它们的脚本直接展开在上面，别的点进去看
-  const otherPresets = presets.filter((p) => p.name !== curPreset?.key);
-  const otherCards = cards.filter((c) => c.avatar !== curCard?.key);
+  const group = seg === 'presets' ? presetGroup : cardGroup;
+  const count = group ? countScripts(group.nodes) : 0;
+  const globalCount = globalGroup ? countScripts(globalGroup.nodes) : undefined;
+  const runHint = (g: ThGroup, total: number) => `${total} 个脚本里 ${countRunning(g.nodes, g.allowed)} 个正在运行`;
+  const currentSection = group && count > 0 ? <ScriptGroupSection g={group} hint={runHint(group, count)} /> : null;
   return (
-    <ScopePage id="scripts" lead="这里管的是酒馆助手脚本。" nowCount={countScripts(glob.nodes)} presetCount={presets.length} cardCount={cards.length}
-      now={<ScriptGroupSection g={glob} hint={runHint(glob, '所有聊天都会运行 · ')} />}
+    <ScopePage id="scripts" lead="这里管的是酒馆助手脚本。" nowCount={globalCount} presetCount={presets?.length} cardCount={cards?.length}
+      now={globalGroup ? <ScriptGroupSection g={globalGroup} hint={globalCount ? `所有聊天都会运行 · ${runHint(globalGroup, globalCount)}` : '所有聊天都会运行'} /> : <Empty>正在读取脚本…</Empty>}
       presets={<>
-        {curPreset && <ScriptGroupSection g={curPreset} hint={runHint(curPreset)} />}
-        <Section title={curPreset ? '其他含脚本的预设' : '含脚本的预设'} hint="不用换预设，点进去就能开关">
-          {otherPresets.map((p) => (
+        {currentSection}
+        <Section title={count ? '其他含脚本的预设' : '含脚本的预设'} hint="不用换预设，点进去就能开关">
+          <ScopeRows items={otherPresets} empty={count ? '没有其他含脚本的预设。' : '暂无含脚本的预设。'} render={(p) => (
             <NavRow key={p.name} title={p.name} sub={`${p.count} 个脚本`} trailing={!p.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
               onClick={() => openDetail({ kind: 'preset', name: p.name }, back, '预设脚本')} />
-          ))}
-          {!otherPresets.length && <small class="stn-muted">{curPreset ? '没有其他含脚本的预设。' : '暂无含脚本的预设。'}</small>}
+          )} />
         </Section>
       </>}
       cards={<>
-        {curCard && <ScriptGroupSection g={curCard} hint={runHint(curCard)} />}
-        <Section title={curCard ? '其他含脚本的角色卡' : '含脚本的角色卡'} hint="和对应的角色聊天时运行">
-          {otherCards.map((c) => (
+        {currentSection}
+        <Section title={count ? '其他含脚本的角色卡' : '含脚本的角色卡'} hint="和对应的角色聊天时运行">
+          <ScopeRows items={otherCards} empty={count ? '没有其他含脚本的角色卡。' : '暂无含脚本的角色卡。'} render={(c) => (
             <NavRow key={c.avatar} title={c.name} sub={`${c.count} 个脚本`} trailing={!c.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
               onClick={() => openDetail({ kind: 'card', avatar: c.avatar }, back, '脚本')} />
-          ))}
-          {!otherCards.length && <small class="stn-muted">{curCard ? '没有其他含脚本的角色卡。' : '暂无含脚本的角色卡。'}</small>}
+          )} />
         </Section>
       </>}
     />

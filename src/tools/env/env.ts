@@ -158,6 +158,15 @@ function enabledThirdPartyExtensions(): string[] {
   return names.filter((n) => n.startsWith('third-party/') && !disabled.includes(n)).map((n) => n.replace('third-party/', ''));
 }
 
+export function globalRegexItem(r: Any): EnvItem {
+  return {
+    id: `rx:g:${r.id ?? r.scriptName}`, scope: 'global', kind: 'regex', name: regexKey(r),
+    enabled: !r.disabled, leaks: !r.disabled,
+    detail: regexEffectLabel(r),
+    toggle: (on) => setRegexEnabled(RX.GLOBAL, r.id, on),
+  };
+}
+
 export function buildEnvReport(): EnvReport {
   const c = ctx();
   const es = c.extensionSettings ?? {};
@@ -177,14 +186,7 @@ export function buildEnvReport(): EnvReport {
     });
   }
   // --- global regex
-  for (const r of (es.regex ?? []) as Any[]) {
-    items.push({
-      id: `rx:g:${r.id ?? r.scriptName}`, scope: 'global', kind: 'regex', name: regexKey(r),
-      enabled: !r.disabled, leaks: !r.disabled,
-      detail: regexEffectLabel(r),
-      toggle: (on) => setRegexEnabled(RX.GLOBAL, r.id, on),
-    });
-  }
+  for (const r of (es.regex ?? []) as Any[]) items.push(globalRegexItem(r));
   // --- Tavern Helper global scripts
   const thSettings = es.tavern_helper?.script;
   const thGlobal = thScripts(thSettings?.scripts);

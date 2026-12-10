@@ -102,49 +102,36 @@ export async function loadAllScopedRegexes(): Promise<UnifiedRegexItem[]> {
   const th = getTH();
   const groupMap = readGroupStore();
 
-  let globalRaw: Any[] = Array.isArray(c.extensionSettings?.regex) ? c.extensionSettings.regex : [];
-  let presetRaw: Any[] = Array.isArray(c.chatCompletionSettings?.extensions?.regex_scripts)
-    ? c.chatCompletionSettings.extensions.regex_scripts
-    : [];
   const ch = currentCharacter();
-  let charRaw: Any[] = Array.isArray(ch?.data?.extensions?.regex_scripts)
-    ? ch!.data.extensions.regex_scripts
-    : [];
+  const globalNative = c.extensionSettings?.regex;
+  const presetNative = c.chatCompletionSettings?.extensions?.regex_scripts;
+  const charNative = ch?.data?.extensions?.regex_scripts;
 
-  // 优先直接读取酒馆内存里的原生正则数组（0ms 零深拷贝开销）；仅在原生字段缺失时才回退调用 TavernHelper 异步接口
-  if (!globalRaw.length && typeof th?.getTavernRegexes === 'function') {
+  // An explicitly empty native list is valid. The helper is only needed when
+  // the host does not expose a list for that scope.
+  const read = async (raw: unknown, args: Record<string, string>): Promise<Any[]> => {
+    if (Array.isArray(raw)) return raw;
     try {
-      const g = await th.getTavernRegexes({ type: 'global' });
-      if (Array.isArray(g)) globalRaw = g;
-    } catch { /* ignore */ }
-  }
-
-  if (!presetRaw.length && typeof th?.getTavernRegexes === 'function') {
-    try {
-      const p = await th.getTavernRegexes({ type: 'preset', name: 'in_use' });
-      if (Array.isArray(p) && p.length > 0) {
-        const globalIds = new Set(globalRaw.map((x) => String(x?.id ?? '')));
-        const isEcho = globalIds.size > 0 && p.every((x) => globalIds.has(String(x?.id ?? '')));
-        if (!isEcho) presetRaw = p;
-      }
-    } catch { /* ignore */ }
-  }
-
-  if (ch && !charRaw.length && typeof th?.getTavernRegexes === 'function') {
-    try {
-      const cr = await th.getTavernRegexes({ type: 'character', name: 'current' });
-      if (Array.isArray(cr)) {
-        const globalIds = new Set(globalRaw.map((x) => String(x?.id ?? '')));
-        const isEcho = globalIds.size > 0 && cr.length > 0 && cr.every((x) => globalIds.has(String(x?.id ?? '')));
-        if (!isEcho) charRaw = cr;
-      }
-    } catch { /* ignore */ }
-  }
+      const fallback = await th?.getTavernRegexes?.(args);
+      if (Array.isArray(fallback)) return fallback;
+    } catch { /* A host without this scope can still display the others. */ }
+    return [];
+  };
+  const [globalRaw, presetRaw, charRaw] = await Promise.all([
+    read(globalNative, { type: 'global' }),
+    read(presetNative, { type: 'preset', name: 'in_use' }),
+    ch ? read(charNative, { type: 'character', name: 'current' }) : [],
+  ]);
+  const globalIds = new Set(globalRaw.map((r) => String(r?.id ?? '')));
+  const withoutGlobalEcho = (list: Any[], native: unknown) => {
+    if (!Array.isArray(native) && globalIds.size > 0 && list.every((r) => globalIds.has(String(r?.id ?? '')))) return [];
+    return list;
+  };
 
   return [
     ...globalRaw.map((r, i) => normalizeItem(r, i, 'global', groupMap)),
-    ...presetRaw.map((r, i) => normalizeItem(r, i, 'preset', groupMap)),
-    ...charRaw.map((r, i) => normalizeItem(r, i, 'character', groupMap)),
+    ...withoutGlobalEcho(presetRaw, presetNative).map((r, i) => normalizeItem(r, i, 'preset', groupMap)),
+    ...withoutGlobalEcho(charRaw, charNative).map((r, i) => normalizeItem(r, i, 'character', groupMap)),
   ].filter((x): x is UnifiedRegexItem => x !== null);
 }
 

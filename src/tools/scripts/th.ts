@@ -12,8 +12,8 @@
  * - 别的卡：只读（老卡的脚本可能是另一种存法，直接改容易写坏），总开关可以改（头像文件名名单）。
  */
 import { signal } from '@preact/signals';
-import { ctx, saveSettings, toast, type Any } from '../../st/st';
-import { cardFacts } from '../cards/cards';
+import { ctx, settings, toast, type Any } from '../../st/st';
+import { cachedCardFacts } from '../cards/cards';
 
 export type ThKind = 'global' | 'preset' | 'character';
 
@@ -154,16 +154,17 @@ function currentChar(): Any | null {
 }
 
 /** 全局、当前预设、当前卡这三组（没有脚本的组也返回，界面决定显不显示）。 */
-export function currentGroups(): ThGroup[] {
+export function currentGroups(only?: ThKind): ThGroup[] {
   void thTick.value;
   const th = TH();
   if (!th) return [];
   const lists = enabledLists();
   const read = (kind: ThKind) => { try { return parseTrees(th.getScriptTrees({ type: kind })); } catch { return []; } };
-  const out: ThGroup[] = [{ kind: 'global', key: '', label: '全局', allowed: store('global_scripts')?.enabled ?? lists.global, nodes: read('global'), editable: true }];
-  const preset = currentPreset();
+  const out: ThGroup[] = [];
+  if (!only || only === 'global') out.push({ kind: 'global', key: '', label: '全局', allowed: store('global_scripts')?.enabled ?? lists.global, nodes: read('global'), editable: true });
+  const preset = !only || only === 'preset' ? currentPreset() : '';
   if (preset) out.push({ kind: 'preset', key: preset, label: preset, allowed: store('preset_scripts')?.enabled ?? lists.presets.includes(preset), nodes: read('preset'), editable: true });
-  const ch = currentChar();
+  const ch = !only || only === 'character' ? currentChar() : null;
   if (ch) out.push({ kind: 'character', key: String(ch.avatar), label: String(ch.name ?? ''), allowed: store('character_scripts')?.enabled ?? lists.characters.includes(String(ch.avatar)), nodes: read('character'), editable: true });
   return out;
 }
@@ -174,7 +175,7 @@ export function currentGroups(): ThGroup[] {
 export function presetGroup(name: string): ThGroup {
   void thTick.value;
   if (name === currentPreset()) {
-    const g = currentGroups().find((x) => x.kind === 'preset');
+    const g = currentGroups('preset')[0];
     if (g) return g;
   }
   let raw: unknown = [];
@@ -196,7 +197,7 @@ export function cardGroup(avatar: string): ThGroup | null {
   const ch = (ctx().characters ?? []).find((x: Any) => x.avatar === avatar);
   if (!ch) return null;
   if (currentChar()?.avatar === avatar) {
-    const g = currentGroups().find((x) => x.kind === 'character');
+    const g = currentGroups('character')[0];
     if (g) return g;
   }
   const raw = cardScriptsRaw(ch);
@@ -214,20 +215,13 @@ export function presetsWithScripts(): { name: string; count: number; allowed: bo
   const presets: Any[] = Array.isArray(rawList.presets) ? rawList.presets : [];
   const pNames = rawList.preset_names ?? {};
   const selectedName = currentPreset();
-  const names = Array.isArray(pNames) ? pNames : Object.keys(pNames);
+  const entries: ReadonlyArray<readonly [string, number]> = Array.isArray(pNames)
+    ? pNames.map((name, i) => [name, i] as const)
+    : Object.entries(pNames);
   const allowed = new Set(enabledLists().presets);
   const out: { name: string; count: number; allowed: boolean }[] = [];
-  for (const name of names) {
-    let body: Any = null;
-    if (selectedName && name === selectedName && rawList.settings) {
-      body = rawList.settings;
-    } else if (Array.isArray(pNames)) {
-      const idx = pNames.indexOf(name);
-      body = idx >= 0 ? presets[idx] : null;
-    } else {
-      const idx = pNames[name];
-      body = idx !== undefined ? presets[idx] : null;
-    }
+  for (const [name, i] of entries) {
+    const body = name === selectedName && rawList.settings ? rawList.settings : presets[i];
     const raw = body?.extensions?.tavern_helper?.scripts;
     const count = rawCountScripts(raw);
     if (count > 0) out.push({ name, count, allowed: allowed.has(name) });
@@ -235,17 +229,16 @@ export function presetsWithScripts(): { name: string; count: number; allowed: bo
   return out;
 }
 
-/** 所有带脚本的卡（轻量计数并合并一次 saveSettings）。 */
+/** 所有带脚本的卡，浅加载的角色只读取已有计数。 */
 export function cardsWithScripts(): { avatar: string; name: string; count: number; allowed: boolean }[] {
   void thTick.value;
   const allowed = new Set(enabledLists().characters);
-  const defer = { dirty: false };
+  const facts = settings().cardFacts ?? {};
   const out: { avatar: string; name: string; count: number; allowed: boolean }[] = [];
   for (const ch of ctx().characters ?? []) {
-    const count = ch.shallow ? cardFacts(ch, defer)?.scripts ?? 0 : rawCountScripts(cardScriptsRaw(ch));
+    const count = ch.shallow ? cachedCardFacts(ch, facts)?.scripts ?? 0 : rawCountScripts(cardScriptsRaw(ch));
     if (count) out.push({ avatar: String(ch.avatar), name: String(ch.name ?? ''), count, allowed: allowed.has(String(ch.avatar)) });
   }
-  if (defer.dirty) saveSettings();
   return out;
 }
 

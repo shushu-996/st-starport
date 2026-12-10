@@ -3,6 +3,7 @@
  * 电脑和手机一样。选了哪段按标签记住：点进详情再返回还是原来那段。
  */
 import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import type { RegexScope } from '../../tools/studio/regexHub';
 import { openGlobal, requestedRegex } from '../views';
@@ -12,6 +13,34 @@ export type Seg = 'now' | 'presets' | 'cards';
 const remembered = signal<Record<string, Seg>>({});
 /** 从别处跳过来时先选好分段（比如预设脚本的通知 → 「预设自带」） */
 export function showSeg(id: string, seg: Seg): void { remembered.value = { ...remembered.value, [id]: seg }; }
+
+export function scopeSegment(id: string): Seg {
+  return remembered.value[id] ?? 'now';
+}
+
+/** Paint the active tab first, then read its data. Reuse it when revisiting a tab within the same revision. */
+export function useScopeData<T>(active: boolean, read: () => T, revision: string | number): T | undefined {
+  const [result, setResult] = useState<{ revision: string | number; read: () => T; data: T }>();
+  const loaded = result?.revision === revision && result.read === read;
+  useEffect(() => {
+    if (active && !loaded) setResult({ revision, read, data: read() });
+  }, [active, loaded, read, revision]);
+  return loaded ? result.data : undefined;
+}
+
+const SCOPE_PAGE_SIZE = 40;
+
+export function ScopeRows<T>({ items, render, empty }: { items?: T[]; render: (item: T) => ComponentChildren; empty: string }) {
+  const [limit, setLimit] = useState(SCOPE_PAGE_SIZE);
+  if (!items) return <small class="stn-muted" role="status">正在读取…</small>;
+  if (!items.length) return <small class="stn-muted">{empty}</small>;
+  return <>
+    {items.slice(0, limit).map(render)}
+    {items.length > limit && <button type="button" class="stn-btn stn-btn-small" onClick={() => setLimit(limit + SCOPE_PAGE_SIZE)}>
+      显示更多（还有 {items.length - limit} 项）
+    </button>}
+  </>;
+}
 
 export function openStarPortRegex(scope: 'all' | RegexScope, id?: string): void {
   showSeg('regex', 'now');
@@ -31,8 +60,8 @@ export function ScopePage({ id, lead, nowCount, presetCount, cardCount, labels, 
   lead?: string;
   /** 不传就不写数量（模型页的全局只有一个） */
   nowCount?: number;
-  presetCount: number;
-  cardCount: number;
+  presetCount?: number;
+  cardCount?: number;
   /** 分段名不是「全局 / 预设自带 / 角色卡自带」时传（模型页：全局 / 预设专用 / 角色卡专用），后面照样跟数量 */
   labels?: [string, string, string];
   now: ComponentChildren;
@@ -41,12 +70,12 @@ export function ScopePage({ id, lead, nowCount, presetCount, cardCount, labels, 
   /** 只看「全局」这一块（列表在「选择」时），分段先藏起来 */
   focus?: boolean;
 }) {
-  const seg = focus ? 'now' : remembered.value[id] ?? 'now';
+  const seg = focus ? 'now' : scopeSegment(id);
   const [l0, l1, l2] = labels ?? ['全局', '预设自带', '角色卡自带'];
   const all: { id: Seg; label: string }[] = [
     { id: 'now', label: nowCount === undefined ? l0 : `${l0} ${nowCount}` },
-    { id: 'presets', label: `${l1} ${presetCount}` },
-    { id: 'cards', label: `${l2} ${cardCount}` },
+    { id: 'presets', label: presetCount === undefined ? l1 : `${l1} ${presetCount}` },
+    { id: 'cards', label: cardCount === undefined ? l2 : `${l2} ${cardCount}` },
   ];
   return (
     <div class="stn-page">
