@@ -2936,6 +2936,7 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
           <button
             type="button"
             class={`stm-gtab-all-btn ${drawerOpen || !isPinnedActive ? 'is-open' : ''}`}
+            aria-label={isPinnedActive ? '全部模块' : `全部模块，当前：${GLOBAL_TAB_LABELS[cur]}`}
             aria-expanded={drawerOpen}
             aria-haspopup="dialog"
             title="查看全部模块、搜索或自定义顶栏页签"

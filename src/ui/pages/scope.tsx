@@ -81,7 +81,7 @@ export function ScopePage({ id, lead, nowCount, presetCount, cardCount, labels, 
     <div class="stn-page">
       {lead && <p class="stn-page-lead">{lead}</p>}
       {!focus && (
-        <div class="stn-vseg stn-scope-seg" role="tablist">
+        <div class="stn-vseg stn-scope-seg stm-scope-tabs" role="tablist">
           {all.map((it) => (
             <button key={it.id} type="button" role="tab" aria-selected={seg === it.id} class={seg === it.id ? 'active' : ''}
               onClick={() => showSeg(id, it.id)}>{it.label}</button>
