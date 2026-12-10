@@ -8862,7 +8862,7 @@ function getFilteredManageWbItems(orderedItems) {
   });
 }
 
-function renderManagePopover(id, label, icon, contents, { align = 'right', upward = false, disabled = false, iconOnly = false } = {}) {
+function renderManagePopover(id, label, icon, contents, { align = 'right', upward = false, wide = false, disabled = false, iconOnly = false } = {}) {
   const popoverId = `st-ps-manage-popover-${id}`;
   return `<span class="st-ps-manage-popover-anchor">
     <button type="button" class="st-ps-flat-btn ${iconOnly ? 'is-icon' : ''}"
@@ -8870,7 +8870,7 @@ function renderManagePopover(id, label, icon, contents, { align = 'right', upwar
             ${iconOnly ? `aria-label="${label}" title="${label}"` : ''} ${disabled ? 'disabled' : ''}>
       ${iconOnly ? '<span class="st-ps-flat-ellipsis" aria-hidden="true">···</span>' : `${label} <i class="fa-solid fa-${icon}" aria-hidden="true"></i>`}
     </button>
-    <div id="${popoverId}" class="st-ps-flat-popover" popover="auto" data-align="${align}" ${upward ? 'data-upward' : ''}>${contents}</div>
+    <div id="${popoverId}" class="st-ps-flat-popover" popover="manual" data-align="${align}" ${wide ? 'data-wide' : ''} ${upward ? 'data-upward' : ''}>${contents}</div>
   </span>`;
 }
 
@@ -8925,7 +8925,7 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
         </div>
         ${renderManageAction('execute-manage-batch-edge', 'angles-up', '置顶已选', 'data-edge="top"')}
         ${renderManageAction('execute-manage-batch-edge', 'angles-down', '置底已选', 'data-edge="bottom"')}
-      `, { upward: true, disabled: !selected })}
+      `, { upward: true, wide: true, disabled: !selected })}
       ${renderManagePopover('batch-enable', '启停', 'chevron-up', `
         ${renderManageAction('execute-manage-batch-enable', 'check', '全部启用', 'data-enable="1"')}
         ${renderManageAction('execute-manage-batch-enable', 'ban', '全部停用', 'data-enable="0"')}
@@ -8943,23 +8943,177 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
   </div>`;
 }
 
-function positionManagePopover(popover, trigger) {
+const openManagePopovers = new WeakMap();
+
+function closeManagePopover(modal) {
+  const current = openManagePopovers.get(modal);
+  if (!current) return;
+  openManagePopovers.delete(modal);
+  current.listeners.abort();
+  current.trigger.setAttribute('aria-expanded', 'false');
+  current.popover.hidePopover();
+}
+
+function toggleManagePopover(modal, trigger) {
+  const wasOpen = openManagePopovers.get(modal)?.trigger === trigger;
+  closeManagePopover(modal);
+  if (wasOpen) return;
+
+  const popover = document.getElementById(trigger.getAttribute('aria-controls'));
+  if (!popover) return;
   const rect = trigger.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop ?? 0;
+  const left = viewport?.offsetLeft ?? 0;
+  const height = viewport?.height ?? window.innerHeight;
+  const width = viewport?.width ?? window.innerWidth;
   const edge = 8;
-  if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
-    popover.hidePopover();
-    return;
-  }
-  popover.style.maxHeight = '';
-  const height = popover.offsetHeight;
-  const width = popover.offsetWidth;
-  const below = window.innerHeight - rect.bottom - edge * 2;
-  const above = rect.top - edge * 2;
-  const upward = popover.hasAttribute('data-upward') ? above >= height || above > below : below < height && above > below;
-  popover.style.maxHeight = `${Math.max(0, upward ? above : below)}px`;
-  popover.style.top = `${upward ? rect.top - popover.offsetHeight - edge : rect.bottom + edge}px`;
-  const preferredLeft = popover.dataset.align === 'left' ? rect.left : rect.right - width;
-  popover.style.left = `${Math.max(edge, Math.min(preferredLeft, window.innerWidth - width - edge))}px`;
+  const menuWidth = Math.min(popover.hasAttribute('data-wide') ? 214 : 170, width - edge * 2);
+  const below = top + height - rect.bottom - edge * 2;
+  const above = rect.top - top - edge * 2;
+  const idealHeight = popover.childElementCount * 36 + 14;
+  const upward = popover.hasAttribute('data-upward')
+    ? above >= idealHeight || above > below
+    : below < idealHeight && above > below;
+  const preferredLeft = popover.dataset.align === 'left' ? rect.left : rect.right - menuWidth;
+  Object.assign(popover.style, {
+    width: `${Math.max(0, menuWidth)}px`,
+    maxHeight: `${Math.max(0, upward ? above : below)}px`,
+    top: `${upward ? rect.top - edge : rect.bottom + edge}px`,
+    left: `${Math.max(left + edge, Math.min(preferredLeft, left + width - menuWidth - edge))}px`,
+    transform: upward ? 'translateY(-100%)' : 'none',
+  });
+  popover.showPopover();
+  trigger.setAttribute('aria-expanded', 'true');
+
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  openManagePopovers.set(modal, { trigger, popover, listeners });
+
+  // The trigger itself owns toggling. Native light dismissal can close before click,
+  // which makes a second press open it again in some mobile browsers.
+  document.addEventListener('click', (event) => {
+    if (!trigger.contains(event.target) && !popover.contains(event.target)) closeManagePopover(modal);
+  }, { capture: true, signal });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeManagePopover(modal);
+    trigger.focus({ preventScroll: true });
+  }, { capture: true, signal });
+  const dismiss = () => closeManagePopover(modal);
+  document.addEventListener('scroll', (event) => {
+    if (!popover.contains(event.target) && !popover.contains(document.activeElement)) dismiss();
+  }, { capture: true, passive: true, signal });
+  window.addEventListener('resize', () => { if (!popover.contains(document.activeElement)) dismiss(); }, { signal });
+}
+
+const manageEditorHeights = new WeakMap();
+const manageEditorResizeCleanups = new WeakMap();
+const managePresetMacroFlags = new WeakMap();
+const MIN_MANAGE_EDITOR_HEIGHT = 124;
+
+function hasManagePresetWrapper(draft, item) {
+  if (item.isPureMarker) return false;
+  let entries = managePresetMacroFlags.get(draft);
+  if (!entries) managePresetMacroFlags.set(draft, entries = new Map());
+  const previous = entries.get(item.identifier);
+  if (previous?.content === item.content) return previous.wrapped;
+  const wrapped = analyzeSinglePromptMacroUsage(item.content).isPureSetvarWrapper;
+  entries.set(item.identifier, { content: item.content, wrapped });
+  return wrapped;
+}
+
+function renderManageEditorText(draft, id, { name, attrs, content, placeholder }) {
+  const height = manageEditorHeights.get(draft)?.get(String(id));
+  return `<div class="st-ps-resizable-editor">
+    <textarea class="text_pole st-ps-ed-textarea" rows="5" ${height ? `style="height:${height}px"` : ''}
+      placeholder="${placeholder}" data-input="${name}" ${attrs}>${escapeHtml(content)}</textarea>
+    <button type="button" class="st-ps-editor-resize" aria-label="调整正文高度"
+      title="上下拖动调整正文高度，也可用方向键调整"
+      data-manage-editor-resize></button>
+  </div>`;
+}
+
+function bindManageEditorResize(modal) {
+  const resizeField = (handle, field, draft, height) => {
+    field.style.height = `${height}px`;
+    let sizes = manageEditorHeights.get(draft);
+    if (!sizes) manageEditorHeights.set(draft, sizes = new Map());
+    sizes.set(field.dataset.itemId ?? field.dataset.uid, height);
+    handle.setAttribute('aria-label', `调整正文高度，当前 ${height} 像素`);
+  };
+
+  const maxHeight = () => Math.max(380, Math.min(900, window.innerHeight - 96));
+  const clampHeight = (height) => Math.round(Math.min(maxHeight(), Math.max(MIN_MANAGE_EDITOR_HEIGHT, height)));
+  const getDraft = (field) => field.hasAttribute('data-item-id') ? state.presetDraft : state.wbDraft;
+
+  modal.addEventListener('keydown', (event) => {
+    const handle = event.target.closest('[data-manage-editor-resize]');
+    if (!handle || !['ArrowUp', 'ArrowDown', 'Home'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const field = handle.previousElementSibling;
+    const draft = getDraft(field);
+    if (!draft) return;
+    const height = event.key === 'Home' ? MIN_MANAGE_EDITOR_HEIGHT :
+      clampHeight(field.getBoundingClientRect().height + (event.key === 'ArrowDown' ? 28 : -28));
+    resizeField(handle, field, draft, height);
+  });
+
+  modal.addEventListener('pointerdown', (event) => {
+    const handle = event.target.closest('[data-manage-editor-resize]');
+    if (!handle || !event.isPrimary || event.button !== 0) return;
+    const field = handle.previousElementSibling;
+    const draft = getDraft(field);
+    if (!draft) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const { height, bottom, left, width } = field.getBoundingClientRect();
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    let nextHeight = height;
+    let frame = 0;
+    const guide = document.createElement('div');
+    guide.className = 'st-ps-editor-resize-guide';
+    Object.assign(guide.style, { top: `${bottom}px`, left: `${left}px`, width: `${width}px` });
+    guide.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(guide);
+    handle.classList.add('is-resizing');
+    handle.setPointerCapture(pointerId);
+
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    handle.addEventListener('pointermove', (move) => {
+      if (move.pointerId !== pointerId) return;
+      nextHeight = clampHeight(height + move.clientY - startY);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        guide.style.transform = `translateY(${nextHeight - height}px)`;
+      });
+    }, { signal });
+    const cleanup = () => {
+      manageEditorResizeCleanups.delete(modal);
+      listeners.abort();
+      if (frame) cancelAnimationFrame(frame);
+      guide.remove();
+      handle.classList.remove('is-resizing');
+    };
+    manageEditorResizeCleanups.set(modal, cleanup);
+    const finish = (end) => {
+      if (end.pointerId !== pointerId) return;
+      cleanup();
+      if (end.type === 'pointerup' && field.isConnected && draft === getDraft(field) && end.clientY !== startY) {
+        resizeField(handle, field, draft, clampHeight(height + end.clientY - startY));
+      }
+    };
+    handle.addEventListener('pointerup', finish, { signal });
+    handle.addEventListener('pointercancel', finish, { signal });
+    handle.addEventListener('lostpointercapture', finish, { signal });
+  });
 }
 
 function getManagePresetGroupEntries(data) {
@@ -9120,12 +9274,10 @@ function renderStandaloneManagePaneHtml() {
       const isExpanded = state.expandedTargetPresetIds.has(item.identifier);
       const isWiSlot =
         item.identifier === 'worldInfoBefore' || item.identifier === 'worldInfoAfter';
-      const itemMacroInfo = !item.isPureMarker
-        ? analyzeSinglePromptMacroUsage(item.content)
-        : null;
+      const wrapped = hasManagePresetWrapper(draft, item);
 
       return `
-        <div class="st-ps-row st-ps-manage-row ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
+        <div class="st-ps-row st-ps-manage-row ${isExpanded ? '' : 'is-collapsed'} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
              data-drag-kind="preset"
              data-target-preset-id="${escapeAttr(item.identifier)}">
           <div class="st-ps-row-head" data-action="${organize ? 'toggle-manage-preset-select' : item.isPureMarker ? '' : 'toggle-target-preset-expand'}" data-item-id="${escapeAttr(item.identifier)}">
@@ -9140,7 +9292,7 @@ function renderStandaloneManagePaneHtml() {
               <div class="st-ps-row-meta-line">
                 ${isWiSlot ? '<span class="st-ps-wi-slot-tag">世界书槽</span>' : item.isPureMarker ? '<span class="st-ps-meta-tag">系统槽</span>' : item.isBuiltin ? '<span class="st-ps-meta-tag">内置</span>' : `<span class="st-ps-meta-tag">${escapeHtml(item.role)}</span>`}
                 ${!item.isPureMarker && item.injectionPosition === 1 ? `<span class="st-ps-meta-tag">@D${item.injectionDepth}</span>` : ''}
-                ${itemMacroInfo?.isPureSetvarWrapper ? '<span class="st-ps-macro-tag">变量壳</span>' : ''}
+                ${wrapped ? '<span class="st-ps-macro-tag">变量壳</span>' : ''}
                 ${!item.isPureMarker ? `<span class="st-ps-char-count">${item.charCount}字</span>` : ''}
               </div>
             </div>
@@ -9178,12 +9330,13 @@ function renderStandaloneManagePaneHtml() {
                         : ''
                     }
                     ${
-                      itemMacroInfo?.isPureSetvarWrapper
+                      wrapped
                         ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}">剥去 setvar 变量壳</button>`
                         : ''
                     }
                   </div>
-                  <textarea class="text_pole st-ps-ed-textarea" rows="5" placeholder="输入提示词内容…" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
+                  ${renderManageEditorText(draft, item.identifier, { name: 'edit-draft-preset-content',
+                    attrs: `data-item-id="${escapeAttr(item.identifier)}"`, content: item.content, placeholder: '输入提示词内容…' })}
                   <div class="st-ps-flat-editor-actions">
                     ${renderManageAction('move-draft-preset-item', 'arrow-up', '上移', `data-dir="up" data-item-id="${escapeAttr(item.identifier)}" ${idx === 0 ? 'disabled' : ''}`)}
                     ${renderManageAction('move-draft-preset-item', 'arrow-down', '下移', `data-dir="down" data-item-id="${escapeAttr(item.identifier)}" ${idx === orderedItems.length - 1 ? 'disabled' : ''}`)}
@@ -9391,8 +9544,8 @@ function renderStandaloneManagePaneHtml() {
                 : ''
             }
             <span class="st-ps-subbar-spacer"></span>
+            ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedPresetIds.has(item.identifier))) : ''}
             ${organizeButton}
-            ${selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedPresetIds.has(item.identifier)))}
           </div>
 
         </div>
@@ -9465,7 +9618,7 @@ function renderStandaloneManagePaneHtml() {
                   : WB_POSITION_LABELS[item.position] || '角色前';
 
             return `
-              <div class="st-ps-row st-ps-manage-row ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
+              <div class="st-ps-row st-ps-manage-row ${isExpanded ? '' : 'is-collapsed'} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
                    data-drag-kind="wb"
                    data-target-wb-uid="${item.uid}">
                 <div class="st-ps-row-head" data-action="${organize ? 'toggle-manage-wb-select' : 'toggle-target-wb-expand'}" data-uid="${item.uid}">
@@ -9525,7 +9678,8 @@ function renderStandaloneManagePaneHtml() {
                           }
                         </div>
                         <input type="text" class="text_pole st-ps-ed-title" placeholder="触发关键词（逗号分隔）" value="${escapeAttr(item.keys.join(', '))}" data-input="edit-draft-wb-keys" data-uid="${item.uid}" />
-                        <textarea class="text_pole st-ps-ed-textarea" rows="5" placeholder="输入条目内容…" data-input="edit-draft-wb-content" data-uid="${item.uid}">${escapeHtml(item.content)}</textarea>
+                        ${renderManageEditorText(draft, item.uid, { name: 'edit-draft-wb-content',
+                          attrs: `data-uid="${item.uid}"`, content: item.content, placeholder: '输入条目内容…' })}
                         <div class="st-ps-flat-editor-actions">
                           ${renderManageAction('move-draft-wb-item', 'arrow-up', '上移', `data-dir="up" data-uid="${item.uid}" ${idx === 0 ? 'disabled' : ''}`)}
                           ${renderManageAction('move-draft-wb-item', 'arrow-down', '下移', `data-dir="down" data-uid="${item.uid}" ${idx === orderedItems.length - 1 ? 'disabled' : ''}`)}
@@ -9582,7 +9736,7 @@ function renderStandaloneManagePaneHtml() {
               <label class="st-ps-flat-sync-option"><input type="checkbox" class="st-ps-cb"
                 ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" /> 移位同步 Order</label>
               ${renderManageAction('renumber-wb-orders', 'list-ol', '一键顺排（10、20…）', draft ? '' : 'disabled')}
-            `, { align: 'left' })}
+            `, { align: 'left', wide: true })}
           <span class="st-ps-subbar-spacer"></span>
           ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedWbUids.has(item.uid))) : ''}
           ${organizeButton}
@@ -9630,7 +9784,7 @@ function renderWorkbenchModal() {
 
   const isManageView = state.workspaceView === 'manage';
 
-  const activeSelectedCount = isUsingPresetSource()
+  const activeSelectedCount = isManageView ? 0 : isUsingPresetSource()
     ? getCheckedPresetModulesInOrder().length +
       (isUsingPresetTarget()
         ? getCheckedPresetRegexesInOrder().length +
@@ -9686,7 +9840,8 @@ function renderWorkbenchModal() {
       : '单独管理世界书'
     : `${usingPresetSrc ? '预设' : '世界书'} → ${usingPresetTgt ? '预设' : '世界书'}`;
 
-  modal.querySelector('.st-ps-flat-popover:popover-open')?.hidePopover();
+  closeManagePopover(modal);
+  manageEditorResizeCleanups.get(modal)?.();
   modal.innerHTML = `
     <div class="st-ps-backdrop" data-action="backdrop-close">
       <div class="st-ps-window" role="dialog" aria-modal="true" aria-label="预设与世界书缝合管理">
@@ -9860,7 +10015,8 @@ function closeWorkbenchModal() {
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal) {
-    modal.querySelector('.st-ps-flat-popover:popover-open')?.hidePopover();
+    closeManagePopover(modal);
+    manageEditorResizeCleanups.get(modal)?.();
     modal.hidden = true;
     modal.innerHTML = '';
   }
@@ -11702,20 +11858,11 @@ function updateManageSaveButtons(modal) {
 }
 
 function bindModalDelegatedEvents(modal) {
+  bindManageEditorResize(modal);
   bindUniversalPointerDragEvents(modal);
 
   modal.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229) return;
-    if (ev.key === 'Escape') {
-      const popover = modal.querySelector('.st-ps-flat-popover:popover-open');
-      if (popover) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        popover.hidePopover();
-        popover.previousElementSibling.focus({ preventScroll: true });
-      }
-      return;
-    }
     if (ev.key !== 'Enter') return;
     const target = ev.target;
     if (target.hasAttribute?.('data-row-jump-kind')) {
@@ -11767,29 +11914,10 @@ function bindModalDelegatedEvents(modal) {
     if (!action) return;
 
     if (action === 'toggle-manage-popover') {
-      const popover = document.getElementById(actionEl.getAttribute('aria-controls'));
-      if (popover.matches(':popover-open')) {
-        popover.hidePopover();
-      } else {
-        popover.showPopover({ source: actionEl });
-        actionEl.setAttribute('aria-expanded', 'true');
-        actionEl.focus({ preventScroll: true });
-        const listeners = new AbortController();
-        const reposition = (event) => {
-          if (!event.target.closest?.('.st-ps-flat-popover')) positionManagePopover(popover, actionEl);
-        };
-        document.addEventListener('scroll', reposition, { capture: true, passive: true, signal: listeners.signal });
-        window.addEventListener('resize', reposition, { signal: listeners.signal });
-        popover.addEventListener('beforetoggle', () => {
-          actionEl.setAttribute('aria-expanded', 'false');
-          listeners.abort();
-        }, { once: true });
-        positionManagePopover(popover, actionEl);
-      }
+      toggleManagePopover(modal, actionEl);
       return;
     }
-    const activePopover = actionEl.closest('.st-ps-flat-popover');
-    if (activePopover?.matches(':popover-open')) activePopover.hidePopover();
+    if (clickedPopover) closeManagePopover(modal);
     if (action === 'toggle-manage-organize') {
       const domain = state.manageDomain;
       state.manageOrganize[domain] = !state.manageOrganize[domain];
@@ -14204,7 +14332,8 @@ export function unmountInlineStitcher() {
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal && modal.classList.contains('stm-embedded-stitcher')) {
-    modal.querySelector('.st-ps-flat-popover:popover-open')?.hidePopover();
+    closeManagePopover(modal);
+    manageEditorResizeCleanups.get(modal)?.();
     modal.hidden = true;
     modal.innerHTML = '';
     modal.remove();

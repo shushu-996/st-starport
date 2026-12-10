@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.68.js",
-  "css": "dist/style-3.2.22-test.68.css",
+  "js": "dist/entry-3.2.22-test.69.js",
+  "css": "dist/style-3.2.22-test.69.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.68",
+  "version": "3.2.22-test.69",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复第三方主题下角色书架透出壁纸，统一首页、顶栏、菜单和弹窗的实色配色。"
+  "stn_whats_new": "改善预设和世界书的菜单及长列表响应，放大正文拖拽区，全选移到整理模式。"
 }

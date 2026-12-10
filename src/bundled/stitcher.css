@@ -3043,7 +3043,6 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   position: fixed;
   inset: auto;
   box-sizing: border-box;
-  width: min(170px, calc(100vw - 16px));
   margin: 0;
   padding: 6px;
   overflow: auto;
@@ -3052,11 +3051,6 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   border: 1px solid var(--manage-edge);
   border-radius: 12px;
   box-shadow: 0 12px 28px rgb(0 0 0 / .16);
-}
-
-#st-ps-manage-popover-order,
-#st-ps-manage-popover-batch-move {
-  width: min(214px, calc(100vw - 16px));
 }
 
 .st-ps-flat-popover .st-ps-flat-btn,
@@ -3377,4 +3371,62 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   font-weight: 700;
   line-height: 1;
   letter-spacing: 1px;
+}
+
+@media (max-width: 1000px) {
+  .st-ps-flat-manage .st-ps-manage-row.is-collapsed {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 62px;
+  }
+}
+
+.st-ps-resizable-editor {
+  position: relative;
+}
+
+.st-ps-resizable-editor > .st-ps-ed-textarea {
+  display: block;
+  resize: none;
+}
+
+.st-ps-resizable-editor > .st-ps-editor-resize {
+  position: absolute;
+  inset-inline-end: 7px;
+  bottom: 0;
+  width: 46px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--manage-muted);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.st-ps-resizable-editor > .st-ps-editor-resize::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 9px;
+  bottom: 8px;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 -4px currentColor;
+}
+
+.st-ps-editor-resize:is(:hover, :focus-visible, .is-resizing) {
+  color: var(--manage-accent);
+}
+
+.st-ps-editor-resize-guide {
+  position: fixed;
+  z-index: 2147483646;
+  height: 2px;
+  background: var(--stnd-accent, #5975a8);
+  border-radius: 2px;
+  pointer-events: none;
+  will-change: transform;
 }
