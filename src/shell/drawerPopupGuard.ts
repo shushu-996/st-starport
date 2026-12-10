@@ -29,13 +29,17 @@ export function resolveEventElement(target: EventTarget | null): Element | null 
 }
 
 function isPopupVisible(el: HTMLElement): boolean {
-  if (el.hidden) return false;
+  if (el.hidden || el.style?.display === 'none') return false;
   const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
   if (!cs) return true;
   if (cs.display === 'none' || cs.visibility === 'hidden') return false;
   // 部分第三方主题保持 #character_popup 常驻 display:flex，靠去掉 .open + opacity:0 隐藏；此时不能当成可见抬高或强开 pointer-events
   if (el.id === 'character_popup' && !el.classList.contains('open') && cs.opacity === '0') return false;
   return true;
+}
+
+function hasLiftedInlineState(el: HTMLElement): boolean {
+  return el.dataset?.stnPopupLifted === '1' || el.dataset?.stnPopupPos === '1' || el.dataset?.stnPopupPe === '1';
 }
 
 function restoreLiftedElement(el: HTMLElement): void {
@@ -142,14 +146,19 @@ function wrapperHasOtherVisibleNestedPopup(wrapper: HTMLElement, current: HTMLEl
 export function syncNestedPopupLayer(el: HTMLElement | null): void {
   if (!el || typeof document === 'undefined' || !document.body) return;
   const shellOpen = document.body.classList.contains('stn-shell') && document.body.classList.contains('stn-open-modal');
-  const wrappers = collectPopupWrappers(el);
   if (!shellOpen || !isPopupVisible(el)) {
     restoreLiftedElement(el);
-    for (const w of wrappers) {
-      if (!shellOpen || !wrapperHasOtherVisibleNestedPopup(w, el)) restoreLiftedElement(w);
+    // 仅清理之前确实抬高过的祖先，避免在弹窗未打开时调用 getComputedStyle 触发全页同步样式重算
+    let cur = el.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (hasLiftedInlineState(cur) && (!shellOpen || !wrapperHasOtherVisibleNestedPopup(cur, el))) {
+        restoreLiftedElement(cur);
+      }
+      cur = cur.parentElement;
     }
     return;
   }
+  const wrappers = collectPopupWrappers(el);
   liftElementAboveDrawer(el);
   for (const w of wrappers) liftWrapperStackingContext(w);
 }
