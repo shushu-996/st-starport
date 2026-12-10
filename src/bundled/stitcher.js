@@ -8227,16 +8227,10 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
       : 0;
   const currentPresetFindId =
     presetFindHits.length > 0 ? presetFindHits[safePresetFindIdx] : null;
-  if (presetFindHits.length > 0 && useTargetGroupedView) {
-    for (const entry of tgtGroupModel.entries) {
-      if (
-        entry.kind === 'group' &&
-        entry.items.some((x) => presetFindHitSet.has(x.identifier))
-      ) {
-        state.expandedPresetTargetGroupKeys.add(entry.groupKey);
-      }
-    }
-  }
+  const targetGroupEntries = tgtGroupModel.entries.filter((e) => e.kind === 'group');
+  const anyTargetGroupExpanded =
+    targetGroupEntries.length > 0 &&
+    targetGroupEntries.some((e) => state.expandedPresetTargetGroupKeys.has(e.groupKey));
 
   const batches = getPresetBatches(state.presetTargetName);
   const stagedGroups = getStagedPresetSourceGroups();
@@ -8677,6 +8671,11 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
             <button type="button" class="st-ps-meta-link ${state.presetShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-preset-history-drawer">拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</button>
             ${draft?.dirty ? `<button type="button" class="st-ps-meta-link" data-action="reset-preset-draft">重置</button>` : ''}
             <button type="button" class="st-ps-meta-link" data-action="backup-base-preset">备份</button>
+            ${
+              useTargetGroupedView && targetGroupEntries.length > 0
+                ? `<button type="button" class="st-ps-meta-link" data-action="${anyTargetGroupExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${anyTargetGroupExpanded ? '分组收起' : '分组展开'}</button>`
+                : ''
+            }
           </div>
         </div>
 

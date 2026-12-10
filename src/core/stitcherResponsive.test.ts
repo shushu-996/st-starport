@@ -57,6 +57,8 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     expect(stitcherJs).not.toContain("(!row.closest('.st-ps-flat-manage') || state.manageOrganize[state.manageDomain])");
     // All active pointer drags prevent native touchmove scroll hijack
     expect(stitcherJs).toContain('if (state.pointerDrag && ev.cancelable) ev.preventDefault();');
+    // Preset Target B header has a single-button 分组收起/分组展开 toggle right next to 备份
+    expect(stitcherJs).toContain("${anyTargetGroupExpanded ? '分组收起' : '分组展开'}");
   });
 
   it('uses width-only matchMedia (>=900px) split-pane in GlobalToolbox library tabs without keyboard resize jank', async () => {
