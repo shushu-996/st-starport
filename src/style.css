@@ -2188,7 +2188,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 
 /* 默认自适应酒馆当前主题配色（支持「月色书房」等浅色第三方美化与各类深色主题，不再强行套黑板）；
    仅在开启「内置适配美化（stn-look）」时套用内置午夜深海 / 纯净浅昼 / 护眼暖纸三套精确色板。 */
-:is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet) {
+:is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
   --stm-display-font: inherit;
   --stm-gold: var(--accent);
   --stm-gold-soft: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -2221,7 +2221,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 }
 
 /* 开启内置适配美化 · 午夜深海时，启用精确冷调午夜灰阶 */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
   --stnd-bg1: #0b0f17;
   --stnd-bg2: #151c29;
   --stnd-bg2-hover: #1d2637;
@@ -2250,7 +2250,7 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-float-menu, .stn
 }
 
 /* 浅色 / 护眼模式配色 */
-html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet) {
+html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
   --stnd-bg1: #f2f2f7;
   --stnd-bg2: #ffffff;
   --stnd-bg2-hover: #e8e9ef;
@@ -2272,7 +2272,7 @@ html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-n
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet) {
+html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
   --stnd-bg1: #efe7d6;
   --stnd-bg2: #faf6ec;
   --stnd-bg2-hover: #f2ead8;
@@ -4460,7 +4460,31 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 :is(.stn-sheet.stn-scope, .stn-panel, .stn-scope) .stm-resource-manage-page.stn-page {
+  flex: 1 0 auto;
+  min-height: 100%;
   gap: 0;
+}
+
+.stn-dock-global:has(> .stm-resource-manage-page) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fill a short list's spare space while the outer panel owns scrolling on long lists. */
+.stm-resource-manage-page > .stm-embedded-host,
+.stm-resource-manage-page .stm-inline-wb-slot,
+.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher,
+.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher > .st-ps-backdrop {
+  display: flex !important;
+  flex: 1 0 auto !important;
+  flex-direction: column;
+}
+
+.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap),
+.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap) :is(.st-ps-manage-wrap, .st-ps-flat-manage, .st-ps-list) {
+  display: flex !important;
+  flex: 1 0 auto !important;
+  flex-direction: column;
 }
 
 .stm-resource-manage-page > .stm-resource-tabs {

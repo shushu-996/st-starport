@@ -8870,7 +8870,7 @@ function renderManagePopover(id, label, icon, contents, { align = 'right', upwar
             ${iconOnly ? `aria-label="${label}" title="${label}"` : ''} ${disabled ? 'disabled' : ''}>
       ${iconOnly ? '<span class="st-ps-flat-ellipsis" aria-hidden="true">···</span>' : `${label} <i class="fa-solid fa-${icon}" aria-hidden="true"></i>`}
     </button>
-    <div id="${popoverId}" class="st-ps-flat-popover" popover="manual" data-align="${align}" ${wide ? 'data-wide' : ''} ${upward ? 'data-upward' : ''}>${contents}</div>
+    <template id="${popoverId}-template" data-align="${align}" ${wide ? 'data-wide' : ''} ${upward ? 'data-upward' : ''}>${contents}</template>
   </span>`;
 }
 
@@ -8944,6 +8944,7 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
 }
 
 const openManagePopovers = new WeakMap();
+const workbenchPopoverEvents = new WeakMap();
 
 function closeManagePopover(modal) {
   const current = openManagePopovers.get(modal);
@@ -8951,17 +8952,10 @@ function closeManagePopover(modal) {
   openManagePopovers.delete(modal);
   current.listeners.abort();
   current.trigger.setAttribute('aria-expanded', 'false');
-  current.popover.hidePopover();
+  current.popover.remove();
 }
 
-function toggleManagePopover(modal, trigger) {
-  const wasOpen = openManagePopovers.get(modal)?.trigger === trigger;
-  closeManagePopover(modal);
-  if (wasOpen) return;
-
-  const popover = document.getElementById(trigger.getAttribute('aria-controls'));
-  if (!popover) return;
-  const rect = trigger.getBoundingClientRect();
+function positionManagePopoverFallback(popover, rect) {
   const viewport = window.visualViewport;
   const top = viewport?.offsetTop ?? 0;
   const left = viewport?.offsetLeft ?? 0;
@@ -8971,8 +8965,9 @@ function toggleManagePopover(modal, trigger) {
   const menuWidth = Math.min(popover.hasAttribute('data-wide') ? 214 : 170, width - edge * 2);
   const below = top + height - rect.bottom - edge * 2;
   const above = rect.top - top - edge * 2;
-  const idealHeight = popover.childElementCount * 36 + 14;
-  const upward = popover.hasAttribute('data-upward')
+  const template = document.getElementById(`${popover.id}-template`);
+  const idealHeight = template.content.childElementCount * 36 + 14;
+  const upward = popover.hasAttribute('data-prefer-upward')
     ? above >= idealHeight || above > below
     : below < idealHeight && above > below;
   const preferredLeft = popover.dataset.align === 'left' ? rect.left : rect.right - menuWidth;
@@ -8983,12 +8978,64 @@ function toggleManagePopover(modal, trigger) {
     left: `${Math.max(left + edge, Math.min(preferredLeft, left + width - menuWidth - edge))}px`,
     transform: upward ? 'translateY(-100%)' : 'none',
   });
-  popover.showPopover();
-  trigger.setAttribute('aria-expanded', 'true');
+}
+
+function toggleManagePopover(modal, trigger, focusMenu) {
+  if (openManagePopovers.get(modal)?.trigger === trigger) {
+    closeManagePopover(modal);
+    return;
+  }
+  const id = trigger.getAttribute('aria-controls');
+  const template = document.getElementById(`${id}-template`);
+  if (!template) return;
+
+  const anchored = CSS.supports('position-anchor: --st-ps-menu-anchor') &&
+    CSS.supports('position-try-fallbacks: --st-ps-menu-above') &&
+    (window.visualViewport?.scale ?? 1) === 1;
+  closeManagePopover(modal);
+  const popover = document.createElement('div');
+  popover.id = id;
+  popover.className = 'st-ps-flat-manage st-ps-flat-popover';
+  popover.toggleAttribute('data-anchored', anchored);
+  popover.toggleAttribute('data-wide', template.hasAttribute('data-wide'));
+  popover.toggleAttribute('data-prefer-upward', template.hasAttribute('data-upward'));
+  popover.dataset.align = template.dataset.align;
+  popover.setAttribute('role', 'group');
+  popover.setAttribute('aria-label', trigger.getAttribute('aria-label') || trigger.textContent.trim());
+  if (!anchored) positionManagePopoverFallback(popover, trigger.getBoundingClientRect());
+  popover.append(template.content.cloneNode(true));
 
   const listeners = new AbortController();
   const { signal } = listeners;
+  for (const [event, handler] of workbenchPopoverEvents.get(modal) || []) {
+    popover.addEventListener(event, handler, { signal });
+  }
   openManagePopovers.set(modal, { trigger, popover, listeners });
+  document.body.appendChild(popover);
+  trigger.setAttribute('aria-expanded', 'true');
+  const focusFirst = () => {
+    if (focusMenu) popover.querySelector('button:enabled, input:enabled')?.focus({ preventScroll: true });
+  };
+  if (anchored) {
+    requestAnimationFrame(() => {
+      if (signal.aborted) return;
+      // Some scroll containers cannot supply an anchor to a fixed element outside
+      // their containing block. Verify placement in the paint frame, off the click path.
+      const triggerRect = trigger.getBoundingClientRect();
+      const menuRect = popover.getBoundingClientRect();
+      const nearTrigger = Math.abs(menuRect.top - triggerRect.bottom - 8) <= 1 ||
+        Math.abs(triggerRect.top - menuRect.bottom - 8) <= 1;
+      const onScreen = menuRect.left >= 0 && menuRect.top >= 0 &&
+        menuRect.right <= window.innerWidth && menuRect.bottom <= window.innerHeight;
+      if (!nearTrigger || !onScreen) {
+        popover.removeAttribute('data-anchored');
+        positionManagePopoverFallback(popover, triggerRect);
+      }
+      focusFirst();
+    });
+  } else {
+    focusFirst();
+  }
 
   // The trigger itself owns toggling. Native light dismissal can close before click,
   // which makes a second press open it again in some mobile browsers.
@@ -11853,15 +11900,25 @@ function updateManageSaveButtons(modal) {
   const draft = preset ? state.presetDraft : state.wbDraft;
   if (!draft?.dirty) return;
   const kind = preset ? 'preset' : 'wb';
-  modal.querySelectorAll(`[data-manage-save]:disabled, .st-ps-flat-popover [data-action="reset-${kind}-draft"]:disabled`)
+  modal.querySelector('.st-ps-flat-footer')?.querySelectorAll('[data-manage-save]:disabled')
     .forEach((button) => { button.disabled = false; });
+  const resetButton = modal.querySelector('#st-ps-manage-popover-resource-template')
+    ?.content.querySelector(`[data-action="reset-${kind}-draft"]`);
+  if (resetButton?.disabled) resetButton.disabled = false;
 }
 
 function bindModalDelegatedEvents(modal) {
   bindManageEditorResize(modal);
   bindUniversalPointerDragEvents(modal);
 
-  modal.addEventListener('keydown', (ev) => {
+  const popoverHandlers = new Map();
+  workbenchPopoverEvents.set(modal, popoverHandlers);
+  const onWorkbench = (name, handler) => {
+    modal.addEventListener(name, handler);
+    popoverHandlers.set(name, handler);
+  };
+
+  onWorkbench('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229) return;
     if (ev.key !== 'Enter') return;
     const target = ev.target;
@@ -11886,7 +11943,7 @@ function bindModalDelegatedEvents(modal) {
     }
   });
 
-  modal.addEventListener('focusin', (ev) => {
+  onWorkbench('focusin', (ev) => {
     const target = ev.target;
     if (
       target.classList?.contains('st-ps-idx-input') ||
@@ -11898,7 +11955,7 @@ function bindModalDelegatedEvents(modal) {
     }
   });
 
-  modal.addEventListener('click', async (ev) => {
+  onWorkbench('click', async (ev) => {
     if (
       ev.target.closest(
         '.st-ps-idx-input, .st-ps-order-input, .st-ps-order-chip, .st-ps-drag-handle'
@@ -11914,7 +11971,7 @@ function bindModalDelegatedEvents(modal) {
     if (!action) return;
 
     if (action === 'toggle-manage-popover') {
-      toggleManagePopover(modal, actionEl);
+      toggleManagePopover(modal, actionEl, ev.isTrusted && ev.detail === 0);
       return;
     }
     if (clickedPopover) closeManagePopover(modal);
@@ -13605,7 +13662,7 @@ function bindModalDelegatedEvents(modal) {
     }
   });
 
-  modal.addEventListener('change', async (ev) => {
+  onWorkbench('change', async (ev) => {
     const target = ev.target;
     if (target.id === 'stm_ps_hidden_file_input') {
       const expect = target.getAttribute('data-expect') || 'preset';
@@ -13855,7 +13912,7 @@ function bindModalDelegatedEvents(modal) {
     }
   });
 
-  modal.addEventListener('input', (ev) => {
+  onWorkbench('input', (ev) => {
     const target = ev.target;
     const inputKey = target.getAttribute('data-input');
     if (!inputKey) return;

@@ -3039,8 +3039,15 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   flex: none;
 }
 
+.st-ps-flat-popover-anchor > button {
+  touch-action: manipulation;
+}
+
 .st-ps-flat-popover {
   position: fixed;
+  z-index: 2147483639;
+  contain: layout;
+  animation: st-ps-manage-popover-in 110ms ease-out both;
   inset: auto;
   box-sizing: border-box;
   margin: 0;
@@ -3051,6 +3058,71 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   border: 1px solid var(--manage-edge);
   border-radius: 12px;
   box-shadow: 0 12px 28px rgb(0 0 0 / .16);
+}
+
+.st-ps-flat-popover {
+  --manage-surface: var(--g2, var(--stm-surface-2, #181f2c));
+  --manage-soft: var(--g3, var(--stm-surface-3, #222b39));
+  --manage-edge: var(--stnd-line, #334155);
+  --manage-line: var(--hair, var(--stnd-hairline, #303a48));
+  --manage-text: var(--t1, var(--stnd-text1, #edf1f8));
+  --manage-muted: var(--t2, var(--stnd-text2, #b5bdc9));
+  --manage-accent: var(--stnd-accent, #5975a8);
+  --ps-danger: #d15b59;
+}
+
+.st-ps-flat-popover-anchor > [aria-expanded="true"] {
+  anchor-name: --st-ps-menu-anchor;
+}
+
+.st-ps-flat-popover[data-anchored] {
+  position-anchor: --st-ps-menu-anchor;
+  position-try-fallbacks: --st-ps-menu-above;
+  width: min(170px, calc(100vw - 16px));
+  max-height: min(260px, calc(50dvh - 16px));
+  top: anchor(bottom);
+  right: anchor(right);
+  margin-top: 8px;
+}
+
+.st-ps-flat-popover[data-anchored][data-wide] {
+  width: min(214px, calc(100vw - 16px));
+}
+
+.st-ps-flat-popover[data-anchored][data-align="left"] {
+  left: anchor(left);
+  right: auto;
+}
+
+.st-ps-flat-popover[data-anchored][data-prefer-upward] {
+  position-try-fallbacks: --st-ps-menu-below;
+  top: auto;
+  bottom: anchor(top);
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+@position-try --st-ps-menu-above {
+  top: auto;
+  bottom: anchor(top);
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+@position-try --st-ps-menu-below {
+  top: anchor(bottom);
+  bottom: auto;
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+@keyframes st-ps-manage-popover-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-ps-flat-popover { animation: none; }
 }
 
 .st-ps-flat-popover .st-ps-flat-btn,
