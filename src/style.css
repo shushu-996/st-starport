@@ -10988,6 +10988,7 @@ input.st-pw-themed-search:focus-visible {
 .stn-ct-config-head { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; min-height: 34px; font-size: 13px; }
 .stn-ct-config-head > small { flex: 1 1 82px; min-width: 0; overflow-wrap: anywhere; color: var(--stnd-text3); }
 .stn-ct-config-head > button { margin-inline-start: auto; }
+.stn-ct-link.stn-ct-config-pick { width: 44px; min-height: 40px; padding: 0; font-size: 26px; line-height: 1; }
 .stn-ct-config .stn-ct-x { width: 29px; height: 29px; }
 .stn-ct-picker-search { flex: none; padding: 6px 12px; border-bottom: 1px solid var(--stnd-hairline); }
 .stn-ct-picker-source { justify-content: space-between; flex-wrap: wrap; padding-block: 0; color: var(--stnd-text3); }
