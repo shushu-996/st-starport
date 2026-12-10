@@ -5,13 +5,13 @@
 export type LookKind = 'dark' | 'light' | 'warm';
 
 /** 三套美化的聊天区底色（和 look.css 的 --stnd-canvas 一致）。 */
-export const CANVAS: Record<LookKind, string> = { dark: '#10141c', light: '#f8f7f3', warm: '#f4ecd8' };
+export const CANVAS: Record<LookKind, string> = { dark: '#10141c', light: '#f5f5f5', warm: '#f4ecd8' };
 
 export const QUOTE_COLORS: ({ id: string; label: string } & Record<LookKind, string>)[] = [
   { id: 'khaki', label: '卡其', dark: '#cfc79a', light: '#6f6530', warm: '#655a28' },
   { id: 'orange', label: '柔橙', dark: '#f2a65a', light: '#a8570e', warm: '#97490b' },
   { id: 'pink', label: '雾粉', dark: '#efa7b9', light: '#b4486a', warm: '#a03f58' },
-  { id: 'teal', label: '青绿', dark: '#7fd1c2', light: '#1f7f72', warm: '#22685c' },
+  { id: 'teal', label: '青绿', dark: '#7fd1c2', light: '#1f7b6e', warm: '#22685c' },
   { id: 'violet', label: '淡紫', dark: '#b9a7ff', light: '#6a54c8', warm: '#6b4fa8' },
   { id: 'blue', label: '天蓝', dark: '#8ec5ff', light: '#2a6fb5', warm: '#2f6596' },
 ];

@@ -2236,24 +2236,17 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-float-menu, .stn
 
 /* 浅色 / 护眼模式配色 */
 html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
-  --stnd-bg1: #f2f2f7;
-  --stnd-bg2: #ffffff;
-  --stnd-bg2-hover: #e8e9ef;
-  --stnd-bg3: rgba(60, 66, 87, 0.075);
-  --stnd-text1: #1c1c1e;
-  --stnd-text2: rgba(28, 28, 30, 0.68);
-  --stnd-text3: rgba(28, 28, 30, 0.46);
-  --stnd-hairline: rgba(60, 60, 67, 0.09);
-  --stnd-line: rgba(60, 60, 67, 0.14);
-  --SmartThemeBodyColor: #1c1c1e;
-  --t1: #1c1c1e;
-  --t2: rgba(28, 28, 30, 0.68);
-  --t3: rgba(28, 28, 30, 0.46);
-  --g1: #f2f2f7;
-  --g2: #ffffff;
-  --g2h: #e8e9ef;
-  --g3: rgba(60, 66, 87, 0.075);
-  --hair: rgba(60, 60, 67, 0.09);
+  /* 与酒馆页面共用 look.css 中的雪白色板，不再覆盖为另一套浅色。 */
+  --stnd-bg1: inherit;
+  --stnd-bg2: inherit;
+  --stnd-bg2-hover: inherit;
+  --stnd-bg3: inherit;
+  --stnd-text1: inherit;
+  --stnd-text2: inherit;
+  --stnd-text3: inherit;
+  --stnd-hairline: inherit;
+  --stnd-line: inherit;
+  --g2-hover: var(--stnd-bg2-hover);
   --accent: var(--stnd-accent, #3b6de8);
 }
 
@@ -8730,9 +8723,9 @@ html.stn-look.stn-look-warm .stn-bgshade {
   --stn-bgshade-selected-shadow: 0 1px 3px #4b3d2920;
 }
 html.stn-look.stn-look-light .stn-bgshade {
-  --stn-bgshade-track: #eceef2;
-  --stn-bgshade-selected-bg: #fff;
-  --stn-bgshade-selected-ink: #36527b;
+  --stn-bgshade-track: var(--stnd-bg3);
+  --stn-bgshade-selected-bg: var(--stnd-bg2);
+  --stn-bgshade-selected-ink: var(--accent);
 }
 html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   --stn-bgshade-track: #111825;
@@ -9457,6 +9450,17 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
   --ps-danger-bg: #fbe9e7;
 }
 
+html.stn-look.stn-look-light .st-ps-async-dialog {
+  --ps-bg-surface-raised: var(--stnd-bg2);
+  --ps-bg-input: var(--stnd-bg1);
+  --ps-bg-button: var(--stnd-bg2);
+  --ps-bg-button-hover: var(--stnd-bg2-hover);
+  --ps-text-main: var(--stnd-text1);
+  --ps-text-dim: var(--stnd-text2);
+  --ps-text-muted: var(--stnd-text2);
+  --ps-overlay-soft: rgb(0 0 0 / .35);
+}
+
 html.stn-look.stn-look-warm .st-ps-async-dialog {
   --ps-bg-surface-raised: #faf6ec;
   --ps-bg-input: #f4eedf;
@@ -10029,7 +10033,7 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-unit[data-pw-drop="before"]::after { top: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-unit[data-pw-drop="after"]::after { bottom: 0; }
 
-/* Wardrobe home controls: four fixed filters, a separate maintenance menu, and a scan footer. */
+/* Wardrobe home controls: four fixed filters, a maintenance menu, and a scan footer. */
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-home-card {
   flex: none; min-width: 0; padding: 9px 10px 0; border: 1px solid var(--pw-quiet-divider);
   border-radius: 14px; background: var(--st-pw-dialog-bg);
@@ -10358,6 +10362,89 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-flat-list-body { gap: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-body { padding-inline: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-head { padding-inline: var(--pw-flat-inset); }
+
+/* Phone wardrobe is one continuous surface below the StarPort module bar. */
+@media (max-width: 899px) {
+  .stn-dock:has(> .stn-body > .stn-dock-global > .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
+    box-sizing: border-box;
+  }
+  .stn-dock-global:has(> .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) > .stn-dock-subtabs {
+    margin-bottom: 0;
+  }
+  .stn-dock > .stn-body:has(> .stn-dock-global > .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
+    padding-inline: 0 !important;
+    padding-block-end: 0 !important;
+    scrollbar-gutter: auto;
+    overflow: hidden;
+  }
+  .stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar {
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    border: 0 !important;
+  }
+  .stn-sheet-body:has(> .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
+    scrollbar-gutter: auto;
+    overflow: hidden;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe > .st-pw-wardrobe-dialog {
+    margin: 0; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-banner {
+    box-sizing: border-box; background: var(--stnd-bg1); border-radius: 10px;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-label {
+    padding-inline: 0; border: 0; background: transparent;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-label::before { content: "· "; }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search {
+    grid-template-columns: minmax(0, 1fr) auto 34px; gap: 6px;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search input.st-pw-themed-search {
+    min-width: 0; width: 100%; box-sizing: border-box; margin: 0;
+    background-color: var(--stnd-bg1) !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search > .st-pw-organize-wrap > details > summary {
+    width: 34px; min-width: 34px; height: 34px; min-height: 34px; box-sizing: border-box;
+    padding: 0; background: var(--stnd-bg1); border: 0;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search > .st-pw-organize-wrap.is-filtering > details > summary {
+    color: var(--st-pw-accent);
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-four-filters {
+    border-top: 0; padding-block: 1px 8px !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-four-filters .st-pw-filter-pill {
+    border-radius: 999px !important;
+    font-size: clamp(12px, 3.53vw, 14px) !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-four-filters button.st-pw-filter-pill.active {
+    background: color-mix(in srgb, var(--st-pw-accent) 12%, transparent) !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-mobile-band {
+    box-sizing: border-box; flex: 0 0 8px; height: 8px;
+    background: var(--stnd-canvas, var(--stnd-bg1));
+    border-block: 1px solid var(--stnd-hairline);
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-list-prefs-bar {
+    box-sizing: border-box; background: var(--stnd-bg2); border-top: 0;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-folder-header {
+    background-color: var(--stnd-bg2);
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-organize-wrap .st-pw-quiet-menu .st-pw-action-menu-items > [hidden] {
+    display: none !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-organize-wrap .st-pw-filter-card:not([hidden]) {
+    box-sizing: border-box; display: grid; gap: 9px;
+    width: min(300px, calc(100vw - 40px)); padding: 4px;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe [data-pw-filter-back] {
+    padding: 1px 5px; min-height: 28px; border: 0; background: transparent;
+    color: var(--st-pw-em); text-align: start; cursor: pointer;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-organize-wrap > details .st-pw-active-extras { padding: 3px 9px; }
+}
 
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane {
   min-block-size: 0 !important; overflow-y: auto !important;
