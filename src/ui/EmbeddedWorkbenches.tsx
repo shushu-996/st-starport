@@ -82,13 +82,26 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   );
 }
 
-export function EmbeddedStitcherView({ domain, targetName, view = 'manage' }: {
+export interface StitcherTargetRequest {
+  name: string;
+  seq: number;
+}
+
+export function EmbeddedStitcherView({
+  domain,
+  view = 'manage',
+  targetRequest = null,
+  defaultTargetName,
+}: {
   domain: 'preset' | 'worldbook';
-  targetName?: string;
   view?: 'manage' | 'stitch';
+  targetRequest?: StitcherTargetRequest | null;
+  defaultTargetName?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const mountedTarget = useRef<{ domain: typeof domain; targetName?: string }>();
+  const unmountRef = useRef<(() => void) | undefined>(undefined);
+  const appliedSeqRef = useRef<number>(0);
+  const mountedOnceRef = useRef<boolean>(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -101,27 +114,42 @@ export function EmbeddedStitcherView({ domain, targetName, view = 'manage' }: {
   }, []);
 
   useEffect(() => {
+    return () => {
+      mountedOnceRef.current = false;
+      try { unmountRef.current?.(); } catch { /* ignore */ }
+      unmountRef.current = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
     let alive = true;
-    let unmountFn: (() => void) | undefined;
-    const mode = view === 'stitch' ? domain : domain === 'preset' ? 'manage_preset' : 'manage_wb';
-    setLoading(true);
+    const mode = domain === 'preset'
+      ? (view === 'stitch' ? 'preset' : 'manage_preset')
+      : (view === 'stitch' ? 'worldbook' : 'manage_wb');
+    const explicitTarget =
+      targetRequest && targetRequest.seq !== appliedSeqRef.current
+        ? targetRequest.name
+        : '';
+    if (!mountedOnceRef.current) {
+      setLoading(true);
+    }
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
-      unmountFn = m.unmountInlineStitcher;
-      const previous = mountedTarget.current;
-      const requested = previous?.domain === domain && previous.targetName === targetName ? undefined : targetName;
-      mountedTarget.current = { domain, targetName };
-      await m.mountInlineStitcher(hostRef.current, mode, requested);
-      if (alive) setLoading(false);
+      unmountRef.current = m.unmountInlineStitcher;
+      if (targetRequest && explicitTarget) appliedSeqRef.current = targetRequest.seq;
+      await m.mountInlineStitcher(hostRef.current, mode, explicitTarget, defaultTargetName ?? '');
+      if (alive) {
+        mountedOnceRef.current = true;
+        setLoading(false);
+      }
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline stitcher', err);
       if (alive) setLoading(false);
     });
     return () => {
       alive = false;
-      try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [domain, targetName, view]);
+  }, [domain, view, targetRequest, defaultTargetName]);
 
   return (
     <div class="stm-embedded-host">

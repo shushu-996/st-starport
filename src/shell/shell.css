@@ -252,6 +252,10 @@ body.stn-shell > .TH-popup {
 body #completion_prompt_manager_popup {
   pointer-events: auto !important;
 }
+body.stn-shell.stn-open-modal #character_popup.open {
+  z-index: 2147483645 !important;
+  pointer-events: auto !important;
+}
 body .select2-container--open,
 body .select2-container--open .select2-dropdown {
   z-index: 2147483646 !important;

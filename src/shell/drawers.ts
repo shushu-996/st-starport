@@ -7,6 +7,7 @@
  */
 import { effect, signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
+import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
 import { currentChatKey } from './recent';
 import { shellOn } from './Shell';
 
@@ -203,35 +204,22 @@ const NESTED_OF: Partial<Record<DrawerKey, { layer: string; close: string }[]>> 
   preset: [{ layer: '#completion_prompt_manager_popup', close: '#completion_prompt_manager_popup_entry_form_close' }],
   characters: [{ layer: '#character_popup', close: '#character_cross' }],
 };
+const nestedLayerGuard = createNestedLayerGuard();
+
 function closeNestedOf(key: DrawerKey): void {
   const layers = NESTED_OF[key];
   if (!layers) return;
+  if (!document.body.classList.contains('stn-shell')) return;
   // 下一帧再看：在面板正在关的这一刻读样式会逼浏览器马上重新计算整页样式（手机上 60 多毫秒）
   requestAnimationFrame(() => {
     for (const { layer, close } of layers) {
+      if (!nestedLayerGuard.shouldCloseNestedLayer(layer)) continue;
       const el = document.querySelector<HTMLElement>(layer);
       if (!el || getComputedStyle(el).display === 'none') continue;
       // 用原生 click：酒馆用 addEventListener 绑的，jQuery 的 trigger 触发不到
       document.querySelector<HTMLElement>(close)?.click();
     }
   });
-}
-
-/**
- * 酒馆在面板外面一按下（输入框、弹窗除外）就收起没钉住的面板。三栏界面里面板是盖在暗色背景上的一层，
- * 面板外面只有两种东西：暗色背景，和后来盖在面板上面的东西（高级定义、导出格式菜单、别的插件的小窗）。
- * 只有按暗色背景才该关面板；按上面那些时，先把开着的面板临时钉住，酒馆这次就不收，这次按下处理完再取消。
- * （不然按高级定义的标题，角色面板被收起，closeNestedOf 又跟着把高级定义关掉。）
- */
-function onLayerPress(e: Event): void {
-  const b = document.body;
-  if (!b.classList.contains('stn-shell') || !b.classList.contains('stn-open-modal')) return;
-  const t = e.target;
-  // 暗色背景（body::after，按到的是 body）照常关；按在面板里面酒馆本来就不收
-  if (!(t instanceof Element) || t === b || t === document.documentElement || t.closest('.openDrawer')) return;
-  const pinned = [...document.querySelectorAll<HTMLElement>('.drawer-content.openDrawer:not(.pinnedOpen)')];
-  for (const p of pinned) p.classList.add('pinnedOpen');
-  if (pinned.length) setTimeout(() => { for (const p of pinned) p.classList.remove('pinnedOpen'); }, 0);
 }
 
 function syncOpenState(): void {
@@ -244,6 +232,7 @@ function syncOpenState(): void {
   const prevExt = openExt.value;
   if (ext.length !== prevExt.length || ext.some((k, i) => k !== prevExt[i])) openExt.value = ext;
   document.body.classList.toggle('stn-open-modal', open.length > 0 || ext.length > 0);
+  syncAllNestedPopupLayers();
 }
 
 // ------------------------------------------- 别的插件加在顶栏的面板 ---
@@ -409,6 +398,7 @@ function onKeyDown(e: KeyboardEvent): void {
 function onBackdropDown(e: MouseEvent): void {
   if (!document.body.classList.contains('stn-shell') || !document.body.classList.contains('stn-open-modal')) return;
   if (e.target !== document.body && e.target !== document.documentElement) return;
+  nestedLayerGuard.releaseTemporaryPins();
   setTimeout(closeAllOpen, 0);
 }
 
@@ -467,8 +457,50 @@ export function installDrawers(): void {
   // capture：在酒馆自己的 Esc 处理（会先关掉嵌套的那一层）之前判断，免得关完那一层又把面板也关了
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('mousedown', onBackdropDown);
-  // capture：要赶在酒馆收面板（绑在 <html> 上，冒泡阶段）之前
-  for (const type of ['mousedown', 'touchstart']) document.addEventListener(type, onLayerPress, { capture: true, passive: true });
+  // capture：要赶在酒馆（<html> 冒泡阶段）和第三方主题（pointerdown/click）收面板之前
+  for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
+    document.addEventListener(type, nestedLayerGuard.onLayerPress, { capture: true, passive: true });
+  }
+  // 监听原生嵌套弹窗（如 #character_popup）的显示/样式变化，防止第三方主题将其 z-index 压到抽屉下面
+  // 兼容 Luker 异步模板渲染：用 WeakSet 按需补挂 observer，并轻量监听 body / #movingDivs 直接子节点挂载
+  const observedPopups = new WeakSet<HTMLElement>();
+  const observedPopupRoots = new WeakSet<HTMLElement>();
+  const popupMo = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.target instanceof HTMLElement) syncNestedPopupLayer(m.target);
+    }
+  });
+  const popupRootMo = new MutationObserver(() => ensurePopupObservers());
+  const ensurePopupObservers = () => {
+    for (const root of [document.body, document.getElementById('movingDivs')]) {
+      if (root && !observedPopupRoots.has(root)) {
+        observedPopupRoots.add(root);
+        popupRootMo.observe(root, { childList: true });
+      }
+    }
+    for (const sel of NESTED_POPUP_SELECTORS) {
+      const popupEl = document.querySelector<HTMLElement>(sel);
+      if (!popupEl) continue;
+      if (!observedPopups.has(popupEl)) {
+        observedPopups.add(popupEl);
+        popupMo.observe(popupEl, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+      }
+      syncNestedPopupLayer(popupEl);
+    }
+  };
+  ensurePopupObservers();
+  // 切开/关闭三栏模式或打开任意抽屉时同步清理/抬高层级并按需补挂 observer
+  effect(() => { void shellOn.value; void openDrawers.value; ensurePopupObservers(); });
+  // 事件委托：兼容 Luker 异步挂载 #advanced_div
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    const el = t instanceof Element ? t : (t instanceof Node ? t.parentElement : null);
+    if (el?.closest('#advanced_div')) {
+      ensurePopupObservers();
+      requestAnimationFrame(ensurePopupObservers);
+      setTimeout(ensurePopupObservers, 90);
+    }
+  }, true);
   // 换到别的聊天、回首页时，关掉还开着的面板（手机上面板是整页的，不关就一直盖在新页面上）
   const c = (window as unknown as { SillyTavern?: { getContext?: () => { eventSource?: { on: (e: string, f: () => void) => void }; eventTypes?: Record<string, string> } } }).SillyTavern?.getContext?.();
   // 酒馆在面板「钉住」过、上次关页面时开着的话，刷新后会自己再打开它（手机浏览器没被认成手机时也会）。

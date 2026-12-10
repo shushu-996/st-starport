@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.82.js",
-  "css": "dist/style-3.2.22-test.82.css",
+  "js": "dist/entry-3.2.22-test.83.js",
+  "css": "dist/style-3.2.22-test.83.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.82",
+  "version": "3.2.22-test.83",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "手机角色总表只渲染可见和邻近的行，往下滑即可浏览全部角色；保留横滑、固定列和全量搜索。"
+  "stn_whats_new": "预设与世界书缝合采用通栏两步界面，切换页签保留草稿；修复角色高级定义弹窗层级和误关闭。"
 }
