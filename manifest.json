@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.80.js",
-  "css": "dist/style-3.2.22-test.80.css",
+  "js": "dist/entry-3.2.22-test.81.js",
+  "css": "dist/style-3.2.22-test.81.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.80",
+  "version": "3.2.22-test.81",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "手机三栏左栏关闭后停止参与页面排版；键盘引起的尺寸变化不再触发主题配色刷新。"
+  "stn_whats_new": "手机全屏打开星航台时，暂停背后聊天的排版；退出保留滚动位置，滑块透视预览照常。"
 }

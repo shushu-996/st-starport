@@ -1367,12 +1367,19 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
   .stn-sheet:not(.stn-kb-editing):not(.stn-imp):not(.stm-nai-sheet) {
     height: var(--stn-full-vh, 100dvh);
   }
-  /* 手机全屏打开星航台或工具箱面板时（非拖动滑块透视状态），冻结背面被完全遮挡的 #sheld / 画廊 / 侧栏高度为静止高度，彻底消除收键盘时背面聊天区陪跑重排 */
+  /* 手机全屏打开星航台或工具箱时，先固定背后聊天、画廊和侧栏的高度。 */
   html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) #sheld {
     height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h)) !important;
     max-height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h)) !important;
     contain: layout style;
     pointer-events: none !important;
+  }
+  /* Only the fullscreen sheet is opaque over the entire chat. Lock rendering
+     on its underlying container, not on #chat itself: the nested scroller
+     keeps its position and the composer/message DOM remain mounted. The
+     slider's live preview deliberately removes this optimization. */
+  html:not(.stm-slider-peeking) body.stn-shell.stn-sheet-open #sheld {
+    content-visibility: hidden;
   }
   html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) .stn-home-gallery {
     height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h));
