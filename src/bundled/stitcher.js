@@ -99,6 +99,7 @@ const state = {
   modalOpen: false,
   workspaceView: 'stitch', // 'stitch' | 'manage'
   manageOrganize: { preset: false, worldbook: false },
+  manageRegexOrganize: false,
   manageDomain: 'preset', // 'preset' | 'worldbook'
   manageSearch: '',
   managePresetFilter: 'all_ordered', // 'all_ordered' | 'custom_only' | 'enabled_only'
@@ -6906,6 +6907,7 @@ async function applyPickedResourceValue(side, val) {
       state.manageSelectedPresetIds.clear();
       state.manageLastClickedPresetId = '';
       state.manageOrganize.preset = false;
+      state.manageRegexOrganize = false;
       applySourceTargetDomainPair(curSrcDomain, 'preset');
       state.pickerOpenFor = '';
       state.pickerShowAll = false;
@@ -9390,73 +9392,70 @@ function renderStandaloneManagePaneHtml() {
     }
 
     if (draft && targetRegexes.length > 0 && !isSearching) {
+      const regexOrganize = state.manageRegexOrganize;
       listHtml += `
-        <div class="st-ps-section-divider">
+        <div class="st-ps-section-divider st-ps-manage-bound-heading">
           <span>预设绑定正则 (${targetRegexes.length})</span>
+          <button type="button" class="st-ps-flat-btn" data-action="toggle-manage-regex-organize" aria-pressed="${regexOrganize}">${regexOrganize ? '完成' : '整理'}</button>
         </div>
-        ${targetRegexes
-          .map((rx, rIdx) => {
-            const isRxExpanded = state.expandedTargetRegexIds.has(rx.id);
-            const savedRxBatch = savedBatchByRegexId.get(rx.id);
-            return `
-              <div class="st-ps-row st-ps-manage-row" data-target-regex-id="${escapeAttr(rx.id)}">
-                <div class="st-ps-row-head" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">
-                  <span class="st-ps-idx">R${rIdx + 1}</span>
-                  <button type="button" class="st-ps-enable-pill ${rx.enabled ? 'is-on' : 'is-off'}" data-action="toggle-target-regex-enable" data-regex-id="${escapeAttr(rx.id)}">${rx.enabled ? '已开' : '停用'}</button>
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line"><span class="st-ps-row-title">${escapeHtml(rx.scriptName)}</span></div>
-                    <div class="st-ps-row-meta-line"><span class="st-ps-rx-tag">正则</span><span class="st-ps-meta-tag">${escapeHtml(rx.scopeLabel)}</span></div>
-                  </div>
-                  ${savedRxBatch ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedRxBatch.batchId)}">拆回</button>` : ''}
-                  <div class="st-ps-row-btns is-always">
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-regex" data-dir="up" data-regex-id="${escapeAttr(rx.id)}"><i class="fa-solid fa-arrow-up"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-regex" data-dir="down" data-regex-id="${escapeAttr(rx.id)}"><i class="fa-solid fa-arrow-down"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}"><i class="fa-solid ${isRxExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
-                    ${savedRxBatch ? '' : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}" title="删除此预设正则"><i class="fa-solid fa-xmark"></i></button>`}
-                  </div>
+        ${targetRegexes.map((rx, index) => {
+          const attrs = `data-regex-id="${escapeAttr(rx.id)}"`;
+          const expanded = !regexOrganize && state.expandedTargetRegexIds.has(rx.id);
+          const savedBatch = savedBatchByRegexId.get(rx.id);
+          return `
+            <div class="st-ps-row st-ps-manage-row" data-target-regex-id="${escapeAttr(rx.id)}">
+              <div class="st-ps-row-head" ${regexOrganize ? '' : 'data-action="toggle-target-regex-expand"'} ${attrs}>
+                <span class="st-ps-flat-index">R${index + 1}</span>
+                <div class="st-ps-row-main">
+                  <div class="st-ps-row-title-line"><span class="st-ps-row-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span></div>
+                  <div class="st-ps-row-meta-line"><span class="st-ps-meta-tag">${escapeHtml(rx.scopeLabel)}</span></div>
                 </div>
-                ${
-                  isRxExpanded
-                    ? `<div class="st-ps-inline-editor">
-                        <div class="st-ps-editor-row">
-                          <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(rx.scriptName)}" data-input="edit-draft-regex-name" data-regex-id="${escapeAttr(rx.id)}" />
-                          <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(rx.findRegex)}" data-input="edit-draft-regex-find" data-regex-id="${escapeAttr(rx.id)}" />
-                        </div>
-                        <textarea class="text_pole st-ps-ed-textarea" rows="3" data-input="edit-draft-regex-replace" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.replaceString)}</textarea>
-                      </div>`
-                    : ''
-                }
-              </div>`;
-          })
-          .join('')}
+                ${regexOrganize ? `<div class="st-ps-flat-step">
+                  ${renderManageAction('move-draft-preset-regex', 'chevron-up', '上移', `data-dir="up" ${attrs} ${index === 0 ? 'disabled' : ''}`, 'is-step')}
+                  ${renderManageAction('move-draft-preset-regex', 'chevron-down', '下移', `data-dir="down" ${attrs} ${index === targetRegexes.length - 1 ? 'disabled' : ''}`, 'is-step')}
+                </div>` : `
+                  ${savedBatch ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}">拆回</button>` : ''}
+                  ${renderManageSwitch('toggle-target-regex-enable', rx.enabled, attrs, '启用正则')}
+                  <button type="button" class="st-ps-flat-btn is-icon" data-action="toggle-target-regex-expand" ${attrs} aria-expanded="${expanded}" aria-label="${expanded ? '收起' : '展开编辑'}"><i class="fa-solid fa-chevron-${expanded ? 'up' : 'right'}" aria-hidden="true"></i></button>`}
+              </div>
+              ${expanded ? `<div class="st-ps-inline-editor">
+                <div class="st-ps-editor-row">
+                  <input type="text" class="text_pole st-ps-ed-title" aria-label="正则名称" value="${escapeAttr(rx.scriptName)}" data-input="edit-draft-regex-name" ${attrs} />
+                </div>
+                <textarea class="text_pole st-ps-ed-textarea" rows="2" aria-label="查找正则" placeholder="查找正则" data-input="edit-draft-regex-find" ${attrs}>${escapeHtml(rx.findRegex)}</textarea>
+                <textarea class="text_pole st-ps-ed-textarea" rows="2" aria-label="替换内容" placeholder="替换内容" data-input="edit-draft-regex-replace" ${attrs}>${escapeHtml(rx.replaceString)}</textarea>
+                <div class="st-ps-flat-editor-actions">
+                  <span class="st-ps-subbar-spacer"></span>
+                  ${savedBatch ? '' : renderManageAction('delete-draft-preset-regex', 'trash-can', '删除', attrs, 'is-danger')}
+                  <button type="button" class="st-ps-flat-btn" data-action="toggle-target-regex-expand" ${attrs}>收起</button>
+                </div>
+              </div>` : ''}
+            </div>`;
+        }).join('')}
       `;
     }
 
     if (draft && targetScripts.length > 0 && !isSearching) {
       listHtml += `
-        <div class="st-ps-section-divider">
+        <div class="st-ps-section-divider st-ps-manage-bound-heading">
           <span>预设绑定脚本 (${targetScripts.length})</span>
         </div>
         ${targetScripts
           .map((sc, sIdx) => {
             const isScExpanded = state.expandedTargetScriptIds.has(sc.id);
             const savedScBatch = savedBatchByScriptId.get(sc.id);
+            const attrs = `data-script-id="${escapeAttr(sc.id)}"`;
             return `
               <div class="st-ps-row st-ps-manage-row" data-target-script-id="${escapeAttr(sc.id)}">
                 <div class="st-ps-row-head" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
-                  <span class="st-ps-idx">S${sIdx + 1}</span>
-                  <button type="button" class="st-ps-enable-pill ${sc.enabled ? 'is-on' : 'is-off'}" data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}">${sc.enabled ? '已开' : '停用'}</button>
+                  <span class="st-ps-flat-index">S${sIdx + 1}</span>
                   <div class="st-ps-row-main">
                     <div class="st-ps-row-title-line"><span class="st-ps-row-title">${escapeHtml(sc.name)}</span></div>
-                    <div class="st-ps-row-meta-line"><span class="st-ps-script-tag">${sc.isFolder ? '脚本夹' : '脚本'}</span><span class="st-ps-meta-tag">${escapeHtml(sc.scopeLabel)}</span><span class="st-ps-char-count">${sc.lineCount}行</span></div>
+                    <div class="st-ps-row-meta-line"><span class="st-ps-meta-tag">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行</span></div>
                   </div>
                   ${savedScBatch ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}">拆回</button>` : ''}
-                  <div class="st-ps-row-btns is-always">
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}"><i class="fa-solid fa-arrow-up"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}"><i class="fa-solid fa-arrow-down"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}"><i class="fa-solid ${isScExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
-                    ${savedScBatch ? '' : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}" title="删除此预设脚本"><i class="fa-solid fa-xmark"></i></button>`}
-                  </div>
+                  ${renderManageSwitch('toggle-target-script-enable', sc.enabled, attrs, '启用脚本')}
+                  <button type="button" class="st-ps-flat-btn is-icon" data-action="toggle-target-script-expand" ${attrs} aria-expanded="${isScExpanded}" aria-label="${isScExpanded ? '收起' : '展开编辑'}"><i class="fa-solid fa-chevron-${isScExpanded ? 'up' : 'right'}" aria-hidden="true"></i></button>
                 </div>
                 ${
                   isScExpanded
@@ -9465,6 +9464,13 @@ function renderStandaloneManagePaneHtml() {
                           <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
                         </div>
                         ${sc.isFolder ? `<div class="st-ps-detail-keys">脚本文件夹（共 ${sc.childCount} 项）</div>` : `<textarea class="text_pole st-ps-ed-textarea" rows="5" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`}
+                        <div class="st-ps-flat-editor-actions">
+                          ${renderManageAction('move-draft-preset-script', 'chevron-up', '上移', `data-dir="up" ${attrs} ${sIdx === 0 ? 'disabled' : ''}`)}
+                          ${renderManageAction('move-draft-preset-script', 'chevron-down', '下移', `data-dir="down" ${attrs} ${sIdx === targetScripts.length - 1 ? 'disabled' : ''}`)}
+                          <span class="st-ps-subbar-spacer"></span>
+                          ${savedScBatch ? '' : renderManageAction('delete-draft-preset-script', 'trash-can', '删除', attrs, 'is-danger')}
+                          <button type="button" class="st-ps-flat-btn" data-action="toggle-target-script-expand" ${attrs}>收起</button>
+                        </div>
                       </div>`
                     : ''
                 }
@@ -9857,6 +9863,7 @@ function renderWorkbenchModal() {
                   <button type="button" class="st-ps-step-btn ${state.mobilePane === 'right' ? 'is-active' : ''}" data-action="set-mobile-pane" data-pane="right">
                     ② 排 B 与保存 ${(activeSelectedCount + draftDirtyCount) > 0 ? `<span class="st-ps-step-badge">${activeSelectedCount + draftDirtyCount}</span>` : ''}
                   </button>
+                  ${modal.classList.contains('stm-embedded-stitcher') ? `<button type="button" class="st-ps-ab-refresh" data-action="refresh-host-lists" aria-label="刷新" title="刷新"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>` : ''}
                 </div>
               </div>
               <div class="st-ps-body is-flat-stitch" data-mobile-pane="${escapeAttr(state.mobilePane)}">
@@ -13182,6 +13189,12 @@ function bindModalDelegatedEvents(modal) {
       if (wasStaged) {
         notifyToast('info', `已从 B 拆回「${wasStaged.name || id}」`);
       }
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'toggle-manage-regex-organize') {
+      ev.stopPropagation();
+      state.manageRegexOrganize = !state.manageRegexOrganize;
       renderWorkbenchModal();
       return;
     }

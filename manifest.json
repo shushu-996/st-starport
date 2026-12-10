@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.83.js",
-  "css": "dist/style-3.2.22-test.83.css",
+  "js": "dist/entry-3.2.22-test.84.js",
+  "css": "dist/style-3.2.22-test.84.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.83",
+  "version": "3.2.22-test.84",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设与世界书缝合采用通栏两步界面，切换页签保留草稿；修复角色高级定义弹窗层级和误关闭。"
+  "stn_whats_new": "修复预设和世界书缝合页 A/B 名称被裁掉的问题，更新预设绑定正则与脚本区域。"
 }

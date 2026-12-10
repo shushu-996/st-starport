@@ -3503,6 +3503,14 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   will-change: transform;
 }
 
+.st-ps-flat-manage .st-ps-manage-bound-heading {
+  margin: 0;
+  border-radius: 0;
+  border-color: var(--manage-line);
+  background: transparent;
+  color: var(--manage-text);
+}
+
 /* Flat source and destination panes for stitching. */
 .st-ps-flat-stitch-window {
   --psf-surface: var(--stnd-bg1, var(--g1, #17191e));
@@ -3700,6 +3708,23 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   margin-bottom: 10px;
 }
 
+.st-ps-ab-row > .st-ps-picker-trigger {
+  width: 100%;
+  padding-inline: 6px;
+  gap: 4px;
+}
+
+.st-ps-ab-refresh {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--psf-soft);
+  color: var(--psf-text-sec);
+  cursor: pointer;
+}
+
 :where(.st-ps-flat-stitch-window) .st-ps-ab-arrow {
   text-align: center;
   color: var(--psf-text-muted);
@@ -3714,6 +3739,10 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   padding: 3px;
   border-radius: 10px;
   background: var(--psf-soft);
+}
+
+.stm-embedded-stitcher .st-ps-step-seg {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
 }
 
 :where(.st-ps-flat-stitch-window) .st-ps-step-btn {

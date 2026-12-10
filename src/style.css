@@ -5190,6 +5190,20 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: transparent !important;
 }
 
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window > .st-ps-header {
+  display: none !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-footer.is-flat {
+  background: var(--stnd-bg1, var(--g1, #17191e)) !important;
+  border-radius: 0;
+}
+
 /* 内嵌时隐藏重复的「预设与世界书缝合管理 v1.x」大标题以及第三层「管理预设/管理世界书」切换条，消除双层边框套盒 */
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-title,
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-domain-seg {
