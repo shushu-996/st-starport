@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.97.js",
-  "css": "dist/style-3.3.0-test.97.css",
+  "js": "dist/entry-3.3.0-test.98.js",
+  "css": "dist/style-3.3.0-test.98.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.97",
+  "version": "3.3.0-test.98",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题删除成功后立即在星航台头部显示撤销条，不再等主题列表刷新；保留跟随主题配色和 15 秒进度线。"
+  "stn_whats_new": "手机端角色总表改为纵向列表，搜索复用已读取的资料。点角色可打开配置抽屉，分类整理支持拖拽和批量归入。"
 }

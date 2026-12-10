@@ -1,39 +1,29 @@
-/**
- * 全局工具箱 › 角色：一张表看完每张卡「换到这张卡时」会换成什么，能直接解绑。
- *
- * 数据都是现成的：推荐预设 / 模型 / 美化 / 全局世界书 / 全局正则在 settings().profiles 里（工具箱自己记的），
- * 人设是酒馆自己的「连接」（power_user.persona_descriptions[id].connections）。
- *
- * 一张表，每项一个小块，点 ✕ 解绑，8 秒内可以撤销。预设、模型、人设、美化空着时点「＋ 选…」直接设。行末 ⋯：打开角色档案 / 改回全局。
- * 表格自己滚动、高度不超过窗口，横向滚动条一直在窗口底部；「角色」列和 ⋯ 列固定不动。
- * 点头像和名字也打开行末 ⋯ 的菜单。手机也是这张表（不用一张张点进去改）：「角色」列收窄，没有 ⋯ 列，左右滑看其他列。
- * 名字、各项的值放得下就一行，放不下最多两行，再长加「…」（全名：电脑鼠标移上去；手机名字看菜单顶上，值看选择框）。
- *
- * 「—」= 不换（保持换卡前的）。例外直接写出来：模型用预设专用模型、人设用酒馆的默认人设、美化用全局美化。
- */
 import { memo } from 'preact/compat';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { rowAnchorShift, rowOffsets, tableWindow } from '../../core/tableWindow';
-import { matchSearch } from '../../core/text';
-import { allCharacters, apiLabel, archiveVersion, presetApi, presetNames, setCardTheme, thumbnailUrl, zhCompare } from '../../tools/cards/cards';
-import { globalValue, presetModel, profileOf, regexName, revertCard, setCardItem } from '../../tools/env/setup';
-import { loadThemes, LOOKS, stThemes, themesLoading } from '../../look/look';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { unnamedRegex } from '../../core/setup';
+import { charsTick } from '../../shell/characters';
+import { personaStatus } from '../../shell/StatusBar';
+import { searchKey } from '../../core/text';
+import { apiLabel, archiveVersion, presetApi, presetNames, setCardTheme, thumbnailUrl, worldNames, zhCompare } from '../../tools/cards/cards';
+import { globalRegex, globalValue, presetModel, profileOf, regexName, revertCard, setCardItem, setGlobal, setGlobalModel } from '../../tools/env/setup';
+import { currentStTheme, loadThemes, LOOKS, lookId, lookOn, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
 import { cardLookTick, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { getCompatStorage } from '../../core/legacyCompat';
 import { envReport } from '../../tools/env/env';
-import { currentModel, modelLabel, modelsApply, stModelList, type ModelChoice } from '../../tools/model';
-import { APP_NAME, ctx, currentCharacter, loaded, settings, toast, type Any, type EnvProfile } from '../../st/st';
+import { currentModel, modelLabel, modelsApply, sameModel, stModelList, type ModelChoice } from '../../tools/model';
+import { APP_NAME, ctx, currentCharacter, toast, type Any, type EnvProfile } from '../../st/st';
 import { undoable } from '../undo';
 import { openImport } from '../quickImport';
 import { personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
 import { LOOK_NAME } from '../copy';
 import { Empty, Tag } from '../common';
 import { MoreMenu } from '../Menu';
-import { GLOBAL_TAB_LABELS, openCharFolderManager, openDetail } from '../views';
+import { GLOBAL_TAB_LABELS, openCharFolderManager, openDetail, setGlobalTab } from '../views';
 import { charFoldersTick, foldersOfCard, listCharFolders } from '../../tools/cards/charFolders';
-import { bindPersona, boundPersonas, personaTick, unbindPersona, watchPersonas } from './parts';
+import { bindPersona, personaTick, unbindPersona, watchPersonas } from './parts';
 import { MenuHead, ModelForm, Popup, type Opt } from './setupParts';
 import { IconPicker } from '../../shell/Home';
+import { isPhone } from '../Menu';
 
 const COL = { preset: '预设', model: '模型', persona: '用户人设', theme: '美化', worlds: '全局世界书', regex: '全局正则' } as const;
 const SHOW = 3;
@@ -42,6 +32,10 @@ interface Row {
   avatar: string;
   name: string;
   isCurrent: boolean;
+  folders: string[];
+  searchTerms: string[];
+  worldCount: number;
+  regexCount: number;
   profile?: EnvProfile;
   presetMissing: boolean;
   presetOtherApi: boolean;
@@ -91,9 +85,15 @@ function buildRows(): Row[] {
     const p = profileOf(avatar);
     const personas = personasByCard.get(avatar) ?? [];
     const rec = p?.preset;
+    const name = String(ch.name ?? '');
+    const folders = foldersOfCard(avatar);
     return {
       avatar,
-      name: String(ch.name ?? ''),
+      name,
+      folders,
+      searchTerms: [name, ...folders].map(searchKey),
+      worldCount: Object.keys(p?.worlds ?? {}).length,
+      regexCount: Object.keys(p?.regex ?? {}).length,
       isCurrent: avatar === cur,
       profile: p,
       presetMissing: !!rec && rec.api === api && !presets.has(rec.name),
@@ -228,21 +228,15 @@ function Pill({ text, onRemove, tone, sub, full }: { text: string; onRemove?: ()
 const Dash = () => <span class="stn-ct-none">—</span>;
 const Soft = ({ text, sub }: { text: string; sub: string }) => <span class="stn-ct-soft">{text}<small>{sub}</small></span>;
 
-function ListCell({ r, k, expanded }: { r: Row; k: ListKey; expanded?: Set<string> }) {
-  const key = JSON.stringify([r.avatar, k]);
-  const [all, setAll] = useState(() => expanded?.has(key) ?? false);
-  const toggle = () => {
-    if (all) expanded?.delete(key);
-    else expanded?.add(key);
-    setAll(!all);
-  };
+function ListCell({ r, k }: { r: Row; k: ListKey }) {
+  const [all, setAll] = useState(false);
   const list = listOf(r, k);
   if (!list.length) return <Dash />;
   const shown = all ? list : list.slice(0, SHOW);
   return (
     <span class="stn-ct-pills">
       {shown.map(([key, text]) => <Pill key={key} text={text} onRemove={() => unbindItem(r, k, key, text)} />)}
-      {list.length > SHOW && <button type="button" class="stn-ct-more" onClick={toggle}>{all ? '收起' : `+${list.length - SHOW}`}</button>}
+      {list.length > SHOW && <button type="button" class="stn-ct-more" onClick={() => setAll(!all)}>{all ? '收起' : `+${list.length - SHOW}`}</button>}
     </span>
   );
 }
@@ -290,16 +284,10 @@ function RowMenu({ r, children }: { r: Row; children?: preact.ComponentChildren 
 // ------------------------------------------------------------ 页面 ---
 
 function useRows(): Row[] {
-  // 改了推荐 / 记住的设置（archiveVersion）、人设绑定（personaTick）、换了聊天（envReport）都重新算
-  void personaTick.value;
-  void archiveVersion.value;
-  void envReport.value;
-  void stThemes.value;
-  void cardLookTick.value;
   useEffect(watchPersonas, []);
   // 要知道记的美化还在不在
   useEffect(() => { if (!stThemes.value.length && !themesLoading.value) void loadThemes(); }, []);
-  return buildRows();
+  return useMemo(buildRows, [personaTick.value, archiveVersion.value, envReport.value, stThemes.value, cardLookTick.value, charsTick.value]);
 }
 
 type Sort = 'custom' | 'recent' | 'name';
@@ -325,58 +313,162 @@ function Toolbar({ q, setQ, sort, setSort, count }: { q: string; setQ: (v: strin
 }
 
 const TABLE_PAGE = 80;
+const MOBILE_PAGE = 30;
+type FolderFilter = string | null;
+type FolderInfo = ReturnType<typeof listCharFolders>;
+type CardDrawerTarget = { kind: 'global' } | { kind: 'card'; avatar: string };
 
 export function CardsTablePage() {
-  void charFoldersTick.value;
   const rows = useRows();
-  const folderInfo = listCharFolders();
-  return <CardsTableBody rows={rows} folderInfo={folderInfo} />;
+  const folderInfo = useMemo(listCharFolders, [charFoldersTick.value, archiveVersion.value, charsTick.value]);
+  const [phone, setPhone] = useState(isPhone);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(max-width: 1000px)');
+    const change = () => setPhone(mq?.matches ?? false);
+    mq?.addEventListener?.('change', change);
+    return () => mq?.removeEventListener?.('change', change);
+  }, []);
+  return <CardsTableBody key={String(phone)} rows={rows} folderInfo={folderInfo} defaults={phone ? globals() : undefined} />;
 }
 
-// Search state stays here so each character typed doesn't rebuild the roster
-// and reread saved card settings from the host.
-function CardsTableBody({ rows, folderInfo }: { rows: Row[]; folderInfo: ReturnType<typeof listCharFolders> }) {
+function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInfo: FolderInfo; defaults?: ReturnType<typeof globals> }) {
+  const phone = Boolean(defaults);
   const [q, setQ] = useState('');
-  const [folderFilter, setFolderFilter] = useState<string>('ALL');
-  const [extra, setExtra] = useState(0);
-  const [phone, setPhone] = useState(() => typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const mq = matchMedia('(max-width: 1000px)');
-    const change = () => { setPhone(mq.matches); setExtra(0); };
-    mq.addEventListener?.('change', change);
-    return () => mq.removeEventListener?.('change', change);
-  }, []);
-  const page = phone ? 32 : TABLE_PAGE;
-  const virtual = phone && typeof ResizeObserver === 'function';
-  const expanded = useRef(new Set<string>());
+  const [selectedFolder, setFolder] = useState<FolderFilter>(null);
+  const [limit, setLimit] = useState(phone ? MOBILE_PAGE : TABLE_PAGE);
   const [sort, setSortState] = useState<Sort>(() => {
-    const v = getCompatStorage(SORT_KEY) as Sort;
-    return v && v in SORT_TEXT ? v : 'custom';
+    const value = getCompatStorage(SORT_KEY);
+    return value && Object.hasOwn(SORT_TEXT, value) ? value as Sort : 'custom';
   });
-  const setSort = (v: Sort) => { setSortState(v); setExtra(0); try { localStorage.setItem(SORT_KEY, v); } catch { /* ignore */ } };
-  const shown = useMemo(() => sortRows(rows.filter((r) => {
-    const fs = foldersOfCard(r.avatar);
-    if (folderFilter === '__UNCAT__' && fs.length > 0) return false;
-    if (folderFilter !== 'ALL' && folderFilter !== '__UNCAT__' && !fs.includes(folderFilter)) return false;
-    return matchSearch(q, r.name, ...fs);
-  }), sort), [rows, q, sort, folderFilter, charFoldersTick.value]);
-  const visible = virtual || (!phone && q.trim()) ? shown : shown.slice(0, page + extra);
-  const rest = shown.length - visible.length;
+  const list = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const currentFolder = folderInfo.folders.find((f) => f.name === selectedFolder);
+  const folderFilter = currentFolder?.name ?? (selectedFolder === '' ? '' : null);
+  const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
+  const shown = useMemo(() => {
+    const key = searchKey(q);
+    if (!key && folderFilter === null) return sorted;
+    return sorted.filter((r) => {
+      if (folderFilter === '' && r.folders.length) return false;
+      if (currentFolder && !currentFolder.avatars.has(r.avatar)) return false;
+      return !key || r.searchTerms.some((term) => term.includes(key));
+    });
+  }, [sorted, q, folderFilter, currentFolder]);
+
+  const [popup, setPopup] = useState<'folders' | 'sort' | null>(null);
+  const [drawer, setDrawer] = useState<CardDrawerTarget | null>(null);
+  const closeDrawer = useCallback(() => setDrawer(null), []);
+  const openCard = useCallback((avatar: string) => setDrawer({ kind: 'card', avatar }), []);
+  const activeCard = drawer?.kind === 'card' ? rows.find((r) => r.avatar === drawer.avatar) : undefined;
+  const drawerOpen = drawer?.kind === 'global' || Boolean(activeCard);
+
+  const scrollToTop = () => {
+    list.current?.scrollTo({ top: 0 });
+    setLimit(phone ? MOBILE_PAGE : TABLE_PAGE);
+  };
+  const selectFolder = (value: FolderFilter) => { setFolder(value); setPopup(null); scrollToTop(); };
+  const search = (value: string) => { setQ(value); setLimit(phone ? MOBILE_PAGE : TABLE_PAGE); };
+  const setSort = (value: Sort) => {
+    setSortState(value);
+    setPopup(null);
+    scrollToTop();
+    try { localStorage.setItem(SORT_KEY, value); } catch { /* storage is optional */ }
+  };
+  const manageFolders = () => {
+    setPopup(null);
+    openCharFolderManager(phone ? undefined : currentFolder?.name);
+  };
+
+  const visible = !phone && q.trim() ? shown : shown.slice(0, limit);
+  const remaining = shown.length - visible.length;
+  useEffect(() => {
+    const marker = sentinel.current;
+    if (!phone || !remaining || !marker || !list.current || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        setLimit((count) => count + MOBILE_PAGE);
+      }
+    }, { root: list.current, rootMargin: '0px 0px 96px' });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [phone, remaining, shown, limit]);
+
+  useEffect(() => {
+    if (!popup) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPopup(null);
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [popup]);
+
+  if (defaults) {
+    return (
+      <div class="stn-page stn-ct stn-ct-mobile">
+        <div class="stn-ct-mobile-content" inert={drawerOpen}>
+          {popup && <div class="stn-ct-pop-scrim" onClick={() => setPopup(null)} />}
+          <div class="stn-ct-mobile-tools">
+            <div class="stn-ct-mobile-toolbar">
+              <button type="button" class="stn-ct-trigger stn-ct-folder-trigger" aria-expanded={popup === 'folders'} onClick={() => setPopup(popup === 'folders' ? null : 'folders')}>
+                <i class="fa-solid fa-folder" aria-hidden="true" />
+                <span>{currentFolder?.name ?? (folderFilter === '' ? '未归类' : '全部角色')} ({currentFolder?.count ?? (folderFilter === '' ? folderInfo.uncategorizedCount : rows.length)})</span>
+                <i class="fa-solid fa-angle-down" aria-hidden="true" />
+              </button>
+              <button type="button" class="stn-ct-trigger" onClick={() => { void openImport(); }}>导入</button>
+              <button type="button" class="stn-ct-trigger" onClick={manageFolders}>分类整理</button>
+            </div>
+            <div class="stn-ct-mobile-toolbar">
+              <SearchBox label="搜索角色" value={q} onInput={search} />
+              <button type="button" class="stn-ct-trigger stn-ct-sort-trigger" aria-expanded={popup === 'sort'} onClick={() => setPopup(popup === 'sort' ? null : 'sort')}>
+                <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /> {SHORT_SORT[sort]} <i class="fa-solid fa-angle-down" aria-hidden="true" />
+              </button>
+            </div>
+            {popup === 'folders' && <FolderPicker info={folderInfo} selected={folderFilter} onPick={selectFolder} onManage={manageFolders} />}
+            {popup === 'sort' && <div class="stn-ct-pop stn-ct-sort-pop">
+              {(Object.keys(SORT_TEXT) as Sort[]).map((key) => (
+                <button type="button" key={key} class="stn-ct-option" aria-pressed={key === sort} onClick={() => setSort(key)}>
+                  <span>{SORT_TEXT[key]}</span>{key === sort && <span aria-hidden="true">✓</span>}
+                </button>
+              ))}
+            </div>}
+          </div>
+          <button type="button" class="stn-ct-defaults" aria-haspopup="dialog" onClick={() => setDrawer({ kind: 'global' })}>
+            <b>全局默认</b>
+            <span class="stn-ct-default-values">{[defaults.preset, defaults.model, defaults.persona, defaults.theme].filter(Boolean).join(' · ')}</span>
+            <small>{shown.length} 张卡</small>
+            <span class="stn-ct-settings">设置 ›</span>
+          </button>
+          <div class="stn-ct-list" ref={list}>
+            {!visible.length && <Empty>没有符合的角色。</Empty>}
+            {visible.map((r) => <MobileCard key={r.avatar} row={r} onOpen={openCard} />)}
+            {remaining > 0 && <div class="stn-ct-more-cards" ref={sentinel}>
+              <button type="button" class="stn-ct-trigger" onClick={() => setLimit((count) => count + MOBILE_PAGE)}>显示更多角色（还有 {remaining} 张）</button>
+            </div>}
+          </div>
+        </div>
+        {drawerOpen && <CardsDrawer row={activeCard} defaults={defaults} onClose={closeDrawer} />}
+      </div>
+    );
+  }
+
   return (
     <div class="stn-page stn-ct">
       <div class="stm-ct-folder-bar">
         <div class="stm-folder-pills">
-          <button type="button" class={`stm-pill ${folderFilter === 'ALL' ? 'active' : ''}`} onClick={() => { setFolderFilter('ALL'); setExtra(0); }}>
+          <button type="button" class={`stm-pill ${folderFilter === null ? 'active' : ''}`} onClick={() => selectFolder(null)}>
             全部角色 ({rows.length})
           </button>
           {folderInfo.folders.map((f) => (
-            <button key={f.name} type="button" class={`stm-pill ${folderFilter === f.name ? 'active' : ''}`} onClick={() => { setFolderFilter(f.name); setExtra(0); }}>
+            <button key={f.name} type="button" class={`stm-pill ${folderFilter === f.name ? 'active' : ''}`} onClick={() => selectFolder(f.name)}>
               <i class="fa-solid fa-folder" aria-hidden="true" /> {f.name} ({f.count})
             </button>
           ))}
           {folderInfo.folders.length > 0 && folderInfo.uncategorizedCount > 0 && (
-            <button type="button" class={`stm-pill ${folderFilter === '__UNCAT__' ? 'active' : ''}`} onClick={() => { setFolderFilter('__UNCAT__'); setExtra(0); }}>
+            <button type="button" class={`stm-pill ${folderFilter === '' ? 'active' : ''}`} onClick={() => selectFolder('')}>
               未归类 ({folderInfo.uncategorizedCount})
             </button>
           )}
@@ -385,26 +477,89 @@ function CardsTableBody({ rows, folderInfo }: { rows: Row[]; folderInfo: ReturnT
           <button type="button" class="stm-ghost-pill" title="打开星航台导入窗口" onClick={() => { void openImport(); }}>
             <i class="fa-solid fa-file-import" aria-hidden="true" /> 导入
           </button>
-          <button type="button" class="stm-ghost-pill primary" onClick={() => openCharFolderManager(folderFilter !== 'ALL' && folderFilter !== '__UNCAT__' ? folderFilter : undefined)}>
+          <button type="button" class="stm-ghost-pill primary" onClick={manageFolders}>
             <i class="fa-solid fa-folder-tree" aria-hidden="true" /> 分类整理
           </button>
         </div>
       </div>
-      <Toolbar q={q} setQ={(v) => { setQ(v); setExtra(0); }} sort={sort} setSort={setSort} count={shown.length} />
+      <Toolbar q={q} setQ={search} sort={sort} setSort={setSort} count={shown.length} />
       {!shown.length && <Empty>没有符合的角色。</Empty>}
-      {visible.length > 0 && <Table rows={visible} virtual={virtual} expanded={virtual ? expanded.current : undefined} filterKey={JSON.stringify([q, folderFilter, sort])} />}
-      {rest > 0 && (
-        <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setExtra((n) => n + (phone ? page : page * 2))}>
-          显示更多角色（还有 {rest} 张）
+      {visible.length > 0 && <Table rows={visible} />}
+      {remaining > 0 && (
+        <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setLimit((count) => count + TABLE_PAGE * 2)}>
+          显示更多角色（还有 {remaining} 张）
         </button>
       )}
     </div>
   );
 }
 
+const SHORT_SORT: Record<Sort, string> = { custom: '专用在前', recent: '最近聊过', name: '按名称' };
+
+function SearchBox({ label, value, onInput }: { label: string; value: string; onInput: (value: string) => void }) {
+  return <label class="stn-ct-quick-search">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
+    <input type="search" aria-label={label} placeholder={`${label}…`} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+  </label>;
+}
+
+function FolderPicker({ info, selected, onPick, onManage }: { info: FolderInfo; selected: FolderFilter; onPick: (value: FolderFilter) => void; onManage: () => void }) {
+  const [query, setQuery] = useState('');
+  const key = searchKey(query);
+  const options = [
+    { name: '全部角色', value: null, count: info.totalChars },
+    { name: '未归类', value: '', count: info.uncategorizedCount },
+    ...info.folders.map((f) => ({ name: f.name, value: f.name, count: f.count })),
+  ].filter((f) => searchKey(f.name).includes(key));
+  return <div class="stn-ct-pop stn-ct-folder-pop">
+    <SearchBox label="搜索分类" value={query} onInput={setQuery} />
+    <div class="stn-ct-pop-list">
+      {options.map((f) => <button type="button" key={JSON.stringify(f.value)} class="stn-ct-option" aria-pressed={f.value === selected} onClick={() => onPick(f.value)}>
+        <span>{f.name}</span><small>{f.count}</small>
+      </button>)}
+      {!options.length && <Empty>没有符合的分类。</Empty>}
+    </div>
+    <button type="button" class="stn-ct-option stn-ct-settings" onClick={onManage}>
+      <span><i class="fa-solid fa-gear" aria-hidden="true" /> 打开分类整理</span><span aria-hidden="true">›</span>
+    </button>
+  </div>;
+}
+
+function CardAvatar({ row }: { row: Row }) {
+  const initial = row.name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? '?';
+  return <span class="stn-ct-list-avatar" aria-hidden="true">
+    {initial}
+    <img src={thumbnailUrl(row.avatar)} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.hidden = true; }} />
+  </span>;
+}
+
+const MobileCard = memo(function MobileCard({ row: r, onOpen }: { row: Row; onOpen: (avatar: string) => void }) {
+  const chips = [
+    r.profile?.preset && { label: '预设', value: r.profile.preset.name },
+    r.profile?.model && { label: '模型', value: r.profile.model.model },
+    r.personas.length > 0 && { label: '人设', value: r.personas.map((p) => p.name).join(' / ') },
+    r.profile?.theme && { label: '美化', value: lookLabel(r.profile.theme) },
+    r.worldCount > 0 && { label: '世界书', value: `${r.worldCount}项` },
+    r.regexCount > 0 && { label: '正则', value: `${r.regexCount}项` },
+  ].filter((chip) => !!chip);
+  return <button type="button" class={`stn-ct-card-row ${r.isCurrent ? 'current' : ''}`} aria-haspopup="dialog" onClick={() => onOpen(r.avatar)}>
+    <CardAvatar row={r} />
+    <span class="stn-ct-card-text">
+      <span class="stn-ct-card-title">
+        <b title={r.name}>{r.name}</b>
+        {r.isCurrent && <span class="stn-ct-card-tag current">正在聊</span>}
+        {r.folders.slice(0, 2).map((folder) => <span class="stn-ct-card-tag" key={folder}>{folder}</span>)}
+      </span>
+      {chips.length > 0 ? <span class="stn-ct-card-chips">
+        {chips.map(({ label, value }) => <span key={label} class="stn-ct-card-chip" title={`${label} ${value}`}><b>{label}</b> {value}</span>)}
+      </span> : <span class="stn-ct-card-fallback">跟随全局默认</span>}
+    </span>
+    <span class={chips.length ? 'stn-ct-settings' : 'stn-ct-card-fallback'}>{chips.length ? `${chips.length}项 ›` : '配置 ›'}</span>
+  </button>;
+});
+
 /** 头像和名字：点了打开这一行的菜单。名字最多两行；「正在聊」放不下时换到名字下面一行。 */
 function Who({ r }: { r: Row }) {
-  const fs = foldersOfCard(r.avatar);
   return (
     <RowMenu r={r}>
       <span class="stn-ct-who">
@@ -412,7 +567,7 @@ function Who({ r }: { r: Row }) {
         <span class="stn-ct-who-t">
           <span class="stn-ct-name">{r.name}</span>
           {r.isCurrent && <Tag tone="accent">正在聊</Tag>}
-          {fs.map((f) => <Tag key={f}>{f}</Tag>)}
+          {r.folders.map((f) => <Tag key={f}>{f}</Tag>)}
         </span>
       </span>
     </RowMenu>
@@ -468,166 +623,213 @@ function globals(): Record<PickKey, string> {
   };
 }
 
-const MOBILE_COLS = [108, 166, 166, 154, 154, 150, 150] as const;
-const ESTIMATED_ROW_HEIGHT = 58;
-
-function useMobileCardWindow(ref: preact.RefObject<HTMLDivElement>, rows: Row[], enabled: boolean, filterKey: string) {
-  const header = useRef<HTMLTableSectionElement>(null);
-  const measured = useRef(new Map<string, number>());
-  const nodes = useRef(new Map<HTMLElement, string>());
-  const observer = useRef<ResizeObserver>();
-  const frame = useRef(0);
-  const pendingShift = useRef(0);
-  const lastColLeft = useRef(0);
-  const offsetsRef = useRef<number[]>([0]);
-  const [revision, bump] = useState(0);
-  const [view, setView] = useState({ top: 0, height: 420 });
-  const keys = useMemo(() => enabled ? rows.map(r => r.avatar) : [], [rows, enabled]);
-  const offsets = useMemo(() => rowOffsets(keys, measured.current, ESTIMATED_ROW_HEIGHT), [keys, revision]);
-  offsetsRef.current = offsets;
-
-  function readSize(el: HTMLDivElement) {
-    const height = Math.max(0, el.clientHeight - (header.current?.offsetHeight ?? 0));
-    setView(prev => prev.height === height ? prev : { ...prev, height });
-  }
-  const observe = useCallback((key: string, node: HTMLElement | null, previous: HTMLElement | null) => {
-    if (previous) {
-      observer.current?.unobserve(previous);
-      nodes.current.delete(previous);
-    }
-    if (node) {
-      nodes.current.set(node, key);
-      observer.current?.observe(node);
-    }
-  }, []);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) return;
-    el.scrollTop = 0;
-    pendingShift.current = 0;
-    setView(prev => prev.top === 0 ? prev : { ...prev, top: 0 });
-    // Intentionally keep horizontal position while editing the search/filter.
-  }, [enabled, filterKey, ref]);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el || !pendingShift.current) return;
-    el.scrollTop += pendingShift.current;
-    pendingShift.current = 0;
-    const top = el.scrollTop;
-    setView(prev => prev.top === top ? prev : { ...prev, top });
-  }, [enabled, offsets, ref]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) return;
-    const sizes = new ResizeObserver(() => readSize(el));
-    sizes.observe(el);
-    if (header.current) sizes.observe(header.current);
-    readSize(el);
-    return () => sizes.disconnect();
-  }, [enabled, ref]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) return;
-    const ro = new ResizeObserver((entries) => {
-      let changed = false;
-      const previous = offsetsRef.current;
-      for (const entry of entries) {
-        const key = nodes.current.get(entry.target as HTMLElement);
-        const height = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
-        if (key !== undefined && height > 0 && measured.current.get(key) !== height) {
-          measured.current.set(key, height);
-          changed = true;
-        }
-      }
-      if (!changed) return;
-      const next = rowOffsets(keys, measured.current, ESTIMATED_ROW_HEIGHT);
-      pendingShift.current += rowAnchorShift(previous, next, el.scrollTop);
-      offsetsRef.current = next;
-      bump(n => n + 1);
-    });
-    observer.current = ro;
-    for (const node of nodes.current.keys()) ro.observe(node);
-    return () => {
-      observer.current = undefined;
-      ro.disconnect();
-    };
-  }, [enabled, keys, ref]);
-
-  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; }, [enabled]);
-
-  const scrolled = (measureEdge: () => void) => {
-    if (!enabled) { measureEdge(); return; }
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      const el = ref.current;
-      if (!el) return;
-      const top = el.scrollTop;
-      const left = el.scrollLeft;
-      if (left !== lastColLeft.current) {
-        lastColLeft.current = left;
-        measureEdge();
-      }
-      setView(prev => {
-        if (prev.top === top) return prev;
-        const layout = offsetsRef.current;
-        const oldWindow = tableWindow(layout, prev.top, prev.height);
-        const nextWindow = tableWindow(layout, top, prev.height);
-        return oldWindow.start === nextWindow.start && oldWindow.end === nextWindow.end
-          ? prev
-          : { ...prev, top };
-      });
-    });
-  };
-  return { ...tableWindow(offsets, view.top, view.height), header, observe, scrolled };
-}
-
-type MeasureRow = (key: string, node: HTMLElement | null, previous: HTMLElement | null) => void;
-const CardTableRow = memo(function CardTableRow({ r, index, observe, expanded }: {
-  r: Row; index?: number; observe?: MeasureRow; expanded?: Set<string>;
-}) {
-  const oldNode = useRef<HTMLTableRowElement | null>(null);
-  const attach = useCallback((el: HTMLTableRowElement | null) => {
-    observe?.(r.avatar, el, oldNode.current);
-    oldNode.current = el;
-  }, [observe, r.avatar]);
+const CardTableRow = memo(function CardTableRow({ r }: { r: Row }) {
   return (
-    <tr ref={observe ? attach : undefined} class={r.isCurrent ? 'current' : ''} aria-rowindex={index}>
+    <tr class={r.isCurrent ? 'current' : ''}>
       <td><Who r={r} /></td>
       <td><PresetCell r={r} /></td>
       <td><ModelCell r={r} /></td>
       <td><PersonaCell r={r} /></td>
       <td><ThemeCell r={r} /></td>
-      <td><ListCell r={r} k="worlds" expanded={expanded} /></td>
-      <td><ListCell r={r} k="regex" expanded={expanded} /></td>
+      <td><ListCell r={r} k="worlds" /></td>
+      <td><ListCell r={r} k="regex" /></td>
       <td><RowMenu r={r} /></td>
     </tr>
   );
 });
 
-function Table({ rows, virtual, filterKey, expanded }: { rows: Row[]; virtual: boolean; filterKey: string; expanded?: Set<string> }) {
+function Table({ rows }: { rows: Row[] }) {
   const [ref, edge, measure] = useEdges();
-  const windowed = useMobileCardWindow(ref, rows, virtual, filterKey);
   const g = globals();
-  const visible = virtual ? rows.slice(windowed.start, windowed.end) : rows;
-  const spacer = (h: number) => h > 0 && <tr class="stn-ct-spacer" aria-hidden="true"><td colSpan={7} style={{ height: h }} /></tr>;
   return (
-    <div ref={ref} class={`stn-ct-scroll${virtual ? ' stn-ct-viewport' : ''}${edge}`} onScroll={() => windowed.scrolled(measure)}>
-      <table class={`stn-ct-table${virtual ? ' stn-ct-virtual' : ''}`} aria-rowcount={virtual ? rows.length + 1 : undefined}>
-        {virtual && <colgroup>{MOBILE_COLS.map((width, i) => <col key={i} style={{ width }} />)}</colgroup>}
-        <thead ref={virtual ? windowed.header : undefined}>
-          <tr aria-rowindex={virtual ? 1 : undefined}><th>角色</th><Head k="preset" g={g.preset} /><Head k="model" g={g.model} /><Head k="persona" g={g.persona} /><Head k="theme" g={g.theme} /><th>{COL.worlds}</th><th>{COL.regex}</th><th /></tr>
+    <div ref={ref} class={`stn-ct-scroll${edge}`} onScroll={measure}>
+      <table class="stn-ct-table">
+        <thead>
+          <tr><th>角色</th><Head k="preset" g={g.preset} /><Head k="model" g={g.model} /><Head k="persona" g={g.persona} /><Head k="theme" g={g.theme} /><th>{COL.worlds}</th><th>{COL.regex}</th><th /></tr>
         </thead>
-        <tbody>
-          {virtual && spacer(windowed.top)}
-          {visible.map((r, i) => <CardTableRow key={r.avatar} r={r} index={virtual ? windowed.start + i + 2 : undefined} observe={virtual ? windowed.observe : undefined} expanded={expanded} />)}
-          {virtual && spacer(windowed.bottom)}
-        </tbody>
+        <tbody>{rows.map((r) => <CardTableRow key={r.avatar} r={r} />)}</tbody>
       </table>
     </div>
   );
+}
+
+const CARD_FIELDS = { preset: '专用预设', model: '专用模型', persona: '用户人设', theme: '专属美化', worlds: '全局世界书', regex: '全局正则' };
+const GLOBAL_FIELDS = { preset: '全局预设', model: '全局模型', persona: '默认人设', theme: '全局美化' };
+type ConfigKey = keyof typeof CARD_FIELDS;
+
+async function setDefaultPersona(id: string): Promise<void> {
+  const c = ctx();
+  const current = personaStatus();
+  const followsDefault = currentCharacter() && !['chat', 'character', 'group'].includes(current.source);
+  c.powerUserSettings.default_persona = id;
+  c.saveSettingsDebounced();
+  personaTick.value++;
+  if (followsDefault && current.avatar !== id) await switchUserAvatarSafely(id);
+}
+
+function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: ReturnType<typeof globals>; onClose: () => void }) {
+  const [field, setField] = useState<ConfigKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const back = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const title = r ? r.name : '全局默认设置';
+  const fields: Partial<Record<ConfigKey, string>> = r ? CARD_FIELDS : GLOBAL_FIELDS;
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    close.current?.focus({ preventScroll: true });
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
+  }, []);
+  useEffect(() => {
+    if (field) back.current?.focus({ preventScroll: true });
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (field) setField(null);
+      else onClose();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [field, onClose]);
+
+  async function save(action: () => void | Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      await action();
+      setField(null);
+    } catch (error) {
+      toast('error', `保存失败：${error instanceof Error ? error.message : String(error)}`, APP_NAME);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  const fieldsWithValues = r ? {
+    preset: r.profile?.preset && <PresetCell r={r} />,
+    model: r.profile?.model && <ModelCell r={r} />,
+    persona: r.personas.length > 0 && <PersonaCell r={r} />,
+    theme: r.profile?.theme && <ThemeCell r={r} />,
+    worlds: r.worldCount > 0 && <ListCell r={r} k="worlds" />,
+    regex: r.regexCount > 0 && <ListCell r={r} k="regex" />,
+  } : null;
+
+  function pick(key: PickKey, value: string | ModelChoice, label: string) {
+    void save(() => {
+      if (r) return bindItem(r, key, value, label);
+      if (key === 'preset') return setGlobal('preset', value);
+      if (key === 'model') return setGlobalModel(value as ModelChoice);
+      if (key === 'persona') return setDefaultPersona(String(value));
+      const name = String(value);
+      return isBuiltInLookTag(name) ? useBuiltInLook(name.slice(STN_LOOK.length)) : useStTheme(name);
+    });
+  }
+
+  return <>
+    <div class="stn-ct-drawer-scrim" onClick={onClose} />
+    <section class="stn-ct-drawer" role="dialog" aria-modal="true" aria-label={title}>
+      {field ? <ConfigPicker key={field} row={r} field={field} busy={busy} back={back} onBack={() => setField(null)} onClose={onClose} onPick={pick}
+        onToggle={(key, value) => { if (r) void save(() => setCardItem(r.avatar, r.name, key, value)); }} /> : <>
+        <header class="stn-ct-drawer-head">
+          {r && <CardAvatar row={r} />}
+          <b>{title}</b>
+          {r && <button type="button" class="stn-ct-link" onClick={() => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards)}>档案 ›</button>}
+          <button ref={close} type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
+        </header>
+        <div class="stn-ct-drawer-body">
+          {(Object.keys(fields) as ConfigKey[]).map((key) => {
+            const bindings = fieldsWithValues?.[key];
+            const defaultValue = key === 'worlds' || key === 'regex' ? '跟随酒馆全局开关' : defaults[key] || '—';
+            const hint = key === 'model' && r?.inherited ? `${r.inherited.model}（预设专用）` : defaultValue;
+            const canPick = key !== 'model' || modelsApply() || !r;
+            return <div class="stn-ct-config" key={key}>
+              <div class="stn-ct-config-head">
+                <b>{fields[key]}</b>
+                {r && <small>默认：{hint}</small>}
+                {canPick && <button type="button" class="stn-ct-link" disabled={busy} onClick={() => setField(key)}>
+                  {!r || (bindings && key !== 'worlds' && key !== 'regex') ? '更换 ›' : '+ 选… ›'}
+                </button>}
+              </div>
+              {bindings || (!r && <span class="stn-ct-card-chip">{defaultValue}</span>)}
+            </div>;
+          })}
+        </div>
+        <footer class="stn-ct-drawer-foot">
+          {r?.has && <button type="button" class="stn-ct-link" disabled={busy} onClick={() => void save(() => unbindAll(r))}>↺ 清除全部专用</button>}
+          <button type="button" class="stn-ct-trigger stn-ct-done" onClick={onClose}>完成</button>
+        </footer>
+      </>}
+    </section>
+  </>;
+}
+
+function ConfigPicker({ row, field, busy, back, onBack, onClose, onPick, onToggle }: {
+  row?: Row;
+  field: ConfigKey;
+  busy: boolean;
+  back: preact.RefObject<HTMLButtonElement>;
+  onBack: () => void;
+  onClose: () => void;
+  onPick: (key: PickKey, value: string | ModelChoice, label: string) => void;
+  onToggle: (key: string, on: boolean) => void;
+}) {
+  const [q, setQ] = useState('');
+  const source = field === 'model' ? currentModel()?.source ?? String(ctx().chatCompletionSettings?.chat_completion_source ?? '') : '';
+  const options = useMemo<Opt[]>(() => {
+    if (field === 'worlds' || field === 'regex') {
+      const items = field === 'worlds' ? worldNames().map((name) => ({ id: name, name }))
+        : globalRegex().filter((r) => r.id != null).map((r) => ({ id: String(r.id), name: unnamedRegex(r.scriptName) }));
+      const prefix = field === 'worlds' ? 'w' : 'r';
+      return items.flatMap(({ id, name }) => [true, false].map((on) => ({
+        key: JSON.stringify([id, on]),
+        title: `${on ? '启用' : '停用'} ${name}`,
+        selected: row?.profile?.[field]?.[id] === on,
+        onPick: () => onToggle(`${prefix}:${id}`, on),
+      } satisfies Opt)));
+    }
+    const theme = lookOn.value ? `${STN_LOOK}${lookId.value}` : currentStTheme();
+    const model = row ? row.profile?.model : globalValue('model') as ModelChoice | null;
+    return pickOptions(field, source, (value, label) => onPick(field, value, label)).map((option) => {
+      const selected = field === 'model' ? sameModel(model, { source, model: option.key })
+        : field === 'preset' ? option.key === (row ? (!row.presetOtherApi && row.profile?.preset?.name) : globalValue('preset'))
+        : field === 'persona' ? (row ? row.personas.some((p) => p.id === option.key) : ctx().powerUserSettings?.default_persona === option.key)
+        : option.key === (row ? row.profile?.theme : theme);
+      return { ...option, selected };
+    });
+  }, [field, source, row, onPick, onToggle]);
+  const searchTerms = useMemo(() => options.map((option) => ({
+    option,
+    terms: [option.title, option.key, option.sub ?? ''].map(searchKey),
+  })), [options]);
+  const key = searchKey(q);
+  const filtered = searchTerms.filter(({ terms }) => !key || terms.some((term) => term.includes(key)));
+  const label = field === 'worlds' ? '世界书' : field === 'regex' ? '正则' : field === 'persona' ? '人设' : COL[field];
+  return <>
+    <header class="stn-ct-drawer-head">
+      <button ref={back} type="button" class="stn-ct-link" disabled={busy} onClick={onBack}>← 返回</button>
+      <b>选择{label} ({options.length})</b>
+      <button type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
+    </header>
+    {field === 'model' && <div class="stn-ct-picker-source">
+      <small>当前接口：{source ? apiLabel(source) : '—'}</small>
+      <button type="button" class="stn-ct-link" onClick={() => { onClose(); setGlobalTab('models'); }}>去「模型与API」换站点 ›</button>
+    </div>}
+    <div class="stn-ct-picker-search"><SearchBox label={`搜索${label}`} value={q} onInput={setQ} /></div>
+    <div class="stn-ct-drawer-body">
+      {filtered.map(({ option }) => <button type="button" key={option.key} class="stn-ct-option" disabled={busy} aria-pressed={!!option.selected} onClick={option.onPick}>
+        {option.lead && <img class="stn-ct-option-img" src={option.lead} alt="" loading="lazy" />}
+        <span>{option.title}{option.sub && <small>{option.sub}</small>}</span>
+        {option.selected && <span aria-hidden="true">✓</span>}
+      </button>)}
+      {!filtered.length && <Empty>没有符合的选项。</Empty>}
+    </div>
+    {field === 'model' && <footer class="stn-ct-model-form">
+      <small>手动填写模型</small>
+      <ModelForm initial={{ source, model: '' }} onUse={(model) => onPick('model', model, model.model)} />
+    </footer>}
+  </>;
 }

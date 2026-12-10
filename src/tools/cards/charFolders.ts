@@ -18,13 +18,12 @@ function bump(): void {
   archiveVersion.value++;
 }
 
-function ensureCardRecord(avatar: string, fallbackName = '') {
+function ensureCardRecord(avatar: string, nameOf: (avatar: string) => string | undefined) {
   const s = settings();
   if (!s.cards) s.cards = {};
   if (!s.cards[avatar]) {
-    const ch = (ctx().characters ?? []).find((x: Any) => String(x?.avatar) === avatar);
     s.cards[avatar] = {
-      cardName: fallbackName || String(ch?.name ?? avatar),
+      cardName: nameOf(avatar) || avatar,
       links: [],
       notes: '',
       extensions: [],
@@ -139,14 +138,17 @@ export function deleteCharFolder(folderName: string): void {
 }
 
 export function moveCharFolderOrder(folderName: string, dir: -1 | 1): void {
-  const s = settings();
   const list = listCharFolders().folders.map((f) => f.name);
   const idx = list.indexOf(folderName);
   const target = idx + dir;
   if (idx < 0 || target < 0 || target >= list.length) return;
   const copy = [...list];
   [copy[idx], copy[target]] = [copy[target], copy[idx]];
-  s.charFolders = copy;
+  setCharFolderOrder(copy);
+}
+
+export function setCharFolderOrder(orderedNames: string[]): void {
+  settings().charFolders = [...new Set(orderedNames.map(normalizeFolderName).filter(Boolean))];
   saveSettings();
   bump();
 }
@@ -156,17 +158,27 @@ export function setCardsFolderMembership(avatars: string[], folderName: string, 
   if (!cleanFolder || !avatars.length) return;
   if (add) createCharFolder(cleanFolder);
   const now = new Date().toISOString();
+  let names: Map<string, string> | undefined;
+  const nameOf = (avatar: string) => {
+    names ??= new Map((ctx().characters ?? []).map((ch: Any) => [String(ch.avatar), String(ch.name ?? '')]));
+    return names.get(avatar);
+  };
+  let changed = false;
   for (const av of avatars) {
     if (!av) continue;
-    const rec = ensureCardRecord(av);
-    const set = new Set(Array.isArray(rec.folders) ? rec.folders.map(normalizeFolderName).filter(Boolean) : []);
+    const set = new Set(foldersOfCard(av));
+    if (set.has(cleanFolder) === add) continue;
+    const rec = ensureCardRecord(av, nameOf);
     if (add) set.add(cleanFolder);
     else set.delete(cleanFolder);
     rec.folders = [...set];
     rec.updatedAt = now;
+    changed = true;
   }
-  saveSettings();
-  bump();
+  if (changed) {
+    saveSettings();
+    bump();
+  }
 }
 
 export function toggleSingleCardFolder(avatar: string, folderName: string): void {
