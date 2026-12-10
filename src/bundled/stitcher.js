@@ -8946,53 +8946,7 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
 const openManagePopovers = new WeakMap();
 const workbenchPopoverEvents = new WeakMap();
 
-// Temporary test-build instrumentation. Samples stay in this menu only.
-const groupMenuPointerUps = new WeakMap();
-const groupMenuTimingSelector = '[data-action="toggle-manage-popover"][aria-controls^="st-ps-manage-popover-group-"]';
-
-function recordGroupMenuPointerUp(event) {
-  const trigger = event.target.closest?.(groupMenuTimingSelector);
-  if (!trigger || !event.isPrimary || !event.isTrusted || event.button !== 0) return;
-  groupMenuPointerUps.set(trigger, { at: event.timeStamp, pointerId: event.pointerId });
-}
-
-function takeGroupMenuTiming(event, trigger) {
-  if (!event.isTrusted || !trigger.matches(groupMenuTimingSelector)) return null;
-  const handlerAt = performance.now();
-  const release = groupMenuPointerUps.get(trigger);
-  groupMenuPointerUps.delete(trigger);
-  const clickAt = event.timeStamp >= 0 && event.timeStamp <= handlerAt ? event.timeStamp : null;
-  const hasRelease = release && event.detail > 0 && release.at > 0 &&
-    release.at <= handlerAt && handlerAt - release.at < 5000 &&
-    (!(event.pointerId > 0) || event.pointerId === release.pointerId);
-  return { handlerAt, clickAt, releaseAt: hasRelease ? release.at : null };
-}
-
-function showGroupMenuTiming(popover, signal, timing, insertedAt, positionMs) {
-  const elapsed = (from, to) => from == null || to == null || to < from
-    ? '未取到' : Math.round(to - from) + ' ms';
-  // Do not insert the diagnostic until after a rendering opportunity. This measures
-  // a frame boundary, not display hardware presentation or completion of the fade.
-  requestAnimationFrame(() => {
-    if (signal.aborted) return;
-    const frameStartAt = performance.now();
-    requestAnimationFrame(() => {
-      if (signal.aborted) return;
-      const frameAt = performance.now();
-      const report = document.createElement('div');
-      report.className = 'st-ps-menu-timing';
-      report.textContent = [
-        '菜单计时 · 直接定位',
-        '松手 → 收到点击：' + elapsed(timing.releaseAt, timing.handlerAt),
-        '测按钮位置：' + elapsed(0, positionMs),
-        '点击 → 放入菜单：' + elapsed(timing.handlerAt, insertedAt),
-        '放入 → 帧开始：' + elapsed(insertedAt, frameStartAt),
-        '帧开始 → 下一帧：' + elapsed(frameStartAt, frameAt),
-      ].join('\n');
-      popover.append(report);
-    });
-  });
-}
+const groupMenuSelector = '[data-action="toggle-manage-popover"][aria-controls^="st-ps-manage-popover-group-"]';
 
 function closeManagePopover(modal) {
   const current = openManagePopovers.get(modal);
@@ -9028,7 +8982,7 @@ function positionManagePopoverFallback(popover, rect) {
   });
 }
 
-function toggleManagePopover(modal, trigger, focusMenu, timing) {
+function toggleManagePopover(modal, trigger, focusMenu) {
   if (openManagePopovers.get(modal)?.trigger === trigger) {
     closeManagePopover(modal);
     return;
@@ -9037,12 +8991,10 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
   const template = document.getElementById(`${id}-template`);
   if (!template) return;
 
-  const groupMenu = trigger.matches(groupMenuTimingSelector);
+  const groupMenu = trigger.matches(groupMenuSelector);
   // Position group menus from one trigger read before any menu DOM changes.
   // Anchoring then querying trigger/menu boxes in rAF can force layout before paint.
-  const measureAt = timing ? performance.now() : 0;
   const groupRect = groupMenu ? trigger.getBoundingClientRect() : null;
-  const positionMs = timing ? performance.now() - measureAt : null;
   const anchored = !groupMenu && CSS.supports('position-anchor: --st-ps-menu-anchor') &&
     CSS.supports('position-try-fallbacks: --st-ps-menu-above') &&
     (window.visualViewport?.scale ?? 1) === 1;
@@ -9067,7 +9019,6 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
   openManagePopovers.set(modal, { trigger, popover, listeners });
   document.body.appendChild(popover);
   trigger.setAttribute('aria-expanded', 'true');
-  const insertedAt = timing ? performance.now() : null;
   const focusFirst = () => {
     if (focusMenu) popover.querySelector('button:enabled, input:enabled')?.focus({ preventScroll: true });
   };
@@ -9091,8 +9042,6 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
   } else {
     focusFirst();
   }
-
-  if (timing) showGroupMenuTiming(popover, signal, timing, insertedAt, positionMs);
 
   // The trigger itself owns toggling. Native light dismissal can close before click,
   // which makes a second press open it again in some mobile browsers.
@@ -11967,7 +11916,6 @@ function updateManageSaveButtons(modal) {
 function bindModalDelegatedEvents(modal) {
   bindManageEditorResize(modal);
   bindUniversalPointerDragEvents(modal);
-  modal.addEventListener('pointerup', recordGroupMenuPointerUp, { capture: true, passive: true });
 
   const popoverHandlers = new Map();
   workbenchPopoverEvents.set(modal, popoverHandlers);
@@ -12029,8 +11977,11 @@ function bindModalDelegatedEvents(modal) {
     if (!action) return;
 
     if (action === 'toggle-manage-popover') {
-      const timing = takeGroupMenuTiming(ev, actionEl);
-      toggleManagePopover(modal, actionEl, ev.isTrusted && ev.detail === 0, timing);
+      // This toggle belongs to StarPort. Unrelated document-level click handlers
+      // inspect host panels and can synchronously recalculate page-wide styles.
+      // Capture listeners have already run; leave other controls and actions alone.
+      if (actionEl.matches(groupMenuSelector)) ev.stopPropagation();
+      toggleManagePopover(modal, actionEl, ev.isTrusted && ev.detail === 0);
       return;
     }
     if (clickedPopover) closeManagePopover(modal);

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.73.js",
-  "css": "dist/style-3.2.22-test.73.css",
+  "js": "dist/entry-3.2.22-test.74.js",
+  "css": "dist/style-3.2.22-test.74.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.73",
+  "version": "3.2.22-test.74",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设分组菜单改为一次定位后直接显示，保留分段计时供实机复测。"
+  "stn_whats_new": "修复预设分组菜单的点击传到其他插件而触发整页样式重算的问题，移除临时计时。"
 }
