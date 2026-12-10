@@ -7558,21 +7558,45 @@ function getStagedSourceWbUidSet() {
   return set;
 }
 
+function scrollRowIntoContainerCenter(listEl, rowEl) {
+  if (!listEl || !rowEl || !rowEl.isConnected) return;
+  const scrollBox = resolveEffectiveScrollContainer(listEl);
+  if (!scrollBox) return;
+  const boxRect = scrollBox.getBoundingClientRect();
+  const rowRect = rowEl.getBoundingClientRect();
+  // On mobile (<900px), keep the matched row in the upper-middle visible band
+  // below the sticky find bar and above the soft keyboard without scrolling window/visualViewport.
+  const isMobileFullScroll = scrollBox !== listEl && typeof window !== 'undefined' && window.innerWidth < 900;
+  const stickyFindHeight = isMobileFullScroll ? 52 : 0;
+  const desiredOffsetInBox = isMobileFullScroll
+    ? stickyFindHeight + Math.min(Math.max(24, (boxRect.height - stickyFindHeight) * 0.22), 140)
+    : Math.max(24, (boxRect.height - rowRect.height) / 2);
+  const deltaTop = rowRect.top - boxRect.top - desiredOffsetInBox;
+  const targetTop = Math.max(0, scrollBox.scrollTop + deltaTop);
+  if (typeof scrollBox.scrollTo === 'function') {
+    scrollBox.scrollTo({ top: targetTop, behavior: 'smooth' });
+  } else {
+    scrollBox.scrollTop = targetTop;
+  }
+}
+
 function renderTargetFindBarHtml({ kind, inputKey, query, hits, currentIdx, prevAction, nextAction, clearAction }) {
   const hasQuery = Boolean(String(query || '').trim());
   const total = hits.length;
   const safeIdx = total > 0 ? ((currentIdx % total) + total) % total : 0;
+  const clearSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  const upSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+  const downSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   return `
     <div class="st-ps-find-zone" data-find-zone="${escapeAttr(kind)}">
       <div class="st-ps-find-bar">
         <div class="st-ps-find-input-wrap">
-          <i class="fa-solid fa-magnifying-glass st-ps-find-ico" aria-hidden="true"></i>
           <input type="text" class="st-ps-find-in" placeholder="定位 B 条目（保留上下文不误插）…" value="${escapeAttr(query)}" data-input="${escapeAttr(inputKey)}" autocomplete="off" />
           <span class="st-ps-find-counter" data-find-counter="${escapeAttr(kind)}" aria-live="polite" ${hasQuery ? '' : 'hidden'}>${total ? `${safeIdx + 1}/${total}` : '0/0'}</span>
-          <button type="button" class="st-ps-find-clear-btn" data-action="${escapeAttr(clearAction)}" data-find-clear="${escapeAttr(kind)}" title="清空定位搜索" aria-label="清空定位搜索" ${hasQuery ? '' : 'hidden'}><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button type="button" class="st-ps-find-clear-btn" data-action="${escapeAttr(clearAction)}" data-find-clear="${escapeAttr(kind)}" title="清空定位搜索" aria-label="清空定位搜索" ${hasQuery ? '' : 'hidden'}>${clearSvg}</button>
         </div>
-        <button type="button" class="st-ps-find-nav-btn" data-action="${escapeAttr(prevAction)}" data-find-nav="${escapeAttr(kind)}" ${!total ? 'disabled' : ''} ${hasQuery ? '' : 'hidden'} title="上一个命中 (Shift+Enter)" aria-label="上一个命中"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>
-        <button type="button" class="st-ps-find-nav-btn" data-action="${escapeAttr(nextAction)}" data-find-nav="${escapeAttr(kind)}" ${!total ? 'disabled' : ''} ${hasQuery ? '' : 'hidden'} title="下一个命中 (Enter)" aria-label="下一个命中"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+        <button type="button" class="st-ps-find-nav-btn" data-action="${escapeAttr(prevAction)}" data-find-nav="${escapeAttr(kind)}" ${!total ? 'disabled' : ''} ${hasQuery ? '' : 'hidden'} title="上一个命中 (Shift+Enter)" aria-label="上一个命中">${upSvg}</button>
+        <button type="button" class="st-ps-find-nav-btn" data-action="${escapeAttr(nextAction)}" data-find-nav="${escapeAttr(kind)}" ${!total ? 'disabled' : ''} ${hasQuery ? '' : 'hidden'} title="下一个命中 (Enter)" aria-label="下一个命中">${downSvg}</button>
       </div>
     </div>
   `;
@@ -7677,9 +7701,7 @@ function syncTargetFindInDom(modal, kind, { scrollToCurrent = true } = {}) {
 
   if (scrollToCurrent && currentRowEl) {
     requestAnimationFrame(() => {
-      if (currentRowEl.isConnected) {
-        currentRowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      scrollRowIntoContainerCenter(listEl, currentRowEl);
     });
   }
 }
@@ -8658,17 +8680,6 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
           </div>
         </div>
 
-        ${renderTargetFindBarHtml({
-          kind: 'preset',
-          inputKey: 'preset-target-find',
-          query: state.presetTargetFind,
-          hits: presetFindHits,
-          currentIdx: safePresetFindIdx,
-          prevAction: 'preset-target-find-prev',
-          nextAction: 'preset-target-find-next',
-          clearAction: 'preset-target-find-clear',
-        })}
-
         ${historyDrawerHtml}
 
         ${
@@ -8690,6 +8701,17 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
             : ''
         }
       </div>
+
+      ${renderTargetFindBarHtml({
+        kind: 'preset',
+        inputKey: 'preset-target-find',
+        query: state.presetTargetFind,
+        hits: presetFindHits,
+        currentIdx: safePresetFindIdx,
+        prevAction: 'preset-target-find-prev',
+        nextAction: 'preset-target-find-next',
+        clearAction: 'preset-target-find-clear',
+      })}
 
       <div class="st-ps-list is-flat" data-scroll-id="right-preset">
         ${listRowsHtml}
@@ -8970,17 +8992,6 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
           </div>
         </div>
 
-        ${renderTargetFindBarHtml({
-          kind: 'wb',
-          inputKey: 'wb-target-find',
-          query: state.wbTargetFind,
-          hits: wbFindHits,
-          currentIdx: safeWbFindIdx,
-          prevAction: 'wb-target-find-prev',
-          nextAction: 'wb-target-find-next',
-          clearAction: 'wb-target-find-clear',
-        })}
-
         ${historyDrawerHtml}
 
         ${
@@ -9043,6 +9054,17 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
             : ''
         }
       </div>
+
+      ${renderTargetFindBarHtml({
+        kind: 'wb',
+        inputKey: 'wb-target-find',
+        query: state.wbTargetFind,
+        hits: wbFindHits,
+        currentIdx: safeWbFindIdx,
+        prevAction: 'wb-target-find-prev',
+        nextAction: 'wb-target-find-next',
+        clearAction: 'wb-target-find-clear',
+      })}
 
       <div class="st-ps-list is-flat" data-scroll-id="right-wb">
         ${listRowsHtml}
@@ -10632,12 +10654,11 @@ function renderWorkbenchModal() {
     state.pendingScrollToFindKind = '';
     const listSelector =
       findKind === 'preset' ? '[data-scroll-id="right-preset"]' : '[data-scroll-id="right-wb"]';
-    const curRow = modal.querySelector(`${listSelector} .st-ps-find-current`);
-    if (curRow) {
+    const listEl = modal.querySelector(listSelector);
+    const curRow = listEl?.querySelector('.st-ps-find-current');
+    if (listEl && curRow) {
       requestAnimationFrame(() => {
-        if (curRow.isConnected) {
-          curRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+        scrollRowIntoContainerCenter(listEl, curRow);
       });
     }
   }

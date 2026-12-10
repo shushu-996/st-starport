@@ -4822,9 +4822,10 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
 }
 
 .st-ps-find-zone {
+  flex-shrink: 0;
   padding: 7px 14px;
   border-bottom: 1px solid var(--psf-border, var(--ps-border-subtle));
-  background: var(--psf-surface, var(--ps-bg-canvas));
+  background: var(--psf-surface, var(--stnd-bg1, var(--ps-bg-canvas)));
 }
 
 .st-ps-find-bar {
@@ -4854,7 +4855,9 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
 }
 
 .st-ps-find-ico {
-  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--psf-text-muted, var(--ps-text-muted));
   flex-shrink: 0;
 }
@@ -4994,7 +4997,7 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   .st-ps-find-zone {
     position: sticky;
     top: 0;
-    z-index: 6;
+    z-index: 12;
   }
 
   .st-ps-anchor-btn {
