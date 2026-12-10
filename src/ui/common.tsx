@@ -105,17 +105,18 @@ export function CheckRow({ label, detail, checked, onChange }: { label: Componen
  * 可点的一行。规则：整行可点、悬停整行变亮；结尾 › = 在工具箱里打开详情，↗ = 去酒馆面板或网页。
  * 不可点的东西不用这个组件，也不用彩色文字。
  */
-export function NavRow({ title, sub, img, trailing, external, onClick, hint }: {
+export function NavRow({ title, sub, img, trailing, external, selected, onClick, hint }: {
   title: ComponentChildren;
   sub?: ComponentChildren;
   img?: string;
   trailing?: ComponentChildren;
   external?: boolean;
+  selected?: boolean;
   onClick: () => void;
   hint?: string;
 }) {
   return (
-    <button type="button" class="stn-navrow" onClick={onClick} title={hint}>
+    <button type="button" class={`stn-navrow ${selected ? 'is-selected' : ''}`} onClick={onClick} title={hint} aria-current={selected ? 'true' : undefined}>
       {img && <img class="stn-navrow-img" src={img} alt="" loading="lazy" />}
       <span class="stn-navrow-main">
         <span class="stn-navrow-title">{title}</span>

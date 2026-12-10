@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+
+const loadText = async (relFromTestDir: string): Promise<string> => {
+  const mod = 'node:fs';
+  const fs = (await import(/* @vite-ignore */ mod)) as { readFileSync: (p: URL, enc: string) => string };
+  return fs.readFileSync(new URL(relFromTestDir, import.meta.url), 'utf8');
+};
+
+describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', () => {
+  it('keeps mobile drag handles >= 32px with touch-action: none and removes 16px narrow handle', async () => {
+    const stitcherCss = await loadText('../bundled/stitcher.css');
+    expect(stitcherCss).not.toMatch(/\.st-ps-manage-row\s+\.st-ps-drag-handle\s*\{\s*width:\s*16px;/);
+    expect(stitcherCss).toContain('min-width: 32px;');
+    expect(stitcherCss).toContain('height: 32px;');
+    expect(stitcherCss).toContain('touch-action: none;');
+  });
+
+  it('styles B-column find highlights and anchor line exclusively with theme accent tokens (no hardcoded yellow/hex)', async () => {
+    const stitcherCss = await loadText('../bundled/stitcher.css');
+    const findHitBlock = stitcherCss.match(/\.st-ps-find-hit\s*\{[^}]+\}/)?.[0] ?? '';
+    const findCurrentBlock = stitcherCss.match(/\.st-ps-find-current\s*\{[^}]+\}/)?.[0] ?? '';
+    const anchorLineBlock = stitcherCss.match(/\.st-ps-anchor-line[^{]*\{[^}]+\}/)?.[0] ?? '';
+
+    for (const block of [findHitBlock, findCurrentBlock, anchorLineBlock]) {
+      expect(block).toContain('var(--stnd-accent');
+      expect(block).toContain('color-mix(in srgb,');
+      expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+      expect(block.toLowerCase()).not.toContain('yellow');
+    }
+  });
+
+  it('guards desktop >=900px split-pane grids against narrow-desktop horizontal overflow', async () => {
+    const stitcherCss = await loadText('../bundled/stitcher.css');
+    const styleCss = await loadText('../style.css');
+    expect(stitcherCss).toContain('@media (min-width: 900px)');
+    expect(stitcherCss).toContain('clamp(280px, 36%, 380px)');
+    expect(stitcherCss).toContain('grid-template-columns: repeat(auto-fit, minmax(120px, 1fr))');
+    expect(stitcherCss).toContain('overflow-x: hidden;');
+    expect(styleCss).toContain('.stm-lib-split');
+    expect(styleCss).toContain('@container stm-wb-slot (max-width: 600px)');
+  });
+
+  it('wires IME composition guards, in-place B-column find, anchor buttons, and unlocked drag handles in stitcher.js', async () => {
+    const stitcherJs = await loadText('../bundled/stitcher.js');
+    expect(stitcherJs).toContain("modal.addEventListener('compositionstart'");
+    expect(stitcherJs).toContain("modal.addEventListener('compositionend'");
+    expect(stitcherJs).toContain('function syncTargetFindInDom(');
+    expect(stitcherJs).toContain('data-input="preset-target-find"');
+    expect(stitcherJs).toContain('data-input="wb-target-find"');
+    expect(stitcherJs).toContain('data-action="select-preset-anchor-row" data-anchor-pos="after"');
+    expect(stitcherJs).toContain('data-action="select-wb-anchor-row" data-anchor-pos="after"');
+    expect(stitcherJs).toContain('class="st-ps-group-drag-grip"');
+    // Desktop mouse drag in manage view is no longer locked behind state.manageOrganize
+    expect(stitcherJs).not.toContain("(!row.closest('.st-ps-flat-manage') || state.manageOrganize[state.manageDomain])");
+    // All active pointer drags prevent native touchmove scroll hijack
+    expect(stitcherJs).toContain('if (state.pointerDrag && ev.cancelable) ev.preventDefault();');
+  });
+
+  it('uses width-only matchMedia (>=900px) split-pane in GlobalToolbox library tabs without keyboard resize jank', async () => {
+    const globalToolboxTsx = await loadText('../ui/pages/GlobalToolbox.tsx');
+    expect(globalToolboxTsx).toContain("matchMedia('(min-width: 900px)')");
+    expect(globalToolboxTsx).toContain('class="stm-lib-split"');
+    expect(globalToolboxTsx).toContain('class="stm-lib-left"');
+    expect(globalToolboxTsx).toContain('class="stm-lib-right"');
+  });
+});

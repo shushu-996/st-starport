@@ -287,7 +287,32 @@ function extractAutoPrefix(name: string): string {
   return m ? m[1].trim() : '';
 }
 
-function FolderList({ kind, names: allNames, title, hint, back, sub, trail, filters, defaultFilter = 0, locked, deleteNote, embed }: {
+function useDesktopLibrarySplit(hostRef: { current: HTMLElement | null }): boolean {
+  const [wide, setWide] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 900px)').matches
+      : false,
+  );
+  const [inDock, setInDock] = useState(false);
+
+  useEffect(() => {
+    setInDock(Boolean(hostRef.current?.closest('.stn-dock')));
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 900px)');
+    const onChange = (ev: MediaQueryListEvent) => setWide(ev.matches);
+    setWide(mq.matches);
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+    else mq.addListener?.(onChange);
+    return () => {
+      if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', onChange);
+      else mq.removeListener?.(onChange);
+    };
+  }, [hostRef]);
+
+  return wide && !inDock;
+}
+
+function FolderList({ kind, names: allNames, title, hint, back, sub, trail, filters, defaultFilter = 0, locked, deleteNote, embed, selectedName, onSelectItem }: {
   kind: SourceKind & TrashKind;
   names: string[];
   title: string;
@@ -305,6 +330,10 @@ function FolderList({ kind, names: allNames, title, hint, back, sub, trail, filt
   locked?: (n: string) => string | null;
   /** 删除确认框里额外要说的话（比如哪些卡在用这本世界书）。 */
   deleteNote?: (names: string[]) => string;
+  /** 桌面双栏内联选中项名称（非空时高亮该行）。 */
+  selectedName?: string | null;
+  /** 桌面双栏点击行回调（传入时替代 route push）。 */
+  onSelectItem?: (name: string) => void;
 }) {
   void sourcesTick.value;
   const org = useOrganize(kind);
@@ -383,7 +412,7 @@ function FolderList({ kind, names: allNames, title, hint, back, sub, trail, filt
   };
   const row = (n: string) => {
     // 记了链接的，名字后面有个链接图标：一眼看出点进去有发布帖、教程
-    if (!managing) return <NavRow key={n} title={sourceFor(kind, n).links.length || /https?:\/\//.test(sourceFor(kind, n).notes) ? <>{n}<i class="fa-solid fa-link stn-navrow-link" role="img" aria-label="有链接" /></> : n} sub={sub(n) || undefined} trailing={trail?.(n)} onClick={() => openItem(kind, n, back)} />;
+    if (!managing) return <NavRow key={n} selected={Boolean(onSelectItem && selectedName === n)} title={sourceFor(kind, n).links.length || /https?:\/\//.test(sourceFor(kind, n).notes) ? <>{n}<i class="fa-solid fa-link stn-navrow-link" role="img" aria-label="有链接" /></> : n} sub={sub(n) || undefined} trailing={trail?.(n)} onClick={() => onSelectItem ? onSelectItem(n) : openItem(kind, n, back)} />;
     const why = locked?.(n);
     return (
       <label key={n} class={`stn-pickrow ${picked.includes(n) ? 'on' : ''}`}>
@@ -464,7 +493,7 @@ function FolderList({ kind, names: allNames, title, hint, back, sub, trail, filt
   );
 }
 
-function DeleteOne({ kind, name, locked, note }: { kind: TrashKind; name: string; locked?: string | null; note?: string }) {
+function DeleteOne({ kind, name, locked, note, onDeleted }: { kind: TrashKind; name: string; locked?: string | null; note?: string; onDeleted?: () => void }) {
   const [busy, setBusy] = useState(false);
   const label = TRASH_LABEL[kind];
   if (locked) return null;
@@ -475,7 +504,7 @@ function DeleteOne({ kind, name, locked, note }: { kind: TrashKind; name: string
         const ok = kind === 'theme' || await confirmText(`删除${label}「${name}」？`, `${note ? `${note}\n\n` : ''}删除前自动备份。删除后 15 秒内可撤销。`, '删除');
         if (!ok) return;
         setBusy(true);
-        try { if (await trash(kind, [name])) { if (kind !== 'regex') updateSource(kind as SourceKind, name, { author: '', links: [], series: '', version: '', notes: '' }); goBack(); } } finally { setBusy(false); }
+        try { if (await trash(kind, [name])) { if (kind !== 'regex') updateSource(kind as SourceKind, name, { author: '', links: [], series: '', version: '', notes: '' }); if (onDeleted) onDeleted(); else goBack(); } } finally { setBusy(false); }
       }}>{busy ? '正在删除…' : `删除此${label}`}</button>
     </div>
   );
@@ -613,6 +642,8 @@ let stitcherTargetSeq = 0;
 function PresetsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
+  const pageRef = useRef<HTMLDivElement>(null);
+  const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const presetRequest = requestedPreset.value;
   const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>('manage');
   const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
@@ -628,13 +659,38 @@ function PresetsPage() {
   useEffect(() => { if (tabMode === 'library') refreshEnv(); }, [tabMode]);
   const names = presetNames();
   const cur = currentPresetName();
+  const [selectedPreset, setSelectedPreset] = useState<string | null>(() => cur || names[0] || null);
+  const activePreset = selectedPreset && names.includes(selectedPreset)
+    ? selectedPreset
+    : (names.includes(cur) ? cur : names[0] ?? null);
   const ov = tabMode === 'library' ? overview() : null;
   const presetRx = (report?.items ?? []).filter((i) => i.scope === 'preset' && i.kind !== 'preset');
   const global = String(globalValue('preset') ?? cur);
   const back = GLOBAL_TAB_LABELS.presets;
   const org = organizing.value === 'preset';
+  const presetFolderList = (onPick?: (name: string) => void) => (
+    <FolderList
+      kind="preset"
+      names={names}
+      title="预设库（按系列自动折叠）"
+      back={back}
+      selectedName={onPick ? activePreset : null}
+      onSelectItem={onPick}
+      sub={(n) => {
+        const v = sourceFor('preset', n);
+        const rec = ov?.byPreset.get(n);
+        const rx = presetRegexCount(n);
+        const grp = presetPromptGroupCount(n);
+        const m = modelsApply() ? presetModel(n) : null;
+        return [v.author && `作者 ${v.author}`, v.version && `版本 ${v.version}`, m && `模型 ${m.model}`, rec?.length && `${rec.length} 张卡专用`, grp && `${grp} 个条目组`, rx && `${rx} 条正则`].filter(Boolean).join(' · ');
+      }}
+      trail={(n) => (n === cur ? <Tag tone="accent">正在用</Tag> : n === global ? <Tag>全局</Tag> : null)}
+      locked={(n) => (n === cur ? '正在用' : n === global ? '全局预设' : null)}
+      deleteNote={(list) => { const used = list.filter((n) => ov?.byPreset.get(n)?.length); return used.length ? `这些预设有卡专用：${used.map((n) => `「${n}」`).join('')}。删除后这些卡改用全局的预设。` : ''; }}
+    />
+  );
   return (
-    <div class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}`}>
+    <div ref={pageRef} class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}`}>
       <CompanionTakeoverBanner />
       <div class="stm-resource-tabs" role="group" aria-label="预设工作台">
         <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
@@ -650,6 +706,24 @@ function PresetsPage() {
       )}
       {tabMode !== 'library' ? (
         <EmbeddedStitcherView domain="preset" view={tabMode} targetRequest={focusReq} />
+      ) : desktopLibSplit && !org ? (
+        <div class="stm-lib-split">
+          <div class="stm-lib-left">
+            <Section title="全局预设" hint="没设专用预设的卡都用它">
+              <PresetPicker />
+              {cur === global && presetRx.map((i) => <ItemRow key={i.id} item={i} />)}
+              {cur === global && !presetRx.length && <small class="stn-muted">这个预设没有自带正则或脚本。</small>}
+            </Section>
+            {presetFolderList(setSelectedPreset)}
+          </div>
+          <div class="stm-lib-right">
+            {activePreset ? (
+              <PresetDetail key={activePreset} name={activePreset} onDeleted={() => setSelectedPreset(null)} />
+            ) : (
+              <div class="stm-lib-empty">在左侧选择任意预设即可查看详情、绑定角色卡与备注</div>
+            )}
+          </div>
+        </div>
       ) : (
         <div class={`stn-page-cols ${org ? 'one' : ''}`}>
           {!org && (
@@ -662,23 +736,7 @@ function PresetsPage() {
             </div>
           )}
           <div class="stn-page-group">
-            <FolderList
-              kind="preset"
-              names={names}
-              title="预设库（按系列自动折叠）"
-              back={back}
-              sub={(n) => {
-                const v = sourceFor('preset', n);
-                const rec = ov?.byPreset.get(n);
-                const rx = presetRegexCount(n);
-                const grp = presetPromptGroupCount(n);
-                const m = modelsApply() ? presetModel(n) : null;
-                return [v.author && `作者 ${v.author}`, v.version && `版本 ${v.version}`, m && `模型 ${m.model}`, rec?.length && `${rec.length} 张卡专用`, grp && `${grp} 个条目组`, rx && `${rx} 条正则`].filter(Boolean).join(' · ');
-              }}
-              trail={(n) => (n === cur ? <Tag tone="accent">正在用</Tag> : n === global ? <Tag>全局</Tag> : null)}
-              locked={(n) => (n === cur ? '正在用' : n === global ? '全局预设' : null)}
-              deleteNote={(list) => { const used = list.filter((n) => ov?.byPreset.get(n)?.length); return used.length ? `这些预设有卡专用：${used.map((n) => `「${n}」`).join('')}。删除后这些卡改用全局的预设。` : ''; }}
-            />
+            {presetFolderList()}
           </div>
         </div>
       )}
@@ -933,7 +991,7 @@ function PersonaNew({ forCard, forChat }: { forCard?: string; forChat?: string }
   );
 }
 
-function PresetDetail({ name }: { name: string }) {
+function PresetDetail({ name, onDeleted }: { name: string; onDeleted?: () => void }) {
   void archiveVersion.value;
   useEffect(() => { refreshEnv(); }, [name]);
   const cur = currentPresetName();
@@ -966,7 +1024,7 @@ function PresetDetail({ name }: { name: string }) {
       <PresetScriptsSection name={name} />
       <BoundCards title="专用角色卡" hint="与以下角色聊天时，自动切换至此预设。" cards={cards} back={name} empty="暂无专用角色卡。"
         onAdd={async (c) => { await setCardItem(c.avatar, c.name, 'preset', name); archiveVersion.value++; refreshEnv(); }} onRemove={async (c) => { await setCardItem(c.avatar, c.name, 'preset', null); archiveVersion.value++; refreshEnv(); }} />
-      {exists && <DeleteOne kind="preset" name={name} locked={name === cur ? '正在用这个预设' : null} note={cards.length ? `有 ${cards.length} 张卡专用这个预设，删除后这些卡改用全局的预设。` : undefined} />}
+      {exists && <DeleteOne kind="preset" name={name} onDeleted={onDeleted} locked={name === cur ? '正在用这个预设' : null} note={cards.length ? `有 ${cards.length} 张卡专用这个预设，删除后这些卡改用全局的预设。` : undefined} />}
     </div>
   );
 }
@@ -980,6 +1038,8 @@ function openWorldInStarPortWorkbench(name: string): void {
 function WorldsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
+  const pageRef = useRef<HTMLDivElement>(null);
+  const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const requestedBook = requestedWorldBook.value;
   const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>('manage');
   const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
@@ -1009,9 +1069,37 @@ function WorldsPage() {
     [...scopes.character][0] ||
     [...scopes.chat][0] ||
     '';
+  const [selectedWorld, setSelectedWorld] = useState<string | null>(() => activeCardBook || names[0] || null);
+  const activeWorld = selectedWorld && names.includes(selectedWorld)
+    ? selectedWorld
+    : (activeCardBook && names.includes(activeCardBook) ? activeCardBook : names[0] ?? null);
   const org = organizing.value === 'world';
+  const worldFolderList = (onPick?: (name: string) => void) => (
+    <FolderList
+      kind="world"
+      names={names}
+      title="世界书库（按系列自动折叠）"
+      back={back}
+      selectedName={onPick ? activeWorld : null}
+      onSelectItem={onPick}
+      sub={(n) => { const v = sourceFor('world', n); const cs = cardsOf(ov?.byWorld.get(n)); return [v.author && `作者 ${v.author}`, cs ? `关联角色卡：${cs}` : '未关联角色卡', v.version && `版本 ${v.version}`].filter(Boolean).join(' · '); }}
+      filters={[
+        { label: '全部', test: () => true },
+        { label: '已关联', test: (n) => !!ov?.byWorld.has(n) },
+        { label: '未关联', test: (n) => !ov?.byWorld.has(n) },
+      ]}
+      defaultFilter={2}
+      deleteNote={(list) => { const used = list.filter((n) => ov?.byWorld.has(n)); return used.length ? `这些世界书有关联角色卡：${used.map((n) => `「${n}」（${cardsOf(ov?.byWorld.get(n))}）`).join('、')}。删除后，这些角色的聊天将无法加载它们。` : ''; }}
+      trail={(n) => (
+        <>
+          {scopes.global.has(n) && <Tag>全局</Tag>}
+          <AvatarStack cards={ov?.byWorld.get(n) ?? []} />
+        </>
+      )}
+    />
+  );
   return (
-    <div class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}`}>
+    <div ref={pageRef} class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && missing.length > 0 && (
         <div class="stn-warn stn-row-between">
@@ -1033,6 +1121,29 @@ function WorldsPage() {
       )}
       {tabMode !== 'library' ? (
         <EmbeddedStitcherView domain="worldbook" view={tabMode} targetRequest={focusReq} defaultTargetName={activeCardBook || undefined} />
+      ) : desktopLibSplit && !org ? (
+        <div class="stm-lib-split">
+          <div class="stm-lib-left">
+            <Section title="全局世界书" hint="所有角色的聊天均会加载全局世界书。只给某张卡用的，建议关联到那张卡。" actions={<>
+              <AddGlobalWorld />
+            </>}>
+              <GlobalWorldList />
+              {personaOn.map((i) => <ItemRow key={i.id} item={i} />)}
+              {viaChat.length > 0 && <small class="stn-muted">当前聊天通过角色卡或存档加载的世界书：{viaChat.join('、')}</small>}
+            </Section>
+            <Section title="设置">
+              <CheckRow label="自动导入卡里的世界书" detail="打开一张卡时，如果它自带的世界书还没导入，就自动导入并绑定。不会覆盖已有的同名世界书。" checked={auto} onChange={(x) => { settings().autoImportWorld = x; saveSettings(); setAuto(x); }} />
+            </Section>
+            {worldFolderList(setSelectedWorld)}
+          </div>
+          <div class="stm-lib-right">
+            {activeWorld ? (
+              <WorldDetail key={activeWorld} name={activeWorld} onDeleted={() => setSelectedWorld(null)} />
+            ) : (
+              <div class="stm-lib-empty">在左侧选择任意世界书即可查看详情、关联角色卡与备注</div>
+            )}
+          </div>
+        </div>
       ) : (
         <div class={`stn-page-cols ${org ? 'one' : ''}`}>
           {!org && (
@@ -1050,26 +1161,7 @@ function WorldsPage() {
             </div>
           )}
           <div class="stn-page-group">
-            <FolderList
-              kind="world"
-              names={names}
-              title="世界书库（按系列自动折叠）"
-              back={back}
-              sub={(n) => { const v = sourceFor('world', n); const cs = cardsOf(ov?.byWorld.get(n)); return [v.author && `作者 ${v.author}`, cs ? `关联角色卡：${cs}` : '未关联角色卡', v.version && `版本 ${v.version}`].filter(Boolean).join(' · '); }}
-              filters={[
-                { label: '全部', test: () => true },
-                { label: '已关联', test: (n) => !!ov?.byWorld.has(n) },
-                { label: '未关联', test: (n) => !ov?.byWorld.has(n) },
-              ]}
-              defaultFilter={2}
-              deleteNote={(list) => { const used = list.filter((n) => ov?.byWorld.has(n)); return used.length ? `这些世界书有关联角色卡：${used.map((n) => `「${n}」（${cardsOf(ov?.byWorld.get(n))}）`).join('、')}。删除后，这些角色的聊天将无法加载它们。` : ''; }}
-              trail={(n) => (
-                <>
-                  {scopes.global.has(n) && <Tag>全局</Tag>}
-                  <AvatarStack cards={ov?.byWorld.get(n) ?? []} />
-                </>
-              )}
-            />
+            {worldFolderList()}
           </div>
         </div>
       )}
@@ -1077,7 +1169,7 @@ function WorldsPage() {
   );
 }
 
-function WorldDetail({ name }: { name: string }) {
+function WorldDetail({ name, onDeleted }: { name: string; onDeleted?: () => void }) {
   void archiveVersion.value;
   const ov = overview();
   const cards = ov.byWorld.get(name) ?? [];
@@ -1105,7 +1197,7 @@ function WorldDetail({ name }: { name: string }) {
       <BoundCards title="关联角色卡" hint="与以下角色聊天时，自动加载此世界书。" cards={cards} back={name} empty="还没有关联的角色卡。" removeText="解除关联" note="手动关联"
         fixed={(avatar) => (cards.find((c) => c.avatar === avatar)?.world.name === name ? '角色卡绑定 · 在角色档案中管理' : null)}
         onAdd={(c) => attachBook(c.avatar, name)} onRemove={(c) => detachBook(c.avatar, name)} />
-      <DeleteOne kind="world" name={name} note={cards.length ? `关联角色卡：${cardsOf(cards)}。删除后，这些角色的聊天将无法加载它。` : undefined} />
+      <DeleteOne kind="world" name={name} onDeleted={onDeleted} note={cards.length ? `关联角色卡：${cardsOf(cards)}。删除后，这些角色的聊天将无法加载它。` : undefined} />
     </div>
   );
 }

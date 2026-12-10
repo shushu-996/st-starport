@@ -5220,7 +5220,9 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-stats-metrics-row {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+}
 
+@container stm-wb-slot (max-width: 600px) {
   #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-mobile-target-hint {
     display: block !important;
   }
@@ -5311,16 +5313,16 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   box-shadow: none !important;
 }
 
-/* 彻底打通「单独排序管理」与手机/窄屏的整页统一滚动：不再把列表困在 200px 的嵌套小滚动窗里，顶栏工具随上滑自然滚走，全屏展示条目 */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap),
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap) :is(.st-ps-manage-wrap, .st-ps-pane, .st-ps-list) {
+/* 彻底打通「单独排序管理」在手机/窄屏的整页统一滚动；桌面双栏 (>=900px) 改为左右独立滚动 */
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap):not(:has(.st-ps-flat-manage.is-desktop-split)),
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap):not(:has(.st-ps-flat-manage.is-desktop-split)) :is(.st-ps-manage-wrap, .st-ps-pane, .st-ps-list) {
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
   flex: none !important;
 }
 
-@container stm-wb-slot (max-width: 780px) {
+@container stm-wb-slot (max-width: 600px) {
   #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window,
   #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-wrap, .st-ps-body, .st-ps-col, .st-ps-pane, .st-ps-list) {
     height: auto !important;
@@ -5334,7 +5336,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 899px) {
   #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window,
   #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-wrap, .st-ps-body, .st-ps-col, .st-ps-pane, .st-ps-list) {
     height: auto !important;
@@ -5342,6 +5344,97 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
     overflow: visible !important;
     flex: none !important;
   }
+}
+
+@media (min-width: 900px) {
+  .stn-sheet .stn-sheet-body:has(> .stm-resource-workbench-page) {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stn-sheet .stm-resource-workbench-page.stn-page {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .stn-sheet .stm-resource-workbench-page > .stm-embedded-host,
+  .stn-sheet .stm-resource-workbench-page .stm-inline-wb-slot,
+  .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher,
+  .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher > .st-ps-backdrop {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    overflow: hidden;
+  }
+
+  .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window {
+    flex: 1 1 auto !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    border-radius: 0 !important;
+    border-inline: 0 !important;
+    border-bottom: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(.st-ps-flat-manage.is-desktop-split) :is(.st-ps-manage-wrap, .st-ps-flat-manage.is-desktop-split) {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(.st-ps-flat-manage.is-desktop-split) .st-ps-list {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  /* 全局与预设库 / 全局与世界书库：桌面双栏左列表 + 右详情 */
+  .stm-lib-split {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .stm-lib-left {
+    width: clamp(280px, 36%, 380px);
+    flex: 0 0 clamp(280px, 36%, 380px);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .stm-lib-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  .stm-lib-right > .stn-page {
+    padding: 0;
+    min-width: 0;
+  }
+
+  .stm-lib-empty {
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--t2);
+    border: 1px dashed var(--hair);
+    border-radius: 12px;
+    font-size: 13px;
+  }
+}
+
+.stn-navrow.is-selected {
+  background: color-mix(in srgb, var(--stnd-accent, #5975a8) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--stnd-accent, #5975a8);
 }
 
 /* 整页通滚时将底部「另存 / 导出 / 保存世界书」吸底置顶，滚到第几百条都能一键保存 */
