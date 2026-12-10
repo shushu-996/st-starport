@@ -14370,6 +14370,9 @@ export async function ensureBundledStitcherInitialized() {
   }
 }
 
+// 只记录已经处理的绑定书；有草稿时先不消费新的默认值。
+let lastInlinePreferredWorldbook;
+
 export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset', targetName = '', defaultTargetName = '') {
   await ensureBundledStitcherInitialized();
   if (!hostEl.isConnected) return;
@@ -14389,28 +14392,25 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
   }
   const cleanTarget = String(targetName || '').trim();
   const cleanDefault = String(defaultTargetName || '').trim();
-  if (cleanTarget) {
-    if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && state.wbTargetName !== cleanTarget) {
-      state.wbTargetName = cleanTarget;
-      state.wbNewNameDirty = false;
-      state.wbDraft = null;
-    } else if ((initialMode === 'manage_preset' || initialMode === 'preset') && state.presetTargetName !== cleanTarget) {
-      state.presetTargetName = cleanTarget;
-      state.presetNewNameDirty = false;
-      state.presetDraft = null;
-    }
-  } else if (
-    !alreadyMountedHere &&
-    (initialMode === 'manage_wb' || initialMode === 'worldbook') &&
-    !state.wbDraft?.dirty &&
-    !state.wbTargetName
-  ) {
+  const worldbookMode = initialMode === 'manage_wb' || initialMode === 'worldbook';
+  if (worldbookMode) {
     const preferredWb = cleanDefault || getActiveCardPreferredWorldbookName();
-    if (preferredWb) {
-      state.wbTargetName = preferredWb;
+    // 同一卡重进或切页签时保留手选目标。换卡时，只有没有未保存草稿才跟随新卡。
+    const usePreferred = !alreadyMountedHere && !state.wbDraft?.dirty
+      && (!state.wbTargetName || preferredWb !== lastInlinePreferredWorldbook);
+    const nextWorldbook = cleanTarget || (usePreferred ? preferredWb : '');
+    if (cleanTarget || usePreferred) lastInlinePreferredWorldbook = preferredWb;
+    if (nextWorldbook && state.wbTargetName !== nextWorldbook) {
+      state.wbTargetName = nextWorldbook;
+      state.wbUserExplicitlyPickedBlank = false;
       state.wbNewNameDirty = false;
       state.wbDraft = null;
     }
+  } else if (cleanTarget && (initialMode === 'manage_preset' || initialMode === 'preset')
+    && state.presetTargetName !== cleanTarget) {
+    state.presetTargetName = cleanTarget;
+    state.presetNewNameDirty = false;
+    state.presetDraft = null;
   }
   await openWorkbenchModal(initialMode, !alreadyMountedHere || Boolean(cleanTarget));
 }

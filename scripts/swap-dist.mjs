@@ -10,6 +10,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const ver = String(process.env.STARMAP_PUBLIC_VERSION || pkg.version || '0.0.0').trim();
+const manifestPath = 'manifest.json';
+const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : null;
+const testInstall = manifest && (/-test\./.test(String(manifest.version)) || /测试/.test(String(manifest.display_name)));
+if (testInstall && !/^\d+\.\d+\.\d+-test\.\d+$/.test(ver)) {
+  throw new Error('Test builds need a unique version: npm run build:test -- <version>-test.<number>');
+}
+if (testInstall && ver === manifest.version && existsSync(join(OUT, `entry-${ver}.js`))) {
+  throw new Error(`Test version ${ver} already exists. Use a new number to avoid stale browser assets.`);
+}
 const versionedJs = `entry-${ver}.js`;
 const versionedCss = `style-${ver}.css`;
 
@@ -31,10 +40,9 @@ for (const f of files) {
 for (const f of existsSync(OUT) ? readdirSync(OUT) : []) if (!files.includes(f)) rmSync(join(OUT, f), { recursive: true });
 rmSync(TMP, { recursive: true });
 
-if (existsSync('manifest.json')) {
-  const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
+if (manifest) {
   manifest.version = ver;
   manifest.js = `dist/${versionedJs}`;
   manifest.css = `dist/${versionedCss}`;
-  writeFileSync('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 }

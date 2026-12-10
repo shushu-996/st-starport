@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  desktopGlobalTabOrder,
   moveGlobalTab,
   pinGlobalTab,
   resolveOrderedGlobalTabs,
@@ -121,3 +122,24 @@ describe('tabPrefs', () => {
     expect(resolveOrderedGlobalTabs(FULL_TABS, reordered, undefined, opts).pinnedTabs[0]).toBe('presets');
   });
 });
+
+describe('desktop order', () => {
+  it('restores saved legacy order and appends new tabs', () => {
+    expect(desktopGlobalTabOrder(TABS, { order: ['wishes', 'cards', 'wishes'] }))
+      .toEqual(['wishes', 'cards', 'personas', 'illust', 'presets']);
+  });
+
+  it('prefers a separately saved desktop order over mobile order', () => {
+    const prefs: GlobalTabPrefsForTest = { desktopOrder: ['illust'], order: ['wishes'], pinned: ['wishes'] };
+    expect(desktopGlobalTabOrder(TABS, prefs)[0]).toBe('illust');
+    expect(resolveOrderedGlobalTabs(TABS, prefs).pinnedTabs).toEqual(['wishes']);
+  });
+
+  it('restores desktop grouping without resetting pinned tabs', () => {
+    const prefs: GlobalTabPrefsForTest = { desktopOrder: [], order: ['wishes'], pinned: ['wishes'] };
+    expect(desktopGlobalTabOrder(TABS, prefs)).toEqual(TABS);
+    expect(resolveOrderedGlobalTabs(TABS, prefs).pinnedTabs).toEqual(['wishes']);
+  });
+});
+
+type GlobalTabPrefsForTest = import('./tabPrefs').GlobalTabPrefs<T>;

@@ -13,6 +13,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   MAX_PINNED_GLOBAL_TABS,
+  desktopGlobalTabOrder,
   pinGlobalTab,
   resolveOrderedGlobalTabs,
   setPinnedGlobalTabs,
@@ -1832,6 +1833,8 @@ const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
   'wishes',
 ];
 
+const DESKTOP_GLOBAL_TABS = GLOBAL_TAB_GROUPS.flatMap((group) => group.tabs);
+
 const TAB_PREF_OPTIONS = {
   defaultPinned: DEFAULT_PINNED_GLOBAL_TABS,
   maxPinned: MAX_PINNED_GLOBAL_TABS,
@@ -1871,13 +1874,17 @@ function readGlobalTabPrefs(): GlobalTabPrefs<GlobalTab> | undefined {
 
 function writeGlobalTabPrefs(next: GlobalTabPrefs<GlobalTab> | undefined): void {
   const s = settings();
-  if (!next || (next.pinned === undefined && !next.order?.length && !next.hidden?.length)) {
+  if (!next || (next.pinned === undefined && next.desktopOrder === undefined && !next.order?.length && !next.hidden?.length)) {
     delete s.globalTabPrefs;
   } else {
     s.globalTabPrefs = next;
   }
   saveSettings();
   globalTabPrefsTick.value++;
+}
+
+function withDesktopTabOrder(next: GlobalTabPrefs<GlobalTab> | undefined, prev?: GlobalTabPrefs<GlobalTab>): GlobalTabPrefs<GlobalTab> {
+  return { ...next, desktopOrder: prev?.desktopOrder ?? prev?.order ?? [] };
 }
 
 function GridFourIcon() {
@@ -1920,16 +1927,18 @@ function EyeVisibilityIcon({ hidden }: { hidden: boolean }) {
   );
 }
 
-function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
+function GlobalTabsCustomizeModal({ onClose, desktop = false }: { onClose: () => void; desktop?: boolean }) {
   void globalTabPrefsTick.value;
   const prefs = readGlobalTabPrefs();
   const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, undefined, TAB_PREF_OPTIONS);
+  const desktopTabs = desktopGlobalTabOrder(DESKTOP_GLOBAL_TABS, prefs);
+  const customDesktop = desktopTabs.some((tab, i) => tab !== DESKTOP_GLOBAL_TABS[i]);
   const pinnedListRef = useRef<HTMLDivElement>(null);
   const [draggingTab, setDraggingTab] = useState<GlobalTab | null>(null);
   const dragStateRef = useRef<{ tab: GlobalTab; pointerId: number } | null>(null);
   const pinnedRef = useRef<GlobalTab[]>(resolved.pinnedTabs);
   const prefsRef = useRef(prefs);
-  pinnedRef.current = resolved.pinnedTabs;
+  pinnedRef.current = desktop ? desktopTabs : resolved.pinnedTabs;
   prefsRef.current = prefs;
 
   useEffect(() => {
@@ -1965,7 +1974,9 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
           const [moved] = nextPinned.splice(curIdx, 1);
           nextPinned.splice(i, 0, moved);
           pinnedRef.current = nextPinned;
-          const nextPrefs = setPinnedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefsRef.current, nextPinned, TAB_PREF_OPTIONS);
+          const nextPrefs = desktop
+            ? { ...prefsRef.current, desktopOrder: nextPinned }
+            : withDesktopTabOrder(setPinnedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefsRef.current, nextPinned, TAB_PREF_OPTIONS), prefsRef.current);
           prefsRef.current = nextPrefs;
           writeGlobalTabPrefs(nextPrefs);
           break;
@@ -1986,7 +1997,7 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
       window.removeEventListener('pointerup', endDrag);
       window.removeEventListener('pointercancel', endDrag);
     };
-  }, [draggingTab]);
+  }, [draggingTab, desktop]);
 
   const handleDragStart = (tab: GlobalTab, e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -2000,7 +2011,7 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
 
   const handleUnpin = (tab: GlobalTab) => {
     const next = unpinGlobalTab(HORIZONTAL_GLOBAL_TABS, prefs, tab, TAB_PREF_OPTIONS);
-    writeGlobalTabPrefs(next);
+    writeGlobalTabPrefs(withDesktopTabOrder(next, prefs));
     toast('info', `已将「${GLOBAL_TAB_LABELS[tab]}」移至全部宫格`);
   };
 
@@ -2010,7 +2021,7 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
       toast('info', `顶栏最多放 ${MAX_PINNED_GLOBAL_TABS} 个，请先点上方 − 移出一个`);
       return;
     }
-    writeGlobalTabPrefs(res.prefs);
+    writeGlobalTabPrefs(withDesktopTabOrder(res.prefs, prefs));
     toast('success', `已将「${GLOBAL_TAB_LABELS[tab]}」置顶到第 ${res.slot} 格`);
   };
 
@@ -2020,7 +2031,7 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
       toast('info', '至少需要保留 1 个可见页签');
       return;
     }
-    writeGlobalTabPrefs(res.prefs);
+    writeGlobalTabPrefs(withDesktopTabOrder(res.prefs, prefs));
     if (!wantVisible && globalTab.value === tab) {
       const nextResolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, res.prefs, undefined, TAB_PREF_OPTIONS);
       const fallback = nextResolved.pinnedTabs[0] ?? nextResolved.visibleTabs[0];
@@ -2029,7 +2040,12 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
   };
 
   const handleReset = () => {
-    writeGlobalTabPrefs(undefined);
+    if (desktop) {
+      writeGlobalTabPrefs({ ...prefs, desktopOrder: [] });
+      toast('success', '已恢复电脑侧栏的默认分组');
+      return;
+    }
+    writeGlobalTabPrefs(withDesktopTabOrder(undefined, prefs));
     toast('success', '已恢复默认前 6 格常驻与全部显示');
   };
 
@@ -2050,7 +2066,7 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
         <div class="stm-gtab-cust-head">
           <div>
             <strong>自定义星航台页签</strong>
-            <p>按住 ⋮⋮ 上下拖动排前 {MAX_PINNED_GLOBAL_TABS} 格常驻顶栏；其余收进「全部 ⊞」，隐藏页签不会关闭后台功能。</p>
+            <p>{desktop ? '拖动排序，或用箭头调整电脑侧栏。手机常驻顺序不变。' : <>按住 ⋮⋮ 上下拖动排前 {MAX_PINNED_GLOBAL_TABS} 格常驻顶栏；其余收进「全部 ⊞」，隐藏页签不会关闭后台功能。</>}</p>
           </div>
           <button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
             <i class="fa-solid fa-xmark" />
@@ -2058,6 +2074,33 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div class="stm-gtab-cust-body">
+          {desktop ? (
+            <div ref={pinnedListRef}>
+              {desktopTabs.map((tab, i) => {
+                const visible = resolved.visibleTabs.includes(tab);
+                const move = (delta: number) => {
+                  const order = [...desktopTabs];
+                  [order[i], order[i + delta]] = [order[i + delta], order[i]];
+                  writeGlobalTabPrefs({ ...prefs, desktopOrder: order });
+                };
+                return (
+                  <div key={tab} data-pinned-tab={tab} class={`stm-gtab-cust-row ${visible ? '' : 'is-hidden'} ${draggingTab === tab ? 'is-dragging' : ''}`}>
+                    <div class="stm-gtab-cust-left">
+                      <span class="stm-gtab-drag-handle" aria-hidden="true" onPointerDown={(e) => handleDragStart(tab, e)}><DragGripIcon /></span>
+                      <span class="stm-gtab-cust-meta">
+                        <span class="stm-gtab-mod-name">{GLOBAL_TAB_LABELS[tab]}</span>
+                      </span>
+                    </div>
+                    <div class="stm-gtab-cust-acts">
+                      <button type="button" class="stm-gtab-eye-btn" disabled={i === 0} aria-label={`上移 ${GLOBAL_TAB_LABELS[tab]}`} onClick={() => move(-1)}>↑</button>
+                      <button type="button" class="stm-gtab-eye-btn" disabled={i === desktopTabs.length - 1} aria-label={`下移 ${GLOBAL_TAB_LABELS[tab]}`} onClick={() => move(1)}>↓</button>
+                      <button type="button" class={`stm-gtab-eye-btn ${visible ? '' : 'is-off'}`} aria-label={`${visible ? '隐藏' : '恢复显示'} ${GLOBAL_TAB_LABELS[tab]}`} onClick={() => handleToggleVisible(tab, !visible)}><EyeVisibilityIcon hidden={!visible} /></button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <>
           <div class="stm-gtab-sec-head">
             <span class="stm-gtab-sec-title-wrap">
               <span class="stm-gtab-sec-title">顶栏常驻（前 {MAX_PINNED_GLOBAL_TABS} 格）</span>
@@ -2149,13 +2192,14 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
+          </>}
         </div>
 
         <div class="stm-gtab-cust-foot">
           <button
             type="button"
             class="stn-btn stn-btn-small"
-            disabled={!resolved.isCustomOrder && !resolved.hasHidden}
+            disabled={desktop ? !customDesktop : !resolved.isCustomOrder && !resolved.hasHidden}
             onClick={handleReset}
           >
             <i class="fa-solid fa-rotate-left" /> 恢复默认
@@ -2165,7 +2209,7 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
             class="stn-btn stn-btn-small stn-btn-primary"
             onClick={() => {
               onClose();
-              toast('success', `已保存：前 ${resolved.pinnedTabs.length} 格常驻顶栏`);
+              if (!desktop) toast('success', `已保存：前 ${resolved.pinnedTabs.length} 格常驻顶栏`);
             }}
           >
             完成
@@ -2374,10 +2418,14 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
   }, [cur, vertical]);
 
   if (vertical) {
+    const desktopTabs = desktopGlobalTabOrder(DESKTOP_GLOBAL_TABS, prefs);
+    const groups = desktopTabs.some((t, i) => t !== DESKTOP_GLOBAL_TABS[i])
+      ? [{ id: 'custom', label: '自定义导航', tabs: desktopTabs }]
+      : GLOBAL_TAB_GROUPS;
     return (
       <>
         <nav class="stn-sheet-rail stm-atlas-rail" aria-label="全局管理分区">
-          {GLOBAL_TAB_GROUPS.map((g) => {
+          {groups.map((g) => {
             const shown = g.tabs.filter((t) => displaySet.has(t));
             if (!shown.length) return null;
             return (
@@ -2411,7 +2459,7 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
             </button>
           </div>
         </nav>
-        {custOpen && <GlobalTabsCustomizeModal onClose={() => setCustOpen(false)} />}
+        {custOpen && <GlobalTabsCustomizeModal desktop onClose={() => setCustOpen(false)} />}
       </>
     );
   }

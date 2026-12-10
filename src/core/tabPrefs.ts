@@ -13,6 +13,8 @@ export interface GlobalTabPrefs<T extends string = string> {
   pinned?: T[];
   /** 全量顺序（向后兼容旧版存储与桌面端排序） */
   order?: T[];
+  /** 桌面侧栏单独的排列；空数组表示已主动恢复默认分组。 */
+  desktopOrder?: T[];
   /** 已隐藏的页签（不出现在顶栏常驻与「全部 ⊞」宫格中，后台功能照常运行） */
   hidden?: T[];
   updatedAt?: string;
@@ -37,6 +39,16 @@ export interface ResolvedGlobalTabs<T extends string = string> {
 
 function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** 旧版使用全量 order；迁移后的桌面顺序不再受手机常驻操作影响。 */
+export function desktopGlobalTabOrder<T extends string>(
+  defaultTabs: readonly T[],
+  prefs?: GlobalTabPrefs<T>,
+): T[] {
+  const saved = Array.isArray(prefs?.desktopOrder) ? prefs.desktopOrder : prefs?.order;
+  const valid = new Set(defaultTabs);
+  return [...new Set([...(Array.isArray(saved) ? saved.filter((t) => valid.has(t)) : []), ...defaultTabs])];
 }
 
 export function resolveOrderedGlobalTabs<T extends string>(

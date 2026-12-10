@@ -2,4 +2,3 @@ const o=/<!--\s*(?:title|t)\s*[:：]\s*([\s\S]*?)\s*-->/i,l=/<!--\s*(?:descripti
 `)}
 ${c}`:s.join(`
 `):c}function u(r,s=88){const e=String(r.desc??"").trim();if(e)return e;const t=String(r.body??"").replace(/<!--[\s\S]*?-->/g," ").replace(/<(?:style|script)[\s\S]*?<\/(?:style|script)>/gi," ").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();return t?t.length>s?`${t.slice(0,s)}…`:t:"（空开场白）"}export{u as b,a as p,S as s};
-//# sourceMappingURL=chunk-greetings-CjlVo_19.js.map
