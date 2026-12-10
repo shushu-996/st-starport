@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.92.js",
-  "css": "dist/style-3.3.0-test.92.css",
+  "js": "dist/entry-3.3.0-test.93.js",
+  "css": "dist/style-3.3.0-test.93.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.92",
+  "version": "3.3.0-test.93",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复换角色后沿用旧世界书、恢复电脑侧栏自定义顺序，并为测试版打包使用独立的资源名。"
+  "stn_whats_new": "主题美化改用酒馆原生删除和撤销流程，删完可直接重导同名主题，不用刷新整页。保留 .92 的世界书和电脑页签修复。"
 }
