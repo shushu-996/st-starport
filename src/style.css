@@ -10770,19 +10770,133 @@ input.st-pw-themed-search:focus-visible {
   .stn-ct-table.stn-ct-virtual .stn-ct-spacer > td::after { display: none; }
 }
 
-/* This undo notice supplies its own single success mark. Don't stack it with
-   the host/third-party toast background icon. */
-#toast-container > .stn-theme-undo-toast {
-  background-image: none !important;
-  padding-inline-start: 14px;
+/* 主题美化：与参考同排排列，第三方皮肤沿用星航台经过对比度处理的色板。 */
+#stn-theme-undo-stack {
+  position: fixed;
+  z-index: 2147483647;
+  inset-inline: 0;
+  inset-block-end: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: min(420px, calc(100% - 28px));
+  margin-inline: auto;
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
 }
-#toast-container > .stn-theme-undo-toast::before,
-#toast-container > .stn-theme-undo-toast::after,
-#toast-container > .stn-theme-undo-toast .toast-message::before {
-  content: none !important;
+.stn-theme-undo-bar {
+  --undo-bg: var(--stm-surface-2, var(--stnd-bg1, #121720));
+  --undo-ink: var(--stm-ink-1, var(--SmartThemeBodyColor, #edf1f8));
+  --undo-accent: var(--stnd-accent, #4578f6);
+  --undo-good: var(--stnd-success, #3aa577);
+  --undo-muted: var(--stm-ink-2, var(--undo-ink));
+  --undo-line: color-mix(in srgb, var(--undo-ink) 14%, transparent);
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  overflow: hidden;
+  padding: 10px 11px 11px 13px;
+  border: 1px solid var(--undo-line);
+  border-radius: 12px;
+  background: var(--undo-bg);
+  color: var(--undo-ink);
+  box-shadow: 0 8px 22px rgb(0 0 0 / .11);
+  font: 13px/1.4 var(--stnd-font, system-ui);
+  pointer-events: auto;
 }
-#toast-container > .stn-theme-undo-toast .stn-theme-undo-mark {
-  display: inline-block;
-  margin-inline-end: 7px;
-  font-weight: 700;
+html.stn-look .stn-theme-undo-bar {
+  --undo-bg: var(--stnd-bg2);
+  --undo-ink: var(--stnd-text1);
+  --undo-muted: var(--stnd-text2);
+}
+.stn-theme-undo-bar .stn-theme-undo-check {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--undo-good) 15%, transparent);
+  color: var(--undo-good);
+}
+.stn-theme-undo-check svg { width: 11px; height: 11px; }
+.stn-theme-undo-bar > button {
+  box-sizing: border-box;
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.stn-theme-undo-bar > button:focus-visible {
+  outline: 2px solid var(--undo-accent);
+  outline-offset: 1px;
+}
+.stn-theme-undo-bar > .stn-theme-undo-msg {
+  flex: 1 1 auto;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 28px;
+}
+.stn-theme-undo-bar > .stn-theme-undo-action {
+  flex: 0 0 auto;
+  min-height: 27px;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--undo-accent) 30%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--undo-accent) 12%, var(--undo-bg));
+  color: color-mix(in srgb, var(--undo-accent) 82%, var(--undo-ink));
+  font-size: 12px;
+  font-weight: 650;
+}
+.stn-theme-undo-bar > .stn-theme-undo-action:hover {
+  background: color-mix(in srgb, var(--undo-accent) 21%, var(--undo-bg));
+}
+.stn-theme-undo-bar > .stn-theme-undo-close {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 27px;
+  flex: 0 0 25px;
+  border-radius: 6px;
+  color: var(--undo-muted);
+  font-size: 15px;
+}
+.stn-theme-undo-bar > .stn-theme-undo-close:hover {
+  background: color-mix(in srgb, var(--undo-ink) 8%, transparent);
+  color: var(--undo-ink);
+}
+.stn-theme-undo-track {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--undo-ink) 7%, transparent);
+  pointer-events: none;
+}
+.stn-theme-undo-track > span {
+  display: block;
+  height: 100%;
+  background: var(--undo-accent);
+  opacity: .66;
+  transform-origin: left center;
+  animation: stn-theme-undo-count var(--undo-duration, 15000ms) linear forwards;
+}
+.stn-theme-undo-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes stn-theme-undo-count { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .stn-theme-undo-track > span { animation-timing-function: steps(15, end); }
 }

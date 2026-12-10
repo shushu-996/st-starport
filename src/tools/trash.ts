@@ -8,12 +8,13 @@
  *
  * 正在用的预设和美化不能删（界面上也不让选）。
  */
-import { ctx, escHtml, loaded, reloadChatSafe, runSlash, saveSettings, slashQuote, toast, type Any } from '../st/st';
+import { ctx, loaded, reloadChatSafe, runSlash, saveSettings, slashQuote, toast, type Any } from '../st/st';
 import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
 import { deleteNativeTheme, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
+import { showThemeUndo } from '../ui/themeUndoNotice';
 
 export type TrashKind = 'preset' | 'world' | 'theme' | 'regex';
 
@@ -147,35 +148,6 @@ function after(kind: TrashKind): void {
   refreshEnv();
   // 只有正则会改消息的显示；预设、世界书、美化不用重新载入聊天
   if (kind === 'regex') void reloadChatSafe();
-}
-
-const THEME_UNDO_MS = 15000;
-
-function showThemeUndo(what: string, skipped: number, undo: () => Promise<void>): void {
-  const expires = Date.now() + THEME_UNDO_MS;
-  let closed = false;
-  const summary = `已删除${what}${skipped ? `，其余 ${skipped} 个未删除` : ''}。15 秒内点此撤销。`;
-  const toastr = window.toastr;
-  const notice = toastr?.success?.(
-    `<span class="stn-theme-undo-mark" aria-hidden="true">✓</span>${escHtml(summary)}`,
-    '', {
-      closeButton: true,
-      escapeHtml: false,
-      toastClass: 'toast stn-theme-undo-toast',
-      timeOut: THEME_UNDO_MS,
-      extendedTimeOut: 0,
-      onCloseClick: () => { closed = true; },
-      onclick: async (event?: MouseEvent) => {
-        if (closed || Date.now() >= expires || (event?.target as Element | null)?.closest?.('.toast-close-button')) return;
-        closed = true;
-        await undo();
-      },
-    },
-  );
-  if (notice) {
-    // Toastr itself may pause on hover. The undo window must still end at 15 s.
-    setTimeout(() => { closed = true; toastr?.clear?.(notice, { force: true }); }, THEME_UNDO_MS);
-  }
 }
 
 /** Theme deletion itself is confirmed by the host. Other callers confirm before calling. */

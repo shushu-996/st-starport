@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.95.js",
-  "css": "dist/style-3.3.0-test.95.css",
+  "js": "dist/entry-3.3.0-test.96.js",
+  "css": "dist/style-3.3.0-test.96.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.95",
+  "version": "3.3.0-test.96",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "删除主题后只留一条 15 秒撤销提示，点正文撤销、点叉关闭；删除完成即解除忙碌，不再弹结果框。"
+  "stn_whats_new": "主题删除提示条增加独立撤销、关闭和 15 秒进度线，配色跟随内置或第三方主题。"
 }
