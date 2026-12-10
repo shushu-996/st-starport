@@ -11409,9 +11409,6 @@ function openOrExecuteInsertPositionPicker(pendingSpec) {
       : []
   );
   renderWorkbenchModal();
-  const modal = document.getElementById('stm_ps_workbench_modal');
-  const searchInput = modal?.querySelector('[data-input="insert-pos-picker-search"]');
-  searchInput?.focus();
 }
 
 function executeInsertAtPickedPosition(targetVal, posVal) {
@@ -13575,8 +13572,6 @@ function bindModalDelegatedEvents(modal) {
       const info = side === 'source' ? getCurrentSourceSummary() : getCurrentTargetSummary();
       state.pickerTab = info.defaultTab || 'preset';
       renderWorkbenchModal();
-      const searchInput = modal.querySelector('[data-input="resource-picker-search"]');
-      searchInput?.focus();
       return;
     }
     if (action === 'expand-all-picker-items') {
@@ -13601,8 +13596,6 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'set-picker-tab') {
       state.pickerTab = actionEl.getAttribute('data-tab') || 'preset';
       renderWorkbenchModal();
-      const searchInput = modal.querySelector('[data-input="resource-picker-search"]');
-      searchInput?.focus();
       return;
     }
     if (action === 'pick-resource-item') {

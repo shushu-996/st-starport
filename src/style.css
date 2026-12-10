@@ -5468,6 +5468,16 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   padding: 16px !important;
 }
 
+/* 手机端选书/选预设弹层：锁定静止视口高度并靠上停靠，主动点搜索弹键盘时不再把弹层挤扁顶飞 */
+@media (max-width: 899px) {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-picker-backdrop {
+    bottom: auto !important;
+    height: var(--stn-full-vh, 100dvh) !important;
+    align-items: flex-start !important;
+    padding: max(56px, calc(env(safe-area-inset-top, 0px) + 48px)) 14px 16px !important;
+  }
+}
+
 /* 压缩条目卡片高度（修复 .stn-scope input 的 min-height:36px 把行号与 Order 框撑成大黑块，并重排紧凑行高） */
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-list:not(.is-flat) {
   padding: 8px 10px !important;

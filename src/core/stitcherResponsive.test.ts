@@ -87,5 +87,14 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     // Must wrap :not(:has(.st-ps-flat-manage.is-desktop-split)) in :where() so it does not outrank
     // .stm-resource-workbench-page's flex: 1 0 auto !important rule that stretches short/empty lists to the bottom.
     expect(styleCss).toContain('.st-ps-window:has(> .st-ps-manage-wrap):where(:not(:has(.st-ps-flat-manage.is-desktop-split)))');
+    expect(styleCss).toContain('height: var(--stn-full-vh, 100dvh) !important;');
+  });
+
+  it('does not auto-focus picker search inputs on open/tab-switch and exempts picker search from mobile sheet shrink', async () => {
+    const stitcherJs = await loadText('../bundled/stitcher.js');
+    const guardTs = await loadText('./mobileViewportGuard.ts');
+    expect(stitcherJs).not.toMatch(/querySelector\('\[data-input="resource-picker-search"\]'\)\s*;\s*searchInput\?\.focus\(\)/);
+    expect(stitcherJs).not.toMatch(/querySelector\('\[data-input="insert-pos-picker-search"\]'\)\s*;\s*searchInput\?\.focus\(\)/);
+    expect(guardTs).toContain('.st-ps-picker-search');
   });
 });
