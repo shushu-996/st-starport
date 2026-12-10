@@ -11,7 +11,15 @@ import { BgShadeRow } from './BgShadeRow';
 import { signal } from '@preact/signals';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { moveGlobalTab, resolveOrderedGlobalTabs, toggleGlobalTabVisible, type GlobalTabPrefs } from '../../core/tabPrefs';
+import {
+  MAX_PINNED_GLOBAL_TABS,
+  pinGlobalTab,
+  resolveOrderedGlobalTabs,
+  setPinnedGlobalTabs,
+  toggleGlobalTabVisible,
+  unpinGlobalTab,
+  type GlobalTabPrefs,
+} from '../../core/tabPrefs';
 import { APP_NAME, askText, confirmText, ctx, currentCharacter, loaded, saveSettings, settings, toast, type Any } from '../../st/st';
 import { createPersona, currentPersona, deletePersona, lockChatPersona, personaCards, personaDesc, personaImage, personaLabel, personaName, personaThumb, personaTitle, pickAvatar, renamePersona, setPersonaAvatar, setPersonaDesc, setPersonaTitle, switchUserAvatarSafely, type PickedAvatar } from '../../st/personas';
 import {
@@ -1795,25 +1803,64 @@ function DetailBody() {
 
 /**
  * 全局工具箱导航：
- * - 电脑端宽屏面板左侧栏（vertical）：按功能分组纵排，克制灰阶标签；
- * - 手机端与侧栏模式（horizontal）：单行横向平滑滚动的纯文字页签栏，一步直达任意分区，告别双层胶囊与花哨图标堆叠。
+ * - 电脑端宽屏面板左侧栏（vertical）：按四大模块分类纵排；
+ * - 手机端与侧栏模式（horizontal）：前 6 格常驻顶栏（可轻滑，右侧渐隐遮罩）+ 右侧固定「全部 ⊞」搜索宫格与拖拽页签管理。
  */
-const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
-  'cards',
+const DEFAULT_PINNED_GLOBAL_TABS: GlobalTab[] = [
   'personas',
-  'illust',
-  'voice',
   'presets',
   'worlds',
   'models',
-  'regex',
+  'illust',
   'looks',
+];
+
+const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
+  'personas',
+  'presets',
+  'worlds',
+  'models',
+  'illust',
+  'looks',
+  'cards',
+  'voice',
+  'regex',
   'plugins',
   'scripts',
   'notebook',
   'backup',
   'wishes',
 ];
+
+const TAB_PREF_OPTIONS = {
+  defaultPinned: DEFAULT_PINNED_GLOBAL_TABS,
+  maxPinned: MAX_PINNED_GLOBAL_TABS,
+} as const;
+
+const GLOBAL_TAB_CATEGORY_LABEL: Record<GlobalTab, string> = (() => {
+  const map = {} as Record<GlobalTab, string>;
+  for (const g of GLOBAL_TAB_GROUPS) {
+    for (const t of g.tabs) map[t] = g.label;
+  }
+  return map;
+})();
+
+const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
+  cards: '角色 卡片 书架 列表',
+  personas: '人设 衣柜 user persona',
+  illust: '星绘 生图 画图 插图 nai',
+  voice: '星声 配音 语音 tts',
+  presets: '预设 提示词 prompt',
+  worlds: '世界书 设定 lorebook wi',
+  models: '模型 api 接口 连接 配置',
+  regex: '正则 替换 regex',
+  looks: '主题 美化 外观 样式 css',
+  plugins: '扩展 插件 extension',
+  scripts: '脚本 酒馆助手 script',
+  notebook: '手账 笔记 记录',
+  backup: '备份 导出 恢复',
+  wishes: '许愿池 抽卡 反馈',
+};
 
 const globalTabPrefsTick = signal(0);
 
@@ -1824,7 +1871,7 @@ function readGlobalTabPrefs(): GlobalTabPrefs<GlobalTab> | undefined {
 
 function writeGlobalTabPrefs(next: GlobalTabPrefs<GlobalTab> | undefined): void {
   const s = settings();
-  if (!next || (!next.order?.length && !next.hidden?.length)) {
+  if (!next || (next.pinned === undefined && !next.order?.length && !next.hidden?.length)) {
     delete s.globalTabPrefs;
   } else {
     s.globalTabPrefs = next;
@@ -1833,14 +1880,62 @@ function writeGlobalTabPrefs(next: GlobalTabPrefs<GlobalTab> | undefined): void 
   globalTabPrefsTick.value++;
 }
 
+function GridFourIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+  );
+}
+
+function DragGripIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="9" cy="6" r="1.6" />
+      <circle cx="15" cy="6" r="1.6" />
+      <circle cx="9" cy="12" r="1.6" />
+      <circle cx="15" cy="12" r="1.6" />
+      <circle cx="9" cy="18" r="1.6" />
+      <circle cx="15" cy="18" r="1.6" />
+    </svg>
+  );
+}
+
+function EyeVisibilityIcon({ hidden }: { hidden: boolean }) {
+  return hidden ? (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+      <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+      <line x1="2" y1="2" x2="22" y2="22" />
+    </svg>
+  ) : (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
   void globalTabPrefsTick.value;
   const prefs = readGlobalTabPrefs();
-  const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs);
+  const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, undefined, TAB_PREF_OPTIONS);
+  const pinnedListRef = useRef<HTMLDivElement>(null);
+  const [draggingTab, setDraggingTab] = useState<GlobalTab | null>(null);
+  const dragStateRef = useRef<{ tab: GlobalTab; pointerId: number } | null>(null);
+  const pinnedRef = useRef<GlobalTab[]>(resolved.pinnedTabs);
+  const prefsRef = useRef(prefs);
+  pinnedRef.current = resolved.pinnedTabs;
+  prefsRef.current = prefs;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
         onClose();
       }
@@ -1849,32 +1944,99 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  const handleMove = (tab: GlobalTab, dir: -1 | 1) => {
-    const next = moveGlobalTab(HORIZONTAL_GLOBAL_TABS, prefs, tab, dir);
-    writeGlobalTabPrefs(next);
+  useEffect(() => {
+    if (!draggingTab) return;
+    const onPointerMove = (e: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds || e.pointerId !== ds.pointerId) return;
+      const listEl = pinnedListRef.current;
+      if (!listEl) return;
+      const currentPinned = pinnedRef.current;
+      const curIdx = currentPinned.indexOf(ds.tab);
+      if (curIdx < 0) return;
+
+      const rows = Array.from(listEl.querySelectorAll<HTMLElement>('.stm-gtab-cust-row[data-pinned-tab]'));
+      for (let i = 0; i < rows.length; i += 1) {
+        if (i === curIdx) continue;
+        const rect = rows[i].getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if ((i < curIdx && e.clientY < midY - 4) || (i > curIdx && e.clientY > midY + 4)) {
+          const nextPinned = [...currentPinned];
+          const [moved] = nextPinned.splice(curIdx, 1);
+          nextPinned.splice(i, 0, moved);
+          pinnedRef.current = nextPinned;
+          const nextPrefs = setPinnedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefsRef.current, nextPinned, TAB_PREF_OPTIONS);
+          prefsRef.current = nextPrefs;
+          writeGlobalTabPrefs(nextPrefs);
+          break;
+        }
+      }
+    };
+    const endDrag = (e: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds || e.pointerId !== ds.pointerId) return;
+      dragStateRef.current = null;
+      setDraggingTab(null);
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', endDrag);
+    };
+  }, [draggingTab]);
+
+  const handleDragStart = (tab: GlobalTab, e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    dragStateRef.current = { tab, pointerId: e.pointerId };
+    setDraggingTab(tab);
+    try {
+      (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+    } catch { /* ignore */ }
   };
 
-  const handleToggle = (tab: GlobalTab, wantVisible: boolean) => {
-    const res = toggleGlobalTabVisible(HORIZONTAL_GLOBAL_TABS, prefs, tab, wantVisible);
+  const handleUnpin = (tab: GlobalTab) => {
+    const next = unpinGlobalTab(HORIZONTAL_GLOBAL_TABS, prefs, tab, TAB_PREF_OPTIONS);
+    writeGlobalTabPrefs(next);
+    toast('info', `已将「${GLOBAL_TAB_LABELS[tab]}」移至全部宫格`);
+  };
+
+  const handlePin = (tab: GlobalTab) => {
+    const res = pinGlobalTab(HORIZONTAL_GLOBAL_TABS, prefs, tab, TAB_PREF_OPTIONS);
+    if (res.full) {
+      toast('info', `顶栏最多放 ${MAX_PINNED_GLOBAL_TABS} 个，请先点上方 − 移出一个`);
+      return;
+    }
+    writeGlobalTabPrefs(res.prefs);
+    toast('success', `已将「${GLOBAL_TAB_LABELS[tab]}」置顶到第 ${res.slot} 格`);
+  };
+
+  const handleToggleVisible = (tab: GlobalTab, wantVisible: boolean) => {
+    const res = toggleGlobalTabVisible(HORIZONTAL_GLOBAL_TABS, prefs, tab, wantVisible, TAB_PREF_OPTIONS);
     if (res.blockedLast) {
       toast('info', '至少需要保留 1 个可见页签');
       return;
     }
     writeGlobalTabPrefs(res.prefs);
     if (!wantVisible && globalTab.value === tab) {
-      const nextResolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, res.prefs);
-      if (nextResolved.visibleTabs[0]) {
-        setGlobalTab(nextResolved.visibleTabs[0]);
-      }
+      const nextResolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, res.prefs, undefined, TAB_PREF_OPTIONS);
+      const fallback = nextResolved.pinnedTabs[0] ?? nextResolved.visibleTabs[0];
+      if (fallback) setGlobalTab(fallback);
     }
   };
 
   const handleReset = () => {
     writeGlobalTabPrefs(undefined);
-    toast('success', '已恢复默认页签顺序与全部显示');
+    toast('success', '已恢复默认前 6 格常驻与全部显示');
   };
 
   if (typeof document === 'undefined') return null;
+
+  const isFull = resolved.pinnedTabs.length >= MAX_PINNED_GLOBAL_TABS;
+  const remainingSlots = MAX_PINNED_GLOBAL_TABS - resolved.pinnedTabs.length;
 
   return createPortal(
     <div class="stn-scope stm-gtab-cust-backdrop" onClick={onClose}>
@@ -1888,49 +2050,105 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
         <div class="stm-gtab-cust-head">
           <div>
             <strong>自定义星航台页签</strong>
-            <p>可隐藏不常用的分区、把高频页签挪到前面。隐藏页签不会关闭对应后台功能。</p>
+            <p>按住 ⋮⋮ 上下拖动排前 {MAX_PINNED_GLOBAL_TABS} 格常驻顶栏；其余收进「全部 ⊞」，隐藏页签不会关闭后台功能。</p>
           </div>
           <button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
             <i class="fa-solid fa-xmark" />
           </button>
         </div>
 
-        <div class="stm-gtab-cust-list">
-          {resolved.allOrdered.map(({ tab, visible }, idx) => (
-            <div key={tab} class={`stm-gtab-cust-row ${visible ? '' : 'is-hidden'}`}>
-              <span class="stm-gtab-cust-name">
-                <i class={`fa-solid ${GLOBAL_TAB_ICONS[tab]} fa-fw`} aria-hidden="true" />
-                <span>{GLOBAL_TAB_LABELS[tab]}</span>
-              </span>
-              <span class="stm-gtab-cust-acts">
-                <button
-                  type="button"
-                  class="stn-iconbtn"
-                  title="上移"
-                  aria-label={`上移 ${GLOBAL_TAB_LABELS[tab]}`}
-                  disabled={idx === 0}
-                  onClick={() => handleMove(tab, -1)}
-                >
-                  <i class="fa-solid fa-arrow-up" />
-                </button>
-                <button
-                  type="button"
-                  class="stn-iconbtn"
-                  title="下移"
-                  aria-label={`下移 ${GLOBAL_TAB_LABELS[tab]}`}
-                  disabled={idx === resolved.allOrdered.length - 1}
-                  onClick={() => handleMove(tab, 1)}
-                >
-                  <i class="fa-solid fa-arrow-down" />
-                </button>
-                <Toggle
-                  checked={visible}
-                  onChange={(v) => handleToggle(tab, v)}
-                  title={`${visible ? '隐藏' : '显示'}「${GLOBAL_TAB_LABELS[tab]}」页签`}
-                />
-              </span>
-            </div>
-          ))}
+        <div class="stm-gtab-cust-body">
+          <div class="stm-gtab-sec-head">
+            <span class="stm-gtab-sec-title-wrap">
+              <span class="stm-gtab-sec-title">顶栏常驻（前 {MAX_PINNED_GLOBAL_TABS} 格）</span>
+              <span class="stm-gtab-sec-badge">{resolved.pinnedTabs.length} / {MAX_PINNED_GLOBAL_TABS}</span>
+            </span>
+            <span class="stm-gtab-sec-hint">按住 ⋮⋮ 上下拖动排序</span>
+          </div>
+
+          <div ref={pinnedListRef} class="stm-gtab-pinned-list">
+            {resolved.pinnedTabs.map((tab, idx) => (
+              <div
+                key={tab}
+                data-pinned-tab={tab}
+                class={`stm-gtab-cust-row ${draggingTab === tab ? 'is-dragging' : ''}`}
+              >
+                <div class="stm-gtab-cust-left">
+                  <span
+                    class="stm-gtab-drag-handle"
+                    title="按住上下拖动排序"
+                    aria-label={`拖动排序 ${GLOBAL_TAB_LABELS[tab]}`}
+                    onPointerDown={(e) => handleDragStart(tab, e)}
+                  >
+                    <DragGripIcon />
+                  </span>
+                  <span class="stm-gtab-slot-num">{idx + 1}</span>
+                  <div class="stm-gtab-cust-meta">
+                    <span class="stm-gtab-mod-name">{GLOBAL_TAB_LABELS[tab]}</span>
+                    <span class="stm-gtab-mod-cat">{GLOBAL_TAB_CATEGORY_LABEL[tab] ?? ''}</span>
+                  </div>
+                </div>
+                <div class="stm-gtab-cust-acts">
+                  <button
+                    type="button"
+                    class="stm-gtab-unpin-btn"
+                    title="移出顶栏"
+                    aria-label={`移出顶栏 ${GLOBAL_TAB_LABELS[tab]}`}
+                    onClick={() => handleUnpin(tab)}
+                  >
+                    −
+                  </button>
+                </div>
+              </div>
+            ))}
+            {remainingSlots > 0 && (
+              <div class="stm-gtab-empty-slot">
+                还可添加 {remainingSlots} 个常驻页签，点下方「+ 置顶」放入
+              </div>
+            )}
+          </div>
+
+          <div class="stm-gtab-sec-head is-divider">
+            <span class="stm-gtab-sec-title-wrap">
+              <span class="stm-gtab-sec-title">收进「全部 ⊞」</span>
+              <span class="stm-gtab-sec-badge is-neutral">{resolved.overflowEntries.length}</span>
+            </span>
+            <span class="stm-gtab-sec-hint">可置顶或隐藏</span>
+          </div>
+
+          <div class="stm-gtab-overflow-list">
+            {resolved.overflowEntries.map(({ tab, visible }) => (
+              <div key={tab} class={`stm-gtab-cust-row ${visible ? '' : 'is-hidden'}`}>
+                <div class="stm-gtab-cust-left is-plain">
+                  <div class="stm-gtab-cust-meta">
+                    <span class="stm-gtab-mod-name">
+                      {GLOBAL_TAB_LABELS[tab]}
+                      {!visible && <span class="stm-gtab-hidden-tag"> · 已隐藏</span>}
+                    </span>
+                    <span class="stm-gtab-mod-cat">{GLOBAL_TAB_CATEGORY_LABEL[tab] ?? ''}</span>
+                  </div>
+                </div>
+                <div class="stm-gtab-cust-acts">
+                  <button
+                    type="button"
+                    class={`stm-gtab-pin-btn ${isFull ? 'is-full' : ''}`}
+                    onClick={() => handlePin(tab)}
+                  >
+                    {isFull ? '顶栏已满' : '+ 置顶'}
+                  </button>
+                  <button
+                    type="button"
+                    class={`stm-gtab-eye-btn ${visible ? '' : 'is-off'}`}
+                    title={visible ? `隐藏「${GLOBAL_TAB_LABELS[tab]}」` : `恢复显示「${GLOBAL_TAB_LABELS[tab]}」`}
+                    aria-label={visible ? `隐藏 ${GLOBAL_TAB_LABELS[tab]}` : `恢复显示 ${GLOBAL_TAB_LABELS[tab]}`}
+                    onClick={() => handleToggleVisible(tab, !visible)}
+                  >
+                    <EyeVisibilityIcon hidden={!visible} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div class="stm-gtab-cust-foot">
@@ -1942,8 +2160,183 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
           >
             <i class="fa-solid fa-rotate-left" /> 恢复默认
           </button>
-          <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={onClose}>
+          <button
+            type="button"
+            class="stn-btn stn-btn-small stn-btn-primary"
+            onClick={() => {
+              onClose();
+              toast('success', `已保存：前 ${resolved.pinnedTabs.length} 格常驻顶栏`);
+            }}
+          >
             完成
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function GlobalTabsAllDrawer({
+  anchorEl,
+  cur,
+  pinnedCount,
+  hiddenSet,
+  hiddenCount,
+  onPick,
+  onOpenManage,
+  onClose,
+}: {
+  anchorEl: HTMLElement | null;
+  cur: GlobalTab;
+  pinnedCount: number;
+  hiddenSet: ReadonlySet<GlobalTab>;
+  hiddenCount: number;
+  onPick: (tab: GlobalTab) => void;
+  onOpenManage: () => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [box, setBox] = useState<{ top: number; left: number; width: number; scrimTop: number } | null>(null);
+
+  useEffect(() => {
+    const syncPos = () => {
+      if (!anchorEl || !anchorEl.isConnected) {
+        onClose();
+        return;
+      }
+      const r = anchorEl.getBoundingClientRect();
+      const vw = window.innerWidth || 390;
+      const width = Math.min(Math.max(280, Math.round(r.width)), vw - 16);
+      const left = Math.max(8, Math.min(Math.round(r.left), vw - width - 8));
+      const scrimTop = Math.max(0, Math.round(r.bottom));
+      const next = { top: scrimTop + 6, left, width, scrimTop };
+      setBox((prev) =>
+        prev &&
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.width === next.width &&
+        prev.scrimTop === next.scrimTop
+          ? prev
+          : next,
+      );
+    };
+    syncPos();
+    window.addEventListener('resize', syncPos);
+    window.addEventListener('scroll', syncPos, true);
+    return () => {
+      window.removeEventListener('resize', syncPos);
+      window.removeEventListener('scroll', syncPos, true);
+    };
+  }, [anchorEl, onClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return GLOBAL_TAB_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.label,
+      tabs: g.tabs.filter((t) => {
+        if (hiddenSet.has(t) && (q || t !== cur)) return false;
+        if (!q) return true;
+        const label = GLOBAL_TAB_LABELS[t].toLowerCase();
+        const cat = g.label.toLowerCase();
+        const aliases = (GLOBAL_TAB_SEARCH_ALIASES[t] ?? '').toLowerCase();
+        return label.includes(q) || cat.includes(q) || aliases.includes(q);
+      }),
+    })).filter((g) => g.tabs.length > 0);
+  }, [query, hiddenSet, cur]);
+
+  if (typeof document === 'undefined' || !box) return null;
+
+  return createPortal(
+    <div class="stn-scope stm-gtab-drawer-layer" onClick={onClose}>
+      <div class="stm-gtab-drawer-scrim" style={{ top: `${box.scrimTop}px` }} />
+      <div
+        class="stm-gtab-drawer"
+        role="dialog"
+        aria-label="全部模块"
+        style={{
+          top: `${box.top}px`,
+          left: `${box.left}px`,
+          width: `${box.width}px`,
+          maxHeight: `calc(100dvh - ${box.top + 12}px)`,
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div class="stm-gtab-drawer-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            ref={inputRef}
+            type="text"
+            placeholder="搜索模块（如 正则 / 备份 / API）"
+            autocomplete="off"
+            value={query}
+            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+          />
+          {query && (
+            <button
+              type="button"
+              class="stm-gtab-search-clear"
+              aria-label="清空搜索"
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <div class="stm-gtab-drawer-scroll">
+          {filteredGroups.length > 0 ? (
+            filteredGroups.map((g) => (
+              <div key={g.id} class="stm-gtab-cat-block">
+                <div class="stm-gtab-cat-title">{g.label}</div>
+                <div class="stm-gtab-cat-grid">
+                  {g.tabs.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      class={`stm-gtab-mod-chip ${cur === t ? 'active' : ''}`}
+                      onClick={() => onPick(t)}
+                    >
+                      {GLOBAL_TAB_LABELS[t]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div class="stm-gtab-drawer-empty">没有找到匹配的模块</div>
+          )}
+        </div>
+
+        <div class="stm-gtab-drawer-foot">
+          <span>
+            {hiddenCount > 0
+              ? `常驻 ${pinnedCount} 格 · 已隐藏 ${hiddenCount} 项`
+              : `前 ${pinnedCount} 格常驻 · 支持搜索定位`}
+          </span>
+          <button type="button" class="stm-gtab-manage-link" onClick={onOpenManage}>
+            <i class="fa-solid fa-gear" aria-hidden="true" />
+            <span>页签管理</span>
           </button>
         </div>
       </div>
@@ -1954,12 +2347,19 @@ function GlobalTabsCustomizeModal({ onClose }: { onClose: () => void }) {
 
 export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailing?: ComponentChildren } = {}) {
   const cur = globalTab.value;
+  const barRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [custOpen, setCustOpen] = useState(false);
   const prefs = readGlobalTabPrefs();
-  const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, cur);
+  const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, cur, TAB_PREF_OPTIONS);
   const displaySet = new Set<GlobalTab>(resolved.displayTabs);
+  const hiddenSet = useMemo(
+    () => new Set<GlobalTab>(resolved.allOrdered.filter((x) => !x.visible).map((x) => x.tab)),
+    [resolved.allOrdered],
+  );
   const hiddenCount = HORIZONTAL_GLOBAL_TABS.length - resolved.visibleTabs.length;
+  const isPinnedActive = resolved.pinnedTabs.includes(cur);
 
   useEffect(() => {
     if (vertical) return;
@@ -1967,53 +2367,38 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
     if (activeEl && typeof activeEl.scrollIntoView === 'function') {
       activeEl.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     }
+  }, [cur, vertical, resolved.pinnedTabs]);
+
+  useEffect(() => {
+    setDrawerOpen(false);
   }, [cur, vertical]);
 
   if (vertical) {
     return (
       <>
         <nav class="stn-sheet-rail stm-atlas-rail" aria-label="全局管理分区">
-          {resolved.isCustomOrder ? (
-            <div class="stm-rail-group">
-              <div class="stm-rail-group-title">自定义导航</div>
-              {resolved.displayTabs.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={cur === t}
-                  class={cur === t ? 'active' : ''}
-                  onClick={() => setGlobalTab(t)}
-                >
-                  <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
-                  <span>{GLOBAL_TAB_LABELS[t]}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            GLOBAL_TAB_GROUPS.map((g) => {
-              const shown = g.tabs.filter((t) => displaySet.has(t));
-              if (!shown.length) return null;
-              return (
-                <div key={g.id} class="stm-rail-group">
-                  <div class="stm-rail-group-title">{g.label}</div>
-                  {shown.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      role="tab"
-                      aria-selected={cur === t}
-                      class={cur === t ? 'active' : ''}
-                      onClick={() => setGlobalTab(t)}
-                    >
-                      <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
-                      <span>{GLOBAL_TAB_LABELS[t]}</span>
-                    </button>
-                  ))}
-                </div>
-              );
-            })
-          )}
+          {GLOBAL_TAB_GROUPS.map((g) => {
+            const shown = g.tabs.filter((t) => displaySet.has(t));
+            if (!shown.length) return null;
+            return (
+              <div key={g.id} class="stm-rail-group">
+                <div class="stm-rail-group-title">{g.label}</div>
+                {shown.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={cur === t}
+                    class={cur === t ? 'active' : ''}
+                    onClick={() => setGlobalTab(t)}
+                  >
+                    <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
+                    <span>{GLOBAL_TAB_LABELS[t]}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
           <div class="stm-rail-foot">
             <button
               type="button"
@@ -2033,34 +2418,59 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
 
   return (
     <>
-      <div class="stm-gtabs-bar">
-        <div ref={trackRef} class="stm-gtabs-track" role="tablist" aria-label="全局管理分区">
-          {resolved.displayTabs.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={cur === t}
-              class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
-              onClick={() => setGlobalTab(t)}
-            >
-              {GLOBAL_TAB_LABELS[t]}
-            </button>
-          ))}
+      <div ref={barRef} class="stm-gtabs-bar">
+        <div class="stm-gtabs-scroll-wrap">
+          <div ref={trackRef} class="stm-gtabs-track" role="tablist" aria-label="全局管理常驻分区">
+            {resolved.pinnedTabs.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={cur === t}
+                class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setGlobalTab(t);
+                }}
+              >
+                {GLOBAL_TAB_LABELS[t]}
+              </button>
+            ))}
+          </div>
         </div>
         <div class="stm-gtabs-trail">
           <button
             type="button"
-            class={`stm-gtab-cust-btn ${resolved.isCustomOrder || hiddenCount > 0 ? 'is-customized' : ''}`}
-            title="自定义星航台页签显示与排序"
-            aria-label="自定义星航台页签显示与排序"
-            onClick={() => setCustOpen(true)}
+            class={`stm-gtab-all-btn ${drawerOpen || !isPinnedActive ? 'is-open' : ''}`}
+            aria-expanded={drawerOpen}
+            aria-haspopup="dialog"
+            title="查看全部模块、搜索或自定义顶栏页签"
+            onClick={() => setDrawerOpen((v) => !v)}
           >
-            <i class="fa-solid fa-sliders" aria-hidden="true" />
+            <GridFourIcon />
+            <span>{!isPinnedActive ? GLOBAL_TAB_LABELS[cur] : '全部'}</span>
           </button>
           {trailing}
         </div>
       </div>
+      {drawerOpen && (
+        <GlobalTabsAllDrawer
+          anchorEl={barRef.current}
+          cur={cur}
+          pinnedCount={resolved.pinnedTabs.length}
+          hiddenSet={hiddenSet}
+          hiddenCount={hiddenCount}
+          onPick={(t) => {
+            setDrawerOpen(false);
+            setGlobalTab(t);
+          }}
+          onOpenManage={() => {
+            setDrawerOpen(false);
+            setCustOpen(true);
+          }}
+          onClose={() => setDrawerOpen(false)}
+        />
+      )}
       {custOpen && <GlobalTabsCustomizeModal onClose={() => setCustOpen(false)} />}
     </>
   );
