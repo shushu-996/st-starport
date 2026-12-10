@@ -17,6 +17,7 @@ import {
   toggleSingleCardFolder,
 } from '../tools/cards/charFolders';
 import { isPhone } from './Menu';
+import { PickerBack, usePickerListKeyboard, usePickerViewport } from './PickerSheet';
 import { charFolderModalState, closeCharFolderManager } from './views';
 
 const SCOPES = { all: '全部', in: '已归入', uncat: '未归类' };
@@ -37,6 +38,9 @@ export default function CharFolderModal() {
   const [memberScope, setMemberScope] = useState<MemberScope>('all');
   const [limit, setLimit] = useState(MEMBER_PAGE);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const memberList = useRef<HTMLDivElement>(null);
+  usePickerViewport(sheet, phone);
 
   useEffect(() => {
     const mq = window.matchMedia?.('(max-width: 1000px)');
@@ -52,7 +56,7 @@ export default function CharFolderModal() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (document.querySelector('dialog[open]:not(.ugd-main)')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -73,6 +77,7 @@ export default function CharFolderModal() {
   const suggestions = useMemo(getSmartFolderRecommendations, [charsVersion, folderVersion]);
   const active = folders.find((f) => f.name === selectedFolder) ?? folders[0];
   const hasMembersPage = mobile && Boolean(active);
+  usePickerListKeyboard(memberList, hasMembersPage);
   const filtered = useMemo(() => {
     const key = searchKey(q);
     return allChars.filter((c) => {
@@ -114,14 +119,16 @@ export default function CharFolderModal() {
 
   return (
     <>
-      <div class={`stm-modal-backdrop${phone ? ' stm-catmgr-mobile-scrim' : ''}`} onClick={closeCharFolderManager} />
-      <div class={`stm-modal-card stm-catmgr-dialog${phone ? ' stm-catmgr-mobile' : ''}`} role="dialog" aria-modal="true" aria-label="角色分类整理">
+      {!phone && <div class="stm-modal-backdrop" onClick={closeCharFolderManager} />}
+      <div ref={sheet} class={`stm-modal-card stm-catmgr-dialog${phone ? ' stm-catmgr-mobile stn-picker-full' : ''}`}
+        role="dialog" aria-modal="true" aria-label="角色分类整理">
         <header class="stm-modal-head">
-          {hasMembersPage && <button type="button" class="stn-ct-link" onClick={() => setShowMembers(false)}>← 分类</button>}
+          {hasMembersPage && <PickerBack label="返回分类列表" onClick={() => setShowMembers(false)} />}
           <div class="stm-modal-title">
             <i class="fa-solid fa-folder-tree" aria-hidden="true" />
             <b>{hasMembersPage ? active?.name : '角色分类整理'}</b>
-            <span class="stm-count-pill">{hasMembersPage ? `${active?.count} 张` : `${folders.length} 个分类 · 未归类 ${uncategorizedCount}`}</span>
+            {hasMembersPage ? <small class="stn-picker-count">({active?.count})</small>
+              : <span class="stm-count-pill">{folders.length} 个分类 · 未归类 {uncategorizedCount}</span>}
           </div>
           <button ref={closeButton} type="button" class="stn-icon-btn" aria-label="关闭" onClick={closeCharFolderManager}>
             <i class="fa-solid fa-xmark" />
@@ -172,7 +179,7 @@ export default function CharFolderModal() {
                   onInput={(e) => { setQ(e.currentTarget.value); setLimit(MEMBER_PAGE); }} />
               </label>
 
-              <div class="stm-catmgr-grid">
+              <div class="stm-catmgr-grid" ref={memberList}>
                 {filtered.slice(0, visibleCount).map((c) => {
                   const checked = active.avatars.has(c.avatar);
                   return <button key={c.key} type="button" class={`stm-catmgr-char ${checked ? 'checked' : ''}`}
@@ -242,7 +249,7 @@ function FolderList({ folders, active, phone, onSelect, onRename }: {
     drag.current = null;
     setDrop(null);
     if (!session.moved) return;
-    ignoreClickUntil.current = performance.now() + 180;
+    ignoreClickUntil.current = performance.now() + 60;
     if (!commit || session.from === session.to) return;
     const order = folders.map((f) => f.name);
     const [name] = order.splice(session.from, 1);

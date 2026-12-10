@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.100.js",
-  "css": "dist/style-3.3.0-test.100.css",
+  "js": "dist/entry-3.3.0-test.101.js",
+  "css": "dist/style-3.3.0-test.101.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.100",
+  "version": "3.3.0-test.101",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "改善正则和脚本首次打开的卡顿。未选中的分组按需读取，长列表分批显示。"
+  "stn_whats_new": "角色总表的二级选单与手机分类整理改为全屏，随软键盘调整可见区域。同名人设可按备注和简介区分。"
 }
