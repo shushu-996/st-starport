@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { matchSearch } from '../../core/text';
+import { searchKey } from '../../core/text';
 import { confirmText, currentCharacter, toast } from '../../st/st';
+import { envReport } from '../../tools/env/env';
 import { archiveVersion } from '../../tools/cards/cards';
 import {
   loadAllScopedRegexes,
@@ -20,16 +21,33 @@ const SCOPE_LABELS: Record<'all' | RegexScope, string> = {
   character: '当前角色',
 };
 
+const REGEX_PAGE_SIZE = 30;
+const searchable = new WeakMap<UnifiedRegexItem, string[]>();
+
+function matchesRule(item: UnifiedRegexItem, query: string): boolean {
+  let terms = searchable.get(item);
+  if (!terms) {
+    terms = [item.name, item.group, item.findRegex.slice(0, 1000), item.replaceString.slice(0, 2000)].map(searchKey);
+    searchable.set(item, terms);
+  }
+  return terms.some((term) => term.includes(query));
+}
+
 export function RegexHubSection() {
   void regexHubTick.value;
   const char = currentCharacter();
   const [items, setItems] = useState<UnifiedRegexItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [loadedKey, setLoadedKey] = useState('');
+  const [loadError, setLoadError] = useState(false);
+  const report = envReport.value;
+  const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, refresh]);
+  const loading = loadKey !== loadedKey;
   const [scope, setScope] = useState<'all' | RegexScope>('all');
   const [q, setQ] = useState('');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [limit, setLimit] = useState(REGEX_PAGE_SIZE);
   const [batchMode, setBatchMode] = useState(false);
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -44,24 +62,20 @@ export function RegexHubSection() {
     setEditingKey(revealKey.current);
     setGroupFilter('ALL');
     setQ('');
-    setShowAll(false);
+    setLimit(REGEX_PAGE_SIZE);
     setBatchMode(false);
     setPickedKeys([]);
     requestedRegex.value = null;
   }, [request]);
 
-  const reload = async () => {
-    setLoading(true);
-    try {
-      setItems(await loadAllScopedRegexes());
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    void reload();
-  }, [char?.avatar, archiveVersion.value]);
+    let active = true;
+    void loadAllScopedRegexes().then(
+      (next) => { if (active) { setItems(next); setLoadError(false); setLoadedKey(loadKey); } },
+      () => { if (active) { setItems([]); setLoadError(true); setLoadedKey(loadKey); } },
+    );
+    return () => { active = false; };
+  }, [loadKey]);
 
   const counts = useMemo(() => ({
     all: items.length,
@@ -75,17 +89,17 @@ export function RegexHubSection() {
     return [...new Set(base.map((x) => x.group).filter(Boolean))];
   }, [items, scope]);
 
-  const shown = useMemo(() => items.filter((it) => {
-    if (scope !== 'all' && it.scope !== scope) return false;
-    if (groupFilter !== 'ALL' && it.group !== groupFilter) return false;
-    if (q.trim() && !matchSearch(q, it.name, it.group, it.findRegex.slice(0, 1000), it.replaceString.slice(0, 2000))) return false;
-    return true;
-  }), [items, scope, groupFilter, q]);
+  const shown = useMemo(() => {
+    const key = searchKey(q);
+    return items.filter((it) => {
+      if (scope !== 'all' && it.scope !== scope) return false;
+      if (groupFilter !== 'ALL' && it.group !== groupFilter) return false;
+      return !key || matchesRule(it, key);
+    });
+  }, [items, scope, groupFilter, q]);
 
-  const REGEX_CAP = 30;
-  const capped = !batchMode && !q.trim() && !showAll && shown.length > REGEX_CAP;
-  const visibleItems = capped ? shown.slice(0, REGEX_CAP) : shown;
-  const extraRule = capped ? shown.slice(REGEX_CAP).find((it) => `${it.scope}:${it.id}` === editingKey) : undefined;
+  const visibleItems = shown.slice(0, limit);
+  const extraRule = !batchMode && editingKey ? shown.find((it, index) => index >= limit && `${it.scope}:${it.id}` === editingKey) : undefined;
   if (extraRule) visibleItems.push(extraRule);
 
   useEffect(() => {
@@ -213,7 +227,7 @@ export function RegexHubSection() {
           <span class="stm-count-pill">启用 {items.filter((x) => x.enabled).length} / {items.length}</span>
         </div>
         <div class="stm-detail-hero-acts">
-          {shown.length > 0 && (
+          {!loading && shown.length > 0 && (
             <button
               type="button"
               class={`stm-ghost-pill ${batchMode ? 'primary' : ''}`}
@@ -226,10 +240,10 @@ export function RegexHubSection() {
               <i class={`fa-solid ${batchMode ? 'fa-check' : 'fa-list-check'}`} aria-hidden="true" /> {batchMode ? '完成管理' : '批量管理'}
             </button>
           )}
-          <button type="button" class="stm-ghost-pill" disabled={loading} onClick={() => void reload()}>
+          <button type="button" class="stm-ghost-pill" disabled={loading} onClick={() => setRefresh((n) => n + 1)}>
             <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 刷新
           </button>
-          <button type="button" class="stm-ghost-pill primary" onClick={() => void createNew()}>
+          <button type="button" class="stm-ghost-pill primary" disabled={loading || loadError} onClick={() => void createNew()}>
             <i class="fa-solid fa-plus" aria-hidden="true" /> 新建正则
           </button>
         </div>
@@ -266,7 +280,7 @@ export function RegexHubSection() {
             key={sc}
             type="button"
             class={`stm-pill ${scope === sc ? 'active' : ''}`}
-            onClick={() => { setScope(sc); setGroupFilter('ALL'); setShowAll(false); }}
+            onClick={() => { setScope(sc); setGroupFilter('ALL'); setLimit(REGEX_PAGE_SIZE); }}
           >
             {SCOPE_LABELS[sc]} ({counts[sc]})
           </button>
@@ -279,17 +293,17 @@ export function RegexHubSection() {
           type="search"
           placeholder="搜索正则名称、分组、查找表达式或替换文本…"
           value={q}
-          onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
+          onInput={(e) => { setQ(e.currentTarget.value); setLimit(REGEX_PAGE_SIZE); }}
         />
       </label>
 
       {groups.length > 0 && (
         <div class="stm-folder-pills">
-          <button type="button" class={`stm-pill ${groupFilter === 'ALL' ? 'active' : ''}`} onClick={() => setGroupFilter('ALL')}>
+          <button type="button" class={`stm-pill ${groupFilter === 'ALL' ? 'active' : ''}`} onClick={() => { setGroupFilter('ALL'); setLimit(REGEX_PAGE_SIZE); }}>
             全部分组
           </button>
           {groups.map((g) => (
-            <button key={g} type="button" class={`stm-pill ${groupFilter === g ? 'active' : ''}`} onClick={() => setGroupFilter(g)}>
+            <button key={g} type="button" class={`stm-pill ${groupFilter === g ? 'active' : ''}`} onClick={() => { setGroupFilter(g); setLimit(REGEX_PAGE_SIZE); }}>
               <i class="fa-solid fa-folder" aria-hidden="true" /> {g}
             </button>
           ))}
@@ -298,6 +312,8 @@ export function RegexHubSection() {
 
       {loading ? (
         <Empty>正在读取全局 / 预设 / 本卡正则…</Empty>
+      ) : loadError ? (
+        <Empty>读取正则失败，可以点「刷新」重试。</Empty>
       ) : !shown.length ? (
         <Empty>当前筛选下暂无正则规则。</Empty>
       ) : (
@@ -410,9 +426,9 @@ export function RegexHubSection() {
               </div>
             );
           })}
-          {capped && visibleItems.length < shown.length && (
-            <button type="button" class="stn-btn stn-btn-small" style={{ alignSelf: 'center', marginTop: '6px' }} onClick={() => setShowAll(true)}>
-              展开其余 {shown.length - visibleItems.length} 条正则规则
+          {visibleItems.length < shown.length && (
+            <button type="button" class="stn-btn stn-btn-small" style={{ alignSelf: 'center', marginTop: '6px' }} onClick={() => setLimit((n) => n + REGEX_PAGE_SIZE)}>
+              显示更多（还有 {shown.length - visibleItems.length} 条）
             </button>
           )}
         </div>

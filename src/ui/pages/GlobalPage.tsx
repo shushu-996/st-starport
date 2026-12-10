@@ -2,14 +2,14 @@
  * 全局工具箱各标签共用的零件：一行开关、全局正则列表、加全局世界书、切预设、插件开关。
  */
 import { trash } from '../../tools/trash';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { RegexOwner } from '../../core/cards';
 import { APP_NAME, confirmText, loaded, settings, toast } from '../../st/st';
 import { allCharacters, archiveVersion, currentPresetName, globalRegexScripts, installedExtensions, loose, moveRegex, presetNames, thumbnailUrl, worldNames } from '../../tools/cards/cards';
 import { bookOwners, globalValue, heldByCard, keepForOwner, setGlobal, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentBookScopes } from '../../tools/flow/capture';
 import { extButtonHandlers, extDrawers, openDrawer } from '../../shell/drawers';
-import { envReport, refreshEnv, type EnvItem, type EnvSubItem } from '../../tools/env/env';
+import { envReport, globalRegexItem, refreshEnv, type EnvItem, type EnvSubItem } from '../../tools/env/env';
 import { Chip, CheckMark, Toggle } from '../common';
 import { sourceFor } from '../../tools/sources';
 import { NotesSection, OK, Section, useOrganize } from './parts';
@@ -17,6 +17,7 @@ import { checkPluginUpdates, deletePlugin, pluginStates, updatePlugins } from '.
 import { ensurePluginsProbed, getProbedPluginSummary, pluginProbeTick } from '../../tools/pluginProbe';
 import { Popup, type Opt } from './setupParts';
 import { MoreMenu } from '../Menu';
+import { regexHubTick } from '../../tools/studio/regexHub';
 import { openPromptStitcher, stitcherAvailable } from '../../tools/ecosystem';
 import type { ComponentChildren } from 'preact';
 
@@ -147,19 +148,23 @@ function RegexMore({ id, name, busy, onMove }: { id: string; name: string; busy:
  * 「全局正则」卡片：一行一条，开关和 ⋯（编辑、移到角色卡或预设）。
  * 标题右边「管理」：每行变成勾选框，底部一条「删除」（和预设、世界书、美化的库一样）；页面上只留这一块（RegexPage）。
  */
-export function GlobalRegexList({ items, footer }: { items: EnvItem[]; footer?: ComponentChildren }) {
+export function GlobalRegexList({ footer }: { footer?: ComponentChildren }) {
   void archiveVersion.value;
+  void envReport.value;
+  void regexHubTick.value;
   const scripts = globalRegexScripts();
-  const byId = new Map(items.map((i) => [i.id, i]));
+  const [limit, setLimit] = useState(40);
+  const visible = scripts.slice(0, limit);
   const [moving, setMoving] = useState(false);
   const move = async (list: Parameters<typeof moveRegex>[0]) => { setMoving(true); try { await moveRegex(list); } finally { setMoving(false); } };
   const org = useOrganize('regex');
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const allOn = scripts.length > 0 && scripts.every((r) => picked.includes(r.id));
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  const allOn = scripts.length > 0 && scripts.every((r) => pickedSet.has(r.id));
   const done = () => { org.stop(); setPicked([]); };
   const del = async () => {
-    const list = scripts.filter((r) => picked.includes(r.id));
+    const list = scripts.filter((r) => pickedSet.has(r.id));
     if (!list.length) return;
     const shown = list.length <= 6 ? list.map((r) => `「${r.scriptName}」`).join('') : `${list.slice(0, 6).map((r) => `「${r.scriptName}」`).join('')} 等 ${list.length} 条`;
     if (!(await confirmText(`删除 ${list.length} 条全局正则？`, `${shown}　删除前自动备份。删除后 15 秒内可撤销。`, '删除'))) return;
@@ -175,23 +180,29 @@ export function GlobalRegexList({ items, footer }: { items: EnvItem[]; footer?: 
   return (
     <Section title="全局正则" hint={org.on ? undefined : '对所有卡生效'} actions={actions}>
       <div ref={org.ref} class="stn-folder-list">
-        {org.on ? scripts.map((r) => (
-          <label key={r.id} class={`stn-pickrow ${picked.includes(r.id) ? 'on' : ''}`}>
-            <input type="checkbox" checked={picked.includes(r.id)} onChange={() => setPicked((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))} />
+        {org.on ? visible.map((r) => (
+          <label key={r.id} class={`stn-pickrow ${pickedSet.has(r.id) ? 'on' : ''}`}>
+            <input type="checkbox" checked={pickedSet.has(r.id)} onChange={() => setPicked((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))} />
             <span class="stn-navrow-main"><span class="stn-navrow-title">{r.scriptName || '(未命名正则)'}</span><span class="stn-navrow-sub">{r.disabled ? '关着' : '开着'}</span></span>
           </label>
-        )) : scripts.map((r) => {
-          const live = byId.get(`rx:g:${r.id ?? r.scriptName}`);
-          // 显示、修改真正的全局：正在聊的卡单独停用 / 启用的，按进卡前的算，改了等离开这张卡再换上
-          const item = live && { ...live, enabled: !!globalValue(`r:${r.id}`), toggle: (on: boolean) => setGlobal(`r:${r.id}`, on) };
-          const name = r.scriptName || '(未命名正则)';
-          const more = <RegexMore id={String(r.id)} name={name} busy={moving} onMove={(id, to) => { void move([{ id, to }]); }} />;
+        )) : visible.map((r) => {
+          const item = globalRegexItem(r);
+          // Show the global value even while the active card is using its own override.
+          if (r.id) {
+            item.enabled = (globalValue(`r:${r.id}`) as boolean | undefined) ?? item.enabled;
+            item.toggle = (on) => setGlobal(`r:${r.id}`, on);
+          } else {
+            item.toggle = undefined;
+          }
           return (
-            <div key={r.id} class="stn-owner-row">
-              {item ? <ItemRow item={item} more={more} /> : <div class="stn-env-item"><span class="stn-env-name">{name}</span>{more}</div>}
+            <div key={item.id} class="stn-owner-row">
+              <ItemRow item={item} more={<RegexMore id={String(r.id)} name={item.name} busy={moving} onMove={(id, to) => { void move([{ id, to }]); }} />} />
             </div>
           );
         })}
+        {scripts.length > limit && <button type="button" class="stn-btn stn-btn-small" onClick={() => setLimit(limit + 40)}>
+          显示更多（还有 {scripts.length - limit} 条）
+        </button>}
         {!scripts.length && <small class="stn-muted">没有全局正则。</small>}
       </div>
       {org.on ? (

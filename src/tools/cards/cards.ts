@@ -177,18 +177,25 @@ function buildFastLookup(deferFactsSave?: { dirty: boolean }): FastLookup {
   return { worldSet: worldNameSet(), charLoreMap: getCharLoreMap(), curAvatar: currentCharacter()?.avatar ?? '', deferFactsSave };
 }
 
+function cardFactsKey(char: Any): string {
+  return `${char.data_size ?? ''}|${char.data?.character_version ?? ''}`;
+}
+
+/** A shallow card only has counts if we have already seen the matching full card. */
+export function cachedCardFacts(char: Any, facts = settings().cardFacts): CardFacts | null {
+  const entry = facts?.[char.avatar];
+  return entry?.key === cardFactsKey(char) ? entry : null;
+}
+
 /**
  * 卡里的正则、脚本、世界书各有多少。完整的卡现读，顺便记下；只有名字等几项的卡（懒加载）用记下的，
  * 没记过或卡换过了 = null（这张卡就不显示这几样的提醒，而不是显示成「没有」）。
  */
 export function cardFacts(char: Any, deferSave?: { dirty: boolean }): CardFacts | null {
   const all = (settings().cardFacts ??= {});
+  if (char.shallow) return cachedCardFacts(char, all);
   const d = char.data ?? {};
-  const key = `${char.data_size ?? ''}|${d.character_version ?? ''}`;
-  if (char.shallow) {
-    const f = all[char.avatar];
-    return f && f.key === key ? f : null;
-  }
+  const key = cardFactsKey(char);
   const ext = d.extensions ?? {};
   const rx: Any[] = ext.regex_scripts ?? [];
   const book = d.character_book;
@@ -366,24 +373,25 @@ export function presetRegexCount(name: string): number {
 export function presetsWithRegexCounts(): { p: string; n: number }[] {
   const idx = getRawPresetsIndex();
   if (!idx) return [];
-  const names = Array.isArray(idx.presetNames) ? idx.presetNames : Object.keys(idx.presetNames);
+  const names = idx.presetNames;
+  const entries = Array.isArray(names) ? names.map((name, i) => [name, i] as const) : Object.entries(names);
   const out: { p: string; n: number }[] = [];
-  for (const p of names) {
-    const body = lookupRawPreset(idx, p);
+  for (const [p, i] of entries) {
+    const body = p === idx.selectedName && idx.settings ? idx.settings : idx.presets[i];
     const n = Array.isArray(body?.extensions?.regex_scripts) ? body.extensions.regex_scripts.length : 0;
     if (n > 0) out.push({ p, n });
   }
   return out;
 }
 
-/** O(N) 轻量统计含正则的角色卡（合并一次 saveSettings，不做冗余联系人正则与世界书扫描） */
+/** Count only regexes, using saved counts for shallow cards. */
 export function cardsWithRegexSummary(): { avatar: string; name: string; total: number; allowed: boolean }[] {
-  const defer = { dirty: false };
+  const facts = settings().cardFacts ?? {};
   const allowedSet = new Set<string>((ctx().extensionSettings?.character_allowed_regex ?? []).map(String));
   const out: { avatar: string; name: string; total: number; allowed: boolean }[] = [];
   for (const ch of allCharacters()) {
-    const facts = cardFacts(ch, defer);
-    const total = facts?.regex ?? 0;
+    const raw = ch.data?.extensions?.regex_scripts;
+    const total = ch.shallow ? cachedCardFacts(ch, facts)?.regex ?? 0 : Array.isArray(raw) ? raw.length : 0;
     if (total > 0) {
       out.push({
         avatar: String(ch.avatar),
@@ -393,7 +401,6 @@ export function cardsWithRegexSummary(): { avatar: string; name: string; total: 
       });
     }
   }
-  if (defer.dirty) saveSettings();
   return out;
 }
 
