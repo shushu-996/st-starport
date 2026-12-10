@@ -6664,8 +6664,8 @@ function renderPickerTriggerHtml(side, { compactMobile = false } = {}) {
   const isOpen = state.pickerOpenFor === side;
   const tagText = compactMobile
     ? isSource
-      ? '从A'
-      : '进B'
+      ? '源 A'
+      : '进 B'
     : info.kindBadge;
   return `
     <button type="button"
@@ -7883,6 +7883,20 @@ function renderWorldbookSourcePaneHtml() {
   `;
 }
 
+function renderStitchInsertionStrip({ position, edgeLabel, positionAction, insertAction, count }) {
+  const before = position === 'before';
+  const label = edgeLabel || (before ? '↱ 插在此条之前' : '↳ 插在此条之后');
+  return `
+    <div class="st-ps-insert-strip">
+      <span class="st-ps-insert-label">${label}</span>
+      <div class="st-ps-insert-actions">
+        ${edgeLabel ? '' : `<button type="button" class="st-ps-btn-sec" data-action="${positionAction}" data-pos="${before ? 'after' : 'before'}">改插${before ? '后' : '前'}</button>`}
+        ${count > 0 ? `<button type="button" class="st-ps-btn-pri" data-action="${insertAction}">+ 插入已选 (${count})</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
 function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
   resetPresetDraftFromHost(false);
   const draft = state.presetDraft;
@@ -8011,23 +8025,13 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
       </div>`
     : '';
 
-  const renderAnchorLine = (label) => `
-    <div class="st-ps-insert-line">
-      <span class="st-ps-insert-badge">插入点：${escapeHtml(label)}</span>
-      <div class="st-ps-insert-actions">
-        ${
-          state.presetAnchorTargetId === '__TOP__' || state.presetAnchorTargetId === '__BOTTOM__'
-            ? ''
-            : `<button type="button" class="st-ps-beam-btn" data-action="set-preset-anchor-pos" data-pos="${state.presetAnchorPos === 'before' ? 'after' : 'before'}">改插${state.presetAnchorPos === 'before' ? '后' : '前'}</button>`
-        }
-        ${
-          pendingLeftCount > 0
-            ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="${fromWorldbookConvert ? 'stage-wb-into-preset' : 'stage-preset-into-preset'}">+ 插入已选 (${pendingLeftCount})</button>`
-            : ''
-        }
-      </div>
-    </div>
-  `;
+  const renderAnchorLine = (edgeLabel) => renderStitchInsertionStrip({
+    position: state.presetAnchorPos,
+    edgeLabel,
+    positionAction: 'set-preset-anchor-pos',
+    insertAction: fromWorldbookConvert ? 'stage-wb-into-preset' : 'stage-preset-into-preset',
+    count: pendingLeftCount,
+  });
 
   let listRowsHtml = '';
   if (!draft) {
@@ -8055,7 +8059,7 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
 
       let chunk = '';
       if (isAnchor && state.presetAnchorPos === 'before') {
-        chunk += renderAnchorLine(`在「${item.slotLabel || item.name}」之前`);
+        chunk += renderAnchorLine();
       }
 
       const isWiSlot =
@@ -8154,7 +8158,7 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
       `;
 
       if (isAnchor && state.presetAnchorPos === 'after') {
-        chunk += renderAnchorLine(`在「${item.slotLabel || item.name}」之后`);
+        chunk += renderAnchorLine();
       }
       return chunk;
     };
@@ -8505,23 +8509,13 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
 
   const historyDrawerHtml = renderWorldbookHistoryDrawer(batches, stagedGroups, stagedCount, isBlankBase);
 
-  const renderAnchorLine = (label) => `
-    <div class="st-ps-insert-line">
-      <span class="st-ps-insert-badge">插入点：${escapeHtml(label)}</span>
-      <div class="st-ps-insert-actions">
-        ${
-          state.wbAnchorTargetUid === '__TOP__' || state.wbAnchorTargetUid === '__BOTTOM__'
-            ? ''
-            : `<button type="button" class="st-ps-beam-btn" data-action="set-wb-anchor-pos" data-pos="${state.wbAnchorPos === 'before' ? 'after' : 'before'}">改插${state.wbAnchorPos === 'before' ? '后' : '前'}</button>`
-        }
-        ${
-          pendingLeftCount > 0
-            ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="${fromPresetConvert ? 'stage-preset-into-wb' : 'stage-wb-into-wb'}">+ 插入已选 (${pendingLeftCount})</button>`
-            : ''
-        }
-      </div>
-    </div>
-  `;
+  const renderAnchorLine = (edgeLabel) => renderStitchInsertionStrip({
+    position: state.wbAnchorPos,
+    edgeLabel,
+    positionAction: 'set-wb-anchor-pos',
+    insertAction: fromPresetConvert ? 'stage-preset-into-wb' : 'stage-wb-into-wb',
+    count: pendingLeftCount,
+  });
 
   let listRowsHtml = '';
   if (!draft) {
@@ -8529,7 +8523,7 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
   } else if (orderedItems.length === 0) {
     listRowsHtml = `
       ${renderAnchorLine('空白世界书起始处')}
-      <div class="st-ps-empty">当前底板为空，勾选左侧条目后点击「插入此处」或直接点击底部「另存世界书」</div>
+      <div class="st-ps-empty">当前底板为空，勾选 A 的条目后点击「插入已选」或直接点击底部「另存世界书」</div>
     `;
   } else {
     if (state.wbAnchorTargetUid === '__TOP__') {
@@ -8553,7 +8547,7 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
             : WB_POSITION_LABELS[item.position] || '角色前';
 
       if (isAnchor && state.wbAnchorPos === 'before') {
-        listRowsHtml += renderAnchorLine(`在「${item.title}」之前`);
+        listRowsHtml += renderAnchorLine();
       }
 
       const lampTone = item.constant ? 'is-blue' : 'is-green';
@@ -8640,7 +8634,7 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
       `;
 
       if (isAnchor && state.wbAnchorPos === 'after') {
-        listRowsHtml += renderAnchorLine(`在「${item.title}」之后`);
+        listRowsHtml += renderAnchorLine();
       }
     });
 

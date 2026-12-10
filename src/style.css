@@ -6209,7 +6209,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(
-  .st-ps-trig-kind,
+  .st-ps-trig-kind:not(:where(.st-ps-ab-row .is-target)),
   .st-ps-text-act,
   .st-ps-macro-tag.is-soft,
   .st-ps-inline-opt-label,
@@ -6225,15 +6225,18 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(
   .st-ps-auto-mode-badge,
   .st-ps-pair-tag.is-target,
-  .st-ps-trig-kind.is-target,
+  .st-ps-trig-kind.is-target:not(:where(.st-ps-ab-row *)),
   .st-ps-picker-item-kind.is-wb,
   .st-ps-rx-tag.is-link,
   .st-ps-macro-tag.is-gate,
   .st-ps-wi-slot-tag,
-  .st-ps-order-chip:not(.is-const, .is-key),
-  .st-ps-insert-line
+  .st-ps-order-chip:not(.is-const, .is-key)
 ) {
   color: var(--ps-ice-text, #1769aa) !important;
+}
+
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-flat-stitch-window .st-ps-insert-strip {
+  background: color-mix(in srgb, white 95%, var(--psf-accent));
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(.st-ps-picker-item-kind.is-ext, .st-ps-script-tag, .st-ps-enable-pill.is-on) {

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.88.js",
-  "css": "dist/style-3.2.22-test.88.css",
+  "js": "dist/entry-3.2.22-test.89.js",
+  "css": "dist/style-3.2.22-test.89.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.88",
+  "version": "3.2.22-test.89",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复预设和世界书整理底栏的移位、启停图标显示成方块，底栏图标统一使用 SVG。"
+  "stn_whats_new": "预设和世界书缝合的插入条改为通栏浅底与上下虚线，进 B 标记跟随强调色。"
 }
