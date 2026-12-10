@@ -73,6 +73,7 @@ export interface ViewportFreezeController {
   onFocusIn: (target: unknown) => void;
   onFocusOut: (nextFocusedTarget: unknown) => void;
   onViewportResize: () => void;
+  onVisualViewportResize: () => void;
   scheduleAfterSettle: (task: () => void) => void;
   flushPendingNow: () => void;
   getFullHeight: () => number;
@@ -238,6 +239,14 @@ export function createViewportFreezeController(adapter: ViewportGuardAdapter): V
       armSettleWait(SETTLE_QUIET_MS);
     },
 
+    onVisualViewportResize(): void {
+      // The soft keyboard may resize only the visual viewport. Its event is
+      // enough to extend settling; querying geometry here can force layout.
+      if (editing || (!heightAnimating && now() >= closingUntil && !pendingTasks.size)) return;
+      heightAnimating = true;
+      armSettleWait(SETTLE_QUIET_MS);
+    },
+
     scheduleAfterSettle(task: () => void): void {
       pendingTasks.add(task);
       const inClosingWindow = heightAnimating || now() < closingUntil;
@@ -266,8 +275,10 @@ function readBrowserViewportSize(): { width: number; height: number } {
 export function installMobileViewportGuard(): ViewportFreezeController {
   if (activeController) return activeController;
   const root = document.documentElement;
+  let viewportSize = readBrowserViewportSize();
+  const canObserveViewport = typeof ResizeObserver === 'function';
   const ctrl = createViewportFreezeController({
-    getViewportSize: readBrowserViewportSize,
+    getViewportSize: () => viewportSize,
     setFullVhPx: (px) => {
       const val = `${px}px`;
       if (root.style.getPropertyValue('--stn-full-vh') !== val) {
@@ -298,8 +309,39 @@ export function installMobileViewportGuard(): ViewportFreezeController {
     });
   }, true);
 
-  window.addEventListener('resize', () => ctrl.onViewportResize(), { passive: true });
-  window.visualViewport?.addEventListener('resize', () => ctrl.onViewportResize(), { passive: true });
+  const syncViewportSize = (width: number, height: number) => {
+    width = Math.round(width);
+    height = Math.round(height);
+    if (!(width > 0 && height > 0) || (width === viewportSize.width && height === viewportSize.height)) return;
+    viewportSize = { width, height };
+    ctrl.onViewportResize();
+  };
+
+  if (canObserveViewport) {
+    // Use dimensions already delivered by the browser after layout instead of
+    // reading window.innerHeight in the synchronous resize event chain.
+    const probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;'
+      + 'box-sizing:content-box;padding:0;border:0;contain:strict;visibility:hidden;pointer-events:none;';
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) syncViewportSize(entry.contentRect.width, entry.contentRect.height);
+    });
+    (document.body ?? root).append(probe);
+    observer.observe(probe);
+  } else {
+    let pending = false;
+    window.addEventListener('resize', () => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        const { width, height } = readBrowserViewportSize();
+        syncViewportSize(width, height);
+      });
+    }, { passive: true });
+  }
+  window.visualViewport?.addEventListener('resize', () => ctrl.onVisualViewportResize(), { passive: true });
 
   window.addEventListener('pagehide', () => ctrl.flushPendingNow());
   document.addEventListener('visibilitychange', () => {

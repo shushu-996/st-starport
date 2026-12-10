@@ -103,6 +103,27 @@ describe('mobileViewportGuard', () => {
     expect(taskOrder).toEqual(['shade', 'save']);
   });
 
+  it('extends the keyboard-close quiet period without reading viewport geometry in visual resize events', () => {
+    const getViewportSize = vi.fn(() => ({ width: 390, height: 820 }));
+    const saved = vi.fn();
+    const ctrl = createViewportFreezeController({
+      getViewportSize,
+      setFullVhPx: () => {},
+      setKeyboardEditingClass: () => {},
+    });
+    ctrl.onFocusIn({ tagName: 'INPUT' });
+    ctrl.onFocusOut(null);
+    ctrl.scheduleAfterSettle(saved);
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(60);
+      ctrl.onVisualViewportResize();
+    }
+    expect(getViewportSize).toHaveBeenCalledTimes(1);
+    expect(saved).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(135);
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
   it('flushes deferred tasks immediately on pagehide/backgrounding so user edits are never lost', () => {
     const vp = { width: 390, height: 820 };
     let saved = false;

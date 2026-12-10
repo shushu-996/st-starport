@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.74.js",
-  "css": "dist/style-3.2.22-test.74.css",
+  "js": "dist/entry-3.2.22-test.75.js",
+  "css": "dist/style-3.2.22-test.75.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.74",
+  "version": "3.2.22-test.75",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复预设分组菜单的点击传到其他插件而触发整页样式重算的问题，移除临时计时。"
+  "stn_whats_new": "手机键盘弹收时，星港使用浏览器已计算好的窗口尺寸，避免在缩放事件里强制重算。"
 }
