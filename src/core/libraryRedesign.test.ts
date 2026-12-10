@@ -75,4 +75,21 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     expect(styleCss).toMatch(/@media \(max-width: 899px\)\s*\{[\s\S]*?\.stm-resource-tabs button\s*\{[\s\S]*?flex:\s*1 1 0;/);
     expect(wardrobeJs).not.toContain('if (menu) menu.open = true;');
   });
+
+  it('registers portaled drawers/pickers in light/warm/dark theme tokens, hoists useOrganize to pages, stabilizes resource tabs, and offers one-click apply-all suggestions', async () => {
+    const styleCss = await loadText('../style.css');
+    const toolboxTsx = await loadText('../ui/pages/GlobalToolbox.tsx');
+    const libTsx = await loadText('../ui/pages/LibraryWorkbench.tsx');
+
+    expect(styleCss).not.toContain('--g0');
+    expect(styleCss).not.toContain('--stnd-bg0');
+    expect(styleCss).toContain('html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost)');
+    expect(styleCss).toContain(':is(.stn-sheet-body, .stn-body):has(> .stn-page > .stm-resource-tabs)');
+    expect(toolboxTsx).toContain("const orgCtrl = useOrganize('preset');");
+    expect(toolboxTsx).toContain("const orgCtrl = useOrganize('world');");
+    expect(toolboxTsx).toContain("const orgCtrl = useOrganize('theme');");
+    expect(toolboxTsx).toContain('organize={orgCtrl}');
+    expect(libTsx).toContain('一键全部归入');
+    expect(libTsx).toContain('全部忽略');
+  });
 });

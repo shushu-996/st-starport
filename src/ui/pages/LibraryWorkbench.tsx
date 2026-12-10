@@ -254,17 +254,27 @@ export function FullScreenPicker({
 
   if (!open) return null;
   return createPortal(
-    <div class="stn-scope stm-fsp-overlay" role="dialog" aria-modal="true" aria-label={title}>
-      <div class="stm-fsp-header">
-        <button type="button" class="stm-fsp-back" aria-label="返回" onClick={onClose}>
-          {BACK_SVG}
-        </button>
-        <h3 class="stm-fsp-title">{title}</h3>
-        {rightAction && <div class="stm-fsp-right">{rightAction}</div>}
+    <div
+      class="stn-scope stm-fsp-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div class="stm-fsp-overlay">
+        <div class="stm-fsp-header">
+          <button type="button" class="stm-fsp-back" aria-label="返回" onClick={onClose}>
+            {BACK_SVG}
+          </button>
+          <h3 class="stm-fsp-title">{title}</h3>
+          {rightAction && <div class="stm-fsp-right">{rightAction}</div>}
+        </div>
+        {subHeader && <div class="stm-fsp-subhead">{subHeader}</div>}
+        <div class="stm-fsp-body">{children}</div>
+        {footer && <div class="stm-fsp-footer">{footer}</div>}
       </div>
-      {subHeader && <div class="stm-fsp-subhead">{subHeader}</div>}
-      <div class="stm-fsp-body">{children}</div>
-      {footer && <div class="stm-fsp-footer">{footer}</div>}
     </div>,
     document.body,
   );
@@ -506,6 +516,8 @@ export interface LazyFolderListProps {
   deleteNote?: (names: string[]) => string;
   selectedName?: string | null;
   onSelectItem?: (name: string) => void;
+  /** 由外层页面持有 useOrganize(kind)，避免进入整理态切换布局分支时卸载触发 cleanup 立刻退出整理 */
+  organize?: ReturnType<typeof useOrganize>;
   /** 是否在顶部 ⋯ 菜单里收纳智能系列归类建议（世界书库 / 主题库启用） */
   showOverflowMenu?: boolean;
   extraOverflowItems?: DetailOverflowItem[];
@@ -538,12 +550,14 @@ export function LazyFolderList({
   deleteNote,
   selectedName,
   onSelectItem,
+  organize,
   showOverflowMenu = false,
   extraOverflowItems,
   searchPlaceholder,
 }: LazyFolderListProps) {
   void sourcesTick.value;
-  const org = useOrganize(kind);
+  const fallbackOrg = useOrganize(organize ? `__unused_${kind}` : kind);
+  const org = organize ?? fallbackOrg;
   const managing = org.on;
   const label = TRASH_LABEL[kind];
 
@@ -595,6 +609,37 @@ export function LazyFolderList({
     s.seriesNoSuggest[kind] = [...new Set([...(s.seriesNoSuggest[kind] ?? []), series])];
     saveSettings();
     bumpNoSuggest((n) => n + 1);
+  };
+
+  const applyAllSuggestions = () => {
+    if (!suggestions.length) return;
+    const count = suggestions.length;
+    for (const g of suggestions) {
+      setSeries(kind, g.names, g.series);
+    }
+    setSuggestSheetOpen(false);
+    toast('success', `已一键将 ${count} 组同名${label}分别归入对应分组`);
+  };
+
+  const dismissAllSuggestions = () => {
+    if (!suggestions.length) return;
+    const s = settings();
+    const before = [...(s.seriesNoSuggest?.[kind] ?? [])];
+    s.seriesNoSuggest ??= {};
+    s.seriesNoSuggest[kind] = [...new Set([...before, ...suggestions.map((g) => g.series)])];
+    saveSettings();
+    bumpNoSuggest((n) => n + 1);
+    setSuggestSheetOpen(false);
+    toast('success', `已忽略全部 ${suggestions.length} 组建议。点这里撤销。`, APP_NAME, {
+      timeOut: 8000,
+      onclick: () => {
+        const cur = settings();
+        cur.seriesNoSuggest ??= {};
+        cur.seriesNoSuggest[kind] = before;
+        saveSettings();
+        bumpNoSuggest((n) => n + 1);
+      },
+    });
   };
 
   const q = query.trim().toLowerCase();
@@ -1295,28 +1340,38 @@ export function LazyFolderList({
         {suggestions.length === 0 ? (
           <div class="stm-lib-empty-inline">当前没有新的同名系列归类建议。</div>
         ) : (
-          <div class="stm-suggest-list">
-            {suggestions.map((g) => (
-              <div key={g.series} class="stm-suggest-row">
-                <div class="stm-suggest-info">
-                  <strong>{g.series}</strong>
-                  <small>{g.names.length} 个{label}包含此系列前缀</small>
+          <div class="stm-suggest-wrap">
+            <div class="stm-suggest-batch-bar">
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={applyAllSuggestions}>
+                一键全部归入 ({suggestions.length} 组)
+              </button>
+              <button type="button" class="stn-btn stn-btn-small" onClick={dismissAllSuggestions}>
+                全部忽略
+              </button>
+            </div>
+            <div class="stm-suggest-list">
+              {suggestions.map((g) => (
+                <div key={g.series} class="stm-suggest-row">
+                  <div class="stm-suggest-info">
+                    <strong>{g.series}</strong>
+                    <small>{g.names.length} 个{label}包含此系列前缀</small>
+                  </div>
+                  <div class="stm-suggest-acts">
+                    <button type="button" class="stn-btn stn-btn-small" onClick={() => dismissSuggestion(g.series)}>忽略</button>
+                    <button
+                      type="button"
+                      class="stn-btn stn-btn-small stn-btn-primary"
+                      onClick={() => {
+                        setSeries(kind, g.names, g.series);
+                        toast('success', `已归入「${g.series}」分组`);
+                      }}
+                    >
+                      归入分组
+                    </button>
+                  </div>
                 </div>
-                <div class="stm-suggest-acts">
-                  <button type="button" class="stn-btn stn-btn-small" onClick={() => dismissSuggestion(g.series)}>忽略</button>
-                  <button
-                    type="button"
-                    class="stn-btn stn-btn-small stn-btn-primary"
-                    onClick={() => {
-                      setSeries(kind, g.names, g.series);
-                      toast('success', `已归入「${g.series}」分组`);
-                    }}
-                  >
-                    归入分组
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </BottomSheetDrawer>

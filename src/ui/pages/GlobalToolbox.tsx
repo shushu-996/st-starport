@@ -401,7 +401,8 @@ function PresetsPage() {
   const global = String(globalValue('preset') ?? cur);
   const held = heldByCard('preset');
   const back = GLOBAL_TAB_LABELS.presets;
-  const org = organizing.value === 'preset';
+  const orgCtrl = useOrganize('preset');
+  const org = orgCtrl.on;
 
   const openPresetPick = (name: string) => {
     setSelectedPreset(name);
@@ -440,6 +441,8 @@ function PresetsPage() {
       title="预设库"
       unit="套"
       back={back}
+      organize={orgCtrl}
+      showOverflowMenu
       selectedName={desktopLibSplit ? activePreset : null}
       onSelectItem={openPresetPick}
       sub={(n) => {
@@ -956,7 +959,8 @@ function WorldsPage() {
   const activeWorld = selectedWorld && names.includes(selectedWorld)
     ? selectedWorld
     : (activeCardBook && names.includes(activeCardBook) ? activeCardBook : names[0] ?? null);
-  const org = organizing.value === 'world';
+  const orgCtrl = useOrganize('world');
+  const org = orgCtrl.on;
 
   const openWorldPick = (name: string) => {
     setSelectedWorld(name);
@@ -1033,6 +1037,7 @@ function WorldsPage() {
       title="世界书库"
       unit="本"
       back={back}
+      organize={orgCtrl}
       showOverflowMenu
       selectedName={desktopLibSplit ? activeWorld : null}
       onSelectItem={openWorldPick}
@@ -1064,17 +1069,17 @@ function WorldsPage() {
   return (
     <div ref={pageRef} class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
       <CompanionTakeoverBanner />
-      {!org && missing.length > 0 && (
-        <div class="stn-warn stn-row-between">
-          <span>{missing.length} 张卡自带的世界书还没导入：{missing.map((m) => m.name).join('、')}</span>
-          <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={async () => { setBusy(true); try { await importAllMissingWorlds(); } finally { setBusy(false); } }}>全部导入</button>
-        </div>
-      )}
       {!org && (
         <div class="stm-resource-tabs" role="group" aria-label="世界书工作台">
           <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
           <button type="button" aria-pressed={tabMode === 'stitch'} onClick={() => setTabMode('stitch')}>世界书缝合</button>
           <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与书库</button>
+        </div>
+      )}
+      {!org && missing.length > 0 && (
+        <div class="stn-warn stn-row-between stm-missing-world-banner">
+          <span>{missing.length} 张卡自带的世界书还没导入：{missing.map((m) => m.name).join('、')}</span>
+          <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={async () => { setBusy(true); try { await importAllMissingWorlds(); } finally { setBusy(false); } }}>全部导入</button>
         </div>
       )}
       {tabMode !== 'library' ? (
@@ -1503,7 +1508,8 @@ function LooksPage() {
   const builtIn = lookOn.value;
   const back = GLOBAL_TAB_LABELS.looks;
   const curLook = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
-  const org = organizing.value === 'theme';
+  const orgCtrl = useOrganize('theme');
+  const org = orgCtrl.on;
 
   const rollRandomTheme = async () => {
     if (list.length <= 1 || rollingTheme) return;
@@ -1626,6 +1632,7 @@ function LooksPage() {
       title="第三方主题"
       unit="套"
       back={back}
+      organize={orgCtrl}
       showOverflowMenu
       selectedName={desktopSplit ? selectedTheme : null}
       onSelectItem={openThemePick}
