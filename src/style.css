@@ -10769,3 +10769,20 @@ input.st-pw-themed-search:focus-visible {
   .stn-ct-table.stn-ct-virtual .stn-ct-spacer > td::before,
   .stn-ct-table.stn-ct-virtual .stn-ct-spacer > td::after { display: none; }
 }
+
+/* This undo notice supplies its own single success mark. Don't stack it with
+   the host/third-party toast background icon. */
+#toast-container > .stn-theme-undo-toast {
+  background-image: none !important;
+  padding-inline-start: 14px;
+}
+#toast-container > .stn-theme-undo-toast::before,
+#toast-container > .stn-theme-undo-toast::after,
+#toast-container > .stn-theme-undo-toast .toast-message::before {
+  content: none !important;
+}
+#toast-container > .stn-theme-undo-toast .stn-theme-undo-mark {
+  display: inline-block;
+  margin-inline-end: 7px;
+  font-weight: 700;
+}

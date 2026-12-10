@@ -25,6 +25,33 @@ async function until<T>(find: () => T | undefined, ms: number): Promise<T | unde
   }
 }
 
+/** Replace only the matching host success notice; unrelated toasts still show. */
+function muteThemeSuccess(key: string, field: 'toast-message' | 'toast-title', name?: string): () => void {
+  const label = String(ctx().translate?.(key) ?? key).trim();
+  const match = new Set([key, label]);
+  let observer: MutationObserver;
+  const stop = () => { observer.disconnect(); clearTimeout(timer); };
+  observer = new MutationObserver((records) => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (!(node instanceof Element)) continue;
+      const toasts = node.matches('.toast-success') ? [node] : [...node.querySelectorAll('.toast-success')];
+      for (const el of toasts) {
+        if (!match.has(el.querySelector(`.${field}`)?.textContent?.trim() ?? '')) continue;
+        if (name && el.querySelector('.toast-message')?.textContent?.trim() !== name) continue;
+        (el as HTMLElement).style.setProperty('display', 'none', 'important');
+        try {
+          if (window.jQuery && window.toastr?.clear) window.toastr.clear(window.jQuery(el), { force: true });
+          else el.remove();
+        } finally { stop(); }
+        return;
+      }
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  const timer = setTimeout(stop, 35000);
+  return stop;
+}
+
 let deleting = false;
 
 /** Let the host remove both the file and its private runtime registry entry.
@@ -73,6 +100,8 @@ export async function deleteNativeTheme(name: string): Promise<'deleted' | 'canc
     });
     controls.observe(deleteButton, { attributes: true, attributeFilter: ['aria-disabled'] });
     dialogs.observe(document.body, { childList: true, subtree: true });
+    const stopSuccess = muteThemeSuccess('Theme deleted.', 'toast-message');
+    let deletedLocally = false;
     try {
       deleteButton.click();
       const popup = await until(findPopup, 4000);
@@ -88,8 +117,13 @@ export async function deleteNativeTheme(name: string): Promise<'deleted' | 'canc
       // Luker first rebuilds the dropdown and its controls; applying the
       // fallback theme syncs the controls again. Do not interrupt that apply.
       if (target.dataset.themeSource) await until(() => afterList >= 2 ? true : undefined, 1800);
+      deletedLocally = true;
       return 'deleted';
-    } finally { dialogs.disconnect(); controls.disconnect(); }
+    } finally {
+      dialogs.disconnect();
+      controls.disconnect();
+      if (deletedLocally) setTimeout(stopSuccess, 1500); else stopSuccess();
+    }
   } finally {
     try {
       if (canRestore && select.isConnected) {
@@ -111,6 +145,8 @@ export async function importNativeThemeBackup(name: string, data: object): Promi
   const dt = new DataTransfer();
   dt.items.add(new File([JSON.stringify({ ...data, name })], `${name}.json`, { type: 'application/json' }));
   input.files = dt.files;
+  const stopSuccess = muteThemeSuccess('Theme imported', 'toast-title', name);
   input.dispatchEvent(new Event('change', { bubbles: true }));
-  return !!await until(() => userOption(name), 15000);
+  try { return !!await until(() => userOption(name), 15000); }
+  finally { setTimeout(stopSuccess, 300); }
 }

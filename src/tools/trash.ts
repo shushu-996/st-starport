@@ -4,7 +4,7 @@
  * 每次删除前：
  * 1. 把要删的东西整份备份成一个文件，放在 data/<用户>/user/files（备份失败就不删）；
  * 2. 再用酒馆自己的功能删除（和在酒馆面板里删一样，列表、下拉框都会跟着更新）。
- * 美化删完可在结果框撤销，其他资源用通知里的撤销。
+ * 删除完成后，可点通知撤销。
  *
  * 正在用的预设和美化不能删（界面上也不让选）。
  */
@@ -12,6 +12,7 @@ import { ctx, escHtml, loaded, reloadChatSafe, runSlash, saveSettings, slashQuot
 import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
+import { sourceFor, updateSource } from './sources';
 import { deleteNativeTheme, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
 
 export type TrashKind = 'preset' | 'world' | 'theme' | 'regex';
@@ -148,17 +149,33 @@ function after(kind: TrashKind): void {
   if (kind === 'regex') void reloadChatSafe();
 }
 
-/** Completion dialog, not another delete confirmation. Escape/close just dismiss it. */
-async function offerThemeUndo(what: string, skipped: number): Promise<boolean> {
-  const host = ctx();
-  if (!host.Popup || !host.POPUP_TYPE) return false;
-  const summary = `已删除${what}${skipped ? `，其余 ${skipped} 个未删除` : ''}。`;
-  const popup = new host.Popup(
-    `<div class="stn-confirm"><p>${escHtml(summary)}</p><small>已备份，可以撤销本次删除。</small></div>`,
-    host.POPUP_TYPE.CONFIRM, '', { okButton: '完成', cancelButton: '撤销删除' },
+const THEME_UNDO_MS = 15000;
+
+function showThemeUndo(what: string, skipped: number, undo: () => Promise<void>): void {
+  const expires = Date.now() + THEME_UNDO_MS;
+  let closed = false;
+  const summary = `已删除${what}${skipped ? `，其余 ${skipped} 个未删除` : ''}。15 秒内点此撤销。`;
+  const toastr = window.toastr;
+  const notice = toastr?.success?.(
+    `<span class="stn-theme-undo-mark" aria-hidden="true">✓</span>${escHtml(summary)}`,
+    '', {
+      closeButton: true,
+      escapeHtml: false,
+      toastClass: 'toast stn-theme-undo-toast',
+      timeOut: THEME_UNDO_MS,
+      extendedTimeOut: 0,
+      onCloseClick: () => { closed = true; },
+      onclick: async (event?: MouseEvent) => {
+        if (closed || Date.now() >= expires || (event?.target as Element | null)?.closest?.('.toast-close-button')) return;
+        closed = true;
+        await undo();
+      },
+    },
   );
-  await popup.show();
-  return popup.result === (host.POPUP_RESULT?.NEGATIVE ?? 0);
+  if (notice) {
+    // Toastr itself may pause on hover. The undo window must still end at 15 s.
+    setTimeout(() => { closed = true; toastr?.clear?.(notice, { force: true }); }, THEME_UNDO_MS);
+  }
 }
 
 /** Theme deletion itself is confirmed by the host. Other callers confirm before calling. */
@@ -190,17 +207,25 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
   const failed = (kind === 'theme' ? ids.length : items.length) - done.length;
   const what = done.length === 1 ? `「${done[0].name}」` : `${done.length} 个${label}`;
   if (kind === 'theme') {
-    let restored: string[] = [];
-    if (await offerThemeUndo(what, failed)) {
-      restored = await restore(done);
-      after(kind);
-      if (restored.length === done.length) toast('success', `已恢复${what}。`, '撤销删除');
-      else toast('warning', `恢复了 ${restored.length} 项；其余未恢复，不会覆盖已有同名主题。备份仍在文件里。`, '撤销删除');
-    }
-    const remaining = done.map((it) => it.id).filter((id) => !restored.includes(id));
-    if (remaining.length) onRemoved?.(remaining);
-    return remaining.length;
+    const previousSources = new Map(done.map((item) => [item.id, sourceFor('theme', item.id)]));
+    showThemeUndo(what, failed, async () => {
+      try {
+        const restored = await restore(done);
+        for (const id of restored) {
+          const v = previousSources.get(id);
+          if (v) updateSource('theme', id, { author: v.author, links: v.links, series: v.series, version: v.versionIsAuto ? '' : v.version, notes: v.notes });
+        }
+        after(kind);
+        if (restored.length === done.length) toast('success', `已恢复${what}。`, '撤销删除');
+        else toast('warning', `恢复了 ${restored.length} 项；其余未恢复，不会覆盖已有同名主题。备份仍在文件里。`, '撤销删除');
+      } catch (error) {
+        toast('error', `没能撤销删除，备份仍在文件里。（${(error as Error).message}）`, '撤销删除');
+      }
+    });
+    onRemoved?.(done.map((item) => item.id));
+    return done.length;
   }
+
   onRemoved?.(done.map((it) => it.id));
   let undone = false;
   toast('success', `已删除${what}${failed ? `，另有 ${failed} 个没删掉` : ''}。备份在 data/你的用户名/user/files 里。点这里撤销。`, '删除', {
