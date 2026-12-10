@@ -244,6 +244,11 @@ body :is(
 ) {
   z-index: 2147483645 !important;
 }
+/* Tavern Helper teleports its dialog wrapper directly to body. Raising the
+   inner .popup cannot lift it out of the wrapper's z-index: 10000 context. */
+body.stn-shell > .TH-popup {
+  z-index: 2147483645 !important;
+}
 body #completion_prompt_manager_popup {
   pointer-events: auto !important;
 }
