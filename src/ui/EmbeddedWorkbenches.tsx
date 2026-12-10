@@ -82,8 +82,9 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   );
 }
 
-export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' | 'worldbook'; targetName?: string }) {
+export function EmbeddedStitcherView({ domain, view = 'manage', targetName }: { domain: 'preset' | 'worldbook'; view?: 'manage' | 'stitch'; targetName?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const unmountRef = useRef<(() => void) | undefined>(undefined);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -96,13 +97,21 @@ export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' 
   }, []);
 
   useEffect(() => {
+    return () => {
+      try { unmountRef.current?.(); } catch { /* ignore */ }
+      unmountRef.current = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
     let alive = true;
-    let unmountFn: (() => void) | undefined;
-    const mode = domain === 'preset' ? 'manage_preset' : 'manage_wb';
+    const mode = domain === 'preset'
+      ? (view === 'stitch' ? 'preset' : 'manage_preset')
+      : (view === 'stitch' ? 'worldbook' : 'manage_wb');
     setLoading(true);
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
-      unmountFn = m.unmountInlineStitcher;
+      unmountRef.current = m.unmountInlineStitcher;
       await m.mountInlineStitcher(hostRef.current, mode, targetName);
       if (alive) setLoading(false);
     }).catch((err) => {
@@ -111,12 +120,11 @@ export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' 
     });
     return () => {
       alive = false;
-      try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [domain, targetName]);
+  }, [domain, view, targetName]);
 
   return (
-    <div class="stm-embedded-host">
+    <div class="stm-embedded-host stm-embedded-flat">
       {loading && <div class="stn-empty">正在载入内置{domain === 'preset' ? '预设' : '世界书'}工作台…</div>}
       <div ref={hostRef} class="stm-inline-wb-slot" />
     </div>
