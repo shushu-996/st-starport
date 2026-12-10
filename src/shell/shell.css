@@ -227,8 +227,9 @@ body.stn-shell.stn-open-modal #top-settings-holder {
   z-index: 2147481001 !important;
 }
 /* 重要：SillyTavern 点击预设条目弹出的 #completion_prompt_manager_popup、以及 #shadow_popup / #character_popup / #shadow_select_chat_popup 等全部直接挂在 <body> 下，
-   必须统一抬高至 2147483645+ 压过 #top-settings-holder (2147481001) 与星航台 .stn-sheet (2147483613)，否则点预设条目会弹在当前页面背面！ */
-body :is(
+   必须统一抬高至 2147483645+ 压过 #top-settings-holder (2147481001) 与星航台 .stn-sheet (2147483613)，否则点预设条目或高级定义会弹在当前页面背面！
+   用 :not(#stn-a):not(#stn-b) 提高权重，避免被第三方主题后加载的 Custom CSS（如 body #character_popup / #character_popup.open）压回 4001/9999。 */
+html body :is(
   #toast-container,
   #completion_prompt_manager_popup,
   #shadow_popup,
@@ -241,14 +242,21 @@ body :is(
   #movingDivs > *,
   #stm_ps_confirm_dialog,
   .st-ps-async-dialog
-) {
+):not(#stn-a):not(#stn-b) {
   z-index: 2147483645 !important;
 }
-body #completion_prompt_manager_popup {
+html body :is(
+  #completion_prompt_manager_popup,
+  #character_popup,
+  #select_chat_popup,
+  #dialogue_popup,
+  #shadow_popup,
+  #shadow_select_chat_popup
+):not(#stn-a):not(#stn-b) {
   pointer-events: auto !important;
 }
-body .select2-container--open,
-body .select2-container--open .select2-dropdown {
+html body .select2-container--open:not(#stn-a):not(#stn-b),
+html body .select2-container--open .select2-dropdown:not(#stn-a):not(#stn-b) {
   z-index: 2147483646 !important;
 }
 
