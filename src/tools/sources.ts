@@ -108,9 +108,16 @@ const GENERIC_STEMS = ['dark', 'light', 'default', 'new', 'my', 'test'];
 
 /**
  * Names that start with the same word and have no series yet — probably versions of one thing.
- * Returns suggested series name → member names (only groups of 2+).
+ * Returns ALL non-overlapping suggested series (groups of 2+) sorted largest-first so a scrollable
+ * suggestion modal and "一键全部归入" finish in one shot instead of dripping 3 at a time.
  */
-export function suggestSeries(kind: SourceKind, names: string[]): { series: string; names: string[] }[] {
+export function suggestSeries(
+  kind: SourceKind,
+  names: string[],
+  ignored: string[] = [],
+  limit = 0,
+): { series: string; names: string[] }[] {
+  const ignoredSet = new Set(ignored);
   const by = new Map<string, { label: string; names: string[] }>();
   for (const n of names) {
     if (sourceFor(kind, n).series) continue;
@@ -122,14 +129,14 @@ export function suggestSeries(kind: SourceKind, names: string[]): { series: stri
     by.set(k, e);
   }
   // Also: a Chinese word of 3+ characters that several names share (「小狗之神」 in 【Puppy】小狗之神-8.0…).
-  // Cap substring enumeration when there are hundreds of items (e.g. 500+ worldbooks) so UI never stalls.
+  // Cap substring enumeration at 2000 free items with run<=10 so even huge libraries finish in one pass (<5ms).
   const free = names.filter((n) => !sourceFor(kind, n).series);
   const cjkGroups: { series: string; names: string[] }[] = [];
-  if (free.length <= 180) {
+  if (free.length <= 2000) {
     const runs = new Map<string, Set<string>>();
     for (const n of free) {
       for (const rawRun of n.match(/[㐀-鿿]{3,}/g) ?? []) {
-        const run = rawRun.slice(0, 12);
+        const run = rawRun.slice(0, 10);
         for (let len = run.length; len >= 3; len--) {
           for (let i = 0; i + len <= run.length; i++) {
             const w = run.slice(i, i + len);
@@ -149,17 +156,46 @@ export function suggestSeries(kind: SourceKind, names: string[]): { series: stri
       cjkGroups.push({ series: w, names: [...ns] });
     }
   }
-  const out = [...by.values()].filter((e) => e.names.length > 1).map((e) => ({ series: e.label, names: e.names }));
-  for (const g of cjkGroups) if (!out.some((o) => o.names.length === g.names.length && o.names.every((n) => g.names.includes(n)) && o.series === g.series)) out.push(g);
-  // Biggest groups first, and at most a few so it stays a hint, not a wall.
-  return out.sort((a, b) => b.names.length - a.names.length).slice(0, 3);
+  const candidates: { series: string; names: string[] }[] = [
+    ...[...by.values()].filter((e) => e.names.length > 1).map((e) => ({ series: e.label, names: e.names })),
+    ...cjkGroups,
+  ]
+    .filter((g) => !ignoredSet.has(g.series))
+    .sort((a, b) => b.names.length - a.names.length || b.series.length - a.series.length);
+
+  // 贪心去重：每个未分组条目只归入最匹配的一组，保证「一键全部归入」一次清零，不会归完又冒新组
+  const claimed = new Set<string>();
+  const out: { series: string; names: string[] }[] = [];
+  for (const g of candidates) {
+    const avail = g.names.filter((n) => !claimed.has(n));
+    if (avail.length < 2) continue;
+    avail.forEach((n) => claimed.add(n));
+    out.push({ series: g.series, names: avail });
+  }
+  return limit > 0 ? out.slice(0, limit) : out;
 }
 
 export function setSeries(kind: SourceKind, names: string[], series: string): void {
+  const all = store(kind);
+  const now = new Date().toISOString();
   for (const n of names) {
-    const all = store(kind);
     const cur = all[n] ?? { author: '', links: [], updatedAt: '' };
-    all[n] = { ...cur, series, updatedAt: new Date().toISOString() };
+    all[n] = { ...cur, series, updatedAt: now };
+  }
+  saveSettings();
+  sourcesTick.value++;
+}
+
+/** 批量把多组同名项一次性写入对应系列，只触发一次保存和重绘。 */
+export function setSeriesBatch(kind: SourceKind, groups: { series: string; names: string[] }[]): void {
+  if (!groups.length) return;
+  const all = store(kind);
+  const now = new Date().toISOString();
+  for (const g of groups) {
+    for (const n of g.names) {
+      const cur = all[n] ?? { author: '', links: [], updatedAt: '' };
+      all[n] = { ...cur, series: g.series, updatedAt: now };
+    }
   }
   saveSettings();
   sourcesTick.value++;

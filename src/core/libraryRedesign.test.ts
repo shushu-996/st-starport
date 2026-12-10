@@ -92,4 +92,16 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     expect(libTsx).toContain('一键全部归入');
     expect(libTsx).toContain('全部忽略');
   });
+
+  it('returns all deduplicated smart series suggestions without 3-item cap and batches one-click apply across all libraries', async () => {
+    const sourcesTs = await loadText('../tools/sources.ts');
+    const libTsx = await loadText('../ui/pages/LibraryWorkbench.tsx');
+
+    expect(sourcesTs).not.toContain('.slice(0, 3)');
+    expect(sourcesTs).toContain('const claimed = new Set<string>()');
+    expect(sourcesTs).toContain('export function setSeriesBatch(');
+    expect(libTsx).toContain('setSeriesBatch(kind, suggestions)');
+    expect(libTsx).toContain('suggestSeries(kind, allNames, no)');
+    expect(libTsx).toContain('noSuggestTick]);');
+  });
 });

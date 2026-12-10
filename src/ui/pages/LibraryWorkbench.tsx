@@ -15,7 +15,7 @@ import { allCharacters, archiveVersion, thumbnailUrl, worldNames, zhCompare } fr
 import { setGlobal, trueGlobalWorlds } from '../../tools/env/setup';
 import { refreshEnv } from '../../tools/env/env';
 import { currentBookScopes } from '../../tools/flow/capture';
-import { compareVersions, renameSeries, setSeries, sourceFor, sourcesTick, suggestSeries, updateSource, type SourceKind } from '../../tools/sources';
+import { compareVersions, renameSeries, setSeries, setSeriesBatch, sourceFor, sourcesTick, suggestSeries, updateSource, type SourceKind } from '../../tools/sources';
 import { trash, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { openImport } from '../quickImport';
 import { NavRow, Tag } from '../common';
@@ -572,7 +572,7 @@ export function LazyFolderList({
   const [showAllLoose, setShowAllLoose] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [suggestSheetOpen, setSuggestSheetOpen] = useState(false);
-  const [, bumpNoSuggest] = useState(0);
+  const [noSuggestTick, bumpNoSuggest] = useState(0);
   const overflowRef = useRef<HTMLDivElement>(null);
   const listHostRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<FolderDragState | null>(null);
@@ -596,12 +596,12 @@ export function LazyFolderList({
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [overflowOpen]);
 
-  // 仅在 showOverflowMenu 或打开建议弹层时计算建议，平时保持轻量
+  // 全量返回去重后的建议分组（不再 3 组一截断），并响应忽略列表变更
   const suggestions = useMemo(() => {
     if (!showOverflowMenu) return [];
     const no = settings().seriesNoSuggest?.[kind] ?? [];
-    return suggestSeries(kind, allNames).filter((g) => !no.includes(g.series));
-  }, [showOverflowMenu, kind, allNames, sourcesTick.value]);
+    return suggestSeries(kind, allNames, no);
+  }, [showOverflowMenu, kind, allNames, sourcesTick.value, noSuggestTick]);
 
   const dismissSuggestion = (series: string) => {
     const s = settings();
@@ -614,9 +614,7 @@ export function LazyFolderList({
   const applyAllSuggestions = () => {
     if (!suggestions.length) return;
     const count = suggestions.length;
-    for (const g of suggestions) {
-      setSeries(kind, g.names, g.series);
-    }
+    setSeriesBatch(kind, suggestions);
     setSuggestSheetOpen(false);
     toast('success', `已一键将 ${count} 组同名${label}分别归入对应分组`);
   };
