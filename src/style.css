@@ -2190,7 +2190,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 
 /* 默认自适应酒馆当前主题配色（支持「月色书房」等浅色第三方美化与各类深色主题，不再强行套黑板）；
    仅在开启「内置适配美化（stn-look）」时套用内置午夜深海 / 纯净浅昼 / 护眼暖纸三套精确色板。 */
-:is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
+:is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog) {
   --stm-display-font: inherit;
   --stm-gold: var(--accent);
   --stm-gold-soft: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -2223,7 +2223,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 }
 
 /* 开启内置适配美化 · 午夜深海时，启用精确冷调午夜灰阶 */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog) {
   --stnd-bg1: #0b0f17;
   --stnd-bg2: #151c29;
   --stnd-bg2-hover: #1d2637;
@@ -2245,14 +2245,14 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-shee
 }
 
 /* 浮动菜单与底部动作面板实底（深色内置美化下略抬亮一层） */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-float-menu, .stn-asheet) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-float-menu, .stn-asheet, .stm-gtab-drawer, .stm-gtab-cust-dialog) {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --g2: #1c2433;
 }
 
 /* 浅色 / 护眼模式配色 */
-html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
+html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog) {
   --stnd-bg1: #f2f2f7;
   --stnd-bg2: #ffffff;
   --stnd-bg2-hover: #e8e9ef;
@@ -2274,7 +2274,7 @@ html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-n
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover) {
+html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog) {
   --stnd-bg1: #efe7d6;
   --stnd-bg2: #faf6ec;
   --stnd-bg2-hover: #f2ead8;
@@ -2677,7 +2677,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-item.active {
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  color: var(--accent, var(--stnd-accent, #5b8def));
   background: transparent;
   font-weight: 700;
 }
@@ -2690,7 +2690,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   bottom: 0;
   height: 2px;
   border-radius: 2px;
-  background: var(--stnd-accent, var(--acc, #5b8def));
+  background: var(--accent, var(--stnd-accent, #5b8def));
 }
 
 .stm-gtabs-trail {
@@ -2725,9 +2725,9 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 
 .stm-gtab-all-btn:hover,
 .stm-gtab-all-btn.is-open {
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, transparent);
-  border-color: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 34%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 34%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
 }
 
 /* 「全部 ⊞」搜索宫格浮层（Portal 锚定，防父容器裁切，全主题自适应） */
@@ -2749,7 +2749,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   position: fixed;
   display: flex;
   flex-direction: column;
-  background: var(--stnd-bg1, var(--g1, #181a20));
+  background: var(--g2, var(--stnd-bg2, var(--g1, #181a20)));
   border: 1px solid var(--stnd-line, var(--hair, rgba(214, 226, 248, 0.18)));
   border-radius: 16px;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -2779,8 +2779,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-drawer-search:focus-within {
-  border-color: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 42%, transparent);
-  background: var(--stnd-bg1, var(--g1, #181a20));
+  border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 42%, transparent);
+  background: var(--g2, var(--stnd-bg2, var(--g1, #181a20)));
 }
 
 .stm-gtab-drawer-search svg {
@@ -2874,9 +2874,9 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-mod-chip.active {
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, transparent);
-  border-color: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 34%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 34%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
   font-weight: 700;
 }
 
@@ -2901,9 +2901,9 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-manage-link {
-  border: 1px solid color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 34%, transparent);
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  border: 1px solid color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 34%, transparent);
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
   padding: 4px 10px;
   border-radius: 8px;
   font: inherit;
@@ -2954,7 +2954,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  background: var(--stnd-bg1, var(--g1, #181a20));
+  background: var(--g2, var(--stnd-bg2, var(--g1, #181a20)));
   border: 1px solid var(--stnd-line, var(--hair, rgba(160, 170, 190, 0.22)));
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.34);
   color: var(--t1, var(--stnd-text1, #ececf1));
@@ -2999,7 +2999,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   justify-content: space-between;
   gap: 8px;
   padding: 9px 15px 7px;
-  background: color-mix(in srgb, var(--t1, #eef2f8) 3.5%, var(--stnd-bg1, var(--g1, #181a20)));
+  background: var(--g1, var(--stnd-bg1, #181a20));
   border-bottom: 1px solid var(--hair, rgba(255, 255, 255, 0.08));
   position: sticky;
   top: 0;
@@ -3027,8 +3027,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 99px;
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
   font-variant-numeric: tabular-nums;
 }
 
@@ -3055,7 +3055,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   gap: 8px;
   padding: 9px 14px 9px 12px;
   border-bottom: 1px solid var(--hair, rgba(255, 255, 255, 0.08));
-  background: var(--stnd-bg1, var(--g1, #181a20));
+  background: var(--g2, var(--stnd-bg2, var(--g1, #181a20)));
   user-select: none;
   transition: background 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
 }
@@ -3065,7 +3065,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-cust-row.is-dragging {
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, var(--stnd-bg1, var(--g1, #181a20)));
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, var(--g2, var(--stnd-bg2, var(--g1, #181a20))));
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
   position: relative;
   z-index: 15;
@@ -3106,15 +3106,15 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 
 .stm-gtab-cust-row.is-dragging .stm-gtab-drag-handle {
   cursor: grabbing;
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  color: var(--accent, var(--stnd-accent, #5b8def));
 }
 
 .stm-gtab-slot-num {
   width: 19px;
   height: 19px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
   font-size: 11px;
   font-weight: 700;
   display: inline-flex;
@@ -3173,8 +3173,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-unpin-btn:hover {
-  background: color-mix(in srgb, #d45b5b 14%, transparent);
-  color: #d45b5b;
+  background: color-mix(in srgb, var(--bad, #d45b5b) 14%, transparent);
+  color: var(--bad, #d45b5b);
   border-color: transparent;
 }
 
@@ -3182,9 +3182,9 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   height: 27px;
   padding: 0 9px;
   border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 34%, transparent);
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 12%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  border: 1px solid color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 34%, transparent);
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 12%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
   font: inherit;
   font-size: 11.5px;
   font-weight: 650;
@@ -3217,17 +3217,17 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 .stm-gtab-eye-btn.is-off {
-  color: #d45b5b;
-  background: color-mix(in srgb, #d45b5b 14%, transparent);
+  color: var(--bad, #d45b5b);
+  background: color-mix(in srgb, var(--bad, #d45b5b) 14%, transparent);
 }
 
 .stm-gtab-empty-slot {
   margin: 8px 14px;
   padding: 8px 12px;
-  border: 1.5px dashed color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 36%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 36%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--stnd-accent, var(--acc, #5b8def)) 10%, transparent);
-  color: var(--stnd-accent, var(--acc, #5b8def));
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #5b8def)) 10%, transparent);
+  color: var(--accent, var(--stnd-accent, #5b8def));
   font-size: 12px;
   font-weight: 550;
   text-align: center;
