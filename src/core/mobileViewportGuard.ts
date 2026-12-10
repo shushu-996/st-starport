@@ -285,7 +285,9 @@ export function installMobileViewportGuard(): ViewportFreezeController {
     const next = new Set<Element>();
     if (target instanceof Element && isTextEntryTarget(target)) {
       for (let el = target.closest(keyboardSurfaces); el; el = el.parentElement?.closest(keyboardSurfaces) ?? null) {
-        next.add(el);
+        // The role table puts search at the top; the keyboard may cover its
+        // lower half without resizing the table or exposing the backdrop.
+        if (!el.classList.contains('stn-ct-stable')) next.add(el);
       }
     }
     for (const el of editingSurfaces) if (!next.has(el)) el.classList.remove('stn-kb-editing');

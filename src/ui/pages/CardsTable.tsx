@@ -321,37 +321,52 @@ const TABLE_PAGE = 80;
 export function CardsTablePage() {
   void charFoldersTick.value;
   const rows = useRows();
+  const folderInfo = listCharFolders();
+  return <CardsTableBody rows={rows} folderInfo={folderInfo} />;
+}
+
+// Search state stays here so each character typed doesn't rebuild the roster
+// and reread saved card settings from the host.
+function CardsTableBody({ rows, folderInfo }: { rows: Row[]; folderInfo: ReturnType<typeof listCharFolders> }) {
   const [q, setQ] = useState('');
   const [folderFilter, setFolderFilter] = useState<string>('ALL');
-  const [limit, setLimit] = useState(TABLE_PAGE);
+  const [extra, setExtra] = useState(0);
+  const [phone, setPhone] = useState(() => typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia('(max-width: 1000px)');
+    const change = () => { setPhone(mq.matches); setExtra(0); };
+    mq.addEventListener?.('change', change);
+    return () => mq.removeEventListener?.('change', change);
+  }, []);
+  const page = phone ? 32 : TABLE_PAGE;
   const [sort, setSortState] = useState<Sort>(() => {
     const v = getCompatStorage(SORT_KEY) as Sort;
     return v && v in SORT_TEXT ? v : 'custom';
   });
-  const setSort = (v: Sort) => { setSortState(v); setLimit(TABLE_PAGE); try { localStorage.setItem(SORT_KEY, v); } catch { /* ignore */ } };
-  const folderInfo = listCharFolders();
+  const setSort = (v: Sort) => { setSortState(v); setExtra(0); try { localStorage.setItem(SORT_KEY, v); } catch { /* ignore */ } };
   const shown = useMemo(() => sortRows(rows.filter((r) => {
     const fs = foldersOfCard(r.avatar);
     if (folderFilter === '__UNCAT__' && fs.length > 0) return false;
     if (folderFilter !== 'ALL' && folderFilter !== '__UNCAT__' && !fs.includes(folderFilter)) return false;
     return matchSearch(q, r.name, ...fs);
   }), sort), [rows, q, sort, folderFilter, charFoldersTick.value]);
-  const visible = q.trim() ? shown : shown.slice(0, limit);
+  const visible = !phone && q.trim() ? shown : shown.slice(0, page + extra);
   const rest = shown.length - visible.length;
   return (
     <div class="stn-page stn-ct">
       <div class="stm-ct-folder-bar">
         <div class="stm-folder-pills">
-          <button type="button" class={`stm-pill ${folderFilter === 'ALL' ? 'active' : ''}`} onClick={() => setFolderFilter('ALL')}>
+          <button type="button" class={`stm-pill ${folderFilter === 'ALL' ? 'active' : ''}`} onClick={() => { setFolderFilter('ALL'); setExtra(0); }}>
             全部角色 ({rows.length})
           </button>
           {folderInfo.folders.map((f) => (
-            <button key={f.name} type="button" class={`stm-pill ${folderFilter === f.name ? 'active' : ''}`} onClick={() => setFolderFilter(f.name)}>
+            <button key={f.name} type="button" class={`stm-pill ${folderFilter === f.name ? 'active' : ''}`} onClick={() => { setFolderFilter(f.name); setExtra(0); }}>
               <i class="fa-solid fa-folder" aria-hidden="true" /> {f.name} ({f.count})
             </button>
           ))}
           {folderInfo.folders.length > 0 && folderInfo.uncategorizedCount > 0 && (
-            <button type="button" class={`stm-pill ${folderFilter === '__UNCAT__' ? 'active' : ''}`} onClick={() => setFolderFilter('__UNCAT__')}>
+            <button type="button" class={`stm-pill ${folderFilter === '__UNCAT__' ? 'active' : ''}`} onClick={() => { setFolderFilter('__UNCAT__'); setExtra(0); }}>
               未归类 ({folderInfo.uncategorizedCount})
             </button>
           )}
@@ -365,11 +380,11 @@ export function CardsTablePage() {
           </button>
         </div>
       </div>
-      <Toolbar q={q} setQ={(v) => { setQ(v); setLimit(TABLE_PAGE); }} sort={sort} setSort={setSort} count={shown.length} />
+      <Toolbar q={q} setQ={(v) => { setQ(v); setExtra(0); }} sort={sort} setSort={setSort} count={shown.length} />
       {!shown.length && <Empty>没有符合的角色。</Empty>}
       {visible.length > 0 && <Table rows={visible} />}
       {rest > 0 && (
-        <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setLimit((n) => n + TABLE_PAGE * 2)}>
+        <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setExtra((n) => n + (phone ? page : page * 2))}>
           显示更多角色（还有 {rest} 张）
         </button>
       )}
@@ -404,11 +419,22 @@ function useEdges(): [preact.RefObject<HTMLDivElement>, string, () => void] {
     const left = el.scrollLeft > 2, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
     setEdge(`${left ? ' more-left' : ''}${right ? ' more-right' : ''}`);
   };
-  // 窗口变宽变窄、表格变长变短（筛选、搜索）都要重新量
+  // 只量宽度。筛选、打字或收键盘改高度时不必量横向滚动边缘。
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(measure);
+    const widths = new WeakMap<Element, number>();
+    const ro = new ResizeObserver((entries) => {
+      let widthChanged = false;
+      for (const entry of entries) {
+        const width = entry.contentRect.width;
+        if (widths.get(entry.target) !== width) {
+          widths.set(entry.target, width);
+          widthChanged = true;
+        }
+      }
+      if (widthChanged) measure();
+    });
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();

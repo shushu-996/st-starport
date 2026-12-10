@@ -91,6 +91,7 @@ export function SheetHost() {
   }, [open]);
 
   const phone = compact.value;
+  const cardsSurface = !standalone && !stack.length && globalTab.value === 'cards';
   const wardrobeResize = !phone && !standalone && !stack.length && globalTab.value === 'personas';
   useEffect(() => {
     const sheet = sheetRef.current;
@@ -120,7 +121,7 @@ export function SheetHost() {
   return (
     <>
       <div class="stn-sheet-backdrop" onMouseDown={() => closeSheet()} />
-      <section ref={sheetRef} class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''} ${wardrobeResize ? 'stn-wardrobe-resizable' : ''}`} role="dialog" aria-label={ariaTitle}>
+      <section ref={sheetRef} class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''} ${wardrobeResize ? 'stn-wardrobe-resizable' : ''} ${cardsSurface ? 'stn-ct-stable' : ''}`} role="dialog" aria-label={ariaTitle}>
         {wardrobeResize && <>
           <WardrobeResizeEdge axis="width" sheet={sheetRef} />
           <WardrobeResizeEdge axis="height" sheet={sheetRef} />

@@ -8,7 +8,7 @@ import { HubMastheadSwitcher } from './HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { TitleBar } from './TitleBar';
 import { openFloorCatalog } from './FloorCatalogDialog';
-import { shellActive, VIEW_LABELS, type ViewId } from './views';
+import { detailStack, globalTab, shellActive, VIEW_LABELS, type ViewId } from './views';
 
 export type TabId = ViewId;
 
@@ -116,8 +116,9 @@ export function Panel() {
     handle.addEventListener('pointerup', up);
   };
 
+  const cardsSurface = !shellActive.value && activeTab.value === 'global' && !detailStack.value.length && globalTab.value === 'cards';
   return (
-    <aside ref={dockRef} class="stn-panel stn-dock stn-scope" role="dialog" aria-label={APP_NAME}>
+    <aside ref={dockRef} class={`stn-panel stn-dock stn-scope${cardsSurface ? ' stn-ct-stable' : ''}`} role="dialog" aria-label={APP_NAME}>
       <div class="stn-resize-handle" title="拖动调整宽度" onPointerDown={onResizeStart} />
       <TitleBar
         class="stn-dock-titlebar"

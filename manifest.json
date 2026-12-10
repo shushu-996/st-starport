@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.76.js",
-  "css": "dist/style-3.2.22-test.76.css",
+  "js": "dist/entry-3.2.22-test.77.js",
+  "css": "dist/style-3.2.22-test.77.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.76",
+  "version": "3.2.22-test.77",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "手机键盘弹收时，星港使用浏览器已计算好的窗口尺寸，避免在缩放事件里强制重算。"
+  "stn_whats_new": "角色总表在手机键盘弹收时保持高度，分批显示角色，搜索仍覆盖全部卡片。"
 }
