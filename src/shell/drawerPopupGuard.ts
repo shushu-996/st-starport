@@ -29,7 +29,7 @@ export function resolveEventElement(target: EventTarget | null): Element | null 
 }
 
 function isPopupVisible(el: HTMLElement): boolean {
-  if (el.hidden) return false;
+  if (el.hidden || el.style?.display === 'none') return false;
   const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
   if (!cs) return true;
   if (cs.display === 'none' || cs.visibility === 'hidden') return false;

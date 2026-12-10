@@ -222,17 +222,27 @@ function closeNestedOf(key: DrawerKey): void {
   });
 }
 
+let popupSyncRaf = 0;
+function schedulePopupLayerSync(): void {
+  if (popupSyncRaf) return;
+  popupSyncRaf = requestAnimationFrame(() => {
+    popupSyncRaf = 0;
+    syncAllNestedPopupLayers();
+  });
+}
+
 function syncOpenState(): void {
   const open = DRAWERS.filter((d) => el(d)?.classList.contains('openDrawer')).map((d) => d.key);
   for (const k of openDrawers.value) if (!open.includes(k)) closeNestedOf(k);
   if (open.includes('characters')) { syncCharacterTitle(); syncCharacterTokens(); }
+  const ext = extDrawers.value.filter((x) => x.content?.classList.contains('openDrawer')).map((x) => x.id);
+  document.body.classList.toggle('stn-open-modal', open.length > 0 || ext.length > 0);
   const prev = openDrawers.value;
   if (open.length !== prev.length || open.some((k, i) => k !== prev[i])) openDrawers.value = open;
-  const ext = extDrawers.value.filter((x) => x.content?.classList.contains('openDrawer')).map((x) => x.id);
   const prevExt = openExt.value;
   if (ext.length !== prevExt.length || ext.some((k, i) => k !== prevExt[i])) openExt.value = ext;
-  document.body.classList.toggle('stn-open-modal', open.length > 0 || ext.length > 0);
-  syncAllNestedPopupLayers();
+  // 延后到下一帧合并执行，避免刚切完 body.stn-open-modal 就同步调用 getComputedStyle 触发全页重算
+  schedulePopupLayerSync();
 }
 
 // ------------------------------------------- 别的插件加在顶栏的面板 ---
@@ -471,7 +481,7 @@ export function installDrawers(): void {
     }
   });
   const popupRootMo = new MutationObserver(() => ensurePopupObservers());
-  const ensurePopupObservers = () => {
+  const ensurePopupObservers = (syncNow = true) => {
     for (const root of [document.body, document.getElementById('movingDivs')]) {
       if (root && !observedPopupRoots.has(root)) {
         observedPopupRoots.add(root);
@@ -485,20 +495,25 @@ export function installDrawers(): void {
         observedPopups.add(popupEl);
         popupMo.observe(popupEl, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
       }
-      syncNestedPopupLayer(popupEl);
+      if (syncNow) syncNestedPopupLayer(popupEl);
     }
   };
   ensurePopupObservers();
-  // 切开/关闭三栏模式或打开任意抽屉时同步清理/抬高层级并按需补挂 observer
-  effect(() => { void shellOn.value; void openDrawers.value; ensurePopupObservers(); });
+  // 切开/关闭三栏模式或打开任意抽屉时延后到下一帧补挂 observer 与同步层级，避免点击当帧触发同步样式重算
+  effect(() => {
+    void shellOn.value;
+    void openDrawers.value;
+    ensurePopupObservers(false);
+    schedulePopupLayerSync();
+  });
   // 事件委托：兼容 Luker 异步挂载 #advanced_div
   document.addEventListener('click', (e) => {
     const t = e.target;
     const el = t instanceof Element ? t : (t instanceof Node ? t.parentElement : null);
     if (el?.closest('#advanced_div')) {
       ensurePopupObservers();
-      requestAnimationFrame(ensurePopupObservers);
-      setTimeout(ensurePopupObservers, 90);
+      requestAnimationFrame(() => ensurePopupObservers());
+      setTimeout(() => ensurePopupObservers(), 90);
     }
   }, true);
   // 换到别的聊天、回首页时，关掉还开着的面板（手机上面板是整页的，不关就一直盖在新页面上）
