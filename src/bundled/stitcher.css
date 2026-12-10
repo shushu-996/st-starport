@@ -3192,6 +3192,133 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   border-bottom: 1px solid var(--manage-line);
 }
 
+/* 分组行与子条目层级拉开：未展开浅灰底、展开淡主题蓝底 + 左3px强调竖条，子条目纯白底 + 左缩进 + 小一号字重与开关 */
+.st-ps-flat-manage .st-ps-group-card > .st-ps-group-head {
+  background: color-mix(in srgb, var(--manage-text) 3%, var(--manage-surface));
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.st-ps-flat-manage .st-ps-group-card > .st-ps-group-head:hover {
+  background: color-mix(in srgb, var(--manage-text) 5.5%, var(--manage-surface));
+}
+
+.st-ps-flat-manage .st-ps-group-card > .st-ps-group-head:active,
+.st-ps-flat-manage .st-ps-row > .st-ps-row-head:active {
+  background: color-mix(in srgb, var(--manage-accent) 12%, var(--manage-surface));
+}
+
+.st-ps-flat-manage .st-ps-group-card.is-open > .st-ps-group-head {
+  background: color-mix(in srgb, var(--manage-accent) 11%, var(--manage-surface));
+  box-shadow: inset 3px 0 0 var(--manage-accent);
+  border-bottom-color: color-mix(in srgb, var(--manage-accent) 22%, var(--manage-line));
+}
+
+.st-ps-flat-manage .st-ps-group-card.is-open > .st-ps-group-head :is(.st-ps-group-caret, .fa-folder) {
+  color: var(--manage-accent);
+}
+
+.st-ps-flat-manage .st-ps-group-title-row {
+  gap: 7px;
+  align-items: center;
+}
+
+.st-ps-flat-manage .st-ps-group-title {
+  flex: 0 1 auto;
+}
+
+.st-ps-group-ratio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--manage-text, var(--psf-text, #1c222b)) 7%, transparent);
+  color: var(--manage-muted, var(--psf-text-muted, #6b7280));
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.st-ps-flat-manage .st-ps-group-card.is-open .st-ps-group-ratio,
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group.is-open .st-ps-group-ratio {
+  background: color-mix(in srgb, var(--manage-accent, var(--psf-accent, #5975a8)) 16%, transparent);
+  color: var(--manage-accent, var(--psf-accent, #5975a8));
+}
+
+.st-ps-flat-manage .st-ps-group-body {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: var(--manage-surface);
+  border-bottom: 1px solid var(--manage-line);
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row {
+  background: var(--manage-surface);
+  border-bottom: 0;
+  position: relative;
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--manage-padding) + 18px);
+  right: var(--manage-padding);
+  bottom: 0;
+  height: 1px;
+  background: var(--manage-line);
+  pointer-events: none;
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row > .st-ps-row-head {
+  padding-inline-start: calc(var(--manage-padding) + 18px) !important;
+  min-height: 54px;
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row .st-ps-row-title {
+  font-size: 13.2px;
+  font-weight: 500;
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row .st-ps-flat-switch {
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 28px;
+  height: 16px;
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row .st-ps-flat-switch::after {
+  width: 12px;
+  height: 12px;
+}
+
+.st-ps-flat-manage .st-ps-group-body > .st-ps-row .st-ps-flat-switch.is-on::after {
+  inset-inline-start: 14px;
+}
+
+/* 展开编辑的单条预设 / 正则 / 脚本 / 世界书高亮（解决点击没有高亮的问题） */
+.st-ps-flat-manage .st-ps-row.is-expanded > .st-ps-row-head {
+  background: color-mix(in srgb, var(--manage-accent) 9%, var(--manage-surface));
+  box-shadow: inset 3px 0 0 var(--manage-accent);
+}
+
+.st-ps-flat-manage .st-ps-row.is-expanded > .st-ps-row-head .st-ps-row-title,
+.st-ps-flat-manage .st-ps-row.is-expanded > .st-ps-row-head .is-icon {
+  color: var(--manage-accent);
+  font-weight: 650;
+}
+
+.st-ps-flat-manage .st-ps-row > .st-ps-row-head:hover {
+  background: color-mix(in srgb, var(--manage-text) 3.2%, var(--manage-surface));
+}
+
+.st-ps-flat-manage .st-ps-row.is-expanded > .st-ps-row-head:hover {
+  background: color-mix(in srgb, var(--manage-accent) 12%, var(--manage-surface));
+}
+
 .st-ps-flat-manage .st-ps-row.is-checked,
 .st-ps-flat-manage .st-ps-group-card.has-checked > .st-ps-group-head {
   background: color-mix(in srgb, var(--manage-accent) 10%, transparent);
@@ -3269,7 +3396,16 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   font-size: inherit !important;
 }
 
-.st-ps-flat-manage :is(.st-ps-row-meta-line, .st-ps-group-meta-row) .st-ps-meta-tag {
+.st-ps-flat-manage .st-ps-row-meta-line .st-ps-meta-tag {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--manage-soft);
+  color: var(--manage-muted);
+  font-size: 11.2px;
+}
+
+.st-ps-flat-manage .st-ps-group-meta-row .st-ps-meta-tag {
   padding: 0;
   border: 0;
   background: transparent;
@@ -3942,12 +4078,22 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   justify-content: space-between;
   gap: 10px;
   padding: 11px 16px;
-  transition: background 0.12s;
+  background: color-mix(in srgb, var(--psf-text) 3%, var(--psf-surface));
+  transition: background 0.14s, box-shadow 0.14s;
   position: relative;
 }
 
 :where(.st-ps-flat-stitch-window) .st-ps-flat-group-row:hover {
-  background: var(--psf-hover);
+  background: color-mix(in srgb, var(--psf-text) 5.5%, var(--psf-surface));
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group.is-open > .st-ps-flat-group-row {
+  background: color-mix(in srgb, var(--psf-accent) 11%, var(--psf-surface));
+  box-shadow: inset 3px 0 0 var(--psf-accent);
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group.is-open > .st-ps-flat-group-row :is(.st-ps-group-chev, .st-ps-folder-ico) {
+  color: var(--psf-accent);
 }
 
 :where(.st-ps-flat-stitch-window) .st-ps-flat-group-left {
@@ -3984,12 +4130,38 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
 }
 
 :where(.st-ps-flat-stitch-window) .st-ps-flat-group-body {
-  border-top: 1px solid var(--psf-border);
-  background: color-mix(in srgb, var(--psf-soft) 28%, var(--psf-surface));
+  border-top: 1px solid color-mix(in srgb, var(--psf-accent) 20%, var(--psf-border));
+  background: var(--psf-surface);
 }
 
-:where(.st-ps-flat-stitch-window) .st-ps-flat-group-body > .st-ps-flat-item:last-child {
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group-body > .st-ps-flat-item {
   border-bottom: 0;
+  position: relative;
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group-body > .st-ps-flat-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 34px;
+  right: 16px;
+  bottom: 0;
+  height: 1px;
+  background: var(--psf-border);
+  pointer-events: none;
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group-body > .st-ps-flat-item > .st-ps-flat-row {
+  padding-left: 34px;
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group-body > .st-ps-flat-item .st-ps-flat-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-item.is-expanded > .st-ps-flat-row {
+  background: color-mix(in srgb, var(--psf-accent) 9%, var(--psf-surface));
+  box-shadow: inset 3px 0 0 var(--psf-accent);
 }
 
 /* 扁平条目行 */

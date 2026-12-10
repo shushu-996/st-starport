@@ -7562,9 +7562,10 @@ function renderPresetSourcePaneHtml() {
                   <div class="st-ps-flat-texts">
                     <div class="st-ps-flat-title-line">
                       <span class="st-ps-flat-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
+                      <span class="st-ps-group-ratio">${enabledInGroup}/${selectableItems.length}</span>
                       ${checkedInGroup > 0 ? `<span class="st-ps-flat-tag">已挑 ${checkedInGroup}</span>` : ''}
                     </div>
-                    <div class="st-ps-flat-sub">${selectableItems.length} 条 · 开启 ${enabledInGroup}</div>
+                    <div class="st-ps-flat-sub">${selectableItems.length} 条</div>
                   </div>
                 </div>
                 ${
@@ -8186,9 +8187,10 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
                   <div class="st-ps-flat-texts">
                     <div class="st-ps-flat-title-line">
                       <span class="st-ps-flat-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
+                      <span class="st-ps-group-ratio">${enabledInGroup}/${entry.items.length}</span>
                       ${stagedInGroup > 0 ? `<span class="st-ps-flat-tag">新缝入 ${stagedInGroup}</span>` : ''}
                     </div>
-                    <div class="st-ps-flat-sub">${entry.items.length} 条 · 开启 ${enabledInGroup}</div>
+                    <div class="st-ps-flat-sub">${entry.items.length} 条</div>
                   </div>
                 </div>
                 ${
@@ -9257,7 +9259,7 @@ function renderStandaloneManagePaneHtml() {
       const wrapped = hasManagePresetWrapper(draft, item);
 
       return `
-        <div class="st-ps-row st-ps-manage-row ${isExpanded ? '' : 'is-collapsed'} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
+        <div class="st-ps-row st-ps-manage-row ${isExpanded ? 'is-expanded' : 'is-collapsed'} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
              data-drag-kind="preset"
              data-target-preset-id="${escapeAttr(item.identifier)}">
           <div class="st-ps-row-head" data-action="${organize ? 'toggle-manage-preset-select' : item.isPureMarker ? '' : 'toggle-target-preset-expand'}" data-item-id="${escapeAttr(item.identifier)}">
@@ -9372,9 +9374,10 @@ function renderStandaloneManagePaneHtml() {
                 <div class="st-ps-group-main">
                   <div class="st-ps-group-title-row">
                     <span class="st-ps-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
+                    <span class="st-ps-group-ratio">${enabledInGrp}/${entry.items.length}</span>
                   </div>
                   <div class="st-ps-group-meta-row">
-                    <span class="st-ps-meta-tag">#${firstRowNum}${firstRowNum === lastRowNum ? '' : `~${lastRowNum}`} · ${entry.items.length} 条 · 开启 ${enabledInGrp}</span>
+                    <span class="st-ps-meta-tag">#${firstRowNum}${firstRowNum === lastRowNum ? '' : `~${lastRowNum}`} · ${entry.items.length} 条</span>
                     ${selInGrp > 0 ? `<span class="st-ps-staged-tag">已选${selInGrp}</span>` : ''}
                   </div>
                 </div>
@@ -9414,7 +9417,7 @@ function renderStandaloneManagePaneHtml() {
           const expanded = !regexOrganize && state.expandedTargetRegexIds.has(rx.id);
           const savedBatch = savedBatchByRegexId.get(rx.id);
           return `
-            <div class="st-ps-row st-ps-manage-row" data-target-regex-id="${escapeAttr(rx.id)}">
+            <div class="st-ps-row st-ps-manage-row ${expanded ? 'is-expanded' : 'is-collapsed'}" data-target-regex-id="${escapeAttr(rx.id)}">
               <div class="st-ps-row-head" ${regexOrganize ? '' : 'data-action="toggle-target-regex-expand"'} ${attrs}>
                 <span class="st-ps-flat-index">R${index + 1}</span>
                 <div class="st-ps-row-main">
@@ -9457,7 +9460,7 @@ function renderStandaloneManagePaneHtml() {
             const savedScBatch = savedBatchByScriptId.get(sc.id);
             const attrs = `data-script-id="${escapeAttr(sc.id)}"`;
             return `
-              <div class="st-ps-row st-ps-manage-row" data-target-script-id="${escapeAttr(sc.id)}">
+              <div class="st-ps-row st-ps-manage-row ${expanded ? 'is-expanded' : 'is-collapsed'}" data-target-script-id="${escapeAttr(sc.id)}">
                 <div class="st-ps-row-head" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
                   <span class="st-ps-flat-index">S${sIdx + 1}</span>
                   <div class="st-ps-row-main">
@@ -9603,7 +9606,7 @@ function renderStandaloneManagePaneHtml() {
                   : WB_POSITION_LABELS[item.position] || '角色前';
 
             return `
-              <div class="st-ps-row st-ps-manage-row ${isExpanded ? '' : 'is-collapsed'} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
+              <div class="st-ps-row st-ps-manage-row ${isExpanded ? 'is-expanded' : 'is-collapsed'} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
                    data-drag-kind="wb"
                    data-target-wb-uid="${item.uid}">
                 <div class="st-ps-row-head" data-action="${organize ? 'toggle-manage-wb-select' : 'toggle-target-wb-expand'}" data-uid="${item.uid}">
