@@ -102,7 +102,7 @@ const state = {
   manageRegexOrganize: false,
   manageDomain: 'preset', // 'preset' | 'worldbook'
   manageSearch: '',
-  managePresetFilter: 'all_ordered', // 'all_ordered' | 'custom_only' | 'enabled_only'
+  managePresetFilter: 'all_ordered', // 'all_ordered' | 'custom_only' | 'enabled_only' | 'disabled_only'
   manageWbFilter: 'all', // 'all' | 'constant' | 'keyword' | 'enabled'
   manageSelectedPresetIds: new Set(),
   manageLastClickedPresetId: '',
@@ -8753,6 +8753,7 @@ function getFilteredManagePresetItems(orderedItems) {
   return orderedItems.filter((item, idx) => {
     if (state.managePresetFilter === 'custom_only' && item.isBuiltin) return false;
     if (state.managePresetFilter === 'enabled_only' && !item.enabled) return false;
+    if (state.managePresetFilter === 'disabled_only' && item.enabled) return false;
     if (qRaw) {
       if (exactRowIdx >= 0 && idx === exactRowIdx) return true;
       if (!matchHybridQuery(qRaw, item.slotLabel || '', item.name, item.identifier, item.content)) return false;
@@ -8778,13 +8779,15 @@ function getFilteredManageWbItems(orderedItems) {
   });
 }
 
-function renderManagePopover(id, label, icon, contents, { align = 'right', upward = false, wide = false, disabled = false, iconOnly = false } = {}) {
+function renderManagePopover(id, label, icon, contents, { align = 'right', upward = false, wide = false, disabled = false, iconOnly = false, dock = false } = {}) {
   const popoverId = `st-ps-manage-popover-${id}`;
   return `<span class="st-ps-manage-popover-anchor">
     <button type="button" class="st-ps-flat-btn ${iconOnly ? 'is-icon' : ''}"
             data-action="toggle-manage-popover" aria-controls="${popoverId}" aria-expanded="false"
             ${iconOnly ? `aria-label="${label}" title="${label}"` : ''} ${disabled ? 'disabled' : ''}>
-      ${iconOnly ? '<span class="st-ps-flat-ellipsis" aria-hidden="true">···</span>' : `${label} <i class="fa-solid fa-${icon}" aria-hidden="true"></i>`}
+      ${iconOnly ? '<span class="st-ps-flat-ellipsis" aria-hidden="true">⋯</span>'
+        : dock ? `<i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span>`
+        : `${label} <i class="fa-solid fa-${icon}" aria-hidden="true"></i>`}
     </button>
     <template id="${popoverId}-template" data-align="${align}" ${wide ? 'data-wide' : ''} ${upward ? 'data-upward' : ''}>${contents}</template>
   </span>`;
@@ -8830,10 +8833,9 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
   const kind = preset ? 'preset' : 'wb';
   const noun = preset ? '预设' : '世界书';
   const disabled = selected ? '' : 'disabled';
-  return `<div class="st-ps-footer st-ps-flat-footer">
+  return `<div class="st-ps-footer st-ps-flat-footer${organize ? ' st-ps-flat-dock' : ''}">
     ${organize ? `
-      <span class="st-ps-flat-count">${selected ? `已选 ${selected} 条` : '点 ↑↓ 调序或勾选'}</span>
-      ${renderManagePopover('batch-move', '移位', 'chevron-up', `
+      ${renderManagePopover('batch-move', '移位', 'arrows-up-down', `
         <div class="st-ps-flat-batch-target">
           <label>移到第 <input type="number" min="1" max="${count}" class="st-ps-idx-input is-batch"
             value="${escapeAttr(state.manageBatchTargetRow)}" data-input="manage-batch-target-row" /> 行</label>
@@ -8841,14 +8843,16 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
         </div>
         ${renderManageAction('execute-manage-batch-edge', 'angles-up', '置顶已选', 'data-edge="top"')}
         ${renderManageAction('execute-manage-batch-edge', 'angles-down', '置底已选', 'data-edge="bottom"')}
-      `, { upward: true, wide: true, disabled: !selected })}
-      ${renderManagePopover('batch-enable', '启停', 'chevron-up', `
+      `, { align: 'left', upward: true, wide: true, disabled: !selected, dock: true })}
+      ${preset ? renderManagePopover('batch-group', '分组', 'folder', `
+        ${renderManageAction('assign-manage-baibai-group', 'folder-plus', '建组 / 归组')}
+        ${renderManageAction('detach-manage-baibai-group', 'folder-open', '移出分组')}
+      `, { upward: true, disabled: !selected, dock: true }) : ''}
+      ${renderManagePopover('batch-enable', '启停', 'power-off', `
         ${renderManageAction('execute-manage-batch-enable', 'check', '全部启用', 'data-enable="1"')}
         ${renderManageAction('execute-manage-batch-enable', 'ban', '全部停用', 'data-enable="0"')}
-        ${preset ? `${renderManageAction('assign-manage-baibai-group', 'folder-plus', '建组 / 归组')}
-          ${renderManageAction('detach-manage-baibai-group', 'folder-open', '移出分组')}` : ''}
-      `, { upward: true, disabled: !selected })}
-      <button type="button" class="st-ps-flat-btn is-danger" data-action="execute-manage-batch-delete" ${disabled}>删除</button>
+      `, { upward: true, disabled: !selected, dock: true })}
+      ${renderManageAction('execute-manage-batch-delete', 'trash-can', '删除', disabled, 'is-danger')}
     ` : `
       <span class="st-ps-flat-count"><b>${count}</b> ${preset ? '个顺序槽' : '条设定'}</span>
       ${renderManageAction(`download-stitched-${kind}`, 'download', '导出', draft ? '' : 'disabled')}
@@ -9499,12 +9503,13 @@ function renderStandaloneManagePaneHtml() {
               <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部条目</option>
               <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>只看自定义条目</option>
               <option value="enabled_only" ${state.managePresetFilter === 'enabled_only' ? 'selected' : ''}>仅看已启用</option>
+              <option value="disabled_only" ${state.managePresetFilter === 'disabled_only' ? 'selected' : ''}>仅看未启用</option>
             </select>
           </div>
 
           <div class="st-ps-flat-toolbar">
             ${
-              tgtGroupModel.hasGroups && !isSearching
+              tgtGroupModel.hasGroups && !isSearching && !organize
                 ? `<button type="button" class="st-ps-flat-btn is-mode" data-action="toggle-target-group-mode">
                     <i class="fa-solid fa-folder"></i>
                     <span>${useGrouped ? `分组 (${tgtGroupModel.groupCount})` : '平铺'}</span>
@@ -9516,7 +9521,7 @@ function renderStandaloneManagePaneHtml() {
                   }`
                 : ''
             }
-            <span class="st-ps-subbar-spacer"></span>
+            ${organize ? `<span class="st-ps-flat-count" aria-live="polite">已选 ${selectedCount} 项</span>` : '<span class="st-ps-subbar-spacer"></span>'}
             ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedPresetIds.has(item.identifier))) : ''}
             ${organizeButton}
           </div>
@@ -9700,7 +9705,7 @@ function renderStandaloneManagePaneHtml() {
         </div>
 
         <div class="st-ps-flat-toolbar">
-          ${renderManagePopover('order',
+          ${organize ? '' : renderManagePopover('order',
             `<b>Order ${state.wbOrderSortDir === 'desc' ? '降序 ↓' : '升序 ↑'}</b>${state.wbAutoSyncOrderOnMove ? '<span class="st-ps-flat-sync">同步</span>' : ''}`,
             'chevron-down', `
               ${renderManageAction('sort-wb-by-order', 'arrow-up', 'Order 升序', 'data-dir="asc"')}
@@ -9710,7 +9715,7 @@ function renderStandaloneManagePaneHtml() {
                 ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" /> 移位同步 Order</label>
               ${renderManageAction('renumber-wb-orders', 'list-ol', '一键顺排（10、20…）', draft ? '' : 'disabled')}
             `, { align: 'left', wide: true })}
-          <span class="st-ps-subbar-spacer"></span>
+          ${organize ? `<span class="st-ps-flat-count" aria-live="polite">已选 ${selectedCount} 项</span>` : '<span class="st-ps-subbar-spacer"></span>'}
           ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedWbUids.has(item.uid))) : ''}
           ${organizeButton}
         </div>

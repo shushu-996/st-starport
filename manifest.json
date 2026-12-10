@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.85.js",
-  "css": "dist/style-3.2.22-test.85.css",
+  "js": "dist/entry-3.2.22-test.86.js",
+  "css": "dist/style-3.2.22-test.86.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.85",
+  "version": "3.2.22-test.86",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设缝合和世界书缝合改为通栏布局，列表与保存栏贴齐星航台面板。"
+  "stn_whats_new": "排序管理将已选数量移入工具栏，预设整理底栏独立显示移位、分组、启停、删除；世界书底栏沿用原设计的三项操作。"
 }

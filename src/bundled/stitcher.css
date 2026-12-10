@@ -3438,6 +3438,38 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   color: var(--ps-danger);
 }
 
+.st-ps-flat-manage .st-ps-flat-dock {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding-block: 4px;
+}
+
+.st-ps-flat-dock .st-ps-manage-popover-anchor {
+  display: block;
+  min-width: 0;
+}
+
+.st-ps-flat-manage .st-ps-flat-dock .st-ps-flat-btn {
+  width: 100%;
+  min-height: 46px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 12px;
+}
+
+.st-ps-flat-manage .st-ps-flat-dock .st-ps-flat-btn:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  background: var(--manage-soft);
+}
+
+.st-ps-flat-dock .fa-solid {
+  font-size: 16px;
+}
+
 .st-ps-flat-ellipsis {
   font-size: 18px;
   font-weight: 700;
