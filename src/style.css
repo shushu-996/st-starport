@@ -5287,6 +5287,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   inset: auto !important;
   width: 100% !important;
   height: auto !important;
+  justify-content: flex-start !important;
+  align-items: stretch !important;
   padding: 0 !important;
   margin: 0 !important;
   background: transparent !important;
@@ -5313,10 +5315,12 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   box-shadow: none !important;
 }
 
-/* 彻底打通「单独排序管理」在手机/窄屏的整页统一滚动；桌面双栏 (>=900px) 改为左右独立滚动 */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap):not(:has(.st-ps-flat-manage.is-desktop-split)),
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap):not(:has(.st-ps-flat-manage.is-desktop-split)) :is(.st-ps-manage-wrap, .st-ps-pane, .st-ps-list) {
+/* 彻底打通「单独排序管理」在手机/窄屏的整页统一滚动；桌面双栏 (>=900px) 改为左右独立滚动
+ * 注意用 :where(...) 包装 :not(...)，避免选择器权重高于前方 .stm-resource-workbench-page 的 flex: 1 0 auto 撑满规则 */
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap):where(:not(:has(.st-ps-flat-manage.is-desktop-split))),
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap):where(:not(:has(.st-ps-flat-manage.is-desktop-split))) :is(.st-ps-manage-wrap, .st-ps-pane, .st-ps-list) {
   height: auto !important;
+  min-height: 0 !important;
   max-height: none !important;
   overflow: visible !important;
   flex: none !important;

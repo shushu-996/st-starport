@@ -66,4 +66,17 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     expect(globalToolboxTsx).toContain('class="stm-lib-left"');
     expect(globalToolboxTsx).toContain('class="stm-lib-right"');
   });
+
+  it('keeps embedded manage view flush-top and full-height on mobile without backdrop vertical centering', async () => {
+    const styleCss = await loadText('../style.css');
+    const backdropBlocks = Array.from(
+      styleCss.matchAll(/#stm_ps_workbench_modal\.stm-embedded-stitcher\s*>\s*\.st-ps-backdrop\s*\{[^}]+\}/g),
+      (m) => m[0],
+    ).join('\n');
+    expect(backdropBlocks).toContain('justify-content: flex-start !important;');
+    expect(backdropBlocks).toContain('align-items: stretch !important;');
+    // Must wrap :not(:has(.st-ps-flat-manage.is-desktop-split)) in :where() so it does not outrank
+    // .stm-resource-workbench-page's flex: 1 0 auto !important rule that stretches short/empty lists to the bottom.
+    expect(styleCss).toContain('.st-ps-window:has(> .st-ps-manage-wrap):where(:not(:has(.st-ps-flat-manage.is-desktop-split)))');
+  });
 });
