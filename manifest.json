@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.67.js",
-  "css": "dist/style-3.2.22-test.67.css",
+  "js": "dist/entry-3.2.22-test.68.js",
+  "css": "dist/style-3.2.22-test.68.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.67",
+  "version": "3.2.22-test.68",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "重构预设和世界书排序管理，新增紧凑浮层、行内编辑与手机整理模式。"
+  "stn_whats_new": "修复第三方主题下角色书架透出壁纸，统一首页、顶栏、菜单和弹窗的实色配色。"
 }

@@ -1,11 +1,11 @@
 /* st-persona-wardrobe — Native SillyTavern SmartTheme Integration (Light / Dark / Custom Theme Adaptive) */
 :root {
-  --st-pw-base-tint: var(--SmartThemeBlurTintColor, #1e2028);
+  --st-pw-base-tint: var(--stnd-bg1, #1e2028);
   --st-pw-chat-tint: var(--SmartThemeChatTintColor, var(--st-pw-base-tint));
   --st-pw-text: var(--SmartThemeBodyColor, #e5e7eb);
   --st-pw-em: var(--SmartThemeEmColor, var(--st-pw-text));
   --st-pw-accent: var(--SmartThemeQuoteColor, var(--SmartThemeUnderlinedColor, #60a5fa));
-  --st-pw-dialog-bg: color-mix(in srgb, var(--st-pw-base-tint) 92%, var(--st-pw-accent) 8%);
+  --st-pw-dialog-bg: var(--stm-surface-2, color-mix(in srgb, var(--st-pw-base-tint) 92%, var(--stnd-accent, #5b8def) 8%));
   --st-pw-card-bg: color-mix(in srgb, var(--st-pw-chat-tint) 82%, var(--st-pw-accent) 10%);
   --st-pw-card-inner-bg: color-mix(in srgb, var(--st-pw-chat-tint) 88%, var(--st-pw-accent) 6%);
   --st-pw-header-bg: color-mix(in srgb, var(--st-pw-base-tint) 76%, var(--st-pw-accent) 16%);
@@ -25,7 +25,7 @@
 }
 
 :root[data-st-pw-theme="light"] {
-  --st-pw-dialog-bg: color-mix(in srgb, var(--st-pw-base-tint) 75%, #ffffff 25%);
+  --st-pw-dialog-bg: var(--stm-surface-2, color-mix(in srgb, var(--st-pw-base-tint) 75%, #ffffff 25%));
   --st-pw-card-bg: color-mix(in srgb, #ffffff 74%, var(--st-pw-accent) 9%);
   --st-pw-card-inner-bg: color-mix(in srgb, #ffffff 82%, var(--st-pw-accent) 6%);
   --st-pw-header-bg: color-mix(in srgb, #ffffff 68%, var(--st-pw-accent) 16%);

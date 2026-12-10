@@ -17,7 +17,8 @@
    开着美化时（下面 html.stn-look）：换成固定的苹果风深色。 */
 :where(:root) {
   --stnd-canvas: var(--SmartThemeChatTintColor);
-  --stnd-bg1: var(--SmartThemeBlurTintColor);
+  --stnd-bg1: var(--stm-surface-1, #121720);
+  --stnd-canvas-solid: var(--stnd-bg1);
   --stnd-bg2: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
   --stnd-bg2-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, transparent);
   --stnd-bg3: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
@@ -138,6 +139,7 @@ html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-panel { --ok: #248a3d; --
    酒馆把主题颜色直接写在 <html style="…"> 上，所以这里要 !important 才压得过。
    酒馆里由这些变量算出来的颜色（思考过程的字色等）会跟着一起变。 */
 html.stn-look {
+  --stnd-canvas-solid: var(--stnd-canvas);
   --SmartThemeBodyColor: var(--stnd-text1) !important;
   --SmartThemeEmColor: var(--stnd-em) !important;
   --SmartThemeUnderlineColor: var(--stnd-text1) !important;
@@ -588,9 +590,9 @@ html.stn-look :is(#range_block_openai, #openai_settings) .inline-drawer > .inlin
 
 /* 保底：别人的美化让工具箱面板的字和底色太接近（比如白字白底）时，look.ts 给 body 加 stn-ink-* ，
    面板里的字换成深色或浅色。只在看不清时才加，看得清的美化不受影响。 */
-body.stn-ink-dark :is(.stn-left, .stn-nav, .stn-panel, .stn-scope) { --stn-ink: 29, 29, 31; }
-body.stn-ink-light :is(.stn-left, .stn-nav, .stn-panel, .stn-scope) { --stn-ink: 236, 236, 241; }
-:is(body.stn-ink-dark, body.stn-ink-light) :is(.stn-left, .stn-nav, .stn-panel, .stn-scope) {
+body.stn-ink-dark :is(.stn-left, .stn-nav, .stn-home-gallery, .stn-panel, .stn-scope) { --stn-ink: 29, 29, 31; }
+body.stn-ink-light :is(.stn-left, .stn-nav, .stn-home-gallery, .stn-panel, .stn-scope) { --stn-ink: 236, 236, 241; }
+:is(body.stn-ink-dark, body.stn-ink-light) :is(.stn-left, .stn-nav, .stn-home-gallery, .stn-panel, .stn-scope) {
   --SmartThemeBodyColor: rgb(var(--stn-ink));
   --stnd-text1: rgb(var(--stn-ink));
   --stnd-text2: color-mix(in srgb, rgb(var(--stn-ink)) var(--stn-t2, 66%), transparent);

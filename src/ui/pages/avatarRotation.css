@@ -67,7 +67,7 @@
   padding: 0.55rem;
   border: 1px solid var(--stnd-hairline, #778599);
   border-radius: 0.55rem;
-  background: var(--stnd-bg, var(--SmartThemeBlurTintColor, #263142));
+  background: var(--g2, var(--stnd-bg1, #263142));
 }
 
 .stn-avatar-bulk-summary,

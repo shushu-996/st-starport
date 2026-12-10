@@ -898,7 +898,7 @@ body:has(
   position: absolute; inset: 8px; z-index: 20;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   border-radius: var(--stnd-r-m); outline: 2px dashed var(--stnd-accent, var(--accent, #e2725b)); outline-offset: -2px;
-  background: color-mix(in srgb, var(--stnd-canvas, #0f1012) 82%, var(--stnd-accent, var(--accent, #e2725b)));
+  background: color-mix(in srgb, var(--stnd-canvas-solid, #0f1012) 82%, var(--stnd-accent, var(--accent, #e2725b)));
   color: var(--t1, #e8e8e8); pointer-events: none; text-align: center;
 }
 .stn-drop-hint i { font-size: 28px; color: var(--stnd-accent, var(--accent, #e2725b)); }
@@ -935,7 +935,7 @@ body:has(
 .stn-drop-hint.full {
   position: fixed; top: 12px; left: 12px; width: calc(100dvw - 24px); height: calc(100dvh - 24px); z-index: 2147483620; border-radius: var(--stnd-r-l, 16px);
   outline-width: 3px; outline-offset: 0;
-  background: color-mix(in srgb, var(--stnd-canvas, #0f1012) 94%, transparent);
+  background: color-mix(in srgb, var(--stnd-canvas-solid, #0f1012) 94%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
 .stn-drop-hint.full i { font-size: 40px; }
@@ -8811,28 +8811,25 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   color: #8c5a08;
 }
 
-/* 使用星港从第三方主题生成的卡片色。强制 alpha 为 1，
-   即使颜色被第三方改成半透明，也不会露出工作台内容。 */
-@supports (color: rgb(from #fff r g b / 1)) {
-  html[data-stm-surface="light"]:not(.stn-look) .st-ps-async-dialog {
-    --ps-host-panel-solid: rgb(from var(--stm-surface-2, #ffffff) r g b / 1);
-    --ps-bg-surface-raised: color-mix(in srgb, var(--ps-host-panel-solid) 93%, #ffffff);
-    --ps-bg-input: color-mix(in srgb, var(--ps-host-panel-solid) 92%, #eef0f4);
-    --ps-bg-button: var(--ps-bg-surface-raised);
-    --ps-bg-button-hover: color-mix(in srgb, var(--ps-host-panel-solid) 91%, #262b34);
-  }
+/* 第三方主题的弹窗使用已合成为实色的卡片底色。 */
+html[data-stm-surface="light"]:not(.stn-look) .st-ps-async-dialog {
+  --ps-host-panel-solid: var(--stm-surface-2, #ffffff);
+  --ps-bg-surface-raised: color-mix(in srgb, var(--ps-host-panel-solid) 93%, #ffffff);
+  --ps-bg-input: color-mix(in srgb, var(--ps-host-panel-solid) 92%, #eef0f4);
+  --ps-bg-button: var(--ps-bg-surface-raised);
+  --ps-bg-button-hover: color-mix(in srgb, var(--ps-host-panel-solid) 91%, #262b34);
+}
 
-  html[data-stm-surface="dark"]:not(.stn-look) .st-ps-async-dialog {
-    --ps-host-panel-solid: rgb(from var(--stm-surface-2, #161d2b) r g b / 1);
-    --ps-bg-surface-raised: color-mix(in srgb, var(--ps-host-panel-solid) 70%, #101620);
-    --ps-bg-input: color-mix(in srgb, var(--ps-bg-surface-raised) 82%, #070b12);
-    --ps-bg-button: color-mix(in srgb, var(--ps-bg-surface-raised) 92%, #f4f6f9);
-    --ps-bg-button-hover: color-mix(in srgb, var(--ps-bg-surface-raised) 86%, #f4f6f9);
-  }
+html[data-stm-surface="dark"]:not(.stn-look) .st-ps-async-dialog {
+  --ps-host-panel-solid: var(--stm-surface-2, #161d2b);
+  --ps-bg-surface-raised: color-mix(in srgb, var(--ps-host-panel-solid) 70%, #101620);
+  --ps-bg-input: color-mix(in srgb, var(--ps-bg-surface-raised) 82%, #070b12);
+  --ps-bg-button: color-mix(in srgb, var(--ps-bg-surface-raised) 92%, #f4f6f9);
+  --ps-bg-button-hover: color-mix(in srgb, var(--ps-bg-surface-raised) 86%, #f4f6f9);
+}
 
-  html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st-ps-grp-search-input, .st-ps-grp-new-input):focus {
-    background: var(--ps-bg-surface-raised) !important;
-  }
+html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st-ps-grp-search-input, .st-ps-grp-new-input):focus {
+  background: var(--ps-bg-surface-raised) !important;
 }
 
 /* The circle is a quiet inline hint; keep the actual hit area larger. */
