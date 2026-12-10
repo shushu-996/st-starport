@@ -8779,6 +8779,17 @@ function getFilteredManageWbItems(orderedItems) {
   });
 }
 
+const manageDockIconPaths = {
+  move: '<path d="m7 15 5 5 5-5m-10-6 5-5 5 5"/>',
+  group: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  enable: '<path d="M12 2v10m6.4-5.4a9 9 0 1 1-12.77.04"/>',
+  delete: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+};
+
+function renderManageDockLabel(icon, label) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${manageDockIconPaths[icon]}</svg><span>${label}</span>`;
+}
+
 function renderManagePopover(id, label, icon, contents, { align = 'right', upward = false, wide = false, disabled = false, iconOnly = false, dock = false } = {}) {
   const popoverId = `st-ps-manage-popover-${id}`;
   return `<span class="st-ps-manage-popover-anchor">
@@ -8786,7 +8797,7 @@ function renderManagePopover(id, label, icon, contents, { align = 'right', upwar
             data-action="toggle-manage-popover" aria-controls="${popoverId}" aria-expanded="false"
             ${iconOnly ? `aria-label="${label}" title="${label}"` : ''} ${disabled ? 'disabled' : ''}>
       ${iconOnly ? '<span class="st-ps-flat-ellipsis" aria-hidden="true">⋯</span>'
-        : dock ? `<i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span>`
+        : dock ? renderManageDockLabel(icon, label)
         : `${label} <i class="fa-solid fa-${icon}" aria-hidden="true"></i>`}
     </button>
     <template id="${popoverId}-template" data-align="${align}" ${wide ? 'data-wide' : ''} ${upward ? 'data-upward' : ''}>${contents}</template>
@@ -8835,7 +8846,7 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
   const disabled = selected ? '' : 'disabled';
   return `<div class="st-ps-footer st-ps-flat-footer${organize ? ' st-ps-flat-dock' : ''}">
     ${organize ? `
-      ${renderManagePopover('batch-move', '移位', 'arrows-up-down', `
+      ${renderManagePopover('batch-move', '移位', 'move', `
         <div class="st-ps-flat-batch-target">
           <label>移到第 <input type="number" min="1" max="${count}" class="st-ps-idx-input is-batch"
             value="${escapeAttr(state.manageBatchTargetRow)}" data-input="manage-batch-target-row" /> 行</label>
@@ -8844,15 +8855,17 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
         ${renderManageAction('execute-manage-batch-edge', 'angles-up', '置顶已选', 'data-edge="top"')}
         ${renderManageAction('execute-manage-batch-edge', 'angles-down', '置底已选', 'data-edge="bottom"')}
       `, { align: 'left', upward: true, wide: true, disabled: !selected, dock: true })}
-      ${preset ? renderManagePopover('batch-group', '分组', 'folder', `
+      ${preset ? renderManagePopover('batch-group', '分组', 'group', `
         ${renderManageAction('assign-manage-baibai-group', 'folder-plus', '建组 / 归组')}
         ${renderManageAction('detach-manage-baibai-group', 'folder-open', '移出分组')}
       `, { upward: true, disabled: !selected, dock: true }) : ''}
-      ${renderManagePopover('batch-enable', '启停', 'power-off', `
+      ${renderManagePopover('batch-enable', '启停', 'enable', `
         ${renderManageAction('execute-manage-batch-enable', 'check', '全部启用', 'data-enable="1"')}
         ${renderManageAction('execute-manage-batch-enable', 'ban', '全部停用', 'data-enable="0"')}
       `, { upward: true, disabled: !selected, dock: true })}
-      ${renderManageAction('execute-manage-batch-delete', 'trash-can', '删除', disabled, 'is-danger')}
+      <button type="button" class="st-ps-flat-btn is-danger" data-action="execute-manage-batch-delete" ${disabled}>
+        ${renderManageDockLabel('delete', '删除')}
+      </button>
     ` : `
       <span class="st-ps-flat-count"><b>${count}</b> ${preset ? '个顺序槽' : '条设定'}</span>
       ${renderManageAction(`download-stitched-${kind}`, 'download', '导出', draft ? '' : 'disabled')}

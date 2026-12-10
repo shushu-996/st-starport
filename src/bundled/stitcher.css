@@ -3471,8 +3471,10 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   background: var(--manage-soft);
 }
 
-.st-ps-flat-dock .fa-solid {
-  font-size: 16px;
+.st-ps-flat-dock svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .st-ps-flat-ellipsis {

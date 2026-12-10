@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.87.js",
-  "css": "dist/style-3.2.22-test.87.css",
+  "js": "dist/entry-3.2.22-test.88.js",
+  "css": "dist/style-3.2.22-test.88.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.87",
+  "version": "3.2.22-test.88",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复缝合弹层 Esc 优先退出、暖白主题整理勾选框对比度，以及切页后重复应用预设或世界书跳转。"
+  "stn_whats_new": "修复预设和世界书整理底栏的移位、启停图标显示成方块，底栏图标统一使用 SVG。"
 }
