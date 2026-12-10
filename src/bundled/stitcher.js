@@ -8968,25 +8968,26 @@ function takeGroupMenuTiming(event, trigger) {
   return { handlerAt, clickAt, releaseAt: hasRelease ? release.at : null };
 }
 
-function showGroupMenuTiming(popover, signal, timing) {
-  const insertedAt = performance.now();
+function showGroupMenuTiming(popover, signal, timing, insertedAt, positionMs) {
   const elapsed = (from, to) => from == null || to == null || to < from
     ? '未取到' : Math.round(to - from) + ' ms';
   // Do not insert the diagnostic until after a rendering opportunity. This measures
   // a frame boundary, not display hardware presentation or completion of the fade.
   requestAnimationFrame(() => {
     if (signal.aborted) return;
+    const frameStartAt = performance.now();
     requestAnimationFrame(() => {
       if (signal.aborted) return;
       const frameAt = performance.now();
       const report = document.createElement('div');
       report.className = 'st-ps-menu-timing';
       report.textContent = [
-        '菜单计时 · ' + (popover.hasAttribute('data-anchored') ? '贴靠' : '兼容定位'),
+        '菜单计时 · 直接定位',
         '松手 → 收到点击：' + elapsed(timing.releaseAt, timing.handlerAt),
-        '点击排队：' + elapsed(timing.clickAt, timing.handlerAt),
-        '收到点击 → 放入菜单：' + elapsed(timing.handlerAt, insertedAt),
-        '放入菜单 → 首帧估算：' + elapsed(insertedAt, frameAt),
+        '测按钮位置：' + elapsed(0, positionMs),
+        '点击 → 放入菜单：' + elapsed(timing.handlerAt, insertedAt),
+        '放入 → 帧开始：' + elapsed(insertedAt, frameStartAt),
+        '帧开始 → 下一帧：' + elapsed(frameStartAt, frameAt),
       ].join('\n');
       popover.append(report);
     });
@@ -9036,7 +9037,13 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
   const template = document.getElementById(`${id}-template`);
   if (!template) return;
 
-  const anchored = CSS.supports('position-anchor: --st-ps-menu-anchor') &&
+  const groupMenu = trigger.matches(groupMenuTimingSelector);
+  // Position group menus from one trigger read before any menu DOM changes.
+  // Anchoring then querying trigger/menu boxes in rAF can force layout before paint.
+  const measureAt = timing ? performance.now() : 0;
+  const groupRect = groupMenu ? trigger.getBoundingClientRect() : null;
+  const positionMs = timing ? performance.now() - measureAt : null;
+  const anchored = !groupMenu && CSS.supports('position-anchor: --st-ps-menu-anchor') &&
     CSS.supports('position-try-fallbacks: --st-ps-menu-above') &&
     (window.visualViewport?.scale ?? 1) === 1;
   closeManagePopover(modal);
@@ -9049,7 +9056,7 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
   popover.dataset.align = template.dataset.align;
   popover.setAttribute('role', 'group');
   popover.setAttribute('aria-label', trigger.getAttribute('aria-label') || trigger.textContent.trim());
-  if (!anchored) positionManagePopoverFallback(popover, trigger.getBoundingClientRect());
+  if (!anchored) positionManagePopoverFallback(popover, groupRect ?? trigger.getBoundingClientRect());
   popover.append(template.content.cloneNode(true));
 
   const listeners = new AbortController();
@@ -9060,6 +9067,7 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
   openManagePopovers.set(modal, { trigger, popover, listeners });
   document.body.appendChild(popover);
   trigger.setAttribute('aria-expanded', 'true');
+  const insertedAt = timing ? performance.now() : null;
   const focusFirst = () => {
     if (focusMenu) popover.querySelector('button:enabled, input:enabled')?.focus({ preventScroll: true });
   };
@@ -9084,7 +9092,7 @@ function toggleManagePopover(modal, trigger, focusMenu, timing) {
     focusFirst();
   }
 
-  if (timing) showGroupMenuTiming(popover, signal, timing);
+  if (timing) showGroupMenuTiming(popover, signal, timing, insertedAt, positionMs);
 
   // The trigger itself owns toggling. Native light dismissal can close before click,
   // which makes a second press open it again in some mobile browsers.

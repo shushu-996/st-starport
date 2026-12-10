@@ -3071,7 +3071,7 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   --ps-danger: #d15b59;
 }
 
-.st-ps-manage-popover-anchor > [aria-expanded="true"] {
+.st-ps-manage-popover-anchor > [aria-expanded="true"]:not([aria-controls^="st-ps-manage-popover-group-"]) {
   anchor-name: --st-ps-menu-anchor;
 }
 
