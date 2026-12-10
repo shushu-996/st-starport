@@ -8946,6 +8946,53 @@ function renderManageFooter({ preset = false, draft, count, blank = false, organ
 const openManagePopovers = new WeakMap();
 const workbenchPopoverEvents = new WeakMap();
 
+// Temporary test-build instrumentation. Samples stay in this menu only.
+const groupMenuPointerUps = new WeakMap();
+const groupMenuTimingSelector = '[data-action="toggle-manage-popover"][aria-controls^="st-ps-manage-popover-group-"]';
+
+function recordGroupMenuPointerUp(event) {
+  const trigger = event.target.closest?.(groupMenuTimingSelector);
+  if (!trigger || !event.isPrimary || !event.isTrusted || event.button !== 0) return;
+  groupMenuPointerUps.set(trigger, { at: event.timeStamp, pointerId: event.pointerId });
+}
+
+function takeGroupMenuTiming(event, trigger) {
+  if (!event.isTrusted || !trigger.matches(groupMenuTimingSelector)) return null;
+  const handlerAt = performance.now();
+  const release = groupMenuPointerUps.get(trigger);
+  groupMenuPointerUps.delete(trigger);
+  const clickAt = event.timeStamp >= 0 && event.timeStamp <= handlerAt ? event.timeStamp : null;
+  const hasRelease = release && event.detail > 0 && release.at > 0 &&
+    release.at <= handlerAt && handlerAt - release.at < 5000 &&
+    (!(event.pointerId > 0) || event.pointerId === release.pointerId);
+  return { handlerAt, clickAt, releaseAt: hasRelease ? release.at : null };
+}
+
+function showGroupMenuTiming(popover, signal, timing) {
+  const insertedAt = performance.now();
+  const elapsed = (from, to) => from == null || to == null || to < from
+    ? '未取到' : Math.round(to - from) + ' ms';
+  // Do not insert the diagnostic until after a rendering opportunity. This measures
+  // a frame boundary, not display hardware presentation or completion of the fade.
+  requestAnimationFrame(() => {
+    if (signal.aborted) return;
+    requestAnimationFrame(() => {
+      if (signal.aborted) return;
+      const frameAt = performance.now();
+      const report = document.createElement('div');
+      report.className = 'st-ps-menu-timing';
+      report.textContent = [
+        '菜单计时 · ' + (popover.hasAttribute('data-anchored') ? '贴靠' : '兼容定位'),
+        '松手 → 收到点击：' + elapsed(timing.releaseAt, timing.handlerAt),
+        '点击排队：' + elapsed(timing.clickAt, timing.handlerAt),
+        '收到点击 → 放入菜单：' + elapsed(timing.handlerAt, insertedAt),
+        '放入菜单 → 首帧估算：' + elapsed(insertedAt, frameAt),
+      ].join('\n');
+      popover.append(report);
+    });
+  });
+}
+
 function closeManagePopover(modal) {
   const current = openManagePopovers.get(modal);
   if (!current) return;
@@ -8980,7 +9027,7 @@ function positionManagePopoverFallback(popover, rect) {
   });
 }
 
-function toggleManagePopover(modal, trigger, focusMenu) {
+function toggleManagePopover(modal, trigger, focusMenu, timing) {
   if (openManagePopovers.get(modal)?.trigger === trigger) {
     closeManagePopover(modal);
     return;
@@ -9036,6 +9083,8 @@ function toggleManagePopover(modal, trigger, focusMenu) {
   } else {
     focusFirst();
   }
+
+  if (timing) showGroupMenuTiming(popover, signal, timing);
 
   // The trigger itself owns toggling. Native light dismissal can close before click,
   // which makes a second press open it again in some mobile browsers.
@@ -11910,6 +11959,7 @@ function updateManageSaveButtons(modal) {
 function bindModalDelegatedEvents(modal) {
   bindManageEditorResize(modal);
   bindUniversalPointerDragEvents(modal);
+  modal.addEventListener('pointerup', recordGroupMenuPointerUp, { capture: true, passive: true });
 
   const popoverHandlers = new Map();
   workbenchPopoverEvents.set(modal, popoverHandlers);
@@ -11971,7 +12021,8 @@ function bindModalDelegatedEvents(modal) {
     if (!action) return;
 
     if (action === 'toggle-manage-popover') {
-      toggleManagePopover(modal, actionEl, ev.isTrusted && ev.detail === 0);
+      const timing = takeGroupMenuTiming(ev, actionEl);
+      toggleManagePopover(modal, actionEl, ev.isTrusted && ev.detail === 0, timing);
       return;
     }
     if (clickedPopover) closeManagePopover(modal);

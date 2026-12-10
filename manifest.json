@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.71.js",
-  "css": "dist/style-3.2.22-test.71.css",
+  "js": "dist/entry-3.2.22-test.72.js",
+  "css": "dist/style-3.2.22-test.72.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.71",
+  "version": "3.2.22-test.72",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复预设分组菜单的触屏优化和贴靠定位未生效的问题。"
+  "stn_whats_new": "临时诊断：预设分组菜单显示本机松手、点击和首帧耗时。"
 }
