@@ -43,10 +43,10 @@ export interface GlobalTabGroup {
 }
 
 export const GLOBAL_TAB_GROUPS: GlobalTabGroup[] = [
-  { id: 'create', label: '角色与生图', shortLabel: '角色与生图', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust', 'voice'] },
-  { id: 'prompt', label: '预设与世界', shortLabel: '预设与世界', icon: 'fa-book-atlas', tabs: ['presets', 'worlds', 'models', 'regex'] },
-  { id: 'ext', label: '美化与插件', shortLabel: '美化与插件', icon: 'fa-compass', tabs: ['looks', 'plugins', 'scripts'] },
-  { id: 'data', label: '手账与备份', shortLabel: '手账与备份', icon: 'fa-box-archive', tabs: ['notebook', 'backup', 'wishes'] },
+  { id: 'create', label: '角色与视听', shortLabel: '角色与视听', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust', 'voice'] },
+  { id: 'prompt', label: '核心配置', shortLabel: '核心配置', icon: 'fa-book-atlas', tabs: ['presets', 'worlds', 'models', 'regex'] },
+  { id: 'ext', label: '外观与扩展', shortLabel: '外观与扩展', icon: 'fa-compass', tabs: ['looks', 'plugins', 'scripts'] },
+  { id: 'data', label: '记录与工具', shortLabel: '记录与工具', icon: 'fa-box-archive', tabs: ['notebook', 'backup', 'wishes'] },
 ];
 
 export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'voice', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'notebook', 'backup', 'wishes'];
@@ -98,7 +98,7 @@ export type VoiceStudioTab = 'conn' | 'voices' | 'cast' | 'read';
 export const sheetStandaloneVoice = signal(false);
 /** 「星声」当前激活的子分页。 */
 export const voiceStudioTab = signal<VoiceStudioTab>('conn');
-export const globalTab = signal<GlobalTab>('cards');
+export const globalTab = signal<GlobalTab>('personas');
 /** True when the three-column shell is active (desktop and switched on). Kept in sync by Shell. */
 export const shellActive = signal(false);
 /** 顶栏点人设头像时置 true，由「角色档案 › 用户人设」接住并展开人设选择框。 */
