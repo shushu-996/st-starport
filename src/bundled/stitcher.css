@@ -4058,7 +4058,7 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   opacity: 0.38;
 }
 
-:where(.st-ps-flat-stitch-window) .st-ps-flat-group[data-preset-group-block]:is(.is-drop-before, .is-drop-after)::after {
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group:is([data-preset-group-block], [data-target-group-key]):is(.is-drop-before, .is-drop-after)::after {
   content: '';
   position: absolute;
   inset-inline: 8px;
@@ -4066,10 +4066,11 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   border-radius: 2px;
   background: var(--psf-accent);
   z-index: 5;
+  pointer-events: none;
 }
 
-:where(.st-ps-flat-stitch-window) .st-ps-flat-group[data-preset-group-block].is-drop-before::after { top: 0; }
-:where(.st-ps-flat-stitch-window) .st-ps-flat-group[data-preset-group-block].is-drop-after::after { bottom: 0; }
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group:is([data-preset-group-block], [data-target-group-key]).is-drop-before::after { top: 0; }
+:where(.st-ps-flat-stitch-window) .st-ps-flat-group:is([data-preset-group-block], [data-target-group-key]).is-drop-after::after { bottom: 0; }
 
 :where(.st-ps-flat-stitch-window) .st-ps-flat-group[data-preset-group-block].is-drop-into > .st-ps-flat-group-row {
   outline: 2px solid var(--psf-accent);
@@ -5368,6 +5369,53 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
     width: 100%;
     box-sizing: border-box;
   }
+
+  /* PC 端缝合双栏：行内禁选防拖字打断拖拽 + 左源 A 跨栏拖入手柄与右 B 落区反馈 */
+  :where(.st-ps-flat-stitch-window) :is(.st-ps-flat-row, .st-ps-flat-group-row) {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .st-ps-source-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 24px;
+    margin-left: -4px;
+    border-radius: 4px;
+    color: var(--psf-muted, var(--ps-text-muted));
+    opacity: 0.42;
+    cursor: grab;
+    flex-shrink: 0;
+    transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+  }
+
+  :where(.st-ps-flat-stitch-window) :is(.st-ps-flat-row, .st-ps-flat-group-row):hover .st-ps-source-drag-handle,
+  .st-ps-source-drag-handle:hover {
+    opacity: 0.95;
+    color: var(--stnd-accent, var(--psf-accent));
+    background: color-mix(in srgb, var(--stnd-accent, var(--psf-accent)) 10%, transparent);
+  }
+
+  .st-ps-source-drag-handle:active {
+    cursor: grabbing;
+  }
+
+  :where(.st-ps-flat-stitch-window) .st-ps-col-right .st-ps-list.is-drop-zone-active {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--stnd-accent, var(--psf-accent)) 36%, transparent);
+    background: color-mix(in srgb, var(--stnd-accent, var(--psf-accent)) 3%, transparent);
+    transition: box-shadow 0.12s ease, background 0.12s ease;
+  }
+
+  :where(.st-ps-flat-stitch-window) .st-ps-col-right .st-ps-list.is-drop-over {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stnd-accent, var(--psf-accent)) 68%, transparent);
+    background: color-mix(in srgb, var(--stnd-accent, var(--psf-accent)) 6%, transparent);
+  }
+}
+
+.stn-dock .st-ps-source-drag-handle {
+  display: none !important;
 }
 
 /* 窄侧边抽屉（如 440px .stn-dock）或容器 <=600px 时自动回退单栏两步流 */

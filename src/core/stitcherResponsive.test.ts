@@ -59,6 +59,13 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     expect(stitcherJs).toContain('if (state.pointerDrag && ev.cancelable) ev.preventDefault();');
     // Preset Target B header has a single-button 分组收起/分组展开 toggle right next to 备份
     expect(stitcherJs).toContain("${anyTargetGroupExpanded ? '分组收起' : '分组展开'}");
+    // PC desktop cross-column drag from Source A (preset item, preset group, worldbook entry) into Target B
+    expect(stitcherJs).toContain('const startSourceStitchDrag =');
+    expect(stitcherJs).toContain('const commitSourceStitchDrop =');
+    expect(stitcherJs).toContain('data-source-drag-kind="preset"');
+    expect(stitcherJs).toContain('data-source-drag-kind="preset-group"');
+    expect(stitcherJs).toContain('data-source-drag-kind="wb"');
+    expect(stitcherJs).toContain("modal.addEventListener('dragstart'");
   });
 
   it('uses width-only matchMedia (>=900px) split-pane in GlobalToolbox library tabs without keyboard resize jank', async () => {

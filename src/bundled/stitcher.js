@@ -5320,7 +5320,10 @@ function reorderWbDraftItemsRelative(sourceUids, targetUid, pos = 'before') {
     return [];
   }
 
-  const curOrder = state.wbDraft.uidOrder;
+  const curOrder = extractWorldbookInspectItems(
+    state.wbDraft.data,
+    state.wbDraft.uidOrder
+  ).map((x) => x.uid);
   const moving = curOrder.filter((u) => moveSet.has(u));
   if (moving.length === 0) return [];
   const rest = curOrder.filter((u) => !moveSet.has(u));
@@ -5353,7 +5356,10 @@ function moveWbDraftItemsToRow(sourceUids, targetOneBasedRow) {
   );
   if (moveSet.size === 0) return [];
 
-  const curOrder = state.wbDraft.uidOrder;
+  const curOrder = extractWorldbookInspectItems(
+    state.wbDraft.data,
+    state.wbDraft.uidOrder
+  ).map((x) => x.uid);
   const moving = curOrder.filter((u) => moveSet.has(u));
   if (moving.length === 0) return [];
   const rest = curOrder.filter((u) => !moveSet.has(u));
@@ -7779,10 +7785,15 @@ function renderPresetSourcePaneHtml() {
       extraTagHtml += `<span class="st-ps-flat-tag">关联正则(${matchedRx.length})</span>`;
     }
 
+    const sourceGripSvg = desktopSplit && !item.isPureMarker
+      ? '<span class="st-ps-source-drag-handle" title="按住拖到右侧 B 栏缝入" aria-hidden="true"><svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.15"/><circle cx="7" cy="3" r="1.15"/><circle cx="3" cy="7" r="1.15"/><circle cx="7" cy="7" r="1.15"/><circle cx="3" cy="11" r="1.15"/><circle cx="7" cy="11" r="1.15"/></svg></span>'
+      : '';
+
     return `
-      <div class="st-ps-flat-item ${isChecked ? 'is-checked is-selected' : ''} ${isExpanded ? 'is-expanded' : ''} ${item.isPureMarker ? 'is-marker' : ''}" data-preset-item-id="${escapeAttr(item.identifier)}">
+      <div class="st-ps-flat-item ${isChecked ? 'is-checked is-selected' : ''} ${isExpanded ? 'is-expanded' : ''} ${item.isPureMarker ? 'is-marker' : ''}" data-preset-item-id="${escapeAttr(item.identifier)}" ${!item.isPureMarker ? `data-source-drag-kind="preset" data-source-preset-id="${escapeAttr(item.identifier)}"` : ''}>
         <div class="st-ps-flat-row" ${item.isPureMarker ? '' : `data-action="toggle-preset-preview"`} data-item-id="${escapeAttr(item.identifier)}">
           <div class="st-ps-flat-left">
+            ${sourceGripSvg}
             <span class="st-ps-flat-idx">${rowNum}</span>
             <div class="st-ps-flat-texts">
               <div class="st-ps-flat-title-line">
@@ -7825,10 +7836,15 @@ function renderPresetSourcePaneHtml() {
           const isOpen =
             isSearchingSource || state.expandedPresetSourceGroupKeys.has(entry.groupKey);
 
+          const sourceGroupGripSvg = desktopSplit && selectableItems.length > 0
+            ? '<span class="st-ps-source-drag-handle" title="按住整组拖到右侧 B 栏缝入" aria-hidden="true"><svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.15"/><circle cx="7" cy="3" r="1.15"/><circle cx="3" cy="7" r="1.15"/><circle cx="7" cy="7" r="1.15"/><circle cx="3" cy="11" r="1.15"/><circle cx="7" cy="11" r="1.15"/></svg></span>'
+            : '';
+
           return `
-            <div class="st-ps-flat-group ${isOpen ? 'is-open' : ''} ${checkedInGroup > 0 ? 'has-checked' : ''}" data-source-group-key="${escapeAttr(entry.groupKey)}">
+            <div class="st-ps-flat-group ${isOpen ? 'is-open' : ''} ${checkedInGroup > 0 ? 'has-checked' : ''}" data-source-group-key="${escapeAttr(entry.groupKey)}" ${selectableItems.length > 0 ? 'data-source-drag-kind="preset-group"' : ''}>
               <div class="st-ps-flat-group-row" data-action="toggle-source-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
                 <div class="st-ps-flat-group-left">
+                  ${sourceGroupGripSvg}
                   <svg class="st-ps-group-chev ${isOpen ? 'is-open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                   ${folderSvg}
                   <div class="st-ps-flat-texts">
@@ -8075,10 +8091,15 @@ function renderWorldbookSourcePaneHtml() {
                 ? `@D${item.depth}`
                 : WB_POSITION_LABELS[item.position] || '角色前';
 
+            const wbSourceGripSvg = desktopSplit
+              ? '<span class="st-ps-source-drag-handle" title="按住拖到右侧 B 栏缝入" aria-hidden="true"><svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.15"/><circle cx="7" cy="3" r="1.15"/><circle cx="3" cy="7" r="1.15"/><circle cx="7" cy="7" r="1.15"/><circle cx="3" cy="11" r="1.15"/><circle cx="7" cy="11" r="1.15"/></svg></span>'
+              : '';
+
             return `
-              <div class="st-ps-flat-item ${isChecked ? 'is-checked is-selected' : ''} ${isExpanded ? 'is-expanded' : ''}" data-wb-uid="${item.uid}">
+              <div class="st-ps-flat-item ${isChecked ? 'is-checked is-selected' : ''} ${isExpanded ? 'is-expanded' : ''}" data-wb-uid="${item.uid}" data-source-drag-kind="wb" data-source-wb-uid="${item.uid}">
                 <div class="st-ps-flat-row" data-action="toggle-wb-preview" data-uid="${item.uid}">
                   <div class="st-ps-flat-left">
+                    ${wbSourceGripSvg}
                     <span class="st-ps-flat-idx">${idx + 1}</span>
                     <div class="st-ps-flat-texts">
                       <div class="st-ps-flat-title-line">
@@ -12185,9 +12206,9 @@ function executeManageBatchMoveToRow(targetRowNum) {
 function bindUniversalPointerDragEvents(modal) {
   const clearVisualDropClasses = () => {
     modal
-      .querySelectorAll('.is-drop-before, .is-drop-after, .is-drop-into, .is-dragging')
+      .querySelectorAll('.is-drop-before, .is-drop-after, .is-drop-into, .is-dragging, .is-drop-zone-active, .is-drop-over')
       .forEach((el) =>
-        el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into', 'is-dragging')
+        el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into', 'is-dragging', 'is-drop-zone-active', 'is-drop-over')
       );
   };
 
@@ -12205,14 +12226,80 @@ function bindUniversalPointerDragEvents(modal) {
     positionGhostAt(pd.ghostEl, clientX, clientY);
 
     modal
-      .querySelectorAll('.is-drop-before, .is-drop-after, .is-drop-into')
-      .forEach((el) => el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into'));
+      .querySelectorAll('.is-drop-before, .is-drop-after, .is-drop-into, .is-drop-over')
+      .forEach((el) => el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into', 'is-drop-over'));
     pd.dropTargetId = null;
     pd.dropGroupKey = null;
     pd.dropGroupPosition = null;
+    if (pd.isSourceStitch) {
+      pd.dropInTarget = false;
+    }
 
     const hitEl = document.elementFromPoint(clientX, clientY);
     if (!hitEl) return;
+
+    if (pd.isSourceStitch) {
+      const rightCol = modal.querySelector('.st-ps-col-right');
+      const targetList = pd.listEl;
+      if (!rightCol || !targetList) return;
+      const rRect = rightCol.getBoundingClientRect();
+      const inRightCol =
+        rightCol.contains(hitEl) ||
+        (clientX >= rRect.left && clientX <= rRect.right && clientY >= rRect.top && clientY <= rRect.bottom);
+      if (!inRightCol) return;
+
+      pd.dropInTarget = true;
+      targetList.classList.add('is-drop-over');
+
+      const candRow = hitEl.closest(`[data-drag-kind="${pd.targetKind}"]`);
+      if (candRow && targetList.contains(candRow)) {
+        const candId =
+          pd.targetKind === 'preset'
+            ? candRow.getAttribute('data-target-preset-id')
+            : Number(candRow.getAttribute('data-target-wb-uid'));
+        if (candId !== null && candId !== '' && !Number.isNaN(candId)) {
+          const rect = candRow.getBoundingClientRect();
+          const isAfter = clientY > rect.top + rect.height / 2;
+          candRow.classList.toggle('is-drop-before', !isAfter);
+          candRow.classList.toggle('is-drop-after', isAfter);
+          pd.dropTargetId = candId;
+          pd.dropPos = isAfter ? 'after' : 'before';
+          return;
+        }
+      }
+
+      if (pd.targetKind === 'preset' && pd.targetGroupMap) {
+        const grpEl = hitEl.closest('.st-ps-flat-group[data-target-group-key]');
+        if (grpEl && targetList.contains(grpEl)) {
+          const grpKey = grpEl.getAttribute('data-target-group-key');
+          const grp = grpKey ? pd.targetGroupMap.get(grpKey) : null;
+          if (grp?.items?.length) {
+            const rect = grpEl.getBoundingClientRect();
+            const isAfter = clientY > rect.top + rect.height / 2;
+            grpEl.classList.toggle('is-drop-before', !isAfter);
+            grpEl.classList.toggle('is-drop-after', isAfter);
+            pd.dropTargetId = isAfter
+              ? grp.items[grp.items.length - 1].identifier
+              : grp.items[0].identifier;
+            pd.dropPos = isAfter ? 'after' : 'before';
+            return;
+          }
+        }
+      }
+
+      const firstRow = targetList.querySelector(`[data-drag-kind="${pd.targetKind}"]`);
+      if (firstRow) {
+        const firstRect = firstRow.getBoundingClientRect();
+        if (clientY < firstRect.top) {
+          pd.dropTargetId = '__TOP__';
+          pd.dropPos = 'before';
+          return;
+        }
+      }
+      pd.dropTargetId = '__BOTTOM__';
+      pd.dropPos = 'after';
+      return;
+    }
     if (pd.presetGroupDrag) {
       let block = hitEl.closest('[data-preset-group-block]');
       let row = block || hitEl.closest('[data-drag-kind="preset"]');
@@ -12281,20 +12368,56 @@ function bindUniversalPointerDragEvents(modal) {
       if (pd.ghostEl.textContent !== pd.originalGhostLabel) pd.ghostEl.textContent = pd.originalGhostLabel;
     }
     const candRow = hitEl.closest(`[data-drag-kind="${pd.kind}"]`);
-    if (!candRow || (pd.listEl && !pd.listEl.contains(candRow))) return;
+    if (candRow && (!pd.listEl || pd.listEl.contains(candRow))) {
+      const candId =
+        pd.kind === 'preset'
+          ? candRow.getAttribute('data-target-preset-id')
+          : Number(candRow.getAttribute('data-target-wb-uid'));
+      if (pd.movingSet.has(candId)) return;
 
-    const candId =
-      pd.kind === 'preset'
-        ? candRow.getAttribute('data-target-preset-id')
-        : Number(candRow.getAttribute('data-target-wb-uid'));
-    if (pd.movingSet.has(candId)) return;
+      const rect = candRow.getBoundingClientRect();
+      const isAfter = clientY > rect.top + rect.height / 2;
+      candRow.classList.toggle('is-drop-before', !isAfter);
+      candRow.classList.toggle('is-drop-after', isAfter);
+      pd.dropTargetId = candId;
+      pd.dropPos = isAfter ? 'after' : 'before';
+      return;
+    }
 
-    const rect = candRow.getBoundingClientRect();
-    const isAfter = clientY > rect.top + rect.height / 2;
-    candRow.classList.toggle('is-drop-before', !isAfter);
-    candRow.classList.toggle('is-drop-after', isAfter);
-    pd.dropTargetId = candId;
-    pd.dropPos = isAfter ? 'after' : 'before';
+    // 落在列表顶部/底部空白处时自动吸附到首行前或末行后，避免短列表拖放扑空
+    if (pd.listEl && pd.listEl.contains(hitEl)) {
+      const allRows = Array.from(pd.listEl.querySelectorAll(`[data-drag-kind="${pd.kind}"]`));
+      const eligible = allRows.filter((rEl) => {
+        const rid =
+          pd.kind === 'preset'
+            ? rEl.getAttribute('data-target-preset-id')
+            : Number(rEl.getAttribute('data-target-wb-uid'));
+        return rid !== null && rid !== '' && !Number.isNaN(rid) && !pd.movingSet.has(rid);
+      });
+      if (eligible.length > 0) {
+        const firstEl = eligible[0];
+        const lastEl = eligible[eligible.length - 1];
+        const firstRect = firstEl.getBoundingClientRect();
+        const lastRect = lastEl.getBoundingClientRect();
+        if (clientY <= firstRect.top) {
+          const rid =
+            pd.kind === 'preset'
+              ? firstEl.getAttribute('data-target-preset-id')
+              : Number(firstEl.getAttribute('data-target-wb-uid'));
+          firstEl.classList.add('is-drop-before');
+          pd.dropTargetId = rid;
+          pd.dropPos = 'before';
+        } else if (clientY >= lastRect.bottom) {
+          const rid =
+            pd.kind === 'preset'
+              ? lastEl.getAttribute('data-target-preset-id')
+              : Number(lastEl.getAttribute('data-target-wb-uid'));
+          lastEl.classList.add('is-drop-after');
+          pd.dropTargetId = rid;
+          pd.dropPos = 'after';
+        }
+      }
+    }
   };
 
   let pendingMouseDrag = null;
@@ -12438,6 +12561,101 @@ function bindUniversalPointerDragEvents(modal) {
     return true;
   };
 
+  const startSourceStitchDrag = (sourceEl, captureEl, ev) => {
+    if (!isDesktopSplitView(modal)) return false;
+    const sourceDragKind = sourceEl.getAttribute('data-source-drag-kind');
+    if (!sourceDragKind) return false;
+    const sourceId =
+      sourceDragKind === 'preset'
+        ? sourceEl.getAttribute('data-source-preset-id')
+        : sourceDragKind === 'wb'
+          ? Number(sourceEl.getAttribute('data-source-wb-uid'))
+          : null;
+    const sourceGroupKey =
+      sourceDragKind === 'preset-group' ? sourceEl.getAttribute('data-source-group-key') : null;
+    if (sourceDragKind === 'preset' && !sourceId) return false;
+    if (sourceDragKind === 'wb' && !Number.isInteger(sourceId)) return false;
+    if (sourceDragKind === 'preset-group' && !sourceGroupKey) return false;
+
+    const targetListEl = modal.querySelector('.st-ps-col-right .st-ps-list');
+    if (!targetListEl) return false;
+
+    cleanupPointerDragState();
+    clearVisualDropClasses();
+
+    const targetKind = isUsingPresetTarget() ? 'preset' : 'wb';
+    const titleText =
+      sourceEl.querySelector('.st-ps-flat-group-title, .st-ps-flat-title')?.textContent?.trim() ||
+      String(sourceId ?? sourceGroupKey ?? '');
+    const ghostEl = document.createElement('div');
+    ghostEl.className = 'st-ps-drag-ghost';
+    ghostEl.textContent =
+      sourceDragKind === 'preset-group'
+        ? `整组缝入：${titleText.slice(0, 24)}`
+        : `缝入：${titleText.slice(0, 26)}`;
+    positionGhostAt(ghostEl, ev.clientX, ev.clientY);
+    modal.appendChild(ghostEl);
+
+    sourceEl.classList.add('is-dragging');
+    targetListEl.classList.add('is-drop-zone-active');
+
+    try {
+      captureEl?.setPointerCapture?.(ev.pointerId);
+    } catch (_e) {}
+
+    let targetGroupMap = null;
+    if (targetKind === 'preset' && state.presetDraft?.data) {
+      const ordered = extractPresetInspectItems(state.presetDraft.data).filter((x) => x.inOrder);
+      const model = buildPresetGroupingModel(ordered, state.presetDraft.data);
+      targetGroupMap = new Map(
+        model.entries.filter((e) => e.kind === 'group').map((e) => [e.groupKey, e])
+      );
+    }
+
+    const scrollEl = resolveEffectiveScrollContainer(targetListEl);
+    const pd = {
+      isSourceStitch: true,
+      sourceDragKind,
+      sourceId,
+      sourceGroupKey,
+      targetKind,
+      targetGroupMap,
+      listEl: targetListEl,
+      scrollEl,
+      ghostEl,
+      pointerId: ev.pointerId,
+      clientX: ev.clientX,
+      clientY: ev.clientY,
+      dropInTarget: false,
+      dropTargetId: null,
+      dropPos: 'after',
+      rafId: 0,
+    };
+    state.pointerDrag = pd;
+
+    const autoScrollStep = () => {
+      if (state.pointerDrag !== pd) return;
+      if (pd.scrollEl) {
+        const sRect = pd.scrollEl.getBoundingClientRect();
+        if (pd.clientX >= sRect.left && pd.clientX <= sRect.right) {
+          const edgeZone = 48;
+          if (pd.clientY < sRect.top + edgeZone) {
+            const ratio = Math.min(1, (sRect.top + edgeZone - pd.clientY) / edgeZone);
+            pd.scrollEl.scrollTop -= Math.ceil(3 + ratio * 11);
+            updateDropTargetAtPoint(pd.clientX, pd.clientY);
+          } else if (pd.clientY > sRect.bottom - edgeZone) {
+            const ratio = Math.min(1, (pd.clientY - (sRect.bottom - edgeZone)) / edgeZone);
+            pd.scrollEl.scrollTop += Math.ceil(3 + ratio * 11);
+            updateDropTargetAtPoint(pd.clientX, pd.clientY);
+          }
+        }
+      }
+      pd.rafId = requestAnimationFrame(autoScrollStep);
+    };
+    pd.rafId = requestAnimationFrame(autoScrollStep);
+    return true;
+  };
+
   modal.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     if (!ev.isPrimary || state.pointerDrag) return;
@@ -12470,23 +12688,66 @@ function bindUniversalPointerDragEvents(modal) {
       return;
     }
 
-    // 鼠标操作下允许直接按住整条卡片空白/标题处拖动排序（移动满 6px 启动拖拽，轻点仍正常选中）
+    // PC 双栏缝合：点击左侧源 A 拖动手柄立即启动跨栏拖入 B
+    if (ev.pointerType === 'mouse' && isDesktopSplitView(modal)) {
+      const srcHandle = ev.target.closest('.st-ps-source-drag-handle');
+      if (srcHandle) {
+        const srcEl = srcHandle.closest('[data-source-drag-kind]');
+        if (srcEl) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pendingMouseDrag = null;
+          if (startSourceStitchDrag(srcEl, srcHandle, ev)) {
+            suppressClickUntil = Date.now() + 320;
+            try {
+              window.getSelection?.()?.removeAllRanges?.();
+            } catch (_e) {}
+          }
+          return;
+        }
+      }
+    }
+
+    // 鼠标操作下允许直接按住整条卡片空白/标题处拖动排序或跨栏缝入（移动满 6px 启动拖拽，轻点仍正常选中）
     if (ev.pointerType === 'mouse') {
-      const rowHead = ev.target.closest('.st-ps-row-head, .st-ps-flat-row');
-      const row = rowHead?.closest('[data-drag-kind]');
+      const rowHead = ev.target.closest('.st-ps-row-head, .st-ps-flat-row, .st-ps-flat-group-row');
       if (
-        row &&
         rowHead &&
         !ev.target.closest('button, input, select, textarea, label, a, .st-ps-lamp, .st-ps-lamp-dot, .st-ps-order-pill, .st-ps-anchor-btn')
       ) {
-        pendingMouseDrag = {
-          row,
-          rowHead,
-          pointerId: ev.pointerId,
-          startX: ev.clientX,
-          startY: ev.clientY,
-        };
+        const row = rowHead.closest('[data-drag-kind]');
+        if (row) {
+          pendingMouseDrag = {
+            row,
+            rowHead,
+            isSourceStitch: false,
+            pointerId: ev.pointerId,
+            startX: ev.clientX,
+            startY: ev.clientY,
+          };
+          return;
+        }
+        if (isDesktopSplitView(modal)) {
+          const srcEl = rowHead.closest('[data-source-drag-kind]');
+          if (srcEl) {
+            pendingMouseDrag = {
+              row: srcEl,
+              rowHead,
+              isSourceStitch: true,
+              pointerId: ev.pointerId,
+              startX: ev.clientX,
+              startY: ev.clientY,
+            };
+          }
+        }
       }
+    }
+  });
+
+  // 阻止浏览器原生拖拽接管，避免桌面端拖动条目文字时触发 pointercancel 打断排序/缝入
+  modal.addEventListener('dragstart', (ev) => {
+    if (state.pointerDrag || pendingMouseDrag || pendingGroupDrag) {
+      ev.preventDefault();
     }
   });
 
@@ -12512,9 +12773,12 @@ function bindUniversalPointerDragEvents(modal) {
           ev.clientY - pendingMouseDrag.startY
         ) >= 6
       ) {
-        const { row, rowHead } = pendingMouseDrag;
+        const { row, rowHead, isSourceStitch } = pendingMouseDrag;
         pendingMouseDrag = null;
-        if (startPointerDragForRow(row, rowHead, ev)) {
+        const started = isSourceStitch
+          ? startSourceStitchDrag(row, rowHead, ev)
+          : startPointerDragForRow(row, rowHead, ev);
+        if (started) {
           suppressClickUntil = Date.now() + 320;
           try {
             window.getSelection?.()?.removeAllRanges?.();
@@ -12530,6 +12794,217 @@ function bindUniversalPointerDragEvents(modal) {
     updateDropTargetAtPoint(ev.clientX, ev.clientY);
   });
 
+  const commitSourceStitchDrop = (pd) => {
+    const { sourceDragKind, sourceId, sourceGroupKey, targetKind, dropTargetId, dropPos } = pd;
+    if (targetKind === 'preset') {
+      state.presetAnchorTargetId = dropTargetId ?? '__BOTTOM__';
+      state.presetAnchorPos = dropPos || 'after';
+    } else {
+      state.wbAnchorTargetUid = dropTargetId ?? '__BOTTOM__';
+      state.wbAnchorPos = dropPos || 'after';
+    }
+
+    if (sourceDragKind === 'preset') {
+      const srcData = getActivePresetSourceData();
+      const item = extractPresetInspectItems(srcData).find(
+        (x) => !x.isPureMarker && x.identifier === sourceId
+      );
+      if (!item) return;
+      const sourceTitle = getActivePresetSourceTitle() || '外部预设';
+      if (targetKind === 'preset') {
+        resetPresetDraftFromHost(false);
+        let existingDraftId = null;
+        for (const [draftId, meta] of state.presetDraft?.stagedMeta?.entries() || []) {
+          if (meta?.sourceItemId && String(meta.sourceItemId) === String(sourceId)) {
+            existingDraftId = draftId;
+            break;
+          }
+        }
+        if (existingDraftId) {
+          const moved = reorderPresetDraftItemsRelative(
+            [existingDraftId],
+            dropTargetId ?? '__BOTTOM__',
+            dropPos || 'after'
+          );
+          if (moved.length > 0) {
+            state.presetAnchorTargetId = existingDraftId;
+            state.presetAnchorPos = 'after';
+            state.justInsertedPresetIds = new Set(moved);
+            ensureTargetGroupsExpandedForIds(moved);
+            renderWorkbenchModal();
+            notifyToast('success', `已将「${item.name}」移至指定位置`);
+          }
+          return;
+        }
+        const prep = preparePresetModulesWithMacroMode(
+          [item],
+          srcData,
+          state.presetDraft?.data,
+          state.insertPickerMacroMode || 'unwrap'
+        );
+        const created = insertModulesIntoPresetDraft(prep.finalModules, {
+          sourceName: sourceTitle,
+          sourceKind: 'preset',
+          groupNameMap: resolvePromptGroupNameMapForPreset(srcData),
+          syncPromptGroups: Boolean(state.insertPickerSyncPromptGroups),
+        });
+        if (created.length > 0) {
+          state.justInsertedPresetIds = new Set(created);
+          ensureTargetGroupsExpandedForIds(created);
+          renderWorkbenchModal();
+          notifyToast('success', `已拖入「${item.name}」`);
+        }
+      } else {
+        const converted = convertPresetModulesToWorldbookEntries([item], {
+          triggerMode: state.convToWbTriggerMode,
+          defaultKeyword: state.convToWbDefaultKey,
+          positionMode: state.convToWbPositionMode,
+          customDepth: state.convToWbDepth,
+        });
+        const res = insertEntriesIntoWbDraft(converted, {
+          sourceName: sourceTitle,
+          sourceKind: 'preset_convert',
+        });
+        if (res.createdUids.length > 0) {
+          state.justInsertedWbUids = new Set(res.createdUids);
+          renderWorkbenchModal();
+          notifyToast('success', `已将「${item.name}」转入目标世界书`);
+        }
+      }
+      return;
+    }
+
+    if (sourceDragKind === 'preset-group') {
+      const srcData = getActivePresetSourceData();
+      const model = buildPresetGroupingModel(getFilteredPresetSourceItems(), srcData);
+      const grp = model.entries.find((e) => e.kind === 'group' && e.groupKey === sourceGroupKey);
+      if (!grp) return;
+      const selectable = grp.items.filter((x) => !x.isPureMarker);
+      if (selectable.length === 0) return;
+      const sourceTitle = getActivePresetSourceTitle() || '外部预设';
+      if (targetKind === 'preset') {
+        resetPresetDraftFromHost(false);
+        const stagedBySrc = new Map();
+        for (const [draftId, meta] of state.presetDraft?.stagedMeta?.entries() || []) {
+          if (meta?.sourceItemId) stagedBySrc.set(String(meta.sourceItemId), draftId);
+        }
+        const toInsert = selectable.filter((x) => !stagedBySrc.has(x.identifier));
+        if (toInsert.length === 0) {
+          const existingIds = selectable
+            .map((x) => stagedBySrc.get(x.identifier))
+            .filter(Boolean);
+          const moved = reorderPresetDraftItemsRelative(
+            existingIds,
+            dropTargetId ?? '__BOTTOM__',
+            dropPos || 'after'
+          );
+          if (moved.length > 0) {
+            state.justInsertedPresetIds = new Set(moved);
+            ensureTargetGroupsExpandedForIds(moved);
+            renderWorkbenchModal();
+            notifyToast('success', `已将整组「${grp.groupName}」移至指定位置`);
+          }
+          return;
+        }
+        const prep = preparePresetModulesWithMacroMode(
+          toInsert,
+          srcData,
+          state.presetDraft?.data,
+          state.insertPickerMacroMode || 'unwrap'
+        );
+        const created = insertModulesIntoPresetDraft(prep.finalModules, {
+          sourceName: sourceTitle,
+          sourceKind: 'preset',
+          groupNameMap: resolvePromptGroupNameMapForPreset(srcData),
+          syncPromptGroups: Boolean(state.insertPickerSyncPromptGroups),
+        });
+        if (created.length > 0) {
+          state.justInsertedPresetIds = new Set(created);
+          ensureTargetGroupsExpandedForIds(created);
+          renderWorkbenchModal();
+          notifyToast('success', `已整组拖入「${grp.groupName}」(${created.length} 项)`);
+        }
+      } else {
+        const converted = convertPresetModulesToWorldbookEntries(selectable, {
+          triggerMode: state.convToWbTriggerMode,
+          defaultKeyword: state.convToWbDefaultKey,
+          positionMode: state.convToWbPositionMode,
+          customDepth: state.convToWbDepth,
+        });
+        const res = insertEntriesIntoWbDraft(converted, {
+          sourceName: sourceTitle,
+          sourceKind: 'preset_convert',
+        });
+        if (res.createdUids.length > 0) {
+          state.justInsertedWbUids = new Set(res.createdUids);
+          renderWorkbenchModal();
+          notifyToast('success', `已将整组「${grp.groupName}」转入目标世界书 (${res.createdUids.length} 条)`);
+        }
+      }
+      return;
+    }
+
+    if (sourceDragKind === 'wb') {
+      const uid = Number(sourceId);
+      const item =
+        getFilteredWorldbookSourceItems().find((x) => x.uid === uid) ||
+        extractWorldbookInspectItems(getActiveWorldbookSourceDataSync()).find((x) => x.uid === uid);
+      if (!item) return;
+      const sourceTitle = getActiveWorldbookSourceTitle() || '外部世界书';
+      if (targetKind === 'wb') {
+        resetWbDraftFromHost(false);
+        let existingDraftUid = null;
+        for (const [draftUid, meta] of state.wbDraft?.stagedMeta?.entries() || []) {
+          if (Number.isInteger(meta?.sourceUid) && meta.sourceUid === uid) {
+            existingDraftUid = Number(draftUid);
+            break;
+          }
+        }
+        if (existingDraftUid !== null) {
+          const moved = reorderWbDraftItemsRelative(
+            [existingDraftUid],
+            dropTargetId ?? '__BOTTOM__',
+            dropPos || 'after'
+          );
+          if (moved.length > 0) {
+            state.wbAnchorTargetUid = existingDraftUid;
+            state.wbAnchorPos = 'after';
+            state.justInsertedWbUids = new Set(moved);
+            renderWorkbenchModal();
+            notifyToast('success', `已将「${item.title}」移至指定位置`);
+          }
+          return;
+        }
+        const res = insertEntriesIntoWbDraft([item], {
+          sourceName: sourceTitle,
+          sourceKind: 'worldbook',
+        });
+        if (res.createdUids.length > 0) {
+          state.justInsertedWbUids = new Set(res.createdUids);
+          renderWorkbenchModal();
+          notifyToast('success', `已拖入「${item.title}」`);
+        } else if (res.skippedCount > 0) {
+          notifyToast('info', `目标 B 已存在同名条目「${item.title}」，已跳过`);
+        }
+      } else {
+        const modules = convertWorldbookEntriesToPresetModules([item], {
+          positionMode: state.convToPresetPositionMode,
+          customDepth: state.convToPresetDepth,
+        });
+        const created = insertModulesIntoPresetDraft(modules, {
+          sourceName: sourceTitle,
+          sourceKind: 'worldbook_convert',
+        });
+        if (created.length > 0) {
+          state.justInsertedPresetIds = new Set(created);
+          ensureTargetGroupsExpandedForIds(created);
+          renderWorkbenchModal();
+          notifyToast('success', `已将「${item.title}」转入目标预设`);
+        }
+      }
+    }
+  };
+
   const finishPointerDrag = (ev, commitDrop) => {
     if (pendingGroupDrag?.pointerId === ev.pointerId) clearPendingGroupDrag();
     if (pendingMouseDrag && ev.pointerId === pendingMouseDrag.pointerId) {
@@ -12538,9 +13013,17 @@ function bindUniversalPointerDragEvents(modal) {
     const pd = state.pointerDrag;
     if (!pd || ev.pointerId !== pd.pointerId) return;
     suppressClickUntil = Date.now() + 260;
-    const { kind, movingIds, dropTargetId, dropPos, presetGroupDrag, dropGroupKey, dropGroupPosition, groupDraft } = pd;
     cleanupPointerDragState();
     clearVisualDropClasses();
+
+    if (pd.isSourceStitch) {
+      if (commitDrop && pd.dropInTarget) {
+        commitSourceStitchDrop(pd);
+      }
+      return;
+    }
+
+    const { kind, movingIds, dropTargetId, dropPos, presetGroupDrag, dropGroupKey, dropGroupPosition, groupDraft } = pd;
 
     if (commitDrop && dropGroupKey && state.presetDraft === groupDraft) {
       const group = dropPresetItemsIntoGroup(groupDraft.data, movingIds, dropGroupKey, dropGroupPosition);
