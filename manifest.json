@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.86.js",
-  "css": "dist/style-3.2.22-test.86.css",
+  "js": "dist/entry-3.2.22-test.87.js",
+  "css": "dist/style-3.2.22-test.87.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.86",
+  "version": "3.2.22-test.87",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "排序管理将已选数量移入工具栏，预设整理底栏独立显示移位、分组、启停、删除；世界书底栏沿用原设计的三项操作。"
+  "stn_whats_new": "修复缝合弹层 Esc 优先退出、暖白主题整理勾选框对比度，以及切页后重复应用预设或世界书跳转。"
 }

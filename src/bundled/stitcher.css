@@ -3288,6 +3288,11 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   text-align: center;
 }
 
+.st-ps-flat-manage .st-ps-manage-cb:not(:checked) {
+  border-color: var(--manage-muted);
+  background: transparent;
+}
+
 .st-ps-flat-manage .st-ps-idx-input {
   width: 34px !important;
   height: 26px !important;

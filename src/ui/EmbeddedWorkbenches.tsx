@@ -87,6 +87,8 @@ export interface StitcherTargetRequest {
   seq: number;
 }
 
+let lastAppliedStitcherTargetSeq = 0;
+
 export function EmbeddedStitcherView({
   domain,
   view = 'manage',
@@ -100,7 +102,6 @@ export function EmbeddedStitcherView({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const unmountRef = useRef<(() => void) | undefined>(undefined);
-  const appliedSeqRef = useRef<number>(0);
   const mountedOnceRef = useRef<boolean>(false);
   const [loading, setLoading] = useState(true);
 
@@ -126,17 +127,16 @@ export function EmbeddedStitcherView({
     const mode = domain === 'preset'
       ? (view === 'stitch' ? 'preset' : 'manage_preset')
       : (view === 'stitch' ? 'worldbook' : 'manage_wb');
-    const explicitTarget =
-      targetRequest && targetRequest.seq !== appliedSeqRef.current
-        ? targetRequest.name
-        : '';
     if (!mountedOnceRef.current) {
       setLoading(true);
     }
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
       unmountRef.current = m.unmountInlineStitcher;
-      if (targetRequest && explicitTarget) appliedSeqRef.current = targetRequest.seq;
+      const explicitTarget = targetRequest && targetRequest.seq > lastAppliedStitcherTargetSeq
+        ? targetRequest.name
+        : '';
+      if (targetRequest && explicitTarget) lastAppliedStitcherTargetSeq = targetRequest.seq;
       await m.mountInlineStitcher(hostRef.current, mode, explicitTarget, defaultTargetName ?? '');
       if (alive) {
         mountedOnceRef.current = true;

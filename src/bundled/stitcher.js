@@ -10011,6 +10011,10 @@ function closeWorkbenchModal() {
   dismissBaibaiGroupPicker();
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
+  state.pickerOpenFor = '';
+  state.pickerShowAll = false;
+  state.insertPickerOpen = false;
+  state.insertPickerPending = null;
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal) {
@@ -14216,6 +14220,21 @@ function registerBackGestureAndEsc() {
   });
 }
 
+function registerPickerEscape() {
+  const onKeyDown = (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !state.modalOpen) return;
+    if (document.querySelector('dialog[open]')) return;
+    const modal = document.getElementById('stm_ps_workbench_modal');
+    const picker = modal?.querySelector('.st-ps-picker-backdrop:last-of-type');
+    if (!picker) return;
+    event.preventDefault();
+    event.stopPropagation();
+    picker.click();
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+  state.disposers.push(() => document.removeEventListener('keydown', onKeyDown, true));
+}
+
 async function initExtensionRuntime() {
   if (state.initialized) return;
   state.initialized = true;
@@ -14227,6 +14246,7 @@ async function initExtensionRuntime() {
   getSettings();
   await probeHostModules();
   registerSlashCommand();
+  registerPickerEscape();
 
   const ctx = getContext();
   const evSource = ctx.eventSource;
@@ -14389,6 +14409,10 @@ export function unmountInlineStitcher() {
   dismissBaibaiGroupPicker();
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
+  state.pickerOpenFor = '';
+  state.pickerShowAll = false;
+  state.insertPickerOpen = false;
+  state.insertPickerPending = null;
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal && modal.classList.contains('stm-embedded-stitcher')) {
