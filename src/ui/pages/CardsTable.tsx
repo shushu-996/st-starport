@@ -11,7 +11,9 @@
  *
  * 「—」= 不换（保持换卡前的）。例外直接写出来：模型用预设专用模型、人设用酒馆的默认人设、美化用全局美化。
  */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { memo } from 'preact/compat';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { rowAnchorShift, rowOffsets, tableWindow } from '../../core/tableWindow';
 import { matchSearch } from '../../core/text';
 import { allCharacters, apiLabel, archiveVersion, presetApi, presetNames, setCardTheme, thumbnailUrl, zhCompare } from '../../tools/cards/cards';
 import { globalValue, presetModel, profileOf, regexName, revertCard, setCardItem } from '../../tools/env/setup';
@@ -226,15 +228,21 @@ function Pill({ text, onRemove, tone, sub, full }: { text: string; onRemove?: ()
 const Dash = () => <span class="stn-ct-none">—</span>;
 const Soft = ({ text, sub }: { text: string; sub: string }) => <span class="stn-ct-soft">{text}<small>{sub}</small></span>;
 
-function ListCell({ r, k }: { r: Row; k: ListKey }) {
-  const [all, setAll] = useState(false);
+function ListCell({ r, k, expanded }: { r: Row; k: ListKey; expanded?: Set<string> }) {
+  const key = JSON.stringify([r.avatar, k]);
+  const [all, setAll] = useState(() => expanded?.has(key) ?? false);
+  const toggle = () => {
+    if (all) expanded?.delete(key);
+    else expanded?.add(key);
+    setAll(!all);
+  };
   const list = listOf(r, k);
   if (!list.length) return <Dash />;
   const shown = all ? list : list.slice(0, SHOW);
   return (
     <span class="stn-ct-pills">
       {shown.map(([key, text]) => <Pill key={key} text={text} onRemove={() => unbindItem(r, k, key, text)} />)}
-      {list.length > SHOW && <button type="button" class="stn-ct-more" onClick={() => setAll(!all)}>{all ? '收起' : `+${list.length - SHOW}`}</button>}
+      {list.length > SHOW && <button type="button" class="stn-ct-more" onClick={toggle}>{all ? '收起' : `+${list.length - SHOW}`}</button>}
     </span>
   );
 }
@@ -340,6 +348,8 @@ function CardsTableBody({ rows, folderInfo }: { rows: Row[]; folderInfo: ReturnT
     return () => mq.removeEventListener?.('change', change);
   }, []);
   const page = phone ? 32 : TABLE_PAGE;
+  const virtual = phone && typeof ResizeObserver === 'function';
+  const expanded = useRef(new Set<string>());
   const [sort, setSortState] = useState<Sort>(() => {
     const v = getCompatStorage(SORT_KEY) as Sort;
     return v && v in SORT_TEXT ? v : 'custom';
@@ -351,7 +361,7 @@ function CardsTableBody({ rows, folderInfo }: { rows: Row[]; folderInfo: ReturnT
     if (folderFilter !== 'ALL' && folderFilter !== '__UNCAT__' && !fs.includes(folderFilter)) return false;
     return matchSearch(q, r.name, ...fs);
   }), sort), [rows, q, sort, folderFilter, charFoldersTick.value]);
-  const visible = !phone && q.trim() ? shown : shown.slice(0, page + extra);
+  const visible = virtual || (!phone && q.trim()) ? shown : shown.slice(0, page + extra);
   const rest = shown.length - visible.length;
   return (
     <div class="stn-page stn-ct">
@@ -382,7 +392,7 @@ function CardsTableBody({ rows, folderInfo }: { rows: Row[]; folderInfo: ReturnT
       </div>
       <Toolbar q={q} setQ={(v) => { setQ(v); setExtra(0); }} sort={sort} setSort={setSort} count={shown.length} />
       {!shown.length && <Empty>没有符合的角色。</Empty>}
-      {visible.length > 0 && <Table rows={visible} />}
+      {visible.length > 0 && <Table rows={visible} virtual={virtual} expanded={virtual ? expanded.current : undefined} filterKey={JSON.stringify([q, folderFilter, sort])} />}
       {rest > 0 && (
         <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setExtra((n) => n + (phone ? page : page * 2))}>
           显示更多角色（还有 {rest} 张）
@@ -422,7 +432,7 @@ function useEdges(): [preact.RefObject<HTMLDivElement>, string, () => void] {
   // 只量宽度。筛选、打字或收键盘改高度时不必量横向滚动边缘。
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || typeof ResizeObserver !== 'function') return;
     const widths = new WeakMap<Element, number>();
     const ro = new ResizeObserver((entries) => {
       let widthChanged = false;
@@ -458,28 +468,164 @@ function globals(): Record<PickKey, string> {
   };
 }
 
-function Table({ rows }: { rows: Row[] }) {
-  const [ref, edge, measure] = useEdges();
-  const g = globals();
+const MOBILE_COLS = [108, 166, 166, 154, 154, 150, 150] as const;
+const ESTIMATED_ROW_HEIGHT = 58;
+
+function useMobileCardWindow(ref: preact.RefObject<HTMLDivElement>, rows: Row[], enabled: boolean, filterKey: string) {
+  const header = useRef<HTMLTableSectionElement>(null);
+  const measured = useRef(new Map<string, number>());
+  const nodes = useRef(new Map<HTMLElement, string>());
+  const observer = useRef<ResizeObserver>();
+  const frame = useRef(0);
+  const pendingShift = useRef(0);
+  const lastColLeft = useRef(0);
+  const offsetsRef = useRef<number[]>([0]);
+  const [revision, bump] = useState(0);
+  const [view, setView] = useState({ top: 0, height: 420 });
+  const keys = useMemo(() => enabled ? rows.map(r => r.avatar) : [], [rows, enabled]);
+  const offsets = useMemo(() => rowOffsets(keys, measured.current, ESTIMATED_ROW_HEIGHT), [keys, revision]);
+  offsetsRef.current = offsets;
+
+  function readSize(el: HTMLDivElement) {
+    const height = Math.max(0, el.clientHeight - (header.current?.offsetHeight ?? 0));
+    setView(prev => prev.height === height ? prev : { ...prev, height });
+  }
+  const observe = useCallback((key: string, node: HTMLElement | null, previous: HTMLElement | null) => {
+    if (previous) {
+      observer.current?.unobserve(previous);
+      nodes.current.delete(previous);
+    }
+    if (node) {
+      nodes.current.set(node, key);
+      observer.current?.observe(node);
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return;
+    el.scrollTop = 0;
+    pendingShift.current = 0;
+    setView(prev => prev.top === 0 ? prev : { ...prev, top: 0 });
+    // Intentionally keep horizontal position while editing the search/filter.
+  }, [enabled, filterKey, ref]);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el || !pendingShift.current) return;
+    el.scrollTop += pendingShift.current;
+    pendingShift.current = 0;
+    const top = el.scrollTop;
+    setView(prev => prev.top === top ? prev : { ...prev, top });
+  }, [enabled, offsets, ref]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return;
+    const sizes = new ResizeObserver(() => readSize(el));
+    sizes.observe(el);
+    if (header.current) sizes.observe(header.current);
+    readSize(el);
+    return () => sizes.disconnect();
+  }, [enabled, ref]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      const previous = offsetsRef.current;
+      for (const entry of entries) {
+        const key = nodes.current.get(entry.target as HTMLElement);
+        const height = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        if (key !== undefined && height > 0 && measured.current.get(key) !== height) {
+          measured.current.set(key, height);
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      const next = rowOffsets(keys, measured.current, ESTIMATED_ROW_HEIGHT);
+      pendingShift.current += rowAnchorShift(previous, next, el.scrollTop);
+      offsetsRef.current = next;
+      bump(n => n + 1);
+    });
+    observer.current = ro;
+    for (const node of nodes.current.keys()) ro.observe(node);
+    return () => {
+      observer.current = undefined;
+      ro.disconnect();
+    };
+  }, [enabled, keys, ref]);
+
+  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; }, [enabled]);
+
+  const scrolled = (measureEdge: () => void) => {
+    if (!enabled) { measureEdge(); return; }
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const el = ref.current;
+      if (!el) return;
+      const top = el.scrollTop;
+      const left = el.scrollLeft;
+      if (left !== lastColLeft.current) {
+        lastColLeft.current = left;
+        measureEdge();
+      }
+      setView(prev => {
+        if (prev.top === top) return prev;
+        const layout = offsetsRef.current;
+        const oldWindow = tableWindow(layout, prev.top, prev.height);
+        const nextWindow = tableWindow(layout, top, prev.height);
+        return oldWindow.start === nextWindow.start && oldWindow.end === nextWindow.end
+          ? prev
+          : { ...prev, top };
+      });
+    });
+  };
+  return { ...tableWindow(offsets, view.top, view.height), header, observe, scrolled };
+}
+
+type MeasureRow = (key: string, node: HTMLElement | null, previous: HTMLElement | null) => void;
+const CardTableRow = memo(function CardTableRow({ r, index, observe, expanded }: {
+  r: Row; index?: number; observe?: MeasureRow; expanded?: Set<string>;
+}) {
+  const oldNode = useRef<HTMLTableRowElement | null>(null);
+  const attach = useCallback((el: HTMLTableRowElement | null) => {
+    observe?.(r.avatar, el, oldNode.current);
+    oldNode.current = el;
+  }, [observe, r.avatar]);
   return (
-    <div ref={ref} class={`stn-ct-scroll${edge}`} onScroll={measure}>
-      <table class="stn-ct-table">
-        <thead>
-          <tr><th>角色</th><Head k="preset" g={g.preset} /><Head k="model" g={g.model} /><Head k="persona" g={g.persona} /><Head k="theme" g={g.theme} /><th>{COL.worlds}</th><th>{COL.regex}</th><th /></tr>
+    <tr ref={observe ? attach : undefined} class={r.isCurrent ? 'current' : ''} aria-rowindex={index}>
+      <td><Who r={r} /></td>
+      <td><PresetCell r={r} /></td>
+      <td><ModelCell r={r} /></td>
+      <td><PersonaCell r={r} /></td>
+      <td><ThemeCell r={r} /></td>
+      <td><ListCell r={r} k="worlds" expanded={expanded} /></td>
+      <td><ListCell r={r} k="regex" expanded={expanded} /></td>
+      <td><RowMenu r={r} /></td>
+    </tr>
+  );
+});
+
+function Table({ rows, virtual, filterKey, expanded }: { rows: Row[]; virtual: boolean; filterKey: string; expanded?: Set<string> }) {
+  const [ref, edge, measure] = useEdges();
+  const windowed = useMobileCardWindow(ref, rows, virtual, filterKey);
+  const g = globals();
+  const visible = virtual ? rows.slice(windowed.start, windowed.end) : rows;
+  const spacer = (h: number) => h > 0 && <tr class="stn-ct-spacer" aria-hidden="true"><td colSpan={7} style={{ height: h }} /></tr>;
+  return (
+    <div ref={ref} class={`stn-ct-scroll${virtual ? ' stn-ct-viewport' : ''}${edge}`} onScroll={() => windowed.scrolled(measure)}>
+      <table class={`stn-ct-table${virtual ? ' stn-ct-virtual' : ''}`} aria-rowcount={virtual ? rows.length + 1 : undefined}>
+        {virtual && <colgroup>{MOBILE_COLS.map((width, i) => <col key={i} style={{ width }} />)}</colgroup>}
+        <thead ref={virtual ? windowed.header : undefined}>
+          <tr aria-rowindex={virtual ? 1 : undefined}><th>角色</th><Head k="preset" g={g.preset} /><Head k="model" g={g.model} /><Head k="persona" g={g.persona} /><Head k="theme" g={g.theme} /><th>{COL.worlds}</th><th>{COL.regex}</th><th /></tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.avatar} class={r.isCurrent ? 'current' : ''}>
-              <td><Who r={r} /></td>
-              <td><PresetCell r={r} /></td>
-              <td><ModelCell r={r} /></td>
-              <td><PersonaCell r={r} /></td>
-              <td><ThemeCell r={r} /></td>
-              <td><ListCell r={r} k="worlds" /></td>
-              <td><ListCell r={r} k="regex" /></td>
-              <td><RowMenu r={r} /></td>
-            </tr>
-          ))}
+          {virtual && spacer(windowed.top)}
+          {visible.map((r, i) => <CardTableRow key={r.avatar} r={r} index={virtual ? windowed.start + i + 2 : undefined} observe={virtual ? windowed.observe : undefined} expanded={expanded} />)}
+          {virtual && spacer(windowed.bottom)}
         </tbody>
       </table>
     </div>

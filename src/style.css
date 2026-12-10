@@ -10050,3 +10050,21 @@ input.st-pw-themed-search:focus-visible {
     height: min(760px,calc(var(--pw-gp-open-height,100lvh) - 16px)); max-height: none;
   }
 }
+
+/* Mobile: keep columns steady when rows outside the visible window are not
+   mounted. Spacer rows preserve the full scroll range without visible cells. */
+@media (max-width: 1000px) {
+  .stn-ct-viewport { overflow-anchor: none; }
+  .stn-ct-table.stn-ct-virtual { table-layout: fixed; width: 1048px; min-width: 100%; }
+  .stn-ct-table.stn-ct-virtual .stn-ct-spacer > td {
+    display: table-cell;
+    position: static;
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+  }
+  .stn-ct-table.stn-ct-virtual .stn-ct-spacer > td::before,
+  .stn-ct-table.stn-ct-virtual .stn-ct-spacer > td::after { display: none; }
+}

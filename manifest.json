@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.81.js",
-  "css": "dist/style-3.2.22-test.81.css",
+  "js": "dist/entry-3.2.22-test.82.js",
+  "css": "dist/style-3.2.22-test.82.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.81",
+  "version": "3.2.22-test.82",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "手机全屏打开星航台时，暂停背后聊天的排版；退出保留滚动位置，滑块透视预览照常。"
+  "stn_whats_new": "手机角色总表只渲染可见和邻近的行，往下滑即可浏览全部角色；保留横滑、固定列和全量搜索。"
 }
