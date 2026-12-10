@@ -5327,7 +5327,7 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
 
   :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch[data-mobile-pane='left'] .st-ps-col-right,
   :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch[data-mobile-pane='right'] .st-ps-col-left {
-    display: flex;
+    display: flex !important;
   }
 
   :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch .st-ps-col {
@@ -5349,7 +5349,7 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   }
 
   :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch .st-ps-pick-footer {
-    display: none;
+    display: none !important;
   }
 
   :where(.st-ps-flat-stitch-window) .st-ps-ed-meta-grid,
@@ -5387,9 +5387,9 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
 
 .stn-dock :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch[data-mobile-pane='left'] .st-ps-col-right,
 .stn-dock :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch[data-mobile-pane='right'] .st-ps-col-left {
-  display: none;
+  display: none !important;
 }
 
 .stn-dock :where(.st-ps-flat-stitch-window) .st-ps-body.is-flat-stitch .st-ps-pick-footer {
-  display: flex;
+  display: flex !important;
 }

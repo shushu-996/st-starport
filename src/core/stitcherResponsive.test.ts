@@ -38,6 +38,9 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     expect(stitcherCss).toContain('overflow-x: hidden;');
     expect(styleCss).toContain('.stm-lib-split');
     expect(styleCss).toContain('@container stm-wb-slot (max-width: 600px)');
+    // Desktop embedded stitcher must enforce 2-column grid and hide mobile pick footer
+    expect(styleCss).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;');
+    expect(styleCss).toMatch(/\.st-ps-flat-stitch-window\s+\.st-ps-pick-footer\s*\{\s*display:\s*none\s*!important;/);
   });
 
   it('wires IME composition guards, in-place B-column find, anchor buttons, and unlocked drag handles in stitcher.js', async () => {

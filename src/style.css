@@ -5348,31 +5348,34 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 
 @media (min-width: 900px) {
   .stn-sheet .stn-sheet-body:has(> .stm-resource-workbench-page) {
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
   }
 
-  .stn-sheet .stm-resource-workbench-page.stn-page {
-    flex: 1 1 auto;
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
+  :is(.stn-sheet.stn-scope, .stn-sheet) .stm-resource-workbench-page.stn-page {
+    flex: 1 1 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
   }
 
   .stn-sheet .stm-resource-workbench-page > .stm-embedded-host,
   .stn-sheet .stm-resource-workbench-page .stm-inline-wb-slot,
   .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher,
   .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher > .st-ps-backdrop {
-    flex: 1 1 auto !important;
+    flex: 1 1 0 !important;
     min-height: 0 !important;
     height: 100% !important;
-    overflow: hidden;
+    max-height: 100% !important;
+    overflow: hidden !important;
   }
 
   .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window {
-    flex: 1 1 auto !important;
+    flex: 1 1 0 !important;
     height: 100% !important;
+    max-height: 100% !important;
     min-height: 0 !important;
     border-radius: 0 !important;
     border-inline: 0 !important;
@@ -5381,13 +5384,15 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   }
 
   .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(.st-ps-flat-manage.is-desktop-split) :is(.st-ps-manage-wrap, .st-ps-flat-manage.is-desktop-split) {
-    flex: 1 1 auto !important;
+    flex: 1 1 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
     min-height: 0 !important;
     overflow: hidden !important;
   }
 
   .stn-sheet .stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(.st-ps-flat-manage.is-desktop-split) .st-ps-list {
-    flex: 1 1 auto !important;
+    flex: 1 1 0 !important;
     min-height: 0 !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
@@ -5665,14 +5670,37 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: transparent !important;
 }
 
-/* The sheet body is the scroller for both steps of the embedded stitcher. */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window,
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window :is(.is-flat-stitch, .st-ps-col, .is-flat-surface, .st-ps-list.is-flat) {
+/* The sheet body is the scroller for both steps of the embedded stitcher on mobile / narrow dock. */
+@media (max-width: 899px) {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window,
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window :is(.is-flat-stitch, .st-ps-col, .is-flat-surface, .st-ps-list.is-flat) {
+    flex: 1 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .is-flat-stitch {
+    display: flex !important;
+    flex-direction: column;
+    padding: 0 !important;
+  }
+}
+
+.stn-dock #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window,
+.stn-dock #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window :is(.is-flat-stitch, .st-ps-col, .is-flat-surface, .st-ps-list.is-flat) {
   flex: 1 0 auto !important;
   height: auto !important;
   min-height: 0 !important;
   max-height: none !important;
   overflow: visible !important;
+}
+
+.stn-dock #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .is-flat-stitch {
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window,
@@ -5682,10 +5710,66 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: transparent !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .is-flat-stitch {
-  display: flex !important;
-  flex-direction: column;
-  padding: 0 !important;
+@media (min-width: 900px) {
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-body.is-flat-stitch {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-col {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-col-left {
+    border-right: 1px solid var(--psf-border, var(--hair)) !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-pane.is-flat-surface {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-list.is-flat {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-footer.is-flat {
+    position: static !important;
+  }
+
+  .stn-sheet #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-pick-footer {
+    display: none !important;
+  }
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window > .st-ps-header {
