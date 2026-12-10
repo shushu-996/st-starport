@@ -180,6 +180,19 @@ export function rgba(css: string): [number, number, number, number] | null {
 let lastSolid = '';
 /** 主题的关键颜色：正文、模糊色调（左栏、顶栏和面板），以及用于自动派生和谐强调色的对白/下划线/斜体色。 */
 export interface SurfaceVars { body?: string; tint?: string; quote?: string; underline?: string; em?: string }
+const SURFACE_INPUTS = {
+  body: '--SmartThemeBodyColor',
+  tint: '--SmartThemeBlurTintColor',
+  quote: '--SmartThemeQuoteColor',
+  underline: '--SmartThemeUnderlineColor',
+  em: '--SmartThemeEmColor',
+} as const;
+
+// Inline reads don't force style/layout. Use them only as a change signal;
+// actual theme colors still come from the cascade (surfaceVars).
+function inlineSurfaceKey(style: CSSStyleDeclaration): string {
+  return Object.values(SURFACE_INPUTS).map(k => style.getPropertyValue(k)).join('\0');
+}
 /** 卡的美化盖着时，用它的颜色，不用酒馆全局主题的（见 cardLook.ts）。 */
 let override: SurfaceVars | null = null;
 /**
@@ -191,11 +204,11 @@ function surfaceVars(): Required<SurfaceVars> {
   let cs: CSSStyleDeclaration | null = null;
   const read = (k: string, o?: string) => o?.trim() || (cs ??= getComputedStyle(root)).getPropertyValue(k).trim();
   return {
-    body: read('--SmartThemeBodyColor', override?.body),
-    tint: read('--SmartThemeBlurTintColor', override?.tint),
-    quote: read('--SmartThemeQuoteColor', override?.quote),
-    underline: read('--SmartThemeUnderlineColor', override?.underline),
-    em: read('--SmartThemeEmColor', override?.em),
+    body: read(SURFACE_INPUTS.body, override?.body),
+    tint: read(SURFACE_INPUTS.tint, override?.tint),
+    quote: read(SURFACE_INPUTS.quote, override?.quote),
+    underline: read(SURFACE_INPUTS.underline, override?.underline),
+    em: read(SURFACE_INPUTS.em, override?.em),
   };
 }
 function solidSurface(): void {
@@ -335,11 +348,25 @@ export function refreshSurface(vars?: SurfaceVars | null): void {
   solidSurface();
 }
 
-/** 酒馆换主题、改颜色时把颜色写在 <html style> 上：跟着重新算。 */
+/** Install once: native color inputs write inline, but geometry props also
+ * change on the same element during mobile keyboard resize. */
+let surfaceWatching = false;
+let surfaceTimer: number | undefined;
+function queueSurfaceRefresh(): void {
+  clearTimeout(surfaceTimer);
+  surfaceTimer = window.setTimeout(solidSurface, 100);
+}
 export function watchSurface(): void {
-  let t = 0;
-  new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(solidSurface, 100); })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  if (surfaceWatching) return;
+  surfaceWatching = true;
+  const root = document.documentElement;
+  let colors = inlineSurfaceKey(root.style);
+  new MutationObserver(() => {
+    const next = inlineSurfaceKey(root.style);
+    if (next === colors) return;
+    colors = next;
+    queueSurfaceRefresh();
+  }).observe(root, { attributes: true, attributeFilter: ['style'] });
   solidSurface();
 }
 
@@ -471,6 +498,8 @@ export function watchStThemeSwitch(): void {
   $(document).on('change', '#themes', () => {
     if (switching) return;
     themeTick.value++;
+    // A preset can change the stylesheet without touching inline colors.
+    queueSurfaceRefresh();
     if (!lookOn.value) return;
     setLook(false);
     const name = String($('#themes').val() ?? '');

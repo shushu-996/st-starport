@@ -1271,14 +1271,30 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
     width: min(86dvw, 330px);
     z-index: 3200;
     transform: translateX(-102%);
-    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    visibility: hidden;
+    content-visibility: hidden;
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.24s;
     /* 单独一层、内容和外面互不影响：滑进滑出只移动这一层，不重新排版、重画整页 */
     will-change: transform;
     contain: layout paint style;
     border-right: 0;
     font-size: 14px;
   }
-  body.stn-shell.stn-nav-open .stn-left { transform: none; }
+  body.stn-shell.stn-nav-open .stn-left {
+    transform: none;
+    visibility: visible;
+    content-visibility: visible;
+    transition-delay: 0s;
+  }
+  /* Keep the slide-out animation where discrete transitions are supported,
+     then stop laying out closed sidebar contents without unmounting them. */
+  @supports (transition-behavior: allow-discrete) {
+    body.stn-shell .stn-left {
+      transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+        visibility 0s linear 0.24s, content-visibility 0.24s allow-discrete;
+    }
+    body.stn-shell.stn-nav-open .stn-left { transition-delay: 0s; }
+  }
   .stn-left-scrim { position: fixed; top: 0; left: 0; width: 100dvw; height: 100dvh; z-index: 3150; background: rgba(0, 0, 0, 0.5); animation: stn-fade-in 0.2s ease-out; }
   .stn-left-head { height: 52px; }
   .stn-left .stn-icon-btn { width: 40px; height: 40px; font-size: 17px; }

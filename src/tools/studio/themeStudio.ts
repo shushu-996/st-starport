@@ -37,7 +37,7 @@ import {
   type TypographyConfig,
 } from '../../core/themeCssScan';
 import { bgTick, currentChatBg } from '../../look/chatBg';
-import { currentStTheme, lookOn, stThemes, watchSurface } from '../../look/look';
+import { currentStTheme, lookOn, stThemes, refreshSurface } from '../../look/look';
 import { bigAvatarLayoutMode } from '../../shell/mesActions';
 import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
 import { invalidatePerfFloorHeights } from '../perfEngine';
@@ -590,6 +590,8 @@ export function applyActiveThemeModsToDom(): void {
   const mod = tName ? themeModsMap.value[tName] : undefined;
 
   // 1. 调色重映射
+  const paletteStyle = ensureStyleTag('stm-studio-palette-style');
+  const oldPaletteCss = paletteStyle.textContent;
   const pal = mod?.palette;
   if (pal && (pal.blurTint || pal.chatTint || pal.mainText || pal.italicsText || pal.quoteText)) {
     const vars: string[] = [];
@@ -603,11 +605,11 @@ export function applyActiveThemeModsToDom(): void {
     if (pal.lockSidebarNeutral) {
       extra = `\n:is(.stn-left, .stn-panel, .stn-sheet, .stn-nav) { --stm-surface-1: #f5f4f0; --stm-surface-2: #ffffff; --stm-ink-1: #222326; --stm-ink-2: rgba(34,35,38,0.68); }`;
     }
-    ensureStyleTag('stm-studio-palette-style').textContent = `:root { ${vars.join(' ')} }${extra}`;
-    setTimeout(() => watchSurface(), 30);
+    paletteStyle.textContent = `:root { ${vars.join(' ')} }${extra}`;
   } else {
-    ensureStyleTag('stm-studio-palette-style').textContent = '';
+    paletteStyle.textContent = '';
   }
+  if (paletteStyle.textContent !== oldPaletteCss) setTimeout(() => refreshSurface(), 30);
 
   // 2. 插图替换 + 第三方 CSS 写死色彩色相旋转与单色改写
   const covers = mod?.covers ?? {};
