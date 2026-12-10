@@ -400,7 +400,7 @@ export const DEFAULT_NAI_PROMPT_SPEC = `[NovelAI V4.5 / V5 分区提示词规范
 
 1. Base 与角色分区的硬边界（防串色与防摊衣服铁律）：
    - 全局层（interactionTags + sceneTags）只写：画面景别（单一景别）、镜头视角、多人共同参与的核心互动接触、地点道具、光源时间与色调氛围。严禁把单个角色的外貌、服装或个人动作混入全局层。
-   - 每个画面内可见个体角色在 presentCharacters[] 中各占一项：该角色当图可见的服装（逐件写具体版型与颜色，如 navy school blazer, pleated skirt，禁写孤立笼统词 school uniform / dress）、表情、视线、个人动作与可见身体部位只写在该角色自己的 dynamicTags 中。
+   - 每个画面内可见个体角色在 presentCharacters[] 中各占一项：该角色当图可见的服装（逐件写贴合本作品时代设定的主色 + 版型剪裁 + 关键部件，禁写孤立笼统词 outfit / clothes / dress；设定未提及的配饰护具不编造）、表情、视线、个人动作与可见身体部位只写在该角色自己的 dynamicTags 中。
 2. 表情视线必填与微表情情绪门控（杜绝木头脸与杜绝乱塞脸红红耳）：
    - 每个露脸角色必须包含 1 个标准 Danbooru 表情词（从 smile, grin, laughing, blush, embarrassed, frown, slight frown, furrowed brows, pout, surprised, crying, tears, angry, serious, sad, worried, scared, smug, smirk, seductive smile, expressionless, half-closed eyes, narrowed eyes, sharp gaze, parted lips, open mouth 中选取；面无表情时显式写 expressionless，不造 gentle smile 这类生造短语）+ 1 个标准视线词（looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes）。
    - **情绪温度硬门控**：仅当正文明确描写害羞、耳热、脸红、流汗或亲密动情时才允许写 blush, flushed, red ears, sweat, heavy breathing；常态交谈、清冷审视、严肃对峙场景严禁凭空机械塞入 red ears / blush / flushed。
@@ -423,7 +423,7 @@ export const DEFAULT_NAI_THINKING_COT = `[NAI 三层输出前思维链协议]
 【第一层｜五步全局事实台账（A～E）】
 - A. 在场角色分层清点：逐一列出目标正文中实际在场人物，标注属于【已建档锁脸】（姓名逐字对齐库内原名）、【本楼首次具名新建档】或【一次性指称角色】，当场剔除仅在对话/回忆中被顺嘴提及的场外人物。
 - B. 当楼实时穿搭视觉指纹（含真实变身核对）：结合【实时状态与穿搭台账】及正文动作，锁定每人当前上下半身真实衣物（具体颜色 + 版型部件；未换装不乱改，已换装/宽衣/褪衣绝不残留旧外套或框外鞋袜。注：仅正文真实发生物理兽化/幼年化/Q版/假发改发型时才标注对应 form 并剔除冲突成人人类设定，文学比喻一律记常态人形）。
-- C. 情绪温度与时代基调：核对本段世界观时代护栏（防古风现代穿帮）及真实情绪温度（常态冷峻/审视对峙严禁乱加 red ears / blush / flushed；仅正文实写耳热脸红或情动时才放行）。
+- C. 时代视觉体系与情绪温度：按「世界书设定 > 角色卡/人设 > 正文线索」一次定准本作品的时代、文明与视觉体系并全楼沿用（服装版型、材质、配饰与场景器物全程与之自洽，只决定「怎么画」，设定与正文未提及的配饰物件绝不凭空编造，也不无依据默认套回现代都市）；同时核对真实情绪温度（常态冷峻/审视对峙严禁乱加 red ears / blush / flushed；仅正文实写耳热脸红或情动时才放行）。
 - D. 锚点选段与出图张数：在设定张数范围内只挑最具画面张力的独立瞬间并锁定原文锚点句，绝不把同一动作凑数拆成多张。
 - E. 新角色建档判定：确认是否有首次出场且具外貌线索的具名角色需写入 newCharacters（无则直接记“无”）。
 
@@ -2162,7 +2162,7 @@ export function buildDirectorPrompt(opts: {
         '角色自动建档锁脸规则（newCharacters）：',
         '- 请先对照下方<可用角色与外貌锁脸库>检查<最新剧情正文>里登场的具名人物。',
         '- 凡是尚未在锁脸库中建档、且正文中首次出场或有外貌线索的具名人物（不论是否入选某张分镜，但严禁把作品书名/世界书名/“路人”当成角色名，也严禁改动标有 [全局锁定] 的角色），请在根 JSON 中额外返回 `"newCharacters"` 数组为其永久锁脸（一旦建档后续楼层全程复用，不再跑脸）：',
-        '  `"newCharacters": [{"name": "人物真名", "aliases": ["常用称呼"], "sex": "1boy|1girl", "hair": "发色+长度发型英文（必填）", "eyes": "瞳色+眼型英文（必填）", "skin": "肤色英文", "body": "身高体型英文", "extra": "泪痣/眼镜/耳钉等标志特征英文", "outfit": "常驻服饰英文", "nlLock": "1句完整英文自然语言五官肖像锁脸句"}]`；若无新角色需建档则填 `[]` 或省略。',
+        '  `"newCharacters": [{"name": "人物真名", "aliases": ["常用称呼"], "sex": "1boy|1girl", "hair": "发色+长度发型英文（必填）", "eyes": "瞳色+眼型英文（必填）", "skin": "肤色英文", "body": "身高体型英文", "extra": "设定明确提及的标志特征英文（无则留空，勿编造未提及配饰）", "outfit": "常驻服饰英文", "nlLock": "1句完整英文自然语言五官肖像锁脸句"}]`；若无新角色需建档则填 `[]` 或省略。',
       ].join('\n')
     : '';
 
@@ -2613,6 +2613,13 @@ export function parseAppearanceExtractResponse(rawText: string): { subjectTag: s
 
 export const ILLUST_EXTRA_KEY = 'starmap_illust';
 export const ILLUST_EXTRA_SWIPE_KEY = 'starmap_illust_swipe';
+export const ILLUST_HISTORY_EXTRA_KEY = 'starmap_illust_history';
+export const CHAT_GALLERY_ARCHIVE_META_KEY = 'starmap_chat_gallery_archive';
+
+export interface ArchivedChatGalleryItem {
+  floor: number;
+  item: MessageIllustration;
+}
 
 /** 计算当前楼层清洗后正文的轻量文本指纹（用于识别原地「重新生成」整篇正文已彻底更换的情况） */
 export function computeStoryFingerprint(rawMes: string, extraThinkTags?: string[]): string {
@@ -2884,7 +2891,408 @@ export function pruneDeletedImageKeysFromMessage(
     }
   }
 
+  if (topExtra && ILLUST_HISTORY_EXTRA_KEY in topExtra) {
+    const resHist = pruneIllustrationArrayByKeys(topExtra[ILLUST_HISTORY_EXTRA_KEY], deletedKeys, sameOrigin);
+    if (resHist.changed) {
+      if (resHist.next.length === 0) delete topExtra[ILLUST_HISTORY_EXTRA_KEY];
+      else topExtra[ILLUST_HISTORY_EXTRA_KEY] = resHist.next;
+      totalRemoved += resHist.removed;
+    }
+  }
+
   return totalRemoved;
+}
+
+function galleryImageDedupKey(rawUrl: string, sameOrigin?: string): string {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed) return '';
+  return normalizeLocalUserImageKey(trimmed, sameOrigin) ?? trimmed;
+}
+
+function expandIllustrationGalleryEntries(
+  rawItem: unknown,
+  baseIsHistory: boolean,
+): Array<{ item: MessageIllustration; isHistory: boolean }> {
+  if (!rawItem || typeof rawItem !== 'object') return [];
+  const item = rawItem as MessageIllustration;
+  if (!item.id || typeof item.imageUrl !== 'string' || !item.imageUrl.trim()) return [];
+  const out: Array<{ item: MessageIllustration; isHistory: boolean }> = [{ item, isHistory: baseIsHistory }];
+  if (Array.isArray(item.versions) && item.versions.length > 1) {
+    for (let vIdx = item.versions.length - 1; vIdx >= 0; vIdx--) {
+      const v = item.versions[vIdx];
+      if (!v || typeof v.imageUrl !== 'string' || !v.imageUrl.trim() || v.imageUrl === item.imageUrl) continue;
+      out.push({
+        item: {
+          ...item,
+          ...v,
+          id: `${item.id}::v${vIdx}`,
+          versions: undefined,
+          activeVersionIndex: undefined,
+        },
+        isHistory: true,
+      });
+    }
+  }
+  return out;
+}
+
+function stripHeavyFieldsForGalleryArchive(item: MessageIllustration): MessageIllustration | null {
+  const url = String(item?.imageUrl ?? '').trim();
+  if (!url) return null;
+  // 跳过超长内联 base64 Data URL，避免污染 chat_metadata 头部体积；常规 `/user/images/...` 与短链接完整归档
+  if (/^data:/i.test(url) && url.length > 8192) return null;
+  return {
+    id: item.id,
+    createdAt: item.createdAt,
+    imageUrl: url,
+    backend: item.backend,
+    model: item.model,
+    seed: item.seed,
+    width: item.width,
+    height: item.height,
+    plan: item.plan,
+    assembled: {
+      ...item.assembled,
+      // 归档列表不重复携带大体积垫图 dataUrl
+      refImages: undefined,
+    },
+    ...(item.naiSpend ? { naiSpend: item.naiSpend } : {}),
+    ...(item.bonusMeta ? { bonusMeta: item.bonusMeta } : {}),
+  };
+}
+
+/**
+ * 收集单条消息上产生过的全部插图（供「插图画廊 · 当前对话」展示）：
+ * - 优先包含当前激活 Swipe 在正文内生效的插图（`isHistory: false`）；
+ * - 同时保留该消息其他 Swipe、单卡重绘旧版本（`versions[]`）及原地重新生成前归档在 `starmap_illust_history` 中的历史插图（`isHistory: true`）；
+ * - 按归一化图片路径去重，确保右滑 Roll 或重新生成该楼后之前的图在画廊中不会消失，同时正文内嵌依旧零残影。
+ */
+export function collectAllMessageIllustrations(
+  message: Record<string, unknown> | null | undefined,
+  extraThinkTags?: string[],
+  sameOrigin?: string,
+): Array<{ item: MessageIllustration; isHistory: boolean }> {
+  if (!message || typeof message !== 'object') return [];
+  const seenKeys = new Set<string>();
+  const out: Array<{ item: MessageIllustration; isHistory: boolean }> = [];
+
+  const pushExpanded = (rawList: unknown, baseIsHistory: boolean) => {
+    if (!Array.isArray(rawList)) return;
+    for (const rawIt of rawList) {
+      for (const entry of expandIllustrationGalleryEntries(rawIt, baseIsHistory)) {
+        const key = galleryImageDedupKey(entry.item.imageUrl, sameOrigin);
+        if (!key || seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        out.push(entry);
+      }
+    }
+  };
+
+  // 1) 当前 Swipe 生效中的正文插图排最前（标记为非历史）
+  const activeList = resolveSwipeIllustrations(message, extraThinkTags);
+  pushExpanded(activeList, false);
+
+  // 2) 全部 Swipe 槽位（含切走的历史 Swipe 与正文重生成后未匹配锚点的旧图）
+  if (Array.isArray(message.swipe_info)) {
+    for (const sw of message.swipe_info as Array<Record<string, unknown> | undefined>) {
+      const swExtra = sw?.extra as Record<string, unknown> | undefined;
+      if (swExtra && ILLUST_EXTRA_KEY in swExtra) {
+        pushExpanded(swExtra[ILLUST_EXTRA_KEY], true);
+      }
+    }
+  }
+
+  // 3) 顶层 extra 与消息级重生成历史槽位
+  const topExtra = message.extra && typeof message.extra === 'object'
+    ? (message.extra as Record<string, unknown>)
+    : null;
+  if (topExtra) {
+    if (ILLUST_EXTRA_KEY in topExtra) pushExpanded(topExtra[ILLUST_EXTRA_KEY], true);
+    if (ILLUST_HISTORY_EXTRA_KEY in topExtra) pushExpanded(topExtra[ILLUST_HISTORY_EXTRA_KEY], true);
+  }
+
+  return out;
+}
+
+function normalizeArchiveList(raw: unknown): ArchivedChatGalleryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ArchivedChatGalleryItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Partial<ArchivedChatGalleryItem>;
+    const floor = typeof rec.floor === 'number' && Number.isFinite(rec.floor) && rec.floor >= 0 ? Math.floor(rec.floor) : 0;
+    if (!rec.item || typeof rec.item !== 'object') continue;
+    const item = rec.item as MessageIllustration;
+    if (!item.id || typeof item.imageUrl !== 'string' || !item.imageUrl.trim() || !item.plan) continue;
+    out.push({ floor, item });
+  }
+  return out;
+}
+
+/**
+ * 将某楼层生成或归档的插图合并写入聊天级画廊历史账本（保存在 `chatMetadata.starmap_chat_gallery_archive`）：
+ * - 即使酒馆点击「重新生成 (Regenerate)」直接 pop 删掉旧消息对象再生成新回复，该楼层之前生过的图依然留在当前对话画廊中；
+ * - 按图片路径幂等去重并限制上限（默认 300 张），不膨胀存档体积。
+ */
+export function upsertChatGalleryArchive(
+  existingRaw: unknown,
+  floor: number,
+  items: readonly MessageIllustration[],
+  sameOrigin?: string,
+  maxEntries = 300,
+): ArchivedChatGalleryItem[] {
+  const safeFloor = Number.isFinite(floor) && floor >= 0 ? Math.floor(floor) : 0;
+  const list = normalizeArchiveList(existingRaw);
+  const indexByKey = new Map<string, number>();
+  list.forEach((entry, idx) => {
+    const k = galleryImageDedupKey(entry.item.imageUrl, sameOrigin);
+    if (k) indexByKey.set(k, idx);
+  });
+
+  for (const rawIt of items) {
+    for (const expanded of expandIllustrationGalleryEntries(rawIt, true)) {
+      const compact = stripHeavyFieldsForGalleryArchive(expanded.item);
+      if (!compact) continue;
+      const key = galleryImageDedupKey(compact.imageUrl, sameOrigin);
+      if (!key) continue;
+      const hitIdx = indexByKey.get(key);
+      if (hitIdx !== undefined) {
+        list[hitIdx] = { floor: safeFloor, item: compact };
+      } else {
+        indexByKey.set(key, list.length);
+        list.push({ floor: safeFloor, item: compact });
+      }
+    }
+  }
+
+  return list.length > maxEntries ? list.slice(list.length - maxEntries) : list;
+}
+
+/**
+ * 合并当前聊天 `chat[]` 各楼层插图与 `chatMetadata.starmap_chat_gallery_archive` 历史归档，
+ * 返回按楼层升序排列（同楼层内历史旧图在前、当前生效新图在后，便于画廊倒序展示时当前图排在同楼最前）的完整本存档画廊列表。
+ */
+export function mergeChatGalleryIllustrations(
+  chat: ReadonlyArray<Record<string, unknown> | null | undefined>,
+  archiveRaw: unknown,
+  opts?: { extraThinkTags?: string[]; sameOrigin?: string },
+): Array<{ floor: number; item: MessageIllustration; isHistory: boolean }> {
+  const seenKeys = new Set<string>();
+  const byFloor = new Map<number, Array<{ floor: number; item: MessageIllustration; isHistory: boolean }>>();
+
+  const pushToFloor = (floor: number, item: MessageIllustration, isHistory: boolean) => {
+    const key = galleryImageDedupKey(item.imageUrl, opts?.sameOrigin);
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    const bucket = byFloor.get(floor) ?? [];
+    bucket.push({ floor, item, isHistory });
+    byFloor.set(floor, bucket);
+  };
+
+  chat.forEach((msg, floor) => {
+    for (const entry of collectAllMessageIllustrations(msg, opts?.extraThinkTags, opts?.sameOrigin)) {
+      pushToFloor(floor, entry.item, entry.isHistory);
+    }
+  });
+
+  for (const archived of normalizeArchiveList(archiveRaw)) {
+    pushToFloor(archived.floor, archived.item, true);
+  }
+
+  const floors = [...byFloor.keys()].sort((a, b) => a - b);
+  const merged: Array<{ floor: number; item: MessageIllustration; isHistory: boolean }> = [];
+  for (const f of floors) {
+    const bucket = byFloor.get(f) ?? [];
+    const historyPart = bucket.filter((x) => x.isHistory);
+    const activePart = bucket.filter((x) => !x.isHistory);
+    // 升序列表中先排同楼历史图、后排同楼当前生效图；画廊界面 `.reverse()` 后同楼当前图排在前面、历史图紧随其后
+    merged.push(...historyPart, ...activePart);
+  }
+  return merged;
+}
+
+/** 从聊天级画廊归档账本中按已删本地图片路径集合批量剔除失效记录 */
+export function pruneDeletedImageKeysFromChatArchive(
+  archiveRaw: unknown,
+  deletedKeys: Set<string>,
+  sameOrigin?: string,
+): { next: ArchivedChatGalleryItem[]; removed: number; changed: boolean } {
+  const list = normalizeArchiveList(archiveRaw);
+  if (!list.length || deletedKeys.size === 0) return { next: list, removed: 0, changed: false };
+  const next: ArchivedChatGalleryItem[] = [];
+  let removed = 0;
+  for (const entry of list) {
+    const k = normalizeLocalUserImageKey(entry.item.imageUrl, sameOrigin);
+    if (k && deletedKeys.has(k)) {
+      removed += 1;
+      continue;
+    }
+    next.push(entry);
+  }
+  return { next, removed, changed: removed > 0 };
+}
+
+/**
+ * 从单条消息的所有槽位（含顶层 `extra`、全部 `swipe_info[*]`、多版本 `versions[]` 与 `starmap_illust_history`）中彻底删除目标插图。
+ */
+export function removeIllustrationFromMessageEverywhere(
+  message: Record<string, unknown> | null | undefined,
+  target: { illustId?: string; imageUrl?: string },
+  sameOrigin?: string,
+): { removedUrls: string[]; changed: boolean } {
+  if (!message || typeof message !== 'object') return { removedUrls: [], changed: false };
+  const rawId = String(target.illustId ?? '').trim();
+  const verMatch = /^(.*)::v(\d+)$/.exec(rawId);
+  const baseId = verMatch ? verMatch[1] : rawId;
+  const targetVerOnly = Boolean(verMatch);
+  const targetKey = target.imageUrl ? galleryImageDedupKey(target.imageUrl, sameOrigin) : '';
+  if (!rawId && !targetKey) return { removedUrls: [], changed: false };
+
+  const removedUrls = new Set<string>();
+  let changed = false;
+
+  const cleanList = (rawArr: unknown): { next: MessageIllustration[]; slotChanged: boolean } => {
+    if (!Array.isArray(rawArr)) return { next: [], slotChanged: false };
+    let slotChanged = false;
+    const next: MessageIllustration[] = [];
+
+    for (const rawIt of rawArr) {
+      if (!rawIt || typeof rawIt !== 'object') continue;
+      const item = rawIt as MessageIllustration;
+      const itemKey = galleryImageDedupKey(item.imageUrl, sameOrigin);
+      const exactCardMatch =
+        (!targetVerOnly && Boolean(rawId) && item.id === rawId) ||
+        (!targetVerOnly && Boolean(targetKey) && itemKey === targetKey && (!Array.isArray(item.versions) || item.versions.length <= 1));
+
+      if (exactCardMatch) {
+        slotChanged = true;
+        if (item.imageUrl) removedUrls.add(item.imageUrl);
+        if (Array.isArray(item.versions)) {
+          for (const v of item.versions) {
+            if (v?.imageUrl) removedUrls.add(v.imageUrl);
+          }
+        }
+        continue;
+      }
+
+      const idMatchesBase = Boolean(baseId) && item.id === baseId;
+      if (Array.isArray(item.versions) && item.versions.length > 0 && (idMatchesBase || Boolean(targetKey))) {
+        const keptVers = item.versions.filter((v, idx) => {
+          const vKey = galleryImageDedupKey(v?.imageUrl ?? '', sameOrigin);
+          const drop =
+            (Boolean(targetKey) && vKey === targetKey) ||
+            (targetVerOnly && idMatchesBase && Number(verMatch?.[2]) === idx);
+          if (drop && v?.imageUrl) removedUrls.add(v.imageUrl);
+          return !drop;
+        });
+        if (keptVers.length !== item.versions.length) {
+          slotChanged = true;
+          if (keptVers.length === 0) {
+            if (item.imageUrl) removedUrls.add(item.imageUrl);
+            continue;
+          }
+          const activeStillAlive = keptVers.some((v) => galleryImageDedupKey(v.imageUrl, sameOrigin) === itemKey);
+          if (!activeStillAlive) {
+            const survivorIdx = keptVers.length - 1;
+            const survivor = keptVers[survivorIdx];
+            next.push({
+              ...item,
+              ...survivor,
+              versions: keptVers,
+              activeVersionIndex: survivorIdx,
+            });
+          } else {
+            const newIdx = Math.max(0, keptVers.findIndex((v) => galleryImageDedupKey(v.imageUrl, sameOrigin) === itemKey));
+            next.push({
+              ...item,
+              versions: keptVers,
+              activeVersionIndex: newIdx,
+            });
+          }
+          continue;
+        }
+      }
+
+      if (Boolean(targetKey) && itemKey === targetKey) {
+        slotChanged = true;
+        if (item.imageUrl) removedUrls.add(item.imageUrl);
+        continue;
+      }
+
+      next.push(item);
+    }
+
+    if (slotChanged) changed = true;
+    return { next, slotChanged };
+  };
+
+  if (Array.isArray(message.swipe_info)) {
+    for (const sw of message.swipe_info as Array<Record<string, unknown> | undefined>) {
+      const swExtra = sw?.extra as Record<string, unknown> | undefined;
+      if (!swExtra || !(ILLUST_EXTRA_KEY in swExtra)) continue;
+      const res = cleanList(swExtra[ILLUST_EXTRA_KEY]);
+      if (res.slotChanged) {
+        if (res.next.length === 0) delete swExtra[ILLUST_EXTRA_KEY];
+        else swExtra[ILLUST_EXTRA_KEY] = res.next;
+      }
+    }
+  }
+
+  const topExtra = message.extra && typeof message.extra === 'object'
+    ? (message.extra as Record<string, unknown>)
+    : null;
+  if (topExtra) {
+    if (ILLUST_EXTRA_KEY in topExtra) {
+      const resTop = cleanList(topExtra[ILLUST_EXTRA_KEY]);
+      if (resTop.slotChanged) {
+        if (resTop.next.length === 0) {
+          delete topExtra[ILLUST_EXTRA_KEY];
+          delete topExtra[ILLUST_EXTRA_SWIPE_KEY];
+        } else {
+          topExtra[ILLUST_EXTRA_KEY] = resTop.next;
+        }
+      }
+    }
+    if (ILLUST_HISTORY_EXTRA_KEY in topExtra) {
+      const resHist = cleanList(topExtra[ILLUST_HISTORY_EXTRA_KEY]);
+      if (resHist.slotChanged) {
+        if (resHist.next.length === 0) delete topExtra[ILLUST_HISTORY_EXTRA_KEY];
+        else topExtra[ILLUST_HISTORY_EXTRA_KEY] = resHist.next;
+      }
+    }
+  }
+
+  return { removedUrls: [...removedUrls], changed };
+}
+
+/** 从聊天级画廊归档账本中删除指定插图 */
+export function removeIllustrationFromChatGalleryArchive(
+  archiveRaw: unknown,
+  target: { floor?: number; illustId?: string; imageUrl?: string },
+  sameOrigin?: string,
+): { next: ArchivedChatGalleryItem[]; removedUrls: string[]; changed: boolean } {
+  const list = normalizeArchiveList(archiveRaw);
+  if (!list.length) return { next: list, removedUrls: [], changed: false };
+  const rawId = String(target.illustId ?? '').trim();
+  const targetKey = target.imageUrl ? galleryImageDedupKey(target.imageUrl, sameOrigin) : '';
+  const removedUrls = new Set<string>();
+  const next: ArchivedChatGalleryItem[] = [];
+
+  for (const entry of list) {
+    const entryKey = galleryImageDedupKey(entry.item.imageUrl, sameOrigin);
+    const matchByUrl = Boolean(targetKey) && entryKey === targetKey;
+    const matchById =
+      Boolean(rawId) &&
+      (entry.item.id === rawId || entry.item.id.startsWith(`${rawId}::v`)) &&
+      (target.floor === undefined || entry.floor === target.floor);
+    if (matchByUrl || matchById) {
+      removedUrls.add(entry.item.imageUrl);
+      continue;
+    }
+    next.push(entry);
+  }
+
+  return { next, removedUrls: [...removedUrls], changed: next.length !== list.length };
 }
 
 /** 将插图列表写入消息当前 `swipe_id` 槽位，并打上 `swipeId` 与 `storyHash` 标记 */
@@ -2971,13 +3379,44 @@ export function syncMessageIllustOnSwipeOrRegen(
     }
   }
 
-  // 2) 若是原地「重新生成」，连同当前槽位旧插图一并清空；若是向右滑新 Roll 或切到无图的新 Swipe，立即清掉顶层 message.extra 残留
+  // 2) 若是原地「重新生成」，先把当前槽位旧插图转入消息级历史槽位（保证画廊不丢图），再清空当前正文挂载槽位防旧图粘在新正文上；若是向右滑新 Roll 或切到无图的新 Swipe，立即清掉顶层 message.extra 残留
   if (opts?.isRegenerate) {
-    if (topExtra) {
-      delete topExtra[ILLUST_EXTRA_KEY];
-      delete topExtra[ILLUST_EXTRA_SWIPE_KEY];
-    }
     const swExtra = swipeInfoArr[curSwipe]?.extra as Record<string, unknown> | undefined;
+    const toArchive: MessageIllustration[] = [];
+    if (Array.isArray(swExtra?.[ILLUST_EXTRA_KEY])) {
+      toArchive.push(...(swExtra![ILLUST_EXTRA_KEY] as MessageIllustration[]));
+    }
+    if (Array.isArray(topExtra?.[ILLUST_EXTRA_KEY])) {
+      toArchive.push(...(topExtra![ILLUST_EXTRA_KEY] as MessageIllustration[]));
+    }
+    if (toArchive.length > 0) {
+      if (!message.extra || typeof message.extra !== 'object') {
+        message.extra = {};
+      }
+      const targetTop = message.extra as Record<string, unknown>;
+      const existingHist = Array.isArray(targetTop[ILLUST_HISTORY_EXTRA_KEY])
+        ? (targetTop[ILLUST_HISTORY_EXTRA_KEY] as MessageIllustration[])
+        : [];
+      const seen = new Set<string>();
+      const mergedHist: MessageIllustration[] = [];
+      for (const it of [...existingHist, ...toArchive]) {
+        if (!it || typeof it !== 'object' || !it.id || !it.imageUrl) continue;
+        const k = galleryImageDedupKey(it.imageUrl);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        mergedHist.push(it);
+      }
+      if (mergedHist.length > 0) {
+        targetTop[ILLUST_HISTORY_EXTRA_KEY] = mergedHist;
+      }
+    }
+    const curTop = message.extra && typeof message.extra === 'object'
+      ? (message.extra as Record<string, unknown>)
+      : null;
+    if (curTop) {
+      delete curTop[ILLUST_EXTRA_KEY];
+      delete curTop[ILLUST_EXTRA_SWIPE_KEY];
+    }
     if (swExtra) delete swExtra[ILLUST_EXTRA_KEY];
     return;
   }

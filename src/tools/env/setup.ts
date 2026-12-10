@@ -23,6 +23,7 @@ import {
   switchApiStationById,
 } from '../ecosystem';
 import { applyIllustTarget, currentLiveIllustTarget } from '../illust/engine';
+import { applyTtsVoiceTarget, currentLiveTtsVoiceId } from '../tts/engine';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, setModel, withoutModelGuard, writePresetModel, type ModelChoice } from '../model';
 import { updateSource } from '../sources';
 import { openDrawer } from '../../shell/drawers';
@@ -71,7 +72,7 @@ export function migrateAll(): void {
 }
 
 export function profileEmpty(p: EnvProfile): boolean {
-  return !p.preset && !p.model && !p.apiStation && !p.illustTarget && !p.wardrobeSnap && !p.acuTemplate && !p.acuPlot && !p.theme && !Object.keys(p.worlds ?? {}).length && !Object.keys(p.regex ?? {}).length;
+  return !p.preset && !p.model && !p.apiStation && !p.illustTarget && !p.ttsVoice && !p.wardrobeSnap && !p.acuTemplate && !p.acuPlot && !p.theme && !Object.keys(p.worlds ?? {}).length && !Object.keys(p.regex ?? {}).length;
 }
 
 /** 这张卡哪些项是本卡专用（美化、人设除外）。 */
@@ -82,6 +83,7 @@ export function overriddenKeys(p: EnvProfile | undefined): string[] {
     ...(p.preset ? ['preset'] : []),
     ...(p.model ? ['model'] : []),
     ...(p.illustTarget ? ['illustTarget'] : []),
+    ...(p.ttsVoice ? ['ttsVoice'] : []),
     ...(p.wardrobeSnap ? ['wardrobeSnap'] : []),
     ...(p.acuTemplate ? ['acuTemplate'] : []),
     ...(p.acuPlot ? ['acuPlot'] : []),
@@ -113,6 +115,7 @@ function setProfileKey(p: EnvProfile, key: string, value: unknown): void {
   else if (key === 'model') { if (value === undefined) delete p.model; else p.model = value as ModelChoice; }
   else if (key === 'apiStation') { if (!value) delete p.apiStation; else p.apiStation = String(value); }
   else if (key === 'illustTarget') { if (!value) delete p.illustTarget; else p.illustTarget = String(value); }
+  else if (key === 'ttsVoice') { if (!value) delete p.ttsVoice; else p.ttsVoice = String(value); }
   else if (key === 'wardrobeSnap') { if (!value) delete p.wardrobeSnap; else p.wardrobeSnap = String(value); }
   else if (key === 'acuTemplate') { if (!value) delete p.acuTemplate; else p.acuTemplate = String(value); }
   else if (key === 'acuPlot') { if (!value) delete p.acuPlot; else p.acuPlot = String(value); }
@@ -126,6 +129,7 @@ export function profileValue(p: EnvProfile, key: string): unknown {
   if (key === 'model') return p.model;
   if (key === 'apiStation') return p.apiStation;
   if (key === 'illustTarget') return p.illustTarget;
+  if (key === 'ttsVoice') return p.ttsVoice;
   if (key === 'wardrobeSnap') return p.wardrobeSnap;
   if (key === 'acuTemplate') return p.acuTemplate;
   if (key === 'acuPlot') return p.acuPlot;
@@ -142,6 +146,7 @@ export function liveValue(key: string): unknown {
   if (key === 'model') return currentModel();
   if (key === 'apiStation') return currentApiStationId();
   if (key === 'illustTarget') return currentLiveIllustTarget();
+  if (key === 'ttsVoice') return currentLiveTtsVoiceId();
   if (key === 'wardrobeSnap') return currentWardrobeSnapKey();
   if (key === 'acuTemplate') return '';
   if (key === 'acuPlot') return currentAcuPlotPresetName();
@@ -183,6 +188,10 @@ export async function applyLive(changes: Record<string, unknown>, { inChatLoad =
   const illustTarget = changes.illustTarget as string | undefined;
   if (illustTarget && illustTarget !== currentLiveIllustTarget()) {
     if (applyIllustTarget(illustTarget, true, { fromAutoApply: true })) done.push('illustTarget');
+  }
+  const ttsVoice = changes.ttsVoice as string | undefined;
+  if (ttsVoice && ttsVoice !== currentLiveTtsVoiceId()) {
+    if (applyTtsVoiceTarget(ttsVoice, true, { fromAutoApply: true })) done.push('ttsVoice');
   }
   const wardrobeSnap = changes.wardrobeSnap as string | undefined;
   if (wardrobeSnap && wardrobeSnap !== currentWardrobeSnapKey()) {

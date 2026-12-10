@@ -93,7 +93,15 @@ import {
   parseStylePresetsJsonImport,
   parseStylePresetsZipEntries,
   prepareDirectorTransportMessages,
+  CHAT_GALLERY_ARCHIVE_META_KEY,
+  collectAllMessageIllustrations,
+  ILLUST_HISTORY_EXTRA_KEY,
+  mergeChatGalleryIllustrations,
+  pruneDeletedImageKeysFromChatArchive,
   pruneDeletedImageKeysFromMessage,
+  removeIllustrationFromChatGalleryArchive,
+  removeIllustrationFromMessageEverywhere,
+  upsertChatGalleryArchive,
   type DirectorTransportConfig,
   type DirectorTransportPresetTier,
   resolveGenerationSize,
@@ -2568,17 +2576,95 @@ export function readMessageIllustrations(message: Any): MessageIllustration[] {
   return resolveSwipeIllustrations(message, settings().thinkTags);
 }
 
+/** 读取单条消息产生过的全部插图（含当前 Swipe、其他 Swipe、重绘历史版本与原地重生成历史，供画廊与联动图库读取） */
+export function readGalleryMessageIllustrations(message: Any): MessageIllustration[] {
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  return collectAllMessageIllustrations(message, settings().thinkTags, origin).map((x) => x.item);
+}
+
+function saveChatMetadataSafely(c: Any): void {
+  try {
+    if (typeof c?.saveMetadataDebounced === 'function') c.saveMetadataDebounced();
+    else if (typeof c?.saveMetadata === 'function') void c.saveMetadata();
+  } catch { /* ignore read-only metadata host */ }
+}
+
+function writeChatGalleryArchiveRaw(c: Any, nextArchive: unknown): void {
+  try {
+    if (c?.chatMetadata && typeof c.chatMetadata === 'object') {
+      const arr = Array.isArray(nextArchive) ? nextArchive : [];
+      if (arr.length === 0) delete c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY];
+      else c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY] = arr;
+      saveChatMetadataSafely(c);
+    } else if (typeof c?.updateChatMetadata === 'function') {
+      const arr = Array.isArray(nextArchive) ? nextArchive : [];
+      c.updateChatMetadata({ [CHAT_GALLERY_ARCHIVE_META_KEY]: arr }, false);
+    }
+  } catch { /* ignore */ }
+}
+
+/**
+ * 将当前聊天各楼层已有的插图（含各 Swipe 与历史版本）同步备份进 `chatMetadata.starmap_chat_gallery_archive`：
+ * - 确保即便用户打开旧存档后立刻点酒馆「重新生成」（触发 `chat.pop()` 删掉旧楼对象），之前生过的图也不会从当前对话画廊消失。
+ */
+export function backfillChatGalleryArchiveFromCurrentChat(): void {
+  const c = ctx();
+  const chat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
+  if (!chat.length || !c?.chatMetadata || typeof c.chatMetadata !== 'object') return;
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  const prevRaw = c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY];
+  const prevLen = Array.isArray(prevRaw) ? prevRaw.length : 0;
+  let archive = prevRaw;
+  let touched = false;
+  chat.forEach((msg, floor) => {
+    const all = collectAllMessageIllustrations(msg, settings().thinkTags, origin);
+    if (all.length > 0) {
+      archive = upsertChatGalleryArchive(archive, floor, all.map((x) => x.item), origin);
+      touched = true;
+    }
+  });
+  if (touched && Array.isArray(archive) && archive.length !== prevLen) {
+    writeChatGalleryArchiveRaw(c, archive);
+  }
+}
+
+/** 列出当前对话画廊的全部插图（合并当前各楼层、历史 Swipe、重绘旧版本及重新生成前归档的历史图） */
+export function listCurrentChatGalleryIllustrations(): Array<{
+  floor: number;
+  item: MessageIllustration;
+  isHistory: boolean;
+}> {
+  const c = ctx();
+  const chat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  return mergeChatGalleryIllustrations(
+    chat,
+    c?.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY],
+    { extraThinkTags: settings().thinkTags, sameOrigin: origin },
+  );
+}
+
 export function writeMessageIllustrations(messageId: number, list: MessageIllustration[]): void {
   const c = ctx();
   const message = c.chat?.[messageId];
   if (!message) return;
   applySwipeIllustrationsToMessage(message, list, settings().thinkTags);
+  if (list.length > 0 && c.chatMetadata && typeof c.chatMetadata === 'object') {
+    const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const nextArchive = upsertChatGalleryArchive(
+      c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY],
+      messageId,
+      list,
+      origin,
+    );
+    writeChatGalleryArchiveRaw(c, nextArchive);
+  }
   if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
   else void c.saveChat?.();
   illustTick.value++;
 }
 
-/** 监听酒馆右滑 Roll (Swipe) 与重新生成 (Regenerate) 事件，第一时间清空顶层 `message.extra` 防止旧图被克隆进新回复 */
+/** 监听酒馆右滑 Roll (Swipe) 与重新生成 (Regenerate) 事件，先归档旧图保障画廊不丢图，再清空顶层 `message.extra` 防止旧图克隆进新正文 */
 export function handleMessageSwipedOrRegenerated(
   messageId: number,
   opts?: { previousSwipeId?: number; pendingGeneration?: boolean; isRegenerate?: boolean },
@@ -2586,6 +2672,19 @@ export function handleMessageSwipedOrRegenerated(
   const c = ctx();
   const message = c.chat?.[messageId];
   if (!message) return;
+  if (c.chatMetadata && typeof c.chatMetadata === 'object') {
+    const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const existingAll = collectAllMessageIllustrations(message, settings().thinkTags, origin);
+    if (existingAll.length > 0) {
+      const nextArchive = upsertChatGalleryArchive(
+        c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY],
+        messageId,
+        existingAll.map((x) => x.item),
+        origin,
+      );
+      writeChatGalleryArchiveRaw(c, nextArchive);
+    }
+  }
   syncMessageIllustOnSwipeOrRegen(message, opts);
   if (floorErrors.value[messageId]) {
     const nextErr = { ...floorErrors.value };
@@ -2595,17 +2694,35 @@ export function handleMessageSwipedOrRegenerated(
   illustTick.value++;
 }
 
-export function deleteMessageIllustration(messageId: number, illustId: string): void {
+export function deleteMessageIllustration(messageId: number, illustId: string, imageUrl?: string): void {
   const c = ctx();
   const message = c.chat?.[messageId];
-  if (!message) return;
   if (illustErrors.value[illustId]) {
     const nextErr = { ...illustErrors.value };
     delete nextErr[illustId];
     illustErrors.value = nextErr;
   }
-  const next = readMessageIllustrations(message).filter((x) => x.id !== illustId);
-  writeMessageIllustrations(messageId, next);
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  let chatChanged = false;
+  if (message) {
+    const res = removeIllustrationFromMessageEverywhere(message, { illustId, imageUrl }, origin);
+    chatChanged = res.changed;
+  }
+  if (c.chatMetadata && typeof c.chatMetadata === 'object') {
+    const archRes = removeIllustrationFromChatGalleryArchive(
+      c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY],
+      { floor: messageId, illustId, imageUrl },
+      origin,
+    );
+    if (archRes.changed) {
+      writeChatGalleryArchiveRaw(c, archRes.next);
+    }
+  }
+  if (chatChanged) {
+    if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
+    else void c.saveChat?.();
+  }
+  illustTick.value++;
 }
 
 export interface ServerAlbumImageItem {
@@ -2706,50 +2823,97 @@ export async function deleteServerImageByPath(rawPathOrUrl: string): Promise<boo
 export async function removeIllustrationAndFile(
   messageId: number,
   illustId: string,
-  opts?: { deleteDiskFile?: boolean },
+  opts?: { deleteDiskFile?: boolean; imageUrl?: string },
 ): Promise<void> {
   const c = ctx();
   const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
   const message = chat[messageId];
-  if (!message) return;
-
-  const target = readMessageIllustrations(message).find((x) => x.id === illustId);
-  deleteMessageIllustration(messageId, illustId);
-
-  if (!target || opts?.deleteDiskFile === false) return;
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
 
   const candidateUrls = new Set<string>();
-  if (target.imageUrl) candidateUrls.add(target.imageUrl);
-  if (Array.isArray(target.versions)) {
-    for (const v of target.versions) {
-      if (v?.imageUrl) candidateUrls.add(v.imageUrl);
+  if (opts?.imageUrl) candidateUrls.add(opts.imageUrl);
+
+  if (message && typeof message === 'object') {
+    const res = removeIllustrationFromMessageEverywhere(
+      message as Record<string, unknown>,
+      { illustId, imageUrl: opts?.imageUrl },
+      origin,
+    );
+    for (const u of res.removedUrls) candidateUrls.add(u);
+    if (res.changed) {
+      if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
+      else void c.saveChat?.();
     }
   }
-  if (!candidateUrls.size) return;
 
-  // 检查剩余楼层（含其他 Swipe）是否仍引用相同图片路径，防止误删被多处引用的图
-  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  // 若该历史图原本归档在其他楼层或 chatMetadata 历史账本中，一并清理干净
+  for (let idx = 0; idx < chat.length; idx++) {
+    if (idx === messageId) continue;
+    const other = chat[idx];
+    if (!other || typeof other !== 'object' || !opts?.imageUrl) continue;
+    const resOther = removeIllustrationFromMessageEverywhere(
+      other as Record<string, unknown>,
+      { illustId, imageUrl: opts.imageUrl },
+      origin,
+    );
+    for (const u of resOther.removedUrls) candidateUrls.add(u);
+    if (resOther.changed) {
+      if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
+      else void c.saveChat?.();
+    }
+  }
+
+  if (c.chatMetadata && typeof c.chatMetadata === 'object') {
+    const archRes = removeIllustrationFromChatGalleryArchive(
+      c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY],
+      { floor: messageId, illustId, imageUrl: opts?.imageUrl },
+      origin,
+    );
+    for (const u of archRes.removedUrls) candidateUrls.add(u);
+    if (archRes.changed) {
+      writeChatGalleryArchiveRaw(c, archRes.next);
+    }
+  }
+
+  if (illustErrors.value[illustId]) {
+    const nextErr = { ...illustErrors.value };
+    delete nextErr[illustId];
+    illustErrors.value = nextErr;
+  }
+  illustTick.value++;
+
+  if (opts?.deleteDiskFile === false || !candidateUrls.size) return;
+
+  // 检查剩余楼层（含其他 Swipe、历史槽位与画廊归档账本）是否仍引用相同图片路径，防止误删被多处引用的图
   const stillUsedKeys = new Set<string>();
-  for (const msg of chat) {
-    if (!msg || typeof msg !== 'object') continue;
-    const scanArr = (arr: unknown) => {
-      if (!Array.isArray(arr)) return;
-      for (const rawIt of arr) {
-        const it = rawIt as MessageIllustration | undefined;
-        if (!it || typeof it !== 'object') continue;
-        const k = normalizeLocalUserImageKey(it.imageUrl, origin);
-        if (k) stillUsedKeys.add(k);
-        if (Array.isArray(it.versions)) {
-          for (const v of it.versions) {
-            const vk = normalizeLocalUserImageKey(v?.imageUrl ?? '', origin);
-            if (vk) stillUsedKeys.add(vk);
-          }
+  const scanArr = (arr: unknown) => {
+    if (!Array.isArray(arr)) return;
+    for (const rawIt of arr) {
+      const it = rawIt as MessageIllustration | undefined;
+      if (!it || typeof it !== 'object') continue;
+      const k = normalizeLocalUserImageKey(it.imageUrl, origin);
+      if (k) stillUsedKeys.add(k);
+      if (Array.isArray(it.versions)) {
+        for (const v of it.versions) {
+          const vk = normalizeLocalUserImageKey(v?.imageUrl ?? '', origin);
+          if (vk) stillUsedKeys.add(vk);
         }
       }
-    };
+    }
+  };
+  for (const msg of chat) {
+    if (!msg || typeof msg !== 'object') continue;
     scanArr(msg.extra?.starmap_illust);
+    scanArr(msg.extra?.[ILLUST_HISTORY_EXTRA_KEY]);
     if (Array.isArray(msg.swipe_info)) {
       for (const sw of msg.swipe_info) scanArr(sw?.extra?.starmap_illust);
+    }
+  }
+  const remainingArchive = c.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY];
+  if (Array.isArray(remainingArchive)) {
+    for (const entry of remainingArchive) {
+      const ak = normalizeLocalUserImageKey(entry?.item?.imageUrl ?? '', origin);
+      if (ak) stillUsedKeys.add(ak);
     }
   }
 
@@ -2761,7 +2925,7 @@ export async function removeIllustrationAndFile(
   }
 }
 
-/** 获取当前聊天存档内全部生效的本地 `/user/images/...` 插图条目（供 ST-Bai-Discord-Gallery 等联动插件免硬编码读取） */
+/** 获取当前聊天存档内全部保留的本地 `/user/images/...` 插图条目（含重生成楼层与各 Swipe 历史，供画廊与联动图库读取） */
 export function collectCurrentChatGalleryRefs(): Array<{
   floor: number;
   id: string;
@@ -2770,36 +2934,32 @@ export function collectCurrentChatGalleryRefs(): Array<{
   fileName: string;
   src: string;
 }> {
-  const c = ctx();
-  const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const out: Array<{ floor: number; id: string; imageUrl: string; folder: string; fileName: string; src: string }> = [];
-  chat.forEach((msg, floor) => {
-    for (const it of readMessageIllustrations(msg)) {
-      const ref = parseLocalUserImageRef(it.imageUrl, origin);
-      if (ref) {
-        out.push({
-          floor,
-          id: it.id,
-          imageUrl: it.imageUrl,
-          folder: ref.folder,
-          fileName: ref.fileName,
-          src: ref.src,
-        });
-      }
+  for (const { floor, item } of listCurrentChatGalleryIllustrations()) {
+    const ref = parseLocalUserImageRef(item.imageUrl, origin);
+    if (ref) {
+      out.push({
+        floor,
+        id: item.id,
+        imageUrl: item.imageUrl,
+        folder: ref.folder,
+        fileName: ref.fileName,
+        src: ref.src,
+      });
     }
-  });
+  }
   return out;
 }
 
 /**
  * 根据已被删除的本地图片路径集合（如 `MEDIA_ATTACHMENT_DELETED` 或图库投递删除回调），
- * 立即从当前聊天存档的所有楼层与画廊中剔除对应失效记录并持久化。
+ * 立即从当前聊天存档的所有楼层与画廊归档账本中剔除对应失效记录并持久化。
  */
 export function pruneChatIllustrationsByImagePaths(paths: string[]): number {
   const c = ctx();
   const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
-  if (!chat.length || !paths.length) return 0;
+  if ((!chat.length && !c?.chatMetadata) || !paths.length) return 0;
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const deletedKeys = new Set<string>();
   for (const p of paths) {
@@ -2808,18 +2968,32 @@ export function pruneChatIllustrationsByImagePaths(paths: string[]): number {
   }
   if (!deletedKeys.size) return 0;
 
-  let removed = 0;
+  let removedChat = 0;
   for (const msg of chat) {
     if (msg && typeof msg === 'object') {
-      removed += pruneDeletedImageKeysFromMessage(msg as Record<string, unknown>, deletedKeys, origin);
+      removedChat += pruneDeletedImageKeysFromMessage(msg as Record<string, unknown>, deletedKeys, origin);
     }
   }
-  if (removed > 0) {
+  let removedArchive = 0;
+  if (c?.chatMetadata && typeof c.chatMetadata === 'object') {
+    const archRes = pruneDeletedImageKeysFromChatArchive(
+      c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY],
+      deletedKeys,
+      origin,
+    );
+    if (archRes.changed) {
+      removedArchive = archRes.removed;
+      writeChatGalleryArchiveRaw(c, archRes.next);
+    }
+  }
+  if (removedChat > 0) {
     if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
     else void c.saveChat?.();
+  }
+  if (removedChat > 0 || removedArchive > 0) {
     illustTick.value++;
   }
-  return removed;
+  return removedChat + removedArchive;
 }
 
 let reconcileRunning: Promise<number> | null = null;
@@ -2833,7 +3007,8 @@ let lastFullReconcileAt = 0;
 export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Promise<number> {
   const c = ctx();
   const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
-  if (!chat.length || typeof fetch !== 'function') return 0;
+  const hasArchive = Array.isArray(c?.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY]);
+  if ((!chat.length && !hasArchive) || typeof fetch !== 'function') return 0;
 
   if (!onlyUrls?.length) {
     const now = Date.now();
@@ -2852,26 +3027,34 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
         if (ref) candidates.set(ref.key, ref.src);
       }
     } else {
-      for (const msg of chat) {
-        if (!msg || typeof msg !== 'object') continue;
-        const collectFromArr = (arr: unknown) => {
-          if (!Array.isArray(arr)) return;
-          for (const rawIt of arr) {
-            if (!rawIt || typeof rawIt !== 'object') continue;
-            const it = rawIt as MessageIllustration;
-            const ref = parseLocalUserImageRef(it.imageUrl, origin);
-            if (ref) candidates.set(ref.key, ref.src);
-            if (Array.isArray(it.versions)) {
-              for (const v of it.versions) {
-                const vr = parseLocalUserImageRef(v?.imageUrl ?? '', origin);
-                if (vr) candidates.set(vr.key, vr.src);
-              }
+      const collectFromArr = (arr: unknown) => {
+        if (!Array.isArray(arr)) return;
+        for (const rawIt of arr) {
+          if (!rawIt || typeof rawIt !== 'object') continue;
+          const it = rawIt as MessageIllustration;
+          const ref = parseLocalUserImageRef(it.imageUrl, origin);
+          if (ref) candidates.set(ref.key, ref.src);
+          if (Array.isArray(it.versions)) {
+            for (const v of it.versions) {
+              const vr = parseLocalUserImageRef(v?.imageUrl ?? '', origin);
+              if (vr) candidates.set(vr.key, vr.src);
             }
           }
-        };
+        }
+      };
+      for (const msg of chat) {
+        if (!msg || typeof msg !== 'object') continue;
         collectFromArr(msg.extra?.starmap_illust);
+        collectFromArr(msg.extra?.[ILLUST_HISTORY_EXTRA_KEY]);
         if (Array.isArray(msg.swipe_info)) {
           for (const sw of msg.swipe_info) collectFromArr(sw?.extra?.starmap_illust);
+        }
+      }
+      const rawArch = c?.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY];
+      if (Array.isArray(rawArch)) {
+        for (const entry of rawArch) {
+          const ref = parseLocalUserImageRef(entry?.item?.imageUrl ?? '', origin);
+          if (ref) candidates.set(ref.key, ref.src);
         }
       }
     }

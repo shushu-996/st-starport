@@ -6,6 +6,7 @@ import { GlobalTabs, GlobalToolbox } from './pages/GlobalToolbox';
 import { GreetingsView } from './pages/GreetingsView';
 import { DropHint, ImportButton, useDropImport } from './quickImport';
 import { VarsView } from './VarsView';
+import { VoiceStudioPage } from './pages/VoiceStudioPage';
 import type { ViewId } from './views';
 
 /** 全局工具箱 inside the dock (phones / no shell): sub-tabs + 导入, and drop-to-import. */
@@ -28,6 +29,7 @@ export default function PanelBody({ tab }: { tab: ViewId }) {
       {tab === 'card' && <CardPage />}
       {tab === 'greetings' && <GreetingsView />}
       {tab === 'illust' && <IllustChatView />}
+      {tab === 'voice' && <VoiceStudioPage compact />}
       {tab === 'notebook' && <NotebookView mode="chat" />}
       {tab === 'global' && <DockGlobal />}
     </>

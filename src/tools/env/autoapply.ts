@@ -19,6 +19,7 @@ import { decodeWardrobeSnapKey } from '../../core/ecosystem';
 import { unnamedRegex } from '../../core/setup';
 import { currentApiStationId, readApiSwitcherStations, wardrobeMetaOf } from '../ecosystem';
 import { currentLiveIllustTarget, illustTargetLabel } from '../illust/engine';
+import { currentLiveTtsVoiceId, ttsVoiceLabel } from '../tts/engine';
 
 export interface PluginNeed { id: string; name: string; status: 'disabled' | 'missing' }
 
@@ -30,6 +31,7 @@ export interface ApplyPlan {
   /** Model to end up on (card's, else its preset's); checked again after the preset switch. */
   model?: ModelChoice;
   illustTarget?: string;
+  ttsVoice?: string;
   wardrobeSnap?: string;
   worldsOn: string[];
   worldsOff: string[];
@@ -65,6 +67,11 @@ export function planFor(char: Any): ApplyPlan {
   // --- 本卡专属生图画风/方案
   if (profile?.illustTarget && profile.illustTarget !== currentLiveIllustTarget()) {
     plan.illustTarget = profile.illustTarget;
+  }
+
+  // --- 本卡专属星声配音音色
+  if (profile?.ttsVoice && profile.ttsVoice !== currentLiveTtsVoiceId()) {
+    plan.ttsVoice = profile.ttsVoice;
   }
 
   // --- 本卡专属人设衣柜状态快照
@@ -115,7 +122,7 @@ export function planFor(char: Any): ApplyPlan {
 }
 
 export function planHasChanges(p: ApplyPlan): boolean {
-  return !!p.apiStation || !!p.preset || (!!p.model && !sameModel(p.model, currentModel())) || !!p.illustTarget || !!p.wardrobeSnap || p.worldsOn.length > 0 || p.worldsOff.length > 0 || p.regexOn.length > 0 || p.regexOff.length > 0;
+  return !!p.apiStation || !!p.preset || (!!p.model && !sameModel(p.model, currentModel())) || !!p.illustTarget || !!p.ttsVoice || !!p.wardrobeSnap || p.worldsOn.length > 0 || p.worldsOff.length > 0 || p.regexOn.length > 0 || p.regexOff.length > 0;
 }
 
 /** 计划里要换的项（setup.ts 的键）。 */
@@ -125,6 +132,7 @@ function targetsOf(plan: ApplyPlan, withModel: boolean): Record<string, unknown>
   if (plan.preset) t.preset = plan.preset;
   if (withModel && plan.model && !sameModel(plan.model, currentModel())) t.model = plan.model;
   if (plan.illustTarget) t.illustTarget = plan.illustTarget;
+  if (plan.ttsVoice) t.ttsVoice = plan.ttsVoice;
   if (plan.wardrobeSnap) t.wardrobeSnap = plan.wardrobeSnap;
   for (const w of plan.worldsOn) t[`w:${w}`] = true;
   for (const w of plan.worldsOff) t[`w:${w}`] = false;
@@ -167,6 +175,7 @@ export async function applyPlan(plan: ApplyPlan, opts: { deferModel?: boolean; o
   }
   if (done.has('model')) changes.push(`模型换成 ${modelLabel(plan.model!)}`);
   if (done.has('illustTarget')) changes.push(`生图切换为「${illustTargetLabel(plan.illustTarget)}」`);
+  if (done.has('ttsVoice')) changes.push(`配音切换为「${ttsVoiceLabel(plan.ttsVoice)}」`);
   if (done.has('wardrobeSnap')) {
     const parsed = decodeWardrobeSnapKey(plan.wardrobeSnap);
     const snapName = parsed ? wardrobeMetaOf(parsed.avatarId)?.presets.find((p) => p.id === parsed.presetId)?.name : '';

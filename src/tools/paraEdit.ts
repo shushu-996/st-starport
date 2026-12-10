@@ -21,6 +21,7 @@ import {
 } from '../core/paraEdit';
 import { APP_NAME, chatBusy, ctx, saveSettings, settings, toast } from '../st/st';
 import { callDirectorModel, generateIllustrationForMessage, getIllustConfig } from './illust/engine';
+import { getTtsConfig, speakSelectedPassage } from './tts/engine';
 import { addQuoteMarkFromChatFloor, openNotebook } from './notebook';
 
 export type ParaEditTrigger = 'select' | 'dblclick' | 'triple' | 'off';
@@ -414,6 +415,8 @@ export function installParagraphQuickEdit(): void {
   let multiBtnEl: HTMLButtonElement | null = null;
   let sep2El: HTMLSpanElement | null = null;
   let quoteBtnEl: HTMLButtonElement | null = null;
+  let ttsSepEl: HTMLSpanElement | null = null;
+  let ttsBtnEl: HTMLButtonElement | null = null;
   let multiBarEl: HTMLDivElement | null = null;
   let pendingSelection: SelectionSnap | null = null;
   let recentSelection: (SelectionSnap & { expiresAt: number }) | null = null;
@@ -742,7 +745,31 @@ export function installParagraphQuickEdit(): void {
       ev.stopPropagation();
     });
 
-    pillEl.append(editBtnEl, sepEl, illustBtnEl, sepMultiEl, multiBtnEl, sep2El, quoteBtnEl);
+    ttsSepEl = document.createElement('span');
+    ttsSepEl.className = 'stm-sel-pill-sep';
+    ttsSepEl.setAttribute('aria-hidden', 'true');
+
+    ttsBtnEl = document.createElement('button');
+    ttsBtnEl.type = 'button';
+    ttsBtnEl.className = 'stm-sel-pill-act';
+    ttsBtnEl.title = '星声：朗读选中的文字';
+    ttsBtnEl.innerHTML = '<i class="fa-solid fa-volume-high stm-sel-pill-voice" aria-hidden="true"></i><span>朗读</span>';
+    ttsBtnEl.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const snap = consumeSnap();
+      if (!snap) return;
+      const mesId = Number(snap.mesEl.getAttribute('mesid'));
+      const msg = Number.isFinite(mesId) ? ctx().chat?.[mesId] : null;
+      try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+      void speakSelectedPassage(snap.text, {
+        mesId: Number.isFinite(mesId) ? mesId : undefined,
+        charName: String(msg?.name ?? ''),
+        isUser: Boolean(msg?.is_user),
+      });
+    });
+
+    pillEl.append(editBtnEl, sepEl, illustBtnEl, sepMultiEl, multiBtnEl, sep2El, quoteBtnEl, ttsSepEl, ttsBtnEl);
     document.body.appendChild(pillEl);
     return pillEl;
   };
@@ -837,8 +864,12 @@ export function installParagraphQuickEdit(): void {
     if (sepEl) sepEl.hidden = !(canEdit && canIllust);
     if (sep2El) sep2El.hidden = !(canEdit || canIllust);
     if (quoteBtnEl) quoteBtnEl.hidden = false;
+    const ttsCfg = getTtsConfig();
+    const canSpeak = ttsCfg.enabled && ttsCfg.selectionPillEnabled;
+    if (ttsSepEl) ttsSepEl.hidden = !canSpeak;
+    if (ttsBtnEl) ttsBtnEl.hidden = !canSpeak;
 
-    const btnCount = (canEdit ? 1 : 0) + (canIllust ? 2 : 0) + 1;
+    const btnCount = (canEdit ? 1 : 0) + (canIllust ? 2 : 0) + 1 + (canSpeak ? 1 : 0);
     const estW = btnCount * 66;
     pill.hidden = false;
     applyPillLayout(pill, range, estW);

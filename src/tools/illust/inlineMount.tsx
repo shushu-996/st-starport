@@ -37,6 +37,7 @@ import { confirmText, ctx, currentCharacter, settings, toast, type Any, type Ill
 import {
   activeUserInfo,
   addIllustrationToUserRotation,
+  backfillChatGalleryArchiveFromCurrentChat,
   bindImageAsCharacterRef,
   cancelFloorGeneration,
   cancelIllustCardGeneration,
@@ -1336,6 +1337,7 @@ export function installIllustChatIntegration(): void {
     if (et[k]) {
       es?.on(et[k], () => {
         if (k === 'CHAT_CHANGED') {
+          backfillChatGalleryArchiveFromCurrentChat();
           illustTick.value++;
           setTimeout(() => { void reconcileMissingChatIllustrations(); }, 700);
         }
@@ -1343,6 +1345,7 @@ export function installIllustChatIntegration(): void {
       });
     }
   }
+  backfillChatGalleryArchiveFromCurrentChat();
 
   if (et.MESSAGE_DELETED) {
     es?.on(et.MESSAGE_DELETED, () => {
@@ -1372,17 +1375,24 @@ export function installIllustChatIntegration(): void {
     });
   }
 
-  // 点击「重新生成 (regenerate)」或「swipe 生成」启动瞬间：提前清理目标楼层残留顶层插图，杜绝生成期间或落盘后旧图回魂
+  // 点击「重新生成 (regenerate)」或「swipe 生成」启动瞬间：先确保本存档已有插图已归档进 chatMetadata（防酒馆 regenerate pop 消息后画廊丢图），再清理待生成槽位残留防旧图粘在新正文上
   if (et.GENERATION_STARTED) {
     es?.on(et.GENERATION_STARTED, (type: unknown, _opts: unknown, dryRun: unknown) => {
       if (dryRun) return;
       if (type === 'regenerate' || type === 'swipe') {
+        backfillChatGalleryArchiveFromCurrentChat();
         const lastIdx = Array.isArray(c.chat) ? c.chat.length - 1 : -1;
-        if (lastIdx >= 0 && c.chat[lastIdx] && !c.chat[lastIdx].is_user) {
-          handleMessageSwipedOrRegenerated(lastIdx, {
-            isRegenerate: type === 'regenerate',
-            pendingGeneration: true,
-          });
+        const lastMsg = lastIdx >= 0 ? c.chat[lastIdx] : null;
+        if (lastMsg && !lastMsg.is_user) {
+          const rawMes = typeof lastMsg.mes === 'string' ? lastMsg.mes.trim() : '';
+          // 酒馆点击 Regenerate 时常在 GENERATION_STARTED 前先 pop 掉最后一条 AI 消息；此时 lastIdx 指向的是上一条已完结消息，绝不能误清上一楼的正文插图
+          const isInPlacePlaceholder = !rawMes || rawMes === '...';
+          if (type === 'swipe' || isInPlacePlaceholder) {
+            handleMessageSwipedOrRegenerated(lastIdx, {
+              isRegenerate: type === 'regenerate',
+              pendingGeneration: true,
+            });
+          }
           syncAllChatIllustrationsSoon(0);
         }
       }

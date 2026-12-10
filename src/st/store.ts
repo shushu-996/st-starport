@@ -23,6 +23,11 @@ function localSnapshot(): StoreSnapshot {
   const rawIllust = s.illust && typeof s.illust === 'object' && Object.keys(s.illust as object).length > 0
     ? { ...(s.illust as Record<string, unknown>) }
     : undefined;
+  let rawTts: Record<string, unknown> | undefined;
+  if (s.tts && typeof s.tts === 'object' && Object.keys(s.tts as object).length > 0) {
+    rawTts = { ...(s.tts as Record<string, unknown>) };
+    delete rawTts.apiKey;
+  }
   const rawThemeStudioSync = s.themeStudioSync && typeof s.themeStudioSync === 'object' && Object.keys(s.themeStudioSync as object).length > 0
     ? { ...(s.themeStudioSync as Record<string, unknown>) }
     : undefined;
@@ -30,6 +35,7 @@ function localSnapshot(): StoreSnapshot {
     data,
     deleted: (settings().deleted ?? {}) as StoreSnapshot['deleted'],
     ...(rawIllust ? { illust: rawIllust } : {}),
+    ...(rawTts ? { tts: rawTts } : {}),
     ...(rawThemeStudioSync ? { themeStudioSync: rawThemeStudioSync } : {}),
   };
 }
@@ -43,6 +49,18 @@ function applySnapshot(snap: StoreSnapshot): void {
     const snapStamp = typeof snap.illust.updatedAt === 'string' ? snap.illust.updatedAt : '';
     if (!curIllust || Object.keys(curIllust).length === 0 || snapStamp >= curStamp) {
       s.illust = { ...snap.illust };
+    }
+  }
+  if (snap.tts && typeof snap.tts === 'object' && Object.keys(snap.tts).length > 0) {
+    const curTts = s.tts as Record<string, unknown> | undefined;
+    const curStamp = typeof curTts?.updatedAt === 'string' ? curTts.updatedAt : '';
+    const snapStamp = typeof snap.tts.updatedAt === 'string' ? snap.tts.updatedAt : '';
+    if (!curTts || Object.keys(curTts).length === 0 || snapStamp >= curStamp) {
+      const preservedKey = typeof curTts?.apiKey === 'string' ? curTts.apiKey : '';
+      s.tts = {
+        ...snap.tts,
+        ...(preservedKey ? { apiKey: preservedKey } : {}),
+      };
     }
   }
   if (snap.themeStudioSync && typeof snap.themeStudioSync === 'object' && Object.keys(snap.themeStudioSync).length > 0) {
@@ -63,6 +81,7 @@ async function readFile(): Promise<StoreSnapshot | null> {
     const j = await res.json();
     if (j?.format !== FORMAT) return null;
     const illust = j.illust && typeof j.illust === 'object' && Object.keys(j.illust).length > 0 ? j.illust : undefined;
+    const tts = j.tts && typeof j.tts === 'object' && Object.keys(j.tts).length > 0 ? j.tts : undefined;
     const themeStudioSync = j.themeStudioSync && typeof j.themeStudioSync === 'object' && Object.keys(j.themeStudioSync).length > 0
       ? j.themeStudioSync
       : undefined;
@@ -70,6 +89,7 @@ async function readFile(): Promise<StoreSnapshot | null> {
       data: j.data ?? {},
       deleted: j.deleted ?? {},
       ...(illust ? { illust } : {}),
+      ...(tts ? { tts } : {}),
       ...(themeStudioSync ? { themeStudioSync } : {}),
     };
   } catch {

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applySwipeIllustrationsToMessage,
   BUILTIN_DIRECTOR_MODE_IDS,
   BUILTIN_STYLE_PRESETS,
   buildComicRandomDirectorNote,
   buildDirectorPrompt,
   buildDirectorSampleScene,
   buildGazeDirectorNote,
+  collectAllMessageIllustrations,
   COMIC_GEOMETRIES,
   COMIC_TECHNIQUES,
   COMIC_WEIGHT_DIRECTIONS,
@@ -20,20 +22,28 @@ import {
   GAZE_CAMERA_FLAVORS,
   listDirectorModeOptions,
   listDirectorThinkingOptions,
+  mergeChatGalleryIllustrations,
   mergeDirectorPresetsImport,
   normalizeDirectorPresets,
   normalizeLegacyBuiltinModeId,
   parseDirectorPlans,
   parseDirectorPresetsBackup,
+  pruneDeletedImageKeysFromChatArchive,
+  removeIllustrationFromChatGalleryArchive,
+  removeIllustrationFromMessageEverywhere,
   resolveDirectorModeSpec,
   resolveDirectorThinkingForMode,
   resolveGenerationSize,
   resolveIllustConfig,
+  resolveSwipeIllustrations,
   serializeDirectorPresetsBackup,
   stripConflictingNegativeTags,
   STYLE_MODE_INJECTORS,
+  syncMessageIllustOnSwipeOrRegen,
   toNaiCharCaptionPrompt,
+  upsertChatGalleryArchive,
   validateAndAssemblePrompts,
+  type MessageIllustration,
 } from './illust';
 import { extractDirectorFloorSnapshots, normalizeRosterEntry } from './charRoster';
 
@@ -545,5 +555,151 @@ describe('negative prompt conflict stripping & faceless observer trait isolation
         positiveCorpus: '1girl, photobooth, 4-shot contact strip, multiple views',
       }),
     ).not.toMatch(/\bmultiple views\b/i);
+  });
+
+  it('keeps all 5 builtin specs, CoTs, dynamic notes, and JSON samples era-neutral while preserving StarPort CoT features', () => {
+    const dp = directorPresetsDefaults();
+    const modernPolluters = /\b(?:wristwatch|city lights|turtleneck sweater|desk lamp|bedside lamp|loosened tie|unzipped pants|pocket watch|school blazer|manicured nails)\b|腕表|美甲|手套\/绷带/;
+
+    expect(DEFAULT_NAI_THINKING_COT).toContain('【第一层｜五步全局事实台账（A～E）】');
+    expect(DEFAULT_NAI_THINKING_COT).toContain('时代视觉体系与情绪温度');
+    expect(DEFAULT_NAI_THINKING_COT).toContain('【第三层｜落笔前红线快检】');
+    expect(DEFAULT_NAI_THINKING_COT).not.toMatch(modernPolluters);
+
+    for (const mode of BUILTIN_DIRECTOR_MODE_IDS) {
+      const fullSpec = resolveDirectorModeSpec(dp, mode);
+      const fullThinking = resolveDirectorThinkingForMode(dp, DEFAULT_NAI_THINKING_COT, mode);
+      const sampleJson = JSON.stringify(
+        buildDirectorSampleScene({ modeId: mode, charName: '谢怜', userName: '主控', nlOn: true, multiMode: true }),
+      );
+      expect(fullSpec).toContain('时代与视觉体系自洽');
+      expect(fullSpec).not.toMatch(modernPolluters);
+      expect(fullThinking).not.toMatch(modernPolluters);
+      expect(sampleJson).not.toMatch(modernPolluters);
+    }
+
+    for (const gaze of ['gaze_duo', 'gaze_c', 'gaze_u'] as const) {
+      const note = buildGazeDirectorNote({ variant: gaze, charName: '谢怜', userName: '主控' });
+      expect(note).not.toMatch(modernPolluters);
+    }
+  });
+
+  it('retains previous floor illustrations in chat gallery across swipe, in-place regenerate, chat.pop regenerate, and redraw versions until explicitly deleted', () => {
+    const makeIllust = (id: string, url: string, captionZh: string, versions?: MessageIllustration['versions']): MessageIllustration => ({
+      id,
+      createdAt: '2026-12-10T00:00:00.000Z',
+      imageUrl: url,
+      backend: 'novelai',
+      model: 'nai-diffusion-5-full',
+      seed: 42,
+      width: 832,
+      height: 1216,
+      plan: {
+        cast: 'char',
+        orientation: 'portrait',
+        anchorText: '旧楼檐角风铃轻响，白衣青年回眸。',
+        captionZh,
+        charDynamicTags: 'white robe, looking back',
+        userDynamicTags: '',
+        interactionTags: 'upper body',
+        sceneTags: 'ancient courtyard, moonlight',
+      },
+      assembled: {
+        basePrompt: '1boy, solo, upper body, ancient courtyard, moonlight',
+        fullPrompt: '1boy, solo, white robe, looking back, upper body, ancient courtyard, moonlight',
+        negativePrompt: 'lowres',
+        characterPrompts: [],
+        warnings: [],
+      },
+      ...(versions ? { versions, activeVersionIndex: versions.length - 1 } : {}),
+    });
+
+    const v0 = makeIllust('ill_1', '/user/images/谢怜/old_v0.png', '旧版初稿');
+    const v1 = makeIllust('ill_1', '/user/images/谢怜/old_v1.png', '重绘新版', [
+      {
+        createdAt: v0.createdAt,
+        imageUrl: v0.imageUrl,
+        backend: v0.backend,
+        model: v0.model,
+        seed: 11,
+        width: 832,
+        height: 1216,
+        plan: v0.plan,
+        assembled: v0.assembled,
+      },
+      {
+        createdAt: '2026-12-10T00:01:00.000Z',
+        imageUrl: '/user/images/谢怜/old_v1.png',
+        backend: v0.backend,
+        model: v0.model,
+        seed: 22,
+        width: 832,
+        height: 1216,
+        plan: v0.plan,
+        assembled: v0.assembled,
+      },
+    ]);
+
+    const msg: Record<string, unknown> = {
+      mes: '旧楼檐角风铃轻响，白衣青年回眸。',
+      swipe_id: 0,
+      swipe_info: [{ extra: {} }],
+      extra: {},
+    };
+    applySwipeIllustrationsToMessage(msg, [v1]);
+    let archive = upsertChatGalleryArchive([], 3, [v1]);
+    expect(archive.map((x) => x.item.imageUrl)).toEqual([
+      '/user/images/谢怜/old_v1.png',
+      '/user/images/谢怜/old_v0.png',
+    ]);
+
+    // 1) 右滑新 Roll (swipe_id = 1)：新正文内嵌为空（防残影），但画廊依然能读到第 0 版与重绘旧稿！
+    msg.swipe_id = 1;
+    msg.mes = '竹林夜雨渐歇，篝火微明。';
+    (msg.swipe_info as Array<Record<string, unknown>>)[1] = { extra: {} };
+    syncMessageIllustOnSwipeOrRegen(msg, { previousSwipeId: 0, pendingGeneration: true });
+    expect(resolveSwipeIllustrations(msg)).toEqual([]);
+    expect(collectAllMessageIllustrations(msg).map((x) => x.item.imageUrl)).toEqual([
+      '/user/images/谢怜/old_v1.png',
+      '/user/images/谢怜/old_v0.png',
+    ]);
+
+    // 2) 原地「重新生成」(isRegenerate = true)：新正文内嵌为空，但消息历史槽位仍保留之前两张图！
+    msg.swipe_id = 0;
+    syncMessageIllustOnSwipeOrRegen(msg, { isRegenerate: true, pendingGeneration: true });
+    msg.mes = '完全重写后的新楼层正文，与旧锚点毫无关系。';
+    expect(resolveSwipeIllustrations(msg)).toEqual([]);
+    expect(collectAllMessageIllustrations(msg).map((x) => x.item.imageUrl)).toEqual([
+      '/user/images/谢怜/old_v1.png',
+      '/user/images/谢怜/old_v0.png',
+    ]);
+
+    // 3) 酒馆标准 Regenerate 直接 pop 掉旧消息并替换为全新消息对象 + 生成了新楼新图：新旧 3 张图在当前对话画廊全部保留！
+    const brandNewFloorMsg: Record<string, unknown> = {
+      mes: '新生成的第 3 楼正文：长街花灯初上。',
+      swipe_id: 0,
+      swipe_info: [{ extra: {} }],
+      extra: {},
+    };
+    const newImg = makeIllust('ill_new', '/user/images/谢怜/new_lantern.png', '长街花灯');
+    applySwipeIllustrationsToMessage(brandNewFloorMsg, [newImg]);
+    archive = upsertChatGalleryArchive(archive, 3, [newImg]);
+
+    const mergedGallery = mergeChatGalleryIllustrations([null, null, null, brandNewFloorMsg], archive);
+    expect(mergedGallery.map((g) => ({ floor: g.floor, url: g.item.imageUrl, isHistory: g.isHistory }))).toEqual([
+      { floor: 3, url: '/user/images/谢怜/old_v1.png', isHistory: true },
+      { floor: 3, url: '/user/images/谢怜/old_v0.png', isHistory: true },
+      { floor: 3, url: '/user/images/谢怜/new_lantern.png', isHistory: false },
+    ]);
+
+    // 4) 玩家在画廊主动删除旧图 old_v1.png（以及 404 清理 old_v0.png）：从消息与归档账本同步彻底移除
+    removeIllustrationFromMessageEverywhere(msg, { imageUrl: '/user/images/谢怜/old_v1.png' });
+    const archAfterDel = removeIllustrationFromChatGalleryArchive(archive, { imageUrl: '/user/images/谢怜/old_v1.png' });
+    const archAfter404 = pruneDeletedImageKeysFromChatArchive(
+      archAfterDel.next,
+      new Set(['user/images/谢怜/old_v0.png']),
+    );
+    const finalGallery = mergeChatGalleryIllustrations([null, null, null, brandNewFloorMsg], archAfter404.next);
+    expect(finalGallery.map((g) => g.item.imageUrl)).toEqual(['/user/images/谢怜/new_lantern.png']);
   });
 });

@@ -508,7 +508,8 @@ body:has(
 .stn-env-main > small { font-size: 12px; }
 .stn-env-item.off > .stn-env-main { opacity: 0.5; }
 
-/* =====================================================================
+/* ==============================================================}
+
    设计系统 v2（Apple HIG 式）：覆盖上面的旧样式，让工具箱各页面和三栏外壳是同一种语言。
    - 层级只靠底色深浅 + 留白 + 字重 / 字色；不要装饰性边框和阴影。
    - 分区 = 一块浅一层的圆角底色（grouped list）；分区里的行只用极细分隔线。
@@ -2178,7 +2179,8 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 /* 输入明细：两条条的图例放在一起，一组一行 */
 .stn-legend-block { display: flex; flex-direction: column; gap: 4px; }
 
-/* ============================================================================
+/* =====================================================================}
+
    星港 · 苹果午夜色极简视觉系统 (Apple Midnight Minimalism)
    1. 纯净冷调深海午夜灰阶（#121720 / #181f2c），零背景图案噪点、零彩色光晕与渐变贴纸；
    2. 顶栏采用无框单色极简四芒指针 + 安静的字重层级，无发光阴影；
@@ -2929,7 +2931,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   border-color: var(--accent) !important;
 }
 
-/* ============================================================================
+/* =====================================================================}
+
    聊天段落双击/三击局部精修与 AI 重写工作台 (.stm-para-sheet)
    ============================================================================ */
 
@@ -3260,7 +3263,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   margin-left: auto;
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 划线生词预览与副 API 即时微调工作台 (.stm-sel-illust-sheet)
  * ========================================================================== */
 
@@ -3774,7 +3778,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   color: var(--t2);
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 星港 v2.0：划选精修悬浮胶囊、三合一原地内嵌工作台与长列表折叠搜索
  * ========================================================================== */
 
@@ -5350,7 +5355,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   }
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 星港 v2.1：顶栏「人设轻量快切浮层」+ 右侧「当前对话苹果式属性台」
  * ========================================================================== */
 
@@ -5764,7 +5770,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 右侧「当前对话」检查器面板（Apple / Linear Grouped Inspector，无框分组属性台）
  * ========================================================================== */
 
@@ -6397,7 +6404,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   color: var(--t1);
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 星港 v2.2：全局详情工作台顶卡、行内色板胶囊与无空框精简操作条
  * ========================================================================== */
 
@@ -6520,7 +6528,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   padding-top: 4px;
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 星港 v2.3：开场白瞬切、角色随机抽卡、API连接库、同屏正则开关、主题改装工坊与排版透视滑块
  * ========================================================================== */
 
@@ -6540,7 +6549,8 @@ html.stm-slider-peeking .stn-panel {
   transition: opacity 0.16s ease;
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
  * 居中圆角星航独立弹窗壳 + 今日选卡（三连牌阵 / 单张聚焦） + 角色分类整理面板
  * 独立于 .stn-sheet 窄屏全屏规则，手机与电脑均保持精确屏幕居中与大圆角，层级压过 2147483xxx 悬浮胶囊
  * ========================================================================== */
@@ -10086,6 +10096,265 @@ input.st-pw-themed-search:focus-visible {
   }
   .st-pw-group-picker-backdrop .st-pw-gp-polished:not(.st-pw-gp-meta-only-dialog) {
     height: min(760px,calc(var(--pw-gp-open-height,100lvh) - 16px)); max-height: none;
+  }
+}
+
+/* ===================== 星声 · 剧情配音 ===================== */
+.stm-sel-pill-voice {
+  color: #7cc4a8;
+  font-size: 11.5px;
+}
+
+.stm-tts-mes-btn.stm-tts-active {
+  color: var(--accent, #5b8def);
+  opacity: 1;
+}
+
+.stm-voice-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--g1);
+  border: 1px solid var(--hair);
+  color: var(--t1);
+  min-width: 0;
+}
+
+.stm-voice-player.is-idle {
+  color: var(--t2);
+  font-size: 12.5px;
+}
+
+.stm-voice-player.is-error {
+  border-color: rgba(229, 96, 96, 0.45);
+}
+
+.stm-voice-player.is-floating {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  transform: translateX(-50%);
+  z-index: 3200;
+  width: min(560px, calc(100vw - 20px));
+  margin: 0;
+  background: var(--g2);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.stm-voice-player-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--t2);
+}
+
+.stm-voice-player-dot.playing {
+  background: #4cc38a;
+  animation: stm-voice-pulse 1.2s ease-in-out infinite;
+}
+
+.stm-voice-player-dot.loading {
+  background: #f0a854;
+  animation: stm-voice-pulse 0.8s ease-in-out infinite;
+}
+
+.stm-voice-player-dot.error {
+  background: #e56060;
+}
+
+@keyframes stm-voice-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.stm-voice-player-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stm-voice-player-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stm-voice-player-meta b {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stm-voice-player-meta small {
+  color: var(--t2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.stm-voice-player-text {
+  font-size: 12.5px;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stm-voice-player-btns {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+}
+
+.stm-voice-preset-row,
+.stm-voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.stm-voice-endpoint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.stm-voice-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stm-voice-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--g1);
+  border: 1px solid var(--hair);
+  min-width: 0;
+}
+
+.stm-voice-play {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--hair);
+  background: var(--g3);
+  color: var(--t1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.stm-voice-play:hover {
+  color: var(--accent, #5b8def);
+}
+
+.stm-voice-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stm-voice-item-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.stm-voice-item-main small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stm-voice-item-btns {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.stm-voice-editor {
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-radius: 10px;
+  background: var(--g3);
+}
+
+.stm-voice-mode-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.stm-voice-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--hair);
+  background: var(--g1);
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stm-voice-mode small {
+  color: var(--t2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.stm-voice-mode.active {
+  border-color: var(--accent, #5b8def);
+  box-shadow: inset 0 0 0 1px var(--accent, #5b8def);
+}
+
+.stm-voice-studio.is-compact .stm-voice-item {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .stm-voice-item {
+    flex-wrap: wrap;
+  }
+
+  .stm-voice-item-btns {
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: 40px;
+  }
+
+  .stm-voice-player.is-floating {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
   }
 }
 

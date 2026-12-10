@@ -1,6 +1,6 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, VOICE_NAME } from '../core/name';
 import { charsTick } from '../shell/characters';
 import { ctx, currentCharacter } from '../st/st';
 import { activeTab, panelOpen } from './Panel';
@@ -9,13 +9,15 @@ import {
   detailStack,
   openGlobal,
   openStarPaint,
+  openStarVoice,
   openView,
   sheetOpen,
   sheetStandaloneIllust,
+  sheetStandaloneVoice,
   shellActive,
 } from './views';
 
-export type HubTargetId = 'hub' | 'paint' | 'chat';
+export type HubTargetId = 'hub' | 'paint' | 'voice' | 'chat';
 
 const HUB_ITEMS: ReadonlyArray<{
   id: HubTargetId;
@@ -36,6 +38,12 @@ const HUB_ITEMS: ReadonlyArray<{
     icon: 'fa-wand-magic-sparkles',
   },
   {
+    id: 'voice',
+    label: VOICE_NAME,
+    desc: '剧情配音朗读 · 本卡音色 · 群像分角色 · 自动播报',
+    icon: 'fa-microphone-lines',
+  },
+  {
     id: 'chat',
     label: '当前对话',
     desc: '本卡配套 · 开场白 · 变量状态 · 用量与手账',
@@ -48,6 +56,7 @@ export function switchStarPortHub(target: HubTargetId): void {
     if (sheetOpen.value) {
       // 已在大面板中（如独立星绘或单卡详情）时原地无缝切至完整星航台
       sheetStandaloneIllust.value = false;
+      sheetStandaloneVoice.value = false;
       detailStack.value = [];
       return;
     }
@@ -63,6 +72,14 @@ export function switchStarPortHub(target: HubTargetId): void {
       panelOpen.value = false;
     }
     openStarPaint();
+    return;
+  }
+
+  if (target === 'voice') {
+    if ((window.innerWidth || 1280) <= 1000) {
+      panelOpen.value = false;
+    }
+    openStarVoice();
     return;
   }
 
@@ -93,7 +110,7 @@ export function HubMastheadSwitcher({
   const char = showCharAvatar ? currentCharacter() : null;
   const displaySub =
     subLabel ??
-    (current === 'paint' ? ILLUSTRATION_NAME : current === 'hub' ? '星航台' : '当前对话');
+    (current === 'paint' ? ILLUSTRATION_NAME : current === 'voice' ? VOICE_NAME : current === 'hub' ? '星航台' : '当前对话');
 
   useEffect(() => {
     if (!open) return;
@@ -133,7 +150,7 @@ export function HubMastheadSwitcher({
         ref={btnRef}
         type="button"
         class={`stm-masthead stm-masthead-btn ${open ? 'is-open' : ''}`}
-        title="点击快速切换：星航台 / 星绘 / 当前对话"
+        title="点击快速切换：星航台 / 星绘 / 星声 / 当前对话"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={(e) => {

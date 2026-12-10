@@ -577,6 +577,12 @@ export interface StnSettings {
   cardFacts?: Record<string, CardFacts>;
   /** 剧情文生图全局配置 */
   illust?: Partial<IllustConfig>;
+  /** 星声（TTS 剧情配音朗读）全局配置 */
+  tts?: Partial<import('../core/tts').TtsConfig>;
+  /** 星声自定义音色收藏夹（键：voice id） */
+  ttsVoices: Record<string, import('../core/tts').TtsVoiceEntry>;
+  /** 按角色卡保存的群像多角色配音映射表（键：`character.avatar`） */
+  cardTtsCast: Record<string, { rules: import('../core/tts').TtsCastRule[]; updatedAt: string }>;
   /** 角色外貌锚点库（键：character.avatar 文件名） */
   charAppearances: Record<string, AppearanceAnchor>;
   /** 按角色卡记忆的 User 默认外貌底包（键：character.avatar 文件名；供同卡新开聊天自动继承） */
@@ -663,6 +669,8 @@ export interface EnvProfile {
   apiStation?: string;
   /** 本卡专用生图画风或整套方案（`style:<id>` 或 `plan:<id>`） */
   illustTarget?: string;
+  /** 本卡专用主角色配音音色 ID（对应 `TtsVoiceEntry.id`） */
+  ttsVoice?: string;
   /** 本卡专用人设衣柜状态快照（`<avatarId>::<presetId>`） */
   wardrobeSnap?: string;
   /** 本卡专用「龙血玄黄·数据库」表格模板预设名（仅注入当前聊天，不污染全局） */
@@ -724,6 +732,9 @@ export function settings(): StnSettings {
   s.memos ??= {};
   s.quoteMarks ??= {};
   s.illust ??= {};
+  s.tts ??= {};
+  s.ttsVoices ??= {};
+  s.cardTtsCast ??= {};
   s.deleted ??= {};
   // 美化默认开着；已经在用别人的美化（酒馆主题带自定义 CSS）的，默认不开，免得两套打架
   if (s.look === undefined) {

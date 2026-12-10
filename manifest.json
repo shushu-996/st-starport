@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.89.js",
-  "css": "dist/style-3.2.22-test.89.css",
+  "js": "dist/entry-3.3.0-test.90.js",
+  "css": "dist/style-3.3.0-test.90.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.89",
+  "version": "3.3.0-test.90",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设和世界书缝合的插入条改为通栏浅底与上下虚线，进 B 标记跟随强调色。"
+  "stn_whats_new": "同步上游 3.3.0（星声剧情配音），保留 .89 的预设与世界书工作台、手机性能和弹窗改动。"
 }

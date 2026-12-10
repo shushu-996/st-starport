@@ -57,6 +57,7 @@ import {
   collectCurrentChatGalleryRefs,
   installBaiBaiAutoTakeover,
   pruneChatIllustrationsByImagePaths,
+  readGalleryMessageIllustrations,
   readMessageIllustrations,
   reconcileMissingChatIllustrations,
 } from './tools/illust/engine';
@@ -70,6 +71,8 @@ import { installBundledCompanionsIdleBoot } from './tools/ecosystem';
 import { installChatPersonaMismatchGuard } from './st/personas';
 import { installAvatarRotation } from './st/avatarRotation';
 import { IllustLightbox, installIllustChatIntegration, lightboxIllust } from './tools/illust/inlineMount';
+import { installTtsChatIntegration } from './tools/tts/chatIntegration';
+import { TtsMiniPlayer } from './ui/TtsMiniPlayer';
 import { closeNaiInspector, naiInspectorOpen, naiInspectorState, openNaiInspector } from './tools/illust/naiInspect';
 import { closeParaEditor, closeSelectionIllust, getParaEditTrigger, installParagraphQuickEdit, paraEditorOpen, paraEditorState, selectionIllustOpen, selectionIllustState, setParaEditTrigger, type ParaEditTrigger } from './tools/paraEdit';
 import { useLazyComponent } from './ui/LazyMount';
@@ -504,7 +507,7 @@ async function init(): Promise<void> {
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';
   document.body.appendChild(shellRoot);
-  render(<><Shell /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><LazyBonusBoxHost /><IllustLightbox /><PureReadingHost /></>, shellRoot);
+  render(<><Shell /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><LazyBonusBoxHost /><IllustLightbox /><TtsMiniPlayer floating /><PureReadingHost /></>, shellRoot);
 
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
   const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openFloorCatalog, setShellEnabled, reloadChatSafe };
@@ -514,6 +517,7 @@ async function init(): Promise<void> {
     },
     openStarPaint,
     readMessageIllustrations,
+    readGalleryMessageIllustrations,
     getChatGalleryImages: collectCurrentChatGalleryRefs,
     notifyImagesDeleted: pruneChatIllustrationsByImagePaths,
     reconcileMissingImages: reconcileMissingChatIllustrations,
@@ -590,6 +594,7 @@ async function init(): Promise<void> {
   safeInstall('chatPersonaMismatchGuard', installChatPersonaMismatchGuard);
   safeInstall('baiBaiAutoTakeover', installBaiBaiAutoTakeover);
   safeInstall('illustChatIntegration', installIllustChatIntegration);
+  safeInstall('ttsChatIntegration', installTtsChatIntegration);
   safeInstall('thWatch', installThWatch);
   safeInstall('themeScriptBindWatch', installThemeScriptBindWatch);
   void installThemeStudioRuntime().catch((e) => console.warn('[StarNav] theme studio boot failed', e));

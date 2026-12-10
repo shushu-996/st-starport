@@ -12,12 +12,13 @@ import { confirmText, ctx, currentCharacter, toast, type Any } from '../st/st';
 import {
   activeUserInfo,
   addIllustrationToUserRotation,
+  backfillChatGalleryArchiveFromCurrentChat,
   bindImageAsCharacterRef,
   deleteServerImageByPath,
   illustTick,
+  listCurrentChatGalleryIllustrations,
   listServerFolderImages,
   listServerImageFolders,
-  readMessageIllustrations,
   reconcileMissingChatIllustrations,
   removeIllustrationAndFile,
   setAllChatIllustrationsCollapsed,
@@ -42,15 +43,13 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
   const char = currentCharacter();
   const user = activeUserInfo();
   const privAddon = privateGalleryAddon.value;
-  const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
 
-  const chatItems: Array<{ floor: number; item: MessageIllustration }> = [];
-  chat.forEach((m, idx) => {
-    for (const it of readMessageIllustrations(m)) {
-      chatItems.push({ floor: idx, item: it });
-    }
-  });
+  const chatItems = listCurrentChatGalleryIllustrations();
   const reversedChatItems = chatItems.slice().reverse();
+
+  useEffect(() => {
+    backfillChatGalleryArchiveFromCurrentChat();
+  }, [c.chatId]);
 
   const [sourceTab, setSourceTab] = useState<'chat' | 'album'>(() =>
     mode === 'global' && !char && !c.groupId ? 'album' : 'chat',
@@ -141,7 +140,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
     if (!ok) return;
     setDeletingBusy(true);
     try {
-      await removeIllustrationAndFile(floor, item.id, { deleteDiskFile: true });
+      await removeIllustrationAndFile(floor, item.id, { deleteDiskFile: true, imageUrl: item.imageUrl });
       toast('info', '已删除该插图');
     } finally {
       setDeletingBusy(false);
@@ -186,9 +185,9 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
     try {
       if (sourceTab === 'chat') {
         for (const { floor, item } of reversedChatItems) {
-          const k = `${floor}::${item.id}`;
+          const k = `${floor}::${item.id}::${item.imageUrl}`;
           if (pickedKeys.has(k)) {
-            await removeIllustrationAndFile(floor, item.id, { deleteDiskFile: true });
+            await removeIllustrationAndFile(floor, item.id, { deleteDiskFile: true, imageUrl: item.imageUrl });
           }
         }
       } else {
@@ -218,7 +217,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
   };
 
   const totalCurrentKeys = sourceTab === 'chat'
-    ? reversedChatItems.map(({ floor, item }) => `${floor}::${item.id}`)
+    ? reversedChatItems.map(({ floor, item }) => `${floor}::${item.id}::${item.imageUrl}`)
     : albumItems.map((x) => x.relPath);
   const allPicked = totalCurrentKeys.length > 0 && totalCurrentKeys.every((k) => pickedKeys.has(k));
 
@@ -339,8 +338,8 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
             </Empty>
           ) : (
             <div class={`stm-gallery-grid ${mode === 'global' ? 'is-wide' : ''}`}>
-              {reversedChatItems.map(({ floor, item }) => {
-                const pickKey = `${floor}::${item.id}`;
+              {reversedChatItems.map(({ floor, item, isHistory }) => {
+                const pickKey = `${floor}::${item.id}::${item.imageUrl}`;
                 const isPicked = pickedKeys.has(pickKey);
                 return (
                   <div key={pickKey} class={`stm-gallery-item ${isPicked ? 'is-picked' : ''}`}>
@@ -363,7 +362,9 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
                             void reconcileMissingChatIllustrations([item.imageUrl]);
                           }}
                         />
-                        <span class="stm-gallery-floor">#{floor}</span>
+                        <span class="stm-gallery-floor" title={isHistory ? `第 #${floor} 楼历史生成插图` : `第 #${floor} 楼当前插图`}>
+                          #{floor}{isHistory ? ' · 历史' : ''}
+                        </span>
                       </button>
                       {selecting ? (
                         <button

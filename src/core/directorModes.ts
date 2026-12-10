@@ -130,7 +130,8 @@ export const STARPORT_NAI_BASE_SKELETON = `[NovelAI V4.5 / V5 分区提示词规
 1. Base 与角色分区的硬边界（防串色、防摊衣服与防特征克隆铁律）：
    - 全局层（interactionTags + sceneTags）只放：取景框内实际可见总人数、唯一景别、相机视角与构图、多人共同参与的核心接触动作、具体场景道具与物理光源氛围。严禁把任何一个角色的外貌、服装、个人姿态或任何身体解剖器官混入全局层（混入全局层等于把该衣服或特征强摊给同框所有人）。
    - 每个在当前取景框内实际可见的个体角色在 presentCharacters[] 中按画面从左到右、从上到下各占一项：使用单数性别词 \`girl\` / \`boy\`（数字人数词 \`1girl, 1boy, 2boys, 2girls\` 仅由全局层承载，严禁在角色槽写数字人数或 \`solo\`，也严禁使用单串时代的 \`white dress on black hair girl\` 邻接绑定语法）。
-   - 该角色本图可见的具体服装（必须冻结「服装视觉指纹」：主色 + 版型剪裁 + 关键部件，如 \`navy school blazer, white collared shirt, red ribbon, dark pleated skirt, opaque white pantyhose\`，严禁退回 \`school uniform, dress, pantyhose\` 这类会让模型每张重画一套的孤立泛化词；框外不可见部位省略但不等于脱掉）、表情、视线、个人动作与所属可见解剖部位，100% 只写在该角色自己的 \`dynamicTags\` 中。
+   - 该角色本图可见的具体服装（必须按本作品时代与设定冻结「服装视觉指纹」：主色 + 版型剪裁 + 关键部件，严禁退回 \`outfit, clothes, dress\` 这类会让模型每张重画一套的孤立泛化词；设定与正文未提及的配饰、护具或物件一律不凭空添加；框外不可见部位省略但不等于脱掉）、表情、视线、个人动作与所属可见解剖部位，100% 只写在该角色自己的 \`dynamicTags\` 中。
+   - 时代与视觉体系自洽（全模式通用）：按「世界书设定 > 角色卡/人设 > 正文称谓器物线索」定准当前作品的时代、文明与视觉体系并全楼沿用——只具体化画法，绝不无中生有编造设定与正文未提及的配饰或器物，也不无依据默认套用现代都市元素。
    - 取景框决定名单（非角色库决定名单）：不在本帧镜头内或仅在对话中提及的场外人物严禁写入 presentCharacters[]、严禁计入全局人数；一次性未建档指称配角（如「三年级队长」「店主」）若在取景框内参与核心互动，照常在 presentCharacters[] 中用正文原指称词建独立项并一次性补齐本图外貌（含性别、发色发型、瞳色与衣着，不写入 newCharacters、不编造假名）；被当作整体的人群（士兵们、围观人群）仅在取景需要时留在全局层，不建角色项。
 2. 真实 Danbooru 表情与视线必填规则（杜绝木头脸与中式直译废词）：
    - 除明确标注 \`head out of frame\` / \`faceless\` 的无脸局部入镜观察者（免填面部表情、视线与头外发色瞳色）外，每个露脸角色必须在 \`dynamicTags\` 包含真实存在的 Danbooru 表情词（从 \`smile, grin, laughing, blush, embarrassed, frown, pout, puffy cheeks, surprised, crying, tears, angry, serious, sad, worried, scared, smug, seductive smile, expressionless, half-closed eyes, narrowed eyes, sharp gaze, open mouth, clenched teeth\` 中按正文真实情绪选取；正文未交代明显情绪时显式写 \`expressionless\` 或 \`serious\`，严禁生造 \`gentle smile, shy expression, neutral curious expression\` 等无效短语）+ 1 个标准视线词（\`looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes\`）。
@@ -200,8 +201,8 @@ const GAZE_SHARED_ENGINE = `2. 摄影景深、立体机位轮换与适量物理�
      ③ **委屈示弱 / 动情泪眼（仅当正文明确描写眼眶湿润、落泪祈求或柔美失神时选用）**：\`upturned eyes, watery eyes, tearing up, unfocused eyes, sideways glance\`（严禁无脑堆给冷静或硬朗男角色）。
      ④ **防恶魔角幻觉硬禁令（重中之重）**：正文中“像小恶魔一样坏笑 / 恶魔般的低语 / 魔鬼般的欲念”纯属文学修辞，除非角色卡本身明确设定为有角魔族/魅魔/龙族，否则**人类角色严禁写 \`horns\`, \`demon horns\`, \`demon\`, \`devil\`, \`devilish\`, \`demonic\`, \`imp\`, \`impish\`, \`succubus\`，且严禁写非 Danbooru 伪词 \`horny\`**（动情与挑逗坏笑请用标准词 \`aroused\`, \`seductive smile\`, \`smirk\`, \`evil smile\`，否则 NAI T5 编码器会直接往人类头顶画出一对恶魔角）！
    - **上下半身衣着状态独立账本（严禁把半脱暧昧一刀切压成全裸或严实全穿）**：
-     • 衣着完整 SFW：保留完整穿搭视觉指纹，聚焦原文支撑的领口/腕颈细节（\`collarbone, nape, loosened tie, unbuttoned collar, clothing creases\`）；
-     • 暧昧前戏 / 半脱反差：分别核对上下半身，精准写出不对称穿脱词（\`open shirt, unbuttoned, off shoulder, shirt lift, dress pull, unzipped pants, clothes pulled down, wet clothes\`）与感官细节（\`sweat, shiny skin, collarbone, torso grab, waist grab\`）。
+     • 衣着完整 SFW：保留与作品时代及当楼穿搭台账一致的完整服装视觉指纹，聚焦原文支撑的领口、衣褶与颈腕细节（如 \`collarbone, nape, clothing creases\` 及贴合当楼衣着形制的领口微敞状态）；
+     • 暧昧前戏 / 半脱反差：分别核对上下半身当前实际穿着，按衣物真实形制写出不对称宽衣、滑落或半褪状态（如 \`off shoulder, parted collar, clothes pulled down, wet clothes\` 等与当楼服装形制匹配的穿脱词）与感官细节（\`sweat, shiny skin, collarbone, torso grab, waist grab\`）。
    - **显式 NSFW 全性向防避车、三层机位防上下翻转与解剖归属铁律**：
      1) **全性向诚实覆盖**：正文含前戏或性爱描写时严禁回避或上移裁成安全大头照！诚实覆盖 BG（\`1boy, 1girl\`）、BL（\`2boys, yaoi\`）、GL（\`2girls, yuri\`）、四爱（\`pegging, strap-on\`）与非常规设定，写出具体可见行为词（\`vaginal, anal, oral, fellatio, irrumatio, cunnilingus, tribadism, frottage, handjob, fingering, pegging, strap-on, sex from behind, doggystyle, missionary, straddling, upright straddle\`）与感官热感（\`sweat, shiny skin, saliva trail, trembling, pre-cum, pussy juice, cum\`）；同性双人须清晰区分体型、发色与 \`source# / target#\` 施受角色防画成双胞胎。
      2) **分层机位防上下位翻转（重中之重）**：
@@ -214,7 +215,7 @@ export const INJECTOR_MODE_GAZE_DUO = `[当前导演分镜模式：张力凝视�
 1. 主体与机位多样性（跟随剧情张力自由选单人、性别专属 POV 或立体错位双人，严禁死板并排站桩）：
    - 单人独处高光时拍单人近景特写（\`cast: "char"\` 或 \`"user"\`，无肢体接触时绝不凭空塞 \`pov hands\`）；
    - 双人亲密张力时（\`cast: "both"\`），自由选用**立体错位双人同框**（坐腿上 \`sitting on lap\`、背后环抱 \`hugging from behind\`、越肩对视 \`over shoulder\`、额头相抵、壁咚/床咚高低差斜俯斜仰，让焦点面孔朝向镜头打开，**严禁 \`from side\` 50/50 呆板正侧面站桩**）或**性别专属第一人称局部入镜**！
-   - 凡采用第一人称局部观察者入镜（手、小臂、肩背或下半身入画），必须在 \`presentCharacters[1]\` 为观察者建立**无脸局部特征隔离块**（写明准确 \`girl\`/\`boy\` 性别 + \`faceless female\`/\`faceless male, head out of frame\` + 入镜肢体真实的肤色、手型肌肉、纹身/疤痕/美甲/戒指/腕表、衣袖下装视觉指纹及所属解剖特征；头完全在画外时不写眼睛、表情与发色，仅发丝/后脑边缘入画时写发色），彻底防止特征克隆与串染！
+   - 凡采用第一人称局部观察者入镜（手、小臂、肩背或下半身入画），必须在 \`presentCharacters[1]\` 为观察者建立**无脸局部特征隔离块**（写明准确 \`girl\`/\`boy\` 性别 + \`faceless female\`/\`faceless male, head out of frame\` + 入镜肢体在档案与当楼状态中实际已有的肤色、手型体态、当前可见衣袖/下装视觉指纹及所属可见解剖特征；设定与正文未提及的配饰或印记一律不编造；头完全在画外时不写眼睛、表情与发色，仅发丝/后脑边缘入画时写发色），彻底防止特征克隆与串染！
    - 画幅方向（orientation）：近距离凝视、单人特写、POV 手部入镜及上下高低差双人构图优先填 \`portrait\`；仅横向宽幅躺卧或横向空间展开时填 \`landscape\`。
 
 ${GAZE_SHARED_ENGINE}`;
@@ -228,7 +229,7 @@ export const INJECTOR_MODE_GAZE_C = `[当前导演分镜模式：第一视角·�
      • **档位 C —— 女上骑乘 / BL或GL互压 / 四爱pegging / 后入等复杂全身交合**：\`cast\` 填 \`"both"\`；**不硬写易被底模翻成男上的 \`female pov + female out of frame\`**，改用电影级斜俯/斜仰机位锁死 \`presentCharacters[0]\` 角色正脸，主控以**不露脸背影、长发边缘或跨坐腰臀大腿**（\`faceless, from behind\` 或 \`head out of frame\`）占前景边缘！
      • **凡主控任何部位入画（档位 B 与档位 C），必须在 \`presentCharacters[1]\` 为主控建立【无脸局部特征隔离块】**（若主控尚未建档且人设有外貌线索，先在 \`newCharacters\` 为主控建完整档案）：
        - 写明主控准确性别（\`girl\` 或 \`boy\`）+ \`faceless female\` / \`faceless male, head out of frame\`（豁免常规表情视线要求：头完全在画外时严禁写主控的眼睛、瞳色、面部表情与发色；仅当低头埋颈等发丝/后脑边缘入画时才写主控真实发色）；
-       - 完整照抄主控入镜部位的全部真实特征：肤色（\`pale skin / tan / dark skin\`）、手型体型（\`slender hands / muscular forearm / thighs\`）、纹身/疤痕/痣/美甲/戒指/手链/腕表/手套、袖口或下装视觉指纹，以及 NSFW 下属于主控自己的解剖器官或穿戴道具 + \`source# / target#\` 标签！
+       - 仅如实照抄主控档案与当楼状态中属于入镜部位的既有特征：真实肤色（\`pale skin / fair skin / tan / dark skin\`）、手型体态（\`slender hands / thighs\`）、当前可见袖口或下装视觉指纹（仅当档案或正文明确写有该部位的印记或饰物时才一并写出，未提及则绝不编造），以及 NSFW 下属于主控自己的可见解剖特征 + \`source# / target#\` 标签！
    - 画幅方向（orientation）：第一视角近中景凝视优先填 \`portrait\`；仅宽幅横躺且需横向容纳前景局部时填 \`landscape\`（拿不准一律填 \`portrait\`）。
 
 ${GAZE_SHARED_ENGINE}`;
@@ -242,7 +243,7 @@ export const INJECTOR_MODE_GAZE_U = `[当前导演分镜模式：第一视角·�
      • **档位 C —— 骑乘跨坐 / BL或GL互压 / 四爱pegging / 后入等复杂全身交合**：\`cast\` 填 \`"both"\`；**不硬拗 \`pov + out of frame\`**，改用电影级斜俯/斜仰机位锁死 \`presentCharacters[0]\` 主控正脸，角色以**不露脸背影、宽肩小臂或腰臀大腿**（\`faceless, from behind\` 或 \`head out of frame\`）占前景边缘！
      • **凡角色任何部位入画（档位 B 与档位 C），必须在 \`presentCharacters[1]\` 为该角色建立【无脸局部特征隔离块】**：
        - 写明角色准确性别（\`boy\` 或 \`girl\`）+ \`faceless male\` / \`faceless female, head out of frame\`（头完全在画外时严禁写角色的眼睛、瞳色、面部表情与发色；仅当俯身埋颈等发丝边缘入画时才写角色真实发色）；
-       - 完整照抄该角色入镜部位的全部标志性特征：真实肤色（\`pale skin / tan / dark skin\`）、大手与小臂肌肉青筋线条（\`large hands, muscular forearm, veined hands\`）、手背手臂纹身/疤痕/戒指/腕表/手套/绷带、衣袖下装视觉指纹，以及 NSFW 下属于该角色自己的解剖器官或穿戴道具 + \`source# / target#\` 标签！
+       - 仅如实照抄该角色档案与当楼状态中属于入镜部位的既有特征：真实肤色（\`pale skin / tan / dark skin\`）、手部与小臂线条（\`large hands, forearm\`）、当前可见衣袖或下装视觉指纹（仅当档案或正文明确写有该部位的印记或饰物时才一并写出，未提及则绝不编造），以及 NSFW 下属于该角色自己的可见解剖特征 + \`source# / target#\` 标签！
    - 画幅方向（orientation）：第一视角近中景凝视优先填 \`portrait\`；仅宽幅横躺且需横向容纳前景局部时填 \`landscape\`（拿不准一律填 \`portrait\`）。
 
 ${GAZE_SHARED_ENGINE}`;
@@ -473,13 +474,13 @@ export function directorThinkingSupplement(modeId: string): string {
           : '张力凝视·通用（单双人自由切换 + 分层视角局部隔离）';
     const focusCheck =
       normId === 'gaze_c'
-        ? '- 焦点与三档隔离快检：确认唯一露正脸者为核心角色（放 presentCharacters[0]），独处无接触只画单人（cast="char"，禁塞 pov hands）；轻触碰/挑下巴/按手腕时 interactionTags 必带焦点性别锁定（male/female focus）+ 观察者性别专属 POV（female/male pov, pov hands, female/male out of frame），并在 presentCharacters[1] 建立带主控真实性别 + faceless female/male, head out of frame + 入镜部位真实肤色/纹身/美甲/饰品/衣袖的无脸隔离块；全身跨坐骑乘/上位压制/后入禁用 female pov + female out of frame（防体位翻转），改用斜俯/斜仰镜头锁死角色正脸 + 主控在前景边缘以 faceless, from behind 或 head out of frame 局部入画！'
+        ? '- 焦点与三档隔离快检：确认唯一露正脸者为核心角色（放 presentCharacters[0]），独处无接触只画单人（cast="char"，禁塞 pov hands）；轻触碰/挑下巴/按手腕时 interactionTags 必带焦点性别锁定（male/female focus）+ 观察者性别专属 POV（female/male pov, pov hands, female/male out of frame），并在 presentCharacters[1] 建立带主控真实性别 + faceless female/male, head out of frame + 入镜部位既有肤色/手型/当前衣袖的无脸隔离块（设定未提及的配饰不编造）；全身跨坐骑乘/上位压制/后入禁用 female pov + female out of frame（防体位翻转），改用斜俯/斜仰镜头锁死角色正脸 + 主控在前景边缘以 faceless, from behind 或 head out of frame 局部入画！'
         : normId === 'gaze_u'
-          ? '- 焦点与三档隔离快检：确认唯一露正脸者为玩家主控（放 presentCharacters[0]，无肢体接触时哪怕角色在场说话也严禁角色入画，cast="user"）；轻触碰时 interactionTags 必带焦点性别锁定（female/male focus）+ 角色性别专属 POV（male/female pov, pov hands, male/female out of frame），并在 presentCharacters[1] 建立带角色真实性别 + faceless male/female, head out of frame + 入镜部位真实肤色/青筋骨节/纹身/腕表/衣袖的无脸隔离块；全身跨坐/压制互动禁用导致翻转的 POV 标签，改用斜俯/斜仰镜头锁死主控正脸 + 角色在前景边缘不露脸局部入画！'
-          : '- 机位与隔离快检：双人同框确认避开了呆板 from side 50/50 正侧面；凡采用第一人称局部入镜，确认 interactionTags 已写焦点性别锁定 + 性别专属 POV + out of frame，且观察者已在 presentCharacters[1] 建立 head out of frame 无脸局部特征隔离块！';
+          ? '- 焦点与三档隔离快检：确认唯一露正脸者为玩家主控（放 presentCharacters[0]，无肢体接触时哪怕角色在场说话也严禁角色入画，cast="user"）；轻触碰时 interactionTags 必带焦点性别锁定（female/male focus）+ 角色性别专属 POV（male/female pov, pov hands, male/female out of frame），并在 presentCharacters[1] 建立带角色真实性别 + faceless male/female, head out of frame + 入镜部位既有肤色/手部线条/当前衣袖的无脸隔离块（设定未提及的配饰不编造）；全身跨坐/压制互动禁用导致翻转的 POV 标签，改用斜俯/斜仰镜头锁死主控正脸 + 角色在前景边缘不露脸局部入画！'
+          : '- 机位与隔离快检：双人同框确认避开了呆板 from side 50/50 正侧面；凡采用第一人称局部入镜，确认 interactionTags 已写焦点性别锁定 + 性别专属 POV + out of frame，且观察者已在 presentCharacters[1] 建立 head out of frame 无脸局部特征隔离块（仅写既有特征与当前衣袖，未提及配饰不编造）！';
     return `\n\n【当前导演模式思维链补充｜${title}（最高优先级覆盖）】
 ${focusCheck}
-- 镜头、微表情情绪门控与解剖隔离快检：确认未选 wide shot、已带 depth of field, blurry background, bokeh（仰躺俯视用 medium shot / upper body 而非切膝盖的 cowboy shot）；**微表情严格按正文情绪温度门控**——常态审视/清冷克制/强势对峙用 sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk, parted lips，**正文未明确描写耳根发红、脸红、流汗或情欲动情时，严禁凭空机械添加 red ears, blush, flushed, full-face blush, sweat, heavy breathing**；仅亲密动情或隐忍承受时，男角/攻气人设用 furrowed brows, clenched teeth, biting lip, heavy breathing 等防画娘；上下半身衣着反差已分别核对；所有解剖器官词 100% 锁在各自角色的 dynamicTags 内，绝不漏进全局层！`;
+- 镜头、时代自洽、微表情情绪门控与解剖隔离快检：确认衣着形制材质与场景器物贴合本作品自身时代世界观（未无依据套回现代都市单品或编造设定外配饰护具）；确认未选 wide shot、已带 depth of field, blurry background, bokeh（仰躺俯视用 medium shot / upper body 而非切膝盖的 cowboy shot）；**微表情严格按正文情绪温度门控**——常态审视/清冷克制/强势对峙用 sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk, parted lips，**正文未明确描写耳根发红、脸红、流汗或情欲动情时，严禁凭空机械添加 red ears, blush, flushed, full-face blush, sweat, heavy breathing**；仅亲密动情或隐忍承受时，男角/攻气人设用 furrowed brows, clenched teeth, biting lip, heavy breathing 等防画娘；上下半身衣着反差已分别核对；所有解剖器官词 100% 锁在各自角色的 dynamicTags 内，绝不漏进全局层！`;
   }
   return '';
 }
@@ -1216,10 +1217,10 @@ export function buildGazeDirectorNote(opts: {
 
   const focusRule =
     opts.variant === 'gaze_c'
-      ? `- 【第一视角·凝视角色】唯一正脸中心 100% 锁死「${charLabel}」（放 presentCharacters[0]）！独处无接触只画「${charLabel}」单人（cast="char"，禁加画外手）；凡「${userLabel}」肢体入镜，cast="both"，并在 presentCharacters[1] 为「${userLabel}」建立无脸局部特征隔离块（准确 girl/boy 性别 + faceless female/male, head out of frame + 入镜部位真实肤色/手型/纹身/美甲/饰品/衣袖/所属解剖部位）。`
+      ? `- 【第一视角·凝视角色】唯一正脸中心 100% 锁死「${charLabel}」（放 presentCharacters[0]）！独处无接触只画「${charLabel}」单人（cast="char"，禁加画外手）；凡「${userLabel}」肢体入镜，cast="both"，并在 presentCharacters[1] 为「${userLabel}」建立无脸局部特征隔离块（准确 girl/boy 性别 + faceless female/male, head out of frame + 入镜部位既有肤色/手型/当前衣袖/所属解剖部位，设定未提及的配饰不编造）。`
       : opts.variant === 'gaze_u'
-        ? `- 【第一视角·凝视主控】唯一正脸中心 100% 锁死玩家主控「${userLabel}」（放 presentCharacters[0]）！无肢体接触时哪怕「${charLabel}」在场说话也只画「${userLabel}」单人（cast="user"）；凡「${charLabel}」触碰主控，cast="both"，并在 presentCharacters[1] 为「${charLabel}」建立无脸局部特征隔离块（准确 boy/girl 性别 + faceless male/female, head out of frame + 入镜部位真实肤色/肌肉手型/纹身/腕表/衣袖/所属解剖部位）。`
-        : `- 【张力凝视·通用】单人高光拍单人氛围近景（无接触不塞画外手）；双人亲密优先立体错位同框（坐腿上、背后环抱、高低差斜俯/斜仰，严禁 from side 正侧面站桩）或性别专属 POV（观察者在 presentCharacters[1] 建无脸局部特征隔离块）。`;
+        ? `- 【第一视角·凝视主控】唯一正脸中心 100% 锁死玩家主控「${userLabel}」（放 presentCharacters[0]）！无肢体接触时哪怕「${charLabel}」在场说话也只画「${userLabel}」单人（cast="user"）；凡「${charLabel}」触碰主控，cast="both"，并在 presentCharacters[1] 为「${charLabel}」建立无脸局部特征隔离块（准确 boy/girl 性别 + faceless male/female, head out of frame + 入镜部位既有肤色/手部线条/当前衣袖/所属解剖部位，设定未提及的配饰不编造）。`
+        : `- 【张力凝视·通用】单人高光拍单人氛围近景（无接触不塞画外手）；双人亲密优先立体错位同框（坐腿上、背后环抱、高低差斜俯/斜仰，严禁 from side 正侧面站桩）或性别专属 POV（观察者在 presentCharacters[1] 建无脸局部特征隔离块，仅写既有特征与当前衣袖）；服装材质与环境器物严格跟随本作品自身时代设定。`;
 
   const avoidLine =
     recentIds.size > 0
@@ -1261,41 +1262,41 @@ export function buildDirectorSampleScene(opts: {
       presentCharacters: [
         {
           name: cName,
-          dynamicTags: 'boy, black dress shirt, loosened tie, narrowed eyes, smirk, looking down, leaning forward',
+          dynamicTags: 'boy, dark outer garment, long sleeves, narrowed eyes, smirk, looking down, leaning forward',
           ...(nlOn ? { nl: 'In the upper dominant panel, the man leans forward with a composed smirk.' } : {}),
         },
         {
           name: uName,
-          dynamicTags: 'girl, cream cardigan, pleated skirt, surprised, parted lips, looking up, holding book',
-          ...(nlOn ? { nl: 'In the lower reaction panel, the girl looks up in surprise while clutching a book.' } : {}),
+          dynamicTags: 'girl, light dress, long sleeves, surprised, parted lips, looking up, holding scroll',
+          ...(nlOn ? { nl: 'In the lower reaction panel, the girl looks up in surprise.' } : {}),
         },
       ],
       orientation: 'portrait',
       anchorText: '正文对应段落原句摘抄',
       captionZh: '跨格正反打对视',
-      charDynamicTags: 'black dress shirt, loosened tie, narrowed eyes, smirk, looking down, leaning forward',
-      userDynamicTags: 'cream cardigan, pleated skirt, surprised, parted lips, looking up, holding book',
+      charDynamicTags: 'dark outer garment, long sleeves, narrowed eyes, smirk, looking down, leaning forward',
+      userDynamicTags: 'light dress, long sleeves, surprised, parted lips, looking up, holding scroll',
       interactionTags: 'comic, multiple panels, asymmetrical layout, borderless panels, medium shot, close-up',
       ...(nlOn
         ? {
             nlSummary:
-              'An asymmetrical multi-panel manga page with a dominant top medium shot and lower reaction close-ups in warm dusk library light.',
+              'An asymmetrical multi-panel manga page with a dominant top medium shot and lower reaction close-ups in soft afternoon window light.',
           }
         : {}),
-      sceneTags: 'indoors, library, bookshelf, sunset, warm sunlight, dust motes',
+      sceneTags: 'indoors, wooden corridor, window light, afternoon, dust motes',
     };
     return opts.multiMode ? { scenes: [sampleA] } : sampleA;
   }
 
   if (normId === 'gaze_c') {
-    // 同时提供「常态冷峻独处（零红耳、零画外手）」与「轻触碰第一视角无脸隔离」双态结构范本，杜绝常态乱塞 red ears / pov hands
+    // 同时提供「常态冷峻独处（零红耳、零画外手）」与「轻触碰第一视角无脸隔离」双态结构范本，采用零时代倾向中性词杜绝现代单品与红耳污染
     const soloCalm: Record<string, unknown> = {
       cast: 'char',
       presentCharacters: [
         {
           name: cName,
           dynamicTags:
-            'boy, dark tailored coat, turtleneck sweater, sharp gaze, narrowed eyes, serious, looking at viewer, resting chin on hand',
+            'boy, dark outer garment, high collar, sharp gaze, narrowed eyes, serious, looking at viewer, resting chin on hand',
           ...(nlOn
             ? { nl: 'Centered in the close frame, he rests his chin on his hand and locks a calm, piercing gaze on the viewer.' }
             : {}),
@@ -1305,16 +1306,16 @@ export function buildDirectorSampleScene(opts: {
       anchorText: '正文独处或无肢体触碰原句摘抄',
       captionZh: '静默审视',
       charDynamicTags:
-        'dark tailored coat, turtleneck sweater, sharp gaze, narrowed eyes, serious, looking at viewer, resting chin on hand',
+        'dark outer garment, high collar, sharp gaze, narrowed eyes, serious, looking at viewer, resting chin on hand',
       userDynamicTags: '',
       interactionTags: 'upper body, from below, foreshortening, depth of field, blurry background, bokeh',
       ...(nlOn
         ? {
             nlSummary:
-              'A shallow-depth-of-field low-angle portrait inside a dim study illuminated by cool rainlight from the window.',
+              'A shallow-depth-of-field low-angle portrait inside a quiet room illuminated by cool rainlight from the window.',
           }
         : {}),
-      sceneTags: 'indoors, study room, rain outside window, desk lamp, cool moody lighting',
+      sceneTags: 'indoors, quiet room, rain outside window, window light, soft shadows',
     };
     const touchPov: Record<string, unknown> = {
       cast: 'both',
@@ -1322,7 +1323,7 @@ export function buildDirectorSampleScene(opts: {
         {
           name: cName,
           dynamicTags:
-            'boy, unbuttoned white shirt, collarbones, furrowed brows, half-closed eyes, parted lips, looking at viewer, target#chin grab',
+            'boy, white inner garment, parted collar, collarbones, furrowed brows, half-closed eyes, parted lips, looking at viewer, target#chin grab',
           ...(nlOn
             ? { nl: 'Occupying the center focus, he tilts his jaw up under the hand with furrowed brows and lidded eyes.' }
             : {}),
@@ -1330,9 +1331,9 @@ export function buildDirectorSampleScene(opts: {
         {
           name: uName,
           dynamicTags:
-            'girl, faceless female, head out of frame, fair skin, slender hands, manicured nails, dark cuff, reaching out, source#chin grab',
+            'girl, faceless female, head out of frame, fair skin, slender hands, dark sleeve, reaching out, source#chin grab',
           ...(nlOn
-            ? { nl: 'From the bottom foreground edge, a slender hand in a dark cuff reaches in to lift his chin, head out of frame.' }
+            ? { nl: 'From the bottom foreground edge, a slender hand in a dark sleeve reaches in to lift his chin, head out of frame.' }
             : {}),
         },
       ],
@@ -1340,18 +1341,18 @@ export function buildDirectorSampleScene(opts: {
       anchorText: '正文发生轻触碰互动的原句摘抄',
       captionZh: '指尖扣颌',
       charDynamicTags:
-        'unbuttoned white shirt, collarbones, furrowed brows, half-closed eyes, parted lips, looking at viewer, target#chin grab',
+        'white inner garment, parted collar, collarbones, furrowed brows, half-closed eyes, parted lips, looking at viewer, target#chin grab',
       userDynamicTags:
-        'girl, faceless female, head out of frame, fair skin, slender hands, manicured nails, dark cuff, reaching out, source#chin grab',
+        'girl, faceless female, head out of frame, fair skin, slender hands, dark sleeve, reaching out, source#chin grab',
       interactionTags:
         'close-up, from above, male focus, female pov, pov hands, female out of frame, depth of field, blurry background, bokeh',
       ...(nlOn
         ? {
             nlSummary:
-              'A close first-person high-angle shot with shallow depth of field where a foreground hand lifts the central figure chin under warm lamp shadow.',
+              'A close first-person high-angle shot with shallow depth of field where a foreground hand lifts the central figure chin in quiet moonlight.',
           }
         : {}),
-      sceneTags: 'indoors, dim bedroom, warm bedside lamp, soft shadows',
+      sceneTags: 'indoors, dim bedroom, moonlight, soft shadows',
     };
     return opts.multiMode ? { scenes: [soloCalm, touchPov] } : soloCalm;
   }
@@ -1363,7 +1364,7 @@ export function buildDirectorSampleScene(opts: {
         {
           name: uName,
           dynamicTags:
-            'girl, off-shoulder knit sweater, bare collarbone, surprised, parted lips, looking at viewer, target#wrist grab',
+            'girl, off-shoulder light dress, bare collarbone, surprised, parted lips, looking at viewer, target#wrist grab',
           ...(nlOn
             ? { nl: 'Centered in the frame, she looks directly toward the camera with parted lips as her wrist is held.' }
             : {}),
@@ -1371,9 +1372,9 @@ export function buildDirectorSampleScene(opts: {
         {
           name: cName,
           dynamicTags:
-            'boy, faceless male, head out of frame, pale skin, large veined hand, silver wristwatch, black shirt cuff, source#wrist grab',
+            'boy, faceless male, head out of frame, pale skin, large hand, dark sleeve, source#wrist grab',
           ...(nlOn
-            ? { nl: 'Entering from the foreground edge, a large hand with a silver wristwatch holds her wrist, head out of frame.' }
+            ? { nl: 'Entering from the foreground edge, a large hand in a dark sleeve holds her wrist, head out of frame.' }
             : {}),
         },
       ],
@@ -1381,9 +1382,9 @@ export function buildDirectorSampleScene(opts: {
       anchorText: '正文聚焦主控神态与触碰的原句摘抄',
       captionZh: '扣腕凝视',
       charDynamicTags:
-        'boy, faceless male, head out of frame, pale skin, large veined hand, silver wristwatch, black shirt cuff, source#wrist grab',
+        'boy, faceless male, head out of frame, pale skin, large hand, dark sleeve, source#wrist grab',
       userDynamicTags:
-        'off-shoulder knit sweater, bare collarbone, surprised, parted lips, looking at viewer, target#wrist grab',
+        'off-shoulder light dress, bare collarbone, surprised, parted lips, looking at viewer, target#wrist grab',
       interactionTags:
         'upper body, from above, female focus, male pov, pov hands, male out of frame, depth of field, blurry background, bokeh',
       ...(nlOn
@@ -1392,7 +1393,7 @@ export function buildDirectorSampleScene(opts: {
               'An intimate first-person high-angle portrait with soft bokeh where a foreground hand holds the central figure wrist in corridor twilight.',
           }
         : {}),
-      sceneTags: 'indoors, hallway, evening twilight, window shadow, warm rim light',
+      sceneTags: 'indoors, hallway, evening twilight, window shadow, soft rim light',
     };
     return opts.multiMode ? { scenes: [touchUser] } : touchUser;
   }
@@ -1404,13 +1405,13 @@ export function buildDirectorSampleScene(opts: {
         {
           name: cName,
           dynamicTags:
-            'boy, dark dress shirt, rolled-up sleeves, narrowed eyes, serious, looking down, looking at another, source#hugging from behind',
+            'boy, dark outer garment, long sleeves, narrowed eyes, serious, looking down, looking at another, source#hugging from behind',
           ...(nlOn ? { nl: 'Positioned slightly behind, he wraps his arms around waist and gazes down intently.' } : {}),
         },
         {
           name: uName,
           dynamicTags:
-            'girl, light silk blouse, slight frown, parted lips, looking back, target#hugged from behind',
+            'girl, light dress, bare collarbone, slight frown, parted lips, looking back, target#hugged from behind',
           ...(nlOn ? { nl: 'In the closer foreground plane, she turns her head back over her shoulder to meet his eyes.' } : {}),
         },
       ],
@@ -1418,16 +1419,16 @@ export function buildDirectorSampleScene(opts: {
       anchorText: '正文双人近距高低差错位同框原句摘抄',
       captionZh: '越肩回眸',
       charDynamicTags:
-        'dark dress shirt, rolled-up sleeves, narrowed eyes, serious, looking down, looking at another, source#hugging from behind',
-      userDynamicTags: 'light silk blouse, slight frown, parted lips, looking back, target#hugged from behind',
+        'dark outer garment, long sleeves, narrowed eyes, serious, looking down, looking at another, source#hugging from behind',
+      userDynamicTags: 'light dress, bare collarbone, slight frown, parted lips, looking back, target#hugged from behind',
       interactionTags: 'upper body, dutch angle, over-the-shoulder, depth of field, blurry background, bokeh',
       ...(nlOn
         ? {
             nlSummary:
-              'A tilted close two-person portrait with layered foreground-background depth and warm bokeh lights by a night window.',
+              'A tilted close two-person portrait with layered foreground-background depth and soft bokeh by a moonlit window.',
           }
         : {}),
-      sceneTags: 'indoors, night, city lights through window, warm ambient light',
+      sceneTags: 'indoors, night, moonlight, window light, soft shadows',
     };
     return opts.multiMode ? { scenes: [duoGaze] } : duoGaze;
   }
@@ -1437,22 +1438,22 @@ export function buildDirectorSampleScene(opts: {
     presentCharacters: [
       {
         name: cName,
-        dynamicTags: 'white collared shirt, navy waistcoat, serious, looking at viewer, holding pocket watch',
-        ...(nlOn ? { nl: 'Standing near the window, the figure holds a pocket watch and looks calmly toward the viewer.' } : {}),
+        dynamicTags: 'white dress, long sleeves, serious, looking at viewer',
+        ...(nlOn ? { nl: 'Standing near the window, the figure looks calmly toward the viewer.' } : {}),
       },
     ],
     orientation: 'portrait',
     anchorText: '正文对应段落原句摘抄',
     captionZh: '窗畔驻足',
-    charDynamicTags: 'white collared shirt, navy waistcoat, serious, looking at viewer, holding pocket watch',
+    charDynamicTags: 'white dress, long sleeves, serious, looking at viewer',
     userDynamicTags: '',
     interactionTags: 'medium shot, slight high angle, depth of field',
     ...(nlOn
       ? {
-          nlSummary: 'A medium portrait inside a quiet study bathed in slanting golden afternoon sunlight.',
+          nlSummary: 'A medium portrait inside a quiet room bathed in slanting afternoon window light.',
         }
       : {}),
-    sceneTags: 'indoors, vintage study, tall window, afternoon, warm sunlight, floating dust',
+    sceneTags: 'indoors, quiet room, tall window, afternoon, window light, floating dust',
   };
   return opts.multiMode ? { scenes: [defSample] } : defSample;
 }

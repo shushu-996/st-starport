@@ -22,6 +22,8 @@ import {
 } from '../../tools/ecosystem';
 import { stylePresetsForBackend } from '../../core/illust';
 import { allIllustProfiles, allStylePresets, currentLiveIllustTarget, getIllustConfig, illustTargetLabel, illustTick } from '../../tools/illust/engine';
+import { auditionTtsVoice, currentLiveTtsVoiceId, listAllTtsVoices, ttsTick, ttsVoiceLabel } from '../../tools/tts/engine';
+import { openStarVoice } from '../views';
 import { modelLabel, sameModel, type ModelChoice } from '../../tools/model';
 import type { BookDiff } from '../../core/cards';
 import { cardIssues, LEVEL_ICON, statusTick } from '../../shell/EnvStatus';
@@ -289,6 +291,48 @@ function IllustSetupRow({ info }: { info: CardInfo }) {
   );
 }
 
+// ------------------------------------------------------- 星声配音 ---
+
+function VoiceSetupRow({ info }: { info: CardInfo }) {
+  void ttsTick.value;
+  void archiveVersion.value;
+  const [open, setOpen] = useState(false);
+  const p = profileOf(info.avatar);
+  const own = p?.ttsVoice;
+  const globalRaw = String(globalValue('ttsVoice') ?? currentLiveTtsVoiceId());
+  const globalLabel = ttsVoiceLabel(globalRaw);
+  const shown = own ? ttsVoiceLabel(own) : globalLabel;
+  const pick = (val: string | null) => {
+    setOpen(false);
+    void setCardItem(info.avatar, info.name, 'ttsVoice', val);
+  };
+  const options: Opt[] = listAllTtsVoices().map((v) => ({
+    key: v.id,
+    title: v.name,
+    sub: v.descZh || v.voice,
+    group: v.source === 'custom' ? '我的音色收藏' : v.id.startsWith('sf-') ? '硅基流动 CosyVoice2' : 'OpenAI / 通用中转站',
+    selected: own === v.id,
+    onPick: () => pick(v.id),
+  }));
+  return (
+    <PickRow
+      k="角色配音"
+      value={shown}
+      pill={<Pill kind={own ? 'card' : 'global'} img={thumbnailUrl(info.avatar)} />}
+      open={open}
+      onToggle={() => setOpen(!open)}
+      onClose={() => setOpen(false)}
+      top={<MenuOpt title="跟随全局" sub={`当前全局：${globalLabel}`} selected={!own} onPick={() => pick(null)} />}
+      head={`进「${info.name}」自动切换为`}
+      options={options}
+      bottom={<>
+        <MenuFoot inside label="试听当前音色" onClick={() => { setOpen(false); void auditionTtsVoice(own || globalRaw); }} />
+        <MenuFoot inside label="打开星声（群像分角色配音）" onClick={() => { setOpen(false); openStarVoice('cast'); }} />
+      </>}
+    />
+  );
+}
+
 // ------------------------------------------------ 龙血玄黄·数据库（表格模板 & 剧情推进预设） ---
 
 function AcuSetupRows({ info }: { info: CardInfo }) {
@@ -471,6 +515,7 @@ function differences(info: CardInfo): [string, string, string, string][] {
     if (key === 'model') return v ? modelLabel(v as ModelChoice) : '—';
     if (key === 'apiStation') return v ? stationLabel(v) : '跟随默认连接';
     if (key === 'illustTarget') return illustTargetLabel(String(v ?? ''));
+    if (key === 'ttsVoice') return ttsVoiceLabel(String(v ?? ''));
     if (key === 'wardrobeSnap') return v ? snapLabel(v) : '保持当前状态';
     if (key === 'acuTemplate') return v ? String(v) : '跟随默认模板';
     if (key === 'acuPlot') return v ? String(v) : '跟随全局推进';
@@ -484,6 +529,7 @@ function differences(info: CardInfo): [string, string, string, string][] {
       : k === 'model' ? '模型'
       : k === 'apiStation' ? 'API 站点'
       : k === 'illustTarget' ? '生图画风方案'
+      : k === 'ttsVoice' ? '角色配音'
       : k === 'wardrobeSnap' ? '人设衣柜快照'
       : k === 'acuTemplate' ? '龙血表格模板'
       : k === 'acuPlot' ? '龙血推进预设'
@@ -492,6 +538,7 @@ function differences(info: CardInfo): [string, string, string, string][] {
       : k === 'model' ? p?.model
       : k === 'apiStation' ? p?.apiStation
       : k === 'illustTarget' ? p?.illustTarget
+      : k === 'ttsVoice' ? p?.ttsVoice
       : k === 'wardrobeSnap' ? p?.wardrobeSnap
       : k === 'acuTemplate' ? p?.acuTemplate
       : k === 'acuPlot' ? p?.acuPlot
@@ -614,6 +661,7 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
           <PresetModelSection info={info} bare />
           <PersonaSetupSection info={info} bare />
           <IllustSetupRow info={info} />
+          <VoiceSetupRow info={info} />
           <AcuSetupRows info={info} />
           <LookSetupRow info={info} />
         </div>

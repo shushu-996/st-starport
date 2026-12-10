@@ -2,11 +2,11 @@
  * 全局工具箱与单卡独立配套面板的大 overlay（三栏外壳里）。首次打开时按需加载并带错误兜底，杜绝静默白页。
  */
 import { useEffect, useRef } from 'preact/hooks';
-import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, VOICE_NAME } from '../core/name';
 import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../ui/LazyMount';
 import { TitleBar } from '../ui/TitleBar';
-import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust } from '../ui/views';
+import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneVoice } from '../ui/views';
 import { compact } from './Shell';
 
 const loadSheetBody = () => import('./SheetBody');
@@ -64,13 +64,16 @@ export function SheetHost() {
   const sheetRef = useRef<HTMLElement>(null);
   const stack = detailStack.value;
   const isPaintSolo = sheetStandaloneIllust.value && stack.length === 0;
-  const standalone = isPaintSolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
+  const isVoiceSolo = sheetStandaloneVoice.value && stack.length === 0;
+  const standalone = isPaintSolo || isVoiceSolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
   const subLabel = isPaintSolo
     ? ILLUSTRATION_NAME
-    : standalone
-      ? (stack[0]?.d.kind === 'card' ? '本卡配套' : '详情设置')
-      : '星航台';
-  const headIcon = isPaintSolo ? 'fa-wand-magic-sparkles' : standalone ? 'fa-sliders' : 'fa-compass';
+    : isVoiceSolo
+      ? VOICE_NAME
+      : standalone
+        ? (stack[0]?.d.kind === 'card' ? '本卡配套' : '详情设置')
+        : '星航台';
+  const headIcon = isPaintSolo ? 'fa-wand-magic-sparkles' : isVoiceSolo ? 'fa-microphone-lines' : standalone ? 'fa-sliders' : 'fa-compass';
   const { Comp: Body, error, retry } = useLazyState(open, loadSheetBody);
 
   useEffect(() => {
@@ -112,7 +115,7 @@ export function SheetHost() {
   const ariaTitle = `${APP_NAME} · ${subLabel}`;
   const headTitle = (
     <HubMastheadSwitcher
-      current={isPaintSolo ? 'paint' : 'hub'}
+      current={isPaintSolo ? 'paint' : isVoiceSolo ? 'voice' : 'hub'}
       subLabel={subLabel}
     />
   );

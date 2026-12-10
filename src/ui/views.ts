@@ -9,13 +9,14 @@ import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { RegexScope } from '../tools/studio/regexHub';
 
-export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'notebook' | 'global';
-export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'notebook' | 'backup' | 'wishes';
+export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'voice' | 'notebook' | 'global';
+export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'voice' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'notebook' | 'backup' | 'wishes';
 
 export const VIEW_LABELS: Record<ViewId, string> = {
   card: '本卡配套',
   greetings: '开场白',
   illust: '星绘',
+  voice: '星声',
   notebook: '手账',
   flow: '用量明细',
   vars: '变量状态',
@@ -26,6 +27,7 @@ export const VIEW_ICONS: Record<ViewId, string> = {
   card: 'fa-id-card',
   greetings: 'fa-comments',
   illust: 'fa-wand-magic-sparkles',
+  voice: 'fa-microphone-lines',
   notebook: 'fa-book-open',
   flow: 'fa-coins',
   vars: 'fa-compass-drafting',
@@ -41,19 +43,20 @@ export interface GlobalTabGroup {
 }
 
 export const GLOBAL_TAB_GROUPS: GlobalTabGroup[] = [
-  { id: 'create', label: '角色与生图', shortLabel: '角色与生图', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust'] },
+  { id: 'create', label: '角色与生图', shortLabel: '角色与生图', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust', 'voice'] },
   { id: 'prompt', label: '预设与世界', shortLabel: '预设与世界', icon: 'fa-book-atlas', tabs: ['presets', 'worlds', 'models', 'regex'] },
   { id: 'ext', label: '美化与插件', shortLabel: '美化与插件', icon: 'fa-compass', tabs: ['looks', 'plugins', 'scripts'] },
   { id: 'data', label: '手账与备份', shortLabel: '手账与备份', icon: 'fa-box-archive', tabs: ['notebook', 'backup', 'wishes'] },
 ];
 
-export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'notebook', 'backup', 'wishes'];
+export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'voice', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'notebook', 'backup', 'wishes'];
 export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   cards: '角色总表',
   presets: '预设',
   models: '模型与API',
   personas: '人设衣柜',
   illust: '星绘',
+  voice: '星声',
   worlds: '世界书',
   regex: '正则',
   scripts: '脚本',
@@ -70,6 +73,7 @@ export const GLOBAL_TAB_ICONS: Record<GlobalTab, string> = {
   models: 'fa-plug',
   personas: 'fa-face-smile',
   illust: 'fa-image',
+  voice: 'fa-microphone-lines',
   worlds: 'fa-book-atlas',
   regex: 'fa-code',
   scripts: 'fa-scroll',
@@ -88,6 +92,12 @@ export const sheetOpen = signal(false);
 export const sheetStandaloneIllust = signal(false);
 /** 「星绘」大面板当前激活的子分页（支持外部快捷按钮一键跳至指定分页）。 */
 export const illustStudioTab = signal<IllustStudioTab>('conn');
+
+export type VoiceStudioTab = 'conn' | 'voices' | 'cast' | 'read';
+/** 为 true 时以无侧栏独立大面板打开「星声」配音工坊。 */
+export const sheetStandaloneVoice = signal(false);
+/** 「星声」当前激活的子分页。 */
+export const voiceStudioTab = signal<VoiceStudioTab>('conn');
 export const globalTab = signal<GlobalTab>('cards');
 /** True when the three-column shell is active (desktop and switched on). Kept in sync by Shell. */
 export const shellActive = signal(false);
@@ -161,6 +171,7 @@ export function openGlobal(tab?: GlobalTab, { asSheet = false, wardrobeAvatarId 
   requestedWardrobeTarget.value = wardrobeAvatarId ? { avatarId: wardrobeAvatarId } : null;
   if (tab) globalTab.value = tab;
   sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
   detailStack.value = [];
   if (asSheet || shellActive.value || sheetOpen.value) {
     beforeSheet();
@@ -176,7 +187,19 @@ export function openStarPaint(subTab?: IllustStudioTab): void {
   detailStack.value = [];
   if (subTab) illustStudioTab.value = subTab;
   globalTab.value = 'illust';
+  sheetStandaloneVoice.value = false;
   sheetStandaloneIllust.value = true;
+  sheetOpen.value = true;
+}
+
+/** 一键直达独立「星声」配音工坊大界面（电脑居中大窗、手机全屏页） */
+export function openStarVoice(subTab?: VoiceStudioTab): void {
+  beforeSheet();
+  detailStack.value = [];
+  if (subTab) voiceStudioTab.value = subTab;
+  globalTab.value = 'voice';
+  sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = true;
   sheetOpen.value = true;
 }
 
@@ -185,6 +208,7 @@ export function openView(view: ViewId): void {
   // 一个时刻只看一样：要在右侧面板里看的东西，先把全局工具箱收起来，不然会被挡住
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
   detailStack.value = [];
   openInDock(view);
 }
@@ -200,12 +224,14 @@ export function closeSheet(): void {
   focusSection.value = null;
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
   detailStack.value = [];
 }
 
 export function setGlobalTab(tab: GlobalTab): void {
   requestedWardrobeTarget.value = null;
   sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
   globalTab.value = tab;
   detailStack.value = [];
 }

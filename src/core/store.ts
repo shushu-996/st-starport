@@ -6,7 +6,7 @@
  * 删除也要记下来（墓碑：被删的时间），不然合并时会把删掉的东西又带回来。
  */
 
-export const STORE_SECTIONS = ['cards', 'profiles', 'regexOwners', 'presetInfo', 'pluginInfo', 'worldSources', 'themeInfo', 'charAppearances', 'charUserAppearances', 'personaAppearances', 'charRoster', 'cardRoster', 'cardLockPrefs', 'stylePresets', 'illustProfiles', 'lookProfiles', 'vibes', 'chatNotes', 'memos', 'quoteMarks', 'personaAvatarRotations', 'characterAvatarRotations'] as const;
+export const STORE_SECTIONS = ['cards', 'profiles', 'regexOwners', 'presetInfo', 'pluginInfo', 'worldSources', 'themeInfo', 'charAppearances', 'charUserAppearances', 'personaAppearances', 'charRoster', 'cardRoster', 'cardLockPrefs', 'stylePresets', 'illustProfiles', 'lookProfiles', 'vibes', 'chatNotes', 'memos', 'quoteMarks', 'personaAvatarRotations', 'characterAvatarRotations', 'ttsVoices', 'cardTtsCast'] as const;
 export type StoreSection = (typeof STORE_SECTIONS)[number];
 
 type Rec = Record<string, unknown>;
@@ -17,6 +17,8 @@ export interface StoreSnapshot {
   deleted: Tombstones;
   /** 全局剧情生图配置快照（按 `updatedAt` 保留最新修改，防止多标签页旧内存覆盖或刷新丢配置） */
   illust?: Rec;
+  /** 全局星声语音配音配置快照（按 `updatedAt` 保留最新修改，不含明文密钥） */
+  tts?: Rec;
   /** 主题美化实时排版、云字体与实验室参数轻量快照（按 `updatedAt` 保留最新修改，跨链接/换域名自动恢复） */
   themeStudioSync?: Rec;
 }
@@ -70,6 +72,9 @@ export function mergeStores(local: StoreSnapshot, remote: StoreSnapshot): StoreS
   const la = hasIllustKeys(local.illust) ? local.illust : undefined;
   const rb = hasIllustKeys(remote.illust) ? remote.illust : undefined;
   const illust = !la ? rb : !rb ? la : illustStampOf(rb) > illustStampOf(la) ? rb : la;
+  const va = hasIllustKeys(local.tts) ? local.tts : undefined;
+  const vb = hasIllustKeys(remote.tts) ? remote.tts : undefined;
+  const tts = !va ? vb : !vb ? va : illustStampOf(vb) > illustStampOf(va) ? vb : va;
   const ta = hasIllustKeys(local.themeStudioSync) ? local.themeStudioSync : undefined;
   const tb = hasIllustKeys(remote.themeStudioSync) ? remote.themeStudioSync : undefined;
   const themeStudioSync = !ta ? tb : !tb ? ta : illustStampOf(tb) > illustStampOf(ta) ? tb : ta;
@@ -77,6 +82,7 @@ export function mergeStores(local: StoreSnapshot, remote: StoreSnapshot): StoreS
     data,
     deleted,
     ...(illust ? { illust } : {}),
+    ...(tts ? { tts } : {}),
     ...(themeStudioSync ? { themeStudioSync } : {}),
   };
 }
@@ -86,6 +92,7 @@ export function sameStore(a: StoreSnapshot, b: StoreSnapshot): boolean {
   return (
     JSON.stringify(a.data) === JSON.stringify(b.data) &&
     JSON.stringify(a.illust ?? null) === JSON.stringify(b.illust ?? null) &&
+    JSON.stringify(a.tts ?? null) === JSON.stringify(b.tts ?? null) &&
     JSON.stringify(a.themeStudioSync ?? null) === JSON.stringify(b.themeStudioSync ?? null)
   );
 }

@@ -21,8 +21,8 @@ const loadPanelBody = () => import('./PanelBody');
 /** In shell mode the management views open as overlays, so the dock keeps only the watch-while-playing tabs. */
 function tabsNow(): TabId[] {
   return shellActive.value
-    ? ['card', 'greetings', 'illust', 'notebook', 'flow', 'vars']
-    : ['card', 'greetings', 'illust', 'notebook', 'flow', 'vars', 'global'];
+    ? ['card', 'greetings', 'illust', 'voice', 'notebook', 'flow', 'vars']
+    : ['card', 'greetings', 'illust', 'voice', 'notebook', 'flow', 'vars', 'global'];
 }
 
 const WIDTH_KEY = 'stn-dock-width';

@@ -14,7 +14,7 @@ import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion
 import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
-import { openGacha, openGlobal, openStarPaint, sheetOpen, sheetStandaloneIllust, shellActive } from '../ui/views';
+import { openGacha, openGlobal, openStarPaint, openStarVoice, sheetOpen, sheetStandaloneIllust, sheetStandaloneVoice, shellActive } from '../ui/views';
 import { DRAWERS, drawerButtonHandlers, extButtonHandlers, extDrawers, openDrawer, openDrawers, openExt, type DrawerKey } from './drawers';
 import { ToolboxButton } from './EnvStatus';
 import { applyingCard, applyingPreset } from '../tools/env/autoapply';
@@ -370,6 +370,7 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
   const w = worldStatus();
   const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value;
   const paintSoloOpen = sheetOpen.value && sheetStandaloneIllust.value;
+  const voiceSoloOpen = sheetOpen.value && sheetStandaloneVoice.value;
   const thirdPartyExts = extDrawers.value.filter(
     (x) => !/st[_-]persona[_-]wardrobe|st[_-]prompt[_-]stitcher/i.test(x.id),
   );
@@ -434,6 +435,15 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
         >
           <i class="fa-solid fa-images fa-fw" aria-hidden="true" />
           <span>画廊</span>
+        </button>
+        <button
+          type="button"
+          class={`stm-ext-mini-pill ${voiceSoloOpen ? 'active' : ''}`}
+          title="独立打开「星声」剧情配音工坊（语音接口、音色库、群像分角色与自动播报）"
+          onClick={() => { openStarVoice(); onAction?.(); }}
+        >
+          <i class="fa-solid fa-microphone-lines fa-fw" aria-hidden="true" />
+          <span>星声</span>
         </button>
         {thirdPartyExts.map((x) => {
           const active = openExt.value.includes(x.id);
