@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.70.js",
-  "css": "dist/style-3.2.22-test.70.css",
+  "js": "dist/entry-3.2.22-test.71.js",
+  "css": "dist/style-3.2.22-test.71.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.70",
+  "version": "3.2.22-test.71",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "减少分组菜单弹出时的布局开销，加入短淡入，并让空列表的保存栏贴底。"
+  "stn_whats_new": "修复预设分组菜单的触屏优化和贴靠定位未生效的问题。"
 }

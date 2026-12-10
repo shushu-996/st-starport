@@ -3034,12 +3034,12 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   cursor: default;
 }
 
-.st-ps-flat-popover-anchor {
+.st-ps-manage-popover-anchor {
   display: inline-flex;
   flex: none;
 }
 
-.st-ps-flat-popover-anchor > button {
+.st-ps-manage-popover-anchor > button {
   touch-action: manipulation;
 }
 
@@ -3071,7 +3071,7 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   --ps-danger: #d15b59;
 }
 
-.st-ps-flat-popover-anchor > [aria-expanded="true"] {
+.st-ps-manage-popover-anchor > [aria-expanded="true"] {
   anchor-name: --st-ps-menu-anchor;
 }
 
