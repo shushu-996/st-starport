@@ -1,4 +1,4 @@
-import { memo } from 'preact/compat';
+import { createPortal, memo } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { unnamedRegex } from '../../core/setup';
 import { charsTick } from '../../shell/characters';
@@ -14,16 +14,16 @@ import { currentModel, modelLabel, modelsApply, sameModel, stModelList, type Mod
 import { APP_NAME, ctx, currentCharacter, toast, type Any, type EnvProfile } from '../../st/st';
 import { undoable } from '../undo';
 import { openImport } from '../quickImport';
-import { personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
+import { personaDesc, personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
 import { LOOK_NAME } from '../copy';
 import { Empty, Tag } from '../common';
-import { MoreMenu } from '../Menu';
+import { isPhone, MoreMenu } from '../Menu';
+import { PickerBack, usePickerListKeyboard, usePickerViewport } from '../PickerSheet';
 import { GLOBAL_TAB_LABELS, openCharFolderManager, openDetail, setGlobalTab } from '../views';
 import { charFoldersTick, foldersOfCard, listCharFolders } from '../../tools/cards/charFolders';
 import { bindPersona, personaTick, unbindPersona, watchPersonas } from './parts';
 import { MenuHead, ModelForm, Popup, type Opt } from './setupParts';
 import { IconPicker } from '../../shell/Home';
-import { isPhone } from '../Menu';
 
 const COL = { preset: '预设', model: '模型', persona: '用户人设', theme: '美化', worlds: '全局世界书', regex: '全局正则' } as const;
 const SHOW = 3;
@@ -218,7 +218,7 @@ function Pill({ text, onRemove, tone, sub, full }: { text: string; onRemove?: ()
     <span class="stn-ct-cellitem">
       <span class={`stn-ct-pill ${tone ? `tone-${tone}` : ''}`}>
         <span class="stn-ct-pill-text" title={full ?? text}>{text}</span>
-        {onRemove && <button type="button" class="stn-ct-x" title={`取消专用「${text}」`} aria-label={`取消专用「${text}」`} onClick={onRemove}><i class="fa-solid fa-xmark" /></button>}
+        {onRemove && <button type="button" class="stn-ct-x" title={`取消专用「${text}」`} aria-label={`取消专用「${text}」`} onClick={(e) => { e.stopPropagation(); onRemove(); }}><i class="fa-solid fa-xmark" /></button>}
       </span>
       {sub && <small class={`stn-ct-sub ${tone ? `tone-${tone}` : ''}`}>{sub}</small>}
     </span>
@@ -496,10 +496,12 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
 
 const SHORT_SORT: Record<Sort, string> = { custom: '专用在前', recent: '最近聊过', name: '按名称' };
 
-function SearchBox({ label, value, onInput }: { label: string; value: string; onInput: (value: string) => void }) {
+function SearchBox({ label, value, onInput, placeholder, icon = true }: {
+  label: string; value: string; onInput: (value: string) => void; placeholder?: string; icon?: boolean;
+}) {
   return <label class="stn-ct-quick-search">
-    <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-    <input type="search" aria-label={label} placeholder={`${label}…`} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+    {icon && <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />}
+    <input type="search" aria-label={label} placeholder={placeholder ?? `${label}…`} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
   </label>;
 }
 
@@ -673,6 +675,8 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
   const pending = useRef(false);
   const back = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const lastField = useRef<ConfigKey | null>(null);
+  const returnButton = useRef<HTMLButtonElement>(null);
   const title = r ? r.name : '全局默认设置';
   const fields: Partial<Record<ConfigKey, string>> = r ? CARD_FIELDS : GLOBAL_FIELDS;
 
@@ -683,8 +687,9 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
   }, []);
   useEffect(() => {
     if (field) back.current?.focus({ preventScroll: true });
+    else returnButton.current?.focus({ preventScroll: true });
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       e.preventDefault();
       e.stopPropagation();
       if (field) setField(null);
@@ -729,48 +734,59 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
     });
   }
 
+  if (field) {
+    const source = field === 'model' ? currentModel()?.source ?? String(ctx().chatCompletionSettings?.chat_completion_source ?? '') : '';
+    return createPortal(
+      <ConfigPicker key={field} row={r} field={field} source={source} busy={busy} back={back} onBack={() => setField(null)} onClose={onClose} onPick={pick}
+        onToggle={(key, value) => { if (r) void save(() => setCardItem(r.avatar, r.name, key, value)); }} />,
+      document.body,
+    );
+  }
+
   return <>
     <div class="stn-ct-drawer-scrim" onClick={onClose} />
     <section class="stn-ct-drawer" role="dialog" aria-modal="true" aria-label={title}>
-      {field ? <ConfigPicker key={field} row={r} field={field} busy={busy} back={back} onBack={() => setField(null)} onClose={onClose} onPick={pick}
-        onToggle={(key, value) => { if (r) void save(() => setCardItem(r.avatar, r.name, key, value)); }} /> : <>
-        <header class="stn-ct-drawer-head">
-          {r && <CardAvatar row={r} />}
-          <b>{title}</b>
-          {r && <button type="button" class="stn-ct-link" onClick={() => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards)}>档案 ›</button>}
-          <button ref={close} type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
-        </header>
-        <div class="stn-ct-drawer-body">
-          {(Object.keys(fields) as ConfigKey[]).map((key) => {
-            const bindings = fieldsWithValues?.[key];
-            const defaultValue = key === 'worlds' || key === 'regex' ? '跟随酒馆全局开关' : defaults[key] || '—';
-            const hint = key === 'model' && r?.inherited ? `${r.inherited.model}（预设专用）` : defaultValue;
-            const canPick = key !== 'model' || modelsApply() || !r;
-            return <div class="stn-ct-config" key={key}>
-              <div class="stn-ct-config-head">
-                <b>{fields[key]}</b>
-                {r && <small>默认：{hint}</small>}
-                {canPick && <button type="button" class={r ? 'stn-ct-link stn-ct-config-pick' : 'stn-ct-link'}
-                  aria-label={`选择${fields[key]}`} disabled={busy} onClick={() => setField(key)}>
-                  {r ? <span aria-hidden="true">›</span> : '更换 ›'}
-                </button>}
-              </div>
-              {bindings || (!r && <span class="stn-ct-card-chip">{defaultValue}</span>)}
-            </div>;
-          })}
-        </div>
-        <footer class="stn-ct-drawer-foot">
-          {r?.has && <button type="button" class="stn-ct-link" disabled={busy} onClick={() => void save(() => unbindAll(r))}>↺ 清除全部专用</button>}
-          <button type="button" class="stn-ct-trigger stn-ct-done" onClick={onClose}>完成</button>
-        </footer>
-      </>}
+      <header class="stn-ct-drawer-head">
+        {r && <CardAvatar row={r} />}
+        <b>{title}</b>
+        {r && <button type="button" class="stn-ct-link" onClick={() => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards)}>档案 ›</button>}
+        <button ref={close} type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
+      </header>
+      <div class="stn-ct-drawer-body">
+        {(Object.keys(fields) as ConfigKey[]).map((key) => {
+          const bindings = fieldsWithValues?.[key];
+          const defaultValue = key === 'worlds' || key === 'regex' ? '跟随酒馆全局开关' : defaults[key] || '—';
+          const hint = key === 'model' && r?.inherited ? `${r.inherited.model}（预设专用）` : defaultValue;
+          const canPick = key !== 'model' || modelsApply() || !r;
+          return <div class="stn-ct-config" key={key}>
+            <div class="stn-ct-config-head">
+              <b>{fields[key]}</b>
+              {r && <small>默认：{hint}</small>}
+            </div>
+            {bindings || (!r && <span class="stn-ct-card-chip">{defaultValue}</span>)}
+            {canPick && <button ref={lastField.current === key ? returnButton : undefined} type="button" class="stn-ct-config-pick"
+              aria-label={`选择${fields[key]}`} disabled={busy} onClick={() => { lastField.current = key; setField(key); }}>
+              <span aria-hidden="true">›</span>
+            </button>}
+          </div>;
+        })}
+      </div>
+      <footer class="stn-ct-drawer-foot">
+        {r?.has && <button type="button" class="stn-ct-link" disabled={busy} onClick={() => void save(() => unbindAll(r))}>↺ 清除全部专用</button>}
+        <button type="button" class="stn-ct-trigger stn-ct-done" onClick={onClose}>完成</button>
+      </footer>
     </section>
   </>;
 }
 
-function ConfigPicker({ row, field, busy, back, onBack, onClose, onPick, onToggle }: {
+type ConfigOption = Opt & { persona?: { title: string; description: string } };
+const PICKER_PAGE = 40;
+const pickerLabel = (field: ConfigKey) => field === 'worlds' ? '世界书' : field === 'regex' ? '正则' : field === 'persona' ? '人设' : COL[field];
+
+function ConfigPicker({ row, field, source, busy, back, onBack, onClose, onPick, onToggle }: {
   row?: Row;
   field: ConfigKey;
+  source: string;
   busy: boolean;
   back: preact.RefObject<HTMLButtonElement>;
   onBack: () => void;
@@ -779,8 +795,12 @@ function ConfigPicker({ row, field, busy, back, onBack, onClose, onPick, onToggl
   onToggle: (key: string, on: boolean) => void;
 }) {
   const [q, setQ] = useState('');
-  const source = field === 'model' ? currentModel()?.source ?? String(ctx().chatCompletionSettings?.chat_completion_source ?? '') : '';
-  const options = useMemo<Opt[]>(() => {
+  const [limit, setLimit] = useState(PICKER_PAGE);
+  const sheet = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  usePickerViewport(sheet);
+  usePickerListKeyboard(list);
+  const options = useMemo<ConfigOption[]>(() => {
     if (field === 'worlds' || field === 'regex') {
       const items = field === 'worlds' ? worldNames().map((name) => ({ id: name, name }))
         : globalRegex().filter((r) => r.id != null).map((r) => ({ id: String(r.id), name: unnamedRegex(r.scriptName) }));
@@ -792,45 +812,76 @@ function ConfigPicker({ row, field, busy, back, onBack, onClose, onPick, onToggl
         onPick: () => onToggle(`${prefix}:${id}`, on),
       } satisfies Opt)));
     }
-    const theme = lookOn.value ? `${STN_LOOK}${lookId.value}` : currentStTheme();
-    const model = row ? row.profile?.model : globalValue('model') as ModelChoice | null;
+    if (field === 'persona') {
+      const selected = new Set(row ? row.personas.map((p) => p.id) : [ctx().powerUserSettings?.default_persona]);
+      return personaIds().map((id) => {
+        const name = personaName(id);
+        return {
+          key: id, title: name, lead: personaThumb(id), selected: selected.has(id),
+          persona: { title: personaTitle(id), description: personaDesc(id) },
+          onPick: () => onPick(field, id, name),
+        };
+      });
+    }
+
+    const theme = field === 'theme' ? row ? row.profile?.theme : lookOn.value ? `${STN_LOOK}${lookId.value}` : currentStTheme() : undefined;
+    const model = field === 'model' ? row ? row.profile?.model : globalValue('model') as ModelChoice | null : undefined;
+    const preset = field === 'preset' ? row ? (!row.presetOtherApi && row.profile?.preset?.name) : globalValue('preset') : undefined;
     return pickOptions(field, source, (value, label) => onPick(field, value, label)).map((option) => {
       const selected = field === 'model' ? sameModel(model, { source, model: option.key })
-        : field === 'preset' ? option.key === (row ? (!row.presetOtherApi && row.profile?.preset?.name) : globalValue('preset'))
-        : field === 'persona' ? (row ? row.personas.some((p) => p.id === option.key) : ctx().powerUserSettings?.default_persona === option.key)
-        : option.key === (row ? row.profile?.theme : theme);
+        : option.key === (field === 'preset' ? preset : theme);
       return { ...option, selected };
     });
   }, [field, source, row, onPick, onToggle]);
-  const searchTerms = useMemo(() => options.map((option) => ({
+  const indexed = useMemo(() => options.map((option) => ({
     option,
-    terms: [option.title, option.key, option.sub ?? ''].map(searchKey),
+    terms: [option.title, option.key, option.sub ?? '', option.persona?.title ?? '', option.persona?.description ?? ''].map(searchKey),
   })), [options]);
   const key = searchKey(q);
-  const filtered = searchTerms.filter(({ terms }) => !key || terms.some((term) => term.includes(key)));
-  const label = field === 'worlds' ? '世界书' : field === 'regex' ? '正则' : field === 'persona' ? '人设' : COL[field];
-  return <>
-    <header class="stn-ct-drawer-head">
-      <button ref={back} type="button" class="stn-ct-link" disabled={busy} onClick={onBack}>← 返回</button>
-      <b>选择{label} ({options.length})</b>
+  const filtered = useMemo(() => key ? indexed.filter(({ terms }) => terms.some((term) => term.includes(key))) : indexed, [indexed, key]);
+  const title = `选择${pickerLabel(field)}`;
+  return <section ref={sheet} class="stn-ct-drawer stn-ct-picker stm-modal-card stn-scope stn-picker-full"
+    role="dialog" aria-modal="true" aria-label={title}>
+    <header class="stn-ct-drawer-head stn-ct-picker-head">
+      <PickerBack buttonRef={back} label="返回配置" onClick={onBack} disabled={busy} />
+      <b>{title} <small class="stn-picker-count">({filtered.length})</small></b>
       <button type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
     </header>
     {field === 'model' && <div class="stn-ct-picker-source">
       <small>当前接口：{source ? apiLabel(source) : '—'}</small>
       <button type="button" class="stn-ct-link" onClick={() => { onClose(); setGlobalTab('models'); }}>去「模型与API」换站点 ›</button>
     </div>}
-    <div class="stn-ct-picker-search"><SearchBox label={`搜索${label}`} value={q} onInput={setQ} /></div>
-    <div class="stn-ct-drawer-body">
-      {filtered.map(({ option }) => <button type="button" key={option.key} class="stn-ct-option" disabled={busy} aria-pressed={!!option.selected} onClick={option.onPick}>
-        {option.lead && <img class="stn-ct-option-img" src={option.lead} alt="" loading="lazy" />}
-        <span>{option.title}{option.sub && <small>{option.sub}</small>}</span>
-        {option.selected && <span aria-hidden="true">✓</span>}
+    <div class="stn-ct-picker-search">
+      <SearchBox label={`搜索${pickerLabel(field)}`} value={q} icon={false} placeholder={field === 'persona' ? '搜索名称、备注或简介…' : undefined}
+        onInput={(value) => { setQ(value); setLimit(PICKER_PAGE); }} />
+    </div>
+    <div ref={list} class="stn-ct-drawer-body">
+      {filtered.slice(0, limit).map(({ option }) => <button type="button" key={option.key}
+        class={`stn-ct-option${option.persona ? ' stn-ct-persona-option' : ''}`}
+        disabled={busy} aria-pressed={!!option.selected} onClick={option.onPick}>
+        {option.persona ? <>
+          <span class="stn-ct-list-avatar" aria-hidden="true">
+            {option.title.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? '?'}
+            <img src={option.lead} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.hidden = true; }} />
+          </span>
+          <span class="stn-ct-persona-text">
+            <span class="stn-ct-persona-name"><b>{option.title}</b>{option.persona.title && <span class="stn-ct-card-tag">{option.persona.title}</span>}</span>
+            {option.persona.description && <small class="stn-ct-persona-bio">{option.persona.description.trim().split(/\r?\n/, 1)[0]}</small>}
+          </span>
+        </> : <>
+          {option.lead && <img class="stn-ct-option-img" src={option.lead} alt="" loading="lazy" />}
+          <span>{option.title}{option.sub && <small>{option.sub}</small>}</span>
+        </>}
+        {option.selected && <span class="stn-ct-option-check" aria-hidden="true">✓</span>}
       </button>)}
       {!filtered.length && <Empty>没有符合的选项。</Empty>}
+      {filtered.length > limit && <div class="stn-ct-more-cards">
+        <button type="button" class="stn-ct-trigger" onClick={() => setLimit((n) => n + PICKER_PAGE)}>显示更多（还有 {filtered.length - limit} 项）</button>
+      </div>}
     </div>
     {field === 'model' && <footer class="stn-ct-model-form">
       <small>手动填写模型</small>
       <ModelForm initial={{ source, model: '' }} onUse={(model) => onPick('model', model, model.model)} />
     </footer>}
-  </>;
+  </section>;
 }
