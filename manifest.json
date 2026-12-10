@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.93.js",
-  "css": "dist/style-3.3.0-test.93.css",
+  "js": "dist/entry-3.3.0-test.94.js",
+  "css": "dist/style-3.3.0-test.94.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.93",
+  "version": "3.3.0-test.94",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题美化改用酒馆原生删除和撤销流程，删完可直接重导同名主题，不用刷新整页。保留 .92 的世界书和电脑页签修复。"
+  "stn_whats_new": "主题删除只保留酒馆原生确认；删完可在结果框直接撤销，同名重导仍无需刷新。"
 }

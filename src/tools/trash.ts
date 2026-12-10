@@ -4,11 +4,11 @@
  * 每次删除前：
  * 1. 把要删的东西整份备份成一个文件，放在 data/<用户>/user/files（备份失败就不删）；
  * 2. 再用酒馆自己的功能删除（和在酒馆面板里删一样，列表、下拉框都会跟着更新）。
- * 删完弹一条通知「已删除 N 个…，点这里撤销」，点一下就用备份恢复。
+ * 美化删完可在结果框撤销，其他资源用通知里的撤销。
  *
  * 正在用的预设和美化不能删（界面上也不让选）。
  */
-import { ctx, loaded, reloadChatSafe, runSlash, saveSettings, slashQuote, toast, type Any } from '../st/st';
+import { ctx, escHtml, loaded, reloadChatSafe, runSlash, saveSettings, slashQuote, toast, type Any } from '../st/st';
 import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
@@ -115,7 +115,7 @@ async function remove(items: Removed[], outcome: { cancelled: boolean }): Promis
   return done;
 }
 
-async function restore(items: Removed[]): Promise<number> {
+async function restore(items: Removed[]): Promise<string[]> {
   const kind = items[0]?.kind;
   if (kind === 'regex') {
     const re = loaded.regexEngine;
@@ -123,9 +123,9 @@ async function restore(items: Removed[]): Promise<number> {
     for (const it of [...items].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))) list.splice(Math.min(it.index ?? list.length, list.length), 0, it.data);
     await re?.saveScriptsByType?.(list, REGEX_GLOBAL);
     saveSettings();
-    return items.length;
+    return items.map((item) => item.id);
   }
-  let restored = 0;
+  const restored: string[] = [];
   for (const it of items) {
     if (kind === 'preset') await presetManager()?.savePreset?.(it.name, it.data);
     else if (kind === 'world') {
@@ -135,7 +135,7 @@ async function restore(items: Removed[]): Promise<number> {
     } else if (kind === 'theme') {
       if (!await importNativeThemeBackup(it.name, it.data)) continue;
     }
-    restored++;
+    restored.push(it.id);
   }
   if (kind === 'theme') await loadThemes();
   return restored;
@@ -148,10 +148,21 @@ function after(kind: TrashKind): void {
   if (kind === 'regex') void reloadChatSafe();
 }
 
-/**
- * 删除（已经确认过）。返回实际删掉的个数。删完弹一条可以撤销的通知。
- */
-export async function trash(kind: TrashKind, ids: string[]): Promise<number> {
+/** Completion dialog, not another delete confirmation. Escape/close just dismiss it. */
+async function offerThemeUndo(what: string, skipped: number): Promise<boolean> {
+  const host = ctx();
+  if (!host.Popup || !host.POPUP_TYPE) return false;
+  const summary = `已删除${what}${skipped ? `，其余 ${skipped} 个未删除` : ''}。`;
+  const popup = new host.Popup(
+    `<div class="stn-confirm"><p>${escHtml(summary)}</p><small>已备份，可以撤销本次删除。</small></div>`,
+    host.POPUP_TYPE.CONFIRM, '', { okButton: '完成', cancelButton: '撤销删除' },
+  );
+  await popup.show();
+  return popup.result === (host.POPUP_RESULT?.NEGATIVE ?? 0);
+}
+
+/** Theme deletion itself is confirmed by the host. Other callers confirm before calling. */
+export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: string[]) => void): Promise<number> {
   const label = TRASH_LABEL[kind];
   const items = await collect(kind, ids);
   if (!items.length) {
@@ -178,6 +189,19 @@ export async function trash(kind: TrashKind, ids: string[]): Promise<number> {
   }
   const failed = (kind === 'theme' ? ids.length : items.length) - done.length;
   const what = done.length === 1 ? `「${done[0].name}」` : `${done.length} 个${label}`;
+  if (kind === 'theme') {
+    let restored: string[] = [];
+    if (await offerThemeUndo(what, failed)) {
+      restored = await restore(done);
+      after(kind);
+      if (restored.length === done.length) toast('success', `已恢复${what}。`, '撤销删除');
+      else toast('warning', `恢复了 ${restored.length} 项；其余未恢复，不会覆盖已有同名主题。备份仍在文件里。`, '撤销删除');
+    }
+    const remaining = done.map((it) => it.id).filter((id) => !restored.includes(id));
+    if (remaining.length) onRemoved?.(remaining);
+    return remaining.length;
+  }
+  onRemoved?.(done.map((it) => it.id));
   let undone = false;
   toast('success', `已删除${what}${failed ? `，另有 ${failed} 个没删掉` : ''}。备份在 data/你的用户名/user/files 里。点这里撤销。`, '删除', {
     timeOut: 15000,
@@ -187,8 +211,8 @@ export async function trash(kind: TrashKind, ids: string[]): Promise<number> {
       undone = true;
       const restored = await restore(done);
       after(kind);
-      if (restored === done.length) toast('success', `已恢复${what}。`, '删除');
-      else toast('warning', `恢复了 ${restored} 项；其余未恢复，已存在的同名主题不会覆盖。备份仍在文件里。`, '撤销删除');
+      if (restored.length === done.length) toast('success', `已恢复${what}。`, '删除');
+      else toast('warning', `恢复了 ${restored.length} 项；其余未恢复，已存在的同名主题不会覆盖。备份仍在文件里。`, '撤销删除');
     },
   });
   return done.length;

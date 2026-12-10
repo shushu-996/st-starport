@@ -369,10 +369,15 @@ function FolderList({ kind, names: allNames, title, hint, back, sub, trail, filt
     const shown = deletable.length <= 6 ? deletable.map((n) => `「${n}」`).join('') : `${deletable.slice(0, 6).map((n) => `「${n}」`).join('')} 等 ${deletable.length} 个`;
     const kept = picked.filter((n) => locked?.(n));
     const note = deleteNote?.(deletable);
-    const ok = await confirmText(`删除 ${deletable.length} 个${label}？`, `${shown}\n\n${kept.length ? `${kept.map((n) => `「${n}」`).join('')}${locked?.(kept[0])}，不会删除。\n\n` : ''}${note ? `${note}\n\n` : ''}删除前自动备份。删除后 15 秒内可撤销。${kind === 'theme' ? '\n\n酒馆会逐套确认删除，完成后切回原来的主题。' : ''}`, '删除');
+    const ok = kind === 'theme' || await confirmText(`删除 ${deletable.length} 个${label}？`, `${shown}\n\n${kept.length ? `${kept.map((n) => `「${n}」`).join('')}${locked?.(kept[0])}，不会删除。\n\n` : ''}${note ? `${note}\n\n` : ''}删除前自动备份。删除后 15 秒内可撤销。`, '删除');
     if (!ok) return;
     setBusy(true);
-    try { if (await trash(kind, deletable)) { for (const n of deletable) updateSource(kind, n, { author: '', links: [], series: '', version: '', notes: '' }); setPicked([]); } } finally { setBusy(false); }
+    try {
+      await trash(kind, deletable, (removed) => {
+        for (const n of removed) updateSource(kind, n, { author: '', links: [], series: '', version: '', notes: '' });
+        setPicked((names) => names.filter((n) => !removed.includes(n)));
+      });
+    } finally { setBusy(false); }
   };
   const row = (n: string) => {
     // 记了链接的，名字后面有个链接图标：一眼看出点进去有发布帖、教程
@@ -463,8 +468,9 @@ function DeleteOne({ kind, name, locked, note }: { kind: TrashKind; name: string
   if (locked) return null;
   return (
     <div class="stm-danger-foot">
+      {kind === 'theme' && note && <small class="stn-muted">{note}</small>}
       <button type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={busy} onClick={async () => {
-        const ok = await confirmText(`删除${label}「${name}」？`, `${note ? `${note}\n\n` : ''}删除前自动备份。删除后 15 秒内可撤销。${kind === 'theme' ? '\n\n酒馆会逐套确认删除，完成后切回原来的主题。' : ''}`, '删除');
+        const ok = kind === 'theme' || await confirmText(`删除${label}「${name}」？`, `${note ? `${note}\n\n` : ''}删除前自动备份。删除后 15 秒内可撤销。`, '删除');
         if (!ok) return;
         setBusy(true);
         try { if (await trash(kind, [name])) { if (kind !== 'regex') updateSource(kind as SourceKind, name, { author: '', links: [], series: '', version: '', notes: '' }); goBack(); } } finally { setBusy(false); }
