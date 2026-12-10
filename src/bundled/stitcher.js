@@ -107,6 +107,9 @@ const state = {
   manageSelectedWbUids: new Set(),
   manageLastClickedWbUid: null,
   manageBatchTargetRow: '1',
+  manageOrganizeMode: false,
+  manageRegexOrganizeMode: false,
+  openPopoverId: '',
   wbAutoSyncOrderOnMove: true,
   wbOrderSortDir: 'asc', // 'asc' | 'desc'
   mode: 'preset', // 'preset' | 'worldbook' | 'convert'
@@ -6657,12 +6660,12 @@ function renderPickerTriggerHtml(side, { compactMobile = false } = {}) {
   const isOpen = state.pickerOpenFor === side;
   const tagText = compactMobile
     ? isSource
-      ? '从A'
-      : '进B'
+      ? '源 A'
+      : '进 B'
     : info.kindBadge;
   return `
     <button type="button"
-            class="st-ps-picker-trigger ${isOpen ? 'is-open' : ''}"
+            class="st-ps-picker-trigger ${isOpen ? 'is-open' : ''} ${compactMobile ? (isSource ? 'st-ps-ab-picker is-a' : 'st-ps-ab-picker is-b') : ''}"
             data-action="toggle-resource-picker"
             data-side="${side}"
             title="${escapeAttr(`[${info.kindBadge}] ${info.name}（点击搜索或切换）`)}">
@@ -7462,7 +7465,11 @@ function renderPresetSourcePaneHtml() {
       (state.presetSourceGroupMode === 'auto' &&
         (srcGroupModel.hasExplicitGroup || visibleItems.length >= 10)));
 
+  const visibleIdxMap = new Map(visibleItems.map((it, idx) => [it.identifier, idx + 1]));
+  const folderSvg = `<svg class="st-ps-folder-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
+
   const renderSingleSourcePromptRow = (item) => {
+    const rowNum = visibleIdxMap.get(item.identifier) || '';
     const isChecked = state.selectedPresetItemIds.has(item.identifier);
     const isExpanded = state.expandedPresetPreviewIds.has(item.identifier);
     const posMeta = item.injectionPosition === 1 ? `@D${item.injectionDepth}` : '相对';
@@ -7474,53 +7481,47 @@ function renderPresetSourcePaneHtml() {
       ? srcMacroGraph.byItemId.get(item.identifier)
       : null;
 
-    let macroBadgeHtml = '';
+    const subParts = [item.role || 'system'];
+    subParts.push(item.isPureMarker ? '系统槽' : posMeta);
+    if (!item.isPureMarker) subParts.push(`${item.charCount} 字`);
+    if (!item.isPureMarker && !item.enabled) subParts.push('未启用');
+
+    let extraTagHtml = '';
     if (macroInfo?.isPureSetvarWrapper) {
-      const varList = macroInfo.setVarsNonEmpty.map((w) => w.name).join('、');
-      macroBadgeHtml = `<span class="st-ps-macro-tag" title="内容包裹在 {{setvar::${escapeAttr(varList)}}} 中；单缝进 B 时将提示自动剥壳或连带缝入输出口">变量壳</span>`;
+      extraTagHtml += '<span class="st-ps-flat-tag">变量壳</span>';
     } else if (macroInfo?.isPureResetHeader) {
-      macroBadgeHtml = `<span class="st-ps-macro-tag is-soft" title="初始化清零 ${macroInfo.resetVars.length} 个宏变量">变量清零(${macroInfo.resetVars.length})</span>`;
+      extraTagHtml += `<span class="st-ps-flat-tag">变量清零(${macroInfo.resetVars.length})</span>`;
     } else if (macroInfo && macroInfo.getVars.length > 0) {
-      macroBadgeHtml = `<span class="st-ps-macro-tag is-gate" title="读取并输出宏变量：${escapeAttr(macroInfo.getVars.slice(0, 8).join('、'))}${macroInfo.getVars.length > 8 ? '…' : ''}">变量出口(${macroInfo.getVars.length})</span>`;
+      extraTagHtml += `<span class="st-ps-flat-tag">变量出口(${macroInfo.getVars.length})</span>`;
+    }
+    if (matchedRx.length > 0) {
+      extraTagHtml += `<span class="st-ps-flat-tag">关联正则(${matchedRx.length})</span>`;
     }
 
     return `
-      <div class="st-ps-row ${isChecked ? 'is-checked' : ''} ${item.isPureMarker ? 'is-marker' : ''}" data-preset-item-id="${escapeAttr(item.identifier)}">
-        <div class="st-ps-row-head" data-action="${item.isPureMarker ? '' : 'toggle-preset-item'}" data-item-id="${escapeAttr(item.identifier)}">
-          <input type="checkbox" class="st-ps-cb" ${isChecked ? 'checked' : ''} ${item.isPureMarker ? 'disabled' : ''} tabindex="-1" />
-          <div class="st-ps-row-main">
-            <div class="st-ps-row-title-line">
-              <span class="st-ps-row-title" title="${escapeAttr(item.name)}">${escapeHtml(item.name)}</span>
-            </div>
-            <div class="st-ps-row-meta-line">
-              ${macroBadgeHtml}
-              ${
-                matchedRx.length > 0
-                  ? `<span class="st-ps-rx-tag is-link" title="自动匹配到关联正则：${escapeAttr(matchedRx.map((r) => r.scriptName).join('、'))}（缝入时可顺带带上）">关联正则(${matchedRx.length})</span>`
-                  : ''
-              }
-              <span class="st-ps-meta-tag">${escapeHtml(item.role)}</span>
-              ${item.isPureMarker ? '<span class="st-ps-meta-tag">系统槽</span>' : `<span class="st-ps-meta-tag">${escapeHtml(posMeta)}</span>`}
-              ${!item.isPureMarker && !item.enabled ? '<span class="st-ps-meta-tag is-dim">未启用</span>' : ''}
-              ${!item.isPureMarker ? `<span class="st-ps-char-count">${item.charCount}字</span>` : ''}
+      <div class="st-ps-flat-item ${isChecked ? 'is-checked is-selected' : ''} ${isExpanded ? 'is-expanded' : ''} ${item.isPureMarker ? 'is-marker' : ''}" data-preset-item-id="${escapeAttr(item.identifier)}">
+        <div class="st-ps-flat-row" ${item.isPureMarker ? '' : `data-action="toggle-preset-preview"`} data-item-id="${escapeAttr(item.identifier)}">
+          <div class="st-ps-flat-left">
+            <span class="st-ps-flat-idx">${rowNum}</span>
+            <div class="st-ps-flat-texts">
+              <div class="st-ps-flat-title-line">
+                <span class="st-ps-flat-title" title="${escapeAttr(item.name)}">${escapeHtml(item.name)}</span>
+                ${extraTagHtml}
+              </div>
+              <div class="st-ps-flat-sub">${escapeHtml(subParts.join(' · '))}</div>
             </div>
           </div>
           ${
             item.isPureMarker
               ? ''
-              : `<div class="st-ps-row-btns">
-                  <button type="button" class="st-ps-icon-act" data-action="toggle-preset-preview" data-item-id="${escapeAttr(item.identifier)}" title="${isExpanded ? '收起内容' : '查看内容'}">
-                    <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
-                  </button>
-                  <button type="button" class="st-ps-icon-act is-insert" data-action="quick-insert-preset-item" data-item-id="${escapeAttr(item.identifier)}" title="选择位置放进 B">
-                    <i class="fa-solid fa-plus"></i>
-                  </button>
+              : `<div class="st-ps-flat-right">
+                  <button type="button" class="st-ps-pick-btn ${isChecked ? 'is-picked' : ''}" data-action="toggle-preset-item" data-item-id="${escapeAttr(item.identifier)}">${isChecked ? '✓ 已挑' : '+ 缝入'}</button>
                 </div>`
           }
         </div>
         ${
           isExpanded
-            ? `<pre class="st-ps-code-box">${escapeHtml(item.content || '（空）')}</pre>`
+            ? `<div class="st-ps-flat-editor"><textarea class="st-ps-ed-mono" rows="4" readonly>${escapeHtml(item.content || '（空）')}</textarea></div>`
             : ''
         }
       </div>
@@ -7544,42 +7545,30 @@ function renderPresetSourcePaneHtml() {
             isSearchingSource || state.expandedPresetSourceGroupKeys.has(entry.groupKey);
 
           return `
-            <div class="st-ps-group-card ${isOpen ? 'is-open' : ''} ${checkedInGroup > 0 ? 'has-checked' : ''}" data-source-group-key="${escapeAttr(entry.groupKey)}">
-              <div class="st-ps-group-head" data-action="toggle-source-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
-                <input type="checkbox"
-                       class="st-ps-cb"
-                       ${allChecked ? 'checked' : ''}
-                       ${selectableItems.length === 0 ? 'disabled' : ''}
-                       data-action="toggle-check-source-group"
-                       data-group-key="${escapeAttr(entry.groupKey)}"
-                       title="整组全选 / 取消全选" />
-                <i class="fa-solid ${isOpen ? 'fa-chevron-down' : 'fa-chevron-right'} st-ps-group-caret"></i>
-                <div class="st-ps-group-main">
-                  <div class="st-ps-group-title-row">
-                    <span class="st-ps-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
-                  </div>
-                  <div class="st-ps-group-meta-row">
-                    <span class="st-ps-meta-tag">${selectableItems.length}条·开${enabledInGroup}</span>
-                    ${checkedInGroup > 0 ? `<span class="st-ps-staged-tag">已选${checkedInGroup}</span>` : ''}
+            <div class="st-ps-flat-group ${isOpen ? 'is-open' : ''} ${checkedInGroup > 0 ? 'has-checked' : ''}" data-source-group-key="${escapeAttr(entry.groupKey)}">
+              <div class="st-ps-flat-group-row" data-action="toggle-source-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
+                <div class="st-ps-flat-group-left">
+                  <svg class="st-ps-group-chev ${isOpen ? 'is-open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                  ${folderSvg}
+                  <div class="st-ps-flat-texts">
+                    <div class="st-ps-flat-title-line">
+                      <span class="st-ps-flat-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
+                      ${checkedInGroup > 0 ? `<span class="st-ps-flat-tag">已挑 ${checkedInGroup}</span>` : ''}
+                    </div>
+                    <div class="st-ps-flat-sub">${selectableItems.length} 条 · 开启 ${enabledInGroup}</div>
                   </div>
                 </div>
                 ${
                   selectableItems.length > 0
-                    ? `<div class="st-ps-group-acts">
-                        <button type="button"
-                                class="st-ps-icon-act is-insert"
-                                data-action="quick-insert-source-group"
-                                data-group-key="${escapeAttr(entry.groupKey)}"
-                                title="整组放进 B（共 ${selectableItems.length} 条）">
-                          <i class="fa-solid fa-plus"></i>
-                        </button>
+                    ? `<div class="st-ps-flat-right st-ps-group-acts">
+                        <button type="button" class="st-ps-pick-btn ${allChecked ? 'is-picked' : ''}" data-action="toggle-check-source-group" data-group-key="${escapeAttr(entry.groupKey)}">${allChecked ? '✓ 整组已挑' : '+ 整组'}</button>
                       </div>`
                     : ''
                 }
               </div>
               ${
                 isOpen
-                  ? `<div class="st-ps-group-body">
+                  ? `<div class="st-ps-flat-group-body">
                       ${entry.items.map(renderSingleSourcePromptRow).join('')}
                     </div>`
                   : ''
@@ -7593,42 +7582,35 @@ function renderPresetSourcePaneHtml() {
   const regexSectionHtml =
     toPresetTarget && visibleRegexItems.length > 0
       ? `
-        <div class="st-ps-section-divider">
-          <span>预设绑定正则 (${visibleRegexItems.length})</span>
-          <button type="button" class="st-ps-text-act" data-action="select-all-visible-preset-regex">全选正则</button>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定正则 (${visibleRegexItems.length})</span>
+          <button type="button" class="st-ps-meta-link" data-action="select-all-visible-preset-regex">全选正则</button>
         </div>
         ${visibleRegexItems
-          .map((rx) => {
+          .map((rx, rIdx) => {
             const isRxChecked = state.selectedPresetRegexIds.has(rx.id);
             const isRxExpanded = state.expandedPresetRegexPreviewIds.has(rx.id);
             return `
-              <div class="st-ps-row ${isRxChecked ? 'is-checked' : ''}" data-preset-regex-id="${escapeAttr(rx.id)}">
-                <div class="st-ps-row-head" data-action="toggle-preset-regex" data-regex-id="${escapeAttr(rx.id)}">
-                  <input type="checkbox" class="st-ps-cb" ${isRxChecked ? 'checked' : ''} tabindex="-1" />
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line">
-                      <span class="st-ps-row-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span>
-                    </div>
-                    <div class="st-ps-row-meta-line">
-                      <span class="st-ps-rx-tag">正则</span>
-                      <span class="st-ps-meta-tag">${escapeHtml(rx.scopeLabel)}</span>
-                      ${!rx.enabled ? '<span class="st-ps-meta-tag is-dim">未启用</span>' : ''}
+              <div class="st-ps-flat-item ${isRxChecked ? 'is-checked is-selected' : ''} ${isRxExpanded ? 'is-expanded' : ''}" data-preset-regex-id="${escapeAttr(rx.id)}">
+                <div class="st-ps-flat-row" data-action="toggle-preset-regex-preview" data-regex-id="${escapeAttr(rx.id)}">
+                  <div class="st-ps-flat-left">
+                    <span class="st-ps-flat-idx">R${rIdx + 1}</span>
+                    <div class="st-ps-flat-texts">
+                      <div class="st-ps-flat-title-line">
+                        <span class="st-ps-flat-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span>
+                      </div>
+                      <div class="st-ps-flat-sub">${escapeHtml(rx.scopeLabel)}${!rx.enabled ? ' · 未启用' : ''}</div>
                     </div>
                   </div>
-                  <div class="st-ps-row-btns">
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-preset-regex-preview" data-regex-id="${escapeAttr(rx.id)}" title="${isRxExpanded ? '收起正则详情' : '查看查找与替换表达式'}">
-                      <i class="fa-solid ${isRxExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
-                    </button>
-                    <button type="button" class="st-ps-icon-act is-insert" data-action="quick-insert-preset-regex" data-regex-id="${escapeAttr(rx.id)}" title="直接把此条预设正则缝进 B">
-                      <i class="fa-solid fa-plus"></i>
-                    </button>
+                  <div class="st-ps-flat-right">
+                    <button type="button" class="st-ps-pick-btn ${isRxChecked ? 'is-picked' : ''}" data-action="toggle-preset-regex" data-regex-id="${escapeAttr(rx.id)}">${isRxChecked ? '✓ 已挑' : '+ 缝入'}</button>
                   </div>
                 </div>
                 ${
                   isRxExpanded
-                    ? `<div class="st-ps-detail-box">
+                    ? `<div class="st-ps-flat-editor">
                         <div class="st-ps-detail-keys">查找正则：<code>${escapeHtml(rx.findRegex || '（空）')}</code></div>
-                        <pre class="st-ps-code-box">替换为：${escapeHtml(rx.replaceString || '（空 / 隐藏匹配内容）')}</pre>
+                        <textarea class="st-ps-ed-mono" rows="2" readonly>${escapeHtml(rx.replaceString || '（空 / 隐藏匹配内容）')}</textarea>
                       </div>`
                     : ''
                 }
@@ -7642,44 +7624,35 @@ function renderPresetSourcePaneHtml() {
   const scriptSectionHtml =
     toPresetTarget && visibleScriptItems.length > 0
       ? `
-        <div class="st-ps-section-divider">
-          <span>预设绑定脚本 (${visibleScriptItems.length})</span>
-          <button type="button" class="st-ps-text-act" data-action="select-all-visible-preset-script">全选脚本</button>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定脚本 (${visibleScriptItems.length})</span>
+          <button type="button" class="st-ps-meta-link" data-action="select-all-visible-preset-script">全选脚本</button>
         </div>
         ${visibleScriptItems
-          .map((sc) => {
+          .map((sc, sIdx) => {
             const isScChecked = state.selectedPresetScriptIds.has(sc.id);
             const isScExpanded = state.expandedPresetScriptPreviewIds.has(sc.id);
             return `
-              <div class="st-ps-row ${isScChecked ? 'is-checked' : ''}" data-preset-script-id="${escapeAttr(sc.id)}">
-                <div class="st-ps-row-head" data-action="toggle-preset-script" data-script-id="${escapeAttr(sc.id)}">
-                  <input type="checkbox" class="st-ps-cb" ${isScChecked ? 'checked' : ''} tabindex="-1" />
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line">
-                      <span class="st-ps-row-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span>
-                    </div>
-                    <div class="st-ps-row-meta-line">
-                      <span class="st-ps-script-tag">${sc.isFolder ? '脚本夹' : '脚本'}</span>
-                      <span class="st-ps-meta-tag" title="${escapeAttr(sc.buttonNames.join(' / '))}">${escapeHtml(sc.scopeLabel)}</span>
-                      ${!sc.enabled ? '<span class="st-ps-meta-tag is-dim">未启用</span>' : ''}
-                      <span class="st-ps-char-count">${sc.lineCount}行</span>
+              <div class="st-ps-flat-item ${isScChecked ? 'is-checked is-selected' : ''} ${isScExpanded ? 'is-expanded' : ''}" data-preset-script-id="${escapeAttr(sc.id)}">
+                <div class="st-ps-flat-row" data-action="toggle-preset-script-preview" data-script-id="${escapeAttr(sc.id)}">
+                  <div class="st-ps-flat-left">
+                    <span class="st-ps-flat-idx">S${sIdx + 1}</span>
+                    <div class="st-ps-flat-texts">
+                      <div class="st-ps-flat-title-line">
+                        <span class="st-ps-flat-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span>
+                      </div>
+                      <div class="st-ps-flat-sub">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行${!sc.enabled ? ' · 未启用' : ''}</div>
                     </div>
                   </div>
-                  <div class="st-ps-row-btns">
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-preset-script-preview" data-script-id="${escapeAttr(sc.id)}" title="${isScExpanded ? '收起脚本代码' : '预览脚本源码与按钮'}">
-                      <i class="fa-solid ${isScExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
-                    </button>
-                    <button type="button" class="st-ps-icon-act is-insert" data-action="quick-insert-preset-script" data-script-id="${escapeAttr(sc.id)}" title="直接把此条预设脚本缝进 B">
-                      <i class="fa-solid fa-plus"></i>
-                    </button>
+                  <div class="st-ps-flat-right">
+                    <button type="button" class="st-ps-pick-btn ${isScChecked ? 'is-picked' : ''}" data-action="toggle-preset-script" data-script-id="${escapeAttr(sc.id)}">${isScChecked ? '✓ 已挑' : '+ 缝入'}</button>
                   </div>
                 </div>
                 ${
                   isScExpanded
-                    ? `<div class="st-ps-detail-box">
+                    ? `<div class="st-ps-flat-editor">
                         ${sc.buttonNames.length ? `<div class="st-ps-detail-keys">快捷按钮：<code>${escapeHtml(sc.buttonNames.join(' · '))}</code></div>` : ''}
-                        ${sc.info ? `<div class="st-ps-detail-keys">说明：${escapeHtml(sc.info)}</div>` : ''}
-                        <pre class="st-ps-code-box">${escapeHtml(sc.content || '（空脚本）')}</pre>
+                        <textarea class="st-ps-ed-mono" rows="4" readonly>${escapeHtml(sc.content || '（空脚本）')}</textarea>
                       </div>`
                     : ''
                 }
@@ -7698,19 +7671,15 @@ function renderPresetSourcePaneHtml() {
     ? `<div class="st-ps-empty">
         ${
           state.presetSourceType === 'external' && extPresets.length === 0
-            ? '点击「从A」或「+ 本地 JSON」可免导入打开预设 JSON、独立正则 JSON 或酒馆助手脚本 JSON'
+            ? '点击上方「源 A」或「+ 本地 JSON」可免导入打开预设 JSON、独立正则 JSON 或脚本 JSON'
             : state.presetSourceFilter === 'regex_only'
-              ? '当前源预设未内嵌预设正则（可点「+ 本地 JSON」打开独立正则 JSON 文件直接缝入）'
+              ? '当前源预设未内嵌预设正则（可点「+ 本地 JSON」打开独立正则 JSON 直接缝入）'
               : state.presetSourceFilter === 'script_only'
-                ? '当前源预设未内嵌酒馆助手脚本（可点「+ 本地 JSON」打开独立脚本 JSON 文件直接缝入）'
-                : '没有匹配的条目（若写在 Main 或底部指令槽，将筛选切到「含内置非空」）'
+                ? '当前源预设未内嵌酒馆助手脚本（可点「+ 本地 JSON」打开独立脚本 JSON 直接缝入）'
+                : '没有匹配的条目（若写在内置槽，可将筛选切到「含内置非空」）'
         }
       </div>`
     : `${promptRowsHtml}${regexSectionHtml}${scriptSectionHtml}`;
-
-  const showComponentTabs =
-    (toPresetTarget && (allSourceRegexes.length > 0 || allSourceScripts.length > 0)) ||
-    srcGroupModel.hasGroups;
 
   const allSourceGroupsExpanded =
     useSourceGroupedView &&
@@ -7719,95 +7688,60 @@ function renderPresetSourcePaneHtml() {
       .every((e) => state.expandedPresetSourceGroupKeys.has(e.groupKey));
 
   return `
-    <div class="st-ps-pane">
-      <div class="st-ps-pane-top">
-        <div class="st-ps-bar-row st-ps-nowrap-row st-ps-desktop-only-row">
-          <span class="st-ps-pair-tag">从 A</span>
-          ${renderPickerTriggerHtml('source')}
-          <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="open-external-json" data-expect="preset">
-            <i class="fa-solid fa-folder-open"></i>
-            <span>+ 本地 JSON</span>
-          </button>
+    <div class="st-ps-pane is-flat-surface">
+      <div class="st-ps-flat-controls">
+        <div class="st-ps-search-zone">
+          <div class="st-ps-search-row">
+            <input type="search" class="st-ps-search-in" placeholder="搜索 A 的提示词或正则…" value="${escapeAttr(state.presetSourceSearch)}" data-input="preset-source-search" />
+            <select class="st-ps-filter-sel" data-change="preset-filter-select" title="筛选提示词、正则与脚本">
+              <option value="custom" ${state.presetSourceFilter === 'custom' ? 'selected' : ''}>全部组件</option>
+              ${
+                toPresetTarget
+                  ? `<option value="prompt_only" ${state.presetSourceFilter === 'prompt_only' ? 'selected' : ''}>仅提示词</option>
+                     <option value="regex_only" ${state.presetSourceFilter === 'regex_only' ? 'selected' : ''}>仅正则 (${allSourceRegexes.length})</option>
+                     ${allSourceScripts.length > 0 ? `<option value="script_only" ${state.presetSourceFilter === 'script_only' ? 'selected' : ''}>仅脚本 (${allSourceScripts.length})</option>` : ''}`
+                  : ''
+              }
+              <option value="with_builtin" ${state.presetSourceFilter === 'with_builtin' ? 'selected' : ''}>含内置非空</option>
+              <option value="enabled" ${state.presetSourceFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
+              <option value="all" ${state.presetSourceFilter === 'all' ? 'selected' : ''}>全部条目</option>
+            </select>
+          </div>
+          <div class="st-ps-list-meta">
+            <div class="st-ps-list-meta-left">
+              ${
+                srcGroupModel.hasGroups && visibleItems.length > 0
+                  ? `<button type="button" class="st-ps-meta-strong" data-action="toggle-source-group-mode" title="切换分组与平铺">
+                      <span>${useSourceGroupedView ? `分组 (${srcGroupModel.groupCount})` : '平铺'}</span>
+                    </button>
+                    ${
+                      useSourceGroupedView
+                        ? `<button type="button" class="st-ps-meta-link" data-action="${allSourceGroupsExpanded ? 'collapse-all-source-groups' : 'expand-all-source-groups'}">${allSourceGroupsExpanded ? '收起全部' : '展开全部'}</button>`
+                        : ''
+                    }`
+                  : `<span class="st-ps-meta-strong">共 ${visibleItems.length} 条</span>`
+              }
+            </div>
+            <div class="st-ps-list-meta-right">
+              <button type="button" class="st-ps-meta-link" data-action="open-external-json" data-expect="preset">+ 本地 JSON</button>
+              <button type="button" class="st-ps-meta-link" data-action="select-all-visible-preset">全选</button>
+            </div>
+          </div>
         </div>
-
-        <div class="st-ps-bar-row st-ps-nowrap-row">
-          <input type="search" class="text_pole st-ps-search" placeholder="搜索 A 的条目、正则或脚本…" value="${escapeAttr(state.presetSourceSearch)}" data-input="preset-source-search" />
-          <select class="text_pole st-ps-ed-select" data-change="preset-filter-select" title="筛选提示词、正则与脚本">
-            <option value="custom" ${state.presetSourceFilter === 'custom' ? 'selected' : ''}>自定义+组件</option>
-            ${
-              toPresetTarget
-                ? `<option value="prompt_only" ${state.presetSourceFilter === 'prompt_only' ? 'selected' : ''}>只看提示词</option>
-                   <option value="regex_only" ${state.presetSourceFilter === 'regex_only' ? 'selected' : ''}>只看正则 (${allSourceRegexes.length})</option>
-                   <option value="script_only" ${state.presetSourceFilter === 'script_only' ? 'selected' : ''}>只看脚本 (${allSourceScripts.length})</option>`
-                : ''
-            }
-            <option value="with_builtin" ${state.presetSourceFilter === 'with_builtin' ? 'selected' : ''}>含内置非空</option>
-            <option value="enabled" ${state.presetSourceFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
-            <option value="all" ${state.presetSourceFilter === 'all' ? 'selected' : ''}>全部条目</option>
-          </select>
-          <button type="button" class="st-ps-text-act" data-action="select-all-visible-preset">全选</button>
-          ${
-            totalCheckedCount > 0
-              ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="open-insert-pos-picker" title="把已选条目、预设正则与预设脚本放进 B">放进 B (${totalCheckedCount})</button>
-                 <button type="button" class="st-ps-text-act" data-action="clear-selected-preset">清空</button>`
-              : ''
-          }
-        </div>
-        ${
-          showComponentTabs
-            ? `<div class="st-ps-bar-row st-ps-wrap-tabs-row">
-                ${
-                  toPresetTarget && (allSourceRegexes.length > 0 || allSourceScripts.length > 0)
-                    ? `<button type="button" class="st-ps-picker-tab ${state.presetSourceFilter === 'custom' ? 'is-active' : ''}" data-action="set-preset-filter" data-filter="custom">
-                        全部组件
-                      </button>
-                      <button type="button" class="st-ps-picker-tab ${state.presetSourceFilter === 'prompt_only' ? 'is-active' : ''}" data-action="set-preset-filter" data-filter="prompt_only">
-                        只选提示词
-                      </button>
-                      ${
-                        allSourceRegexes.length > 0
-                          ? `<button type="button" class="st-ps-picker-tab ${state.presetSourceFilter === 'regex_only' ? 'is-active' : ''}" data-action="set-preset-filter" data-filter="regex_only">
-                              只选正则 (${allSourceRegexes.length}${checkedRegexes.length ? ` · 选${checkedRegexes.length}` : ''})
-                            </button>`
-                          : ''
-                      }
-                      ${
-                        allSourceScripts.length > 0
-                          ? `<button type="button" class="st-ps-picker-tab ${state.presetSourceFilter === 'script_only' ? 'is-active' : ''}" data-action="set-preset-filter" data-filter="script_only">
-                              只选脚本 (${allSourceScripts.length}${checkedScripts.length ? ` · 选${checkedScripts.length}` : ''})
-                            </button>`
-                          : ''
-                      }`
-                    : ''
-                }
-                ${
-                  srcGroupModel.hasGroups && visibleItems.length > 0
-                    ? `<span class="st-ps-subbar-spacer"></span>
-                      <button type="button"
-                              class="st-ps-picker-tab ${useSourceGroupedView ? 'is-active' : ''}"
-                              data-action="toggle-source-group-mode"
-                              title="切换分组折叠视图与平铺视图">
-                        <i class="fa-solid fa-layer-group"></i>
-                        <span>${useSourceGroupedView ? `分组(${srcGroupModel.groupCount})` : '平铺'}</span>
-                      </button>
-                      ${
-                        useSourceGroupedView
-                          ? `<button type="button"
-                                    class="st-ps-text-act"
-                                    data-action="${allSourceGroupsExpanded ? 'collapse-all-source-groups' : 'expand-all-source-groups'}">
-                              ${allSourceGroupsExpanded ? '收起全部' : '展开全部'}
-                            </button>`
-                          : ''
-                      }`
-                    : ''
-                }
-              </div>`
-            : ''
-        }
       </div>
 
-      <div class="st-ps-list" data-scroll-id="left-preset">
+      <div class="st-ps-list is-flat" data-scroll-id="left-preset">
         ${listHtml}
+      </div>
+
+      <div class="st-ps-footer is-flat st-ps-pick-footer">
+        <div class="st-ps-bottom-stat">
+          已挑 <strong>${totalCheckedCount}</strong> 条准备缝入 B
+          ${totalCheckedCount > 0 ? `<button type="button" class="st-ps-meta-link" style="margin-left:8px;" data-action="clear-selected-preset">清空</button>` : ''}
+        </div>
+        <div class="st-ps-bottom-acts">
+          <button type="button" class="st-ps-btn-pri" data-action="${totalCheckedCount > 0 ? 'open-insert-pos-picker' : 'set-mobile-pane'}" data-pane="right">去排 B 位置 →</button>
+        </div>
       </div>
     </div>
   `;
@@ -7840,50 +7774,49 @@ function renderWorldbookSourcePaneHtml() {
       ? `<div class="st-ps-empty">
           ${
             state.wbSourceType === 'external' && extWbs.length === 0
-              ? '点击右上角「+ 本地 JSON」选择世界书或角色卡 JSON'
+              ? '点击上方「源 A」或「+ 本地 JSON」选择世界书或角色卡 JSON'
               : '没有匹配的世界书条目'
           }
         </div>`
       : renderedWbItems
-          .map((item) => {
+          .map((item, idx) => {
             const isChecked = state.selectedWbItemUids.has(item.uid);
             const isExpanded = state.expandedWbPreviewUids.has(item.uid);
             const col = collisionInfo.byUid.get(item.uid);
+            const lampTone = item.constant ? 'is-blue' : 'is-green';
             const posText =
               item.position === 4
                 ? `@D${item.depth}`
                 : WB_POSITION_LABELS[item.position] || '角色前';
 
             return `
-              <div class="st-ps-row ${isChecked ? 'is-checked' : ''}" data-wb-uid="${item.uid}">
-                <div class="st-ps-row-head" data-action="toggle-wb-item" data-uid="${item.uid}">
-                  <input type="checkbox" class="st-ps-cb" ${isChecked ? 'checked' : ''} tabindex="-1" />
-                  <span class="st-ps-lamp ${item.constant ? 'is-const' : 'is-key'}" title="${item.constant ? '常驻 (Constant)' : '关键词触发'}"></span>
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line">
-                      <span class="st-ps-row-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
-                    </div>
-                    <div class="st-ps-row-meta-line">
-                      <span class="st-ps-meta-tag">${escapeHtml(posText)}</span>
-                      ${col?.sameTitle ? '<span class="st-ps-meta-tag is-warn">同名</span>' : ''}
-                      ${col?.overlapKeys?.length ? `<span class="st-ps-meta-tag is-warn" title="重合词: ${escapeAttr(col.overlapKeys.join(', '))}">词重合</span>` : ''}
-                      <span class="st-ps-char-count">${item.charCount}字</span>
+              <div class="st-ps-flat-item ${isChecked ? 'is-checked is-selected' : ''} ${isExpanded ? 'is-expanded' : ''}" data-wb-uid="${item.uid}">
+                <div class="st-ps-flat-row" data-action="toggle-wb-preview" data-uid="${item.uid}">
+                  <div class="st-ps-flat-left">
+                    <span class="st-ps-flat-idx">${idx + 1}</span>
+                    <div class="st-ps-flat-texts">
+                      <div class="st-ps-flat-title-line">
+                        <span class="st-ps-lamp-dot ${lampTone}" title="${item.constant ? '常驻蓝灯' : '关键词绿灯'}"></span>
+                        <span class="st-ps-flat-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
+                        ${col?.sameTitle ? '<span class="st-ps-flat-tag is-warn">同名</span>' : ''}
+                        ${col?.overlapKeys?.length ? `<span class="st-ps-flat-tag is-warn" title="重合词: ${escapeAttr(col.overlapKeys.join(', '))}">词重合</span>` : ''}
+                      </div>
+                      <div class="st-ps-flat-sub">
+                        <span>${escapeHtml(posText)}</span>
+                        <span>·</span>
+                        <span class="st-ps-order-pill ${lampTone}">Order ${item.order}</span>
+                      </div>
                     </div>
                   </div>
-                  <div class="st-ps-row-btns">
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-wb-preview" data-uid="${item.uid}" title="${isExpanded ? '收起' : '查看内容'}">
-                      <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
-                    </button>
-                    <button type="button" class="st-ps-icon-act is-insert" data-action="quick-insert-wb-item" data-uid="${item.uid}" title="直接插入右侧当前位置">
-                      <i class="fa-solid fa-plus"></i>
-                    </button>
+                  <div class="st-ps-flat-right">
+                    <button type="button" class="st-ps-pick-btn ${isChecked ? 'is-picked' : ''}" data-action="toggle-wb-item" data-uid="${item.uid}">${isChecked ? '✓ 已挑' : '+ 缝入'}</button>
                   </div>
                 </div>
                 ${
                   isExpanded
-                    ? `<div class="st-ps-detail-box">
+                    ? `<div class="st-ps-flat-editor">
                         ${item.keys.length ? `<div class="st-ps-detail-keys">触发词：${escapeHtml(item.keys.join(', '))}</div>` : ''}
-                        <pre class="st-ps-code-box">${escapeHtml(item.content || '（空）')}</pre>
+                        <textarea class="st-ps-ed-mono" rows="4" readonly>${escapeHtml(item.content || '（空）')}</textarea>
                       </div>`
                     : ''
                 }
@@ -7892,45 +7825,50 @@ function renderWorldbookSourcePaneHtml() {
           })
           .join('') +
         (shouldCapWbRows
-          ? `<div style="padding:8px 4px;display:flex;justify-content:center;">
-              <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="expand-all-manage-wb-rows">
-                已渲染前 ${WB_MANAGE_CAP} 条防卡顿，点击展开全部 ${visibleItems.length} 条目（搜索与 #跳行不受影响）
+          ? `<div style="padding:10px 16px;display:flex;justify-content:center;">
+              <button type="button" class="st-ps-btn-sec" data-action="expand-all-manage-wb-rows">
+                展开全部 ${visibleItems.length} 条目（当前显示前 ${WB_MANAGE_CAP} 条）
               </button>
             </div>`
           : '');
 
   return `
-    <div class="st-ps-pane">
-      <div class="st-ps-pane-top">
-        <div class="st-ps-bar-row st-ps-nowrap-row st-ps-desktop-only-row">
-          <span class="st-ps-pair-tag">从 A</span>
-          ${renderPickerTriggerHtml('source')}
-          <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="open-external-json" data-expect="worldbook">
-            <i class="fa-solid fa-folder-open"></i>
-            <span>+ 本地 JSON</span>
-          </button>
-        </div>
-
-        <div class="st-ps-bar-row st-ps-nowrap-row">
-          <input type="search" class="text_pole st-ps-search" placeholder="搜索 A 的条目、触发词…" value="${escapeAttr(state.wbSourceSearch)}" data-input="wb-source-search" />
-          <select class="text_pole st-ps-ed-select" data-change="wb-filter-select" title="筛选条目">
-            <option value="all" ${state.wbSourceFilter === 'all' ? 'selected' : ''}>全部条目</option>
-            <option value="constant" ${state.wbSourceFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
-            <option value="keyword" ${state.wbSourceFilter === 'keyword' ? 'selected' : ''}>关键词绿灯</option>
-            <option value="enabled" ${state.wbSourceFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
-          </select>
-          <button type="button" class="st-ps-text-act" data-action="select-all-visible-wb">全选</button>
-          ${
-            checkedItems.length > 0
-              ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="open-insert-pos-picker" title="点击选择放进 B 的哪个位置">放进 B (${checkedItems.length})</button>
-                 <button type="button" class="st-ps-text-act" data-action="clear-selected-wb">清空</button>`
-              : ''
-          }
+    <div class="st-ps-pane is-flat-surface">
+      <div class="st-ps-flat-controls">
+        <div class="st-ps-search-zone">
+          <div class="st-ps-search-row">
+            <input type="search" class="st-ps-search-in" placeholder="搜索 A 的标题、触发词或内容…" value="${escapeAttr(state.wbSourceSearch)}" data-input="wb-source-search" />
+            <select class="st-ps-filter-sel" data-change="wb-filter-select" title="筛选条目">
+              <option value="all" ${state.wbSourceFilter === 'all' ? 'selected' : ''}>全部条目</option>
+              <option value="constant" ${state.wbSourceFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
+              <option value="keyword" ${state.wbSourceFilter === 'keyword' ? 'selected' : ''}>关键词绿灯</option>
+              <option value="enabled" ${state.wbSourceFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
+            </select>
+          </div>
+          <div class="st-ps-list-meta">
+            <div class="st-ps-list-meta-left">
+              <span class="st-ps-meta-strong">Order 升序 ↑</span>
+            </div>
+            <div class="st-ps-list-meta-right">
+              <button type="button" class="st-ps-meta-link" data-action="open-external-json" data-expect="worldbook">+ 本地 JSON</button>
+              <button type="button" class="st-ps-meta-link" data-action="select-all-visible-wb">全选</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="st-ps-list" data-scroll-id="left-wb">
+      <div class="st-ps-list is-flat" data-scroll-id="left-wb">
         ${listHtml}
+      </div>
+
+      <div class="st-ps-footer is-flat st-ps-pick-footer">
+        <div class="st-ps-bottom-stat">
+          已挑 <strong>${checkedItems.length}</strong> 条准备缝入 B
+          ${checkedItems.length > 0 ? `<button type="button" class="st-ps-meta-link" style="margin-left:8px;" data-action="clear-selected-wb">清空</button>` : ''}
+        </div>
+        <div class="st-ps-bottom-acts">
+          <button type="button" class="st-ps-btn-pri" data-action="${checkedItems.length > 0 ? 'open-insert-pos-picker' : 'set-mobile-pane'}" data-pane="right">去排 B 位置 →</button>
+        </div>
       </div>
     </div>
   `;
@@ -8113,75 +8051,93 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
 
       const isWiSlot =
         item.identifier === 'worldInfoBefore' || item.identifier === 'worldInfoAfter';
+      const posLabel = item.injectionPosition === 1 ? `@D${item.injectionDepth}` : '相对';
+      const subParts = [];
+      if (isWiSlot) subParts.push('世界书槽');
+      else if (item.isPureMarker) subParts.push('系统槽');
+      else if (item.isBuiltin) subParts.push('内置');
+      else subParts.push(item.role || 'system');
+      if (!item.isPureMarker) subParts.push(posLabel);
+      if (isStaged && stagedInfo?.sourceName) subParts.push(`来自 ${stagedInfo.sourceName}`);
+      if (itemMacroInfo?.isPureSetvarWrapper) subParts.push('变量壳');
 
       chunk += `
-        <div class="st-ps-row st-ps-target-row ${isAnchor ? 'is-anchor-target' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
+        <div class="st-ps-flat-item st-ps-target-row ${isAnchor ? 'is-anchor-target' : ''} ${isExpanded ? 'is-expanded' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
              data-drag-kind="preset"
              data-target-preset-id="${escapeAttr(item.identifier)}">
-          <div class="st-ps-row-head" data-action="select-preset-anchor-row" data-item-id="${escapeAttr(item.identifier)}">
-            <span class="st-ps-drag-handle" title="按住上下拖动调整顺序"><i class="fa-solid fa-grip-vertical"></i></span>
-            <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input" value="${idx + 1}" data-row-jump-kind="preset" data-item-id="${escapeAttr(item.identifier)}" title="当前第 ${idx + 1} 行，输入新行号回车直接移到该位置" />
-            <input type="checkbox" class="st-ps-cb" ${item.enabled ? 'checked' : ''} data-action="toggle-target-preset-enable" data-item-id="${escapeAttr(item.identifier)}" title="启用/禁用此条目" />
-            <div class="st-ps-row-main">
-              <div class="st-ps-row-title-line">
-                <span class="st-ps-row-title" title="${escapeAttr(item.slotLabel || item.name)}">${escapeHtml(item.slotLabel || item.name)}</span>
-              </div>
-              <div class="st-ps-row-meta-line">
-                ${isWiSlot ? '<span class="st-ps-wi-slot-tag">世界书槽</span>' : item.isPureMarker ? '<span class="st-ps-meta-tag">系统槽</span>' : item.isBuiltin ? '<span class="st-ps-meta-tag">内置</span>' : `<span class="st-ps-meta-tag">${escapeHtml(item.role)}</span>`}
-                ${!item.isPureMarker && item.injectionPosition === 1 ? `<span class="st-ps-meta-tag">@D${item.injectionDepth}</span>` : ''}
-                ${itemMacroInfo?.isPureSetvarWrapper ? '<span class="st-ps-macro-tag" title="内容包裹在 {{setvar}} 中，可点右侧编辑一键剥壳直出">变量壳</span>' : ''}
-                ${isStaged ? `<span class="st-ps-staged-tag" title="来自：${escapeAttr(stagedInfo?.sourceName || '')}">新插入</span>` : ''}
+          <div class="st-ps-flat-row" data-action="select-preset-anchor-row" data-item-id="${escapeAttr(item.identifier)}">
+            <div class="st-ps-flat-left">
+              <span class="st-ps-flat-idx" title="第 ${idx + 1} 行">${idx + 1}</span>
+              <div class="st-ps-flat-texts">
+                <div class="st-ps-flat-title-line">
+                  <span class="st-ps-flat-title" title="${escapeAttr(item.slotLabel || item.name)}">${escapeHtml(item.slotLabel || item.name)}</span>
+                  ${isStaged ? '<span class="st-ps-flat-tag">新缝入</span>' : ''}
+                </div>
+                <div class="st-ps-flat-sub">${escapeHtml(subParts.join(' · '))}</div>
               </div>
             </div>
-            ${
-              isStaged
-                ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}" title="从 B 中拆回此条">拆回</button>`
-                : savedBatch
-                  ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}" title="来自「${escapeAttr(savedBatch.sourceName)}」，点击整批拆回">拆回</button>`
-                  : ''
-            }
-            <div class="st-ps-row-btns">
-              <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-item" data-dir="up" data-item-id="${escapeAttr(item.identifier)}" title="上移"><i class="fa-solid fa-arrow-up"></i></button>
-              <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-item" data-dir="down" data-item-id="${escapeAttr(item.identifier)}" title="下移"><i class="fa-solid fa-arrow-down"></i></button>
+            <div class="st-ps-flat-right">
+              ${
+                isStaged
+                  ? `<button type="button" class="st-ps-unsew-pill" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}" title="从 B 中拆回此条">拆回</button>`
+                  : savedBatch
+                    ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}" title="来自「${escapeAttr(savedBatch.sourceName)}」，点击整批拆回">拆回</button>`
+                    : ''
+              }
+              <div class="st-ps-move-btn-group">
+                <button type="button" class="st-ps-row-move-btn" data-action="move-draft-preset-item" data-dir="up" data-item-id="${escapeAttr(item.identifier)}" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+                <button type="button" class="st-ps-row-move-btn" data-action="move-draft-preset-item" data-dir="down" data-item-id="${escapeAttr(item.identifier)}" ${idx >= orderedItems.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+              </div>
               ${
                 item.isPureMarker
                   ? ''
-                  : `<button type="button" class="st-ps-icon-act" data-action="toggle-target-preset-expand" data-item-id="${escapeAttr(item.identifier)}" title="展开查看或微调"><i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>`
-              }
-              ${
-                item.isBuiltin || isStaged || savedBatch
-                  ? ''
-                  : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}" title="从当前底板移除"><i class="fa-solid fa-xmark"></i></button>`
+                  : `<button type="button" class="st-ps-more-btn" data-action="toggle-target-preset-expand" data-item-id="${escapeAttr(item.identifier)}" title="${isExpanded ? '收起编辑' : '展开编辑'}"><i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-right'}"></i></button>`
               }
             </div>
           </div>
           ${
             isExpanded && !item.isPureMarker
-              ? `<div class="st-ps-inline-editor">
-                  <div class="st-ps-editor-row">
-                    <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(item.name)}" data-input="edit-draft-preset-name" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''} />
-                    <select class="text_pole st-ps-ed-select" data-change="edit-draft-preset-role" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
+              ? `<div class="st-ps-flat-editor">
+                  <div class="st-ps-ed-meta-grid ${item.injectionPosition === 1 ? 'has-depth' : ''}">
+                    <input type="text" class="st-ps-ed-in" value="${escapeAttr(item.name)}" data-input="edit-draft-preset-name" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''} />
+                    <select class="st-ps-ed-sel" data-change="edit-draft-preset-role" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
                       <option value="system" ${item.role === 'system' ? 'selected' : ''}>system</option>
                       <option value="user" ${item.role === 'user' ? 'selected' : ''}>user</option>
                       <option value="assistant" ${item.role === 'assistant' ? 'selected' : ''}>assistant</option>
                     </select>
-                    <select class="text_pole st-ps-ed-select" data-change="edit-draft-preset-injpos" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
+                    <select class="st-ps-ed-sel" data-change="edit-draft-preset-injpos" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
                       <option value="0" ${item.injectionPosition === 0 ? 'selected' : ''}>相对顺序</option>
                       <option value="1" ${item.injectionPosition === 1 ? 'selected' : ''}>@D 深度</option>
                     </select>
                     ${
                       item.injectionPosition === 1
-                        ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${item.injectionDepth}" data-input="edit-draft-preset-depth" data-item-id="${escapeAttr(item.identifier)}" />`
+                        ? `<input type="number" min="0" max="99" class="st-ps-ed-in st-ps-ed-depth-in" value="${item.injectionDepth}" data-input="edit-draft-preset-depth" data-item-id="${escapeAttr(item.identifier)}" />`
                         : ''
                     }
-                    ${
-                      itemMacroInfo?.isPureSetvarWrapper
-                        ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}" title="剥去外层 {{setvar::...}} 壳，保留内部正文直接发送给 AI">剥去 setvar 变量壳</button>`
-                        : ''
-                    }
-                    ${renderPresetContentExpandButton(item.identifier)}
                   </div>
-                  <textarea class="text_pole st-ps-ed-textarea" rows="4" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
+                  ${
+                    itemMacroInfo?.isPureSetvarWrapper
+                      ? `<div class="st-ps-ed-banner">
+                          <span>内容包裹在 setvar 变量壳中</span>
+                          <button type="button" class="st-ps-meta-link is-active" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}">剥去变量壳</button>
+                        </div>`
+                      : ''
+                  }
+                  <textarea class="st-ps-ed-area" rows="4" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
+                  <div class="st-ps-ed-foot">
+                    <div class="st-ps-ed-foot-group">
+                      <button type="button" class="st-ps-ed-link" data-action="expand-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">⛶ 扩大</button>
+                      <button type="button" class="st-ps-ed-link" data-action="toggle-target-preset-enable" data-item-id="${escapeAttr(item.identifier)}">${item.enabled ? '停用此条' : '启用此条'}</button>
+                    </div>
+                    <div class="st-ps-ed-foot-group">
+                      ${
+                        item.isBuiltin || isStaged || savedBatch
+                          ? ''
+                          : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}">删除</button>`
+                      }
+                      <button type="button" class="st-ps-ed-link" data-action="toggle-target-preset-expand" data-item-id="${escapeAttr(item.identifier)}">收起</button>
+                    </div>
+                  </div>
                 </div>`
               : ''
           }
@@ -8209,29 +8165,30 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
           const isOpen = state.expandedPresetTargetGroupKeys.has(entry.groupKey);
 
           return `
-            <div class="st-ps-group-card ${isOpen ? 'is-open' : ''} ${stagedInGroup > 0 ? 'has-checked' : ''}" data-target-group-key="${escapeAttr(entry.groupKey)}">
-              <div class="st-ps-group-head" data-action="toggle-target-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
-                <i class="fa-solid ${isOpen ? 'fa-chevron-down' : 'fa-chevron-right'} st-ps-group-caret"></i>
-                <div class="st-ps-group-main">
-                  <div class="st-ps-group-title-row">
-                    <span class="st-ps-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
-                  </div>
-                  <div class="st-ps-group-meta-row">
-                    <span class="st-ps-meta-tag">${entry.items.length}条·开${enabledInGroup}</span>
-                    ${stagedInGroup > 0 ? `<span class="st-ps-staged-tag">新插入${stagedInGroup}</span>` : ''}
+            <div class="st-ps-flat-group ${isOpen ? 'is-open' : ''} ${stagedInGroup > 0 ? 'has-checked' : ''}" data-target-group-key="${escapeAttr(entry.groupKey)}">
+              <div class="st-ps-flat-group-row" data-action="toggle-target-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
+                <div class="st-ps-flat-group-left">
+                  <svg class="st-ps-group-chev ${isOpen ? 'is-open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                  <svg class="st-ps-folder-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                  <div class="st-ps-flat-texts">
+                    <div class="st-ps-flat-title-line">
+                      <span class="st-ps-flat-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
+                      ${stagedInGroup > 0 ? `<span class="st-ps-flat-tag">新缝入 ${stagedInGroup}</span>` : ''}
+                    </div>
+                    <div class="st-ps-flat-sub">${entry.items.length} 条 · 开启 ${enabledInGroup}</div>
                   </div>
                 </div>
                 ${
                   entry.isBaibaiGroup && entry.sourceGroupId
-                    ? `<div class="st-ps-group-acts">
-                        <button type="button" class="st-ps-enable-pill ${entry.groupEnabled !== false ? 'is-on' : 'is-off'}" data-action="toggle-baibai-group-enable" data-group-id="${escapeAttr(entry.sourceGroupId)}" title="整组启用 / 停用（与分组同步）">${entry.groupEnabled !== false ? '组已开' : '整组关'}</button>
+                    ? `<div class="st-ps-flat-right st-ps-group-acts">
+                        <button type="button" class="st-ps-switch ${entry.groupEnabled !== false ? 'is-on' : ''}" data-action="toggle-baibai-group-enable" data-group-id="${escapeAttr(entry.sourceGroupId)}" role="switch" aria-checked="${entry.groupEnabled !== false ? 'true' : 'false'}" title="整组启用 / 停用"></button>
                       </div>`
                     : ''
                 }
               </div>
               ${
                 isOpen
-                  ? `<div class="st-ps-group-body">
+                  ? `<div class="st-ps-flat-group-body">
                       ${entry.items.map(renderSingleTargetPromptRow).join('')}
                     </div>`
                   : ''
@@ -8250,8 +8207,8 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
 
     if (targetRegexes.length > 0) {
       listRowsHtml += `
-        <div class="st-ps-section-divider">
-          <span>预设绑定正则 (${targetRegexes.length})</span>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定正则 (${targetRegexes.length})</span>
         </div>
       `;
       targetRegexes.forEach((rx, rIdx) => {
@@ -8262,47 +8219,50 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
         const isRxExpanded = state.expandedTargetRegexIds.has(rx.id);
 
         listRowsHtml += `
-          <div class="st-ps-row st-ps-target-row ${isRxStaged ? 'is-staged' : ''} ${isRxJustInserted ? 'is-just-inserted' : ''}"
+          <div class="st-ps-flat-item st-ps-target-row ${isRxExpanded ? 'is-expanded' : ''} ${isRxStaged ? 'is-staged' : ''} ${isRxJustInserted ? 'is-just-inserted' : ''}"
                data-target-regex-id="${escapeAttr(rx.id)}">
-            <div class="st-ps-row-head" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">
-              <span class="st-ps-idx">R${rIdx + 1}</span>
-              <input type="checkbox" class="st-ps-cb" ${rx.enabled ? 'checked' : ''} data-action="toggle-target-regex-enable" data-regex-id="${escapeAttr(rx.id)}" title="启用/禁用此条预设正则" />
-              <div class="st-ps-row-main">
-                <div class="st-ps-row-title-line">
-                  <span class="st-ps-row-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span>
-                </div>
-                <div class="st-ps-row-meta-line">
-                  <span class="st-ps-rx-tag">正则</span>
-                  <span class="st-ps-meta-tag">${escapeHtml(rx.scopeLabel)}</span>
-                  ${isRxStaged ? `<span class="st-ps-staged-tag" title="来自：${escapeAttr(rxStagedInfo?.sourceName || '')}">新插入</span>` : ''}
+            <div class="st-ps-flat-row" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">
+              <div class="st-ps-flat-left">
+                <span class="st-ps-flat-idx">R${rIdx + 1}</span>
+                <div class="st-ps-flat-texts">
+                  <div class="st-ps-flat-title-line">
+                    <span class="st-ps-flat-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span>
+                    ${isRxStaged ? `<span class="st-ps-flat-tag" title="来自：${escapeAttr(rxStagedInfo?.sourceName || '')}">新缝入</span>` : ''}
+                  </div>
+                  <div class="st-ps-flat-sub">${escapeHtml(rx.scopeLabel)}</div>
                 </div>
               </div>
-              ${
-                isRxStaged
-                  ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}" title="从 B 中拆回此条正则">拆回</button>`
-                  : savedRxBatch
-                    ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedRxBatch.batchId)}" title="来自「${escapeAttr(savedRxBatch.sourceName)}」，点击整批拆回">拆回</button>`
-                    : ''
-              }
-              <div class="st-ps-row-btns">
-                <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-regex" data-dir="up" data-regex-id="${escapeAttr(rx.id)}" title="上移"><i class="fa-solid fa-arrow-up"></i></button>
-                <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-regex" data-dir="down" data-regex-id="${escapeAttr(rx.id)}" title="下移"><i class="fa-solid fa-arrow-down"></i></button>
-                <button type="button" class="st-ps-icon-act" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}" title="展开微调正则"><i class="fa-solid ${isRxExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
+              <div class="st-ps-flat-right">
                 ${
-                  isRxStaged || savedRxBatch
-                    ? ''
-                    : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}" title="移除此条预设正则"><i class="fa-solid fa-xmark"></i></button>`
+                  isRxStaged
+                    ? `<button type="button" class="st-ps-unsew-pill" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}">拆回</button>`
+                    : savedRxBatch
+                      ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedRxBatch.batchId)}">拆回</button>`
+                      : ''
                 }
+                <button type="button" class="st-ps-switch ${rx.enabled ? 'is-on' : ''}" data-action="toggle-target-regex-enable" data-regex-id="${escapeAttr(rx.id)}" role="switch" aria-checked="${rx.enabled ? 'true' : 'false'}" title="切换正则开关"></button>
+                <svg class="st-ps-flat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
               </div>
             </div>
             ${
               isRxExpanded
-                ? `<div class="st-ps-inline-editor">
-                    <div class="st-ps-editor-row">
-                      <input type="text" class="text_pole st-ps-ed-title" placeholder="正则名称" value="${escapeAttr(rx.scriptName)}" data-input="edit-draft-regex-name" data-regex-id="${escapeAttr(rx.id)}" />
-                      <input type="text" class="text_pole st-ps-ed-title" placeholder="查找正则 (如 /<thinking>[\\s\\S]*?<\\/thinking>/g)" value="${escapeAttr(rx.findRegex)}" data-input="edit-draft-regex-find" data-regex-id="${escapeAttr(rx.id)}" />
+                ? `<div class="st-ps-flat-editor">
+                    <div class="st-ps-ed-meta-grid is-two">
+                      <input type="text" class="st-ps-ed-in" placeholder="正则名称" value="${escapeAttr(rx.scriptName)}" data-input="edit-draft-regex-name" data-regex-id="${escapeAttr(rx.id)}" />
+                      <span class="st-ps-ed-scope-chip">${escapeHtml(rx.scopeLabel)}</span>
                     </div>
-                    <textarea class="text_pole st-ps-ed-textarea" rows="3" placeholder="替换为（留空表示隐藏/删除匹配内容）" data-input="edit-draft-regex-replace" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.replaceString)}</textarea>
+                    <textarea class="st-ps-ed-mono" rows="2" placeholder="查找正则" data-input="edit-draft-regex-find" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.findRegex)}</textarea>
+                    <textarea class="st-ps-ed-mono" rows="2" placeholder="替换为" data-input="edit-draft-regex-replace" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.replaceString)}</textarea>
+                    <div class="st-ps-ed-foot">
+                      <div class="st-ps-ed-foot-group">
+                        <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-regex" data-dir="up" data-regex-id="${escapeAttr(rx.id)}">↑ 上移</button>
+                        <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-regex" data-dir="down" data-regex-id="${escapeAttr(rx.id)}">↓ 下移</button>
+                      </div>
+                      <div class="st-ps-ed-foot-group">
+                        ${isRxStaged || savedRxBatch ? '' : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}">删除</button>`}
+                        <button type="button" class="st-ps-ed-link" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">收起</button>
+                      </div>
+                    </div>
                   </div>`
                 : ''
             }
@@ -8313,8 +8273,8 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
 
     if (targetScripts.length > 0) {
       listRowsHtml += `
-        <div class="st-ps-section-divider">
-          <span>预设绑定脚本 (${targetScripts.length})</span>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定脚本 (${targetScripts.length})</span>
         </div>
       `;
       targetScripts.forEach((sc, sIdx) => {
@@ -8325,52 +8285,49 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
         const isScExpanded = state.expandedTargetScriptIds.has(sc.id);
 
         listRowsHtml += `
-          <div class="st-ps-row st-ps-target-row ${isScStaged ? 'is-staged' : ''} ${isScJustInserted ? 'is-just-inserted' : ''}"
+          <div class="st-ps-flat-item st-ps-target-row ${isScExpanded ? 'is-expanded' : ''} ${isScStaged ? 'is-staged' : ''} ${isScJustInserted ? 'is-just-inserted' : ''}"
                data-target-script-id="${escapeAttr(sc.id)}">
-            <div class="st-ps-row-head" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
-              <span class="st-ps-idx">S${sIdx + 1}</span>
-              <input type="checkbox" class="st-ps-cb" ${sc.enabled ? 'checked' : ''} data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}" title="启用/禁用此条预设脚本" />
-              <div class="st-ps-row-main">
-                <div class="st-ps-row-title-line">
-                  <span class="st-ps-row-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span>
-                </div>
-                <div class="st-ps-row-meta-line">
-                  <span class="st-ps-script-tag">${sc.isFolder ? '脚本夹' : '脚本'}</span>
-                  <span class="st-ps-meta-tag">${escapeHtml(sc.scopeLabel)}</span>
-                  <span class="st-ps-char-count">${sc.lineCount}行</span>
-                  ${isScStaged ? `<span class="st-ps-staged-tag" title="来自：${escapeAttr(scStagedInfo?.sourceName || '')}">新插入</span>` : ''}
+            <div class="st-ps-flat-row" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
+              <div class="st-ps-flat-left">
+                <span class="st-ps-flat-idx">S${sIdx + 1}</span>
+                <div class="st-ps-flat-texts">
+                  <div class="st-ps-flat-title-line">
+                    <span class="st-ps-flat-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span>
+                    ${isScStaged ? `<span class="st-ps-flat-tag" title="来自：${escapeAttr(scStagedInfo?.sourceName || '')}">新缝入</span>` : ''}
+                  </div>
+                  <div class="st-ps-flat-sub">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行</div>
                 </div>
               </div>
-              ${
-                isScStaged
-                  ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}" title="从 B 中拆回此条脚本">拆回</button>`
-                  : savedScBatch
-                    ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}" title="来自「${escapeAttr(savedScBatch.sourceName)}」，点击整批拆回">拆回</button>`
-                    : ''
-              }
-              <div class="st-ps-row-btns">
-                <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}" title="上移"><i class="fa-solid fa-arrow-up"></i></button>
-                <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}" title="下移"><i class="fa-solid fa-arrow-down"></i></button>
-                <button type="button" class="st-ps-icon-act" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}" title="展开查看或微调脚本"><i class="fa-solid ${isScExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
+              <div class="st-ps-flat-right">
                 ${
-                  isScStaged || savedScBatch
-                    ? ''
-                    : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}" title="移除此条预设脚本"><i class="fa-solid fa-xmark"></i></button>`
+                  isScStaged
+                    ? `<button type="button" class="st-ps-unsew-pill" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}">拆回</button>`
+                    : savedScBatch
+                      ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}">拆回</button>`
+                      : ''
                 }
+                <button type="button" class="st-ps-switch ${sc.enabled ? 'is-on' : ''}" data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}" role="switch" aria-checked="${sc.enabled ? 'true' : 'false'}" title="切换脚本开关"></button>
+                <svg class="st-ps-flat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
               </div>
             </div>
             ${
               isScExpanded
-                ? `<div class="st-ps-inline-editor">
-                    <div class="st-ps-editor-row">
-                      <input type="text" class="text_pole st-ps-ed-title" placeholder="脚本名称" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
+                ? `<div class="st-ps-flat-editor">
+                    <div class="st-ps-ed-meta-grid is-one">
+                      <input type="text" class="st-ps-ed-in" placeholder="脚本名称" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
                     </div>
                     ${sc.buttonNames.length ? `<div class="st-ps-detail-keys">快捷按钮：<code>${escapeHtml(sc.buttonNames.join(' · '))}</code></div>` : ''}
-                    ${
-                      sc.isFolder
-                        ? `<div class="st-ps-detail-keys">脚本文件夹（共包含 ${sc.childCount} 个子脚本）</div>`
-                        : `<textarea class="text_pole st-ps-ed-textarea" rows="5" placeholder="酒馆助手脚本源码" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`
-                    }
+                    ${sc.isFolder ? `<div class="st-ps-detail-keys">脚本文件夹（共 ${sc.childCount} 项）</div>` : `<textarea class="st-ps-ed-mono" rows="5" placeholder="酒馆助手脚本源码" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`}
+                    <div class="st-ps-ed-foot">
+                      <div class="st-ps-ed-foot-group">
+                        <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}">↑ 上移</button>
+                        <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}">↓ 下移</button>
+                      </div>
+                      <div class="st-ps-ed-foot-group">
+                        ${isScStaged || savedScBatch ? '' : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}">删除</button>`}
+                        <button type="button" class="st-ps-ed-link" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">收起</button>
+                      </div>
+                    </div>
                   </div>`
                 : ''
             }
@@ -8383,85 +8340,57 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
   const canSave = Boolean(draft && (draft.dirty || pendingLeftCount > 0));
 
   return `
-    <div class="st-ps-pane">
-      <div class="st-ps-pane-top">
-        <div class="st-ps-bar-row st-ps-nowrap-row">
-          <span class="st-ps-pair-tag is-target st-ps-desktop-only-inline">放进 B</span>
-          <div class="st-ps-desktop-only-inline" style="flex:1;min-width:0;display:flex;">
-            ${renderPickerTriggerHtml('target')}
+    <div class="st-ps-pane is-flat-surface">
+      <div class="st-ps-flat-controls">
+        <div class="st-ps-section-bar">
+          <div class="st-ps-section-head-left">
+            <span class="st-ps-section-title">目标 B 排序预览</span>
+            <span class="st-ps-section-sub">新缝入条目可直接 ↑↓ 移位或拆回</span>
           </div>
-          <span class="st-ps-mobile-target-hint">目标 B：<b>${escapeHtml(state.presetTargetName || '未选')}</b></span>
-          ${
-            tgtGroupModel.hasGroups
-              ? `<button type="button" class="menu_button interactable st-ps-compact-btn ${useTargetGroupedView ? 'is-active' : ''}" data-action="toggle-target-group-mode" title="切换 B 的分组折叠视图与平铺视图">
-                  <i class="fa-solid fa-layer-group"></i>
-                  <span>${useTargetGroupedView ? `组(${tgtGroupModel.groupCount})` : '平铺'}</span>
-                </button>`
-              : ''
-          }
-          <button type="button" class="menu_button interactable st-ps-compact-btn ${state.presetShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-preset-history-drawer" title="拆回新放入条目或历史批次">
-            <i class="fa-solid fa-clock-rotate-left"></i>
-            <span>拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</span>
-          </button>
-          ${
-            draft?.dirty
-              ? `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="reset-preset-draft" title="放弃未保存改动">重置</button>`
-              : ''
-          }
-          <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="backup-base-preset" title="导出原预设 JSON 备份">备份</button>
+          <div class="st-ps-section-head-acts">
+            ${
+              tgtGroupModel.hasGroups
+                ? `<button type="button" class="st-ps-meta-link ${useTargetGroupedView ? 'is-active' : ''}" data-action="toggle-target-group-mode">${useTargetGroupedView ? `分组(${tgtGroupModel.groupCount})` : '平铺'}</button>`
+                : ''
+            }
+            <button type="button" class="st-ps-meta-link ${state.presetShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-preset-history-drawer">拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</button>
+            ${draft?.dirty ? `<button type="button" class="st-ps-meta-link" data-action="reset-preset-draft">重置</button>` : ''}
+            <button type="button" class="st-ps-meta-link" data-action="backup-base-preset">备份</button>
+          </div>
         </div>
 
         ${historyDrawerHtml}
 
         ${
           fromWorldbookConvert
-            ? `<div class="st-ps-bar-row st-ps-nowrap-row">
-                <select class="text_pole st-ps-select" data-change="conv-to-preset-pos-mode">
-                  <option value="auto" ${state.convToPresetPositionMode === 'auto' ? 'selected' : ''}>保持原世界书 @D 深度，其余相对顺序</option>
-                  <option value="relative" ${state.convToPresetPositionMode === 'relative' ? 'selected' : ''}>全部转为相对顺序</option>
-                  <option value="depth" ${state.convToPresetPositionMode === 'depth' ? 'selected' : ''}>全部转为 @D 深度</option>
-                </select>
-                ${
-                  state.convToPresetPositionMode === 'depth'
-                    ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${state.convToPresetDepth}" data-input="conv-to-preset-depth" title="@D 深度" />`
-                    : ''
-                }
+            ? `<div class="st-ps-search-zone" style="padding-bottom:8px;">
+                <div class="st-ps-search-row" style="margin-bottom:0;">
+                  <select class="st-ps-filter-sel" style="flex:1;" data-change="conv-to-preset-pos-mode">
+                    <option value="auto" ${state.convToPresetPositionMode === 'auto' ? 'selected' : ''}>保持原世界书 @D 深度，其余相对顺序</option>
+                    <option value="relative" ${state.convToPresetPositionMode === 'relative' ? 'selected' : ''}>全部转为相对顺序</option>
+                    <option value="depth" ${state.convToPresetPositionMode === 'depth' ? 'selected' : ''}>全部转为 @D 深度</option>
+                  </select>
+                  ${
+                    state.convToPresetPositionMode === 'depth'
+                      ? `<input type="number" min="0" max="99" class="st-ps-ed-in st-ps-ed-depth-in" value="${state.convToPresetDepth}" data-input="conv-to-preset-depth" title="@D 深度" />`
+                      : ''
+                  }
+                </div>
               </div>`
             : ''
         }
       </div>
 
-      <div class="st-ps-list" data-scroll-id="right-preset">
+      <div class="st-ps-list is-flat" data-scroll-id="right-preset">
         ${listRowsHtml}
       </div>
 
-      <div class="st-ps-footer">
-        <div class="st-ps-footer-single">
-          <input type="text"
-                 class="text_pole st-ps-save-input"
-                 value="${escapeAttr(state.presetNewName)}"
-                 placeholder="另存新预设名称…"
-                 title="点「另存」时使用的新预设名称；点「保存」则直接存入当前目标 B"
-                 data-input="preset-new-name" />
-          <button type="button"
-                  class="menu_button interactable st-ps-compact-btn"
-                  data-action="${fromWorldbookConvert ? 'download-wb-to-preset' : 'download-stitched-preset'}"
-                  ${!draft ? 'disabled' : ''}
-                  title="仅导出 JSON 文件">导出</button>
-          <button type="button"
-                  class="menu_button interactable st-ps-compact-btn st-ps-saveas-btn"
-                  data-action="${fromWorldbookConvert ? 'execute-wb-to-preset' : 'execute-preset-stitch'}"
-                  data-save-mode="save_as"
-                  ${!canSave ? 'disabled' : ''}
-                  title="按左侧输入框名称另存为新预设（不改动原预设 B）">另存</button>
-          <button type="button"
-                  class="menu_button interactable st-ps-btn-accent st-ps-save-btn"
-                  data-action="${fromWorldbookConvert ? 'execute-wb-to-preset' : 'execute-preset-stitch'}"
-                  data-save-mode="overwrite"
-                  ${!canSave ? 'disabled' : ''}
-                  title="直接保存到当前目标预设 B（${escapeAttr(state.presetTargetName)}）">
-            <span>保存</span>
-          </button>
+      <div class="st-ps-footer is-flat">
+        <div class="st-ps-bottom-stat">B 共 <strong>${orderedItems.length}</strong> 条</div>
+        <div class="st-ps-bottom-acts">
+          <button type="button" class="st-ps-btn-sec" data-action="${fromWorldbookConvert ? 'download-wb-to-preset' : 'download-stitched-preset'}" ${!draft ? 'disabled' : ''}>导出</button>
+          <button type="button" class="st-ps-btn-sec" data-action="${fromWorldbookConvert ? 'execute-wb-to-preset' : 'execute-preset-stitch'}" data-save-mode="save_as" ${!canSave ? 'disabled' : ''}>另存</button>
+          <button type="button" class="st-ps-btn-pri" data-action="${fromWorldbookConvert ? 'execute-wb-to-preset' : 'execute-preset-stitch'}" data-save-mode="overwrite" ${!canSave ? 'disabled' : ''}>保存预设</button>
         </div>
       </div>
     </div>
@@ -8614,54 +8543,52 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
         listRowsHtml += renderAnchorLine(`在「${item.title}」之前`);
       }
 
+      const lampTone = item.constant ? 'is-blue' : 'is-green';
       listRowsHtml += `
-        <div class="st-ps-row st-ps-target-row ${isAnchor ? 'is-anchor-target' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
+        <div class="st-ps-flat-item st-ps-target-row ${isAnchor ? 'is-anchor-target' : ''} ${isExpanded ? 'is-expanded' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
              data-drag-kind="wb"
              data-target-wb-uid="${item.uid}">
-          <div class="st-ps-row-head" data-action="select-wb-anchor-row" data-uid="${item.uid}">
-            <span class="st-ps-drag-handle" title="按住上下拖动调整条目顺序"><i class="fa-solid fa-grip-vertical"></i></span>
-            <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input" value="${idx + 1}" data-row-jump-kind="wb" data-uid="${item.uid}" title="当前第 ${idx + 1} 行，输入新行号回车直接移到该位置" />
-            <input type="checkbox" class="st-ps-cb" ${item.enabled ? 'checked' : ''} data-action="toggle-target-wb-enable" data-uid="${item.uid}" title="启用/禁用" />
-            <span class="st-ps-lamp ${item.constant ? 'is-const' : 'is-key'} interactable" data-action="toggle-target-wb-lamp" data-uid="${item.uid}" title="点击切换 常驻 / 关键词"></span>
-            <div class="st-ps-row-main">
-              <div class="st-ps-row-title-line">
-                <span class="st-ps-row-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
-              </div>
-              <div class="st-ps-row-meta-line">
-                <span class="st-ps-meta-tag">${escapeHtml(posText)}</span>
-                ${item.dynamicMemory ? `<span class="st-ps-meta-tag" style="color:#f0b860;border-color:rgba(240,184,96,0.38);" title="${escapeAttr(item.dynamicMemory.tip)}">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
-                <label class="st-ps-order-chip" title="酒馆世界书 Order 顺序权重（默认越小越先发给 AI，直接输入数字回车即生效）">
-                  <span>Order</span>
-                  <input type="number" class="st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" />
-                </label>
-                ${isStaged ? `<span class="st-ps-staged-tag" title="来自：${escapeAttr(stagedInfo?.sourceName || '')}">新插入</span>` : ''}
+          <div class="st-ps-flat-row" data-action="select-wb-anchor-row" data-uid="${item.uid}">
+            <div class="st-ps-flat-left">
+              <span class="st-ps-flat-idx" title="第 ${idx + 1} 行">${idx + 1}</span>
+              <div class="st-ps-flat-texts">
+                <div class="st-ps-flat-title-line">
+                  <span class="st-ps-lamp-dot ${lampTone}" data-action="toggle-target-wb-lamp" data-uid="${item.uid}" title="点击切换常驻蓝灯 / 关键词绿灯"></span>
+                  <span class="st-ps-flat-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
+                  ${isStaged ? `<span class="st-ps-flat-tag" title="来自：${escapeAttr(stagedInfo?.sourceName || '')}">新缝入</span>` : ''}
+                </div>
+                <div class="st-ps-flat-sub">
+                  <span>${escapeHtml(posText)}</span>
+                  <span>·</span>
+                  <label class="st-ps-order-pill ${lampTone}" title="Order 顺序权重（直接输入回车生效）">
+                    <span>Order</span>
+                    <input type="number" class="st-ps-order-pill-in" value="${item.order}" data-order-uid="${item.uid}" />
+                  </label>
+                  ${item.dynamicMemory ? `<span class="st-ps-flat-tag">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
+                </div>
               </div>
             </div>
-            ${
-              isStaged
-                ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="delete-draft-wb-item" data-uid="${item.uid}" title="从 B 中拆回此条">拆回</button>`
-                : savedBatch
-                  ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-wb-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}" title="来自「${escapeAttr(savedBatch.sourceName)}」，点击整批拆回">拆回</button>`
-                  : ''
-            }
-            <div class="st-ps-row-btns">
-              <button type="button" class="st-ps-icon-act" data-action="move-draft-wb-item" data-dir="up" data-uid="${item.uid}" title="上移"><i class="fa-solid fa-arrow-up"></i></button>
-              <button type="button" class="st-ps-icon-act" data-action="move-draft-wb-item" data-dir="down" data-uid="${item.uid}" title="下移"><i class="fa-solid fa-arrow-down"></i></button>
-              <button type="button" class="st-ps-icon-act" data-action="toggle-target-wb-expand" data-uid="${item.uid}" title="展开查看或微调"><i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
+            <div class="st-ps-flat-right">
               ${
-                isStaged || savedBatch
-                  ? ''
-                  : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-wb-item" data-uid="${item.uid}" title="删除此条"><i class="fa-solid fa-xmark"></i></button>`
+                isStaged
+                  ? `<button type="button" class="st-ps-unsew-pill" data-action="delete-draft-wb-item" data-uid="${item.uid}" title="从 B 中拆回此条">拆回</button>`
+                  : savedBatch
+                    ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-wb-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}" title="来自「${escapeAttr(savedBatch.sourceName)}」，点击整批拆回">拆回</button>`
+                    : ''
               }
+              <div class="st-ps-move-btn-group">
+                <button type="button" class="st-ps-row-move-btn" data-action="move-draft-wb-item" data-dir="up" data-uid="${item.uid}" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+                <button type="button" class="st-ps-row-move-btn" data-action="move-draft-wb-item" data-dir="down" data-uid="${item.uid}" ${idx >= orderedItems.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+              </div>
+              <button type="button" class="st-ps-more-btn" data-action="toggle-target-wb-expand" data-uid="${item.uid}" title="${isExpanded ? '收起编辑' : '展开编辑'}"><i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-right'}"></i></button>
             </div>
           </div>
           ${
             isExpanded
-              ? `<div class="st-ps-inline-editor">
-                  <div class="st-ps-editor-row">
-                    <input type="text" class="text_pole st-ps-ed-title" placeholder="条目标题" value="${escapeAttr(item.comment)}" data-input="edit-draft-wb-comment" data-uid="${item.uid}" />
-                    <input type="text" class="text_pole st-ps-ed-title" placeholder="触发关键词（逗号分隔）" value="${escapeAttr(item.keys.join(', '))}" data-input="edit-draft-wb-keys" data-uid="${item.uid}" />
-                    <select class="text_pole st-ps-ed-select" data-change="edit-draft-wb-pos" data-uid="${item.uid}">
+              ? `<div class="st-ps-flat-editor">
+                  <div class="st-ps-ed-meta-grid is-wb ${item.position === 4 || item.position === 7 ? 'has-depth' : ''}">
+                    <input type="text" class="st-ps-ed-in" placeholder="条目标题" value="${escapeAttr(item.comment)}" data-input="edit-draft-wb-comment" data-uid="${item.uid}" />
+                    <select class="st-ps-ed-sel" data-change="edit-draft-wb-pos" data-uid="${item.uid}">
                       <option value="0" ${item.position === 0 ? 'selected' : ''}>角色前</option>
                       <option value="1" ${item.position === 1 ? 'selected' : ''}>角色后</option>
                       <option value="2" ${item.position === 2 ? 'selected' : ''}>注释前</option>
@@ -8669,17 +8596,30 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
                       <option value="4" ${item.position === 4 ? 'selected' : ''}>@D 深度</option>
                       <option value="5" ${item.position === 5 ? 'selected' : ''}>示例前</option>
                       <option value="6" ${item.position === 6 ? 'selected' : ''}>示例后</option>
-                      <option value="7" ${item.position === 7 ? 'selected' : ''}>➡️ 锚点 (Outlet)</option>
+                      <option value="7" ${item.position === 7 ? 'selected' : ''}>➡️ 锚点</option>
                     </select>
                     ${
                       item.position === 4
-                        ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" />`
+                        ? `<input type="number" min="0" max="99" class="st-ps-ed-in st-ps-ed-depth-in" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" />`
                         : item.position === 7
-                          ? `<input type="text" class="text_pole st-ps-ed-title" placeholder="锚点名 (对应 {{outlet::名}})" value="${escapeAttr(item.outletName || '')}" data-input="edit-draft-wb-outlet" data-uid="${item.uid}" />`
+                          ? `<input type="text" class="st-ps-ed-in" placeholder="锚点名" value="${escapeAttr(item.outletName || '')}" data-input="edit-draft-wb-outlet" data-uid="${item.uid}" />`
                           : ''
                     }
                   </div>
-                  <textarea class="text_pole st-ps-ed-textarea" rows="4" data-input="edit-draft-wb-content" data-uid="${item.uid}">${escapeHtml(item.content)}</textarea>
+                  <div class="st-ps-ed-meta-grid is-one">
+                    <input type="text" class="st-ps-ed-in" placeholder="触发关键词（逗号分隔）" value="${escapeAttr(item.keys.join(', '))}" data-input="edit-draft-wb-keys" data-uid="${item.uid}" />
+                  </div>
+                  <textarea class="st-ps-ed-area" rows="4" data-input="edit-draft-wb-content" data-uid="${item.uid}">${escapeHtml(item.content)}</textarea>
+                  <div class="st-ps-ed-foot">
+                    <div class="st-ps-ed-foot-group">
+                      <button type="button" class="st-ps-ed-link" data-action="toggle-target-wb-enable" data-uid="${item.uid}">${item.enabled ? '停用此条' : '启用此条'}</button>
+                      <button type="button" class="st-ps-ed-link" data-action="toggle-target-wb-lamp" data-uid="${item.uid}">${item.constant ? '切关键词绿灯' : '切常驻蓝灯'}</button>
+                    </div>
+                    <div class="st-ps-ed-foot-group">
+                      ${isStaged || savedBatch ? '' : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-wb-item" data-uid="${item.uid}">删除</button>`}
+                      <button type="button" class="st-ps-ed-link" data-action="toggle-target-wb-expand" data-uid="${item.uid}">收起</button>
+                    </div>
+                  </div>
                 </div>`
               : ''
           }
@@ -8699,116 +8639,93 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
   const canSave = Boolean(draft && (draft.dirty || pendingLeftCount > 0));
 
   return `
-    <div class="st-ps-pane">
-      <div class="st-ps-pane-top">
-        <div class="st-ps-bar-row st-ps-nowrap-row">
-          <span class="st-ps-pair-tag is-target st-ps-desktop-only-inline">放进 B</span>
-          <div class="st-ps-desktop-only-inline" style="flex:1;min-width:0;display:flex;">
-            ${renderPickerTriggerHtml('target')}
+    <div class="st-ps-pane is-flat-surface">
+      <div class="st-ps-flat-controls">
+        <div class="st-ps-section-bar">
+          <div class="st-ps-section-head-left">
+            <span class="st-ps-section-title">目标书 B 排序预览</span>
+            <span class="st-ps-section-sub">移位自动同步 Order · 支持一键拆回</span>
           </div>
-          <span class="st-ps-mobile-target-hint">目标 B：<b>${escapeHtml(isBlankBase ? '新建空白世界书' : state.wbTargetName)}</b></span>
-          <button type="button" class="menu_button interactable st-ps-compact-btn ${state.wbShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-wb-history-drawer" title="拆回新放入条目或历史批次">
-            <i class="fa-solid fa-clock-rotate-left"></i>
-            <span>拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</span>
-          </button>
-          ${
-            draft?.dirty
-              ? `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="reset-wb-draft">重置</button>`
-              : ''
-          }
-          ${
-            isBlankBase
-              ? ''
-              : `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="backup-base-wb">备份</button>`
-          }
+          <div class="st-ps-section-head-acts">
+            <button type="button" class="st-ps-meta-link ${state.wbShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-wb-history-drawer">拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</button>
+            ${draft?.dirty ? `<button type="button" class="st-ps-meta-link" data-action="reset-wb-draft">重置</button>` : ''}
+            ${isBlankBase ? '' : `<button type="button" class="st-ps-meta-link" data-action="backup-base-wb">备份</button>`}
+          </div>
         </div>
 
         ${historyDrawerHtml}
 
         ${
           fromPresetConvert
-            ? `<div class="st-ps-bar-row st-ps-nowrap-row">
-                <select class="text_pole st-ps-ed-select" data-change="conv-to-wb-trigger">
-                  <option value="constant" ${state.convToWbTriggerMode === 'constant' ? 'selected' : ''}>转为常驻</option>
-                  <option value="keyword" ${state.convToWbTriggerMode === 'keyword' ? 'selected' : ''}>转为关键词</option>
-                </select>
-                ${
-                  state.convToWbTriggerMode === 'keyword'
-                    ? `<input type="text" class="text_pole st-ps-search" placeholder="触发词（留空用标题）" value="${escapeAttr(state.convToWbDefaultKey)}" data-input="conv-to-wb-key" />`
-                    : ''
-                }
-                <select class="text_pole st-ps-select" data-change="conv-to-wb-pos">
-                  <option value="auto" ${state.convToWbPositionMode === 'auto' ? 'selected' : ''}>保留 @D 深度，其余角色后</option>
-                  <option value="0" ${state.convToWbPositionMode === '0' ? 'selected' : ''}>统一设为角色前</option>
-                  <option value="1" ${state.convToWbPositionMode === '1' ? 'selected' : ''}>统一设为角色后</option>
-                  <option value="4" ${state.convToWbPositionMode === '4' ? 'selected' : ''}>统一设为 @D 深度</option>
-                </select>
-                ${
-                  state.convToWbPositionMode === '4'
-                    ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${state.convToWbDepth}" data-input="conv-to-wb-depth" />`
-                    : ''
-                }
+            ? `<div class="st-ps-search-zone" style="padding-bottom:8px;">
+                <div class="st-ps-search-row" style="margin-bottom:0;">
+                  <select class="st-ps-filter-sel" data-change="conv-to-wb-trigger">
+                    <option value="constant" ${state.convToWbTriggerMode === 'constant' ? 'selected' : ''}>转为常驻</option>
+                    <option value="keyword" ${state.convToWbTriggerMode === 'keyword' ? 'selected' : ''}>转为关键词</option>
+                  </select>
+                  ${
+                    state.convToWbTriggerMode === 'keyword'
+                      ? `<input type="text" class="st-ps-search-in" placeholder="触发词（留空用标题）" value="${escapeAttr(state.convToWbDefaultKey)}" data-input="conv-to-wb-key" />`
+                      : ''
+                  }
+                  <select class="st-ps-filter-sel" style="flex:1;" data-change="conv-to-wb-pos">
+                    <option value="auto" ${state.convToWbPositionMode === 'auto' ? 'selected' : ''}>保留 @D，其余角色后</option>
+                    <option value="0" ${state.convToWbPositionMode === '0' ? 'selected' : ''}>角色前</option>
+                    <option value="1" ${state.convToWbPositionMode === '1' ? 'selected' : ''}>角色后</option>
+                    <option value="4" ${state.convToWbPositionMode === '4' ? 'selected' : ''}>@D 深度</option>
+                  </select>
+                  ${
+                    state.convToWbPositionMode === '4'
+                      ? `<input type="number" min="0" max="99" class="st-ps-ed-in st-ps-ed-depth-in" value="${state.convToWbDepth}" data-input="conv-to-wb-depth" />`
+                      : ''
+                  }
+                </div>
               </div>`
             : collisions.sameTitleCount || collisions.overlappingKeyCount
-              ? `<div class="st-ps-bar-row st-ps-nowrap-row">
-                  <span class="st-ps-collision-inline">撞车：${collisions.sameTitleCount} 同名 / ${collisions.overlappingKeyCount} 词重合</span>
-                  <select class="text_pole st-ps-select" data-change="wb-conflict-strategy">
-                    <option value="coexist" ${state.wbConflictStrategy === 'coexist' ? 'selected' : ''}>同名共存（自动新 UID）</option>
-                    <option value="skip_same_title" ${state.wbConflictStrategy === 'skip_same_title' ? 'selected' : ''}>跳过同名条目</option>
-                    <option value="overwrite_same_title" ${state.wbConflictStrategy === 'overwrite_same_title' ? 'selected' : ''}>覆盖同名条目</option>
-                  </select>
+              ? `<div class="st-ps-search-zone" style="padding-bottom:8px;">
+                  <div class="st-ps-search-row" style="margin-bottom:0;">
+                    <span class="st-ps-collision-inline">撞车：${collisions.sameTitleCount} 同名 / ${collisions.overlappingKeyCount} 词重合</span>
+                    <select class="st-ps-filter-sel" style="flex:1;" data-change="wb-conflict-strategy">
+                      <option value="coexist" ${state.wbConflictStrategy === 'coexist' ? 'selected' : ''}>同名共存（自动新 UID）</option>
+                      <option value="skip_same_title" ${state.wbConflictStrategy === 'skip_same_title' ? 'selected' : ''}>跳过同名条目</option>
+                      <option value="overwrite_same_title" ${state.wbConflictStrategy === 'overwrite_same_title' ? 'selected' : ''}>覆盖同名条目</option>
+                    </select>
+                  </div>
                 </div>`
               : ''
         }
         ${
           orderedItems.length > 0
-            ? `<div class="st-ps-bar-row st-ps-wrap-tabs-row">
-                <label class="st-ps-inline-opt-label" title="拖动或输入 #行号 移动时，自动按 10, 20, 30… 重算 Order；关闭则仅改酒馆「自定义」排序 displayIndex">
-                  <input type="checkbox" class="st-ps-cb" ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" />
-                  <span>移位同步Order</span>
-                </label>
-                <button type="button" class="st-ps-picker-tab ${state.wbOrderSortDir === 'asc' ? 'is-active' : ''}" data-action="sort-wb-by-order" data-dir="asc" title="按 Order 从小到大排（AI 从上到下阅读顺序）">Order ↗</button>
-                <button type="button" class="st-ps-picker-tab ${state.wbOrderSortDir === 'desc' ? 'is-active' : ''}" data-action="sort-wb-by-order" data-dir="desc" title="按 Order 从大到小排">Order ↘</button>
-                <button type="button" class="st-ps-text-act" data-action="renumber-wb-orders" title="按当前行序重新编号为 10, 20, 30…">顺排Order</button>
+            ? `<div class="st-ps-search-zone">
+                <div class="st-ps-list-meta">
+                  <div class="st-ps-list-meta-left">
+                    <button type="button" class="st-ps-meta-strong" data-action="sort-wb-by-order" data-dir="${state.wbOrderSortDir === 'asc' ? 'desc' : 'asc'}">
+                      <span>Order ${state.wbOrderSortDir === 'desc' ? '降序 ↓' : '升序 ↑'}</span>
+                    </button>
+                    <label class="st-ps-meta-check">
+                      <input type="checkbox" class="st-ps-cb" ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" />
+                      <span>同步 Order</span>
+                    </label>
+                  </div>
+                  <div class="st-ps-list-meta-right">
+                    <button type="button" class="st-ps-meta-link" data-action="renumber-wb-orders">顺排 Order</button>
+                  </div>
+                </div>
               </div>`
             : ''
         }
       </div>
 
-      <div class="st-ps-list" data-scroll-id="right-wb">
+      <div class="st-ps-list is-flat" data-scroll-id="right-wb">
         ${listRowsHtml}
       </div>
 
-      <div class="st-ps-footer">
-        <div class="st-ps-footer-single">
-          <input type="text"
-                 class="text_pole st-ps-save-input"
-                 value="${escapeAttr(state.wbNewName)}"
-                 placeholder="${isBlankBase ? '输入新建世界书名…' : '另存新世界书名…'}"
-                 title="${isBlankBase ? '新建世界书名称' : '点「另存」时使用的新世界书名称；点「保存」则直接存入当前目标 B'}"
-                 data-input="wb-new-name" />
-          <button type="button"
-                  class="menu_button interactable st-ps-compact-btn"
-                  data-action="${fromPresetConvert ? 'download-preset-to-wb' : 'download-stitched-wb'}"
-                  ${!draft ? 'disabled' : ''}>导出</button>
-          ${
-            isBlankBase
-              ? ''
-              : `<button type="button"
-                        class="menu_button interactable st-ps-compact-btn st-ps-saveas-btn"
-                        data-action="${fromPresetConvert ? 'execute-preset-to-wb' : 'execute-wb-stitch'}"
-                        data-save-mode="save_as"
-                        ${!canSave ? 'disabled' : ''}
-                        title="按左侧输入框名称另存为新世界书（不改动原世界书 B）">另存</button>`
-          }
-          <button type="button"
-                  class="menu_button interactable st-ps-btn-accent st-ps-save-btn"
-                  data-action="${fromPresetConvert ? 'execute-preset-to-wb' : 'execute-wb-stitch'}"
-                  data-save-mode="${isBlankBase ? 'save_as' : 'overwrite'}"
-                  ${!canSave ? 'disabled' : ''}
-                  title="${isBlankBase ? '保存新建世界书' : `直接保存到当前目标世界书 B（${escapeAttr(state.wbTargetName)}）`}">
-            <span>${isBlankBase ? '保存新世界书' : '保存'}</span>
-          </button>
+      <div class="st-ps-footer is-flat">
+        <div class="st-ps-bottom-stat">B 共 <strong>${orderedItems.length}</strong> 条设定</div>
+        <div class="st-ps-bottom-acts">
+          <button type="button" class="st-ps-btn-sec" data-action="${fromPresetConvert ? 'download-preset-to-wb' : 'download-stitched-wb'}" ${!draft ? 'disabled' : ''}>导出</button>
+          ${isBlankBase ? '' : `<button type="button" class="st-ps-btn-sec" data-action="${fromPresetConvert ? 'execute-preset-to-wb' : 'execute-wb-stitch'}" data-save-mode="save_as" ${!canSave ? 'disabled' : ''}>另存</button>`}
+          <button type="button" class="st-ps-btn-pri" data-action="${fromPresetConvert ? 'execute-preset-to-wb' : 'execute-wb-stitch'}" data-save-mode="${isBlankBase ? 'save_as' : 'overwrite'}" ${!canSave ? 'disabled' : ''}>${isBlankBase ? '保存新世界书' : '保存世界书'}</button>
         </div>
       </div>
     </div>
@@ -8823,6 +8740,7 @@ function getFilteredManagePresetItems(orderedItems) {
   return orderedItems.filter((item, idx) => {
     if (state.managePresetFilter === 'custom_only' && item.isBuiltin) return false;
     if (state.managePresetFilter === 'enabled_only' && !item.enabled) return false;
+    if (state.managePresetFilter === 'disabled_only' && item.enabled) return false;
     if (qRaw) {
       if (exactRowIdx >= 0 && idx === exactRowIdx) return true;
       if (!matchHybridQuery(qRaw, item.slotLabel || '', item.name, item.identifier, item.content)) return false;
@@ -8850,6 +8768,9 @@ function getFilteredManageWbItems(orderedItems) {
 
 function renderStandaloneManagePaneHtml() {
   const isPreset = state.manageDomain === 'preset';
+  const moreDotsSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
+  const chevRightSvg = `<svg class="st-ps-flat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+  const folderSvg = `<svg class="st-ps-folder-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
 
   if (isPreset) {
     resetPresetDraftFromHost(false);
@@ -8885,17 +8806,21 @@ function renderStandaloneManagePaneHtml() {
       (state.presetTargetGroupMode === 'grouped' ||
         (state.presetTargetGroupMode === 'auto' &&
           (tgtGroupModel.hasExplicitGroup || visibleItems.length >= 16)));
+    const groupEntriesOnly = tgtGroupModel.entries.filter((e) => e.kind === 'group');
     const allGroupsExpanded =
       useGrouped &&
-      tgtGroupModel.entries
-        .filter((e) => e.kind === 'group')
-        .every((e) => state.expandedPresetTargetGroupKeys.has(e.groupKey));
+      groupEntriesOnly.length > 0 &&
+      groupEntriesOnly.every((e) => state.expandedPresetTargetGroupKeys.has(e.groupKey));
 
     const validOrderIdSet = new Set(orderedItems.map((x) => x.identifier));
     for (const sid of [...state.manageSelectedPresetIds]) {
       if (!validOrderIdSet.has(sid)) state.manageSelectedPresetIds.delete(sid);
     }
     const selectedCount = state.manageSelectedPresetIds.size;
+    const allVisibleSelected =
+      visibleItems.length > 0 &&
+      visibleItems.every((x) => state.manageSelectedPresetIds.has(x.identifier));
+    const isOrg = Boolean(state.manageOrganizeMode);
 
     const batches = getPresetBatches(state.presetTargetName);
     const stagedGroups = getStagedPresetSourceGroups();
@@ -8972,109 +8897,117 @@ function renderStandaloneManagePaneHtml() {
         </div>`
       : '';
 
-    const batchBarHtml =
-      selectedCount > 0
-        ? `<div class="st-ps-batch-move-bar">
-            <span class="st-ps-staged-tag">已选 ${selectedCount} 项</span>
-            <span class="st-ps-muted">批量移到第</span>
-            <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input is-batch" value="${escapeAttr(state.manageBatchTargetRow)}" data-input="manage-batch-target-row" />
-            <span class="st-ps-muted">行</span>
-            <button type="button" class="st-ps-beam-btn is-primary" data-action="execute-manage-batch-move">跳转</button>
-            <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-edge" data-edge="top">置顶</button>
-            <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-edge" data-edge="bottom">置底</button>
-            <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-enable" data-enable="1">全启用</button>
-            <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-enable" data-enable="0">全停用</button>
-            <button type="button" class="st-ps-beam-btn" data-action="assign-manage-baibai-group" title="将已选条目归入或新建柏宝箱兼容分组（与 ST-BaiBai-Tools 同步）">建组/归组</button>
-            <button type="button" class="st-ps-beam-btn" data-action="detach-manage-baibai-group" title="将已选条目移出所属柏宝箱分组">移出分组</button>
-            <button type="button" class="st-ps-beam-btn is-danger" data-action="execute-manage-batch-delete" title="批量删除已选自定义条目（系统内置槽自动保留）">删除已选</button>
-            <button type="button" class="st-ps-text-act" data-action="clear-manage-selection">取消</button>
-          </div>`
-        : '';
-
     const renderManagePresetRow = (item) => {
       const idx = itemOrderIndexMap.get(item.identifier) ?? 0;
       const isSelected = state.manageSelectedPresetIds.has(item.identifier);
       const isStaged = draft.stagedMeta.has(item.identifier);
       const isJustInserted = state.justInsertedPresetIds.has(item.identifier);
       const savedBatch = !isStaged ? savedBatchByItemId.get(item.identifier) : null;
-      const isExpanded = state.expandedTargetPresetIds.has(item.identifier);
+      const isExpanded = !isOrg && state.expandedTargetPresetIds.has(item.identifier);
       const isWiSlot =
         item.identifier === 'worldInfoBefore' || item.identifier === 'worldInfoAfter';
       const itemMacroInfo = !item.isPureMarker
         ? analyzeSinglePromptMacroUsage(item.content)
         : null;
 
+      const subParts = [];
+      if (isWiSlot) subParts.push('世界书槽');
+      else if (item.isPureMarker) subParts.push('系统槽');
+      else if (item.isBuiltin) subParts.push('内置');
+      else subParts.push(item.role || 'system');
+      if (!item.isPureMarker && item.injectionPosition === 1) subParts.push(`@D${item.injectionDepth}`);
+      if (itemMacroInfo?.isPureSetvarWrapper) subParts.push('变量壳');
+      if (!item.isPureMarker) subParts.push(`${item.charCount} 字`);
+
+      const rowAction = isOrg
+        ? 'toggle-manage-preset-select'
+        : item.isPureMarker
+          ? ''
+          : 'toggle-target-preset-expand';
+
       return `
-        <div class="st-ps-row st-ps-manage-row ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
+        <div class="st-ps-flat-item st-ps-manage-row ${isSelected ? 'is-selected is-checked' : ''} ${isExpanded ? 'is-expanded' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''} ${item.isPureMarker ? 'is-marker' : ''}"
              data-drag-kind="preset"
              data-target-preset-id="${escapeAttr(item.identifier)}">
-          <div class="st-ps-row-head" data-action="toggle-manage-preset-select" data-item-id="${escapeAttr(item.identifier)}">
-            <input type="checkbox" class="st-ps-cb st-ps-manage-cb" ${isSelected ? 'checked' : ''} tabindex="-1" title="勾选后可多条一起移动或开关（支持 Shift 连选）" />
-            <span class="st-ps-drag-handle" title="按住直接拖动排序（多选时整组一起拖动）"><i class="fa-solid fa-grip-vertical"></i></span>
-            <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input" value="${idx + 1}" data-row-jump-kind="preset" data-item-id="${escapeAttr(item.identifier)}" title="当前第 ${idx + 1} 行，输入目标行号回车即可秒跳" />
-            <button type="button" class="st-ps-enable-pill ${item.enabled ? 'is-on' : 'is-off'}" data-action="toggle-target-preset-enable" data-item-id="${escapeAttr(item.identifier)}" title="点击切换启用 / 停用">${item.enabled ? '已开' : '停用'}</button>
-            <div class="st-ps-row-main">
-              <div class="st-ps-row-title-line">
-                <span class="st-ps-row-title" title="${escapeAttr(item.slotLabel || item.name)}">${escapeHtml(item.slotLabel || item.name)}</span>
-              </div>
-              <div class="st-ps-row-meta-line">
-                ${isWiSlot ? '<span class="st-ps-wi-slot-tag">世界书槽</span>' : item.isPureMarker ? '<span class="st-ps-meta-tag">系统槽</span>' : item.isBuiltin ? '<span class="st-ps-meta-tag">内置</span>' : `<span class="st-ps-meta-tag">${escapeHtml(item.role)}</span>`}
-                ${!item.isPureMarker && item.injectionPosition === 1 ? `<span class="st-ps-meta-tag">@D${item.injectionDepth}</span>` : ''}
-                ${itemMacroInfo?.isPureSetvarWrapper ? '<span class="st-ps-macro-tag">变量壳</span>' : ''}
-                ${!item.isPureMarker ? `<span class="st-ps-char-count">${item.charCount}字</span>` : ''}
+          <div class="st-ps-flat-row" ${rowAction ? `data-action="${rowAction}"` : ''} data-item-id="${escapeAttr(item.identifier)}">
+            <div class="st-ps-flat-left">
+              ${
+                isOrg
+                  ? `<input type="checkbox" class="st-ps-cb st-ps-manage-cb" ${isSelected ? 'checked' : ''} tabindex="-1" aria-label="勾选条目" />`
+                  : ''
+              }
+              <span class="st-ps-flat-idx" title="第 ${idx + 1} 行">${idx + 1}</span>
+              <div class="st-ps-flat-texts">
+                <div class="st-ps-flat-title-line">
+                  <span class="st-ps-flat-title" title="${escapeAttr(item.slotLabel || item.name)}">${escapeHtml(item.slotLabel || item.name)}</span>
+                  ${isStaged ? '<span class="st-ps-flat-tag">新缝入</span>' : ''}
+                </div>
+                <div class="st-ps-flat-sub">${escapeHtml(subParts.join(' · '))}</div>
               </div>
             </div>
-            ${
-              isStaged
-                ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}">拆回</button>`
-                : savedBatch
-                  ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}">拆回</button>`
-                  : ''
-            }
-            <div class="st-ps-row-btns is-always">
-              <button type="button" class="st-ps-icon-act st-ps-desktop-only-inline" data-action="move-preset-item-edge" data-edge="top" data-item-id="${escapeAttr(item.identifier)}" title="移到最顶部"><i class="fa-solid fa-angles-up"></i></button>
-              <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-item" data-dir="up" data-item-id="${escapeAttr(item.identifier)}" title="上移一行"><i class="fa-solid fa-arrow-up"></i></button>
-              <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-item" data-dir="down" data-item-id="${escapeAttr(item.identifier)}" title="下移一行"><i class="fa-solid fa-arrow-down"></i></button>
-              <button type="button" class="st-ps-icon-act st-ps-desktop-only-inline" data-action="move-preset-item-edge" data-edge="bottom" data-item-id="${escapeAttr(item.identifier)}" title="移到最末尾"><i class="fa-solid fa-angles-down"></i></button>
+            <div class="st-ps-flat-right">
               ${
-                item.isPureMarker
-                  ? ''
-                  : `<button type="button" class="st-ps-icon-act" data-action="toggle-target-preset-expand" data-item-id="${escapeAttr(item.identifier)}" title="展开编辑"><i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>`
-              }
-              ${
-                item.isBuiltin || isStaged || savedBatch
-                  ? ''
-                  : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}" title="删除此条目"><i class="fa-solid fa-xmark"></i></button>`
+                isOrg
+                  ? `<div class="st-ps-move-btn-group">
+                      <button type="button" class="st-ps-row-move-btn" data-action="move-draft-preset-item" data-dir="up" data-item-id="${escapeAttr(item.identifier)}" ${idx === 0 ? 'disabled' : ''} title="上移一行">↑</button>
+                      <button type="button" class="st-ps-row-move-btn" data-action="move-draft-preset-item" data-dir="down" data-item-id="${escapeAttr(item.identifier)}" ${idx >= orderedItems.length - 1 ? 'disabled' : ''} title="下移一行">↓</button>
+                    </div>`
+                  : `${
+                      isStaged
+                        ? `<button type="button" class="st-ps-unsew-pill" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}">拆回</button>`
+                        : savedBatch
+                          ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}">拆回</button>`
+                          : ''
+                    }
+                    <button type="button" class="st-ps-switch ${item.enabled ? 'is-on' : ''}" data-action="toggle-target-preset-enable" data-item-id="${escapeAttr(item.identifier)}" role="switch" aria-checked="${item.enabled ? 'true' : 'false'}" title="${item.enabled ? '点击停用' : '点击启用'}"></button>
+                    ${item.isPureMarker ? '' : chevRightSvg}`
               }
             </div>
           </div>
           ${
             isExpanded && !item.isPureMarker
-              ? `<div class="st-ps-inline-editor">
-                  <div class="st-ps-editor-row">
-                    <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(item.name)}" data-input="edit-draft-preset-name" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''} />
-                    <select class="text_pole st-ps-ed-select" data-change="edit-draft-preset-role" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
+              ? `<div class="st-ps-flat-editor">
+                  <div class="st-ps-ed-meta-grid ${item.injectionPosition === 1 ? 'has-depth' : ''}">
+                    <input type="text" class="st-ps-ed-in" value="${escapeAttr(item.name)}" data-input="edit-draft-preset-name" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''} />
+                    <select class="st-ps-ed-sel" data-change="edit-draft-preset-role" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
                       <option value="system" ${item.role === 'system' ? 'selected' : ''}>system</option>
                       <option value="user" ${item.role === 'user' ? 'selected' : ''}>user</option>
                       <option value="assistant" ${item.role === 'assistant' ? 'selected' : ''}>assistant</option>
                     </select>
-                    <select class="text_pole st-ps-ed-select" data-change="edit-draft-preset-injpos" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
+                    <select class="st-ps-ed-sel" data-change="edit-draft-preset-injpos" data-item-id="${escapeAttr(item.identifier)}" ${item.isBuiltin ? 'disabled' : ''}>
                       <option value="0" ${item.injectionPosition === 0 ? 'selected' : ''}>相对顺序</option>
                       <option value="1" ${item.injectionPosition === 1 ? 'selected' : ''}>@D 深度</option>
                     </select>
                     ${
                       item.injectionPosition === 1
-                        ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${item.injectionDepth}" data-input="edit-draft-preset-depth" data-item-id="${escapeAttr(item.identifier)}" />`
+                        ? `<input type="number" min="0" max="99" class="st-ps-ed-in st-ps-ed-depth-in" value="${item.injectionDepth}" data-input="edit-draft-preset-depth" data-item-id="${escapeAttr(item.identifier)}" title="@D 深度" />`
                         : ''
                     }
-                    ${
-                      itemMacroInfo?.isPureSetvarWrapper
-                        ? `<button type="button" class="st-ps-beam-btn is-primary" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}">剥去 setvar 变量壳</button>`
-                        : ''
-                    }
-                    ${renderPresetContentExpandButton(item.identifier)}
                   </div>
-                  <textarea class="text_pole st-ps-ed-textarea" rows="5" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
+                  ${
+                    itemMacroInfo?.isPureSetvarWrapper
+                      ? `<div class="st-ps-ed-banner">
+                          <span>内容包裹在 setvar 变量壳中</span>
+                          <button type="button" class="st-ps-meta-link is-active" data-action="unwrap-draft-preset-setvar" data-item-id="${escapeAttr(item.identifier)}">剥去变量壳</button>
+                        </div>`
+                      : ''
+                  }
+                  <textarea class="st-ps-ed-area" rows="5" data-input="edit-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">${escapeHtml(item.content)}</textarea>
+                  <div class="st-ps-ed-foot">
+                    <div class="st-ps-ed-foot-group">
+                      <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-item" data-dir="up" data-item-id="${escapeAttr(item.identifier)}">↑ 上移</button>
+                      <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-item" data-dir="down" data-item-id="${escapeAttr(item.identifier)}">↓ 下移</button>
+                      <button type="button" class="st-ps-ed-link" data-action="expand-draft-preset-content" data-item-id="${escapeAttr(item.identifier)}">⛶ 扩大</button>
+                    </div>
+                    <div class="st-ps-ed-foot-group">
+                      ${
+                        item.isBuiltin || isStaged || savedBatch
+                          ? ''
+                          : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-item" data-item-id="${escapeAttr(item.identifier)}">删除</button>`
+                      }
+                      <button type="button" class="st-ps-ed-link" data-action="toggle-target-preset-expand" data-item-id="${escapeAttr(item.identifier)}">收起</button>
+                    </div>
+                  </div>
                 </div>`
               : ''
           }
@@ -9088,8 +9021,9 @@ function renderStandaloneManagePaneHtml() {
     } else if (visibleItems.length === 0) {
       listHtml = '<div class="st-ps-empty">没有匹配的预设条目</div>';
     } else if (useGrouped) {
+      const totalEntries = tgtGroupModel.entries.length;
       listHtml = tgtGroupModel.entries
-        .map((entry) => {
+        .map((entry, entryIdx) => {
           if (entry.kind === 'item') return renderManagePresetRow(entry.item);
           const selInGrp = entry.items.filter((x) =>
             state.manageSelectedPresetIds.has(x.identifier)
@@ -9106,40 +9040,61 @@ function renderStandaloneManagePaneHtml() {
             (itemOrderIndexMap.get(
               entry.items[entry.items.length - 1]?.identifier
             ) ?? 0) + 1;
+          const popId = `group::${entry.groupKey}`;
+          const isPopOpen = state.openPopoverId === popId;
+          const popUp = entryIdx >= totalEntries - 2 && totalEntries >= 3;
+          const rangeText = firstRowNum === lastRowNum ? `#${firstRowNum}` : `#${firstRowNum}~${lastRowNum}`;
 
           return `
-            <div class="st-ps-group-card ${isOpen ? 'is-open' : ''} ${selInGrp > 0 ? 'has-checked' : ''}" ${state.managePresetFilter === 'all_ordered' && !isSearching ? `data-preset-group-block="${escapeAttr(entry.groupKey)}"` : ''}>
-              <div class="st-ps-group-head" data-action="toggle-target-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
-                <input type="checkbox"
-                       class="st-ps-cb st-ps-manage-cb"
-                       ${allGrpSel ? 'checked' : ''}
-                       data-action="toggle-manage-check-preset-group"
-                       data-group-key="${escapeAttr(entry.groupKey)}"
-                       title="整组全选（勾选后可整组一起拖动或跳行）" />
-                <i class="fa-solid ${isOpen ? 'fa-chevron-down' : 'fa-chevron-right'} st-ps-group-caret"></i>
-                <div class="st-ps-group-main">
-                  <div class="st-ps-group-title-row">
-                    <span class="st-ps-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
-                  </div>
-                  <div class="st-ps-group-meta-row">
-                    <span class="st-ps-meta-tag">#${firstRowNum}~${lastRowNum}</span>
-                    <span class="st-ps-meta-tag">${entry.items.length}条·开${enabledInGrp}</span>
-                    ${selInGrp > 0 ? `<span class="st-ps-staged-tag">已选${selInGrp}</span>` : ''}
+            <div class="st-ps-flat-group ${isOpen ? 'is-open' : ''} ${selInGrp > 0 ? 'has-checked' : ''}" ${state.managePresetFilter === 'all_ordered' && !isSearching ? `data-preset-group-block="${escapeAttr(entry.groupKey)}"` : ''}>
+              <div class="st-ps-flat-group-row" data-action="toggle-target-preset-group" data-group-key="${escapeAttr(entry.groupKey)}">
+                <div class="st-ps-flat-group-left">
+                  ${
+                    isOrg
+                      ? `<input type="checkbox" class="st-ps-cb st-ps-manage-cb" ${allGrpSel ? 'checked' : ''} data-action="toggle-manage-check-preset-group" data-group-key="${escapeAttr(entry.groupKey)}" title="整组全选" />`
+                      : ''
+                  }
+                  <svg class="st-ps-group-chev ${isOpen ? 'is-open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                  ${folderSvg}
+                  <div class="st-ps-flat-texts">
+                    <div class="st-ps-flat-title-line">
+                      <span class="st-ps-flat-group-title" title="${escapeAttr(entry.groupName)}">${escapeHtml(entry.groupName)}</span>
+                      ${selInGrp > 0 ? `<span class="st-ps-flat-tag">已选 ${selInGrp}</span>` : ''}
+                    </div>
+                    <div class="st-ps-flat-sub">${rangeText} · ${entry.items.length} 条 · 开启 ${enabledInGrp}</div>
                   </div>
                 </div>
                 ${
                   entry.isBaibaiGroup && entry.sourceGroupId
-                    ? `<div class="st-ps-group-acts">
-                        <button type="button" class="st-ps-enable-pill ${entry.groupEnabled !== false ? 'is-on' : 'is-off'}" data-action="toggle-baibai-group-enable" data-group-id="${escapeAttr(entry.sourceGroupId)}" title="整组启用 / 停用（与分组同步）">${entry.groupEnabled !== false ? '组已开' : '整组关'}</button>
-                        <button type="button" class="st-ps-group-btn" data-action="rename-baibai-group" data-group-id="${escapeAttr(entry.sourceGroupId)}" data-group-name="${escapeAttr(entry.groupName)}" title="重命名此分组"><i class="fa-solid fa-pen"></i><span>改名</span></button>
-                        <button type="button" class="st-ps-group-btn is-del" data-action="ungroup-baibai-group" data-group-id="${escapeAttr(entry.sourceGroupId)}" data-group-name="${escapeAttr(entry.groupName)}" title="解散分组（保留全部条目）"><i class="fa-solid fa-link-slash"></i><span>解组</span></button>
+                    ? `<div class="st-ps-flat-right st-ps-group-acts">
+                        <button type="button" class="st-ps-switch ${entry.groupEnabled !== false ? 'is-on' : ''}" data-action="toggle-baibai-group-enable" data-group-id="${escapeAttr(entry.sourceGroupId)}" role="switch" aria-checked="${entry.groupEnabled !== false ? 'true' : 'false'}" title="整组启用 / 停用"></button>
+                        <button type="button" class="st-ps-more-btn ${isPopOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="${escapeAttr(popId)}" aria-label="分组更多操作" title="分组操作">${moreDotsSvg}</button>
+                        ${
+                          isPopOpen
+                            ? `<div class="st-ps-popover ${popUp ? 'is-up' : ''}" role="menu">
+                                <button type="button" class="st-ps-pop-item" data-action="rename-baibai-group" data-group-id="${escapeAttr(entry.sourceGroupId)}" data-group-name="${escapeAttr(entry.groupName)}">
+                                  <i class="fa-solid fa-pen"></i><span>重命名分组</span>
+                                </button>
+                                <button type="button" class="st-ps-pop-item" data-action="move-baibai-group-step" data-dir="up" data-group-key="${escapeAttr(entry.groupKey)}" ${entryIdx === 0 ? 'disabled' : ''}>
+                                  <i class="fa-solid fa-arrow-up"></i><span>上移分组</span>
+                                </button>
+                                <button type="button" class="st-ps-pop-item" data-action="move-baibai-group-step" data-dir="down" data-group-key="${escapeAttr(entry.groupKey)}" ${entryIdx >= totalEntries - 1 ? 'disabled' : ''}>
+                                  <i class="fa-solid fa-arrow-down"></i><span>下移分组</span>
+                                </button>
+                                <div class="st-ps-pop-divider"></div>
+                                <button type="button" class="st-ps-pop-item is-danger" data-action="ungroup-baibai-group" data-group-id="${escapeAttr(entry.sourceGroupId)}" data-group-name="${escapeAttr(entry.groupName)}">
+                                  <i class="fa-solid fa-link-slash"></i><span>解散分组</span>
+                                </button>
+                              </div>`
+                            : ''
+                        }
                       </div>`
                     : ''
                 }
               </div>
               ${
                 isOpen
-                  ? `<div class="st-ps-group-body">${entry.items.map(renderManagePresetRow).join('')}</div>`
+                  ? `<div class="st-ps-flat-group-body">${entry.items.map(renderManagePresetRow).join('')}</div>`
                   : ''
               }
             </div>
@@ -9151,39 +9106,58 @@ function renderStandaloneManagePaneHtml() {
     }
 
     if (draft && targetRegexes.length > 0 && !isSearching) {
+      const rxOrg = Boolean(state.manageRegexOrganizeMode);
       listHtml += `
-        <div class="st-ps-section-divider">
-          <span>预设绑定正则 (${targetRegexes.length})</span>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定正则 (${targetRegexes.length})</span>
+          <button type="button" class="st-ps-meta-link ${rxOrg ? 'is-active' : ''}" data-action="toggle-manage-regex-organize">${rxOrg ? '完成' : '整理'}</button>
         </div>
         ${targetRegexes
           .map((rx, rIdx) => {
-            const isRxExpanded = state.expandedTargetRegexIds.has(rx.id);
+            const isRxExpanded = !rxOrg && state.expandedTargetRegexIds.has(rx.id);
             const savedRxBatch = savedBatchByRegexId.get(rx.id);
             return `
-              <div class="st-ps-row st-ps-manage-row" data-target-regex-id="${escapeAttr(rx.id)}">
-                <div class="st-ps-row-head" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">
-                  <span class="st-ps-idx">R${rIdx + 1}</span>
-                  <button type="button" class="st-ps-enable-pill ${rx.enabled ? 'is-on' : 'is-off'}" data-action="toggle-target-regex-enable" data-regex-id="${escapeAttr(rx.id)}">${rx.enabled ? '已开' : '停用'}</button>
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line"><span class="st-ps-row-title">${escapeHtml(rx.scriptName)}</span></div>
-                    <div class="st-ps-row-meta-line"><span class="st-ps-rx-tag">正则</span><span class="st-ps-meta-tag">${escapeHtml(rx.scopeLabel)}</span></div>
+              <div class="st-ps-flat-item ${isRxExpanded ? 'is-expanded' : ''}" data-target-regex-id="${escapeAttr(rx.id)}">
+                <div class="st-ps-flat-row" ${rxOrg ? '' : `data-action="toggle-target-regex-expand"`} data-regex-id="${escapeAttr(rx.id)}">
+                  <div class="st-ps-flat-left">
+                    <span class="st-ps-flat-idx">R${rIdx + 1}</span>
+                    <div class="st-ps-flat-texts">
+                      <div class="st-ps-flat-title-line"><span class="st-ps-flat-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span></div>
+                      <div class="st-ps-flat-sub">${escapeHtml(rx.scopeLabel)}</div>
+                    </div>
                   </div>
-                  ${savedRxBatch ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedRxBatch.batchId)}">拆回</button>` : ''}
-                  <div class="st-ps-row-btns is-always">
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-regex" data-dir="up" data-regex-id="${escapeAttr(rx.id)}"><i class="fa-solid fa-arrow-up"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-regex" data-dir="down" data-regex-id="${escapeAttr(rx.id)}"><i class="fa-solid fa-arrow-down"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}"><i class="fa-solid ${isRxExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
-                    ${savedRxBatch ? '' : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}" title="删除此预设正则"><i class="fa-solid fa-xmark"></i></button>`}
+                  <div class="st-ps-flat-right">
+                    ${
+                      rxOrg
+                        ? `<div class="st-ps-move-btn-group">
+                            <button type="button" class="st-ps-row-move-btn" data-action="move-draft-preset-regex" data-dir="up" data-regex-id="${escapeAttr(rx.id)}" ${rIdx === 0 ? 'disabled' : ''} title="上移">↑</button>
+                            <button type="button" class="st-ps-row-move-btn" data-action="move-draft-preset-regex" data-dir="down" data-regex-id="${escapeAttr(rx.id)}" ${rIdx >= targetRegexes.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+                          </div>`
+                        : `${savedRxBatch ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedRxBatch.batchId)}">拆回</button>` : ''}
+                           <button type="button" class="st-ps-switch ${rx.enabled ? 'is-on' : ''}" data-action="toggle-target-regex-enable" data-regex-id="${escapeAttr(rx.id)}" role="switch" aria-checked="${rx.enabled ? 'true' : 'false'}" title="切换正则开关"></button>
+                           ${chevRightSvg}`
+                    }
                   </div>
                 </div>
                 ${
                   isRxExpanded
-                    ? `<div class="st-ps-inline-editor">
-                        <div class="st-ps-editor-row">
-                          <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(rx.scriptName)}" data-input="edit-draft-regex-name" data-regex-id="${escapeAttr(rx.id)}" />
-                          <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(rx.findRegex)}" data-input="edit-draft-regex-find" data-regex-id="${escapeAttr(rx.id)}" />
+                    ? `<div class="st-ps-flat-editor">
+                        <div class="st-ps-ed-meta-grid is-two">
+                          <input type="text" class="st-ps-ed-in" placeholder="正则名称" value="${escapeAttr(rx.scriptName)}" data-input="edit-draft-regex-name" data-regex-id="${escapeAttr(rx.id)}" />
+                          <span class="st-ps-ed-scope-chip">${escapeHtml(rx.scopeLabel)}</span>
                         </div>
-                        <textarea class="text_pole st-ps-ed-textarea" rows="3" data-input="edit-draft-regex-replace" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.replaceString)}</textarea>
+                        <textarea class="st-ps-ed-mono" rows="2" placeholder="查找正则 (Find Regex)" data-input="edit-draft-regex-find" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.findRegex)}</textarea>
+                        <textarea class="st-ps-ed-mono" rows="2" placeholder="替换为 (Replace With)" data-input="edit-draft-regex-replace" data-regex-id="${escapeAttr(rx.id)}">${escapeHtml(rx.replaceString)}</textarea>
+                        <div class="st-ps-ed-foot">
+                          <div class="st-ps-ed-foot-group">
+                            <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-regex" data-dir="up" data-regex-id="${escapeAttr(rx.id)}">↑ 上移</button>
+                            <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-regex" data-dir="down" data-regex-id="${escapeAttr(rx.id)}">↓ 下移</button>
+                          </div>
+                          <div class="st-ps-ed-foot-group">
+                            ${savedRxBatch ? '' : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-regex" data-regex-id="${escapeAttr(rx.id)}">删除</button>`}
+                            <button type="button" class="st-ps-ed-link" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">收起</button>
+                          </div>
+                        </div>
                       </div>`
                     : ''
                 }
@@ -9195,37 +9169,46 @@ function renderStandaloneManagePaneHtml() {
 
     if (draft && targetScripts.length > 0 && !isSearching) {
       listHtml += `
-        <div class="st-ps-section-divider">
-          <span>预设绑定脚本 (${targetScripts.length})</span>
+        <div class="st-ps-section-bar">
+          <span class="st-ps-section-title">预设绑定脚本 (${targetScripts.length})</span>
         </div>
         ${targetScripts
           .map((sc, sIdx) => {
             const isScExpanded = state.expandedTargetScriptIds.has(sc.id);
             const savedScBatch = savedBatchByScriptId.get(sc.id);
             return `
-              <div class="st-ps-row st-ps-manage-row" data-target-script-id="${escapeAttr(sc.id)}">
-                <div class="st-ps-row-head" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
-                  <span class="st-ps-idx">S${sIdx + 1}</span>
-                  <button type="button" class="st-ps-enable-pill ${sc.enabled ? 'is-on' : 'is-off'}" data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}">${sc.enabled ? '已开' : '停用'}</button>
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line"><span class="st-ps-row-title">${escapeHtml(sc.name)}</span></div>
-                    <div class="st-ps-row-meta-line"><span class="st-ps-script-tag">${sc.isFolder ? '脚本夹' : '脚本'}</span><span class="st-ps-meta-tag">${escapeHtml(sc.scopeLabel)}</span><span class="st-ps-char-count">${sc.lineCount}行</span></div>
+              <div class="st-ps-flat-item ${isScExpanded ? 'is-expanded' : ''}" data-target-script-id="${escapeAttr(sc.id)}">
+                <div class="st-ps-flat-row" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
+                  <div class="st-ps-flat-left">
+                    <span class="st-ps-flat-idx">S${sIdx + 1}</span>
+                    <div class="st-ps-flat-texts">
+                      <div class="st-ps-flat-title-line"><span class="st-ps-flat-title" title="${escapeAttr(sc.name)}">${escapeHtml(sc.name)}</span></div>
+                      <div class="st-ps-flat-sub">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行</div>
+                    </div>
                   </div>
-                  ${savedScBatch ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}">拆回</button>` : ''}
-                  <div class="st-ps-row-btns is-always">
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}"><i class="fa-solid fa-arrow-up"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}"><i class="fa-solid fa-arrow-down"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}"><i class="fa-solid ${isScExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
-                    ${savedScBatch ? '' : `<button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}" title="删除此预设脚本"><i class="fa-solid fa-xmark"></i></button>`}
+                  <div class="st-ps-flat-right">
+                    ${savedScBatch ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}">拆回</button>` : ''}
+                    <button type="button" class="st-ps-switch ${sc.enabled ? 'is-on' : ''}" data-action="toggle-target-script-enable" data-script-id="${escapeAttr(sc.id)}" role="switch" aria-checked="${sc.enabled ? 'true' : 'false'}" title="切换脚本开关"></button>
+                    ${chevRightSvg}
                   </div>
                 </div>
                 ${
                   isScExpanded
-                    ? `<div class="st-ps-inline-editor">
-                        <div class="st-ps-editor-row">
-                          <input type="text" class="text_pole st-ps-ed-title" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
+                    ? `<div class="st-ps-flat-editor">
+                        <div class="st-ps-ed-meta-grid is-one">
+                          <input type="text" class="st-ps-ed-in" value="${escapeAttr(sc.name)}" data-input="edit-draft-script-name" data-script-id="${escapeAttr(sc.id)}" />
                         </div>
-                        ${sc.isFolder ? `<div class="st-ps-detail-keys">脚本文件夹（共 ${sc.childCount} 项）</div>` : `<textarea class="text_pole st-ps-ed-textarea" rows="5" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`}
+                        ${sc.isFolder ? `<div class="st-ps-detail-keys">脚本文件夹（共 ${sc.childCount} 项）</div>` : `<textarea class="st-ps-ed-mono" rows="5" data-input="edit-draft-script-content" data-script-id="${escapeAttr(sc.id)}">${escapeHtml(sc.content)}</textarea>`}
+                        <div class="st-ps-ed-foot">
+                          <div class="st-ps-ed-foot-group">
+                            <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-script" data-dir="up" data-script-id="${escapeAttr(sc.id)}">↑ 上移</button>
+                            <button type="button" class="st-ps-ed-link" data-action="move-draft-preset-script" data-dir="down" data-script-id="${escapeAttr(sc.id)}">↓ 下移</button>
+                          </div>
+                          <div class="st-ps-ed-foot-group">
+                            ${savedScBatch ? '' : `<button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-preset-script" data-script-id="${escapeAttr(sc.id)}">删除</button>`}
+                            <button type="button" class="st-ps-ed-link" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">收起</button>
+                          </div>
+                        </div>
                       </div>`
                     : ''
                 }
@@ -9236,97 +9219,175 @@ function renderStandaloneManagePaneHtml() {
     }
 
     const canSave = Boolean(draft && draft.dirty);
+    const isTopMoreOpen = state.openPopoverId === 'top-more';
+    const isDockMoveOpen = state.openPopoverId === 'dock-move';
+    const isDockGroupOpen = state.openPopoverId === 'dock-group';
+    const isDockEnableOpen = state.openPopoverId === 'dock-enable';
+
+    const bottomBarHtml = isOrg
+      ? `<div class="st-ps-organize-dock">
+          <div class="st-ps-dock-slot">
+            <button type="button" class="st-ps-dock-btn ${isDockMoveOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="dock-move" ${selectedCount === 0 ? 'disabled' : ''}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+              <span>移位</span>
+            </button>
+            ${
+              isDockMoveOpen
+                ? `<div class="st-ps-dock-pop is-left" role="menu">
+                    <div class="st-ps-pop-jump-row">
+                      <span>移到第</span>
+                      <input type="number" min="1" max="${orderedItems.length}" class="st-ps-pop-jump-in" value="${escapeAttr(state.manageBatchTargetRow)}" data-input="manage-batch-target-row" />
+                      <button type="button" class="st-ps-pop-jump-go" data-action="execute-manage-batch-move">跳</button>
+                    </div>
+                    <div class="st-ps-pop-divider"></div>
+                    <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-edge" data-edge="top"><i class="fa-solid fa-angles-up"></i><span>置顶已选</span></button>
+                    <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-edge" data-edge="bottom"><i class="fa-solid fa-angles-down"></i><span>置底已选</span></button>
+                  </div>`
+                : ''
+            }
+          </div>
+          <div class="st-ps-dock-slot">
+            <button type="button" class="st-ps-dock-btn ${isDockGroupOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="dock-group" ${selectedCount === 0 ? 'disabled' : ''}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              <span>分组</span>
+            </button>
+            ${
+              isDockGroupOpen
+                ? `<div class="st-ps-dock-pop" role="menu">
+                    <button type="button" class="st-ps-pop-item" data-action="assign-manage-baibai-group"><i class="fa-solid fa-folder-plus"></i><span>建组 / 归入分组</span></button>
+                    <button type="button" class="st-ps-pop-item" data-action="detach-manage-baibai-group"><i class="fa-solid fa-folder-minus"></i><span>移出当前分组</span></button>
+                  </div>`
+                : ''
+            }
+          </div>
+          <div class="st-ps-dock-slot">
+            <button type="button" class="st-ps-dock-btn ${isDockEnableOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="dock-enable" ${selectedCount === 0 ? 'disabled' : ''}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+              <span>启停</span>
+            </button>
+            ${
+              isDockEnableOpen
+                ? `<div class="st-ps-dock-pop" role="menu">
+                    <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-enable" data-enable="1"><i class="fa-solid fa-circle-check"></i><span>全部启用</span></button>
+                    <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-enable" data-enable="0"><i class="fa-regular fa-circle"></i><span>全部停用</span></button>
+                  </div>`
+                : ''
+            }
+          </div>
+          <div class="st-ps-dock-slot">
+            <button type="button" class="st-ps-dock-btn is-danger" data-action="execute-manage-batch-delete" ${selectedCount === 0 ? 'disabled' : ''}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span>删除</span>
+            </button>
+          </div>
+        </div>`
+      : `<div class="st-ps-footer is-flat">
+          <div class="st-ps-bottom-stat"><strong>${orderedItems.length}</strong> 个顺序槽</div>
+          <div class="st-ps-bottom-acts">
+            <button type="button" class="st-ps-btn-sec" data-action="download-stitched-preset" ${!draft ? 'disabled' : ''}>导出</button>
+            <button type="button" class="st-ps-btn-sec" data-action="execute-preset-stitch" data-save-mode="save_as" ${!canSave ? 'disabled' : ''}>另存</button>
+            <button type="button" class="st-ps-btn-pri" data-action="execute-preset-stitch" data-save-mode="overwrite" ${!canSave ? 'disabled' : ''}>保存预设</button>
+          </div>
+        </div>`;
 
     return `
-      <div class="st-ps-pane st-ps-manage-pane">
-        <div class="st-ps-pane-top">
-          <div class="st-ps-bar-row st-ps-manage-top-row">
-            <div class="st-ps-domain-seg">
-              <button type="button" class="st-ps-domain-btn is-active" data-action="set-manage-domain" data-domain="preset">管理预设</button>
-              <button type="button" class="st-ps-domain-btn" data-action="set-manage-domain" data-domain="worldbook">管理世界书</button>
-            </div>
+      <div class="st-ps-pane st-ps-manage-pane is-flat-surface">
+        <div class="st-ps-flat-controls">
+          <div class="st-ps-domain-seg">
+            <button type="button" class="st-ps-domain-btn is-active" data-action="set-manage-domain" data-domain="preset">管理预设</button>
+            <button type="button" class="st-ps-domain-btn" data-action="set-manage-domain" data-domain="worldbook">管理世界书</button>
+          </div>
+          <div class="st-ps-preset-zone">
             <div class="st-ps-manage-picker-slot">
               ${renderPickerTriggerHtml('target')}
             </div>
-            <div class="st-ps-manage-top-acts">
-              <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="add-draft-preset-item" title="在当前预设顶部新建一条自定义提示词并展开编辑">
-                <i class="fa-solid fa-plus"></i>
-                <span>新条目</span>
-              </button>
-              <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="import-host-resource" data-expect="preset" title="将本地预设 JSON 导入酒馆并直接切换打开">
-                <i class="fa-solid fa-file-import"></i>
-                <span>导入</span>
-              </button>
-              ${
-                totalUnsewBadgeCount > 0
-                  ? `<button type="button" class="menu_button interactable st-ps-compact-btn ${state.presetShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-preset-history-drawer">
-                      <i class="fa-solid fa-clock-rotate-left"></i>
-                      <span>拆回(${totalUnsewBadgeCount})</span>
-                    </button>`
-                  : ''
-              }
-              ${
-                draft?.dirty
-                  ? `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="reset-preset-draft">重置</button>`
-                  : ''
-              }
-              ${
-                state.presetTargetName
-                  ? `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="rename-host-preset" title="重命名当前预设">改名</button>
-                     <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="backup-base-preset" title="导出当前预设未修改前的原始备份 JSON">备份</button>
-                     <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-btn-danger" data-action="delete-host-preset" title="删除当前预设（删除前自动备份）">删除</button>`
-                  : ''
-              }
+            <div class="st-ps-action-strip">
+              <div class="st-ps-action-strip-left">
+                <button type="button" class="st-ps-strip-act is-accent" data-action="add-draft-preset-item" title="在当前预设顶部新建一条自定义提示词并展开编辑">
+                  <i class="fa-solid fa-plus"></i><span>新条目</span>
+                </button>
+                <button type="button" class="st-ps-strip-act" data-action="import-host-resource" data-expect="preset" title="将本地预设 JSON 导入酒馆并直接切换打开">
+                  <i class="fa-solid fa-arrow-up"></i><span>导入</span>
+                </button>
+                <button type="button" class="st-ps-strip-act" data-action="refresh-host-lists" title="从酒馆重新同步最新预设列表与条目">
+                  <i class="fa-solid fa-rotate-right"></i><span>刷新</span>
+                </button>
+              </div>
+              <div class="st-ps-action-strip-right">
+                <button type="button" class="st-ps-more-btn ${isTopMoreOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="top-more" aria-label="预设更多操作" title="更多操作">${moreDotsSvg}</button>
+                ${
+                  isTopMoreOpen
+                    ? `<div class="st-ps-popover" role="menu">
+                        ${
+                          state.presetTargetName
+                            ? `<button type="button" class="st-ps-pop-item" data-action="rename-host-preset"><i class="fa-solid fa-pen"></i><span>重命名预设</span></button>
+                               <button type="button" class="st-ps-pop-item" data-action="backup-base-preset"><i class="fa-regular fa-floppy-disk"></i><span>备份原件</span></button>`
+                            : ''
+                        }
+                        <button type="button" class="st-ps-pop-item" data-action="toggle-preset-history-drawer"><i class="fa-solid fa-clock-rotate-left"></i><span>拆回历史${totalUnsewBadgeCount ? ` (${totalUnsewBadgeCount})` : ''}</span></button>
+                        <button type="button" class="st-ps-pop-item" data-action="reset-preset-draft" ${!draft?.dirty ? 'disabled' : ''}><i class="fa-solid fa-rotate-left"></i><span>重置草稿</span></button>
+                        ${
+                          state.presetTargetName
+                            ? `<div class="st-ps-pop-divider"></div>
+                               <button type="button" class="st-ps-pop-item is-danger" data-action="delete-host-preset"><i class="fa-regular fa-trash-can"></i><span>删除预设</span></button>`
+                            : ''
+                        }
+                      </div>`
+                    : ''
+                }
+              </div>
             </div>
           </div>
 
           ${historyDrawerHtml}
 
-          <div class="st-ps-bar-row">
-            <input type="search" class="text_pole st-ps-search" placeholder="搜索预设条目名称、内容或输入 #行号…" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
-            <select class="text_pole st-ps-ed-select" data-change="manage-preset-filter">
-              <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部顺序槽 (${orderedItems.length})</option>
-              <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>只看自定义条目</option>
-              <option value="enabled_only" ${state.managePresetFilter === 'enabled_only' ? 'selected' : ''}>仅看已启用</option>
-            </select>
-          </div>
+          <div class="st-ps-search-zone">
+            <div class="st-ps-search-row">
+              <input type="search" class="st-ps-search-in" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+              <select class="st-ps-filter-sel" data-change="manage-preset-filter" aria-label="筛选条目">
+                <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部条目</option>
+                <option value="enabled_only" ${state.managePresetFilter === 'enabled_only' ? 'selected' : ''}>仅已开启</option>
+                <option value="disabled_only" ${state.managePresetFilter === 'disabled_only' ? 'selected' : ''}>仅未开启</option>
+                <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>仅自定义</option>
+              </select>
+            </div>
 
-          <div class="st-ps-subbar st-ps-wrap-tabs-row">
-            ${
-              tgtGroupModel.hasGroups && !isSearching
-                ? `<button type="button" class="st-ps-picker-tab ${useGrouped ? 'is-active' : ''}" data-action="toggle-target-group-mode">
-                    <i class="fa-solid fa-layer-group"></i>
-                    <span>${useGrouped ? `分组(${tgtGroupModel.groupCount})` : '平铺'}</span>
-                  </button>
-                  ${
-                    useGrouped
-                      ? `<button type="button" class="st-ps-text-act" data-action="${allGroupsExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${allGroupsExpanded ? '收起全部' : '展开全部'}</button>`
-                      : ''
-                  }`
-                : ''
-            }
-            <span class="st-ps-subbar-spacer"></span>
-            <button type="button" class="st-ps-text-act" data-action="manage-select-all-visible">全选</button>
+            <div class="st-ps-list-meta">
+              <div class="st-ps-list-meta-left">
+                ${
+                  isOrg
+                    ? `<span class="st-ps-sel-count">${selectedCount > 0 ? `已选 ${selectedCount} 项` : '勾选条目进行批量整理'}</span>`
+                    : `${
+                        tgtGroupModel.hasGroups && !isSearching
+                          ? `<button type="button" class="st-ps-meta-strong" data-action="toggle-target-group-mode" title="切换分组折叠视图与平铺视图">
+                              <span>${useGrouped ? `分组 (${tgtGroupModel.groupCount})` : '平铺'}</span>
+                            </button>
+                            ${
+                              useGrouped
+                                ? `<button type="button" class="st-ps-meta-link" data-action="${allGroupsExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${allGroupsExpanded ? '收起全部' : '展开全部'}</button>`
+                                : ''
+                            }`
+                          : `<span class="st-ps-meta-strong">共 ${visibleItems.length} 条</span>`
+                      }`
+                }
+              </div>
+              <div class="st-ps-list-meta-right">
+                ${
+                  isOrg
+                    ? `<button type="button" class="st-ps-meta-link" data-action="manage-toggle-select-all-visible">${allVisibleSelected ? '取消全选' : '全选'}</button>
+                       <button type="button" class="st-ps-meta-link is-active" data-action="toggle-manage-organize-mode">完成</button>`
+                    : `<button type="button" class="st-ps-meta-link" data-action="toggle-manage-organize-mode">整理</button>`
+                }
+              </div>
+            </div>
           </div>
-
-          ${batchBarHtml}
         </div>
 
-        <div class="st-ps-list" data-scroll-id="manage-list">
+        <div class="st-ps-list is-flat" data-scroll-id="manage-list">
           ${listHtml}
         </div>
 
-        <div class="st-ps-footer">
-          <div class="st-ps-footer-single">
-            <span class="st-ps-muted st-ps-desktop-only-inline">提示：按住 ⠿ 可直接拖动排序，点左侧行号可直接输入目标第几行回车秒跳</span>
-            <input type="text" class="text_pole st-ps-save-input" value="${escapeAttr(state.presetNewName)}" placeholder="另存新预设名称…" data-input="preset-new-name" />
-            <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="download-stitched-preset" ${!draft ? 'disabled' : ''}>导出</button>
-            <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-saveas-btn" data-action="execute-preset-stitch" data-save-mode="save_as" ${!canSave ? 'disabled' : ''}>另存</button>
-            <button type="button" class="menu_button interactable st-ps-btn-accent st-ps-save-btn" data-action="execute-preset-stitch" data-save-mode="overwrite" ${!canSave ? 'disabled' : ''}>
-              <span>保存预设</span>
-            </button>
-          </div>
-        </div>
+        ${bottomBarHtml}
       </div>
     `;
   }
@@ -9346,6 +9407,10 @@ function renderStandaloneManagePaneHtml() {
     if (!validUidSet.has(su)) state.manageSelectedWbUids.delete(su);
   }
   const selectedCount = state.manageSelectedWbUids.size;
+  const allVisibleSelected =
+    visibleItems.length > 0 &&
+    visibleItems.every((x) => state.manageSelectedWbUids.has(x.uid));
+  const isOrg = Boolean(state.manageOrganizeMode);
 
   const batches = getWorldbookBatches(state.wbTargetName);
   const stagedGroups = getStagedWbSourceGroups();
@@ -9369,8 +9434,20 @@ function renderStandaloneManagePaneHtml() {
         ${
           stagedGroups.length === 0 && batches.length === 0
             ? '<div class="st-ps-muted">当前世界书暂无缝合拆回批次</div>'
-            : batches
-                .map(
+            : [
+                ...stagedGroups.map(
+                  (g) => `
+              <div class="st-ps-history-item is-staged-batch">
+                <div class="st-ps-history-meta">
+                  <span class="st-ps-staged-tag">未保存新放入</span>
+                  <b>${escapeHtml(g.sourceName)}</b>
+                  <span class="st-ps-meta-tag">${g.uids.length}条</span>
+                  <div class="st-ps-muted st-ps-ellipsis">${escapeHtml(g.items.map((x) => x.name).join(' / '))}</div>
+                </div>
+                <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-btn-danger" data-action="unstitch-staged-wb-source" data-source-name="${escapeAttr(g.sourceName)}">拆回</button>
+              </div>`
+                ),
+                ...batches.map(
                   (b) => `
               <div class="st-ps-history-item">
                 <div class="st-ps-history-meta">
@@ -9381,28 +9458,11 @@ function renderStandaloneManagePaneHtml() {
                 </div>
                 <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-btn-danger" data-action="unstitch-wb-batch" data-batch-id="${escapeAttr(b.batchId)}">拆回</button>
               </div>`
-                )
-                .join('')
+                ),
+              ].join('')
         }
       </div>`
     : '';
-
-  const batchBarHtml =
-    selectedCount > 0
-      ? `<div class="st-ps-batch-move-bar">
-          <span class="st-ps-staged-tag">已选 ${selectedCount} 条</span>
-          <span class="st-ps-muted">批量移到第</span>
-          <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input is-batch" value="${escapeAttr(state.manageBatchTargetRow)}" data-input="manage-batch-target-row" />
-          <span class="st-ps-muted">行</span>
-          <button type="button" class="st-ps-beam-btn is-primary" data-action="execute-manage-batch-move">跳转</button>
-          <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-edge" data-edge="top">置顶</button>
-          <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-edge" data-edge="bottom">置底</button>
-          <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-enable" data-enable="1">全启用</button>
-          <button type="button" class="st-ps-beam-btn" data-action="execute-manage-batch-enable" data-enable="0">全停用</button>
-          <button type="button" class="st-ps-beam-btn is-danger" data-action="execute-manage-batch-delete" title="批量移除当前勾选的世界书条目">删除已选</button>
-          <button type="button" class="st-ps-text-act" data-action="clear-manage-selection">取消</button>
-        </div>`
-      : '';
 
   const WB_MANAGE_CAP = 120;
   const shouldCapWbRows =
@@ -9423,60 +9483,66 @@ function renderStandaloneManagePaneHtml() {
             const isStaged = draft.stagedMeta.has(item.uid);
             const isJustInserted = state.justInsertedWbUids.has(item.uid);
             const savedBatch = !isStaged ? savedBatchByUid.get(item.uid) : null;
-            const isExpanded = state.expandedTargetWbUids.has(item.uid);
+            const isExpanded = !isOrg && state.expandedTargetWbUids.has(item.uid);
+            const lampTone = item.constant ? 'is-blue' : 'is-green';
             const posText =
               item.position === 4
                 ? `@D${item.depth}`
                 : item.position === 7 && item.outletName
                   ? `➡️ ${item.outletName}`
                   : WB_POSITION_LABELS[item.position] || '角色前';
+            const rowAction = isOrg ? 'toggle-manage-wb-select' : 'toggle-target-wb-expand';
 
             return `
-              <div class="st-ps-row st-ps-manage-row ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
+              <div class="st-ps-flat-item st-ps-manage-row ${isSelected ? 'is-selected is-checked' : ''} ${isExpanded ? 'is-expanded' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
                    data-drag-kind="wb"
                    data-target-wb-uid="${item.uid}">
-                <div class="st-ps-row-head" data-action="toggle-manage-wb-select" data-uid="${item.uid}">
-                  <input type="checkbox" class="st-ps-cb st-ps-manage-cb" ${isSelected ? 'checked' : ''} tabindex="-1" title="勾选后可多条一起拖动或跳行（支持 Shift 连选）" />
-                  <span class="st-ps-drag-handle" title="按住直接拖动排序（多选时整组一起拖动）"><i class="fa-solid fa-grip-vertical"></i></span>
-                  <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input" value="${idx + 1}" data-row-jump-kind="wb" data-uid="${item.uid}" title="当前第 ${idx + 1} 行，输入目标行号回车即可秒跳" />
-                  <button type="button" class="st-ps-enable-pill ${item.enabled ? 'is-on' : 'is-off'}" data-action="toggle-target-wb-enable" data-uid="${item.uid}" title="点击切换启用 / 停用">${item.enabled ? '已开' : '停用'}</button>
-                  <span class="st-ps-lamp ${item.constant ? 'is-const' : 'is-key'} interactable" data-action="toggle-target-wb-lamp" data-uid="${item.uid}" title="点击切换常驻蓝灯 / 关键词绿灯"></span>
-                  <div class="st-ps-row-main">
-                    <div class="st-ps-row-title-line">
-                      <span class="st-ps-row-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
-                    </div>
-                    <div class="st-ps-row-meta-line">
-                      <span class="st-ps-meta-tag">${escapeHtml(posText)}</span>
-                      ${item.dynamicMemory ? `<span class="st-ps-meta-tag" style="color:#f0b860;border-color:rgba(240,184,96,0.38);" title="${escapeAttr(item.dynamicMemory.tip)}">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
-                      <label class="st-ps-order-chip" title="酒馆原生 Order 权重数字（默认越小越先发给 AI，直接输入回车自动归位）">
-                        <span>Order</span>
-                        <input type="number" class="st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" />
-                      </label>
-                      ${item.keys.length ? `<span class="st-ps-meta-tag is-dim st-ps-ellipsis" style="max-width:180px;" title="触发词：${escapeAttr(item.keys.join(', '))}">${escapeHtml(item.keys.slice(0, 3).join(', '))}</span>` : ''}
-                      <span class="st-ps-char-count">${item.charCount}字</span>
+                <div class="st-ps-flat-row" data-action="${rowAction}" data-uid="${item.uid}">
+                  <div class="st-ps-flat-left">
+                    ${
+                      isOrg
+                        ? `<input type="checkbox" class="st-ps-cb st-ps-manage-cb" ${isSelected ? 'checked' : ''} tabindex="-1" aria-label="勾选条目" />`
+                        : ''
+                    }
+                    <span class="st-ps-flat-idx" title="第 ${idx + 1} 行">${idx + 1}</span>
+                    <div class="st-ps-flat-texts">
+                      <div class="st-ps-flat-title-line">
+                        <span class="st-ps-lamp-dot ${lampTone}" data-action="toggle-target-wb-lamp" data-uid="${item.uid}" title="点击切换常驻蓝灯 / 关键词绿灯"></span>
+                        <span class="st-ps-flat-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
+                        ${isStaged ? '<span class="st-ps-flat-tag">新缝入</span>' : ''}
+                      </div>
+                      <div class="st-ps-flat-sub">
+                        <span>${escapeHtml(posText)}</span>
+                        <span>·</span>
+                        <label class="st-ps-order-pill ${lampTone}" title="Order 顺序权重（直接输入回车生效）">
+                          <span>Order</span>
+                          <input type="number" class="st-ps-order-pill-in" value="${item.order}" data-order-uid="${item.uid}" />
+                        </label>
+                        ${item.dynamicMemory ? `<span class="st-ps-flat-tag">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
+                        <span>·</span>
+                        <span>${item.charCount} 字</span>
+                      </div>
                     </div>
                   </div>
-                  ${
-                    savedBatch
-                      ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-wb-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}">拆回</button>`
-                      : ''
-                  }
-                  <div class="st-ps-row-btns is-always">
-                    <button type="button" class="st-ps-icon-act st-ps-desktop-only-inline" data-action="move-wb-item-edge" data-edge="top" data-uid="${item.uid}" title="移到最顶部"><i class="fa-solid fa-angles-up"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-wb-item" data-dir="up" data-uid="${item.uid}" title="上移一行"><i class="fa-solid fa-arrow-up"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="move-draft-wb-item" data-dir="down" data-uid="${item.uid}" title="下移一行"><i class="fa-solid fa-arrow-down"></i></button>
-                    <button type="button" class="st-ps-icon-act st-ps-desktop-only-inline" data-action="move-wb-item-edge" data-edge="bottom" data-uid="${item.uid}" title="移到最末尾"><i class="fa-solid fa-angles-down"></i></button>
-                    <button type="button" class="st-ps-icon-act" data-action="toggle-target-wb-expand" data-uid="${item.uid}" title="展开编辑"><i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-pen-to-square'}"></i></button>
-                    <button type="button" class="st-ps-icon-act is-del" data-action="delete-draft-wb-item" data-uid="${item.uid}" title="删除此条"><i class="fa-solid fa-xmark"></i></button>
+                  <div class="st-ps-flat-right">
+                    ${
+                      isOrg
+                        ? `<div class="st-ps-move-btn-group">
+                            <button type="button" class="st-ps-row-move-btn" data-action="move-draft-wb-item" data-dir="up" data-uid="${item.uid}" ${idx === 0 ? 'disabled' : ''} title="上移一行">↑</button>
+                            <button type="button" class="st-ps-row-move-btn" data-action="move-draft-wb-item" data-dir="down" data-uid="${item.uid}" ${idx >= orderedItems.length - 1 ? 'disabled' : ''} title="下移一行">↓</button>
+                          </div>`
+                        : `${savedBatch ? `<button type="button" class="st-ps-unsew-pill" data-action="unstitch-wb-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}">拆回</button>` : ''}
+                           <button type="button" class="st-ps-switch ${item.enabled ? 'is-on' : ''}" data-action="toggle-target-wb-enable" data-uid="${item.uid}" role="switch" aria-checked="${item.enabled ? 'true' : 'false'}" title="${item.enabled ? '点击停用' : '点击启用'}"></button>
+                           ${chevRightSvg}`
+                    }
                   </div>
                 </div>
                 ${
                   isExpanded
-                    ? `<div class="st-ps-inline-editor">
-                        <div class="st-ps-editor-row">
-                          <input type="text" class="text_pole st-ps-ed-title" placeholder="条目标题" value="${escapeAttr(item.comment)}" data-input="edit-draft-wb-comment" data-uid="${item.uid}" />
-                          <input type="text" class="text_pole st-ps-ed-title" placeholder="触发关键词（逗号分隔）" value="${escapeAttr(item.keys.join(', '))}" data-input="edit-draft-wb-keys" data-uid="${item.uid}" />
-                          <select class="text_pole st-ps-ed-select" data-change="edit-draft-wb-pos" data-uid="${item.uid}">
+                    ? `<div class="st-ps-flat-editor">
+                        <div class="st-ps-ed-meta-grid is-wb ${item.position === 4 || item.position === 7 ? 'has-depth' : ''}">
+                          <input type="text" class="st-ps-ed-in" placeholder="条目标题" value="${escapeAttr(item.comment)}" data-input="edit-draft-wb-comment" data-uid="${item.uid}" />
+                          <select class="st-ps-ed-sel" data-change="edit-draft-wb-pos" data-uid="${item.uid}">
                             <option value="0" ${item.position === 0 ? 'selected' : ''}>角色前</option>
                             <option value="1" ${item.position === 1 ? 'selected' : ''}>角色后</option>
                             <option value="2" ${item.position === 2 ? 'selected' : ''}>注释前</option>
@@ -9484,17 +9550,31 @@ function renderStandaloneManagePaneHtml() {
                             <option value="4" ${item.position === 4 ? 'selected' : ''}>@D 深度</option>
                             <option value="5" ${item.position === 5 ? 'selected' : ''}>示例前</option>
                             <option value="6" ${item.position === 6 ? 'selected' : ''}>示例后</option>
-                            <option value="7" ${item.position === 7 ? 'selected' : ''}>➡️ 锚点 (Outlet)</option>
+                            <option value="7" ${item.position === 7 ? 'selected' : ''}>➡️ 锚点</option>
                           </select>
                           ${
                             item.position === 4
-                              ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" />`
+                              ? `<input type="number" min="0" max="99" class="st-ps-ed-in st-ps-ed-depth-in" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" />`
                               : item.position === 7
-                                ? `<input type="text" class="text_pole st-ps-ed-title" placeholder="锚点名 (对应 {{outlet::名}})" value="${escapeAttr(item.outletName || '')}" data-input="edit-draft-wb-outlet" data-uid="${item.uid}" />`
+                                ? `<input type="text" class="st-ps-ed-in" placeholder="锚点名" value="${escapeAttr(item.outletName || '')}" data-input="edit-draft-wb-outlet" data-uid="${item.uid}" />`
                                 : ''
                           }
                         </div>
-                        <textarea class="text_pole st-ps-ed-textarea" rows="5" data-input="edit-draft-wb-content" data-uid="${item.uid}">${escapeHtml(item.content)}</textarea>
+                        <div class="st-ps-ed-meta-grid is-one">
+                          <input type="text" class="st-ps-ed-in" placeholder="触发关键词（逗号分隔）" value="${escapeAttr(item.keys.join(', '))}" data-input="edit-draft-wb-keys" data-uid="${item.uid}" />
+                        </div>
+                        <textarea class="st-ps-ed-area" rows="5" data-input="edit-draft-wb-content" data-uid="${item.uid}">${escapeHtml(item.content)}</textarea>
+                        <div class="st-ps-ed-foot">
+                          <div class="st-ps-ed-foot-group">
+                            <button type="button" class="st-ps-ed-link" data-action="move-draft-wb-item" data-dir="up" data-uid="${item.uid}">↑ 上移</button>
+                            <button type="button" class="st-ps-ed-link" data-action="move-draft-wb-item" data-dir="down" data-uid="${item.uid}">↓ 下移</button>
+                            <button type="button" class="st-ps-ed-link" data-action="toggle-target-wb-lamp" data-uid="${item.uid}">${item.constant ? '切关键词绿灯' : '切常驻蓝灯'}</button>
+                          </div>
+                          <div class="st-ps-ed-foot-group">
+                            <button type="button" class="st-ps-ed-link is-danger" data-action="delete-draft-wb-item" data-uid="${item.uid}">删除</button>
+                            <button type="button" class="st-ps-ed-link" data-action="toggle-target-wb-expand" data-uid="${item.uid}">收起</button>
+                          </div>
+                        </div>
                       </div>`
                     : ''
                 }
@@ -9503,104 +9583,164 @@ function renderStandaloneManagePaneHtml() {
           })
           .join('') +
         (shouldCapWbRows
-          ? `<div style="padding:8px 4px;display:flex;justify-content:center;">
-              <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="expand-all-manage-wb-rows">
-                已渲染前 ${WB_MANAGE_CAP} 条防卡顿，点击展开全部 ${visibleItems.length} 条目（搜索与 #跳行不受影响）
+          ? `<div style="padding:10px 16px;display:flex;justify-content:center;">
+              <button type="button" class="st-ps-btn-sec" data-action="expand-all-manage-wb-rows">
+                展开全部 ${visibleItems.length} 条目（当前显示前 ${WB_MANAGE_CAP} 条）
               </button>
             </div>`
           : '');
 
   const canSave = Boolean(draft && draft.dirty);
+  const isTopMoreOpen = state.openPopoverId === 'top-more';
+  const isDockMoveOpen = state.openPopoverId === 'dock-move';
+  const isDockEnableOpen = state.openPopoverId === 'dock-enable';
+
+  const bottomBarHtml = isOrg
+    ? `<div class="st-ps-organize-dock is-3col">
+        <div class="st-ps-dock-slot">
+          <button type="button" class="st-ps-dock-btn ${isDockMoveOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="dock-move" ${selectedCount === 0 ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+            <span>移位</span>
+          </button>
+          ${
+            isDockMoveOpen
+              ? `<div class="st-ps-dock-pop is-left" role="menu">
+                  <div class="st-ps-pop-jump-row">
+                    <span>移到第</span>
+                    <input type="number" min="1" max="${orderedItems.length}" class="st-ps-pop-jump-in" value="${escapeAttr(state.manageBatchTargetRow)}" data-input="manage-batch-target-row" />
+                    <button type="button" class="st-ps-pop-jump-go" data-action="execute-manage-batch-move">跳</button>
+                  </div>
+                  <div class="st-ps-pop-divider"></div>
+                  <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-edge" data-edge="top"><i class="fa-solid fa-angles-up"></i><span>置顶已选</span></button>
+                  <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-edge" data-edge="bottom"><i class="fa-solid fa-angles-down"></i><span>置底已选</span></button>
+                </div>`
+              : ''
+          }
+        </div>
+        <div class="st-ps-dock-slot">
+          <button type="button" class="st-ps-dock-btn ${isDockEnableOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="dock-enable" ${selectedCount === 0 ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+            <span>启停</span>
+          </button>
+          ${
+            isDockEnableOpen
+              ? `<div class="st-ps-dock-pop" role="menu">
+                  <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-enable" data-enable="1"><i class="fa-solid fa-circle-check"></i><span>全部启用</span></button>
+                  <button type="button" class="st-ps-pop-item" data-action="execute-manage-batch-enable" data-enable="0"><i class="fa-regular fa-circle"></i><span>全部停用</span></button>
+                </div>`
+              : ''
+          }
+        </div>
+        <div class="st-ps-dock-slot">
+          <button type="button" class="st-ps-dock-btn is-danger" data-action="execute-manage-batch-delete" ${selectedCount === 0 ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <span>删除</span>
+          </button>
+        </div>
+      </div>`
+    : `<div class="st-ps-footer is-flat">
+        <div class="st-ps-bottom-stat">共 <strong>${orderedItems.length}</strong> 条设定</div>
+        <div class="st-ps-bottom-acts">
+          <button type="button" class="st-ps-btn-sec" data-action="download-stitched-wb" ${!draft ? 'disabled' : ''}>导出</button>
+          ${isBlankBase ? '' : `<button type="button" class="st-ps-btn-sec" data-action="execute-wb-stitch" data-save-mode="save_as" ${!canSave ? 'disabled' : ''}>另存</button>`}
+          <button type="button" class="st-ps-btn-pri" data-action="execute-wb-stitch" data-save-mode="${isBlankBase ? 'save_as' : 'overwrite'}" ${!canSave ? 'disabled' : ''}>${isBlankBase ? '保存新世界书' : '保存世界书'}</button>
+        </div>
+      </div>`;
 
   return `
-    <div class="st-ps-pane st-ps-manage-pane">
-      <div class="st-ps-pane-top">
-        <div class="st-ps-bar-row st-ps-manage-top-row">
-          <div class="st-ps-domain-seg">
-            <button type="button" class="st-ps-domain-btn" data-action="set-manage-domain" data-domain="preset">管理预设</button>
-            <button type="button" class="st-ps-domain-btn is-active" data-action="set-manage-domain" data-domain="worldbook">管理世界书</button>
-          </div>
+    <div class="st-ps-pane st-ps-manage-pane is-flat-surface">
+      <div class="st-ps-flat-controls">
+        <div class="st-ps-domain-seg">
+          <button type="button" class="st-ps-domain-btn" data-action="set-manage-domain" data-domain="preset">管理预设</button>
+          <button type="button" class="st-ps-domain-btn is-active" data-action="set-manage-domain" data-domain="worldbook">管理世界书</button>
+        </div>
+        <div class="st-ps-preset-zone">
           <div class="st-ps-manage-picker-slot">
             ${renderPickerTriggerHtml('target')}
           </div>
-          <div class="st-ps-manage-top-acts">
-            <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="add-draft-wb-item" title="在当前世界书顶部新建一条设定并展开编辑">
-              <i class="fa-solid fa-plus"></i>
-              <span>新条目</span>
-            </button>
-            <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="import-host-resource" data-expect="worldbook" title="将本地世界书 JSON / Lorebook / 带世界书的角色卡 PNG 导入酒馆并直接切换打开">
-              <i class="fa-solid fa-file-import"></i>
-              <span>导入</span>
-            </button>
-            ${
-              totalUnsewBadgeCount > 0
-                ? `<button type="button" class="menu_button interactable st-ps-compact-btn ${state.wbShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-wb-history-drawer">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
-                    <span>拆回(${totalUnsewBadgeCount})</span>
-                  </button>`
-                : ''
-            }
-            ${
-              draft?.dirty
-                ? `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="reset-wb-draft">重置</button>`
-                : ''
-            }
-            ${
-              isBlankBase
-                ? ''
-                : `<button type="button" class="menu_button interactable st-ps-compact-btn" data-action="rename-host-wb" title="重命名当前世界书（同步更新全局启用与角色绑定）">改名</button>
-                   <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="backup-base-wb" title="导出当前世界书未修改前的原始备份 JSON">备份</button>
-                   <button type="button" class="menu_button interactable st-ps-compact-btn st-ps-btn-danger" data-action="delete-host-wb" title="从酒馆删除整本世界书（删除前自动备份）">删除</button>`
-            }
+          <div class="st-ps-action-strip">
+            <div class="st-ps-action-strip-left">
+              <button type="button" class="st-ps-strip-act is-accent" data-action="add-draft-wb-item" title="在当前世界书顶部新建一条设定并展开编辑">
+                <i class="fa-solid fa-plus"></i><span>新条目</span>
+              </button>
+              <button type="button" class="st-ps-strip-act" data-action="import-host-resource" data-expect="worldbook" title="将本地世界书 JSON / 角色卡 PNG 导入酒馆">
+                <i class="fa-solid fa-arrow-up"></i><span>导入</span>
+              </button>
+              <button type="button" class="st-ps-strip-act" data-action="refresh-host-lists" title="从酒馆重新同步最新世界书列表">
+                <i class="fa-solid fa-rotate-right"></i><span>刷新</span>
+              </button>
+            </div>
+            <div class="st-ps-action-strip-right">
+              <button type="button" class="st-ps-more-btn ${isTopMoreOpen ? 'is-open' : ''}" data-action="toggle-ui-popover" data-popover="top-more" aria-label="世界书更多操作" title="更多操作">${moreDotsSvg}</button>
+              ${
+                isTopMoreOpen
+                  ? `<div class="st-ps-popover" role="menu">
+                      ${
+                        isBlankBase
+                          ? ''
+                          : `<button type="button" class="st-ps-pop-item" data-action="rename-host-wb"><i class="fa-solid fa-pen"></i><span>重命名世界书</span></button>
+                             <button type="button" class="st-ps-pop-item" data-action="backup-base-wb"><i class="fa-regular fa-floppy-disk"></i><span>备份原件</span></button>`
+                      }
+                      <button type="button" class="st-ps-pop-item" data-action="renumber-wb-orders"><i class="fa-solid fa-arrow-down-1-9"></i><span>一键顺排 Order</span></button>
+                      <button type="button" class="st-ps-pop-item" data-action="toggle-wb-history-drawer"><i class="fa-solid fa-clock-rotate-left"></i><span>拆回历史${totalUnsewBadgeCount ? ` (${totalUnsewBadgeCount})` : ''}</span></button>
+                      <button type="button" class="st-ps-pop-item" data-action="reset-wb-draft" ${!draft?.dirty ? 'disabled' : ''}><i class="fa-solid fa-rotate-left"></i><span>重置草稿</span></button>
+                      ${
+                        isBlankBase
+                          ? ''
+                          : `<div class="st-ps-pop-divider"></div>
+                             <button type="button" class="st-ps-pop-item is-danger" data-action="delete-host-wb"><i class="fa-regular fa-trash-can"></i><span>删除世界书</span></button>`
+                      }
+                    </div>`
+                  : ''
+              }
+            </div>
           </div>
         </div>
 
         ${historyDrawerHtml}
 
-        <div class="st-ps-bar-row">
-          <input type="search" class="text_pole st-ps-search" placeholder="搜索世界书标题、触发词、内容或 #行号…" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
-          <select class="text_pole st-ps-ed-select" data-change="manage-wb-filter">
-            <option value="all" ${state.manageWbFilter === 'all' ? 'selected' : ''}>全部条目 (${orderedItems.length})</option>
-            <option value="constant" ${state.manageWbFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
-            <option value="keyword" ${state.manageWbFilter === 'keyword' ? 'selected' : ''}>关键词绿灯</option>
-            <option value="enabled" ${state.manageWbFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
-          </select>
-        </div>
+        <div class="st-ps-search-zone">
+          <div class="st-ps-search-row">
+            <input type="search" class="st-ps-search-in" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+            <select class="st-ps-filter-sel" data-change="manage-wb-filter" aria-label="筛选条目">
+              <option value="all" ${state.manageWbFilter === 'all' ? 'selected' : ''}>全部条目</option>
+              <option value="constant" ${state.manageWbFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
+              <option value="keyword" ${state.manageWbFilter === 'keyword' ? 'selected' : ''}>关键词绿灯</option>
+              <option value="enabled" ${state.manageWbFilter === 'enabled' ? 'selected' : ''}>仅已开启</option>
+            </select>
+          </div>
 
-        <div class="st-ps-subbar st-ps-wrap-tabs-row">
-          <label class="st-ps-inline-opt-label" title="拖动或输入 #行号 调位置时，自动按 10, 20, 30… 重算 Order；关闭后调行号仅改酒馆「自定义」排序 displayIndex">
-            <input type="checkbox" class="st-ps-cb" ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" />
-            <span>移位同步Order</span>
-          </label>
-          <button type="button" class="st-ps-picker-tab ${state.wbOrderSortDir === 'asc' ? 'is-active' : ''}" data-action="sort-wb-by-order" data-dir="asc" title="按 Order 从小到大排（AI 从上到下真实阅读顺序）">Order ↗</button>
-          <button type="button" class="st-ps-picker-tab ${state.wbOrderSortDir === 'desc' ? 'is-active' : ''}" data-action="sort-wb-by-order" data-dir="desc" title="按 Order 从大到小排">Order ↘</button>
-          <button type="button" class="st-ps-text-act" data-action="renumber-wb-orders" title="将当前从上到下顺序重新编号为 10, 20, 30…">一键顺排Order</button>
-          <span class="st-ps-subbar-spacer"></span>
-          <button type="button" class="st-ps-text-act" data-action="manage-select-all-visible">全选</button>
+          <div class="st-ps-list-meta">
+            <div class="st-ps-list-meta-left">
+              ${
+                isOrg
+                  ? `<span class="st-ps-sel-count">${selectedCount > 0 ? `已选 ${selectedCount} 项` : '勾选条目进行批量整理'}</span>`
+                  : `<button type="button" class="st-ps-meta-strong" data-action="sort-wb-by-order" data-dir="${state.wbOrderSortDir === 'asc' ? 'desc' : 'asc'}" title="切换 Order 升序 / 降序">
+                      <span>Order ${state.wbOrderSortDir === 'desc' ? '降序 ↓' : '升序 ↑'}</span>
+                    </button>
+                    <label class="st-ps-meta-check" title="移位时自动同步 Order">
+                      <input type="checkbox" class="st-ps-cb" ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" />
+                      <span>同步 Order</span>
+                    </label>`
+              }
+            </div>
+            <div class="st-ps-list-meta-right">
+              ${
+                isOrg
+                  ? `<button type="button" class="st-ps-meta-link" data-action="manage-toggle-select-all-visible">${allVisibleSelected ? '取消全选' : '全选'}</button>
+                     <button type="button" class="st-ps-meta-link is-active" data-action="toggle-manage-organize-mode">完成</button>`
+                  : `<button type="button" class="st-ps-meta-link" data-action="toggle-manage-organize-mode">整理</button>`
+              }
+            </div>
+          </div>
         </div>
-
-        ${batchBarHtml}
       </div>
 
-      <div class="st-ps-list" data-scroll-id="manage-list">
+      <div class="st-ps-list is-flat" data-scroll-id="manage-list">
         ${listHtml}
       </div>
 
-      <div class="st-ps-footer">
-        <div class="st-ps-footer-single">
-          <span class="st-ps-muted st-ps-desktop-only-inline">提示：保存自动同步酒馆「自定义排序」与实际 Order 顺序，不分页可整本自由拖拽或输行号秒跳</span>
-          <input type="text" class="text_pole st-ps-save-input" value="${escapeAttr(state.wbNewName)}" placeholder="${isBlankBase ? '新建世界书名…' : '另存新世界书名…'}" data-input="wb-new-name" />
-          <button type="button" class="menu_button interactable st-ps-compact-btn" data-action="download-stitched-wb" ${!draft ? 'disabled' : ''}>导出</button>
-          ${
-            isBlankBase
-              ? ''
-              : `<button type="button" class="menu_button interactable st-ps-compact-btn st-ps-saveas-btn" data-action="execute-wb-stitch" data-save-mode="save_as" ${!canSave ? 'disabled' : ''}>另存</button>`
-          }
-          <button type="button" class="menu_button interactable st-ps-btn-accent st-ps-save-btn" data-action="execute-wb-stitch" data-save-mode="${isBlankBase ? 'save_as' : 'overwrite'}" ${!canSave ? 'disabled' : ''}>
-            <span>${isBlankBase ? '保存新世界书' : '保存世界书'}</span>
-          </button>
-        </div>
-      </div>
+      ${bottomBarHtml}
     </div>
   `;
 }
@@ -9727,22 +9867,22 @@ function renderWorkbenchModal() {
           isManageView
             ? `<div class="st-ps-manage-wrap">${manageHtml}</div>`
             : `
-              <div class="st-ps-mobile-stitch-subhead">
-                <div class="st-ps-mobile-pair-bar">
+              <div class="st-ps-stitch-flow-zone">
+                <div class="st-ps-ab-row">
                   ${renderPickerTriggerHtml('source', { compactMobile: true })}
-                  <span class="st-ps-pair-arrow">→</span>
+                  <span class="st-ps-ab-arrow">→</span>
                   ${renderPickerTriggerHtml('target', { compactMobile: true })}
                 </div>
+                <div class="st-ps-step-seg" role="tablist">
+                  <button type="button" class="st-ps-step-btn ${state.mobilePane === 'left' ? 'is-active' : ''}" data-action="set-mobile-pane" data-pane="left">
+                    ① 挑 A 条目
+                  </button>
+                  <button type="button" class="st-ps-step-btn ${state.mobilePane === 'right' ? 'is-active' : ''}" data-action="set-mobile-pane" data-pane="right">
+                    ② 排 B 与保存 ${(activeSelectedCount + draftDirtyCount) > 0 ? `<span class="st-ps-step-badge">${activeSelectedCount + draftDirtyCount}</span>` : ''}
+                  </button>
+                </div>
               </div>
-              <div class="st-ps-mobile-tabs">
-                <button type="button" class="st-ps-mob-tab ${state.mobilePane === 'left' ? 'is-active' : ''}" data-action="set-mobile-pane" data-pane="left">
-                  ① 挑 A 的条目${activeSelectedCount ? ` (已选 ${activeSelectedCount})` : ''}
-                </button>
-                <button type="button" class="st-ps-mob-tab ${state.mobilePane === 'right' ? 'is-active' : ''}" data-action="set-mobile-pane" data-pane="right">
-                  ② 排 B 的位置与保存${draftDirtyCount ? ` (+${draftDirtyCount})` : ''}
-                </button>
-              </div>
-              <div class="st-ps-body" data-mobile-pane="${escapeAttr(state.mobilePane)}">
+              <div class="st-ps-body is-flat-stitch" data-mobile-pane="${escapeAttr(state.mobilePane)}">
                 <div class="st-ps-col st-ps-col-left">${leftHtml}</div>
                 <div class="st-ps-col st-ps-col-right">${rightHtml}</div>
               </div>
@@ -9795,6 +9935,7 @@ function renderWorkbenchModal() {
  * ========================================================================== */
 
 async function openWorkbenchModal(initialMode = null) {
+  state.openPopoverId = '';
   if (initialMode === 'manage' || initialMode === 'manage_preset') {
     state.workspaceView = 'manage';
     state.manageDomain = 'preset';
@@ -9802,8 +9943,24 @@ async function openWorkbenchModal(initialMode = null) {
     state.workspaceView = 'manage';
     state.manageDomain = 'worldbook';
   } else if (initialMode && ['preset', 'worldbook', 'convert'].includes(initialMode)) {
+    const prevMode = state.mode;
+    const prevView = state.workspaceView;
     state.workspaceView = 'stitch';
     state.mode = initialMode;
+    const hasPendingPresetWork =
+      state.selectedPresetItemIds.size > 0 ||
+      state.selectedPresetRegexIds.size > 0 ||
+      state.selectedPresetScriptIds.size > 0 ||
+      (state.presetDraft?.stagedMeta?.size || 0) > 0 ||
+      (state.presetDraft?.stagedRegexMeta?.size || 0) > 0 ||
+      (state.presetDraft?.stagedScriptMeta?.size || 0) > 0;
+    const hasPendingWbWork =
+      state.selectedWbItemUids.size > 0 ||
+      (state.wbDraft?.stagedMeta?.size || 0) > 0;
+    const hasWork = initialMode === 'worldbook' ? hasPendingWbWork : hasPendingPresetWork;
+    if (prevMode !== initialMode || (prevView !== 'stitch' && !hasWork)) {
+      state.mobilePane = 'left';
+    }
   } else if (!state.modalOpen) {
     const savedView = getSettings().lastWorkspaceView;
     if (savedView === 'manage' || savedView === 'stitch') {
@@ -9862,6 +10019,7 @@ function closeWorkbenchModal() {
   dismissBaibaiGroupPicker();
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
+  state.openPopoverId = '';
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal) {
@@ -11333,7 +11491,7 @@ function bindUniversalPointerDragEvents(modal) {
       }
       if (!row || row.closest('.st-ps-list') !== pd.listEl) return;
       // Reject rows inside a group card that is not a drop block.
-      if (!block && row.closest('.st-ps-group-card')) return;
+      if (!block && row.closest('.st-ps-group-card, .st-ps-flat-group')) return;
       const target = block ? pd.presetGroupDrag.blocks.get(block.dataset.presetGroupBlock) : null;
       const ids = block ? target?.items.map((item) => item.identifier) : [row.dataset.targetPresetId];
       if (!ids?.length || ids.some((id) => !id || pd.movingSet.has(id))) return;
@@ -11346,7 +11504,7 @@ function bindUniversalPointerDragEvents(modal) {
     }
     if (pd.itemGroupTargets) {
       const block = hitEl.closest('[data-preset-group-block]');
-      const header = hitEl.closest('.st-ps-group-head');
+      const header = hitEl.closest('.st-ps-group-head, .st-ps-flat-group-row');
       const key = block?.dataset.presetGroupBlock;
       const target = key && pd.itemGroupTargets.get(key);
       if (target && block.closest('.st-ps-list') === pd.listEl &&
@@ -11463,7 +11621,7 @@ function bindUniversalPointerDragEvents(modal) {
     const listEl = row.closest('.st-ps-list');
     const scrollEl = resolveEffectiveScrollContainer(listEl || row);
     const titleText =
-      row.querySelector('.st-ps-row-title')?.textContent?.trim() || String(primaryId);
+      row.querySelector('.st-ps-flat-title, .st-ps-row-title')?.textContent?.trim() || String(primaryId);
 
     const ghostEl = document.createElement('div');
     ghostEl.className = 'st-ps-drag-ghost';
@@ -11543,7 +11701,7 @@ function bindUniversalPointerDragEvents(modal) {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     if (!ev.isPrimary || state.pointerDrag) return;
     clearPendingGroupDrag();
-    const groupTitle = ev.target.closest('.st-ps-group-main');
+    const groupTitle = ev.target.closest('.st-ps-group-main, .st-ps-flat-group-left');
     const block = groupTitle?.closest('[data-preset-group-block]');
     if (block && state.presetDraft && !ev.target.closest('button, input, select, textarea, label, a')) {
       const hint = {
@@ -11573,12 +11731,12 @@ function bindUniversalPointerDragEvents(modal) {
 
     // 鼠标操作下允许直接按住整条卡片空白/标题处拖动排序（移动满 6px 启动拖拽，轻点仍正常选中）
     if (ev.pointerType === 'mouse') {
-      const rowHead = ev.target.closest('.st-ps-row-head');
+      const rowHead = ev.target.closest('.st-ps-row-head, .st-ps-flat-row');
       const row = rowHead?.closest('[data-drag-kind]');
       if (
         row &&
         rowHead &&
-        !ev.target.closest('button, input, select, textarea, label, a, .st-ps-lamp')
+        !ev.target.closest('button, input, select, textarea, label, a, .st-ps-lamp, .st-ps-lamp-dot, .st-ps-order-pill')
       ) {
         pendingMouseDrag = {
           row,
@@ -11597,7 +11755,7 @@ function bindUniversalPointerDragEvents(modal) {
     if (state.pointerDrag?.presetGroupDrag && ev.cancelable) ev.preventDefault();
   }, { passive: false });
   modal.addEventListener('contextmenu', (ev) => {
-    if ((pendingGroupDrag || state.pointerDrag?.presetGroupDrag) && ev.target.closest('.st-ps-group-main')) ev.preventDefault();
+    if ((pendingGroupDrag || state.pointerDrag?.presetGroupDrag) && ev.target.closest('.st-ps-group-main, .st-ps-flat-group-left')) ev.preventDefault();
   });
   modal.addEventListener('pointermove', (ev) => {
     const groupHint = pendingGroupDrag;
@@ -11736,16 +11894,116 @@ function bindModalDelegatedEvents(modal) {
   modal.addEventListener('click', async (ev) => {
     if (
       ev.target.closest(
-        '.st-ps-idx-input, .st-ps-order-input, .st-ps-order-chip, .st-ps-drag-handle'
+        '.st-ps-idx-input, .st-ps-order-input, .st-ps-order-chip, .st-ps-order-pill, .st-ps-order-pill-in, .st-ps-drag-handle, .st-ps-pop-jump-in'
       )
     ) {
       ev.stopPropagation();
       return;
     }
     const actionEl = ev.target.closest('[data-action]');
-    if (!actionEl) return;
-    const action = actionEl.getAttribute('data-action');
-    if (!action) return;
+    const action = actionEl?.getAttribute('data-action') || '';
+    if (
+      state.openPopoverId &&
+      action !== 'toggle-ui-popover' &&
+      !ev.target.closest('.st-ps-pop-jump-row')
+    ) {
+      state.openPopoverId = '';
+      if (!actionEl) {
+        renderWorkbenchModal();
+        return;
+      }
+    }
+    if (!actionEl || !action) return;
+
+    if (action === 'toggle-ui-popover') {
+      ev.stopPropagation();
+      const popId = actionEl.getAttribute('data-popover') || '';
+      state.openPopoverId = state.openPopoverId === popId ? '' : popId;
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'toggle-manage-organize-mode') {
+      ev.stopPropagation();
+      state.openPopoverId = '';
+      state.manageOrganizeMode = !state.manageOrganizeMode;
+      if (!state.manageOrganizeMode) {
+        state.manageSelectedPresetIds.clear();
+        state.manageSelectedWbUids.clear();
+      } else {
+        state.expandedTargetPresetIds.clear();
+        state.expandedTargetWbUids.clear();
+      }
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'toggle-manage-regex-organize') {
+      ev.stopPropagation();
+      state.openPopoverId = '';
+      state.manageRegexOrganizeMode = !state.manageRegexOrganizeMode;
+      if (state.manageRegexOrganizeMode) {
+        state.expandedTargetRegexIds.clear();
+      }
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'manage-toggle-select-all-visible') {
+      ev.stopPropagation();
+      if (state.manageDomain === 'preset') {
+        resetPresetDraftFromHost(false);
+        const ordered = state.presetDraft
+          ? extractPresetInspectItems(state.presetDraft.data).filter((x) => x.inOrder)
+          : [];
+        const visible = getFilteredManagePresetItems(ordered);
+        const allSel =
+          visible.length > 0 &&
+          visible.every((x) => state.manageSelectedPresetIds.has(x.identifier));
+        if (allSel) {
+          for (const it of visible) state.manageSelectedPresetIds.delete(it.identifier);
+        } else {
+          for (const it of visible) state.manageSelectedPresetIds.add(it.identifier);
+        }
+      } else {
+        resetWbDraftFromHost(false);
+        const ordered = state.wbDraft
+          ? extractWorldbookInspectItems(state.wbDraft.data, state.wbDraft.uidOrder)
+          : [];
+        const visible = getFilteredManageWbItems(ordered);
+        const allSel =
+          visible.length > 0 &&
+          visible.every((x) => state.manageSelectedWbUids.has(x.uid));
+        if (allSel) {
+          for (const it of visible) state.manageSelectedWbUids.delete(it.uid);
+        } else {
+          for (const it of visible) state.manageSelectedWbUids.add(it.uid);
+        }
+      }
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'move-baibai-group-step') {
+      ev.stopPropagation();
+      resetPresetDraftFromHost(false);
+      const gKey = actionEl.getAttribute('data-group-key');
+      const dir = actionEl.getAttribute('data-dir') === 'down' ? 'down' : 'up';
+      if (!gKey || !state.presetDraft) return;
+      const ordered = extractPresetInspectItems(state.presetDraft.data).filter((x) => x.inOrder);
+      const model = buildPresetGroupingModel(ordered, state.presetDraft.data);
+      const idx = model.entries.findIndex((e) => e.kind === 'group' && e.groupKey === gKey);
+      const neighborIdx = dir === 'up' ? idx - 1 : idx + 1;
+      if (idx < 0 || neighborIdx < 0 || neighborIdx >= model.entries.length) return;
+      const moving = model.entries[idx];
+      const neighbor = model.entries[neighborIdx];
+      const movingIds = moving.items.map((x) => x.identifier);
+      const anchorIds =
+        neighbor.kind === 'group'
+          ? neighbor.items.map((x) => x.identifier)
+          : [neighbor.item.identifier];
+      if (movePresetGroupBlock(state.presetDraft.data, movingIds, anchorIds, dir === 'up' ? 'before' : 'after')) {
+        state.presetDraft.dirty = true;
+        renderWorkbenchModal();
+      }
+      return;
+    }
 
     if (action === 'set-workspace-view') {
       const nextView =
@@ -11809,7 +12067,7 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'toggle-manage-preset-select') {
       if (
         ev.target.closest(
-          '.st-ps-row-btns, .st-ps-enable-pill, .st-ps-inline-unsew-btn'
+          '.st-ps-row-btns, .st-ps-enable-pill, .st-ps-inline-unsew-btn, .st-ps-move-btn-group, .st-ps-switch, .st-ps-unsew-pill'
         )
       ) {
         return;
@@ -11867,7 +12125,7 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'toggle-manage-wb-select') {
       if (
         ev.target.closest(
-          '.st-ps-row-btns, .st-ps-enable-pill, .st-ps-lamp, .st-ps-inline-unsew-btn'
+          '.st-ps-row-btns, .st-ps-enable-pill, .st-ps-lamp, .st-ps-lamp-dot, .st-ps-order-pill, .st-ps-inline-unsew-btn, .st-ps-move-btn-group, .st-ps-switch, .st-ps-unsew-pill'
         )
       ) {
         return;
@@ -12357,7 +12615,7 @@ function bindModalDelegatedEvents(modal) {
       return;
     }
     if (action === 'toggle-source-preset-group') {
-      if (ev.target.closest('.st-ps-cb') || ev.target.closest('.st-ps-icon-act')) {
+      if (ev.target.closest('.st-ps-cb, .st-ps-icon-act, .st-ps-pick-btn, .st-ps-group-acts')) {
         return;
       }
       const gKey = actionEl.getAttribute('data-group-key');
@@ -12431,7 +12689,7 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'toggle-target-preset-group') {
       if (
         ev.target.closest(
-          '.st-ps-cb, .st-ps-icon-act, .st-ps-enable-pill, .st-ps-group-btn, .st-ps-group-acts'
+          '.st-ps-cb, .st-ps-icon-act, .st-ps-enable-pill, .st-ps-switch, .st-ps-more-btn, .st-ps-popover, .st-ps-group-btn, .st-ps-group-acts'
         )
       ) {
         return;
@@ -12799,6 +13057,10 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'select-preset-anchor-row') {
       if (
         ev.target.closest('.st-ps-row-btns') ||
+        ev.target.closest('.st-ps-move-btn-group') ||
+        ev.target.closest('.st-ps-unsew-pill') ||
+        ev.target.closest('.st-ps-more-btn') ||
+        ev.target.closest('.st-ps-switch') ||
         ev.target.closest('.st-ps-cb') ||
         ev.target.closest('.st-ps-inline-unsew-btn')
       ) {
@@ -12836,8 +13098,14 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'select-wb-anchor-row') {
       if (
         ev.target.closest('.st-ps-row-btns') ||
+        ev.target.closest('.st-ps-move-btn-group') ||
+        ev.target.closest('.st-ps-unsew-pill') ||
+        ev.target.closest('.st-ps-more-btn') ||
+        ev.target.closest('.st-ps-switch') ||
         ev.target.closest('.st-ps-cb') ||
         ev.target.closest('.st-ps-lamp') ||
+        ev.target.closest('.st-ps-lamp-dot') ||
+        ev.target.closest('.st-ps-order-pill') ||
         ev.target.closest('.st-ps-inline-unsew-btn')
       ) {
         return;
@@ -13291,6 +13559,17 @@ function bindModalDelegatedEvents(modal) {
     }
     if (action === 'execute-preset-stitch') {
       const explicitSaveMode = actionEl.getAttribute('data-save-mode') || '';
+      if (explicitSaveMode === 'save_as' && !modal.querySelector('.st-ps-save-input')) {
+        const defaultName = state.presetNewName || `${state.presetTargetName || '预设'}_副本`;
+        const nextName = await promptUserInput('另存为新预设', '输入新预设名称，原预设保持不变：', defaultName, {
+          okText: '另存预设',
+          cancelText: '取消',
+          placeholder: '输入新预设名称…',
+        });
+        if (!nextName || !String(nextName).trim()) return;
+        state.presetNewName = String(nextName).trim();
+        state.presetNewNameDirty = true;
+      }
       await commitPresetDraftSave({ fromWorldbook: false, downloadOnly: false, explicitSaveMode });
       return;
     }
@@ -13300,6 +13579,17 @@ function bindModalDelegatedEvents(modal) {
     }
     if (action === 'execute-wb-to-preset') {
       const explicitSaveMode = actionEl.getAttribute('data-save-mode') || '';
+      if (explicitSaveMode === 'save_as' && !modal.querySelector('.st-ps-save-input')) {
+        const defaultName = state.presetNewName || `${state.presetTargetName || '预设'}_缝合`;
+        const nextName = await promptUserInput('另存为新预设', '输入新预设名称：', defaultName, {
+          okText: '另存预设',
+          cancelText: '取消',
+          placeholder: '输入新预设名称…',
+        });
+        if (!nextName || !String(nextName).trim()) return;
+        state.presetNewName = String(nextName).trim();
+        state.presetNewNameDirty = true;
+      }
       await commitPresetDraftSave({ fromWorldbook: true, downloadOnly: false, explicitSaveMode });
       return;
     }
@@ -13309,6 +13599,18 @@ function bindModalDelegatedEvents(modal) {
     }
     if (action === 'execute-wb-stitch') {
       const explicitSaveMode = actionEl.getAttribute('data-save-mode') || '';
+      const isBlank = state.wbTargetName === '__NEW_BLANK__';
+      if ((explicitSaveMode === 'save_as' || isBlank) && !modal.querySelector('.st-ps-save-input')) {
+        const defaultName = state.wbNewName || (isBlank ? '新建世界书' : `${state.wbTargetName || '世界书'}_副本`);
+        const nextName = await promptUserInput(isBlank ? '保存新世界书' : '另存为新世界书', '输入世界书名称：', defaultName, {
+          okText: '保存世界书',
+          cancelText: '取消',
+          placeholder: '输入世界书名称…',
+        });
+        if (!nextName || !String(nextName).trim()) return;
+        state.wbNewName = String(nextName).trim();
+        state.wbNewNameDirty = true;
+      }
       await commitWbDraftSave({ fromPreset: false, downloadOnly: false, explicitSaveMode });
       return;
     }
@@ -13318,6 +13620,18 @@ function bindModalDelegatedEvents(modal) {
     }
     if (action === 'execute-preset-to-wb') {
       const explicitSaveMode = actionEl.getAttribute('data-save-mode') || '';
+      const isBlank = state.wbTargetName === '__NEW_BLANK__';
+      if ((explicitSaveMode === 'save_as' || isBlank) && !modal.querySelector('.st-ps-save-input')) {
+        const defaultName = state.wbNewName || (isBlank ? '新建世界书' : `${state.wbTargetName || '世界书'}_缝合`);
+        const nextName = await promptUserInput('另存为新世界书', '输入世界书名称：', defaultName, {
+          okText: '保存世界书',
+          cancelText: '取消',
+          placeholder: '输入世界书名称…',
+        });
+        if (!nextName || !String(nextName).trim()) return;
+        state.wbNewName = String(nextName).trim();
+        state.wbNewNameDirty = true;
+      }
       await commitWbDraftSave({ fromPreset: true, downloadOnly: false, explicitSaveMode });
       return;
     }
@@ -13914,6 +14228,59 @@ async function initExtensionRuntime() {
   await probeHostModules();
   registerSlashCommand();
 
+  const onDocPointerDown = (ev) => {
+    if (!state.modalOpen || !state.openPopoverId) return;
+    const t = ev.target instanceof Element ? ev.target : ev.target?.parentElement;
+    if (!t || !t.closest('#stm_ps_workbench_modal')) {
+      state.openPopoverId = '';
+      renderWorkbenchModal();
+    }
+  };
+  document.addEventListener('pointerdown', onDocPointerDown, true);
+  state.disposers.push(() => document.removeEventListener('pointerdown', onDocPointerDown, true));
+
+  const onDocKeyDown = (ev) => {
+    if (ev.key !== 'Escape' || ev.defaultPrevented || !state.modalOpen) return;
+    if (
+      document.getElementById('stm_ps_confirm_dialog') ||
+      document.getElementById(GROUP_PICKER_DIALOG_ID) ||
+      document.getElementById(PRESET_CONTENT_EDITOR_ID)
+    ) {
+      return;
+    }
+    if (state.openPopoverId) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.openPopoverId = '';
+      renderWorkbenchModal();
+      return;
+    }
+    if (state.insertPickerOpen) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.insertPickerOpen = false;
+      state.insertPickerPending = null;
+      renderWorkbenchModal();
+      return;
+    }
+    if (state.pickerOpenFor) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.pickerOpenFor = '';
+      state.pickerShowAll = false;
+      renderWorkbenchModal();
+      return;
+    }
+    const modal = document.getElementById('stm_ps_workbench_modal');
+    if (modal && !modal.classList.contains('stm-embedded-stitcher')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeWorkbenchModal();
+    }
+  };
+  document.addEventListener('keydown', onDocKeyDown, true);
+  state.disposers.push(() => document.removeEventListener('keydown', onDocKeyDown, true));
+
   const ctx = getContext();
   const evSource = ctx.eventSource;
   const evTypes = ctx.event_types || {};
@@ -14026,9 +14393,10 @@ export async function ensureBundledStitcherInitialized() {
   }
 }
 
-export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset', targetName = '') {
+export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset', targetName = '', defaultTargetName = '') {
   await ensureBundledStitcherInitialized();
   let modal = document.getElementById('stm_ps_workbench_modal');
+  const alreadyMountedHere = Boolean(modal && modal.parentElement === hostEl && state.modalOpen);
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'stm_ps_workbench_modal';
@@ -14042,19 +14410,25 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
     hostEl.appendChild(modal);
   }
   const cleanTarget = String(targetName || '').trim();
+  const cleanDefault = String(defaultTargetName || '').trim();
   if (cleanTarget) {
-    if (initialMode === 'manage_wb' || initialMode === 'worldbook') {
+    if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && state.wbTargetName !== cleanTarget) {
       state.wbTargetName = cleanTarget;
       state.wbNewNameDirty = false;
       state.wbDraft = null;
-    } else if (initialMode === 'manage_preset' || initialMode === 'preset') {
+    } else if ((initialMode === 'manage_preset' || initialMode === 'preset') && state.presetTargetName !== cleanTarget) {
       state.presetTargetName = cleanTarget;
       state.presetNewNameDirty = false;
       state.presetDraft = null;
     }
-  } else if ((initialMode === 'manage_wb' || initialMode === 'worldbook') && !state.wbDraft?.dirty) {
-    const preferredWb = getActiveCardPreferredWorldbookName();
-    if (preferredWb && state.wbTargetName !== preferredWb) {
+  } else if (
+    !alreadyMountedHere &&
+    (initialMode === 'manage_wb' || initialMode === 'worldbook') &&
+    !state.wbDraft?.dirty &&
+    !state.wbTargetName
+  ) {
+    const preferredWb = cleanDefault || getActiveCardPreferredWorldbookName();
+    if (preferredWb) {
       state.wbTargetName = preferredWb;
       state.wbNewNameDirty = false;
       state.wbDraft = null;
@@ -14067,6 +14441,11 @@ export function unmountInlineStitcher() {
   dismissBaibaiGroupPicker();
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
+  state.openPopoverId = '';
+  state.pickerOpenFor = '';
+  state.pickerShowAll = false;
+  state.insertPickerOpen = false;
+  state.insertPickerPending = null;
   state.modalOpen = false;
   const modal = document.getElementById('stm_ps_workbench_modal');
   if (modal && modal.classList.contains('stm-embedded-stitcher')) {

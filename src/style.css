@@ -4453,6 +4453,103 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   color: var(--t2);
 }
 
+/* 预设 / 世界书页顶部无套盒二级文字 Tab（1px × 11px 短竖线 + 底部通栏细横线 + 2px 强调下划线） */
+.stn-sheet-body:has(> .stn-page > .stm-embedded-flat),
+.stn-panel .stn-body:has(.stn-page > .stm-embedded-flat) {
+  padding: 0 !important;
+}
+
+:is(.stn-sheet-body, .stn-dock-global) > .stn-page:has(> .stm-embedded-flat) {
+  gap: 0 !important;
+  padding: 0 !important;
+  min-height: 100%;
+}
+
+.stn-page:has(> .stm-embedded-flat) > :is(.stm-companion-banner, .stn-warn) {
+  margin: 10px 16px 4px;
+}
+
+.stn-page:has(> .stm-embedded-flat) > .stm-sub-tabs {
+  padding: 2px 16px 0;
+}
+
+.stn-page:has(> .stm-embedded-flat) > .stm-embedded-flat,
+.stn-page:has(> .stm-embedded-flat) > .stm-embedded-flat > .stm-inline-wb-slot {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.stm-sub-tabs {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--hair, rgba(214, 226, 248, 0.1));
+}
+
+.stm-sub-tab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 9px 0 10px;
+  font-size: 13px;
+  color: var(--t3, var(--t2));
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.stm-sub-tab:hover {
+  color: var(--t1);
+}
+
+.stm-sub-tab.active {
+  color: var(--t1);
+  font-weight: 650;
+}
+
+.stm-sub-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--stnd-accent, var(--accent, #5975a8));
+  border-radius: 2px;
+}
+
+.stm-sub-tab-sep {
+  width: 1px;
+  height: 11px;
+  background: var(--stnd-line, rgba(214, 226, 248, 0.2));
+  margin: 0 14px;
+  flex-shrink: 0;
+}
+
+.stm-sub-tab-import {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--t2);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.stm-sub-tab-import:hover {
+  background: var(--g3);
+  color: var(--t1);
+}
+
 /* 预设 / 世界书页顶部的苹果式分段切换条 + 一键导入入口 */
 .stm-workbench-top-row {
   display: flex;
@@ -4877,7 +4974,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-picker-slot .st-ps-picker-trigger {
   width: 100% !important;
   flex: 1 1 100% !important;
-  height: 36px !important;
+  height: 44px !important;
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-top-acts {
@@ -4937,21 +5034,36 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window {
-  --ps-bg-canvas: var(--g2, #181f2c);
-  --ps-bg-card: var(--g1, #121720);
+  --ps-bg-canvas: var(--stnd-bg1, var(--g1, #17191e));
+  --ps-bg-card: var(--stnd-bg1, var(--g1, #17191e));
   --ps-bg-track: var(--g3, rgba(148, 168, 204, 0.10));
-  --ps-border-subtle: var(--hair, rgba(214, 226, 248, 0.075));
+  --ps-border-subtle: var(--hair, rgba(214, 226, 248, 0.08));
   --ps-border-strong: var(--stnd-line, rgba(214, 226, 248, 0.14));
   --ps-text-main: var(--t1, #edf0f6);
   --ps-text-muted: var(--t2, rgba(232, 237, 248, 0.68));
-  --ps-ice: var(--accent, #5b8def);
+  --ps-ice: var(--stnd-accent, var(--accent, #5975a8));
   width: 100% !important;
   max-width: none !important;
-  height: min(82dvh, 860px) !important;
+  height: auto !important;
   max-height: none !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--hair) !important;
+  border-radius: 0 !important;
+  border: 0 !important;
   box-shadow: none !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+/* 内嵌通栏模式：隐藏重复的顶栏 .st-ps-header（外层二级 Tab 已直切排序管理与缝合） */
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-header {
+  display: none !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-body.is-flat-stitch,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-body.is-flat-stitch :is(.st-ps-col, .st-ps-pane, .st-ps-list) {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  flex: none !important;
 }
 
 /* 彻底打通「单独排序管理」与手机/窄屏的整页统一滚动：不再把列表困在 200px 的嵌套小滚动窗里，顶栏工具随上滑自然滚走，全屏展示条目 */
@@ -4987,17 +5099,41 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   }
 }
 
-/* 整页通滚时将底部「另存 / 导出 / 保存世界书」吸底置顶，滚到第几百条都能一键保存 */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-footer {
+/* 整页通滚时将底部「导出 / 另存 / 保存」及整理模式四键底栏实底贴底封严，不漏底层列表 */
+#stm_ps_workbench_modal.stm-embedded-stitcher,
+#stm_ps_workbench_modal.stm-embedded-stitcher > .st-ps-backdrop,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-wrap,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-body.is-flat-stitch,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-body.is-flat-stitch > .st-ps-col,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane.is-flat-surface {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-body.is-flat-stitch[data-mobile-pane='left'] > .st-ps-col-right,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-body.is-flat-stitch[data-mobile-pane='right'] > .st-ps-col-left {
+  display: none !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-list.is-flat {
+  flex: 1 1 auto !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-footer,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-organize-dock {
+  margin-top: auto !important;
   position: sticky !important;
-  bottom: -16px !important;
-  z-index: 18 !important;
-  padding: 8px 10px !important;
-  background: color-mix(in srgb, var(--g2, #181f2c) 94%, transparent) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  bottom: 0 !important;
+  z-index: 24 !important;
+  background: var(--stnd-bg1, var(--g1, #17191e)) !important;
   border-top: 1px solid var(--stnd-line, rgba(214, 226, 248, 0.14)) !important;
-  border-radius: 0 0 10px 10px !important;
+  border-radius: 0 !important;
+}
+
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-footer, .st-ps-organize-dock) {
+  background: var(--stnd-bg1, #ffffff) !important;
 }
 
 /* 选书/选位置弹窗固定在屏幕视口正中，不受长列表自然高度影响 */
@@ -5013,6 +5149,11 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-list {
   padding: 8px 10px !important;
   gap: 5px !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-list.is-flat {
+  padding: 0 !important;
+  gap: 0 !important;
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-idx-input {
@@ -5323,8 +5464,8 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   }
 
   #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window {
-    height: calc(100dvh - 156px) !important;
-    min-height: 460px !important;
+    height: auto !important;
+    min-height: 0 !important;
   }
 }
 
@@ -6187,13 +6328,12 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(
-  .st-ps-trig-kind,
   .st-ps-text-act,
   .st-ps-macro-tag.is-soft,
   .st-ps-inline-opt-label,
   .st-ps-section-divider,
   .st-ps-regex-picker-head,
-  .st-ps-beam-btn,
+  .st-ps-beam-btn:not(.is-primary),
   .st-ps-dialog-body
 ) {
   color: var(--t2, rgba(38, 36, 33, 0.72)) !important;
@@ -6203,7 +6343,6 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(
   .st-ps-auto-mode-badge,
   .st-ps-pair-tag.is-target,
-  .st-ps-trig-kind.is-target,
   .st-ps-picker-item-kind.is-wb,
   .st-ps-rx-tag.is-link,
   .st-ps-macro-tag.is-gate,
@@ -6237,7 +6376,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   border-color: var(--hair, rgba(40, 38, 34, 0.16)) !important;
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(.st-ps-picker-trigger:hover, .st-ps-picker-trigger.is-open) {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(.st-ps-picker-trigger:not(.st-ps-ab-picker):hover, .st-ps-picker-trigger:not(.st-ps-ab-picker).is-open) {
   background: var(--g2-hover, #e8e9ef) !important;
 }
 

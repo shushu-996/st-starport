@@ -82,8 +82,26 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   );
 }
 
-export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' | 'worldbook'; targetName?: string }) {
+export interface StitcherTargetRequest {
+  name: string;
+  seq: number;
+}
+
+export function EmbeddedStitcherView({
+  domain,
+  view = 'manage',
+  targetRequest = null,
+  defaultTargetName,
+}: {
+  domain: 'preset' | 'worldbook';
+  view?: 'manage' | 'stitch';
+  targetRequest?: StitcherTargetRequest | null;
+  defaultTargetName?: string;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const unmountRef = useRef<(() => void) | undefined>(undefined);
+  const appliedSeqRef = useRef<number>(0);
+  const mountedOnceRef = useRef<boolean>(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -96,27 +114,47 @@ export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' 
   }, []);
 
   useEffect(() => {
+    return () => {
+      mountedOnceRef.current = false;
+      try { unmountRef.current?.(); } catch { /* ignore */ }
+      unmountRef.current = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
     let alive = true;
-    let unmountFn: (() => void) | undefined;
-    const mode = domain === 'preset' ? 'manage_preset' : 'manage_wb';
-    setLoading(true);
+    const mode = domain === 'preset'
+      ? (view === 'stitch' ? 'preset' : 'manage_preset')
+      : (view === 'stitch' ? 'worldbook' : 'manage_wb');
+    const explicitTarget =
+      targetRequest && targetRequest.seq !== appliedSeqRef.current
+        ? targetRequest.name
+        : '';
+    if (targetRequest && targetRequest.seq !== appliedSeqRef.current) {
+      appliedSeqRef.current = targetRequest.seq;
+    }
+    if (!mountedOnceRef.current) {
+      setLoading(true);
+    }
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
-      unmountFn = m.unmountInlineStitcher;
-      await m.mountInlineStitcher(hostRef.current, mode, targetName);
-      if (alive) setLoading(false);
+      unmountRef.current = m.unmountInlineStitcher;
+      await m.mountInlineStitcher(hostRef.current, mode, explicitTarget, defaultTargetName ?? '');
+      if (alive) {
+        mountedOnceRef.current = true;
+        setLoading(false);
+      }
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline stitcher', err);
       if (alive) setLoading(false);
     });
     return () => {
       alive = false;
-      try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [domain, targetName]);
+  }, [domain, view, targetRequest, defaultTargetName]);
 
   return (
-    <div class="stm-embedded-host">
+    <div class="stm-embedded-host stm-embedded-flat">
       {loading && <div class="stn-empty">正在载入内置{domain === 'preset' ? '预设' : '世界书'}工作台…</div>}
       <div ref={hostRef} class="stm-inline-wb-slot" />
     </div>
