@@ -46,17 +46,20 @@ export function isTextEntryTarget(target: unknown): boolean {
   return false;
 }
 
-/** 包装只关心视口宽度变化的 `resize` 回调，软键盘弹收仅改变高度时直接零开销跳过。 */
-export function createWidthOnlyResizeHandler(
-  getWidth: () => number,
-  onWidthChange: (width: number) => void,
-): () => void {
-  let lastWidth = getWidth();
-  return () => {
-    const width = getWidth();
-    if (width <= 0 || width === lastWidth) return;
-    lastWidth = width;
-    onWidthChange(width);
+/** Publish observed layout width only when it actually changes. */
+export function createViewportWidthChanges(initial: number) {
+  let lastWidth = initial;
+  const listeners = new Set<(width: number) => void>();
+  return {
+    subscribe(listener: (width: number) => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    update(width: number): void {
+      if (!(width > 0) || width === lastWidth) return;
+      lastWidth = width;
+      for (const listener of listeners) listener(width);
+    },
   };
 }
 
@@ -264,6 +267,7 @@ export function createViewportFreezeController(adapter: ViewportGuardAdapter): V
 }
 
 let activeController: ViewportFreezeController | null = null;
+let widthChanges: ReturnType<typeof createViewportWidthChanges> | undefined;
 
 function readBrowserViewportSize(): { width: number; height: number } {
   const width = Math.round(window.innerWidth || document.documentElement.clientWidth || 0);
@@ -276,6 +280,7 @@ export function installMobileViewportGuard(): ViewportFreezeController {
   if (activeController) return activeController;
   const root = document.documentElement;
   let viewportSize = readBrowserViewportSize();
+  const widths = widthChanges = createViewportWidthChanges(viewportSize.width);
   const canObserveViewport = typeof ResizeObserver === 'function';
   // Mark only the StarPort surfaces that contain the focused editor. A class
   // on <html> makes even a native or third-party input invalidate page styles.
@@ -336,6 +341,7 @@ export function installMobileViewportGuard(): ViewportFreezeController {
     if (!(width > 0 && height > 0) || (width === viewportSize.width && height === viewportSize.height)) return;
     viewportSize = { width, height };
     ctrl.onViewportResize();
+    widths.update(width);
   };
 
   if (canObserveViewport) {
@@ -370,6 +376,12 @@ export function installMobileViewportGuard(): ViewportFreezeController {
   });
 
   return ctrl;
+}
+
+/** Reuse the guard's post-layout measurement instead of reading width inside resize events. */
+export function observeViewportWidth(listener: (width: number) => void): () => void {
+  installMobileViewportGuard();
+  return widthChanges!.subscribe(listener);
 }
 
 /** 将非紧急副作用（如 `#bg1` 遮罩重绘、酒馆 `saveSettingsDebounced` 序列化）排到软键盘收起动画稳定之后执行。 */

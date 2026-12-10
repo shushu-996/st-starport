@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createViewportFreezeController,
-  createWidthOnlyResizeHandler,
+  createViewportWidthChanges,
   isTextEntryTarget,
 } from './mobileViewportGuard';
 
@@ -32,20 +32,21 @@ describe('mobileViewportGuard', () => {
   });
 
   it('skips height-only resize bursts from mobile keyboards and fires only on real width changes', () => {
-    let width = 390;
+    const widths = createViewportWidthChanges(390);
     const calls: number[] = [];
-    const onResize = createWidthOnlyResizeHandler(() => width, (w) => calls.push(w));
+    const off = widths.subscribe((w) => calls.push(w));
 
-    // 软键盘弹起/收起连续触发 resize，但视口宽度始终是 390
-    onResize();
-    onResize();
-    onResize();
+    // Height-only changes deliver the same width and don't wake consumers.
+    widths.update(390);
+    widths.update(390);
+    widths.update(0);
     expect(calls).toEqual([]);
 
-    // 横屏旋转宽度变为 844
-    width = 844;
-    onResize();
-    onResize();
+    widths.update(844);
+    widths.update(844);
+    expect(calls).toEqual([844]);
+    off();
+    widths.update(390);
     expect(calls).toEqual([844]);
   });
 

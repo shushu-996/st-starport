@@ -6,7 +6,7 @@
  */
 import { signal } from '@preact/signals';
 import { getCompatStorage } from '../core/legacyCompat';
-import { installMobileViewportGuard, scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
+import { installMobileViewportGuard, observeViewportWidth, scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
 import { matchSearch } from '../core/text';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Menu } from '../ui/Menu';
@@ -775,12 +775,13 @@ export function initShellState(): void {
   keepPageInPlace();
   leftCollapsed.value = getCompatStorage(COLLAPSE_KEY) === '1';
   applyBodyClasses();
-  // 媒体查询的 change 事件有的环境不触发（老的 WebView、开发者工具缩放），再用 resize 兜底：
-  // 只在「手机 / 电脑」真的变了时才重排，平时 resize 只读一个布尔值
-  if (compactQuery) {
-    compactQuery.addEventListener?.('change', applyBodyClasses);
-    window.addEventListener('resize', () => { if (compactQuery.matches !== compact.value) applyBodyClasses(); });
-  } else window.addEventListener('resize', applyBodyClasses);
+  // Watch the breakpoint, and cover old WebViews with the shared width
+  // observer. Don't query media/layout on every keyboard resize.
+  compactQuery?.addEventListener?.('change', applyBodyClasses);
+  observeViewportWidth((width) => {
+    const next = compactQuery?.matches ?? width <= COMPACT_MAX;
+    if (next !== compact.value) applyBodyClasses();
+  });
   // Enable layout transitions only after the first layout, so the page doesn't slide around on load.
   setTimeout(() => document.body.classList.add('stn-shell-ready'), 800);
   const c = ctx();

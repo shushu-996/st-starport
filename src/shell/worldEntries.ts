@@ -11,7 +11,7 @@
  * 注意：酒馆只在条目展开时才生成编辑区（关键词输入框在里面），收起后还会把它拆掉，
  * 所以收起时的关键词从世界书数据里读。
  */
-import { createWidthOnlyResizeHandler } from '../core/mobileViewportGuard';
+import { observeViewportWidth } from '../core/mobileViewportGuard';
 import { ctx } from '../st/st';
 
 type Entries = Record<string, { key?: string[]; constant?: boolean }>;
@@ -203,9 +203,8 @@ export function installWorldEntries(tries = 0): void {
   } catch { /* ignore */ }
   window.addEventListener('stm:resources-mutated', () => flushSummaryCache());
   // 别人的排版可能只在某个宽度以下生效（手机横过来、拖窗口）；纯软键盘高度变化跳过强制样式重算
-  window.addEventListener(
-    'resize',
-    createWidthOnlyResizeHandler(() => window.innerWidth || document.documentElement.clientWidth || 0, detectMoved),
-  );
+  observeViewportWidth(() => {
+    if (document.body.classList.contains('stn-shell')) detectMoved();
+  });
   scan();
 }

@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { getCompatStorage } from '../core/legacyCompat';
 import { APP_NAME } from '../core/name';
+import { observeViewportWidth } from '../core/mobileViewportGuard';
 import { exportDiagnostics } from '../tools/diag';
 import { dismissBlockingHostOverlays } from './hostCompat';
 import { HubMastheadSwitcher } from './HubSwitcher';
@@ -28,18 +29,17 @@ const WIDTH_KEY = 'stn-dock-width';
 const MIN_W = 320;
 const DEFAULT_W = 440;
 
-function maxWidth(): number {
-  const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-  return Math.max(MIN_W, Math.floor(vw * 0.5));
+function maxWidth(viewportWidth = window.innerWidth || document.documentElement.clientWidth || 1280): number {
+  return Math.max(MIN_W, Math.floor(viewportWidth * 0.5));
 }
 
-function clampWidth(w: number): number {
-  return Math.round(Math.min(Math.max(MIN_W, w), maxWidth()));
+function clampWidth(w: number, viewportWidth?: number): number {
+  return Math.round(Math.min(Math.max(MIN_W, w), maxWidth(viewportWidth)));
 }
 
-function loadWidth(): number {
+function loadWidth(viewportWidth?: number): number {
   const saved = Number(getCompatStorage(WIDTH_KEY));
-  return clampWidth(Number.isFinite(saved) && saved > 0 ? saved : DEFAULT_W);
+  return clampWidth(Number.isFinite(saved) && saved > 0 ? saved : DEFAULT_W, viewportWidth);
 }
 
 function setDockWidth(w: number): void {
@@ -71,16 +71,12 @@ export function Panel() {
     }
     detectThemeLayout();
     setDockWidth(loadWidth());
-    let viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-    const onResize = () => {
-      // In some mobile WebViews the keyboard sends resize events for each height change.
-      // These dock calculations only depend on width; leave the browser's focus/scroll alone.
-      const width = window.innerWidth || document.documentElement.clientWidth;
-      if (width === viewportWidth) return;
-      viewportWidth = width;
+    // The dock only depends on width; height-only keyboard changes never
+    // need to read layout or recheck the host theme from a resize listener.
+    const stopObservingWidth = observeViewportWidth((width) => {
       detectThemeLayout();
-      setDockWidth(loadWidth());
-    };
+      setDockWidth(loadWidth(width));
+    });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || (window.innerWidth || 1280) > 1000) return;
       const dock = dockRef.current;
@@ -88,10 +84,9 @@ export function Panel() {
       if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;
       panelOpen.value = false;
     };
-    window.addEventListener('resize', onResize);
     document.addEventListener('keydown', onKey, true);
     return () => {
-      window.removeEventListener('resize', onResize);
+      stopObservingWidth();
       document.removeEventListener('keydown', onKey, true);
     };
   }, [open]);
