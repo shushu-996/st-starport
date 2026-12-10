@@ -82,8 +82,13 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   );
 }
 
-export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' | 'worldbook'; targetName?: string }) {
+export function EmbeddedStitcherView({ domain, targetName, view = 'manage' }: {
+  domain: 'preset' | 'worldbook';
+  targetName?: string;
+  view?: 'manage' | 'stitch';
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const mountedTarget = useRef<{ domain: typeof domain; targetName?: string }>();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -98,12 +103,15 @@ export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' 
   useEffect(() => {
     let alive = true;
     let unmountFn: (() => void) | undefined;
-    const mode = domain === 'preset' ? 'manage_preset' : 'manage_wb';
+    const mode = view === 'stitch' ? domain : domain === 'preset' ? 'manage_preset' : 'manage_wb';
     setLoading(true);
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
       unmountFn = m.unmountInlineStitcher;
-      await m.mountInlineStitcher(hostRef.current, mode, targetName);
+      const previous = mountedTarget.current;
+      const requested = previous?.domain === domain && previous.targetName === targetName ? undefined : targetName;
+      mountedTarget.current = { domain, targetName };
+      await m.mountInlineStitcher(hostRef.current, mode, requested);
       if (alive) setLoading(false);
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline stitcher', err);
@@ -113,7 +121,7 @@ export function EmbeddedStitcherView({ domain, targetName }: { domain: 'preset' 
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [domain, targetName]);
+  }, [domain, targetName, view]);
 
   return (
     <div class="stm-embedded-host">

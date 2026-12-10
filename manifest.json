@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.66.js",
-  "css": "dist/style-3.2.22-test.66.css",
+  "js": "dist/entry-3.2.22-test.67.js",
+  "css": "dist/style-3.2.22-test.67.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.66",
+  "version": "3.2.22-test.67",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复聊天中途更换人设时头像显示串楼，保护现有楼层显示，并让新楼和顶栏使用同一条轮换记录。"
+  "stn_whats_new": "重构预设和世界书排序管理，新增紧凑浮层、行内编辑与手机整理模式。"
 }

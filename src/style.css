@@ -4453,85 +4453,67 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   color: var(--t2);
 }
 
-/* 预设 / 世界书页顶部的苹果式分段切换条 + 一键导入入口 */
-.stm-workbench-top-row {
+/* Let the footer meet the scrolling workbench's viewport edge. */
+:is(.stn-sheet-body, .stn-body):has(> .stm-resource-manage-page) {
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+
+:is(.stn-sheet.stn-scope, .stn-panel, .stn-scope) .stm-resource-manage-page.stn-page {
+  gap: 0;
+}
+
+.stm-resource-manage-page > .stm-resource-tabs {
+  padding-inline: 8px;
+}
+
+/* 预设与世界书的二级导航 */
+.stm-resource-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  border-bottom: 1px solid var(--hair);
 }
 
-.stm-workbench-mode-bar {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  margin-bottom: 8px;
-  border-radius: 10px;
-  background: var(--g3);
+.stm-resource-tabs button {
+  position: relative;
+  min-height: 38px;
+  padding: 0 clamp(8px, 2.3vw, 16px);
   border: 0;
-}
-
-.stm-workbench-top-row > .stm-workbench-mode-bar {
-  margin-bottom: 0;
-}
-
-.stm-workbench-import-btn {
-  flex: 0 0 auto;
-  min-height: 39px !important;
-  height: 39px !important;
-  padding: 0 12px !important;
-  border-radius: 10px !important;
-  white-space: nowrap;
-}
-
-.stm-workbench-mode-bar button {
-  flex: 1 1 0%;
-  min-width: 0;
-  min-height: 33px;
-  padding: 5px 12px;
-  border: 0;
-  border-radius: 7.5px;
   background: transparent;
   color: var(--t2);
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: background 0.12s ease, color 0.12s ease;
+  cursor: pointer;
 }
 
-.stm-workbench-mode-bar button:hover {
+.stm-resource-tabs button + button::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  width: 1px;
+  height: 11px;
+  background: var(--stnd-line, var(--hair));
+  transform: translateY(-50%);
+}
+
+.stm-resource-tabs button[aria-pressed="true"] {
   color: var(--t1);
+  font-weight: 700;
 }
 
-.stm-workbench-mode-bar button.active {
-  background: rgba(255, 255, 255, 0.11);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
-  color: var(--t1);
-  font-weight: 600;
+.stm-resource-tabs button[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 8px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--stnd-accent, #5975a8);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-workbench-mode-bar button.active {
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-@media (max-width: 520px) {
-  .stm-workbench-mode-bar button {
-    font-size: 12px;
-    padding: 4px 6px;
-    gap: 4px;
-  }
+.stm-resource-library-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* 库列表实时搜索框与最大滚动高度保护 */
@@ -4859,38 +4841,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   }
 }
 
-/* 内嵌态已隐藏第三层「管理预设/管理世界书」切换条：宽屏下目标选择器居左、管理按钮组居右同行；手机窄屏下选择器占满第一行、按钮组规整落在第二行，杜绝「备份」单独悬在空行上 */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-top-row {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  gap: 6px 8px !important;
-}
-
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-picker-slot {
-  order: 0 !important;
-  flex: 1 1 200px !important;
-  min-width: 170px !important;
-  width: auto !important;
-}
-
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-picker-slot .st-ps-picker-trigger {
-  width: 100% !important;
-  flex: 1 1 100% !important;
-  height: 36px !important;
-}
-
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-manage-top-acts {
-  order: 1 !important;
-  margin-left: auto !important;
-  flex: 0 0 auto !important;
-  display: inline-flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  gap: 5px !important;
-}
-
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane-top {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-pane-top {
   padding: 8px 10px !important;
   display: flex !important;
   flex-direction: column !important;
@@ -4988,7 +4939,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* 整页通滚时将底部「另存 / 导出 / 保存世界书」吸底置顶，滚到第几百条都能一键保存 */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-footer {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-footer:not(.st-ps-flat-footer) {
   position: sticky !important;
   bottom: -16px !important;
   z-index: 18 !important;
@@ -5010,12 +4961,12 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* 压缩条目卡片高度（修复 .stn-scope input 的 min-height:36px 把行号与 Order 框撑成大黑块，并重排紧凑行高） */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-list {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-list {
   padding: 8px 10px !important;
   gap: 5px !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-idx-input {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-idx-input {
   min-height: 0 !important;
   height: 20px !important;
   width: 30px !important;
@@ -5025,12 +4976,12 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   border-radius: 4px !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-idx-input.is-batch {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-idx-input.is-batch {
   width: 42px !important;
   height: 22px !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-order-chip {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-order-chip {
   min-height: 0 !important;
   height: 20px !important;
   padding: 0 5px !important;
@@ -5039,7 +4990,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   border-radius: 4px !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-order-input {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-order-input {
   min-height: 0 !important;
   height: 16px !important;
   width: 36px !important;
@@ -5051,11 +5002,11 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: rgba(0, 0, 0, 0.26) !important;
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-order-input {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-order-input {
   background: rgba(0, 0, 0, 0.07) !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-enable-pill {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-enable-pill {
   min-height: 0 !important;
   height: 20px !important;
   padding: 0 7px !important;
@@ -5064,7 +5015,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   font-size: 10.5px !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-drag-handle {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-drag-handle {
   width: 22px !important;
   height: 24px !important;
   margin: 0 -2px !important;
@@ -5072,26 +5023,26 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* 宽屏单行紧凑排布（每条约 38px 高，标题在左、Order 与按钮在右） */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-row > .st-ps-row-head {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row > .st-ps-row-head {
   padding: 5px 10px !important;
   min-height: 36px !important;
   gap: 7px !important;
 }
 
 @container stm-wb-slot (min-width: 681px) {
-  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-row > .st-ps-row-head > .st-ps-row-main {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row > .st-ps-row-head > .st-ps-row-main {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-row > .st-ps-row-head .st-ps-row-title-line {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row > .st-ps-row-head .st-ps-row-title-line {
     flex: 1 1 0% !important;
     min-width: 0 !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-row > .st-ps-row-head .st-ps-row-title {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row > .st-ps-row-head .st-ps-row-title {
     display: block !important;
     white-space: nowrap !important;
     overflow: hidden !important;
@@ -5099,7 +5050,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
     font-size: 13px !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-row > .st-ps-row-head .st-ps-row-meta-line {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row > .st-ps-row-head .st-ps-row-meta-line {
     flex: 0 0 auto !important;
     flex-wrap: nowrap !important;
     gap: 5px !important;
@@ -5108,7 +5059,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 
 /* 窄屏与手机端紧凑两行卡片（每条从 ~160px 降至 ~56px：第一行铺满显示完整单行标题+开关，第二行紧凑展示 @D/Order/字数 + 操作图标） */
 @container stm-wb-slot (max-width: 680px) {
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
@@ -5117,40 +5068,40 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
     gap: 4px 6px !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head::before {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head::before {
     content: '';
     order: 9;
     flex: 0 0 100%;
     height: 0;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-row-main {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-row-main {
     display: contents !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-cb {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-cb {
     order: 1;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-drag-handle {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-drag-handle {
     order: 2;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > :is(.st-ps-idx-input, .st-ps-idx) {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > :is(.st-ps-idx-input, .st-ps-idx) {
     order: 3;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-lamp {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-lamp {
     order: 4;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head .st-ps-row-title-line {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head .st-ps-row-title-line {
     order: 5;
     flex: 1 1 0% !important;
     min-width: 72px !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head .st-ps-row-title {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head .st-ps-row-title {
     display: block !important;
     white-space: nowrap !important;
     overflow: hidden !important;
@@ -5160,12 +5111,12 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
     line-height: 1.35 !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-enable-pill {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-enable-pill {
     order: 6;
     margin-left: auto !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head .st-ps-row-meta-line {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head .st-ps-row-meta-line {
     order: 10;
     flex: 1 1 0% !important;
     min-width: 0 !important;
@@ -5176,31 +5127,43 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
     padding-left: 18px !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head .st-ps-row-meta-line::-webkit-scrollbar {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head .st-ps-row-meta-line::-webkit-scrollbar {
     display: none;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-inline-unsew-btn {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-inline-unsew-btn {
     order: 11;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row):not(.is-marker) > .st-ps-row-head > .st-ps-row-btns {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row:not(.is-marker) > .st-ps-row-head > .st-ps-row-btns {
     order: 12;
     margin-left: auto !important;
     gap: 2px !important;
     flex-shrink: 0 !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-manage-row, .st-ps-target-row) .st-ps-icon-act {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-target-row .st-ps-icon-act {
     width: 24px !important;
     height: 22px !important;
   }
 
-  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-row.is-marker > .st-ps-row-head {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row.is-marker > .st-ps-row-head {
     padding: 4px 9px !important;
     min-height: 32px !important;
     gap: 5px !important;
   }
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-header:has(~ .st-ps-manage-wrap),
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-header-center,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-domain-row {
+  display: none !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
 }
 
 /* 内嵌时隐藏重复的「预设与世界书缝合管理 v1.x」大标题以及第三层「管理预设/管理世界书」切换条，消除双层边框套盒 */
@@ -6114,7 +6077,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: var(--g2-hover, #e8e9ef);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-group-body {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-group-body {
   background: var(--g3, rgba(40, 38, 34, 0.065));
   border-top-color: var(--hair, rgba(40, 38, 34, 0.1));
 }
@@ -6127,12 +6090,12 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: rgba(38, 36, 33, 0.4);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-group-card {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-group-card {
   border-color: var(--hair, rgba(40, 38, 34, 0.12));
   background: rgba(40, 38, 34, 0.018);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-group-card.is-open {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-group-card.is-open {
   border-color: var(--stnd-line, rgba(40, 38, 34, 0.18));
   background: rgba(40, 38, 34, 0.026);
 }
@@ -6208,7 +6171,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   .st-ps-rx-tag.is-link,
   .st-ps-macro-tag.is-gate,
   .st-ps-wi-slot-tag,
-  .st-ps-order-chip,
+  .st-ps-order-chip:not(.is-const, .is-key),
   .st-ps-insert-line
 ) {
   color: var(--ps-ice-text, #1769aa) !important;
@@ -6231,7 +6194,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* 写死的深色底：序号框、代码框、编辑标题、下拉触发器悬停 */
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window :is(.st-ps-idx-input, .st-ps-code-box, .st-ps-ed-title) {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) :is(.st-ps-idx-input, .st-ps-code-box, .st-ps-ed-title) {
   background: var(--g2, #ffffff) !important;
   color: var(--t1, #262421) !important;
   border-color: var(--hair, rgba(40, 38, 34, 0.16)) !important;
@@ -6241,22 +6204,22 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: var(--g2-hover, #e8e9ef) !important;
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-row:not(.is-marker):not(.is-checked):not(.is-staged):not(.is-anchor-target) {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row:not(.is-marker):not(.is-checked):not(.is-staged):not(.is-anchor-target) {
   background: rgba(0, 0, 0, 0.018);
   border-color: rgba(0, 0, 0, 0.055);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-row:not(.is-marker):hover {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-row:not(.is-marker):hover {
   background: rgba(0, 0, 0, 0.042);
   border-color: rgba(0, 0, 0, 0.11);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-group-card {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-group-card {
   background: rgba(0, 0, 0, 0.02);
   border-color: rgba(0, 0, 0, 0.075);
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-group-body {
+:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window .st-ps-pane:not(.st-ps-flat-manage) .st-ps-group-body {
   background: rgba(255, 255, 255, 0.55);
   border-top-color: rgba(0, 0, 0, 0.06);
 }
