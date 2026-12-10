@@ -28,7 +28,7 @@ export const ACCENTS: { id: string; label: string; color: string }[] = [
 /** 工具箱自带的三套美化。preview 只用来在「美化」标签里画小样。 */
 export const LOOKS: { id: string; label: string; desc: string; preview: { canvas: string; panel: string; text: string; sub: string } }[] = [
   { id: 'dark', label: '午夜深海', desc: '苹果风冷调午夜深色，干净克制不刺眼', preview: { canvas: '#0d1117', panel: '#181f2c', text: '#edf0f6', sub: '#8e9bb2' } },
-  { id: 'light', label: '纯净浅昼', desc: '中性雪白浅色，纯净无色偏', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#1a1a1a', sub: '#606060' } },
+  { id: 'light', label: '纯净浅昼', desc: '浅灰衬白，层次清晰', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#1a1a1a', sub: '#606060' } },
   { id: 'warm', label: '护眼暖纸', desc: '暖黄纸色，长篇久看不累', preview: { canvas: '#f4ecd8', panel: '#faf4e4', text: '#3b2f22', sub: '#8d7c63' } },
 ];
 export const lookId = signal('dark');

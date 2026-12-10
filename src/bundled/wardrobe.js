@@ -6226,7 +6226,7 @@ function renderWardrobeFilterPicker(kind, label, value, choices) {
   </div>`;
 }
 
-function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers, inOverflow = false) {
+function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers) {
   const active = state.activeFilter;
   const activeExtra = !['all', 'global', 'dedicated', 'chatted'].includes(active);
   const nodes = buildCustomGroupHierarchy(customGroups);
@@ -6239,21 +6239,17 @@ function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungro
       ? [{ id: node.group.id, label: node.group.name + ' (' + node.uniqueCount + ')' }]
       : [{ id: node.sectionId, label: node.parentName + ' · 全部 (' + node.uniqueCount + ')' },
          ...node.children.map(child => ({ id: child.group.id, label: '　├ ' + child.childName + ' (' + child.group.members.length + ')' }))])];
-  const content = `
+  return `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-filter-menu ${activeExtra ? 'is-filtering' : ''}">
+    <summary class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>筛选</span></summary>
+    <div class="st-pw-action-menu-items st-pw-filter-card">
       <div class="st-pw-filter-heading"><strong>更多筛选</strong><button type="button" class="st-pw-filter-pill st-pw-filter-reset" data-filter="all">重置</button></div>
       <div class="st-pw-filter-field"><span>快捷标签</span><div class="st-pw-filter-chips">
         ${chip('fav', '<i class="fa-solid fa-star" aria-hidden="true"></i> 收藏', personas.filter(p => p.meta.favorite).length)}
         ${chip('ungrouped', '未分组', ungroupedMembers.length)}
       </div></div>
       ${renderWardrobeFilterPicker('character', '按角色筛选', active, chars)}
-      ${renderWardrobeFilterPicker('group', '按分组筛选', active, groups)}`;
-  if (inOverflow) return `<div class="st-pw-filter-card" data-pw-mobile-filters hidden>
-    <button type="button" data-pw-filter-back><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 返回操作</button>
-    ${content}
-  </div>`;
-  return `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-filter-menu ${activeExtra ? 'is-filtering' : ''}">
-    <summary class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>筛选</span></summary>
-    <div class="st-pw-action-menu-items st-pw-filter-card">${content}</div>
+      ${renderWardrobeFilterPicker('group', '按分组筛选', active, groups)}
+    </div>
   </details>`;
 }
 
@@ -6436,8 +6432,6 @@ function renderLeftHeaderControlsHtml({
   compact = false,
   customGroups = [],
   filterMenu = '',
-  compactPhone = false,
-  activeExtras = '',
   searchId,
   charSelectId,
   hostChars,
@@ -6540,9 +6534,15 @@ function renderLeftHeaderControlsHtml({
   fragment.innerHTML = markup.slice(start);
   const from = selector => fragment.content.querySelector(selector)?.outerHTML || '';
   const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i> `;
-  const quickActions = `${from('.st-pw-import-share-pack-btn')}
-    ${from('.st-pw-toggle-multi-btn').replace('>\n        ', '>\n        ' + icon('square-check'))}`;
-  const maintenance = `
+  return markup.slice(0, start) + `<div class="st-pw-compact-search">
+      ${icon('magnifying-glass')}${from('.st-pw-sidebar-search')}
+      ${renderWardrobeMenu('新建菜单', from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建')}
+    </div>
+    <div class="st-pw-home-quick-actions">
+      ${from('.st-pw-import-share-pack-btn')}
+      ${from('.st-pw-toggle-multi-btn').replace('>\n        ', '>\n        ' + icon('square-check'))}
+      ${filterMenu}
+      <div class="st-pw-organize-wrap">${renderWardrobeMenu('整理人设', `
         <span class="st-pw-menu-section">分组整理</span>
         <button type="button" class="st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" aria-pressed="${Boolean(settings.autoGroupSameName)}">
           ${icon('user-group')}<span>同名成组</span>${sameNameGroupCount ? `<small>${sameNameGroupCount}</small>` : ''}
@@ -6554,23 +6554,9 @@ function renderLeftHeaderControlsHtml({
         <button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>${icon('sort')}<span>调整分组顺序</span></button>
         <span class="st-pw-menu-section">数据维护</span>
         <button type="button" class="st-pw-scan-history-btn st-pw-home-scan-btn" ${state.isScanningHistory ? 'disabled' : ''}>${icon('chart-simple')}<span>扫描使用统计</span></button>
-        <button type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>`;
-  const organize = `<div class="st-pw-organize-wrap${compactPhone && !['all', 'global', 'dedicated', 'chatted'].includes(state.activeFilter) ? ' is-filtering' : ''}">
-    ${renderWardrobeMenu(compactPhone ? '更多操作' : '整理人设', compactPhone ? `
-      ${quickActions}
-      <button type="button" data-pw-show-filters>${icon('filter')}<span>筛选</span>${icon('chevron-right')}</button>
-      ${maintenance}
-      ${activeExtras ? `<span class="st-pw-menu-section">当前人设</span>${activeExtras}` : ''}
-      ${filterMenu}
-    ` : maintenance)}
-    <span class="st-pw-scan-indicator" aria-hidden="true" hidden></span>
-  </div>`;
-  return markup.slice(0, start) + `<div class="st-pw-compact-search">
-      ${icon('magnifying-glass')}${from('.st-pw-sidebar-search')}
-      ${renderWardrobeMenu('新建菜单', from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建')}
-      ${compactPhone ? organize : ''}
-    </div>
-    ${compactPhone ? '' : `<div class="st-pw-home-quick-actions">${quickActions}${filterMenu}${organize}</div>`}`;
+        <button type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>
+      `)}<span class="st-pw-scan-indicator" aria-hidden="true" hidden></span></div>
+    </div>`;
 
 }
 
@@ -6641,7 +6627,6 @@ function renderWardrobeModalContent({ force = false } = {}) {
     : [];
 
   const isEmbedded = modal.classList.contains('stm-embedded-wardrobe');
-  const compactPhone = isEmbedded && window.matchMedia('(max-width: 899px)').matches;
   const bulkMode = isEmbedded && state.multiSelectMode;
   const inline = isEmbedded ? state.inlineOptions : null;
   const inlineDetail = inline?.detail;
@@ -6658,13 +6643,13 @@ function renderWardrobeModalContent({ force = false } = {}) {
       title="打开当前 User 详情">${sanitizeHtml(activePersona.name)}</button>` : '<strong>无</strong>'}
     <span class="st-pw-active-label">当前生效</span>
     <button type="button" class="st-pw-preview-active-prompt-btn" aria-label="生效预览">预览 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-  </div>` : '';
-  const compactExtras = isEmbedded && (activePersona?.lorebook || activeExtraBooks.length || activeTraits.length) ? `<div class="st-pw-active-extras">
+  </div>
+  ${activePersona?.lorebook || activeExtraBooks.length || activeTraits.length ? `<div class="st-pw-active-extras">
     ${activePersona?.lorebook ? `<span>世界书：${sanitizeHtml(activePersona.lorebook)}</span>
       <button type="button" class="st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>
       <button type="button" class="st-pw-act-jump-book" data-book="${escapeAttr(activePersona.lorebook)}">跳转</button>` : ''}
     ${activeExtraBooks.length || activeTraits.length ? `<span>附加书 ${activeExtraBooks.length} · 随身设定 ${activeTraits.length}</span>` : ''}
-  </div>` : '';
+  </div>` : ''}` : '';
   const nextModalHtml = `
     <div class="st-pw-wardrobe-dialog" role="dialog" aria-modal="true">
       ${isEmbedded ? '' : `<div class="st-pw-modal-header">
@@ -6696,14 +6681,12 @@ function renderWardrobeModalContent({ force = false } = {}) {
 
       <div class="st-pw-workbench ${bulkMode ? 'st-pw-bulk-mode' : ''} ${useDetailPage ? 'st-pw-show-detail' : 'st-pw-show-list'}${inlineDetail ? ' st-pw-external-detail' : ''}"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
         <aside class="st-pw-sidebar" tabindex="-1" aria-label="人设列表">
-          ${bulkMode ? renderWardrobeBulkHeader() : `${isEmbedded ? '<div class="st-pw-wardrobe-home-card">' + compactActive + (compactPhone ? '' : compactExtras) : ''}
+          ${bulkMode ? renderWardrobeBulkHeader() : `${isEmbedded ? '<div class="st-pw-wardrobe-home-card">' + compactActive : ''}
           ${renderLeftHeaderControlsHtml({
             mode: 'modal',
             compact: isEmbedded,
             customGroups,
-            compactPhone,
-            activeExtras: compactPhone ? compactExtras : '',
-            filterMenu: isEmbedded ? renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers, compactPhone) : '',
+            filterMenu: isEmbedded ? renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungroupedMembers) : '',
             searchId: 'st_pw_search_input',
             charSelectId: 'st_pw_create_char_group_select',
             hostChars,
@@ -6718,7 +6701,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
               <span data-pw-scan-label role="status"></span><strong data-pw-scan-count></strong>
             </div><progress aria-label="扫描使用统计进度"></progress>
           </div></div>` : ''}
-          ${compactPhone && !reordering ? '<div class="st-pw-mobile-band" aria-hidden="true"></div>' : ''}
+          ${isEmbedded && !reordering ? '<div class="st-pw-mobile-band" aria-hidden="true"></div>' : ''}
           ${reordering ? '' : compactPrefs}
           ${reordering || isEmbedded ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}`}
 
@@ -8764,24 +8747,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   });
 
   modal.querySelectorAll('.st-pw-action-menu').forEach((menu) => {
-    const mobileFilters = menu.querySelector('[data-pw-mobile-filters]');
-    const showFilters = menu.querySelector('[data-pw-show-filters]');
-    const back = mobileFilters?.querySelector('[data-pw-filter-back]');
-    if (mobileFilters) {
-      const menuItems = [...mobileFilters.parentElement.children].filter(el => el !== mobileFilters);
-      const setFilterView = (show, focus = true) => {
-        mobileFilters.hidden = !show;
-        menuItems.forEach(el => { el.hidden = show; });
-        mobileFilters.parentElement.scrollTop = 0;
-        if (focus) (show ? back : showFilters)?.focus({ preventScroll: true });
-        menu.dispatchEvent(new Event('wardrobe-view-change'));
-      };
-      showFilters?.addEventListener('click', () => setFilterView(true));
-      back?.addEventListener('click', () => setFilterView(false));
-      menu.addEventListener('toggle', () => {
-        if (!menu.open && !mobileFilters.hidden) setFilterView(false, false);
-      });
-    }
     if (menu.classList.contains('st-pw-quiet-menu')) {
       const trigger = menu.querySelector('summary');
       const options = menu.querySelector('.st-pw-action-menu-items');
@@ -8791,8 +8756,8 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
           if (event.newState === 'closed' && menu.open) menu.open = false;
         });
         const viewport = window.visualViewport;
+        const filterCard = options.classList.contains('st-pw-filter-card');
         const place = () => {
-          const filterCard = options.classList.contains('st-pw-filter-card') || (mobileFilters && !mobileFilters.hidden);
           if (!menu.isConnected || !menu.open || !options.matches(':popover-open')) return;
           const anchor = trigger.getBoundingClientRect();
           const dialog = modal.querySelector('.st-pw-wardrobe-dialog').getBoundingClientRect();
@@ -8817,7 +8782,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
           window.removeEventListener('resize', place);
           if (modal.wardrobePopoverCleanup === release) modal.wardrobePopoverCleanup = null;
         };
-        menu.addEventListener('wardrobe-view-change', place);
         menu.addEventListener('toggle', () => {
           if (!menu.isConnected) return release();
           if (!menu.open) {
@@ -8838,7 +8802,7 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
     });
     menu.addEventListener('click', (event) => {
-      if (event.target.closest('button:not(:disabled):not([data-pw-show-filters]):not([data-pw-filter-back])')) menu.open = false;
+      if (event.target.closest('button:not(:disabled)')) menu.open = false;
     });
     menu.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !menu.open) return;
@@ -8904,8 +8868,6 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   modal.querySelectorAll('.st-pw-import-share-pack-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const menu = btn.closest('details');
-      if (menu) menu.open = false;
       triggerImportPersonaSharePack();
     });
   });
@@ -13112,9 +13074,7 @@ export async function onDisable() {
   document.querySelector('#st_pw_inline_left_panel')?.remove();
   document.querySelector('#st_pw_group_member_modal')?.remove();
   document.querySelector('#st_pw_chat_picker_modal')?.remove();
-  const wardrobe = document.querySelector('#stm_pw_wardrobe_modal');
-  wardrobe?.wardrobePhoneCleanup?.();
-  wardrobe?.remove();
+  document.querySelector('#stm_pw_wardrobe_modal')?.remove();
   document.querySelector('#st_pw_wb_inspector_modal')?.remove();
   document.querySelector('#st_pw_preview_modal')?.remove();
   document.querySelector('#st_pw_native_persona_helper')?.remove();
@@ -13181,14 +13141,6 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
   bindModalBackdropEvents(modal);
   bindAvatarErrorFallback(modal);
   modal.classList.remove('st-pw-hidden');
-  modal.wardrobePhoneCleanup?.();
-  const phone = window.matchMedia('(max-width: 899px)');
-  const onPhoneChange = () => renderWardrobeModalContent({ force: true });
-  phone.addEventListener('change', onPhoneChange);
-  modal.wardrobePhoneCleanup = () => {
-    phone.removeEventListener('change', onPhoneChange);
-    modal.wardrobePhoneCleanup = null;
-  };
   invalidateRenderedHtmlCache();
   renderWardrobeModalContent({ force: true });
 }
@@ -13201,7 +13153,6 @@ export function unmountInlineWardrobe() {
   state.wardrobeDraft = null;
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
-    modal.wardrobePhoneCleanup?.();
     modal.wardrobePopoverCleanup?.();
     modal.wardrobeCharacterPickerCleanup?.();
     modal.classList.add('st-pw-hidden');
@@ -13214,7 +13165,6 @@ export async function openStandaloneWardrobeModal(initialAvatarId = null) {
   state.inlineOptions = null;
   const existing = document.querySelector('#stm_pw_wardrobe_modal');
   if (existing && existing.classList.contains('stm-embedded-wardrobe')) {
-    existing.wardrobePhoneCleanup?.();
     existing.classList.remove('stm-embedded-wardrobe');
     document.body.appendChild(existing);
   }

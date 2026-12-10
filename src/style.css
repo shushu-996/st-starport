@@ -10363,7 +10363,8 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-body { padding-inline: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-reorder-head { padding-inline: var(--pw-flat-inset); }
 
-/* Phone wardrobe is one continuous surface below the StarPort module bar. */
+/* Keep the original quick actions and put a separate band below them on phones. */
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-mobile-band { display: none; }
 @media (max-width: 899px) {
   .stn-dock:has(> .stn-body > .stn-dock-global > .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
     box-sizing: border-box;
@@ -10390,39 +10391,8 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe > .st-pw-wardrobe-dialog {
     margin: 0; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
   }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-banner {
-    box-sizing: border-box; background: var(--stnd-bg1); border-radius: 10px;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-label {
-    padding-inline: 0; border: 0; background: transparent;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-label::before { content: "· "; }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search {
-    grid-template-columns: minmax(0, 1fr) auto 34px; gap: 6px;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search input.st-pw-themed-search {
-    min-width: 0; width: 100%; box-sizing: border-box; margin: 0;
-    background-color: var(--stnd-bg1) !important;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search > .st-pw-organize-wrap > details > summary {
-    width: 34px; min-width: 34px; height: 34px; min-height: 34px; box-sizing: border-box;
-    padding: 0; background: var(--stnd-bg1); border: 0;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search > .st-pw-organize-wrap.is-filtering > details > summary {
-    color: var(--st-pw-accent);
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-four-filters {
-    border-top: 0; padding-block: 1px 8px !important;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-four-filters .st-pw-filter-pill {
-    border-radius: 999px !important;
-    font-size: clamp(12px, 3.53vw, 14px) !important;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-four-filters button.st-pw-filter-pill.active {
-    background: color-mix(in srgb, var(--st-pw-accent) 12%, transparent) !important;
-  }
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-mobile-band {
-    box-sizing: border-box; flex: 0 0 8px; height: 8px;
+    display: block; box-sizing: border-box; flex: 0 0 12px; height: 12px;
     background: var(--stnd-canvas, var(--stnd-bg1));
     border-block: 1px solid var(--stnd-hairline);
   }
@@ -10432,18 +10402,7 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-folder-header {
     background-color: var(--stnd-bg2);
   }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-organize-wrap .st-pw-quiet-menu .st-pw-action-menu-items > [hidden] {
-    display: none !important;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-organize-wrap .st-pw-filter-card:not([hidden]) {
-    box-sizing: border-box; display: grid; gap: 9px;
-    width: min(300px, calc(100vw - 40px)); padding: 4px;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe [data-pw-filter-back] {
-    padding: 1px 5px; min-height: 28px; border: 0; background: transparent;
-    color: var(--st-pw-em); text-align: start; cursor: pointer;
-  }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-organize-wrap > details .st-pw-active-extras { padding: 3px 9px; }
+
 }
 
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-pane {
