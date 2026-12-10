@@ -615,7 +615,7 @@ function PresetsPage() {
   const back = GLOBAL_TAB_LABELS.presets;
   const org = organizing.value === 'preset';
   return (
-    <div class={`stn-page${tabMode === 'manage' ? ' stm-resource-manage-page' : ''}`}>
+    <div class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}`}>
       <CompanionTakeoverBanner />
       <div class="stm-resource-tabs" role="group" aria-label="预设工作台">
         <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
@@ -992,7 +992,7 @@ function WorldsPage() {
     '';
   const org = organizing.value === 'world';
   return (
-    <div class={`stn-page${tabMode === 'manage' ? ' stm-resource-manage-page' : ''}`}>
+    <div class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && missing.length > 0 && (
         <div class="stn-warn stn-row-between">

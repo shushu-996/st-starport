@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.2.22-test.84.js",
-  "css": "dist/style-3.2.22-test.84.css",
+  "js": "dist/entry-3.2.22-test.85.js",
+  "css": "dist/style-3.2.22-test.85.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.2.22-test.84",
+  "version": "3.2.22-test.85",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复预设和世界书缝合页 A/B 名称被裁掉的问题，更新预设绑定正则与脚本区域。"
+  "stn_whats_new": "预设缝合和世界书缝合改为通栏布局，列表与保存栏贴齐星航台面板。"
 }

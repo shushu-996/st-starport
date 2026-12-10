@@ -4454,40 +4454,40 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* Let the footer meet the scrolling workbench's viewport edge. */
-:is(.stn-sheet-body, .stn-body):has(> .stm-resource-manage-page) {
+:is(.stn-sheet-body, .stn-body):has(> .stm-resource-workbench-page) {
   padding: 0;
   scrollbar-gutter: auto;
 }
 
-:is(.stn-sheet.stn-scope, .stn-panel, .stn-scope) .stm-resource-manage-page.stn-page {
+:is(.stn-sheet.stn-scope, .stn-panel, .stn-scope) .stm-resource-workbench-page.stn-page {
   flex: 1 0 auto;
   min-height: 100%;
   gap: 0;
 }
 
-.stn-dock-global:has(> .stm-resource-manage-page) {
+.stn-dock-global:has(> .stm-resource-workbench-page) {
   display: flex;
   flex-direction: column;
 }
 
 /* Fill a short list's spare space while the outer panel owns scrolling on long lists. */
-.stm-resource-manage-page > .stm-embedded-host,
-.stm-resource-manage-page .stm-inline-wb-slot,
-.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher,
-.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher > .st-ps-backdrop {
+.stm-resource-workbench-page > .stm-embedded-host,
+.stm-resource-workbench-page .stm-inline-wb-slot,
+.stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher,
+.stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher > .st-ps-backdrop {
   display: flex !important;
   flex: 1 0 auto !important;
   flex-direction: column;
 }
 
-.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap),
-.stm-resource-manage-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap) :is(.st-ps-manage-wrap, .st-ps-flat-manage, .st-ps-list) {
+.stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap),
+.stm-resource-workbench-page #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window:has(> .st-ps-manage-wrap) :is(.st-ps-manage-wrap, .st-ps-flat-manage, .st-ps-list) {
   display: flex !important;
   flex: 1 0 auto !important;
   flex-direction: column;
 }
 
-.stm-resource-manage-page > .stm-resource-tabs {
+.stm-resource-workbench-page > .stm-resource-tabs {
   padding-inline: 8px;
 }
 
@@ -4963,7 +4963,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* 整页通滚时将底部「另存 / 导出 / 保存世界书」吸底置顶，滚到第几百条都能一键保存 */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-footer:not(.st-ps-flat-footer) {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-footer:not(.st-ps-flat-footer, .is-flat) {
   position: sticky !important;
   bottom: -16px !important;
   z-index: 18 !important;
@@ -4985,7 +4985,7 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 /* 压缩条目卡片高度（修复 .stn-scope input 的 min-height:36px 把行号与 Order 框撑成大黑块，并重排紧凑行高） */
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-list {
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-pane:not(.st-ps-flat-manage) .st-ps-list:not(.is-flat) {
   padding: 8px 10px !important;
   gap: 5px !important;
 }
@@ -5190,9 +5190,27 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
   background: transparent !important;
 }
 
-#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window {
+/* The sheet body is the scroller for both steps of the embedded stitcher. */
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window :is(.is-flat-stitch, .st-ps-col, .is-flat-surface, .st-ps-list.is-flat) {
+  flex: 1 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window,
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window :is(.is-flat-stitch, .st-ps-col, .is-flat-surface) {
   border: 0 !important;
   border-radius: 0 !important;
+  background: transparent !important;
+}
+
+#stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .is-flat-stitch {
+  display: flex !important;
+  flex-direction: column;
+  padding: 0 !important;
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window > .st-ps-header {
@@ -5200,6 +5218,9 @@ html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-na
 }
 
 #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-footer.is-flat {
+  position: sticky;
+  bottom: 0;
+  z-index: 18;
   background: var(--stnd-bg1, var(--g1, #17191e)) !important;
   border-radius: 0;
 }
