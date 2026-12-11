@@ -11891,7 +11891,7 @@ async function commitPresetDraftSave({
   if (!downloadOnly && state.isSavingPreset) return;
   if (!downloadOnly) {
     state.isSavingPreset = true;
-    const modal = document.getElementById(MODAL_ID);
+    const modal = document.getElementById('stm_ps_workbench_modal');
     modal?.querySelectorAll('[data-manage-save]').forEach((btn) => {
       btn.disabled = true;
       const span = btn.querySelector('span');
@@ -11949,22 +11949,21 @@ async function commitPresetDraftSave({
     state.justInsertedPresetIds.clear();
     state.justInsertedRegexIds.clear();
     state.justInsertedScriptIds.clear();
-    state.isSavingPreset = false;
     resetPresetDraftFromHost(true);
-    // 先把重绘排到下一帧，让出主线程给酒馆原生重载和手势事件，再弹简短提示避免点 Toast 卡顿
+    notifyToast(
+      'success',
+      saveMode === 'save_as'
+        ? `已另存为「${savedName}」`
+        : `已保存「${savedName}」`
+    );
     requestAnimationFrame(() => {
       renderWorkbenchModal();
-      notifyToast(
-        'success',
-        saveMode === 'save_as'
-          ? `已另存为「${savedName}」`
-          : `已保存「${savedName}」`
-      );
     });
   } catch (err) {
-    state.isSavingPreset = false;
     renderWorkbenchModal();
     notifyToast('error', `保存预设失败：${err?.message || err}`);
+  } finally {
+    state.isSavingPreset = false;
   }
 }
 
