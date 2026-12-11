@@ -10,7 +10,7 @@ import { bookOwners, globalValue, heldByCard, keepForOwner, setGlobal, trueGloba
 import { currentBookScopes } from '../../tools/flow/capture';
 import { extButtonHandlers, extDrawers, openDrawer } from '../../shell/drawers';
 import { nativeDrawersOn } from '../../shell/nativeMode';
-import { openGlobal, openStarPortExtensionSettings, openStarPortPreset, requestedRegex } from '../views';
+import { openGlobal, openStarPortExtensionSettings, openStarPortPreset } from '../views';
 import { envReport, globalRegexItem, refreshEnv, type EnvItem, type EnvSubItem } from '../../tools/env/env';
 import { Chip, CheckMark, Toggle } from '../common';
 import { sourceFor } from '../../tools/sources';
@@ -20,7 +20,8 @@ import { ensurePluginsProbed, getProbedPluginSummary, pluginProbeTick } from '..
 import { Popup, type Opt } from './setupParts';
 import { MoreMenu } from '../Menu';
 import { regexHubTick } from '../../tools/studio/regexHub';
-import { openPromptStitcher, stitcherAvailable } from '../../tools/ecosystem';
+import { openStarPortRegex } from './scope';
+import type { RegexScope } from '../../tools/studio/regexHub';
 import { ImeSearchInput } from './LibraryWorkbench';
 import type { ComponentChildren } from 'preact';
 
@@ -30,9 +31,9 @@ const KIND_LABEL: Record<EnvItem['kind'], string> = {
 
 /** Where to edit what a row shows: one regex → its editor; a group of regex → that list; scripts → 酒馆助手. */
 function editFor(item: EnvItem) {
-  if (item.kind === 'regex' && item.id.startsWith('rx:g:')) return <EditButton title="编辑这条正则" onClick={() => editRegex(item.id.slice(5))} />;
-  if (item.kind === 'regex' && item.id === 'rx:p') return <EditButton title="在正则面板里编辑预设的正则" onClick={() => openRegexManager('preset')} />;
-  if (item.kind === 'regex' && item.id === 'rx:c') return <EditButton title="在正则面板里编辑这张卡的正则" onClick={() => openRegexManager('scoped')} />;
+  if (item.kind === 'regex' && item.id.startsWith('rx:g:')) return <EditButton title="编辑这条正则" onClick={() => openStarPortRegex('global', item.id.slice(5))} />;
+  if (item.kind === 'regex' && item.id === 'rx:p') return <EditButton title="在正则面板里编辑预设的正则" onClick={() => openStarPortRegex('preset')} />;
+  if (item.kind === 'regex' && item.id === 'rx:c') return <EditButton title="在正则面板里编辑这张卡的正则" onClick={() => openStarPortRegex('character')} />;
   if (item.kind === 'script') return <EditButton title="在酒馆助手里编辑脚本" onClick={openScriptManager} />;
   return null;
 }
@@ -75,7 +76,7 @@ export function ItemRow({ item, action, more }: { item: EnvItem; action?: Compon
     return (
       <details class="stn-env-details">
         <summary>{body}</summary>
-        <SubItemList items={item.subItems} groupOff={!item.enabled} />
+        <SubItemList items={item.subItems} groupOff={!item.enabled} scope={item.id === 'rx:p' ? 'preset' : 'character'} />
       </details>
     );
   }
@@ -88,7 +89,7 @@ export function ItemRow({ item, action, more }: { item: EnvItem; action?: Compon
   );
 }
 
-function SubItemRow({ sub }: { sub: EnvSubItem }) {
+function SubItemRow({ sub, scope }: { sub: EnvSubItem; scope: RegexScope }) {
   const [busy, setBusy] = useState(false);
   const onToggle = async (on: boolean) => {
     setBusy(true);
@@ -98,7 +99,7 @@ function SubItemRow({ sub }: { sub: EnvSubItem }) {
     <div class={`stn-sub-item ${sub.enabled ? '' : 'off'}`}>
       <span class="stn-sub-name">{sub.name}</span>
       {sub.detail && <small class="stn-muted">{sub.detail}</small>}
-      <EditButton title="编辑这条正则" onClick={() => editRegex(sub.id)} />
+      <EditButton title="编辑这条正则" onClick={() => openStarPortRegex(scope, sub.id)} />
       <span class="stn-env-toggle">
         {busy && <small class="stn-muted">…</small>}
         <Toggle checked={sub.enabled} onChange={onToggle} title="点击开 / 关这一条" />
@@ -107,7 +108,7 @@ function SubItemRow({ sub }: { sub: EnvSubItem }) {
   );
 }
 
-export function SubItemList({ items, groupOff }: { items: EnvSubItem[]; groupOff: boolean }) {
+export function SubItemList({ items, groupOff, scope }: { items: EnvSubItem[]; groupOff: boolean; scope: RegexScope }) {
   const [filter, setFilter] = useState('');
   const [onlyOn, setOnlyOn] = useState(false);
   const shown = items.filter((s) => (!filter || s.name.includes(filter)) && (!onlyOn || s.enabled));
@@ -120,7 +121,7 @@ export function SubItemList({ items, groupOff }: { items: EnvSubItem[]; groupOff
           <label class="stn-check-row stn-check-inline"><CheckMark checked={onlyOn} onChange={setOnlyOn} /><span class="stn-check-text"><span>只看开着的</span></span></label>
         </div>
       )}
-      {shown.map((s) => <SubItemRow key={s.id} sub={s} />)}
+      {shown.map((s) => <SubItemRow key={s.id} sub={s} scope={scope} />)}
       {!shown.length && <small class="stn-muted">没有符合的正则</small>}
     </div>
   );
@@ -140,7 +141,7 @@ function RegexMore({ id, name, busy, onMove }: { id: string; name: string; busy:
   return (
     <Popup title={`把「${name}」移到`} placeholder="搜角色卡或预设" open={open} onClose={() => setOpen(false)} options={options} cls="stn-move">
       <MoreMenu title={name} items={[
-        { icon: 'fa-pen', text: '编辑', onClick: () => editRegex(id) },
+        { icon: 'fa-pen', text: '编辑', onClick: () => openStarPortRegex('global', id) },
         ...(busy ? [] : [{ icon: 'fa-arrow-right-to-bracket', text: '移到角色卡或预设…', onClick: () => setOpen(true) }]),
       ]} />
     </Popup>
@@ -244,37 +245,6 @@ function openExtensionSection(selector: string | HTMLElement, then?: (box: HTMLE
   }, 350);
 }
 
-/** 正则工作台；未开启原生抽屉模式时直接进入星航台正则页，否则回退酒馆原生正则区。 */
-export function openRegexManager(list?: 'global' | 'scoped' | 'preset'): void {
-  if (!nativeDrawersOn.value) {
-    const scope = list === 'scoped' ? 'character' : list === 'preset' ? 'preset' : list === 'global' ? 'global' : 'all';
-    requestedRegex.value = { scope };
-    openGlobal('regex', { asSheet: true });
-    return;
-  }
-  const id = list === 'scoped' ? '#saved_scoped_scripts' : list === 'preset' ? '#saved_preset_scripts' : list === 'global' ? '#saved_regex_scripts' : '';
-  openExtensionSection('.regex_settings', () => { if (id) document.querySelector<HTMLElement>(id)?.scrollIntoView({ block: 'start' }); });
-}
-
-/** Open editor for one regex script: defaults to StarPort's inline RegexHub editor unless native mode is on. */
-export function editRegex(id: string): void {
-  if (!nativeDrawersOn.value) {
-    const scope = document.querySelector(`#saved_scoped_scripts [id="${CSS.escape(id)}"]`)
-      ? 'character'
-      : document.querySelector(`#saved_preset_scripts [id="${CSS.escape(id)}"]`)
-        ? 'preset'
-        : 'global';
-    requestedRegex.value = { scope, id };
-    openGlobal('regex', { asSheet: true });
-    return;
-  }
-  for (const list of ['#saved_regex_scripts', '#saved_scoped_scripts', '#saved_preset_scripts']) {
-    const btn = document.querySelector<HTMLElement>(`${list} [id="${CSS.escape(id)}"] .edit_existing_regex`);
-    if (btn) { btn.click(); return; }
-  }
-  openRegexManager();
-}
-
 /** 脚本面板：默认直达星航台脚本页，开启原生模式时打开酒馆助手折叠块。 */
 export function openScriptManager(): void {
   if (!nativeDrawersOn.value) {
@@ -354,7 +324,6 @@ export function PresetPicker() {
   const cur = currentPresetName();
   const global = String(globalValue('preset') ?? cur);
   const held = heldByCard('preset');
-  const hasStitcher = stitcherAvailable();
   const [busy, setBusy] = useState(false);
   return (
     <>
@@ -368,15 +337,12 @@ export function PresetPicker() {
         {!names.includes(global) && <option value={global}>{global}</option>}
         {names.map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
-      <button class="stn-btn" onClick={() => (nativeDrawersOn.value ? openDrawer('preset') : openStarPortPreset(global))}>编辑预设</button>
+      <button class="stn-btn" onClick={() => openStarPortPreset(global)}>编辑预设</button>
     </div>
-    {nativeDrawersOn.value && hasStitcher && (
-      <div class="stn-row stm-stitcher-row">
-        <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('manage')}><i class="fa-solid fa-up-down-left-right" /> 自由拖排条目 ↗</button>
-        <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('preset')}><i class="fa-solid fa-scissors" /> 双栏拆解缝合 ↗</button>
-        <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('convert')}><i class="fa-solid fa-right-left" /> 转世界书 ↗</button>
-      </div>
-    )}
+    <div class="stn-row stm-stitcher-row">
+      <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortPreset(global, { tab: 'stitch' })}><i class="fa-solid fa-scissors" /> 双栏拆解缝合 ↗</button>
+      <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortPreset(global, { tab: 'convert' })}><i class="fa-solid fa-right-left" /> 转世界书 ↗</button>
+    </div>
     {held && cur !== global && <small class="stn-muted">「{held}」用自己的「{cur}」。在这里换的全局预设，离开这张卡后生效。</small>}
     </>
   );

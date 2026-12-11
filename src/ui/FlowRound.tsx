@@ -12,7 +12,7 @@ import { getCompatStorage, readCompatDismissed } from '../core/legacyCompat';
 import type { Capture } from '../tools/flow/capture';
 import { chatCost, openRouterBalance, pluginName, priceFor, usageTick } from '../tools/flow/usage';
 import { ctx } from '../st/st';
-import { openPresetField } from '../shell/drawers';
+import { openStarPortPresetParams } from './views';
 import { fmtTokens, useTokenCount } from './common';
 import { USAGE_COPY as U } from './copy';
 import { ContextChart, CostChart, TimeChart, useFloors } from './FlowChat';
@@ -52,7 +52,7 @@ const tok = (n: number) => <>{fmtInt(n)}<small>t</small></>;
 
 /** 紧跟在设置名后面的「修改 ↗」：打开酒馆的预设面板，滚到这一项 */
 function EditLink({ field }: { field: 'context' | 'reply' }) {
-  return <button type="button" class="stn-linkbtn stn-edit" onClick={() => openPresetField(field)}>修改 ↗</button>;
+  return <button type="button" class="stn-linkbtn stn-edit" onClick={() => openStarPortPresetParams(field, { asSheet: true })}>修改 ↗</button>;
 }
 
 function Sec({ title, right, children }: { title: string; right?: preact.ComponentChildren; children: preact.ComponentChildren }) {
@@ -206,7 +206,7 @@ export function bannerFor(cap: Capture, brk: CacheBreak | null, prev: Capture | 
     kind = 'cut';
     title = '回复达到最大回复长度，可能不完整';
     body = [`最大回复长度为 ${fmtTokens(b.reply)} Token。调高后重新生成。`];
-    button = ['打开预设 ↗', () => openPresetField('reply')];
+    button = ['打开预设 ↗', () => openStarPortPresetParams('reply', { asSheet: true })];
   } else if (on('longchat') && sameModel && couldCache && missed && unsent.other.length && f0 != null && f1 != null && f0 > f1) {
     kind = 'longchat';
     note = {

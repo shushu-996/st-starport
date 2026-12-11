@@ -9489,6 +9489,10 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   modal.querySelectorAll('.st-pw-act-jump-book').forEach((btn) => {
     btn.addEventListener('click', () => {
       const book = btn.getAttribute('data-book');
+      if (book && modal.classList.contains('stm-embedded-wardrobe') && state.inlineOptions?.openWorldbook) {
+        state.inlineOptions.openWorldbook(book);
+        return;
+      }
       jumpToWorldbookInHost(book, { fromWardrobeModal: true });
     });
   });

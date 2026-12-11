@@ -5,7 +5,7 @@
  *   三栏外壳开着时是居中的大 overlay；没有外壳（手机、或关掉了外壳）时是聊天工具箱里的一个标签。
  * - 在全局工具箱里点一张卡 / 一个预设 / 一本世界书：就地打开详情，带「‹ 返回」，不跳到别处。
  */
-import { signal } from '@preact/signals';
+import { batch, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { RegexScope } from '../tools/studio/regexHub';
 
@@ -150,11 +150,10 @@ export function resolveView(name: string): { view: ViewId; tab?: GlobalTab } | n
 }
 
 /** 外部（如酒馆世界书抽屉或世界书详情）指定直达「星航台 › 世界书工作台」并自动选中的世界书名。 */
-export const requestedWorldBook = signal<string | null>(null);
-export const requestedWorldTab = signal<'manage' | 'stitch' | 'library' | null>(null);
-export const requestedPreset = signal<string | null>(null);
-export const requestedPresetTab = signal<'manage' | 'stitch' | 'params' | 'library' | null>(null);
-export const requestedPresetParamField = signal<'context' | 'reply' | null>(null);
+export type WorldbookTab = 'manage' | 'stitch' | 'library';
+export type PresetTab = 'manage' | 'stitch' | 'convert' | 'params' | 'library';
+export const requestedWorldBook = signal<{ name: string; tab: WorldbookTab } | null>(null);
+export const requestedPreset = signal<{ name: string; tab: PresetTab; paramField?: 'context' | 'reply' } | null>(null);
 export const requestedModelsTab = signal<'connections' | 'bindings' | 'mvu' | null>(null);
 export const requestedRegex = signal<{ scope: 'all' | RegexScope; id?: string } | null>(null);
 export const activeLooksSubMode = signal<LooksSubMode>('lib');
@@ -171,19 +170,25 @@ export function openStarPortWardrobe(avatarId: string): void {
   openGlobal('personas', { asSheet: true, wardrobeAvatarId: avatarId });
 }
 
-export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions): void {
-  requestedWorldBook.value = bookName?.trim() ?? '';
-  openGlobal('worlds', options);
+export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions & { tab?: WorldbookTab }): void {
+  batch(() => {
+    openGlobal('worlds', options);
+    requestedWorldBook.value = { name: bookName?.trim() ?? '', tab: options?.tab ?? 'manage' };
+  });
 }
 
-export function openStarPortPreset(presetName?: string, options?: GlobalOpenOptions): void {
-  requestedPreset.value = presetName?.trim() ?? '';
-  openGlobal('presets', options);
+export function openStarPortPreset(presetName?: string, options?: GlobalOpenOptions & { tab?: PresetTab }): void {
+  batch(() => {
+    openGlobal('presets', options);
+    requestedPreset.value = { name: presetName?.trim() ?? '', tab: options?.tab ?? 'manage' };
+  });
 }
 
 export function openStarPortPresetParams(field: 'context' | 'reply' = 'context', options?: GlobalOpenOptions): void {
-  requestedPresetParamField.value = field;
-  openGlobal('presets', options);
+  batch(() => {
+    openGlobal('presets', options);
+    requestedPreset.value = { name: '', tab: 'params', paramField: field };
+  });
 }
 
 export function openStarPortBackgrounds(options?: GlobalOpenOptions): void {
@@ -202,7 +207,13 @@ export function openStarPortSettings(focus?: 'formatting', options?: GlobalOpenO
   openGlobal('settings', options);
 }
 
+function clearWorkbenchRequests(): void {
+  requestedPreset.value = null;
+  requestedWorldBook.value = null;
+}
+
 export function openGlobal(tab?: GlobalTab, { asSheet = false, wardrobeAvatarId }: GlobalOpenOptions = {}): void {
+  clearWorkbenchRequests();
   requestedWardrobeTarget.value = wardrobeAvatarId ? { avatarId: wardrobeAvatarId } : null;
   if (tab) globalTab.value = tab;
   sheetStandaloneIllust.value = false;
@@ -240,6 +251,7 @@ export function openStarVoice(subTab?: VoiceStudioTab): void {
 
 export function openView(view: ViewId): void {
   if (view === 'global') { openGlobal(); return; }
+  clearWorkbenchRequests();
   // 一个时刻只看一样：要在右侧面板里看的东西，先把全局工具箱收起来，不然会被挡住
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
@@ -255,6 +267,7 @@ export function openView(view: ViewId): void {
 export const focusSection = signal<string | null>(null);
 
 export function closeSheet(): void {
+  clearWorkbenchRequests();
   requestedWardrobeTarget.value = null;
   focusSection.value = null;
   sheetOpen.value = false;
@@ -264,6 +277,7 @@ export function closeSheet(): void {
 }
 
 export function setGlobalTab(tab: GlobalTab): void {
+  clearWorkbenchRequests();
   requestedWardrobeTarget.value = null;
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
@@ -295,6 +309,7 @@ export function currentDetail(): DetailEntry | null {
  * 若从全局管理弹窗外部（如角色书架或今日选卡）直接点进详情，自动拉起弹窗，点返回时原路收起。
  */
 export function openDetail(d: Detail, back: string, focus?: string, onBack?: () => void): void {
+  clearWorkbenchRequests();
   focusSection.value = focus ?? null;
   let closeSheetOnBack = false;
   if (shellActive.value || sheetOpen.value) {

@@ -5,12 +5,12 @@ import { BgShadeRow } from './BgShadeRow';
  *
  * 交互规则（整个工具箱一致）：
  * - 结尾有 › 的整行：在这里打开详情，顶部「‹ 返回」回来，不跳去别处；
- * - 结尾有 ↗ 的：去酒馆自己的面板或网页；
+ * - 结尾有 ↗ 的：直达对应工作台、原生面板或网页；
  * - 开关就是开关，按钮就是按钮；其余文字不可点，也不上色。
  */
 import { signal } from '@preact/signals';
 import { createPortal } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   MAX_PINNED_GLOBAL_TABS,
   desktopGlobalTabOrder,
@@ -70,21 +70,21 @@ import {
   goBack,
   openDetail,
   openStarPortPreset,
+  openStarPortWardrobe,
   openStarPortWorldbook,
   requestedLooksSubMode,
   requestedLooksTopTab,
   requestedPluginFocus,
   requestedPreset,
-  requestedPresetParamField,
-  requestedPresetTab,
   requestedSettingsFocus,
   requestedWardrobeTarget,
   requestedWorldBook,
-  requestedWorldTab,
   setGlobalTab,
   VIEW_LABELS,
   type GlobalTab,
   type LooksSubMode,
+  type PresetTab,
+  type WorldbookTab,
 } from '../views';
 import { ExtensionSettingsHost } from '../ExtensionSettingsHost';
 import { GeneralSettingsPage, syncPowerUserBool } from './GeneralSettingsPage';
@@ -117,7 +117,7 @@ import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVision
 import { DropHint, ImportButton, installWindowDrop, openImport, useDropImport, windowDrag } from '../quickImport';
 import { getCompatStorage, STN_LOOK } from '../../core/legacyCompat';
 import { CardPage } from './CardPage';
-import { ItemRow, openRegexManager, SubItemList } from './GlobalPage';
+import { ItemRow, SubItemList } from './GlobalPage';
 import { trash, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { isBuiltinOnlyTheme } from '../../tools/nativeThemeTrash';
 import { charsTick } from '../../shell/characters';
@@ -125,15 +125,12 @@ import { bindPersona, NotesSection, organizing, personaTick, Section, unbindPers
 import { QUOTE_COLORS, type LookKind } from '../../core/quote';
 import { personaStatus } from '../../shell/StatusBar';
 import { CardsTablePage } from './CardsTable';
-import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
+import { openStarPortRegex, scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
 import { regexHubTick } from '../../tools/studio/regexHub';
 import { LOOK_COPY, LOOK_NAME } from '../copy';
 import {
   applyWardrobeSnapshot,
   ecosystemTick,
-  openPersonaWardrobe,
-  openPromptStitcher,
-  stitcherAvailable,
   wardrobeAvailable,
   wardrobeMetaOf,
 } from '../../tools/ecosystem';
@@ -185,7 +182,7 @@ function cardsOf(list: CardInfo[] | undefined): string {
 }
 
 function openWorldInST(name: string): void {
-  openDrawer('worldinfo');
+  openNativeDrawerFromSheet('worldinfo');
   setTimeout(() => openBookInEditor(name), 300);
 }
 
@@ -318,17 +315,14 @@ function BoundCards({ title, hint, cards, back, onAdd, onRemove, removeText = '�
 }
 
 /**
- * 点了没在用的预设的「编辑预设」「编辑正则」：酒馆只能编辑正在用的预设，问一句要不要先换到它；换好就直接打开编辑面板。
+ * 酒馆原生预设面板只能编辑正在用的预设。
  */
-async function editOtherPreset(name: string, what: 'preset' | 'regex'): Promise<void> {
-  const [title, text, ok] = what === 'preset' ? POP_PRESET : POP_REGEX;
-  if (!(await confirmText(title, text, ok))) return;
+async function openNativePreset(name: string, isCurrent: boolean): Promise<void> {
+  if (isCurrent) { openNativeDrawerFromSheet('preset'); return; }
+  if (!(await confirmText('换到这个预设再编辑？', '酒馆只能编辑正在用的预设。', '换好就编辑'))) return;
   if (!(await switchPreset(name))) return;
-  if (what === 'preset') openDrawer('preset');
-  else openRegexManager('preset');
+  openNativeDrawerFromSheet('preset');
 }
-const POP_PRESET = ['换到这个预设再编辑？', '酒馆只能编辑正在用的预设。', '换好就编辑'];
-const POP_REGEX = ['换到这个预设再编辑正则？', '酒馆只能编辑正在用的预设里的正则。', '换好就编辑'];
 
 /**
  * 预设自带正则：默认折叠为单行手风琴（展示已启用 X / Y 条 + 右侧「允许运行」总开关），
@@ -359,19 +353,18 @@ function PresetRegexSection({ name, isCurrent }: { name: string; isCurrent: bool
         <>
           <div class="stm-acc-inner-bar">
             <small class="stn-muted">
-              {isCurrent ? '使用此预设时生效。' : '未启用此预设；酒馆仅支持直接开关正在用的预设正则。'}
+              {isCurrent ? '使用此预设时生效。' : '在预设工作台可编辑这套预设的正则。'}
             </small>
             <button
               type="button"
               class="stn-btn stn-btn-small"
-              aria-disabled={!isCurrent}
-              onClick={() => (isCurrent ? openRegexManager('preset') : void editOtherPreset(name, 'regex'))}
+              onClick={() => (isCurrent ? openStarPortRegex('preset') : openStarPortPreset(name))}
             >
               编辑正则 ↗
             </button>
           </div>
           {live?.subItems ? (
-            <SubItemList items={live.subItems} groupOff={!live.enabled} />
+            <SubItemList items={live.subItems} groupOff={!live.enabled} scope="preset" />
           ) : (
             <div class="stn-rx-list">
               {list.map((r, i) => (
@@ -410,36 +403,21 @@ function PresetsPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const presetRequest = requestedPreset.value;
-  const paramFieldRequest = requestedPresetParamField.value;
-  const presetTabReq = requestedPresetTab.value;
-  const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'params' | 'library'>(() =>
-    presetTabReq ?? (paramFieldRequest ? 'params' : 'manage'),
-  );
-  const [focusParamField, setFocusParamField] = useState<'context' | 'reply' | null>(() => paramFieldRequest);
-  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
-    presetRequest ? { name: presetRequest, seq: ++stitcherTargetSeq } : null,
-  );
-  useEffect(() => {
-    if (!presetTabReq) return;
-    setTabMode(presetTabReq);
-    requestedPresetTab.value = null;
-  }, [presetTabReq]);
-  useEffect(() => {
-    if (presetRequest === null) return;
-    if (presetRequest) setFocusReq({ name: presetRequest, seq: ++stitcherTargetSeq });
-    setTabMode('manage');
-    requestedPreset.value = null;
-  }, [presetRequest]);
-  useEffect(() => {
-    if (!paramFieldRequest) return;
-    setFocusParamField(paramFieldRequest);
-    setTabMode('params');
-    requestedPresetParamField.value = null;
-  }, [paramFieldRequest]);
+  const [tabMode, setTabMode] = useState<PresetTab>(() => presetRequest?.tab ?? 'manage');
+  const [focusParamField, setFocusParamField] = useState<'context' | 'reply' | null>(null);
+  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(null);
   const names = presetNames();
   const cur = currentPresetName();
   const [selectedPreset, setSelectedPreset] = useState<string | null>(() => cur || names[0] || null);
   const [mobileDetailName, setMobileDetailName] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!presetRequest || requestedPreset.peek() !== presetRequest) return;
+    setMobileDetailName(null);
+    setTabMode(presetRequest.tab);
+    setFocusParamField(presetRequest.paramField ?? null);
+    setFocusReq(presetRequest.name ? { name: presetRequest.name, seq: ++stitcherTargetSeq } : null);
+    requestedPreset.value = null;
+  }, [presetRequest]);
   const activePreset = selectedPreset && names.includes(selectedPreset)
     ? selectedPreset
     : (names.includes(cur) ? cur : names[0] ?? null);
@@ -453,12 +431,6 @@ function PresetsPage() {
   const openPresetPick = (name: string) => {
     setSelectedPreset(name);
     if (!desktopLibSplit) setMobileDetailName(name);
-  };
-
-  const openPresetInWorkbench = (name: string, mode: 'manage' | 'stitch' = 'manage') => {
-    setMobileDetailName(null);
-    setFocusReq({ name, seq: ++stitcherTargetSeq });
-    setTabMode(mode);
   };
 
   // 紧凑单层「全局预设」条：移除 209 项 <select> 与 4 个重复跳转按钮
@@ -513,7 +485,7 @@ function PresetsPage() {
     />
   );
 
-  const isWorkbench = tabMode === 'manage' || tabMode === 'stitch';
+  const isWorkbench = tabMode === 'manage' || tabMode === 'stitch' || tabMode === 'convert';
 
   return (
     <div ref={pageRef} class={`stn-page${isWorkbench ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
@@ -521,7 +493,7 @@ function PresetsPage() {
       {!org && (
         <div class="stm-resource-tabs" role="group" aria-label="预设工作台">
           <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
-          <button type="button" aria-pressed={tabMode === 'stitch'} onClick={() => setTabMode('stitch')}>预设缝合</button>
+          <button type="button" aria-pressed={tabMode === 'stitch' || tabMode === 'convert'} onClick={() => setTabMode('stitch')}>预设缝合</button>
           <button type="button" aria-pressed={tabMode === 'params'} onClick={() => setTabMode('params')}>生成参数</button>
           <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与预设库</button>
         </div>
@@ -543,7 +515,6 @@ function PresetsPage() {
               <PresetDetail
                 key={activePreset}
                 name={activePreset}
-                onOpenWorkbench={(n, m) => openPresetInWorkbench(n, m)}
                 onDeleted={() => setSelectedPreset(null)}
               />
             ) : (
@@ -564,7 +535,6 @@ function PresetsPage() {
               <PresetDetail
                 key={mobileDetailName}
                 name={mobileDetailName}
-                onOpenWorkbench={(n, m) => openPresetInWorkbench(n, m)}
                 onDeleted={() => {
                   setMobileDetailName(null);
                   setSelectedPreset(null);
@@ -655,7 +625,7 @@ function PersonaDetail({ id }: { id: string }) {
       await switchUserAvatarSafely(id);
       personaTick.value++;
     }
-    openDrawer('persona');
+    openNativeDrawerFromSheet('persona');
   };
   return (
     <div class="stn-page stn-card-page">
@@ -664,9 +634,9 @@ function PersonaDetail({ id }: { id: string }) {
         note={isNow ? personaWhy(personaStatus().source) : undefined}
         actions={<>
           {!isDef && <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={() => void run(() => setGlobalPersona(id))}>设为全局人设</button>}
-          {hasWardrobe && <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPersonaWardrobe()}><i class="fa-solid fa-shirt" aria-hidden="true" /> 在衣柜打开 ↗</button>}
+          {hasWardrobe && <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortWardrobe(id)}><i class="fa-solid fa-shirt" aria-hidden="true" /> 在衣柜打开 ↗</button>}
           <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void copy()}><i class="fa-solid fa-copy" aria-hidden="true" /> 复制一份</button>
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => void advanced()}>高级设置 <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></button>
+          <button type="button" class="stn-btn stn-btn-small" onClick={() => void advanced()}>酒馆原生高级设置 <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></button>
         </>} />
       {wm && (wm.presets.length > 0 || wm.groups.length > 0 || wm.note) && (
         <Section title="衣柜分组与状态快照" hint="同步读取自「User 人设衣柜」，点击快照即可一键换上对应时期的描述与附加世界书">
@@ -789,11 +759,9 @@ function PersonaNew({ forCard, forChat }: { forCard?: string; forChat?: string }
 function PresetDetail({
   name,
   onDeleted,
-  onOpenWorkbench,
 }: {
   name: string;
   onDeleted?: () => void;
-  onOpenWorkbench?: (name: string, mode?: 'manage' | 'stitch') => void;
 }) {
   void archiveVersion.value;
   useEffect(() => { refreshEnv(); }, [name]);
@@ -802,7 +770,6 @@ function PresetDetail({
   const ov = overview();
   const exists = presetNames().includes(name);
   const cards = ov.byPreset.get(name) ?? [];
-  const hasStitcher = stitcherAvailable();
   const grpCount = exists ? presetPromptGroupCount(name) : 0;
   const [busy, setBusy] = useState(false);
   const toGlobal = name !== global && exists;
@@ -827,31 +794,21 @@ function PresetDetail({
 
   const overflowItems: DetailOverflowItem[] = exists
     ? [
-        ...(hasStitcher
-          ? [
-              {
-                key: 'stitch',
-                label: '去双栏缝合 ↗',
-                onClick: () => {
-                  if (onOpenWorkbench) onOpenWorkbench(name, 'stitch');
-                  else void openPromptStitcher('preset', name);
-                },
-              },
-              {
-                key: 'convert',
-                label: '转世界书 ↗',
-                onClick: () => { void openPromptStitcher('convert', name); },
-              },
-            ]
-          : []),
+        {
+          key: 'stitch',
+          label: '去双栏缝合 ↗',
+          onClick: () => openStarPortPreset(name, { tab: 'stitch' }),
+        },
+        {
+          key: 'convert',
+          label: '转世界书 ↗',
+          onClick: () => openStarPortPreset(name, { tab: 'convert' }),
+        },
         ...(nativeDrawersOn.value
           ? [{
               key: 'native',
               label: '酒馆原生面板 ↗',
-              onClick: () => {
-                if (name === cur) openDrawer('preset');
-                else void editOtherPreset(name, 'preset');
-              },
+              onClick: () => { void openNativePreset(name, name === cur); },
             }]
           : []),
         {
@@ -881,7 +838,7 @@ function PresetDetail({
             <button
               type="button"
               class="stn-btn stn-btn-primary stn-btn-small stm-detail-primary-btn"
-              onClick={() => (onOpenWorkbench ? onOpenWorkbench(name, 'manage') : openStarPortPreset(name))}
+              onClick={() => openStarPortPreset(name)}
             >
               去工作台编辑
             </button>
@@ -932,36 +889,25 @@ function PresetDetail({
 
 // ------------------------------------------------------------ worlds ---
 
-function openWorldInStarPortWorkbench(name: string): void {
-  openStarPortWorldbook(name);
-}
-
 function WorldsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
   const pageRef = useRef<HTMLDivElement>(null);
   const desktopLibSplit = useDesktopLibrarySplit(pageRef);
-  const requestedBook = requestedWorldBook.value;
-  const worldTabReq = requestedWorldTab.value;
-  const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>(() => worldTabReq ?? 'manage');
-  useEffect(() => {
-    if (!worldTabReq) return;
-    setTabMode(worldTabReq);
-    requestedWorldTab.value = null;
-  }, [worldTabReq]);
-  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
-    requestedBook ? { name: requestedBook, seq: ++stitcherTargetSeq } : null,
-  );
-  useEffect(() => {
-    if (requestedBook === null) return;
-    if (requestedBook) setFocusReq({ name: requestedBook, seq: ++stitcherTargetSeq });
-    setTabMode('manage');
-    requestedWorldBook.value = null;
-  }, [requestedBook]);
+  const worldRequest = requestedWorldBook.value;
+  const [tabMode, setTabMode] = useState<WorldbookTab>(() => worldRequest?.tab ?? 'manage');
+  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(settings().autoImportWorld);
   const [globalPickerOpen, setGlobalPickerOpen] = useState(false);
   const [mobileDetailName, setMobileDetailName] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!worldRequest || requestedWorldBook.peek() !== worldRequest) return;
+    setMobileDetailName(null);
+    setTabMode(worldRequest.tab);
+    setFocusReq(worldRequest.name ? { name: worldRequest.name, seq: ++stitcherTargetSeq } : null);
+    requestedWorldBook.value = null;
+  }, [worldRequest]);
   const ov = tabMode === 'library' ? overview() : null;
   const missing = cardsMissingWorld();
   const names = worldNames();
@@ -985,12 +931,6 @@ function WorldsPage() {
   const openWorldPick = (name: string) => {
     setSelectedWorld(name);
     if (!desktopLibSplit) setMobileDetailName(name);
-  };
-
-  const openWorldWorkbench = (name: string, mode: 'manage' | 'stitch' = 'manage') => {
-    setMobileDetailName(null);
-    setFocusReq({ name, seq: ++stitcherTargetSeq });
-    setTabMode(mode);
   };
 
   // 紧凑「全局世界书」卡：内联 + 添加（全屏大选择器）、已启用全局胶囊（带 × 快删）、底部收纳「自动导入卡里的世界书」开关（消灭独立设置卡）
@@ -1117,7 +1057,6 @@ function WorldsPage() {
               <WorldDetail
                 key={activeWorld}
                 name={activeWorld}
-                onOpenWorkbench={(n, m) => openWorldWorkbench(n, m)}
                 onDeleted={() => setSelectedWorld(null)}
               />
             ) : (
@@ -1138,7 +1077,6 @@ function WorldsPage() {
               <WorldDetail
                 key={mobileDetailName}
                 name={mobileDetailName}
-                onOpenWorkbench={(n, m) => openWorldWorkbench(n, m)}
                 onDeleted={() => {
                   setMobileDetailName(null);
                   setSelectedWorld(null);
@@ -1155,17 +1093,14 @@ function WorldsPage() {
 function WorldDetail({
   name,
   onDeleted,
-  onOpenWorkbench,
 }: {
   name: string;
   onDeleted?: () => void;
-  onOpenWorkbench?: (name: string, mode?: 'manage' | 'stitch') => void;
 }) {
   void archiveVersion.value;
   const ov = overview();
   const cards = ov.byWorld.get(name) ?? [];
   const on = trueGlobalWorlds().includes(name);
-  const hasStitcher = stitcherAvailable();
   const [busy, setBusy] = useState(false);
 
   const toggle = async (v: boolean) => {
@@ -1190,16 +1125,11 @@ function WorldDetail({
   };
 
   const overflowItems: DetailOverflowItem[] = [
-    ...(hasStitcher
-      ? [{
-          key: 'stitch',
-          label: '去双栏缝合 ↗',
-          onClick: () => {
-            if (onOpenWorkbench) onOpenWorkbench(name, 'stitch');
-            else void openPromptStitcher('wb', name);
-          },
-        }]
-      : []),
+    {
+      key: 'stitch',
+      label: '去双栏缝合 ↗',
+      onClick: () => openStarPortWorldbook(name, { tab: 'stitch' }),
+    },
     ...(nativeDrawersOn.value
       ? [{
           key: 'native',
@@ -1226,7 +1156,7 @@ function WorldDetail({
           <button
             type="button"
             class="stn-btn stn-btn-primary stn-btn-small stm-detail-primary-btn"
-            onClick={() => (onOpenWorkbench ? onOpenWorkbench(name, 'manage') : openWorldInStarPortWorkbench(name))}
+            onClick={() => openStarPortWorldbook(name)}
           >
             去工作台编辑
           </button>

@@ -50,11 +50,11 @@ import {
   requestedLooksSubMode,
   requestedLooksTopTab,
   requestedModelsTab,
-  requestedPresetTab,
-  requestedWorldTab,
   setGlobalTab,
   voiceStudioTab,
   type GlobalTab,
+  type PresetTab,
+  type WorldbookTab,
 } from '../ui/views';
 
 function SearchGlassIcon() {
@@ -139,14 +139,12 @@ function executeShortcutAction(id: ShortcutActionId): void {
       setGlobalTab('models');
       return;
     case 'presets':
-      requestedPresetTab.value = sub as 'manage' | 'stitch' | 'params' | 'library';
       recordRecentModule('presets');
-      setGlobalTab('presets');
+      openStarPortPreset(undefined, { tab: sub as PresetTab });
       return;
     case 'worlds':
-      requestedWorldTab.value = sub as 'manage' | 'stitch' | 'library';
       recordRecentModule('worlds');
-      setGlobalTab('worlds');
+      openStarPortWorldbook(undefined, { tab: sub as WorldbookTab });
       return;
     case 'looks':
       recordRecentModule('looks');

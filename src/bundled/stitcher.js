@@ -1,6 +1,7 @@
 import './stitcher.css';
 import { detectDynamicMemoryWorldEntry } from '../core/ecosystem';
 import { matchHybridQuery } from '../core/hybridSearch';
+import { openStarPortPreset, openStarPortWorldbook } from '../ui/views';
 /**
  * st-prompt-stitcher — 预设与世界书缝合管理
  * Copyright (C) 2026 Wellilam
@@ -15876,16 +15877,17 @@ function registerSlashCommand() {
         name: 'stitcher',
         callback: async (_args, unnamed) => {
           const m = String(unnamed || '').trim().toLowerCase();
+          const options = { asSheet: true };
           if (m === 'manage' || m === 'sort' || m === 'order') {
-            await openWorkbenchModal('manage');
+            openStarPortPreset(undefined, options);
           } else if (m === 'manage_wb') {
-            await openWorkbenchModal('manage_wb');
+            openStarPortWorldbook(undefined, options);
           } else if (m === 'wb' || m === 'worldbook') {
-            await openWorkbenchModal('worldbook');
+            openStarPortWorldbook(undefined, { ...options, tab: 'stitch' });
           } else if (m === 'convert') {
-            await openWorkbenchModal('convert');
+            openStarPortPreset(undefined, { ...options, tab: 'convert' });
           } else {
-            await openWorkbenchModal('preset');
+            openStarPortPreset(undefined, { ...options, tab: 'stitch' });
           }
           return '';
         },
@@ -16118,6 +16120,16 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
       state.wbUserExplicitlyPickedBlank = false;
       state.wbNewNameDirty = false;
       state.wbDraft = null;
+    }
+  } else if (initialMode === 'convert') {
+    if (cleanTarget || state.convertDir !== 'preset_to_wb') state.mobilePane = 'left';
+    state.convertDir = 'preset_to_wb';
+    if (cleanTarget && (state.presetSourceType !== 'host' || state.presetSourceKey !== cleanTarget)) {
+      state.presetSourceType = 'host';
+      state.presetSourceKey = cleanTarget;
+      state.selectedPresetItemIds.clear();
+      state.selectedPresetRegexIds.clear();
+      state.selectedPresetScriptIds.clear();
     }
   } else if (cleanTarget && (initialMode === 'manage_preset' || initialMode === 'preset')
     && state.presetTargetName !== cleanTarget) {

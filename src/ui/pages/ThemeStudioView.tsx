@@ -1363,7 +1363,7 @@ export function CoversAndTextsPanel() {
       <Empty>
         请先切到一套酒馆第三方美化（如月色书房），即可自动扫描其中的背景插图与装饰文案。
         <div style={{ marginTop: '10px' }}>
-          <button type="button" class="stm-ghost-pill primary" onClick={() => (nativeDrawersOn.value ? openDrawer('backgrounds') : openStarPortBackgrounds())}>
+          <button type="button" class="stm-ghost-pill primary" onClick={() => openStarPortBackgrounds()}>
             <i class="fa-solid fa-panorama" aria-hidden="true" /> 打开背景画廊
           </button>
         </div>

@@ -28,7 +28,7 @@ import { working } from '../../st/busy';
 import { bindPersona, boundPersonas, personaTick, unbindPersona, watchPersonas } from './parts';
 import { createPersona, lockChatPersona, markManualChatPersonaChoice, personaDesc, personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
 import { shortSaveName } from '../../shell/recent';
-import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortPreset, openStarPortWorldbook, pickPersona, useFocusSection, type Detail } from '../views';
+import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortPreset, openStarPortWardrobe, openStarPortWorldbook, pickPersona, useFocusSection, type Detail } from '../views';
 import { openStarPortApiSettings, openStarPortRegex } from './scope';
 export { pickPersona };
 import { Toggle } from '../common';
@@ -528,7 +528,7 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
             selected: boundSnap?.id === pr.id,
             onPick: () => { close(); void setCardItem(info.avatar, info.name, 'wardrobeSnap', encodeWardrobeSnapKey(cur, pr.id)); },
           }))}
-          bottom={<MenuFoot inside label="打开人设衣柜管理快照" onClick={() => { close(); openGlobal('personas', { asSheet: true }); }} />}
+          bottom={<MenuFoot inside label="打开人设衣柜管理快照" onClick={() => { close(); openStarPortWardrobe(cur); }} />}
         />
       )}
       {lukerDedicated.length > 0 && (

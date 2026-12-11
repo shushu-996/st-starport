@@ -7,9 +7,8 @@
  */
 import { effect, signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
-import { closeSheet, openStarPortPresetParams } from '../ui/views';
+import { closeSheet } from '../ui/views';
 import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
-import { nativeDrawersOn } from './nativeMode';
 import { currentChatKey } from './recent';
 import { shellOn } from './Shell';
 
@@ -95,40 +94,6 @@ export function openNativeExtensionSection(selector: string): void {
 if (typeof window !== 'undefined') {
   (window as unknown as { __starportOpenNativeDrawer?: (key: DrawerKey) => void }).__starportOpenNativeDrawer =
     openNativeDrawerFromSheet;
-}
-
-/**
- * 打开「预设」面板，并滚到某一栏让它亮一下（上下文长度 / 最大回复长度）。这两栏在面板中间，
- * 只打开面板的话，手机上要往下翻好一段才找得到。Chat Completion 和 Text Completion 用的是不同的两组输入框。
- */
-export function openPresetField(field: 'context' | 'reply'): void {
-  if (!nativeDrawersOn.value) {
-    openStarPortPresetParams(field, { asSheet: true });
-    return;
-  }
-  openDrawer('preset');
-  const cc = (window as { SillyTavern?: { getContext?: () => { mainApi?: string } } }).SillyTavern?.getContext?.().mainApi === 'openai';
-  const id = field === 'context' ? (cc ? 'openai_max_context' : 'max_context') : (cc ? 'openai_max_tokens' : 'amount_gen');
-  // 等面板展开完再滚
-  setTimeout(() => {
-    const input = document.getElementById(id);
-    const row = (input?.closest('.range-block') as HTMLElement | null) ?? input;
-    if (!row) return;
-    // 别的插件会把这两栏收进一个折叠块（比如白白工具箱的「预设设置」）：收着就先点开（酒馆展开要 400ms）
-    const closed: HTMLElement[] = [];
-    for (let d = row.closest('.inline-drawer'); d; d = d.parentElement?.closest('.inline-drawer') ?? null) {
-      const content = d.querySelector(':scope > .inline-drawer-content');
-      if (content && getComputedStyle(content).display === 'none') closed.unshift(d as HTMLElement);
-    }
-    closed.forEach((d) => d.querySelector<HTMLElement>(':scope > .inline-drawer-toggle')?.click());
-    setTimeout(() => {
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      row.classList.remove('stn-spot');
-      void row.offsetWidth;
-      row.classList.add('stn-spot');
-      setTimeout(() => row.classList.remove('stn-spot'), 2000);
-    }, closed.length ? 450 : 0);
-  }, 350);
 }
 
 export function closeDrawer(key: DrawerKey): void {

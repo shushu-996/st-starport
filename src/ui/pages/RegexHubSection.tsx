@@ -38,7 +38,6 @@ import {
 import { trash } from '../../tools/trash';
 import { Empty, Toggle } from '../common';
 import { requestedRegex } from '../views';
-import { openRegexManager } from './GlobalPage';
 import { ImeSearchInput } from './LibraryWorkbench';
 import {
   RspChevron,
