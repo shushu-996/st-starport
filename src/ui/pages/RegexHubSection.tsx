@@ -956,6 +956,11 @@ export function RegexHubSection() {
 
   return (
     <>
+      <div class="stm-rsp-top-native-row">
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
+          原生正则面板 ↗
+        </button>
+      </div>
       <section class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
@@ -1166,13 +1171,6 @@ export function RegexHubSection() {
           </div>
         )}
       </section>
-
-      <div class="stm-rsp-caption-foot">
-        <span>点击条目弹窗编辑，运行中与已关闭均可折叠</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
-          原生面板 ↗
-        </button>
-      </div>
 
       {groupPickerOpen && (
         <RspGroupPickerModal

@@ -421,6 +421,7 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
               </button>
               <button type="button" class="stn-ct-trigger" onClick={() => { void openImport(); }}>导入</button>
               <button type="button" class="stn-ct-trigger" onClick={manageFolders}>分类整理</button>
+              <button type="button" class="stn-ct-trigger" onClick={() => openNativeDrawerFromSheet('characters')}>原生 ↗</button>
             </div>
             <div class="stn-ct-mobile-toolbar">
               <SearchBox label="搜索角色" value={q} onInput={search} />
@@ -449,12 +450,6 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
             {remaining > 0 && <div class="stn-ct-more-cards" ref={sentinel}>
               <button type="button" class="stn-ct-trigger" onClick={() => setLimit((count) => count + MOBILE_PAGE)}>显示更多角色（还有 {remaining} 张）</button>
             </div>}
-            <div class="stm-rsp-caption-foot stm-native-jump-foot">
-              <span>需要用酒馆原版角色列表管理或建卡？</span>
-              <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('characters')}>
-                原生角色面板 ↗
-              </button>
-            </div>
           </div>
         </div>
         {drawerOpen && <CardsDrawer row={activeCard} defaults={defaults} onClose={closeDrawer} />}
@@ -487,6 +482,9 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
           <button type="button" class="stm-ghost-pill primary" onClick={manageFolders}>
             <i class="fa-solid fa-folder-tree" aria-hidden="true" /> 分类整理
           </button>
+          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('characters')}>
+            原生角色 ↗
+          </button>
         </div>
       </div>
       <Toolbar q={q} setQ={search} sort={sort} setSort={setSort} count={shown.length} />
@@ -497,12 +495,6 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
           显示更多角色（还有 {remaining} 张）
         </button>
       )}
-      <div class="stm-rsp-caption-foot stm-native-jump-foot">
-        <span>需要用酒馆原版角色列表管理或建卡？</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('characters')}>
-          原生角色面板 ↗
-        </button>
-      </div>
     </div>
   );
 }

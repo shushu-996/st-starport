@@ -392,6 +392,7 @@ export default function SheetBody({
   const [allDrawerOpen, setAllDrawerOpen] = useState(false);
   const composingRef = useRef(false);
   const headerRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const closeSearch = () => {
@@ -421,6 +422,44 @@ export default function SheetBody({
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [searchOpen]);
+
+  // 手机端底部悬浮二级胶囊：滑动让位（>12px 隐藏），停手 320ms 自动浮回
+  useEffect(() => {
+    const bodyEl = bodyRef.current;
+    if (!mobileHub || !bodyEl) return;
+    bodyEl.classList.remove('stm-l2-hidden');
+    const lastTop = new WeakMap<EventTarget, number>();
+    let accum = 0;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest('.stm-resource-tabs, .stm-scope-tabs, .stm-gtabs-track')) return;
+      const top = target.scrollTop;
+      const prev = lastTop.get(target);
+      lastTop.set(target, top);
+      if (prev === undefined) return;
+      const delta = Math.abs(top - prev);
+      if (delta === 0) return;
+      accum += delta;
+      if (accum >= 12) {
+        bodyEl.classList.add('stm-l2-hidden');
+      }
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        accum = 0;
+        bodyEl.classList.remove('stm-l2-hidden');
+      }, 320);
+    };
+
+    bodyEl.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => {
+      clearTimeout(idleTimer);
+      bodyEl.classList.remove('stm-l2-hidden');
+      bodyEl.removeEventListener('scroll', onScroll, true);
+    };
+  }, [mobileHub, cur]);
 
   // 打开搜索时缓存一次轻量资源快照，打字期间零重复扫描
   const searchSources = useMemo<GlobalSearchSources | null>(
@@ -565,7 +604,10 @@ export default function SheetBody({
       <ThemeUndoHeaderSlot />
       <div class="stn-sheet-main">
         {!phone && !standalone && <GlobalTabs vertical />}
-        <div class="stn-sheet-body">
+        <div
+          ref={bodyRef}
+          class={`stn-sheet-body ${mobileHub && (searchOpen || allDrawerOpen) ? 'stm-l2-suppressed' : ''}`.trim()}
+        >
           <GlobalToolbox />
         </div>
       </div>

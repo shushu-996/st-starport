@@ -144,9 +144,14 @@ export function BackgroundGalleryPanel() {
             : '点选任意缩略图即可切换酒馆全局背景'
         }
         actions={
-          <button type="button" class="stm-ghost-pill primary" disabled={busy} onClick={() => fileRef.current?.click()}>
-            <i class="fa-solid fa-upload" aria-hidden="true" /> {scope === 'chat' && inChat ? '上传本对话背景' : '上传全局背景'}
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('backgrounds')}>
+              原生背景 ↗
+            </button>
+            <button type="button" class="stm-ghost-pill primary" disabled={busy} onClick={() => fileRef.current?.click()}>
+              <i class="fa-solid fa-upload" aria-hidden="true" /> {scope === 'chat' && inChat ? '上传本对话背景' : '上传全局背景'}
+            </button>
+          </div>
         }
       >
         <input
@@ -329,13 +334,6 @@ export function BackgroundGalleryPanel() {
           <small class="stn-muted">没有找到名称包含「{query.trim()}」的背景图。</small>
         )}
       </Section>
-
-      <div class="stm-rsp-caption-foot stm-native-jump-foot">
-        <span>需要查看酒馆原版背景管理？</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('backgrounds')}>
-          原生背景面板 ↗
-        </button>
-      </div>
     </div>
   );
 }

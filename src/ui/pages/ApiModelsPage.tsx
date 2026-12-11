@@ -184,6 +184,11 @@ export function ApiModelsPage() {
       {TABS.map(({ key, label }) => <button type="button" role="tab" key={key}
         aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}
     </div>
+    <div class="stm-rsp-top-native-row">
+      <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+        原生 API 面板 ↗
+      </button>
+    </div>
     {tab === 'connections' && <ApiVaultSection globalModel={globalModel} onModelPick={globalTarget} onMvuApplied={() => setTab('mvu')} onCardBinding={(avatar) => {
       const card = cards.find((item) => item.avatar === avatar);
       if (card) { setTab('bindings'); setScope('card'); setTarget(card); }
@@ -223,12 +228,6 @@ export function ApiModelsPage() {
       </> : <p class="stm-api-v5-caption">切回聊天补全后可修改模型绑定。</p>}
     </section>}
     {tab === 'mvu' && <MvuApiConfigCard />}
-    <div class="stm-rsp-caption-foot stm-native-jump-foot">
-      <span>需要修改酒馆原版连接参数或其它 API 来源？</span>
-      <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('api')}>
-        原生 API 面板 ↗
-      </button>
-    </div>
     {target && <ModelPicker key={JSON.stringify([target.kind, target.name, activeId, live.source, live.url])} target={target} saving={saving} onClose={() => setTarget(null)}
       onUse={(model) => void assign(target, model)} />}
   </div>;

@@ -9171,7 +9171,7 @@ function renderManageAction(action, icon, label, attrs = '', variant = '') {
   </button>`;
 }
 
-function renderManageResourceActions(domain, { isHost, dirty, historyCount }) {
+function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasDraft = true, blank = false }) {
   const preset = domain === 'preset';
   const kind = preset ? 'preset' : 'wb';
   const noun = preset ? '预设' : '世界书';
@@ -9182,7 +9182,12 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount }) {
       ${renderManageAction('import-host-resource', 'file-import', '导入', `data-expect="${domain}"`)}
       ${renderManageAction('refresh-host-lists', 'rotate', '刷新')}
       <span class="st-ps-subbar-spacer"></span>
+      <button type="button" class="st-ps-flat-btn is-primary st-ps-mobile-save-btn" data-action="execute-${kind}-stitch"
+        data-manage-save data-save-mode="${blank ? 'save_as' : 'overwrite'}" ${dirty ? '' : 'disabled'}>保存</button>
       ${renderManagePopover('resource', `${noun}操作`, 'ellipsis', [
+        renderManageAction(`download-stitched-${kind}`, 'download', `导出${noun}`, hasDraft ? '' : 'disabled', 'st-ps-mobile-only-menu-item'),
+        blank ? '' : renderManageAction(`execute-${kind}-stitch`, 'copy', `另存${noun}`, `data-save-mode="save_as" data-manage-save ${dirty ? '' : 'disabled'}`, 'st-ps-mobile-only-menu-item'),
+        '<hr class="st-ps-mobile-only-menu-item">',
         renderManageAction(`rename-host-${kind}`, 'pen', `重命名${noun}`, isHost ? '' : 'disabled'),
         renderManageAction(`backup-base-${kind}`, 'floppy-disk', '备份原件', isHost ? '' : 'disabled'),
         renderManageAction(`toggle-${kind}-history-drawer`, 'clock-rotate-left', `历史撤回${historyCount ? ` (${historyCount})` : ''}`),
@@ -10220,7 +10225,7 @@ function renderStandaloneManagePaneHtml() {
           </div>
         </div>
 
-        ${renderManageResourceActions('preset', { isHost: Boolean(state.presetTargetName), dirty: draft?.dirty, historyCount: totalUnsewBadgeCount })}
+        ${renderManageResourceActions('preset', { isHost: Boolean(state.presetTargetName), dirty: draft?.dirty, historyCount: totalUnsewBadgeCount, hasDraft: Boolean(draft), blank: false })}
         ${historyDrawerHtml}
 
         <div class="st-ps-flat-search">
@@ -10445,7 +10450,7 @@ function renderStandaloneManagePaneHtml() {
         </div>
       </div>
 
-      ${renderManageResourceActions('worldbook', { isHost: Boolean(state.wbTargetName) && !isBlankBase, dirty: draft?.dirty, historyCount: totalUnsewBadgeCount })}
+      ${renderManageResourceActions('worldbook', { isHost: Boolean(state.wbTargetName) && !isBlankBase, dirty: draft?.dirty, historyCount: totalUnsewBadgeCount, hasDraft: Boolean(draft), blank: isBlankBase })}
       ${historyDrawerHtml}
 
       <div class="st-ps-flat-search">
@@ -13097,9 +13102,12 @@ function updateManageSaveButtons(modal) {
   const draft = preset ? state.presetDraft : state.wbDraft;
   if (!draft?.dirty) return;
   const kind = preset ? 'preset' : 'wb';
-  modal.querySelector('.st-ps-flat-footer')?.querySelectorAll('[data-manage-save]:disabled')
+  modal.querySelectorAll('[data-manage-save]:disabled')
     .forEach((button) => { button.disabled = false; });
-  const resetButton = modal.querySelector('#st-ps-manage-popover-resource-template')
+  const resourcePopoverTpl = modal.querySelector('#st-ps-manage-popover-resource-template');
+  resourcePopoverTpl?.content?.querySelectorAll('[data-manage-save]:disabled')
+    .forEach((button) => { button.disabled = false; });
+  const resetButton = resourcePopoverTpl
     ?.content.querySelector(`[data-action="reset-${kind}-draft"]`);
   if (resetButton?.disabled) resetButton.disabled = false;
 }

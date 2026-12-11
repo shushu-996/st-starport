@@ -1672,6 +1672,9 @@ function LooksPage() {
           <button type="button" class="stn-btn stn-btn-small" onClick={() => setProfilesOpen(true)}>
             方案{savedProfiles.length > 0 ? ` (${savedProfiles.length})` : ''}
           </button>
+          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('settings')}>
+            原生设置 ↗
+          </button>
         </div>
       </div>
       <div class="stm-look-hero-box">
@@ -1986,13 +1989,6 @@ function LooksPage() {
           </section>
         </div>
       )}
-
-      <div class="stm-rsp-caption-foot stm-native-jump-foot">
-        <span>需要查看酒馆原版用户界面与主题选项？</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('settings')}>
-          原生主题设置 ↗
-        </button>
-      </div>
 
       {/* 美化方案抽屉（存为新方案 / 导入 / 应用 / 更新 / 导出 / 删除） */}
       <BottomSheetDrawer open={profilesOpen} title="美化方案" onClose={() => setProfilesOpen(false)}>

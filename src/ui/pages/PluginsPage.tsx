@@ -442,6 +442,12 @@ export function PluginsPage() {
 
       {showDupPanel && <DuplicatePluginScanner />}
 
+      <div class="stm-rsp-top-native-row">
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
+          原生扩展面板 ↗
+        </button>
+      </div>
+
       {/* 已安装扩展主卡片（高密度单行清单） */}
       <section class="stm-rsp-card">
         <div class="stm-rsp-card-head">
@@ -691,13 +697,6 @@ export function PluginsPage() {
           </div>
         )}
       </section>
-
-      <div class="stm-rsp-caption-foot">
-        <span>点击条目编辑分类、备注或拉取更新</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
-          原生扩展面板 ↗
-        </button>
-      </div>
 
       {installOpen && <InstallPluginModal onClose={() => setInstallOpen(false)} />}
 

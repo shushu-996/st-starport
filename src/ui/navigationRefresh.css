@@ -360,8 +360,8 @@ html.stn-look.stn-look-light .stn-bgshade {
  * 手机端（<900px）导航升级：
  * 1. L1 搭配 B 主题色激活 + 20px 短杠（压过旧版黑色文字规则）
  * 2. 7 个二级页签模块（预设 / 世界书 / 模型与API / 正则 / 主题美化 / 扩展 / 脚本）
- *    顶部轻平胶囊条（紧贴一级顶栏下方，永不遮挡底部保存栏、排组栏与分页器；桌面 >=900px 不动）
- * 3. L3 书架风雪白细描边胶囊（对齐角色书架分类胶囊质感）
+ *    手机端底部毛玻璃悬浮胶囊（滑动让位、停手 320ms 自动浮回；桌面 >=900px 严禁改动）
+ * 3. L3 顶栏轻平胶囊（主题美化 调色/字体排版/材质效果/背景与换图 & API 对话/嵌入/重排序）
  * 4. 顶栏全局超级搜索（分组结果 + 角色/人设头像缩略图）
  * ========================================================================== */
 .stm-navb-search-groups {
@@ -384,11 +384,24 @@ html.stn-look.stn-look-light .stn-bgshade {
   background: var(--g3);
 }
 
-/* 各模块底部弱化「原生面板 ↗」跳转栏统一间距 */
-.stm-native-jump-foot {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hair);
+/* 顶部极简「原生面板 ↗」外链条（替代冗长底部灰字提示，不遮挡、零废话） */
+.stm-rsp-top-native-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -2px 2px 4px;
+  min-height: 22px;
+}
+
+.stm-api-v5-page > .stm-rsp-top-native-row {
+  margin: 6px 14px -4px;
+}
+
+/* 桌面端隐藏手机专属顶栏保存/导出项，维持桌面底栏原状 */
+.st-ps-mobile-save-btn,
+.st-ps-mobile-only-menu-item {
+  display: none !important;
 }
 
 @media (max-width: 899px) {
@@ -413,59 +426,144 @@ html.stn-look.stn-look-light .stn-bgshade {
     background: var(--accent, var(--stnd-accent, #4578f6));
   }
 
-  /* 手机端二级页签：顶部轻平胶囊条（无底栏遮挡，选中淡主题色胶囊） */
+  /* 预设 / 世界书手机端：保存按钮上移至顶部操作栏，导出/另存收进 ···，取消常规态厚重底栏 */
+  .st-ps-mobile-save-btn {
+    display: inline-flex !important;
+    min-height: 28px;
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .st-ps-mobile-only-menu-item {
+    display: flex !important;
+  }
+
+  hr.st-ps-mobile-only-menu-item {
+    display: block !important;
+  }
+
+  .st-ps-flat-manage > .st-ps-flat-footer:not(.st-ps-flat-dock) {
+    display: none !important;
+  }
+
+  /* 底部毛玻璃悬浮 L2 胶囊：仅作用于 7 个页面级 L2（绝不碰星绘/星声 .stm-studio-segbar 与背景画廊卡内切换） */
   .stn-sheet-body .stn-page > .stm-resource-tabs,
   .stn-sheet-body .stn-page > .stm-scope-tabs.stn-vseg {
-    display: flex;
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 2147483620;
+    display: inline-flex;
     align-items: center;
-    flex-shrink: 0;
-    gap: 6px;
-    min-width: 0;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100dvw - 24px);
+    padding: 4px;
     margin: 0;
-    background: transparent;
+    border-radius: 999px;
+    border: 1px solid var(--hair, rgba(0, 0, 0, 0.08));
+    background: rgba(27, 30, 37, 0.90);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.12);
     overflow-x: auto;
     scrollbar-width: none;
-  }
-
-  .stn-sheet-body .stn-page > .stm-resource-tabs {
-    padding: 8px 12px 6px;
-    border-bottom: 1px solid var(--hair, rgba(0, 0, 0, 0.06));
-  }
-
-  .stn-sheet-body .stn-page > .stm-scope-tabs.stn-vseg {
-    padding: 2px 0 8px;
-    border-bottom: 0;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
   }
 
   .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg)::-webkit-scrollbar {
     display: none;
   }
 
+  :is(html[data-stm-surface="light"]:not(.stn-look), html.stn-look.stn-look-light)
+    .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    background: rgba(255, 255, 255, 0.90);
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  html.stn-look.stn-look-warm
+    .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    background: rgba(250, 246, 236, 0.92);
+    box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
+  }
+
   .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button {
     flex: 0 0 auto;
     min-width: 0;
-    min-height: 30px;
-    padding: 0 12px;
+    min-height: 34px;
+    padding: 0 14px;
     border: 0;
     border-radius: 999px;
     background: transparent;
     color: var(--t2, var(--stnd-text2));
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;
     box-shadow: none;
-    transition: background-color 0.16s ease, color 0.16s ease;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  /* 4 项及以上（预设 4 / 主题美化 4）紧凑字号与内边距，防止换行 */
+  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg):has(> button:nth-child(4)) > button {
+    min-height: 33px;
+    padding: 0 11px;
+    font-size: 12px;
   }
 
   .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button:is([aria-pressed="true"], [aria-selected="true"]) {
-    background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 13%, transparent);
+    background: var(--accent, var(--stnd-accent, #4c7ef3));
     border-color: transparent;
-    color: var(--accent, var(--stnd-accent, #4c7ef3));
+    color: #ffffff;
     font-weight: 600;
-    box-shadow: none;
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
   }
 
-  /* L3 页内筛选胶囊：对齐角色书架雪白细描边胶囊 */
+  /* 滑动让位（>12px 隐藏，停手 320ms 自动浮回）与展开搜索/全部宫格时让位 */
+  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    transform: translateX(-50%) translateY(72px) scale(0.92);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* 整理/多选/待刷新/详情页时自动隐藏悬浮二级胶囊，交由底部操作栏独占 */
+  .stn-sheet-body .stn-page:is(
+    .stm-org-page,
+    :has(.stm-rsp-batch-dock),
+    :has(.stm-rsp-apply-bar),
+    :has(.st-ps-flat-dock),
+    :has(.stm-api-v5-batch),
+    :has([data-stn-detail])
+  ) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    display: none;
+  }
+
+  /* 底部安全留白：直接加在内容页 .stn-page 上（避免 flex 滚动容器折叠 padding-bottom，同时盖过 style.css:4888） */
+  .stn-sheet-body > .stn-page:not(.stm-resource-workbench-page):has(> :is(.stm-resource-tabs, .stm-scope-tabs)) {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .stn-sheet-body:has(> .stn-page.stm-resource-workbench-page > .stm-resource-tabs) {
+    padding-bottom: 0 !important;
+  }
+
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage .st-ps-list,
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-list {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* 整理模式下 4 键底栏接管底部，无需额外 88px 悬浮胶囊留白 */
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage:has(.st-ps-flat-dock) .st-ps-list {
+    padding-bottom: 12px !important;
+  }
+
+  /* 缝合工作台底部执行栏在手机端抬高至悬浮胶囊上方，避免遮挡缝合保存按钮 */
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-footer {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* L3 页内筛选胶囊：顶部轻平胶囊（对齐图 1 红框样式） */
   .stm-looks-subpage > .stm-sub-pills {
     display: flex;
     flex-wrap: nowrap;
@@ -480,7 +578,25 @@ html.stn-look.stn-look-light .stn-bgshade {
     display: none;
   }
 
-  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn,
+  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--t2, var(--stnd-text2));
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"] {
+    background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 13%, transparent);
+    color: var(--accent, var(--stnd-accent, #4c7ef3));
+    font-weight: 600;
+  }
+
   .stm-api-v5 > .stm-sub-tabs > .stm-chip-btn {
     flex: 0 0 auto;
     min-height: 29px;
@@ -494,7 +610,6 @@ html.stn-look.stn-look-light .stn-bgshade {
     white-space: nowrap;
   }
 
-  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"],
   .stm-api-v5 > .stm-sub-tabs > .stm-chip-btn[aria-selected="true"] {
     background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 12%, transparent);
     border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
