@@ -1,0 +1,356 @@
+/* B2 navigation, neutral light surfaces, and the mobile wardrobe separator. */
+html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
+  /* 与酒馆页面共用 look.css 中的雪白色板，不再覆盖为另一套浅色。 */
+  --stnd-bg1: inherit;
+  --stnd-bg2: inherit;
+  --stnd-bg2-hover: inherit;
+  --stnd-bg3: inherit;
+  --stnd-text1: inherit;
+  --stnd-text2: inherit;
+  --stnd-text3: inherit;
+  --stnd-hairline: inherit;
+  --stnd-line: inherit;
+  --SmartThemeBodyColor: var(--stnd-text1);
+  --t1: var(--stnd-text1);
+  --t2: var(--stnd-text2);
+  --t3: var(--stnd-text3);
+  --g1: var(--stnd-bg1);
+  --g2: var(--stnd-bg2);
+  --g2h: var(--stnd-bg2-hover);
+  --g3: var(--stnd-bg3);
+  --hair: var(--stnd-hairline);
+  --g2-hover: var(--stnd-bg2-hover);
+  --accent: var(--stnd-accent, #3b6de8);
+}
+
+html.stn-look.stn-look-light .st-ps-async-dialog {
+  --ps-bg-surface-raised: var(--stnd-bg2);
+  --ps-bg-input: var(--stnd-bg1);
+  --ps-bg-button: var(--stnd-bg2);
+  --ps-bg-button-hover: var(--stnd-bg2-hover);
+  --ps-text-main: var(--stnd-text1);
+  --ps-text-dim: var(--stnd-text2);
+  --ps-text-muted: var(--stnd-text2);
+  --ps-overlay-soft: rgb(0 0 0 / .35);
+}
+
+html.stn-look.stn-look-light .stn-bgshade {
+  --stn-bgshade-track: var(--stnd-bg3);
+  --stn-bgshade-selected-bg: var(--stnd-bg2);
+  --stn-bgshade-selected-ink: var(--accent);
+}
+
+/* B2 一级：唯一的选中短杠；保留可横滑的模块和固定的宫格入口。 */
+@media (max-width: 899px) {
+  :is(.stm-gtabs-bar, .stm-resource-tabs, .stm-scope-tabs, .stm-looks-subpage > .stm-sub-pills) button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .stm-sheet-mobile-nav,
+  .stn-dock-subtabs {
+    background: var(--stnd-bg2);
+  }
+
+  .stm-gtabs-scroll-wrap::after {
+    background: linear-gradient(90deg, transparent, var(--stnd-bg2) 88%);
+  }
+
+  .stm-gtabs-bar:not(:has(.stm-gtabs-scroll-wrap)) .stm-gtabs-track {
+    padding: 0 8px 0 0;
+    scrollbar-width: none;
+  }
+
+  .stm-gtabs-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stn-dock-subtabs {
+    padding-bottom: 0;
+  }
+
+  .stm-gtab-item {
+    min-height: 36px;
+    padding: 6px 9px 10px;
+    font-size: 13.5px;
+  }
+
+  .stm-gtabs-bar .stm-gtab-item.active {
+    color: var(--t1);
+    background: transparent;
+    font-weight: 700;
+  }
+
+  .stm-gtab-item.active::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    border-radius: 2px;
+    inset-inline: 0;
+    margin-inline: auto;
+    width: 18px;
+    height: 2.5px;
+    background: var(--stnd-accent, var(--accent));
+  }
+
+  .stm-gtab-cust-btn,
+  .stm-gtab-all-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    background: var(--g3);
+  }
+
+  .stm-gtab-all-btn > span {
+    display: none;
+  }
+
+  .stm-gtab-all-btn > svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+.stn-page:has(> .stm-resource-tabs) {
+  --stm-resource-content-inset: 14px;
+  --stm-resource-tab-inset: 12px;
+  --stm-resource-tab-gap: 6px;
+}
+
+.stn-page:has(> .stm-resource-tabs) > .stm-looks-subpage {
+  box-sizing: border-box;
+  padding: var(--stm-resource-content-inset);
+}
+
+/* B2 二级：选中项是浮在画布上的卡片，不用竖线或下划线。 */
+:is(.stm-resource-tabs, .stm-scope-tabs) {
+  --stm-nav-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.stm-resource-tabs {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+  gap: var(--stm-resource-tab-gap, 6px);
+  border-bottom: 0;
+  padding: 10px var(--stm-resource-tab-inset, 12px) 4px;
+}
+
+:is(html[data-stm-surface="light"]:not(.stn-look), html.stn-look:is(.stn-look-light, .stn-look-warm))
+  :is(.stm-resource-tabs, .stm-scope-tabs) {
+  --stm-nav-shadow: 0 1px 3px rgba(15, 23, 42, 0.09), 0 1px 1px rgba(15, 23, 42, 0.04);
+}
+
+.stm-resource-workbench-page > .stm-resource-tabs { padding-inline: 12px; }
+
+.stm-resource-tabs button + button::before,
+.stm-resource-tabs button[aria-pressed="true"]::after { content: none; }
+
+.stm-resource-tabs button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
+.stm-resource-tabs button:is([aria-pressed="true"], [aria-selected="true"]) {
+  background: var(--stnd-bg2);
+  border-color: var(--hair);
+  box-shadow: var(--stm-nav-shadow);
+  color: var(--t1);
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  /* 模型、正则、脚本共用 ScopePage；只统一手机二级页签。 */
+  .stm-scope-tabs.stn-vseg {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 0 4px;
+    background: transparent;
+  }
+
+  .stm-scope-tabs.stn-vseg button,
+  .stm-resource-tabs button {
+    box-sizing: border-box;
+    min-width: 0;
+    flex: 1 1 0;
+    min-height: 34px;
+    overflow: hidden;
+    padding: 6px 4px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stm-scope-tabs.stn-vseg button {
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--t2);
+    font-size: 12.5px;
+    font-weight: 500;
+    transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
+  }
+
+  .stm-scope-tabs.stn-vseg button[aria-selected="true"] {
+    background: var(--stnd-bg2);
+    border-color: var(--hair);
+    box-shadow: var(--stm-nav-shadow);
+    color: var(--t1);
+    font-weight: 600;
+  }
+}
+
+/* B2 三级：只调主题美化的样式子页签，普通筛选胶囊不变。 */
+@media (max-width: 899px) {
+  .stm-looks-subpage > .stm-sub-pills {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--stm-resource-tab-gap);
+    margin: -8px calc(var(--stm-resource-tab-inset) - var(--stm-resource-content-inset)) 0;
+    padding: 0 0 2px;
+  }
+
+  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn {
+    box-sizing: border-box;
+    min-width: 0;
+    justify-content: center;
+    border: 0;
+    padding: 4px 2px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"] {
+    background: color-mix(in srgb, var(--stnd-accent, var(--accent)) 12%, transparent);
+    color: var(--stnd-accent, var(--accent));
+    font-weight: 600;
+  }
+}
+
+/* Switching the current persona must not shift the list's right-hand controls. */
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list {
+  --pw-row-control-width: 50px;
+  --pw-row-control-height: 30px;
+  --pw-row-control-font: .875rem;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list.is-view-compact {
+  --pw-row-control-width: 43px;
+  --pw-row-control-height: 24px;
+  --pw-row-control-font: .75rem;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-item-actions > :is(.st-pw-active-label,.st-pw-use-persona-btn) {
+  box-sizing: border-box;
+  flex: 0 0 var(--pw-row-control-width);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--pw-row-control-width);
+  min-inline-size: var(--pw-row-control-width);
+  block-size: var(--pw-row-control-height);
+  min-block-size: var(--pw-row-control-height) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font: inherit;
+  font-size: var(--pw-row-control-font) !important;
+  font-weight: 500;
+  line-height: 1.3 !important;
+  white-space: nowrap;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-item-actions > .st-pw-active-label {
+  opacity: 1;
+  color: var(--st-pw-accent);
+  background: var(--st-pw-selected-bg);
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list:not(.is-view-grid) .st-pw-item-actions > .st-pw-fav-btn {
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  inline-size: 28px;
+  block-size: var(--pw-row-control-height);
+  display: inline-grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+}
+
+/* Keep the original quick actions and put a separate band below them on phones. */
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-mobile-band { display: none; }
+@media (max-width: 899px) {
+  .stn-dock:has(> .stn-body > .stn-dock-global > .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
+    box-sizing: border-box;
+  }
+  .stn-dock-global:has(> .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) > .stn-dock-subtabs {
+    margin-bottom: 0;
+  }
+  .stn-dock > .stn-body:has(> .stn-dock-global > .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
+    padding-inline: 0 !important;
+    padding-block-end: 0 !important;
+    scrollbar-gutter: auto;
+    overflow: hidden;
+  }
+  .stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar {
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    border: 0 !important;
+  }
+  .stn-sheet-body:has(> .stn-page #stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
+    scrollbar-gutter: auto;
+    overflow: hidden;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe > .st-pw-wardrobe-dialog {
+    margin: 0; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-mobile-band {
+    display: block; box-sizing: border-box; flex: 0 0 12px; height: 12px;
+    background: var(--stnd-canvas, var(--stnd-bg1));
+    border-block: 1px solid var(--stnd-hairline);
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-list-prefs-bar {
+    box-sizing: border-box; background: var(--stnd-bg2); border-top: 0;
+  }
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-folder-header {
+    background-color: var(--stnd-bg2);
+  }
+
+}
+
+
+/* Upstream still exposes the five studio destinations in one row. */
+@media (max-width: 899px) {
+  .stm-studio-segbar {
+    --stm-nav-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+    flex-wrap: nowrap; min-width: 0; gap: 4px; padding: 0 0 4px;
+    margin-bottom: 0; background: transparent;
+  }
+  :is(html[data-stm-surface="light"]:not(.stn-look), html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-studio-segbar {
+    --stm-nav-shadow: 0 1px 3px rgba(15, 23, 42, .09);
+  }
+  .stm-studio-segbar > button {
+    display: block; flex: 1 1 0; min-width: 0; overflow: hidden;
+    min-height: 34px; padding: 0 2px; border: 1px solid transparent;
+    border-radius: 10px; font-size: clamp(11px, 3.45vw, 12.5px);
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .stm-studio-segbar > button > i { display: none; }
+  .stm-studio-segbar > button.active {
+    border-color: var(--hair); background: var(--stnd-bg2); box-shadow: var(--stm-nav-shadow);
+  }
+}

@@ -4,7 +4,7 @@
  * 锁 / 解锁走酒馆的 /lockbg、/unlockbg 命令。
  */
 import { signal } from '@preact/signals';
-import { ctx, currentCharacter, runSlash } from '../st/st';
+import { ctx, currentCharacter, runSlash, stModule, type Any } from '../st/st';
 
 /** 背景换了、锁了、解锁了：酒馆都会改 #bg1 的行内样式，看着它就知道要重画。 */
 export const bgTick = signal(0);
@@ -62,15 +62,17 @@ export function currentChatBg(): ChatBg {
 /** 酒馆里的背景图（文件名）。只读一次，换背景面板里上传了新的，下次打开角色档案时会重读。 */
 export const bgFiles = signal<string[]>([]);
 let loading = false;
-export async function loadBgFiles(): Promise<void> {
-  if (loading) return;
+export async function loadBgFiles(force = false): Promise<void> {
+  if (loading && !force) return;
   loading = true;
   try {
     const res = await fetch('/api/backgrounds/all', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' });
     if (!res.ok) return;
     const j = await res.json();
     const list: unknown[] = Array.isArray(j?.images) ? j.images : Array.isArray(j) ? j : [];
-    bgFiles.value = list.map((x) => (typeof x === 'string' ? x : String((x as { filename?: string })?.filename ?? ''))).filter(Boolean);
+    bgFiles.value = list
+      .map((x) => (typeof x === 'string' ? x : String((x as { filename?: string })?.filename ?? '')))
+      .filter((f) => Boolean(f) && f !== '__transparent.png');
   } catch { /* 读不到就只显示现在这张 */ } finally {
     loading = false;
   }
@@ -151,4 +153,122 @@ export async function uploadChatBg(file: File): Promise<void> {
   const list: string[] = Array.isArray(c.chatMetadata.chat_backgrounds) ? c.chatMetadata.chat_backgrounds : [];
   c.chatMetadata.chat_backgrounds = [...list, path];
   await setChatBg(path);
+}
+
+// ------------------------------------------------ 全局背景与铺放方式 ---
+
+export type BgFittingMode = 'classic' | 'cover' | 'contain' | 'stretch' | 'center';
+export const TRANSPARENT_BG = '__transparent.png';
+
+export const globalBgName = signal<string>('');
+export const bgFittingMode = signal<BgFittingMode>('classic');
+
+export async function syncGlobalBgState(): Promise<void> {
+  watch();
+  try {
+    const mod: Any = await stModule('/scripts/backgrounds.js');
+    const bs = mod?.background_settings;
+    if (bs && typeof bs === 'object') {
+      globalBgName.value = String(bs.name || '');
+      const fit = String(bs.fitting || 'classic') as BgFittingMode;
+      bgFittingMode.value = fit;
+      return;
+    }
+  } catch { /* fallback below */ }
+
+  const fitEl = document.getElementById('background_fitting') as HTMLSelectElement | null;
+  if (fitEl?.value) bgFittingMode.value = fitEl.value as BgFittingMode;
+
+  const selThumb = document.querySelector<HTMLElement>('.bg_example.selected-background');
+  const fromDom = selThumb?.getAttribute('bgfile') ?? '';
+  if (fromDom) {
+    globalBgName.value = fromDom;
+    return;
+  }
+  if (!ctx().chatMetadata?.custom_background) {
+    const raw = extractCssUrlPath(document.getElementById('bg1')?.style.backgroundImage || '').replace(/^\/+/, '');
+    if (raw.startsWith('backgrounds/')) {
+      try { globalBgName.value = decodeURIComponent(raw.slice('backgrounds/'.length)); } catch { globalBgName.value = raw.slice('backgrounds/'.length); }
+    }
+  }
+}
+
+export async function setGlobalBg(filename: string | null): Promise<void> {
+  const target = !filename || filename === TRANSPARENT_BG ? TRANSPARENT_BG : filename;
+  const url = `url("backgrounds/${encodeURIComponent(target)}")`;
+  try {
+    const mod: Any = await stModule('/scripts/backgrounds.js');
+    if (mod?.background_settings) {
+      mod.background_settings.name = target;
+      mod.background_settings.url = url;
+    }
+  } catch { /* ignore */ }
+
+  if (!ctx().chatMetadata?.custom_background) {
+    const bg = document.getElementById('bg1');
+    if (bg) bg.style.backgroundImage = url;
+  }
+  globalBgName.value = target;
+  ctx().saveSettingsDebounced?.();
+  bgTick.value++;
+}
+
+export async function setBgFitting(fitting: BgFittingMode): Promise<void> {
+  bgFittingMode.value = fitting;
+  const $ = window.jQuery;
+  if ($ && $('#background_fitting').length) {
+    $('#background_fitting').val(fitting).trigger('input');
+  } else {
+    const bg = document.getElementById('bg1');
+    if (bg) {
+      for (const opt of ['cover', 'contain', 'stretch', 'center']) {
+        bg.classList.toggle(opt, opt === fitting);
+      }
+    }
+    try {
+      const mod: Any = await stModule('/scripts/backgrounds.js');
+      if (mod?.background_settings) mod.background_settings.fitting = fitting;
+    } catch { /* ignore */ }
+    ctx().saveSettingsDebounced?.();
+  }
+  bgTick.value++;
+}
+
+export async function uploadGlobalBg(file: File): Promise<string> {
+  const c = ctx();
+  const formData = new FormData();
+  formData.append('avatar', file);
+  const headers = typeof c.getRequestHeaders === 'function'
+    ? c.getRequestHeaders({ omitContentType: true })
+    : {};
+  const res = await fetch('/api/backgrounds/upload', {
+    method: 'POST',
+    headers,
+    body: formData,
+    cache: 'no-cache',
+  });
+  if (!res.ok) throw new Error(`上传失败 (${res.status})`);
+  const savedName = (await res.text()).trim();
+  if (!savedName) throw new Error('服务端未返回背景文件名');
+  await setGlobalBg(savedName);
+  await loadBgFiles(true);
+  return savedName;
+}
+
+export async function deleteGlobalBg(filename: string): Promise<void> {
+  const c = ctx();
+  const res = await fetch('/api/backgrounds/delete', {
+    method: 'POST',
+    headers: c.getRequestHeaders(),
+    body: JSON.stringify({ bg: filename }),
+  });
+  if (!res.ok) throw new Error(`删除失败 (${res.status})`);
+  if (globalBgName.value === filename) {
+    await setGlobalBg(TRANSPARENT_BG);
+  }
+  if (lockedFile() === filename) {
+    await setChatBg(null);
+  }
+  await loadBgFiles(true);
+  bgTick.value++;
 }

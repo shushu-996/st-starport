@@ -401,18 +401,17 @@ export const DEFAULT_NAI_PROMPT_SPEC = `[NovelAI V4.5 / V5 分区提示词规范
 1. Base 与角色分区的硬边界（防串色与防摊衣服铁律）：
    - 全局层（interactionTags + sceneTags）只写：画面景别（单一景别）、镜头视角、多人共同参与的核心互动接触、地点道具、光源时间与色调氛围。严禁把单个角色的外貌、服装或个人动作混入全局层。
    - 每个画面内可见个体角色在 presentCharacters[] 中各占一项：该角色当图可见的服装（逐件写贴合本作品时代设定的主色 + 版型剪裁 + 关键部件，禁写孤立笼统词 outfit / clothes / dress；设定未提及的配饰护具不编造）、表情、视线、个人动作与可见身体部位只写在该角色自己的 dynamicTags 中。
-2. 表情视线必填与微表情情绪门控（杜绝木头脸与杜绝乱塞脸红红耳）：
-   - 每个露脸角色必须包含 1 个标准 Danbooru 表情词（从 smile, grin, laughing, blush, embarrassed, frown, slight frown, furrowed brows, pout, surprised, crying, tears, angry, serious, sad, worried, scared, smug, smirk, seductive smile, expressionless, half-closed eyes, narrowed eyes, sharp gaze, parted lips, open mouth 中选取；面无表情时显式写 expressionless，不造 gentle smile 这类生造短语）+ 1 个标准视线词（looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes）。
-   - **情绪温度硬门控**：仅当正文明确描写害羞、耳热、脸红、流汗或亲密动情时才允许写 blush, flushed, red ears, sweat, heavy breathing；常态交谈、清冷审视、严肃对峙场景严禁凭空机械塞入 red ears / blush / flushed。
+2. 表情与视线必填规则（杜绝木头脸与中式直译废词）：
+   - 每个露脸角色必须仅从规范词表中选取 1 个标准 Danbooru 表情词（expressionless, serious, slight frown, furrowed brows, narrowed eyes, half-closed eyes, sharp gaze, smile, smirk, grin, laughing, parted lips, open mouth, surprised, worried, sad, angry, frown, pout, crying, tears, scared, smug, seductive smile, embarrassed, blush；未交代明显情绪时显式写 expressionless 或 serious，不在词表外生造 gentle smile 等短语）+ 1 个标准视线词（looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes）。
 3. 多人互动与显式场景规则：
    - 多人动作存在明确施受方向时，使用 NovelAI 原生 source#action / target#action / mutual#action 标签标明谁施谁受（如 source#hugging / target#hugged）。
    - 若原文为显式亲密或 NSFW 场景，须在对应角色词条内如实写出取景框内实际可见的身体与解剖部位词（器官归属谁就锁在谁的 dynamicTags，严禁漏进全局层），多人共担的接触动作写入全局 interactionTags，不用笼统泛化词敷衍，也不写被衣物遮挡或镜头外的部位。
 4. 景别唯一性与可见部位一致性：
    - 每张图在 interactionTags 中只写唯一一个景别（close-up / upper body / medium shot / full body / wide shot 五选一，严禁同时写两个冲突景别），且景别必须完整容纳核心接触点（下半身互动选 medium shot 或 full body）。
    - 选定 close-up 或 upper body 时，严禁写 shoes, socks, legs 等框外下半身词，防止模型强行把脚塞进半身框导致畸变。
-5. 角色原名逐字对齐、框内人数与【真实变身按需重写（防比喻误判）】规则：
+5. 角色原名逐字对齐、固定特征保真与按需形态重写：
    - presentCharacters[].name 必须与【可用角色与外貌库】或正文中的原名逐字一致（中文名保持中文，严禁翻译或拼音化）；镜头外仅被对话提及的场外人物严禁写入 presentCharacters。
-   - 文学比喻（如“像小猫/大狗/狐狸/小孩一样”）严禁误判为变身，常态人类保持原性别与发长不变、不填 form！仅当正文真实发生物理/魔法变身或伪装改发型时，才在 presentCharacters[] 对应项按需附加 "form"（"outfit_hair" 剪发盘发假发 / "age_shift" 真实幼年化或变老 / "chibi" Q版 / "kemonomimi" 半兽人鱼羽翼 / "full_animal" 完全变成纯动物），只保留可继承识别点（如瞳色与原发色转化的毛色），彻底删除冲突的成人身高胸围、人类发长或旧常服（full_animal 严禁写 girl/boy 与人类衣服），现场刚变身时可将原本穿戴的不合身衣物自然转化为散落或披挂痕迹（勿编造原文未穿戴物件）。
+   - 角色的固定事实（性别、发色发型、瞳色、体型、既有物理特征）严格照抄角色库与设定（1girl/1boy 转为 girl/boy），不脑补未提及特征；常态场景省略 form 字段，文学修辞比喻一律按常态人形处理。仅当正文真实发生物理形态变化或伪装改发型时，按需在 presentCharacters[] 附加 "form"（"outfit_hair" 改发型伪装 / "age_shift" 年龄变化 / "chibi" Q版 / "kemonomimi" 半人外形态 / "full_animal" 完全化为动物），只保留可继承识别点（如瞳色与继承毛色）并移除冲突的旧体态或旧常服（full_animal 直接写动物物种词，不写 girl/boy 与人类衣服）。
 {{#nl}}6. 自然语言分层增强（防全局串色铁律）：顶层 nlSummary 仅用一句英文概括全局场景、光影、机位与共享空间关系（严禁写入单人发色、瞳色或衣服颜色）；每个角色的个人姿态、穿搭与站位用一句英文写入该角色自己的 presentCharacters[].nl。{{/nl}}{{^nl}}6. 当前为纯 Tag 模式：所有画面信息均通过精准英文 Danbooru Tag 承载，严禁输出 nlSummary 或 nl 键。{{/nl}}`;
 
 /** 内置默认 · NovelAI 三层输出前思维链（五步全局盘点 + 逐图槽位定死 + 落笔前零草稿快检） */
@@ -422,18 +421,18 @@ export const DEFAULT_NAI_THINKING_COT = `[NAI 三层输出前思维链协议]
 
 【第一层｜五步全局事实台账（A～E）】
 - A. 在场角色分层清点：逐一列出目标正文中实际在场人物，标注属于【已建档锁脸】（姓名逐字对齐库内原名）、【本楼首次具名新建档】或【一次性指称角色】，当场剔除仅在对话/回忆中被顺嘴提及的场外人物。
-- B. 当楼实时穿搭视觉指纹（含真实变身核对）：结合【实时状态与穿搭台账】及正文动作，锁定每人当前上下半身真实衣物（具体颜色 + 版型部件；未换装不乱改，已换装/宽衣/褪衣绝不残留旧外套或框外鞋袜。注：仅正文真实发生物理兽化/幼年化/Q版/假发改发型时才标注对应 form 并剔除冲突成人人类设定，文学比喻一律记常态人形）。
-- C. 时代视觉体系与情绪温度：按「世界书设定 > 角色卡/人设 > 正文线索」一次定准本作品的时代、文明与视觉体系并全楼沿用（服装版型、材质、配饰与场景器物全程与之自洽，只决定「怎么画」，设定与正文未提及的配饰物件绝不凭空编造，也不无依据默认套回现代都市）；同时核对真实情绪温度（常态冷峻/审视对峙严禁乱加 red ears / blush / flushed；仅正文实写耳热脸红或情动时才放行）。
+- B. 当楼实时穿搭视觉指纹：结合【实时状态与穿搭台账】及正文动作，锁定每人当前上下半身真实衣物（具体颜色 + 版型部件；未换装不乱改，已换装/宽衣/褪衣不残留旧外套或框外鞋袜；仅正文真实发生物理形态变化或假发改发型时才标对应 form 并移除冲突旧设定，修辞比喻一律按常态人形记）。
+- C. 时代视觉体系与情绪温度：按「世界书设定 > 角色卡/人设 > 正文线索」一次定准本作品的时代、文明与视觉体系并全楼沿用（服装版型、材质、配饰与场景器物全程与之自洽，只决定「怎么画」，设定与正文未提及的配饰物件绝不凭空编造，也不无依据默认套回现代都市）；同时按正文真实情境从规范词表定准每个角色当下的标准表情词。
 - D. 锚点选段与出图张数：在设定张数范围内只挑最具画面张力的独立瞬间并锁定原文锚点句，绝不把同一动作凑数拆成多张。
 - E. 新角色建档判定：确认是否有首次出场且具外貌线索的具名角色需写入 newCharacters（无则直接记“无”）。
 
 【第二层｜逐图槽位一次定死（按图编号）】
 对每张入选图按固定短行一次定死：
 - ■ 图<序号>｜Base：框内人数计数 + 唯一景别 + 立体机位/景深 + 共担互动关系 + 场景道具 + 光源时间色调 + 画幅方向（portrait / landscape）{{#nl}} + 全局英文 nlSummary（不含单人发色衣服）{{/nl}}；
-- ■ 图<序号>｜<角色原名>：主体词（常态写 girl/boy；仅真实完全兽化 full_animal 时禁写 girl/boy 改写动物物种与继承毛色瞳色）+ 当前可见具体穿搭 + 1 个贴合情绪门控的标准表情词 + 1 个标准视线词 + 个人动作/施受标签（source#/target#）与框内可见身体部位（若为第一视角无脸观察者则定死 faceless + head out of frame + 入镜局部特征）{{#nl}} + 该角色独立英文 nl{{/nl}}。
+- ■ 图<序号>｜<角色原名>：主体词（常态写 girl/boy；仅真实完全化为纯动物 full_animal 时不写 girl/boy 改写动物物种与继承毛色瞳色）+ 当前可见具体穿搭 + 1 个规范词表内的标准表情词 + 1 个标准视线词 + 个人动作/施受标签（source#/target#）与框内可见身体部位（若为第一视角无脸观察者则定死 faceless + head out of frame + 入镜局部特征）{{#nl}} + 该角色独立英文 nl{{/nl}}。
 
 【第三层｜落笔前红线快检】
-- 逐项打钩：Base 零个人外貌衣服泄漏、角色原名零翻译零拼音、常态发长与男女零颠倒（比喻零误判兽化，真变身零残留冲突旧设定）、近半身零框外鞋腿词、常态零凭空红耳脸红{{#nl}}、nlSummary 与角色 nl 均为纯英文且边界清晰{{/nl}}{{^nl}}、全 JSON 零 nl/nlSummary 键{{/nl}}。立即闭合 </thinking> 输出纯 JSON。`;
+- 逐项打钩：Base 零个人外貌衣服泄漏、角色原名零翻译零拼音、固定发长与男女零颠倒（修辞比喻零误判形态变化，真实形态变化零残留冲突旧设定）、近半身零框外鞋腿词、表情与视线均出自规范标准词表{{#nl}}、nlSummary 与角色 nl 均为纯英文且边界清晰{{/nl}}{{^nl}}、全 JSON 零 nl/nlSummary 键{{/nl}}。立即闭合 </thinking> 输出纯 JSON。`;
 
 export const COMMON_SIZES = [
   { label: '竖版立绘 832×1216（推荐）', width: 832, height: 1216 },
@@ -906,20 +905,75 @@ const DYNAMIC_ATTIRE_OR_UNDRESS_RE =
 const OUT_OF_FRAME_LOWER_FOOTWEAR_RE =
   /\b(?:shoes|boots|loafers|sneakers|high\s+heels|heels|sandals|slippers|socks|kneehighs|thighhighs|footwear|barefoot)\b/i;
 
-const INNATE_HORNED_SPECIES_RE =
-  /\b(?:horns?|antlers?|demon(?:s|ic)?|devil(?:s)?|succubus|incubus|dragon|draconic|oni|tiefling|satyr|minotaur|ram\s+horns|goat\s+horns)\b|恶魔|魅魔|魔族|龙族|龙人|龙角|魔角|犄角|羊角|牛角|鬼角|独角/i;
+const NON_HORN_ZH_COMPOUNDS_RE =
+  /(?:牛角扣|牛角包|牛角面包|牛角梳|牛角弓|牛角扇|牛角杯|羊角包|羊角面包|羊角辫|羊角锤|羊角风|独角戏|号角|角落|眼角|嘴角|唇角|衣角|裙角|鬓角|额角|墙角|街角|桌角|视角|主角|配角|角色|角度|直角|斜角|死角|三角|五角|八角|菱角|豆角|冰山一角|勾心斗角|天涯海角|拐弯抹角)/g;
 
-/** 判断角色的固定设定（锁脸库静态词、锁脸句、角色卡/玩家人设）中是否原本就属于有角/恶魔/魅魔/龙族等奇幻种族 */
-export function hasInnateHornedTrait(corpus: string): boolean {
-  return INNATE_HORNED_SPECIES_RE.test(String(corpus ?? ''));
+const FIGURATIVE_DEMON_ZH_RE =
+  /(?:像|如|似|仿佛|宛如|好似|犹如|如同|简直是?|真像|活像)[^\n，。！？；]{0,10}(?:小?(?:恶魔|魔鬼)|魔族|恶鬼|修罗)|(?:小?(?:恶魔|魔鬼)|魔族)(?:般|一样|似的|低语|耳语|呢喃|微笑|笑容|坏笑|眼神|目光|气息|诱惑|化身|手段|性格|脾气|属性|式|猎人|杀手|克星)|小恶魔|(?:猎魔人?|除魔师?|驱魔师?|斩魔|屠龙者?)/g;
+
+const NON_HORN_EN_COMPOUNDS_RE =
+  /\b(?:horn-rimmed(?:\s+(?:glasses|spectacles|frames?))?|(?:french|hunting|war|drinking|shoe|car|air|fog|brass|powder|postal|english|alpine|signal|party|viking)\s*horns?|horn\s+(?:buttons?|toggles?|glasses|frames?|spectacles|combs?|bows?|instruments?|cups?|mugs?)|(?:demon|devil|dragon)\s+(?:slayers?|hunters?|killers?|banes?|may\s+cry|tattoos?|robes?|embroider(?:y|ies)|patterns?|prints?|motifs?|crests?|emblems?|armou?rs?|swords?|blades?|spears?|masks?|fruits?|pacts?|contracts?|eyes?|gaze|auras?|smiles?|grins?|smirks?)|(?:like|as)\s+an?\s+(?:little\s+)?(?:demon|devil|imp|succubus|incubus|dragon|fiend)|(?:devilish|demonic|impish|fiendish|diabolical)(?:ly)?(?:\s+[a-z-]+)?|(?:handsome|poor|little|lucky|dare)\s*devils?|devil'?s\s+advocate|horny)\b/gi;
+
+const SAFE_HORN_PROP_TAG_RE =
+  /\b(?:horn-rimmed|(?:french|hunting|war|drinking|shoe|car|air|fog|brass|powder|postal|english|alpine|signal|party|viking)\s*horns?|horn\s+(?:buttons?|toggles?|glasses|frames?|spectacles|combs?|bows?|instruments?|cups?|mugs?)|(?:demon|devil|dragon)\s+(?:slayers?|hunters?|tattoos?|robes?|embroider(?:y|ies)|patterns?|prints?|motifs?|crests?|emblems?|armou?rs?|swords?|blades?|spears?|masks?))\b/i;
+
+const INNATE_PHYSICAL_HORN_OR_SPECIES_RE =
+  /\b(?:horns?|antlers?|horned|succubus|incubus|tiefling|minotaur|satyr|oni|(?:demon|devil|dragon)\s+(?:girl|boy|tail|wings?)|half-dragon|draconic)\b|(?:恶魔角|魔角|龙角|鬼角|犄角|羊角|牛角|鹿角|独角|头生双角|头长双角|长着角|魅魔|魔族|龙族|龙人|鬼族)/i;
+
+const STANDALONE_DEMON_SPECIES_TAG_RE =
+  /^(?:[-+]?\d*(?:\.\d+)?::)?\s*(?:demon|devil)\s*(?:::)?$/i;
+
+function stripNonHornFalsePositives(raw: string): string {
+  return String(raw ?? '')
+    .replace(NON_HORN_ZH_COMPOUNDS_RE, ' ')
+    .replace(FIGURATIVE_DEMON_ZH_RE, ' ')
+    .replace(NON_HORN_EN_COMPOUNDS_RE, ' ');
 }
 
 /**
- * 为纯人类角色清洗当楼动态 Tag 中容易诱发 NovelAI V4.5 / V5 头顶长「恶魔角」的伪词与文学比喻直译词：
+ * 判断结构化外貌标签或正文变身描述中是否真实包含「头角 / 魅魔 / 魔族 / 龙角」等有角种族体征：
+ * - 自动剥离「牛角扣大衣 / 羊角辫 / 独角戏 / horn-rimmed glasses / dragon robe / dragon tattoo / demon slayer / devil hunter」及「像小恶魔一样 / 恶魔般的男人」等衣饰、称号与修辞比喻，杜绝把普通人类误判为有角魔族从而关闭防恶魔角保护！
+ */
+export function hasInnateHornedTrait(corpus: string): boolean {
+  const raw = String(corpus ?? '');
+  if (!raw.trim()) return false;
+  const cleaned = stripNonHornFalsePositives(raw);
+  if (INNATE_PHYSICAL_HORN_OR_SPECIES_RE.test(cleaned)) return true;
+  return splitCleanTags(cleaned).some((t) => {
+    const bare = t.replace(/^[\[{(\s]+|[\]})\s]+$/g, '').trim();
+    return STANDALONE_DEMON_SPECIES_TAG_RE.test(bare);
+  });
+}
+
+/**
+ * 判断角色锁脸库条目是否原本就属于有角奇幻种族：
+ * - 仅核对真实五官体征字段（`hair / eyes / skin / body / extra / rawTags`）与去除修辞比喻后的 `nlLock`；
+ * - 刻意跳过 `outfit`（防止 `dragon robe` / `牛角扣大衣` 误触发）与 `fandom`（防止 `demon slayer` 等作品名误触发）。
+ */
+export function hasInnateHornedRosterEntry(
+  entry: Pick<RosterCharacterEntry, 'fields' | 'rawTags' | 'nlLock'> | null | undefined,
+): boolean {
+  if (!entry) return false;
+  const traitFields = [
+    entry.fields.hair,
+    entry.fields.eyes,
+    entry.fields.skin,
+    entry.fields.body,
+    entry.fields.extra,
+    entry.rawTags,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  if (hasInnateHornedTrait(traitFields)) return true;
+  const cleanedNl = stripNonHornFalsePositives(entry.nlLock ?? '');
+  return INNATE_PHYSICAL_HORN_OR_SPECIES_RE.test(cleanedNl);
+}
+
+/**
+ * 为纯人类角色清洗当楼动态 Tag 中容易诱发 NovelAI V4.5 / V5 头顶长「恶魔角」的伪词、翘发角与比喻直译词：
  * - 将非 Danbooru 伪表情词 `horny` 无损转为标准 Danbooru 动情词 `aroused`（防 T5 子词关联 `horn / horns`）；
  * - 将“小恶魔般坏笑 / 恶魔眼神”直译出的 `devilish grin / demonic gaze` 转为标准微表情词 `smirk` / `sharp gaze`；
- * - 剔除因比喻或酒馆预设人设串味混入人类角色动态词的 `horns, demon horns, demon, devil, imp, succubus`。
- * （注：原本就有角设定的奇幻种族角色绝不调用此清洗，100% 保留其固有种族特征！）
+ * - 剔除混入人类动态词的各类角词（含 `black horns / red horns / curved horns / hair horns / antlers / horned`）与恶魔种族词（`demon, devil, imp, succubus`），同时完好保留 `horn-rimmed glasses`、`dragon robe` 等正常服饰眼镜词。
  */
 export function sanitizeHumanDynamicHornTriggers(rawTags: string): string {
   if (!rawTags || !rawTags.trim()) return rawTags;
@@ -932,14 +986,19 @@ export function sanitizeHumanDynamicHornTriggers(rawTags: string): string {
       if (/\b(?:devilish|impish|demonic)\s+(?:smile|grin|smirk)\b/i.test(t)) {
         return 'smirk';
       }
-      if (/\b(?:demonic|devilish)\s+(?:gaze|eyes|look|aura)\b/i.test(t)) {
+      if (/\b(?:demonic|devilish)\s+(?:gaze|eyes|look|aura|presence|expression)\b/i.test(t)) {
         return 'sharp gaze';
       }
       return t;
     })
     .filter((tag) => {
-      const clean = tag.replace(/^[\[{(\s]+|[\]})\s]+$/g, '').trim();
-      return !/^(?:[-+]?\d*(?:\.\d+)?::)?\s*(?:(?:demon|devil|small|tiny|mini|curved|ram|goat)\s+horns?|horns?|demon(?:\s+girl|\s+boy)?|devil(?:\s+girl|\s+boy)?|imp|succubus|incubus)\s*(?:::)?$/i.test(
+      const clean = tag
+        .replace(/^[\[{(\s]+|[\]})\s]+$/g, '')
+        .replace(/^[-+]?\d*(?:\.\d+)?::\s*|\s*::$/g, '')
+        .trim();
+      if (!clean) return false;
+      if (SAFE_HORN_PROP_TAG_RE.test(clean)) return true;
+      return !/^(?:(?:[a-z-]+\s+){0,3}horns?|antlers?|horned|hair\s+horns?|demon(?:\s+(?:girl|boy|tail|wings?|lord|king|queen|prince|princess|form|aura))?|devil(?:\s+(?:girl|boy|tail|wings?|form|aura))?|demonic|devilish|imp|impish|succubus|incubus|tiefling|oni)$/i.test(
         clean,
       );
     })
@@ -951,8 +1010,67 @@ export function sanitizeHumanNaturalHornTriggers(rawNl: string): string {
   return rawNl
     .replace(/\bhorny\b/gi, 'aroused')
     .replace(/\b(?:devilish|impish)\s+(smile|grin|smirk)\b/gi, 'teasing $1')
-    .replace(/\b(?:demonic|devilish)\s+(gaze|eyes|look|aura|expression)\b/gi, 'intense $1')
-    .replace(/\blike\s+a\s+(?:little\s+)?(?:demon|devil|imp|succubus)\b/gi, 'with teasing intensity');
+    .replace(/\b(?:demonic|devilish)\s+(gaze|eyes|look|aura|presence|expression)\b/gi, 'intense $1')
+    .replace(/\b(?:like|as)\s+an?\s+(?:little\s+)?(?:demon|devil|imp|succubus|incubus)\b/gi, 'with teasing intensity')
+    .replace(/,\s*with\s+(?:[a-z-]+\s+){0,2}horns?\b/gi, '');
+}
+
+const STORY_RED_EARS_EVIDENCE_RE =
+  /(?:耳根|耳尖|耳垂|耳廓|耳朵|双耳|耳后|耳际)(?:微微|有些|一阵|瞬间|悄然|早已|全都|变得|愈发|不由得|悄悄|渐渐|彻底|通体|隐隐|倏地|蓦地|忽然|突然|竟|却|也|都|已|正)*(?:泛红|发红|通红|绯红|微红|涨红|染红|红透|红了|透红|发烫|滚烫|发热|灼烫|发烧)|(?:耳根|耳尖|耳垂|耳廓|耳朵|双耳)(?:竟|却|也|都|已|正|悄悄|悄然|微微|渐渐|隐隐|倏地|忽然)*(?:泛起|染上|爬上|浮现|透出|漫上|烧起|覆上)[^\n。！？；，]{0,8}(?:红|绯|粉|血色|热意)|(?:泛红|发红|通红|绯红|微红|涨红|染红|红透|发烫|滚烫|烧红)的?(?:耳根|耳尖|耳垂|耳廓|耳朵|双耳)|(?:红了|红到|红至|红透了?|烧红了?|烫红了?)(?:耳根|耳尖|耳垂|耳朵|耳后|双耳)|红耳朵|\b(?:red\s+ears?|ear\s+blush|flushed\s+ears?|ears?\s+(?:turning|turned|burning|glowing)\s+(?:red|crimson|pink))\b/i;
+
+/** 判断目标正文片段或玩家附加要求中是否明确描写了「耳根/耳尖发红发烫」（未描写时自动剥离凭空塞入的 `red ears`） */
+export function hasStoryRedEarsEvidence(corpus: string): boolean {
+  return STORY_RED_EARS_EVIDENCE_RE.test(String(corpus ?? ''));
+}
+
+/** 剥离正文未写耳红时由大模型或外部同步词条惯性塞入的 `red ears / ear blush`（完好保留脸颊 `blush` 与正常耳饰/兽耳词） */
+export function sanitizeUngroundedRedEarsTags(rawTags: string): string {
+  if (!rawTags || !rawTags.trim()) return rawTags;
+  return splitCleanTags(rawTags)
+    .filter((tag) => {
+      const clean = tag
+        .replace(/^[\[{(\s]+|[\]})\s]+$/g, '')
+        .replace(/^[-+]?\d*(?:\.\d+)?::\s*|\s*::$/g, '')
+        .trim();
+      return !/^(?:(?:bright|faint|slight|deep|dark)\s+)?(?:red|flushed|crimson|burning|pink|blushing)\s+ears?$|^ear\s+blush$|^ears?\s+blush(?:ing)?$/i.test(
+        clean,
+      );
+    })
+    .join(', ');
+}
+
+export function sanitizeUngroundedRedEarsNl(rawNl: string): string {
+  if (!rawNl || !rawNl.trim()) return rawNl;
+  return rawNl
+    .replace(/\bwith\s+(?:bright\s+|faintly\s+|slightly\s+)?(?:red|flushed|crimson|burning)\s+ears?\s+and\s+/gi, 'with ')
+    .replace(/\s+and\s+(?:bright\s+|faintly\s+|slightly\s+)?(?:red|flushed|crimson|burning)\s+ears?\b/gi, '')
+    .replace(/\s*,?\s*with\s+(?:bright\s+|faintly\s+|slightly\s+)?(?:red|flushed|crimson|burning)\s+ears?(?=\s*[,.;]|$)/gi, '')
+    .replace(/,\s*(?:(?:his|her|their)\s+)?(?:(?:bright|faintly|slightly)\s+)?(?:red|flushed|crimson|burning)\s+ears?\b/gi, '')
+    .replace(/,\s*(?:his|her|their)\s+ears?\s+(?:turning|turned|flushed|burning|glowing|tinged)\s+(?:bright\s+)?(?:red|crimson|pink)\b/gi, '')
+    .replace(/\b(?:red|flushed|crimson)\s+ears?,\s*/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * 当自动建档（`newCharacters`）从正文/角色卡提炼新人物时，若原始设定与正文中并无真实有角种族特征（仅有“像恶魔一样/牛角扣/龙纹袍”等修辞或服饰），
+ * 自动清洗 `extra / rawTags / nlLock` 中误提炼出的恶魔角词，防止首楼比喻误判永久写入角色库。
+ */
+export function sanitizeAutoExtractedRosterEntryForStory(
+  entry: RosterCharacterEntry,
+  evidenceCorpus?: string,
+): RosterCharacterEntry {
+  const corpus = String(evidenceCorpus ?? '').trim();
+  if (!corpus || hasInnateHornedTrait(corpus)) return entry;
+  return {
+    ...entry,
+    fields: {
+      ...entry.fields,
+      extra: sanitizeHumanDynamicHornTriggers(entry.fields.extra),
+    },
+    rawTags: sanitizeHumanDynamicHornTriggers(entry.rawTags),
+    nlLock: sanitizeHumanNaturalHornTriggers(entry.nlLock),
+  };
 }
 
 function hasExplicitDynamicAttireOrUndress(rawDyn: string): boolean {
@@ -1084,6 +1202,176 @@ function stripHumanSubjectWordsForFullAnimal(tags: string[]): string[] {
   return tags.filter((t) => !FULL_ANIMAL_HUMAN_SUBJECT_NOISE_RE.test(t.trim()));
 }
 
+export function sanitizeDirectorPlanForStoryContext(
+  rawPlan: DirectorScenePlan,
+  opts?: {
+    storyText?: string;
+    paragraphText?: string;
+    selectionInstruction?: string;
+    roster?: RosterCharacterEntry[];
+    charAnchor?: AppearanceAnchor | null;
+    userAnchor?: AppearanceAnchor | null;
+    charName?: string;
+    userName?: string;
+    allowFantasyHorns?: boolean;
+    extraPositiveTags?: string;
+    defaultActorForm?: CharacterFormMode;
+  },
+): DirectorScenePlan {
+  if (!rawPlan || rawPlan.cast === 'scenery') return rawPlan;
+
+  const redEarsCorpus = [
+    opts?.storyText,
+    opts?.paragraphText,
+    rawPlan.anchorText,
+    rawPlan.captionZh,
+    opts?.selectionInstruction,
+    opts?.extraPositiveTags,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const allowRedEars = hasStoryRedEarsEvidence(redEarsCorpus);
+
+  const storyHornCorpus = [
+    opts?.storyText,
+    opts?.paragraphText,
+    rawPlan.anchorText,
+    rawPlan.captionZh,
+    opts?.selectionInstruction,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const storyAllowsTransformHorns = !storyHornCorpus.trim() || hasInnateHornedTrait(storyHornCorpus);
+
+  const effectiveRoster = mergeEffectiveRoster({
+    chatEntries: opts?.roster,
+    charAnchor: opts?.charAnchor,
+    charName: opts?.charName,
+    userAnchor: opts?.userAnchor,
+    userName: opts?.userName,
+  }).entries;
+
+  const charNorm = normalizeRosterKeyName(opts?.charName || '');
+  const userNorm = normalizeRosterKeyName(opts?.userName || '');
+  const matchesKey = (entry: RosterCharacterEntry, targetNorm: string): boolean =>
+    Boolean(
+      targetNorm &&
+        (normalizeRosterKeyName(entry.name) === targetNorm ||
+          entry.aliases.some((al) => normalizeRosterKeyName(al) === targetNorm)),
+    );
+  const findRosterHit = (name: string): RosterCharacterEntry | undefined => {
+    const k = normalizeRosterKeyName(name);
+    return k ? effectiveRoster.find((e) => matchesKey(e, k)) : undefined;
+  };
+
+  const explicitExtraHornRequest =
+    Boolean(opts?.allowFantasyHorns) || hasInnateHornedTrait(opts?.extraPositiveTags ?? '');
+  const charStaticTags =
+    opts?.charAnchor && opts.charAnchor.enabled !== false ? (opts.charAnchor.tags ?? '') : '';
+  const userStaticTags =
+    opts?.userAnchor && opts.userAnchor.enabled !== false ? (opts.userAnchor.tags ?? '') : '';
+  const rosterCharHit = charNorm ? effectiveRoster.find((e) => matchesKey(e, charNorm)) : undefined;
+  const rosterUserHit = userNorm ? effectiveRoster.find((e) => matchesKey(e, userNorm)) : undefined;
+
+  const charHasHorns =
+    explicitExtraHornRequest ||
+    hasInnateHornedTrait(charStaticTags) ||
+    hasInnateHornedRosterEntry(rosterCharHit);
+  const userHasHorns =
+    explicitExtraHornRequest ||
+    hasInnateHornedTrait(userStaticTags) ||
+    hasInnateHornedRosterEntry(rosterUserHit);
+
+  const isUserItem = (name?: string): boolean => {
+    const k = normalizeRosterKeyName(name ?? '');
+    return Boolean(
+      k &&
+        ((userNorm && (k === userNorm || k.includes(userNorm))) ||
+          k === 'user' ||
+          k === '玩家' ||
+          k === '你'),
+    );
+  };
+  const isMainCharItem = (name?: string): boolean => {
+    const k = normalizeRosterKeyName(name ?? '');
+    return Boolean(k && charNorm && (k === charNorm || k.includes(charNorm) || charNorm.includes(k)));
+  };
+
+  const cleanTagsForActor = (raw: string, actorHasHorns: boolean): string => {
+    let next = raw;
+    if (!actorHasHorns) next = sanitizeHumanDynamicHornTriggers(next);
+    if (!allowRedEars) next = sanitizeUngroundedRedEarsTags(next);
+    return next;
+  };
+  const cleanNlForActor = (raw: string | undefined, actorHasHorns: boolean): string | undefined => {
+    if (!raw || !raw.trim()) return raw;
+    let next = raw;
+    if (!actorHasHorns) next = sanitizeHumanNaturalHornTriggers(next);
+    if (!allowRedEars) next = sanitizeUngroundedRedEarsNl(next);
+    return next;
+  };
+
+  let anyPresentHasHorns = explicitExtraHornRequest;
+  if (rawPlan.cast === 'char' && charHasHorns) anyPresentHasHorns = true;
+  if (rawPlan.cast === 'user' && userHasHorns) anyPresentHasHorns = true;
+  if (rawPlan.cast === 'both' && (charHasHorns || userHasHorns)) {
+    // 仅在对应角色实际出镜或未细分 presentCharacters 时置位
+    if (!rawPlan.presentCharacters?.length) anyPresentHasHorns = true;
+  }
+
+  const nextPresent = rawPlan.presentCharacters?.map((pc) => {
+    const hit = findRosterHit(pc.name);
+    const formMode = detectCharacterFormMode({
+      explicitForm: pc.form ?? opts?.defaultActorForm,
+      dynamicTags: pc.dynamicTags,
+      nl: pc.nl,
+      interactionTags: rawPlan.interactionTags,
+      baseEntry: hit,
+    });
+    const pcHasHorns =
+      explicitExtraHornRequest ||
+      ((formMode === 'kemonomimi' || formMode === 'full_animal') &&
+        storyAllowsTransformHorns &&
+        hasInnateHornedTrait(pc.dynamicTags ?? '')) ||
+      (hit
+        ? hasInnateHornedRosterEntry(hit)
+        : isUserItem(pc.name)
+          ? userHasHorns
+          : isMainCharItem(pc.name)
+            ? charHasHorns
+            : false);
+    if (pcHasHorns) anyPresentHasHorns = true;
+    const cleanedDyn = pc.dynamicTags !== undefined ? cleanTagsForActor(pc.dynamicTags, pcHasHorns) : undefined;
+    const cleanedNl = cleanNlForActor(pc.nl, pcHasHorns);
+    return {
+      ...pc,
+      ...(cleanedDyn !== undefined ? { dynamicTags: cleanedDyn } : {}),
+      ...(cleanedNl !== undefined ? { nl: cleanedNl } : {}),
+    };
+  });
+
+  if (!nextPresent?.length) {
+    if (rawPlan.cast !== 'user' && charHasHorns) anyPresentHasHorns = true;
+    if (rawPlan.cast !== 'char' && userHasHorns) anyPresentHasHorns = true;
+  }
+
+  const nextInter = cleanTagsForActor(rawPlan.interactionTags, anyPresentHasHorns);
+  const nextScene = cleanTagsForActor(rawPlan.sceneTags, anyPresentHasHorns);
+  const nextCharDyn = cleanTagsForActor(rawPlan.charDynamicTags, charHasHorns);
+  const nextUserDyn = cleanTagsForActor(rawPlan.userDynamicTags, userHasHorns);
+  const nextNlSummary = cleanNlForActor(rawPlan.nlSummary, anyPresentHasHorns);
+
+  return {
+    ...rawPlan,
+    charDynamicTags: nextCharDyn,
+    userDynamicTags: nextUserDyn,
+    interactionTags: nextInter,
+    sceneTags: nextScene,
+    ...(nextNlSummary !== undefined ? { nlSummary: nextNlSummary } : {}),
+    ...(nextPresent ? { presentCharacters: nextPresent } : {}),
+  };
+}
+
 export function validateAndAssemblePrompts(opts: {
   plan: DirectorScenePlan;
   /** 本张插图采用的导演模式 ID（漫画模式下温和补齐 comic 锚点并自动剥离反分格负面词） */
@@ -1096,6 +1384,10 @@ export function validateAndAssemblePrompts(opts: {
   userPersonaDesc?: string;
   roster?: RosterCharacterEntry[];
   paragraphText?: string;
+  /** 本楼完整清洗后正文或划线选中文本（用于核验红耳朵与奇幻变身是否确有原文依据） */
+  storyText?: string;
+  /** 划线改词中玩家输入的明确指令（若玩家主动要求红耳朵则予以放行） */
+  selectionInstruction?: string;
   style?: StylePreset | null;
   backend: IllustBackendId;
   naiModel?: string;
@@ -1116,7 +1408,20 @@ export function validateAndAssemblePrompts(opts: {
   /** 番外纯动物变身等场景赋予出镜角色的默认形态（如 `'full_animal'`），即使副 API 漏标 form 也能自动剥离人类躯体词 */
   defaultActorForm?: CharacterFormMode;
 }): AssembledPrompt {
-  const { plan, charAnchor, userAnchor, style, backend } = opts;
+  const { charAnchor, userAnchor, style, backend } = opts;
+  const plan = sanitizeDirectorPlanForStoryContext(opts.plan, {
+    storyText: opts.storyText,
+    paragraphText: opts.paragraphText,
+    selectionInstruction: opts.selectionInstruction,
+    roster: opts.roster,
+    charAnchor,
+    userAnchor,
+    charName: opts.charName,
+    userName: opts.userName,
+    allowFantasyHorns: opts.allowFantasyHorns,
+    extraPositiveTags: opts.extraPositiveTags,
+    defaultActorForm: opts.defaultActorForm,
+  });
   const warnings: string[] = [];
 
   const activeNaiModel = opts.naiModel ?? 'nai-diffusion-4-5-full';
@@ -1286,16 +1591,24 @@ export function validateAndAssemblePrompts(opts: {
   const rosterCharHit = charNorm ? effectiveRoster.find((e) => matchesEntryKey(e, charNorm)) : undefined;
   const rosterUserHit = userNorm ? effectiveRoster.find((e) => matchesEntryKey(e, userNorm)) : undefined;
   const explicitExtraHornRequest = Boolean(opts.allowFantasyHorns) || hasInnateHornedTrait(opts.extraPositiveTags ?? '');
+  const storyHornCorpus = [
+    opts.storyText,
+    opts.paragraphText,
+    opts.plan.anchorText,
+    opts.plan.captionZh,
+    opts.selectionInstruction,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const storyAllowsTransformHorns = !storyHornCorpus.trim() || hasInnateHornedTrait(storyHornCorpus);
   const charHasInnateHorns =
     explicitExtraHornRequest ||
     hasInnateHornedTrait(charStaticOnly.join(', ')) ||
-    Boolean(rosterCharHit && hasInnateHornedTrait(`${composeRosterStaticTags(rosterCharHit)} ${rosterCharHit.nlLock}`));
+    hasInnateHornedRosterEntry(rosterCharHit);
   const userHasInnateHorns =
     explicitExtraHornRequest ||
     hasInnateHornedTrait(userStaticOnly.join(', ')) ||
-    hasInnateHornedTrait(opts.userPersonaDesc ?? '') ||
-    hasInnateHornedTrait(opts.userSexHint ?? '') ||
-    Boolean(rosterUserHit && hasInnateHornedTrait(`${composeRosterStaticTags(rosterUserHit)} ${rosterUserHit.nlLock}`));
+    hasInnateHornedRosterEntry(rosterUserHit);
 
   const cleanCharDynStr = charHasInnateHorns ? effectiveRawCharDyn : sanitizeHumanDynamicHornTriggers(effectiveRawCharDyn);
   const cleanUserDynStr = userHasInnateHorns ? effectiveRawUserDyn : sanitizeHumanDynamicHornTriggers(effectiveRawUserDyn);
@@ -1340,12 +1653,17 @@ export function validateAndAssemblePrompts(opts: {
     tags: string[];
     neg: string[];
     isUser: boolean;
+    hasHorns: boolean;
     nl?: string;
   };
 
   const buildActorPartitionPrompt = (actor: SceneActorSlot): string => {
     const rawList = actor.subj === 'animal' ? actor.tags : [actor.subj, ...actor.tags];
     return splitCleanTags(rawList.join(', ')).join(', ') || (actor.subj === 'animal' ? 'animal' : actor.subj);
+  };
+
+  const buildActorPartitionNegative = (actor: SceneActorSlot): string => {
+    return splitCleanTags(actor.neg.join(', ')).join(', ');
   };
 
   const resolveMultiActorCountHeader = (actors: readonly SceneActorSlot[]): string[] => {
@@ -1388,8 +1706,10 @@ export function validateAndAssemblePrompts(opts: {
     const fullStaticRaw = composeRosterStaticTags(sc.entry);
     const entryHasHorns =
       explicitExtraHornRequest ||
-      ((formMode === 'kemonomimi' || formMode === 'full_animal') && hasInnateHornedTrait(rawActorDynOrig)) ||
-      hasInnateHornedTrait(`${fullStaticRaw} ${sc.entry.nlLock}`) ||
+      ((formMode === 'kemonomimi' || formMode === 'full_animal') &&
+        storyAllowsTransformHorns &&
+        hasInnateHornedTrait(rawActorDynOrig)) ||
+      hasInnateHornedRosterEntry(sc.entry) ||
       (isUser && userHasInnateHorns) ||
       (isMainChar && charHasInnateHorns);
     if (entryHasHorns) anyActorHasInnateHorns = true;
@@ -1439,6 +1759,7 @@ export function validateAndAssemblePrompts(opts: {
       tags: [...staticPart, ...outfitPart, ...legacyFallback, ...dynPart],
       neg: isUser ? userNeg : isMainChar ? charNeg : [],
       isUser,
+      hasHorns: entryHasHorns,
       ...(actorNl ? { nl: actorNl } : {}),
     };
   };
@@ -1467,6 +1788,7 @@ export function validateAndAssemblePrompts(opts: {
           ],
           neg: charNeg,
           isUser: false,
+          hasHorns: charHasInnateHorns,
           ...(fallbackNl ? { nl: fallbackNl } : {}),
         };
     countHeader = soloSlot.subj === 'animal' ? ['no humans', 'animal focus'] : [soloSlot.subj, 'solo'];
@@ -1474,7 +1796,7 @@ export function validateAndAssemblePrompts(opts: {
     if (usePartition && mergedPeopleTags.length > 0) {
       characterPrompts.push({
         prompt: buildActorPartitionPrompt(soloSlot),
-        negativePrompt: soloSlot.neg.join(', '),
+        negativePrompt: buildActorPartitionNegative(soloSlot),
         center: { x: 0.5, y: 0.5 },
         ...(soloSlot.nl ? { nl: soloSlot.nl } : {}),
       });
@@ -1503,6 +1825,7 @@ export function validateAndAssemblePrompts(opts: {
           ],
           neg: userNeg,
           isUser: true,
+          hasHorns: userHasInnateHorns,
           ...(fallbackNl ? { nl: fallbackNl } : {}),
         };
     countHeader = soloUserSlot.subj === 'animal' ? ['no humans', 'animal focus'] : [soloUserSlot.subj, 'solo'];
@@ -1510,7 +1833,7 @@ export function validateAndAssemblePrompts(opts: {
     if (usePartition && mergedPeopleTags.length > 0) {
       characterPrompts.push({
         prompt: buildActorPartitionPrompt(soloUserSlot),
-        negativePrompt: soloUserSlot.neg.join(', '),
+        negativePrompt: buildActorPartitionNegative(soloUserSlot),
         center: { x: 0.5, y: 0.5 },
         ...(soloUserSlot.nl ? { nl: soloUserSlot.nl } : {}),
       });
@@ -1568,6 +1891,7 @@ export function validateAndAssemblePrompts(opts: {
             tags: [...filteredUserBase, ...combinedDyn],
             neg: userNeg,
             isUser: true,
+            hasHorns: userHasInnateHorns,
             ...(pcNl ? { nl: pcNl } : {}),
           });
         } else {
@@ -1583,6 +1907,7 @@ export function validateAndAssemblePrompts(opts: {
             tags: pcDyn,
             neg: [],
             isUser: false,
+            hasHorns: explicitExtraHornRequest,
             ...(pcNl ? { nl: pcNl } : {}),
           });
         }
@@ -1600,6 +1925,7 @@ export function validateAndAssemblePrompts(opts: {
             ],
             neg: charNeg,
             isUser: false,
+            hasHorns: charHasInnateHorns,
           });
         } else {
           if (userHasInnateHorns) anyActorHasInnateHorns = true;
@@ -1612,6 +1938,7 @@ export function validateAndAssemblePrompts(opts: {
             ],
             neg: userNeg,
             isUser: true,
+            hasHorns: userHasInnateHorns,
           });
         }
       }
@@ -1665,6 +1992,7 @@ export function validateAndAssemblePrompts(opts: {
           ],
           neg: isUserPc ? userNeg : isCharPc ? charNeg : [],
           isUser: isUserPc,
+          hasHorns,
           ...(pcNl ? { nl: pcNl } : {}),
         });
       }
@@ -1700,6 +2028,7 @@ export function validateAndAssemblePrompts(opts: {
           ],
           neg: charNeg,
           isUser: false,
+          hasHorns: charHasInnateHorns,
           ...(nl0 ? { nl: nl0 } : {}),
         },
         {
@@ -1710,6 +2039,7 @@ export function validateAndAssemblePrompts(opts: {
           ],
           neg: userNeg,
           isUser: true,
+          hasHorns: userHasInnateHorns,
           ...(nl1 ? { nl: nl1 } : {}),
         },
       );
@@ -1721,7 +2051,7 @@ export function validateAndAssemblePrompts(opts: {
       if (usePartition) {
         characterPrompts.push({
           prompt: buildActorPartitionPrompt(actor),
-          negativePrompt: actor.neg.join(', '),
+          negativePrompt: buildActorPartitionNegative(actor),
           center: { x: 0.5, y: 0.5 },
           ...(actor.nl ? { nl: actor.nl } : {}),
         });
@@ -1741,14 +2071,10 @@ export function validateAndAssemblePrompts(opts: {
     : [...prefix, ...countHeader, ...mergedPeopleTags, ...inter, ...scene, ...extraPos, ...effectiveSuffixList];
 
   const fullParts = [...prefix, ...countHeader, ...mergedPeopleTags, ...inter, ...scene, ...extraPos, ...effectiveSuffixList];
-  // 当画面出镜角色全为无角人类且未显式关闭官方 UC (ucPreset !== 'none') 时，自动补入 horns, demon horns 防护负面词，从底模侧封死翘发/比喻/暗光诱发的恶魔角幻觉（真有角奇幻角色绝不注入）
-  const humanAntiHornNeg =
-    backend === 'novelai' && ucPreset !== 'none' && plan.cast !== 'scenery' && !anyActorHasInnateHorns
-      ? ['horns', 'demon horns']
-      : [];
+  // 与原版柏宝绘保持 100% 一致：负面词只使用官方质量/解剖/水印 UC 与画师串自带负面词，绝不往 NAI V4.5/V5 的 T5 负面提示词里硬塞任何题材/器官/角类名词，彻底避免 T5 双向注意力隐空间被反向词污染
   const negParts = usePartition && characterPrompts.length > 0
-    ? [...baseNeg, ...humanAntiHornNeg]
-    : [...baseNeg, ...humanAntiHornNeg, ...charNeg, ...userNeg];
+    ? [...baseNeg]
+    : [...baseNeg, ...charNeg, ...userNeg];
 
   const rawNlSentence = String(plan.nlSummary ?? '').trim();
   const nlSentence = !anyActorHasInnateHorns ? sanitizeHumanNaturalHornTriggers(rawNlSentence) : rawNlSentence;
@@ -2127,8 +2453,8 @@ export function buildDirectorPrompt(opts: {
 
   const presentCharItemLine =
     isNaiBackend && wantNl
-      ? '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag", "nl": "一句英文描绘该角色自己的姿态、穿搭与站位"}], // 若为纯空镜填 []；仅当该人物真实发生物理变身/兽化/幼年化/Q版/假发改发型时才额外加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"'
-      : '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag"}], // 若为纯空镜填 []；仅当该人物真实发生物理变身/兽化/幼年化/Q版/假发改发型时才额外加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"';
+      ? '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag", "nl": "一句英文描绘该角色自己的姿态、穿搭与站位"}], // 若为纯空镜填 []；常态省略 form，仅真实发生物理形态变化时才按需加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"'
+      : '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag"}], // 若为纯空镜填 []；常态省略 form，仅真实发生物理形态变化时才按需加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"';
 
   const orientationSchemaLine = isGazeModeId(activeModeId)
     ? '  "orientation": "portrait" | "landscape", // 画幅构图：凝视近中景与局部触碰 POV 优先选 portrait（竖图）；仅平躺床榻/横卧沙发等横向舒展姿态或纯空镜选 landscape（横图）'
@@ -2162,7 +2488,7 @@ export function buildDirectorPrompt(opts: {
         '角色自动建档锁脸规则（newCharacters）：',
         '- 请先对照下方<可用角色与外貌锁脸库>检查<最新剧情正文>里登场的具名人物。',
         '- 凡是尚未在锁脸库中建档、且正文中首次出场或有外貌线索的具名人物（不论是否入选某张分镜，但严禁把作品书名/世界书名/“路人”当成角色名，也严禁改动标有 [全局锁定] 的角色），请在根 JSON 中额外返回 `"newCharacters"` 数组为其永久锁脸（一旦建档后续楼层全程复用，不再跑脸）：',
-        '  `"newCharacters": [{"name": "人物真名", "aliases": ["常用称呼"], "sex": "1boy|1girl", "hair": "发色+长度发型英文（必填）", "eyes": "瞳色+眼型英文（必填）", "skin": "肤色英文", "body": "身高体型英文", "extra": "设定明确提及的标志特征英文（无则留空，勿编造未提及配饰）", "outfit": "常驻服饰英文", "nlLock": "1句完整英文自然语言五官肖像锁脸句"}]`；若无新角色需建档则填 `[]` 或省略。',
+        '  `"newCharacters": [{"name": "人物真名", "aliases": ["常用称呼"], "sex": "1boy|1girl", "hair": "发色+长度发型英文（必填）", "eyes": "瞳色+眼型英文（必填）", "skin": "肤色英文", "body": "身高体型英文", "extra": "设定明确写有的长期固定面部/身体特征英文（如泪痣/旧疤/眼镜，未提及则留空，不脑补）", "outfit": "常驻招牌服饰英文", "nlLock": "1句完整英文自然语言五官肖像锁脸句"}]`；若无新角色需建档则填 `[]` 或省略。',
       ].join('\n')
     : '';
 
@@ -2246,7 +2572,7 @@ export function buildDirectorPrompt(opts: {
     modeSampleBlock,
     `硬性要求：1) 所有 *Tags 字段必须只写英文逗号分隔的绘画 Tag，严禁夹杂中文句子，严禁在双人或多人场景写 solo；${
       !wantNl ? '当前未开启自然语言，输出 JSON 中严禁出现任何 nl 或 nlSummary 键；' : ''
-    }2) 锁脸、防比喻误判与情绪门控铁律：常态人形下必须 100% 严格核对角色锁脸库、角色卡设定与玩家人设里的性别（1boy/1girl）与头发长短发色（long hair / short hair），严禁无故改短发、严禁颠倒男女、严禁把正文“像小猫/大狗/狐狸/小孩”等文学比喻误画成兽耳或变身！仅当正文真实发生魔法/物理变身、完全兽化（full_animal）、幼年化（age_shift）、Q版（chibi）或假发改发型（outfit_hair）时，才按当前真实形态重写提示词并剔除冲突的旧体态/旧常服（full_animal 禁写 girl/boy 与人类衣服）。正文未写耳热脸红时严禁凭空添加 red ears / blush / flushed，且严禁把场外只被提及名字的无关人物塞进 presentCharacters！`,
+    }2) 固定事实保真与在场名单边界：常态人形下严格照抄角色锁脸库、角色卡设定与玩家人设里的性别（1boy/1girl）、发长发色（long hair / short hair）与既有体征，不擅改发长、不颠倒男女、不脑补未提及特征（修辞比喻始终按常态人形处理；仅正文真实发生物理形态变化时才按需填 form 并只写当前真实形态特征，full_animal 直接写动物物种词、不写 girl/boy 与人类衣服）；表情与视线严格从规范词表按正文当下真实神态选取，场外仅被对话提及的人物不写入 presentCharacters！`,
   ].filter(Boolean).join('\n\n');
 
   const mergedRoster = mergeEffectiveRoster({

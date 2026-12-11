@@ -57,7 +57,34 @@ import { Empty, NavRow, CheckRow, Tag, Toggle, useTokenCount } from '../common';
 import { attachBook, detachBook, globalValue, heldByCard, keptForCard, modelHolder, presetModel, setCardItem, setGlobal, setGlobalModel, setPresetModel, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import type { ComponentChildren } from 'preact';
-import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, goBack, openDetail, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWardrobeTarget, requestedWorldBook, setGlobalTab, VIEW_LABELS, type GlobalTab } from '../views';
+import { nativeDrawersOn } from '../../shell/nativeMode';
+import {
+  activeLooksSubMode,
+  currentDetail,
+  detailStack,
+  GLOBAL_TAB_GROUPS,
+  GLOBAL_TAB_ICONS,
+  GLOBAL_TAB_LABELS,
+  globalTab,
+  goBack,
+  openDetail,
+  openStarPortPreset,
+  openStarPortWorldbook,
+  requestedLooksSubMode,
+  requestedPluginFocus,
+  requestedPreset,
+  requestedPresetParamField,
+  requestedSettingsFocus,
+  requestedWardrobeTarget,
+  requestedWorldBook,
+  setGlobalTab,
+  VIEW_LABELS,
+  type GlobalTab,
+  type LooksSubMode,
+} from '../views';
+import { ExtensionSettingsHost } from '../ExtensionSettingsHost';
+import { GeneralSettingsPage } from './GeneralSettingsPage';
+import { PresetParamsView } from './PresetParamsView';
 import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiModelsPage } from './ApiModelsPage';
@@ -379,7 +406,11 @@ function PresetsPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const presetRequest = requestedPreset.value;
-  const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>('manage');
+  const paramFieldRequest = requestedPresetParamField.value;
+  const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'params' | 'library'>(() =>
+    paramFieldRequest ? 'params' : 'manage',
+  );
+  const [focusParamField, setFocusParamField] = useState<'context' | 'reply' | null>(() => paramFieldRequest);
   const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
     presetRequest ? { name: presetRequest, seq: ++stitcherTargetSeq } : null,
   );
@@ -389,6 +420,12 @@ function PresetsPage() {
     setTabMode('manage');
     requestedPreset.value = null;
   }, [presetRequest]);
+  useEffect(() => {
+    if (!paramFieldRequest) return;
+    setFocusParamField(paramFieldRequest);
+    setTabMode('params');
+    requestedPresetParamField.value = null;
+  }, [paramFieldRequest]);
   const names = presetNames();
   const cur = currentPresetName();
   const [selectedPreset, setSelectedPreset] = useState<string | null>(() => cur || names[0] || null);
@@ -466,18 +503,23 @@ function PresetsPage() {
     />
   );
 
+  const isWorkbench = tabMode === 'manage' || tabMode === 'stitch';
+
   return (
-    <div ref={pageRef} class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
+    <div ref={pageRef} class={`stn-page${isWorkbench ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && (
         <div class="stm-resource-tabs" role="group" aria-label="预设工作台">
           <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
           <button type="button" aria-pressed={tabMode === 'stitch'} onClick={() => setTabMode('stitch')}>预设缝合</button>
+          <button type="button" aria-pressed={tabMode === 'params'} onClick={() => setTabMode('params')}>生成参数</button>
           <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与预设库</button>
         </div>
       )}
-      {tabMode !== 'library' ? (
+      {isWorkbench ? (
         <EmbeddedStitcherView domain="preset" view={tabMode} targetRequest={focusReq} />
+      ) : tabMode === 'params' ? (
+        <PresetParamsView focusField={focusParamField} onFocusHandled={() => setFocusParamField(null)} />
       ) : org ? (
         presetFolderList
       ) : desktopLibSplit ? (
@@ -792,14 +834,16 @@ function PresetDetail({
               },
             ]
           : []),
-        {
-          key: 'native',
-          label: '酒馆原生面板 ↗',
-          onClick: () => {
-            if (name === cur) openDrawer('preset');
-            else void editOtherPreset(name, 'preset');
-          },
-        },
+        ...(nativeDrawersOn.value
+          ? [{
+              key: 'native',
+              label: '酒馆原生面板 ↗',
+              onClick: () => {
+                if (name === cur) openDrawer('preset');
+                else void editOtherPreset(name, 'preset');
+              },
+            }]
+          : []),
         {
           key: 'delete',
           label: '删除此预设',
@@ -1140,11 +1184,13 @@ function WorldDetail({
           },
         }]
       : []),
-    {
-      key: 'native',
-      label: '酒馆原生面板 ↗',
-      onClick: () => openWorldInST(name),
-    },
+    ...(nativeDrawersOn.value
+      ? [{
+          key: 'native',
+          label: '酒馆原生面板 ↗',
+          onClick: () => openWorldInST(name),
+        }]
+      : []),
     {
       key: 'delete',
       label: '删除此世界书',
@@ -1272,38 +1318,60 @@ function PluginsPage() {
   const curVer = installedVersion();
   const latest = newVersion.value;
   const checking = checkingUpdate.value;
+  const focusReq = requestedPluginFocus.value;
+  const [subTab, setSubTab] = useState<'manage' | 'ext-settings'>(() => (focusReq ? 'ext-settings' : 'manage'));
+  const [focusTarget, setFocusTarget] = useState<string | HTMLElement | null>(() => focusReq?.target ?? null);
+
+  useEffect(() => {
+    if (!focusReq) return;
+    setFocusTarget(focusReq.target || null);
+    setSubTab('ext-settings');
+    requestedPluginFocus.value = null;
+  }, [focusReq]);
+
   return (
     <div class="stn-page">
-      <Section
-        title="星港版本与更新"
-        hint={latest ? `发现 ${latest.version}（${latest.whatsNew}）` : `当前已装版本 v${curVer || '?'} · 支持私有仓库与公开仓库一键拉取更新`}
-        actions={
-          <>
-            <button type="button" class="stm-ghost-pill" disabled={checking} onClick={() => void checkForUpdate(true)}>
-              <i class={`fa-solid fa-arrows-rotate ${checking ? 'fa-spin' : ''}`} aria-hidden="true" /> {checking ? '检查中…' : '检查更新'}
-            </button>
+      <div class="stm-resource-tabs" role="group" aria-label="扩展管理与功能设置">
+        <button type="button" aria-pressed={subTab === 'manage'} onClick={() => setSubTab('manage')}>已装扩展管理</button>
+        <button type="button" aria-pressed={subTab === 'ext-settings'} onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
+      </div>
+
+      {subTab === 'ext-settings' ? (
+        <ExtensionSettingsHost focusTarget={focusTarget} onFocusHandled={() => setFocusTarget(null)} />
+      ) : (
+        <>
+          <Section
+            title="星港版本与更新"
+            hint={latest ? `发现 ${latest.version}（${latest.whatsNew}）` : `当前已装版本 v${curVer || '?'} · 支持私有仓库与公开仓库一键拉取更新`}
+            actions={
+              <>
+                <button type="button" class="stm-ghost-pill" disabled={checking} onClick={() => void checkForUpdate(true)}>
+                  <i class={`fa-solid fa-arrows-rotate ${checking ? 'fa-spin' : ''}`} aria-hidden="true" /> {checking ? '检查中…' : '检查更新'}
+                </button>
+                {latest && (
+                  <button type="button" class="stm-ghost-pill primary" onClick={() => void askUpdate(latest)}>
+                    <i class="fa-solid fa-circle-arrow-up" aria-hidden="true" /> 立即更新
+                  </button>
+                )}
+              </>
+            }
+          >
             {latest && (
-              <button type="button" class="stm-ghost-pill primary" onClick={() => void askUpdate(latest)}>
-                <i class="fa-solid fa-circle-arrow-up" aria-hidden="true" /> 立即更新
-              </button>
+              <div class="stm-update-banner">
+                <span class="stm-update-banner-dot" aria-hidden="true" />
+                <span>已检测到 <b>{latest.version}</b>，点击右上角「立即更新」拉取最新代码后刷新页面即可生效。</span>
+              </div>
             )}
-          </>
-        }
-      >
-        {latest && (
-          <div class="stm-update-banner">
-            <span class="stm-update-banner-dot" aria-hidden="true" />
-            <span>已检测到 <b>{latest.version}</b>，点击右上角「立即更新」拉取最新代码后刷新页面即可生效。</span>
-          </div>
-        )}
-      </Section>
-      <Section title="安装插件" hint="粘贴插件仓库链接，由酒馆安装。">
-        <InstallPlugin />
-      </Section>
-      <DuplicatePluginScanner />
-      <Section title="已安装">
-        <PluginList />
-      </Section>
+          </Section>
+          <Section title="安装插件" hint="粘贴插件仓库链接，由酒馆安装。">
+            <InstallPlugin />
+          </Section>
+          <DuplicatePluginScanner />
+          <Section title="已安装">
+            <PluginList />
+          </Section>
+        </>
+      )}
     </div>
   );
 }
@@ -1444,6 +1512,27 @@ function toColorPickerHex(raw: string | undefined, fallback = '#5975a8'): string
   return fallback;
 }
 
+type LooksTopTab = 'library' | 'style' | 'layout' | 'reading';
+type LooksStyleTab = 'palette' | 'typo' | 'material' | 'bg_cover';
+
+function looksRouteFromSubMode(mode: LooksSubMode): { top: LooksTopTab; style: LooksStyleTab } {
+  if (mode === 'backgrounds' || mode === 'assets') return { top: 'style', style: 'bg_cover' };
+  if (mode === 'fonts') return { top: 'style', style: 'typo' };
+  if (mode === 'lab') return { top: 'style', style: 'material' };
+  if (mode === 'palette') return { top: 'style', style: 'palette' };
+  return { top: 'library', style: 'palette' };
+}
+
+function subModeFromLooksRoute(top: LooksTopTab, style: LooksStyleTab): LooksSubMode {
+  if (top === 'style') {
+    if (style === 'bg_cover') return 'backgrounds';
+    if (style === 'typo') return 'fonts';
+    if (style === 'material') return 'lab';
+    return 'palette';
+  }
+  return 'lib';
+}
+
 function LooksPage() {
   useThemes();
   void sourcesTick.value;
@@ -1452,8 +1541,26 @@ function LooksPage() {
   void lookProfilesTick.value;
   const pageRef = useRef<HTMLDivElement>(null);
   const desktopSplit = useDesktopLibrarySplit(pageRef);
-  const [topTab, setTopTab] = useState<'library' | 'style' | 'layout' | 'reading'>('library');
-  const [styleTab, setStyleTab] = useState<'palette' | 'typo' | 'material' | 'bg_cover'>('palette');
+  const reqSub = requestedLooksSubMode.value;
+  const initRoute = looksRouteFromSubMode(reqSub ?? activeLooksSubMode.value);
+  const [topTab, setTopTabState] = useState<LooksTopTab>(initRoute.top);
+  const [styleTab, setStyleTabState] = useState<LooksStyleTab>(initRoute.style);
+  const setTopTab = (next: LooksTopTab) => {
+    setTopTabState(next);
+    activeLooksSubMode.value = subModeFromLooksRoute(next, styleTab);
+  };
+  const setStyleTab = (next: LooksStyleTab) => {
+    setStyleTabState(next);
+    activeLooksSubMode.value = subModeFromLooksRoute('style', next);
+  };
+  useEffect(() => {
+    if (!reqSub) return;
+    const mapped = looksRouteFromSubMode(reqSub);
+    setTopTabState(mapped.top);
+    setStyleTabState(mapped.style);
+    activeLooksSubMode.value = reqSub;
+    requestedLooksSubMode.value = null;
+  }, [reqSub]);
   const [rollingTheme, setRollingTheme] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [selectedTheme, setSelectedTheme] = useState<string | null>(null);
@@ -2071,11 +2178,13 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
 
   const overflowItems: DetailOverflowItem[] = t
     ? [
-        {
-          key: 'native',
-          label: '调色与 CSS ↗',
-          onClick: () => openDrawer('settings'),
-        },
+        ...(nativeDrawersOn.value
+          ? [{
+              key: 'native',
+              label: '调色与 CSS ↗',
+              onClick: () => openDrawer('settings'),
+            }]
+          : []),
         {
           key: 'delete',
           label: '删除此美化',
@@ -2115,7 +2224,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
           ) : undefined
         }
         secondaryAction={
-          t ? (
+          t && nativeDrawersOn.value ? (
             <button type="button" class="stn-btn stn-btn-small" onClick={() => openDrawer('settings')}>
               调色与 CSS ↗
             </button>
@@ -2234,6 +2343,7 @@ const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
   'regex',
   'plugins',
   'scripts',
+  'settings',
   'notebook',
   'backup',
   'wishes',
@@ -2266,6 +2376,7 @@ const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
   looks: '主题 美化 外观 样式 css',
   plugins: '扩展 插件 extension',
   scripts: '脚本 酒馆助手 script',
+  settings: '常规设置 酒馆设置 原版面板 格式化 用户设置 general settings',
   notebook: '手账 笔记 记录',
   backup: '备份 导出 恢复',
   wishes: '许愿池 抽卡 反馈',
@@ -2947,6 +3058,14 @@ export function GlobalToolbox() {
   if (t === 'scripts') return <ScriptsPage />;
   if (t === 'plugins') return <PluginsPage />;
   if (t === 'looks') return <LooksPage />;
+  if (t === 'settings') {
+    return (
+      <GeneralSettingsPage
+        focusBlock={requestedSettingsFocus.value}
+        onFocusHandled={() => { requestedSettingsFocus.value = null; }}
+      />
+    );
+  }
   if (t === 'notebook') return <NotebookView mode="global" />;
   if (t === 'backup') return <BackupPage />;
   if (t === 'wishes') return <WishPoolPage />;

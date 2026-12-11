@@ -111,6 +111,8 @@ import {
   resolveScopedUserAnchor,
   resolveStylePresetSource,
   resolveSwipeIllustrations,
+  sanitizeAutoExtractedRosterEntryForStory,
+  sanitizeDirectorPlanForStoryContext,
   serializeDirectorPresetsBackup,
   shouldUseNaturalPromptForOpenAi,
   stylePresetsForBackend,
@@ -3653,7 +3655,7 @@ async function generateViaNovelAIStProxy(
       // 不传 center（避免 Luker novel-image.js 检测到数字坐标后强制开启 use_coords: true 把人物挤到单侧），并将 1girl/1boy 转为单数主体词
       characterPrompts: assembled.characterPrompts.map((cp) => ({
         prompt: toNaiCharCaptionPrompt(cp.prompt, cfg.naiNaturalLanguage ? cp.nl : undefined),
-        negativePrompt: cp.negativePrompt,
+        negativePrompt: isNaiV5Medium(model) ? '' : cp.negativePrompt,
       })),
     }),
   });
@@ -5363,15 +5365,18 @@ export async function generateSelectionPlanDrafts(opts: {
   if (cfg.autoLockCharacters !== false) {
     const userNorm = normalizeRosterKeyName(user.name);
     const storyCorpus = String(effectiveStoryText ?? '').trim();
+    const hornEvidenceCorpus = [storyCorpus, cardDesc, worldInfoContext].filter(Boolean).join('\n');
     const autoCreated = parseDirectorNewCharacters(rawDirector, {
       existingEntries: rosterState.entries,
       lockedGlobalNames: rosterState.lockedGlobalNames,
       cardTitleToIgnore: charName,
-    }).filter((item) => {
-      if (!lockPrefs.enableUserLock && userNorm && normalizeRosterKeyName(item.name) === userNorm) return false;
-      if (storyCorpus && !storyCorpus.includes(item.name.trim())) return false;
-      return true;
-    });
+    })
+      .filter((item) => {
+        if (!lockPrefs.enableUserLock && userNorm && normalizeRosterKeyName(item.name) === userNorm) return false;
+        if (storyCorpus && !storyCorpus.includes(item.name.trim())) return false;
+        return true;
+      })
+      .map((item) => sanitizeAutoExtractedRosterEntryForStory(item, hornEvidenceCorpus));
 
     if (autoCreated.length > 0) {
       const cardKey = activeCardScopeKey();
@@ -5383,6 +5388,7 @@ export async function generateSelectionPlanDrafts(opts: {
     }
   }
 
+  const latestRosterEntries = getEffectiveChatRosterState({ targetFloor: opts.messageId }).entries;
   return parseDirectorPlans(rawDirector, effectiveStoryText, {
     minImages: count,
     maxImages: count,
@@ -5394,13 +5400,28 @@ export async function generateSelectionPlanDrafts(opts: {
       ? multiPassages.map((p) => (p.anchorText || p.text).trim())
       : undefined,
     defaultModeId: effectiveDirectorModeId,
-  }).map((p, idx) => ({
-    ...p,
-    ...(isMultiPassage && multiPassages[idx]
-      ? { anchorText: p.anchorText?.trim() || (multiPassages[idx].anchorText || multiPassages[idx].text).trim().slice(0, 48) }
-      : {}),
-    directorModeId: effectiveDirectorModeId,
-  }));
+  }).map((p, idx) => {
+    const segText = isMultiPassage && multiPassages[idx]
+      ? multiPassages[idx].text
+      : (focusPassage || effectiveStoryText);
+    const withAnchor: DirectorScenePlan = {
+      ...p,
+      ...(isMultiPassage && multiPassages[idx]
+        ? { anchorText: p.anchorText?.trim() || (multiPassages[idx].anchorText || multiPassages[idx].text).trim().slice(0, 48) }
+        : {}),
+      directorModeId: effectiveDirectorModeId,
+    };
+    return sanitizeDirectorPlanForStoryContext(withAnchor, {
+      storyText: segText,
+      selectionInstruction: opts.instruction,
+      roster: latestRosterEntries,
+      charAnchor,
+      userAnchor,
+      charName,
+      userName: user.name,
+      extraPositiveTags: cfg.extraPositiveTags,
+    });
+  });
 }
 
 export function previewAssembledPromptForPlan(
@@ -5423,6 +5444,9 @@ export function previewAssembledPromptForPlan(
   const rosterState = getEffectiveChatRosterState({ targetFloor: messageId });
   const style = activeStylePreset();
   const dp = normalizeDirectorPresets(cfg.directorPresets);
+  const floorStoryText =
+    readRenderedStoryTextForFloor(messageId) ||
+    (typeof message?.mes === 'string' ? extractStoryBodyForDirector(message.mes, settings().thinkTags) : '');
 
   return validateAndAssemblePrompts({
     plan,
@@ -5433,6 +5457,7 @@ export function previewAssembledPromptForPlan(
     userPersonaDesc: user.description || undefined,
     roster: rosterState.entries,
     paragraphText,
+    storyText: floorStoryText || undefined,
     style,
     backend: cfg.backend,
     naiModel: cfg.naiModel,
@@ -5806,15 +5831,18 @@ export async function generateIllustrationForMessage(
       if (cfg.autoLockCharacters !== false && !isBonusDraw) {
         const userNorm = normalizeRosterKeyName(user.name);
         const storyCorpus = String(effectiveStoryText ?? '').trim();
+        const hornEvidenceCorpus = [storyCorpus, cardDesc, worldInfoContext].filter(Boolean).join('\n');
         const autoCreated = parseDirectorNewCharacters(rawDirector, {
           existingEntries: rosterState.entries,
           lockedGlobalNames: rosterState.lockedGlobalNames,
           cardTitleToIgnore: charName,
-        }).filter((item) => {
-          if (!lockPrefs.enableUserLock && userNorm && normalizeRosterKeyName(item.name) === userNorm) return false;
-          if (storyCorpus && !storyCorpus.includes(item.name.trim())) return false;
-          return true;
-        });
+        })
+          .filter((item) => {
+            if (!lockPrefs.enableUserLock && userNorm && normalizeRosterKeyName(item.name) === userNorm) return false;
+            if (storyCorpus && !storyCorpus.includes(item.name.trim())) return false;
+            return true;
+          })
+          .map((item) => sanitizeAutoExtractedRosterEntryForStory(item, hornEvidenceCorpus));
 
         if (autoCreated.length > 0) {
           const cardKey = activeCardScopeKey();
@@ -5847,7 +5875,7 @@ export async function generateIllustrationForMessage(
         const cleanedScene = shouldStripComicLeak
           ? stripLeakedDirectorComicTags(p.sceneTags)
           : p.sceneTags;
-        return {
+        const rawNormalizedPlan: DirectorScenePlan = {
           ...p,
           interactionTags: cleanedInteraction,
           sceneTags: cleanedScene,
@@ -5855,6 +5883,24 @@ export async function generateIllustrationForMessage(
           ...(bTheme && bTheme.orientation !== 'auto' ? { orientation: bTheme.orientation } : {}),
           directorModeId: isBonusDraw && !opts.directorModeId ? 'default' : (p.directorModeId || effectiveDirectorModeId),
         };
+        const segStory = isBonusDraw
+          ? [bTheme?.name, bTheme?.prompt, opts.bonusDraw?.customNote, useBonusStoryMood ? effectiveStoryText : '']
+              .filter(Boolean)
+              .join('\n')
+          : isMultiFocus && multiFocusList[idx]
+            ? multiFocusList[idx].text
+            : (focusPassage || effectiveStoryText);
+        return sanitizeDirectorPlanForStoryContext(rawNormalizedPlan, {
+          storyText: segStory,
+          roster: rosterState.entries,
+          charAnchor,
+          userAnchor,
+          charName,
+          userName: user.name,
+          allowFantasyHorns: Boolean(bTheme && isHornedFantasyBonusTheme(bTheme)),
+          extraPositiveTags: cfg.extraPositiveTags,
+          ...(bTheme && isFullAnimalBonusTheme(bTheme) ? { defaultActorForm: 'full_animal' as const } : {}),
+        });
       });
       planBonusThemes = plans.map((_, idx) =>
         isBonusDraw ? bonusThemes[Math.min(idx, bonusThemes.length - 1)] : null,
@@ -6005,6 +6051,9 @@ export async function generateIllustrationForMessage(
                 prompt: '',
               }),
       );
+      const floorStoryForGate = bTheme
+        ? [bTheme.name, bTheme.prompt, opts.bonusDraw?.customNote].filter(Boolean).join('\n')
+        : (focusPassage || readRenderedStoryTextForFloor(messageId) || extractStoryBodyForDirector(String(message.mes ?? ''), settings().thinkTags));
       const assembled = validateAndAssemblePrompts({
         plan,
         directorModeId: plan.directorModeId,
@@ -6014,6 +6063,7 @@ export async function generateIllustrationForMessage(
         userPersonaDesc: user.description || undefined,
         roster: rosterState.entries,
         paragraphText: matchedPara,
+        storyText: floorStoryForGate || undefined,
         style,
         backend: cfg.backend,
         naiModel: cfg.naiModel,

@@ -27,6 +27,8 @@ import { applyTtsVoiceTarget, currentLiveTtsVoiceId } from '../tts/engine';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, setModel, withoutModelGuard, writePresetModel, type ModelChoice } from '../model';
 import { updateSource } from '../sources';
 import { openDrawer } from '../../shell/drawers';
+import { nativeDrawersOn } from '../../shell/nativeMode';
+import { openGlobal } from '../../ui/views';
 import { archiveVersion, currentPresetName, presetApi, presetNames, switchPreset, worldNames } from '../cards/cards';
 
 const GLOBAL = 0; // ST regex SCRIPT_TYPES.GLOBAL
@@ -325,7 +327,9 @@ export async function setCardItem(avatar: string, cardName: string, key: string,
 /** 在角色档案里换模型没换成（多半是那个 API 还没填密钥）：要说出来，不然看着像换好了 */
 function warnIfModelMissed(m: ModelChoice | null | undefined): void {
   if (!m || sameModel(currentModel(), m)) return;
-  toast('warning', `没能换成 ${modelLabel(m)}。这个 API 可能还没填密钥。点这里打开「API 设置」。`, '模型', { onclick: () => openDrawer('api') });
+  toast('warning', `没能换成 ${modelLabel(m)}。这个 API 可能还没填密钥。点这里打开「API 设置」。`, '模型', {
+    onclick: () => (nativeDrawersOn.value ? openDrawer('api') : openGlobal('models', { asSheet: true })),
+  });
 }
 
 /**

@@ -10,6 +10,8 @@ import { ctx, escHtml, settings, type Any } from '../st/st';
 import { thoughtHeader } from '../look/thoughtHeader';
 import { TaggedThoughtClock } from '../look/thoughtTiming';
 import { openDrawer } from '../shell/drawers';
+import { nativeDrawersOn } from '../shell/nativeMode';
+import { openGlobal } from '../ui/views';
 
 /** 正则之后到 Markdown 之后，思考块先换成这个记号，Markdown 不会改动它 */
 const MARK = 'STNTHINKFOLDMARK';
@@ -59,8 +61,12 @@ function foldHtml(think: string, closed: boolean, id: number): string {
     + (stopped && last ? '<div class="stn-think-stop"><span class="stn-think-go">继续生成</span></div>' : '');
 }
 
-/** 打开扩展设置里工具箱的「聊天」分组（思考框底部那行字点进来）。 */
+/** 打开常规设置里的思考折叠配置（默认进星航台，开启原生抽屉模式时回退扩展抽屉）。 */
 function openThinkSettings(): void {
+  if (!nativeDrawersOn.value) {
+    openGlobal('settings', { asSheet: true });
+    return;
+  }
   openDrawer('extensions');
   setTimeout(() => {
     const box = document.getElementById('stm_settings');

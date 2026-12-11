@@ -134,21 +134,20 @@ export const STARPORT_NAI_BASE_SKELETON = `[NovelAI V4.5 / V5 分区提示词规
    - 时代与视觉体系自洽（全模式通用）：按「世界书设定 > 角色卡/人设 > 正文称谓器物线索」定准当前作品的时代、文明与视觉体系并全楼沿用——只具体化画法，绝不无中生有编造设定与正文未提及的配饰或器物，也不无依据默认套用现代都市元素。
    - 取景框决定名单（非角色库决定名单）：不在本帧镜头内或仅在对话中提及的场外人物严禁写入 presentCharacters[]、严禁计入全局人数；一次性未建档指称配角（如「三年级队长」「店主」）若在取景框内参与核心互动，照常在 presentCharacters[] 中用正文原指称词建独立项并一次性补齐本图外貌（含性别、发色发型、瞳色与衣着，不写入 newCharacters、不编造假名）；被当作整体的人群（士兵们、围观人群）仅在取景需要时留在全局层，不建角色项。
 2. 真实 Danbooru 表情与视线必填规则（杜绝木头脸与中式直译废词）：
-   - 除明确标注 \`head out of frame\` / \`faceless\` 的无脸局部入镜观察者（免填面部表情、视线与头外发色瞳色）外，每个露脸角色必须在 \`dynamicTags\` 包含真实存在的 Danbooru 表情词（从 \`smile, grin, laughing, blush, embarrassed, frown, pout, puffy cheeks, surprised, crying, tears, angry, serious, sad, worried, scared, smug, seductive smile, expressionless, half-closed eyes, narrowed eyes, sharp gaze, open mouth, clenched teeth\` 中按正文真实情绪选取；正文未交代明显情绪时显式写 \`expressionless\` 或 \`serious\`，严禁生造 \`gentle smile, shy expression, neutral curious expression\` 等无效短语）+ 1 个标准视线词（\`looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes\`）。
-   - **脸红与红耳朵门控铁律**：\`blush, flushed, red ears, full-face blush\` 属于强害羞/发热/情动生理反应词——**仅当正文明确描写角色脸红、耳根发烫、羞窘或亲密情动升温时才可如实落词；日常交谈、冷静审视、清冷克制或上位威压场景下严禁凭空添加 \`red ears\` 或 \`blush\`**！
+   - 除明确标注 \`head out of frame\` / \`faceless\` 的无脸局部入镜观察者（免填面部表情、视线与头外发色瞳色）外，每个露脸角色必须在 \`dynamicTags\` 使用真实存在的标准 Danbooru 表情词——基础词表：\`expressionless, serious, slight frown, furrowed brows, narrowed eyes, half-closed eyes, sharp gaze, smile, smirk, grin, laughing, parted lips, open mouth, surprised, worried, sad, angry, frown, pout, puffy cheeks, crying, tears, scared, smug, seductive smile, clenched teeth, embarrassed, blush\`（若下方当前导演模式提供专属解封微表情词表，按该模式情境自由搭配；正文未交代明显情绪时显式写 \`expressionless\` 或 \`serious\`，不得自创 \`gentle smile, neutral curious expression\` 等无效描述短语）+ 1 个标准视线词（\`looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes\`）。
 3. 同人身份标识与多人施受关系：
    - 仅当角色卡、世界书或无歧义知名角色名可靠指向既有动漫/游戏/文学作品时，才判定为同人角色，将其模型可识别的英文 Danbooru 身份标签 \`character name (copyright name)\` 放在该角色 \`dynamicTags\` 首位（不转义圆括号，不放全局层；作品不确定或原创角色一律不写版权标签）。
    - 多人动作存在施受方向时，使用 NovelAI 原生 \`source#action\` / \`target#action\` / \`mutual#action\` 标签在各自角色 \`dynamicTags\` 中标明施受双方（如 \`source#hugging\` / \`target#hugging\`、\`source#wrist grab\` / \`target#wrist grab\`）。
    - 显式亲密或 NSFW 场景须直白写出框内实际可见的互动与具体解剖器官词（不用 \`nsfw, nude, sex\` 泛化敷衍，也不写衣物完全遮挡或框外不可见部位）：多人共担的性行为与整体接触写进全局 \`interactionTags\`，所有具体解剖器官与穿戴道具（\`breasts, nipples, penis, erection, testicles, pussy, anus, strap-on\` 等）100% 严格锁进拥有者自己的 \`presentCharacters[].dynamicTags\`！
-4. 角色原名逐字对齐与【真实形态切换按需重写（零比喻误判 · 零污染）】规则：
+4. 角色原名逐字对齐、固定特征保真与【物理形态切换按需重写】规则：
    - \`presentCharacters[].name\` 与 \`newCharacters[].name\`（以及任何自然语言句中提到该角色时）必须与【可用角色与外貌锁脸库】或正文原名逐字一致（中文名保持中文，严禁翻译、音译或拼音化，否则锁脸锚定会彻底断开）。
-   - **文学修辞比喻严禁误判为变身（重中之重）**：正文中“像只炸毛的小猫”“像淋湿的大狗狗”“小狐狸般狡黠”“像饿狼扑食”“委屈得像个孩子”等纯属文学比喻——角色依然是 100% 常态人类，**严禁标注非 \`normal\` 的 \`form\`，更严禁因此画出兽耳、兽尾、动物躯体或幼童体型**！
-   - **仅当剧情真实发生物理/魔法形态改变或换发型伪装时**，才在 \`presentCharacters[]\` 对应角色项中额外标注可选字段 \`"form"\`（99% 常态人类场景请直接省略 \`"form"\`！），并按当前真实形态改写：
+   - 角色的固定事实（性别、发色发型、瞳色、体型、既有物理标志）严格按角色库与设定原样照抄（\`1girl/1boy\` 转为 \`girl/boy\`），不发挥、不脑补设定未提及的特征；常态场景直接省略 \`"form"\` 字段，文学修辞比喻始终按常态人形处理。
+   - 仅当剧情真实发生物理形态变化或伪装改发型时，才在 \`presentCharacters[]\` 对应项按需填写可选字段 \`"form"\`，按当前真实形态重写提示词：
      • \`"outfit_hair"\`（明确剪发 / 盘发散发切换 / 戴假发伪装）：应用当幕新发型与新服饰，不叠写旧发长或旧常服；
-     • \`"age_shift"\`（真实幼年化 / 年龄回溯或变老）与 \`"chibi"\`（Q版演出）：保留瞳色、发色与面部标志，剔除不适配的成人身高、肌肉、胸围等体态词与旧常服；
-     • \`"kemonomimi"\`（真实长出兽耳兽尾 / 化为人鱼蛇尾 / 展开羽翼角冠）：保留人脸五官发色瞳色，融合人外特征并剔除冲突的人类下肢或旧衣；
-     • \`"full_animal"\`（真实完全兽化变成纯动物非人生物）：**严禁写 \`girl / boy\` 人类主体词、人类发长发型词与人类躯体衣着**，直接写具体动物物种词 + 由原发色继承的毛色/羽色 + 原瞳色。
-   - **现场变身脱落衣物自然转化（禁无中生有）**：仅在剧情现场刚发生变身或身体缩小时，将角色当时原本穿戴却不再适配新形态的衣物配饰转化为身旁散落或过大披挂的场景痕迹；严禁凭空编造角色原本没穿戴的物件，常态场景严禁乱塞散落衣物。
+     • \`"age_shift"\`（真实年龄变化）与 \`"chibi"\`（Q版演出）：保留瞳色、发色与面部识别点，移除冲突的成人身高胸围等体态词与旧常服；
+     • \`"kemonomimi"\`（真实半人外形态，如人鱼尾等）：保留五官发色瞳色，写出当前形态并移除冲突的人类下肢或旧衣；
+     • \`"full_animal"\`（真实完全化为纯动物）：不写 \`girl / boy\` 人类主体词、人类发型与人类衣着，直接写具体动物物种词 + 由原发色继承的毛色/羽色 + 原瞳色。
+   - 仅在剧情现场刚发生形态缩小时，可将原本穿戴却不再合身的衣物自然转化为身旁散落或披挂痕迹（不编造原本未穿戴的物件）。
 {{#nl}}5. 自然语言增强（nlSummary 与角色独立 nl）：开启双层纯英文自然语言——全局 \`nlSummary\` 只描述整幅画面的空间关系、镜头角度、光影与整体事件（严禁在全局 \`nlSummary\` 描写单个角色的外貌、衣着或个人动作）；每个出镜角色在 \`presentCharacters[]\` 中额外填写自己的英文 \`nl\` 句，连贯描述该角色当前形态下的姿态朝向、衣着/毛色状态与互动位置（无脸局部观察者则在 \`nl\` 中明确点明仅手/小臂/局部背影从画外入镜、头部完全在画外）。除保留角色中文原名外，所有 \`nlSummary\` 与 \`nl\` 一律用纯英文撰写。{{/nl}}{{^nl}}5. 当前为纯 Tag 模式：所有画面信息（含朝向、互动施受与相对站位）全部由精准英文 Danbooru Tag 与 \`source# / target# / mutual#\` 承载，严禁在 JSON 任何位置输出 \`nlSummary\` 或 \`nl\` 键。{{/nl}}`;
 
 export const INJECTOR_MODE_DEFAULT = `[当前导演分镜模式：默认叙事（四类视觉补全纪律 · 景别均衡 · 固有色保真）]
@@ -194,12 +193,11 @@ const GAZE_SHARED_ENGINE = `2. 摄影景深、立体机位轮换与适量物理�
      • \`from behind, looking back\` 背后或越肩回眸（贴合转身、背后环抱或后入姿态时使用，捕捉后颈肩背线条与回望眼神）；
      • 可选 CG 微距细节浮窗：80% 主 CG 完整呈现正脸与身姿 + 角落叠 1 个无边框无台词的特写浮窗放大咬唇、眼角或触碰点（\`interactionTags\` 写 \`multiple views, zoom layer\`，**严禁写 \`white border\`、\`comic\` 或文字气泡**）。
    - 适量物理配光：日常室内或白昼在 \`sceneTags\` 只写 1 个干净中性的物理光源（\`window light\`, \`indoor lighting\`, \`soft lighting\`, \`natural light\`），仅当正文明确建立月夜、烛火、暮色或强明暗对比时才叠加第 2 个戏剧辅助光（\`moonlight\`, \`candlelight\`, \`rim lighting\`, \`backlighting\`, \`chiaroscuro\`）；严禁堆叠 3 个以上光源词或全局染色滤镜词。
-3. 情境门控微表情（严禁无故红耳朵！）、上下半身独立衣着账本与全性向亲密/NSFW 防翻转铁律：
-   - **微表情严格按「角色气质 × 当下正文真实情绪温度」三档门控分流（选 2～3 个，严禁无脑给男角堆柔弱泪眼词防画娘，更严禁在常态下乱塞红耳朵/脸红！）**：
-     ① **常态审视 / 清冷克制 / 威压对视（日常交谈、冷峻博弈、上位睨视等正文未写脸红耳热时的默认首选！）**：\`sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk, parted lips\` —— **硬禁令：只要正文未明确描写角色耳根泛红、脸红羞窘、发热出汗或情动喘息，严禁凭空添加 \`red ears\`, \`blush\`, \`flushed\`, \`full-face blush\`, \`sweat\`, \`heavy breathing\`**！
-     ② **隐忍动情 / 紧绷失控（仅当正文明确描写强忍情欲、呼吸急促、咬唇隐忍或亲密肢体压制时选用，优先保持男性/强势人设的硬朗张力）**：\`furrowed brows, clenched teeth, biting lip, half-closed eyes, narrowed eyes, parted lips, heavy breathing, sweat, grimace\`（**仅在正文明确写到耳根/脸颊发红发热时，才可如实加入 \`red ears\` 或 \`blush\` / \`flushed\`**）。
-     ③ **委屈示弱 / 动情泪眼（仅当正文明确描写眼眶湿润、落泪祈求或柔美失神时选用）**：\`upturned eyes, watery eyes, tearing up, unfocused eyes, sideways glance\`（严禁无脑堆给冷静或硬朗男角色）。
-     ④ **防恶魔角幻觉硬禁令（重中之重）**：正文中“像小恶魔一样坏笑 / 恶魔般的低语 / 魔鬼般的欲念”纯属文学修辞，除非角色卡本身明确设定为有角魔族/魅魔/龙族，否则**人类角色严禁写 \`horns\`, \`demon horns\`, \`demon\`, \`devil\`, \`devilish\`, \`demonic\`, \`imp\`, \`impish\`, \`succubus\`，且严禁写非 Danbooru 伪词 \`horny\`**（动情与挑逗坏笑请用标准词 \`aroused\`, \`seductive smile\`, \`smirk\`, \`evil smile\`，否则 NAI T5 编码器会直接往人类头顶画出一对恶魔角）！
+3. 凝视专属解封微表情、上下半身独立衣着账本与全性向亲密/NSFW 防翻转铁律：
+   - **凝视模式专属解封微表情（在基础表情词表之上，按角色气质与正文当下真实情境自由搭配 1～3 个）**：
+     ① **常态审视 / 清冷克制 / 对视交锋（日常交谈、冷峻博弈、上位睨视首选）**：\`sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk, parted lips\`。
+     ② **隐忍紧绷 / 亲密张力（正文描写克制忍耐、呼吸紧绷或亲密肢体压制时，男角与硬朗人设优先选用，防画娘）**：\`furrowed brows, clenched teeth, biting lip, half-closed eyes, narrowed eyes, parted lips, heavy breathing, sweat, grimace\`。
+     ③ **动容示弱 / 湿润泪眼（正文明确描写眼眶湿润、落泪祈求或柔美失神时选用）**：\`upturned eyes, watery eyes, tearing up, unfocused eyes, sideways glance\`。
    - **上下半身衣着状态独立账本（严禁把半脱暧昧一刀切压成全裸或严实全穿）**：
      • 衣着完整 SFW：保留与作品时代及当楼穿搭台账一致的完整服装视觉指纹，聚焦原文支撑的领口、衣褶与颈腕细节（如 \`collarbone, nape, clothing creases\` 及贴合当楼衣着形制的领口微敞状态）；
      • 暧昧前戏 / 半脱反差：分别核对上下半身当前实际穿着，按衣物真实形制写出不对称宽衣、滑落或半褪状态（如 \`off shoulder, parted collar, clothes pulled down, wet clothes\` 等与当楼服装形制匹配的穿脱词）与感官细节（\`sweat, shiny skin, collarbone, torso grab, waist grab\`）。
@@ -480,7 +478,7 @@ export function directorThinkingSupplement(modeId: string): string {
           : '- 机位与隔离快检：双人同框确认避开了呆板 from side 50/50 正侧面；凡采用第一人称局部入镜，确认 interactionTags 已写焦点性别锁定 + 性别专属 POV + out of frame，且观察者已在 presentCharacters[1] 建立 head out of frame 无脸局部特征隔离块（仅写既有特征与当前衣袖，未提及配饰不编造）！';
     return `\n\n【当前导演模式思维链补充｜${title}（最高优先级覆盖）】
 ${focusCheck}
-- 镜头、时代自洽、微表情情绪门控与解剖隔离快检：确认衣着形制材质与场景器物贴合本作品自身时代世界观（未无依据套回现代都市单品或编造设定外配饰护具）；确认未选 wide shot、已带 depth of field, blurry background, bokeh（仰躺俯视用 medium shot / upper body 而非切膝盖的 cowboy shot）；**微表情严格按正文情绪温度门控**——常态审视/清冷克制/强势对峙用 sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk, parted lips，**正文未明确描写耳根发红、脸红、流汗或情欲动情时，严禁凭空机械添加 red ears, blush, flushed, full-face blush, sweat, heavy breathing**；仅亲密动情或隐忍承受时，男角/攻气人设用 furrowed brows, clenched teeth, biting lip, heavy breathing 等防画娘；上下半身衣着反差已分别核对；所有解剖器官词 100% 锁在各自角色的 dynamicTags 内，绝不漏进全局层！`;
+- 镜头、时代自洽、气质微表情与解剖隔离快检：确认衣着形制材质与场景器物贴合本作品自身时代世界观（未无依据套回现代都市单品或编造设定外配饰护具）；确认未选 wide shot、已带 depth of field, blurry background, bokeh（仰躺俯视用 medium shot / upper body 而非切膝盖的 cowboy shot）；微表情贴合角色气质与正文当下真实神态（常态审视/清冷对峙用 sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk；亲密紧绷隐忍时男角/硬朗人设用 furrowed brows, clenched teeth, biting lip, parted lips 防画娘）；上下半身衣着反差已分别核对；所有解剖器官词 100% 锁在各自角色的 dynamicTags 内，绝不漏进全局层！`;
   }
   return '';
 }
@@ -1019,7 +1017,7 @@ export const COMIC_TECHNIQUES: readonly ComicTechniqueDef[] = [
   {
     id: 'unseen_subtlety',
     name: '表面从容×暗处微动作',
-    desc: '一格拍表面镇定的对话神情，另一格切到对方看不见的隐秘小动作（泛红耳尖、背后攥紧衣角），按需配无字漫符（`sweatdrop, spoken ellipsis`）。',
+    desc: '一格拍表面镇定的对话神情，另一格切到对方看不见的隐秘小动作（背后攥紧衣角、指尖微蜷），按需配无字漫符（`sweatdrop, spoken ellipsis`）。',
   },
   {
     id: 'montage',
@@ -1235,7 +1233,7 @@ export function buildGazeDirectorNote(opts: {
     avoidLine,
     `  ① ${first.label}：${first.guide}`,
     `  ② ${second.label}：${second.guide}`,
-    '- 微表情情绪门控与三档防翻转核对：正文未明确描写耳根发红、脸红、流汗或情欲动情时，**严禁**凭空加 `red ears, blush, flushed, sweat, heavy breathing`（常态冷峻/审视对峙优先 `sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk`；仅亲密隐忍动情时男角/攻气人设用 `furrowed brows, clenched teeth, biting lip, heavy breathing` 防画娘）；轻触碰写焦点性别锁定 `male/female focus` + 观察者 `female/male pov, pov hands, female/male out of frame`（禁裸 `pov` 与 `pov crotch`），跨坐骑乘/上位压制/后入禁用 `female pov + female out of frame` 防体位翻转，改用斜俯/斜仰镜头 + 前景不露脸局部入画；所有解剖器官词严格锁进拥有者自己的 `presentCharacters[].dynamicTags`。',
+    '- 气质微表情与三档防翻转核对：按正文真实情境选标准表情（常态审视对峙选 `sharp gaze, narrowed eyes, half-closed eyes, serious, expressionless, furrowed brows, slight frown, smirk`；亲密紧绷隐忍时男角/硬朗人设选 `furrowed brows, clenched teeth, biting lip, parted lips` 防画娘）；轻触碰写焦点性别锁定 `male/female focus` + 观察者 `female/male pov, pov hands, female/male out of frame`（禁裸 `pov` 与 `pov crotch`），跨坐骑乘/上位压制/后入禁用 `female pov + female out of frame` 防体位翻转，改用斜俯/斜仰镜头 + 前景不露脸局部入画；所有解剖器官词严格锁进拥有者自己的 `presentCharacters[].dynamicTags`。',
     '</本轮导演动态镜头抽签>',
   ].join('\n');
 }
@@ -1289,7 +1287,7 @@ export function buildDirectorSampleScene(opts: {
   }
 
   if (normId === 'gaze_c') {
-    // 同时提供「常态冷峻独处（零红耳、零画外手）」与「轻触碰第一视角无脸隔离」双态结构范本，采用零时代倾向中性词杜绝现代单品与红耳污染
+    // 同时提供「常态冷峻独处」与「轻触碰第一视角无脸隔离」双态结构范本，采用零时代倾向中性词
     const soloCalm: Record<string, unknown> = {
       cast: 'char',
       presentCharacters: [

@@ -14,7 +14,9 @@ import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion
 import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
-import { openGacha, openGlobal, openStarPaint, openStarVoice, sheetOpen, sheetStandaloneIllust, sheetStandaloneVoice, shellActive } from '../ui/views';
+import { openFloorCatalog } from '../ui/FloorCatalogDialog';
+import { useLazyComponent } from '../ui/LazyMount';
+import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
 import { DRAWERS, drawerButtonHandlers, extButtonHandlers, extDrawers, openDrawer, openDrawers, openExt, type DrawerKey } from './drawers';
 import { ToolboxButton } from './EnvStatus';
 import { applyingCard, applyingPreset } from '../tools/env/autoapply';
@@ -24,8 +26,23 @@ import { personaThumb } from '../st/personas';
 import { ChatAvatar } from './ChatAvatar';
 import { DropHint, installWindowDrop, openImport, windowDrag } from '../ui/quickImport';
 import { StarNavNeedle } from '../ui/TitleBar';
-import { openFloorCatalog } from '../ui/FloorCatalogDialog';
-import { useLazyComponent } from '../ui/LazyMount';
+import { nativeDrawersOn } from './nativeMode';
+import {
+  activeLooksSubMode,
+  requestedLooksSubMode,
+  closeSheet,
+  globalTab,
+  openGacha,
+  openGlobal,
+  openStarPaint,
+  openStarPortBackgrounds,
+  openStarPortSettings,
+  openStarVoice,
+  sheetOpen,
+  sheetStandaloneIllust,
+  sheetStandaloneVoice,
+  shellActive,
+} from '../ui/views';
 
 const loadHomeGallery = () => import('./Home');
 import { charsTick, isCurrent as isCurrentChar, listCharacters, openCharacter, sortCharacters, type CharItem } from './characters';
@@ -365,14 +382,37 @@ function loadVersion(): void {
  * 7 个真正高频的酒馆顶栏抽屉（预设 / 扩展 / API / 人设 / 世界书 / 设置 / 背景）+ 第 8 格「星航台」总控。
  * 若装有第三方顶栏插件（如 Novel Inject），在下方以轻量小胶囊紧随显示。
  */
+function openStarPortForTopbarKey(key: RoutableDrawerKey): void {
+  const route = resolveStarPortRouteForDrawer(key);
+  if (route.looksSubMode === 'backgrounds') {
+    openStarPortBackgrounds();
+    return;
+  }
+  if (route.settingsFocus) {
+    openStarPortSettings(route.settingsFocus);
+    return;
+  }
+  if (route.tab === 'looks') {
+    activeLooksSubMode.value = 'lib';
+    requestedLooksSubMode.value = 'lib';
+  }
+  openGlobal(route.tab);
+}
+
 function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
   const apiWarn = !apiOnline.value;
   const w = worldStatus();
-  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value;
+  const useNative = nativeDrawersOn.value;
+  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value;
   const paintSoloOpen = sheetOpen.value && sheetStandaloneIllust.value;
   const voiceSoloOpen = sheetOpen.value && sheetStandaloneVoice.value;
+  const curTab = globalTab.value;
+  const curLooksSub = activeLooksSubMode.value;
   const thirdPartyExts = extDrawers.value.filter(
     (x) => !/st[_-]persona[_-]wardrobe|st[_-]prompt[_-]stitcher/i.test(x.id),
+  );
+  const anyTileMappedActive = !useNative && CURATED_TOPBAR_KEYS.some(({ key }) =>
+    isStarPortTileActive(key as RoutableDrawerKey, { hubOpen, globalTab: curTab, looksSubMode: curLooksSub }),
   );
 
   return (
@@ -380,8 +420,11 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
       <div class="stm-topbar-bento">
         {CURATED_TOPBAR_KEYS.map(({ key, short }) => {
           const d = DRAWERS.find((x) => x.key === key)!;
-          const active = openDrawers.value.includes(key);
-          const h = drawerButtonHandlers(key);
+          const rKey = key as RoutableDrawerKey;
+          const active = useNative
+            ? openDrawers.value.includes(key)
+            : isStarPortTileActive(rKey, { hubOpen, globalTab: curTab, looksSubMode: curLooksSub });
+          const h = useNative ? drawerButtonHandlers(key) : null;
           const warnText = key === 'api' && apiWarn ? 'API 尚未连接' : key === 'worldinfo' ? w.warn : undefined;
           const count = key === 'worldinfo' && w.count > 0 ? w.count : 0;
           return (
@@ -389,9 +432,18 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
               key={key}
               type="button"
               class={`stm-topbar-tile ${active ? 'active' : ''}`}
-              title={warnText ? `${short}（${warnText}）` : `打开「${short}」面板`}
-              onPointerDown={h.onPointerDown}
-              onClick={() => { h.onClick(); onAction?.(); }}
+              title={warnText ? `${short}（${warnText}）` : `打开「${short}」`}
+              onPointerDown={h?.onPointerDown}
+              onClick={() => {
+                if (h) {
+                  h.onClick();
+                } else if (active) {
+                  closeSheet();
+                } else {
+                  openStarPortForTopbarKey(rKey);
+                }
+                onAction?.();
+              }}
             >
               <span class="stm-topbar-tile-ico">
                 <i class={`fa-solid ${d.icon} fa-fw`} aria-hidden="true" />
@@ -406,9 +458,13 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
         })}
         <button
           type="button"
-          class={`stm-topbar-tile hub ${hubOpen ? 'active' : ''}`}
-          title="打开星航台（人设衣柜、预设缝合、API库、美化工坊、正则开关）"
-          onClick={() => { openGlobal(); onAction?.(); }}
+          class={`stm-topbar-tile hub ${hubOpen && !anyTileMappedActive ? 'active' : ''}`}
+          title="打开星航台（角色总表、人设衣柜、预设/世界书工作台、API库、美化工坊、正则与备份）"
+          onClick={() => {
+            if (hubOpen && !anyTileMappedActive) closeSheet();
+            else openGlobal(anyTileMappedActive ? 'cards' : undefined);
+            onAction?.();
+          }}
         >
           <span class="stm-topbar-tile-ico">
             <i class="fa-solid fa-compass fa-fw" aria-hidden="true" />
@@ -490,7 +546,11 @@ function FootMore({ version }: { version: string }) {
       </button>
       {open && (
         <Menu title="更多选项" cls="stn-foot-menu" menuRef={menuRef} onClose={() => setOpen(false)}>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); openDrawer('formatting'); }}>
+          <button type="button" role="menuitem" onClick={() => {
+            setOpen(false);
+            if (nativeDrawersOn.value) openDrawer('formatting');
+            else openStarPortSettings('formatting');
+          }}>
             <i class="fa-solid fa-font fa-fw" /> AI 响应格式（格式化）
           </button>
           {link('https://docs.sillytavern.app/', 'fa-solid fa-circle-question', '酒馆文档')}

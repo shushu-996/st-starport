@@ -36,6 +36,11 @@ import {
   resolveGenerationSize,
   resolveIllustConfig,
   resolveSwipeIllustrations,
+  sanitizeAutoExtractedRosterEntryForStory,
+  sanitizeDirectorPlanForStoryContext,
+  hasInnateHornedRosterEntry,
+  hasInnateHornedTrait,
+  hasStoryRedEarsEvidence,
   serializeDirectorPresetsBackup,
   stripConflictingNegativeTags,
   STYLE_MODE_INJECTORS,
@@ -45,7 +50,7 @@ import {
   validateAndAssemblePrompts,
   type MessageIllustration,
 } from './illust';
-import { extractDirectorFloorSnapshots, normalizeRosterEntry } from './charRoster';
+import { buildRosterAutoExtractPrompt, extractDirectorFloorSnapshots, normalizeRosterEntry } from './charRoster';
 
 describe('directorModes & bound CoT library', () => {
   it('supports 5 builtin modes and losslessly migrates BaiBai R3 momo aliases', () => {
@@ -308,14 +313,30 @@ describe('negative prompt conflict stripping & faceless observer trait isolation
   });
 
   it('prevents all 8 prompt pollutions: red-ears gating, sample isomorphism, per-char nl, old-outfit stacking, faceless user leak, default nsfw negative, gaze portrait default, and subset outfit truncation', () => {
-    // 1. Context-gated micro-expressions: zero un-gated red ears in camera flavors, calm gaze sample, or positive recommendation lists
+    // 1. Zero pink-elephant priming (aligned 100% with upstream baibai-git/ST-BaiBai-Image):
+    //    NO 'red ears', 'demon', 'horns', '恶魔', '头角', '角冠', '兽耳', or '脸红' anywhere in LLM director / roster prompts!
     expect(GAZE_CAMERA_FLAVORS.every((f) => !f.guide.includes('泛红耳根') && !f.guide.includes('red ears'))).toBe(true);
-    for (const m of ['gaze_duo', 'gaze_c', 'gaze_u'] as const) {
-      expect(STYLE_MODE_INJECTORS[m]).toContain('严禁凭空添加 `red ears`');
-      expect(directorThinkingSupplement(m)).toContain('严禁凭空机械添加 red ears');
-      const note = buildGazeDirectorNote({ variant: m, charName: '沈执', userName: '小满' });
-      expect(note).toContain('严禁**凭空加 `red ears');
+    expect(COMIC_TECHNIQUES.every((t) => !t.desc.includes('泛红耳尖') && !t.desc.includes('red ears'))).toBe(true);
+    const pinkElephantPromptRe = /\bred\s+ears\b|\bhorns?\b|\bdemons?\b|恶魔|头角|角冠|兽耳|脸红/i;
+    for (const m of ['default', 'comic', 'gaze_duo', 'gaze_c', 'gaze_u'] as const) {
+      expect(STYLE_MODE_INJECTORS[m]).not.toMatch(pinkElephantPromptRe);
+      expect(directorThinkingSupplement(m)).not.toMatch(pinkElephantPromptRe);
+      const built = buildDirectorPrompt({
+        messageText: '夜雨敲窗，沈执坐在桌边翻书。',
+        charName: '沈执',
+        userName: '小满',
+        backend: 'novelai',
+        directorModeId: m,
+      });
+      expect(built.system).not.toMatch(pinkElephantPromptRe);
+      expect(built.user).not.toMatch(pinkElephantPromptRe);
     }
+    for (const m of ['gaze_duo', 'gaze_c', 'gaze_u'] as const) {
+      const note = buildGazeDirectorNote({ variant: m, charName: '沈执', userName: '小满' });
+      expect(note).not.toMatch(pinkElephantPromptRe);
+    }
+    const rosterExtract = buildRosterAutoExtractPrompt({ cardName: '沈执', cardDesc: '清冷男主' });
+    expect(rosterExtract.system).not.toMatch(pinkElephantPromptRe);
 
     // 2. Mode-isomorphic JSON samples: zero nl keys when nlOn=false; calm solo + POV touch dual samples in gaze_c
     const gazeSampleTagOnly = JSON.stringify(
@@ -518,7 +539,9 @@ describe('negative prompt conflict stripping & faceless observer trait isolation
     expect(humanRes.characterPrompts[0].nl).toContain('aroused');
     expect(humanRes.characterPrompts[0].nl).not.toMatch(/\b(?:horny|impish)\b/i);
     expect(humanRes.basePrompt).not.toMatch(/\blike a demon\b/i);
-    expect(humanRes.negativePrompt).toContain('horns, demon horns');
+    // Aligned with upstream BaiBai-Image: T5 negativePrompt & char_captions negative remain pure official UC (zero injected 'horns, demon horns')
+    expect(humanRes.negativePrompt).not.toContain('horns');
+    expect(humanRes.characterPrompts[0].negativePrompt).toBe('');
 
     const realHornedChar = normalizeRosterEntry({
       name: '魅魔莉莉丝',
@@ -547,6 +570,139 @@ describe('negative prompt conflict stripping & faceless observer trait isolation
     });
     expect(fantasyRes.characterPrompts[0].prompt).toContain('curved demon horns');
     expect(fantasyRes.negativePrompt).not.toContain('demon horns');
+
+    // 7b. False-positive immunity: Chinese/English metaphors, clothing ('牛角扣大衣', '羊角辫', 'dragon robe', 'horn-rimmed glasses') and titles ('demon slayer', 'devil hunter') NEVER disable anti-horn protection!
+    expect(
+      hasInnateHornedTrait('性格像小恶魔一样，穿牛角扣大衣，扎着羊角辫，演独角戏，面对恶魔般的男人'),
+    ).toBe(false);
+    expect(
+      hasInnateHornedTrait('horn-rimmed glasses, black dragon robe, dragon embroidery, dragon tattoo, demon slayer, devil hunter'),
+    ).toBe(false);
+    expect(hasInnateHornedTrait('curved black horns')).toBe(true);
+    expect(hasInnateHornedTrait('头生龙角')).toBe(true);
+
+    const emperorHuman = normalizeRosterEntry({
+      name: '暴君萧凛',
+      sex: '1boy',
+      fandom: 'tanjiro (demon slayer)',
+      hair: 'long black hair, hair intakes',
+      eyes: 'red eyes, slit pupils',
+      extra: 'horn-rimmed glasses, fangs',
+      outfit: 'black dragon robe, dragon embroidery',
+      nlLock: 'A ruthless emperor cold like a demon with a dragon tattoo on his back and horn-rimmed glasses.',
+    })!;
+    expect(hasInnateHornedRosterEntry(emperorHuman)).toBe(false);
+
+    const duoWithMetaphorPersona = validateAndAssemblePrompts({
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-5-full',
+      naiUseCharPrompts: true,
+      naiNaturalLanguage: true,
+      roster: [emperorHuman],
+      charName: '暴君萧凛',
+      userName: '小满',
+      userPersonaDesc: '古灵精怪的小恶魔少女，喜欢穿牛角扣大衣，扎着羊角辫。',
+      userSexHint: '古灵精怪的小恶魔少女，喜欢穿牛角扣大衣，扎着羊角辫。',
+      storyText: '他像恶魔般俯下身，灼热的呼吸拂过你的耳廓，你脸颊微红。',
+      plan: {
+        cast: 'both',
+        anchorText: '他像恶魔般俯下身，灼热的呼吸拂过你的耳廓，你脸颊微红。',
+        captionZh: '俯身低语',
+        charDynamicTags: 'black dragon robe, horn-rimmed glasses, black horns, hair horns, red ears, ear blush, smirk, looking down',
+        userDynamicTags: 'girl, blush, red ears, looking up',
+        interactionTags: 'upper body, demonic aura, demon',
+        sceneTags: 'palace, candlelight',
+        nlSummary: 'He leans down like a demon in candlelight.',
+        presentCharacters: [
+          {
+            name: '暴君萧凛',
+            form: 'kemonomimi',
+            dynamicTags: 'black dragon robe, horn-rimmed glasses, black horns, hair horns, red ears, ear blush, smirk, looking down',
+            nl: 'He leans down with red ears and parted lips.',
+          },
+          {
+            name: '小满',
+            dynamicTags: 'girl, blush, red ears, looking up',
+            nl: 'She looks up with flushed cheeks and red ears.',
+          },
+        ],
+      },
+    });
+    // Positive horn/red-ear silent post-filter stays 100% active despite '小恶魔', '牛角扣', '羊角辫', 'dragon robe', 'horn-rimmed glasses', 'demon slayer', while T5 negativePrompt stays pure official UC!
+    expect(duoWithMetaphorPersona.negativePrompt).not.toContain('horns');
+    expect(duoWithMetaphorPersona.characterPrompts[0].negativePrompt).toBe('');
+    expect(duoWithMetaphorPersona.characterPrompts[0].prompt).toContain('horn-rimmed glasses');
+    expect(duoWithMetaphorPersona.characterPrompts[0].prompt).toContain('black dragon robe');
+    expect(duoWithMetaphorPersona.characterPrompts[0].prompt).not.toMatch(/\b(?:black horns|hair horns|red ears|ear blush)\b/i);
+    expect(duoWithMetaphorPersona.characterPrompts[0].nl).toBe('He leans down with parted lips.');
+    // User keeps legitimate cheek 'blush' from '脸颊微红', while ungrounded 'red ears' is stripped!
+    expect(duoWithMetaphorPersona.characterPrompts[1].prompt).toContain('blush');
+    expect(duoWithMetaphorPersona.characterPrompts[1].prompt).not.toMatch(/\bred ears\b/i);
+    expect(duoWithMetaphorPersona.characterPrompts[1].nl).toBe('She looks up with flushed cheeks.');
+    expect(duoWithMetaphorPersona.basePrompt).not.toMatch(/\b(?:demonic|demon)\b/i);
+
+    // 7c. Mixed horned + human scene: horned character keeps horns (global negative omits horns), while human partner gets regional anti-horn negative!
+    const mixedSceneRes = validateAndAssemblePrompts({
+      backend: 'novelai',
+      naiModel: 'nai-diffusion-4-5-full',
+      naiUseCharPrompts: true,
+      roster: [realHornedChar],
+      charName: '魅魔莉莉丝',
+      userName: '普通人类主控',
+      plan: {
+        cast: 'both',
+        anchorText: '莉莉丝凑近了你。',
+        captionZh: '靠近',
+        charDynamicTags: 'black dress, smile, looking at viewer',
+        userDynamicTags: 'boy, white shirt, demon horns, surprised, looking at another',
+        interactionTags: 'upper body',
+        sceneTags: 'indoors',
+        presentCharacters: [
+          { name: '魅魔莉莉丝', dynamicTags: 'black dress, smile, looking at viewer' },
+          { name: '普通人类主控', dynamicTags: 'boy, white shirt, demon horns, surprised, looking at another' },
+        ],
+      },
+    });
+    expect(mixedSceneRes.characterPrompts[0].prompt).toContain('curved demon horns');
+    expect(mixedSceneRes.negativePrompt).not.toContain('demon horns');
+    expect(mixedSceneRes.characterPrompts[0].negativePrompt).toBe('');
+    expect(mixedSceneRes.characterPrompts[1].prompt).not.toContain('horns');
+    expect(mixedSceneRes.characterPrompts[1].negativePrompt).toBe('');
+
+    // 7d. Genuine red-ears story evidence ('耳根泛起薄红' / '耳尖发烫') preserves 'red ears', and auto-extracted newCharacters sanitizes metaphor horns!
+    expect(hasStoryRedEarsEvidence('灼热的呼吸拂过耳廓，她脸颊微红。')).toBe(false);
+    expect(hasStoryRedEarsEvidence('被盯得久了，他冷白的耳根竟悄悄泛起一层薄红。')).toBe(true);
+    expect(hasStoryRedEarsEvidence('他耳尖滚烫，别开了视线。')).toBe(true);
+
+    const groundedRedEarsPlan = sanitizeDirectorPlanForStoryContext(
+      {
+        cast: 'char',
+        anchorText: '他冷白的耳根竟悄悄泛起一层薄红。',
+        captionZh: '耳根泛红',
+        charDynamicTags: 'white shirt, serious, red ears, looking away',
+        userDynamicTags: '',
+        interactionTags: 'close-up',
+        sceneTags: 'window light',
+      },
+      { storyText: '被盯得久了，他冷白的耳根竟悄悄泛起一层薄红。' },
+    );
+    expect(groundedRedEarsPlan.charDynamicTags).toContain('red ears');
+
+    const pollutedNewChar = normalizeRosterEntry({
+      name: '陆沉',
+      sex: '1boy',
+      hair: 'short black hair',
+      eyes: 'dark eyes',
+      extra: 'mole under eye, demon horns, devilish grin',
+      nlLock: 'A handsome man who smiles like a demon, with black horns.',
+    })!;
+    const cleanedNewChar = sanitizeAutoExtractedRosterEntryForStory(
+      pollutedNewChar,
+      '陆沉穿一件黑色牛角扣大衣，像小恶魔一样低笑了一声。',
+    );
+    expect(cleanedNewChar.fields.extra).toContain('mole under eye');
+    expect(cleanedNewChar.fields.extra).not.toMatch(/\bhorns?\b/i);
+    expect(cleanedNewChar.nlLock).not.toMatch(/\bhorns?\b|\blike a demon\b/i);
 
     // 8. Multi-view photobooth / sticker-sheet bonus cards strip conflicting 'multiple views' negative tag without injecting 'comic'
     expect(

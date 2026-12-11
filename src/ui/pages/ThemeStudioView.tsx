@@ -17,6 +17,8 @@ import {
 import { bgFiles, bgTick, chatUploads, currentChatBg, loadBgFiles } from '../../look/chatBg';
 import { currentStTheme, loadThemes, lookOn, stThemes } from '../../look/look';
 import { openDrawer } from '../../shell/drawers';
+import { nativeDrawersOn } from '../../shell/nativeMode';
+import { openStarPortBackgrounds } from '../views';
 import { ctx, currentCharacter } from '../../st/st';
 import {
   activeFontId,
@@ -1257,9 +1259,10 @@ function ThemeCoverPickerModal({
                 class="stm-ghost-pill"
                 onClick={() => {
                   onClose();
-                  openDrawer('backgrounds');
+                  if (nativeDrawersOn.value) openDrawer('backgrounds');
+                  else openStarPortBackgrounds();
                 }}
-                title="打开酒馆自带背景管理面板"
+                title="打开背景画廊管理面板"
               >
                 <i class="fa-solid fa-panorama" aria-hidden="true" /> 酒馆背景
               </button>
@@ -1360,8 +1363,8 @@ export function CoversAndTextsPanel() {
       <Empty>
         请先切到一套酒馆第三方美化（如月色书房），即可自动扫描其中的背景插图与装饰文案。
         <div style={{ marginTop: '10px' }}>
-          <button type="button" class="stm-ghost-pill primary" onClick={() => openDrawer('backgrounds')}>
-            <i class="fa-solid fa-panorama" aria-hidden="true" /> 打开酒馆背景面板
+          <button type="button" class="stm-ghost-pill primary" onClick={() => (nativeDrawersOn.value ? openDrawer('backgrounds') : openStarPortBackgrounds())}>
+            <i class="fa-solid fa-panorama" aria-hidden="true" /> 打开背景画廊
           </button>
         </div>
       </Empty>

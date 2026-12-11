@@ -577,7 +577,7 @@ export const BUILTIN_BONUS_THEMES: readonly BonusThemePreset[] = [
     enabled: true,
     builtin: true,
     prompt:
-      '【私密限定 · 缎带与领带美学（NSFW 成人张力）】充满优雅危险气息的暗调束缚与拉扯艺术大片。角色身着半敞礼服衬衫、丝绒马甲或薄纱私服，真丝领带或暗红/墨黑丝绒缎带优雅轻缠在手腕、颈侧或半遮双眼（留出泛红眼尾与微张双唇），搭配金属耳骨夹、手套或精致丝绒发带；高对比电影明暗光线突显微仰脖颈、锁骨线条与克制隐忍的呼吸张力。参考词感：((artistic silk ribbon and necktie allure)), nsfw, suggestive, crimson velvet ribbon or silk necktie loosely looped around wrists or neck, half-unbuttoned crisp dress shirt or sheer lace camisole, sheer lace blindfold slipped slightly, parted lips, flushed ears and neck, dramatic chiaroscuro studio lighting, refined sensual tension.',
+      '【私密限定 · 缎带与领带美学（NSFW 成人张力）】充满优雅危险气息的暗调束缚与拉扯艺术大片。角色身着半敞礼服衬衫、丝绒马甲或薄纱私服，真丝领带或暗红/墨黑丝绒缎带优雅轻缠在手腕、颈侧或半遮双眼（留出微红眼尾与微张双唇），搭配金属耳骨夹、手套或精致丝绒发带；高对比电影明暗光线突显微仰脖颈、锁骨线条与克制隐忍的呼吸张力。参考词感：((artistic silk ribbon and necktie allure)), nsfw, suggestive, crimson velvet ribbon or silk necktie loosely looped around wrists or neck, half-unbuttoned crisp dress shirt or sheer lace camisole, sheer lace blindfold slipped slightly, parted lips, bare collarbone and neck, dramatic chiaroscuro studio lighting, refined sensual tension.',
   },
   {
     id: 'bn_nsfw_lace_boudoir',
@@ -599,7 +599,7 @@ export const BUILTIN_BONUS_THEMES: readonly BonusThemePreset[] = [
     enabled: true,
     builtin: true,
     prompt:
-      '【私密限定 · 极近距离耳鬓厮磨（NSFW 亲密特写）】极具电影窒息感与心动拉扯的近景亲密特写！若是双人则构图极致贴近：一人指尖轻扣对方下颌、发丝或衣领，温热唇息落在耳廓与颈侧、留下淡淡微红吻痕，另一人微仰脖颈、眼神失焦或咬唇隐忍；若是单人则为指尖轻抚唇畔与颈侧绯红印记的近景诱惑凝视；前景虚化、浅景深焦外柔和，微汗与呼吸感极强。参考词感：((intimate close-up neck whisper and kiss)), nsfw, suggestive, extreme close-up framing, fingers tangling in hair and tilting chin, warm breath against flushed ear and collarbone, faint hickey mark on neck, parted lips, half-closed unfocused eyes, disheveled collar, shallow depth of field, sensual cinematic lighting.',
+      '【私密限定 · 极近距离耳鬓厮磨（NSFW 亲密特写）】极具电影窒息感与心动拉扯的近景亲密特写！若是双人则构图极致贴近：一人指尖轻扣对方下颌、发丝或衣领，温热唇息落在颈侧、留下淡淡微红吻痕，另一人微仰脖颈、眼神失焦或咬唇隐忍；若是单人则为指尖轻抚唇畔与颈侧绯红印记的近景诱惑凝视；前景虚化、浅景深焦外柔和，微汗与呼吸感极强。参考词感：((intimate close-up neck whisper and kiss)), nsfw, suggestive, extreme close-up framing, fingers tangling in hair and tilting chin, warm breath against nape and collarbone, faint hickey mark on neck, parted lips, half-closed unfocused eyes, disheveled collar, shallow depth of field, sensual cinematic lighting.',
   },
   {
     id: 'bn_nsfw_morning_after',
@@ -621,7 +621,7 @@ export const BUILTIN_BONUS_THEMES: readonly BonusThemePreset[] = [
     enabled: true,
     builtin: true,
     prompt:
-      '【私密限定 · 雨夜私密车厢（NSFW 狭小空间张力）】暴雨倾盆的深夜，在停驻于无人的街角或滨海高架旁的私密车厢后座里展开令人心跳失控的近距离亲密纠缠。车窗玻璃蒙着厚重温热雾气与滚落雨滴，窗外城市清冷霓虹散景透进昏暗皮质车厢；角色换上散乱解扣的晚宴衬衫、半褪毛呢大衣或滑落肩带的暗色丝绒礼裙，扯松的领带、微乱发丝与泛红耳尖锁骨透着克制不住的隐秘呼吸，一只手抵在起雾的车窗上留下水痕（严格贴合角色自身攻受与性别气质，全性向适配）。参考词感：((sensual rainy night car backseat intimacy)), nsfw, suggestive, fogged-up rain-streaked car window with hand pressed against glass, cool city neon bokeh glowing through mist outside, dark leather interior, half-unbuttoned dress shirt with loosened necktie or slipped velvet evening strap, flushed ears and collarbone, damp tousled hair, breathless close proximity, dramatic low-key cinematic lighting.',
+      '【私密限定 · 雨夜私密车厢（NSFW 狭小空间张力）】暴雨倾盆的深夜，在停驻于无人的街角或滨海高架旁的私密车厢后座里展开令人心跳失控的近距离亲密纠缠。车窗玻璃蒙着厚重温热雾气与滚落雨滴，窗外城市清冷霓虹散景透进昏暗皮质车厢；角色换上散乱解扣的晚宴衬衫、半褪毛呢大衣或滑落肩带的暗色丝绒礼裙，扯松的领带、微乱发丝与微敞锁骨透着克制不住的隐秘呼吸，一只手抵在起雾的车窗上留下水痕（严格贴合角色自身攻受与性别气质，全性向适配）。参考词感：((sensual rainy night car backseat intimacy)), nsfw, suggestive, fogged-up rain-streaked car window with hand pressed against glass, cool city neon bokeh glowing through mist outside, dark leather interior, half-unbuttoned dress shirt with loosened necktie or slipped velvet evening strap, bare neck and collarbone, damp tousled hair, breathless close proximity, dramatic low-key cinematic lighting.',
   },
 ];
 

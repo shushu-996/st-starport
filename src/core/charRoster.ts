@@ -1374,7 +1374,7 @@ export function buildRosterAutoExtractPrompt(opts: {
     '   - eyes（必填核心锚点）: 必须写明瞳色 + 眼型气质（如 "narrow dark grey eyes, sharp gaze" 或 "bright golden eyes, long eyelashes"）',
     '   - skin: 肤色（如 "pale skin", "fair skin", "tan skin"，未提及可留空）',
     '   - body: 身高体型与年龄感（如 "tall slender young man, broad shoulders" 或 "petite curvy girl"）',
-    '   - extra: 真实物理标志性面部/身体特征（如泪痣 "small mole under left eye"、眉骨旧疤等设定明确写有的体征；无则留空，勿编造设定未提及的配饰或护具。铁律：严禁把正文中“像小恶魔般坏笑/恶魔低语/野兽般”等文学比喻误提炼成 horns / demon / tail 等非人种族特征！）',
+    '   - extra: 设定明确写有的长期固定面部/身体特征（如泪痣 "small mole under left eye"、眉骨旧疤等；未提及的细节一律留空，不脑补，只提取真实物理外观，忽略性格与修辞描写）',
     '   - outfit: 常驻代表性基础穿搭（英文短语；若常换装可只写代表风格或留空）',
     '3. nlLock（GPT 锁脸核心句，必填）：用 1 句高度具象的英文自然语言肖像描述把该人物的性别年龄感、发色发型、瞳色眼型、肤色体型与面部标志物完整串起来（供 GPT / image-2 锁死同一张脸，切勿写具体场景动作）。',
     '4. aliases：提取正文中对该人物常用的称呼/小名/姓氏简称（如 ["某称呼"]，没有则填 []）。',

@@ -7,7 +7,9 @@
  */
 import { effect, signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
+import { openStarPortPresetParams } from '../ui/views';
 import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
+import { nativeDrawersOn } from './nativeMode';
 import { currentChatKey } from './recent';
 import { shellOn } from './Shell';
 
@@ -72,6 +74,10 @@ export function openDrawer(key: DrawerKey): void {
  * 只打开面板的话，手机上要往下翻好一段才找得到。Chat Completion 和 Text Completion 用的是不同的两组输入框。
  */
 export function openPresetField(field: 'context' | 'reply'): void {
+  if (!nativeDrawersOn.value) {
+    openStarPortPresetParams(field, { asSheet: true });
+    return;
+  }
   openDrawer('preset');
   const cc = (window as { SillyTavern?: { getContext?: () => { mainApi?: string } } }).SillyTavern?.getContext?.().mainApi === 'openai';
   const id = field === 'context' ? (cc ? 'openai_max_context' : 'max_context') : (cc ? 'openai_max_tokens' : 'amount_gen');

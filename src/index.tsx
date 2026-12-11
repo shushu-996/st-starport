@@ -15,6 +15,7 @@ import './look/thoughtLook.css';
 import { installThoughtLook } from './look/thoughtLook';
 import './shell/drawerPolish.css';
 import './ui/illust.css';
+import './ui/navigationRefresh.css';
 import { LOOK_COPY } from './ui/copy';
 import { installLongTaskLog, slow, withTimeout } from './st/perf';
 import { applyLook, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSurface } from './look/look';
@@ -41,6 +42,7 @@ import { installRecentWatch } from './shell/recent';
 import { SheetHost } from './shell/Sheet';
 import { closeImport, importModalActive, importOpen } from './ui/quickImport';
 import { Shell, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
+import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { afterSwitches, autoApplyOnSwitch } from './tools/env/autoapply';
 import { installEnvWatch, refreshEnv } from './tools/env/env';
@@ -237,6 +239,7 @@ function addSettingsDrawer(): boolean {
         <div class="stn-set-group">
           <div class="stn-set-title">界面</div>
           ${row('stn_shell_switch', '三栏界面', '左栏入口、中间聊天、右边侧栏；左栏底部可以切回原版')}
+          ${row('stn_native_drawers', '左栏入口使用酒馆原版面板', '默认关闭（左栏与顶栏入口直达星航台）；开启后保留三栏界面，点击入口改为弹出酒馆原版抽屉')}
           ${row('stn_look_switch', LOOK_COPY.lookLabel, LOOK_COPY.lookDesc)}
           ${row('stn_mes_layout', LOOK_COPY.mesLayoutLabel, LOOK_COPY.mesLayoutDesc)}
         </div>
@@ -303,6 +306,8 @@ function addSettingsDrawer(): boolean {
   lookOn.subscribe((v) => { lookCb.checked = v; });
   const shellCb = bind('stn_shell_switch', () => shellOn.value, (v) => setShellEnabled(v));
   shellOn.subscribe((v) => { shellCb.checked = v; });
+  const nativeCb = bind('stn_native_drawers', () => nativeDrawersOn.value, (v) => setNativeDrawersEnabled(v));
+  nativeDrawersOn.subscribe((v) => { nativeCb.checked = v; });
   // 只在三栏界面里有用：三栏界面关着时不显示这一项
   const mesCb = bind('stn_mes_layout', () => mesLayoutOn.value, (v) => setMesLayout(v));
   mesLayoutOn.subscribe((v) => { mesCb.checked = v; });
@@ -503,6 +508,7 @@ async function init(): Promise<void> {
   document.body.appendChild(root);
   render(<Panel />, root);
 
+  initNativeDrawerMode();
   initShellState();
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';

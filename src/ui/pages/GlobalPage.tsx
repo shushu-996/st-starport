@@ -9,6 +9,8 @@ import { allCharacters, archiveVersion, currentPresetName, globalRegexScripts, i
 import { bookOwners, globalValue, heldByCard, keepForOwner, setGlobal, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentBookScopes } from '../../tools/flow/capture';
 import { extButtonHandlers, extDrawers, openDrawer } from '../../shell/drawers';
+import { nativeDrawersOn } from '../../shell/nativeMode';
+import { openGlobal, openStarPortExtensionSettings, openStarPortPreset, requestedRegex } from '../views';
 import { envReport, globalRegexItem, refreshEnv, type EnvItem, type EnvSubItem } from '../../tools/env/env';
 import { Chip, CheckMark, Toggle } from '../common';
 import { sourceFor } from '../../tools/sources';
@@ -216,9 +218,18 @@ export function GlobalRegexList({ footer }: { footer?: ComponentChildren }) {
   );
 }
 
-/** Open ST's own regex manager (create / edit / import) inside the 扩展·正则 panel. */
-/** Open an extension's section in 扩展 (expand it and scroll to it). */
+/** Open ST's own regex manager (create / edit / import) inside the 扩展·正则 panel, or StarPort's inline host by default. */
 function openExtensionSection(selector: string | HTMLElement, then?: (box: HTMLElement) => void): void {
+  if (!nativeDrawersOn.value) {
+    openStarPortExtensionSettings(selector, { asSheet: true });
+    if (then) {
+      setTimeout(() => {
+        const box = typeof selector === 'string' ? document.querySelector<HTMLElement>(selector) : selector;
+        if (box) then(box);
+      }, 220);
+    }
+    return;
+  }
   openDrawer('extensions');
   setTimeout(() => {
     const box = typeof selector === 'string' ? document.querySelector<HTMLElement>(selector) : selector;
@@ -233,14 +244,30 @@ function openExtensionSection(selector: string | HTMLElement, then?: (box: HTMLE
   }, 350);
 }
 
-/** 酒馆的「正则」面板；`list` 指定滚到全局 / 这张卡 / 预设哪一组。 */
+/** 正则工作台；未开启原生抽屉模式时直接进入星航台正则页，否则回退酒馆原生正则区。 */
 export function openRegexManager(list?: 'global' | 'scoped' | 'preset'): void {
+  if (!nativeDrawersOn.value) {
+    const scope = list === 'scoped' ? 'character' : list === 'preset' ? 'preset' : list === 'global' ? 'global' : 'all';
+    requestedRegex.value = { scope };
+    openGlobal('regex', { asSheet: true });
+    return;
+  }
   const id = list === 'scoped' ? '#saved_scoped_scripts' : list === 'preset' ? '#saved_preset_scripts' : list === 'global' ? '#saved_regex_scripts' : '';
   openExtensionSection('.regex_settings', () => { if (id) document.querySelector<HTMLElement>(id)?.scrollIntoView({ block: 'start' }); });
 }
 
-/** Open ST's own editor for one regex script (the same as its ✎ in 扩展 › 正则); falls back to the regex panel. */
+/** Open editor for one regex script: defaults to StarPort's inline RegexHub editor unless native mode is on. */
 export function editRegex(id: string): void {
+  if (!nativeDrawersOn.value) {
+    const scope = document.querySelector(`#saved_scoped_scripts [id="${CSS.escape(id)}"]`)
+      ? 'character'
+      : document.querySelector(`#saved_preset_scripts [id="${CSS.escape(id)}"]`)
+        ? 'preset'
+        : 'global';
+    requestedRegex.value = { scope, id };
+    openGlobal('regex', { asSheet: true });
+    return;
+  }
   for (const list of ['#saved_regex_scripts', '#saved_scoped_scripts', '#saved_preset_scripts']) {
     const btn = document.querySelector<HTMLElement>(`${list} [id="${CSS.escape(id)}"] .edit_existing_regex`);
     if (btn) { btn.click(); return; }
@@ -248,8 +275,12 @@ export function editRegex(id: string): void {
   openRegexManager();
 }
 
-/** 酒馆助手的面板（脚本库在里面）。 */
+/** 脚本面板：默认直达星航台脚本页，开启原生模式时打开酒馆助手折叠块。 */
 export function openScriptManager(): void {
+  if (!nativeDrawersOn.value) {
+    openGlobal('scripts', { asSheet: true });
+    return;
+  }
   openExtensionSection('#tavern_helper');
 }
 
@@ -337,9 +368,9 @@ export function PresetPicker() {
         {!names.includes(global) && <option value={global}>{global}</option>}
         {names.map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
-      <button class="stn-btn" onClick={() => openDrawer('preset')}>编辑预设</button>
+      <button class="stn-btn" onClick={() => (nativeDrawersOn.value ? openDrawer('preset') : openStarPortPreset(global))}>编辑预设</button>
     </div>
-    {hasStitcher && (
+    {nativeDrawersOn.value && hasStitcher && (
       <div class="stn-row stm-stitcher-row">
         <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('manage')}><i class="fa-solid fa-up-down-left-right" /> 自由拖排条目 ↗</button>
         <button type="button" class="stn-btn stn-btn-small" onClick={() => void openPromptStitcher('preset')}><i class="fa-solid fa-scissors" /> 双栏拆解缝合 ↗</button>

@@ -10,7 +10,10 @@ import { activeConnection, currentModel, modelLabel, modelsApply, sameModel } fr
 import { presetModel } from '../tools/env/setup';
 import { sourcesTick } from '../tools/sources';
 import { working } from '../st/busy';
+import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
+import { activeLooksSubMode, closeSheet, globalTab, openGlobal, sheetOpen, sheetStandaloneIllust, sheetStandaloneVoice } from '../ui/views';
 import { openDrawer, openDrawers, type DrawerKey } from './drawers';
+import { nativeDrawersOn } from './nativeMode';
 import { planForView, statusTick } from './EnvStatus';
 import { apiOnline, chatTick, personaTick } from './Shell';
 import { personaThumb } from '../st/personas';
@@ -33,7 +36,17 @@ interface ItemProps {
 }
 
 function Item({ kind, icon, personaAvatar, text, title, warn, badge, drawer, busy, onOpen }: ItemProps) {
-  const active = openDrawers.value.includes(drawer);
+  const useNative = nativeDrawersOn.value;
+  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value;
+  const active = onOpen
+    ? false
+    : useNative
+      ? openDrawers.value.includes(drawer)
+      : isStarPortTileActive(drawer as RoutableDrawerKey, {
+          hubOpen,
+          globalTab: globalTab.value,
+          looksSubMode: activeLooksSubMode.value,
+        });
   return (
     <button
       type="button"
@@ -41,8 +54,20 @@ function Item({ kind, icon, personaAvatar, text, title, warn, badge, drawer, bus
       title={warn ? `${title}\n${warn}` : title}
       aria-busy={busy || undefined}
       onClick={(e) => {
-        if (onOpen) onOpen(e.currentTarget as HTMLElement);
-        else openDrawer(drawer);
+        if (onOpen) {
+          onOpen(e.currentTarget as HTMLElement);
+          return;
+        }
+        if (useNative) {
+          openDrawer(drawer);
+          return;
+        }
+        if (active) {
+          closeSheet();
+          return;
+        }
+        const route = resolveStarPortRouteForDrawer(drawer as RoutableDrawerKey);
+        openGlobal(route.tab, { asSheet: true });
       }}
     >
       {busy ? <span class="stn-spin stn-stat-spin" role="status" aria-label="正在换" />

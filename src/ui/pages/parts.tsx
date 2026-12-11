@@ -25,8 +25,9 @@ import { Chip } from '../common';
 import { SourceLine } from '../SourceEditor';
 import { sourceFor, sourcesTick, updateSource, type SourceKind } from '../../tools/sources';
 import { openDrawer } from '../../shell/drawers';
+import { nativeDrawersOn } from '../../shell/nativeMode';
 import { deleteCharacters, listCharacters } from '../../shell/characters';
-import { closeSheet, openCharFolderManager, useFocusSection } from '../views';
+import { closeSheet, openCharFolderManager, openGlobal, openStarPortWorldbook, useFocusSection } from '../views';
 import { charDropdownOption, charEditableTabs, exportCharacterCard, hasNativeCharacterForm, isWelcomePageAssistant, nativeCardExport, readCharEditableFields, saveCharEditableFields, triggerCharDropdownAction, triggerNativeCharButton, type CharEditableFields } from '../../st/charActions';
 import { charFoldersTick, foldersOfCard } from '../../tools/cards/charFolders';
 import { openBookInEditor } from '../../shell/worldNote';
@@ -552,6 +553,10 @@ export function SourceSection({ info, bare }: { info: CardInfo; bare?: boolean }
 
 /** 打开酒馆的世界书面板，并选中这本书。 */
 export function openWorldInST(name: string): void {
+  if (!nativeDrawersOn.value) {
+    openStarPortWorldbook(name, { asSheet: true });
+    return;
+  }
   openDrawer('worldinfo');
   setTimeout(() => openBookInEditor(name), 300);
 }
@@ -704,7 +709,7 @@ export function ExtSection({ info, bare }: { info: CardInfo; bare?: boolean }) {
   };
   // 角色档案的「插件」一块（收起 / 展开）里只要内容；全局工具箱的卡详情还是一整块
   const Wrap = ({ children }: { children: ComponentChildren }) => (bare ? <div class="stn-fold-list">{children}</div>
-    : <Section title="需要的插件" actions={<OpenBtn label="插件设置" title="打开酒馆的扩展面板，安装和设置插件" onClick={() => openDrawer('extensions')} />}>{children}</Section>);
+    : <Section title="需要的插件" actions={<OpenBtn label="插件设置" title="打开扩展面板，安装和设置插件" onClick={() => (nativeDrawersOn.value ? openDrawer('extensions') : openGlobal('plugins', { asSheet: true }))} />}>{children}</Section>);
   return (
     <Wrap>
       {list.map((l, i) => {
