@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.0-test.117.js",
-  "css": "dist/style-3.3.0-test.117.css",
+  "js": "dist/entry-3.3.1-test.118.js",
+  "css": "dist/style-3.3.1-test.118.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.0-test.117",
+  "version": "3.3.1-test.118",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设与世界书支持桌面 >=900px 双栏工作台（排序管理常驻编辑、缝合 A/B 同屏、库左列右详情）；全端新增 B 栏不隐藏上下文定位搜索（兼容中文输入法防键盘弹跳、跟随主题色高亮）并修复手机端缝合 B 与排序管理拖拽。"
+  "stn_whats_new": "同步上游 3.3.1，不改现有功能。保留测试版的衣柜操作与星标对齐、主题美化四栏与两级导航对齐，以及主题删除撤销。"
 }
