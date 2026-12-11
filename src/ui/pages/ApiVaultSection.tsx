@@ -15,7 +15,7 @@ import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
 
 const MODE_NAMES = { cc: '对话', embed: '嵌入', rerank: '重排序' } as const;
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 12;
 
 type Dialog =
   | { type: 'edit'; entry?: Partial<ApiVaultEntry> }
@@ -210,14 +210,14 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
               onClick={() => setDialog({ type: 'more', entry })}>···</button>}
         </div>;
       })}
-      {pages > 1 && <div class="stm-api-v5-between stm-api-v5-filters">
+      {pages > 1 && <nav class="stm-api-v5-between stm-api-v5-pager" aria-label="连接列表分页">
         <small>{start + 1}–{start + visible.length} / {filtered.length}</small>
         <div class="stm-api-v5-actions">
           <button type="button" aria-label="上一页" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>‹</button>
-          <small>{currentPage} / {pages}</small>
+          <small aria-live="polite">{currentPage} / {pages}</small>
           <button type="button" aria-label="下一页" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>›</button>
         </div>
-      </div>}
+      </nav>}
     </div>
 
     {editingList && selected.length > 0 && <div class="stm-api-v5-between stm-api-v5-selection">

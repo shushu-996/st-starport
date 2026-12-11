@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.1-test.120.js",
-  "css": "dist/style-3.3.1-test.120.css",
+  "js": "dist/entry-3.3.1-test.121.js",
+  "css": "dist/style-3.3.1-test.121.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.1-test.120",
+  "version": "3.3.1-test.121",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "模型与 API V5：统一酒馆连接库，新增扫描导入，更新模型绑定和 MVU 副 API。Luker 支持管理嵌入与重排序配置。"
+  "stn_whats_new": "整理 MVU 副 API 的状态、连接、解析策略与折叠设置。API 连接库改为每页 12 条，手机端加大翻页按钮。"
 }
