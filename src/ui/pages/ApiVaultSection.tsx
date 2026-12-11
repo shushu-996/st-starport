@@ -142,8 +142,8 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   }
 
   return <section class="stm-api-v5">
-    {isLukerApiHost() && <div class="stm-api-v5-l3" role="tablist" aria-label="连接类型">
-      {(['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" role="tab"
+    {isLukerApiHost() && <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="连接类型">
+      {(['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
         aria-selected={mode === value} onClick={() => selectMode(value)}>
         {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
       </button>)}

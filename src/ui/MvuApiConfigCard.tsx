@@ -222,9 +222,10 @@ export function MvuApiConfigCard({
 
       <section class="stm-api-v5-card">
         <header><strong>副 API 连接</strong></header>
-        <div class="stm-api-v5-l3" role="tablist" aria-label="副 API 模型来源">
+        <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="副 API 模型来源">
           <button
             type="button"
+            class="stm-chip-btn"
             role="tab" aria-selected={ex.模型来源 === '自定义'}
             onClick={() => setModelSource('自定义')}
           >
@@ -232,13 +233,14 @@ export function MvuApiConfigCard({
           </button>
           <button
             type="button"
+            class="stm-chip-btn"
             role="tab" aria-selected={ex.模型来源 === '与插头相同'}
             onClick={() => setModelSource('与插头相同')}
           >
             与主插头相同
           </button>
           {ex.模型来源 === '更多' && (
-            <button type="button" role="tab" aria-selected="true" title="MVU 内置 Pi OAuth 服务商">
+            <button type="button" class="stm-chip-btn" role="tab" aria-selected="true" title="MVU 内置 Pi OAuth 服务商">
               更多 (Pi)
             </button>
           )}

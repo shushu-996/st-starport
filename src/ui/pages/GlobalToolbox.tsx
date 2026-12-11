@@ -1707,7 +1707,7 @@ function LooksPage() {
       {/* 2. 样式调整（4 子页签：调色 / 字体排版 / 材质效果 / 背景与换图） */}
       {!org && topTab === 'style' && (
         <div class="stm-looks-subpage">
-          <div class="stm-sub-pills" role="tablist" aria-label="样式调整分类">
+          <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="样式调整分类">
             <button type="button" role="tab" aria-selected={styleTab === 'palette'} class={`stm-chip-btn ${styleTab === 'palette' ? 'is-active' : ''}`} onClick={() => setStyleTab('palette')}>调色</button>
             <button type="button" role="tab" aria-selected={styleTab === 'typo'} class={`stm-chip-btn ${styleTab === 'typo' ? 'is-active' : ''}`} onClick={() => setStyleTab('typo')}>字体排版</button>
             <button type="button" role="tab" aria-selected={styleTab === 'material'} class={`stm-chip-btn ${styleTab === 'material' ? 'is-active' : ''}`} onClick={() => setStyleTab('material')}>材质效果</button>

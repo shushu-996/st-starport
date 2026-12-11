@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.1-test.123.js",
-  "css": "dist/style-3.3.1-test.123.css",
+  "js": "dist/entry-3.3.1-test.124.js",
+  "css": "dist/style-3.3.1-test.124.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.1-test.123",
+  "version": "3.3.1-test.124",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "重连最多等待 10 秒，失败会在连接卡内提示。换模型可单独拉取当前站点的模型、测试选中模型，编辑 API 配置也保留独立操作。"
+  "stn_whats_new": "模型与 API 的二级、三级导航统一为主题美化样式，手机端等宽对齐。"
 }

@@ -172,7 +172,7 @@ export function ApiModelsPage() {
   }
 
   return <div class="stn-page stm-api-v5-page">
-    <div class="stm-api-v5-l2" role="tablist" aria-label="模型与 API">
+    <div class="stm-resource-tabs" role="tablist" aria-label="模型与 API">
       {TABS.map(({ key, label }) => <button type="button" role="tab" key={key}
         aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}
     </div>
@@ -193,9 +193,9 @@ export function ApiModelsPage() {
           </div>
           {heldByCard('model') !== null && <p class="stm-api-v5-binding-note">当前角色正在使用专用模型，换别的角色后应用这里的修改。</p>}
         </div>
-        <div class="stm-api-v5-l3" role="tablist" aria-label="模型绑定范围">
-          <button type="button" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
-          <button type="button" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
+        <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="模型绑定范围">
+          <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
+          <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
         </div>
         <div class="stm-api-v5-card">
           <header class="stm-api-v5-between"><strong>{scope === 'card' ? '角色卡专用模型' : '预设专用模型'}</strong>
