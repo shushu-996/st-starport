@@ -10,9 +10,11 @@ import {
   inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, reconnectLiveApi, saveApiVaultEntry, setApiLibrarySort,
   type ApiLibrarySort, type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
+import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { ApiMvuPicker, useMvuApiEntry } from './ApiMvuPicker';
 import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { RspChevron } from './rspShared';
 
 const MODE_NAMES = { cc: '对话', embed: '嵌入', rerank: '重排序' } as const;
 const PAGE_SIZE = 12;
@@ -142,12 +144,15 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   }
 
   return <section class="stm-api-v5">
-    {isLukerApiHost() && <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="连接类型">
-      {(['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
+    <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="连接类型">
+      {isLukerApiHost() && (['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
         aria-selected={mode === value} onClick={() => selectMode(value)}>
         {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
       </button>)}
-    </div>}
+      <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+        原生 ↗
+      </button>
+    </div>
     {chat ? <div class="stm-api-v5-card">
       <div class="stm-api-v5-live">
         <Plug active />
@@ -166,7 +171,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         role={connectionResult.error ? 'alert' : 'status'}>{connectionResult.text}</p>}
       {chatEnabled ? <>
         <button type="button" class="stm-api-v5-model-line" onClick={onModelPick}>
-          <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small>换模型 ⌄</small>
+          <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small class="stm-inline-chev-text"><span>换模型</span><RspChevron size={12} /></small>
         </button>
         {hold !== null && modelHolder() === 'card' && card?.avatar && <div class="stm-api-v5-lock stm-api-v5-between">
           <small>「{hold}」用专属模型，换别的角色才生效</small>

@@ -43,6 +43,7 @@ import { CollapsibleSectionCard, ImeSearchInput } from './LibraryWorkbench';
 import { Section } from './parts';
 import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
 import {
+  RspChevron,
   RspExpandableSearch,
   RspGroupPickerModal,
   RspImeInput,
@@ -380,8 +381,9 @@ function ScriptEditModal({
             <span>所属文件夹</span>
             <div class="stm-rsp-inline-row">
               <RspImeInput value={folder} onCommit={setFolder} placeholder="留空放在根目录，或选择已有文件夹" />
-              <button type="button" class="stm-rsp-btn soft" onClick={() => setFolderPickerOpen(true)}>
-                选文件夹 ⌄
+              <button type="button" class="stm-rsp-btn soft stm-inline-chev-btn" onClick={() => setFolderPickerOpen(true)}>
+                <span>选文件夹</span>
+                <RspChevron size={12} />
               </button>
             </div>
           </div>
@@ -654,7 +656,7 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
               onClick={() => setFolderPickerOpen(true)}
             >
               <span>文件夹：{folderFilter === 'ALL' ? '全部' : folderFilter}</span>
-              <span aria-hidden="true">⌄</span>
+              <RspChevron size={12} />
             </button>
           ) : (
             <span class="stm-rsp-muted-sm">{total ? `共 ${total} 个脚本` : '暂无脚本'}</span>

@@ -384,18 +384,162 @@ html.stn-look.stn-look-light .stn-bgshade {
   background: var(--g3);
 }
 
-/* 顶部极简「原生面板 ↗」外链条（替代冗长底部灰字提示，不遮挡、零废话） */
-.stm-rsp-top-native-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: -2px 2px 4px;
-  min-height: 22px;
+/* P2 API 同行原生入口 + P3 扩展星港卡 + P4 正则收口 + 筛选胶囊圈圈 + 全站箭头绝对垂直居中 */
+.stm-rsp-chev-svg {
+  display: block;
+  flex: none;
 }
 
-.stm-api-v5-page > .stm-rsp-top-native-row {
-  margin: 6px 14px -4px;
+.stm-rsp-sec-chev,
+.stm-inline-chev-btn,
+.stm-inline-chev-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  line-height: 1.2;
+}
+
+.stm-api-subtabs-row {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.stm-subtabs-native-btn {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 2px;
+  white-space: nowrap;
+}
+
+/* P3 扩展页顶部星港版本状态卡 */
+.stm-rsp-ver-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--g2, var(--stnd-bg2));
+  border: 1px solid var(--hair);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.stm-rsp-ver-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stm-rsp-ver-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 12%, transparent);
+  color: var(--accent, var(--stnd-accent, #4578f6));
+  font-size: 14px;
+  line-height: 1;
+  flex: none;
+}
+
+.stm-rsp-ver-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--g3, rgba(127, 127, 127, 0.1));
+  color: var(--t2, var(--stnd-text2));
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.stm-rsp-ver-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--g3, rgba(127, 127, 127, 0.08));
+}
+
+.stm-rsp-ver-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--t2, var(--stnd-text2));
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.stm-rsp-ver-status.is-update {
+  color: var(--accent, var(--stnd-accent, #4578f6));
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stm-rsp-ver-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #22a06b;
+  flex: none;
+}
+
+.stm-rsp-ver-dot.is-update {
+  background: var(--accent, var(--stnd-accent, #4578f6));
+}
+
+.stm-rsp-count-plain {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t3, var(--t2));
+  font-variant-numeric: tabular-nums;
+}
+
+/* P4 正则页头部第二行：启用计数 + 原生正则面板 ↗ */
+.stm-rsp-card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -2px;
+}
+
+/* P3 & P4 筛选标签改为圆角胶囊（圈圈） */
+.stm-rsp-scope-seg {
+  gap: 6px !important;
+}
+
+.stm-rsp-scope-seg button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 29px;
+  padding: 0 12px !important;
+  border-radius: 999px;
+  border: 1px solid transparent !important;
+  background: var(--g3, rgba(127, 127, 127, 0.09)) !important;
+  color: var(--t2, var(--stnd-text2));
+  font-size: 12.5px !important;
+  font-weight: 500;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.stm-rsp-scope-seg button.on {
+  background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 32%, transparent) !important;
+  color: var(--accent, var(--stnd-accent, #4578f6)) !important;
+  font-weight: 600 !important;
 }
 
 /* 桌面端隐藏手机专属顶栏保存/导出项，维持桌面底栏原状 */
@@ -426,13 +570,30 @@ html.stn-look.stn-look-light .stn-bgshade {
     background: var(--accent, var(--stnd-accent, #4578f6));
   }
 
-  /* 预设 / 世界书手机端：保存按钮上移至顶部操作栏，导出/另存收进 ···，取消常规态厚重底栏 */
-  .st-ps-mobile-save-btn {
+  /* P1 预设 / 世界书手机端：保存按钮做成舒适带图标圆角胶囊（图 2 风格），导出/另存收进 ···，取消常规态底栏 */
+  .st-ps-flat-manage .st-ps-mobile-save-btn {
     display: inline-flex !important;
-    min-height: 28px;
-    padding: 0 11px;
-    font-size: 12px;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 30%, transparent);
+    background: color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 14%, var(--manage-soft, transparent));
+    color: var(--manage-accent, var(--accent, #4578f6));
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .st-ps-flat-manage .st-ps-mobile-save-btn:disabled {
+    opacity: 0.45;
+    border-color: var(--manage-line, var(--hair));
+    background: var(--manage-soft, var(--g3));
+    color: var(--manage-muted, var(--t2));
   }
 
   .st-ps-mobile-only-menu-item {

@@ -38,6 +38,7 @@ import {
 import { Toggle } from '../common';
 import { DuplicatePluginScanner } from '../DuplicatePluginScanner';
 import {
+  RspChevron,
   RspExpandableSearch,
   RspGroupPickerModal,
   RspImeInput,
@@ -215,8 +216,9 @@ function PluginDetailModal({
           <span>自定义分类</span>
           <div class="stm-rsp-inline-row">
             <RspImeInput value={category} onCommit={setCategory} placeholder="输入分类名称，或右侧选择已有分类" />
-            <button type="button" class="stm-rsp-btn soft" onClick={() => setCatPickerOpen(true)}>
-              选分类 ⌄
+            <button type="button" class="stm-rsp-btn soft stm-inline-chev-btn" onClick={() => setCatPickerOpen(true)}>
+              <span>选分类</span>
+              <RspChevron size={12} />
             </button>
           </div>
         </div>
@@ -377,55 +379,53 @@ export function PluginsPage() {
 
   return (
     <div class="stn-page stm-rsp-plugins-page">
-      {/* 顶部单行星港版本条 */}
-      <div class="stm-rsp-ver-strip">
-        <div class="stm-rsp-ver-left">
-          <b>星港</b>
-          <small>v{curVer || '?'}</small>
-        </div>
-        <div class="stm-rsp-head-acts">
-          <button
-            type="button"
-            class={`stm-rsp-btn ${showDupPanel || activeDupCount > 0 ? 'accent-soft' : 'soft'}`}
-            disabled={probing}
-            onClick={() => {
-              setShowDupPanel((v) => !v);
-              void ensurePluginsProbed(true);
-            }}
-          >
-            {probing ? '查重中…' : activeDupCount > 0 ? `查重 (${activeDupCount})` : '查重'}
-          </button>
-          <button
-            type="button"
-            class="stm-rsp-btn soft"
-            disabled={checking}
-            onClick={() => void checkForUpdate(true)}
-          >
-            {checking ? '检查中…' : '检查更新'}
-          </button>
-          {latest && (
-            <button type="button" class="stm-rsp-btn primary" onClick={() => void askUpdate(latest)}>
-              立即更新
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 条件主题蓝浅底横幅：新版本 */}
-      {latest && (
-        <div class="stm-rsp-accent-banner">
-          <div class="stm-rsp-banner-left">
-            <span class="stm-rsp-sec-dot" aria-hidden="true" />
-            <span>
-              检测到星港新版本 <b>{latest.version}</b>
-              {latest.whatsNew ? ` · ${latest.whatsNew}` : ''}
-            </span>
+      {/* 顶部星港版本状态卡（图 3 风格） */}
+      <section class="stm-rsp-ver-card">
+        <div class="stm-rsp-ver-top">
+          <div class="stm-rsp-ver-left">
+            <span class="stm-rsp-ver-badge" aria-hidden="true">✦</span>
+            <b>星港</b>
+            <span class="stm-rsp-ver-pill">v{curVer || '?'}</span>
           </div>
-          <button type="button" class="stm-rsp-link-btn" onClick={() => void askUpdate(latest)}>
-            立即更新
+          <div class="stm-rsp-head-acts">
+            <button
+              type="button"
+              class={`stm-rsp-btn ${showDupPanel || activeDupCount > 0 ? 'accent-soft' : 'soft'}`}
+              disabled={probing}
+              onClick={() => {
+                setShowDupPanel((v) => !v);
+                void ensurePluginsProbed(true);
+              }}
+            >
+              {probing ? '查重中…' : activeDupCount > 0 ? `查重 (${activeDupCount})` : '查重'}
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-btn soft"
+              disabled={checking}
+              onClick={() => void checkForUpdate(true)}
+            >
+              {checking ? '检查中…' : '检查更新'}
+            </button>
+          </div>
+        </div>
+        <div class="stm-rsp-ver-subbar">
+          {latest ? (
+            <button type="button" class="stm-rsp-ver-status is-update" onClick={() => void askUpdate(latest)}>
+              <span class="stm-rsp-ver-dot is-update" aria-hidden="true" />
+              <span>发现新版 v{latest.version} · 立即更新</span>
+            </button>
+          ) : (
+            <span class="stm-rsp-ver-status">
+              <span class="stm-rsp-ver-dot" aria-hidden="true" />
+              <span>{checking ? '正在检查星港更新…' : '当前已是最新版本'}</span>
+            </span>
+          )}
+          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
+            原生扩展面板 ↗
           </button>
         </div>
-      )}
+      </section>
 
       {/* 条件主题蓝浅底横幅：重复/重叠插件体检 */}
       {!showDupPanel && activeDupCount > 0 && (
@@ -442,18 +442,12 @@ export function PluginsPage() {
 
       {showDupPanel && <DuplicatePluginScanner />}
 
-      <div class="stm-rsp-top-native-row">
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
-          原生扩展面板 ↗
-        </button>
-      </div>
-
       {/* 已安装扩展主卡片（高密度单行清单） */}
       <section class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
             <strong>已安装扩展</strong>
-            <span class="stm-rsp-count-pill">{list.length} 个</span>
+            <span class="stm-rsp-count-plain">{list.length} 个</span>
           </div>
           <div class="stm-rsp-head-acts">
             <RspSearchBtn
@@ -533,7 +527,7 @@ export function PluginsPage() {
               onClick={() => setCatPickerOpen(true)}
             >
               <span>分类：{catTriggerLabel}</span>
-              <span aria-hidden="true">⌄</span>
+              <RspChevron size={12} />
             </button>
           </div>
         </div>
@@ -599,25 +593,14 @@ export function PluginsPage() {
                       {st === 'updating' && <span class="stm-rsp-grp-tag is-accent">更新中…</span>}
                       {pending && <span class="stm-rsp-grp-tag is-accent">待刷新</span>}
                     </div>
-                    <div class="stm-rsp-row-sub one-line">{noteLine || '暂无备注'}</div>
+                    {noteLine && <div class="stm-rsp-row-sub one-line">{noteLine}</div>}
                   </div>
                   {!batchMode && (
-                    <>
-                      <Toggle
-                        checked={on}
-                        onChange={(v) => setWant((cur) => ({ ...cur, [e.id]: v }))}
-                        title={`启用或停用「${e.name}」`}
-                      />
-                      <button
-                        type="button"
-                        class="stm-rsp-dots-btn"
-                        aria-label={`更多操作：${e.name}`}
-                        title="编辑分类、备注、更新或卸载"
-                        onClick={() => setDetailExt(e)}
-                      >
-                        ···
-                      </button>
-                    </>
+                    <Toggle
+                      checked={on}
+                      onChange={(v) => setWant((cur) => ({ ...cur, [e.id]: v }))}
+                      title={`启用或停用「${e.name}」`}
+                    />
                   )}
                 </div>
               );

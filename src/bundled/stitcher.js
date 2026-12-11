@@ -9182,8 +9182,11 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
       ${renderManageAction('import-host-resource', 'file-import', '导入', `data-expect="${domain}"`)}
       ${renderManageAction('refresh-host-lists', 'rotate', '刷新')}
       <span class="st-ps-subbar-spacer"></span>
-      <button type="button" class="st-ps-flat-btn is-primary st-ps-mobile-save-btn" data-action="execute-${kind}-stitch"
-        data-manage-save data-save-mode="${blank ? 'save_as' : 'overwrite'}" ${dirty ? '' : 'disabled'}>保存</button>
+      <button type="button" class="st-ps-flat-btn st-ps-mobile-save-btn" data-action="execute-${kind}-stitch"
+        data-manage-save data-save-mode="${blank ? 'save_as' : 'overwrite'}" ${dirty ? '' : 'disabled'}>
+        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+        <span>保存</span>
+      </button>
       ${renderManagePopover('resource', `${noun}操作`, 'ellipsis', [
         renderManageAction(`download-stitched-${kind}`, 'download', `导出${noun}`, hasDraft ? '' : 'disabled', 'st-ps-mobile-only-menu-item'),
         blank ? '' : renderManageAction(`execute-${kind}-stitch`, 'copy', `另存${noun}`, `data-save-mode="save_as" data-manage-save ${dirty ? '' : 'disabled'}`, 'st-ps-mobile-only-menu-item'),

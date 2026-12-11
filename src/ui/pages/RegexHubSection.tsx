@@ -41,6 +41,7 @@ import { requestedRegex } from '../views';
 import { openRegexManager } from './GlobalPage';
 import { ImeSearchInput } from './LibraryWorkbench';
 import {
+  RspChevron,
   RspExpandableSearch,
   RspGroupPickerModal,
   RspImeInput,
@@ -171,8 +172,9 @@ function RegexEditModal({
             <span>所属分组（仅全局正则）</span>
             <div class="stm-rsp-inline-row">
               <RspImeInput value={group} onCommit={setGroup} placeholder="留空表示未分组，或右侧选择已有分组" />
-              <button type="button" class="stm-rsp-btn soft" onClick={() => setGroupPickerOpen(true)}>
-                选分组 ⌄
+              <button type="button" class="stm-rsp-btn soft stm-inline-chev-btn" onClick={() => setGroupPickerOpen(true)}>
+                <span>选分组</span>
+                <RspChevron size={12} />
               </button>
             </div>
           </div>
@@ -956,16 +958,10 @@ export function RegexHubSection() {
 
   return (
     <>
-      <div class="stm-rsp-top-native-row">
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
-          原生正则面板 ↗
-        </button>
-      </div>
       <section class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
             <strong>正则规则</strong>
-            <span class="stm-rsp-count-pill">启用 {enabledTotal} / {items.length}</span>
           </div>
           <div class="stm-rsp-head-acts">
             <RspSearchBtn
@@ -996,6 +992,13 @@ export function RegexHubSection() {
               ＋ 新建
             </button>
           </div>
+        </div>
+
+        <div class="stm-rsp-card-meta-row">
+          <span class="stm-rsp-muted-sm">启用 {enabledTotal} / {items.length}</span>
+          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
+            原生正则面板 ↗
+          </button>
         </div>
 
         {(searchOpen || Boolean(q)) && (
@@ -1036,7 +1039,7 @@ export function RegexHubSection() {
               onClick={() => setGroupPickerOpen(true)}
             >
               <span>分组：{groupTriggerLabel}</span>
-              <span aria-hidden="true">⌄</span>
+              <RspChevron size={12} />
             </button>
           )}
         </div>

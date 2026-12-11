@@ -10,6 +10,7 @@ import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { requestedModelsTab } from '../views';
 import { ApiVaultSection } from './ApiVaultSection';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { RspChevron } from './rspShared';
 
 type ModelTarget =
   | { kind: 'global'; name: string; model: ModelChoice | null }
@@ -184,11 +185,6 @@ export function ApiModelsPage() {
       {TABS.map(({ key, label }) => <button type="button" role="tab" key={key}
         aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}
     </div>
-    <div class="stm-rsp-top-native-row">
-      <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('api')}>
-        原生 API 面板 ↗
-      </button>
-    </div>
     {tab === 'connections' && <ApiVaultSection globalModel={globalModel} onModelPick={globalTarget} onMvuApplied={() => setTab('mvu')} onCardBinding={(avatar) => {
       const card = cards.find((item) => item.avatar === avatar);
       if (card) { setTab('bindings'); setScope('card'); setTarget(card); }
@@ -202,13 +198,19 @@ export function ApiModelsPage() {
               <b>{globalModel?.model || '未指定模型'}</b>
               {globalModel && <small>{getApiSourceMeta(globalModel.source).label}</small>}
             </div>
-            <button type="button" onClick={globalTarget}>更改 ⌄</button>
+            <button type="button" class="stm-inline-chev-btn" onClick={globalTarget}>
+              <span>更改</span>
+              <RspChevron size={12} />
+            </button>
           </div>
           {heldByCard('model') !== null && <p class="stm-api-v5-binding-note">当前角色正在使用专用模型，换别的角色后应用这里的修改。</p>}
         </div>
-        <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="模型绑定范围">
+        <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="模型绑定范围">
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
+          <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+            原生 ↗
+          </button>
         </div>
         <div class="stm-api-v5-card">
           <header class="stm-api-v5-between"><strong>{scope === 'card' ? '角色卡专用模型' : '预设专用模型'}</strong>

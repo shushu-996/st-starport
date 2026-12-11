@@ -24,6 +24,7 @@ import {
 } from '../tools/vars/mvuControl';
 import { ApiMvuPicker, useMvuApiEntry } from './pages/ApiMvuPicker';
 import { ApiV5Editor } from './pages/ApiV5Editor';
+import { RspChevron } from './pages/rspShared';
 import { ApiDialog, ApiSearch } from './pages/ApiV5Parts';
 
 const RESPONSE_FORMAT_OPTIONS: Array<{ value: MvuResponseFormat; label: string }> = [
@@ -448,7 +449,7 @@ export function MvuApiConfigCard({
         {ex.破限方案 === '使用其他预设' && <div class="stm-api-v5-field">
           <span>选择其他酒馆对话预设</span>
           <button type="button" class="stm-api-v5-model-line" onClick={() => openModal('presets')}>
-            <b>{ex.其他预设名称 || '请选择对话预设'}</b><small>搜索选择 ⌄</small>
+            <b>{ex.其他预设名称 || '请选择对话预设'}</b><small class="stm-inline-chev-text"><span>搜索选择</span><RspChevron size={12} /></small>
           </button>
         </div>}
 

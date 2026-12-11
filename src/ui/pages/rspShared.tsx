@@ -141,6 +141,25 @@ export function RspExpandableSearch({
   );
 }
 
+export function RspChevron({ dir = 'down', size = 12 }: { dir?: 'down' | 'up'; size?: number }) {
+  return (
+    <svg
+      class="stm-rsp-chev-svg"
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.9"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {dir === 'up' ? <path d="m4 10 4-4 4 4" /> : <path d="m4 6 4 4 4-4" />}
+    </svg>
+  );
+}
+
 export function RspSearchBtn({
   active,
   onClick,
@@ -216,7 +235,10 @@ export function RspStatusBar({
             {batchPick.allSelected ? '取消' : '全选'}
           </button>
         )}
-        <span class="stm-rsp-sec-chev">{open ? '收起 ^' : '展开 ⌄'}</span>
+        <span class="stm-rsp-sec-chev">
+          <span>{open ? '收起' : '展开'}</span>
+          <RspChevron dir={open ? 'up' : 'down'} size={12} />
+        </span>
       </span>
     </div>
   );
