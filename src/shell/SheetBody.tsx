@@ -156,7 +156,7 @@ function executeShortcutAction(id: ShortcutActionId): void {
         requestedLooksSubMode.value = sub;
         setGlobalTab('looks');
       } else {
-        requestedLooksTopTab.value = sub as 'library' | 'layout' | 'reading';
+        requestedLooksTopTab.value = sub as 'library' | 'layout';
         setGlobalTab('looks');
       }
       return;
@@ -177,7 +177,8 @@ function executeShortcutAction(id: ShortcutActionId): void {
       return;
     case 'settings':
       recordRecentModule('settings');
-      openStarPortSettings('formatting', { asSheet: true });
+      if (sub === 'formatting') openStarPortSettings('formatting', { asSheet: true });
+      else setGlobalTab('settings');
       return;
     case 'backup':
       recordRecentModule('backup');

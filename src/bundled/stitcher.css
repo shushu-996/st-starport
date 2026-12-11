@@ -3802,11 +3802,35 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
 }
 
 .st-ps-flat-manage .st-ps-manage-row.is-bound-regex {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-rx-accent) 32%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-rx-accent) 55%, transparent);
 }
 
 .st-ps-flat-manage .st-ps-manage-row.is-bound-script {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-sc-accent) 32%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-sc-accent) 55%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-manage-bound-heading.is-bound-regex-heading .st-ps-flat-btn[aria-pressed="true"] {
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: var(--st-ps-rx-accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.st-ps-flat-manage .st-ps-manage-row.is-bound-regex .is-step {
+  color: var(--st-ps-rx-accent);
+  border-color: color-mix(in srgb, var(--st-ps-rx-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 9%, var(--manage-surface, transparent));
+}
+
+.st-ps-flat-manage .st-ps-manage-row.is-bound-regex .is-step:disabled {
+  opacity: 0.28;
+  color: var(--manage-muted);
+  border-color: var(--manage-line);
+  background: transparent;
 }
 
 .st-ps-flat-manage .st-ps-flat-index.is-regex-idx {

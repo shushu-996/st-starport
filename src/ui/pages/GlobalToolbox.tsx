@@ -87,7 +87,7 @@ import {
   type LooksSubMode,
 } from '../views';
 import { ExtensionSettingsHost } from '../ExtensionSettingsHost';
-import { GeneralSettingsPage } from './GeneralSettingsPage';
+import { GeneralSettingsPage, syncPowerUserBool } from './GeneralSettingsPage';
 import { PresetParamsView } from './PresetParamsView';
 import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
@@ -1526,7 +1526,64 @@ function toColorPickerHex(raw: string | undefined, fallback = '#5975a8'): string
   return fallback;
 }
 
-type LooksTopTab = 'library' | 'style' | 'layout' | 'reading';
+type LooksTopTab = 'library' | 'style' | 'layout';
+
+function FloorMetaDisplayCard() {
+  const readSnapshot = () => {
+    const pu: Any = ctx().powerUserSettings ?? {};
+    return {
+      showMesId: Boolean((document.getElementById('mesIDDisplayEnabled') as HTMLInputElement | null)?.checked ?? pu.mesIDDisplay_enabled ?? false),
+      showTimestamps: Boolean((document.getElementById('messageTimestampsEnabled') as HTMLInputElement | null)?.checked ?? pu.timestamps_enabled ?? true),
+      showTimer: Boolean((document.getElementById('messageTimerEnabled') as HTMLInputElement | null)?.checked ?? pu.timer_enabled ?? true),
+      showTokenCount: Boolean((document.getElementById('messageTokensEnabled') as HTMLInputElement | null)?.checked ?? pu.message_token_count_enabled ?? false),
+    };
+  };
+  const [meta, setMeta] = useState(readSnapshot);
+
+  return (
+    <section class="stm-flat-card stm-reading-card">
+      <div class="stm-lib-card-head">
+        <h3 class="stm-lib-card-title">楼层外观信息</h3>
+      </div>
+      <CheckRow
+        label="显示楼层号 (#0, #1…)"
+        detail="在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围"
+        checked={meta.showMesId}
+        onChange={(v) => {
+          syncPowerUserBool('mesIDDisplayEnabled', 'mesIDDisplay_enabled', v, { bodyNegClass: 'no-mesIDDisplay' });
+          setMeta((prev) => ({ ...prev, showMesId: v }));
+        }}
+      />
+      <CheckRow
+        label="显示消息发送时间"
+        detail="在角色名字旁显示发送日期与时间"
+        checked={meta.showTimestamps}
+        onChange={(v) => {
+          syncPowerUserBool('messageTimestampsEnabled', 'timestamps_enabled', v, { bodyNegClass: 'no-timestamps' });
+          setMeta((prev) => ({ ...prev, showTimestamps: v }));
+        }}
+      />
+      <CheckRow
+        label="显示生成耗时计时器"
+        detail="记录并显示 AI 单条回复花费的秒数"
+        checked={meta.showTimer}
+        onChange={(v) => {
+          syncPowerUserBool('messageTimerEnabled', 'timer_enabled', v, { bodyNegClass: 'no-timer' });
+          setMeta((prev) => ({ ...prev, showTimer: v }));
+        }}
+      />
+      <CheckRow
+        label="显示单条消息 Token 数"
+        detail="在每条回复旁展示该楼层估算的 Token 占用"
+        checked={meta.showTokenCount}
+        onChange={(v) => {
+          syncPowerUserBool('messageTokensEnabled', 'message_token_count_enabled', v, { bodyNegClass: 'no-tokenCount' });
+          setMeta((prev) => ({ ...prev, showTokenCount: v }));
+        }}
+      />
+    </section>
+  );
+}
 type LooksStyleTab = 'palette' | 'typo' | 'material' | 'bg_cover';
 
 function looksRouteFromSubMode(mode: LooksSubMode): { top: LooksTopTab; style: LooksStyleTab } {
@@ -1776,7 +1833,6 @@ function LooksPage() {
           <button type="button" role="tab" aria-selected={topTab === 'library'} onClick={() => setTopTab('library')}>主题库</button>
           <button type="button" role="tab" aria-selected={topTab === 'style'} onClick={() => setTopTab('style')}>样式调整</button>
           <button type="button" role="tab" aria-selected={topTab === 'layout'} onClick={() => setTopTab('layout')}>布局设置</button>
-          <button type="button" role="tab" aria-selected={topTab === 'reading'} onClick={() => setTopTab('reading')}>阅读防卡</button>
         </div>
       )}
 
@@ -1909,16 +1965,19 @@ function LooksPage() {
         </div>
       )}
 
-      {/* 3. 布局设置 */}
+      {/* 3. 布局设置（立绘模式 + 阅读宽度与纯享阅读 + 楼层外观信息） */}
       {!org && topTab === 'layout' && (
         <div class="stm-looks-section-stack">
           <BigAvatarStudioCard />
-          {!compact.value && (
-            <section class="stm-flat-card">
-              <div class="stm-lib-card-head">
-                <h3 class="stm-lib-card-title">对话正文阅读宽度</h3>
-              </div>
-              {builtIn ? (
+          <section class="stm-flat-card stm-reading-card">
+            <div class="stm-lib-card-head">
+              <h3 class="stm-lib-card-title">正文排版与纯享阅读</h3>
+              <button type="button" class="stn-btn stn-btn-small" onClick={openFloorCatalog}>
+                楼层目录与书签
+              </button>
+            </div>
+            {!compact.value && (
+              builtIn ? (
                 <div class="stn-frow stn-look-frow">
                   <span class="stn-frow-k">阅读宽度</span>
                   <select class="text_pole stn-select" value={readWidth.value} onChange={(e) => setReadWidth((e.currentTarget as HTMLSelectElement).value as 'normal' | 'wide' | 'full')}>
@@ -1929,64 +1988,17 @@ function LooksPage() {
                 <ChatWidthRow />
               ) : (
                 <small class="stn-muted">当前为外部主题模式，聊天宽度由当前主题样式控制。</small>
-              )}
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* 4. 阅读防卡（完整承接原 7 项非主题开关 + 楼层目录与书签） */}
-      {!org && topTab === 'reading' && (
-        <div class="stm-looks-section-stack">
-          <section class="stm-flat-card stm-reading-card">
-            <div class="stm-lib-card-head">
-              <h3 class="stm-lib-card-title">阅读体验与百楼防卡</h3>
-              <button type="button" class="stn-btn stn-btn-small" onClick={openFloorCatalog}>
-                楼层目录与书签
-              </button>
-            </div>
-            {shellOn.value && <CheckRow label={LOOK_COPY.mesLayoutLabel} detail={LOOK_COPY.mesLayoutDesc} checked={mesLayoutOn.value} onChange={setMesLayout} />}
-            <CheckRow
-              label="百楼防卡防烫与首楼美化守护"
-              detail="长对话自动启用离屏休眠、手机流式限帧防烫，并在折叠历史楼层时把第 0 楼美化样式稳稳留在页面里"
-              checked={perfEngineOn.value}
-              onChange={setPerfEngineEnabled}
-            />
-            {perfEngineOn.value && (
-              <CheckRow
-                label="长对话自动折叠早期楼层"
-                detail="手机保留最近 28 楼、电脑保留最近 64 楼；上滑点顶部横条或从「楼层剧情目录」跳楼时自动展开"
-                checked={perfFloorWindowOn.value}
-                onChange={setPerfFloorWindowEnabled}
-              />
+              )
             )}
+            {shellOn.value && <CheckRow label={LOOK_COPY.mesLayoutLabel} detail={LOOK_COPY.mesLayoutDesc} checked={mesLayoutOn.value} onChange={setMesLayout} />}
             <CheckRow
               label="轻触正文进入纯享全屏阅读"
               detail="在聊天正文空白或普通段落处轻点一下即可平滑收起顶栏与输入栏，再点或按 Esc 恢复"
               checked={tapPureReadingOn.value}
               onChange={setTapPureReadingEnabled}
             />
-            <CheckRow
-              label="删楼防跳回顶部（锁定最新楼层）"
-              detail="删除单条或多条消息后自动稳在最新楼层底部，修复移动端删楼意外跳回第 1 楼的问题"
-              checked={lockLatestOnDeleteOn.value}
-              onChange={setLockLatestOnDeleteEnabled}
-            />
-            <CheckRow
-              label="发图与表情包自动压图防 413 及识图守护"
-              detail="粘贴截图或选图时自动瘦身防反代 413 报错、显示缩略图预览，并在多模态模型下自动帮开内联识图"
-              checked={chatVisionOn.value}
-              onChange={setChatVisionEnabled}
-            />
-            {chatVisionOn.value && (
-              <CheckRow
-                label="输入栏右侧显示快捷发图图标"
-                detail="关掉后仅隐藏输入框旁的图片小图标，粘贴截图与原生附加图片自动压图依然生效"
-                checked={chatVisionQuickBtnOn.value}
-                onChange={setChatVisionQuickBtnEnabled}
-              />
-            )}
           </section>
+          <FloorMetaDisplayCard />
         </div>
       )}
 

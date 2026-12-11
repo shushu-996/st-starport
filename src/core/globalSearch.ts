@@ -51,7 +51,6 @@ export type ShortcutActionId =
   | 'looks:lab'
   | 'looks:backgrounds'
   | 'looks:layout'
-  | 'looks:reading'
   | 'regex:now'
   | 'regex:presets'
   | 'regex:cards'
@@ -61,6 +60,7 @@ export type ShortcutActionId =
   | 'plugins:manage'
   | 'plugins:ext-settings'
   | 'settings:formatting'
+  | 'settings:perf'
   | 'backup:main'
   | 'notebook:main';
 
@@ -109,8 +109,7 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'looks:fonts', title: '云端字体与排版', parent: '主题美化', desc: '更换阅读字体、字号、行距与字重', icon: 'fa-font', keywords: '字体 排版 字号 行距 云端字体 font' },
   { id: 'looks:lab', title: '材质与实验室', parent: '主题美化', desc: '调节毛玻璃、卡片质感与视觉实验室参数', icon: 'fa-flask', keywords: '材质 磨砂 玻璃 阴影 实验室' },
   { id: 'looks:backgrounds', title: '聊天背景与壁纸图库', parent: '主题美化', desc: '更换全局/本卡聊天背景图与暗化遮罩', icon: 'fa-image', keywords: '聊天背景 背景图 壁纸 暗化 遮罩 封面' },
-  { id: 'looks:layout', title: '界面布局与三栏模式', parent: '主题美化', desc: '切换三栏外壳、正文阅读宽度与导航布局', icon: 'fa-table-columns', keywords: '布局 三栏 阅读宽度 宽屏 铺满 界面' },
-  { id: 'looks:reading', title: '阅读防卡与性能加速', parent: '主题美化', desc: '百楼防卡、动态楼层窗口、思维链折叠、删楼锁定与识图防 413', icon: 'fa-bolt', keywords: '防卡 性能 加速 卡顿 楼层窗口 思维链 折叠 think 删楼 锁定 识图 压缩图片 413 纯享阅读' },
+  { id: 'looks:layout', title: '界面布局、楼层显示与纯享阅读', parent: '主题美化', desc: '大头立绘、阅读宽度、纯享全屏阅读与楼层号/时间/耗时/Token显示', icon: 'fa-table-columns', keywords: '布局 三栏 阅读宽度 宽屏 铺满 界面 楼层号 时间 耗时 token 纯享阅读 立绘' },
 
   // 正则
   { id: 'regex:now', title: '当前生效正则与一键分组', parent: '正则', desc: '管理全局/预设/本卡正则、分组、排序、迁移与一键自动分组', icon: 'fa-code', keywords: '正则 隐藏思考 think 状态栏 清理 一键分组 迁移 regex' },
@@ -127,7 +126,8 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'plugins:ext-settings', title: '扩展功能设置面板', parent: '扩展', desc: '在星港内直接展开第三方扩展自己的设置项', icon: 'fa-sliders', keywords: '扩展设置 插件设置 第三方扩展面板 扩展功能' },
 
   // 常规设置 / 备份 / 手账
-  { id: 'settings:formatting', title: '酒馆常规与格式化设置', parent: '常规设置', desc: '快捷调整酒馆用户设置与常用开关', icon: 'fa-user-cog', keywords: '格式化 用户设置 常规设置 原版面板' },
+  { id: 'settings:perf', title: '性能防卡、删楼防跳与发图防 413', parent: '常规设置', desc: '百楼防卡防烫、早期楼层折叠、删楼锁定、发图压图与思维链折叠', icon: 'fa-bolt', keywords: '防卡 性能 加速 卡顿 楼层窗口 思维链 折叠 think 删楼 锁定 识图 压缩图片 413' },
+  { id: 'settings:formatting', title: '酒馆常规与格式化设置', parent: '常规设置', desc: '快捷调整酒馆用户设置、回车发送与格式化开关', icon: 'fa-user-cog', keywords: '格式化 用户设置 常规设置 原版面板 回车' },
   { id: 'backup:main', title: '导出导入与世界书备份', parent: '备份', desc: '跨设备导出导入星港设置与查看世界书自动备份', icon: 'fa-box-archive', keywords: '备份 导出 导入 恢复 换设备 同步 世界书备份' },
   { id: 'notebook:main', title: '手账小剧场与金句摘录', parent: '手账', desc: '管理常用指令备忘录与聊天划线金句', icon: 'fa-book-open', keywords: '手账 小剧场 备忘 金句 摘录 指令' },
 ];

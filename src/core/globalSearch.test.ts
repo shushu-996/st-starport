@@ -64,7 +64,8 @@ describe('searchGlobalResources', () => {
       ['生成参数', 'presets:params'],
       ['世界书缝合', 'worlds:stitch'],
       ['聊天背景', 'looks:backgrounds'],
-      ['防卡', 'looks:reading'],
+      ['楼层号', 'looks:layout'],
+      ['防卡', 'settings:perf'],
       ['扩展设置', 'plugins:ext-settings'],
     ];
     for (const [query, expectedShortcut] of cases) {

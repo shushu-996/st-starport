@@ -580,7 +580,7 @@ html.stn-look.stn-look-light .stn-bgshade {
     background: var(--accent, var(--stnd-accent, #4578f6));
   }
 
-  /* P1 预设 / 世界书手机端：保存按钮做成圆润带线性软盘图标胶囊（图 2 风格，!important 防止被动态加载的 stitcher.css 覆盖） */
+  /* P1 预设 / 世界书手机端：保存按钮做成圆润带线性软盘图标胶囊（有改动时跟随主题强调色实心亮起，未改动柔和置灰） */
   .st-ps-flat-manage .st-ps-mobile-save-btn {
     display: inline-flex !important;
     align-items: center !important;
@@ -590,14 +590,16 @@ html.stn-look.stn-look-light .stn-bgshade {
     height: 31px !important;
     padding: 0 14px !important;
     border-radius: 999px !important;
-    border: 1px solid color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 28%, transparent) !important;
-    background: color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 13%, var(--manage-soft, transparent)) !important;
-    color: var(--manage-accent, var(--accent, #4578f6)) !important;
+    border: 1px solid transparent !important;
+    background: var(--accent, var(--stnd-accent, var(--manage-accent, #4578f6))) !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 28%, transparent) !important;
     font-size: 13px !important;
     font-weight: 600 !important;
     line-height: 1 !important;
     white-space: nowrap !important;
     flex: none !important;
+    transition: opacity 0.16s ease, transform 0.12s ease, background-color 0.16s ease !important;
   }
 
   .st-ps-flat-manage .st-ps-mobile-save-btn .st-ps-save-svg {
@@ -606,11 +608,12 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   .st-ps-flat-manage .st-ps-mobile-save-btn:disabled {
-    opacity: 0.5 !important;
+    opacity: 0.55 !important;
     border-radius: 999px !important;
     border-color: var(--manage-line, var(--hair)) !important;
     background: var(--manage-soft, var(--g3)) !important;
     color: var(--manage-muted, var(--t2)) !important;
+    box-shadow: none !important;
   }
 
   .st-ps-mobile-only-menu-item {

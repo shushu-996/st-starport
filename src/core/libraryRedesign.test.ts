@@ -52,14 +52,14 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     expect(scriptsTsx).toContain('<CollapsibleSectionCard');
   });
 
-  it('splits LooksPage into 4 top tabs, interactive ThemeDetail swatches, and full-screen ChatBackground gallery', async () => {
+  it('splits LooksPage into 3 top tabs, floor display card, interactive ThemeDetail swatches, and full-screen ChatBackground gallery', async () => {
     const toolboxTsx = await loadText('../ui/pages/GlobalToolbox.tsx');
     const libTsx = await loadText('../ui/pages/LibraryWorkbench.tsx');
 
     expect(toolboxTsx).toContain('主题库</button>');
     expect(toolboxTsx).toContain('样式调整</button>');
     expect(toolboxTsx).toContain('布局设置</button>');
-    expect(toolboxTsx).toContain('阅读防卡</button>');
+    expect(toolboxTsx).toContain('楼层外观信息');
     expect(toolboxTsx).toContain('背景与换图</button>');
     expect(toolboxTsx).toContain('updateThemePalette(name, { [sf.key]: v })');
     expect(toolboxTsx).toContain('还原原色');
