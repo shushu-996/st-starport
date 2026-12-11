@@ -167,12 +167,20 @@ export function GeneralSettingsPage({
       <div class="stn-page-cols">
         <div class="stn-page-group">
           <Section title="星港界面与入口模式" hint="控制左栏快捷总控、顶栏状态条与切卡联动行为">
-            <CheckRow
-              label="左栏与顶栏入口使用酒馆原版面板"
-              detail="默认关闭（点左栏预设、API、人设、世界书、扩展、背景、设置直接进入星航台）；开启后保留三栏外框，但上述入口改为弹出酒馆原版抽屉"
-              checked={nativeDrawersOn.value}
-              onChange={setNativeDrawersEnabled}
-            />
+            <label class="stn-field">
+              <span class="stn-field-head">
+                <span class="stn-field-label">快捷入口打开方式</span>
+                <small class="stn-field-hint">点左栏 / 顶栏的预设、API、人设、世界书、扩展、背景等图标时</small>
+              </span>
+              <select
+                class="text_pole stn-select"
+                value={nativeDrawersOn.value ? 'native' : 'starport'}
+                onChange={(e) => setNativeDrawersEnabled((e.currentTarget as HTMLSelectElement).value === 'native')}
+              >
+                <option value="starport">星航台页面（默认）</option>
+                <option value="native">酒馆原版面板</option>
+              </select>
+            </label>
             <CheckRow
               label="打开角色卡时自动导入卡内世界书"
               detail="若角色卡自带世界书尚未导入，进卡时自动导入并绑定（不会覆盖已有的同名世界书）"
