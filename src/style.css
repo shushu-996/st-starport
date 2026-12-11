@@ -13672,27 +13672,29 @@ html.stn-look .stn-theme-undo-bar {
 .stm-api-v5-mvu .stm-mvu-mode-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
-.stm-api-v5-mvu button.stm-mvu-mode-btn {
+.stm-api-v5-mvu .stm-mvu-mode-grid > .stm-mvu-mode-btn {
   display: grid;
   align-content: center;
-  gap: 3px;
-  min-height: 56px;
-  padding: 8px 9px;
+  gap: 4px;
+  min-height: 60px;
+  padding: 10px clamp(9px, 3vw, 12px);
   border-color: var(--api-border);
   border-radius: 10px;
   text-align: left;
   line-height: 1.35;
 }
-.stm-api-v5-mvu .stm-mvu-mode-btn b { font-size: 12.5px; }
-.stm-api-v5-mvu .stm-mvu-mode-btn small { font-size: 11.5px; }
+.stm-api-v5-mvu .stm-mvu-mode-btn b { font-size: 12.5px; font-weight: 600; }
+.stm-api-v5-mvu .stm-mvu-mode-btn small { font-size: 11.5px; font-weight: 400; }
 .stm-api-v5-mvu button.stm-mvu-mode-btn[aria-pressed="true"] {
   background: var(--api-accent-soft);
   border-color: var(--api-accent);
   color: color-mix(in srgb, var(--api-accent) 72%, var(--api-text));
 }
-.stm-api-v5-mvu .stm-mvu-mode-btn[aria-pressed="true"] small { color: inherit; }
+.stm-api-v5-mvu .stm-mvu-mode-btn[aria-pressed="true"] small {
+  color: color-mix(in srgb, var(--api-accent) 30%, var(--api-muted));
+}
 .stm-api-v5-mvu > section .stm-api-v5-l3 { flex-wrap: wrap; }
 .stm-api-v5-mvu-source-note { margin: 10px 0 0; color: var(--api-muted); font-size: 12px; }
 .stm-api-v5-mvu .stm-mvu-alert { margin-top: 10px; }
