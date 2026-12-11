@@ -4,6 +4,7 @@
  * 严格遵循少按钮原则：通过顶部「应用范围」切换单击缩略图的落点，不在每张图上堆一排小按钮。
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import {
   AVATAR_BG,
   bgFiles,
@@ -328,6 +329,13 @@ export function BackgroundGalleryPanel() {
           <small class="stn-muted">没有找到名称包含「{query.trim()}」的背景图。</small>
         )}
       </Section>
+
+      <div class="stm-rsp-caption-foot stm-native-jump-foot">
+        <span>需要查看酒馆原版背景管理？</span>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('backgrounds')}>
+          原生背景面板 ↗
+        </button>
+      </div>
     </div>
   );
 }

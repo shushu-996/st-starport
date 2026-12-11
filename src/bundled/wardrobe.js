@@ -6555,6 +6555,7 @@ function renderLeftHeaderControlsHtml({
         <span class="st-pw-menu-section">数据维护</span>
         <button type="button" class="st-pw-scan-history-btn st-pw-home-scan-btn" ${state.isScanningHistory ? 'disabled' : ''}>${icon('chart-simple')}<span>扫描使用统计</span></button>
         <button type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>
+        <button type="button" class="st-pw-open-native-persona-btn">${icon('arrow-up-right-from-square')}<span>酒馆原生人设面板</span></button>
       `)}<span class="st-pw-scan-indicator" aria-hidden="true" hidden></span></div>
     </div>`;
 
@@ -8743,6 +8744,23 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       if (menu) menu.open = false;
       await refreshDiskAvatarSet();
       await runUniversalNativeAvatarHarvest({ manual: true });
+    });
+  });
+
+  modal.querySelectorAll('.st-pw-open-native-persona-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = btn.closest('details');
+      if (menu) menu.open = false;
+      if (typeof window.__starportOpenNativeDrawer === 'function') {
+        window.__starportOpenNativeDrawer('persona');
+        return;
+      }
+      const toggle = document.querySelector('#persona-management-button > .drawer-toggle');
+      if (toggle) {
+        if (window.jQuery) window.jQuery(toggle).trigger('click');
+        else toggle.click();
+      }
     });
   });
 

@@ -4,6 +4,7 @@
  * - SubRegexManagerModal：任意「预设正则」或「角色卡正则」的完整管理弹窗（搜索 / 允许运行 / 开关 / 编辑 / 新建 / 排序）
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { openNativeExtensionSection } from '../../shell/drawers';
 import { searchKey } from '../../core/text';
 import { confirmText, currentCharacter, toast } from '../../st/st';
 import {
@@ -1168,7 +1169,7 @@ export function RegexHubSection() {
 
       <div class="stm-rsp-caption-foot">
         <span>点击条目弹窗编辑，运行中与已关闭均可折叠</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openRegexManager()}>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
           原生面板 ↗
         </button>
       </div>

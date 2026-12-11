@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { scanOverlappingPlugins } from '../../core/pluginOverlap';
 import { searchKey } from '../../core/text';
 import { IS_PRIVATE_EDITION } from '../../privateSlot';
-import { openDrawer, extButtonHandlers, extDrawers } from '../../shell/drawers';
+import { openNativeDrawerFromSheet, extButtonHandlers, extDrawers, openDrawer } from '../../shell/drawers';
 import { flushSettingsNow, loaded, settings, toast } from '../../st/st';
 import { installedExtensions, loose, type ExtInfo } from '../../tools/cards/cards';
 import { installPlugin } from '../../tools/importer';
@@ -694,7 +694,7 @@ export function PluginsPage() {
 
       <div class="stm-rsp-caption-foot">
         <span>点击条目编辑分类、备注或拉取更新</span>
-        <button type="button" class="stm-rsp-link-btn" onClick={() => openDrawer('extensions')}>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
           原生扩展面板 ↗
         </button>
       </div>

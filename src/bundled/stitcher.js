@@ -100,6 +100,8 @@ const state = {
   workspaceView: 'stitch', // 'stitch' | 'manage'
   manageOrganize: { preset: false, worldbook: false },
   manageRegexOrganize: false,
+  manageRegexCollapsed: false,
+  manageScriptCollapsed: false,
   manageDomain: 'preset', // 'preset' | 'worldbook'
   manageSearch: '',
   managePresetFilter: 'all_ordered', // 'all_ordered' | 'custom_only' | 'enabled_only' | 'disabled_only'
@@ -7880,8 +7882,8 @@ function renderPresetSourcePaneHtml() {
   const regexSectionHtml =
     toPresetTarget && visibleRegexItems.length > 0
       ? `
-        <div class="st-ps-section-bar">
-          <span class="st-ps-section-title">预设绑定正则 (${visibleRegexItems.length})</span>
+        <div class="st-ps-section-bar is-bound-regex-bar">
+          <span class="st-ps-section-title"><span class="st-ps-bound-pill is-regex">正则</span> 预设绑定正则 <span class="st-ps-bound-count is-regex">${visibleRegexItems.length}</span></span>
           <button type="button" class="st-ps-meta-link" data-action="select-all-visible-preset-regex">全选正则</button>
         </div>
         ${visibleRegexItems
@@ -7889,7 +7891,7 @@ function renderPresetSourcePaneHtml() {
             const isRxChecked = state.selectedPresetRegexIds.has(rx.id);
             const isRxExpanded = state.expandedPresetRegexPreviewIds.has(rx.id);
             return `
-              <div class="st-ps-flat-item ${isRxChecked ? 'is-checked is-selected' : ''} ${isRxExpanded ? 'is-expanded' : ''}" data-preset-regex-id="${escapeAttr(rx.id)}">
+              <div class="st-ps-flat-item is-bound-regex ${isRxChecked ? 'is-checked is-selected' : ''} ${isRxExpanded ? 'is-expanded' : ''}" data-preset-regex-id="${escapeAttr(rx.id)}">
                 <div class="st-ps-flat-row" data-action="toggle-preset-regex-preview" data-regex-id="${escapeAttr(rx.id)}">
                   <div class="st-ps-flat-left">
                     <span class="st-ps-flat-idx">R${rIdx + 1}</span>
@@ -8543,8 +8545,8 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
 
     if (targetRegexes.length > 0) {
       listRowsHtml += `
-        <div class="st-ps-section-bar">
-          <span class="st-ps-section-title">预设绑定正则 (${targetRegexes.length})</span>
+        <div class="st-ps-section-bar is-bound-regex-bar">
+          <span class="st-ps-section-title"><span class="st-ps-bound-pill is-regex">正则</span> 预设绑定正则 <span class="st-ps-bound-count is-regex">${targetRegexes.length}</span></span>
         </div>
       `;
       targetRegexes.forEach((rx, rIdx) => {
@@ -8555,7 +8557,7 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
         const isRxExpanded = state.expandedTargetRegexIds.has(rx.id);
 
         listRowsHtml += `
-          <div class="st-ps-flat-item st-ps-target-row ${isRxExpanded ? 'is-expanded' : ''} ${isRxStaged ? 'is-staged' : ''} ${isRxJustInserted ? 'is-just-inserted' : ''}"
+          <div class="st-ps-flat-item st-ps-target-row is-bound-regex ${isRxExpanded ? 'is-expanded' : ''} ${isRxStaged ? 'is-staged' : ''} ${isRxJustInserted ? 'is-just-inserted' : ''}"
                data-target-regex-id="${escapeAttr(rx.id)}">
             <div class="st-ps-flat-row" data-action="toggle-target-regex-expand" data-regex-id="${escapeAttr(rx.id)}">
               <div class="st-ps-flat-left">
@@ -9185,6 +9187,8 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount }) {
         renderManageAction(`backup-base-${kind}`, 'floppy-disk', '备份原件', isHost ? '' : 'disabled'),
         renderManageAction(`toggle-${kind}-history-drawer`, 'clock-rotate-left', `历史撤回${historyCount ? ` (${historyCount})` : ''}`),
         renderManageAction(`reset-${kind}-draft`, 'rotate-left', '重置草稿', dirty ? '' : 'disabled'),
+        '<hr>',
+        renderManageAction('open-native-drawer', 'arrow-up-right-from-square', `酒馆原生${noun}面板`, `data-drawer="${preset ? 'preset' : 'worldinfo'}"`),
         '<hr>',
         renderManageAction(`delete-host-${kind}`, 'trash-can', `删除${noun}`, isHost ? '' : 'disabled', 'is-danger'),
       ].join(''), { iconOnly: true })}
@@ -10098,12 +10102,19 @@ function renderStandaloneManagePaneHtml() {
 
     if (draft && targetRegexes.length > 0 && !isSearching) {
       const regexOrganize = state.manageRegexOrganize;
+      const regexCollapsed = !regexOrganize && state.manageRegexCollapsed;
+      const enabledRegexCount = targetRegexes.filter((rx) => rx.enabled).length;
       listHtml += `
-        <div class="st-ps-section-divider st-ps-manage-bound-heading">
-          <span>预设绑定正则 (${targetRegexes.length})</span>
+        <div class="st-ps-section-divider st-ps-manage-bound-heading is-bound-regex-heading ${regexCollapsed ? 'is-collapsed' : ''}">
+          <button type="button" class="st-ps-bound-heading-toggle" data-action="toggle-manage-regex-collapse" aria-expanded="${!regexCollapsed}">
+            <i class="fa-solid fa-chevron-${regexCollapsed ? 'right' : 'down'} st-ps-bound-chev" aria-hidden="true"></i>
+            <span class="st-ps-bound-pill is-regex">正则</span>
+            <span class="st-ps-bound-title">预设绑定正则</span>
+            <span class="st-ps-bound-count is-regex">${enabledRegexCount}/${targetRegexes.length}</span>
+          </button>
           <button type="button" class="st-ps-flat-btn" data-action="toggle-manage-regex-organize" aria-pressed="${regexOrganize}">${regexOrganize ? '完成' : '整理'}</button>
         </div>
-        ${targetRegexes.map((rx, index) => {
+        ${regexCollapsed ? '' : targetRegexes.map((rx, index) => {
           const attrs = `data-regex-id="${escapeAttr(rx.id)}"`;
           const expanded = !desktopSplit && !regexOrganize && state.expandedTargetRegexIds.has(rx.id);
           const isDesktopRxSelected =
@@ -10112,12 +10123,12 @@ function renderStandaloneManagePaneHtml() {
             state.managePresetSelected.id === rx.id;
           const savedBatch = savedBatchByRegexId.get(rx.id);
           return `
-            <div class="st-ps-row st-ps-manage-row ${expanded ? 'is-expanded' : 'is-collapsed'} ${isDesktopRxSelected ? 'is-desktop-selected' : ''}" data-target-regex-id="${escapeAttr(rx.id)}">
+            <div class="st-ps-row st-ps-manage-row is-bound-regex ${expanded ? 'is-expanded' : 'is-collapsed'} ${isDesktopRxSelected ? 'is-desktop-selected' : ''}" data-target-regex-id="${escapeAttr(rx.id)}">
               <div class="st-ps-row-head" ${regexOrganize ? '' : 'data-action="toggle-target-regex-expand"'} ${attrs}>
-                <span class="st-ps-flat-index">R${index + 1}</span>
+                <span class="st-ps-flat-index is-regex-idx">R${index + 1}</span>
                 <div class="st-ps-row-main">
                   <div class="st-ps-row-title-line"><span class="st-ps-row-title" title="${escapeAttr(rx.scriptName)}">${escapeHtml(rx.scriptName)}</span></div>
-                  <div class="st-ps-row-meta-line"><span class="st-ps-meta-tag">${escapeHtml(rx.scopeLabel)}</span></div>
+                  <div class="st-ps-row-meta-line"><span class="st-ps-meta-tag is-regex-scope">${escapeHtml(rx.scopeLabel)}</span></div>
                 </div>
                 ${regexOrganize ? `<div class="st-ps-flat-step">
                   ${renderManageAction('move-draft-preset-regex', 'chevron-up', '上移', `data-dir="up" ${attrs} ${index === 0 ? 'disabled' : ''}`, 'is-step')}
@@ -10145,11 +10156,18 @@ function renderStandaloneManagePaneHtml() {
     }
 
     if (draft && targetScripts.length > 0 && !isSearching) {
+      const scriptCollapsed = state.manageScriptCollapsed;
+      const enabledScriptCount = targetScripts.filter((sc) => sc.enabled).length;
       listHtml += `
-        <div class="st-ps-section-divider st-ps-manage-bound-heading">
-          <span>预设绑定脚本 (${targetScripts.length})</span>
+        <div class="st-ps-section-divider st-ps-manage-bound-heading is-bound-script-heading ${scriptCollapsed ? 'is-collapsed' : ''}">
+          <button type="button" class="st-ps-bound-heading-toggle" data-action="toggle-manage-script-collapse" aria-expanded="${!scriptCollapsed}">
+            <i class="fa-solid fa-chevron-${scriptCollapsed ? 'right' : 'down'} st-ps-bound-chev" aria-hidden="true"></i>
+            <span class="st-ps-bound-pill is-script">脚本</span>
+            <span class="st-ps-bound-title">预设绑定脚本</span>
+            <span class="st-ps-bound-count is-script">${enabledScriptCount}/${targetScripts.length}</span>
+          </button>
         </div>
-        ${targetScripts
+        ${scriptCollapsed ? '' : targetScripts
           .map((sc, sIdx) => {
             const isScExpanded = !desktopSplit && state.expandedTargetScriptIds.has(sc.id);
             const isDesktopScSelected =
@@ -10159,12 +10177,12 @@ function renderStandaloneManagePaneHtml() {
             const savedScBatch = savedBatchByScriptId.get(sc.id);
             const attrs = `data-script-id="${escapeAttr(sc.id)}"`;
             return `
-              <div class="st-ps-row st-ps-manage-row ${isScExpanded ? 'is-expanded' : 'is-collapsed'} ${isDesktopScSelected ? 'is-desktop-selected' : ''}" data-target-script-id="${escapeAttr(sc.id)}">
+              <div class="st-ps-row st-ps-manage-row is-bound-script ${isScExpanded ? 'is-expanded' : 'is-collapsed'} ${isDesktopScSelected ? 'is-desktop-selected' : ''}" data-target-script-id="${escapeAttr(sc.id)}">
                 <div class="st-ps-row-head" data-action="toggle-target-script-expand" data-script-id="${escapeAttr(sc.id)}">
-                  <span class="st-ps-flat-index">S${sIdx + 1}</span>
+                  <span class="st-ps-flat-index is-script-idx">S${sIdx + 1}</span>
                   <div class="st-ps-row-main">
                     <div class="st-ps-row-title-line"><span class="st-ps-row-title">${escapeHtml(sc.name)}</span></div>
-                    <div class="st-ps-row-meta-line"><span class="st-ps-meta-tag">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行</span></div>
+                    <div class="st-ps-row-meta-line"><span class="st-ps-meta-tag is-script-scope">${sc.isFolder ? '脚本夹' : '脚本'} · ${escapeHtml(sc.scopeLabel)} · ${sc.lineCount} 行</span></div>
                   </div>
                   ${savedScBatch ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedScBatch.batchId)}">拆回</button>` : ''}
                   ${renderManageSwitch('toggle-target-script-enable', sc.enabled, attrs, '启用脚本')}
@@ -14773,6 +14791,19 @@ function bindModalDelegatedEvents(modal) {
     if (action === 'toggle-manage-regex-organize') {
       ev.stopPropagation();
       state.manageRegexOrganize = !state.manageRegexOrganize;
+      if (state.manageRegexOrganize) state.manageRegexCollapsed = false;
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'toggle-manage-regex-collapse') {
+      ev.stopPropagation();
+      state.manageRegexCollapsed = !state.manageRegexCollapsed;
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'toggle-manage-script-collapse') {
+      ev.stopPropagation();
+      state.manageScriptCollapsed = !state.manageScriptCollapsed;
       renderWorkbenchModal();
       return;
     }
@@ -15012,6 +15043,21 @@ function bindModalDelegatedEvents(modal) {
         fileInput.setAttribute('data-expect', expect);
         fileInput.value = '';
         fileInput.click();
+      }
+      return;
+    }
+    if (action === 'open-native-drawer') {
+      ev.stopPropagation();
+      const drawerKey = actionEl.getAttribute('data-drawer') || 'preset';
+      if (typeof window.__starportOpenNativeDrawer === 'function') {
+        window.__starportOpenNativeDrawer(drawerKey);
+      } else {
+        const holder = drawerKey === 'worldinfo' ? 'WI-SP-button' : 'ai-config-button';
+        const toggle = document.querySelector(`#${holder} > .drawer-toggle`);
+        if (toggle) {
+          if (window.jQuery) window.jQuery(toggle).trigger('click');
+          else toggle.click();
+        }
       }
       return;
     }

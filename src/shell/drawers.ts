@@ -7,7 +7,7 @@
  */
 import { effect, signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
-import { openStarPortPresetParams } from '../ui/views';
+import { closeSheet, openStarPortPresetParams } from '../ui/views';
 import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
 import { nativeDrawersOn } from './nativeMode';
 import { currentChatKey } from './recent';
@@ -67,6 +67,34 @@ function clickToggle(d: DrawerDef): void {
 
 export function openDrawer(key: DrawerKey): void {
   if (!isOpen(key)) clickToggle(drawerByKey[key]);
+}
+
+/** 从星航台面板跳转至酒馆原生抽屉（先收起星航台浮层，防止原生抽屉被挡在后面）。 */
+export function openNativeDrawerFromSheet(key: DrawerKey): void {
+  closeSheet();
+  openDrawer(key);
+}
+
+/** 从星航台面板直达酒馆原生「扩展·正则」抽屉内的指定折叠块（如 .regex_settings / #tavern_helper）。 */
+export function openNativeExtensionSection(selector: string): void {
+  closeSheet();
+  openDrawer('extensions');
+  setTimeout(() => {
+    const box = document.querySelector<HTMLElement>(selector);
+    if (!box) return;
+    const content = box.querySelector<HTMLElement>('.inline-drawer-content');
+    if (content && getComputedStyle(content).display === 'none') {
+      box.querySelector<HTMLElement>('.inline-drawer-toggle')?.click();
+    }
+    const head = document.querySelector<HTMLElement>('#rm_extensions_block > .stn-sheet-head');
+    box.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`;
+    box.scrollIntoView({ block: 'start' });
+  }, 350);
+}
+
+if (typeof window !== 'undefined') {
+  (window as unknown as { __starportOpenNativeDrawer?: (key: DrawerKey) => void }).__starportOpenNativeDrawer =
+    openNativeDrawerFromSheet;
 }
 
 /**

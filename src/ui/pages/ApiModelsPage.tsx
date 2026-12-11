@@ -6,6 +6,7 @@ import { currentModel, modelsApply, presetBindsConnection, sameModel, withoutMod
 import { apiLiveTick, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, probeChatConfiguration } from '../../tools/studio/apiVault';
 import { getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { MvuApiConfigCard } from '../MvuApiConfigCard';
+import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { requestedModelsTab } from '../views';
 import { ApiVaultSection } from './ApiVaultSection';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
@@ -222,6 +223,12 @@ export function ApiModelsPage() {
       </> : <p class="stm-api-v5-caption">切回聊天补全后可修改模型绑定。</p>}
     </section>}
     {tab === 'mvu' && <MvuApiConfigCard />}
+    <div class="stm-rsp-caption-foot stm-native-jump-foot">
+      <span>需要修改酒馆原版连接参数或其它 API 来源？</span>
+      <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+        原生 API 面板 ↗
+      </button>
+    </div>
     {target && <ModelPicker key={JSON.stringify([target.kind, target.name, activeId, live.source, live.url])} target={target} saving={saving} onClose={() => setTarget(null)}
       onUse={(model) => void assign(target, model)} />}
   </div>;

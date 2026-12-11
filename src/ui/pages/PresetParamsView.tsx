@@ -4,6 +4,7 @@
  * 低频采样参数折叠收纳，保持界面清爽不堆按钮。
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { currentPresetName } from '../../tools/cards/cards';
 import { ctx, toast, type Any } from '../../st/st';
 import { CheckRow } from '../common';
@@ -542,6 +543,13 @@ export function PresetParamsView({
             </div>
           </details>
         </Section>
+      </div>
+
+      <div class="stm-rsp-caption-foot stm-native-jump-foot">
+        <span>需要微调其余酒馆原版采样参数？</span>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('preset')}>
+          原生预设面板 ↗
+        </button>
       </div>
     </div>
   );

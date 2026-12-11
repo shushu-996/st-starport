@@ -3697,6 +3697,176 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   color: var(--manage-text);
 }
 
+/* 预设绑定正则 / 绑定脚本独立色系视觉分区（和上方提示词条目明确区分，自适应深/浅/第三方主题） */
+.st-ps-flat-manage,
+.st-ps-flat-stitch-window {
+  --st-ps-rx-accent: #7c5cff;
+  --st-ps-sc-accent: #0f9d8a;
+}
+
+html.stn-look.stn-look-dark .st-ps-flat-manage,
+html.stn-look.stn-look-dark .st-ps-flat-stitch-window,
+html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-manage,
+html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
+  --st-ps-rx-accent: #a68cff;
+  --st-ps-sc-accent: #3fd0bc;
+}
+
+.st-ps-flat-manage .st-ps-manage-bound-heading.is-bound-regex-heading,
+.st-ps-flat-manage .st-ps-manage-bound-heading.is-bound-script-heading {
+  margin-top: 10px;
+  padding: 9px 14px 9px 12px;
+  border-top: 1px solid var(--manage-line);
+  border-bottom: 1px solid var(--manage-line);
+  box-shadow: inset 3px 0 0 var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 7%, var(--manage-surface, transparent));
+}
+
+.st-ps-flat-manage .st-ps-manage-bound-heading.is-bound-script-heading {
+  box-shadow: inset 3px 0 0 var(--st-ps-sc-accent);
+  background: color-mix(in srgb, var(--st-ps-sc-accent) 7%, var(--manage-surface, transparent));
+}
+
+.st-ps-bound-heading-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-ps-bound-chev {
+  font-size: 11px;
+  opacity: 0.7;
+  width: 12px;
+  text-align: center;
+  flex: none;
+}
+
+.st-ps-bound-title {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.st-ps-bound-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+}
+
+.st-ps-bound-pill.is-regex {
+  color: var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 14%, transparent);
+}
+
+.st-ps-bound-pill.is-script {
+  color: var(--st-ps-sc-accent);
+  background: color-mix(in srgb, var(--st-ps-sc-accent) 14%, transparent);
+}
+
+.st-ps-bound-count {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-ps-bound-count.is-regex {
+  color: var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 11%, transparent);
+}
+
+.st-ps-bound-count.is-script {
+  color: var(--st-ps-sc-accent);
+  background: color-mix(in srgb, var(--st-ps-sc-accent) 11%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-manage-row.is-bound-regex {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-rx-accent) 32%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-manage-row.is-bound-script {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-sc-accent) 32%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-flat-index.is-regex-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 11%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-flat-index.is-script-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--st-ps-sc-accent);
+  background: color-mix(in srgb, var(--st-ps-sc-accent) 11%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-meta-tag.is-regex-scope {
+  color: var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 9%, transparent);
+}
+
+.st-ps-flat-manage .st-ps-meta-tag.is-script-scope {
+  color: var(--st-ps-sc-accent);
+  background: color-mix(in srgb, var(--st-ps-sc-accent) 9%, transparent);
+}
+
+/* 缝合双栏内的预设绑定正则区块同步紫靛标识 */
+:where(.st-ps-flat-stitch-window) .st-ps-section-bar.is-bound-regex-bar {
+  margin-top: 8px;
+  border-top: 1px solid var(--psf-border);
+  box-shadow: inset 3px 0 0 var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 7%, var(--psf-surface));
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-item.is-bound-regex {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--st-ps-rx-accent) 30%, transparent);
+}
+
+:where(.st-ps-flat-stitch-window) .st-ps-flat-item.is-bound-regex .st-ps-flat-idx {
+  color: var(--st-ps-rx-accent);
+  background: color-mix(in srgb, var(--st-ps-rx-accent) 11%, transparent);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-weight: 700;
+}
+
 /* Flat source and destination panes for stitching. */
 .st-ps-flat-stitch-window {
   --psf-surface: var(--stnd-bg1, var(--g1, #17191e));

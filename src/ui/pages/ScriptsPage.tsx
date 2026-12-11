@@ -36,6 +36,7 @@ import {
   type ThGroup,
   type ThScript,
 } from '../../tools/scripts/th';
+import { openNativeExtensionSection } from '../../shell/drawers';
 import { Empty, NavRow, Tag, Toggle } from '../common';
 import { openScriptManager } from './GlobalPage';
 import { CollapsibleSectionCard, ImeSearchInput } from './LibraryWorkbench';
@@ -664,7 +665,7 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
                 ＋ 新建
               </button>
             )}
-            <button type="button" class="stm-rsp-link-btn" onClick={openScriptManager}>
+            <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('#tavern_helper')}>
               酒馆脚本编辑器 ↗
             </button>
           </div>

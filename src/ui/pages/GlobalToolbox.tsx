@@ -51,7 +51,7 @@ import {
 import { envReport, refreshEnv } from '../../tools/env/env';
 import { currentBookScopes } from '../../tools/flow/capture';
 import { compareVersions, setSeries, sourceFor, sourcesTick, updateSource, type SourceKind } from '../../tools/sources';
-import { openDrawer } from '../../shell/drawers';
+import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
 import { shortSaveName } from '../../shell/recent';
 import { openBookInEditor } from '../../shell/worldNote';
 import { Empty, NavRow, CheckRow, Tag, Toggle, useTokenCount } from '../common';
@@ -1986,6 +1986,13 @@ function LooksPage() {
           </section>
         </div>
       )}
+
+      <div class="stm-rsp-caption-foot stm-native-jump-foot">
+        <span>需要查看酒馆原版用户界面与主题选项？</span>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('settings')}>
+          原生主题设置 ↗
+        </button>
+      </div>
 
       {/* 美化方案抽屉（存为新方案 / 导入 / 应用 / 更新 / 导出 / 删除） */}
       <BottomSheetDrawer open={profilesOpen} title="美化方案" onClose={() => setProfilesOpen(false)}>
