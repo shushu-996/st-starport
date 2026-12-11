@@ -18,14 +18,14 @@ export function scopeSegment(id: string): Seg {
   return remembered.value[id] ?? 'now';
 }
 
-/** Paint the active tab first, then read its data. Reuse it when revisiting a tab within the same revision. */
+/** Paint the active tab first, then read its data. Reuse stale data across revision bumps so toggles never flash back to "正在读取…". */
 export function useScopeData<T>(active: boolean, read: () => T, revision: string | number): T | undefined {
   const [result, setResult] = useState<{ revision: string | number; read: () => T; data: T }>();
-  const loaded = result?.revision === revision && result.read === read;
+  const fresh = result?.revision === revision && result.read === read;
   useEffect(() => {
-    if (active && !loaded) setResult({ revision, read, data: read() });
-  }, [active, loaded, read, revision]);
-  return loaded ? result.data : undefined;
+    if (active && !fresh) setResult({ revision, read, data: read() });
+  }, [active, fresh, read, revision]);
+  return result ? result.data : undefined;
 }
 
 const SCOPE_PAGE_SIZE = 40;

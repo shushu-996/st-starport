@@ -23,6 +23,7 @@ import {
   loadPresetRegexes,
   newRegexId,
   pruneGlobalRegexGroups,
+  regexAffectsDisplay,
   regexHubTick,
   saveCardRegexes,
   savePresetRegexes,
@@ -624,7 +625,8 @@ export function RegexHubSection() {
   const [loadedKey, setLoadedKey] = useState('');
   const [loadError, setLoadError] = useState(false);
   const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, tick]);
-  const loading = loadKey !== loadedKey;
+  // 仅首次加载未完成时显示骨架占位；后续开关/保存触发的静默同步原位更新，绝不把列表清空闪回「正在读取…」
+  const loading = loadedKey === '';
 
   const [scope, setScope] = useState<'all' | RegexScope>('all');
   const [groupFilter, setGroupFilter] = useState('ALL');
@@ -752,7 +754,7 @@ export function RegexHubSection() {
   const toggleOne = async (it: UnifiedRegexItem, on: boolean) => {
     const next = items.map((x) => (itemKey(x) === itemKey(it) ? { ...x, enabled: on } : x));
     setItems(next);
-    await saveScopedRegexes(it.scope, next);
+    await saveScopedRegexes(it.scope, next, { redraw: regexAffectsDisplay(it) });
   };
 
   const moveWithinScope = async (it: UnifiedRegexItem, dir: -1 | 1) => {
@@ -841,7 +843,8 @@ export function RegexHubSection() {
       setItems(next);
       const scopes = [...new Set(pickedItems.map((t) => t.scope))];
       for (const sc of scopes) {
-        await saveScopedRegexes(sc, next);
+        const affectsDisplay = pickedItems.some((it) => it.scope === sc && regexAffectsDisplay(it));
+        await saveScopedRegexes(sc, next, { redraw: affectsDisplay });
       }
       toast('success', `已批量${enabled ? '启用' : '关闭'} ${pickedItems.length} 条正则`);
     } finally {

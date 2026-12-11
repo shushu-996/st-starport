@@ -4,7 +4,7 @@ import {
   currentCharacter,
   flushSettingsNow,
   loaded,
-  reloadChatSafe,
+  scheduleReloadChatSafe,
   saveSettings,
   settings,
   toast,
@@ -269,6 +269,17 @@ export async function loadAllScopedRegexes(): Promise<UnifiedRegexItem[]> {
   ].filter((x): x is UnifiedRegexItem => x !== null);
 }
 
+/** 判断该条正则是否影响前台聊天显示（纯「仅提示词 / promptOnly」规则开关时无需重画聊天屏）。 */
+export function regexAffectsDisplay(item: Pick<UnifiedRegexItem, 'raw'>): boolean {
+  const r = item.raw;
+  if (!r || typeof r !== 'object') return true;
+  if (r.destination && typeof r.destination === 'object') {
+    return r.destination.display !== false;
+  }
+  if (r.promptOnly && !r.markdownOnly) return false;
+  return true;
+}
+
 function notifyNativeRegexChanged(redraw = true): void {
   try {
     const win = window as Any;
@@ -279,7 +290,7 @@ function notifyNativeRegexChanged(redraw = true): void {
   try { refreshEnv(); } catch { /* ignore */ }
   archiveVersion.value++;
   regexHubTick.value++;
-  if (redraw) void reloadChatSafe();
+  if (redraw) scheduleReloadChatSafe(500);
 }
 
 /**
@@ -287,7 +298,11 @@ function notifyNativeRegexChanged(redraw = true): void {
  * 优先走酒馆/Luker 原生持久化接口（regexEngine.saveScriptsByType / writePresetExtensionField / writeExtensionField），
  * 避免仅改内存调 saveSettingsDebounced 导致刷新后角色卡或预设正则丢失。
  */
-export async function saveScopedRegexes(scope: RegexScope, allItems: UnifiedRegexItem[]): Promise<boolean> {
+export async function saveScopedRegexes(
+  scope: RegexScope,
+  allItems: UnifiedRegexItem[],
+  opts?: { redraw?: boolean },
+): Promise<boolean> {
   const c = ctx();
   const th = getTH();
   const re = loaded.regexEngine;
@@ -365,7 +380,7 @@ export async function saveScopedRegexes(scope: RegexScope, allItems: UnifiedRege
     return false;
   }
 
-  notifyNativeRegexChanged(true);
+  notifyNativeRegexChanged(opts?.redraw !== false);
   return true;
 }
 

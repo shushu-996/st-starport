@@ -122,22 +122,39 @@ export function chatBusy(): boolean {
 }
 
 let reloadWaiting = false;
+let redrawInFlight = false;
+let redrawQueued = false;
+let reloadDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * 用内存里的聊天把消息重画一遍（让正则的显示效果马上生效）。不从磁盘重新读：
  * 酒馆重新读聊天时如果网络断一下，会把存档覆盖成只剩开场白（见 chatGuard.ts），也会取消还没到点的自动保存。
+ * 串行化保护：避免连点多个开关时两次 printMessages 并发互相清空 DOM 造成屏幕连闪。
  */
 async function redrawChat(): Promise<void> {
-  const c = ctx();
-  if (typeof c.printMessages === 'function') {
-    // 先把现在的消息和「显示更多消息」都拿掉再画：点过「显示更多」时，前面多出来的消息不会被重画，按钮还会跑到中间
-    document.querySelectorAll('#chat > .mes, #show_more_messages').forEach((el) => el.remove());
-    await c.printMessages();
-    // 告诉插件消息重新画过了：酒馆助手收到这个会把前端（状态栏、小手机这类）重新画出来。
-    // 用的是酒馆点「显示更多消息」时发的事件；不发「这条消息画好了」，免得自动朗读这类插件当成新消息
-    if (c.eventTypes?.MORE_MESSAGES_LOADED) await c.eventSource?.emit(c.eventTypes.MORE_MESSAGES_LOADED);
+  if (redrawInFlight) {
+    redrawQueued = true;
+    return;
   }
-  else await c.reloadCurrentChat();
+  redrawInFlight = true;
+  try {
+    do {
+      redrawQueued = false;
+      const c = ctx();
+      if (typeof c.printMessages === 'function') {
+        // 先把现在的消息和「显示更多消息」都拿掉再画：点过「显示更多」时，前面多出来的消息不会被重画，按钮还会跑到中间
+        document.querySelectorAll('#chat > .mes, #show_more_messages').forEach((el) => el.remove());
+        await c.printMessages();
+        // 告诉插件消息重新画过了：酒馆助手收到这个会把前端（状态栏、小手机这类）重新画出来。
+        // 用的是酒馆点「显示更多消息」时发的事件；不发「这条消息画好了」，免得自动朗读这类插件当成新消息
+        if (c.eventTypes?.MORE_MESSAGES_LOADED) await c.eventSource?.emit(c.eventTypes.MORE_MESSAGES_LOADED);
+      } else {
+        await c.reloadCurrentChat();
+      }
+    } while (redrawQueued);
+  } finally {
+    redrawInFlight = false;
+  }
 }
 
 /**
@@ -158,6 +175,17 @@ export async function reloadChatSafe(): Promise<void> {
   } finally {
     reloadWaiting = false;
   }
+}
+
+/**
+ * 防抖合并重画：连续开关多条正则或思考折叠时，等停手后再统一重画一次聊天，避免连闪两次。
+ */
+export function scheduleReloadChatSafe(delayMs = 500): void {
+  if (reloadDebounceTimer) clearTimeout(reloadDebounceTimer);
+  reloadDebounceTimer = setTimeout(() => {
+    reloadDebounceTimer = null;
+    void reloadChatSafe();
+  }, delayMs);
 }
 
 /** 带 {{setvar}}、{{random}} 这类宏的文字不替换（见 core/macros.ts）。 */

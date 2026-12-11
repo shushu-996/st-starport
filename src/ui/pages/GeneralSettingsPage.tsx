@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from '../../core/think';
 import { nativeDrawersOn, setNativeDrawersEnabled } from '../../shell/nativeMode';
-import { ctx, reloadChatSafe, saveSettings, settings, toast, type Any } from '../../st/st';
+import { ctx, scheduleReloadChatSafe, saveSettings, settings, toast, type Any } from '../../st/st';
 import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
 import { getParaEditTrigger, setParaEditTrigger, type ParaEditTrigger } from '../../tools/paraEdit';
@@ -107,7 +107,7 @@ export function GeneralSettingsPage({
     setThinkOn(on);
     if (!on) setEditingTags(false);
     refreshThinkFold();
-    void reloadChatSafe();
+    scheduleReloadChatSafe(450);
   };
 
   const applyThinkTags = (nextList: string[] | undefined) => {
@@ -123,7 +123,7 @@ export function GeneralSettingsPage({
     setEditingTags(false);
     if (thinkTags().join('\0') !== before) {
       refreshThinkFold();
-      void reloadChatSafe();
+      scheduleReloadChatSafe(450);
     }
     toast('success', '已更新思考折叠标签');
   };
