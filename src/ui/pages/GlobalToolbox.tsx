@@ -1,4 +1,5 @@
 import { BgShadeRow } from './BgShadeRow';
+import { WorldScanEngineCard } from './WorldScanEngineCard';
 /**
  * 全局工具箱：按酒馆自己的东西分标签——预设、世界书、正则、插件、美化，加一个备份。
  * 「对所有卡生效」不再是一个标签，而是每样东西身上的标记（全局开着 / 正在用）。
@@ -1049,6 +1050,7 @@ function WorldsPage() {
       ) : desktopLibSplit ? (
         <div class="stm-lib-split">
           <div class="stm-lib-left">
+            <WorldScanEngineCard />
             {globalWorldCard}
             {worldFolderList}
           </div>
@@ -1066,6 +1068,7 @@ function WorldsPage() {
         </div>
       ) : (
         <div class="stm-lib-mobile-stack">
+          <WorldScanEngineCard />
           {globalWorldCard}
           {worldFolderList}
           <BottomSheetDrawer

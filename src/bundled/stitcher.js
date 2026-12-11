@@ -190,6 +190,7 @@ const state = {
   wbNewNameDirty: false,
   wbShowHistoryDrawer: false,
   expandedTargetWbUids: new Set(),
+  expandedWbAdvancedUids: new Set(),
   wbTargetFind: '',
   wbTargetFindIdx: 0,
   pendingScrollToFindKind: '', // '' | 'preset' | 'wb'
@@ -726,9 +727,14 @@ function openPresetContentEditor(itemId) {
     && draft.data.prompts.find((entry) => entry?.identifier === itemId) === item);
 }
 
-function openDraftContentEditor(item, title, draft, isCurrent) {
+function openDraftContentEditor(item, title, draft, isCurrent, opts = {}) {
   if (document.getElementById(PRESET_CONTENT_EDITOR_ID)) return;
+  const isWb = Boolean(opts && opts.isWorldbook);
   const originalValue = String(item.content ?? '');
+  const advSnapshot = isWb ? extractWbAdvancedSnapshot(item) : null;
+  const originalAdvJson = isWb ? JSON.stringify(advSnapshot) : '';
+  let advDraft = isWb ? deepClone(advSnapshot) : null;
+  let advOpen = false;
   const dialog = document.createElement('dialog');
   dialog.id = PRESET_CONTENT_EDITOR_ID;
   dialog.className = 'st-ps-async-dialog st-ps-preset-content-dialog';
@@ -741,21 +747,75 @@ function openDraftContentEditor(item, title, draft, isCurrent) {
         <button type="button" class="menu_button st-ps-btn-accent" data-preset-content-save>保存条目</button>
       </header>
       <textarea class="text_pole st-ps-preset-content-text" aria-label="条目正文" spellcheck="false"></textarea>
+      ${isWb ? '<div class="st-ps-dialog-wb-adv-host"></div>' : ''}
     </div>
   `;
   const field = dialog.querySelector('.st-ps-preset-content-text');
   field.value = originalValue;
+
+  const advHost = isWb ? dialog.querySelector('.st-ps-dialog-wb-adv-host') : null;
+  const renderDialogAdv = () => {
+    if (!advHost || !advDraft) return;
+    advHost.innerHTML = renderWbAdvancedStripHtml(advDraft, item.uid, advOpen, { forDialog: true });
+  };
+  if (advHost && advDraft) {
+    renderDialogAdv();
+    advHost.addEventListener('click', (ev) => {
+      const btn = ev.target?.closest?.('[data-wb-dlg-action]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-wb-dlg-action');
+      if (act === 'toggle-adv') {
+        advOpen = !advOpen;
+        renderDialogAdv();
+      } else if (act === 'set-logic') {
+        advDraft.selectiveLogic = Number(btn.getAttribute('data-logic')) || 0;
+        advDraft.selective = true;
+        renderDialogAdv();
+      } else if (act === 'toggle-flag') {
+        const flag = btn.getAttribute('data-flag');
+        if (flag === 'excludeRecursion' || flag === 'preventRecursion') {
+          advDraft[flag] = !advDraft[flag];
+        } else if (flag === 'delayUntilRecursion') {
+          advDraft.delayUntilRecursion = Number(advDraft.delayUntilRecursion) > 0 ? 0 : 1;
+        }
+        renderDialogAdv();
+      }
+    });
+    advHost.addEventListener('input', (ev) => {
+      const target = ev.target;
+      const key = target?.getAttribute?.('data-wb-dlg-input');
+      if (!key || !advDraft) return;
+      if (key === 'keysecondary') {
+        advDraft.keysecondary = normalizeStringArray(target.value);
+        advDraft.selective = true;
+      } else if (key === 'probability') {
+        const n = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+        advDraft.probability = n;
+        advDraft.useProbability = true;
+        const pctEl = advHost.querySelector('[data-wb-prob-val]');
+        if (pctEl) pctEl.textContent = `${n}%`;
+      } else if (key === 'sticky' || key === 'cooldown' || key === 'delay') {
+        const raw = String(target.value ?? '').trim();
+        const n = raw === '' ? null : Math.max(0, Math.round(Number(raw) || 0));
+        advDraft[key] = n && n > 0 ? n : null;
+      }
+      refreshWbAdvSummaryDom(advHost, advDraft);
+    });
+  }
+
   let asking = false;
   const close = () => {
     if (dialog.open) dialog.close();
     dialog.remove();
   };
+  const isDirtyNow = () =>
+    field.value !== originalValue || (isWb && JSON.stringify(advDraft) !== originalAdvJson);
   const cancel = async () => {
     if (asking) return;
-    if (field.value !== originalValue) {
+    if (isDirtyNow()) {
       asking = true;
       try {
-        if (!await confirmUserAction('放弃本次编辑？', '条目正文有未保存的改动。', { okText: '放弃改动', cancelText: '继续编辑', danger: true })) return;
+        if (!await confirmUserAction('放弃本次编辑？', '条目内容或高级触发有未保存的改动。', { okText: '放弃改动', cancelText: '继续编辑', danger: true })) return;
       } finally { asking = false; }
     }
     close();
@@ -768,8 +828,9 @@ function openDraftContentEditor(item, title, draft, isCurrent) {
       notifyToast('warning', '这个条目已在别处改动，请先复制当前正文，再重新打开条目。');
       return;
     }
-    if (field.value !== originalValue) {
+    if (isDirtyNow()) {
       item.content = field.value;
+      if (isWb && advDraft) applyWbAdvancedSnapshotToEntry(item, advDraft);
       draft.dirty = true;
     }
     close();
@@ -4962,6 +5023,176 @@ function mapWorldEntryToInspectItem(entry) {
     outletName: String(entry.outletName || entry.extensions?.outlet_name || ''),
     raw: entry,
   };
+}
+
+const WB_ROLE_SHORT = { 0: '', 1: '·U', 2: '·A' };
+const WB_SELECTIVE_LOGIC_OPTIONS = [
+  { value: 0, label: '任一包含' },
+  { value: 3, label: '全部包含' },
+  { value: 2, label: '任一排除' },
+  { value: 1, label: '全部排除' },
+];
+
+function extractWbAdvancedSnapshot(rawEntry) {
+  const e = rawEntry || {};
+  const ext = e.extensions && typeof e.extensions === 'object' ? e.extensions : {};
+  const probRaw = e.probability ?? ext.probability;
+  const prob = Number.isFinite(Number(probRaw)) ? Math.max(0, Math.min(100, Math.round(Number(probRaw)))) : 100;
+  const stickyRaw = e.sticky ?? ext.sticky;
+  const cooldownRaw = e.cooldown ?? ext.cooldown;
+  const delayRaw = e.delay ?? ext.delay;
+  return {
+    keysecondary: Array.isArray(e.keysecondary) ? [...e.keysecondary] : normalizeStringArray(e.keysecondary),
+    selective: e.selective !== undefined ? Boolean(e.selective) : true,
+    selectiveLogic: Number.isFinite(Number(e.selectiveLogic ?? ext.selectiveLogic))
+      ? Number(e.selectiveLogic ?? ext.selectiveLogic)
+      : 0,
+    probability: prob,
+    useProbability: e.useProbability !== undefined ? Boolean(e.useProbability) : true,
+    excludeRecursion: Boolean(e.excludeRecursion ?? ext.exclude_recursion),
+    preventRecursion: Boolean(e.preventRecursion ?? ext.prevent_recursion),
+    delayUntilRecursion: Number.isFinite(Number(e.delayUntilRecursion ?? ext.delay_until_recursion))
+      ? Number(e.delayUntilRecursion ?? ext.delay_until_recursion)
+      : 0,
+    sticky: Number(stickyRaw) > 0 ? Math.round(Number(stickyRaw)) : null,
+    cooldown: Number(cooldownRaw) > 0 ? Math.round(Number(cooldownRaw)) : null,
+    delay: Number(delayRaw) > 0 ? Math.round(Number(delayRaw)) : null,
+  };
+}
+
+function applyWbAdvancedSnapshotToEntry(entry, snap) {
+  if (!entry || !snap) return;
+  if (!entry.extensions || typeof entry.extensions !== 'object') entry.extensions = {};
+  entry.keysecondary = Array.isArray(snap.keysecondary) ? [...snap.keysecondary] : [];
+  entry.selective = snap.selective !== undefined ? Boolean(snap.selective) : true;
+  entry.selectiveLogic = Number(snap.selectiveLogic) || 0;
+  entry.extensions.selectiveLogic = entry.selectiveLogic;
+  entry.probability = Math.max(0, Math.min(100, Math.round(Number(snap.probability ?? 100))));
+  entry.useProbability = snap.useProbability !== undefined ? Boolean(snap.useProbability) : true;
+  entry.extensions.probability = entry.probability;
+  entry.excludeRecursion = Boolean(snap.excludeRecursion);
+  entry.extensions.exclude_recursion = entry.excludeRecursion;
+  entry.preventRecursion = Boolean(snap.preventRecursion);
+  entry.extensions.prevent_recursion = entry.preventRecursion;
+  entry.delayUntilRecursion = Number(snap.delayUntilRecursion) > 0 ? Math.round(Number(snap.delayUntilRecursion)) : 0;
+  entry.extensions.delay_until_recursion = entry.delayUntilRecursion;
+  entry.sticky = Number(snap.sticky) > 0 ? Math.round(Number(snap.sticky)) : null;
+  entry.extensions.sticky = entry.sticky;
+  entry.cooldown = Number(snap.cooldown) > 0 ? Math.round(Number(snap.cooldown)) : null;
+  entry.extensions.cooldown = entry.cooldown;
+  entry.delay = Number(snap.delay) > 0 ? Math.round(Number(snap.delay)) : null;
+  entry.extensions.delay = entry.delay;
+}
+
+function buildWbAdvancedBadges(rawEntry) {
+  const s = extractWbAdvancedSnapshot(rawEntry);
+  const out = [];
+  if (s.keysecondary.length > 0) out.push('次要词');
+  if (s.useProbability && s.probability < 100) out.push(`概率 ${s.probability}%`);
+  if (s.excludeRecursion) out.push('不可递归');
+  if (s.preventRecursion) out.push('防递归');
+  if (s.delayUntilRecursion > 0) out.push('仅递归');
+  if (s.sticky) out.push(`黏性 ${s.sticky}`);
+  if (s.cooldown) out.push(`冷却 ${s.cooldown}`);
+  if (s.delay) out.push(`延迟 ${s.delay}`);
+  return out;
+}
+
+function formatWbCollapsedAdvMini(rawEntry) {
+  const badges = buildWbAdvancedBadges(rawEntry);
+  if (!badges.length) return '';
+  if (badges.length <= 2) return badges.join(' · ');
+  return `${badges.slice(0, 2).join(' · ')} +${badges.length - 2}`;
+}
+
+function refreshWbAdvSummaryDom(scopeEl, rawEntry) {
+  if (!scopeEl) return;
+  const block = scopeEl.querySelector('.st-ps-wb-adv-block');
+  const sumEl = scopeEl.querySelector('[data-wb-adv-summary]');
+  if (!block || !sumEl) return;
+  const badges = buildWbAdvancedBadges(rawEntry);
+  const hasVal = badges.length > 0;
+  block.classList.toggle('has-val', hasVal);
+  sumEl.className = hasVal ? 'st-ps-wb-adv-summary is-active' : 'st-ps-wb-adv-summary is-muted';
+  sumEl.textContent = hasVal ? badges.join(' · ') : '次要词 · 概率 · 递归 · 时效';
+}
+
+function renderWbAdvancedStripHtml(rawEntry, uid, isOpen, { forDialog = false } = {}) {
+  const s = extractWbAdvancedSnapshot(rawEntry);
+  const badges = buildWbAdvancedBadges(rawEntry);
+  const hasVal = badges.length > 0;
+  const summaryText = hasVal ? badges.join(' · ') : '次要词 · 概率 · 递归 · 时效';
+  const uidAttr = `data-uid="${uid}"`;
+  const toggleAttr = forDialog
+    ? 'data-wb-dlg-action="toggle-adv"'
+    : `data-action="toggle-wb-adv-panel" ${uidAttr}`;
+  const logicAttr = (val) => (forDialog
+    ? `data-wb-dlg-action="set-logic" data-logic="${val}"`
+    : `data-action="set-draft-wb-logic" ${uidAttr} data-logic="${val}"`);
+  const flagAttr = (flag) => (forDialog
+    ? `data-wb-dlg-action="toggle-flag" data-flag="${flag}"`
+    : `data-action="toggle-draft-wb-adv-flag" ${uidAttr} data-flag="${flag}"`);
+  const inputAttr = (name) => (forDialog
+    ? `data-wb-dlg-input="${name}"`
+    : `data-input="edit-draft-wb-${name}" ${uidAttr}`);
+  const chevSvg = `<svg class="st-ps-wb-adv-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+
+  return `
+    <div class="st-ps-wb-adv-block ${isOpen ? 'is-open' : ''} ${hasVal ? 'has-val' : ''}" data-wb-adv-uid="${uid}">
+      <button type="button" class="st-ps-wb-adv-trigger" ${toggleAttr} aria-expanded="${isOpen}">
+        <span class="st-ps-wb-adv-left">${chevSvg}<span>高级</span></span>
+        <span class="st-ps-wb-adv-summary ${hasVal ? 'is-active' : 'is-muted'}" data-wb-adv-summary>${escapeHtml(summaryText)}</span>
+      </button>
+      ${isOpen ? `
+        <div class="st-ps-wb-adv-panel">
+          <div class="st-ps-wb-adv-sec">
+            <div class="st-ps-wb-adv-sec-head"><span>次要关键词与匹配逻辑</span></div>
+            <input type="text" class="text_pole st-ps-ed-title" placeholder="次要关键词（逗号分隔，留空不启用）" value="${escapeAttr(s.keysecondary.join(', '))}" ${inputAttr('keysecondary')} />
+            <div class="st-ps-wb-logic-bar" role="group" aria-label="次要关键词逻辑">
+              ${WB_SELECTIVE_LOGIC_OPTIONS.map((opt) => `
+                <button type="button" class="st-ps-wb-logic-opt ${s.selectiveLogic === opt.value ? 'is-active' : ''}" ${logicAttr(opt.value)}>${opt.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="st-ps-wb-adv-sec">
+            <div class="st-ps-wb-adv-sec-head">
+              <span>触发概率</span>
+              <span class="st-ps-wb-prob-val" data-wb-prob-val>${s.probability}%</span>
+            </div>
+            <input type="range" class="st-ps-wb-prob-range" min="0" max="100" step="1" value="${s.probability}" ${inputAttr('probability')} aria-label="触发概率百分比" />
+          </div>
+
+          <div class="st-ps-wb-adv-sec">
+            <div class="st-ps-wb-adv-sec-head"><span>单条递归控制</span></div>
+            <div class="st-ps-wb-rec-chips">
+              <button type="button" class="st-ps-wb-rec-chip ${s.excludeRecursion ? 'is-on' : ''}" aria-pressed="${s.excludeRecursion}" ${flagAttr('excludeRecursion')}>不可被递归</button>
+              <button type="button" class="st-ps-wb-rec-chip ${s.preventRecursion ? 'is-on' : ''}" aria-pressed="${s.preventRecursion}" ${flagAttr('preventRecursion')}>防递归他人</button>
+              <button type="button" class="st-ps-wb-rec-chip ${s.delayUntilRecursion > 0 ? 'is-on' : ''}" aria-pressed="${s.delayUntilRecursion > 0}" ${flagAttr('delayUntilRecursion')}>仅递归触发</button>
+            </div>
+          </div>
+
+          <div class="st-ps-wb-adv-sec">
+            <div class="st-ps-wb-adv-sec-head"><span>时效轮数（0 或留空为不限）</span></div>
+            <div class="st-ps-wb-num-grid-3">
+              <label class="st-ps-wb-num-cell">
+                <span>黏性</span>
+                <input type="number" min="0" max="999" placeholder="0" value="${s.sticky ?? ''}" ${inputAttr('sticky')} />
+              </label>
+              <label class="st-ps-wb-num-cell">
+                <span>冷却</span>
+                <input type="number" min="0" max="999" placeholder="0" value="${s.cooldown ?? ''}" ${inputAttr('cooldown')} />
+              </label>
+              <label class="st-ps-wb-num-cell">
+                <span>延迟</span>
+                <input type="number" min="0" max="999" placeholder="0" value="${s.delay ?? ''}" ${inputAttr('delay')} />
+              </label>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
 }
 
 function extractWorldbookInspectItems(worldData, customUidOrder = null) {
@@ -9785,6 +10016,14 @@ function renderDesktopManageWbRightPane({ draft, orderedItems, uidIndexMap, save
               ? `<div class="st-ps-ed-field">
                   <label>深度 (Depth)</label>
                   <input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" />
+                </div>
+                <div class="st-ps-ed-field">
+                  <label>身份 (Role)</label>
+                  <select class="text_pole st-ps-ed-select" data-change="edit-draft-wb-role" data-uid="${item.uid}">
+                    <option value="0" ${item.role === 0 ? 'selected' : ''}>System</option>
+                    <option value="1" ${item.role === 1 ? 'selected' : ''}>User</option>
+                    <option value="2" ${item.role === 2 ? 'selected' : ''}>Assistant</option>
+                  </select>
                 </div>`
               : item.position === 7
                 ? `<div class="st-ps-ed-field">
@@ -9809,6 +10048,7 @@ function renderDesktopManageWbRightPane({ draft, orderedItems, uidIndexMap, save
           </div>
         </div>
         <textarea class="text_pole st-ps-desktop-ed-textarea" placeholder="输入条目内容…" data-input="edit-draft-wb-content" data-uid="${item.uid}">${escapeHtml(item.content)}</textarea>
+        ${renderWbAdvancedStripHtml(item.raw, item.uid, state.expandedWbAdvancedUids.has(item.uid))}
         <div class="st-ps-flat-editor-actions">
           ${renderManageAction('move-draft-wb-item', 'arrow-up', '上移', `data-dir="up" data-uid="${item.uid}" ${idx === 0 ? 'disabled' : ''}`)}
           ${renderManageAction('move-draft-wb-item', 'arrow-down', '下移', `data-dir="down" data-uid="${item.uid}" ${idx === orderedItems.length - 1 ? 'disabled' : ''}`)}
@@ -10121,17 +10361,19 @@ function renderStandaloneManagePaneHtml() {
       listHtml = visibleItems.map(renderManagePresetRow).join('');
     }
 
+    listHtml = `<div class="st-ps-mobile-list-card">${listHtml}</div>`;
+
     if (draft && targetRegexes.length > 0 && !isSearching) {
       const regexOrganize = state.manageRegexOrganize;
       const regexCollapsed = !regexOrganize && state.manageRegexCollapsed;
       const enabledRegexCount = targetRegexes.filter((rx) => rx.enabled).length;
       listHtml += `
+        <div class="st-ps-mobile-bound-card is-bound-regex-card">
         <div class="st-ps-section-divider st-ps-manage-bound-heading is-bound-regex-heading ${regexCollapsed ? 'is-collapsed' : ''}">
           <button type="button" class="st-ps-bound-heading-toggle" data-action="toggle-manage-regex-collapse" aria-expanded="${!regexCollapsed}">
             <i class="fa-solid fa-chevron-${regexCollapsed ? 'right' : 'down'} st-ps-bound-chev" aria-hidden="true"></i>
-            <span class="st-ps-bound-pill is-regex">正则</span>
             <span class="st-ps-bound-title">预设绑定正则</span>
-            <span class="st-ps-bound-count is-regex">${enabledRegexCount}/${targetRegexes.length}</span>
+            <span class="st-ps-bound-count is-regex">${enabledRegexCount}/${targetRegexes.length} 条</span>
           </button>
           <button type="button" class="st-ps-flat-btn" data-action="toggle-manage-regex-organize" aria-pressed="${regexOrganize}">${regexOrganize ? '完成' : '整理'}</button>
         </div>
@@ -10173,6 +10415,7 @@ function renderStandaloneManagePaneHtml() {
               </div>` : ''}
             </div>`;
         }).join('')}
+        </div>
       `;
     }
 
@@ -10180,12 +10423,12 @@ function renderStandaloneManagePaneHtml() {
       const scriptCollapsed = state.manageScriptCollapsed;
       const enabledScriptCount = targetScripts.filter((sc) => sc.enabled).length;
       listHtml += `
+        <div class="st-ps-mobile-bound-card is-bound-script-card">
         <div class="st-ps-section-divider st-ps-manage-bound-heading is-bound-script-heading ${scriptCollapsed ? 'is-collapsed' : ''}">
           <button type="button" class="st-ps-bound-heading-toggle" data-action="toggle-manage-script-collapse" aria-expanded="${!scriptCollapsed}">
             <i class="fa-solid fa-chevron-${scriptCollapsed ? 'right' : 'down'} st-ps-bound-chev" aria-hidden="true"></i>
-            <span class="st-ps-bound-pill is-script">脚本</span>
             <span class="st-ps-bound-title">预设绑定脚本</span>
-            <span class="st-ps-bound-count is-script">${enabledScriptCount}/${targetScripts.length}</span>
+            <span class="st-ps-bound-count is-script">${enabledScriptCount}/${targetScripts.length} 条</span>
           </button>
         </div>
         ${scriptCollapsed ? '' : targetScripts
@@ -10229,6 +10472,7 @@ function renderStandaloneManagePaneHtml() {
               </div>`;
           })
           .join('')}
+        </div>
       `;
     }
 
@@ -10241,17 +10485,19 @@ function renderStandaloneManagePaneHtml() {
           </div>
         </div>
 
-        ${renderManageResourceActions('preset', { isHost: Boolean(state.presetTargetName), dirty: draft?.dirty, historyCount: totalUnsewBadgeCount, hasDraft: Boolean(draft), blank: false })}
-        ${historyDrawerHtml}
+        <div class="st-ps-top-card">
+          ${renderManageResourceActions('preset', { isHost: Boolean(state.presetTargetName), dirty: draft?.dirty, historyCount: totalUnsewBadgeCount, hasDraft: Boolean(draft), blank: false })}
+          ${historyDrawerHtml}
 
-        <div class="st-ps-flat-search">
-          <input type="search" class="text_pole st-ps-search" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
-          <select class="text_pole st-ps-ed-select" data-change="manage-preset-filter">
-            <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部条目</option>
-            <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>只看自定义条目</option>
-            <option value="enabled_only" ${state.managePresetFilter === 'enabled_only' ? 'selected' : ''}>仅看已启用</option>
-            <option value="disabled_only" ${state.managePresetFilter === 'disabled_only' ? 'selected' : ''}>仅看未启用</option>
-          </select>
+          <div class="st-ps-flat-search">
+            <input type="search" class="text_pole st-ps-search" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+            <select class="text_pole st-ps-ed-select" data-change="manage-preset-filter">
+              <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部条目</option>
+              <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>只看自定义条目</option>
+              <option value="enabled_only" ${state.managePresetFilter === 'enabled_only' ? 'selected' : ''}>仅看已启用</option>
+              <option value="disabled_only" ${state.managePresetFilter === 'disabled_only' ? 'selected' : ''}>仅看未启用</option>
+            </select>
+          </div>
         </div>
 
         <div class="st-ps-flat-toolbar">
@@ -10365,10 +10611,11 @@ function renderStandaloneManagePaneHtml() {
                 (state.manageWbSelectedUid === null && idx === 0));
             const posText =
               item.position === 4
-                ? `@D${item.depth}`
+                ? `@D${item.depth}${WB_ROLE_SHORT[item.role] || ''}`
                 : item.position === 7 && item.outletName
                   ? `➡️ ${item.outletName}`
                   : WB_POSITION_LABELS[item.position] || '角色前';
+            const advMini = formatWbCollapsedAdvMini(item.raw);
 
             return `
               <div class="st-ps-row st-ps-manage-row ${isExpanded ? 'is-expanded' : 'is-collapsed'} ${isDesktopSelected ? 'is-desktop-selected' : ''} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
@@ -10392,6 +10639,7 @@ function renderStandaloneManagePaneHtml() {
                         <span>Order</span>
                         <input type="number" class="st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" aria-label="Order" />
                       </label>
+                      ${advMini ? `<span class="st-ps-wb-adv-mini">${escapeHtml(advMini)}</span>` : ''}
                       ${item.dynamicMemory ? `<span class="st-ps-flat-memory" title="${escapeAttr(item.dynamicMemory.tip)}">${escapeHtml(item.dynamicMemory.badge)}</span>` : ''}
                     </div>
                   </div>
@@ -10410,7 +10658,7 @@ function renderStandaloneManagePaneHtml() {
                 ${
                   isExpanded && !organize
                     ? `<div class="st-ps-inline-editor">
-                        <div class="st-ps-editor-row">
+                        <div class="st-ps-editor-row is-wb-3col">
                           <input type="text" class="text_pole st-ps-ed-title" placeholder="条目标题" value="${escapeAttr(item.comment)}" data-input="edit-draft-wb-comment" data-uid="${item.uid}" />
                           <select class="text_pole st-ps-ed-select" data-change="edit-draft-wb-pos" data-uid="${item.uid}">
                             <option value="0" ${item.position === 0 ? 'selected' : ''}>角色前</option>
@@ -10420,20 +10668,34 @@ function renderStandaloneManagePaneHtml() {
                             <option value="4" ${item.position === 4 ? 'selected' : ''}>@D 深度</option>
                             <option value="5" ${item.position === 5 ? 'selected' : ''}>示例前</option>
                             <option value="6" ${item.position === 6 ? 'selected' : ''}>示例后</option>
-                            <option value="7" ${item.position === 7 ? 'selected' : ''}>➡️ 锚点 (Outlet)</option>
+                            <option value="7" ${item.position === 7 ? 'selected' : ''}>➡️ 锚点</option>
                           </select>
                           <input type="number" class="text_pole st-ps-ed-depth st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" aria-label="Order" />
-                          ${
-                            item.position === 4
-                              ? `<input type="number" min="0" max="99" class="text_pole st-ps-ed-depth" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" />`
-                              : item.position === 7
-                                ? `<input type="text" class="text_pole st-ps-ed-title" placeholder="锚点名 (对应 {{outlet::名}})" value="${escapeAttr(item.outletName || '')}" data-input="edit-draft-wb-outlet" data-uid="${item.uid}" />`
-                                : ''
-                          }
                         </div>
+                        ${
+                          item.position === 4
+                            ? `<div class="st-ps-wb-atd-row">
+                                <label class="st-ps-wb-inline-field">
+                                  <span>深度</span>
+                                  <input type="number" min="0" max="99" value="${item.depth}" data-input="edit-draft-wb-depth" data-uid="${item.uid}" aria-label="插入深度" />
+                                </label>
+                                <label class="st-ps-wb-inline-field">
+                                  <span>身份</span>
+                                  <select data-change="edit-draft-wb-role" data-uid="${item.uid}" aria-label="插入身份">
+                                    <option value="0" ${item.role === 0 ? 'selected' : ''}>System</option>
+                                    <option value="1" ${item.role === 1 ? 'selected' : ''}>User</option>
+                                    <option value="2" ${item.role === 2 ? 'selected' : ''}>Assistant</option>
+                                  </select>
+                                </label>
+                              </div>`
+                            : item.position === 7
+                              ? `<input type="text" class="text_pole st-ps-ed-title" placeholder="锚点名 (对应 {{outlet::名}})" value="${escapeAttr(item.outletName || '')}" data-input="edit-draft-wb-outlet" data-uid="${item.uid}" />`
+                              : ''
+                        }
                         <input type="text" class="text_pole st-ps-ed-title" placeholder="触发关键词（逗号分隔）" value="${escapeAttr(item.keys.join(', '))}" data-input="edit-draft-wb-keys" data-uid="${item.uid}" />
                         ${renderManageEditorText(draft, item.uid, { name: 'edit-draft-wb-content',
                           attrs: `data-uid="${item.uid}"`, content: item.content, placeholder: '输入条目内容…' })}
+                        ${renderWbAdvancedStripHtml(item.raw, item.uid, state.expandedWbAdvancedUids.has(item.uid))}
                         <div class="st-ps-flat-editor-actions">
                           ${renderManageAction('move-draft-wb-item', 'arrow-up', '上移', `data-dir="up" data-uid="${item.uid}" ${idx === 0 ? 'disabled' : ''}`)}
                           ${renderManageAction('move-draft-wb-item', 'arrow-down', '下移', `data-dir="down" data-uid="${item.uid}" ${idx === orderedItems.length - 1 ? 'disabled' : ''}`)}
@@ -10466,17 +10728,19 @@ function renderStandaloneManagePaneHtml() {
         </div>
       </div>
 
-      ${renderManageResourceActions('worldbook', { isHost: Boolean(state.wbTargetName) && !isBlankBase, dirty: draft?.dirty, historyCount: totalUnsewBadgeCount, hasDraft: Boolean(draft), blank: isBlankBase })}
-      ${historyDrawerHtml}
+      <div class="st-ps-top-card">
+        ${renderManageResourceActions('worldbook', { isHost: Boolean(state.wbTargetName) && !isBlankBase, dirty: draft?.dirty, historyCount: totalUnsewBadgeCount, hasDraft: Boolean(draft), blank: isBlankBase })}
+        ${historyDrawerHtml}
 
-      <div class="st-ps-flat-search">
-        <input type="search" class="text_pole st-ps-search" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
-        <select class="text_pole st-ps-ed-select" data-change="manage-wb-filter">
-          <option value="all" ${state.manageWbFilter === 'all' ? 'selected' : ''}>全部条目 (${orderedItems.length})</option>
-          <option value="constant" ${state.manageWbFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
-          <option value="keyword" ${state.manageWbFilter === 'keyword' ? 'selected' : ''}>关键词绿灯</option>
-          <option value="enabled" ${state.manageWbFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
-        </select>
+        <div class="st-ps-flat-search">
+          <input type="search" class="text_pole st-ps-search" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+          <select class="text_pole st-ps-ed-select" data-change="manage-wb-filter">
+            <option value="all" ${state.manageWbFilter === 'all' ? 'selected' : ''}>全部条目 (${orderedItems.length})</option>
+            <option value="constant" ${state.manageWbFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
+            <option value="keyword" ${state.manageWbFilter === 'keyword' ? 'selected' : ''}>关键词绿灯</option>
+            <option value="enabled" ${state.manageWbFilter === 'enabled' ? 'selected' : ''}>仅已启用</option>
+          </select>
+        </div>
       </div>
 
       <div class="st-ps-flat-toolbar">
@@ -10498,7 +10762,7 @@ function renderStandaloneManagePaneHtml() {
     </div>
 
     <div class="st-ps-list" data-scroll-id="manage-list">
-      ${listHtml}
+      <div class="st-ps-mobile-list-card">${listHtml}</div>
     </div>
   `;
 
@@ -13305,7 +13569,7 @@ function bindModalDelegatedEvents(modal) {
       const uid = actionEl.dataset.uid;
       const item = draft?.data?.entries?.[uid];
       if (item) openDraftContentEditor(item, item.comment, draft, () =>
-        state.wbDraft === draft && draft.data.entries[uid] === item);
+        state.wbDraft === draft && draft.data.entries[uid] === item, { isWorldbook: true });
       return;
     }
 
@@ -15056,6 +15320,51 @@ function bindModalDelegatedEvents(modal) {
       renderWorkbenchModal();
       return;
     }
+    if (action === 'toggle-wb-adv-panel') {
+      ev.stopPropagation();
+      const u = Number(actionEl.getAttribute('data-uid'));
+      if (state.expandedWbAdvancedUids.has(u)) state.expandedWbAdvancedUids.delete(u);
+      else state.expandedWbAdvancedUids.add(u);
+      renderWorkbenchModal();
+      return;
+    }
+    if (action === 'set-draft-wb-logic') {
+      ev.stopPropagation();
+      const u = Number(actionEl.getAttribute('data-uid'));
+      const logic = Number(actionEl.getAttribute('data-logic')) || 0;
+      const e = state.wbDraft?.data?.entries?.[String(u)];
+      if (e) {
+        e.selective = true;
+        e.selectiveLogic = logic;
+        if (!e.extensions || typeof e.extensions !== 'object') e.extensions = {};
+        e.extensions.selectiveLogic = logic;
+        state.wbDraft.dirty = true;
+        renderWorkbenchModal();
+      }
+      return;
+    }
+    if (action === 'toggle-draft-wb-adv-flag') {
+      ev.stopPropagation();
+      const u = Number(actionEl.getAttribute('data-uid'));
+      const flag = actionEl.getAttribute('data-flag');
+      const e = state.wbDraft?.data?.entries?.[String(u)];
+      if (e && flag) {
+        if (!e.extensions || typeof e.extensions !== 'object') e.extensions = {};
+        if (flag === 'excludeRecursion') {
+          e.excludeRecursion = !e.excludeRecursion;
+          e.extensions.exclude_recursion = e.excludeRecursion;
+        } else if (flag === 'preventRecursion') {
+          e.preventRecursion = !e.preventRecursion;
+          e.extensions.prevent_recursion = e.preventRecursion;
+        } else if (flag === 'delayUntilRecursion') {
+          e.delayUntilRecursion = Number(e.delayUntilRecursion) > 0 ? 0 : 1;
+          e.extensions.delay_until_recursion = e.delayUntilRecursion;
+        }
+        state.wbDraft.dirty = true;
+        renderWorkbenchModal();
+      }
+      return;
+    }
     if (action === 'add-draft-preset-item') {
       ev.stopPropagation();
       if (state.managePresetFilter === 'enabled_only') {
@@ -15554,6 +15863,17 @@ function bindModalDelegatedEvents(modal) {
         state.wbDraft.dirty = true;
         renderWorkbenchModal();
       }
+    } else if (changeKey === 'edit-draft-wb-role') {
+      const u = Number(target.getAttribute('data-uid'));
+      const e = state.wbDraft?.data?.entries?.[String(u)];
+      if (e) {
+        const nextRole = [0, 1, 2].includes(Number(target.value)) ? Number(target.value) : 0;
+        e.role = nextRole;
+        if (!e.extensions || typeof e.extensions !== 'object') e.extensions = {};
+        e.extensions.role = nextRole;
+        state.wbDraft.dirty = true;
+        renderWorkbenchModal();
+      }
     }
   });
 
@@ -15755,6 +16075,44 @@ function bindModalDelegatedEvents(modal) {
       if (e) {
         e.key = normalizeStringArray(target.value);
         state.wbDraft.dirty = true;
+      }
+    } else if (inputKey === 'edit-draft-wb-keysecondary') {
+      const u = Number(target.getAttribute('data-uid'));
+      const e = state.wbDraft?.data?.entries?.[String(u)];
+      if (e) {
+        e.keysecondary = normalizeStringArray(target.value);
+        e.selective = true;
+        state.wbDraft.dirty = true;
+        refreshWbAdvSummaryDom(target.closest('.st-ps-wb-adv-block')?.parentElement, e);
+      }
+    } else if (inputKey === 'edit-draft-wb-probability') {
+      const u = Number(target.getAttribute('data-uid'));
+      const e = state.wbDraft?.data?.entries?.[String(u)];
+      if (e) {
+        const prob = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+        e.probability = prob;
+        e.useProbability = true;
+        if (!e.extensions || typeof e.extensions !== 'object') e.extensions = {};
+        e.extensions.probability = prob;
+        state.wbDraft.dirty = true;
+        const advBlock = target.closest('.st-ps-wb-adv-block');
+        const pctEl = advBlock?.querySelector('[data-wb-prob-val]');
+        if (pctEl) pctEl.textContent = `${prob}%`;
+        refreshWbAdvSummaryDom(advBlock?.parentElement, e);
+      }
+    } else if (inputKey === 'edit-draft-wb-sticky' || inputKey === 'edit-draft-wb-cooldown' || inputKey === 'edit-draft-wb-delay') {
+      const u = Number(target.getAttribute('data-uid'));
+      const fieldName = inputKey.slice('edit-draft-wb-'.length);
+      const e = state.wbDraft?.data?.entries?.[String(u)];
+      if (e) {
+        const raw = String(target.value ?? '').trim();
+        const val = raw === '' ? null : Math.max(0, Math.round(Number(raw) || 0));
+        const cleanVal = val && val > 0 ? val : null;
+        e[fieldName] = cleanVal;
+        if (!e.extensions || typeof e.extensions !== 'object') e.extensions = {};
+        e.extensions[fieldName] = cleanVal;
+        state.wbDraft.dirty = true;
+        refreshWbAdvSummaryDom(target.closest('.st-ps-wb-adv-block')?.parentElement, e);
       }
     } else if (inputKey === 'edit-draft-wb-depth') {
       const u = Number(target.getAttribute('data-uid'));

@@ -8,7 +8,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { matchSearch } from '../core/text';
 import { personaTick as shellPersonaTick } from '../shell/Shell';
-import { lockChatPersona, markManualChatPersonaChoice, personaIds, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../st/personas';
+import { lockChatPersona, markManualChatPersonaChoice, personaDesc, personaIds, personaName, personaThumb, personaTitle, setPersonaDesc, switchUserAvatarSafely } from '../st/personas';
 import { APP_NAME, ctx, currentCharacter, loaded, toast } from '../st/st';
 import { applyWardrobeSnapshot, ecosystemTick, openPersonaWardrobe, readLukerDedicatedPersonas, wardrobeFolders, wardrobeMetaOf } from '../tools/ecosystem';
 import { bindPersona, boundPersonas, personaTick as partsPersonaTick, unbindPersona } from './pages/parts';
@@ -50,9 +50,16 @@ export function PersonaQuickPopover() {
 
   const [q, setQ] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
+  const [descEditing, setDescEditing] = useState(false);
+  const [descDraft, setDescDraft] = useState('');
   const [scopeMode, setScopeMode] = useState<'card' | 'switch' | 'chat'>('switch');
   const [busyId, setBusyId] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const groupWrapRef = useRef<HTMLDivElement>(null);
+  const descEditingRef = useRef(false);
+  descEditingRef.current = descEditing;
 
   const c = ctx();
   const char = currentCharacter();
@@ -64,6 +71,9 @@ export function PersonaQuickPopover() {
     if (!st.open) return;
     setQ('');
     setGroupFilter('all');
+    setGroupMenuOpen(false);
+    setDescOpen(false);
+    setDescEditing(false);
     if (c.getCurrentChatId?.()) setScopeMode('chat');
     else if (char) setScopeMode('card');
     else setScopeMode('switch');
@@ -71,12 +81,32 @@ export function PersonaQuickPopover() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        if (descEditingRef.current) {
+          setDescEditing(false);
+          return;
+        }
         closePersonaPopover();
       }
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [st.open]);
+
+  useEffect(() => {
+    setDescEditing(false);
+    setDescDraft(curId ? personaDesc(curId) : '');
+  }, [curId, st.open]);
+
+  useEffect(() => {
+    if (!groupMenuOpen) return;
+    const onDown = (e: MouseEvent | PointerEvent) => {
+      if (groupWrapRef.current && !groupWrapRef.current.contains(e.target as Node)) {
+        setGroupMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [groupMenuOpen]);
 
   const allIds = st.open ? personaIds() : [];
   const cardBoundSet = useMemo(() => {
@@ -108,6 +138,18 @@ export function PersonaQuickPopover() {
   }, [st.open, char?.avatar, char?.name, allIds, partsPersonaTick.value, ecosystemTick.value]);
 
   const folders = useMemo(() => (st.open ? wardrobeFolders() : []), [st.open, ecosystemTick.value]);
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const f of folders) {
+      let n = 0;
+      for (const id of allIds) {
+        const gs = wardrobeMetaOf(id)?.groups ?? [];
+        if (gs.some((g) => g === f.topCategory || g.startsWith(`${f.topCategory}/`))) n++;
+      }
+      map.set(f.topCategory, n);
+    }
+    return map;
+  }, [folders, allIds, ecosystemTick.value]);
   const hasFav = useMemo(() => allIds.some((id) => wardrobeMetaOf(id)?.favorite), [allIds, ecosystemTick.value]);
 
   const filteredIds = useMemo(() => {
@@ -214,6 +256,35 @@ export function PersonaQuickPopover() {
     }
   };
 
+  const curDescText = curId ? personaDesc(curId) : '';
+  const selectedFolderName = groupFilter.startsWith('g:') ? groupFilter.slice(2) : '';
+
+  const handleToggleDesc = () => {
+    if (!curId) return;
+    if (descOpen) {
+      setDescOpen(false);
+      setDescEditing(false);
+    } else {
+      setDescDraft(personaDesc(curId));
+      setDescEditing(false);
+      setDescOpen(true);
+    }
+  };
+
+  const handleStartEditDesc = () => {
+    if (!curId) return;
+    setDescDraft(personaDesc(curId));
+    setDescEditing(true);
+  };
+
+  const handleSaveDesc = () => {
+    if (!curId) return;
+    setPersonaDesc(curId, descDraft);
+    setDescEditing(false);
+    bumpAll();
+    toast('success', `已保存「${personaName(curId)}」的人设设定`);
+  };
+
   const vw = typeof window !== 'undefined' ? window.innerWidth || 390 : 390;
   const isNarrow = vw <= 760;
   const posStyle = !isNarrow && st.anchorRect
@@ -233,7 +304,7 @@ export function PersonaQuickPopover() {
         role="dialog"
         aria-label="人设快切"
       >
-        {/* 顶栏：当前人设极简状态 + 直达完整衣柜 */}
+        {/* 顶栏：当前人设极简状态 + 默认收起的设定抽屉入口 + 直达完整衣柜 */}
         <header class="stm-pquick-head">
           <div class="stm-pquick-cur">
             {curId && <img class="stm-pquick-cur-av" src={personaThumb(curId)} alt="" />}
@@ -242,6 +313,19 @@ export function PersonaQuickPopover() {
                 <b>{curId ? personaName(curId) : '未选人设'}</b>
                 <span class={`stm-pquick-badge ${isLocked ? 'warn' : ''}`}>{curBadge}</span>
               </div>
+              {curId && (
+                <button
+                  type="button"
+                  class={`stm-pquick-desc-toggle ${descOpen ? 'is-open' : ''}`}
+                  aria-expanded={descOpen}
+                  onClick={handleToggleDesc}
+                >
+                  <span>{descOpen ? '收起我的设定' : '查看我的设定'}</span>
+                  <svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                    <path d={descOpen ? 'M6 3.5 10 8H2l4-4.5Z' : 'M6 8.5 2 4h8L6 8.5Z'} />
+                  </svg>
+                </button>
+              )}
             </div>
           </div>
           <div class="stm-pquick-head-acts">
@@ -263,6 +347,44 @@ export function PersonaQuickPopover() {
             </button>
           </div>
         </header>
+
+        {/* 默认收起的当前人设设定预览 / 快捷微调抽屉 */}
+        {descOpen && curId && (
+          <div class="stm-pquick-desc-drawer">
+            <div class="stm-pquick-desc-card">
+              <div class="stm-pquick-desc-head">
+                <span class="stm-pquick-desc-label">当前人设设定</span>
+                {descEditing ? (
+                  <div class="stm-pquick-desc-acts">
+                    <button type="button" class="stm-pquick-desc-cancel" onClick={() => setDescEditing(false)}>
+                      取消
+                    </button>
+                    <button type="button" class="stm-pquick-desc-action" onClick={handleSaveDesc}>
+                      保存微调
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" class="stm-pquick-desc-action" onClick={handleStartEditDesc}>
+                    快捷微调
+                  </button>
+                )}
+              </div>
+              {descEditing ? (
+                <textarea
+                  class="stm-pquick-desc-textarea"
+                  rows={5}
+                  value={descDraft}
+                  placeholder="输入当前人设设定描述…"
+                  onInput={(e) => setDescDraft((e.currentTarget as HTMLTextAreaElement).value)}
+                />
+              ) : (
+                <div class={`stm-pquick-desc-body ${curDescText.trim() ? '' : 'is-empty'}`}>
+                  {curDescText.trim() || '暂未填写人设设定，点右上角「快捷微调」即可补充'}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* 若当前人设存了衣柜状态快照，给出一行秒切胶囊；没存快照则完全不占空间 */}
         {snapshots.length > 0 && (
@@ -287,32 +409,92 @@ export function PersonaQuickPopover() {
           </div>
         )}
 
-        {/* 单行筛选胶囊（不折行） */}
+        {/* 左侧精简筛选（全部 / 本卡 / 收藏）+ 右侧紧凑「分组 ⌄」下拉 */}
         {(cardBoundSet.size > 0 || hasFav || folders.length > 0) && (
-          <div class="stm-pquick-filters" role="tablist">
-            <button type="button" class={groupFilter === 'all' ? 'active' : ''} onClick={() => setGroupFilter('all')}>
-              全部 <small>{allIds.length}</small>
-            </button>
-            {cardBoundSet.size > 0 && (
-              <button type="button" class={groupFilter === 'card' ? 'active' : ''} onClick={() => setGroupFilter('card')}>
-                本卡 <small>{cardBoundSet.size}</small>
-              </button>
-            )}
-            {hasFav && (
-              <button type="button" class={groupFilter === 'fav' ? 'active' : ''} onClick={() => setGroupFilter('fav')}>
-                收藏
-              </button>
-            )}
-            {folders.map((f) => (
+          <div class="stm-pquick-filter-row">
+            <div class="stm-pquick-filters" role="tablist">
               <button
-                key={f.topCategory}
                 type="button"
-                class={groupFilter === `g:${f.topCategory}` ? 'active' : ''}
-                onClick={() => setGroupFilter(`g:${f.topCategory}`)}
+                class={groupFilter === 'all' ? 'active' : ''}
+                onClick={() => {
+                  setGroupFilter('all');
+                  setGroupMenuOpen(false);
+                }}
               >
-                {f.topCategory}
+                全部 <small>{allIds.length}</small>
               </button>
-            ))}
+              {cardBoundSet.size > 0 && (
+                <button
+                  type="button"
+                  class={groupFilter === 'card' ? 'active' : ''}
+                  onClick={() => {
+                    setGroupFilter('card');
+                    setGroupMenuOpen(false);
+                  }}
+                >
+                  本卡 <small>{cardBoundSet.size}</small>
+                </button>
+              )}
+              {hasFav && (
+                <button
+                  type="button"
+                  class={groupFilter === 'fav' ? 'active' : ''}
+                  onClick={() => {
+                    setGroupFilter('fav');
+                    setGroupMenuOpen(false);
+                  }}
+                >
+                  收藏
+                </button>
+              )}
+            </div>
+            {folders.length > 0 && (
+              <div ref={groupWrapRef} class="stm-pquick-grp-wrap">
+                <button
+                  type="button"
+                  class={`stm-pquick-grp-btn ${selectedFolderName ? 'active' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={groupMenuOpen}
+                  onClick={() => setGroupMenuOpen((v) => !v)}
+                >
+                  <span class="stm-pquick-grp-btn-label">{selectedFolderName || '分组'}</span>
+                  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+                {groupMenuOpen && (
+                  <div class="stm-pquick-grp-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class={groupFilter === 'all' ? 'active' : ''}
+                      onClick={() => {
+                        setGroupFilter('all');
+                        setGroupMenuOpen(false);
+                      }}
+                    >
+                      <span>全部分组</span>
+                      <small>{allIds.length}</small>
+                    </button>
+                    {folders.map((f) => (
+                      <button
+                        key={f.topCategory}
+                        type="button"
+                        role="menuitem"
+                        class={groupFilter === `g:${f.topCategory}` ? 'active' : ''}
+                        onClick={() => {
+                          setGroupFilter(`g:${f.topCategory}`);
+                          setGroupMenuOpen(false);
+                        }}
+                      >
+                        <span>{f.topCategory}</span>
+                        <small>{folderCounts.get(f.topCategory) ?? 0}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

@@ -434,6 +434,23 @@ interface KindOrderState {
 
 const ORDER_KEY = 'stm-lib-order-v1';
 const EXPANDED_KEY = 'stn-series-expanded-v2';
+const LOOSE_OPEN_KEY = 'stm-lib-loose-open-v1';
+
+function readLooseOpenPref(kind: SourceKind): boolean | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOOSE_OPEN_KEY) ?? '{}');
+    if (typeof raw?.[kind] === 'boolean') return raw[kind];
+  } catch { /* ignore */ }
+  return null;
+}
+
+function writeLooseOpenPref(kind: SourceKind, open: boolean): void {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOOSE_OPEN_KEY) ?? '{}');
+    raw[kind] = open;
+    localStorage.setItem(LOOSE_OPEN_KEY, JSON.stringify(raw));
+  } catch { /* ignore */ }
+}
 
 function readKindOrder(kind: SourceKind): KindOrderState {
   try {
@@ -571,6 +588,7 @@ export function LazyFolderList({
   const [fi, setFi] = useState(defaultFilter);
   const [query, setQuery] = useState('');
   const [showAllLoose, setShowAllLoose] = useState(false);
+  const [looseOpenPref, setLooseOpenPref] = useState<boolean | null>(() => readLooseOpenPref(kind));
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [suggestSheetOpen, setSuggestSheetOpen] = useState(false);
   const [noSuggestTick, bumpNoSuggest] = useState(0);
@@ -1057,14 +1075,22 @@ export function LazyFolderList({
   };
 
   const LOOSE_CAP = 80;
+  const looseCollapsible = hasAnyFolder && !q;
+  // 存在已分组文件夹且未分组数量 > 12 时默认收起，避免上百本未分组撑爆页面；用户点一次即独立记忆，不与上方「全部展开/收起」互相干扰
+  const isLooseExpanded = !looseCollapsible || (looseOpenPref !== null ? looseOpenPref : singleLoose.length <= 12);
+  const toggleLooseSection = () => {
+    const next = !isLooseExpanded;
+    setLooseOpenPref(next);
+    writeLooseOpenPref(kind, next);
+  };
   const capLoose = !q && !managing && !showAllLoose && singleLoose.length > LOOSE_CAP;
-  const renderedLoose = capLoose ? singleLoose.slice(0, LOOSE_CAP) : singleLoose;
+  const renderedLoose = isLooseExpanded ? (capLoose ? singleLoose.slice(0, LOOSE_CAP) : singleLoose) : [];
 
   const listContent = (
     <div ref={(el) => { listHostRef.current = el; (org.ref as { current: HTMLDivElement | null }).current = el; }} class="stm-lib-list-flow">
       {hasAnyFolder && (
         <div class="stm-lib-subhead">
-          <span>文件夹 ({allFolderKeys.length})</span>
+          <span>已分组文件夹 ({allFolderKeys.length})</span>
           <button type="button" class="stm-text-btn" onClick={toggleAllFolders}>
             {allFoldersExpanded ? '全部收起' : '全部展开'}
           </button>
@@ -1151,21 +1177,46 @@ export function LazyFolderList({
         );
       })}
 
-      {(renderedLoose.length > 0 || (managing && hasAnyFolder)) && (
+      {(singleLoose.length > 0 || (managing && hasAnyFolder)) && (
         <>
           {hasAnyFolder && (
-            <div class="stm-lib-subhead stm-lib-loose-head" data-org-folder-head="">
-              <span>未分组{label}</span>
-              <span>{singleLoose.length} {unit}</span>
+            <div
+              class={`stm-lib-subhead stm-lib-loose-head ${looseCollapsible ? 'is-collapsible' : ''} ${isLooseExpanded ? 'is-open' : ''}`}
+              data-org-folder-head=""
+            >
+              {looseCollapsible ? (
+                <button
+                  type="button"
+                  class="stm-lib-loose-toggle"
+                  aria-expanded={isLooseExpanded}
+                  onClick={toggleLooseSection}
+                >
+                  <span class="stm-lib-loose-left">
+                    {CHEV_SVG}
+                    <span>未分组{label}</span>
+                    <span class="stm-lib-loose-cnt">{singleLoose.length} {unit}</span>
+                  </span>
+                  <span class="stm-lib-loose-action">{isLooseExpanded ? '收起' : '展开'}</span>
+                </button>
+              ) : (
+                <>
+                  <span>未分组{label}</span>
+                  <span>{singleLoose.length} {unit}</span>
+                </>
+              )}
             </div>
           )}
-          <div class="stm-loose-items">
-            {renderedLoose.map((n, idx) => renderItemRow(n, idx, renderedLoose.length, ''))}
-          </div>
-          {capLoose && (
-            <button type="button" class="stn-btn stn-btn-small stm-load-more-btn" onClick={() => setShowAllLoose(true)}>
-              展开其余 {singleLoose.length - LOOSE_CAP} {unit}{label}
-            </button>
+          {isLooseExpanded && (
+            <>
+              <div class="stm-loose-items">
+                {renderedLoose.map((n, idx) => renderItemRow(n, idx, renderedLoose.length, ''))}
+              </div>
+              {capLoose && (
+                <button type="button" class="stn-btn stn-btn-small stm-load-more-btn" onClick={() => setShowAllLoose(true)}>
+                  展开其余 {singleLoose.length - LOOSE_CAP} {unit}{label}
+                </button>
+              )}
+            </>
           )}
         </>
       )}

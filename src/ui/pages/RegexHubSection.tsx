@@ -1037,7 +1037,7 @@ export function RegexHubSection() {
               class={`stm-rsp-grp-trigger ${groupFilter !== 'ALL' ? 'on' : ''}`}
               onClick={() => setGroupPickerOpen(true)}
             >
-              <span>分组：{groupTriggerLabel}</span>
+              <span>{groupFilter === 'ALL' ? '分组' : groupTriggerLabel}</span>
               <RspChevron size={12} />
             </button>
           )}
