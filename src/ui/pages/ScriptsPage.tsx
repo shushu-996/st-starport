@@ -1,37 +1,137 @@
 /**
- * 全局工具箱 › 脚本：酒馆助手的脚本在这里开关。
+ * 全局工具箱 › 脚本：酒馆助手脚本轻量化管理台。
  *
- * 三个分段「全局 / 预设自带 / 角色卡自带」。全局：全局脚本。预设自带、角色卡自带：正在用的预设、正在聊的卡的脚本直接展开，
- * 最上面一个「允许运行」，下面是文件夹和脚本，各自一个开关；再下面列出其他带脚本的预设 / 卡，点进去是详情（详情里也有同一块）。
- * 编辑脚本内容、新建、导入还是去酒馆助手（「编辑脚本 ↗」）。
+ * - L2 分段：「全局」 | 「预设自带」 | 「角色卡自带」。
+ * - 主卡片：标题 + 运行中计数 + 🔍 搜索 + 整理；总开关 AllowRow；文件夹筛选弹层 + 酒馆脚本编辑器 ↗；
+ *   蓝色可折叠「● 运行中」+ 灰色可折叠「已停用」；点击脚本弹窗编辑完整脚本内容/文件夹/简介与删除；
+ *   整理模式支持分段独立全选、↑↓ 排序与底部批量开启/停用。
+ * - 保留导出：AllowRow、NodeRows、ScriptGroupSection、PresetScriptsSection（供预设详情与角色卡详情页复用）。
  */
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { cardGroup, presetGroup, countRunning, countScripts, currentGroups, presetsWithScripts, cardsWithScripts, setGroupAllowed, setNodeEnabled, thInstalled, thTick, type ThFolder, type ThGroup, type ThScript } from '../../tools/scripts/th';
-import { frontendTick, guessFrontend } from '../../tools/scripts/frontend';
-import { Empty, NavRow, Tag, Toggle } from '../common';
-import { openScriptManager } from './GlobalPage';
-import { Section } from './parts';
-import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
+import { searchKey } from '../../core/text';
+import { confirmText, toast } from '../../st/st';
 import { archiveVersion } from '../../tools/cards/cards';
 import { charsTick } from '../../shell/characters';
-import { GLOBAL_TAB_LABELS, openDetail } from '../views';
-import { CollapsibleSectionCard } from './LibraryWorkbench';
+import { frontendTick, guessFrontend } from '../../tools/scripts/frontend';
+import {
+  batchSetScriptsEnabled,
+  cardGroup,
+  cardsWithScripts,
+  countRunning,
+  countScripts,
+  createScriptInGroup,
+  currentGroups,
+  deleteScriptInGroup,
+  moveScriptInGroup,
+  presetGroup,
+  presetsWithScripts,
+  readFullScriptContent,
+  setGroupAllowed,
+  setNodeEnabled,
+  thInstalled,
+  thTick,
+  updateScriptDetails,
+  type ThFolder,
+  type ThGroup,
+  type ThScript,
+} from '../../tools/scripts/th';
+import { Empty, NavRow, Tag, Toggle } from '../common';
+import { openScriptManager } from './GlobalPage';
+import { CollapsibleSectionCard, ImeSearchInput } from './LibraryWorkbench';
+import { Section } from './parts';
+import { scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
+import {
+  RspExpandableSearch,
+  RspGroupPickerModal,
+  RspImeInput,
+  RspModal,
+  RspSearchBtn,
+  RspStatusBar,
+  type GroupOption,
+} from './rspShared';
 
-const KIND_TITLE = (g: ThGroup) => (g.kind === 'global' ? '全局脚本' : g.kind === 'preset' ? `正在用的预设：${g.label}` : `正在聊的角色卡：${g.label}`);
-const KIND_HINT = (g: ThGroup) => (g.kind === 'global' ? '酒馆助手（JS-Slash-Runner）的脚本，装了酒馆助手才会运行 · 所有聊天都运行' : g.kind === 'preset' ? '使用此预设时运行' : '与这个角色聊天时运行');
+const KIND_TITLE = (g: ThGroup) =>
+  g.kind === 'global' ? '全局脚本' : g.kind === 'preset' ? `正在用的预设：${g.label}` : `正在聊的角色卡：${g.label}`;
+const KIND_HINT = (g: ThGroup) =>
+  g.kind === 'global'
+    ? '酒馆助手（JS-Slash-Runner）的脚本，装了酒馆助手才会运行 · 所有聊天都运行'
+    : g.kind === 'preset'
+      ? '使用此预设时运行'
+      : '与这个角色聊天时运行';
 
-/**
- * 一行：图标、名字（下面一行灰字），行尾一个开关。不能改的（别的卡）开关是灰的。
- * 脚本作者常把整段说明写进简介，手机上一条能占满一屏：灰字最多两行，写不下时右边一个箭头，点了展开 / 收起。
- */
+interface FlatScriptEntry {
+  script: ThScript;
+  folder?: ThFolder;
+  /** 实际是否正在运行（组允许 && 所属文件夹开启 && 脚本开启） */
+  running: boolean;
+  /** 在所在列表中的索引与总长（用于 ↑ ↓ 排序边界） */
+  siblingIdx: number;
+  siblingTotal: number;
+}
+
+function flattenGroupScripts(g: ThGroup): FlatScriptEntry[] {
+  const out: FlatScriptEntry[] = [];
+  const rootScripts = g.nodes.filter((n): n is ThScript => n.type === 'script');
+  let rootCursor = 0;
+  for (const node of g.nodes) {
+    if (node.type === 'folder') {
+      const len = node.scripts.length;
+      node.scripts.forEach((script, idx) => {
+        out.push({
+          script,
+          folder: node,
+          running: g.allowed && node.enabled && script.enabled,
+          siblingIdx: idx,
+          siblingTotal: len,
+        });
+      });
+    } else {
+      out.push({
+        script: node,
+        running: g.allowed && node.enabled,
+        siblingIdx: rootCursor++,
+        siblingTotal: rootScripts.length,
+      });
+    }
+  }
+  return out;
+}
+
+/** 灰字：可能有前端 · 按钮「…」 · 脚本简介。前两样放最前面，简介再长也能看到。 */
+function scriptSub(s: ThScript, frontend: boolean): string {
+  const b = s.buttons;
+  const btn = b.length ? `按钮${b.slice(0, 3).map((x) => `「${x}」`).join('')}${b.length > 3 ? ` 等 ${b.length} 个` : ''}` : '';
+  return [frontend ? '可能有前端' : '', btn, s.info].filter(Boolean).join(' · ');
+}
+
+/** 「允许运行」是酒馆助手自己的安全开关：预设、角色卡里的脚本要玩家允许一次才跑。 */
+const ALLOW: Record<ThGroup['kind'], [string, string]> = {
+  global: ['允许全局脚本运行', '关掉后，全局脚本都不运行。'],
+  preset: ['允许这个预设的脚本运行', '预设里的脚本是作者写的代码，酒馆助手要你允许后才会运行。'],
+  character: ['允许这张卡的脚本运行', '角色卡里的脚本是作者写的代码，酒馆助手要你允许后才会运行。'],
+};
+
+/** 一组脚本最上面的「允许运行」：保留导出供外部详情页复用。 */
+export function AllowRow({ g }: { g: ThGroup }) {
+  return (
+    <div class={`stm-rsp-master ${g.allowed ? '' : 'off'}`}>
+      <div>
+        <b>{ALLOW[g.kind][0]}</b>
+        <small>{g.allowed ? '总开关已开启' : ALLOW[g.kind][1]}</small>
+      </div>
+      <Toggle checked={g.allowed} onChange={(v) => { void setGroupAllowed(g, v); }} title={ALLOW[g.kind][0]} />
+    </div>
+  );
+}
+
+// ------------------------------------ 兼容导出：详情页复用（NodeRows / ScriptGroupSection / PresetScriptsSection） ---
+
 function CheckLine({ icon, name, sub, checked, dim, disabled, nested, onChange, fold }: {
   icon: string; name: string; sub?: string; checked: boolean; dim?: boolean; disabled?: boolean; nested?: boolean; onChange: (v: boolean) => void;
-  /** 文件夹：右边一个箭头，收起 / 展开里面的脚本 */
   fold?: { open: boolean; onToggle: () => void };
 }) {
   const [open, setOpen] = useState(false);
-  // 用字数直接判断要不要给展开箭头，避免几十行脚本在挂载时逐行读取 scrollHeight 触发浏览器同步重排卡死
   const long = Boolean(sub && (sub.length > 68 || sub.includes('\n')));
   return (
     <div class={`stn-script-row ${dim ? 'off' : ''} ${nested ? 'nested' : ''} ${disabled ? 'disabled' : ''}`}>
@@ -54,27 +154,27 @@ function CheckLine({ icon, name, sub, checked, dim, disabled, nested, onChange, 
   );
 }
 
-/** 灰字：可能有前端 · 按钮「…」 · 脚本简介。前两样放最前面，简介再长也能看到。 */
-function scriptSub(s: ThScript, frontend: boolean): string {
-  const b = s.buttons;
-  const btn = b.length ? `按钮${b.slice(0, 3).map((x) => `「${x}」`).join('')}${b.length > 3 ? ` 等 ${b.length} 个` : ''}` : '';
-  return [frontend ? '可能有前端' : '', btn, s.info].filter(Boolean).join(' · ');
-}
-
-/** 文件夹展开 / 收起，按「组 + 文件夹」记住。没点过的：里面超过 5 个脚本就先收起来。 */
 const folderOpen = signal<Record<string, boolean>>({});
 const FOLD_OVER = 5;
 
 function ScriptLine({ script, group, folder }: { script: ThScript; group: ThGroup; folder?: ThFolder }) {
   const [frontend, setFrontend] = useState(false);
   const scanVersion = frontendTick.value;
-  // The check is only for a hint. Let the row and its toggle paint before reading script text.
   useEffect(() => {
     setFrontend(guessFrontend(script.id, script.content) === true);
   }, [script.id, script.content, scanVersion]);
-  return <CheckLine nested={!!folder} icon="fa-code" name={script.name} sub={scriptSub(script, frontend)}
-    checked={script.enabled} dim={!group.allowed || folder?.enabled === false || !script.enabled} disabled={!group.editable}
-    onChange={(v) => { void setNodeEnabled(group, script.id, v); }} />;
+  return (
+    <CheckLine
+      nested={!!folder}
+      icon="fa-code"
+      name={script.name}
+      sub={scriptSub(script, frontend)}
+      checked={script.enabled}
+      dim={!group.allowed || folder?.enabled === false || !script.enabled}
+      disabled={!group.editable}
+      onChange={(v) => { void setNodeEnabled(group, script.id, v); }}
+    />
+  );
 }
 
 export function NodeRows({ g }: { g: ThGroup }) {
@@ -90,112 +190,65 @@ export function NodeRows({ g }: { g: ThGroup }) {
     }
     return visible;
   }, [g.nodes, g.kind, g.key, openState]);
-  return <div class="stn-script-list">
-    <ScopeRows items={rows} empty="没有脚本。" render={({ node, folder }) => {
-      if (node.type === 'script') return <ScriptLine key={node.id} script={node} group={g} folder={folder} />;
-      const k = folderKey(node.id);
-      const open = openState[k] ?? node.scripts.length <= FOLD_OVER;
-      const fold = node.scripts.length ? { open, onToggle: () => { folderOpen.value = { ...folderOpen.value, [k]: !open }; } } : undefined;
-      return <CheckLine key={node.id} icon={open ? 'fa-folder-open' : 'fa-folder'} name={node.name}
-        sub={`文件夹 · ${node.scripts.length} 个脚本`} checked={node.enabled} dim={!g.allowed || !node.enabled} disabled={!g.editable}
-        onChange={(v) => { void setNodeEnabled(g, node.id, v); }} fold={fold} />;
-    }} />
-  </div>;
-}
-
-/** 「允许运行」是酒馆助手自己的安全开关：预设、角色卡里的脚本要玩家允许一次才跑。 */
-const ALLOW: Record<ThGroup['kind'], [string, string]> = {
-  global: ['允许全局脚本运行', '关掉后，全局脚本都不运行。'],
-  preset: ['允许这个预设的脚本运行', '预设里的脚本是作者写的代码，酒馆助手要你允许后才会运行。'],
-  character: ['允许这张卡的脚本运行', '角色卡里的脚本是作者写的代码，酒馆助手要你允许后才会运行。'],
-};
-
-/** 一组脚本最上面的「允许运行」：一行字 + 开关，和下面每个脚本的开关同一个样子。 */
-export function AllowRow({ g }: { g: ThGroup }) {
   return (
-    <div class="stn-switch-row stn-script-allow">
-      <div class="stn-switch-text"><span>{ALLOW[g.kind][0]}</span><small>{ALLOW[g.kind][1]}</small></div>
-      <Toggle checked={g.allowed} onChange={(v) => { void setGroupAllowed(g, v); }} title={ALLOW[g.kind][0]} />
+    <div class="stn-script-list">
+      <ScopeRows
+        items={rows}
+        empty="没有脚本。"
+        render={({ node, folder }) => {
+          if (node.type === 'script') return <ScriptLine key={node.id} script={node} group={g} folder={folder} />;
+          const k = folderKey(node.id);
+          const open = openState[k] ?? node.scripts.length <= FOLD_OVER;
+          const fold = node.scripts.length
+            ? { open, onToggle: () => { folderOpen.value = { ...folderOpen.value, [k]: !open }; } }
+            : undefined;
+          return (
+            <CheckLine
+              key={node.id}
+              icon={open ? 'fa-folder-open' : 'fa-folder'}
+              name={node.name}
+              sub={`文件夹 · ${node.scripts.length} 个脚本`}
+              checked={node.enabled}
+              dim={!g.allowed || !node.enabled}
+              disabled={!g.editable}
+              onChange={(v) => { void setNodeEnabled(g, node.id, v); }}
+              fold={fold}
+            />
+          );
+        }}
+      />
     </div>
   );
 }
 
-/** 一组脚本：最上面「允许运行」，下面是文件夹和脚本；右上角「编辑脚本 ↗」去酒馆助手。预设详情、角色档案里也用这一块。 */
 export function ScriptGroupSection({ g, title, hint }: { g: ThGroup; title?: string; hint?: string }) {
   const total = countScripts(g.nodes);
   const running = countRunning(g.nodes, g.allowed);
   return (
-    <Section title={title ?? KIND_TITLE(g)} hint={hint ?? `${KIND_HINT(g)}${total ? ` · ${running} / ${total} 个在运行` : ''}`} actions={
-      // 别的卡：酒馆助手只能编辑正在聊的卡，所以不放「编辑」
-      g.editable ? <button type="button" class="stn-btn stn-btn-small" title="在酒馆助手里编辑、新建或导入脚本" onClick={openScriptManager}>编辑脚本 <i class="fa-solid fa-arrow-up-right-from-square" /></button> : undefined
-    }>
-      {total === 0 ? <small class="stn-muted">没有脚本。</small> : <>
-        <AllowRow g={g} />
-        {!g.editable && <small class="stn-muted">打开这张角色卡后，可开关单个脚本。</small>}
-        <NodeRows g={g} />
-      </>}
+    <Section
+      title={title ?? KIND_TITLE(g)}
+      hint={hint ?? `${KIND_HINT(g)}${total ? ` · ${running} / ${total} 个在运行` : ''}`}
+      actions={
+        g.editable ? (
+          <button type="button" class="stn-btn stn-btn-small" title="在酒馆助手里编辑、新建或导入脚本" onClick={openScriptManager}>
+            编辑脚本 <i class="fa-solid fa-arrow-up-right-from-square" />
+          </button>
+        ) : undefined
+      }
+    >
+      {total === 0 ? (
+        <small class="stn-muted">没有脚本。</small>
+      ) : (
+        <>
+          <AllowRow g={g} />
+          {!g.editable && <small class="stn-muted">打开这张角色卡后，可开关单个脚本。</small>}
+          <NodeRows g={g} />
+        </>
+      )}
     </Section>
   );
 }
 
-const readCurrentGroup = {
-  now: () => currentGroups('global'),
-  presets: () => currentGroups('preset'),
-  cards: () => currentGroups('character'),
-};
-
-export function ScriptsPage() {
-  const tick = thTick.value;
-  const installed = thInstalled();
-  const seg = scopeSegment('scripts');
-  const globalGroup = useScopeData(installed && seg === 'now', readCurrentGroup.now, tick)?.[0];
-  const presetGroup = useScopeData(installed && seg === 'presets', readCurrentGroup.presets, tick)?.[0];
-  const cardGroup = useScopeData(installed && seg === 'cards', readCurrentGroup.cards, tick)?.[0];
-  const presets = useScopeData(installed && seg === 'presets', presetsWithScripts, `${tick}:${archiveVersion.value}`);
-  const cards = useScopeData(installed && seg === 'cards', cardsWithScripts, `${tick}:${charsTick.value}`);
-  const otherPresets = useMemo(() => presets?.filter((p) => p.name !== presetGroup?.key), [presets, presetGroup?.key]);
-  const otherCards = useMemo(() => cards?.filter((c) => c.avatar !== cardGroup?.key), [cards, cardGroup?.key]);
-  if (!installed) {
-    return (
-      <Empty>
-        未安装酒馆助手（JS-Slash-Runner）。
-        <br />
-        <a href="https://github.com/N0VI028/JS-Slash-Runner" target="_blank" rel="noopener noreferrer">查看酒馆助手 ↗</a>
-      </Empty>
-    );
-  }
-  const back = GLOBAL_TAB_LABELS.scripts;
-  const group = seg === 'presets' ? presetGroup : cardGroup;
-  const count = group ? countScripts(group.nodes) : 0;
-  const globalCount = globalGroup ? countScripts(globalGroup.nodes) : undefined;
-  const runHint = (g: ThGroup, total: number) => `${total} 个脚本里 ${countRunning(g.nodes, g.allowed)} 个正在运行`;
-  const currentSection = group && count > 0 ? <ScriptGroupSection g={group} hint={runHint(group, count)} /> : null;
-  return (
-    <ScopePage id="scripts" lead="这里管的是酒馆助手脚本。" nowCount={globalCount} presetCount={presets?.length} cardCount={cards?.length}
-      now={globalGroup ? <ScriptGroupSection g={globalGroup} hint={globalCount ? `所有聊天都会运行 · ${runHint(globalGroup, globalCount)}` : '所有聊天都会运行'} /> : <Empty>正在读取脚本…</Empty>}
-      presets={<>
-        {currentSection}
-        <Section title={count ? '其他含脚本的预设' : '含脚本的预设'} hint="不用换预设，点进去就能开关">
-          <ScopeRows items={otherPresets} empty={count ? '没有其他含脚本的预设。' : '暂无含脚本的预设。'} render={(p) => (
-            <NavRow key={p.name} title={p.name} sub={`${p.count} 个脚本`} trailing={!p.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
-              onClick={() => openDetail({ kind: 'preset', name: p.name }, back, '预设脚本')} />
-          )} />
-        </Section>
-      </>}
-      cards={<>
-        {currentSection}
-        <Section title={count ? '其他含脚本的角色卡' : '含脚本的角色卡'} hint="和对应的角色聊天时运行">
-          <ScopeRows items={otherCards} empty={count ? '没有其他含脚本的角色卡。' : '暂无含脚本的角色卡。'} render={(c) => (
-            <NavRow key={c.avatar} title={c.name} sub={`${c.count} 个脚本`} trailing={!c.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
-              onClick={() => openDetail({ kind: 'card', avatar: c.avatar }, back, '脚本')} />
-          )} />
-        </Section>
-      </>}
-    />
-  );
-}
-
-/** 预设详情里用：默认折叠为单行手风琴，展开后才挂载 AllowRow 与脚本列表 DOM。 */
 export function PresetScriptsSection({ name }: { name: string }) {
   void thTick.value;
   if (!thInstalled()) return null;
@@ -226,3 +279,766 @@ export function PresetScriptsSection({ name }: { name: string }) {
   );
 }
 
+// ------------------------------------------------ 新版脚本弹窗与主卡片 ---
+
+/** 单个脚本编辑 / 新建弹窗（自动读取完整未截断脚本代码，避免破坏前端脚本） */
+function ScriptEditModal({
+  group,
+  script,
+  folderName,
+  folders,
+  isNew = false,
+  onClose,
+}: {
+  group: ThGroup;
+  script?: ThScript;
+  folderName?: string;
+  folders: GroupOption[];
+  isNew?: boolean;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(script?.name ?? '');
+  const [folder, setFolder] = useState(folderName ?? '');
+  const [info, setInfo] = useState(script?.info ?? '');
+  const [content, setContent] = useState(() => (script ? readFullScriptContent(group, script.id) : ''));
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const readonly = !group.editable;
+
+  const save = async () => {
+    if (readonly) return;
+    setSaving(true);
+    try {
+      const ok = isNew || !script
+        ? await createScriptInGroup(group, { name: name.trim() || '新脚本', info, content, folderName: folder.trim(), enabled: true })
+        : await updateScriptDetails(group, script.id, { name: name.trim() || '（没有名字）', info, content, folderName: folder.trim() });
+      if (ok) {
+        toast('success', isNew ? '已新建脚本' : `已保存脚本「${name.trim() || script?.name}」`);
+        onClose();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!script || readonly) return;
+    if (!(await confirmText(`删除脚本「${script.name}」？`, '删除后将从该脚本列表中移除，无法撤销。', '删除'))) return;
+    setSaving(true);
+    try {
+      if (await deleteScriptInGroup(group, script.id)) {
+        toast('success', `已删除脚本「${script.name}」`);
+        onClose();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <RspModal
+        title={isNew ? '新建脚本' : readonly ? '查看脚本（只读）' : '编辑脚本'}
+        onClose={onClose}
+        wide
+        footer={
+          readonly ? (
+            <div class="stm-rsp-ed-foot" style={{ justifyContent: 'space-between' }}>
+              <small class="stn-muted">请先切到此角色卡，再编辑或删除卡内脚本。</small>
+              <button type="button" class="stm-rsp-btn soft" onClick={onClose}>
+                关闭
+              </button>
+            </div>
+          ) : (
+            <div class="stm-rsp-ed-foot">
+              <div>
+                {!isNew && script && (
+                  <button type="button" class="stm-rsp-btn danger" disabled={saving} onClick={() => void remove()}>
+                    删除
+                  </button>
+                )}
+              </div>
+              <button type="button" class="stm-rsp-btn primary" disabled={saving} onClick={() => void save()}>
+                {saving ? '保存中…' : '保存'}
+              </button>
+            </div>
+          )
+        }
+      >
+        <label class="stm-rsp-field">
+          <span>脚本名称</span>
+          {readonly ? (
+            <div class="stm-rsp-readonly">{name || '（没有名字）'}</div>
+          ) : (
+            <RspImeInput value={name} onCommit={setName} placeholder="输入脚本名称" />
+          )}
+        </label>
+
+        {!readonly && (
+          <div class="stm-rsp-field">
+            <span>所属文件夹</span>
+            <div class="stm-rsp-inline-row">
+              <RspImeInput value={folder} onCommit={setFolder} placeholder="留空放在根目录，或选择已有文件夹" />
+              <button type="button" class="stm-rsp-btn soft" onClick={() => setFolderPickerOpen(true)}>
+                选文件夹 ⌄
+              </button>
+            </div>
+          </div>
+        )}
+
+        <label class="stm-rsp-field">
+          <span>脚本简介</span>
+          <textarea
+            class="stm-rsp-textarea"
+            rows={2}
+            readOnly={readonly}
+            placeholder="简要说明用途（可选）"
+            value={info}
+            onInput={(e) => setInfo((e.currentTarget as HTMLTextAreaElement).value)}
+          />
+        </label>
+
+        <label class="stm-rsp-field">
+          <span>脚本内容</span>
+          <textarea
+            class="stm-rsp-textarea"
+            rows={7}
+            readOnly={readonly}
+            placeholder="在此输入脚本代码…"
+            value={content}
+            onInput={(e) => setContent((e.currentTarget as HTMLTextAreaElement).value)}
+          />
+        </label>
+      </RspModal>
+
+      {folderPickerOpen && (
+        <RspGroupPickerModal
+          title="选择或新建文件夹"
+          options={folders}
+          selected={folder}
+          emptyOption={{ value: '', label: '不放文件夹（根目录）' }}
+          allowCreate
+          createPlaceholder="搜索已有文件夹或输入新文件夹名…"
+          onSelect={(val) => setFolder(val)}
+          onClose={() => setFolderPickerOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function ScriptCompactRow({
+  entry,
+  group,
+  batchMode,
+  picked,
+  busy,
+  onTogglePick,
+  onClick,
+  onToggleEnabled,
+  onMove,
+}: {
+  entry: FlatScriptEntry;
+  group: ThGroup;
+  batchMode: boolean;
+  picked: boolean;
+  busy: boolean;
+  onTogglePick: () => void;
+  onClick: () => void;
+  onToggleEnabled: (v: boolean) => void;
+  onMove: (dir: -1 | 1) => void;
+}) {
+  const { script, folder, running, siblingIdx, siblingTotal } = entry;
+  const [frontend, setFrontend] = useState(false);
+  const scanVersion = frontendTick.value;
+  useEffect(() => {
+    setFrontend(guessFrontend(script.id, script.content) === true);
+  }, [script.id, script.content, scanVersion]);
+
+  const sub = scriptSub(script, frontend);
+  return (
+    <div class={`stm-rsp-row ${running ? '' : 'dim'}`}>
+      {batchMode && (
+        <button
+          type="button"
+          class={`stm-rsp-chk ${picked ? 'on' : ''}`}
+          aria-label={`勾选 ${script.name}`}
+          aria-pressed={picked}
+          onClick={onTogglePick}
+        >
+          {picked ? '✓' : ''}
+        </button>
+      )}
+      <div class="stm-rsp-row-main" onClick={batchMode ? onTogglePick : onClick}>
+        <div class="stm-rsp-row-top">
+          <span class="stm-rsp-row-title">{script.name}</span>
+          {folder && <span class="stm-rsp-grp-tag">{folder.name}</span>}
+        </div>
+        {sub && <div class="stm-rsp-row-sub">{sub}</div>}
+      </div>
+      {batchMode ? (
+        <span class="stm-rsp-sort-pair">
+          <button
+            type="button"
+            class="stm-rsp-sort-btn"
+            aria-label="上移"
+            disabled={busy || !group.editable || siblingIdx <= 0}
+            onClick={() => onMove(-1)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            class="stm-rsp-sort-btn"
+            aria-label="下移"
+            disabled={busy || !group.editable || siblingIdx >= siblingTotal - 1}
+            onClick={() => onMove(1)}
+          >
+            ↓
+          </button>
+        </span>
+      ) : (
+        <Toggle
+          checked={script.enabled}
+          disabled={!group.editable || busy}
+          onChange={onToggleEnabled}
+          title={`开 / 关「${script.name}」`}
+        />
+      )}
+    </div>
+  );
+}
+
+/** 轻量脚本主卡片（全局 / 正在用的预设 / 正在聊的角色卡） */
+function ScriptsMainCard({ g }: { g: ThGroup }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [folderFilter, setFolderFilter] = useState('ALL');
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [activeOpen, setActiveOpen] = useState(true);
+  const [inactiveOpen, setInactiveOpen] = useState(false);
+  const [batchMode, setBatchMode] = useState(false);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ script?: ThScript; folderName?: string; isNew?: boolean } | null>(null);
+
+  const flat = useMemo(() => flattenGroupScripts(g), [g.nodes, g.allowed]);
+  const total = flat.length;
+  const runningCount = useMemo(() => flat.filter((x) => x.running).length, [flat]);
+
+  const folderOptions = useMemo<GroupOption[]>(() => {
+    const out: GroupOption[] = [];
+    for (const node of g.nodes) {
+      if (node.type === 'folder') {
+        out.push({ value: node.name, label: node.name, count: node.scripts.length });
+      }
+    }
+    return out;
+  }, [g.nodes]);
+
+  const qKey = searchKey(q);
+  const filtered = useMemo(() => {
+    return flat.filter((entry) => {
+      if (folderFilter !== 'ALL') {
+        if ((entry.folder?.name ?? '') !== folderFilter) return false;
+      }
+      if (!qKey) return true;
+      return (
+        searchKey(entry.script.name).includes(qKey) ||
+        searchKey(entry.script.info).includes(qKey) ||
+        searchKey(entry.folder?.name ?? '').includes(qKey)
+      );
+    });
+  }, [flat, folderFilter, qKey]);
+
+  const runningEntries = useMemo(() => filtered.filter((x) => x.running), [filtered]);
+  const stoppedEntries = useMemo(() => filtered.filter((x) => !x.running), [filtered]);
+  const effectiveActiveOpen = qKey ? true : activeOpen;
+  const effectiveInactiveOpen = qKey ? true : inactiveOpen;
+
+  const pickedSet = useMemo(() => new Set(pickedIds), [pickedIds]);
+  const isAllPicked = (list: FlatScriptEntry[]) => list.length > 0 && list.every((e) => pickedSet.has(e.script.id));
+
+  const toggleSectionPick = (list: FlatScriptEntry[], autoExpand?: () => void) => {
+    const ids = list.map((e) => e.script.id);
+    if (isAllPicked(list)) {
+      const drop = new Set(ids);
+      setPickedIds((cur) => cur.filter((id) => !drop.has(id)));
+    } else {
+      autoExpand?.();
+      setPickedIds((cur) => [...new Set([...cur, ...ids])]);
+    }
+  };
+
+  const togglePick = (id: string) => {
+    setPickedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  };
+
+  const batchToggle = async (on: boolean) => {
+    if (!pickedIds.length) {
+      toast('info', '请先勾选至少一个脚本');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (await batchSetScriptsEnabled(g, pickedIds, on)) {
+        toast('success', `已批量${on ? '开启' : '停用'} ${pickedIds.length} 个脚本`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleOne = async (entry: FlatScriptEntry, on: boolean) => {
+    setBusy(true);
+    try {
+      // 如果所属文件夹被关着，开启单条脚本时顺带提示用户（不悄悄改文件夹以免误开同目录其他脚本）
+      await setNodeEnabled(g, entry.script.id, on);
+      if (on && entry.folder && !entry.folder.enabled) {
+        toast('info', `脚本已打开，但所在文件夹「${entry.folder.name}」在酒馆助手中处于停用状态。`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <section class="stm-rsp-card">
+        <div class="stm-rsp-card-head">
+          <div class="stm-rsp-card-title">
+            <strong>{KIND_TITLE(g)}</strong>
+            <span class="stm-rsp-count-pill">运行中 {runningCount} / {total}</span>
+          </div>
+          <div class="stm-rsp-head-acts">
+            <RspSearchBtn
+              active={searchOpen || Boolean(q)}
+              title="搜索脚本"
+              onClick={() => {
+                if (searchOpen && !q) setSearchOpen(false);
+                else setSearchOpen((v) => !v);
+              }}
+            />
+            {g.editable && total > 0 && (
+              <button
+                type="button"
+                class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
+                onClick={() => {
+                  setBatchMode((v) => !v);
+                  setPickedIds([]);
+                }}
+              >
+                {batchMode ? '完成' : '整理'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(searchOpen || Boolean(q)) && (
+          <RspExpandableSearch
+            value={q}
+            onSearch={setQ}
+            placeholder="搜索脚本名称、简介或文件夹…"
+            focusOnMount={searchOpen && !q}
+          />
+        )}
+
+        <AllowRow g={g} />
+
+        <div class="stm-rsp-filter-row">
+          {folderOptions.length > 0 ? (
+            <button
+              type="button"
+              class={`stm-rsp-grp-trigger ${folderFilter !== 'ALL' ? 'on' : ''}`}
+              onClick={() => setFolderPickerOpen(true)}
+            >
+              <span>文件夹：{folderFilter === 'ALL' ? '全部' : folderFilter}</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+          ) : (
+            <span class="stm-rsp-muted-sm">{total ? `共 ${total} 个脚本` : '暂无脚本'}</span>
+          )}
+          <div class="stm-rsp-head-acts">
+            {g.editable && (
+              <button type="button" class="stm-rsp-link-btn" onClick={() => setEditing({ isNew: true, folderName: folderFilter !== 'ALL' ? folderFilter : '' })}>
+                ＋ 新建
+              </button>
+            )}
+            <button type="button" class="stm-rsp-link-btn" onClick={openScriptManager}>
+              酒馆脚本编辑器 ↗
+            </button>
+          </div>
+        </div>
+
+        {batchMode && (
+          <div class="stm-rsp-batch-top">
+            <span>已选 {pickedIds.length} 个脚本</span>
+            {pickedIds.length > 0 && (
+              <button type="button" class="stm-rsp-link-btn muted" onClick={() => setPickedIds([])}>
+                清空
+              </button>
+            )}
+          </div>
+        )}
+
+        {total === 0 ? (
+          <div class="stm-rsp-empty">暂无脚本</div>
+        ) : !filtered.length ? (
+          <div class="stm-rsp-empty">当前筛选下暂无匹配脚本</div>
+        ) : (
+          <div class="stm-rsp-sections">
+            <RspStatusBar
+              active
+              label="运行中"
+              count={runningEntries.length}
+              open={effectiveActiveOpen}
+              onToggle={() => setActiveOpen((v) => !v)}
+              batchPick={
+                batchMode
+                  ? {
+                      allSelected: isAllPicked(runningEntries),
+                      onToggleSelect: () => toggleSectionPick(runningEntries, () => setActiveOpen(true)),
+                    }
+                  : undefined
+              }
+            />
+            {effectiveActiveOpen && (
+              runningEntries.length ? (
+                <div class="stm-rsp-list">
+                  {runningEntries.map((entry) => (
+                    <ScriptCompactRow
+                      key={entry.script.id}
+                      entry={entry}
+                      group={g}
+                      batchMode={batchMode}
+                      picked={pickedSet.has(entry.script.id)}
+                      busy={busy}
+                      onTogglePick={() => togglePick(entry.script.id)}
+                      onClick={() => setEditing({ script: entry.script, folderName: entry.folder?.name ?? '' })}
+                      onToggleEnabled={(v) => void handleToggleOne(entry, v)}
+                      onMove={(dir) => {
+                        setBusy(true);
+                        void moveScriptInGroup(g, entry.script.id, dir).finally(() => setBusy(false));
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div class="stm-rsp-empty compact">暂无运行中的脚本</div>
+              )
+            )}
+
+            <RspStatusBar
+              active={false}
+              label="已停用"
+              count={stoppedEntries.length}
+              open={effectiveInactiveOpen}
+              onToggle={() => setInactiveOpen((v) => !v)}
+              batchPick={
+                batchMode
+                  ? {
+                      allSelected: isAllPicked(stoppedEntries),
+                      onToggleSelect: () => toggleSectionPick(stoppedEntries, () => setInactiveOpen(true)),
+                    }
+                  : undefined
+              }
+            />
+            {effectiveInactiveOpen && (
+              stoppedEntries.length ? (
+                <div class="stm-rsp-list">
+                  {stoppedEntries.map((entry) => (
+                    <ScriptCompactRow
+                      key={entry.script.id}
+                      entry={entry}
+                      group={g}
+                      batchMode={batchMode}
+                      picked={pickedSet.has(entry.script.id)}
+                      busy={busy}
+                      onTogglePick={() => togglePick(entry.script.id)}
+                      onClick={() => setEditing({ script: entry.script, folderName: entry.folder?.name ?? '' })}
+                      onToggleEnabled={(v) => void handleToggleOne(entry, v)}
+                      onMove={(dir) => {
+                        setBusy(true);
+                        void moveScriptInGroup(g, entry.script.id, dir).finally(() => setBusy(false));
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div class="stm-rsp-empty compact">暂无已停用的脚本</div>
+              )
+            )}
+          </div>
+        )}
+
+        {batchMode && (
+          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作脚本">
+            <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => void batchToggle(true)}>
+              批量开启
+            </button>
+            <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => void batchToggle(false)}>
+              批量停用
+            </button>
+            <button type="button" class="stm-rsp-btn soft" disabled={busy || !pickedIds.length} onClick={() => setPickedIds([])}>
+              清空勾选
+            </button>
+          </div>
+        )}
+      </section>
+
+      {folderPickerOpen && (
+        <RspGroupPickerModal
+          title="按文件夹筛选脚本"
+          options={folderOptions}
+          selected={folderFilter}
+          allOption={{ value: 'ALL', label: '全部文件夹', count: total }}
+          searchPlaceholder="搜索文件夹名称…"
+          onSelect={(val) => setFolderFilter(val)}
+          onClose={() => setFolderPickerOpen(false)}
+        />
+      )}
+
+      {editing && (
+        <ScriptEditModal
+          group={g}
+          script={editing.script}
+          folderName={editing.folderName}
+          folders={folderOptions}
+          isNew={editing.isNew}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** 其他含脚本的预设 / 角色卡管理弹窗（总开关 / 搜索 / 开关 / 编辑 / 新建 / 排序） */
+function SubScriptsManagerModal({
+  kind,
+  targetKey,
+  onClose,
+}: {
+  kind: 'preset' | 'card';
+  targetKey: string;
+  onClose: () => void;
+}) {
+  void thTick.value;
+  const g = kind === 'preset' ? presetGroup(targetKey) : cardGroup(targetKey);
+  const [q, setQ] = useState('');
+  const [sortMode, setSortMode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ script?: ThScript; folderName?: string; isNew?: boolean } | null>(null);
+
+  if (!g) {
+    return (
+      <RspModal title="脚本管理" onClose={onClose}>
+        <div class="stm-rsp-empty">找不到对应预设或角色卡。</div>
+      </RspModal>
+    );
+  }
+
+  const flat = flattenGroupScripts(g);
+  const folderOptions: GroupOption[] = g.nodes
+    .filter((n): n is ThFolder => n.type === 'folder')
+    .map((f) => ({ value: f.name, label: f.name, count: f.scripts.length }));
+
+  const qKey = searchKey(q);
+  const shown = qKey
+    ? flat.filter(
+        (e) =>
+          searchKey(e.script.name).includes(qKey) ||
+          searchKey(e.script.info).includes(qKey) ||
+          searchKey(e.folder?.name ?? '').includes(qKey),
+      )
+    : flat;
+
+  return (
+    <>
+      <RspModal
+        title={`${kind === 'preset' ? '预设脚本' : '角色卡脚本'} · ${g.label}`}
+        onClose={onClose}
+        wide
+      >
+        <AllowRow g={g} />
+        {!g.editable && (
+          <p class="stm-rsp-modal-tip">非当前角色卡仅支持授权总开关与查看代码，切到该角色卡后可单条开关、编辑或排序。</p>
+        )}
+
+        <div class="stm-rsp-sub-toolbar">
+          <ImeSearchInput value={q} onSearch={setQ} placeholder="搜索脚本名称或简介…" />
+          {g.editable && (
+            <>
+              <button
+                type="button"
+                class={`stm-rsp-btn ${sortMode ? 'primary' : 'soft'}`}
+                disabled={flat.length < 2}
+                onClick={() => setSortMode((v) => !v)}
+              >
+                {sortMode ? '完成排序' : '排序'}
+              </button>
+              <button type="button" class="stm-rsp-btn primary" onClick={() => setEditing({ isNew: true })}>
+                ＋ 新建
+              </button>
+            </>
+          )}
+        </div>
+
+        {!shown.length ? (
+          <div class="stm-rsp-empty">{qKey ? '没有匹配的脚本' : '暂无脚本'}</div>
+        ) : (
+          <div class="stm-rsp-list">
+            {shown.map((entry) => (
+              <ScriptCompactRow
+                key={entry.script.id}
+                entry={entry}
+                group={g}
+                batchMode={sortMode}
+                picked={false}
+                busy={busy}
+                onTogglePick={() => {}}
+                onClick={() => setEditing({ script: entry.script, folderName: entry.folder?.name ?? '' })}
+                onToggleEnabled={(v) => {
+                  setBusy(true);
+                  void setNodeEnabled(g, entry.script.id, v).finally(() => setBusy(false));
+                }}
+                onMove={(dir) => {
+                  setBusy(true);
+                  void moveScriptInGroup(g, entry.script.id, dir).finally(() => setBusy(false));
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </RspModal>
+
+      {editing && (
+        <ScriptEditModal
+          group={g}
+          script={editing.script}
+          folderName={editing.folderName}
+          folders={folderOptions}
+          isNew={editing.isNew}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
+  );
+}
+
+const readCurrentGroup = {
+  now: () => currentGroups('global'),
+  presets: () => currentGroups('preset'),
+  cards: () => currentGroups('character'),
+};
+
+export function ScriptsPage() {
+  const tick = thTick.value;
+  const installed = thInstalled();
+  const seg = scopeSegment('scripts');
+  const globalGroup = useScopeData(installed && seg === 'now', readCurrentGroup.now, tick)?.[0];
+  const curPresetGroup = useScopeData(installed && seg === 'presets', readCurrentGroup.presets, tick)?.[0];
+  const curCardGroup = useScopeData(installed && seg === 'cards', readCurrentGroup.cards, tick)?.[0];
+  const presets = useScopeData(installed && seg === 'presets', presetsWithScripts, `${tick}:${archiveVersion.value}`);
+  const cards = useScopeData(installed && seg === 'cards', cardsWithScripts, `${tick}:${charsTick.value}`);
+
+  const [otherPresetQ, setOtherPresetQ] = useState('');
+  const [otherCardQ, setOtherCardQ] = useState('');
+  const [modalTarget, setModalTarget] = useState<{ kind: 'preset' | 'card'; key: string } | null>(null);
+
+  const otherPresets = useMemo(() => {
+    const base = presets?.filter((p) => p.name !== curPresetGroup?.key);
+    if (!base) return undefined;
+    const k = searchKey(otherPresetQ);
+    return k ? base.filter((p) => searchKey(p.name).includes(k)) : base;
+  }, [presets, curPresetGroup?.key, otherPresetQ]);
+
+  const otherCards = useMemo(() => {
+    const base = cards?.filter((c) => c.avatar !== curCardGroup?.key);
+    if (!base) return undefined;
+    const k = searchKey(otherCardQ);
+    return k ? base.filter((c) => searchKey(c.name).includes(k)) : base;
+  }, [cards, curCardGroup?.key, otherCardQ]);
+
+  if (!installed) {
+    return (
+      <Empty>
+        未安装酒馆助手（JS-Slash-Runner）。
+        <br />
+        <a href="https://github.com/N0VI028/JS-Slash-Runner" target="_blank" rel="noopener noreferrer">
+          查看酒馆助手 ↗
+        </a>
+      </Empty>
+    );
+  }
+
+  const group = seg === 'presets' ? curPresetGroup : curCardGroup;
+  const count = group ? countScripts(group.nodes) : 0;
+  const globalCount = globalGroup ? countScripts(globalGroup.nodes) : undefined;
+
+  return (
+    <>
+      <ScopePage
+        id="scripts"
+        nowCount={globalCount}
+        presetCount={presets?.length}
+        cardCount={cards?.length}
+        labels={['全局', '预设自带', '角色卡自带']}
+        now={globalGroup ? <ScriptsMainCard g={globalGroup} /> : <Empty>正在读取脚本…</Empty>}
+        presets={
+          <>
+            {group && count > 0 && <ScriptsMainCard g={group} />}
+            <Section title={count ? '其他含脚本的预设' : '含脚本的预设'} hint="点击弹出脚本管理窗口，支持授权、开关、编辑与排序">
+              <div style={{ marginBottom: '8px' }}>
+                <ImeSearchInput value={otherPresetQ} onSearch={setOtherPresetQ} placeholder="搜索含脚本的预设…" />
+              </div>
+              <ScopeRows
+                items={otherPresets}
+                empty={otherPresetQ ? '没有匹配的预设。' : count ? '没有其他含脚本的预设。' : '暂无含脚本的预设。'}
+                render={(p) => (
+                  <NavRow
+                    key={p.name}
+                    title={p.name}
+                    sub={`${p.count} 个脚本`}
+                    trailing={!p.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
+                    onClick={() => setModalTarget({ kind: 'preset', key: p.name })}
+                  />
+                )}
+              />
+            </Section>
+          </>
+        }
+        cards={
+          <>
+            {group && count > 0 && <ScriptsMainCard g={group} />}
+            <Section title={count ? '其他含脚本的角色卡' : '含脚本的角色卡'} hint="点击弹出脚本管理窗口，可切换运行权限与查看脚本">
+              <div style={{ marginBottom: '8px' }}>
+                <ImeSearchInput value={otherCardQ} onSearch={setOtherCardQ} placeholder="搜索含脚本的角色卡…" />
+              </div>
+              <ScopeRows
+                items={otherCards}
+                empty={otherCardQ ? '没有匹配的角色卡。' : count ? '没有其他含脚本的角色卡。' : '暂无含脚本的角色卡。'}
+                render={(c) => (
+                  <NavRow
+                    key={c.avatar}
+                    title={c.name}
+                    sub={`${c.count} 个脚本`}
+                    trailing={!c.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
+                    onClick={() => setModalTarget({ kind: 'card', key: c.avatar })}
+                  />
+                )}
+              />
+            </Section>
+          </>
+        }
+      />
+
+      {modalTarget && (
+        <SubScriptsManagerModal
+          kind={modalTarget.kind}
+          targetKey={modalTarget.key}
+          onClose={() => setModalTarget(null)}
+        />
+      )}
+    </>
+  );
+}

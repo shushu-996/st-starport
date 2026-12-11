@@ -1,0 +1,744 @@
+/**
+ * 星航台 › 扩展页（方案 B 高密度单行清单）：
+ * - 顶部单行星港版本条（星港 vX.Y.Z + 查重 + 检查更新 + 有更新时立即更新）
+ * - 条件主题蓝浅底横幅（新版本 / 重复插件体检，零暖黄色）
+ * - 已安装扩展主卡片（🔍 搜索 + 整理 + ＋ 安装弹窗 + 全部/启用中/可更新 + 分类筛选弹层 + 单行列表 + 详情弹窗 + 批量操作栏）
+ * - 扩展分类与备注复用 `sourceFor('plugin', id)`（服务端 `ctx().extensionSettings.starmap_tools.pluginInfo` 持久化，跨端同步）
+ */
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { scanOverlappingPlugins } from '../../core/pluginOverlap';
+import { searchKey } from '../../core/text';
+import { IS_PRIVATE_EDITION } from '../../privateSlot';
+import { openDrawer, extButtonHandlers, extDrawers } from '../../shell/drawers';
+import { flushSettingsNow, loaded, settings, toast } from '../../st/st';
+import { installedExtensions, loose, type ExtInfo } from '../../tools/cards/cards';
+import { installPlugin } from '../../tools/importer';
+import {
+  collectInstalledPluginEvidence,
+  ensurePluginsProbed,
+  getProbedPluginSummary,
+  pluginProbeTick,
+  pluginProbing,
+} from '../../tools/pluginProbe';
+import { setSeries, sourceFor, sourcesTick, updateSource } from '../../tools/sources';
+import {
+  askUpdate,
+  batchDeletePlugins,
+  batchSetPluginsEnabled,
+  checkForUpdate,
+  checkPluginUpdates,
+  checkingUpdate,
+  deletePlugin,
+  installedId,
+  installedVersion,
+  newVersion,
+  pluginStates,
+  updatePlugins,
+} from '../../tools/update';
+import { Toggle } from '../common';
+import { DuplicatePluginScanner } from '../DuplicatePluginScanner';
+import {
+  RspExpandableSearch,
+  RspGroupPickerModal,
+  RspImeInput,
+  RspModal,
+  RspSearchBtn,
+  type GroupOption,
+} from './rspShared';
+
+type PluginFilter = 'all' | 'enabled' | 'updatable';
+const UNCATEGORIZED_KEY = '__UNCATEGORIZED__';
+
+function findPluginSettingsOpener(name: string, id: string): (() => void) | null {
+  const keys = [loose(name), loose(id)].filter(Boolean);
+  const hit = (text: string | null | undefined): boolean => {
+    const t = loose(text ?? '');
+    return !!t && keys.some((k) => t === k || t.includes(k) || (t.length >= 4 && k.includes(t)));
+  };
+  const head = [
+    ...document.querySelectorAll<HTMLElement>(
+      '#extensions_settings .inline-drawer-header, #extensions_settings2 .inline-drawer-header',
+    ),
+  ].find((h) => hit(h.textContent));
+  const box = head?.closest<HTMLElement>('.inline-drawer');
+  if (box) {
+    return () => {
+      openDrawer('extensions');
+      setTimeout(() => {
+        const content = box.querySelector<HTMLElement>('.inline-drawer-content');
+        if (content && getComputedStyle(content).display === 'none') {
+          box.querySelector<HTMLElement>('.inline-drawer-toggle')?.click();
+        }
+        box.scrollIntoView({ block: 'start' });
+      }, 350);
+    };
+  }
+  const own = extDrawers.value.find((x) => hit(x.label));
+  if (own) return () => extButtonHandlers(own).onClick();
+  return null;
+}
+
+/** Git 链接安装扩展弹窗 */
+function InstallPluginModal({ onClose }: { onClose: () => void }) {
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ok = /^https?:\/\/\S+$/i.test(url.trim());
+
+  const submit = async () => {
+    if (!ok || busy) return;
+    setBusy(true);
+    try {
+      if (await installPlugin(url.trim())) {
+        onClose();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <RspModal
+      title="安装新扩展"
+      onClose={onClose}
+      footer={
+        <div class="stm-rsp-ed-foot" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={onClose}>
+            取消
+          </button>
+          <button type="button" class="stm-rsp-btn primary" disabled={!ok || busy} onClick={() => void submit()}>
+            {busy ? '正在安装…' : '安装扩展'}
+          </button>
+        </div>
+      }
+    >
+      <p class="stm-rsp-modal-tip">粘贴扩展的 Git 仓库链接，由酒馆原生接口拉取安装。</p>
+      <label class="stm-rsp-field">
+        <span>Git 仓库地址</span>
+        <RspImeInput
+          value={url}
+          onCommit={setUrl}
+          placeholder="例如 https://github.com/作者/插件名"
+          autoFocus
+        />
+      </label>
+    </RspModal>
+  );
+}
+
+/** 扩展详情编辑弹窗（分类、备注、拉取更新、打开设置、卸载） */
+function PluginDetailModal({
+  ext,
+  categories,
+  updatable,
+  updating,
+  onClose,
+}: {
+  ext: ExtInfo;
+  categories: GroupOption[];
+  updatable: boolean;
+  updating: boolean;
+  onClose: () => void;
+}) {
+  const src = sourceFor('plugin', ext.id);
+  const [category, setCategory] = useState(src.series);
+  const [notes, setNotes] = useState(src.notes);
+  const [catPickerOpen, setCatPickerOpen] = useState(false);
+  const openSettings = ext.enabled ? findPluginSettingsOpener(ext.name, ext.id) : null;
+  const selfId = installedId()?.replace(/^third-party\//, '');
+  const isSelf = Boolean(selfId && selfId === ext.id);
+
+  const save = () => {
+    updateSource('plugin', ext.id, { series: category.trim(), notes });
+    toast('success', `已保存「${ext.name}」的分类与备注`);
+    onClose();
+  };
+
+  return (
+    <>
+      <RspModal
+        title={ext.name}
+        onClose={onClose}
+        footer={
+          <div class="stm-rsp-ed-foot">
+            <div class="stm-rsp-ed-left">
+              {updatable && (
+                <button
+                  type="button"
+                  class="stm-rsp-btn accent-soft"
+                  disabled={updating}
+                  onClick={() => {
+                    onClose();
+                    void updatePlugins([ext]);
+                  }}
+                >
+                  {updating ? '更新中…' : '拉取更新'}
+                </button>
+              )}
+              {!isSelf && (
+                <button
+                  type="button"
+                  class="stm-rsp-btn danger"
+                  onClick={() => {
+                    onClose();
+                    void deletePlugin(ext.id, ext.name);
+                  }}
+                >
+                  卸载
+                </button>
+              )}
+            </div>
+            <button type="button" class="stm-rsp-btn primary" onClick={save}>
+              保存
+            </button>
+          </div>
+        }
+      >
+        <div class="stm-rsp-detail-meta">
+          <span>目录：{ext.id}</span>
+          {ext.version && <span>版本：v{ext.version}</span>}
+          {src.author && <span>作者：{src.author}</span>}
+          {openSettings && (
+            <button
+              type="button"
+              class="stm-rsp-link-btn"
+              onClick={() => {
+                onClose();
+                openSettings();
+              }}
+            >
+              插件设置 ↗
+            </button>
+          )}
+        </div>
+
+        <div class="stm-rsp-field">
+          <span>自定义分类</span>
+          <div class="stm-rsp-inline-row">
+            <RspImeInput value={category} onCommit={setCategory} placeholder="输入分类名称，或右侧选择已有分类" />
+            <button type="button" class="stm-rsp-btn soft" onClick={() => setCatPickerOpen(true)}>
+              选分类 ⌄
+            </button>
+          </div>
+        </div>
+
+        <label class="stm-rsp-field">
+          <span>个人备注</span>
+          <textarea
+            class="stm-rsp-textarea"
+            rows={3}
+            placeholder="记录用途、快捷键或注意事项（自动同步到服务端）"
+            value={notes}
+            onInput={(e) => setNotes((e.currentTarget as HTMLTextAreaElement).value)}
+          />
+        </label>
+      </RspModal>
+
+      {catPickerOpen && (
+        <RspGroupPickerModal
+          title="选择或新建分类"
+          options={categories}
+          selected={category}
+          emptyOption={{ value: '', label: '清除分类' }}
+          allowCreate
+          createPlaceholder="搜索已有分类或输入新分类名…"
+          onSelect={(val) => setCategory(val)}
+          onClose={() => setCatPickerOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export function PluginsPage() {
+  void pluginProbeTick.value;
+  void sourcesTick.value;
+
+  const curVer = installedVersion();
+  const latest = newVersion.value;
+  const checking = checkingUpdate.value;
+  const probing = pluginProbing.value;
+  const states = pluginStates.value;
+
+  const list = useMemo(
+    () => installedExtensions().sort((x, y) => Number(y.enabled) - Number(x.enabled) || x.name.localeCompare(y.name, 'zh-Hans-CN')),
+    [loaded.extensions?.extensionNames?.length, (settings() && 0)],
+  );
+
+  const [want, setWant] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState<PluginFilter>('all');
+  const [catFilter, setCatFilter] = useState('ALL');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [batchMode, setBatchMode] = useState(false);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const [showDupPanel, setShowDupPanel] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [catPickerOpen, setCatPickerOpen] = useState(false);
+  const [batchCatOpen, setBatchCatOpen] = useState(false);
+  const [detailExt, setDetailExt] = useState<ExtInfo | null>(null);
+
+  useEffect(() => {
+    checkPluginUpdates(list.map((e) => e.id));
+    void ensurePluginsProbed(false);
+  }, []);
+
+  const ignoredList: string[] = settings().ignoredOverlapPlugins ?? [];
+  const dupFindings = useMemo(
+    () =>
+      scanOverlappingPlugins(collectInstalledPluginEvidence(), {
+        selfId: installedId() || 'st-starport',
+        isPrivateEdition: IS_PRIVATE_EDITION,
+        ignoredIds: ignoredList,
+      }),
+    [pluginProbeTick.value, ignoredList.join(',')],
+  );
+  const activeDupCount = dupFindings.filter((f) => f.enabled).length;
+
+  const fresh = useMemo(() => list.filter((e) => states[e.id] === 'new'), [list, states]);
+  const updated = useMemo(() => list.filter((e) => states[e.id] === 'updated'), [list, states]);
+  const changed = useMemo(() => list.filter((e) => e.id in want && want[e.id] !== e.enabled), [list, want]);
+
+  const categoryOptions = useMemo<GroupOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const e of list) {
+      const cat = sourceFor('plugin', e.id).series;
+      if (cat) counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .map(([cat, count]) => ({ value: cat, label: cat, count }));
+  }, [list, sourcesTick.value]);
+
+  const uncategorizedCount = useMemo(
+    () => list.filter((e) => !sourceFor('plugin', e.id).series).length,
+    [list, sourcesTick.value],
+  );
+
+  const qKey = searchKey(q);
+  const shown = useMemo(() => {
+    return list.filter((e) => {
+      const on = e.id in want ? want[e.id] : e.enabled;
+      if (filter === 'enabled' && !on) return false;
+      if (filter === 'updatable' && states[e.id] !== 'new') return false;
+      const src = sourceFor('plugin', e.id);
+      if (catFilter !== 'ALL') {
+        if (catFilter === UNCATEGORIZED_KEY) {
+          if (src.series) return false;
+        } else if (src.series !== catFilter) {
+          return false;
+        }
+      }
+      if (!qKey) return true;
+      const summary = getProbedPluginSummary(e.id);
+      return searchKey(`${e.name} ${e.id} ${src.series} ${src.notes} ${summary}`).includes(qKey);
+    });
+  }, [list, want, filter, states, catFilter, qKey, sourcesTick.value, pluginProbeTick.value]);
+
+  const pickedSet = useMemo(() => new Set(pickedIds), [pickedIds]);
+  const pickedExts = useMemo(() => list.filter((e) => pickedSet.has(e.id)), [list, pickedSet]);
+  const allShownPicked = shown.length > 0 && shown.every((e) => pickedSet.has(e.id));
+
+  const togglePick = (id: string) => {
+    setPickedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  };
+
+  const applyStaged = async () => {
+    if (!changed.length) {
+      location.reload();
+      return;
+    }
+    const ext = loaded.extensions;
+    setBusy(true);
+    try {
+      for (const e of changed) {
+        const name = `third-party/${e.id}`;
+        if (want[e.id]) await ext?.enableExtension?.(name, false);
+        else await ext?.disableExtension?.(name, false);
+      }
+      await flushSettingsNow(true);
+      location.reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requirePicked = (): boolean => {
+    if (!pickedExts.length) {
+      toast('info', '请先勾选至少一个扩展');
+      return false;
+    }
+    return true;
+  };
+
+  const catTriggerLabel =
+    catFilter === 'ALL' ? '全部' : catFilter === UNCATEGORIZED_KEY ? '未分类' : catFilter;
+
+  return (
+    <div class="stn-page stm-rsp-plugins-page">
+      {/* 顶部单行星港版本条 */}
+      <div class="stm-rsp-ver-strip">
+        <div class="stm-rsp-ver-left">
+          <b>星港</b>
+          <small>v{curVer || '?'}</small>
+        </div>
+        <div class="stm-rsp-head-acts">
+          <button
+            type="button"
+            class={`stm-rsp-btn ${showDupPanel || activeDupCount > 0 ? 'accent-soft' : 'soft'}`}
+            disabled={probing}
+            onClick={() => {
+              setShowDupPanel((v) => !v);
+              void ensurePluginsProbed(true);
+            }}
+          >
+            {probing ? '查重中…' : activeDupCount > 0 ? `查重 (${activeDupCount})` : '查重'}
+          </button>
+          <button
+            type="button"
+            class="stm-rsp-btn soft"
+            disabled={checking}
+            onClick={() => void checkForUpdate(true)}
+          >
+            {checking ? '检查中…' : '检查更新'}
+          </button>
+          {latest && (
+            <button type="button" class="stm-rsp-btn primary" onClick={() => void askUpdate(latest)}>
+              立即更新
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 条件主题蓝浅底横幅：新版本 */}
+      {latest && (
+        <div class="stm-rsp-accent-banner">
+          <div class="stm-rsp-banner-left">
+            <span class="stm-rsp-sec-dot" aria-hidden="true" />
+            <span>
+              检测到星港新版本 <b>{latest.version}</b>
+              {latest.whatsNew ? ` · ${latest.whatsNew}` : ''}
+            </span>
+          </div>
+          <button type="button" class="stm-rsp-link-btn" onClick={() => void askUpdate(latest)}>
+            立即更新
+          </button>
+        </div>
+      )}
+
+      {/* 条件主题蓝浅底横幅：重复/重叠插件体检 */}
+      {!showDupPanel && activeDupCount > 0 && (
+        <div class="stm-rsp-accent-banner">
+          <div class="stm-rsp-banner-left">
+            <span class="stm-rsp-sec-dot" aria-hidden="true" />
+            <span>检测到 {activeDupCount} 个与星港重叠或同类的运行中扩展，可按需停用或清理</span>
+          </div>
+          <button type="button" class="stm-rsp-link-btn" onClick={() => setShowDupPanel(true)}>
+            查看
+          </button>
+        </div>
+      )}
+
+      {showDupPanel && <DuplicatePluginScanner />}
+
+      {/* 已安装扩展主卡片（高密度单行清单） */}
+      <section class="stm-rsp-card">
+        <div class="stm-rsp-card-head">
+          <div class="stm-rsp-card-title">
+            <strong>已安装扩展</strong>
+            <span class="stm-rsp-count-pill">{list.length} 个</span>
+          </div>
+          <div class="stm-rsp-head-acts">
+            <RspSearchBtn
+              active={searchOpen || Boolean(q)}
+              title="搜索已安装扩展"
+              onClick={() => {
+                if (searchOpen && !q) setSearchOpen(false);
+                else setSearchOpen((v) => !v);
+              }}
+            />
+            <button
+              type="button"
+              class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
+              disabled={!list.length}
+              onClick={() => {
+                setBatchMode((v) => !v);
+                setPickedIds([]);
+              }}
+            >
+              {batchMode ? '完成' : '整理'}
+            </button>
+            <button type="button" class="stm-rsp-btn primary" onClick={() => setInstallOpen(true)}>
+              ＋ 安装
+            </button>
+          </div>
+        </div>
+
+        {(searchOpen || Boolean(q)) && (
+          <RspExpandableSearch
+            value={q}
+            onSearch={setQ}
+            placeholder="搜索扩展名、分类或个人备注…"
+            focusOnMount={searchOpen && !q}
+          />
+        )}
+
+        <div class="stm-rsp-filter-row">
+          <div class="stm-rsp-scope-seg" role="tablist" aria-label="扩展状态筛选">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'all'}
+              class={filter === 'all' ? 'on' : ''}
+              onClick={() => setFilter('all')}
+            >
+              全部
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'enabled'}
+              class={filter === 'enabled' ? 'on' : ''}
+              onClick={() => setFilter('enabled')}
+            >
+              启用中
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'updatable'}
+              class={filter === 'updatable' ? 'on' : ''}
+              onClick={() => setFilter('updatable')}
+            >
+              可更新{fresh.length > 0 ? ` ${fresh.length}` : ''}
+            </button>
+          </div>
+
+          <div class="stm-rsp-head-acts">
+            {filter === 'updatable' && fresh.length > 0 && (
+              <button type="button" class="stm-rsp-link-btn" onClick={() => void updatePlugins(fresh)}>
+                全部更新
+              </button>
+            )}
+            <button
+              type="button"
+              class={`stm-rsp-grp-trigger ${catFilter !== 'ALL' ? 'on' : ''}`}
+              onClick={() => setCatPickerOpen(true)}
+            >
+              <span>分类：{catTriggerLabel}</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+          </div>
+        </div>
+
+        {batchMode && (
+          <div class="stm-rsp-batch-top">
+            <span>已选 {pickedExts.length} 个扩展</span>
+            <div class="stm-rsp-head-acts">
+              <button
+                type="button"
+                class="stm-rsp-link-btn"
+                onClick={() => setPickedIds(allShownPicked ? [] : shown.map((e) => e.id))}
+              >
+                {allShownPicked ? '取消全选' : '全选当前'}
+              </button>
+              {pickedExts.length > 0 && (
+                <button type="button" class="stm-rsp-link-btn muted" onClick={() => setPickedIds([])}>
+                  清空
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!shown.length ? (
+          <div class="stm-rsp-empty">当前筛选下暂无扩展</div>
+        ) : (
+          <div class="stm-rsp-list">
+            {shown.map((e) => {
+              const on = e.id in want ? want[e.id] : e.enabled;
+              const st = states[e.id];
+              const isUpdatable = st === 'new';
+              const src = sourceFor('plugin', e.id);
+              const noteLine = src.notes.trim().split(/\r?\n/)[0]?.trim() || getProbedPluginSummary(e.id);
+              const pending = (e.id in want && want[e.id] !== e.enabled) || st === 'updated';
+              const picked = pickedSet.has(e.id);
+
+              return (
+                <div key={e.id} class={`stm-rsp-row ${on ? '' : 'dim'}`}>
+                  {batchMode && (
+                    <button
+                      type="button"
+                      class={`stm-rsp-chk ${picked ? 'on' : ''}`}
+                      aria-label={`勾选 ${e.name}`}
+                      aria-pressed={picked}
+                      onClick={() => togglePick(e.id)}
+                    >
+                      {picked ? '✓' : ''}
+                    </button>
+                  )}
+                  <div
+                    class="stm-rsp-row-main"
+                    onClick={() => {
+                      if (batchMode) togglePick(e.id);
+                      else setDetailExt(e);
+                    }}
+                  >
+                    <div class="stm-rsp-row-top">
+                      <span class={`stm-rsp-row-title ${isUpdatable ? 'updatable' : ''}`}>{e.name}</span>
+                      {e.version && <span class="stm-rsp-ver-tag">v{e.version}</span>}
+                      {src.series && <span class="stm-rsp-grp-tag">{src.series}</span>}
+                      {isUpdatable && <span class="stm-rsp-grp-tag is-accent">可更新</span>}
+                      {st === 'updating' && <span class="stm-rsp-grp-tag is-accent">更新中…</span>}
+                      {pending && <span class="stm-rsp-grp-tag is-accent">待刷新</span>}
+                    </div>
+                    <div class="stm-rsp-row-sub one-line">{noteLine || '暂无备注'}</div>
+                  </div>
+                  {!batchMode && (
+                    <>
+                      <Toggle
+                        checked={on}
+                        onChange={(v) => setWant((cur) => ({ ...cur, [e.id]: v }))}
+                        title={`启用或停用「${e.name}」`}
+                      />
+                      <button
+                        type="button"
+                        class="stm-rsp-dots-btn"
+                        aria-label={`更多操作：${e.name}`}
+                        title="编辑分类、备注、更新或卸载"
+                        onClick={() => setDetailExt(e)}
+                      >
+                        ···
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 整理模式底部批量操作栏 */}
+        {batchMode && (
+          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作扩展">
+            <button
+              type="button"
+              class="stm-rsp-btn soft"
+              disabled={busy}
+              onClick={() => {
+                if (!requirePicked()) return;
+                setBusy(true);
+                void batchSetPluginsEnabled(pickedExts.map((x) => x.id), true).finally(() => setBusy(false));
+              }}
+            >
+              启用
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-btn soft"
+              disabled={busy}
+              onClick={() => {
+                if (!requirePicked()) return;
+                setBusy(true);
+                void batchSetPluginsEnabled(pickedExts.map((x) => x.id), false).finally(() => setBusy(false));
+              }}
+            >
+              停用
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-btn soft"
+              disabled={busy}
+              onClick={() => {
+                if (!requirePicked()) return;
+                setBatchCatOpen(true);
+              }}
+            >
+              改分类
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-btn danger"
+              disabled={busy}
+              onClick={() => {
+                if (!requirePicked()) return;
+                setBusy(true);
+                void batchDeletePlugins(pickedExts).finally(() => setBusy(false));
+              }}
+            >
+              卸载
+            </button>
+          </div>
+        )}
+
+        {/* 开关变更 / 拉取更新后的底部保存刷新条 */}
+        {!batchMode && (changed.length > 0 || updated.length > 0) && (
+          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="应用扩展更改">
+            <span class="stm-rsp-dock-msg">
+              {changed.length ? `已改 ${changed.length} 个扩展开关，刷新后生效` : `${updated.length} 个扩展已更新，刷新后生效`}
+            </span>
+            <div class="stm-rsp-head-acts">
+              {changed.length > 0 && (
+                <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => setWant({})}>
+                  撤销
+                </button>
+              )}
+              <button type="button" class="stm-rsp-btn primary" disabled={busy} onClick={() => void applyStaged()}>
+                {busy ? '保存中…' : changed.length ? '保存并刷新' : '立即刷新'}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <div class="stm-rsp-caption-foot">
+        <span>点击条目编辑分类、备注或拉取更新</span>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openDrawer('extensions')}>
+          原生扩展面板 ↗
+        </button>
+      </div>
+
+      {installOpen && <InstallPluginModal onClose={() => setInstallOpen(false)} />}
+
+      {catPickerOpen && (
+        <RspGroupPickerModal
+          title="按分类筛选扩展"
+          options={categoryOptions}
+          selected={catFilter}
+          allOption={{ value: 'ALL', label: '全部分类', count: list.length }}
+          emptyOption={uncategorizedCount > 0 ? { value: UNCATEGORIZED_KEY, label: '未分类', count: uncategorizedCount } : undefined}
+          searchPlaceholder="搜索分类名称…"
+          onSelect={(val) => setCatFilter(val)}
+          onClose={() => setCatPickerOpen(false)}
+        />
+      )}
+
+      {batchCatOpen && (
+        <RspGroupPickerModal
+          title={`为 ${pickedExts.length} 个扩展设置分类`}
+          options={categoryOptions}
+          selected=""
+          emptyOption={{ value: '', label: '清除分类' }}
+          allowCreate
+          createPlaceholder="搜索已有分类或输入新分类名…"
+          onSelect={(val) => {
+            setSeries('plugin', pickedExts.map((x) => x.id), val);
+            toast('success', val ? `已将 ${pickedExts.length} 个扩展归入「${val}」` : `已清除 ${pickedExts.length} 个扩展的分类`);
+          }}
+          onClose={() => setBatchCatOpen(false)}
+        />
+      )}
+
+      {detailExt && (
+        <PluginDetailModal
+          ext={detailExt}
+          categories={categoryOptions}
+          updatable={states[detailExt.id] === 'new'}
+          updating={states[detailExt.id] === 'updating'}
+          onClose={() => setDetailExt(null)}
+        />
+      )}
+    </div>
+  );
+}

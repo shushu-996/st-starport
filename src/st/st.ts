@@ -639,6 +639,8 @@ export interface StnSettings {
   quoteMarks: Record<string, QuoteMarkItem>;
   /** NovelAI Vibe 氛围参考库（键：vibe id；编码正文存 `/user/files/` 或本地 IndexedDB） */
   vibes: Record<string, VibeItem>;
+  /** 全局正则自定义分组（服务端同步，键：全局正则 id，值：分组名） */
+  regexGroups?: Record<string, string>;
   /** 按聊天存档保存的 MVU 变量 SL 快照点（键：`char:<avatar>::<chatId>` 或 `group:<id>::<chatId>`） */
   mvuSnapshots?: Record<string, MvuSnapshotRecord[]>;
 }
@@ -712,6 +714,7 @@ export function settings(): StnSettings {
   s.profiles ??= {};
   s.cards ??= {};
   s.regexOwners ??= {};
+  s.regexGroups ??= {};
   s.autoImportWorld ??= true;
   s.thinkFold ??= true;
   s.worldBackups ??= [];
