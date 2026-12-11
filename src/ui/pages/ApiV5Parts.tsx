@@ -2,8 +2,8 @@ import { type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 
-export function ApiSearch({ value, onChange, placeholder }: {
-  value: string; onChange: (value: string) => void; placeholder: string;
+export function ApiSearch({ value, onChange, placeholder, disabled = false }: {
+  value: string; onChange: (value: string) => void; placeholder: string; disabled?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const composing = useRef(false);
@@ -13,7 +13,7 @@ export function ApiSearch({ value, onChange, placeholder }: {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4.5 4.5" />
       </svg>
-      <input type="search" aria-label={placeholder} placeholder={placeholder} value={draft}
+      <input type="search" aria-label={placeholder} placeholder={placeholder} value={draft} disabled={disabled}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={(event) => {
           composing.current = false;

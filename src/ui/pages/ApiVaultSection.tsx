@@ -7,7 +7,7 @@ import { apiAddressLabel, scanPluginApis, type ScannedApi } from '../../tools/st
 import {
   apiLiveTick, apiVaultEntries, applyApiVaultEntry, auxiliaryApiEntries, deleteApiVaultEntries,
   canApplyApiEntryWithoutKey, ensureApiVaultLoaded, getActiveApiEntry, getApiDeletionBlocks, getApiDeletionSnapshotWarnings, getApiLibrarySort, getApiSourceMeta, getLiveApiSecretId, getLiveApiState, readApiEntryKey,
-  inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, saveApiVaultEntry, setApiLibrarySort,
+  inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, reconnectLiveApi, saveApiVaultEntry, setApiLibrarySort,
   type ApiLibrarySort, type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { ApiMvuPicker, useMvuApiEntry } from './ApiMvuPicker';
@@ -48,6 +48,8 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [connectionResult, setConnectionResult] = useState<{ text: string; error: boolean } | null>(null);
   const [problem, setProblem] = useState('');
   const [proxyKey, setProxyKey] = useState('');
   const [revealKey, setRevealKey] = useState(false);
@@ -72,6 +74,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   const start = (currentPage - 1) * PAGE_SIZE;
   const visible = filtered.slice(start, start + PAGE_SIZE);
   const legacy = legacyApiEntries.value;
+  useEffect(() => { setConnectionResult(null); }, [active?.id, live.source, live.url, live.model]);
 
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   useEffect(() => { setPage(1); }, [query, group, sort, mode]);
@@ -103,6 +106,20 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
       }
     }
     if (await applyApiVaultEntry(entry, key)) close();
+  }
+
+  async function reconnect() {
+    if (reconnecting) return;
+    setReconnecting(true);
+    setConnectionResult(null);
+    try {
+      const text = await reconnectLiveApi();
+      setConnectionResult({ text, error: false });
+    } catch (error) {
+      setConnectionResult({ text: `重连失败 · ${(error as Error).message}`, error: true });
+    } finally {
+      setReconnecting(false);
+    }
   }
 
   function saveCurrent() {
@@ -139,13 +156,14 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
           <small>{readOnlyLive?.model || apiAddressLabel(live)}</small>
         </div>
         <div class="stm-api-v5-actions">
-          <button type="button" disabled={!chatEnabled || busy} onClick={() => void run(async () => {
-            if (active) await selectConnection(active);
-            else document.querySelector<HTMLElement>('#api_button_openai')?.click();
-          })}>↻ 重连</button>
+          <button type="button" disabled={!chatEnabled || busy || reconnecting} onClick={() => void reconnect()}>
+            {reconnecting ? '连接中…' : '↻ 重连'}
+          </button>
           <button type="button" disabled={!chatEnabled || busy} onClick={saveCurrent}>存当前</button>
         </div>
       </div>
+      {connectionResult && <p class={`stm-api-v5-feedback ${connectionResult.error ? 'is-error' : 'is-success'}`}
+        role={connectionResult.error ? 'alert' : 'status'}>{connectionResult.text}</p>}
       {chatEnabled ? <>
         <button type="button" class="stm-api-v5-model-line" onClick={onModelPick}>
           <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small>换模型 ⌄</small>

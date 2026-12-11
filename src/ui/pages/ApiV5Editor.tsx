@@ -28,30 +28,33 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
   const [visible, setVisible] = useState(false);
   const [raw, setRaw] = useState('');
   const [sample, setSample] = useState(0);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState('');
   const [models, setModels] = useState<string[]>([]);
   const def = getApiSourceMeta(entry.source, mode);
   const chat = mode === 'cc';
   const sourceSupported = sources.some(({ value }) => value === entry.source);
-  const patch = (values: Partial<ApiVaultEntry>) => setEntry((old) => ({ ...old, ...values }));
+  const patch = (values: Partial<ApiVaultEntry>) => {
+    setEntry((old) => ({ ...old, ...values }));
+    setStatus(null);
+    if (Object.hasOwn(values, 'url') || Object.hasOwn(values, 'source') || Object.hasOwn(values, 'apiKey')) setModels([]);
+  };
 
   const parse = () => {
     const result = parseApiPaste(raw);
-    if (!Object.keys(result).length) { setStatus('未识别到地址、密钥或模型'); return; }
+    if (!Object.keys(result).length) { setStatus({ text: '未识别到地址、密钥或模型', error: true }); return; }
     if (!chat || !sources.some(({ value }) => value === result.source)) delete result.source;
     patch({
       ...result,
       ...(result.source && result.source !== entry.source ? { secretId: undefined } : {}),
     });
-    setModels([]);
-    setStatus('已填入识别到的字段，请核对后保存');
+    setStatus({ text: '已填入识别到的字段，请核对后保存' });
   };
 
   async function run(action: 'models' | 'test' | 'save') {
     if (busy) return;
     setBusy(action);
-    setStatus('');
+    setStatus(null);
     try {
       if (action === 'save') {
         if (!sourceSupported) throw new Error('当前酒馆不支持这个服务来源');
@@ -63,14 +66,17 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
         toast('success', chat ? '已保存到酒馆' : '已保存到 Luker');
         onClose();
       } else {
-        const found = await probeChatConfiguration({ ...entry, mode }, action);
-        setModels(action === 'models' ? found : models);
-        if (action === 'models' && found.length && !entry.model) patch({ model: found[0] });
-        setStatus(action === 'test' ? '连通成功' : found.length ? `已拉取 ${found.length} 个模型` : '接口未返回模型列表，可手动填写模型 ID');
+        if (action === 'models') setModels([]);
+        const found = await probeChatConfiguration(entry, action, {
+          useActiveCredentials: Boolean(initial?.nativeProfileId && initial.source === entry.source && initial.url === entry.url),
+        });
+        if (action === 'models') setModels(found);
+        setStatus({ text: action === 'test' ? `连通成功 · ${entry.model}`
+          : found.length ? `已拉取 ${found.length} 个模型，可在下方选择` : '接口未返回模型列表，可手动填写模型 ID' });
       }
     } catch (error) {
       const message = (error as Error).message;
-      setStatus(entry.apiKey.trim() ? message.replaceAll(entry.apiKey.trim(), '••••') : message);
+      setStatus({ text: entry.apiKey.trim() ? message.replaceAll(entry.apiKey.trim(), '••••') : message, error: true });
     } finally { setBusy(''); }
   }
 
@@ -80,7 +86,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
     <ApiDialog title={`${entry.id ? '编辑' : '新建'}${chat ? ' API 配置' : modeName}`} onClose={onClose} busy={Boolean(busy)}
       footer={<><button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
         <button type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
-      <fieldset class="stm-api-v5-fields" disabled={Boolean(busy)}>
+      <fieldset class="stm-api-v5-fields stm-api-v5-editor" disabled={Boolean(busy)}>
         <div class="stm-api-v5-smart">
           <div class="stm-api-v5-between"><b>智能识别粘贴</b>
             <button type="button" class="link" onClick={() => { setRaw(EXAMPLES[sample]); setSample((sample + 1) % EXAMPLES.length); }}>填入示例</button>
@@ -95,8 +101,6 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
               patch({ source: event.currentTarget.value, apiKey: '', secretId: undefined, url: '', model: '',
                 azureDeployment: undefined, azureApiVersion: undefined, workersAccountId: undefined });
               setVisible(false);
-              setModels([]);
-              setStatus('');
             }}>
               {!sourceSupported && <option value={entry.source} disabled>{def.label}</option>}
               {chat ? <>
@@ -134,8 +138,8 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
         <div class="stm-api-v5-field">
           <div class="stm-api-v5-between"><label htmlFor={`${fieldId}-model`}>模型 ID</label>
             {chat && <div class="stm-api-v5-actions">
-              <button type="button" class="link" onClick={() => void run('models')}>拉取模型</button>
-              <button type="button" class="link" onClick={() => void run('test')}>测试连通</button>
+              <button type="button" class="link" onClick={() => void run('models')}>{busy === 'models' ? '拉取中…' : '拉取模型'}</button>
+              <button type="button" class="link" disabled={!entry.model.trim()} onClick={() => void run('test')}>{busy === 'test' ? '测试中…' : '测试连通'}</button>
             </div>}
           </div>
           <input id={`${fieldId}-model`} value={entry.model} placeholder={def.defaultModel ? `默认：${def.defaultModel}` : '输入或点右侧拉取'}
@@ -145,6 +149,8 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
           {!models.includes(entry.model) && <option value={entry.model}>从已拉取的模型中选择</option>}
           {models.map((model) => <option key={model} value={model}>{model}</option>)}
         </select>}
+        {status && <p class={`stm-api-v5-feedback ${status.error ? 'is-error' : 'is-success'}`}
+          role={status.error ? 'alert' : 'status'}>{status.text}</p>}
         {chat && <div class="stm-api-v5-divider">
           <label class="stm-api-v5-between"><b>{onApplyMvu ? '保存后立即应用到 MVU 副 API' : '保存后立即切换为当前主连接'}</b>
             <input type="checkbox" checked={apply} onChange={(event) => setApply(event.currentTarget.checked)} />
@@ -152,7 +158,6 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
           {!onApplyMvu && <small>勾选后会立刻切走当前聊天的接口，正在生成回复时会中断</small>}
         </div>}
       </fieldset>
-      {status && <p class="stm-api-v5-note" role="status">{status}</p>}
     </ApiDialog>
   );
 }

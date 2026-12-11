@@ -13576,6 +13576,25 @@ html.stn-look .stn-theme-undo-bar {
   content: ""; display: inline-block; border-radius: 50%; background: var(--api-accent); margin-right: 6px; width: 6px; height: 6px;
   vertical-align: .1em;
 }
+.stm-api-v5-binding-note {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--api-soft);
+  color: var(--api-muted);
+}
+.stm-api-v5 button.stm-api-v5-outline, .stm-api-v5-dialog button.stm-api-v5-outline {
+  border-color: var(--api-border);
+  background: var(--api-panel);
+}
+.stm-api-v5-feedback {
+  margin: 6px 0 0;
+  color: var(--api-muted);
+  font-size: .93em;
+  overflow-wrap: anywhere;
+}
+.stm-api-v5-feedback.is-success { color: var(--api-green); }
+.stm-api-v5-feedback.is-error { color: var(--api-red); }
 .stm-api-v5-library-head { flex-wrap: wrap; }
 .stm-api-v5-library-head > span { flex: 1 0 auto; }
 .stm-api-v5-filters { margin: 9px 0 3px; }
@@ -13629,10 +13648,37 @@ html.stn-look .stn-theme-undo-bar {
 .stm-api-v5-fields { border: 0; margin: 0; padding: 0; gap: 10px; }
 .stm-api-v5-fields label.stm-api-v5-between { display: flex; }
 .stm-api-v5-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.stm-api-v5-smart { border: 1px dashed var(--api-accent); background: var(--api-accent-soft); border-radius: 9px; padding: 7px 9px; }
-.stm-api-v5-smart textarea { min-height: 72px; resize: vertical; }
+.stm-api-v5-smart { display: grid; gap: 8px; margin-bottom: 6px; }
+.stm-api-v5-dialog .stm-api-v5-smart textarea {
+  min-height: 72px;
+  resize: vertical;
+  background: var(--api-soft) !important;
+  border: 1px dashed color-mix(in srgb, var(--api-accent) 38%, var(--api-line)) !important;
+}
+.stm-api-v5-editor { gap: 12px; }
+.stm-api-v5-editor > label, .stm-api-v5-editor .stm-api-v5-form-grid label,
+.stm-api-v5-editor .stm-api-v5-field label { font-weight: 600; }
+.stm-api-v5-editor :is(input, select), .stm-api-v5-model-picker select { font-weight: 400; }
+.stm-api-v5-dialog :is(.stm-api-v5-editor, .stm-api-v5-model-picker) select {
+  background-color: var(--api-panel) !important;
+  border: 1px solid var(--api-border) !important;
+  min-height: 36px;
+}
+.stm-api-v5-model-picker { display: grid; gap: 10px; min-width: 0; }
+.stm-api-v5-muted { margin: 0; color: var(--api-muted); overflow-wrap: anywhere; font-size: .93em; }
+.stm-api-v5-model-candidate {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--api-soft);
+  overflow-wrap: anywhere;
+}
+.stm-api-v5-model-candidate > small { margin-inline-end: 5px; }
 .stm-api-v5-picker-head { margin: 10px 0 3px; }
 .stm-api-v5-picker-list { max-height: 35vh; overflow: auto; }
+.stm-api-v5-site-models { border: 1px solid var(--api-line); border-radius: 10px; }
+.stm-api-v5-dialog .stm-api-v5-site-models > button { min-height: 38px; }
+.stm-api-v5-dialog .stm-api-v5-site-models > button:last-child { border-bottom: 0; }
+.stm-api-v5-dialog button.stm-api-v5-clear-binding { justify-self: start; }
 .stm-api-v5-dialog button.stm-api-v5-picker-option, .stm-api-v5-dialog button.stm-api-v5-clear-model {
   text-align: start;
   width: 100%;

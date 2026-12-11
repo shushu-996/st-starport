@@ -140,3 +140,73 @@ describe('V5 connection profiles', () => {
     await expect(deleteApiVaultEntries(['legacy-id'])).rejects.toThrow('仍被');
   });
 });
+
+describe('V5 connection checks', () => {
+  it('lists live endpoint models separately from a test of the exact selected ID', async () => {
+    dependency.context.getRequestHeaders = () => ({ 'Content-Type': 'application/json' });
+    const fetcher = vi.fn(async (url: string) => url.endsWith('/status')
+      ? Response.json({ data: [{ id: 'from-this-site' }, { id: 'from-this-site' }] })
+      : Response.json({ choices: [{ message: { content: 'OK' } }] }));
+    vi.stubGlobal('fetch', fetcher);
+    const { getLiveApiState, probeChatConfiguration } = await import('./apiVault');
+    const live = getLiveApiState();
+    const options = { useActiveCredentials: true };
+    expect(await probeChatConfiguration(live, 'models', options)).toEqual(['from-this-site']);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await probeChatConfiguration({ ...live, model: 'typed-model' }, 'test', options);
+    const [list, test] = fetcher.mock.calls as unknown as Array<[string, RequestInit]>;
+    expect(list[0]).toMatch(/\/status$/);
+    expect(JSON.parse(String(list[1].body))).toMatchObject({ custom_url: current['api-url'] });
+    expect(test[0]).toMatch(/\/generate$/);
+    expect(JSON.parse(String(test[1].body))).toMatchObject({ custom_url: current['api-url'], model: 'typed-model' });
+    expect(dependency.context.chatCompletionSettings.custom_model).toBe(current.model);
+  });
+
+  it('reports a rejected reconnect without reapplying the saved profile or losing the live model', async () => {
+    dependency.context.getRequestHeaders = () => ({ 'Content-Type': 'application/json' });
+    dependency.context.chatCompletionSettings.custom_model = 'live-model';
+    const applyProfile = vi.fn();
+    dependency.context.SlashCommandParser = { commands: { profile: { callback: applyProfile } } };
+    const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toMatch(/\/status$/);
+      expect(JSON.parse(String(init.body)).model).toBeUndefined();
+      return new Response('unavailable', { status: 503 });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const { reconnectLiveApi } = await import('./apiVault');
+    await expect(reconnectLiveApi()).rejects.toThrow('HTTP 503');
+    expect(applyProfile).not.toHaveBeenCalled();
+    expect(dependency.context.chatCompletionSettings.custom_model).toBe('live-model');
+  });
+
+  it('preserves a 404 returned when the selected model cannot be reached', async () => {
+    dependency.context.getRequestHeaders = () => ({ 'Content-Type': 'application/json' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('model not found', { status: 404 })));
+    const { getLiveApiState, probeChatConfiguration } = await import('./apiVault');
+    await expect(probeChatConfiguration(getLiveApiState(), 'test', { useActiveCredentials: true }))
+      .rejects.toThrow('HTTP 404：model not found');
+  });
+
+  it('aborts an unresponsive reconnect at its deadline and can be retried', async () => {
+    dependency.context.getRequestHeaders = () => ({ 'Content-Type': 'application/json' });
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init.signal!;
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      const { reconnectLiveApi } = await import('./apiVault');
+      const pending = reconnectLiveApi();
+      const rejected = expect(pending).rejects.toThrow('站点在 10 秒内未响应');
+      deadline.abort();
+      await rejected;
+      expect(timeout).toHaveBeenCalledWith(10000);
+      fetcher.mockResolvedValueOnce(Response.json({ data: [{ id: 'live-model' }] }));
+      await expect(reconnectLiveApi()).resolves.toContain('连接成功');
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+});

@@ -217,44 +217,45 @@ export function ensureApiVaultLoaded(): Promise<void> {
   return loading;
 }
 
-async function secretRequest(path: string, body: Record<string, unknown> = {}): Promise<Response> {
+async function secretRequest(path: string, body: Record<string, unknown> = {}, signal = AbortSignal.timeout(10000)): Promise<Response> {
   const c = ctx();
   return fetch(`/api/secrets/${path}`, {
     method: 'POST',
     headers: c.getRequestHeaders?.() ?? { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
 }
 
-export async function canReadApiKeys(): Promise<boolean> {
+export async function canReadApiKeys(signal?: AbortSignal): Promise<boolean> {
   try {
-    const response = await secretRequest('settings');
+    const response = await secretRequest('settings', {}, signal);
     return response.ok && (await response.json()).allowKeysExposure === true;
   } catch { return false; }
 }
 
-export async function readApiEntryKey(entry: ApiVaultEntry): Promise<string> {
+export async function readApiEntryKey(entry: Pick<ApiVaultEntry, 'apiKey' | 'secretId' | 'source' | 'mode'>, signal?: AbortSignal): Promise<string> {
   if (entry.apiKey) return entry.apiKey;
   if (!entry.secretId) return '';
   const key = getApiSourceMeta(entry.source, entry.mode).secretKey;
-  if (!key || !await canReadApiKeys()) return '';
+  if (!key || !await canReadApiKeys(signal)) return '';
   try {
-    const response = await secretRequest('find', { key, id: entry.secretId });
+    const response = await secretRequest('find', { key, id: entry.secretId }, signal);
     if (!response.ok) return '';
     return String((await response.json()).value ?? '');
   } catch { return ''; }
 }
 
 type SecretState = Record<string, Array<{ id: string; active: boolean }> | null>;
-async function getSecretState(): Promise<SecretState> {
-  const response = await secretRequest('read');
+async function getSecretState(signal?: AbortSignal): Promise<SecretState> {
+  const response = await secretRequest('read', {}, signal);
   if (!response.ok) throw new Error('读取酒馆密钥状态失败');
   return response.json();
 }
 
-export async function verifyApiSecretBinding(source: string, id: string): Promise<string> {
+export async function verifyApiSecretBinding(source: string, id: string, signal?: AbortSignal): Promise<string> {
   const key = getApiSourceMeta(source).secretKey;
-  const state = await getSecretState();
+  const state = await getSecretState(signal);
   if (key && state[key]?.some((item) => item.id === id)) return key;
   if (source === 'vertexai' && state.vertexai_service_account_json?.some((item) => item.id === id)) {
     return 'vertexai_service_account_json';
@@ -454,16 +455,19 @@ export function getNativeConnectionProfiles(): NativeConnProfile[] {
     .map((p) => ({ id: p.id, name: p.name, active: cm?.selectedProfile === p.id }));
 }
 
-export function getLiveApiState() {
+export function getLiveApiState(provider?: string) {
   const c = ctx();
   const oai = c.chatCompletionSettings ?? {};
-  const source = document.querySelector<HTMLSelectElement>('#chat_completion_source')?.value
+  const currentSource = document.querySelector<HTMLSelectElement>('#chat_completion_source')?.value
     || String(oai.chat_completion_source ?? 'custom');
+  const source = provider || currentSource;
   const meta = getApiSourceMeta(source);
   const urlField = source === 'openai_responses' && oai.responses_url ? 'responses_url' : meta.urlField;
-  const url = urlField ? String(oai[urlField] ?? (meta.urlSel && document.querySelector<HTMLInputElement>(meta.urlSel)?.value) ?? '').trim() : '';
+  const url = urlField && (urlField !== 'reverse_proxy' || source === currentSource)
+    ? String(oai[urlField] || (source === currentSource && source === 'openai' ? oai.base_url : '') || (meta.urlSel && document.querySelector<HTMLInputElement>(meta.urlSel)?.value) || '').trim()
+    : '';
   const model = String(oai[meta.modelField] || loadedModel(source, meta.modelSel) || '').trim();
-  const apiKey = url && meta.urlMode === 'proxy' ? String(oai.proxy_password ?? '').trim() : '';
+  const apiKey = url && meta.urlMode === 'proxy' && source === currentSource ? String(oai.proxy_password ?? '').trim() : '';
   return {
     source, meta, url, model, apiKey,
     azureDeployment: source === 'azure_openai' ? String(oai.azure_deployment_name ?? '') : undefined,
@@ -790,20 +794,23 @@ const COMPATIBLE_TEST_URLS: Record<string, string> = {
   aimlapi: 'https://api.aimlapi.com/v1', ai21: 'https://api.ai21.com/studio/v1',
 };
 
-function getChatProbe(entry: SaveEntry, key: string): Record<string, unknown> | undefined {
+type ChatProbeConfig = Pick<ApiVaultEntry, 'source' | 'url' | 'apiKey' | 'model' | 'secretId' | 'nativeProfileId' | 'azureDeployment' | 'azureApiVersion' | 'workersAccountId'>;
+type ChatProbeAction = 'models' | 'test';
+
+function getChatProbe(entry: ChatProbeConfig, key: string, useActiveCredentials: boolean): Record<string, unknown> | undefined {
   const def = getApiSourceMeta(entry.source);
   const oai = ctx().chatCompletionSettings ?? {};
   if (entry.source === 'custom') {
     return {
       chat_completion_source: 'custom', custom_url: entry.url,
-      ...(entry.secretId && !key ? { secret_id: entry.secretId }
-        : { custom_include_headers: JSON.stringify({ Authorization: key ? `Bearer ${key}` : '' }) }),
+      ...(key ? { custom_include_headers: JSON.stringify({ Authorization: `Bearer ${key}` }) }
+        : entry.secretId ? { secret_id: entry.secretId } : {}),
     };
   }
   const native: Record<string, unknown> = { chat_completion_source: entry.source };
   if (entry.secretId && !key) native.secret_id = entry.secretId;
   if (entry.source === 'workers_ai') {
-    if (!entry.secretId) throw new Error('请先保存 Cloudflare 密钥，再测试此配置');
+    if (!entry.secretId && !useActiveCredentials) throw new Error('请先保存 Cloudflare 密钥，再测试此配置');
     return { ...native, secret_id: entry.secretId, workers_ai_account_id: entry.workersAccountId || oai.workers_ai_account_id };
   }
   if (entry.source === 'azure_openai') {
@@ -814,54 +821,105 @@ function getChatProbe(entry: SaveEntry, key: string): Record<string, unknown> | 
       azure_api_version: entry.azureApiVersion || oai.azure_api_version || '2024-02-15-preview',
     };
   }
-  if (entry.url && def.urlMode === 'proxy' && !key) throw new Error('请填写反代 API Key 后再测试此配置');
+  if (entry.url && def.urlMode === 'proxy' && !key && !useActiveCredentials) throw new Error('请填写反代 API Key 后再测试此配置');
   if (entry.source === 'openai_responses') {
     return { ...native, responses_url: entry.url || OFFICIAL_TEST_URLS.openai_responses, proxy_password: key };
   }
-  if (key && def.urlMode === 'proxy' && (entry.url || OFFICIAL_TEST_URLS[entry.source])) {
+  if (def.urlMode === 'proxy' && (entry.url || (key && OFFICIAL_TEST_URLS[entry.source]))) {
     return { ...native, reverse_proxy: entry.url || OFFICIAL_TEST_URLS[entry.source], proxy_password: key };
   }
   if (key && COMPATIBLE_TEST_URLS[entry.source]) return undefined;
   if (key) throw new Error('请先保存密钥，再测试此配置');
-  if (!entry.secretId && entry.source !== 'pollinations') throw new Error('请填写或保存 API Key');
+  if (!entry.secretId && !useActiveCredentials && entry.source !== 'pollinations') throw new Error('请填写或保存 API Key');
   return native;
 }
 
-export async function probeChatConfiguration(entry: SaveEntry, action: 'models' | 'test'): Promise<string[]> {
+export async function probeChatConfiguration(entry: ChatProbeConfig, action: ChatProbeAction, {
+  useActiveCredentials = false,
+  timeoutMs = action === 'models' ? 12000 : 18000,
+  signal: cancelSignal,
+}: { useActiveCredentials?: boolean; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<string[]> {
   const def = getApiSourceMeta(entry.source);
   if (def.urlMode === 'required' && !entry.url.trim()) throw new Error('请填写接口地址');
   if (entry.url && !isHttpApiUrl(entry.url)) throw new Error('请填写有效的 HTTP 或 HTTPS 接口地址');
   if (action === 'test' && !entry.model.trim()) throw new Error('请填写模型 ID');
-  const key = entry.apiKey.trim() || await readApiEntryKey({ ...entry, id: entry.id ?? '', updatedAt: 0 });
-  const storedSecretKey = (!entry.apiKey && entry.secretId) ? await verifyApiSecretBinding(entry.source, entry.secretId) : '';
-  const nativePayload = getChatProbe(entry, key);
-  if (nativePayload && entry.source === 'vertexai') {
-    nativePayload.vertexai_auth_mode = storedSecretKey === 'vertexai_service_account_json' ? 'full' : 'express';
-  }
-  const rawUrl = entry.url || COMPATIBLE_TEST_URLS[entry.source] || '';
-  const settings = ctx();
-  if (action === 'models') {
-    if (!nativePayload) return fetchModelsFromEndpoint(rawUrl, key, 'custom');
-    const response = await fetch('/api/backends/chat-completions/status', {
-      method: 'POST', headers: settings.getRequestHeaders(),
-      body: JSON.stringify(nativePayload), signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const payload = await response.json();
-    if (payload?.error) throw new Error('接口拒绝拉取模型，请检查服务来源、地址与密钥');
-    return extractModelIds(payload);
-  }
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const signal = cancelSignal ? AbortSignal.any([deadline, cancelSignal]) : deadline;
+  let key = entry.apiKey.trim();
   try {
+    const storedSecretKey = (!key && entry.secretId) ? await verifyApiSecretBinding(entry.source, entry.secretId, signal) : '';
+    if (!key && entry.secretId && entry.url && def.urlMode === 'proxy') key = await readApiEntryKey(entry, signal);
+    signal.throwIfAborted();
+    const nativePayload = getChatProbe(entry, key, useActiveCredentials);
+    const c = ctx();
+    const oai = c.chatCompletionSettings ?? {};
+    const current = getLiveApiState();
+    const live = useActiveCredentials && current.source === entry.source && current.url === entry.url;
+    const cm = manager();
+    const profileId = live ? cm?.selectedProfile : entry.nativeProfileId;
+    const networkProxy = cm?.profiles.find((profile) => profile.id === profileId)?.['network-proxy'];
+    if (nativePayload) {
+      if (networkProxy) nativePayload.network_proxy = networkProxy;
+      if (entry.source === 'vertexai') {
+        nativePayload.vertexai_auth_mode = storedSecretKey === 'vertexai_service_account_json' || (live && oai.vertexai_auth_mode === 'full') ? 'full' : 'express';
+        nativePayload.vertexai_region = oai.vertexai_region;
+        nativePayload.vertexai_express_project_id = oai.vertexai_express_project_id;
+      }
+      if (live) {
+        if (!key && ['custom', 'claude', 'deepseek', 'openai_responses'].includes(entry.source) && oai.custom_include_headers) {
+          nativePayload.custom_include_headers = c.substituteParams?.(oai.custom_include_headers) ?? oai.custom_include_headers;
+        }
+        if (entry.source === 'custom' && action === 'test') {
+          nativePayload.custom_include_body = c.substituteParams?.(oai.custom_include_body ?? '') ?? oai.custom_include_body;
+          nativePayload.custom_exclude_body = oai.custom_exclude_body;
+        }
+        if (entry.source === 'pollinations') nativePayload.pollinations_endpoint = oai.pollinations_endpoint;
+        if (entry.source === 'siliconflow') nativePayload.siliconflow_endpoint = oai.siliconflow_endpoint;
+        if (entry.source === 'minimax') nativePayload.minimax_endpoint = oai.minimax_endpoint;
+      }
+    }
+    const rawUrl = entry.url || COMPATIBLE_TEST_URLS[entry.source] || '';
+    if (action === 'models') {
+      if (!nativePayload) return await fetchModelsFromEndpoint(rawUrl, key, 'custom', signal);
+      const response = await fetch('/api/backends/chat-completions/status', {
+        method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify(nativePayload), signal,
+      });
+      if (!response.ok) throw new Error(`拉取模型失败（HTTP ${response.status}）`);
+      const payload = await response.json();
+      if (payload?.error) throw new Error('接口拒绝拉取模型，请检查地址与 API Key');
+      return extractModelIds(payload);
+    }
     await requestChatViaStProxy({
-      rawUrl, apiKey: key, model: entry.model, nativePayload,
+      rawUrl, apiKey: key, model: entry.model,
+      nativePayload: nativePayload && { ...nativePayload, tool_choice: undefined },
       messages: [{ role: 'user', content: 'Reply with OK.' }],
-      maxTokens: 24, signal: AbortSignal.timeout(25000),
+      maxTokens: 24, signal,
     });
+    return [];
   } catch (error) {
-    if (!key) throw error;
-    throw new Error((error as Error).message.replaceAll(key, '••••'));
+    if (deadline.aborted) throw new Error(`连接超时，站点在 ${timeoutMs / 1000} 秒内未响应`);
+    const message = (error as Error).message || '连接失败，请检查接口配置';
+    throw new Error(key ? message.replaceAll(key, '••••') : message);
   }
-  return [];
+}
+
+export async function reconnectLiveApi(): Promise<string> {
+  const live = getLiveApiState();
+  const active = getActiveApiEntry()?.id;
+  const models = await probeChatConfiguration(live, 'models', { useActiveCredentials: true, timeoutMs: 10000 });
+  const stillCurrent = () => {
+    const current = getLiveApiState();
+    return ctx().mainApi === 'openai' && current.source === live.source && current.url === live.url
+      && current.model === live.model && getActiveApiEntry()?.id === active;
+  };
+  if (!stillCurrent()) {
+    throw new Error('检测期间已更换连接，请对当前接口重试');
+  }
+  if (!models.length) return '接口已响应，未返回模型列表';
+  void stModule('/script.js').then((host) => {
+    if (stillCurrent()) host?.setOnlineStatus?.('已连接');
+  }).catch(() => undefined);
+  return `连接成功 · 站点返回 ${models.length} 个模型`;
 }
 
 function extractModelIds(payload: Any): string[] {
@@ -889,7 +947,7 @@ function extractModelIds(payload: Any): string[] {
  * - 优先走酒馆服务端 `/api/backends/chat-completions/status` 代转发，彻底绕开火山方舟、天翼云等国内云厂商浏览器的 CORS 预检 404 与 `Access-Control-Allow-Origin: *,*` 拦截，且不会改写酒馆当前聊天配置或全局密钥；
  * - 若处于无酒馆后端的离线预览环境，再回退浏览器直连 `GET <base>/models`。
  */
-export async function fetchModelsFromEndpoint(rawUrl: string, apiKey: string, source = 'openai'): Promise<string[]> {
+export async function fetchModelsFromEndpoint(rawUrl: string, apiKey: string, source = 'openai', signal = AbortSignal.timeout(12000)): Promise<string[]> {
   const base = normalizeOpenAiBaseUrl(rawUrl);
   if (!base) throw new Error('请先填写接口地址（如 https://.../v1）');
   const cleanKey = apiKey.trim();
@@ -918,6 +976,7 @@ export async function fetchModelsFromEndpoint(rawUrl: string, apiKey: string, so
         method: 'POST',
         headers: c.getRequestHeaders(),
         body: JSON.stringify(proxyBody),
+        signal,
       });
       if (resp.ok) {
         const data: Any = await resp.json();
@@ -939,11 +998,12 @@ export async function fetchModelsFromEndpoint(rawUrl: string, apiKey: string, so
     }
   }
 
+  signal.throwIfAborted();
   const endpoint = /\/models$/i.test(base) ? base : `${base}/models`;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
   try {
-    const res = await fetch(endpoint, { method: 'GET', headers });
+    const res = await fetch(endpoint, { method: 'GET', headers, signal });
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 140);
       throw new Error(`HTTP ${res.status}${detail ? `：${detail}` : ''}`);
@@ -1201,7 +1261,7 @@ export async function requestChatViaStProxy(opts: {
       body: JSON.stringify(proxyPayload),
       signal: opts.signal,
     });
-    if (resp.status !== 404) {
+    if (resp.status !== 404 || opts.nativePayload) {
       if (!resp.ok) {
         const detail = (await resp.text().catch(() => '')).slice(0, 180);
         throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ''}`);
