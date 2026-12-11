@@ -150,7 +150,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
       </button>)}
       <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
-        原生 ↗
+        原生面板 ↗
       </button>
     </div>
     {chat ? <div class="stm-api-v5-card">
@@ -171,7 +171,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         role={connectionResult.error ? 'alert' : 'status'}>{connectionResult.text}</p>}
       {chatEnabled ? <>
         <button type="button" class="stm-api-v5-model-line" onClick={onModelPick}>
-          <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small class="stm-inline-chev-text"><span>换模型</span><RspChevron size={12} /></small>
+          <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small class="stm-inline-chev-text">换模型<RspChevron size={12} /></small>
         </button>
         {hold !== null && modelHolder() === 'card' && card?.avatar && <div class="stm-api-v5-lock stm-api-v5-between">
           <small>「{hold}」用专属模型，换别的角色才生效</small>

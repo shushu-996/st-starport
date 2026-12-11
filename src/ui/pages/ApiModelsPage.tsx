@@ -209,7 +209,7 @@ export function ApiModelsPage() {
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
           <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
-            原生 ↗
+            原生面板 ↗
           </button>
         </div>
         <div class="stm-api-v5-card">

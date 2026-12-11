@@ -9184,7 +9184,11 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
       <span class="st-ps-subbar-spacer"></span>
       <button type="button" class="st-ps-flat-btn st-ps-mobile-save-btn" data-action="execute-${kind}-stitch"
         data-manage-save data-save-mode="${blank ? 'save_as' : 'overwrite'}" ${dirty ? '' : 'disabled'}>
-        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+        <svg class="st-ps-save-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+          <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/>
+          <path d="M7 3v4a1 1 0 0 0 1 1h7"/>
+        </svg>
         <span>保存</span>
       </button>
       ${renderManagePopover('resource', `${noun}操作`, 'ellipsis', [

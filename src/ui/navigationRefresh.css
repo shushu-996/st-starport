@@ -407,10 +407,20 @@ html.stn-look.stn-look-light .stn-bgshade {
   gap: 6px;
 }
 
+.stm-api-v5 button.stm-subtabs-native-btn,
 .stm-subtabs-native-btn {
   margin-left: auto;
   flex: none;
-  padding: 4px 2px;
+  padding: 4px 2px !important;
+  min-height: auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--accent, var(--stnd-accent, #4578f6)) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
   white-space: nowrap;
 }
 
@@ -570,30 +580,37 @@ html.stn-look.stn-look-light .stn-bgshade {
     background: var(--accent, var(--stnd-accent, #4578f6));
   }
 
-  /* P1 预设 / 世界书手机端：保存按钮做成舒适带图标圆角胶囊（图 2 风格），导出/另存收进 ···，取消常规态底栏 */
+  /* P1 预设 / 世界书手机端：保存按钮做成圆润带线性软盘图标胶囊（图 2 风格，!important 防止被动态加载的 stitcher.css 覆盖） */
   .st-ps-flat-manage .st-ps-mobile-save-btn {
     display: inline-flex !important;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    min-height: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 30%, transparent);
-    background: color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 14%, var(--manage-soft, transparent));
-    color: var(--manage-accent, var(--accent, #4578f6));
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    min-height: 31px !important;
+    height: 31px !important;
+    padding: 0 14px !important;
+    border-radius: 999px !important;
+    border: 1px solid color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 28%, transparent) !important;
+    background: color-mix(in srgb, var(--manage-accent, var(--accent, #4578f6)) 13%, var(--manage-soft, transparent)) !important;
+    color: var(--manage-accent, var(--accent, #4578f6)) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    flex: none !important;
+  }
+
+  .st-ps-flat-manage .st-ps-mobile-save-btn .st-ps-save-svg {
+    display: block;
     flex: none;
   }
 
   .st-ps-flat-manage .st-ps-mobile-save-btn:disabled {
-    opacity: 0.45;
-    border-color: var(--manage-line, var(--hair));
-    background: var(--manage-soft, var(--g3));
-    color: var(--manage-muted, var(--t2));
+    opacity: 0.5 !important;
+    border-radius: 999px !important;
+    border-color: var(--manage-line, var(--hair)) !important;
+    background: var(--manage-soft, var(--g3)) !important;
+    color: var(--manage-muted, var(--t2)) !important;
   }
 
   .st-ps-mobile-only-menu-item {
@@ -756,6 +773,17 @@ html.stn-look.stn-look-light .stn-bgshade {
     background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 13%, transparent);
     color: var(--accent, var(--stnd-accent, #4c7ef3));
     font-weight: 600;
+  }
+
+  /* 修复 style.css:12250 的 margin-top:-8px 导致的顶部局促，还原图 2 对称 12px 上下呼吸感 */
+  .stm-api-v5-page > .stm-api-v5 {
+    padding-top: 12px !important;
+    gap: 12px !important;
+  }
+
+  .stm-api-v5-page > .stm-api-v5 > .stm-sub-tabs:first-child {
+    margin-top: 0 !important;
+    margin-inline: 0 !important;
   }
 
   .stm-api-v5 > .stm-sub-tabs > .stm-chip-btn {
