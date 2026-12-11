@@ -95,10 +95,12 @@ export function HubMastheadSwitcher({
   current,
   subLabel,
   showCharAvatar = false,
+  compactLabel = false,
 }: {
   current: HubTargetId;
   subLabel?: string;
   showCharAvatar?: boolean;
+  compactLabel?: boolean;
 }) {
   void charsTick.value;
   const [open, setOpen] = useState(false);
@@ -149,7 +151,7 @@ export function HubMastheadSwitcher({
       <button
         ref={btnRef}
         type="button"
-        class={`stm-masthead stm-masthead-btn ${open ? 'is-open' : ''}`}
+        class={`stm-masthead stm-masthead-btn ${compactLabel ? 'is-compact' : ''} ${open ? 'is-open' : ''}`}
         title="点击快速切换：星航台 / 星绘 / 星声 / 当前对话"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -158,11 +160,17 @@ export function HubMastheadSwitcher({
           setOpen((v) => !v);
         }}
       >
-        <b>{APP_NAME}</b>
-        {displaySub && (
+        {compactLabel ? (
+          <b class="stm-masthead-compact">{displaySub || APP_NAME}</b>
+        ) : (
           <>
-            <span class="stm-masthead-sep">·</span>
-            <span class="stm-masthead-sub">{displaySub}</span>
+            <b>{APP_NAME}</b>
+            {displaySub && (
+              <>
+                <span class="stm-masthead-sep">·</span>
+                <span class="stm-masthead-sub">{displaySub}</span>
+              </>
+            )}
           </>
         )}
         {char && (

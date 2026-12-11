@@ -117,6 +117,7 @@ export function SheetHost() {
     <HubMastheadSwitcher
       current={isPaintSolo ? 'paint' : isVoiceSolo ? 'voice' : 'hub'}
       subLabel={subLabel}
+      compactLabel={phone}
     />
   );
   const resetKey = `${globalTab.value}:${stack.length}:${stack[stack.length - 1]?.back ?? ''}`;

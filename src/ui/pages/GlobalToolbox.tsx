@@ -21,6 +21,7 @@ import {
   unpinGlobalTab,
   type GlobalTabPrefs,
 } from '../../core/tabPrefs';
+import { recordRecentModule, type ModuleSearchEntry } from '../../core/recentModules';
 import { APP_NAME, askText, confirmText, ctx, currentCharacter, loaded, saveSettings, settings, toast, type Any } from '../../st/st';
 import { createPersona, currentPersona, deletePersona, lockChatPersona, personaCards, personaDesc, personaImage, personaLabel, personaName, personaThumb, personaTitle, pickAvatar, renamePersona, setPersonaAvatar, setPersonaDesc, setPersonaTitle, switchUserAvatarSafely, type PickedAvatar } from '../../st/personas';
 import {
@@ -2365,22 +2366,53 @@ const GLOBAL_TAB_CATEGORY_LABEL: Record<GlobalTab, string> = (() => {
 })();
 
 const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
-  cards: '角色 卡片 书架 列表',
-  personas: '人设 衣柜 user persona',
-  illust: '星绘 生图 画图 插图 nai',
-  voice: '星声 配音 语音 tts',
-  presets: '预设 提示词 prompt',
-  worlds: '世界书 设定 lorebook wi',
-  models: '模型 api 接口 连接 配置',
-  regex: '正则 替换 regex',
-  looks: '主题 美化 外观 样式 css',
-  plugins: '扩展 插件 extension',
-  scripts: '脚本 酒馆助手 script',
+  cards: '角色 卡片 书架 列表 分组 角色总表 cards',
+  personas: '人设 衣柜 快照 user persona wardrobe',
+  illust: '星绘 生图 画图 插图 锁脸 画师串 nai illust',
+  voice: '星声 配音 语音 音色 tts voice',
+  presets: '预设 提示词 缝合 生成参数 prompt preset',
+  worlds: '世界书 设定 词条 lorebook wi world',
+  models: '模型 api 接口 连接 副api 副 api mvu 嵌入 重排序 配置 model',
+  regex: '正则 替换 隐藏思考 清理 regex',
+  looks: '主题 美化 外观 样式 背景 字体 css theme look',
+  plugins: '扩展 插件 查重 更新 安装 extension plugin',
+  scripts: '脚本 酒馆助手 前端 script',
   settings: '常规设置 酒馆设置 原版面板 格式化 用户设置 general settings',
-  notebook: '手账 笔记 记录',
-  backup: '备份 导出 恢复',
-  wishes: '许愿池 抽卡 反馈',
+  notebook: '手账 笔记 备忘 金句 记录 notebook',
+  backup: '备份 导出 恢复 存档 backup',
+  wishes: '许愿池 抽卡 反馈 wish',
 };
+
+const GLOBAL_TAB_DESCRIPTIONS: Record<GlobalTab, string> = {
+  cards: '角色卡总览、分类文件夹与配套管理',
+  personas: 'User 人设、状态快照与常用预设衣柜',
+  illust: '剧情配图、画师串、Vibe 与角色锁脸',
+  voice: '角色音色配置、群像分角色与剧情朗读',
+  presets: '提示词排序管理、双栏缝合与生成参数',
+  worlds: '世界书条目管理、双栏缝合与全局世界书',
+  models: '对话/嵌入/重排序连接库、模型绑定与 MVU 副 API',
+  regex: '全局/预设/角色卡正则快切、分组与批量整理',
+  looks: '主题美化库、配色排版工坊与聊天背景',
+  plugins: '扩展启用停用、版本更新与同类插件查重',
+  scripts: '酒馆助手全局/预设/角色卡脚本开关与管理',
+  settings: '酒馆常用设置、原版面板与开关总览',
+  notebook: '小剧场指令备忘录与聊天金句摘录',
+  backup: '星港配置导出导入与世界书备份记录',
+  wishes: '向开发者投递需求与问题反馈',
+};
+
+export const GLOBAL_TAB_SEARCH_META: readonly ModuleSearchEntry[] = HORIZONTAL_GLOBAL_TABS.map((id) => ({
+  id,
+  label: GLOBAL_TAB_LABELS[id],
+  group: GLOBAL_TAB_CATEGORY_LABEL[id] ?? '',
+  desc: GLOBAL_TAB_DESCRIPTIONS[id] ?? '',
+  aliases: GLOBAL_TAB_SEARCH_ALIASES[id] ?? '',
+}));
+
+export function isGlobalTabPinned(tab: GlobalTab): boolean {
+  const prefs = readGlobalTabPrefs();
+  return resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, tab, TAB_PREF_OPTIONS).pinnedTabs.includes(tab);
+}
 
 const globalTabPrefsTick = signal(0);
 
@@ -2404,13 +2436,13 @@ function withDesktopTabOrder(next: GlobalTabPrefs<GlobalTab> | undefined, prev?:
   return { ...next, desktopOrder: prev?.desktopOrder ?? prev?.order ?? [] };
 }
 
-function GridFourIcon() {
+export function GridFourIcon({ size = 12 }: { size?: number } = {}) {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-      <rect x="3" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="3" width="7" height="7" rx="1" />
-      <rect x="3" y="14" width="7" height="7" rx="1" />
-      <rect x="14" y="14" width="7" height="7" rx="1" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
     </svg>
   );
 }
@@ -2906,12 +2938,31 @@ function GlobalTabsAllDrawer({
   );
 }
 
-export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailing?: ComponentChildren } = {}) {
+export function GlobalTabs({
+  vertical,
+  trailing,
+  hideAllTrigger = false,
+  drawerOpen: controlledDrawerOpen,
+  onDrawerOpenChange,
+}: {
+  vertical?: boolean;
+  trailing?: ComponentChildren;
+  hideAllTrigger?: boolean;
+  drawerOpen?: boolean;
+  onDrawerOpenChange?: (open: boolean) => void;
+} = {}) {
   const cur = globalTab.value;
   const barRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [innerDrawerOpen, setInnerDrawerOpen] = useState(false);
+  const drawerOpen = controlledDrawerOpen !== undefined ? controlledDrawerOpen : innerDrawerOpen;
+  const setDrawerOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolvedNext = typeof next === 'function' ? next(drawerOpen) : next;
+    if (onDrawerOpenChange) onDrawerOpenChange(resolvedNext);
+    else setInnerDrawerOpen(resolvedNext);
+  };
   const [custOpen, setCustOpen] = useState(false);
+  const [fade, setFade] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
   const prefs = readGlobalTabPrefs();
   const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, cur, TAB_PREF_OPTIONS);
   const displaySet = new Set<GlobalTab>(resolved.displayTabs);
@@ -2929,6 +2980,26 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
       activeEl.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     }
   }, [cur, vertical, resolved.pinnedTabs]);
+
+  useEffect(() => {
+    if (vertical) return;
+    const el = trackRef.current;
+    if (!el) return;
+    const syncFade = () => {
+      const left = el.scrollLeft > 4;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    syncFade();
+    el.addEventListener('scroll', syncFade, { passive: true });
+    window.addEventListener('resize', syncFade);
+    const raf = requestAnimationFrame(syncFade);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', syncFade);
+      window.removeEventListener('resize', syncFade);
+    };
+  }, [vertical, resolved.pinnedTabs, cur]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -2983,8 +3054,12 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
 
   return (
     <>
-      <div ref={barRef} class="stm-gtabs-bar">
-        <div class="stm-gtabs-scroll-wrap">
+      <div ref={barRef} class={`stm-gtabs-bar ${hideAllTrigger ? 'is-full-width' : ''}`}>
+        <div
+          class="stm-gtabs-scroll-wrap"
+          data-fade-left={fade.left ? '1' : undefined}
+          data-fade-right={fade.right ? '1' : undefined}
+        >
           <div ref={trackRef} class="stm-gtabs-track" role="tablist" aria-label="全局管理常驻分区">
             {resolved.pinnedTabs.map((t) => (
               <button
@@ -2995,6 +3070,7 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
                 class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
                 onClick={() => {
                   setDrawerOpen(false);
+                  recordRecentModule(t);
                   setGlobalTab(t);
                 }}
               >
@@ -3003,21 +3079,25 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
             ))}
           </div>
         </div>
-        <div class="stm-gtabs-trail">
-          <button
-            type="button"
-            class={`stm-gtab-all-btn ${drawerOpen || !isPinnedActive ? 'is-open' : ''}`}
-            aria-label={isPinnedActive ? '全部模块' : `全部模块，当前：${GLOBAL_TAB_LABELS[cur]}`}
-            aria-expanded={drawerOpen}
-            aria-haspopup="dialog"
-            title="查看全部模块、搜索或自定义顶栏页签"
-            onClick={() => setDrawerOpen((v) => !v)}
-          >
-            <GridFourIcon />
-            <span>{!isPinnedActive ? GLOBAL_TAB_LABELS[cur] : '全部'}</span>
-          </button>
-          {trailing}
-        </div>
+        {(!hideAllTrigger || trailing) && (
+          <div class="stm-gtabs-trail">
+            {!hideAllTrigger && (
+              <button
+                type="button"
+                class={`stm-gtab-all-btn ${drawerOpen || !isPinnedActive ? 'is-open' : ''}`}
+                aria-label={isPinnedActive ? '全部模块' : `全部模块，当前：${GLOBAL_TAB_LABELS[cur]}`}
+                aria-expanded={drawerOpen}
+                aria-haspopup="dialog"
+                title="查看全部模块、搜索或自定义顶栏页签"
+                onClick={() => setDrawerOpen((v) => !v)}
+              >
+                <GridFourIcon />
+                <span>{!isPinnedActive ? GLOBAL_TAB_LABELS[cur] : '全部'}</span>
+              </button>
+            )}
+            {trailing}
+          </div>
+        )}
       </div>
       {drawerOpen && (
         <GlobalTabsAllDrawer
@@ -3028,6 +3108,7 @@ export function GlobalTabs({ vertical, trailing }: { vertical?: boolean; trailin
           hiddenCount={hiddenCount}
           onPick={(t) => {
             setDrawerOpen(false);
+            recordRecentModule(t);
             setGlobalTab(t);
           }}
           onOpenManage={() => {
