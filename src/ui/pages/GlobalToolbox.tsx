@@ -2876,6 +2876,7 @@ export function GlobalTabs({
   const cur = globalTab.value;
   const barRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const dragSuppressClickRef = useRef(false);
   const [innerDrawerOpen, setInnerDrawerOpen] = useState(false);
   const drawerOpen = controlledDrawerOpen !== undefined ? controlledDrawerOpen : innerDrawerOpen;
   const setDrawerOpen = (next: boolean | ((prev: boolean) => boolean)) => {
@@ -2887,6 +2888,7 @@ export function GlobalTabs({
   const [fade, setFade] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
   const prefs = readGlobalTabPrefs();
   const resolved = resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, cur, TAB_PREF_OPTIONS);
+  const pinnedKey = resolved.pinnedTabs.join(',');
   const displaySet = new Set<GlobalTab>(resolved.displayTabs);
   const hiddenSet = useMemo(
     () => new Set<GlobalTab>(resolved.allOrdered.filter((x) => !x.visible).map((x) => x.tab)),
@@ -2895,13 +2897,14 @@ export function GlobalTabs({
   const hiddenCount = HORIZONTAL_GLOBAL_TABS.length - resolved.visibleTabs.length;
   const isPinnedActive = resolved.pinnedTabs.includes(cur);
 
+  // 仅在切换页签或常驻列表内容真正变化时把当前项滚入视野；严禁依赖每次新建的 pinnedTabs 数组引用，否则滑动触发 setFade 重渲染后会瞬间弹回原点
   useEffect(() => {
     if (vertical) return;
     const activeEl = trackRef.current?.querySelector<HTMLElement>('.stm-gtab-item.active');
     if (activeEl && typeof activeEl.scrollIntoView === 'function') {
       activeEl.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     }
-  }, [cur, vertical, resolved.pinnedTabs]);
+  }, [cur, vertical, pinnedKey]);
 
   useEffect(() => {
     if (vertical) return;
@@ -2915,13 +2918,53 @@ export function GlobalTabs({
     syncFade();
     el.addEventListener('scroll', syncFade, { passive: true });
     window.addEventListener('resize', syncFade);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncFade) : null;
+    ro?.observe(el);
     const raf = requestAnimationFrame(syncFade);
     return () => {
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       el.removeEventListener('scroll', syncFade);
       window.removeEventListener('resize', syncFade);
     };
-  }, [vertical, resolved.pinnedTabs, cur]);
+  }, [vertical, pinnedKey, cur]);
+
+  const handleTrackWheel = (e: WheelEvent) => {
+    const el = trackRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  };
+
+  const handleTrackPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const el = trackRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    const startX = e.clientX;
+    const startLeft = el.scrollLeft;
+    let dragged = false;
+    const onMove = (mv: PointerEvent) => {
+      const dx = mv.clientX - startX;
+      if (!dragged && Math.abs(dx) > 5) dragged = true;
+      if (dragged) {
+        el.scrollLeft = startLeft - dx;
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (dragged) {
+        dragSuppressClickRef.current = true;
+        setTimeout(() => { dragSuppressClickRef.current = false; }, 0);
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -2982,7 +3025,14 @@ export function GlobalTabs({
           data-fade-left={fade.left ? '1' : undefined}
           data-fade-right={fade.right ? '1' : undefined}
         >
-          <div ref={trackRef} class="stm-gtabs-track" role="tablist" aria-label="全局管理常驻分区">
+          <div
+            ref={trackRef}
+            class="stm-gtabs-track"
+            role="tablist"
+            aria-label="全局管理常驻分区"
+            onWheel={handleTrackWheel}
+            onPointerDown={handleTrackPointerDown}
+          >
             {resolved.pinnedTabs.map((t) => (
               <button
                 key={t}
@@ -2990,7 +3040,11 @@ export function GlobalTabs({
                 role="tab"
                 aria-selected={cur === t}
                 class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
-                onClick={() => {
+                onClick={(e) => {
+                  if (dragSuppressClickRef.current) {
+                    e.preventDefault();
+                    return;
+                  }
                   setDrawerOpen(false);
                   recordRecentModule(t);
                   setGlobalTab(t);
