@@ -8,11 +8,12 @@
 import type { ModelChoice } from '../core/cards';
 import { ctx, loaded, runSlash, slashQuote, toast, type Any } from '../st/st';
 import { track } from '../st/busy';
+import { getApiSourceMeta } from './studio/apiSources';
 
 export type { ModelChoice };
 
 export const SOURCE_LABEL: Record<string, string> = {
-  openrouter: 'OpenRouter', openai: 'OpenAI', claude: 'Claude', makersuite: 'Google AI Studio', vertexai: 'Vertex AI',
+  openrouter: 'OpenRouter', openai: 'OpenAI', openai_responses: 'OpenAI Responses', claude: 'Claude', makersuite: 'Google AI Studio', vertexai: 'Vertex AI',
   deepseek: 'DeepSeek', custom: '自定义（OpenAI 兼容）', mistralai: 'Mistral', xai: 'xAI', groq: 'Groq', cohere: 'Cohere',
   perplexity: 'Perplexity', ai21: 'AI21', electronhub: 'Electron Hub', chutes: 'Chutes', nanogpt: 'NanoGPT', aimlapi: 'AI/ML API',
   pollinations: 'Pollinations', moonshot: 'Moonshot', fireworks: 'Fireworks', cometapi: 'CometAPI', azure_openai: 'Azure OpenAI',
@@ -73,8 +74,8 @@ export function modelLabel(m: ModelChoice): string {
  * 没连过、或者这个来源酒馆不给列表（比如自定义），就是空的。
  */
 export function stModelList(source: string): { id: string; label: string }[] {
-  const sel = document.querySelector<HTMLSelectElement>(`#model_${source === 'makersuite' ? 'google' : source}_select`);
-  if (!sel) return [];
+  const sel = document.querySelector<HTMLSelectElement>(getApiSourceMeta(source).modelSel);
+  if (!sel?.options) return [];
   const seen = new Set<string>();
   return [...sel.options].filter((o) => o.value && !seen.has(o.value) && (seen.add(o.value), true)).map((o) => ({ id: o.value, label: o.textContent?.trim() || o.value }));
 }

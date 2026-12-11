@@ -25,7 +25,8 @@ import {
   apiVaultEntries,
   apiVaultLoaded,
   ensureApiVaultLoaded,
-  fetchModelsFromEndpoint,
+  findApiVaultEntry,
+  probeChatConfiguration,
   type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { currentModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
@@ -1729,7 +1730,9 @@ export function FullScreenPresetModelPicker({
     if (!activeEndpoint?.url || fetchingId) return;
     setFetchingId(activeEndpoint.id);
     try {
-      const list = await fetchModelsFromEndpoint(activeEndpoint.url, activeEndpoint.apiKey || '', activeEndpoint.source);
+      const entry = findApiVaultEntry(activeEndpoint.id.slice('vault:'.length));
+      if (!entry) return;
+      const list = await probeChatConfiguration(entry, 'models');
       setFetchedModels((prev) => ({ ...prev, [activeEndpoint.id]: list }));
       toast('success', `已拉取 ${list.length} 个模型`);
     } catch (e) {

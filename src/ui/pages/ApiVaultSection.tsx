@@ -1,448 +1,304 @@
 import { useEffect, useState } from 'preact/hooks';
-import { normalizeOpenAiBaseUrl } from '../../core/illust';
-import { confirmText, toast } from '../../st/st';
+import { toMvuStoredApiUrl } from '../../core/mvu';
+import { currentCharacter, toast } from '../../st/st';
+import { heldByCard, modelHolder } from '../../tools/env/setup';
+import { activeConnection, modelsApply, type ModelChoice } from '../../tools/model';
+import { apiAddressLabel, scanPluginApis, type ScannedApi } from '../../tools/studio/apiImport';
 import {
-  API_SOURCES,
-  activeVaultId,
-  apiLiveTick,
-  apiVaultEntries,
-  applyApiVaultEntry,
-  deleteApiVaultEntry,
-  ensureApiLiveEventsBound,
-  ensureApiVaultLoaded,
-  fetchModelsFromEndpoint,
-  findMatchedActiveVaultEntry,
-  getApiSourceMeta,
-  getLiveApiState,
-  getNativeConnectionProfiles,
-  inferApiGroup,
-  saveApiVaultEntry,
-  switchNativeProfile,
-  type ApiVaultEntry,
+  apiLiveTick, apiVaultEntries, applyApiVaultEntry, auxiliaryApiEntries, deleteApiVaultEntries,
+  canApplyApiEntryWithoutKey, ensureApiVaultLoaded, getActiveApiEntry, getApiDeletionBlocks, getApiDeletionSnapshotWarnings, getApiLibrarySort, getApiSourceMeta, getLiveApiSecretId, getLiveApiState, readApiEntryKey,
+  inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, saveApiVaultEntry, setApiLibrarySort,
+  type ApiLibrarySort, type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
-import { Section } from './parts';
+import { ApiMvuPicker, useMvuApiEntry } from './ApiMvuPicker';
+import { ApiV5Editor } from './ApiV5Editor';
+import { ApiDialog, ApiSearch } from './ApiV5Parts';
 
-export function ApiVaultSection() {
+const MODE_NAMES = { cc: '对话', embed: '嵌入', rerank: '重排序' } as const;
+const PAGE_SIZE = 8;
+
+type Dialog =
+  | { type: 'edit'; entry?: Partial<ApiVaultEntry> }
+  | { type: 'more' | 'mvu' | 'key'; entry: ApiVaultEntry }
+  | { type: 'delete'; ids: string[] }
+  | { type: 'scan'; items: ScannedApi[] }
+  | { type: 'legacy' };
+
+function Plug({ active = false }: { active?: boolean }) {
+  return <span class={`stm-api-v5-plug ${active ? 'active' : ''}`}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 3v5m8-5v5M6 8h12v2a6 6 0 0 1-12 0V8Zm6 8v4m-2 0h4" />
+    </svg>
+  </span>;
+}
+
+export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvuApplied }: {
+  globalModel: ModelChoice | null;
+  onModelPick: () => void;
+  onCardBinding: (avatar: string) => void;
+  onMvuApplied: () => void;
+}) {
   void apiLiveTick.value;
-  const [editing, setEditing] = useState<Partial<ApiVaultEntry> | null>(null);
-  const [fetching, setFetching] = useState(false);
-  const [applying, setApplying] = useState<string | null>(null);
-  const [switchingNative, setSwitchingNative] = useState(false);
-  const [models, setModels] = useState<string[]>([]);
-  const [groupFilter, setGroupFilter] = useState('ALL');
-  const [nativeQuery, setNativeQuery] = useState('');
-  const [vaultQuery, setVaultQuery] = useState('');
-  const [showAllVault, setShowAllVault] = useState(false);
-
-  useEffect(() => {
-    ensureApiLiveEventsBound();
-    void ensureApiVaultLoaded();
-  }, []);
-
-  const entries = apiVaultEntries.value;
+  const [mode, setMode] = useState<ApiMode>('cc');
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState('');
+  const [sort, setSort] = useState(() => getApiLibrarySort('cc'));
+  const [page, setPage] = useState(1);
+  const [editingList, setEditingList] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [proxyKey, setProxyKey] = useState('');
+  const [revealKey, setRevealKey] = useState(false);
+  const chat = mode === 'cc';
+  const chatEnabled = modelsApply();
+  const writable = !chat || chatEnabled;
+  const active = getActiveApiEntry();
   const live = getLiveApiState();
-  const nativeProfiles = getNativeConnectionProfiles();
-  const curId = activeVaultId.value;
+  const readOnlyLive = chatEnabled ? null : activeConnection();
+  const hold = chatEnabled ? heldByCard('model') : null;
+  const card = currentCharacter();
+  const aux = auxiliaryApiEntries.value;
+  const entries = chat ? apiVaultEntries.value : aux.filter((entry) => entry.mode === mode);
+  const groupNames = [...new Set(entries.map((entry) => entry.group).filter(Boolean))];
+  const q = query.trim().toLocaleLowerCase();
+  const filtered = entries.filter((entry) => (!group || entry.group === group)
+    && [entry.name, entry.model, entry.url, entry.group, ...(entry.tags ?? [])].join(' ').toLocaleLowerCase().includes(q));
+  if (sort === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  if (sort === 'recent') filtered.sort((a, b) => (b.lastUsedAt ?? b.updatedAt) - (a.lastUsedAt ?? a.updatedAt));
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visible = filtered.slice(start, start + PAGE_SIZE);
+  const legacy = legacyApiEntries.value;
 
-  const groups = [...new Set(entries.map((e) => e.group).filter(Boolean))];
-  const vq = vaultQuery.trim().toLowerCase();
-  const shown = entries.filter((e) => {
-    if (groupFilter !== 'ALL' && e.group !== groupFilter) return false;
-    if (vq && !`${e.name} ${e.group} ${e.model} ${e.url}`.toLowerCase().includes(vq)) return false;
-    return true;
-  });
-  const VAULT_CAP = 6;
-  const capVault = !vq && groupFilter === 'ALL' && !showAllVault && shown.length > VAULT_CAP;
-  const visibleVault = capVault ? shown.slice(0, VAULT_CAP) : shown;
+  useEffect(() => { void ensureApiVaultLoaded(); }, []);
+  useEffect(() => { setPage(1); }, [query, group, sort, mode]);
 
-  const activeNative = nativeProfiles.find((p) => p.active);
-  const nq = nativeQuery.trim().toLowerCase();
-  const filteredNative = nq ? nativeProfiles.filter((p) => p.name.toLowerCase().includes(nq)) : nativeProfiles;
+  function selectMode(next: ApiMode) {
+    setMode(next); setQuery(''); setGroup(''); setSort(getApiLibrarySort(next)); setSelected([]); setEditingList(false);
+  }
+  const toggle = (id: string) => setSelected((old) => old.includes(id) ? old.filter((value) => value !== id) : [...old, id]);
+  const close = () => { setDialog(null); setProblem(''); setProxyKey(''); setRevealKey(false); };
 
-  const openFromCurrent = () => {
-    const cur = getLiveApiState();
-    setModels([]);
-    setEditing({
-      name: `${cur.meta.short} · ${cur.model || '当前接口'}`,
-      group: inferApiGroup(cur.source, cur.model, ''),
-      source: cur.source,
-      url: cur.url,
-      apiKey: cur.apiKey || '',
-      model: cur.model,
-    });
-  };
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setProblem('');
+    try { await action(); }
+    catch (error) {
+      const text = (error as Error).message;
+      if (dialog) setProblem(text);
+      else toast('warning', text);
+    } finally { setBusy(false); }
+  }
 
-  const openBlank = () => {
-    setModels([]);
-    setEditing({
-      name: '',
-      group: '通用反代',
-      source: 'custom',
-      url: '',
-      apiKey: '',
-      model: '',
-    });
-  };
-
-  const pullModels = async () => {
-    if (!editing) return;
-    setFetching(true);
-    try {
-      const list = await fetchModelsFromEndpoint(editing.url || '', editing.apiKey || '', editing.source || 'custom');
-      setModels(list);
-      if (list.length && !editing.model) {
-        setEditing({ ...editing, model: list[0] });
+  async function selectConnection(entry: ApiVaultEntry, key = '') {
+    if (entry.url && entry.secretId && !entry.apiKey && !key) {
+      const def = getApiSourceMeta(entry.source);
+      if (def.urlMode === 'proxy' && !canApplyApiEntryWithoutKey(entry) && !await readApiEntryKey(entry)) {
+        setDialog({ type: 'key', entry });
+        return;
       }
-      toast(list.length ? 'success' : 'info', list.length ? `成功拉取 ${list.length} 个模型` : '接口未返回模型列表');
-    } catch (err) {
-      toast('warning', `拉取模型失败：${(err as Error)?.message ?? '请检查地址与密钥'}`);
-    } finally {
-      setFetching(false);
     }
-  };
+    if (await applyApiVaultEntry(entry, key)) close();
+  }
 
-  const submitEdit = async () => {
-    if (!editing) return;
-    if (!editing.name?.trim()) {
-      toast('warning', '请填写一个好记的连接名称');
-      return;
-    }
-    await saveApiVaultEntry({
-      id: editing.id,
-      name: editing.name,
-      group: editing.group || '',
-      source: editing.source || 'custom',
-      url: editing.url || '',
-      apiKey: editing.apiKey || '',
-      model: editing.model || '',
+  function saveCurrent() {
+    void run(async () => {
+      const secretId = await getLiveApiSecretId(live.source);
+      setDialog({ type: 'edit', entry: {
+        name: active ? `${active.name} (副本)` : `${live.meta.short} · ${live.model || '当前接口'}`,
+        source: live.source, model: live.model, url: live.url,
+        group: active?.group || inferApiGroup(live.source, live.model, ''),
+        secretId, apiKey: live.apiKey, azureDeployment: live.azureDeployment, azureApiVersion: live.azureApiVersion, workersAccountId: live.workersAccountId,
+      } });
     });
-    setEditing(null);
-    toast('success', '已存入本地 API 连接库');
-  };
+  }
 
-  const activeVaultEntry = findMatchedActiveVaultEntry(entries, live, curId, activeNative);
-  const isEntryActive = (rec: ApiVaultEntry): boolean => Boolean(activeVaultEntry && activeVaultEntry.id === rec.id);
-  const activeBannerLabel = activeNative?.name || activeVaultEntry?.name || '';
+  function scan() {
+    const items = scanPluginApis().filter((candidate) => !apiVaultEntries.value.some((entry) =>
+      entry.name === candidate.name && entry.url.replace(/\/+$/, '') === candidate.url.replace(/\/+$/, '') && entry.model === candidate.model));
+    setSelected(items.map((entry) => entry.id));
+    setDialog({ type: 'scan', items });
+  }
 
-  return (
-    <Section
-      title="API 连接保险箱"
-      hint="点击即可整套切换渠道、地址、Key 与模型，并自动同步至「酒馆连接预设」（密钥存入酒馆加密库，跨页与星绘副 API 均可直接复用）。"
-      actions={
-        <>
-          <button type="button" class="stm-ghost-pill" onClick={openFromCurrent}>
-            <i class="fa-solid fa-camera" aria-hidden="true" /> 存当前
-          </button>
-          <button type="button" class="stm-ghost-pill primary" onClick={openBlank}>
-            <i class="fa-solid fa-plus" aria-hidden="true" /> 新建
-          </button>
-        </>
-      }
-    >
-      <div class="stm-api-live-banner">
-        <span>
-          <i class="fa-solid fa-bolt" aria-hidden="true" /> 当前生效：
-          {activeBannerLabel ? <><b>{activeBannerLabel}</b> · <span>{live.meta.short}</span></> : <b>{live.meta.short}</b>}
-          {live.model && <> · <code>{live.model}</code></>}
-          {live.url && <small class="stn-muted"> ({live.url.replace(/^https?:\/\//, '').slice(0, 36)})</small>}
-        </span>
+  return <section class="stm-api-v5">
+    {isLukerApiHost() && <div class="stm-api-v5-l3" role="tablist" aria-label="连接类型">
+      {(['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" role="tab"
+        aria-selected={mode === value} onClick={() => selectMode(value)}>
+        {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
+      </button>)}
+    </div>}
+    {chat ? <div class="stm-api-v5-card">
+      <div class="stm-api-v5-live">
+        <Plug active />
+        <div class="stm-api-v5-info">
+          <b>{readOnlyLive?.api || active?.name || live.meta.label}</b>
+          <small>{readOnlyLive?.model || apiAddressLabel(live)}</small>
+        </div>
+        <div class="stm-api-v5-actions">
+          <button type="button" disabled={!chatEnabled || busy} onClick={() => void run(async () => {
+            if (active) await selectConnection(active);
+            else document.querySelector<HTMLElement>('#api_button_openai')?.click();
+          })}>↻ 重连</button>
+          <button type="button" disabled={!chatEnabled || busy} onClick={saveCurrent}>存当前</button>
+        </div>
       </div>
+      {chatEnabled ? <>
+        <button type="button" class="stm-api-v5-model-line" onClick={onModelPick}>
+          <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small>换模型 ⌄</small>
+        </button>
+        {hold !== null && modelHolder() === 'card' && card?.avatar && <div class="stm-api-v5-lock stm-api-v5-between">
+          <small>「{hold}」用专属模型，换别的角色才生效</small>
+          <button type="button" class="link" onClick={() => onCardBinding(String(card.avatar))}>去改本卡 ›</button>
+        </div>}
+      </> : <small class="stm-api-v5-caption">切回聊天补全后可修改 API 配置。</small>}
+    </div> : <p class="stm-api-v5-caption">{mode === 'embed'
+      ? '供向量存储、记忆图等插件选用，不影响当前聊天连接'
+      : '供向量检索、记忆重排等插件选用，不影响当前聊天连接'}</p>}
 
-      {nativeProfiles.length > 0 && (
-        <div class="stm-api-native-strip">
-          <div class="stn-field">
-            <span class="stn-field-head">
-              <span class="stn-field-label">
-                <i class="fa-solid fa-plug" aria-hidden="true" /> 酒馆连接预设 ({nativeProfiles.length})
-              </span>
-              {activeNative && (
-                <button
-                  type="button"
-                  class="stm-ghost-pill"
-                  disabled={switchingNative}
-                  title={`重新应用连接预设「${activeNative.name}」的接口地址与模型`}
-                  onClick={() => {
-                    setSwitchingNative(true);
-                    void switchNativeProfile(activeNative.id).finally(() => setSwitchingNative(false));
-                  }}
-                >
-                  <i class={`fa-solid ${switchingNative ? 'fa-spinner fa-spin' : 'fa-rotate-right'}`} aria-hidden="true" />
-                  {switchingNative ? '切换中' : '重连'}
-                </button>
-              )}
-            </span>
-            <select
-              class="text_pole stn-select stm-api-native-select"
-              disabled={switchingNative}
-              value={activeNative?.id ?? ''}
-              onChange={(e) => {
-                const v = (e.currentTarget as HTMLSelectElement).value;
-                if (!v) return;
-                setSwitchingNative(true);
-                void switchNativeProfile(v).finally(() => setSwitchingNative(false));
-              }}
-            >
-              {!activeNative && <option value="">— 未选用连接预设（点此切换） —</option>}
-              {nativeProfiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.active ? `✓ ${p.name}（当前）` : p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          {nativeProfiles.length <= 5 ? (
-            <div class="stm-folder-pills" style={{ marginTop: '6px' }}>
-              {nativeProfiles.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={switchingNative}
-                  class={`stm-pill ${p.active ? 'active' : ''}`}
-                  onClick={() => {
-                    setSwitchingNative(true);
-                    void switchNativeProfile(p.id).finally(() => setSwitchingNative(false));
-                  }}
-                >
-                  <i class="fa-solid fa-plug" aria-hidden="true" /> {p.name}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <details class="stm-fold" style={{ marginTop: '6px' }}>
-              <summary>
-                <span class="stm-fold-lead">
-                  <i class="fa-solid fa-chevron-right stm-fold-chev" /> 展开全部 {nativeProfiles.length} 个连接插头标签
-                </span>
-                <span class="stm-fold-meta">{switchingNative ? '正在切换…' : activeNative ? `当前：${activeNative.name}` : '未选用连接预设'}</span>
-              </summary>
-              <div class="stm-fold-body">
-                {nativeProfiles.length > 8 && (
-                  <input
-                    type="search"
-                    class="text_pole stn-input"
-                    placeholder={`搜索 ${nativeProfiles.length} 个连接预设名称…`}
-                    value={nativeQuery}
-                    onInput={(e) => setNativeQuery((e.currentTarget as HTMLInputElement).value)}
-                  />
-                )}
-                <div class="stm-folder-pills">
-                  {filteredNative.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      disabled={switchingNative}
-                      class={`stm-pill ${p.active ? 'active' : ''}`}
-                      onClick={() => {
-                        setSwitchingNative(true);
-                        void switchNativeProfile(p.id).finally(() => setSwitchingNative(false));
-                      }}
-                    >
-                      <i class="fa-solid fa-plug" aria-hidden="true" /> {p.name}
-                    </button>
-                  ))}
-                  {!filteredNative.length && <small class="stn-muted">没有匹配的连接预设。</small>}
-                </div>
-              </div>
-            </details>
-          )}
+    {chat && chatEnabled && legacy.length > 0 && <div class="stm-api-v5-note stm-api-v5-between">
+      <span>发现 {legacy.length} 条旧版 API 配置</span><button type="button" class="link" onClick={() => setDialog({ type: 'legacy' })}>导入 ›</button>
+    </div>}
+
+    <div class="stm-api-v5-card">
+      <header class="stm-api-v5-between stm-api-v5-library-head">
+        <span><strong>{chat ? '酒馆连接库' : `Luker ${MODE_NAMES[mode]}配置`}</strong> <small>{entries.length} 条</small></span>
+        <div class="stm-api-v5-actions">
+          {chat && <button type="button" onClick={scan} disabled={!writable || busy}>⚡ 扫描导入</button>}
+          <button type="button" aria-pressed={editingList} disabled={!writable || busy} onClick={() => {
+            setEditingList(!editingList); setSelected([]);
+          }}>{editingList ? '完成' : '整理'}</button>
+          <button type="button" class="primary" onClick={() => setDialog({ type: 'edit' })} disabled={!writable || busy}>＋ 新建</button>
         </div>
-      )}
-
-      {editing && (
-        <div class="stm-studio-editor-box">
-          <div class="stm-greet-meta-grid">
-            <label class="stn-field">
-              <span class="stn-field-label">预设名称</span>
-              <input
-                class="text_pole"
-                type="text"
-                placeholder="如：主力克劳德反代 / 公益 Gemini"
-                value={editing.name || ''}
-                onInput={(e) => setEditing({ ...editing, name: (e.currentTarget as HTMLInputElement).value })}
-              />
-            </label>
-            <label class="stn-field">
-              <span class="stn-field-label">接口类型</span>
-              <select
-                class="text_pole"
-                value={editing.source || 'custom'}
-                onChange={(e) => setEditing({ ...editing, source: (e.currentTarget as HTMLSelectElement).value })}
-              >
-                {API_SOURCES.map((s) => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div class="stm-greet-meta-grid">
-            <label class="stn-field">
-              <span class="stn-field-label">接口地址 / 反代 URL</span>
-              <input
-                class="text_pole"
-                type="url"
-                placeholder="https://api.example.com/v1"
-                value={editing.url || ''}
-                onInput={(e) => setEditing({ ...editing, url: (e.currentTarget as HTMLInputElement).value })}
-              />
-            </label>
-            <label class="stn-field">
-              <span class="stn-field-label">分组标签</span>
-              <input
-                class="text_pole"
-                type="text"
-                placeholder="Claude / Gemini / 通用反代"
-                value={editing.group || ''}
-                onInput={(e) => setEditing({ ...editing, group: (e.currentTarget as HTMLInputElement).value })}
-              />
-            </label>
-          </div>
-
-          <label class="stn-field">
-            <span class="stn-field-head">
-              <span class="stn-field-label">API 密钥 (Key，选填；留空则保持酒馆现存密钥)</span>
-              <small class="stn-field-hint">仅存本地浏览器</small>
-            </span>
-            <input
-              class="text_pole"
-              type="password"
-              autocomplete="off"
-              placeholder="sk-..."
-              value={editing.apiKey || ''}
-              onInput={(e) => setEditing({ ...editing, apiKey: (e.currentTarget as HTMLInputElement).value })}
-            />
-          </label>
-
-          <div class="stn-field">
-            <span class="stn-field-head">
-              <span class="stn-field-label">模型 ID</span>
-              <button type="button" class="stm-ghost-pill" disabled={fetching || !editing.url?.trim()} onClick={() => void pullModels()}>
-                <i class={`fa-solid fa-cloud-arrow-down ${fetching ? 'fa-fade' : ''}`} aria-hidden="true" />
-                {fetching ? '拉取中…' : '从接口拉取模型'}
-              </button>
-            </span>
-            <input
-              class="text_pole"
-              type="text"
-              placeholder="如 claude-sonnet-4-20250514 / gemini-2.5-pro"
-              value={editing.model || ''}
-              onInput={(e) => setEditing({ ...editing, model: (e.currentTarget as HTMLInputElement).value })}
-            />
-            {models.length > 0 && (
-              <select
-                class="text_pole"
-                style={{ marginTop: '6px' }}
-                value={editing.model || ''}
-                onChange={(e) => setEditing({ ...editing, model: (e.currentTarget as HTMLSelectElement).value })}
-              >
-                <option value="">— 从已拉取的 {models.length} 个模型中选择 —</option>
-                {models.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div class="stm-greet-foot">
-            <button type="button" class="stm-ghost-pill" onClick={() => setEditing(null)}>取消</button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => void submitEdit()}>
-              保存连接预设
-            </button>
-          </div>
-        </div>
-      )}
-
-      {entries.length > 4 && (
-        <input
-          type="search"
-          class="text_pole stn-input"
-          placeholder={`搜索 ${entries.length} 条已存 API 连接（名称 / 分组 / 模型 / 地址）…`}
-          value={vaultQuery}
-          onInput={(e) => setVaultQuery((e.currentTarget as HTMLInputElement).value)}
-        />
-      )}
-
-      {groups.length > 1 && (
-        <div class="stm-folder-pills">
-          <button type="button" class={`stm-pill ${groupFilter === 'ALL' ? 'active' : ''}`} onClick={() => { setGroupFilter('ALL'); setShowAllVault(false); }}>
-            全部 ({entries.length})
+      </header>
+      <ApiSearch value={query} onChange={setQuery} placeholder="搜索连接名称、模型或地址…" />
+      <div class="stm-api-v5-between stm-api-v5-filters">
+        <select value={group} aria-label="分组" onChange={(event) => setGroup(event.currentTarget.value)}>
+          <option value="">全部分组</option>{groupNames.map((name) => <option key={name}>{name}</option>)}
+        </select>
+        <select value={sort} aria-label="排序" onChange={(event) => {
+          const choice = event.currentTarget.value as ApiLibrarySort;
+          setSort(choice); setApiLibrarySort(mode, choice);
+        }}>
+          <option value="default">默认排序</option><option value="name">按名称</option><option value="recent">最近使用</option>
+        </select>
+      </div>
+      {editingList && <div class="stm-api-v5-between stm-api-v5-note">
+        <small>选择要删除的 API 配置</small>
+        <div class="stm-api-v5-actions"><button type="button" class="link" onClick={() => {
+          const selectable = filtered.filter((entry) => entry.id !== active?.id).map((entry) => entry.id);
+          setSelected(selectable.every((id) => selected.includes(id)) ? [] : selectable);
+        }}>全选当前结果</button></div>
+      </div>}
+      {!visible.length && <p class="stm-api-v5-empty">{entries.length ? '没有匹配的连接' : '还没有连接配置'}</p>}
+      {visible.map((entry) => {
+        const current = chat && active?.id === entry.id;
+        return <div key={entry.id} class={`stm-api-v5-row ${current ? 'is-current' : ''}`}>
+          <Plug active={current} />
+          <button type="button" class="stm-api-v5-info stm-api-v5-row-button" disabled={!writable || busy}
+            onClick={() => editingList ? !current && toggle(entry.id)
+              : chat ? void run(() => selectConnection(entry)) : setDialog({ type: 'edit', entry })}>
+            <b>{entry.name}</b><small>{[entry.model, entry.group].filter(Boolean).join(' · ')}</small>
           </button>
-          {groups.map((g) => (
-            <button key={g} type="button" class={`stm-pill ${groupFilter === g ? 'active' : ''}`} onClick={() => { setGroupFilter(g); setShowAllVault(false); }}>
-              {g}
-            </button>
-          ))}
+          {current && <span class="stm-api-v5-active">使用中</span>}
+          {editingList
+            ? <input type="checkbox" aria-label={`选择 ${entry.name}`} checked={selected.includes(entry.id)} disabled={current} onChange={() => toggle(entry.id)} />
+            : <button type="button" class="stm-api-v5-icon-button" aria-label={`${entry.name} 的更多操作`} disabled={!writable || busy}
+              onClick={() => setDialog({ type: 'more', entry })}>···</button>}
+        </div>;
+      })}
+      {pages > 1 && <div class="stm-api-v5-between stm-api-v5-filters">
+        <small>{start + 1}–{start + visible.length} / {filtered.length}</small>
+        <div class="stm-api-v5-actions">
+          <button type="button" aria-label="上一页" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>‹</button>
+          <small>{currentPage} / {pages}</small>
+          <button type="button" aria-label="下一页" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>›</button>
         </div>
-      )}
+      </div>}
+    </div>
 
-      {!shown.length ? (
-        <small class="stn-muted">{entries.length ? '没有匹配筛选条件的 API 连接。' : '尚未保存常用 API 连接。点右上角「存当前连接」即可一键备份当前接口与模型。'}</small>
-      ) : (
-        <div class="stm-api-vault-grid">
-          {visibleVault.map((rec) => {
-            const meta = getApiSourceMeta(rec.source);
-            const isAct = isEntryActive(rec);
-            return (
-              <div key={rec.id} class={`stm-api-card ${isAct ? 'is-active' : ''}`}>
-                <div class="stm-api-card-top">
-                  <div class="stm-greet-title-row">
-                    <b class="stm-greet-title">{rec.name}</b>
-                    <span class="stm-greet-grp">{rec.group || meta.short}</span>
-                    {isAct && <span class="stm-greet-now">当前使用</span>}
-                    {rec.nativeProfileId && (
-                      <span class="stm-greet-idx" title="已同步绑定酒馆连接预设">
-                        <i class="fa-solid fa-plug" />
-                      </span>
-                    )}
-                    {rec.apiKey && (
-                      <span class="stm-greet-idx" title="已保存密钥">
-                        <i class="fa-solid fa-key" />
-                      </span>
-                    )}
-                  </div>
-                  <div class="stm-greet-acts">
-                    <button
-                      type="button"
-                      class={`stm-ghost-pill ${isAct ? '' : 'primary'}`}
-                      disabled={applying !== null}
-                      onClick={async () => {
-                        setApplying(rec.id);
-                        try { await applyApiVaultEntry(rec); } finally { setApplying(null); }
-                      }}
-                    >
-                      {applying === rec.id ? '切换中…' : isAct ? '重连' : '切换'}
-                    </button>
-                    <button type="button" class="stm-ghost-pill" title="编辑" onClick={() => { setModels([]); setEditing(rec); }}>
-                      <i class="fa-solid fa-pen" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="stm-ghost-pill danger"
-                      title="删除"
-                      onClick={async () => {
-                        if (await confirmText(`删除连接「${rec.name}」？`, '仅删除星港本地记录，不影响酒馆当前已填配置。', '删除')) {
-                          await deleteApiVaultEntry(rec.id);
-                        }
-                      }}
-                    >
-                      <i class="fa-solid fa-trash-can" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-                <div class="stm-api-card-sub">
-                  {rec.model ? <code>{rec.model}</code> : <span>未指定模型</span>}
-                  {rec.url && <span> · {rec.url.replace(/^https?:\/\//, '')}</span>}
-                </div>
-              </div>
-            );
-          })}
-          {capVault && (
-            <button type="button" class="stn-btn stn-btn-small" style={{ justifySelf: 'center', marginTop: '4px' }} onClick={() => setShowAllVault(true)}>
-              展开其余 {shown.length - VAULT_CAP} 条已存连接
-            </button>
-          )}
-        </div>
-      )}
-    </Section>
-  );
+    {editingList && selected.length > 0 && <div class="stm-api-v5-between stm-api-v5-selection">
+      <b>已选 {selected.length} 项</b>
+      <div class="stm-api-v5-actions">
+        <button type="button" class="link" onClick={() => setSelected([])}>取消全选</button>
+        <button type="button" class="danger" onClick={() => setDialog({ type: 'delete', ids: selected })}>删除</button>
+      </div>
+    </div>}
+    {dialog?.type === 'edit' && <ApiV5Editor initial={dialog.entry} mode={mode} onClose={close} />}
+    {dialog?.type === 'mvu' && <ApiMvuPicker initial={dialog.entry} onClose={close} onApplied={onMvuApplied} />}
+    {dialog?.type === 'more' && <ApiDialog title={dialog.entry.name} onClose={close} busy={busy}>
+      <div class="stm-api-v5-menu">
+        <button type="button" onClick={() => setDialog({ type: 'edit', entry: dialog.entry })}>{chat ? '编辑 API 配置' : '编辑配置'}</button>
+        {chat && <button type="button" disabled={busy} onClick={() => void run(async () => {
+          if (await useMvuApiEntry(dialog.entry)) { close(); onMvuApplied(); }
+          else if (toMvuStoredApiUrl(dialog.entry.url, dialog.entry.source)) {
+            setDialog({ type: 'mvu', entry: dialog.entry });
+          }
+        })}>用于 MVU 副 API</button>}
+        <button type="button" class="danger" disabled={active?.id === dialog.entry.id}
+          onClick={() => setDialog({ type: 'delete', ids: [dialog.entry.id] })}>{chat ? '删除 API 配置' : '删除配置'}</button>
+      </div>
+      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
+    </ApiDialog>}
+    {dialog?.type === 'key' && <ApiDialog title="填写反代 API Key" onClose={close} busy={busy}
+      footer={<button type="button" class="primary" disabled={busy || !proxyKey.trim()}
+        onClick={() => void run(() => selectConnection(dialog.entry, proxyKey.trim()))}>切换连接</button>}>
+      <label class="stm-api-v5-field"><span class="stm-api-v5-between">API Key
+        <button type="button" class="link" onClick={() => setRevealKey(!revealKey)}>{revealKey ? '隐藏' : '显示'}</button>
+      </span><input type={revealKey ? 'text' : 'password'} autocomplete="off" value={proxyKey} onInput={(event) => setProxyKey(event.currentTarget.value)} /></label>
+      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
+    </ApiDialog>}
+    {dialog?.type === 'delete' && (() => {
+      const blocks = getApiDeletionBlocks(dialog.ids);
+      return <ApiDialog title={`删除 ${dialog.ids.length} 个 API 配置？`} onClose={close} busy={busy}
+        footer={<><button type="button" onClick={close} disabled={busy}>取消</button>
+          <button type="button" class="danger" disabled={busy || Boolean(blocks.length)} onClick={() => void run(async () => {
+            await deleteApiVaultEntries(dialog.ids); setSelected([]); close();
+          })}>确认删除 {dialog.ids.length} 项</button></>}>
+        <ul>{entries.filter((entry) => dialog.ids.includes(entry.id)).map((entry) => <li key={entry.id}>{entry.name}</li>)}</ul>
+        <p>将从酒馆连接库中移除，不自动删除密钥库条目。</p>
+        {[...blocks, ...getApiDeletionSnapshotWarnings(dialog.ids), problem].filter(Boolean).map((block) => <p key={block} class="stm-api-v5-note" role="alert">{block}</p>)}
+      </ApiDialog>;
+    })()}
+    {dialog?.type === 'legacy' && <ApiDialog title="导入旧版 API 配置" onClose={close} busy={busy}
+      footer={<button type="button" class="primary" disabled={busy} onClick={() => void run(async () => {
+        const result = await migrateLegacyApiEntries();
+        if (result.imported) toast('success', `已导入 ${result.imported} 条 API 配置`);
+        if (result.failed.length) setProblem(`暂未导入：${result.failed.join('、')}。切换服务来源或等当前回复完成后可重试。`);
+        else close();
+      })}>导入配置</button>}>
+      <p>可将 {legacy.length} 条旧版连接配置导入酒馆连接库。</p>
+      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
+    </ApiDialog>}
+    {dialog?.type === 'scan' && <ApiDialog title="⚡ 扫描导入已有副 API" onClose={close} busy={busy}
+      footer={<><button type="button" onClick={close} disabled={busy}>取消</button>
+        {dialog.items.length > 0 && <button type="button" class="primary" disabled={!selected.length || busy}
+          onClick={() => void run(async () => {
+            const failures: string[] = [];
+            const imported: string[] = [];
+            for (const item of dialog.items.filter((candidate) => selected.includes(candidate.id))) {
+              const { id, ...record } = item;
+              try { await saveApiVaultEntry(record); imported.push(id); }
+              catch { failures.push(item.name); }
+            }
+            if (failures.length) {
+              setDialog({ type: 'scan', items: dialog.items.filter((item) => !imported.includes(item.id)) });
+              setSelected(selected.filter((id) => !imported.includes(id)));
+              setProblem(`暂未导入：${failures.join('、')}`);
+            } else { close(); setSelected([]); }
+            if (imported.length) toast('success', `已导入 ${imported.length} 条 API 配置`);
+          })}>导入所选 ({selected.length})</button>}</>}>
+      {dialog.items.length ? <>
+        <p class="stm-api-v5-note">已从 MVU、星绘、反代配置及其他插件中整理出以下已填接口，勾选即可导入连接库。</p>
+        {dialog.items.map((item) => <label key={item.id} class="stm-api-v5-row">
+          <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.plugin} · {item.model || item.url}</small></span>
+          <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} disabled={busy} />
+        </label>)}
+      </> : <p class="stm-api-v5-empty">没有新的副 API 可导入。</p>}
+      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
+    </ApiDialog>}
+  </section>;
 }

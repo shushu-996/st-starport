@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.1-test.118.js",
-  "css": "dist/style-3.3.1-test.118.css",
+  "js": "dist/entry-3.3.1-test.120.js",
+  "css": "dist/style-3.3.1-test.120.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.1-test.118",
+  "version": "3.3.1-test.120",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步上游 3.3.1，不改现有功能。保留测试版的衣柜操作与星标对齐、主题美化四栏与两级导航对齐，以及主题删除撤销。"
+  "stn_whats_new": "模型与 API V5：统一酒馆连接库，新增扫描导入，更新模型绑定和 MVU 副 API。Luker 支持管理嵌入与重排序配置。"
 }

@@ -37,7 +37,7 @@ import {
   type Any,
 } from '../../st/st';
 import { personaName, currentPersona } from '../../st/personas';
-import type { ApiVaultEntry } from '../studio/apiVault';
+import { readApiEntryKey, type ApiVaultEntry } from '../studio/apiVault';
 
 export const ttsTick = signal(0);
 
@@ -283,20 +283,22 @@ export function applyTtsVoiceTarget(
 }
 
 /** 从星航台 API 保险箱条目一键带入地址与密钥 */
-export function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): void {
+export async function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): Promise<void> {
   const url = String(entry.url ?? '').trim();
-  const apiKey = String(entry.apiKey ?? '').trim();
+  const apiKey = await readApiEntryKey(entry);
   const isSilicon = /siliconflow\.cn/i.test(url);
   const cur = getTtsConfig();
   updateTtsConfig({
     provider: 'openai',
     ...(url ? { apiUrl: url } : {}),
-    ...(apiKey ? { apiKey } : {}),
+    apiKey,
     ...(isSilicon && !cur.model.includes('/')
       ? { model: 'FunAudioLLM/CosyVoice2-0.5B', defaultCharVoiceId: 'sf-alex', narratorVoiceId: 'sf-anna' }
       : {}),
   });
-  toast('success', `已从 API 保险箱「${entry.name}」带入接口地址${apiKey ? '与密钥' : ''}`, VOICE_NAME);
+  toast(apiKey || !entry.secretId ? 'success' : 'info', apiKey
+    ? `已从「${entry.name}」带入接口地址与密钥`
+    : `已带入「${entry.name}」的接口地址${entry.secretId ? '，请在星声补填密钥' : ''}`, VOICE_NAME);
 }
 
 export function exportTtsVoicesAsJson(avatar?: string): void {

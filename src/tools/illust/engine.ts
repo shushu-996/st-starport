@@ -165,6 +165,10 @@ import {
 } from '../ecosystem';
 import {
   apiVaultEntries,
+  findApiVaultEntry,
+  readApiEntryKey,
+  verifyApiSecretBinding,
+  type ApiVaultEntry,
   ensureApiVaultLoaded,
   fetchModelsFromEndpoint,
   requestChatViaStPreset,
@@ -1953,7 +1957,7 @@ export async function extractVisualCharacterFieldsFromImage(
   extraText = '',
 ): Promise<RosterCharacterEntry | null> {
   const cfg = getIllustConfig();
-  const subEp = resolveSubApiEndpoint('auto-sub');
+  const subEp = await resolveSubApiCredentials(resolveSubApiEndpoint('auto-sub'));
   let rawBaseUrl = '';
   let endpoint = '';
   let apiKey = '';
@@ -3153,6 +3157,7 @@ export interface ResolvedSubApiEndpoint {
   apiKey: string;
   model: string;
   temperature: number;
+  vaultEntry?: ApiVaultEntry;
   reasoningEffort?: string;
   stream?: boolean;
   customHeaders?: string;
@@ -3220,7 +3225,7 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
     const m = v.model?.trim() || '默认模型';
     options.push({
       id: `vault:${v.id}`,
-      label: `API 保险箱 · ${v.name}（${m}）`,
+      label: `API 配置 · ${v.name}（${m}）`,
       shortLabel: `${v.name}（${m}）`,
       isSubApi: true,
       model: m,
@@ -3283,7 +3288,7 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
   };
 
   const fromVault = (id: string): ResolvedSubApiEndpoint | null => {
-    const found = vault.find((v) => v.id === id);
+    const found = findApiVaultEntry(id);
     if (!found) return null;
     const base = normalizeOpenAiBaseUrl(found.url);
     if (!base) return null;
@@ -3291,6 +3296,7 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
     return {
       rawUrl: base,
       apiKey: found.apiKey || '',
+      vaultEntry: found,
       model: m,
       temperature: defaultTemp,
       label: `${found.name}${found.model ? ` · ${found.model}` : ''}`,
@@ -3333,6 +3339,12 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
   return null;
 }
 
+async function resolveSubApiCredentials(endpoint: ResolvedSubApiEndpoint | null): Promise<ResolvedSubApiEndpoint | null> {
+  if (!endpoint?.vaultEntry || endpoint.apiKey) return endpoint;
+  const key = await readApiEntryKey(endpoint.vaultEntry);
+  return key ? { ...endpoint, apiKey: key } : endpoint;
+}
+
 export async function callDirectorModel(
   system: string,
   user: string,
@@ -3363,7 +3375,7 @@ export async function callDirectorModel(
   // 解析本次实际使用的副 API 终端（若有 channelChoiceId 则按独立副 API 路由，否则保持星绘全局 directorSource 行为）
   const explicitChoice = opts?.channelChoiceId !== undefined;
   const subEndpoint: ResolvedSubApiEndpoint | null = explicitChoice
-    ? resolveSubApiEndpoint(opts.channelChoiceId || 'auto-sub')
+    ? await resolveSubApiCredentials(resolveSubApiEndpoint(opts.channelChoiceId || 'auto-sub'))
     : cfg.directorSource === 'custom'
       ? (() => {
           const base = normalizeOpenAiBaseUrl(cfg.directorApiUrl);
@@ -3414,9 +3426,16 @@ export async function callDirectorModel(
       const customHeaders = parseCustomHeadersInput(subEndpoint.customHeaders);
       const customBody = parseCustomBodyInput(subEndpoint.customBody);
 
+      const vault = subEndpoint.vaultEntry;
+      const customSecretId = !subEndpoint.apiKey && vault?.source === 'custom' ? vault.secretId : undefined;
+      if (!subEndpoint.apiKey && vault?.secretId && !customSecretId) {
+        throw new Error('此连接的密钥无法读取，请在星绘副 API 配置中填写密钥');
+      }
+      if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
       return await requestChatViaStProxy({
         rawUrl: subEndpoint.rawUrl,
         apiKey: subEndpoint.apiKey,
+        customSecretId,
         model: subEndpoint.model,
         temperature: subEndpoint.temperature,
         reasoningEffort: subEndpoint.reasoningEffort,

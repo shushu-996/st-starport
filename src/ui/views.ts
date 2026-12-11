@@ -53,7 +53,7 @@ export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas
 export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   cards: '角色总表',
   presets: '预设',
-  models: '模型与API',
+  models: '模型与 API',
   personas: '人设衣柜',
   illust: '星绘',
   voice: '星声',

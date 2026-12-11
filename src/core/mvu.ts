@@ -150,6 +150,17 @@ export function toMvuStoredApiUrl(rawUrl: string, source = 'custom'): string {
     else if (s === 'openrouter') u = 'https://openrouter.ai/api/v1';
     else if (s === 'openai') u = 'https://api.openai.com/v1';
     else if (s === 'xai') u = 'https://api.x.ai/v1';
+    else if (s === 'siliconflow') u = 'https://api.siliconflow.cn/v1';
+    else if (s === 'moonshot') u = 'https://api.moonshot.ai/v1';
+    else if (s === 'mistralai') u = 'https://api.mistral.ai/v1';
+    else if (s === 'zai') u = 'https://api.z.ai/api/paas/v4';
+    else if (s === 'groq') u = 'https://api.groq.com/openai/v1';
+    else if (s === 'chutes') u = 'https://llm.chutes.ai/v1';
+    else if (s === 'fireworks') u = 'https://api.fireworks.ai/inference/v1';
+    else if (s === 'nanogpt') u = 'https://nano-gpt.com/api/v1';
+    else if (s === 'cometapi') u = 'https://api.cometapi.com/v1';
+    else if (s === 'aimlapi') u = 'https://api.aimlapi.com/v1';
+    else if (s === 'electronhub') u = 'https://api.electronhub.ai/v1';
   }
   const base = normalizeMvuBaseUrl(u);
   if (!base) return '';

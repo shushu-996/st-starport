@@ -132,6 +132,7 @@ import { illustStudioTab, type IllustStudioTab } from '../views';
 import { LibraryBackupModal, type LibraryBackupModalRequest } from '../LibraryBackupModal';
 import {
   apiVaultEntries,
+  readApiEntryKey,
   ensureApiVaultLoaded,
   getLoadedStChatPresetName,
   listStChatPresetNames,
@@ -1335,7 +1336,7 @@ export function IllustGlobalPage() {
           {cfg.backend === 'openai' && (() => {
             const resolvedProto = resolveOpenAiProtocol(cfg.oaiApiUrl, cfg.oaiModel, cfg.oaiProtocol);
             const resolvedUrl = buildOpenAiImageEndpointUrl(cfg.oaiApiUrl, resolvedProto);
-            const vaultStations = apiVaultEntries.value.filter((e) => e.url && e.apiKey);
+            const vaultStations = apiVaultEntries.value.filter((e) => e.url && (e.apiKey || e.secretId));
             const customBbiImgEps = bbi.naiEndpoints.filter((ep) => ep.url && !ep.url.includes('novelai.net'));
             const pullOaiModels = async () => {
               setFetchingOaiModels(true);
@@ -1376,7 +1377,11 @@ export function IllustGlobalPage() {
                           key={`v_${st.id}`}
                           type="button"
                           class={`stn-btn stn-btn-small ${cfg.oaiApiUrl === st.url ? 'stn-btn-primary' : ''}`}
-                          onClick={() => updateIllustConfig({ oaiApiUrl: st.url, oaiApiKey: st.apiKey })}
+                          onClick={async () => {
+                            const key = await readApiEntryKey(st);
+                            updateIllustConfig({ oaiApiUrl: st.url, oaiApiKey: key });
+                            if (!key && st.secretId) toast('info', '已带入接口地址，请在星绘补填密钥');
+                          }}
                         >
                           {st.name}
                         </button>
@@ -2130,7 +2135,7 @@ export function IllustGlobalPage() {
                 {(bbi.apiChannels.length > 0 || c8.llmChannels.length > 0 || vaultChannels.length > 0) && (
                   <div class="stm-baibai-plans">
                     <div class="stn-field-head" style={{ marginBottom: '6px' }}>
-                      <small class="stn-muted">从连接保险箱或外部插件一键导入副 API 渠道（含地址、Key 与模型）：</small>
+                      <small class="stn-muted">从酒馆连接库或外部插件一键导入副 API 渠道（含地址、Key 与模型）：</small>
                       {bbi.apiChannels.length > 0 && (
                         <button
                           type="button"
@@ -2154,19 +2159,20 @@ export function IllustGlobalPage() {
                           type="button"
                           class={`stn-btn stn-btn-small ${cfg.directorSource === 'custom' && cfg.directorApiUrl === vc.url && cfg.directorModel === vc.model ? 'stn-btn-primary' : ''}`}
                           onClick={async () => {
+                            const key = await readApiEntryKey(vc);
                             const saved = upsertDirectorChannel({
                               name: vc.name,
                               url: vc.url,
-                              key: vc.apiKey,
+                              key,
                               model: vc.model,
                             });
                             setDirDraft({ ...saved });
                             setDirModels([]);
                             await saveIllustSettingsNow();
-                            toast('success', `已从连接保险箱导入并切换至「${saved.name}」`);
+                            toast(key || !vc.secretId ? 'success' : 'info', `已导入「${saved.name}」${!key && vc.secretId ? '，请在星绘补填密钥' : ''}`);
                           }}
                         >
-                          保险箱 · {vc.name}（{vc.model || '默认'}）
+                          API 配置 · {vc.name}（{vc.model || '默认'}）
                         </button>
                       ))}
                       {bbi.apiChannels.map((ch) => (

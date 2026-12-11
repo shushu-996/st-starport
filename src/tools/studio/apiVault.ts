@@ -8,53 +8,16 @@ import {
   rewriteToolCallJsonPayload,
   unwrapPresetToolCallResponse,
 } from '../../core/presetToolUnwrap';
-import { ctx, toast, type Any } from '../../st/st';
+import { chatBusy, ctx, loaded, stModule, toast, type Any } from '../../st/st';
 import { withoutModelGuard } from '../model';
-import { idbGet, idbSet } from './idb';
+import { API_SOURCES, getApiSourceMeta, isRegisteredApiSource, type ApiMode } from './apiSources';
+import { idbDel, idbGet } from './idb';
 
-const VAULT_KEY = 'starmap_api_vault_v1';
-const ACTIVE_VAULT_ID_KEY = 'starmap_api_active_id_v1';
+export { API_SOURCES, getApiSourceMeta } from './apiSources';
+export type { ApiMode, ApiSourceDef } from './apiSources';
 
-function loadSavedActiveVaultId(): string {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return String(window.localStorage.getItem(ACTIVE_VAULT_ID_KEY) || '').trim();
-    }
-  } catch { /* ignore */ }
-  return '';
-}
-
-export function setSavedActiveVaultId(id: string): void {
-  const clean = String(id || '').trim();
-  activeVaultId.value = clean;
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      if (clean) window.localStorage.setItem(ACTIVE_VAULT_ID_KEY, clean);
-      else window.localStorage.removeItem(ACTIVE_VAULT_ID_KEY);
-    }
-  } catch { /* ignore */ }
-}
-
-export interface ApiSourceDef {
-  value: string;
-  label: string;
-  short: string;
-  secretKey: string;
-  keySel: string;
-  modelSel: string;
-  modelField: string;
-}
-
-export const API_SOURCES: ApiSourceDef[] = [
-  { value: 'custom', label: '自定义 (OpenAI 兼容反代)', short: '反代', secretKey: 'api_key_custom', keySel: '#api_key_custom', modelSel: '#custom_model_id', modelField: 'custom_model_id' },
-  { value: 'makersuite', label: 'Google AI Studio (Gemini)', short: 'Gemini', secretKey: 'api_key_makersuite', keySel: '#api_key_makersuite', modelSel: '#model_google_select', modelField: 'google_model' },
-  { value: 'claude', label: 'Claude (Anthropic)', short: 'Claude', secretKey: 'api_key_claude', keySel: '#api_key_claude', modelSel: '#model_claude_select', modelField: 'claude_model' },
-  { value: 'openai', label: 'OpenAI 官方', short: 'OpenAI', secretKey: 'api_key_openai', keySel: '#api_key_openai', modelSel: '#model_openai_select', modelField: 'openai_model' },
-  { value: 'openrouter', label: 'OpenRouter', short: 'OpenRouter', secretKey: 'api_key_openrouter', keySel: '#api_key_openrouter', modelSel: '#model_openrouter_select', modelField: 'openrouter_model' },
-  { value: 'deepseek', label: 'DeepSeek', short: 'DeepSeek', secretKey: 'api_key_deepseek', keySel: '#api_key_deepseek', modelSel: '#model_deepseek_select', modelField: 'deepseek_model' },
-  { value: 'xai', label: 'xAI (Grok)', short: 'Grok', secretKey: 'api_key_xai', keySel: '#api_key_xai', modelSel: '#model_xai_select', modelField: 'xai_model' },
-  { value: 'vertexai', label: 'Google Vertex AI', short: 'Vertex', secretKey: 'api_key_vertexai', keySel: '#api_key_vertexai', modelSel: '#model_vertexai_select', modelField: 'vertexai_model' },
-];
+const LEGACY_VAULT_KEY = 'starmap_api_vault_v1';
+const META_KEY = 'starmap_api_connections_v5';
 
 export interface ApiVaultEntry {
   id: string;
@@ -64,11 +27,33 @@ export interface ApiVaultEntry {
   url: string;
   apiKey: string;
   model: string;
-  /** 已同步绑定的酒馆原生 `connectionManager` 连接预设 ID */
   nativeProfileId?: string;
-  /** 已写入酒馆服务端 `secrets.json` 的密钥 UUID（切换时直接激活避免重复创建） */
   secretId?: string;
+  mode?: ApiMode;
+  notes?: string;
+  tags?: string[];
+  azureDeployment?: string;
+  azureApiVersion?: string;
+  workersAccountId?: string;
   updatedAt: number;
+  lastUsedAt?: number;
+}
+
+interface ConnectionMeta {
+  group?: string;
+  notes?: string;
+  tags?: string[];
+  updatedAt?: number;
+  lastUsedAt?: number;
+  managed?: boolean;
+}
+
+export type ApiLibrarySort = 'default' | 'name' | 'recent';
+
+interface VaultMetadata {
+  profiles: Record<string, ConnectionMeta>;
+  legacyIds: Record<string, string>;
+  sorts?: Partial<Record<ApiMode, ApiLibrarySort>>;
 }
 
 export interface NativeConnProfile {
@@ -77,37 +62,131 @@ export interface NativeConnProfile {
   active: boolean;
 }
 
+interface NativeProfile extends Record<string, unknown> {
+  id: string;
+  name: string;
+  mode?: string;
+}
+
 export const apiVaultEntries = signal<ApiVaultEntry[]>([]);
+export const auxiliaryApiEntries = signal<ApiVaultEntry[]>([]);
+export const legacyApiEntries = signal<ApiVaultEntry[]>([]);
 export const apiVaultLoaded = signal(false);
-export const activeVaultId = signal<string>(loadSavedActiveVaultId());
-export const apiLiveTick = signal<number>(0);
+export const apiLiveTick = signal(0);
+const sessionKeys = new Map<string, string>();
+
+function manager(create = false): { profiles: NativeProfile[]; selectedProfile?: string } | undefined {
+  const extensions = ctx().extensionSettings;
+  if (create) {
+    const cm = (extensions.connectionManager ??= {});
+    cm.profiles ??= [];
+    return cm;
+  }
+  const cm = extensions?.connectionManager;
+  return Array.isArray(cm?.profiles) ? cm : undefined;
+}
+
+function metadata(create = false): VaultMetadata | undefined {
+  const extensions = ctx().extensionSettings;
+  if (create) return (extensions[META_KEY] ??= { profiles: {}, legacyIds: {} });
+  return extensions?.[META_KEY];
+}
+
+export function getApiLibrarySort(mode: ApiMode): ApiLibrarySort {
+  return metadata()?.sorts?.[mode] ?? 'default';
+}
+
+export function setApiLibrarySort(mode: ApiMode, sort: ApiLibrarySort): void {
+  const state = metadata(true)!;
+  (state.sorts ??= {})[mode] = sort;
+  ctx().saveSettingsDebounced();
+}
+
+export function isLukerApiHost(): boolean {
+  return Boolean((globalThis as Any).Luker) || Boolean(manager()?.profiles.some(
+    (profile) => profile?.mode === 'embed' || profile?.mode === 'rerank',
+  ));
+}
+
+function resolveMode(profile: NativeProfile): ApiMode | null {
+  if (profile.mode === 'embed' || profile.mode === 'rerank' || profile.mode === 'cc') return profile.mode;
+  if (profile.mode) return null;
+  return API_SOURCES.some(({ value }) => value === String(profile.api)) || ['oai', 'google'].includes(String(profile.api))
+    ? 'cc' : null;
+}
+
+function resolveSource(profile: NativeProfile, mode: ApiMode): string {
+  if (mode !== 'cc') return String(profile.source ?? '');
+  const api = String(profile.api ?? profile.source ?? '');
+  return api === 'google' ? 'makersuite' : api === 'oai' ? 'openai' : api;
+}
+
+function profileUrl(profile: NativeProfile, source: string, mode: ApiMode): string {
+  if (mode !== 'cc') return String(profile['api-url'] ?? '');
+  const def = getApiSourceMeta(source);
+  if (def.urlMode === 'required') return String(profile['api-url'] ?? profile['base-url'] ?? '');
+  if (def.urlMode === 'hidden') return '';
+  const explicit = profile['proxy-url'] ?? profile['api-url'] ?? profile['base-url'];
+  if (explicit !== undefined) return String(explicit);
+  const proxies = loaded.openai?.proxies ?? ctx().chatCompletionSettings?.proxies;
+  const proxy = Array.isArray(proxies) ? proxies.find((item: Any) => item.name === profile.proxy) : undefined;
+  return String(proxy?.url ?? '');
+}
+
+function syncEntries(): void {
+  const meta = metadata();
+  const legacyByProfile = new Map(Object.entries(meta?.legacyIds ?? {}).map(([id, profile]) => [profile, id]));
+  const chat: ApiVaultEntry[] = [];
+  const aux: ApiVaultEntry[] = [];
+  for (const profile of manager()?.profiles ?? []) {
+    if (!profile?.id) continue;
+    const mode = resolveMode(profile);
+    if (!mode) continue;
+    const source = resolveSource(profile, mode);
+    const model = String(profile.model ?? '');
+    const extra = meta?.profiles?.[profile.id];
+    const secretId = String(profile['secret-id'] ?? '');
+    const def = getApiSourceMeta(source, mode);
+    const proxyPresets = loaded.openai?.proxies;
+    const proxy = profile.proxy && Array.isArray(proxyPresets)
+      ? proxyPresets.find((item: Any) => item.name === profile.proxy)
+      : undefined;
+    const legacyId = legacyByProfile.get(profile.id);
+    const entry: ApiVaultEntry = {
+      id: legacyId || profile.id, nativeProfileId: profile.id,
+      name: profile.name, source, mode, model, secretId,
+      url: profileUrl(profile, source, mode),
+      apiKey: (mode !== 'cc' && def.proxyKey) || (mode === 'cc' && def.urlMode === 'proxy')
+        ? String(profile['proxy-password'] ?? proxy?.password ?? '').trim() : '',
+      group: extra?.group || inferApiGroup(source, model, profile.name),
+      ...(source === 'azure_openai' ? {
+        azureDeployment: String(profile['azure-deployment-name'] ?? ''),
+        azureApiVersion: String(profile['azure-api-version'] ?? ''),
+      } : {}),
+      ...(source === 'workers_ai' ? { workersAccountId: String(profile[mode === 'cc' ? 'workers_ai_account_id' : 'workers-ai-account-id'] ?? '') } : {}),
+      notes: extra?.notes, tags: extra?.tags, updatedAt: extra?.updatedAt ?? 0, lastUsedAt: extra?.lastUsedAt,
+    };
+    (mode === 'cc' ? chat : aux).push(entry);
+  }
+  apiVaultEntries.value = chat;
+  auxiliaryApiEntries.value = aux;
+  apiLiveTick.value++;
+}
 
 let liveEventsBound = false;
 export function ensureApiLiveEventsBound(): void {
   if (liveEventsBound) return;
   const c = ctx();
-  const es = c?.eventSource;
-  const et = c?.eventTypes;
-  if (!es || !et) return;
+  if (!c.eventSource || !c.eventTypes) return;
   liveEventsBound = true;
-  const bump = () => {
-    apiLiveTick.value++;
-    setTimeout(() => { apiLiveTick.value++; }, 260);
-  };
-  for (const k of [
-    'CONNECTION_PROFILE_LOADED',
-    'MAIN_API_CHANGED',
-    'CHATCOMPLETION_SOURCE_CHANGED',
-    'OAI_PRESET_CHANGED_AFTER',
-    'SETTINGS_UPDATED',
-    'ONLINE_STATUS_CHANGED',
+  const refresh = () => syncEntries();
+  for (const name of [
+    'CONNECTION_PROFILE_CREATED', 'CONNECTION_PROFILE_UPDATED', 'CONNECTION_PROFILE_DELETED',
+    'CONNECTION_PROFILE_LOADED', 'MAIN_API_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED',
+    'OAI_PRESET_CHANGED_AFTER', 'SETTINGS_UPDATED', 'ONLINE_STATUS_CHANGED',
   ]) {
-    if (et[k]) es.on(et[k], bump);
+    if (c.eventTypes[name]) c.eventSource.on(c.eventTypes[name], refresh);
   }
-}
-
-export function getApiSourceMeta(src: string): ApiSourceDef {
-  return API_SOURCES.find((s) => s.value === src) ?? API_SOURCES[0];
 }
 
 export function inferApiGroup(source: string, model: string, name: string): string {
@@ -120,544 +199,669 @@ export function inferApiGroup(source: string, model: string, name: string): stri
   return '通用反代';
 }
 
-let initialSyncTriggered = false;
-
-export async function ensureApiVaultLoaded(): Promise<void> {
-  if (apiVaultLoaded.value) return;
-  const raw = await idbGet<ApiVaultEntry[]>(VAULT_KEY);
-  if (Array.isArray(raw)) {
-    apiVaultEntries.value = raw.filter((x) => x && typeof x.id === 'string');
+let loading: Promise<void> | undefined;
+export function ensureApiVaultLoaded(): Promise<void> {
+  ensureApiLiveEventsBound();
+  if (!loading) {
+    syncEntries();
+    apiVaultLoaded.value = true;
+    const migratedBeforeStartup = new Set(Object.keys(metadata()?.legacyIds ?? {}));
+    loading = idbGet<ApiVaultEntry[]>(LEGACY_VAULT_KEY).then(async (raw) => {
+      if (!Array.isArray(raw)) return;
+      const valid = raw.filter((item) => item?.id);
+      legacyApiEntries.value = valid.filter((item) => !migratedBeforeStartup.has(item.id));
+      // Keep the old copy until the next load confirms that every mapping was saved by the host.
+      if (valid.length && !legacyApiEntries.value.length) await idbDel(LEGACY_VAULT_KEY);
+    });
   }
-  apiVaultLoaded.value = true;
-
-  // 若当前酒馆处于「未选用连接预设」状态，但实时生效接口恰好与保险箱内某条记录完全一致（如刚用旧版切过保险箱），自动将其补同步进酒馆连接预设并高亮选中
-  if (!initialSyncTriggered && apiVaultEntries.value.length > 0) {
-    initialSyncTriggered = true;
-    try {
-      const c = ctx();
-      const cm: Any = c?.extensionSettings?.connectionManager;
-      if (cm && Array.isArray(cm.profiles) && !cm.selectedProfile) {
-        const live = getLiveApiState();
-        const hit = apiVaultEntries.value.find((rec) => {
-          if (!rec.url && !rec.model) return false;
-          if (rec.source !== live.source) return false;
-          if (rec.model && rec.model !== live.model) return false;
-          const sameUrl = rec.url
-            ? normalizeOpenAiBaseUrl(rec.url) === normalizeOpenAiBaseUrl(live.url)
-            : !live.url;
-          return sameUrl;
-        });
-        if (hit) {
-          setSavedActiveVaultId(hit.id);
-          void syncVaultEntryToNativeProfile(hit);
-        }
-      }
-    } catch { /* ignore */ }
-  }
+  return loading;
 }
 
-export async function saveApiVaultEntry(entry: Omit<ApiVaultEntry, 'id' | 'updatedAt'> & { id?: string }): Promise<ApiVaultEntry> {
-  await ensureApiVaultLoaded();
-  const prev = apiVaultEntries.value;
-  const targetId = entry.id || `api_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const existing = prev.find((x) => x.id === targetId);
-  const cleanKey = entry.apiKey.trim();
-  const keyUnchanged = Boolean(existing && existing.apiKey === cleanKey);
-  const clean: ApiVaultEntry = {
-    id: targetId,
-    name: entry.name.trim() || '未命名接口',
-    group: entry.group.trim() || inferApiGroup(entry.source, entry.model, entry.name),
-    source: entry.source || 'custom',
-    url: entry.url.trim(),
-    apiKey: cleanKey,
-    model: entry.model.trim(),
-    ...(entry.nativeProfileId || existing?.nativeProfileId
-      ? { nativeProfileId: entry.nativeProfileId || existing?.nativeProfileId }
-      : {}),
-    ...(cleanKey && (entry.secretId || (keyUnchanged ? existing?.secretId : undefined))
-      ? { secretId: entry.secretId || existing?.secretId }
-      : {}),
-    updatedAt: Date.now(),
-  };
-  const next = existing ? prev.map((x) => (x.id === clean.id ? clean : x)) : [clean, ...prev];
-  apiVaultEntries.value = next;
-  await idbSet(VAULT_KEY, next);
-
-  // 若该记录已绑定酒馆连接预设且用户仅改了显示名称，顺带同步预设名（不改动其他重名预设）
-  if (clean.nativeProfileId && existing && existing.name !== clean.name) {
-    try {
-      const c = ctx();
-      const cm: Any = c?.extensionSettings?.connectionManager;
-      if (Array.isArray(cm?.profiles)) {
-        const linked = cm.profiles.find((p: Any) => String(p?.id) === clean.nativeProfileId);
-        const conflict = cm.profiles.some((p: Any) => String(p?.id) !== clean.nativeProfileId && String(p?.name) === clean.name);
-        if (linked && !conflict) {
-          linked.name = clean.name;
-          const opt = document.querySelector<HTMLOptionElement>(`#connection_profiles option[value="${CSS.escape(clean.nativeProfileId)}"]`);
-          if (opt) opt.textContent = clean.name;
-          c.saveSettingsDebounced?.();
-          apiLiveTick.value++;
-        }
-      }
-    } catch { /* ignore */ }
-  }
-
-  return clean;
-}
-
-export async function deleteApiVaultEntry(id: string): Promise<void> {
-  await ensureApiVaultLoaded();
-  const next = apiVaultEntries.value.filter((x) => x.id !== id);
-  apiVaultEntries.value = next;
-  if (activeVaultId.value === id) setSavedActiveVaultId('');
-  await idbSet(VAULT_KEY, next);
-}
-
-export function getLiveApiState(): {
-  source: string;
-  meta: ApiSourceDef;
-  url: string;
-  model: string;
-  apiKey: string;
-} {
+async function secretRequest(path: string, body: Record<string, unknown> = {}): Promise<Response> {
   const c = ctx();
-  const oai: Any = c.chatCompletionSettings ?? {};
-  const srcEl = document.querySelector<HTMLSelectElement>('#chat_completion_source');
-  const source = srcEl?.value || String(oai.chat_completion_source || 'custom');
-  const meta = getApiSourceMeta(source);
-
-  const url = source === 'custom'
-    ? String(document.querySelector<HTMLInputElement>('#custom_api_url_text')?.value || oai.custom_url || '').trim()
-    : String(document.querySelector<HTMLInputElement>('#openai_reverse_proxy')?.value || oai.reverse_proxy || '').trim();
-
-  let model = String(document.querySelector<HTMLInputElement | HTMLSelectElement>(meta.modelSel)?.value || '').trim();
-  if (!model && oai[meta.modelField]) model = String(oai[meta.modelField]).trim();
-  if (!model && source === 'custom') {
-    model = String(document.querySelector<HTMLSelectElement>('#model_custom_select')?.value || '').trim();
-  }
-
-  let apiKey = '';
-  try {
-    if (meta.keySel) {
-      apiKey = String(document.querySelector<HTMLInputElement>(meta.keySel)?.value || '').trim();
-    }
-  } catch { /* ignore */ }
-
-  return { source, meta, url, model, apiKey };
+  return fetch(`/api/secrets/${path}`, {
+    method: 'POST',
+    headers: c.getRequestHeaders?.() ?? { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
-/**
- * 精准匹配当前生效的 API 保险箱条目（对齐 SidebarStudio v1.1 多密钥防全亮修复）：
- * 1. 若当前选中了酒馆原生连接预设，优先精确命中绑定了该 `nativeProfileId` 的唯一卡片；
- * 2. 多条卡片共享同渠道 + 同反代地址 + 同模型名但填写了不同 API Key 时：
- *    优先按当前实时可见密钥或上次持久化切换的 `activeId` 唯一命中；若均无法区分不同密钥，绝不把多张不同密钥卡片全部误标为「当前」。
- */
-export function findMatchedActiveVaultEntry(
-  vault: readonly ApiVaultEntry[],
-  live: { source: string; url: string; model: string; apiKey?: string },
-  activeId: string,
-  activeNative?: NativeConnProfile | null,
-): ApiVaultEntry | null {
-  if (!Array.isArray(vault) || vault.length === 0) return null;
+export async function canReadApiKeys(): Promise<boolean> {
+  try {
+    const response = await secretRequest('settings');
+    return response.ok && (await response.json()).allowKeysExposure === true;
+  } catch { return false; }
+}
 
-  if (activeNative?.id) {
-    const nativeHit = vault.find((r) => r.nativeProfileId === activeNative.id);
-    if (nativeHit) return nativeHit;
+export async function readApiEntryKey(entry: ApiVaultEntry): Promise<string> {
+  if (entry.apiKey) return entry.apiKey;
+  if (!entry.secretId) return '';
+  const key = getApiSourceMeta(entry.source, entry.mode).secretKey;
+  if (!key || !await canReadApiKeys()) return '';
+  try {
+    const response = await secretRequest('find', { key, id: entry.secretId });
+    if (!response.ok) return '';
+    return String((await response.json()).value ?? '');
+  } catch { return ''; }
+}
+
+type SecretState = Record<string, Array<{ id: string; active: boolean }> | null>;
+async function getSecretState(): Promise<SecretState> {
+  const response = await secretRequest('read');
+  if (!response.ok) throw new Error('读取酒馆密钥状态失败');
+  return response.json();
+}
+
+export async function verifyApiSecretBinding(source: string, id: string): Promise<string> {
+  const key = getApiSourceMeta(source).secretKey;
+  const state = await getSecretState();
+  if (key && state[key]?.some((item) => item.id === id)) return key;
+  if (source === 'vertexai' && state.vertexai_service_account_json?.some((item) => item.id === id)) {
+    return 'vertexai_service_account_json';
   }
+  throw new Error('酒馆密钥已失效，请编辑连接并重新填写 API Key');
+}
 
-  const basicMatches = vault.filter((rec) => {
-    if (activeNative?.id && rec.nativeProfileId && rec.nativeProfileId !== activeNative.id) return false;
-    if (!rec.model && !rec.url) return false;
-    if (live.source !== rec.source) return false;
-    if (rec.model && live.model !== rec.model) return false;
-    const sameUrl = rec.url
-      ? normalizeOpenAiBaseUrl(live.url) === normalizeOpenAiBaseUrl(rec.url)
-      : !live.url;
-    return sameUrl;
-  });
+let mutationQueue: Promise<unknown> = Promise.resolve();
+function serializeMutation<T>(action: () => Promise<T>): Promise<T> {
+  const next = mutationQueue.then(async () => navigator.locks
+    ? await navigator.locks.request('starport-api-connections', action)
+    : await action());
+  mutationQueue = next.catch(() => undefined);
+  return next;
+}
 
-  if (basicMatches.length === 0) {
-    return !activeNative && activeId ? (vault.find((r) => r.id === activeId) ?? null) : null;
+async function writeSecretKey(key: string, value: string, label: string, activate: boolean): Promise<string> {
+  const live = getLiveApiState();
+  const settings = ctx();
+  const sameSource = settings.mainApi === 'openai' && live.meta.secretKey === key;
+  const previous = (await getSecretState())[key]?.find((item) => item.active)?.id;
+  if (!activate && sameSource && (chatBusy() || (!previous && settings.onlineStatus && settings.onlineStatus !== 'no_connection'))) {
+    throw new Error(chatBusy() ? '当前接口正在使用密钥，请等回复完成后再保存' : '当前接口未绑定密钥。请切换到其他服务来源，再保存此密钥');
   }
-
-  let candidates = basicMatches;
-  const liveKey = String(live.apiKey || '').trim();
-  if (liveKey) {
-    const exactKeyHits = basicMatches.filter((r) => r.apiKey.trim() === liveKey);
-    if (exactKeyHits.length > 0) {
-      candidates = exactKeyHits;
-    } else {
-      const keylessHits = basicMatches.filter((r) => !r.apiKey.trim());
-      if (keylessHits.length > 0) candidates = keylessHits;
-      else return null;
+  const response = await secretRequest('write', { key, value, label });
+  if (!response.ok) throw new Error('酒馆未能保存密钥');
+  const id = String((await response.json()).id ?? '');
+  if (!id) throw new Error('酒馆未返回密钥编号');
+  if (!activate && previous) {
+    let restored = false;
+    for (let attempt = 0; attempt < 2 && !restored; attempt++) {
+      restored = await secretRequest('rotate', { key, id: previous }).then((res) => res.ok, () => false);
+    }
+    if (!restored) {
+      await secretRequest('delete', { key, id }).catch(() => undefined);
+      throw new Error('酒馆未能恢复原密钥，连接配置未保存');
     }
   }
+  sessionKeys.set(id, value);
+  return id;
+}
 
-  if (activeId) {
-    const hitActive = candidates.find((r) => r.id === activeId);
-    if (hitActive) return hitActive;
+function nativeOption(id: string): HTMLOptionElement | undefined {
+  return Array.from(document.querySelector<HTMLSelectElement>('#connection_profiles')?.options ?? [])
+    .find((option) => option.value === id);
+}
+
+function syncNativeOption(profile: NativeProfile): void {
+  if (resolveMode(profile) !== 'cc') return;
+  const select = document.querySelector<HTMLSelectElement>('#connection_profiles');
+  if (!select) return;
+  const selected = select.value;
+  const option = nativeOption(profile.id) ?? document.createElement('option');
+  option.value = profile.id;
+  option.textContent = profile.name;
+  if (!option.parentNode) select.append(option);
+  select.value = selected;
+}
+
+async function emitProfileEvent(name: string, ...args: NativeProfile[]): Promise<void> {
+  const c = ctx();
+  const event = c.eventTypes?.[name];
+  if (event) await c.eventSource?.emit?.(event, ...args);
+}
+
+function uniqueName(name: string, profiles: NativeProfile[], id: string): string {
+  const taken = new Set(profiles.filter((profile) => profile.id !== id).map((profile) => profile.name));
+  if (!taken.has(name)) return name;
+  let suffix = 2;
+  while (taken.has(`${name} (${suffix})`)) suffix++;
+  return `${name} (${suffix})`;
+}
+
+type SaveEntry = Omit<ApiVaultEntry, 'id' | 'updatedAt'> & { id?: string };
+interface SaveOptions { activate?: boolean; legacyId?: string; }
+
+export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions = {}): Promise<ApiVaultEntry> {
+  await ensureApiVaultLoaded();
+  return serializeMutation(async () => {
+    const cm = manager(true)!;
+    const existing = [...apiVaultEntries.value, ...auxiliaryApiEntries.value].find((item) => item.id === input.id);
+    if (input.id && !existing && !options.legacyId) throw new Error('这条连接配置已被移除');
+    const mode = input.mode ?? existing?.mode ?? 'cc';
+    const def = getApiSourceMeta(input.source, mode);
+    const link = Object.hasOwn(input, 'nativeProfileId') ? input.nativeProfileId : existing?.nativeProfileId;
+    const old = cm.profiles.find((profile) => profile.id === link && resolveMode(profile) === mode);
+    const url = def.urlMode === 'hidden' ? '' : input.url.trim();
+    if (!isRegisteredApiSource(input.source, mode)) throw new Error('当前酒馆不支持这个服务来源');
+    if (def.urlMode === 'required' && !url) throw new Error('请填写接口地址');
+    if (url && !isHttpApiUrl(url)) throw new Error('请填写有效的 HTTP 或 HTTPS 接口地址');
+    const id = old?.id ?? options.legacyId ?? crypto.randomUUID();
+    const name = uniqueName(input.name.trim() || '未命名接口', cm.profiles, id);
+    const previous = old ? { ...old } : undefined;
+    const model = input.model.trim() || (mode === 'cc' ? '' : def.defaultModel ?? '');
+    const patch: NativeProfile = { ...old, id, mode, name, model };
+    const sameSource = old ? resolveSource(old, mode) === input.source : true;
+    const rawKey = input.apiKey.trim();
+
+    if (mode === 'cc') {
+      patch.api = input.source;
+      if (def.urlMode === 'required' || input.source === 'openai_responses') patch['api-url'] = url;
+      else delete patch['api-url'];
+      if (def.urlMode === 'proxy') patch['proxy-url'] = url;
+      else delete patch['proxy-url'];
+      if (input.source === 'azure_openai') {
+        patch['azure-deployment-name'] = input.azureDeployment?.trim() || old?.['azure-deployment-name'] || model;
+        patch['azure-api-version'] = input.azureApiVersion?.trim() || old?.['azure-api-version'] || '2024-02-15-preview';
+      }
+      if (old && (!sameSource || (def.urlMode === 'proxy' && (url !== profileUrl(old, input.source, mode) || rawKey)))) {
+        delete patch.proxy;
+        delete patch['proxy-password'];
+        delete patch['base-url'];
+      }
+    } else {
+      patch.source = input.source;
+      if (url) patch['api-url'] = url;
+      else delete patch['api-url'];
+      if (def.proxyKey && rawKey) patch['proxy-password'] = rawKey;
+      else if (!sameSource) delete patch['proxy-password'];
+    }
+
+    if (input.source === 'workers_ai') {
+      const field = mode === 'cc' ? 'workers_ai_account_id' : 'workers-ai-account-id';
+      const account = input.workersAccountId?.trim() || String(old?.[field] ?? '');
+      if (!account) throw new Error('请填写 Cloudflare 账户 ID');
+      patch[field] = account;
+    }
+    if (!sameSource) delete patch['secret-id'];
+    if (def.secretKey && rawKey) {
+      const knownId = input.secretId && sessionKeys.get(input.secretId) === rawKey ? input.secretId : '';
+      patch['secret-id'] = knownId || await writeSecretKey(def.secretKey, rawKey, name, Boolean(options.activate && mode === 'cc'));
+    } else if (def.secretKey && sameSource && input.secretId) {
+      patch['secret-id'] = input.secretId;
+    }
+    const state = metadata(true)!;
+    state.profiles[id] = {
+      group: input.group.trim() || inferApiGroup(input.source, input.model, name),
+      notes: input.notes?.trim(),
+      tags: input.tags?.filter(Boolean),
+      updatedAt: Date.now(),
+      lastUsedAt: state.profiles[id]?.lastUsedAt,
+      managed: true,
+    };
+    if (options.legacyId) state.legacyIds[options.legacyId] = id;
+    if (old) Object.assign(old, patch);
+    else cm.profiles.push(patch);
+    if (old) {
+      for (const key of Object.keys(previous!)) {
+        if (!Object.hasOwn(patch, key)) delete old[key];
+      }
+    }
+    syncNativeOption(patch);
+    ctx().saveSettingsDebounced();
+    syncEntries();
+    await (previous
+      ? emitProfileEvent('CONNECTION_PROFILE_UPDATED', previous, old!)
+      : emitProfileEvent('CONNECTION_PROFILE_CREATED', patch)).catch(() => undefined);
+    return [...apiVaultEntries.value, ...auxiliaryApiEntries.value].find((item) => item.nativeProfileId === id)!;
+  });
+}
+
+export function isHttpApiUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+  } catch { return false; }
+}
+
+export async function migrateLegacyApiEntries(): Promise<{ imported: number; failed: string[] }> {
+  await ensureApiVaultLoaded();
+  let imported = 0;
+  const failed: string[] = [];
+  for (const item of legacyApiEntries.value) {
+    if (metadata()?.legacyIds?.[item.id]) continue;
+    try {
+      // A linked native configuration already contains the canonical endpoint and secret.
+      const linked = apiVaultEntries.value.find((entry) => entry.nativeProfileId === item.nativeProfileId);
+      if (linked) {
+        const state = metadata(true)!;
+        state.legacyIds[item.id] = linked.nativeProfileId!;
+        state.profiles[linked.nativeProfileId!] ??= { group: item.group, updatedAt: item.updatedAt };
+        ctx().saveSettingsDebounced();
+        syncEntries();
+      } else {
+        await saveApiVaultEntry({ ...item, nativeProfileId: undefined }, { legacyId: item.id });
+      }
+      imported++;
+    } catch { failed.push(item.name); }
   }
-
-  if (candidates.length === 1) return candidates[0];
-
-  const distinctKeys = new Set(candidates.map((r) => r.apiKey.trim()));
-  if (distinctKeys.size > 1) return null;
-
-  return candidates[0];
+  legacyApiEntries.value = legacyApiEntries.value.filter((entry) => !metadata()?.legacyIds?.[entry.id]);
+  return { imported, failed };
 }
 
 export function getNativeConnectionProfiles(): NativeConnProfile[] {
-  const out: NativeConnProfile[] = [];
-  try {
-    const c = ctx();
-    const cm: Any = c.extensionSettings?.connectionManager;
-    const selectedId = String(cm?.selectedProfile ?? '');
-    if (Array.isArray(cm?.profiles)) {
-      for (const p of cm.profiles) {
-        if (!p?.id) continue;
-        // 过滤向量嵌入 / 重排专用 profile，与酒馆原生连接预设下拉框保持完全一致
-        if (p.mode === 'embed' || p.mode === 'rerank') continue;
-        out.push({
-          id: String(p.id),
-          name: String(p.name || p.id),
-          active: String(p.id) === selectedId,
-        });
-      }
-    }
-  } catch { /* ignore */ }
-  return out;
+  const cm = manager();
+  return (cm?.profiles ?? []).filter((p) => !!p?.id && resolveMode(p) === 'cc')
+    .map((p) => ({ id: p.id, name: p.name, active: cm?.selectedProfile === p.id }));
 }
 
-function dispatchValue(el: HTMLElement | null, val: string): void {
-  if (!el) return;
-  if (el.tagName === 'SELECT') {
-    const sel = el as HTMLSelectElement;
-    let opt = Array.from(sel.options).find((o) => o.value === val);
-    if (!opt && val) {
-      opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = val;
-      sel.append(opt);
-    }
-    if (opt) {
-      sel.value = opt.value;
-      opt.selected = true;
-    }
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-  } else {
-    const inp = el as HTMLInputElement;
-    inp.value = val;
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    inp.dispatchEvent(new Event('change', { bubbles: true }));
+export function getLiveApiState() {
+  const c = ctx();
+  const oai = c.chatCompletionSettings ?? {};
+  const source = document.querySelector<HTMLSelectElement>('#chat_completion_source')?.value
+    || String(oai.chat_completion_source ?? 'custom');
+  const meta = getApiSourceMeta(source);
+  const urlField = source === 'openai_responses' && oai.responses_url ? 'responses_url' : meta.urlField;
+  const url = urlField ? String(oai[urlField] ?? (meta.urlSel && document.querySelector<HTMLInputElement>(meta.urlSel)?.value) ?? '').trim() : '';
+  const model = String(oai[meta.modelField] || loadedModel(source, meta.modelSel) || '').trim();
+  const apiKey = url && meta.urlMode === 'proxy' ? String(oai.proxy_password ?? '').trim() : '';
+  return {
+    source, meta, url, model, apiKey,
+    azureDeployment: source === 'azure_openai' ? String(oai.azure_deployment_name ?? '') : undefined,
+    azureApiVersion: source === 'azure_openai' ? String(oai.azure_api_version ?? '') : undefined,
+    workersAccountId: source === 'workers_ai' ? String(oai.workers_ai_account_id ?? '') : undefined,
+  };
+}
+
+function loadedModel(source: string, selector: string): string {
+  if (!selector) return '';
+  const field = document.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
+  return field?.value || (source === 'custom' ? document.querySelector<HTMLInputElement>('#custom_model_id')?.value ?? '' : '');
+}
+
+export async function getLiveApiSecretId(source: string): Promise<string> {
+  const key = getApiSourceMeta(source).secretKey;
+  if (!key) return '';
+  const secretKey = source === 'vertexai' && ctx().chatCompletionSettings?.vertexai_auth_mode === 'full'
+    ? 'vertexai_service_account_json' : key;
+  return (await getSecretState())[secretKey]?.find((candidate) => candidate.active)?.id ?? '';
+}
+
+export function findApiVaultEntry(id: string): ApiVaultEntry | undefined {
+  const nativeId = metadata()?.legacyIds?.[id] ?? id;
+  return apiVaultEntries.value.find((entry) => entry.id === id || entry.nativeProfileId === nativeId);
+}
+
+export function getActiveApiEntry(): ApiVaultEntry | null {
+  const selected = String(manager()?.selectedProfile ?? '');
+  if (selected) return apiVaultEntries.value.find((item) => item.nativeProfileId === selected) ?? null;
+  return null;
+}
+
+function scanReference(value: unknown, references: Set<string>, seen: WeakSet<object>): void {
+  if (typeof value === 'string') {
+    if (value.startsWith('vault:')) references.add(value.slice('vault:'.length));
+    return;
   }
+  if (!value || typeof value !== 'object' || seen.has(value)) return;
+  seen.add(value);
+  for (const child of Object.values(value)) scanReference(child, references, seen);
 }
 
-function detachNativeConnectionProfile(): void {
-  try {
-    const c = ctx();
-    const cm: Any = c.extensionSettings?.connectionManager;
-    const sel = document.querySelector<HTMLSelectElement>('#connection_profiles');
-    if (sel && sel.value) {
-      sel.value = '';
-      if (sel.options.length > 0) sel.selectedIndex = 0;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    if (cm && cm.selectedProfile) {
-      cm.selectedProfile = '';
-    }
-  } catch { /* ignore */ }
+function equivalentEndpoint(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return normalizeOpenAiBaseUrl(a).replace(/\/+$/, '') === normalizeOpenAiBaseUrl(b).replace(/\/+$/, '');
 }
 
-export async function switchNativeProfile(profileId: string): Promise<boolean> {
-  ensureApiLiveEventsBound();
-  return withoutModelGuard(async () => {
-    try {
-      const c = ctx();
-      const cm: Any = c.extensionSettings?.connectionManager;
-      const profile = Array.isArray(cm?.profiles)
-        ? cm.profiles.find((p: Any) => String(p?.id) === String(profileId))
-        : null;
-      const profileName = String(profile?.name || profileId);
+function referencesInSnapshots(entry: ApiVaultEntry, extensions: Any): string[] {
+  const url = entry.url;
+  if (!url) return [];
+  const matches = (value: unknown, model?: unknown) => typeof value === 'string'
+    && equivalentEndpoint(url, value) && (!entry.model || !model || model === entry.model);
+  const mvu = extensions?.mvu_settings?.额外模型解析配置;
+  const tools = extensions?.starmap_tools;
+  const illust = tools?.illust;
+  const hits: string[] = [];
+  if ((mvu?.模型来源 === '自定义' && matches(mvu.api地址, mvu.模型名称))
+    || (Array.isArray(mvu?.api方案列表) && mvu.api方案列表.some((item: Any) => matches(item.api地址, item.模型名称)))) hits.push('MVU');
+  if ((illust?.directorSource === 'custom' && matches(illust.directorApiUrl, illust.directorModel))
+    || (illust?.backend === 'openai' && matches(illust.oaiApiUrl))
+    || (Array.isArray(illust?.directorChannels) && illust.directorChannels.some((item: Any) => matches(item.url, item.model)))) hits.push('星绘');
+  if (tools?.tts?.provider === 'openai' && matches(tools.tts.apiUrl)) hits.push('星声');
+  return hits;
+}
 
-      const linkedVault = apiVaultEntries.value.find((e) => e.nativeProfileId === String(profileId));
-      setSavedActiveVaultId(linkedVault?.id ?? '');
-      apiLiveTick.value++;
-
-      const waitLoaded = () => new Promise<void>((resolve) => {
-        const evt = c.eventTypes?.CONNECTION_PROFILE_LOADED;
-        if (!evt || !c.eventSource?.once) {
-          setTimeout(resolve, 450);
-          return;
-        }
-        let settled = false;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          resolve();
-        };
-        const timer = setTimeout(done, 4000);
-        c.eventSource.once(evt, () => {
-          clearTimeout(timer);
-          done();
-        });
-      });
-
-      const sel = document.querySelector<HTMLSelectElement>('#connection_profiles');
-      if (sel) {
-        const loadedPromise = waitLoaded();
-        const reloadBtn = document.getElementById('reload_connection_profile');
-        if (sel.value === profileId && reloadBtn) {
-          reloadBtn.click();
-        } else {
-          dispatchValue(sel, profileId);
-        }
-        await loadedPromise;
-        apiLiveTick.value++;
-        toast('success', `已切换酒馆连接预设「${profileName}」`);
-        return true;
-      }
-
-      const cmd = c.SlashCommandParser?.commands?.['profile'];
-      if (typeof cmd?.callback === 'function' && profile?.name) {
-        await cmd.callback({ await: 'true', timeout: '3000' }, String(profile.name));
-        apiLiveTick.value++;
-        toast('success', `已切换酒馆连接预设「${profileName}」`);
-        return true;
-      }
-    } catch { /* ignore */ }
-    toast('warning', '未找到酒馆连接预设选择器');
-    return false;
+export function getApiDeletionBlocks(ids: string[]): string[] {
+  const selected = getActiveApiEntry()?.id;
+  const extensions = ctx().extensionSettings;
+  const references = new Set<string>();
+  const seen = new WeakSet<object>();
+  for (const [key, value] of Object.entries(extensions)) {
+    if (key !== META_KEY && key !== 'connectionManager') scanReference(value, references, seen);
+  }
+  const entries = [...apiVaultEntries.value, ...auxiliaryApiEntries.value];
+  return ids.flatMap((id) => {
+    const entry = entries.find((item) => item.id === id);
+    if (!entry) return [];
+    if (id === selected) return [`「${entry.name}」是正在使用的主连接，请先切换接口`];
+    const legacyIds = Object.entries(metadata()?.legacyIds ?? {}).filter(([, profileId]) => profileId === entry.nativeProfileId);
+    if (references.has(id) || references.has(entry.nativeProfileId!) || legacyIds.some(([legacyId]) => references.has(legacyId))) {
+      return [`「${entry.name}」仍被 MVU、星绘、星声或其他插件引用，请先解除引用`];
+    }
+    return [];
   });
 }
 
-async function writeSecretKey(
-  secretKey: string,
-  keySel: string,
-  rawKey: string,
-  opts?: { label?: string; existingSecretId?: string },
-): Promise<string> {
-  const clean = rawKey.trim();
-  if (!clean) return '';
-  let resolvedSecretId = '';
+export function getApiDeletionSnapshotWarnings(ids: string[]): string[] {
+  const extensions = ctx().extensionSettings;
+  return apiVaultEntries.value.filter((entry) => ids.includes(entry.id)).flatMap((entry) => {
+    const consumers = referencesInSnapshots(entry, extensions);
+    return consumers.length ? [`「${entry.name}」的接口已复制到 ${consumers.join('、')}，这些配置会继续使用已保存的副本`] : [];
+  });
+}
+
+export async function deleteApiVaultEntries(ids: string[]): Promise<void> {
+  await ensureApiVaultLoaded();
+  return serializeMutation(async () => {
+    const reasons = getApiDeletionBlocks(ids);
+    if (reasons.length) throw new Error(reasons.join('；'));
+    const cm = manager();
+    if (!cm) return;
+    const meta = metadata();
+    const nativeIds = new Set([...apiVaultEntries.value, ...auxiliaryApiEntries.value]
+      .filter((entry) => ids.includes(entry.id)).map((entry) => entry.nativeProfileId));
+    const removed = cm.profiles.filter((profile) => nativeIds.has(profile.id) && profile.id !== cm.selectedProfile);
+    if (!removed.length) return;
+    cm.profiles.splice(0, cm.profiles.length, ...cm.profiles.filter((profile) => !removed.includes(profile)));
+    for (const profile of removed) {
+      nativeOption(profile.id)?.remove();
+      if (meta) delete meta.profiles[profile.id];
+    }
+    ctx().saveSettingsDebounced();
+    syncEntries();
+    for (const profile of removed) await emitProfileEvent('CONNECTION_PROFILE_DELETED', profile).catch(() => undefined);
+  });
+}
+
+export async function deleteApiVaultEntry(id: string): Promise<void> {
+  return deleteApiVaultEntries([id]);
+}
+
+function dispatchValue(selector: string, value: string): void {
+  const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
+  if (!control) return;
+  if (control instanceof HTMLSelectElement && value && !Array.from(control.options).some((option) => option.value === value)) {
+    control.add(new Option(value, value));
+  }
+  control.value = value;
+  control.dispatchEvent(new Event('input', { bubbles: true }));
+  control.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+async function selectNativeProfile(profile: NativeProfile, waitForConnection: boolean): Promise<void> {
   const c = ctx();
-
-  // 1) 若已有绑定的 secretId，优先静默旋转激活，避免每次重连在酒馆密钥库里堆出重复条目
-  if (opts?.existingSecretId) {
-    try {
-      const rotateCmd = c.SlashCommandParser?.commands?.['secret-id'];
-      if (typeof rotateCmd?.callback === 'function') {
-        const rotated = await rotateCmd.callback({ quiet: 'true', key: secretKey }, opts.existingSecretId);
-        if (typeof rotated === 'string' && rotated.trim()) {
-          resolvedSecretId = rotated.trim();
-        }
-      }
-    } catch { /* secret may have been deleted manually; fall through to secret-write */ }
+  const duplicates = manager()?.profiles.filter((item) => item.name === profile.name).length ?? 0;
+  const select = document.querySelector<HTMLSelectElement>('#connection_profiles');
+  if (select && !nativeOption(profile.id)) syncNativeOption(profile);
+  if (duplicates <= 1) {
+    const command = c.SlashCommandParser?.commands?.profile;
+    if (typeof command?.callback !== 'function') throw new Error('未找到酒馆的连接切换功能');
+    const result = await command.callback({ await: 'true', timeout: waitForConnection ? '4000' : '0' }, profile.name);
+    if (!result) throw new Error('酒馆未能应用所选连接');
+    return;
   }
 
-  // 2) 未命中现存 secretId 时，静默写入新密钥并记录返回的 UUID
-  let wrote = Boolean(resolvedSecretId);
-  if (!wrote) {
-    try {
-      const cmd = c.SlashCommandParser?.commands?.['secret-write'];
-      if (typeof cmd?.callback === 'function') {
-        const res = await cmd.callback(
-          {
-            quiet: 'true',
-            key: secretKey,
-            ...(opts?.label ? { label: opts.label } : {}),
-          },
-          clean,
-        );
-        wrote = true;
-        if (typeof res === 'string' && res.trim()) {
-          resolvedSecretId = res.trim();
-        }
-      }
-    } catch { /* fallback below */ }
+  // The host's slash command resolves by name. Select the actual ID when older profiles share a name.
+  const loadedEvent = c.eventTypes?.CONNECTION_PROFILE_LOADED;
+  if (!nativeOption(profile.id) || !select || !loadedEvent || !c.eventSource?.removeListener) {
+    throw new Error('存在同名 API 配置，请先为这条配置改名');
   }
-
-  dispatchValue(document.querySelector<HTMLElement>(keySel), clean);
-
-  if (!wrote) {
-    try {
-      const headers = typeof c.getRequestHeaders === 'function'
-        ? c.getRequestHeaders()
-        : { 'Content-Type': 'application/json' };
-      const resp = await fetch('/api/secrets/write', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ key: secretKey, value: clean, ...(opts?.label ? { label: opts.label } : {}) }),
-      });
-      if (resp.ok) {
-        const json: Any = await resp.json().catch(() => null);
-        if (typeof json?.id === 'string') resolvedSecretId = json.id;
-      }
-    } catch { /* ignore */ }
-  }
-
-  return resolvedSecretId;
+  await new Promise<void>((resolve, reject) => {
+    const onLoaded = (name: string) => {
+      if (name !== profile.name || manager()?.selectedProfile !== profile.id) return;
+      clearTimeout(timer);
+      c.eventSource.removeListener(loadedEvent, onLoaded);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      c.eventSource.removeListener(loadedEvent, onLoaded);
+      reject(new Error('等待酒馆切换连接超时'));
+    }, 8000);
+    c.eventSource.on(loadedEvent, onLoaded);
+    select.value = profile.id;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 }
 
-function pickUniqueNativeProfileName(baseName: string, profiles: Any[]): string {
-  const cleanBase = baseName.trim() || '星港连接';
-  const taken = new Set(profiles.map((p) => String(p?.name ?? '').trim()).filter(Boolean));
-  if (!taken.has(cleanBase)) return cleanBase;
-  const starCandidate = `${cleanBase} (星港)`;
-  if (!taken.has(starCandidate)) return starCandidate;
-  let seq = 2;
-  while (taken.has(`${cleanBase} (星港 ${seq})`)) seq++;
-  return `${cleanBase} (星港 ${seq})`;
+type ManagedApiField = [name: string, value: string, selector: string];
+
+function managedApiFields(entry: ApiVaultEntry, proxyKey: string, secretKey: string): ManagedApiField[] {
+  const def = getApiSourceMeta(entry.source);
+  const responses = entry.source === 'openai_responses';
+  const fields: ManagedApiField[] = [
+    ['reverse_proxy', def.urlMode === 'proxy' && !responses ? entry.url : '', '#openai_reverse_proxy'],
+    ['proxy_password', proxyKey, '#openai_proxy_access_key'],
+  ];
+  if (responses) fields.push(['responses_url', entry.url, '#responses_url_text']);
+  else if (def.urlField && def.urlSel && def.urlField !== 'reverse_proxy') {
+    fields.push([def.urlField, entry.url, def.urlSel]);
+  }
+  if (entry.source === 'vertexai' && secretKey) {
+    fields.push(['vertexai_auth_mode', secretKey === 'vertexai_service_account_json' ? 'full' : 'express', '#vertexai_auth_mode']);
+  }
+  if (entry.source === 'azure_openai') {
+    fields.push(
+      ['azure_deployment_name', entry.azureDeployment || entry.model, '#azure_deployment_name'],
+      ['azure_api_version', entry.azureApiVersion || '2024-02-15-preview', '#azure_api_version'],
+    );
+  }
+  if (entry.source === 'workers_ai' && entry.workersAccountId) {
+    fields.push(['workers_ai_account_id', entry.workersAccountId, '#workers_ai_account_id']);
+  }
+  return fields;
 }
 
-/**
- * 将保险箱连接记录同步并选中为酒馆原生 `connectionManager` 连接预设：
- * - 若已记录 `nativeProfileId` 且仍存在，或存在同名且同 URL 的连接预设，直接选中并调用 `profile-update` 原地更新；
- * - 若存在同名但不同 URL 的旧预设（如用户在酒馆原有一条同名不同站点的预设），绝不覆盖旧预设，自动以 `名称 (星港)` 新建；
- * - 同步后顶部「酒馆连接预设」下拉框、酒馆顶栏与星绘「副 API 复用酒馆连接预设」全部实时对齐同一连接！
- */
-export async function syncVaultEntryToNativeProfile(rec: ApiVaultEntry, newSecretId?: string): Promise<string> {
-  try {
+function stageManagedApiFields(settings: Any, fields: ManagedApiField[], keySelector: string): () => void {
+  const restore: Array<() => void> = [];
+  for (const [name, value, selector] of fields) {
+    const previous = settings[name];
+    const input = document.querySelector<HTMLInputElement>(selector);
+    const previousInput = input?.value;
+    restore.push(() => {
+      settings[name] = previous;
+      if (input && previousInput !== undefined) input.value = previousInput;
+    });
+    settings[name] = value;
+    if (input) input.value = value;
+  }
+  const keyInput = keySelector ? document.querySelector<HTMLInputElement>(keySelector) : null;
+  if (keyInput) {
+    const previousKey = keyInput.value;
+    restore.push(() => { keyInput.value = previousKey; });
+    keyInput.value = '';
+  }
+  return () => { for (const undo of restore.reverse()) undo(); };
+}
+
+export async function switchNativeProfile(profileId: string, suppliedKey = ''): Promise<boolean> {
+  return serializeMutation(() => withoutModelGuard(async () => {
+    const profile = manager()?.profiles.find((item) => item.id === profileId);
     const c = ctx();
-    const cm: Any = c?.extensionSettings?.connectionManager;
-    if (!cm || !Array.isArray(cm.profiles)) return '';
+    if (!profile || resolveMode(profile) !== 'cc' || c.mainApi !== 'openai') return false;
+    const entry = apiVaultEntries.value.find((item) => item.nativeProfileId === profileId);
+    const managed = metadata()?.profiles?.[profileId]?.managed;
+    const oai = c.chatCompletionSettings;
+    let undoFields: (() => void) | undefined;
+    let previousKeyId = '';
+    let switchedKey = '';
+    let refreshKeys: (() => Promise<void>) | undefined;
+    let selected = false;
+    try {
+      const def = getApiSourceMeta(entry?.source ?? '');
+      if (entry && managed && oai) {
+        const proxyKey = entry.url && def.urlMode === 'proxy'
+          ? suppliedKey || (entry.secretId && sessionKeys.get(entry.secretId)) || await readApiEntryKey(entry)
+          : '';
+        if (entry.secretId && entry.url && def.urlMode === 'proxy' && !proxyKey) {
+          throw new Error('此反代首次使用需填 API Key');
+        }
+        const key = entry.secretId ? await verifyApiSecretBinding(entry.source, entry.secretId) : '';
+        const fields = managedApiFields(entry, proxyKey, key);
+        if (key && entry.secretId) {
+          const state = await getSecretState();
+          const activeId = state[key]?.find((item) => item.active)?.id ?? '';
+          const secrets = await stModule('/scripts/secrets.js');
+          refreshKeys = secrets?.readSecretState;
+          if (activeId !== entry.secretId) {
+            const rotated = await secretRequest('rotate', { key, id: entry.secretId });
+            if (!rotated.ok) throw new Error('酒馆未能启用这条配置的密钥');
+            previousKeyId = activeId;
+            switchedKey = key;
+          }
+          await refreshKeys?.();
+        }
 
-    const recUrlNorm = normalizeOpenAiBaseUrl(rec.url);
-    let matched: Any = rec.nativeProfileId
-      ? cm.profiles.find((p: Any) => String(p?.id) === rec.nativeProfileId)
-      : null;
-
-    if (!matched) {
-      matched = cm.profiles.find((p: Any) => {
-        if (!p?.id || p.mode === 'embed' || p.mode === 'rerank') return false;
-        if (String(p.name ?? '').trim() !== rec.name.trim()) return false;
-        const pUrlNorm = normalizeOpenAiBaseUrl(String(p['api-url'] ?? ''));
-        return pUrlNorm === recUrlNorm;
-      });
-    }
-
-    let resolvedProfileId = '';
-    const updateCmd = c.SlashCommandParser?.commands?.['profile-update'];
-    const createCmd = c.SlashCommandParser?.commands?.['profile-create'];
-
-    if (matched?.id) {
-      resolvedProfileId = String(matched.id);
-      cm.selectedProfile = resolvedProfileId;
-      if (typeof updateCmd?.callback === 'function') {
-        await updateCmd.callback({}, '');
+        // Native profile commands can start model discovery before they reach their secret-id step.
+        // Stage the target URL and credential together before allowing the host to connect.
+        undoFields = stageManagedApiFields(oai, fields, def.keySel);
+        await selectNativeProfile(profile, false);
+        selected = String(manager()?.selectedProfile ?? '') === profileId;
+        if (!selected) throw new Error('酒馆未切换到所选连接');
+        stageManagedApiFields(oai, fields, def.keySel);
+        for (const [field, value, selector] of fields) {
+          if (field === 'proxy_password' || field === 'reverse_proxy') continue;
+          dispatchValue(selector, value);
+          oai[field] = value;
+        }
+        if (entry.model) {
+          if (entry.source === 'custom') dispatchValue('#custom_model_id', entry.model);
+          dispatchValue(def.modelSel, entry.model);
+          oai[def.modelField] = entry.model;
+        }
+        document.querySelector<HTMLElement>('#api_button_openai')?.click();
       } else {
-        if (rec.model) matched.model = rec.model;
-        if (rec.url) matched['api-url'] = rec.url;
-        if (newSecretId || rec.secretId) matched['secret-id'] = newSecretId || rec.secretId;
-        c.saveSettingsDebounced?.();
+        await selectNativeProfile(profile, true);
+        selected = String(manager()?.selectedProfile ?? '') === profileId;
+        if (!selected) throw new Error('酒馆未切换到所选连接');
       }
-      const sel = document.querySelector<HTMLSelectElement>('#connection_profiles');
-      if (sel && sel.value !== resolvedProfileId) {
-        let opt = Array.from(sel.options).find((o) => o.value === resolvedProfileId);
-        if (!opt) {
-          opt = document.createElement('option');
-          opt.value = resolvedProfileId;
-          opt.textContent = String(matched.name || rec.name);
-          sel.append(opt);
-        }
-        sel.value = resolvedProfileId;
-      }
-    } else if (typeof createCmd?.callback === 'function') {
-      const targetName = pickUniqueNativeProfileName(rec.name, cm.profiles);
-      await createCmd.callback({}, targetName);
-      const created = cm.profiles.find(
-        (p: Any) => String(p?.id) === String(cm.selectedProfile) || String(p?.name) === targetName,
-      );
-      if (created?.id) {
-        resolvedProfileId = String(created.id);
-      }
-    }
-
-    const effectiveSecretId = newSecretId || rec.secretId;
-    if (
-      (resolvedProfileId && resolvedProfileId !== rec.nativeProfileId) ||
-      (effectiveSecretId && effectiveSecretId !== rec.secretId)
-    ) {
-      const nextList = apiVaultEntries.value.map((item) =>
-        item.id === rec.id
-          ? {
-              ...item,
-              ...(resolvedProfileId ? { nativeProfileId: resolvedProfileId } : {}),
-              ...(effectiveSecretId ? { secretId: effectiveSecretId } : {}),
-            }
-          : item,
-      );
-      apiVaultEntries.value = nextList;
-      await idbSet(VAULT_KEY, nextList);
-    }
-    apiLiveTick.value++;
-    return resolvedProfileId;
-  } catch {
-    return '';
-  }
-}
-
-export async function applyApiVaultEntry(rec: ApiVaultEntry): Promise<boolean> {
-  ensureApiLiveEventsBound();
-  return withoutModelGuard(async () => {
-    const c = ctx();
-    const oai: Any = c.chatCompletionSettings ?? null;
-    const meta = getApiSourceMeta(rec.source);
-    try {
-      // 先临时解除旧连接预设选中态，避免下面写入新 URL/模型时误触发事件把旧预设覆盖掉
-      detachNativeConnectionProfile();
-
-      const mainApiEl = document.querySelector<HTMLSelectElement>('#main_api');
-      if (mainApiEl && mainApiEl.value !== 'openai') dispatchValue(mainApiEl, 'openai');
-
-      const srcEl = document.querySelector<HTMLSelectElement>('#chat_completion_source');
-      if (srcEl && srcEl.value !== meta.value) dispatchValue(srcEl, meta.value);
-      if (oai) oai.chat_completion_source = meta.value;
-
-      await new Promise((r) => setTimeout(r, 80));
-
-      if (rec.url) {
-        if (meta.value === 'custom') {
-          dispatchValue(document.querySelector<HTMLElement>('#custom_api_url_text'), rec.url);
-          if (oai) oai.custom_url = rec.url;
-        } else {
-          dispatchValue(document.querySelector<HTMLElement>('#openai_reverse_proxy'), rec.url);
-          if (oai) oai.reverse_proxy = rec.url;
-        }
-      }
-
-      let writtenSecretId = rec.secretId;
-      if (rec.apiKey) {
-        const sid = await writeSecretKey(meta.secretKey, meta.keySel, rec.apiKey, {
-          label: rec.name,
-          existingSecretId: rec.secretId,
-        });
-        if (sid) writtenSecretId = sid;
-      }
-
-      if (rec.model) {
-        dispatchValue(document.querySelector<HTMLElement>(meta.modelSel), rec.model);
-        if (meta.value === 'custom') {
-          dispatchValue(document.querySelector<HTMLElement>('#model_custom_select'), rec.model);
-        }
-        if (oai && meta.modelField) oai[meta.modelField] = rec.model;
-      }
-
-      // 将当前保险箱连接同步并选中为酒馆原生连接预设，彻底消除「未选用连接预设」割裂态
-      await syncVaultEntryToNativeProfile(rec, writtenSecretId);
-
-      c.saveSettingsDebounced?.();
-      const connBtn = document.querySelector<HTMLElement>('#api_button_openai');
-      if (connBtn) setTimeout(() => { try { connBtn.click(); } catch { /* ignore */ } }, 100);
-
-      setSavedActiveVaultId(rec.id);
-      apiLiveTick.value++;
-      toast('success', `已切换至 API「${rec.name}」并同步酒馆连接预设`);
+      if (entry?.secretId && suppliedKey.trim()) sessionKeys.set(entry.secretId, suppliedKey.trim());
+      const state = metadata(true)!;
+      (state.profiles[profileId] ??= {}).lastUsedAt = Date.now();
+      c.saveSettingsDebounced();
+      syncEntries();
+      toast('success', `已切换到「${profile.name}」`);
       return true;
-    } catch (err) {
-      toast('warning', `切换 API 失败：${(err as Error)?.message ?? '未知错误'}`);
+    } catch (error) {
+      if (!selected) {
+        undoFields?.();
+        if (switchedKey && previousKeyId) {
+          await secretRequest('rotate', { key: switchedKey, id: previousKeyId }).catch(() => undefined);
+          await refreshKeys?.().catch(() => undefined);
+        }
+      }
+      toast('warning', (error as Error).message);
       return false;
     }
-  });
+  }));
+}
+
+export function canApplyApiEntryWithoutKey(entry: ApiVaultEntry): boolean {
+  return !entry.nativeProfileId || !metadata()?.profiles?.[entry.nativeProfileId]?.managed
+    || Boolean(entry.apiKey || (entry.secretId && sessionKeys.has(entry.secretId)));
+}
+
+export async function applyApiVaultEntry(entry: ApiVaultEntry, suppliedKey = ''): Promise<boolean> {
+  if (entry.mode && entry.mode !== 'cc') return false;
+  return entry.nativeProfileId ? switchNativeProfile(entry.nativeProfileId, suppliedKey) : false;
+}
+
+const OFFICIAL_TEST_URLS: Record<string, string> = {
+  openai: 'https://api.openai.com/v1', openai_responses: 'https://api.openai.com/v1',
+  claude: 'https://api.anthropic.com/v1', makersuite: 'https://generativelanguage.googleapis.com/v1beta',
+  deepseek: 'https://api.deepseek.com/v1', mistralai: 'https://api.mistral.ai/v1',
+  xai: 'https://api.x.ai/v1', moonshot: 'https://api.moonshot.ai/v1', zai: 'https://api.z.ai/api/paas/v4',
+};
+const COMPATIBLE_TEST_URLS: Record<string, string> = {
+  openrouter: 'https://openrouter.ai/api/v1', siliconflow: 'https://api.siliconflow.cn/v1',
+  groq: 'https://api.groq.com/openai/v1', cohere: 'https://api.cohere.ai/compatibility/v1',
+  chutes: 'https://llm.chutes.ai/v1', nanogpt: 'https://nano-gpt.com/api/v1',
+  perplexity: 'https://api.perplexity.ai', fireworks: 'https://api.fireworks.ai/inference/v1',
+  electronhub: 'https://api.electronhub.ai/v1', cometapi: 'https://api.cometapi.com/v1',
+  pollinations: 'https://gen.pollinations.ai/v1', minimax: 'https://api.minimax.io/v1',
+  aimlapi: 'https://api.aimlapi.com/v1', ai21: 'https://api.ai21.com/studio/v1',
+};
+
+function getChatProbe(entry: SaveEntry, key: string): Record<string, unknown> | undefined {
+  const def = getApiSourceMeta(entry.source);
+  const oai = ctx().chatCompletionSettings ?? {};
+  if (entry.source === 'custom') {
+    return {
+      chat_completion_source: 'custom', custom_url: entry.url,
+      ...(entry.secretId && !key ? { secret_id: entry.secretId }
+        : { custom_include_headers: JSON.stringify({ Authorization: key ? `Bearer ${key}` : '' }) }),
+    };
+  }
+  const native: Record<string, unknown> = { chat_completion_source: entry.source };
+  if (entry.secretId && !key) native.secret_id = entry.secretId;
+  if (entry.source === 'workers_ai') {
+    if (!entry.secretId) throw new Error('请先保存 Cloudflare 密钥，再测试此配置');
+    return { ...native, secret_id: entry.secretId, workers_ai_account_id: entry.workersAccountId || oai.workers_ai_account_id };
+  }
+  if (entry.source === 'azure_openai') {
+    if (key && !entry.secretId) throw new Error('请先保存 Azure 密钥，再测试此配置');
+    return {
+      ...native, secret_id: entry.secretId, azure_base_url: entry.url,
+      azure_deployment_name: entry.azureDeployment || entry.model || oai.azure_deployment_name,
+      azure_api_version: entry.azureApiVersion || oai.azure_api_version || '2024-02-15-preview',
+    };
+  }
+  if (entry.url && def.urlMode === 'proxy' && !key) throw new Error('请填写反代 API Key 后再测试此配置');
+  if (entry.source === 'openai_responses') {
+    return { ...native, responses_url: entry.url || OFFICIAL_TEST_URLS.openai_responses, proxy_password: key };
+  }
+  if (key && def.urlMode === 'proxy' && (entry.url || OFFICIAL_TEST_URLS[entry.source])) {
+    return { ...native, reverse_proxy: entry.url || OFFICIAL_TEST_URLS[entry.source], proxy_password: key };
+  }
+  if (key && COMPATIBLE_TEST_URLS[entry.source]) return undefined;
+  if (key) throw new Error('请先保存密钥，再测试此配置');
+  if (!entry.secretId && entry.source !== 'pollinations') throw new Error('请填写或保存 API Key');
+  return native;
+}
+
+export async function probeChatConfiguration(entry: SaveEntry, action: 'models' | 'test'): Promise<string[]> {
+  const def = getApiSourceMeta(entry.source);
+  if (def.urlMode === 'required' && !entry.url.trim()) throw new Error('请填写接口地址');
+  if (entry.url && !isHttpApiUrl(entry.url)) throw new Error('请填写有效的 HTTP 或 HTTPS 接口地址');
+  if (action === 'test' && !entry.model.trim()) throw new Error('请填写模型 ID');
+  const key = entry.apiKey.trim() || await readApiEntryKey({ ...entry, id: entry.id ?? '', updatedAt: 0 });
+  const storedSecretKey = (!entry.apiKey && entry.secretId) ? await verifyApiSecretBinding(entry.source, entry.secretId) : '';
+  const nativePayload = getChatProbe(entry, key);
+  if (nativePayload && entry.source === 'vertexai') {
+    nativePayload.vertexai_auth_mode = storedSecretKey === 'vertexai_service_account_json' ? 'full' : 'express';
+  }
+  const rawUrl = entry.url || COMPATIBLE_TEST_URLS[entry.source] || '';
+  const settings = ctx();
+  if (action === 'models') {
+    if (!nativePayload) return fetchModelsFromEndpoint(rawUrl, key, 'custom');
+    const response = await fetch('/api/backends/chat-completions/status', {
+      method: 'POST', headers: settings.getRequestHeaders(),
+      body: JSON.stringify(nativePayload), signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    if (payload?.error) throw new Error('接口拒绝拉取模型，请检查服务来源、地址与密钥');
+    return extractModelIds(payload);
+  }
+  try {
+    await requestChatViaStProxy({
+      rawUrl, apiKey: key, model: entry.model, nativePayload,
+      messages: [{ role: 'user', content: 'Reply with OK.' }],
+      maxTokens: 24, signal: AbortSignal.timeout(25000),
+    });
+  } catch (error) {
+    if (!key) throw error;
+    throw new Error((error as Error).message.replaceAll(key, '••••'));
+  }
+  return [];
 }
 
 function extractModelIds(payload: Any): string[] {
@@ -928,9 +1132,11 @@ export async function requestChatViaStProxy(opts: {
   customHeaders?: Record<string, string>;
   customBody?: Record<string, unknown>;
   signal?: AbortSignal;
+  nativePayload?: Record<string, unknown>;
+  customSecretId?: string;
 }): Promise<string> {
   const base = normalizeOpenAiBaseUrl(opts.rawUrl);
-  if (!base) throw new Error('尚未填写 API 地址');
+  if (!base && !opts.nativePayload) throw new Error('尚未填写 API 地址');
   const cleanKey = opts.apiKey.trim();
   const model = opts.model.trim() || 'gpt-4o-mini';
   const effort = String(opts.reasoningEffort ?? '').trim();
@@ -940,7 +1146,7 @@ export async function requestChatViaStProxy(opts: {
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
   const extraHeaders = opts.customHeaders && Object.keys(opts.customHeaders).length > 0 ? opts.customHeaders : null;
   const extraBody = opts.customBody && Object.keys(opts.customBody).length > 0 ? opts.customBody : null;
-  const useCustomSource = Boolean(effort || hasTools || extraHeaders || extraBody);
+  const useCustomSource = !cleanKey || Boolean(effort || hasTools || extraHeaders || extraBody || opts.customSecretId);
   const c = ctx();
 
   if (typeof c?.getRequestHeaders === 'function') {
@@ -962,17 +1168,20 @@ export async function requestChatViaStProxy(opts: {
       frequency_penalty: 0,
     };
     const mergedIncludeHeaders: Record<string, string> = {
-      ...(cleanKey ? { Authorization: `Bearer ${cleanKey}` } : {}),
+      ...(opts.customSecretId ? {} : { Authorization: cleanKey ? `Bearer ${cleanKey}` : '' }),
       ...(extraHeaders ?? {}),
     };
     const mergedIncludeBody: Record<string, unknown> = {
       ...(effort ? { reasoning_effort: effort } : {}),
       ...(extraBody ?? {}),
     };
-    const proxyPayload = useCustomSource
+    const proxyPayload = opts.nativePayload
+      ? { ...commonBody, ...opts.nativePayload }
+      : useCustomSource
       ? {
           chat_completion_source: 'custom',
           custom_url: base,
+          ...(opts.customSecretId ? { secret_id: opts.customSecretId } : {}),
           custom_include_headers: JSON.stringify(mergedIncludeHeaders),
           ...(Object.keys(mergedIncludeBody).length > 0
             ? { custom_include_body: JSON.stringify(mergedIncludeBody) }
@@ -1017,6 +1226,7 @@ export async function requestChatViaStProxy(opts: {
     }
   }
 
+  if (opts.nativePayload || opts.customSecretId) throw new Error('酒馆未提供此服务的代理接口');
   const endpoint = `${base}/chat/completions`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',

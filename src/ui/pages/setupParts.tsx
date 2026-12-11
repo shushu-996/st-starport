@@ -1,3 +1,4 @@
+import { ApiSearch } from './ApiV5Parts';
 /**
  * 角色档案：每一项写现在用的是什么、谁在用（全局 / 本卡专用 / …），点框在原地改。
  * 规则见 dev/角色档案重做-spec.md；读写本卡专用走 tools/env/setup.ts。
@@ -131,7 +132,7 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
         <div class="stn-menu" role="listbox" aria-label={title} ref={sheetRef}>
           <div class="stn-menu-title">{title}<button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button></div>
           {above}
-          {(options?.length ?? 0) > 8 && <input class="text_pole stn-input stn-menu-search" placeholder={placeholder ?? `搜${title}名字`} value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} />}
+          {(options?.length ?? 0) > 8 && <ApiSearch placeholder={placeholder ?? `搜${title}名字`} value={q} onChange={setQ} />}
           <div class="stn-menu-scroll">
             {!q.trim() && top}
             {head && <>{!q.trim() && top && <MenuLine />}<MenuHead>{head}</MenuHead></>}

@@ -60,8 +60,7 @@ import type { ComponentChildren } from 'preact';
 import { currentDetail, detailStack, GLOBAL_TAB_GROUPS, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, goBack, openDetail, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWardrobeTarget, requestedWorldBook, setGlobalTab, VIEW_LABELS, type GlobalTab } from '../views';
 import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
-import { ApiVaultSection } from './ApiVaultSection';
-import { MvuApiConfigCard } from '../MvuApiConfigCard';
+import { ApiModelsPage } from './ApiModelsPage';
 import { apiLiveTick, apiVaultEntries, apiVaultLoaded, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
 import { studioTick, themeModsMap, updateThemePalette } from '../../tools/studio/themeStudio';
 import { RegexHubSection } from './RegexHubSection';
@@ -528,45 +527,6 @@ function PresetsPage() {
 }
 
 // ------------------------------------------------------------ models ---
-
-/**
- * 模型：和正则页一样分三段「全局 / 预设专用 N / 角色卡专用 N」，最上面一行写优先顺序。
- * 换卡时的顺序：角色卡专用模型 > 预设专用模型 > 全局模型（见 setup.ts modelFor）。点一行打开那张卡或那个预设。
- */
-function ModelsPage() {
-  void archiveVersion.value;
-  if (!modelsApply()) {
-    return (
-      <div class="stn-page stm-studio-stack">
-        <ApiVaultSection />
-        <MvuApiConfigCard />
-        <Empty>当前处于文本补全模式；切回聊天补全 (Chat Completion) 后可在下方设置预设与角色专属模型。</Empty>
-      </div>
-    );
-  }
-  const back = GLOBAL_TAB_LABELS.models;
-  const profiles = settings().profiles;
-  const cards: { avatar: string; name: string; model: ModelChoice }[] = (ctx().characters ?? []).filter((ch: Any) => profiles[ch.avatar]?.model).map((ch: Any) => ({ avatar: String(ch.avatar), name: String(ch.name), model: profiles[ch.avatar]!.model! }));
-  const presets = presetNames().map((n) => ({ name: n, m: presetModel(n) })).filter((p) => p.m);
-  return (
-    <ScopePage id="models" lead="进卡时用哪个模型：角色卡专用模型 → 预设专用模型 → 全局模型，排在前面的优先。"
-      labels={['全局与连接库', '预设专用', '角色卡专用']} presetCount={presets.length} cardCount={cards.length}
-      now={<><GlobalModelSection /><ApiVaultSection /><MvuApiConfigCard /></>}
-      presets={
-        <Section title="预设专用模型" hint="换到这些预设时，换成这个模型。没设专用模型的卡也用它">
-          {!presetBindsConnection() ? <small class="stn-muted">酒馆关着「将预设与 API 配置绑定」，换预设时不换模型。</small>
-            : !presets.length ? <small class="stn-muted">没有预设设了专用模型。在预设详情里可以设。</small>
-            : presets.map((p) => <NavRow key={p.name} title={p.name} sub={modelLabel(p.m!)} onClick={() => openDetail({ kind: 'preset', name: p.name }, back)} />)}
-        </Section>
-      }
-      cards={
-        <Section title="角色卡专用模型" hint="进这些卡时，换成卡自己的模型">
-          {!cards.length ? <small class="stn-muted">没有角色卡设了专用模型。在角色档案或「角色」标签里可以设。</small>
-            : cards.map((c) => <NavRow key={c.avatar} img={thumbnailUrl(c.avatar)} title={c.name} sub={modelLabel(c.model)} onClick={() => openDetail({ kind: 'card', avatar: c.avatar }, back)} />)}
-        </Section>
-      } />
-  );
-}
 
 // ----------------------------------------------------------- personas ---
 
@@ -2978,7 +2938,7 @@ export function GlobalToolbox() {
   if (currentDetail()) return <DetailBody />;
   if (t === 'cards') return <CardsTablePage />;
   if (t === 'presets') return <PresetsPage />;
-  if (t === 'models') return <ModelsPage />;
+  if (t === 'models') return <ApiModelsPage />;
   if (t === 'personas') return <PersonasPage />;
   if (t === 'illust') return <IllustGlobalPage />;
   if (t === 'voice') return <VoiceStudioPage />;
@@ -3017,34 +2977,6 @@ function InstallPlugin() {
  * 全局模型 = API 面板里的模型（和全局预设一样，不另外存）。
  * 正在聊的卡用自己的模型时，换了先不生效，离开这张卡后换上。
  */
-function GlobalModelSection() {
-  void archiveVersion.value;
-  void sourcesTick.value;
-  void envReport.value; // 在酒馆里换了模型时重画
-  void apiLiveTick.value;
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (!modelsApply()) return null;
-  const value = globalValue('model') as ModelChoice | null;
-  const cur = currentModel();
-  const held = heldByCard('model');
-  const kept = keptForCard('model');
-  // 列表按全局模型的 API 列（正在聊的卡可能用着别的 API）
-  const src = value?.source ?? cur?.source;
-  const set = async (m: ModelChoice) => { setOpen(false); setBusy(true); try { await setGlobalModel(m); } finally { setBusy(false); } };
-  return (
-    <Section title="全局模型" hint="就是「API 设置」里选的模型，没设专用模型时用它">
-      <PickRow k="模型" value={value?.model || '没选模型'} sub={value?.model ? SOURCE_LABEL[value.source] ?? value.source : undefined}
-        disabled={busy} busy={busy} open={open} onToggle={() => setOpen(!open)} onClose={() => setOpen(false)}
-        head={src ? `${SOURCE_LABEL[src] ?? src} 的模型` : undefined}
-        options={src ? stModelList(src).map((o) => ({ key: o.id, title: o.label, selected: !!value && value.source === src && value.model === o.id, onPick: () => { void set({ source: src, model: o.id }); } })) : []}
-        bottom={<><MenuHead>列表里没有，手动填写</MenuHead><ModelForm initial={value ?? cur ?? undefined} onUse={(m) => { void set(m); }} /></>} />
-      {held !== null && cur && <small class="stn-muted">{modelHolder() === 'card' ? `「${held}」用自己的「${cur.model}」。` : `「${held}」用预设专用模型「${cur.model}」。`}在这里换的全局模型，离开这张卡后生效。</small>}
-      {kept !== null && cur && value && !sameModel(cur, value) && <small class="stn-muted">「API 设置」里现在是「{cur.model}」，是上次聊「{kept}」时换上的。打开别的角色卡时，换回上面这个模型。</small>}
-    </Section>
-  );
-}
-
 /**
  * 预设专用模型：页内直选接入点 + 模型（零横向滚动条，桌面双栏 / 手机纵排两步）。
  */

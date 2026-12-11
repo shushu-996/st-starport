@@ -132,7 +132,7 @@ function ConnTab() {
           {vault.length > 0 && (
             <label class="stn-field">
               <span class="stn-field-head">
-                <span class="stn-field-label">从 API 保险箱带入</span>
+                <span class="stn-field-label">从 酒馆连接库带入</span>
                 <small class="stn-field-hint">一键填入同一中转站的地址与密钥</small>
               </span>
               <select
@@ -141,7 +141,7 @@ function ConnTab() {
                 onChange={(e) => {
                   const id = (e.currentTarget as HTMLSelectElement).value;
                   const hit = vault.find((v) => v.id === id);
-                  if (hit) applyTtsEndpointFromVaultEntry(hit);
+                  if (hit) void applyTtsEndpointFromVaultEntry(hit);
                 }}
               >
                 <option value="">选择一个已保存的 API 站点…</option>
