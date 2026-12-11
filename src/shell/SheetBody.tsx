@@ -2,11 +2,26 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  filterModulesByQuery,
+  searchGlobalResources,
+  type GlobalSearchGroup,
+  type GlobalSearchResult,
+  type GlobalSearchSources,
+} from '../core/globalSearch';
+import {
   getRecentModules,
   recordRecentModule,
   type ModuleSearchEntry,
 } from '../core/recentModules';
+import { stThemes } from '../look/look';
+import { personaIds, personaName, personaThumb, personaTitle } from '../st/personas';
+import {
+  allCharacters,
+  globalRegexScripts,
+  installedExtensions,
+  presetNames,
+  thumbnailUrl,
+  worldNames,
+} from '../tools/cards/cards';
 import {
   GLOBAL_TAB_SEARCH_META,
   GlobalTabs,
@@ -14,9 +29,22 @@ import {
   GridFourIcon,
   isGlobalTabPinned,
 } from '../ui/pages/GlobalToolbox';
+import { openStarPortRegex } from '../ui/pages/scope';
 import { TitleBar } from '../ui/TitleBar';
 import { ThemeUndoHeaderSlot } from '../ui/themeUndoNotice';
-import { closeSheet, GLOBAL_TAB_ICONS, GLOBAL_TAB_LABELS, globalTab, setGlobalTab, type GlobalTab } from '../ui/views';
+import {
+  closeSheet,
+  GLOBAL_TAB_ICONS,
+  GLOBAL_TAB_LABELS,
+  globalTab,
+  openDetail,
+  openGlobal,
+  openStarPortPreset,
+  openStarPortWardrobe,
+  openStarPortWorldbook,
+  setGlobalTab,
+  type GlobalTab,
+} from '../ui/views';
 
 function SearchGlassIcon() {
   return (
@@ -30,29 +58,104 @@ function SearchGlassIcon() {
 function HighlightText({ text, query }: { text: string; query: string }) {
   const q = query.trim();
   if (!q) return <>{text}</>;
+  const firstToken = q.split(/\s+/).filter(Boolean)[0] ?? q;
   const lower = text.toLowerCase();
-  const idx = lower.indexOf(q.toLowerCase());
+  const idx = lower.indexOf(firstToken.toLowerCase());
   if (idx < 0) return <>{text}</>;
   return (
     <>
       {text.slice(0, idx)}
-      <mark class="stm-navb-mark">{text.slice(idx, idx + q.length)}</mark>
-      {text.slice(idx + q.length)}
+      <mark class="stm-navb-mark">{text.slice(idx, idx + firstToken.length)}</mark>
+      {text.slice(idx + firstToken.length)}
     </>
   );
 }
 
-function ModuleQuickSearchDropdown({
+function collectGlobalSearchSources(): GlobalSearchSources {
+  const cards = allCharacters().map((c) => ({
+    avatar: String(c.avatar),
+    name: String(c.name ?? c.avatar),
+    thumb: thumbnailUrl(String(c.avatar)),
+  }));
+  const presets = presetNames();
+  const worlds = worldNames();
+  const personas = personaIds().map((id) => ({
+    id,
+    name: personaName(id),
+    title: personaTitle(id),
+    thumb: personaThumb(id),
+  }));
+  const regexes = globalRegexScripts().map((r, i) => ({
+    id: String(r?.id ?? `g_${i}`),
+    name: String(r?.scriptName || '(未命名正则)'),
+    enabled: !r?.disabled,
+  }));
+  const plugins = installedExtensions().map((p) => ({
+    id: p.id,
+    name: p.name,
+    enabled: p.enabled,
+  }));
+  const themes = stThemes.value.map((t) => ({ name: t.name }));
+
+  return {
+    modules: GLOBAL_TAB_SEARCH_META,
+    cards,
+    presets,
+    worlds,
+    personas,
+    regexes,
+    plugins,
+    themes,
+  };
+}
+
+function executeGlobalSearchResult(item: GlobalSearchResult): void {
+  switch (item.kind) {
+    case 'module':
+      if (item.tab) {
+        recordRecentModule(item.tab);
+        setGlobalTab(item.tab);
+      }
+      return;
+    case 'card':
+      if (item.targetId) openDetail({ kind: 'card', avatar: item.targetId }, '星航台');
+      return;
+    case 'preset':
+      if (item.targetId) openStarPortPreset(item.targetId);
+      return;
+    case 'world':
+      if (item.targetId) openStarPortWorldbook(item.targetId);
+      return;
+    case 'persona':
+      if (item.targetId) openStarPortWardrobe(item.targetId);
+      return;
+    case 'regex':
+      if (item.targetId) openStarPortRegex('global', item.targetId);
+      return;
+    case 'plugin':
+      openGlobal('plugins');
+      return;
+    case 'theme':
+      if (item.targetId) openDetail({ kind: 'theme', name: item.targetId }, '星航台');
+      return;
+  }
+}
+
+function GlobalSpotlightDropdown({
   anchorEl,
   query,
   cur,
-  onPick,
+  groups,
+  onPickResult,
+  onPickRecentTab,
   onClose,
 }: {
   anchorEl: HTMLElement | null;
   query: string;
   cur: GlobalTab;
-  onPick: (id: GlobalTab) => void;
+  groups: GlobalSearchGroup[];
+  onPickResult: (item: GlobalSearchResult) => void;
+  onPickRecentTab: (id: GlobalTab) => void;
   onClose: () => void;
 }) {
   const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -83,12 +186,10 @@ function ModuleQuickSearchDropdown({
   }, []);
 
   const trimmed = query.trim();
-  const items = useMemo<ModuleSearchEntry[]>(() => {
-    if (!trimmed) {
-      const recentIds = getRecentModules(GLOBAL_TAB_SEARCH_META.map((x) => x.id), 6);
-      return recentIds.map((id) => byId.get(id)).filter((x): x is ModuleSearchEntry => Boolean(x));
-    }
-    return filterModulesByQuery(GLOBAL_TAB_SEARCH_META, trimmed);
+  const recentItems = useMemo<ModuleSearchEntry[]>(() => {
+    if (trimmed) return [];
+    const recentIds = getRecentModules(GLOBAL_TAB_SEARCH_META.map((x) => x.id), 6);
+    return recentIds.map((id) => byId.get(id)).filter((x): x is ModuleSearchEntry => Boolean(x));
   }, [trimmed, byId]);
 
   if (typeof document === 'undefined' || !box) return null;
@@ -102,42 +203,85 @@ function ModuleQuickSearchDropdown({
       <div
         class="stm-navb-search-drop"
         role="listbox"
-        aria-label={trimmed ? '模块搜索结果' : '最近使用模块'}
+        aria-label={trimmed ? '全局搜索结果' : '最近使用模块'}
         style={{ left: `${box.left}px`, width: `${box.width}px`, maxHeight: `calc(100dvh - ${box.top + 14}px)` }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="stm-navb-search-sec">
-          {trimmed ? `匹配模块 (${items.length})` : '最近使用'}
-        </div>
-        {items.length > 0 ? (
-          <div class="stm-navb-search-list">
-            {items.map((item) => {
-              const active = item.id === cur;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  class={`stm-navb-search-item ${active ? 'is-active' : ''}`}
-                  onClick={() => onPick(item.id)}
-                >
-                  <span class="stm-navb-search-ico">
-                    <i class={`fa-solid ${GLOBAL_TAB_ICONS[item.id]} fa-fw`} aria-hidden="true" />
-                  </span>
-                  <span class="stm-navb-search-text">
-                    <span class="stm-navb-search-row">
-                      <b><HighlightText text={item.label} query={trimmed} /></b>
-                      <span class="stm-navb-search-grp">{item.group}</span>
+        {!trimmed ? (
+          <>
+            <div class="stm-navb-search-sec">最近使用 · 可直接搜角色卡 / 预设 / 世界书 / 人设 / 正则</div>
+            <div class="stm-navb-search-list">
+              {recentItems.map((item) => {
+                const active = item.id === cur;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    class={`stm-navb-search-item ${active ? 'is-active' : ''}`}
+                    onClick={() => onPickRecentTab(item.id)}
+                  >
+                    <span class="stm-navb-search-ico">
+                      <i class={`fa-solid ${GLOBAL_TAB_ICONS[item.id]} fa-fw`} aria-hidden="true" />
                     </span>
-                    <small><HighlightText text={item.desc} query={trimmed} /></small>
-                  </span>
-                </button>
-              );
-            })}
+                    <span class="stm-navb-search-text">
+                      <span class="stm-navb-search-row">
+                        <b>{item.label}</b>
+                        <span class="stm-navb-search-grp">{item.group}</span>
+                      </span>
+                      <small>{item.desc}</small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : groups.length > 0 ? (
+          <div class="stm-navb-search-groups">
+            {groups.map((grp) => (
+              <div key={grp.kind} class="stm-navb-search-group">
+                <div class="stm-navb-search-sec">
+                  {grp.label} ({grp.items.length})
+                </div>
+                <div class="stm-navb-search-list">
+                  {grp.items.map((item) => {
+                    const active = item.kind === 'module' && item.tab === cur;
+                    const ico = item.kind === 'module' && item.tab ? GLOBAL_TAB_ICONS[item.tab] : item.icon;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        class={`stm-navb-search-item ${active ? 'is-active' : ''}`}
+                        onClick={() => onPickResult(item)}
+                      >
+                        {item.thumb ? (
+                          <img class="stm-navb-search-thumb" src={item.thumb} alt="" loading="lazy" />
+                        ) : (
+                          <span class="stm-navb-search-ico">
+                            <i class={`fa-solid ${ico ?? 'fa-compass'} fa-fw`} aria-hidden="true" />
+                          </span>
+                        )}
+                        <span class="stm-navb-search-text">
+                          <span class="stm-navb-search-row">
+                            <b><HighlightText text={item.title} query={trimmed} /></b>
+                            {item.badge && <span class="stm-navb-search-grp">{item.badge}</span>}
+                          </span>
+                          {item.subtitle && (
+                            <small><HighlightText text={item.subtitle} query={trimmed} /></small>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
-          <div class="stm-navb-search-empty">没有找到匹配「{trimmed}」的模块</div>
+          <div class="stm-navb-search-empty">没有找到与「{trimmed}」相关的模块、角色、预设或世界书</div>
         )}
       </div>
     </div>,
@@ -164,6 +308,7 @@ export default function SheetBody({
   const [allDrawerOpen, setAllDrawerOpen] = useState(false);
   const composingRef = useRef(false);
   const headerRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const closeSearch = () => {
@@ -194,6 +339,56 @@ export default function SheetBody({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [searchOpen]);
 
+  // 手机端底部悬浮二级胶囊：滑动让位（>12px 隐藏），停手 320ms 自动浮回
+  useEffect(() => {
+    const bodyEl = bodyRef.current;
+    if (!mobileHub || !bodyEl) return;
+    bodyEl.classList.remove('stm-l2-hidden');
+    const lastTop = new WeakMap<EventTarget, number>();
+    let accum = 0;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      // 忽略横向导航或胶囊自身的横向滚动
+      if (target.closest('.stm-resource-tabs, .stm-scope-tabs, .stm-gtabs-track')) return;
+      const top = target.scrollTop;
+      const prev = lastTop.get(target);
+      lastTop.set(target, top);
+      if (prev === undefined) return;
+      const delta = Math.abs(top - prev);
+      if (delta === 0) return;
+      accum += delta;
+      if (accum >= 12) {
+        bodyEl.classList.add('stm-l2-hidden');
+      }
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        accum = 0;
+        bodyEl.classList.remove('stm-l2-hidden');
+      }, 320);
+    };
+
+    bodyEl.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => {
+      clearTimeout(idleTimer);
+      bodyEl.classList.remove('stm-l2-hidden');
+      bodyEl.removeEventListener('scroll', onScroll, true);
+    };
+  }, [mobileHub, cur]);
+
+  // 打开搜索时缓存一次轻量资源快照，打字期间零重复扫描
+  const searchSources = useMemo<GlobalSearchSources | null>(
+    () => (mobileHub && searchOpen ? collectGlobalSearchSources() : null),
+    [mobileHub, searchOpen],
+  );
+
+  const searchGroups = useMemo<GlobalSearchGroup[]>(() => {
+    if (!searchSources || !query.trim()) return [];
+    return searchGlobalResources(query, searchSources);
+  }, [searchSources, query]);
+
   const unpinnedActive = mobileHub && !isGlobalTabPinned(cur);
 
   return (
@@ -207,8 +402,8 @@ export default function SheetBody({
                 ref={inputRef}
                 type="text"
                 class="stm-lib-search"
-                placeholder="搜模块、功能…"
-                aria-label="搜索星航台模块或功能"
+                placeholder="搜模块、角色、预设、世界书、人设…"
+                aria-label="全局快搜模块、角色、预设或世界书"
                 autocomplete="off"
                 value={draftQuery}
                 onCompositionStart={() => {
@@ -225,6 +420,13 @@ export default function SheetBody({
                   const isComp = Boolean((e as unknown as { isComposing?: boolean }).isComposing) || composingRef.current;
                   setDraftQuery(v);
                   if (!isComp) setQuery(v);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !composingRef.current && searchGroups[0]?.items[0]) {
+                    e.preventDefault();
+                    executeGlobalSearchResult(searchGroups[0].items[0]);
+                    closeSearch();
+                  }
                 }}
               />
               {draftQuery && (
@@ -259,8 +461,8 @@ export default function SheetBody({
                 <button
                   type="button"
                   class="stm-navb-icon-btn"
-                  aria-label="搜索模块或功能"
-                  title="搜索模块或功能"
+                  aria-label="全局快搜模块、角色、预设或世界书"
+                  title="全局快搜模块、角色、预设、世界书或人设"
                   onClick={() => {
                     setAllDrawerOpen(false);
                     setSearchOpen(true);
@@ -289,11 +491,16 @@ export default function SheetBody({
       </div>
 
       {mobileHub && searchOpen && (
-        <ModuleQuickSearchDropdown
+        <GlobalSpotlightDropdown
           anchorEl={headerRef.current}
           query={query}
           cur={cur}
-          onPick={(id) => {
+          groups={searchGroups}
+          onPickResult={(item) => {
+            executeGlobalSearchResult(item);
+            closeSearch();
+          }}
+          onPickRecentTab={(id) => {
             recordRecentModule(id);
             setGlobalTab(id);
             closeSearch();
@@ -314,7 +521,10 @@ export default function SheetBody({
       <ThemeUndoHeaderSlot />
       <div class="stn-sheet-main">
         {!phone && !standalone && <GlobalTabs vertical />}
-        <div class="stn-sheet-body">
+        <div
+          ref={bodyRef}
+          class={`stn-sheet-body ${mobileHub && (searchOpen || allDrawerOpen) ? 'stm-l2-suppressed' : ''}`.trim()}
+        >
           <GlobalToolbox />
         </div>
       </div>

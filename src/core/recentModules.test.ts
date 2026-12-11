@@ -17,7 +17,7 @@ function memoryStorage() {
 }
 
 describe('recentModules', () => {
-  const all: GlobalTab[] = ['personas', 'presets', 'worlds', 'models', 'illust', 'looks', 'regex', 'backup'];
+  const all: GlobalTab[] = ['personas', 'presets', 'worlds', 'models', 'looks', 'illust', 'regex', 'backup'];
 
   it('returns fallback defaults on first run', () => {
     const store = memoryStorage();

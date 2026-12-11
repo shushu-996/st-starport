@@ -354,3 +354,190 @@ html.stn-look.stn-look-light .stn-bgshade {
     border-color: var(--hair); background: var(--stnd-bg2); box-shadow: var(--stm-nav-shadow);
   }
 }
+
+
+/* ==========================================================================
+ * 手机端（<900px）最终版导航升级：
+ * 1. L1 搭配 B 主题色激活 + 20px 短杠（压过旧版黑色文字规则）
+ * 2. 7 个二级页签模块（预设 / 世界书 / 模型与API / 正则 / 主题美化 / 扩展 / 脚本）
+ *    手机端底部毛玻璃悬浮胶囊（滑动让位、停手 320ms 自动浮回；桌面 >=900px 严禁改动）
+ * 3. L3 书架风雪白细描边胶囊（对齐角色书架分类胶囊质感）
+ * 4. 顶栏全局超级搜索（分组结果 + 角色/人设头像缩略图）
+ * ========================================================================== */
+.stm-navb-search-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stm-navb-search-group + .stm-navb-search-group {
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+
+.stm-navb-search-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex: none;
+  background: var(--g3);
+}
+
+@media (max-width: 899px) {
+  /* 修正 L1 搭配 B 选中态颜色与居中 20px 短杠 */
+  .stm-navb-row2 .stm-gtabs-bar .stm-gtab-item {
+    min-height: 42px;
+    padding: 8px 0 10px;
+    font-size: 14.5px;
+    font-weight: 500;
+  }
+
+  .stm-navb-row2 .stm-gtabs-bar .stm-gtab-item.active {
+    color: var(--accent, var(--stnd-accent, #4578f6));
+    font-weight: 600;
+  }
+
+  .stm-navb-row2 .stm-gtabs-bar .stm-gtab-item.active::after {
+    bottom: 2px;
+    width: 20px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: var(--accent, var(--stnd-accent, #4578f6));
+  }
+
+  /* 底部毛玻璃悬浮 L2 胶囊：仅作用于 7 个页面级 L2（绝不碰星绘/星声 .stm-studio-segbar 与背景画廊卡内切换） */
+  .stn-sheet-body .stn-page > .stm-resource-tabs,
+  .stn-sheet-body .stn-page > .stm-scope-tabs.stn-vseg {
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 2147483620;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100dvw - 24px);
+    padding: 4px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid var(--hair, rgba(0, 0, 0, 0.08));
+    background: rgba(27, 30, 37, 0.90);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.12);
+    overflow-x: auto;
+    scrollbar-width: none;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  }
+
+  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg)::-webkit-scrollbar {
+    display: none;
+  }
+
+  :is(html[data-stm-surface="light"]:not(.stn-look), html.stn-look.stn-look-light)
+    .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    background: rgba(255, 255, 255, 0.90);
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  html.stn-look.stn-look-warm
+    .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    background: rgba(250, 246, 236, 0.92);
+    box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
+  }
+
+  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button {
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--t2, var(--stnd-text2));
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: none;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  /* 4 项及以上（预设 4 / 主题美化 4）紧凑字号与内边距，防止换行 */
+  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg):has(> button:nth-child(4)) > button {
+    min-height: 33px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button:is([aria-pressed="true"], [aria-selected="true"]) {
+    background: var(--accent, var(--stnd-accent, #4c7ef3));
+    border-color: transparent;
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
+  }
+
+  /* 滑动让位（>12px 隐藏，停手 320ms 自动浮回）与展开搜索/全部宫格时让位 */
+  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    transform: translateX(-50%) translateY(72px) scale(0.92);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* 整理 / 多选模式或进入详情页时自动隐藏悬浮二级胶囊，交由底部操作栏接管 */
+  .stn-sheet-body .stn-page:is(.stm-org-page, :has(.stm-rsp-batch-dock), :has([data-stn-detail])) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    display: none;
+  }
+
+  /* 底部安全留白，保证最后一条列表不被悬浮胶囊遮挡 */
+  .stn-sheet-body:has(> .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs)) {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .stn-sheet-body:has(> .stn-page.stm-resource-workbench-page > .stm-resource-tabs) {
+    padding-bottom: 0;
+  }
+
+  .stn-sheet-body .stn-page.stm-resource-workbench-page > .stm-embedded-stitcher {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* L3 页内筛选胶囊：对齐角色书架雪白细描边胶囊 */
+  .stm-looks-subpage > .stm-sub-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+    margin: 0 0 8px;
+    padding: 2px 0;
+  }
+
+  .stm-looks-subpage > .stm-sub-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn,
+  .stm-api-v5 > .stm-sub-tabs > .stm-chip-btn {
+    flex: 0 0 auto;
+    min-height: 29px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--hair, rgba(0, 0, 0, 0.09));
+    background: var(--g2, var(--stnd-bg2));
+    color: var(--t2, var(--stnd-text2));
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"],
+  .stm-api-v5 > .stm-sub-tabs > .stm-chip-btn[aria-selected="true"] {
+    background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
+    color: var(--accent, var(--stnd-accent, #4c7ef3));
+    font-weight: 600;
+  }
+}

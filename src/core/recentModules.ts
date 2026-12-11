@@ -13,7 +13,7 @@ export const DEFAULT_RECENT_MODULES: readonly GlobalTab[] = [
   'worlds',
   'regex',
   'personas',
-  'illust',
+  'looks',
 ];
 
 export interface RecentModuleEntry {

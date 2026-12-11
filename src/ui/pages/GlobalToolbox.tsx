@@ -2787,8 +2787,6 @@ function GlobalTabsAllDrawer({
   onOpenManage: () => void;
   onClose: () => void;
 }) {
-  const [query, setQuery] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
   const [box, setBox] = useState<{ top: number; left: number; width: number; scrimTop: number } | null>(null);
 
   useEffect(() => {
@@ -2834,21 +2832,13 @@ function GlobalTabsAllDrawer({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  const filteredGroups = useMemo(() => {
-    const q = query.trim().toLowerCase();
+  const visibleGroups = useMemo(() => {
     return GLOBAL_TAB_GROUPS.map((g) => ({
       id: g.id,
       label: g.label,
-      tabs: g.tabs.filter((t) => {
-        if (hiddenSet.has(t) && (q || t !== cur)) return false;
-        if (!q) return true;
-        const label = GLOBAL_TAB_LABELS[t].toLowerCase();
-        const cat = g.label.toLowerCase();
-        const aliases = (GLOBAL_TAB_SEARCH_ALIASES[t] ?? '').toLowerCase();
-        return label.includes(q) || cat.includes(q) || aliases.includes(q);
-      }),
+      tabs: g.tabs.filter((t) => !hiddenSet.has(t) || t === cur),
     })).filter((g) => g.tabs.length > 0);
-  }, [query, hiddenSet, cur]);
+  }, [hiddenSet, cur]);
 
   if (typeof document === 'undefined' || !box) return null;
 
@@ -2867,63 +2857,31 @@ function GlobalTabsAllDrawer({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="stm-gtab-drawer-search">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="搜索模块（如 正则 / 备份 / API）"
-            autocomplete="off"
-            value={query}
-            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
-          />
-          {query && (
-            <button
-              type="button"
-              class="stm-gtab-search-clear"
-              aria-label="清空搜索"
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
-            >
-              ×
-            </button>
-          )}
-        </div>
-
         <div class="stm-gtab-drawer-scroll">
-          {filteredGroups.length > 0 ? (
-            filteredGroups.map((g) => (
-              <div key={g.id} class="stm-gtab-cat-block">
-                <div class="stm-gtab-cat-title">{g.label}</div>
-                <div class="stm-gtab-cat-grid">
-                  {g.tabs.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      class={`stm-gtab-mod-chip ${cur === t ? 'active' : ''}`}
-                      onClick={() => onPick(t)}
-                    >
-                      {GLOBAL_TAB_LABELS[t]}
-                    </button>
-                  ))}
-                </div>
+          {visibleGroups.map((g) => (
+            <div key={g.id} class="stm-gtab-cat-block">
+              <div class="stm-gtab-cat-title">{g.label}</div>
+              <div class="stm-gtab-cat-grid">
+                {g.tabs.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    class={`stm-gtab-mod-chip ${cur === t ? 'active' : ''}`}
+                    onClick={() => onPick(t)}
+                  >
+                    {GLOBAL_TAB_LABELS[t]}
+                  </button>
+                ))}
               </div>
-            ))
-          ) : (
-            <div class="stm-gtab-drawer-empty">没有找到匹配的模块</div>
-          )}
+            </div>
+          ))}
         </div>
 
         <div class="stm-gtab-drawer-foot">
           <span>
             {hiddenCount > 0
               ? `常驻 ${pinnedCount} 格 · 已隐藏 ${hiddenCount} 项`
-              : `前 ${pinnedCount} 格常驻 · 支持搜索定位`}
+              : `前 ${pinnedCount} 格常驻顶栏`}
           </span>
           <button type="button" class="stm-gtab-manage-link" onClick={onOpenManage}>
             <i class="fa-solid fa-gear" aria-hidden="true" />
