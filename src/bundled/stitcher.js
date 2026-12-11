@@ -764,6 +764,11 @@ function openDraftContentEditor(item, title, draft, isCurrent, opts = {}) {
       const btn = ev.target?.closest?.('[data-wb-dlg-action]');
       if (!btn) return;
       const act = btn.getAttribute('data-wb-dlg-action');
+      if (act === 'open-adv-help') {
+        ev.stopPropagation();
+        openWbAdvancedHelpDialog();
+        return;
+      }
       if (act === 'toggle-adv') {
         advOpen = !advOpen;
         renderDialogAdv();
@@ -788,12 +793,15 @@ function openDraftContentEditor(item, title, draft, isCurrent, opts = {}) {
       if (key === 'keysecondary') {
         advDraft.keysecondary = normalizeStringArray(target.value);
         advDraft.selective = true;
-      } else if (key === 'probability') {
-        const n = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+      } else if (key === 'probability' || key === 'probability-num') {
+        const rawStr = String(target.value ?? '').trim();
+        const n = rawStr === '' ? 0 : Math.max(0, Math.min(100, Math.round(Number(rawStr) || 0)));
         advDraft.probability = n;
         advDraft.useProbability = true;
-        const pctEl = advHost.querySelector('[data-wb-prob-val]');
-        if (pctEl) pctEl.textContent = `${n}%`;
+        const rangeEl = advHost.querySelector('[data-wb-dlg-input="probability"]');
+        const numEl = advHost.querySelector('[data-wb-dlg-input="probability-num"]');
+        if (key === 'probability' && numEl) numEl.value = String(n);
+        if (key === 'probability-num' && rangeEl) rangeEl.value = String(n);
       } else if (key === 'sticky' || key === 'cooldown' || key === 'delay') {
         const raw = String(target.value ?? '').trim();
         const n = raw === '' ? null : Math.max(0, Math.round(Number(raw) || 0));
@@ -5117,6 +5125,70 @@ function refreshWbAdvSummaryDom(scopeEl, rawEntry) {
   sumEl.textContent = hasVal ? badges.join(' · ') : '次要词 · 概率 · 递归 · 时效';
 }
 
+function openWbAdvancedHelpDialog() {
+  const existing = document.getElementById('stm_ps_wb_adv_help_dialog');
+  if (existing) existing.remove();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'stm_ps_wb_adv_help_dialog';
+  dialog.className = 'st-ps-async-dialog st-ps-wb-help-dialog';
+  dialog.setAttribute('aria-labelledby', 'stm_ps_wb_adv_help_title');
+  dialog.innerHTML = `
+    <div class="st-ps-dialog-card st-ps-wb-help-card">
+      <header class="st-ps-wb-help-head">
+        <strong id="stm_ps_wb_adv_help_title">世界书「高级触发」大白话说明</strong>
+        <button type="button" class="st-ps-wb-help-close" data-wb-help-close aria-label="关闭说明">×</button>
+      </header>
+      <div class="st-ps-wb-help-body">
+        <section class="st-ps-wb-help-sec">
+          <h4>1. 次要关键词与匹配逻辑</h4>
+          <p>先命中主关键词后，再看次要词做二次过滤（留空就不管它）：</p>
+          <ul>
+            <li><b>任一包含</b>：聊天里同时出现任意一个次要词才触发。</li>
+            <li><b>全部包含</b>：所有次要词都出现才触发（最严格）。</li>
+            <li><b>任一排除</b>：只要出现任意一个次要词，本条就不触发（避雷用）。</li>
+            <li><b>全部排除</b>：次要词全部同时出现时，本条才不触发。</li>
+          </ul>
+        </section>
+        <section class="st-ps-wb-help-sec">
+          <h4>2. 触发概率（0%～100%）</h4>
+          <p>命中关键词后，按百分比随机决定这轮发不发给 AI。默认 <b>100%</b> 表示必触发；设为 30% 可用来做偶发事件、随机吐槽。直接点右上角百分比数字即可手输精确数值。</p>
+        </section>
+        <section class="st-ps-wb-help-sec">
+          <h4>3. 单条递归控制</h4>
+          <p>需要先在「全局与书库 › 扫描与递归设置」里打开总递归开关才生效：</p>
+          <ul>
+            <li><b>不可被递归</b>：别的词条正文里提到本条关键词时，不触发本条（只看正常聊天记录）。</li>
+            <li><b>防递归他人</b>：本条触发后，它正文里的词不会去引爆其他世界书词条（防雪崩爆 Token）。</li>
+            <li><b>仅递归触发</b>：平时聊天直接提到也不触发，只有被别的词条连锁引出来时才生效。</li>
+          </ul>
+        </section>
+        <section class="st-ps-wb-help-sec">
+          <h4>4. 时效轮数（0 或留空为不限）</h4>
+          <ul>
+            <li><b>黏性</b>：触发后继续“黏”在上下文里生效 N 轮，哪怕后面几轮没再提关键词。</li>
+            <li><b>冷却</b>：触发完一次后，接下来 N 轮内强制休息，不再重复触发。</li>
+            <li><b>延迟</b>：新对话开局前 N 轮内先不触发，聊满 N 轮后才允许生效。</li>
+          </ul>
+        </section>
+      </div>
+      <footer class="st-ps-wb-help-foot">
+        <button type="button" class="menu_button st-ps-btn-accent" data-wb-help-close>知道了</button>
+      </footer>
+    </div>
+  `;
+  const close = () => {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  };
+  dialog.querySelectorAll('[data-wb-help-close]').forEach((btn) => btn.addEventListener('click', close));
+  dialog.addEventListener('click', (ev) => {
+    if (ev.target === dialog) close();
+  });
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.appendChild(dialog);
+  try { dialog.showModal(); } catch (_e) { dialog.setAttribute('open', 'open'); }
+}
+
 function renderWbAdvancedStripHtml(rawEntry, uid, isOpen, { forDialog = false } = {}) {
   const s = extractWbAdvancedSnapshot(rawEntry);
   const badges = buildWbAdvancedBadges(rawEntry);
@@ -5126,6 +5198,9 @@ function renderWbAdvancedStripHtml(rawEntry, uid, isOpen, { forDialog = false } 
   const toggleAttr = forDialog
     ? 'data-wb-dlg-action="toggle-adv"'
     : `data-action="toggle-wb-adv-panel" ${uidAttr}`;
+  const helpAttr = forDialog
+    ? 'data-wb-dlg-action="open-adv-help"'
+    : 'data-action="open-wb-adv-help"';
   const logicAttr = (val) => (forDialog
     ? `data-wb-dlg-action="set-logic" data-logic="${val}"`
     : `data-action="set-draft-wb-logic" ${uidAttr} data-logic="${val}"`);
@@ -5136,13 +5211,19 @@ function renderWbAdvancedStripHtml(rawEntry, uid, isOpen, { forDialog = false } 
     ? `data-wb-dlg-input="${name}"`
     : `data-input="edit-draft-wb-${name}" ${uidAttr}`);
   const chevSvg = `<svg class="st-ps-wb-adv-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+  const helpSvg = `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.1.9c0 1.8-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.2" r="0.7" fill="currentColor" stroke="none"/></svg>`;
 
   return `
     <div class="st-ps-wb-adv-block ${isOpen ? 'is-open' : ''} ${hasVal ? 'has-val' : ''}" data-wb-adv-uid="${uid}">
-      <button type="button" class="st-ps-wb-adv-trigger" ${toggleAttr} aria-expanded="${isOpen}">
-        <span class="st-ps-wb-adv-left">${chevSvg}<span>高级</span></span>
-        <span class="st-ps-wb-adv-summary ${hasVal ? 'is-active' : 'is-muted'}" data-wb-adv-summary>${escapeHtml(summaryText)}</span>
-      </button>
+      <div class="st-ps-wb-adv-head-row">
+        <button type="button" class="st-ps-wb-adv-trigger" ${toggleAttr} aria-expanded="${isOpen}">
+          <span class="st-ps-wb-adv-left">${chevSvg}<span>高级</span></span>
+        </button>
+        <button type="button" class="st-ps-wb-adv-help-btn" ${helpAttr} aria-label="高级触发说明" title="查看大白话说明">${helpSvg}</button>
+        <button type="button" class="st-ps-wb-adv-summary-btn" ${toggleAttr} aria-expanded="${isOpen}">
+          <span class="st-ps-wb-adv-summary ${hasVal ? 'is-active' : 'is-muted'}" data-wb-adv-summary>${escapeHtml(summaryText)}</span>
+        </button>
+      </div>
       ${isOpen ? `
         <div class="st-ps-wb-adv-panel">
           <div class="st-ps-wb-adv-sec">
@@ -5158,7 +5239,10 @@ function renderWbAdvancedStripHtml(rawEntry, uid, isOpen, { forDialog = false } 
           <div class="st-ps-wb-adv-sec">
             <div class="st-ps-wb-adv-sec-head">
               <span>触发概率</span>
-              <span class="st-ps-wb-prob-val" data-wb-prob-val>${s.probability}%</span>
+              <label class="st-ps-wb-prob-pill" title="点击直接输入 0～100 的精确概率">
+                <input type="number" min="0" max="100" step="1" value="${s.probability}" ${inputAttr('probability-num')} aria-label="触发概率数字" />
+                <span>%</span>
+              </label>
             </div>
             <input type="range" class="st-ps-wb-prob-range" min="0" max="100" step="1" value="${s.probability}" ${inputAttr('probability')} aria-label="触发概率百分比" />
           </div>
@@ -8274,7 +8358,7 @@ function renderPresetSourcePaneHtml() {
         ${listHtml}
       </div>
 
-      <div class="st-ps-footer is-flat st-ps-pick-footer">
+      <div class="st-ps-footer is-flat st-ps-pick-footer ${totalCheckedCount > 0 ? 'has-selection' : 'is-empty'}">
         <div class="st-ps-bottom-stat">
           已挑 <strong>${totalCheckedCount}</strong> 条准备缝入 B
           ${totalCheckedCount > 0 ? `<button type="button" class="st-ps-meta-link" style="margin-left:8px;" data-action="clear-selected-preset">清空</button>` : ''}
@@ -8410,7 +8494,7 @@ function renderWorldbookSourcePaneHtml() {
         ${listHtml}
       </div>
 
-      <div class="st-ps-footer is-flat st-ps-pick-footer">
+      <div class="st-ps-footer is-flat st-ps-pick-footer ${checkedItems.length > 0 ? 'has-selection' : 'is-empty'}">
         <div class="st-ps-bottom-stat">
           已挑 <strong>${checkedItems.length}</strong> 条准备缝入 B
           ${checkedItems.length > 0 ? `<button type="button" class="st-ps-meta-link" style="margin-left:8px;" data-action="clear-selected-wb">清空</button>` : ''}
@@ -10924,6 +11008,7 @@ function renderWorkbenchModal() {
                   </button>
                   ${modal.classList.contains('stm-embedded-stitcher') ? `<button type="button" class="st-ps-ab-refresh" data-action="refresh-host-lists" aria-label="刷新" title="刷新"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>` : ''}
                 </div>
+                ${state.mobilePane === 'left' && activeSelectedCount === 0 ? '<div class="st-ps-stitch-mobile-tip">轻点「+ 缝入」选好条目，再去上方「② 排 B 与保存」</div>' : ''}
               </div>
               <div class="st-ps-body is-flat-stitch" data-mobile-pane="${escapeAttr(state.mobilePane)}">
                 <div class="st-ps-col st-ps-col-left">${leftHtml}</div>
@@ -15320,6 +15405,11 @@ function bindModalDelegatedEvents(modal) {
       renderWorkbenchModal();
       return;
     }
+    if (action === 'open-wb-adv-help') {
+      ev.stopPropagation();
+      openWbAdvancedHelpDialog();
+      return;
+    }
     if (action === 'toggle-wb-adv-panel') {
       ev.stopPropagation();
       const u = Number(actionEl.getAttribute('data-uid'));
@@ -16085,19 +16175,25 @@ function bindModalDelegatedEvents(modal) {
         state.wbDraft.dirty = true;
         refreshWbAdvSummaryDom(target.closest('.st-ps-wb-adv-block')?.parentElement, e);
       }
-    } else if (inputKey === 'edit-draft-wb-probability') {
+    } else if (inputKey === 'edit-draft-wb-probability' || inputKey === 'edit-draft-wb-probability-num') {
       const u = Number(target.getAttribute('data-uid'));
       const e = state.wbDraft?.data?.entries?.[String(u)];
       if (e) {
-        const prob = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+        const rawStr = String(target.value ?? '').trim();
+        const prob = rawStr === '' ? 0 : Math.max(0, Math.min(100, Math.round(Number(rawStr) || 0)));
         e.probability = prob;
         e.useProbability = true;
         if (!e.extensions || typeof e.extensions !== 'object') e.extensions = {};
         e.extensions.probability = prob;
         state.wbDraft.dirty = true;
         const advBlock = target.closest('.st-ps-wb-adv-block');
-        const pctEl = advBlock?.querySelector('[data-wb-prob-val]');
-        if (pctEl) pctEl.textContent = `${prob}%`;
+        if (inputKey === 'edit-draft-wb-probability') {
+          const numEl = advBlock?.querySelector('[data-input="edit-draft-wb-probability-num"]');
+          if (numEl) numEl.value = String(prob);
+        } else {
+          const rangeEl = advBlock?.querySelector('[data-input="edit-draft-wb-probability"]');
+          if (rangeEl) rangeEl.value = String(prob);
+        }
         refreshWbAdvSummaryDom(advBlock?.parentElement, e);
       }
     } else if (inputKey === 'edit-draft-wb-sticky' || inputKey === 'edit-draft-wb-cooldown' || inputKey === 'edit-draft-wb-delay') {

@@ -739,9 +739,24 @@ html.stn-look.stn-look-light .stn-bgshade {
     padding-bottom: 12px !important;
   }
 
-  /* 缝合工作台底部执行栏在手机端抬高至悬浮胶囊上方，避免遮挡缝合保存按钮 */
-  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-footer {
-    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+  /* 缝合页手机端：
+     1. 挑 A 条目 0 条时彻底隐藏厚重底栏，改由顶部单行轻提示引导，消除滑动时底部大空条；
+     2. 挑了 >=1 条或切到 ② 排 B 与保存时，把操作条直接上提至顶部（紧贴 ①/② 切换栏下方），与底部悬浮 L2 胶囊零打架 */
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-pick-footer.is-empty {
+    display: none !important;
+  }
+
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-pick-footer.has-selection,
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-col-right .st-ps-footer {
+    order: -1 !important;
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--psf-border-strong, var(--hair)) !important;
+    padding: 8px 12px !important;
+    background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 7%, var(--stnd-bg2, var(--psf-surface))) !important;
+  }
+
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-col-right .st-ps-footer {
+    background: var(--stnd-bg2, var(--psf-surface)) !important;
   }
 
   /* L3 页内筛选胶囊：顶部轻平胶囊（对齐图 1 红框样式） */
@@ -860,7 +875,8 @@ html.stn-look.stn-look-light .stm-pquick-card {
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
-html.stn-look.stn-look-warm .stm-pquick-card {
+html.stn-look.stn-look-warm .stm-pquick-card,
+html.stn-look.stn-look-warm .st-ps-wb-help-card {
   --stnd-bg1: #faf6ec;
   --stnd-bg2: #f3ecdd;
   --stnd-bg2-hover: #ebe2ce;
@@ -1463,18 +1479,9 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
     white-space: nowrap;
   }
 
-  /* 人设衣柜视觉统一：浅灰画布 + 顶控白卡 + 分组列表白卡 + iOS 一体式筛选槽 */
+  /* 人设衣柜视觉统一：浅灰画布 + 顶控白卡 + 分组列表白卡 + iOS 一体式筛选槽 + 整页丝滑滚动 */
   .stn-sheet-body > .stn-page:has(#stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
     background: var(--stnd-bg1, #f2f4f7) !important;
-  }
-
-  :is(html.stn-look.stn-look-light, html[data-stm-surface="light"]:not(.stn-look))
-    #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
-    --pw-mob-canvas: #f2f4f7;
-    --pw-mob-card: #ffffff;
-    --pw-mob-soft: #f6f8fb;
-    --pw-mob-tint: #f3f7ff;
-    --pw-mob-border: #e8ecf2;
   }
 
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
@@ -1485,17 +1492,32 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
     --pw-mob-border: var(--hair, rgba(255, 255, 255, 0.08));
   }
 
+  /* 仅内置「纯净浅昼」固定冷浅灰与纯白；第三方浅色主题（绿/粉/奶油等）与护眼暖纸自动沿用各自实底与强调色 */
+  html.stn-look.stn-look-light #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
+    --pw-mob-canvas: #f2f4f7;
+    --pw-mob-card: #ffffff;
+    --pw-mob-soft: #f6f8fb;
+    --pw-mob-tint: #f3f7ff;
+    --pw-mob-border: #e8ecf2;
+  }
+
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe > .st-pw-wardrobe-dialog,
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar {
     background: var(--pw-mob-canvas) !important;
   }
 
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar {
-    padding: 10px !important;
+  /* 解除顶控卡片固定锁死：让整页（顶控白卡 + 分组白卡）在 .st-pw-sidebar 内整体顺滑滚动，列表自然收口无大片白底 */
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar,
+  .stn-dock #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar {
+    padding: 10px 10px calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     gap: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-home-card {
+    flex: none !important;
     background: var(--pw-mob-card) !important;
     border: 1px solid var(--pw-mob-border) !important;
     border-radius: 14px !important;
@@ -1575,8 +1597,9 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
     border: 0 !important;
   }
 
-  /* 下方人设分组纯白圆角卡 */
+  /* 下方人设分组纯白圆角卡：随整页自然伸展，不再卡在固定高度小盒里 */
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-list-prefs-bar {
+    flex: none !important;
     background: var(--pw-mob-card) !important;
     border: 1px solid var(--pw-mob-border) !important;
     border-bottom: 1px solid var(--pw-mob-border) !important;
@@ -1585,6 +1608,10 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
   }
 
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list {
+    flex: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     background: var(--pw-mob-card) !important;
     border: 1px solid var(--pw-mob-border) !important;
     border-top: 0 !important;
@@ -1595,5 +1622,14 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
 
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-persona-list .st-pw-folder-header {
     background: transparent !important;
+  }
+
+  /* 多选批量模式底部操作栏保持粘底可见 */
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-bulk-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    margin-top: 10px;
+    border-radius: 12px;
   }
 }
