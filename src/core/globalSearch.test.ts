@@ -40,11 +40,11 @@ describe('searchGlobalResources', () => {
       kind: 'persona',
       items: [{ targetId: 'p1.png' }],
     });
-    expect(searchGlobalResources('think', SOURCES)[0]).toMatchObject({
+    expect(searchGlobalResources('think', SOURCES).find((g) => g.kind === 'regex')).toMatchObject({
       kind: 'regex',
       items: [{ targetId: 'r1' }],
     });
-    expect(searchGlobalResources('酒馆助手', SOURCES)[0]).toMatchObject({
+    expect(searchGlobalResources('酒馆助手', SOURCES).find((g) => g.kind === 'plugin')).toMatchObject({
       kind: 'plugin',
       items: [{ targetId: 'JS-Slash-Runner' }],
     });
@@ -54,9 +54,29 @@ describe('searchGlobalResources', () => {
     });
   });
 
+  it('matches deep-link feature shortcuts across all major modules', () => {
+    const cases: [string, string][] = [
+      ['NAI', 'illust:conn'],
+      ['画师串', 'illust:styles'],
+      ['锁脸', 'illust:roster'],
+      ['音色', 'voice:voices'],
+      ['副 api', 'models:mvu'],
+      ['生成参数', 'presets:params'],
+      ['世界书缝合', 'worlds:stitch'],
+      ['聊天背景', 'looks:backgrounds'],
+      ['防卡', 'looks:reading'],
+      ['扩展设置', 'plugins:ext-settings'],
+    ];
+    for (const [query, expectedShortcut] of cases) {
+      const group = searchGlobalResources(query, SOURCES).find((g) => g.kind === 'shortcut');
+      expect(group, `query=${query}`).toBeDefined();
+      expect(group!.items.some((item) => item.shortcutId === expectedShortcut), `query=${query}`).toBe(true);
+    }
+  });
+
   it('matches across multiple categories simultaneously and prioritizes exact/prefix matches', () => {
     const groups = searchGlobalResources('api', SOURCES);
-    expect(groups.map((g) => g.kind)).toEqual(['module']);
-    expect(groups[0].items[0].tab).toBe('models');
+    expect(groups.map((g) => g.kind)).toEqual(['shortcut', 'module']);
+    expect(groups[1].items[0].tab).toBe('models');
   });
 });

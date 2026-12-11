@@ -151,11 +151,15 @@ export function resolveView(name: string): { view: ViewId; tab?: GlobalTab } | n
 
 /** 外部（如酒馆世界书抽屉或世界书详情）指定直达「星航台 › 世界书工作台」并自动选中的世界书名。 */
 export const requestedWorldBook = signal<string | null>(null);
+export const requestedWorldTab = signal<'manage' | 'stitch' | 'library' | null>(null);
 export const requestedPreset = signal<string | null>(null);
+export const requestedPresetTab = signal<'manage' | 'stitch' | 'params' | 'library' | null>(null);
 export const requestedPresetParamField = signal<'context' | 'reply' | null>(null);
+export const requestedModelsTab = signal<'connections' | 'bindings' | 'mvu' | null>(null);
 export const requestedRegex = signal<{ scope: 'all' | RegexScope; id?: string } | null>(null);
 export const activeLooksSubMode = signal<LooksSubMode>('lib');
 export const requestedLooksSubMode = signal<LooksSubMode | null>(null);
+export const requestedLooksTopTab = signal<'library' | 'style' | 'layout' | 'reading' | null>(null);
 export const requestedPluginFocus = signal<{ target: string | HTMLElement; seq: number } | null>(null);
 export const requestedSettingsFocus = signal<'formatting' | null>(null);
 let pluginFocusSeq = 0;

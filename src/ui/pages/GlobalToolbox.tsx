@@ -72,12 +72,15 @@ import {
   openStarPortPreset,
   openStarPortWorldbook,
   requestedLooksSubMode,
+  requestedLooksTopTab,
   requestedPluginFocus,
   requestedPreset,
   requestedPresetParamField,
+  requestedPresetTab,
   requestedSettingsFocus,
   requestedWardrobeTarget,
   requestedWorldBook,
+  requestedWorldTab,
   setGlobalTab,
   VIEW_LABELS,
   type GlobalTab,
@@ -408,13 +411,19 @@ function PresetsPage() {
   const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const presetRequest = requestedPreset.value;
   const paramFieldRequest = requestedPresetParamField.value;
+  const presetTabReq = requestedPresetTab.value;
   const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'params' | 'library'>(() =>
-    paramFieldRequest ? 'params' : 'manage',
+    presetTabReq ?? (paramFieldRequest ? 'params' : 'manage'),
   );
   const [focusParamField, setFocusParamField] = useState<'context' | 'reply' | null>(() => paramFieldRequest);
   const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
     presetRequest ? { name: presetRequest, seq: ++stitcherTargetSeq } : null,
   );
+  useEffect(() => {
+    if (!presetTabReq) return;
+    setTabMode(presetTabReq);
+    requestedPresetTab.value = null;
+  }, [presetTabReq]);
   useEffect(() => {
     if (presetRequest === null) return;
     if (presetRequest) setFocusReq({ name: presetRequest, seq: ++stitcherTargetSeq });
@@ -933,7 +942,13 @@ function WorldsPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const requestedBook = requestedWorldBook.value;
-  const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>('manage');
+  const worldTabReq = requestedWorldTab.value;
+  const [tabMode, setTabMode] = useState<'manage' | 'stitch' | 'library'>(() => worldTabReq ?? 'manage');
+  useEffect(() => {
+    if (!worldTabReq) return;
+    setTabMode(worldTabReq);
+    requestedWorldTab.value = null;
+  }, [worldTabReq]);
   const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(() =>
     requestedBook ? { name: requestedBook, seq: ++stitcherTargetSeq } : null,
   );
@@ -1541,8 +1556,9 @@ function LooksPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   const desktopSplit = useDesktopLibrarySplit(pageRef);
   const reqSub = requestedLooksSubMode.value;
+  const reqTop = requestedLooksTopTab.value;
   const initRoute = looksRouteFromSubMode(reqSub ?? activeLooksSubMode.value);
-  const [topTab, setTopTabState] = useState<LooksTopTab>(initRoute.top);
+  const [topTab, setTopTabState] = useState<LooksTopTab>(() => reqTop ?? initRoute.top);
   const [styleTab, setStyleTabState] = useState<LooksStyleTab>(initRoute.style);
   const setTopTab = (next: LooksTopTab) => {
     setTopTabState(next);
@@ -1552,6 +1568,11 @@ function LooksPage() {
     setStyleTabState(next);
     activeLooksSubMode.value = subModeFromLooksRoute('style', next);
   };
+  useEffect(() => {
+    if (!reqTop) return;
+    setTopTabState(reqTop);
+    requestedLooksTopTab.value = null;
+  }, [reqTop]);
   useEffect(() => {
     if (!reqSub) return;
     const mapped = looksRouteFromSubMode(reqSub);

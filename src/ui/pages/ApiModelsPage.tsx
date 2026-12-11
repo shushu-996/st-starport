@@ -6,6 +6,7 @@ import { currentModel, modelsApply, presetBindsConnection, sameModel, withoutMod
 import { apiLiveTick, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, probeChatConfiguration } from '../../tools/studio/apiVault';
 import { getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { MvuApiConfigCard } from '../MvuApiConfigCard';
+import { requestedModelsTab } from '../views';
 import { ApiVaultSection } from './ApiVaultSection';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
 
@@ -134,7 +135,13 @@ function ModelPicker({ target, onClose, onUse, saving }: {
 export function ApiModelsPage() {
   void archiveVersion.value;
   void apiLiveTick.value;
-  const [tab, setTab] = useState<ModelsTab>('connections');
+  const reqTab = requestedModelsTab.value;
+  const [tab, setTab] = useState<ModelsTab>(() => reqTab ?? 'connections');
+  useEffect(() => {
+    if (!reqTab) return;
+    setTab(reqTab);
+    requestedModelsTab.value = null;
+  }, [reqTab]);
   const [scope, setScope] = useState<'card' | 'preset'>('card');
   const [target, setTarget] = useState<ModelTarget | null>(null);
   const [saving, setSaving] = useState(false);

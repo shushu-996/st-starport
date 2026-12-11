@@ -6,6 +6,7 @@ import {
   type GlobalSearchGroup,
   type GlobalSearchResult,
   type GlobalSearchSources,
+  type ShortcutActionId,
 } from '../core/globalSearch';
 import {
   getRecentModules,
@@ -29,7 +30,7 @@ import {
   GridFourIcon,
   isGlobalTabPinned,
 } from '../ui/pages/GlobalToolbox';
-import { openStarPortRegex } from '../ui/pages/scope';
+import { openStarPortRegex, showSeg } from '../ui/pages/scope';
 import { TitleBar } from '../ui/TitleBar';
 import { ThemeUndoHeaderSlot } from '../ui/themeUndoNotice';
 import {
@@ -37,12 +38,22 @@ import {
   GLOBAL_TAB_ICONS,
   GLOBAL_TAB_LABELS,
   globalTab,
+  illustStudioTab,
   openDetail,
   openGlobal,
+  openStarPortBackgrounds,
+  openStarPortExtensionSettings,
   openStarPortPreset,
+  openStarPortSettings,
   openStarPortWardrobe,
   openStarPortWorldbook,
+  requestedLooksSubMode,
+  requestedLooksTopTab,
+  requestedModelsTab,
+  requestedPresetTab,
+  requestedWorldTab,
   setGlobalTab,
+  voiceStudioTab,
   type GlobalTab,
 } from '../ui/views';
 
@@ -109,8 +120,81 @@ function collectGlobalSearchSources(): GlobalSearchSources {
   };
 }
 
+function executeShortcutAction(id: ShortcutActionId): void {
+  const [domain, sub] = id.split(':') as [string, string];
+  switch (domain) {
+    case 'illust':
+      illustStudioTab.value = sub as typeof illustStudioTab.value;
+      recordRecentModule('illust');
+      setGlobalTab('illust');
+      return;
+    case 'voice':
+      voiceStudioTab.value = sub as typeof voiceStudioTab.value;
+      recordRecentModule('voice');
+      setGlobalTab('voice');
+      return;
+    case 'models':
+      requestedModelsTab.value = sub as 'connections' | 'bindings' | 'mvu';
+      recordRecentModule('models');
+      setGlobalTab('models');
+      return;
+    case 'presets':
+      requestedPresetTab.value = sub as 'manage' | 'stitch' | 'params' | 'library';
+      recordRecentModule('presets');
+      setGlobalTab('presets');
+      return;
+    case 'worlds':
+      requestedWorldTab.value = sub as 'manage' | 'stitch' | 'library';
+      recordRecentModule('worlds');
+      setGlobalTab('worlds');
+      return;
+    case 'looks':
+      recordRecentModule('looks');
+      if (sub === 'backgrounds') {
+        openStarPortBackgrounds({ asSheet: true });
+      } else if (sub === 'palette' || sub === 'fonts' || sub === 'lab') {
+        requestedLooksSubMode.value = sub;
+        setGlobalTab('looks');
+      } else {
+        requestedLooksTopTab.value = sub as 'library' | 'layout' | 'reading';
+        setGlobalTab('looks');
+      }
+      return;
+    case 'regex':
+      showSeg('regex', sub as 'now' | 'presets' | 'cards');
+      recordRecentModule('regex');
+      setGlobalTab('regex');
+      return;
+    case 'scripts':
+      showSeg('scripts', sub as 'now' | 'presets' | 'cards');
+      recordRecentModule('scripts');
+      setGlobalTab('scripts');
+      return;
+    case 'plugins':
+      recordRecentModule('plugins');
+      if (sub === 'ext-settings') openStarPortExtensionSettings('', { asSheet: true });
+      else setGlobalTab('plugins');
+      return;
+    case 'settings':
+      recordRecentModule('settings');
+      openStarPortSettings('formatting', { asSheet: true });
+      return;
+    case 'backup':
+      recordRecentModule('backup');
+      setGlobalTab('backup');
+      return;
+    case 'notebook':
+      recordRecentModule('notebook');
+      setGlobalTab('notebook');
+      return;
+  }
+}
+
 function executeGlobalSearchResult(item: GlobalSearchResult): void {
   switch (item.kind) {
+    case 'shortcut':
+      if (item.shortcutId) executeShortcutAction(item.shortcutId);
+      return;
     case 'module':
       if (item.tab) {
         recordRecentModule(item.tab);
