@@ -63,7 +63,9 @@ import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiModelsPage } from './ApiModelsPage';
 import { apiLiveTick, apiVaultEntries, apiVaultLoaded, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
 import { studioTick, themeModsMap, updateThemePalette } from '../../tools/studio/themeStudio';
-import { RegexHubSection } from './RegexHubSection';
+import { RegexHubSection, SubRegexManagerModal } from './RegexHubSection';
+import { PluginsPage } from './PluginsPage';
+import { searchKey } from '../../core/text';
 import { BigAvatarStudioCard, CoversAndTextsPanel, FontsTypoPanel, MaterialLabPanel, PaletteRemapPanel } from './ThemeStudioView';
 import {
   BottomSheetDrawer,
@@ -72,6 +74,7 @@ import {
   FullScreenCharacterPicker,
   FullScreenGlobalWorldPicker,
   FullScreenPresetModelPicker,
+  ImeSearchInput,
   LazyFolderList,
   SymmetricDetailHead,
   type DetailOverflowItem,
@@ -80,13 +83,10 @@ import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWind
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
 import { openFloorCatalog, tapPureReadingOn, setTapPureReadingEnabled } from '../FloorCatalogDialog';
 import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
-import { DuplicatePluginScanner } from '../DuplicatePluginScanner';
-import { installPlugin } from '../../tools/importer';
-import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../../tools/update';
 import { DropHint, ImportButton, installWindowDrop, openImport, useDropImport, windowDrag } from '../quickImport';
 import { getCompatStorage, STN_LOOK } from '../../core/legacyCompat';
 import { CardPage } from './CardPage';
-import { GlobalRegexList, ItemRow, openRegexManager, PluginList, SubItemList } from './GlobalPage';
+import { ItemRow, openRegexManager, SubItemList } from './GlobalPage';
 import { trash, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { isBuiltinOnlyTheme } from '../../tools/nativeThemeTrash';
 import { charsTick } from '../../shell/characters';
@@ -1208,103 +1208,93 @@ function WorldDetail({
 // ------------------------------------------------------------- regex ---
 
 function RegexPage() {
-  const org = organizing.value === 'regex';
-  const seg = org ? 'now' : scopeSegment('regex');
+  const seg = scopeSegment('regex');
   const report = envReport.value;
   const curAvatar = currentCharacter()?.avatar as string | undefined;
   const cur = currentPresetName();
   const revision = JSON.stringify([archiveVersion.value, charsTick.value, regexHubTick.value, report?.presetApi, cur, curAvatar]);
   const cards = useScopeData(seg === 'cards', cardsWithRegexSummary, revision);
   const presets = useScopeData(seg === 'presets', presetsWithRegexCounts, revision);
-  const cardRx = useMemo(() => cards?.slice().sort(
-    (a, b) => Number(b.avatar === curAvatar) - Number(a.avatar === curAvatar) || b.total - a.total,
-  ), [cards, curAvatar]);
-  const presetRx = useMemo(() => presets?.slice().sort((a, b) => Number(b.p === cur) - Number(a.p === cur)), [presets, cur]);
-  const back = GLOBAL_TAB_LABELS.regex;
-  const [foldOpen, setFoldOpen] = useState(false);
-  const globalCount = globalRegexScripts().length;
-  return (
-    <ScopePage id="regex" nowCount={globalCount} presetCount={presetRx?.length} cardCount={cardRx?.length} focus={org}
-      now={
-        <>
-          {!org && <RegexHubSection />}
-          <details
-            class="stm-fold"
-            open={org || foldOpen}
-            style={org ? { border: 'none', background: 'transparent', padding: 0 } : undefined}
-            onToggle={(e) => {
-              if (!org) setFoldOpen(e.currentTarget.open);
-            }}
-          >
-            <summary style={org ? { display: 'none' } : undefined}>
-              <span class="stm-fold-lead">
-                <i class="fa-solid fa-chevron-right stm-fold-chev" /> 批量迁移与删除全局正则 ({globalCount})
-              </span>
-              <span class="stm-fold-meta">点击展开批量管理或打开原生面板</span>
-            </summary>
-            {(foldOpen || org) && <div class="stm-fold-body" style={org ? { padding: 0, borderTop: 'none' } : undefined}>
-              <GlobalRegexList footer={<div class="stn-row"><button type="button" class="stn-btn" onClick={() => openRegexManager()}>打开酒馆原生正则面板 <i class="fa-solid fa-arrow-up-right-from-square" /></button></div>} />
-            </div>}
-          </details>
-        </>
-      }
-      presets={
-        <Section title="含正则的预设" hint="使用这个预设时生效">
-          <ScopeRows items={presetRx} empty="暂无含正则的预设。" render={({ p, n }) =>
-            <NavRow key={p} title={p} sub={`${n} 条正则`} trailing={p === cur ? <Tag tone="accent">正在用</Tag> : undefined} onClick={() => openDetail({ kind: 'preset', name: p }, back, '预设自带正则')} />} />
-        </Section>
-      }
-      cards={
-        <Section title="含正则的角色卡" hint="和对应的角色聊天时生效">
-          <ScopeRows items={cardRx} empty="暂无含正则的角色卡。" render={(c) =>
-            <NavRow key={c.avatar} img={thumbnailUrl(c.avatar)} title={c.name} sub={`${c.total} 条正则`}
-              trailing={!c.allowed ? <Tag tone="bad">未允许运行</Tag> : c.avatar === curAvatar ? <Tag tone="accent">正在聊</Tag> : undefined}
-              onClick={() => openDetail({ kind: 'card', avatar: c.avatar }, back, '正则')} />} />
-        </Section>
-      }
-    />
-  );
-}
+  const [presetQ, setPresetQ] = useState('');
+  const [cardQ, setCardQ] = useState('');
+  const [modalTarget, setModalTarget] = useState<{ kind: 'preset' | 'card'; key: string; label: string } | null>(null);
 
-// ----------------------------------------------------------- plugins ---
+  const presetRx = useMemo(() => {
+    const base = presets?.slice().sort((a, b) => Number(b.p === cur) - Number(a.p === cur));
+    if (!base) return undefined;
+    const k = searchKey(presetQ);
+    return k ? base.filter((x) => searchKey(x.p).includes(k)) : base;
+  }, [presets, cur, presetQ]);
 
-function PluginsPage() {
-  const curVer = installedVersion();
-  const latest = newVersion.value;
-  const checking = checkingUpdate.value;
+  const cardRx = useMemo(() => {
+    const base = cards?.slice().sort(
+      (a, b) => Number(b.avatar === curAvatar) - Number(a.avatar === curAvatar) || b.total - a.total,
+    );
+    if (!base) return undefined;
+    const k = searchKey(cardQ);
+    return k ? base.filter((c) => searchKey(c.name).includes(k)) : base;
+  }, [cards, curAvatar, cardQ]);
+
   return (
-    <div class="stn-page">
-      <Section
-        title="星港版本与更新"
-        hint={latest ? `发现 ${latest.version}（${latest.whatsNew}）` : `当前已装版本 v${curVer || '?'} · 支持私有仓库与公开仓库一键拉取更新`}
-        actions={
-          <>
-            <button type="button" class="stm-ghost-pill" disabled={checking} onClick={() => void checkForUpdate(true)}>
-              <i class={`fa-solid fa-arrows-rotate ${checking ? 'fa-spin' : ''}`} aria-hidden="true" /> {checking ? '检查中…' : '检查更新'}
-            </button>
-            {latest && (
-              <button type="button" class="stm-ghost-pill primary" onClick={() => void askUpdate(latest)}>
-                <i class="fa-solid fa-circle-arrow-up" aria-hidden="true" /> 立即更新
-              </button>
-            )}
-          </>
+    <>
+      <ScopePage
+        id="regex"
+        labels={['当前生效', '预设正则', '角色卡正则']}
+        presetCount={presets?.length}
+        cardCount={cards?.length}
+        now={<RegexHubSection />}
+        presets={
+          <Section title="含正则的预设" hint="点击弹出管理窗口，支持开关、编辑、新建与排序">
+            <div style={{ marginBottom: '8px' }}>
+              <ImeSearchInput value={presetQ} onSearch={setPresetQ} placeholder="搜索含正则的预设…" />
+            </div>
+            <ScopeRows
+              items={presetRx}
+              empty={presetQ ? '没有匹配的预设。' : '暂无含正则的预设。'}
+              render={({ p, n }) => (
+                <NavRow
+                  key={p}
+                  title={p}
+                  sub={`${n} 条正则`}
+                  trailing={p === cur ? <Tag tone="accent">正在用</Tag> : undefined}
+                  onClick={() => setModalTarget({ kind: 'preset', key: p, label: p })}
+                />
+              )}
+            />
+          </Section>
         }
-      >
-        {latest && (
-          <div class="stm-update-banner">
-            <span class="stm-update-banner-dot" aria-hidden="true" />
-            <span>已检测到 <b>{latest.version}</b>，点击右上角「立即更新」拉取最新代码后刷新页面即可生效。</span>
-          </div>
-        )}
-      </Section>
-      <Section title="安装插件" hint="粘贴插件仓库链接，由酒馆安装。">
-        <InstallPlugin />
-      </Section>
-      <DuplicatePluginScanner />
-      <Section title="已安装">
-        <PluginList />
-      </Section>
-    </div>
+        cards={
+          <Section title="含正则的角色卡" hint="点击弹出管理窗口，支持开关、编辑、新建与排序">
+            <div style={{ marginBottom: '8px' }}>
+              <ImeSearchInput value={cardQ} onSearch={setCardQ} placeholder="搜索含正则的角色卡…" />
+            </div>
+            <ScopeRows
+              items={cardRx}
+              empty={cardQ ? '没有匹配的角色卡。' : '暂无含正则的角色卡。'}
+              render={(c) => (
+                <NavRow
+                  key={c.avatar}
+                  img={thumbnailUrl(c.avatar)}
+                  title={c.name}
+                  sub={`${c.total} 条正则`}
+                  trailing={!c.allowed ? <Tag tone="bad">未允许运行</Tag> : c.avatar === curAvatar ? <Tag tone="accent">正在聊</Tag> : undefined}
+                  onClick={() => setModalTarget({ kind: 'card', key: c.avatar, label: c.name })}
+                />
+              )}
+            />
+          </Section>
+        }
+      />
+
+      {modalTarget && (
+        <SubRegexManagerModal
+          kind={modalTarget.kind}
+          targetKey={modalTarget.key}
+          label={modalTarget.label}
+          onClose={() => setModalTarget(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -2954,24 +2944,6 @@ export function GlobalToolbox() {
 }
 
 export { DropHint, ImportButton, installWindowDrop, useDropImport, windowDrag };
-
-/** 插件 tab: install from a Git link. */
-function InstallPlugin() {
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const ok = /^https?:\/\/\S+$/i.test(url.trim());
-  const go = async () => {
-    if (!ok) return;
-    setBusy(true);
-    try { if (await installPlugin(url)) setUrl(''); } finally { setBusy(false); }
-  };
-  return (
-    <div class="stn-form-row">
-      <input class="text_pole stn-input" placeholder="插件的 Git 链接，比如 https://github.com/作者/插件名" value={url} onInput={(e) => setUrl((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') void go(); }} />
-      <button type="button" class="stn-btn stn-btn-primary" disabled={!ok || busy} onClick={go}>{busy ? '正在安装…' : '安装'}</button>
-    </div>
-  );
-}
 
 /**
  * 全局模型 = API 面板里的模型（和全局预设一样，不另外存）。

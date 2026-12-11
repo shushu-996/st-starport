@@ -9,7 +9,7 @@
 import { signal } from '@preact/signals';
 import { extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast, type GitRemoteCandidate, type ManifestRemoteCandidate, type ResolvedUpdate } from '../core/version';
 import { readCompatWhatsNew } from '../core/legacyCompat';
-import { APP_NAME, confirmText, ctx, loaded, stModule, toast } from '../st/st';
+import { APP_NAME, confirmText, ctx, flushSettingsNow, loaded, stModule, toast } from '../st/st';
 
 const NOTIFIED_REF_KEY = 'stm-update-notified-ref';
 const SKIP_KEY = 'stm-update-skip';
@@ -195,6 +195,11 @@ export async function updatePlugins(list: { id: string; name: string }[]): Promi
  * 删完酒馆自己刷新页面。给所有用户装的插件只有管理员能删，酒馆的删除不报错，所以先拦下。
  */
 export async function deletePlugin(id: string, name: string): Promise<void> {
+  const selfId = installedId()?.replace(/^third-party\//, '');
+  if (selfId && selfId === id) {
+    toast('warning', `不能在这里卸载${APP_NAME}自身，如需移除请前往酒馆原生「管理扩展程序」。`, APP_NAME);
+    return;
+  }
   const ext = loaded.extensions;
   if (!ext?.deleteExtension) { openManager(); return; }
   if (isGlobal(id) && (await stModule('/scripts/user.js'))?.isAdmin?.() === false) {
@@ -203,6 +208,113 @@ export async function deletePlugin(id: string, name: string): Promise<void> {
   }
   if (!(await confirmText(`删除插件「${name}」？`, '将删除插件文件，无法撤销。删除后页面会刷新。', '删除'))) return;
   await ext.deleteExtension(`/${id}`);
+}
+
+/**
+ * 批量启用或停用扩展（写入完成后先立刻 flush settings.json 再询问刷新，
+ * 避免酒馆原版防抖保存未落盘前被 location.reload() 打断）。
+ */
+export async function batchSetPluginsEnabled(ids: string[], enabled: boolean): Promise<boolean> {
+  const selfId = installedId()?.replace(/^third-party\//, '');
+  const safeIds = !enabled && selfId ? ids.filter((id) => id !== selfId) : [...ids];
+  if (!enabled && selfId && ids.includes(selfId)) {
+    toast('info', `已自动跳过${APP_NAME}自身，避免误停用后失去星航台入口。`, APP_NAME);
+  }
+  if (!safeIds.length) return false;
+  const ext = loaded.extensions;
+  const es = ctx().extensionSettings;
+  for (const id of safeIds) {
+    const fullName = `third-party/${id}`;
+    if (enabled && typeof ext?.enableExtension === 'function') {
+      await ext.enableExtension(fullName, false);
+    } else if (!enabled && typeof ext?.disableExtension === 'function') {
+      await ext.disableExtension(fullName, false);
+    } else if (es) {
+      es.disabledExtensions ??= [];
+      const idx = es.disabledExtensions.indexOf(fullName);
+      if (enabled && idx >= 0) es.disabledExtensions.splice(idx, 1);
+      if (!enabled && idx < 0) es.disabledExtensions.push(fullName);
+    }
+  }
+  await flushSettingsNow(true);
+  if (
+    await confirmText(
+      `已${enabled ? '启用' : '停用'} ${safeIds.length} 个扩展`,
+      '刷新页面后更改正式生效，现在刷新吗？',
+      '立即刷新',
+      '稍后',
+    )
+  ) {
+    location.reload();
+  }
+  return true;
+}
+
+/**
+ * 批量卸载扩展：显式传 `reload = false` 给酒馆 `deleteExtension`，
+ * 防止删完第 1 个就刷新中断后续卸载；全部删完后统一询问刷新。
+ */
+export async function batchDeletePlugins(list: { id: string; name: string }[]): Promise<number> {
+  const selfId = installedId()?.replace(/^third-party\//, '');
+  const targets = selfId ? list.filter((x) => x.id !== selfId) : [...list];
+  if (selfId && list.some((x) => x.id === selfId)) {
+    toast('warning', `已自动排除${APP_NAME}自身，不能在此批量卸载星港。`, APP_NAME);
+  }
+  if (!targets.length) return 0;
+
+  const ext = loaded.extensions;
+  if (!ext?.deleteExtension) {
+    toast('warning', '当前酒馆版本不支持批量卸载接口，请前往原生扩展面板操作。', APP_NAME);
+    openManager();
+    return 0;
+  }
+  const isAdmin = (await stModule('/scripts/user.js'))?.isAdmin?.() !== false;
+  const blockedGlobals = !isAdmin ? targets.filter((t) => isGlobal(t.id)) : [];
+  if (blockedGlobals.length > 0) {
+    toast(
+      'error',
+      `「${blockedGlobals.map((b) => b.name).join('、')}」为全局扩展，当前账号无管理员卸载权限。`,
+      APP_NAME,
+      { timeOut: 9000 },
+    );
+    return 0;
+  }
+  const preview =
+    targets.length <= 5
+      ? targets.map((t) => `「${t.name}」`).join('、')
+      : `${targets.slice(0, 5).map((t) => `「${t.name}」`).join('、')} 等 ${targets.length} 个`;
+  if (
+    !(await confirmText(
+      `永久卸载 ${targets.length} 个扩展？`,
+      `将从服务器删除 ${preview} 的插件目录，无法撤销。确定继续吗？`,
+      '确认卸载',
+    ))
+  ) {
+    return 0;
+  }
+
+  let deleted = 0;
+  for (const item of targets) {
+    try {
+      const ok = await ext.deleteExtension(`/${item.id}`, false);
+      if (ok !== false) deleted++;
+    } catch (e) {
+      toast('error', `卸载「${item.name}」失败：${(e as Error).message}`, APP_NAME);
+    }
+  }
+  if (deleted > 0) {
+    if (
+      await confirmText(
+        `已卸载 ${deleted} 个扩展`,
+        '刷新页面后彻底移除残留脚本，现在刷新吗？',
+        '立即刷新',
+        '稍后',
+      )
+    ) {
+      location.reload();
+    }
+  }
+  return deleted;
 }
 
 /** 问一句要不要更新到这个版本，点「立即更新」就一键拉取。 */

@@ -1,0 +1,339 @@
+/**
+ * 正则 / 脚本 / 扩展三页共享轻量化 UI 组件：
+ * - RspModal：Portal 弹窗（自动继承星港与第三方主题变量，支持 Esc 与遮罩关闭）
+ * - RspImeInput：中文 IME 防抖输入框（compositionstart/compositionend 保护）
+ * - RspSearchBtn：标题栏放大镜按钮（展开/收起搜索框）
+ * - RspStatusBar：可折叠状态区标题（蓝色运行中 / 灰色已停用，整理模式下支持独立全选）
+ * - RspGroupPickerModal：多分组/文件夹/分类可搜索限高滚动弹层（>=6 项自动显示搜索，支持新建）
+ */
+import type { ComponentChildren } from 'preact';
+import { createPortal } from 'preact/compat';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { searchKey } from '../../core/text';
+import { ImeSearchInput } from './LibraryWorkbench';
+
+export function RspModal({
+  title,
+  onClose,
+  children,
+  footer,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ComponentChildren;
+  footer?: ComponentChildren;
+  wide?: boolean;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div class="stn-scope stm-rsp-backdrop" onClick={onClose}>
+      <div
+        class={`stm-rsp-modal ${wide ? 'is-wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div class="stm-rsp-modal-head">
+          <strong>{title}</strong>
+          <button type="button" class="stm-rsp-close" aria-label="关闭" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div class="stm-rsp-modal-body">{children}</div>
+        {footer && <div class="stm-rsp-modal-foot">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function RspImeInput({
+  value,
+  onCommit,
+  placeholder,
+  className = 'stm-rsp-inp',
+  ariaLabel,
+  autoFocus = false,
+}: {
+  value: string;
+  onCommit: (next: string) => void;
+  placeholder?: string;
+  className?: string;
+  ariaLabel?: string;
+  autoFocus?: boolean;
+}) {
+  const [draft, setDraft] = useState(value);
+  const composingRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!composingRef.current && value !== draft) {
+      setDraft(value);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    if (autoFocus) {
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [autoFocus]);
+
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      class={className}
+      placeholder={placeholder}
+      aria-label={ariaLabel ?? placeholder}
+      value={draft}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={(e) => {
+        composingRef.current = false;
+        const v = (e.currentTarget as HTMLInputElement).value;
+        setDraft(v);
+        onCommit(v);
+      }}
+      onInput={(e) => {
+        const v = (e.currentTarget as HTMLInputElement).value;
+        const isComp = Boolean((e as unknown as { isComposing?: boolean }).isComposing) || composingRef.current;
+        setDraft(v);
+        if (!isComp) onCommit(v);
+      }}
+    />
+  );
+}
+
+export function RspExpandableSearch({
+  value,
+  onSearch,
+  placeholder,
+  focusOnMount = false,
+}: {
+  value: string;
+  onSearch: (next: string) => void;
+  placeholder: string;
+  focusOnMount?: boolean;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusOnMount) return;
+    requestAnimationFrame(() => {
+      wrapRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    });
+  }, []);
+  return (
+    <div ref={wrapRef} class="stm-rsp-search-box">
+      <ImeSearchInput value={value} onSearch={onSearch} placeholder={placeholder} />
+    </div>
+  );
+}
+
+export function RspSearchBtn({
+  active,
+  onClick,
+  title = '搜索',
+}: {
+  active: boolean;
+  onClick: () => void;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      class={`stm-rsp-srch-ico ${active ? 'on' : ''}`}
+      aria-expanded={active}
+      aria-label={title}
+      title={title}
+      onClick={onClick}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+    </button>
+  );
+}
+
+export function RspStatusBar({
+  active,
+  label,
+  count,
+  open,
+  onToggle,
+  batchPick,
+}: {
+  active: boolean;
+  label: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  batchPick?: {
+    allSelected: boolean;
+    onToggleSelect: () => void;
+  };
+}) {
+  return (
+    <div
+      class={`stm-rsp-sec-bar ${active ? 'is-active' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-expanded={open}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
+    >
+      <span class="stm-rsp-sec-left">
+        {active && <span class="stm-rsp-sec-dot" aria-hidden="true" />}
+        <span>{label} ({count})</span>
+      </span>
+      <span class="stm-rsp-sec-right">
+        {batchPick && count > 0 && (
+          <button
+            type="button"
+            class="stm-rsp-sec-pick"
+            onClick={(e) => {
+              e.stopPropagation();
+              batchPick.onToggleSelect();
+            }}
+          >
+            {batchPick.allSelected ? '取消' : '全选'}
+          </button>
+        )}
+        <span class="stm-rsp-sec-chev">{open ? '收起 ^' : '展开 ⌄'}</span>
+      </span>
+    </div>
+  );
+}
+
+export interface GroupOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+export function RspGroupPickerModal({
+  title,
+  options,
+  selected,
+  allOption,
+  emptyOption,
+  allowCreate = false,
+  createPlaceholder = '搜索或输入新分组名…',
+  searchPlaceholder = '搜索分组…',
+  onSelect,
+  onClose,
+}: {
+  title: string;
+  options: GroupOption[];
+  selected: string;
+  allOption?: { value: string; label: string; count?: number };
+  emptyOption?: { value: string; label: string; count?: number };
+  allowCreate?: boolean;
+  createPlaceholder?: string;
+  searchPlaceholder?: string;
+  onSelect: (value: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const showSearch = allowCreate || options.length >= 6;
+  const qKey = searchKey(query);
+
+  const filtered = useMemo(() => {
+    if (!qKey) return options;
+    return options.filter((o) => searchKey(o.label).includes(qKey));
+  }, [options, qKey]);
+
+  const cleanNew = query.trim();
+  const exactExists = cleanNew
+    ? options.some((o) => o.label.toLowerCase() === cleanNew.toLowerCase() || o.value.toLowerCase() === cleanNew.toLowerCase())
+    : false;
+
+  return (
+    <RspModal title={title} onClose={onClose}>
+      {showSearch && (
+        <div class="stm-rsp-picker-search">
+          <RspImeInput
+            value={query}
+            onCommit={setQuery}
+            placeholder={allowCreate ? createPlaceholder : searchPlaceholder}
+            autoFocus
+          />
+          {allowCreate && cleanNew && !exactExists && (
+            <button
+              type="button"
+              class="stm-rsp-btn primary"
+              onClick={() => {
+                onSelect(cleanNew);
+                onClose();
+              }}
+            >
+              新建「{cleanNew}」
+            </button>
+          )}
+        </div>
+      )}
+      <div class="stm-rsp-picker-list">
+        {allOption && !qKey && (
+          <button
+            type="button"
+            class={`stm-rsp-picker-item ${selected === allOption.value ? 'on' : ''}`}
+            onClick={() => {
+              onSelect(allOption.value);
+              onClose();
+            }}
+          >
+            <span>{allOption.label}</span>
+            {allOption.count !== undefined && <span class="stm-rsp-picker-cnt">{allOption.count}</span>}
+          </button>
+        )}
+        {emptyOption && !qKey && (
+          <button
+            type="button"
+            class={`stm-rsp-picker-item ${selected === emptyOption.value ? 'on' : ''}`}
+            onClick={() => {
+              onSelect(emptyOption.value);
+              onClose();
+            }}
+          >
+            <span>{emptyOption.label}</span>
+            {emptyOption.count !== undefined && <span class="stm-rsp-picker-cnt">{emptyOption.count}</span>}
+          </button>
+        )}
+        {filtered.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            class={`stm-rsp-picker-item ${selected === opt.value ? 'on' : ''}`}
+            onClick={() => {
+              onSelect(opt.value);
+              onClose();
+            }}
+          >
+            <span>{opt.label}</span>
+            {opt.count !== undefined && <span class="stm-rsp-picker-cnt">{opt.count}</span>}
+          </button>
+        ))}
+        {!filtered.length && !(allowCreate && cleanNew && !exactExists) && (
+          <div class="stm-rsp-empty">没有匹配的分组</div>
+        )}
+      </div>
+    </RspModal>
+  );
+}

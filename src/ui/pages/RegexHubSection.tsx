@@ -1,68 +1,657 @@
+/**
+ * 星航台 › 正则页核心视图：
+ * - RegexHubSection：「当前生效」主卡片（来源分段 + 多分组可搜索弹层 + 双可折叠状态区 + 统一整理模式 + ✨ 一键分组 + 迁移/备份删除）
+ * - SubRegexManagerModal：任意「预设正则」或「角色卡正则」的完整管理弹窗（搜索 / 允许运行 / 开关 / 编辑 / 新建 / 排序）
+ */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { searchKey } from '../../core/text';
 import { confirmText, currentCharacter, toast } from '../../st/st';
-import { envReport } from '../../tools/env/env';
-import { archiveVersion } from '../../tools/cards/cards';
 import {
+  allCharacters,
+  archiveVersion,
+  moveRegex,
+  presetNames,
+  thumbnailUrl,
+} from '../../tools/cards/cards';
+import { envReport } from '../../tools/env/env';
+import {
+  isCardRegexAllowed,
+  isPresetRegexAllowed,
   loadAllScopedRegexes,
+  loadCardRegexes,
+  loadPresetRegexes,
+  newRegexId,
+  pruneGlobalRegexGroups,
   regexHubTick,
+  saveCardRegexes,
+  savePresetRegexes,
   saveScopedRegexes,
+  setCardRegexAllowed,
+  setPresetRegexAllowed,
+  setRegexGroupsBatch,
   setRegexLocalGroup,
+  suggestRegexGroup,
   type RegexScope,
   type UnifiedRegexItem,
 } from '../../tools/studio/regexHub';
-import { Empty } from '../common';
+import { trash } from '../../tools/trash';
+import { Empty, Toggle } from '../common';
 import { requestedRegex } from '../views';
+import { openRegexManager } from './GlobalPage';
+import { ImeSearchInput } from './LibraryWorkbench';
+import {
+  RspExpandableSearch,
+  RspGroupPickerModal,
+  RspImeInput,
+  RspModal,
+  RspSearchBtn,
+  RspStatusBar,
+  type GroupOption,
+} from './rspShared';
 
-const SCOPE_LABELS: Record<'all' | RegexScope, string> = {
-  all: '全部同屏',
+const SCOPE_BADGE: Record<RegexScope, string> = {
   global: '全局',
-  preset: '当前预设',
-  character: '当前角色',
+  preset: '预设',
+  character: '本卡',
 };
 
-const REGEX_PAGE_SIZE = 30;
+const SCOPE_TABS: { id: 'all' | RegexScope; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'global', label: '全局' },
+  { id: 'preset', label: '预设' },
+  { id: 'character', label: '本卡' },
+];
+
+const UNGROUPED_KEY = '__UNGROUPED__';
+const REGEX_PAGE_SIZE = 60;
 const searchable = new WeakMap<UnifiedRegexItem, string[]>();
 
 function matchesRule(item: UnifiedRegexItem, query: string): boolean {
   let terms = searchable.get(item);
   if (!terms) {
-    terms = [item.name, item.group, item.findRegex.slice(0, 1000), item.replaceString.slice(0, 2000)].map(searchKey);
+    terms = [
+      item.name,
+      item.scope === 'global' ? item.group : '',
+      item.findRegex.slice(0, 1000),
+      item.replaceString.slice(0, 2000),
+    ].map(searchKey);
     searchable.set(item, terms);
   }
   return terms.some((term) => term.includes(query));
 }
 
-export function RegexHubSection() {
-  void regexHubTick.value;
-  const char = currentCharacter();
+function itemKey(it: Pick<UnifiedRegexItem, 'scope' | 'id'>): string {
+  return `${it.scope}:${it.id}`;
+}
+
+/** 单条正则编辑弹窗（无任何开发字段名；仅全局正则支持自定义分组） */
+function RegexEditModal({
+  item,
+  existingGroups,
+  allowDuplicate = true,
+  onSave,
+  onDuplicate,
+  onDelete,
+  onClose,
+}: {
+  item: UnifiedRegexItem;
+  existingGroups: GroupOption[];
+  allowDuplicate?: boolean;
+  onSave: (next: UnifiedRegexItem) => Promise<void> | void;
+  onDuplicate?: (item: UnifiedRegexItem) => Promise<void> | void;
+  onDelete: (item: UnifiedRegexItem) => Promise<void> | void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(item.name);
+  const [group, setGroup] = useState(item.scope === 'global' ? item.group : '');
+  const [findRegex, setFindRegex] = useState(item.findRegex);
+  const [replaceString, setReplaceString] = useState(item.replaceString);
+  const [groupPickerOpen, setGroupPickerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const isGlobal = item.scope === 'global';
+
+  const submit = async () => {
+    const cleanName = name.trim() || '未命名正则';
+    setSaving(true);
+    try {
+      await onSave({
+        ...item,
+        name: cleanName,
+        group: isGlobal ? group.trim() : '',
+        findRegex,
+        replaceString,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <RspModal
+        title={`编辑${SCOPE_BADGE[item.scope]}正则`}
+        onClose={onClose}
+        footer={
+          <div class="stm-rsp-ed-foot">
+            <div class="stm-rsp-ed-left">
+              {allowDuplicate && onDuplicate && (
+                <button
+                  type="button"
+                  class="stm-rsp-btn soft"
+                  disabled={saving}
+                  onClick={() => void onDuplicate({ ...item, name: name.trim() || item.name, group: isGlobal ? group.trim() : '', findRegex, replaceString })}
+                >
+                  复制
+                </button>
+              )}
+              <button
+                type="button"
+                class="stm-rsp-btn danger"
+                disabled={saving}
+                onClick={() => void onDelete(item)}
+              >
+                删除
+              </button>
+            </div>
+            <button type="button" class="stm-rsp-btn primary" disabled={saving} onClick={() => void submit()}>
+              {saving ? '保存中…' : '保存'}
+            </button>
+          </div>
+        }
+      >
+        <label class="stm-rsp-field">
+          <span>规则名称</span>
+          <RspImeInput value={name} onCommit={setName} placeholder="输入便于辨认的规则名称" />
+        </label>
+
+        {isGlobal && (
+          <div class="stm-rsp-field">
+            <span>所属分组（仅全局正则）</span>
+            <div class="stm-rsp-inline-row">
+              <RspImeInput value={group} onCommit={setGroup} placeholder="留空表示未分组，或右侧选择已有分组" />
+              <button type="button" class="stm-rsp-btn soft" onClick={() => setGroupPickerOpen(true)}>
+                选分组 ⌄
+              </button>
+            </div>
+          </div>
+        )}
+
+        <label class="stm-rsp-field">
+          <span>查找表达式</span>
+          <textarea
+            class="stm-rsp-textarea"
+            rows={3}
+            placeholder="例如：<think>[\\s\\S]*?</think>"
+            value={findRegex}
+            onInput={(e) => setFindRegex((e.currentTarget as HTMLTextAreaElement).value)}
+          />
+        </label>
+
+        <label class="stm-rsp-field">
+          <span>替换为</span>
+          <textarea
+            class="stm-rsp-textarea"
+            rows={4}
+            placeholder="留空表示删除匹配到的内容"
+            value={replaceString}
+            onInput={(e) => setReplaceString((e.currentTarget as HTMLTextAreaElement).value)}
+          />
+        </label>
+      </RspModal>
+
+      {groupPickerOpen && (
+        <RspGroupPickerModal
+          title="选择或新建分组"
+          options={existingGroups}
+          selected={group}
+          emptyOption={{ value: '', label: '不分组（清除分组）' }}
+          allowCreate
+          createPlaceholder="搜索已有分组或输入新分组名…"
+          onSelect={(val) => setGroup(val)}
+          onClose={() => setGroupPickerOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+/** ✨ 一键自动分组预览弹窗（仅扫描未分组全局正则，不覆盖已有分组） */
+function AutoGroupPreviewModal({
+  globalItems,
+  onApply,
+  onClose,
+}: {
+  globalItems: UnifiedRegexItem[];
+  onApply: (entries: { id: string; group: string }[]) => void;
+  onClose: () => void;
+}) {
+  const ungrouped = useMemo(() => globalItems.filter((r) => !r.group.trim()), [globalItems]);
+  const initialProposals = useMemo(
+    () =>
+      ungrouped
+        .map((rule) => ({ rule, target: suggestRegexGroup(rule) }))
+        .filter((p) => Boolean(p.target)),
+    [ungrouped],
+  );
+  const [checkedIds, setCheckedIds] = useState<string[]>(() => initialProposals.map((p) => p.rule.id));
+  const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds]);
+
+  const toggle = (id: string) => {
+    setCheckedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  };
+
+  if (!initialProposals.length) {
+    return (
+      <RspModal title="一键自动分组" onClose={onClose}>
+        <div class="stm-rsp-empty">
+          {ungrouped.length
+            ? '未发现可自动匹配的规律，可勾选条目后点底部「改分组」手动归类。'
+            : '当前所有全局正则都已有分组，无需自动归类。'}
+        </div>
+      </RspModal>
+    );
+  }
+
+  return (
+    <RspModal
+      title="一键自动分组预览"
+      onClose={onClose}
+      footer={
+        <div class="stm-rsp-ed-foot" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" class="stm-rsp-btn soft" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            class="stm-rsp-btn primary"
+            disabled={!checkedIds.length}
+            onClick={() => {
+              const entries = initialProposals
+                .filter((p) => checkedSet.has(p.rule.id))
+                .map((p) => ({ id: p.rule.id, group: p.target }));
+              onApply(entries);
+              onClose();
+            }}
+          >
+            应用分组 ({checkedIds.length})
+          </button>
+        </div>
+      }
+    >
+      <p class="stm-rsp-modal-tip">仅扫描未分组的全局正则，绝不覆盖你已经分好的组：</p>
+      <div class="stm-rsp-picker-list">
+        {initialProposals.map((p) => {
+          const on = checkedSet.has(p.rule.id);
+          return (
+            <div key={p.rule.id} class="stm-rsp-auto-row" onClick={() => toggle(p.rule.id)}>
+              <button
+                type="button"
+                class={`stm-rsp-chk ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle(p.rule.id);
+                }}
+              >
+                {on ? '✓' : ''}
+              </button>
+              <span class="stm-rsp-row-title" style={{ flex: 1 }}>
+                {p.rule.name}
+              </span>
+              <span class="stm-rsp-grp-tag is-accent">→ {p.target}</span>
+            </div>
+          );
+        })}
+      </div>
+    </RspModal>
+  );
+}
+
+/** 批量迁移全局正则到指定预设或角色卡弹窗 */
+function MigrateTargetModal({
+  count,
+  onPick,
+  onClose,
+}: {
+  count: number;
+  onPick: (to: { kind: 'card' | 'preset'; key: string; label: string }) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<'card' | 'preset'>('card');
+  const qKey = searchKey(query);
+
+  const chars = useMemo(() => {
+    const all = allCharacters();
+    return qKey ? all.filter((c) => searchKey(String(c.name ?? '')).includes(qKey)) : all;
+  }, [qKey]);
+
+  const presets = useMemo(() => {
+    const all = presetNames();
+    return qKey ? all.filter((p) => searchKey(p).includes(qKey)) : all;
+  }, [qKey]);
+
+  return (
+    <RspModal title={`迁移 ${count} 条全局正则到…`} onClose={onClose}>
+      <p class="stm-rsp-modal-tip">迁入后自动开启目标的正则运行权限，并支持 15 秒内点击通知撤销。</p>
+      <div class="stm-rsp-scope-seg" style={{ marginBottom: '8px' }}>
+        <button type="button" class={kind === 'card' ? 'on' : ''} onClick={() => setKind('card')}>
+          角色卡 ({chars.length})
+        </button>
+        <button type="button" class={kind === 'preset' ? 'on' : ''} onClick={() => setKind('preset')}>
+          预设 ({presets.length})
+        </button>
+      </div>
+      <div style={{ marginBottom: '8px' }}>
+        <RspImeInput value={query} onCommit={setQuery} placeholder={kind === 'card' ? '搜索角色卡…' : '搜索预设…'} autoFocus />
+      </div>
+      <div class="stm-rsp-picker-list">
+        {kind === 'card' ? (
+          chars.length ? (
+            chars.slice(0, 80).map((c) => (
+              <button
+                key={String(c.avatar)}
+                type="button"
+                class="stm-rsp-picker-item"
+                onClick={() => {
+                  onPick({ kind: 'card', key: String(c.avatar), label: String(c.name ?? c.avatar) });
+                  onClose();
+                }}
+              >
+                <span class="stm-rsp-picker-lead">
+                  <img class="stm-rsp-mini-av" src={thumbnailUrl(String(c.avatar))} alt="" loading="lazy" />
+                  <span>{String(c.name ?? c.avatar)}</span>
+                </span>
+              </button>
+            ))
+          ) : (
+            <div class="stm-rsp-empty">没有匹配的角色卡</div>
+          )
+        ) : presets.length ? (
+          presets.slice(0, 80).map((p) => (
+            <button
+              key={p}
+              type="button"
+              class="stm-rsp-picker-item"
+              onClick={() => {
+                onPick({ kind: 'preset', key: p, label: p });
+                onClose();
+              }}
+            >
+              <span>{p}</span>
+            </button>
+          ))
+        ) : (
+          <div class="stm-rsp-empty">没有匹配的预设</div>
+        )}
+      </div>
+    </RspModal>
+  );
+}
+
+/** 任意预设 / 角色卡正则完整管理弹窗（搜索 / 总开关 / 开关 / 编辑 / 新建 / 排序） */
+export function SubRegexManagerModal({
+  kind,
+  targetKey,
+  label,
+  onClose,
+}: {
+  kind: 'preset' | 'card';
+  targetKey: string;
+  label: string;
+  onClose: () => void;
+}) {
   const [items, setItems] = useState<UnifiedRegexItem[]>([]);
-  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [allowed, setAllowed] = useState(() =>
+    kind === 'preset' ? isPresetRegexAllowed(targetKey) : isCardRegexAllowed(targetKey),
+  );
+  const [query, setQuery] = useState('');
+  const [sortMode, setSortMode] = useState(false);
+  const [editing, setEditing] = useState<UnifiedRegexItem | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setLoadFailed(false);
+    const load = async () => {
+      if (kind === 'preset') {
+        const list = await loadPresetRegexes(targetKey);
+        if (alive) {
+          setItems(list);
+          setLoading(false);
+        }
+      } else {
+        const res = await loadCardRegexes(targetKey);
+        if (alive) {
+          setItems(res.items);
+          setLoadFailed(!res.ok);
+          setLoading(false);
+        }
+      }
+    };
+    void load();
+    return () => {
+      alive = false;
+    };
+  }, [kind, targetKey]);
+
+  const qKey = searchKey(query);
+  const shown = useMemo(
+    () => (qKey ? items.filter((it) => matchesRule(it, qKey)) : items),
+    [items, qKey],
+  );
+
+  const persist = async (next: UnifiedRegexItem[]): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const ok = kind === 'preset'
+        ? await savePresetRegexes(targetKey, next)
+        : await saveCardRegexes(targetKey, next);
+      if (ok) setItems(next);
+      return ok;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleAllowed = (on: boolean) => {
+    setAllowed(on);
+    if (kind === 'preset') setPresetRegexAllowed(targetKey, on);
+    else setCardRegexAllowed(targetKey, on);
+  };
+
+  const toggleOne = (it: UnifiedRegexItem, on: boolean) => {
+    const next = items.map((x) => (x.id === it.id ? { ...x, enabled: on } : x));
+    void persist(next);
+  };
+
+  const moveOne = (id: string, dir: -1 | 1) => {
+    const idx = items.findIndex((x) => x.id === id);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= items.length) return;
+    const next = [...items];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    void persist(next);
+  };
+
+  const createOne = async () => {
+    const scope: RegexScope = kind === 'preset' ? 'preset' : 'character';
+    const created: UnifiedRegexItem = {
+      id: newRegexId(),
+      name: '新正则规则',
+      findRegex: '',
+      replaceString: '',
+      enabled: true,
+      scope,
+      group: '',
+      raw: {},
+    };
+    const ok = await persist([created, ...items]);
+    if (ok) {
+      setEditing(created);
+      toast('success', `已在「${label}」新建正则`);
+    }
+  };
+
+  return (
+    <>
+      <RspModal
+        title={`${kind === 'preset' ? '预设正则' : '角色卡正则'} · ${label}`}
+        onClose={onClose}
+        wide
+      >
+        <div class={`stm-rsp-master ${allowed ? '' : 'off'}`}>
+          <div>
+            <b>{kind === 'preset' ? '允许此预设正则运行' : '允许此角色卡正则运行'}</b>
+            <small>{allowed ? '已授权运行，下方开关即时生效' : '总开关未开启，下方规则均不会运行'}</small>
+          </div>
+          <Toggle checked={allowed} onChange={toggleAllowed} title="允许正则运行" />
+        </div>
+
+        <div class="stm-rsp-sub-toolbar">
+          <ImeSearchInput value={query} onSearch={setQuery} placeholder="搜索正则名称或内容…" />
+          <button
+            type="button"
+            class={`stm-rsp-btn ${sortMode ? 'primary' : 'soft'}`}
+            disabled={loading || loadFailed || items.length < 2}
+            onClick={() => setSortMode((v) => !v)}
+          >
+            {sortMode ? '完成排序' : '排序'}
+          </button>
+          <button
+            type="button"
+            class="stm-rsp-btn primary"
+            disabled={loading || loadFailed || busy}
+            onClick={() => void createOne()}
+          >
+            ＋ 新建
+          </button>
+        </div>
+
+        {loading ? (
+          <div class="stm-rsp-empty">正在读取正则…</div>
+        ) : loadFailed ? (
+          <div class="stm-rsp-empty">未能完整加载该角色卡数据，请先在酒馆打开该角色卡后再编辑。</div>
+        ) : !shown.length ? (
+          <div class="stm-rsp-empty">{qKey ? '没有匹配的正则规则' : '暂无正则规则，可点右上角「＋ 新建」'}</div>
+        ) : (
+          <div class="stm-rsp-list">
+            {shown.map((it) => {
+              const realIdx = items.findIndex((x) => x.id === it.id);
+              return (
+                <div key={it.id} class={`stm-rsp-row ${!it.enabled || !allowed ? 'dim' : ''}`}>
+                  <div class="stm-rsp-row-main" onClick={() => !sortMode && setEditing(it)}>
+                    <div class="stm-rsp-row-top">
+                      <span class="stm-rsp-row-title">{it.name}</span>
+                    </div>
+                  </div>
+                  {sortMode ? (
+                    <span class="stm-rsp-sort-pair">
+                      <button
+                        type="button"
+                        class="stm-rsp-sort-btn"
+                        aria-label="上移"
+                        disabled={busy || realIdx <= 0}
+                        onClick={() => moveOne(it.id, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        class="stm-rsp-sort-btn"
+                        aria-label="下移"
+                        disabled={busy || realIdx < 0 || realIdx >= items.length - 1}
+                        onClick={() => moveOne(it.id, 1)}
+                      >
+                        ↓
+                      </button>
+                    </span>
+                  ) : (
+                    <Toggle checked={it.enabled} disabled={busy} onChange={(on) => toggleOne(it, on)} title={`开 / 关「${it.name}」`} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </RspModal>
+
+      {editing && (
+        <RegexEditModal
+          item={editing}
+          existingGroups={[]}
+          onSave={async (nextItem) => {
+            const next = items.map((x) => (x.id === nextItem.id ? nextItem : x));
+            if (await persist(next)) {
+              setEditing(null);
+              toast('success', `已保存正则「${nextItem.name}」`);
+            }
+          }}
+          onDuplicate={async (src) => {
+            const copy: UnifiedRegexItem = { ...src, id: newRegexId(), name: `${src.name}（副本）` };
+            if (await persist([copy, ...items])) {
+              setEditing(null);
+              toast('success', '已复制正则规则');
+            }
+          }}
+          onDelete={async (target) => {
+            if (!(await confirmText(`删除正则「${target.name}」？`, `将从「${label}」中移除此规则。`, '删除'))) return;
+            const next = items.filter((x) => x.id !== target.id);
+            if (await persist(next)) {
+              setEditing(null);
+              toast('success', '已删除正则规则');
+            }
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
+  );
+}
+
+export function RegexHubSection() {
+  const tick = regexHubTick.value;
+  const char = currentCharacter();
+  const report = envReport.value;
+  const [items, setItems] = useState<UnifiedRegexItem[]>([]);
   const [loadedKey, setLoadedKey] = useState('');
   const [loadError, setLoadError] = useState(false);
-  const report = envReport.value;
-  const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, refresh]);
+  const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, tick]);
   const loading = loadKey !== loadedKey;
+
   const [scope, setScope] = useState<'all' | RegexScope>('all');
-  const [q, setQ] = useState('');
   const [groupFilter, setGroupFilter] = useState('ALL');
-  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [activeOpen, setActiveOpen] = useState(true);
+  const [inactiveOpen, setInactiveOpen] = useState(false);
   const [limit, setLimit] = useState(REGEX_PAGE_SIZE);
+
   const [batchMode, setBatchMode] = useState(false);
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
+
+  const [editingItem, setEditingItem] = useState<UnifiedRegexItem | null>(null);
+  const [groupPickerOpen, setGroupPickerOpen] = useState(false);
+  const [batchGroupOpen, setBatchGroupOpen] = useState(false);
+  const [autoGroupOpen, setAutoGroupOpen] = useState(false);
+  const [migrateOpen, setMigrateOpen] = useState(false);
+
   const request = requestedRegex.value;
-  const revealKey = useRef<string | null>(null);
-  const ruleRef = useRef<HTMLDivElement>(null);
+  const pendingRevealKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!request || requestedRegex.peek() !== request) return;
-    revealKey.current = request.id ? `${request.scope}:${request.id}` : null;
+    pendingRevealKey.current = request.id ? `${request.scope}:${request.id}` : null;
     setScope(request.scope);
-    setEditingKey(revealKey.current);
     setGroupFilter('ALL');
     setQ('');
-    setLimit(REGEX_PAGE_SIZE);
+    setSearchOpen(false);
     setBatchMode(false);
     setPickedKeys([]);
     requestedRegex.value = null;
@@ -71,93 +660,114 @@ export function RegexHubSection() {
   useEffect(() => {
     let active = true;
     void loadAllScopedRegexes().then(
-      (next) => { if (active) { setItems(next); setLoadError(false); setLoadedKey(loadKey); } },
-      () => { if (active) { setItems([]); setLoadError(true); setLoadedKey(loadKey); } },
+      (next) => {
+        if (!active) return;
+        setItems(next);
+        setLoadError(false);
+        setLoadedKey(loadKey);
+        if (pendingRevealKey.current) {
+          const hit = next.find((x) => itemKey(x) === pendingRevealKey.current);
+          pendingRevealKey.current = null;
+          if (hit) setEditingItem(hit);
+        }
+      },
+      () => {
+        if (!active) return;
+        setItems([]);
+        setLoadError(true);
+        setLoadedKey(loadKey);
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [loadKey]);
 
-  const counts = useMemo(() => ({
-    all: items.length,
-    global: items.filter((x) => x.scope === 'global').length,
-    preset: items.filter((x) => x.scope === 'preset').length,
-    character: items.filter((x) => x.scope === 'character').length,
-  }), [items]);
+  const globalItems = useMemo(() => items.filter((x) => x.scope === 'global'), [items]);
 
-  const groups = useMemo(() => {
-    const base = scope === 'all' ? items : items.filter((x) => x.scope === scope);
-    return [...new Set(base.map((x) => x.group).filter(Boolean))];
-  }, [items, scope]);
+  const groupOptions = useMemo<GroupOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const it of globalItems) {
+      const g = it.group.trim();
+      if (g) counts.set(g, (counts.get(g) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .map(([g, count]) => ({ value: g, label: g, count }));
+  }, [globalItems]);
 
+  const ungroupedGlobalCount = useMemo(
+    () => globalItems.filter((it) => !it.group.trim()).length,
+    [globalItems],
+  );
+
+  const showGroupFilter = scope === 'all' || scope === 'global';
+
+  const qKey = searchKey(q);
   const shown = useMemo(() => {
-    const key = searchKey(q);
     return items.filter((it) => {
       if (scope !== 'all' && it.scope !== scope) return false;
-      if (groupFilter !== 'ALL' && it.group !== groupFilter) return false;
-      return !key || matchesRule(it, key);
+      if (showGroupFilter && groupFilter !== 'ALL') {
+        if (it.scope !== 'global') return false;
+        if (groupFilter === UNGROUPED_KEY) {
+          if (it.group.trim()) return false;
+        } else if (it.group.trim() !== groupFilter) {
+          return false;
+        }
+      }
+      return !qKey || matchesRule(it, qKey);
     });
-  }, [items, scope, groupFilter, q]);
+  }, [items, scope, showGroupFilter, groupFilter, qKey]);
 
-  const visibleItems = shown.slice(0, limit);
-  const extraRule = !batchMode && editingKey ? shown.find((it, index) => index >= limit && `${it.scope}:${it.id}` === editingKey) : undefined;
-  if (extraRule) visibleItems.push(extraRule);
-
-  useEffect(() => {
-    const rule = ruleRef.current;
-    if (!rule || revealKey.current !== editingKey) return;
-    revealKey.current = null;
-    rule.scrollIntoView({ block: 'center' });
-  }, [editingKey, loading, items]);
+  const activeItems = useMemo(() => shown.filter((x) => x.enabled), [shown]);
+  const inactiveItems = useMemo(() => shown.filter((x) => !x.enabled), [shown]);
+  const effectiveActiveOpen = qKey ? true : activeOpen;
+  const effectiveInactiveOpen = qKey ? true : inactiveOpen;
 
   const pickedSet = useMemo(() => new Set(pickedKeys), [pickedKeys]);
-  const allShownSelected = shown.length > 0 && shown.every((it) => pickedSet.has(`${it.scope}:${it.id}`));
+  const pickedItems = useMemo(() => items.filter((it) => pickedSet.has(itemKey(it))), [items, pickedSet]);
+  const pickedGlobalItems = useMemo(() => pickedItems.filter((it) => it.scope === 'global'), [pickedItems]);
 
-  const togglePick = (uKey: string) => {
-    setPickedKeys((cur) => (cur.includes(uKey) ? cur.filter((x) => x !== uKey) : [...cur, uKey]));
-  };
+  const isSectionAllPicked = (list: UnifiedRegexItem[]) =>
+    list.length > 0 && list.every((it) => pickedSet.has(itemKey(it)));
 
-  const batchSetEnabled = async (enabled: boolean) => {
-    const targets = items.filter((it) => pickedSet.has(`${it.scope}:${it.id}`));
-    if (!targets.length || batchBusy) return;
-    setBatchBusy(true);
-    try {
-      const next = items.map((it) => (pickedSet.has(`${it.scope}:${it.id}`) ? { ...it, enabled } : it));
-      setItems(next);
-      const scopes = [...new Set(targets.map((t) => t.scope))];
-      for (const sc of scopes) {
-        await saveScopedRegexes(sc, next);
-      }
-      toast('success', `已批量${enabled ? '启用' : '关闭'} ${targets.length} 条正则`);
-    } finally {
-      setBatchBusy(false);
+  const toggleSectionPick = (list: UnifiedRegexItem[], autoExpand?: () => void) => {
+    const keys = list.map(itemKey);
+    const allPicked = isSectionAllPicked(list);
+    if (allPicked) {
+      const remove = new Set(keys);
+      setPickedKeys((cur) => cur.filter((k) => !remove.has(k)));
+    } else {
+      autoExpand?.();
+      setPickedKeys((cur) => [...new Set([...cur, ...keys])]);
     }
   };
 
-  const batchRemove = async () => {
-    const targets = items.filter((it) => pickedSet.has(`${it.scope}:${it.id}`));
-    if (!targets.length || batchBusy) return;
-    const preview = targets.length <= 6
-      ? targets.map((t) => `「${t.name}」`).join('、')
-      : `${targets.slice(0, 6).map((t) => `「${t.name}」`).join('、')} 等 ${targets.length} 条`;
-    if (!(await confirmText(`批量删除 ${targets.length} 条正则？`, `将从各自所属范围移除：${preview}`, '确认删除'))) return;
-    setBatchBusy(true);
-    try {
-      const next = items.filter((it) => !pickedSet.has(`${it.scope}:${it.id}`));
-      setItems(next);
-      setEditingKey(null);
-      const scopes = [...new Set(targets.map((t) => t.scope))];
-      for (const sc of scopes) {
-        await saveScopedRegexes(sc, next);
-      }
-      setPickedKeys([]);
-      toast('success', `已批量删除 ${targets.length} 条正则规则`);
-    } finally {
-      setBatchBusy(false);
-    }
+  const togglePick = (key: string) => {
+    setPickedKeys((cur) => (cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key]));
   };
 
-  const toggleItem = async (it: UnifiedRegexItem) => {
-    const next = items.map((x) => (x.scope === it.scope && x.id === it.id ? { ...x, enabled: !x.enabled } : x));
+  const toggleOne = async (it: UnifiedRegexItem, on: boolean) => {
+    const next = items.map((x) => (itemKey(x) === itemKey(it) ? { ...x, enabled: on } : x));
+    setItems(next);
+    await saveScopedRegexes(it.scope, next);
+  };
+
+  const moveWithinScope = async (it: UnifiedRegexItem, dir: -1 | 1) => {
+    const scopeList = items.filter((x) => x.scope === it.scope);
+    const idx = scopeList.findIndex((x) => x.id === it.id);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= scopeList.length) return;
+    const reordered = [...scopeList];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(target, 0, moved);
+    const next = [
+      ...items.filter((x) => x.scope !== it.scope),
+      ...reordered,
+    ];
+    // Preserve scope ordering: global -> preset -> character
+    const order: Record<RegexScope, number> = { global: 0, preset: 1, character: 2 };
+    next.sort((a, b) => order[a.scope] - order[b.scope]);
     setItems(next);
     await saveScopedRegexes(it.scope, next);
   };
@@ -165,12 +775,12 @@ export function RegexHubSection() {
   const createNew = async () => {
     const targetScope: RegexScope = scope === 'all' ? 'global' : scope;
     if (targetScope === 'character' && !char) {
-      toast('warning', '当前未打开角色卡，无法新建角色局部正则');
+      toast('warning', '当前未打开角色卡，无法新建本卡正则');
       return;
     }
-    const id = (typeof crypto !== 'undefined' && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : `rx_${Date.now().toString(36)}`;
+    const id = newRegexId();
+    const initialGroup =
+      targetScope === 'global' && groupFilter !== 'ALL' && groupFilter !== UNGROUPED_KEY ? groupFilter : '';
     const created: UnifiedRegexItem = {
       id,
       name: '新正则规则',
@@ -178,261 +788,483 @@ export function RegexHubSection() {
       replaceString: '',
       enabled: true,
       scope: targetScope,
-      group: groupFilter !== 'ALL' ? groupFilter : '',
+      group: initialGroup,
       raw: {},
     };
     const next = [created, ...items];
+    if (initialGroup) setRegexLocalGroup('global', id, initialGroup);
     setItems(next);
-    setEditingKey(`${targetScope}:${id}`);
-    await saveScopedRegexes(targetScope, next);
-    toast('success', `已在「${SCOPE_LABELS[targetScope]}」新建正则`);
+    if (await saveScopedRegexes(targetScope, next)) {
+      setEditingItem(created);
+      toast('success', `已在「${SCOPE_BADGE[targetScope]}」新建正则`);
+    }
   };
 
-  const duplicateItem = async (it: UnifiedRegexItem) => {
-    const id = (typeof crypto !== 'undefined' && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : `rx_${Date.now().toString(36)}`;
-    const copy: UnifiedRegexItem = {
-      ...it,
-      id,
-      name: `${it.name}（副本）`,
-    };
-    if (it.group) setRegexLocalGroup(it.scope, id, it.group);
-    const next = [copy, ...items];
+  const deleteSingle = async (it: UnifiedRegexItem) => {
+    const hint = it.scope === 'global'
+      ? '删除前自动备份，15 秒内可点通知撤销。'
+      : `将从当前${SCOPE_BADGE[it.scope]}中移除此规则。`;
+    if (!(await confirmText(`删除正则「${it.name}」？`, hint, '删除'))) return;
+    if (it.scope === 'global') {
+      const removed = await trash('regex', [it.id]);
+      if (removed > 0) {
+        pruneGlobalRegexGroups([it.id]);
+        setEditingItem(null);
+        regexHubTick.value++;
+        return;
+      }
+    }
+    const next = items.filter((x) => itemKey(x) !== itemKey(it));
     setItems(next);
-    await saveScopedRegexes(it.scope, next);
-    toast('success', '已复制正则规则');
+    setEditingItem(null);
+    if (await saveScopedRegexes(it.scope, next)) {
+      if (it.scope === 'global') pruneGlobalRegexGroups([it.id]);
+      toast('success', `已删除正则「${it.name}」`);
+    }
   };
 
-  const removeItem = async (it: UnifiedRegexItem) => {
-    if (!await confirmText(`删除正则「${it.name}」？`, `将从「${SCOPE_LABELS[it.scope]}」中移除此规则。`, '删除')) return;
-    const next = items.filter((x) => !(x.scope === it.scope && x.id === it.id));
-    setItems(next);
-    setEditingKey(null);
-    await saveScopedRegexes(it.scope, next);
+  const requireSelection = (): boolean => {
+    if (!pickedItems.length) {
+      toast('info', '请先勾选至少一条正则');
+      return false;
+    }
+    return true;
   };
 
-  const saveEdited = async (it: UnifiedRegexItem) => {
-    setRegexLocalGroup(it.scope, it.id, it.group);
-    await saveScopedRegexes(it.scope, items);
-    setEditingKey(null);
-    toast('success', `已保存正则「${it.name}」`);
+  const batchSetEnabled = async (enabled: boolean) => {
+    if (!requireSelection() || batchBusy) return;
+    setBatchBusy(true);
+    try {
+      const next = items.map((it) => (pickedSet.has(itemKey(it)) ? { ...it, enabled } : it));
+      setItems(next);
+      const scopes = [...new Set(pickedItems.map((t) => t.scope))];
+      for (const sc of scopes) {
+        await saveScopedRegexes(sc, next);
+      }
+      toast('success', `已批量${enabled ? '启用' : '关闭'} ${pickedItems.length} 条正则`);
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const batchDelete = async () => {
+    if (!requireSelection() || batchBusy) return;
+    const preview =
+      pickedItems.length <= 5
+        ? pickedItems.map((t) => `「${t.name}」`).join('、')
+        : `${pickedItems.slice(0, 5).map((t) => `「${t.name}」`).join('、')} 等 ${pickedItems.length} 条`;
+    const hasGlobal = pickedGlobalItems.length > 0;
+    const note = hasGlobal
+      ? `${preview}。其中全局正则删除前会自动备份并支持 15 秒内撤销。`
+      : `将从所属范围移除：${preview}`;
+    if (!(await confirmText(`批量删除 ${pickedItems.length} 条正则？`, note, '确认删除'))) return;
+
+    setBatchBusy(true);
+    try {
+      const remaining = items.filter((it) => !pickedSet.has(itemKey(it)));
+      let globalHandledByTrash = false;
+      if (pickedGlobalItems.length > 0) {
+        const gIds = pickedGlobalItems.map((x) => x.id);
+        const trashed = await trash('regex', gIds);
+        if (trashed > 0) {
+          pruneGlobalRegexGroups(gIds);
+          globalHandledByTrash = true;
+        }
+      }
+      const otherScopes = [...new Set(pickedItems.map((t) => t.scope))].filter(
+        (sc) => !(sc === 'global' && globalHandledByTrash),
+      );
+      for (const sc of otherScopes) {
+        await saveScopedRegexes(sc, remaining);
+        if (sc === 'global') pruneGlobalRegexGroups(pickedGlobalItems.map((x) => x.id));
+      }
+      setItems(remaining);
+      setPickedKeys([]);
+      setEditingItem(null);
+      if (otherScopes.length > 0 || !globalHandledByTrash) {
+        toast('success', `已删除 ${pickedItems.length} 条正则`);
+      }
+      regexHubTick.value++;
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const enabledTotal = items.filter((x) => x.enabled).length;
+  const groupTriggerLabel =
+    groupFilter === 'ALL' ? '全部' : groupFilter === UNGROUPED_KEY ? '未分组' : groupFilter;
+
+  const renderRow = (it: UnifiedRegexItem) => {
+    const key = itemKey(it);
+    const picked = pickedSet.has(key);
+    const sameScope = items.filter((x) => x.scope === it.scope);
+    const scopeIdx = sameScope.findIndex((x) => x.id === it.id);
+    return (
+      <div key={key} class={`stm-rsp-row ${it.enabled ? '' : 'dim'}`}>
+        {batchMode && (
+          <button
+            type="button"
+            class={`stm-rsp-chk ${picked ? 'on' : ''}`}
+            aria-label={`勾选 ${it.name}`}
+            aria-pressed={picked}
+            onClick={() => togglePick(key)}
+          >
+            {picked ? '✓' : ''}
+          </button>
+        )}
+        <div
+          class="stm-rsp-row-main"
+          onClick={() => {
+            if (batchMode) togglePick(key);
+            else setEditingItem(it);
+          }}
+        >
+          <div class="stm-rsp-row-top">
+            <span class={`stm-rsp-scope-badge ${it.scope}`}>{SCOPE_BADGE[it.scope]}</span>
+            <span class="stm-rsp-row-title">{it.name}</span>
+            {it.scope === 'global' && it.group && <span class="stm-rsp-grp-tag">{it.group}</span>}
+          </div>
+        </div>
+        {batchMode ? (
+          <span class="stm-rsp-sort-pair">
+            <button
+              type="button"
+              class="stm-rsp-sort-btn"
+              aria-label="上移"
+              disabled={batchBusy || scopeIdx <= 0}
+              onClick={() => void moveWithinScope(it, -1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-sort-btn"
+              aria-label="下移"
+              disabled={batchBusy || scopeIdx < 0 || scopeIdx >= sameScope.length - 1}
+              onClick={() => void moveWithinScope(it, 1)}
+            >
+              ↓
+            </button>
+          </span>
+        ) : (
+          <Toggle checked={it.enabled} onChange={(on) => void toggleOne(it, on)} title={`开 / 关「${it.name}」`} />
+        )}
+      </div>
+    );
   };
 
   return (
-    <section class="stm-detail-hero-card stm-regex-hub">
-      <div class="stm-detail-hero-row">
-        <div class="stm-detail-hero-title">
-          <h2>同屏正则快切台</h2>
-          <span class="stm-count-pill">启用 {items.filter((x) => x.enabled).length} / {items.length}</span>
-        </div>
-        <div class="stm-detail-hero-acts">
-          {!loading && shown.length > 0 && (
+    <>
+      <section class="stm-rsp-card">
+        <div class="stm-rsp-card-head">
+          <div class="stm-rsp-card-title">
+            <strong>正则规则</strong>
+            <span class="stm-rsp-count-pill">启用 {enabledTotal} / {items.length}</span>
+          </div>
+          <div class="stm-rsp-head-acts">
+            <RspSearchBtn
+              active={searchOpen || Boolean(q)}
+              title="搜索正则"
+              onClick={() => {
+                if (searchOpen && !q) setSearchOpen(false);
+                else setSearchOpen((v) => !v);
+              }}
+            />
             <button
               type="button"
-              class={`stm-ghost-pill ${batchMode ? 'primary' : ''}`}
+              class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
+              disabled={loading || !items.length}
               onClick={() => {
-                setBatchMode(!batchMode);
+                setBatchMode((v) => !v);
                 setPickedKeys([]);
-                setEditingKey(null);
               }}
             >
-              <i class={`fa-solid ${batchMode ? 'fa-check' : 'fa-list-check'}`} aria-hidden="true" /> {batchMode ? '完成管理' : '批量管理'}
+              {batchMode ? '完成' : '整理'}
             </button>
-          )}
-          <button type="button" class="stm-ghost-pill" disabled={loading} onClick={() => setRefresh((n) => n + 1)}>
-            <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 刷新
-          </button>
-          <button type="button" class="stm-ghost-pill primary" disabled={loading || loadError} onClick={() => void createNew()}>
-            <i class="fa-solid fa-plus" aria-hidden="true" /> 新建正则
-          </button>
-        </div>
-      </div>
-
-      {batchMode && (
-        <div class="stn-selbar" role="toolbar" aria-label="批量操作正则" style={{ marginBottom: '6px' }}>
-          <button
-            type="button"
-            class="stn-btn stn-btn-small"
-            disabled={!shown.length || batchBusy}
-            onClick={() => setPickedKeys(allShownSelected ? [] : shown.map((it) => `${it.scope}:${it.id}`))}
-          >
-            {allShownSelected ? '取消全选' : `全选当前 (${shown.length})`}
-          </button>
-          <span class="stn-org-count">已选 {pickedKeys.length} 条</span>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            <button type="button" class="stn-btn stn-btn-small" disabled={!pickedKeys.length || batchBusy} onClick={() => void batchSetEnabled(true)}>
-              批量启用
-            </button>
-            <button type="button" class="stn-btn stn-btn-small" disabled={!pickedKeys.length || batchBusy} onClick={() => void batchSetEnabled(false)}>
-              批量关闭
-            </button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={!pickedKeys.length || batchBusy} onClick={() => void batchRemove()}>
-              {batchBusy ? '处理中…' : `删除${pickedKeys.length ? ` (${pickedKeys.length})` : ''}`}
+            <button
+              type="button"
+              class="stm-rsp-btn primary"
+              disabled={loading || loadError}
+              onClick={() => void createNew()}
+            >
+              ＋ 新建
             </button>
           </div>
         </div>
-      )}
 
-      <div class="stm-folder-pills">
-        {(['all', 'global', 'preset', 'character'] as const).map((sc) => (
-          <button
-            key={sc}
-            type="button"
-            class={`stm-pill ${scope === sc ? 'active' : ''}`}
-            onClick={() => { setScope(sc); setGroupFilter('ALL'); setLimit(REGEX_PAGE_SIZE); }}
-          >
-            {SCOPE_LABELS[sc]} ({counts[sc]})
-          </button>
-        ))}
-      </div>
+        {(searchOpen || Boolean(q)) && (
+          <RspExpandableSearch
+            value={q}
+            onSearch={(v) => {
+              setQ(v);
+              setLimit(REGEX_PAGE_SIZE);
+            }}
+            placeholder="搜索正则名称、分组或表达式…"
+            focusOnMount={searchOpen && !q}
+          />
+        )}
 
-      <label class="stn-search stm-studio-search">
-        <i class="fa-solid fa-magnifying-glass" />
-        <input
-          type="search"
-          placeholder="搜索正则名称、分组、查找表达式或替换文本…"
-          value={q}
-          onInput={(e) => { setQ(e.currentTarget.value); setLimit(REGEX_PAGE_SIZE); }}
-        />
-      </label>
-
-      {groups.length > 0 && (
-        <div class="stm-folder-pills">
-          <button type="button" class={`stm-pill ${groupFilter === 'ALL' ? 'active' : ''}`} onClick={() => { setGroupFilter('ALL'); setLimit(REGEX_PAGE_SIZE); }}>
-            全部分组
-          </button>
-          {groups.map((g) => (
-            <button key={g} type="button" class={`stm-pill ${groupFilter === g ? 'active' : ''}`} onClick={() => { setGroupFilter(g); setLimit(REGEX_PAGE_SIZE); }}>
-              <i class="fa-solid fa-folder" aria-hidden="true" /> {g}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {loading ? (
-        <Empty>正在读取全局 / 预设 / 本卡正则…</Empty>
-      ) : loadError ? (
-        <Empty>读取正则失败，可以点「刷新」重试。</Empty>
-      ) : !shown.length ? (
-        <Empty>当前筛选下暂无正则规则。</Empty>
-      ) : (
-        <div class="stm-regex-list">
-          {visibleItems.map((it) => {
-            const uKey = `${it.scope}:${it.id}`;
-            const open = !batchMode && editingKey === uKey;
-            const picked = pickedSet.has(uKey);
-            return (
-              <div key={uKey} ref={open ? ruleRef : undefined} class={`stm-regex-card ${it.enabled ? 'is-on' : 'is-off'}`}>
-                <div
-                  class="stm-regex-row"
-                  onClick={() => {
-                    if (batchMode) togglePick(uKey);
-                    else setEditingKey(open ? null : uKey);
-                  }}
-                >
-                  <div class="stm-regex-main">
-                    {batchMode && (
-                      <input
-                        type="checkbox"
-                        class="stn-cb"
-                        checked={picked}
-                        aria-label={`勾选 ${it.name}`}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => togglePick(uKey)}
-                      />
-                    )}
-                    <span class={`stm-scope-tag ${it.scope}`}>{SCOPE_LABELS[it.scope]}</span>
-                    <b class="stm-regex-name">{it.name}</b>
-                    {it.group && <span class="stm-greet-grp">{it.group}</span>}
-                  </div>
-                  <div class="stm-greet-acts" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      class="stn-cb"
-                      checked={it.enabled}
-                      aria-label={`启用 ${it.name}`}
-                      onChange={() => void toggleItem(it)}
-                    />
-                  </div>
-                </div>
-
-                {open && (
-                  <div class="stm-greet-editor">
-                    <div class="stm-greet-meta-grid">
-                      <label class="stn-field">
-                        <span class="stn-field-label">规则名称</span>
-                        <input
-                          class="text_pole"
-                          type="text"
-                          value={it.name}
-                          onInput={(e) => {
-                            const v = (e.currentTarget as HTMLInputElement).value;
-                            setItems((prev) => prev.map((x) => (x === it ? { ...x, name: v } : x)));
-                          }}
-                        />
-                      </label>
-                      <label class="stn-field">
-                        <span class="stn-field-label">本地分组标签（不改酒馆原顺序）</span>
-                        <input
-                          class="text_pole"
-                          type="text"
-                          placeholder="如：状态栏 / 排版清理"
-                          value={it.group}
-                          onInput={(e) => {
-                            const v = (e.currentTarget as HTMLInputElement).value;
-                            setItems((prev) => prev.map((x) => (x === it ? { ...x, group: v } : x)));
-                          }}
-                        />
-                      </label>
-                    </div>
-                    <label class="stn-field">
-                      <span class="stn-field-label">查找正则 (findRegex)</span>
-                      <textarea
-                        class="text_pole stm-mono-area"
-                        rows={3}
-                        value={it.findRegex}
-                        onInput={(e) => {
-                          const v = (e.currentTarget as HTMLTextAreaElement).value;
-                          setItems((prev) => prev.map((x) => (x === it ? { ...x, findRegex: v } : x)));
-                        }}
-                      />
-                    </label>
-                    <label class="stn-field">
-                      <span class="stn-field-label">替换为 (replaceString)</span>
-                      <textarea
-                        class="text_pole stm-mono-area"
-                        rows={4}
-                        value={it.replaceString}
-                        onInput={(e) => {
-                          const v = (e.currentTarget as HTMLTextAreaElement).value;
-                          setItems((prev) => prev.map((x) => (x === it ? { ...x, replaceString: v } : x)));
-                        }}
-                      />
-                    </label>
-                    <div class="stm-greet-foot">
-                      <button type="button" class="stm-ghost-pill" onClick={() => void duplicateItem(it)}>
-                        <i class="fa-solid fa-copy" aria-hidden="true" /> 复制
-                      </button>
-                      <button type="button" class="stm-ghost-pill danger" onClick={() => void removeItem(it)}>
-                        <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除
-                      </button>
-                      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => void saveEdited(it)}>
-                        保存规则
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {visibleItems.length < shown.length && (
-            <button type="button" class="stn-btn stn-btn-small" style={{ alignSelf: 'center', marginTop: '6px' }} onClick={() => setLimit((n) => n + REGEX_PAGE_SIZE)}>
-              显示更多（还有 {shown.length - visibleItems.length} 条）
+        <div class="stm-rsp-filter-row">
+          <div class="stm-rsp-scope-seg" role="tablist" aria-label="正则来源筛选">
+            {SCOPE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={scope === tab.id}
+                class={scope === tab.id ? 'on' : ''}
+                onClick={() => {
+                  setScope(tab.id);
+                  if (tab.id === 'preset' || tab.id === 'character') setGroupFilter('ALL');
+                  setLimit(REGEX_PAGE_SIZE);
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          {showGroupFilter && (
+            <button
+              type="button"
+              class={`stm-rsp-grp-trigger ${groupFilter !== 'ALL' ? 'on' : ''}`}
+              onClick={() => setGroupPickerOpen(true)}
+            >
+              <span>分组：{groupTriggerLabel}</span>
+              <span aria-hidden="true">⌄</span>
             </button>
           )}
         </div>
+
+        {batchMode && (
+          <div class="stm-rsp-batch-top">
+            <span>已选 {pickedItems.length} 条</span>
+            <div class="stm-rsp-head-acts">
+              <button type="button" class="stm-rsp-link-btn" onClick={() => setAutoGroupOpen(true)}>
+                ✨ 一键分组
+              </button>
+              {pickedItems.length > 0 && (
+                <button type="button" class="stm-rsp-link-btn muted" onClick={() => setPickedKeys([])}>
+                  清空
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {loading ? (
+          <Empty>正在读取全局 / 预设 / 本卡正则…</Empty>
+        ) : loadError ? (
+          <Empty>读取正则失败，请刷新页面重试。</Empty>
+        ) : !shown.length ? (
+          <div class="stm-rsp-empty">当前筛选下暂无正则规则</div>
+        ) : (
+          <div class="stm-rsp-sections">
+            <RspStatusBar
+              active
+              label="运行中"
+              count={activeItems.length}
+              open={effectiveActiveOpen}
+              onToggle={() => setActiveOpen((v) => !v)}
+              batchPick={
+                batchMode
+                  ? {
+                      allSelected: isSectionAllPicked(activeItems),
+                      onToggleSelect: () => toggleSectionPick(activeItems, () => setActiveOpen(true)),
+                    }
+                  : undefined
+              }
+            />
+            {effectiveActiveOpen && (
+              activeItems.length ? (
+                <div class="stm-rsp-list">
+                  {activeItems.slice(0, limit).map(renderRow)}
+                  {activeItems.length > limit && (
+                    <button type="button" class="stm-rsp-btn soft stm-rsp-more-btn" onClick={() => setLimit((n) => n + REGEX_PAGE_SIZE)}>
+                      显示更多运行中正则（还有 {activeItems.length - limit} 条）
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div class="stm-rsp-empty compact">暂无运行中的正则</div>
+              )
+            )}
+
+            <RspStatusBar
+              active={false}
+              label="已关闭"
+              count={inactiveItems.length}
+              open={effectiveInactiveOpen}
+              onToggle={() => setInactiveOpen((v) => !v)}
+              batchPick={
+                batchMode
+                  ? {
+                      allSelected: isSectionAllPicked(inactiveItems),
+                      onToggleSelect: () => toggleSectionPick(inactiveItems, () => setInactiveOpen(true)),
+                    }
+                  : undefined
+              }
+            />
+            {effectiveInactiveOpen && (
+              inactiveItems.length ? (
+                <div class="stm-rsp-list">
+                  {inactiveItems.slice(0, limit).map(renderRow)}
+                  {inactiveItems.length > limit && (
+                    <button type="button" class="stm-rsp-btn soft stm-rsp-more-btn" onClick={() => setLimit((n) => n + REGEX_PAGE_SIZE)}>
+                      显示更多已关闭正则（还有 {inactiveItems.length - limit} 条）
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div class="stm-rsp-empty compact">暂无已关闭的正则</div>
+              )
+            )}
+          </div>
+        )}
+
+        {batchMode && (
+          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作正则">
+            <button type="button" class="stm-rsp-btn soft" disabled={batchBusy} onClick={() => void batchSetEnabled(true)}>
+              启用
+            </button>
+            <button type="button" class="stm-rsp-btn soft" disabled={batchBusy} onClick={() => void batchSetEnabled(false)}>
+              关闭
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-btn soft"
+              disabled={batchBusy}
+              onClick={() => {
+                if (!requireSelection()) return;
+                if (!pickedGlobalItems.length) {
+                  toast('info', '仅「全局」正则支持自定义分组，请至少勾选一条全局正则');
+                  return;
+                }
+                setBatchGroupOpen(true);
+              }}
+            >
+              改分组
+            </button>
+            <button
+              type="button"
+              class="stm-rsp-btn soft"
+              disabled={batchBusy}
+              onClick={() => {
+                if (!requireSelection()) return;
+                if (!pickedGlobalItems.length) {
+                  toast('info', '仅「全局」正则支持迁移到角色卡或预设');
+                  return;
+                }
+                setMigrateOpen(true);
+              }}
+            >
+              迁移
+            </button>
+            <button type="button" class="stm-rsp-btn danger" disabled={batchBusy} onClick={() => void batchDelete()}>
+              删除
+            </button>
+          </div>
+        )}
+      </section>
+
+      <div class="stm-rsp-caption-foot">
+        <span>点击条目弹窗编辑，运行中与已关闭均可折叠</span>
+        <button type="button" class="stm-rsp-link-btn" onClick={() => openRegexManager()}>
+          原生面板 ↗
+        </button>
+      </div>
+
+      {groupPickerOpen && (
+        <RspGroupPickerModal
+          title="按分组筛选（全局正则）"
+          options={groupOptions}
+          selected={groupFilter}
+          allOption={{ value: 'ALL', label: '全部分组', count: globalItems.length }}
+          emptyOption={ungroupedGlobalCount > 0 ? { value: UNGROUPED_KEY, label: '未分组', count: ungroupedGlobalCount } : undefined}
+          searchPlaceholder="搜索分组名称…"
+          onSelect={(val) => {
+            setGroupFilter(val);
+            setLimit(REGEX_PAGE_SIZE);
+          }}
+          onClose={() => setGroupPickerOpen(false)}
+        />
       )}
-    </section>
+
+      {batchGroupOpen && (
+        <RspGroupPickerModal
+          title={`为 ${pickedGlobalItems.length} 条全局正则设置分组`}
+          options={groupOptions}
+          selected=""
+          emptyOption={{ value: '', label: '清除分组（移回未分组）' }}
+          allowCreate
+          createPlaceholder="搜索已有分组或输入新分组名…"
+          onSelect={(val) => {
+            setRegexGroupsBatch(pickedGlobalItems.map((x) => ({ id: x.id, group: val })));
+            toast('success', val ? `已将 ${pickedGlobalItems.length} 条全局正则归入「${val}」` : `已清除 ${pickedGlobalItems.length} 条正则的分组`);
+          }}
+          onClose={() => setBatchGroupOpen(false)}
+        />
+      )}
+
+      {autoGroupOpen && (
+        <AutoGroupPreviewModal
+          globalItems={globalItems}
+          onApply={(entries) => {
+            if (!entries.length) return;
+            setRegexGroupsBatch(entries);
+            toast('success', `已自动归类 ${entries.length} 条全局正则`);
+          }}
+          onClose={() => setAutoGroupOpen(false)}
+        />
+      )}
+
+      {migrateOpen && (
+        <MigrateTargetModal
+          count={pickedGlobalItems.length}
+          onPick={(to) => {
+            void (async () => {
+              setBatchBusy(true);
+              try {
+                await moveRegex(pickedGlobalItems.map((it) => ({ id: it.id, to })));
+                pruneGlobalRegexGroups(pickedGlobalItems.map((it) => it.id));
+                setPickedKeys([]);
+                regexHubTick.value++;
+              } finally {
+                setBatchBusy(false);
+              }
+            })();
+          }}
+          onClose={() => setMigrateOpen(false)}
+        />
+      )}
+
+      {editingItem && (
+        <RegexEditModal
+          item={editingItem}
+          existingGroups={groupOptions}
+          onSave={async (nextItem) => {
+            const next = items.map((x) => (itemKey(x) === itemKey(nextItem) ? nextItem : x));
+            if (nextItem.scope === 'global') setRegexLocalGroup('global', nextItem.id, nextItem.group);
+            setItems(next);
+            if (await saveScopedRegexes(nextItem.scope, next)) {
+              setEditingItem(null);
+              toast('success', `已保存正则「${nextItem.name}」`);
+            }
+          }}
+          onDuplicate={async (src) => {
+            const id = newRegexId();
+            const copy: UnifiedRegexItem = { ...src, id, name: `${src.name}（副本）` };
+            if (copy.scope === 'global' && copy.group) setRegexLocalGroup('global', id, copy.group);
+            const next = [copy, ...items];
+            setItems(next);
+            if (await saveScopedRegexes(copy.scope, next)) {
+              setEditingItem(null);
+              toast('success', '已复制正则规则');
+            }
+          }}
+          onDelete={deleteSingle}
+          onClose={() => setEditingItem(null)}
+        />
+      )}
+    </>
   );
 }

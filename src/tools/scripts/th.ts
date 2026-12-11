@@ -248,12 +248,226 @@ function bump(): void {
   thTick.value++;
 }
 
-function toggleIn(trees: Any[], id: string, on: boolean): Any[] {
+function toggleManyIn(trees: Any[], ids: Set<string>, on: boolean): Any[] {
   return trees.map((t) => {
-    if (t?.id === id) return { ...t, enabled: on };
-    if (t?.type === 'folder') return { ...t, scripts: (t.scripts ?? []).map((s: Any) => (s?.id === id ? { ...s, enabled: on } : s)) };
+    if (ids.has(String(t?.id ?? ''))) return { ...t, enabled: on };
+    if (t?.type === 'folder') {
+      return {
+        ...t,
+        scripts: (t.scripts ?? []).map((s: Any) => (ids.has(String(s?.id ?? '')) ? { ...s, enabled: on } : s)),
+      };
+    }
     return t;
   });
+}
+
+function isCurrentGroup(g: ThGroup): boolean {
+  return (
+    g.kind === 'global' ||
+    (g.kind === 'preset' && g.key === currentPreset()) ||
+    (g.kind === 'character' && g.key === String(currentChar()?.avatar ?? ''))
+  );
+}
+
+/** 读取未截断的完整原始脚本正文（避免 `ThScript.content` 的 64KB 探测截断破坏前端脚本）。 */
+export function readFullScriptContent(g: ThGroup, id: string): string {
+  let rawTrees: unknown = [];
+  try {
+    const th = TH();
+    if (isCurrentGroup(g) && th?.getScriptTrees) {
+      rawTrees = th.getScriptTrees({ type: g.kind });
+    } else if (g.kind === 'preset') {
+      rawTrees = oaiPresets()?.readPresetExtensionField?.({ name: g.key, path: 'tavern_helper.scripts' }) ?? [];
+    } else if (g.kind === 'character') {
+      const ch = (ctx().characters ?? []).find((x: Any) => x.avatar === g.key);
+      rawTrees = ch ? cardScriptsRaw(ch) : [];
+    }
+  } catch {
+    rawTrees = [];
+  }
+  if (!Array.isArray(rawTrees)) return '';
+  for (const node of rawTrees) {
+    if (!node || typeof node !== 'object') continue;
+    if ((node as Any).type === 'folder' && Array.isArray((node as Any).scripts)) {
+      const hit = (node as Any).scripts.find((s: Any) => String(s?.id ?? '') === id);
+      if (hit) return typeof hit.content === 'string' ? hit.content : '';
+    } else if (String((node as Any).id ?? '') === id) {
+      return typeof (node as Any).content === 'string' ? (node as Any).content : '';
+    }
+  }
+  return '';
+}
+
+async function mutateGroupTrees(g: ThGroup, updater: (trees: Any[]) => Any[]): Promise<boolean> {
+  const th = TH();
+  if (isCurrentGroup(g) && th?.updateScriptTreesWith) {
+    try {
+      await th.updateScriptTreesWith((trees: Any[]) => updater(Array.isArray(trees) ? trees : []), { type: g.kind });
+      bump();
+      return true;
+    } catch (e) {
+      console.error('[StarMap] updateScriptTreesWith failed', e);
+      toast('error', `保存脚本失败：${(e as Error).message}`);
+      return false;
+    }
+  }
+  if (g.kind === 'preset') {
+    const pm = oaiPresets();
+    const raw = pm?.readPresetExtensionField?.({ name: g.key, path: 'tavern_helper.scripts' });
+    const base = Array.isArray(raw) ? raw : [];
+    try {
+      const next = updater(base);
+      await pm.writePresetExtensionField({ name: g.key, path: 'tavern_helper.scripts', value: next });
+      bump();
+      return true;
+    } catch (e) {
+      console.error('[StarMap] saving preset scripts failed', e);
+      try { pm.writePresetExtensionField({ name: g.key, path: 'tavern_helper.scripts', value: base }).catch(() => {}); } catch { /* ignore */ }
+      toast('error', `没能保存到预设「${g.key}」。请再试一次。`);
+      return false;
+    }
+  }
+  toast('warning', '请先打开该角色卡后再编辑、新建或排序脚本。');
+  return false;
+}
+
+/** 原子批量开启或停用多个脚本（单次写入，避免逐条触发竞态）。 */
+export async function batchSetScriptsEnabled(g: ThGroup, ids: string[], on: boolean): Promise<boolean> {
+  if (!ids.length) return false;
+  const set = new Set(ids);
+  return mutateGroupTrees(g, (trees) => toggleManyIn(trees, set, on));
+}
+
+/** 编辑单个脚本的名称、简介、完整脚本内容与所属文件夹（保留原按钮与数据字段）。 */
+export async function updateScriptDetails(
+  g: ThGroup,
+  id: string,
+  patch: { name: string; info: string; content: string; folderName?: string },
+): Promise<boolean> {
+  return mutateGroupTrees(g, (trees) => {
+    let found: Any | null = null;
+    let currentFolderName = '';
+    const stripped: Any[] = [];
+
+    for (const node of trees) {
+      if (!node || typeof node !== 'object') continue;
+      if (node.type === 'folder') {
+        const scripts: Any[] = Array.isArray(node.scripts) ? node.scripts : [];
+        const hit = scripts.find((s: Any) => String(s?.id ?? '') === id);
+        if (hit) {
+          found = hit;
+          currentFolderName = String(node.name ?? '');
+        }
+        stripped.push(
+          hit ? { ...node, scripts: scripts.filter((s: Any) => String(s?.id ?? '') !== id) } : node,
+        );
+      } else if (String(node.id ?? '') === id) {
+        found = node;
+      } else {
+        stripped.push(node);
+      }
+    }
+    if (!found) return trees;
+
+    const updated = {
+      ...found,
+      name: patch.name.trim() || '（没有名字）',
+      info: patch.info,
+      content: patch.content,
+    };
+    const nextFolder = patch.folderName !== undefined ? patch.folderName.trim() : currentFolderName;
+
+    // 文件夹没变时保持原位置不变，避免编辑后顺序跳动
+    if (nextFolder === currentFolderName) {
+      return trees.map((node) => {
+        if (!node || typeof node !== 'object') return node;
+        if (node.type === 'folder') {
+          return {
+            ...node,
+            scripts: (node.scripts ?? []).map((s: Any) => (String(s?.id ?? '') === id ? updated : s)),
+          };
+        }
+        return String(node.id ?? '') === id ? updated : node;
+      });
+    }
+
+    if (!nextFolder) {
+      return [...stripped, updated];
+    }
+    const targetIdx = stripped.findIndex((n) => n?.type === 'folder' && String(n.name ?? '').trim() === nextFolder);
+    if (targetIdx >= 0) {
+      return stripped.map((n, i) =>
+        i === targetIdx ? { ...n, scripts: [...(n.scripts ?? []), updated] } : n,
+      );
+    }
+    return [
+      ...stripped,
+      { type: 'folder', id: newId(), name: nextFolder, enabled: true, scripts: [updated] },
+    ];
+  });
+}
+
+/** 在指定脚本组中新建脚本。 */
+export async function createScriptInGroup(
+  g: ThGroup,
+  data: { name: string; info: string; content: string; folderName?: string; enabled?: boolean },
+): Promise<boolean> {
+  const created = fileScript(
+    { name: data.name.trim() || '新脚本', info: data.info, content: data.content },
+    data.enabled ?? true,
+  );
+  const folderName = (data.folderName ?? '').trim();
+  return mutateGroupTrees(g, (trees) => {
+    if (!folderName) return [created, ...trees];
+    const idx = trees.findIndex((n) => n?.type === 'folder' && String(n.name ?? '').trim() === folderName);
+    if (idx >= 0) {
+      return trees.map((n, i) => (i === idx ? { ...n, scripts: [created, ...(n.scripts ?? [])] } : n));
+    }
+    return [{ type: 'folder', id: newId(), name: folderName, enabled: true, scripts: [created] }, ...trees];
+  });
+}
+
+/** 从指定脚本组中删除单个脚本。 */
+export async function deleteScriptInGroup(g: ThGroup, id: string): Promise<boolean> {
+  return mutateGroupTrees(g, (trees) =>
+    trees
+      .filter((n) => !(n?.type !== 'folder' && String(n?.id ?? '') === id))
+      .map((n) =>
+        n?.type === 'folder'
+          ? { ...n, scripts: (n.scripts ?? []).filter((s: Any) => String(s?.id ?? '') !== id) }
+          : n,
+      ),
+  );
+}
+
+/** 在所属列表（根目录或所在文件夹）内将脚本上移或下移一位。 */
+export async function moveScriptInGroup(g: ThGroup, id: string, dir: -1 | 1): Promise<boolean> {
+  return mutateGroupTrees(g, (trees) => {
+    const rootIdx = trees.findIndex((n) => n?.type !== 'folder' && String(n?.id ?? '') === id);
+    if (rootIdx >= 0) {
+      const target = rootIdx + dir;
+      if (target < 0 || target >= trees.length) return trees;
+      const next = [...trees];
+      const [moved] = next.splice(rootIdx, 1);
+      next.splice(target, 0, moved);
+      return next;
+    }
+    return trees.map((n) => {
+      if (n?.type !== 'folder' || !Array.isArray(n.scripts)) return n;
+      const idx = n.scripts.findIndex((s: Any) => String(s?.id ?? '') === id);
+      if (idx < 0) return n;
+      const target = idx + dir;
+      if (target < 0 || target >= n.scripts.length) return n;
+      const scripts = [...n.scripts];
+      const [moved] = scripts.splice(idx, 1);
+      scripts.splice(target, 0, moved);
+      return { ...n, scripts };
+    });
+  });
+}
+
+function toggleIn(trees: Any[], id: string, on: boolean): Any[] {
+  return toggleManyIn(trees, new Set([id]), on);
 }
 
 /** 一整组「允许运行」。 */

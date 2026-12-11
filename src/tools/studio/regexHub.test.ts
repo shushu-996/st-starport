@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadAllScopedRegexes } from './regexHub';
+import { loadAllScopedRegexes, readGlobalRegexGroups, setRegexGroupsBatch, suggestRegexGroup } from './regexHub';
 
 function host(context: object, getTavernRegexes: ReturnType<typeof vi.fn>) {
   vi.stubGlobal('window', { SillyTavern: { getContext: () => context }, TavernHelper: { getTavernRegexes } });
@@ -42,5 +42,33 @@ describe('reading scoped regexes', () => {
     }, helper);
     expect((await loadAllScopedRegexes()).map(({ scope }) => scope)).toEqual(['global', 'preset']);
     expect(helper).not.toHaveBeenCalled();
+  });
+
+  it('stores global regex groups in server extensionSettings and ignores non-global group tags', async () => {
+    const extensionSettings: Record<string, unknown> = {
+      regex: [{ id: 'g1', scriptName: 'Rule 1' }],
+      starmap_tools: { regexGroups: {} },
+    };
+    const saveSettingsDebounced = vi.fn();
+    host({
+      extensionSettings,
+      saveSettingsDebounced,
+      chatCompletionSettings: { extensions: { regex_scripts: [{ id: 'g1', scriptName: 'Preset Same Id' }] } },
+    }, vi.fn());
+
+    setRegexGroupsBatch([{ id: 'g1', group: '隐藏思考' }]);
+    expect(readGlobalRegexGroups()).toEqual({ g1: '隐藏思考' });
+    expect(saveSettingsDebounced).toHaveBeenCalled();
+
+    const loaded = await loadAllScopedRegexes();
+    expect(loaded.find((x) => x.scope === 'global')?.group).toBe('隐藏思考');
+    expect(loaded.find((x) => x.scope === 'preset')?.group).toBe('');
+  });
+
+  it('suggests sensible local groups without overwriting existing ones', () => {
+    expect(suggestRegexGroup({ name: '隐藏模型思维 think', findRegex: '', replaceString: '' })).toBe('隐藏思考');
+    expect(suggestRegexGroup({ name: '【文风】句末标点', findRegex: '', replaceString: '' })).toBe('文风');
+    expect(suggestRegexGroup({ name: 'MVU 流式更新', findRegex: '', replaceString: '' })).toBe('变量脚本');
+    expect(suggestRegexGroup({ name: '删除-选项残留', findRegex: '', replaceString: '' })).toBe('排版清理');
   });
 });
