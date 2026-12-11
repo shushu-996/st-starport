@@ -778,6 +778,26 @@ html.stn-look.stn-look-light .stn-bgshade {
     font-weight: 600;
   }
 
+  /* P2 模型与 API 底部翻页栏：按钮保留大触控区防误触，同步放大页码字号与翻页箭头保持比例协调 */
+  .stm-api-v5 .stm-api-v5-pager {
+    margin-top: 12px;
+  }
+
+  .stm-api-v5 .stm-api-v5-pager small {
+    font-size: 13.5px !important;
+    font-weight: 500;
+    color: var(--t2, var(--stnd-text2));
+  }
+
+  .stm-api-v5 .stm-api-v5-pager button {
+    min-width: 44px !important;
+    min-height: 38px !important;
+    border-radius: 10px !important;
+    font-size: 22px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+  }
+
   /* 修复 style.css:12250 的 margin-top:-8px 导致的顶部局促，还原图 2 对称 12px 上下呼吸感 */
   .stm-api-v5-page > .stm-api-v5 {
     padding-top: 12px !important;

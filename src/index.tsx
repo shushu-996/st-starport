@@ -45,7 +45,7 @@ import { Shell, initShellState, leaveShell, setShellEnabled, shellOn } from './s
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { afterSwitches, autoApplyOnSwitch } from './tools/env/autoapply';
-import { installEnvWatch, refreshEnv } from './tools/env/env';
+import { installEnvWatch, refreshEnv, scheduleRefreshEnv } from './tools/env/env';
 import { migrateAll, migrateGlobalModel, migratePresetModels } from './tools/env/setup';
 import { refreshStatus } from './shell/EnvStatus';
 import { captures, installFlowCapture } from './tools/flow/capture';
@@ -578,7 +578,7 @@ async function init(): Promise<void> {
   // 模型 / API / 预设在酒馆里改了：刷新「需要注意」和工具箱按钮上的小点
   for (const ev of ['CHATCOMPLETION_MODEL_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED', 'OAI_PRESET_CHANGED_AFTER', 'WORLDINFO_SETTINGS_UPDATED']) {
     const name = ctx().eventTypes[ev];
-    if (name) es.on(name, () => { refreshStatus(); refreshEnv(); });
+    if (name) es.on(name, () => { refreshStatus(); scheduleRefreshEnv(); });
   }
 
   // 世界书面板：标题栏列出实际加载的书（可点），换卡后第一次打开时自动打开这张卡的书

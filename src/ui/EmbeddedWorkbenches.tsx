@@ -10,7 +10,7 @@ import type { ComponentChildren } from 'preact';
 import type { WardrobeSelection } from '../bundled/wardrobe';
 import { activeStandaloneCompanionExts, ecosystemTick, takeoverStandaloneCompanions } from '../tools/ecosystem';
 import { archiveVersion } from '../tools/cards/cards';
-import { refreshEnv } from '../tools/env/env';
+import { scheduleRefreshEnv } from '../tools/env/env';
 
 export function CompanionTakeoverBanner() {
   void ecosystemTick.value;
@@ -44,7 +44,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   useEffect(() => {
     const onMutated = () => {
       archiveVersion.value++;
-      refreshEnv();
+      scheduleRefreshEnv();
     };
     window.addEventListener('stm:resources-mutated', onMutated);
     return () => window.removeEventListener('stm:resources-mutated', onMutated);
@@ -108,7 +108,7 @@ export function EmbeddedStitcherView({
   useEffect(() => {
     const onMutated = () => {
       archiveVersion.value++;
-      refreshEnv();
+      scheduleRefreshEnv();
     };
     window.addEventListener('stm:resources-mutated', onMutated);
     return () => window.removeEventListener('stm:resources-mutated', onMutated);

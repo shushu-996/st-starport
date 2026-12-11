@@ -1406,12 +1406,18 @@ async function saveHostOpenAiPreset(
         if (ctx.promptManager?.serviceSettings && typeof ctx.promptManager.serviceSettings === 'object') {
           ctx.promptManager.serviceSettings.extensions = deepClone(nextExt);
         }
-        // 通知柏宝箱（ST-BaiBai-Tools）重置其内存中的 presetPromptGroupRuntimeState 缓存，立即同步最新分组
-        if (ctx.eventTypes?.OAI_PRESET_IMPORT_READY) {
-          ctx.eventSource?.emit?.(ctx.eventTypes.OAI_PRESET_IMPORT_READY, {
-            presetName: curActive,
-            data: payload,
-          });
+        // 仅当预设带柏宝箱分组扩展时，异步通知柏宝箱刷新其内存缓存，避免与 pm.savePreset 的 OAI_PRESET_CHANGED_AFTER 叠在同一帧造成长卡顿
+        if (payload.extensions?.baibaiToolkit !== undefined && ctx.eventTypes?.OAI_PRESET_IMPORT_READY) {
+          const emitPresetName = curActive;
+          const emitPayload = payload;
+          setTimeout(() => {
+            try {
+              ctx.eventSource?.emit?.(ctx.eventTypes.OAI_PRESET_IMPORT_READY, {
+                presetName: emitPresetName,
+                data: emitPayload,
+              });
+            } catch (_err) {}
+          }, 0);
         }
       }
     } catch (_e) {}
