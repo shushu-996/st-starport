@@ -6775,11 +6775,17 @@ function renderWardrobeModalContent({ force = false } = {}) {
   syncWardrobeScanProgress(modal);
   bindDesktopEditorGrowth(modal);
   if (selectedPersona && inline?.openAvatarRotation) {
-    modal.querySelectorAll('.st-pw-avatar-rotation-btn').forEach(button => button.addEventListener('click', () => {
-      const menu = button.closest('details');
-      if (menu) menu.open = false;
+    modal.querySelector('.st-pw-avatar-rotation-btn')?.addEventListener('click', () => {
+      // 进入轮换池会卸载编辑器。只在这位人设有未保存的文字时拦住，不替用户自动保存。
+      const draft = state.wardrobeDraft;
+      if (draft?.id === selectedPersona.avatarId &&
+          (draft.desc !== draft.saved.desc || draft.note !== draft.saved.note)) {
+        toast('warning', '人设有改动，请先保存再设置头像轮换。');
+        modal.querySelector('#st_pw_save_base_desc_btn')?.focus({ preventScroll: true });
+        return;
+      }
       inline.openAvatarRotation(selectedPersona.avatarId);
-    }));
+    });
   }
 
   const nextListEl = modal.querySelector('.st-pw-persona-list');
@@ -8200,7 +8206,11 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
   const detailButton = (classes, icon, label, attrs = '') => `<button type="button" class="${classes}" ${attrs}>
     <i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
   const changeAvatar = detailButton('st-pw-change-avatar-btn', 'camera', '更换头像', `data-avatar-id="${escapeAttr(persona.avatarId)}"`);
-  const rotation = showAvatarRotation ? detailButton('st-pw-avatar-rotation-btn', 'images', '头像轮换') : '';
+  const pool = compact && showAvatarRotation ? avatarRotation({ kind: 'persona', id: persona.avatarId }) : null;
+  const poolHint = Array.isArray(pool?.images) && pool.images.length
+    ? `${pool.enabled ? '已开启' : '未开启'} · ${pool.images.length} 张` : '添加轮换头像';
+  const rotation = showAvatarRotation ? detailButton('st-pw-avatar-rotation-btn', 'images', '头像轮换',
+    compact ? `title="${poolHint}" aria-description="${poolHint}"` : '') : '';
   const actions = detailButton('st-pw-export-persona-btn', 'file-export', '导出人设', `data-avatar-id="${escapeAttr(persona.avatarId)}"`)
     + detailButton('st-pw-copy-persona-file', 'clipboard', '复制文件名', `data-avatar-id="${escapeAttr(persona.avatarId)}"`)
     + detailButton('st-pw-delete-persona-btn st-pw-danger', 'trash-can', '删除人设',
@@ -8211,13 +8221,16 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
     <div class="st-pw-profile-top">
       <div class="st-pw-persona-detail-nav">
         <button type="button" class="st-pw-detail-back"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 人设衣柜</button>
-        ${renderWardrobeMenu('更多人设操作', changeAvatar + rotation + actions)}
+        ${renderWardrobeMenu('更多人设操作', changeAvatar + actions)}
       </div>
       <section class="st-pw-profile-hero">
-        <button type="button" class="st-pw-change-avatar-btn st-pw-avatar-trigger st-pw-hero-avatar"
-          data-avatar-id="${escapeAttr(persona.avatarId)}" aria-label="点击头像更换头像">
-          ${avatar}<span class="st-pw-camera-mark" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
-        </button>
+        <div class="st-pw-avatar-stack">
+          <button type="button" class="st-pw-change-avatar-btn st-pw-avatar-trigger st-pw-hero-avatar"
+            data-avatar-id="${escapeAttr(persona.avatarId)}" aria-label="点击头像更换头像">
+            ${avatar}<span class="st-pw-camera-mark" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
+          </button>
+          ${rotation}
+        </div>
         <div class="st-pw-hero-info">
           <div class="st-pw-detail-name"><strong>${sanitizeHtml(persona.name)}</strong>${rename}</div>
           <div class="st-pw-hero-statline">已绑 ${meta.boundCharacters.length} 卡 · ${stats?.charCount ?? 0}角 / ${stats?.chatCount ?? 0}档</div>
@@ -9830,9 +9843,13 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   const descriptionField = modal.querySelector('#st_pw_base_description');
   const noteField = modal.querySelector('#st_pw_private_note');
   if (profileEditor && descriptionField && noteField) {
+    // 以编辑器实际显示的文字为基准，避免仅切换描述/备注时因换行格式等差异误判为已编辑。
+    const saved = state.wardrobeDraft?.id === selectedPersona.avatarId
+      ? state.wardrobeDraft.saved : { desc: descriptionField.value, note: noteField.value };
     const rememberDraft = () => {
       state.wardrobeDraft = {
         id: selectedPersona.avatarId,
+        saved,
         noteTab: descriptionField.hidden,
         desc: descriptionField.value,
         note: noteField.value,
@@ -9865,6 +9882,9 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
       }
       meta.note = newNote;
       saveSettings();
+      if (state.wardrobeDraft?.id === selectedPersona.avatarId) {
+        Object.assign(state.wardrobeDraft.saved, { desc: newDesc, note: newNote });
+      }
       globalThis.toastr?.success?.('已保存');
     } finally {
       button.disabled = false;

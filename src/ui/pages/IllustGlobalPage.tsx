@@ -2,6 +2,8 @@ import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
 import { apiVaultEntries, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { ApiDialog } from './ApiV5Parts';
+import { DirectorPreferences, DirectorPromptField } from './DirectorPrompt';
+import { IllustStudioIcon } from './IllustStudioIcon';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { MoreMenu } from '../Menu';
 import { StudioNumber } from '../StudioNumber';
@@ -39,7 +41,6 @@ import {
   DEFAULT_NAI_THINKING_COT,
   detectComfyWorkflowCheckpoint,
   detectDirectorTransportPresetTier,
-  DIRECTOR_PREFERENCE_PRESETS,
   findDuplicatePersonaAnchorKeys,
   formatStyleBoundRecipeSummary,
   hasStyleBoundRecipe,
@@ -1240,14 +1241,12 @@ export function IllustGlobalPage() {
               <div class="sp-more" ref={menuRef}>
                 <button type="button" aria-label="更多操作" aria-expanded={more} onClick={() => setMore(!more)}>···</button>
                 {more && <div onClick={()=>setMore(false)}>
-                  <button type="button" onClick={()=>openBonusBoxDialog(undefined,'draw')}>🎁 番外工坊</button>
-                  <button type="button" onClick={()=>void openNaiInspector({preferredTab:'params'})}>🔍 NAI 原图解析台</button>
+                  {illustTab !== 'styles' && <>
+                    <button type="button" onClick={()=>openBonusBoxDialog(undefined,'draw')}>🎁 番外工坊</button>
+                    <button type="button" onClick={()=>void openNaiInspector({preferredTab:'params'})}>🔍 NAI 原图解析台</button>
+                  </>}
                   <button type="button" onClick={()=>setShowHowTo(!showHowTo)}>📖 聊天里三种生图方式</button>
                   <button type="button" onClick={openExternalPlugins}>🔌 外部插件同步</button>
-                  {!isGptMode && <>
-                    <button type="button" onClick={()=>setLibBackupReq({kind:'styles',action:'import'})}>导入画风</button>
-                    <button type="button" onClick={()=>setLibBackupReq({kind:'styles',action:'export'})}>导出画风</button>
-                  </>}
                   {cfg.autoGenerate && <button type="button" onClick={()=>toggleAutoGeneratePaused({stopRunning:true})}>{cfg.autoGeneratePaused?'恢复自动配图':'暂停自动配图'}</button>}
                   {privAddon && <button type="button" onClick={() => privAddon.Component ? setIllustTab('delivery') : privAddon.open()}>{privAddon.label}</button>}
                 </div>}
@@ -2852,30 +2851,36 @@ export function IllustGlobalPage() {
             </div>
 
           </StudioActionFold>
-          <details class={mobile ? 'stm-studio-fold' : 'stm-fold'} open={!mobile}>
+          <details class={mobile ? 'sp-dir-card' : 'stm-fold'} open>
               <summary>
-                <span class="stm-fold-lead">
-                  <i class="fa-solid fa-chevron-right stm-fold-chev" /> 高级词条与破限微调
-                </span>
-                <span class="stm-fold-meta">
-                  {`当前：${activeDirectorOpt?.shortLabel || '默认叙事'}${toolTransportActive ? ' · ToolCall 已开' : ''}`}
-                </span>
+                {mobile ? <>
+                  <b>高级词条与破限微调</b>
+                  <small>{activeDirectorOpt?.shortLabel || '默认叙事'}{toolTransportActive ? ' · ToolCall 已开' : ''}</small>
+                  <IllustStudioIcon name="angle"/>
+                </> : <>
+                  <span class="stm-fold-lead">
+                    <i class="fa-solid fa-chevron-right stm-fold-chev" /> 高级词条与破限微调
+                  </span>
+                  <span class="stm-fold-meta">
+                    {`当前：${activeDirectorOpt?.shortLabel || '默认叙事'}${toolTransportActive ? ' · ToolCall 已开' : ''}`}
+                  </span>
+                </>}
               </summary>
-              <div class="stm-fold-body">
+              <div class={mobile ? 'sp-dir-body' : 'stm-fold-body'}>
                 <div class="stm-prompt-mod-seg" role="tablist" aria-label="切换提示词模块编辑">
-                  <button type="button" class={promptModTab === 'naiSpec' ? 'active' : ''} onClick={() => setPromptModTab('naiSpec')}>
+                  <button type="button" role="tab" aria-label="NAI 规范" aria-selected={promptModTab === 'naiSpec'} class={promptModTab === 'naiSpec' ? 'active' : ''} onClick={() => setPromptModTab('naiSpec')}>
                     <span>NAI 规范</span>
                     {activeDirectorOpt?.isCustomEdited && <em class="stm-mode-dot" title="当前模式规范已自定义" />}
                   </button>
-                  <button type="button" class={promptModTab === 'naiThinking' ? 'active' : ''} onClick={() => setPromptModTab('naiThinking')}>
+                  <button type="button" role="tab" aria-label="NAI 思维链" aria-selected={promptModTab === 'naiThinking'} class={promptModTab === 'naiThinking' ? 'active' : ''} onClick={() => setPromptModTab('naiThinking')}>
                     <span>NAI 思维链</span>
                     {directorThinkings.some((t) => t.isCustomEdited) && <em class="stm-mode-dot" title="含自定义或微调思维链" />}
                   </button>
-                  <button type="button" class={promptModTab === 'jailbreak' ? 'active' : ''} onClick={() => setPromptModTab('jailbreak')}>
+                  <button type="button" role="tab" aria-label="前置破限" aria-selected={promptModTab === 'jailbreak'} class={promptModTab === 'jailbreak' ? 'active' : ''} onClick={() => setPromptModTab('jailbreak')}>
                     <span>前置破限</span>
                     {Boolean(cfg.jailbreakPrompt?.trim()) && <em class="stm-mode-dot" title="导演破限词已自定义" />}
                   </button>
-                  <button type="button" class={promptModTab === 'toolTransport' ? 'active' : ''} onClick={() => setPromptModTab('toolTransport')}>
+                  <button type="button" role="tab" aria-label="ToolCall 破限" aria-selected={promptModTab === 'toolTransport'} class={promptModTab === 'toolTransport' ? 'active' : ''} onClick={() => setPromptModTab('toolTransport')}>
                     <span>ToolCall 破限</span>
                     {toolTransportActive && <em class="stm-mode-dot" title="ToolCall / 末尾多角色破限已启用" />}
                   </button>
@@ -2947,8 +2952,8 @@ export function IllustGlobalPage() {
                           )}
                         </span>
                       </span>
-                      <textarea
-                        class="text_pole stm-mono-area"
+                      <DirectorPromptField mobile={mobile} title={`NAI 规范 · ${activeDirectorOpt?.label || '默认叙事'}`}
+                        initial={isBuilt ? builtinDefault : undefined}
                         rows={7}
                         value={curVal}
                         placeholder={
@@ -2956,8 +2961,7 @@ export function IllustGlobalPage() {
                             ? `【当前使用内置模组自动拼装（留空即保持最新内置规则；点右上角可载入全文微调）】\n\n${builtinDefault.slice(0, 340)}…`
                             : '在此编写该自定义导演模式的分镜构图要求（若仅写分镜段，运行时会自动在顶部拼装 NovelAI 分区公共骨架）…'
                         }
-                        onInput={(e) => {
-                          const val = (e.currentTarget as HTMLTextAreaElement).value;
+                        onValue={val => {
                           if (isBuilt) {
                             updateDirectorPresets((prev) => ({
                               ...prev,
@@ -3097,8 +3101,8 @@ export function IllustGlobalPage() {
                         </span>
                       </div>
 
-                      <textarea
-                        class="text_pole stm-mono-area"
+                      <DirectorPromptField mobile={mobile} title={`分镜思维链 · ${activeThinkOpt?.label || '默认叙事'}`}
+                        initial={isBuiltThink ? builtinThinkDefault : undefined}
                         rows={7}
                         value={curThinkVal}
                         placeholder={
@@ -3106,8 +3110,7 @@ export function IllustGlobalPage() {
                             ? `【当前自动启用该模式专属内置思维链（留空即生效）】\n\n${builtinThinkDefault.slice(0, 340)}…`
                             : '编写该独立思维链在输出 JSON 前的 <thinking> 核对步骤（支持 {{#nl}}…{{/nl}} 条件段）…'
                         }
-                        onInput={(e) => {
-                          const val = (e.currentTarget as HTMLTextAreaElement).value;
+                        onValue={val => {
                           if (isBuiltThink) {
                             updateDirectorPresets((prev) => ({
                               ...prev,
@@ -3155,12 +3158,12 @@ export function IllustGlobalPage() {
                           )}
                         </span>
                       </span>
-                      <textarea
-                        class="text_pole stm-mono-area"
+                      <DirectorPromptField mobile={mobile} title="导演前置破限词"
+                        initial={DEFAULT_DIRECTOR_JAILBREAK}
                         rows={6}
                         value={curVal}
                         placeholder={`【当前使用内置默认（留空即自动启用内置默认）】\n\n${DEFAULT_DIRECTOR_JAILBREAK.slice(0, 300)}…`}
-                        onInput={(e) => updateIllustConfig({ jailbreakPrompt: (e.currentTarget as HTMLTextAreaElement).value })}
+                        onValue={val => updateIllustConfig({ jailbreakPrompt: val })}
                       />
                     </div>
                   );
@@ -3669,87 +3672,7 @@ export function IllustGlobalPage() {
               </div>
             </details>
 
-            <details class="stm-fold" open={Boolean(cfg.directorCustomPrompt || cfg.extraPositiveTags || cfg.extraNegativeTags)}>
-              <summary>
-                <span class="stm-fold-lead">
-                  <i class="fa-solid fa-chevron-right stm-fold-chev" /> 自定义导演偏好与全局附加正/负面词
-                </span>
-                <span class="stm-fold-meta">
-                  {(cfg.directorCustomPrompt || cfg.extraPositiveTags || cfg.extraNegativeTags) ? '已生效' : '按需展开'}
-                </span>
-              </summary>
-              <div class="stm-fold-body">
-                <div class="stn-field">
-                  <span class="stn-field-head">
-                    <span class="stn-field-label">导演镜头与风格快捷胶囊</span>
-                    {cfg.directorCustomPrompt && (
-                      <button type="button" class="stn-linkbtn" onClick={() => updateIllustConfig({ directorCustomPrompt: '' })}>清空要求</button>
-                    )}
-                  </span>
-                  <div class="stm-size-pills">
-                    {DIRECTOR_PREFERENCE_PRESETS.map((dp) => {
-                      const cur = cfg.directorCustomPrompt || '';
-                      const active = cur.includes(dp.prompt);
-                      return (
-                        <button
-                          key={dp.id}
-                          type="button"
-                          class={`stn-btn stn-btn-small ${active ? 'stn-btn-primary' : ''}`}
-                          onClick={() => {
-                            const next = active
-                              ? cur.replace(dp.prompt, '').replace(/\n{2,}/g, '\n').trim()
-                              : [cur.trim(), dp.prompt].filter(Boolean).join('\n');
-                            updateIllustConfig({ directorCustomPrompt: next });
-                          }}
-                        >
-                          {dp.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <label class="stn-field">
-                  <span class="stn-field-head">
-                    <span class="stn-field-label">自定义 AI 导演指令</span>
-                    <small class="stn-field-hint">指导导演挑场景、构图与防穿帮</small>
-                  </span>
-                  <textarea
-                    class="text_pole"
-                    rows={2}
-                    value={cfg.directorCustomPrompt ?? ''}
-                    placeholder="例如：偏爱近景人物微表情与眼神张力；古风卡禁止出现现代家具与电灯；忠实还原亲密肢体动作描写…"
-                    onInput={(e) => updateIllustConfig({ directorCustomPrompt: (e.currentTarget as HTMLTextAreaElement).value })}
-                  />
-                </label>
-
-                <label class="stn-field">
-                  <span class="stn-field-head">
-                    <span class="stn-field-label">全局常驻正向附加词（全画师串通用）</span>
-                    <small class="stn-field-hint">叠加在所有画风之上</small>
-                  </span>
-                  <input
-                    class="text_pole stm-mono-area"
-                    value={cfg.extraPositiveTags ?? ''}
-                    placeholder="选填，英文逗号分隔，如 depth of field, cinematic lighting, hanfu"
-                    onInput={(e) => updateIllustConfig({ extraPositiveTags: (e.currentTarget as HTMLInputElement).value })}
-                  />
-                </label>
-
-                <label class="stn-field">
-                  <span class="stn-field-head">
-                    <span class="stn-field-label">全局常驻负面屏蔽词（全画师串通用）</span>
-                    <small class="stn-field-hint">免逐个改画师串即可全局屏蔽</small>
-                  </span>
-                  <input
-                    class="text_pole stm-mono-area"
-                    value={cfg.extraNegativeTags ?? ''}
-                    placeholder="选填，英文逗号分隔，如 modern clothes, smartphone, glasses, speech bubble"
-                    onInput={(e) => updateIllustConfig({ extraNegativeTags: (e.currentTarget as HTMLInputElement).value })}
-                  />
-                </label>
-              </div>
-            </details>
+            <DirectorPreferences mobile={mobile} cfg={cfg}/>
 
             <div class="stm-next-step-row">
               <small class="stn-muted">导演模型设好后，选一套画风或看看角色库就可以开始生图了。</small>
@@ -3956,7 +3879,7 @@ export function IllustGlobalPage() {
             onInspect={() => void openNaiInspector({ preferredTab: 'style' })}
             cover={resolveStyleCoverSrc}
             onImport={()=>setLibBackupReq({kind:'styles',action:'import'})}
-            onExport={()=>setLibBackupReq({kind:'styles',action:'export'})} /> : (
+            onExport={selectedStyleId=>setLibBackupReq({kind:'styles',action:'export',selectedStyleId})} /> : (
           <Section
             title={isGptNatural ? '画风与视觉风格' : '画师串与画风预设库'}
             hint={isGptNatural

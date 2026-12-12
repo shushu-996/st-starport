@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.148.js",
-  "css": "dist/style-3.3.2-test.148.css",
+  "js": "dist/entry-3.3.2-test.149.js",
+  "css": "dist/style-3.3.2-test.149.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.148",
+  "version": "3.3.2-test.149",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "按原稿补齐星绘手机弹窗：番外工坊、角色编辑、画廊大图、画风、Vibe、NAI、划线与副 API。模型列表记住上次拉取，衣柜当前人设整卡可编辑。"
+  "stn_whats_new": "星绘画风导入导出挪到卡片下，导演两块可独立折叠；星声切换立刻更新，试听留在当前音色旁，新增音色用新抽屉；USER 头像下可直达头像轮换。"
 }

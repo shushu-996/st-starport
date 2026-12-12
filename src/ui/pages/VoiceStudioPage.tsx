@@ -1,3 +1,5 @@
+import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
+import { IllustMobileSheet } from '../IllustMobileSheet';
 import { useStudioMobile } from '../useStudioMobile';
 import { StudioPicker } from './StudioConnections';
 import { StudioFold } from './StudioFold';
@@ -14,7 +16,6 @@ import {
   BUILTIN_TTS_VOICES,
   buildOpenAiSpeechEndpointUrl,
   TTS_ENDPOINT_PRESETS,
-  type TtsReadMode,
   type TtsVoiceEntry,
   type TtsVoiceGender,
 } from '../../core/tts';
@@ -45,12 +46,6 @@ const TABS: ReadonlyArray<{ id: VoiceStudioTab; label: string; icon: string }> =
   { id: 'voices', label: '② 音色库', icon: 'fa-wave-square' },
   { id: 'cast', label: '③ 群像配音', icon: 'fa-users' },
   { id: 'read', label: '④ 朗读设置', icon: 'fa-sliders' },
-];
-
-const READ_MODE_OPTIONS: ReadonlyArray<{ id: TtsReadMode; label: string; desc: string }> = [
-  { id: 'dialogue', label: '仅读引号台词', desc: '只念“……”「……」里的对白，最像广播剧，也最省额度' },
-  { id: 'split', label: '旁白 + 对话分音色', desc: '叙述用旁白音色，引号台词按说话角色切换音色' },
-  { id: 'full', label: '全文朗读', desc: '整楼用当前角色音色从头读到尾，适合听书' },
 ];
 
 function VoiceSelect({
@@ -88,7 +83,10 @@ function VoiceSelect({
 }
 
 function ConnTab() {
+  // 独立订阅：父页更新时，零参数子页可能复用旧的接口选中状态。
+  void ttsTick.value;
   const cfg = getTtsConfig();
+  const [creating, setCreating] = useState(false);
   const [showKey, setShowKey] = useState(false);
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   const mobile = useStudioMobile();
@@ -106,6 +104,116 @@ function ConnTab() {
       </select>
     </label>
   );
+  const connectionFields = (
+    <Section title="接口地址与密钥" hint="地址填到 /v1 即可，星声会自动补全为 /v1/audio/speech；从聊天反代复制来的 /chat/completions 也能自动识别。">
+      {mobile && <p class="sp-v-connection-note">{cfg.provider === 'browser'
+        ? '系统语音不使用以下设置。选择副 API 会切换至接口模式。'
+        : '地址填到 /v1 即可，将自动补全语音路径。'}</p>}
+      <div class="stm-voice-preset-row">
+        {TTS_ENDPOINT_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            class={`stm-quick-pill ${activePreset?.id === p.id ? 'on' : ''}`}
+            title={p.hint}
+            onClick={() => updateTtsConfig({
+              apiUrl: p.apiUrl,
+              model: p.defaultModel,
+              defaultCharVoiceId: p.defaultVoiceId,
+              narratorVoiceId: p.id === 'siliconflow' ? 'sf-anna' : 'oai-alloy',
+            })}
+          >
+            {mobile && p.id === 'siliconflow' ? '硅基流动 SiliconFlow' : p.label}
+          </button>
+        ))}
+      </div>
+
+      <button type="button" class="stn-btn stn-btn-small studio-pick" onClick={()=>setPicking(true)}>{mobile && cfg.provider === 'browser' ? '选择副 API 并切换到接口 ›' : '选择副 API ›'}</button>
+      {picking && <StudioPicker kind="voice" onPick={applyTtsEndpointFromVaultEntry} onClose={()=>setPicking(false)} />}
+
+      <div class="stm-illust-editor-grid">
+        <label class="stn-field">
+          <span class="stn-field-head"><span class="stn-field-label">接口地址</span></span>
+          <input
+            class="text_pole"
+            value={cfg.apiUrl}
+            placeholder="https://你的中转站/v1"
+            onChange={(e) => updateTtsConfig({ apiUrl: (e.currentTarget as HTMLInputElement).value.trim() })}
+          />
+          {endpoint && <small class="stn-muted stm-voice-endpoint">实际请求：{endpoint}</small>}
+        </label>
+        <label class="stn-field">
+          <span class="stn-field-head">
+            <span class="stn-field-label">API 密钥</span>
+            <button type="button" class="stn-linkbtn" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>
+          </span>
+          <input
+            type={showKey ? 'text' : 'password'}
+            class="text_pole"
+            value={cfg.apiKey}
+            placeholder="sk-...（本地服务可留空）"
+            autocomplete="off"
+            onChange={(e) => updateTtsConfig({ apiKey: (e.currentTarget as HTMLInputElement).value.trim() })}
+          />
+        </label>
+      </div>
+
+      <div class="stm-illust-editor-grid">
+        <label class="stn-field">
+          <span class="stn-field-head">
+            <span class="stn-field-label">语音模型</span>
+            <small class="stn-field-hint">音色里单独写了模型时以音色为准</small>
+          </span>
+          <input
+            class="text_pole"
+            list="stm-tts-model-list"
+            value={cfg.model}
+            placeholder="gpt-4o-mini-tts"
+            onChange={(e) => updateTtsConfig({ model: (e.currentTarget as HTMLInputElement).value.trim() })}
+          />
+          <datalist id="stm-tts-model-list">
+            {TTS_ENDPOINT_PRESETS.flatMap((p) => p.models).map((m) => <option key={m} value={m} />)}
+          </datalist>
+        </label>
+        {!mobile && formatField}
+      </div>
+      <StudioFold mobile={mobile} title="进阶连接" meta={cfg.responseFormat.toUpperCase() + ' · ' + ({auto:'自动代发',server:'服务端',browser:'浏览器'})[cfg.transportMode]}>
+        {mobile && formatField}
+      <label class="stn-field">
+        <span class="stn-field-head">
+          <span class="stn-field-label">连接方式</span>
+          <small class="stn-field-hint">服务端代发可绕开跨域限制，也支持本机 / 内网地址</small>
+        </span>
+        <select class="text_pole stn-select" value={cfg.transportMode} onChange={(e) => updateTtsConfig({ transportMode: (e.currentTarget as HTMLSelectElement).value as 'auto' | 'server' | 'browser' })}>
+          <option value="auto">自动（优先酒馆服务端代发，失败回退浏览器直连）</option>
+          <option value="server">只走酒馆服务端代发</option>
+          <option value="browser">只走浏览器直连（接口需允许跨域）</option>
+        </select>
+      </label>
+
+      </StudioFold>
+      {!mobile && (
+        <div class="stm-voice-actions">
+          <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void auditionTtsVoice(cfg.defaultCharVoiceId); }}>
+            <i class="fa-solid fa-play" aria-hidden="true" /> 用默认角色音色试听
+          </button>
+        </div>
+      )}
+    </Section>
+  );
+
+  if (mobile) {
+    return <>
+      <MobileVoiceConnection cfg={cfg} onNew={() => setCreating(true)} onHideKey={() => setShowKey(false)}>
+        {connectionFields}
+      </MobileVoiceConnection>
+      {creating && <VoiceEditor onDone={saved => {
+        setCreating(false);
+        if (saved) voiceStudioTab.value = 'voices';
+      }} />}
+    </>;
+  }
+
   return (
     <>
       <Section title="语音合成方式" hint="推荐 OpenAI 兼容接口（中转站、OpenAI、硅基流动都支持）；没有语音额度时可先用系统内置语音免费试听。">
@@ -122,103 +230,14 @@ function ConnTab() {
         )}
       </Section>
 
-      {cfg.provider === 'openai' && (
-        <Section title="接口地址与密钥" hint="地址填到 /v1 即可，星声会自动补全为 /v1/audio/speech；从聊天反代复制来的 /chat/completions 也能自动识别。">
-          <div class="stm-voice-preset-row">
-            {TTS_ENDPOINT_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                class={`stm-quick-pill ${activePreset?.id === p.id ? 'on' : ''}`}
-                title={p.hint}
-                onClick={() => updateTtsConfig({
-                  apiUrl: p.apiUrl,
-                  model: p.defaultModel,
-                  defaultCharVoiceId: p.defaultVoiceId,
-                  narratorVoiceId: p.id === 'siliconflow' ? 'sf-anna' : 'oai-alloy',
-                })}
-              >
-                {mobile && p.id === 'siliconflow' ? '硅基流动 SiliconFlow' : p.label}
-              </button>
-            ))}
-          </div>
-
-          <button type="button" class="stn-btn stn-btn-small studio-pick" onClick={()=>setPicking(true)}>选择副 API ›</button>
-          {picking && <StudioPicker kind="voice" onPick={applyTtsEndpointFromVaultEntry} onClose={()=>setPicking(false)} />}
-
-          <div class="stm-illust-editor-grid">
-            <label class="stn-field">
-              <span class="stn-field-head"><span class="stn-field-label">接口地址</span></span>
-              <input
-                class="text_pole"
-                value={cfg.apiUrl}
-                placeholder="https://你的中转站/v1"
-                onChange={(e) => updateTtsConfig({ apiUrl: (e.currentTarget as HTMLInputElement).value.trim() })}
-              />
-              {endpoint && <small class="stn-muted stm-voice-endpoint">实际请求：{endpoint}</small>}
-            </label>
-            <label class="stn-field">
-              <span class="stn-field-head">
-                <span class="stn-field-label">API 密钥</span>
-                <button type="button" class="stn-linkbtn" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>
-              </span>
-              <input
-                type={showKey ? 'text' : 'password'}
-                class="text_pole"
-                value={cfg.apiKey}
-                placeholder="sk-...（本地服务可留空）"
-                autocomplete="off"
-                onChange={(e) => updateTtsConfig({ apiKey: (e.currentTarget as HTMLInputElement).value.trim() })}
-              />
-            </label>
-          </div>
-
-          <div class="stm-illust-editor-grid">
-            <label class="stn-field">
-              <span class="stn-field-head">
-                <span class="stn-field-label">语音模型</span>
-                <small class="stn-field-hint">音色里单独写了模型时以音色为准</small>
-              </span>
-              <input
-                class="text_pole"
-                list="stm-tts-model-list"
-                value={cfg.model}
-                placeholder="gpt-4o-mini-tts"
-                onChange={(e) => updateTtsConfig({ model: (e.currentTarget as HTMLInputElement).value.trim() })}
-              />
-              <datalist id="stm-tts-model-list">
-                {TTS_ENDPOINT_PRESETS.flatMap((p) => p.models).map((m) => <option key={m} value={m} />)}
-              </datalist>
-            </label>
-            {!mobile && formatField}
-          </div>
-          <StudioFold mobile={mobile} title="进阶连接" meta={cfg.responseFormat.toUpperCase() + ' · ' + ({auto:'自动代发',server:'服务端',browser:'浏览器'})[cfg.transportMode]}>
-            {mobile && formatField}
-          <label class="stn-field">
-            <span class="stn-field-head">
-              <span class="stn-field-label">连接方式</span>
-              <small class="stn-field-hint">服务端代发可绕开跨域限制，也支持本机 / 内网地址</small>
-            </span>
-            <select class="text_pole stn-select" value={cfg.transportMode} onChange={(e) => updateTtsConfig({ transportMode: (e.currentTarget as HTMLSelectElement).value as 'auto' | 'server' | 'browser' })}>
-              <option value="auto">自动（优先酒馆服务端代发，失败回退浏览器直连）</option>
-              <option value="server">只走酒馆服务端代发</option>
-              <option value="browser">只走浏览器直连（接口需允许跨域）</option>
-            </select>
-          </label>
-
-          </StudioFold>
-          <div class="stm-voice-actions">
-            <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void auditionTtsVoice(cfg.defaultCharVoiceId); }}>
-              <i class="fa-solid fa-play" aria-hidden="true" /> 用默认角色音色试听
-            </button>
-          </div>
-        </Section>
-      )}
+      {cfg.provider === 'openai' && connectionFields}
     </>
   );
 }
 
-function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: () => void }) {
+function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: (saved?: boolean) => void }) {
+  const mobile = useStudioMobile();
+  const [error, setError] = useState('');
   const [name, setName] = useState(initial?.name ?? '');
   const [voice, setVoice] = useState(initial?.voice ?? '');
   const [model, setModel] = useState(initial?.model ?? '');
@@ -240,11 +259,67 @@ function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: () 
         descZh: descZh.trim() || undefined,
       });
       toast('success', `已保存音色「${name.trim()}」`, VOICE_NAME);
-      onDone();
+      onDone(true);
     } catch (e) {
-      toast('error', (e as Error).message, VOICE_NAME);
+      if (mobile) setError((e as Error).message);
+      else toast('error', (e as Error).message, VOICE_NAME);
     }
   };
+
+  if (mobile) {
+    const speedInvalid = Boolean(speed.trim()) && (!Number.isFinite(Number(speed)) || Number(speed) < .5 || Number(speed) > 2);
+    const genderOptions = [
+      ['', '不指定'], ['male', '男声'], ['female', '女声'], ['neutral', '中性'],
+    ] as const;
+    return <IllustMobileSheet className="sp-v-editor" title={initial?.id ? '编辑音色' : '新建音色'}
+      onClose={() => onDone()} footer={<>
+        <button type="button" class="sp-im-btn" onClick={() => onDone()}>取消</button>
+        <button type="button" class="sp-im-btn primary" disabled={!name.trim() || !voice.trim() || speedInvalid}
+          onClick={save}>✓ 保存音色</button>
+      </>}>
+      <div class="sp-im-card">
+        <strong>音色信息</strong>
+        <label class="sp-im-field">
+          <span>显示名称 <em aria-hidden="true">*</em></span>
+          <input class="sp-im-input" value={name} required placeholder="如 沈清晏 · 冷感低音" onInput={e => setName(e.currentTarget.value)} />
+        </label>
+        <label class="sp-im-field">
+          <span class="sp-im-between"><span>Voice ID <em aria-hidden="true">*</em></span><small class="sp-im-hint">接口使用的音色标识</small></span>
+          <input class="sp-im-input" value={voice} required autoComplete="off" placeholder="如 onyx 或克隆音色 URI" onInput={e => setVoice(e.currentTarget.value)} />
+        </label>
+        <label class="sp-im-field">一句话描述
+          <input class="sp-im-input" value={descZh} placeholder="如 低沉克制，适合夜读" onInput={e => setDescZh(e.currentTarget.value)} />
+        </label>
+      </div>
+      <div class="sp-im-card">
+        <strong>合成偏好</strong>
+        <div class="sp-im-field">
+          <span class="sp-im-between">性别<small class="sp-im-hint">用于匹配系统语音</small></span>
+          <div class="sp-im-seg blue" role="group" aria-label="性别">
+            {genderOptions.map(([value, label]) =>
+              <button type="button" key={value} aria-pressed={gender === value} onClick={() => setGender(value)}>{label}</button>)}
+          </div>
+        </div>
+        <div class="sp-im-grid">
+          <label class="sp-im-field">专属模型
+            <input class="sp-im-input" value={model} placeholder="跟随全局" onInput={e => setModel(e.currentTarget.value)} />
+          </label>
+          <label class="sp-im-field">
+            <span class="sp-im-between">单独语速<small class="sp-im-hint">0.5 ~ 2.0</small></span>
+            <input class="sp-im-input" type="number" step={.05} min={.5} max={2} inputMode="decimal" value={speed} placeholder="跟随全局"
+              aria-invalid={speedInvalid} onInput={e => setSpeed(e.currentTarget.value)} />
+          </label>
+        </div>
+        {speedInvalid && <span role="alert">语速请填写 0.5 到 2.0 之间的数字。</span>}
+        <label class="sp-im-field">语气指令
+          <textarea class="sp-im-input" value={instructions} placeholder="如 放慢语速，轻声说话，给句子留一点停顿。"
+            onInput={e => setInstructions(e.currentTarget.value)} />
+          <small class="sp-im-sub">仅部分模型支持。填写后改用浏览器直连。</small>
+        </label>
+        {error && <span role="alert">{error}</span>}
+      </div>
+    </IllustMobileSheet>;
+  }
 
   return (
     <div class="stm-voice-editor">
@@ -301,13 +376,14 @@ function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: () 
       </label>
       <div class="stm-voice-actions">
         <button type="button" class="stn-btn stn-btn-primary" disabled={!name.trim() || !voice.trim()} onClick={save}>保存音色</button>
-        <button type="button" class="stn-btn stn-btn-quiet" onClick={onDone}>取消</button>
+        <button type="button" class="stn-btn stn-btn-quiet" onClick={() => onDone()}>取消</button>
       </div>
     </div>
   );
 }
 
 function VoicesTab() {
+  const mobile = useStudioMobile();
   void ttsTick.value;
   const cfg = getTtsConfig();
   const voices = listAllTtsVoices();
@@ -341,25 +417,36 @@ function VoicesTab() {
     input.click();
   };
 
+  const defaultVoice = <label class="stn-field">
+    <span class="stn-field-head"><span class="stn-field-label">默认角色音色</span></span>
+    <VoiceSelect voices={voices} value={cfg.defaultCharVoiceId} onChange={v => updateTtsConfig({ defaultCharVoiceId: v })} />
+  </label>;
+  const narrator = <label class="stn-field">
+    <span class="stn-field-head"><span class="stn-field-label">旁白音色</span>
+      {!mobile && <small class="stn-field-hint">「旁白+对话分音色」时使用</small>}
+    </span>
+    <VoiceSelect voices={voices} value={cfg.narratorVoiceId} onChange={v => updateTtsConfig({ narratorVoiceId: v })} />
+  </label>;
+  const userVoice = <label class="stn-field">
+    <span class="stn-field-head"><span class="stn-field-label">{mobile ? '主控音色' : '主控（你）的台词音色'}</span>
+      {!mobile && <small class="stn-field-hint">正文里你说的话用这个音色</small>}
+    </span>
+    <VoiceSelect voices={voices} allowEmpty emptyLabel={mobile ? '跟随角色音色' : '不单独区分（跟随角色音色）'} value={cfg.userVoiceId}
+      onChange={v => updateTtsConfig({ userVoiceId: v })} />
+  </label>;
   return (
     <>
-      <Section title="默认音色" hint="没有在「群像配音」里单独绑定的角色，一律使用默认角色音色；角色卡也可以在「本卡配套 › 角色配音」里单独绑定。">
-        <div class="stm-illust-editor-grid">
-          <label class="stn-field">
-            <span class="stn-field-head"><span class="stn-field-label">默认角色音色</span></span>
-            <VoiceSelect voices={voices} value={cfg.defaultCharVoiceId} onChange={(v) => updateTtsConfig({ defaultCharVoiceId: v })} />
-          </label>
-          <label class="stn-field">
-            <span class="stn-field-head"><span class="stn-field-label">旁白音色</span><small class="stn-field-hint">「旁白+对话分音色」时使用</small></span>
-            <VoiceSelect voices={voices} value={cfg.narratorVoiceId} onChange={(v) => updateTtsConfig({ narratorVoiceId: v })} />
-          </label>
-        </div>
-        <label class="stn-field">
-          <span class="stn-field-head"><span class="stn-field-label">主控（你）的台词音色</span><small class="stn-field-hint">正文里你说的话用这个音色</small></span>
-          <VoiceSelect voices={voices} allowEmpty emptyLabel="不单独区分（跟随角色音色）" value={cfg.userVoiceId} onChange={(v) => updateTtsConfig({ userVoiceId: v })} />
-        </label>
+      <Section title="默认音色" hint={mobile ? undefined : '没有在「群像配音」里单独绑定的角色，一律使用默认角色音色；角色卡也可以在「本卡配套 › 角色配音」里单独绑定。'}>
+        {mobile ? <>
+          <div class="sp-v-between sp-v-default-row">{defaultVoice}<AuditionButton cfg={cfg} /></div>
+          <div class="sp-v-defaults">{narrator}{userVoice}</div>
+        </> : <>
+          <div class="stm-illust-editor-grid">{defaultVoice}{narrator}</div>
+          {userVoice}
+        </>}
       </Section>
 
+      {mobile && <TtsMiniPlayer />}
       <Section
         title={`音色库 (${voices.length})`}
         actions={
@@ -377,7 +464,10 @@ function VoicesTab() {
         }
       >
         {editing && (
-          <VoiceEditor key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />
+          <VoiceEditor key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} onDone={saved => {
+            setEditing(null);
+            if (mobile && saved) setFilter('custom');
+          }} />
         )}
 
         <div class="stm-style-src-pills" role="tablist" aria-label="音色来源筛选">
@@ -404,7 +494,9 @@ function VoicesTab() {
               return (
                 <li key={v.id} class="stm-voice-item">
                   <button type="button" class="stm-voice-play" title="试听" aria-label={`试听 ${v.name}`} onClick={() => { void auditionTtsVoice(v.id); }}>
-                    <i class="fa-solid fa-play" aria-hidden="true" />
+                    {mobile ? <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M6 4.5Q6 3 7.5 4L20 11.2Q21.4 12 20 12.8L7.5 20Q6 21 6 19.5Z" />
+                    </svg> : <i class="fa-solid fa-play" aria-hidden="true" />}
                   </button>
                   <div class="stm-voice-item-main">
                     <div class="stm-voice-item-title">
@@ -527,7 +619,8 @@ function CastTab() {
   );
 }
 
-function ReadTab() {
+function ReadTab({ mobile }: { mobile: boolean }) {
+  void ttsTick.value;
   const cfg = getTtsConfig();
   const switchRow = (label: string, desc: string, checked: boolean, onChange: (v: boolean) => void) => (
     <div class="stn-switch-row">
@@ -541,8 +634,8 @@ function ReadTab() {
 
   return (
     <>
-      <Section title="朗读范围">
-        <div class="stm-voice-mode-list" role="radiogroup" aria-label="朗读范围">
+      {(!mobile || cfg.readMode !== 'full') && <Section title={mobile ? '补充朗读' : '朗读范围'}>
+        {!mobile && <div class="stm-voice-mode-list" role="radiogroup" aria-label="朗读范围">
           {READ_MODE_OPTIONS.map((m) => (
             <button
               key={m.id}
@@ -556,14 +649,14 @@ function ReadTab() {
               <small>{m.desc}</small>
             </button>
           ))}
-        </div>
+        </div>}
         {cfg.readMode !== 'full' && switchRow(
           '『……』心声也朗读',
           '默认只读“……”与「……」，打开后把『……』里的内心独白也当台词念出来',
           cfg.includeInnerQuotes,
           (v) => updateTtsConfig({ includeInnerQuotes: v }),
         )}
-      </Section>
+      </Section>}
 
       <Section title="语速与音量">
         <label class="stn-field">
@@ -577,8 +670,8 @@ function ReadTab() {
       </Section>
 
       <Section title="入口与自动播报">
-        {switchRow('启用星声', '关闭后聊天里的喇叭按钮、划词朗读与自动播报全部隐藏', cfg.enabled, (v) => updateTtsConfig({ enabled: v }))}
-        {switchRow('AI 回复后自动朗读', '新回复生成完毕自动从第一句开始播报（报错或中途停止的楼层不会读）', cfg.autoPlay, (v) => updateTtsConfig({ autoPlay: v }))}
+        {!mobile && switchRow('启用星声', '关闭后聊天里的喇叭按钮、划词朗读与自动播报全部隐藏', cfg.enabled, (v) => updateTtsConfig({ enabled: v }))}
+        {!mobile && switchRow('AI 回复后自动朗读', '新回复生成完毕自动从第一句开始播报（报错或中途停止的楼层不会读）', cfg.autoPlay, (v) => updateTtsConfig({ autoPlay: v }))}
         {cfg.autoPlay && switchRow('暂停自动播报', '临时不自动读，保留设置', cfg.autoPlayPaused, (v) => updateTtsConfig({ autoPlayPaused: v }))}
         {switchRow('自动播报时也读自己发的楼层', '手动点喇叭时始终可读', cfg.readUserMessages, (v) => updateTtsConfig({ readUserMessages: v }))}
         {switchRow('楼层右上角显示朗读按钮', '每楼多一个喇叭，点一下读、再点停', cfg.showFloorBtn, (v) => updateTtsConfig({ showFloorBtn: v }))}
@@ -605,14 +698,7 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
         ))}
       </div>
 
-      {mobile ? <div class="stm-studio-card">
-        <div class="stm-studio-line"><Toggle checked={cfg.enabled} onChange={enabled => updateTtsConfig({enabled})} />
-          <b>剧情配音</b><span class={ready ? 'ok' : 'warn'}>{ready ? '✓ 已就绪' : '● 待配接口'}</span></div>
-        <div class="stm-studio-line">
-          <button type="button" aria-pressed={cfg.autoPlay} onClick={() => updateTtsConfig({autoPlay: !cfg.autoPlay})}>自动播报：{cfg.autoPlay ? '开' : '关'}</button>
-          <button type="button" onClick={() => {voiceStudioTab.value = 'read';}}>{READ_MODE_OPTIONS.find(m => m.id === cfg.readMode)?.label} ›</button>
-        </div>
-      </div> : (
+      {mobile ? <MobileVoiceControls key={tab} cfg={cfg} /> : (
       <div class="stm-illust-top-bar">
         <div class="stm-illust-top-row">
           <div class="stm-illust-master">
@@ -630,12 +716,13 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
       </div>
 
       )}
-      <TtsMiniPlayer />
+      {/* 手机端把播放条放在默认音色下，试听变停止时按钮不跳位。 */}
+      {(!mobile || (tab !== 'conn' && tab !== 'voices')) && <TtsMiniPlayer />}
 
       {tab === 'conn' && <ConnTab />}
       {tab === 'voices' && <VoicesTab />}
       {tab === 'cast' && <CastTab />}
-      {tab === 'read' && <ReadTab />}
+      {tab === 'read' && <ReadTab mobile={mobile} />}
     </div>
   );
 }

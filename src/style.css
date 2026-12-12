@@ -9731,8 +9731,7 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search input { width: 100%; min-width: 0; margin: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-compact-search > .menu_button:not(.is-active-mode),
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-preview-active-prompt-btn,
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-avatar-rotation-btn {
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-preview-active-prompt-btn {
   background: transparent !important; border-color: transparent !important; box-shadow: none !important;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe :is(.st-pw-quiet-icon,.st-pw-detail-back,.st-pw-editor-tabs button) {
@@ -9798,8 +9797,6 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line { position: relative; padding-inline-end: 34px; flex-wrap: wrap; gap: 3px; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line > :is(.st-pw-detail-name,.st-pw-mono-id,.st-pw-avatar-rotation-btn) { flex-basis: 100%; min-width: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line > .st-pw-quiet-menu { position: absolute; inset-inline-end: 0; top: 0; }
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack .st-pw-avatar-rotation-btn { margin: 0; padding-inline: 0; white-space: nowrap; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor { display: grid; gap: 7px; padding: 9px; border: 1px solid var(--pw-quiet-divider); border-radius: 12px; background: var(--pw-quiet-fill); }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-editor-top { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-editor-tabs { display: flex; gap: 1px; min-width: 0; padding: 2px; border-radius: 9px; background: var(--st-pw-hover-bg); }
@@ -10150,11 +10147,23 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
   min-width: 0; flex: none; padding: 12px; border-radius: 13px; border: 1px solid var(--pw-quiet-divider);
   background: var(--st-pw-dialog-bg);
 }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack .st-pw-avatar-rotation-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  box-sizing: border-box; min-height: 32px; width: 100%; margin: 0; padding: 0 3px; border: 0; border-radius: 7px;
+  font: inherit; font-size: .75rem; font-weight: 550; line-height: 1.25; white-space: nowrap;
+  background: color-mix(in srgb, var(--st-pw-accent) 8%, transparent); color: var(--st-pw-accent); cursor: pointer;
+}
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-rotation-btn:is(:hover,:focus-visible,:active) {
+  background: var(--st-pw-selected-bg);
+}
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar {
-  position: relative; border-radius: 13px; margin: 0; padding: 0; overflow: visible;
+  position: relative; align-self: center; border-radius: 13px; margin: 0; padding: 0; overflow: visible;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar img {
-  width: clamp(59px, 19vw, 82px); height: clamp(59px, 19vw, 82px); border-radius: inherit;
+  width: clamp(76px, 19vw, 82px); height: clamp(76px, 19vw, 82px); border-radius: inherit;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-camera-mark {
   position: absolute; inset-inline-end: -3px; bottom: -2px; display: grid; place-items: center;
@@ -10162,7 +10171,10 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
   box-shadow: 0 1px 4px rgb(0 0 0 / .15); border: 1px solid var(--pw-quiet-divider);
   background: var(--st-pw-dialog-bg); color: var(--st-pw-em);
 }
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-info { min-width: 0; padding-inline-start: 1px; display: grid; gap: 5px; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-info {
+  min-width: 0; padding: 3px 0; padding-inline-start: 1px; display: grid; gap: 5px;
+  align-self: stretch; align-content: space-between;
+}
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-info .st-pw-detail-name {
   display: flex; align-items: center; gap: 5px; min-width: 0; font-size: clamp(17px, 4.5vw, 20px); line-height: 1.2;
 }
@@ -10593,7 +10605,7 @@ input.st-pw-themed-search:focus-visible {
       border-block-end: 1px solid var(--pw-quiet-divider);
     }
     .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero { display: contents; }
-    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar {
+    .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack {
       grid-column: 1; grid-row: 1; align-self: center; margin-inline-end: 6px;
     }
     .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar img {
@@ -10636,8 +10648,8 @@ input.st-pw-themed-search:focus-visible {
       .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-top {
         grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 7px;
       }
-      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar { grid-row: 1 / 3; }
-      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar img { inline-size: 70px; block-size: 70px; }
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-avatar-stack { grid-row: 1 / 3; }
+      .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-avatar img { inline-size: 76px; block-size: 76px; }
       .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero .st-pw-hero-switch {
         grid-column: 2; grid-row: 2; justify-self: start;
       }

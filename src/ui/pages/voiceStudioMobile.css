@@ -1,0 +1,138 @@
+/* 星声手机工坊。沿用星绘的色板与底抽屉，桌面仍走原有工作台。 */
+@media (max-width:899px) {
+  :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio {
+    --v-sub:var(--stnd-text2,#9aa4b5);
+    --v-link:var(--studio-blue);
+    --v-seg:var(--studio-soft);
+    --v-green:#80d8b6;
+    --v-safe:#193a33;
+    --v-tint:color-mix(in srgb,var(--studio-blue) 14%,var(--studio-card));
+    gap:10px;
+  }
+  html.stn-look-light :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio {
+    --v-sub:#667085; --v-link:#3264db; --v-seg:#ebeff5; --v-green:#218064; --v-safe:#e9f8f1;
+  }
+  .stm-voice-studio .sp-v-card, .stm-voice-studio .sp-v-card * { box-sizing:border-box; min-width:0 }
+  .stm-voice-studio .sp-v-card, :is(.stn-scope,.stn-panel) .stm-voice-studio > .stn-card-section:not(.stn-subsec) {
+    display:flex; flex-direction:column; flex:none; gap:10px; padding:12px; margin:0;
+    background:var(--studio-card); color:var(--studio-ink); border:0; border-radius:14px; box-shadow:0 1px 2px #1018280a;
+    font-size:13px; line-height:1.45; text-shadow:none;
+  }
+  .stm-voice-studio .sp-v-card strong { font-size:14px; font-weight:650 }
+  .stm-voice-studio .sp-v-card small { color:var(--v-sub); font-size:11.5px }
+  .stm-voice-studio :is(.sp-v-between,.sp-v-summary > span,.sp-v-switch,.sp-v-link,.sp-v-seg,.sp-v-listen) {
+    display:flex; align-items:center; gap:8px;
+  }
+  .stm-voice-studio .sp-v-between { justify-content:space-between }
+  .stm-voice-studio :is(.sp-v-summary,.sp-v-switch,.sp-v-link,.sp-v-seg > button,.sp-v-listen,.sp-v-options > button) {
+    min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; text-shadow:none;
+    cursor:pointer; font:inherit; color:inherit; touch-action:manipulation;
+  }
+  .stm-voice-studio :is(.sp-v-card button,.sp-v-listen):active { opacity:.7 }
+  .stm-voice-studio .sp-v-card.sp-v-status { padding:0 12px; gap:0; position:relative; z-index:2 }
+  .sp-v-status > .sp-v-between { min-height:48px; border-bottom:1px solid var(--studio-rule) }
+  .stm-voice-studio button.sp-v-switch { gap:7px; min-height:42px; color:var(--v-sub); font-size:11.5px }
+  .sp-v-switch strong { color:var(--studio-ink) }
+  .sp-v-switch > span {
+    position:relative; flex:none; width:36px; height:21px; border-radius:24px;
+    background:color-mix(in srgb,var(--v-sub) 28%,var(--studio-soft)); transition:background .16s;
+  }
+  .sp-v-switch > span::after {
+    content:""; position:absolute; inset:2px auto auto 2px; width:17px; height:17px;
+    border-radius:50%; background:white; box-shadow:0 1px 3px #0002; transition:transform .16s;
+  }
+  .sp-v-switch[aria-checked=true] > span { background:var(--studio-blue) }
+  .sp-v-switch[aria-checked=true] > span::after { transform:translateX(15px) }
+  .stm-voice-studio button.sp-v-summary { width:100%; min-height:44px; font-size:12.5px; text-align:left }
+  .sp-v-summary > b { flex:none }
+  .stm-voice-studio button.sp-v-summary > span { color:var(--v-link); gap:4px }
+  .sp-v-summary .sp-v-chevron { color:var(--v-sub); transition:transform .16s }
+  .sp-v-summary[aria-expanded=true] .sp-v-chevron { transform:rotate(180deg) }
+  .sp-v-chevron { flex:none }
+  .stm-voice-studio .sp-v-options {
+    position:absolute; inset:calc(100% + 5px) 0 auto; padding:5px; max-height:50vh; overflow:auto; overscroll-behavior:contain;
+    border:1px solid var(--studio-rule); border-radius:14px; background:var(--studio-card); box-shadow:0 8px 28px #132b5826,0 2px 4px #132b5808;
+  }
+  .stm-voice-studio .sp-v-options > button {
+    display:flex; align-items:center; width:100%; text-align:left; padding:10px 8px; gap:10px;
+    border-radius:10px; white-space:normal;
+  }
+  .sp-v-options > button::before {
+    content:""; box-sizing:border-box; width:16px; height:16px; border:1.5px solid var(--v-sub); border-radius:50%; flex:none;
+  }
+  .stm-voice-studio .sp-v-options > button[aria-pressed=true] { background:var(--v-tint); color:var(--v-link) }
+  .sp-v-options > button[aria-pressed=true]::before { border:5px solid var(--studio-blue); background:white }
+  .sp-v-options small { display:block; line-height:1.4; margin-top:2px }
+  .sp-v-badge {
+    display:inline-flex; align-items:center; gap:5px; background:var(--v-safe); color:var(--v-green); padding:3px 8px;
+    border-radius:7px; font-size:11.5px; font-weight:550;
+  }
+  .sp-v-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
+  .sp-v-badge.warn { color:var(--v-link); background:var(--v-tint) }
+  .stm-voice-studio .sp-v-seg { padding:3px; background:var(--v-seg); border-radius:11px; gap:3px }
+  .stm-voice-studio .sp-v-seg > button {
+    flex:1; display:flex; align-items:center; justify-content:center; gap:4px; min-height:35px;
+    font-size:12.5px; color:var(--v-sub); font-weight:600; border-radius:9px; white-space:normal;
+  }
+  .stm-voice-studio .sp-v-seg > button[aria-pressed=true] { background:var(--studio-blue); color:white; box-shadow:0 1px 3px #16366a18 }
+  .sp-v-seg > button[aria-pressed=true]::before { content:"✓"; font-size:12px }
+  .stm-voice-studio .sp-v-tip, .stm-voice-studio .sp-v-connection-note {
+    color:var(--v-sub); font-size:12px; line-height:1.55; margin:0;
+  }
+  .sp-v-tip { min-height:3.1em }
+  .stm-voice-studio button.sp-v-link { color:var(--v-link); font-size:12px; font-weight:550; gap:3px; min-height:30px; flex:none }
+  .stm-voice-studio .sp-v-tone > *, .sp-v-summary small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .stm-voice-studio .sp-v-tone b { font-size:16px; line-height:1.4 }
+  .sp-v-tone small { margin-top:2px }
+  .stm-voice-studio button.sp-v-listen {
+    flex:none; align-self:center; min-width:76px; height:38px; justify-content:center; gap:5px; padding:0 12px; white-space:nowrap;
+    border-radius:10px; font-size:12px; font-weight:600; background:var(--studio-blue); color:white;
+  }
+  .stm-voice-studio .sp-v-wave {
+    display:flex; align-items:center; height:43px; gap:3px; justify-content:space-between; overflow:hidden;
+    mask-image:linear-gradient(to right,#0005,#000 10% 90%,#0005);
+  }
+  .sp-v-wave > i { background:var(--studio-blue); width:3px; flex:0 1 3px; border-radius:5px; opacity:.42 }
+  .sp-v-wave > i:nth-child(4n) { opacity:.75 }
+  @media (prefers-reduced-motion:no-preference) {
+    .sp-v-wave.playing > i { animation:sp-v-pulse .65s infinite ease-in-out alternate; opacity:1 }
+    @keyframes sp-v-pulse { from { transform:scaleY(.3) } to { transform:scaleY(1.06) } }
+  }
+  .sp-v-foot { border-top:1px solid var(--studio-rule); padding-top:8px }
+  .stm-voice-studio .sp-v-card.sp-v-connection { gap:0; padding-block:6px }
+  .stm-voice-studio .sp-v-connection .stn-card-section:not(.stn-subsec) {
+    background:none; padding:0 0 6px; border:0; box-shadow:none;
+  }
+  .sp-v-connection .stn-card-section-head { display:none }
+  .sp-v-connection .stm-voice-endpoint { overflow-wrap:anywhere; white-space:normal }
+  .stm-voice-studio .sp-v-connection .stm-studio-fold { padding-inline:0 }
+  .stm-voice-studio .sp-v-default-row { align-items:flex-end }
+  .stm-voice-studio .sp-v-default-row > label { flex:1 }
+  .stm-voice-studio .sp-v-default-row .sp-v-listen { align-self:flex-end; height:37px; background:var(--v-tint); color:var(--v-link) }
+  .stm-voice-studio .sp-v-defaults { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+  .stm-voice-studio :is(.sp-v-default-row,.sp-v-defaults) select.stn-select {
+    height:37px; max-width:100%; background-color:var(--studio-soft); color:var(--studio-ink); border:0; border-radius:10px;
+  }
+  .stm-voice-studio .stm-voice-list { gap:0; margin:0 }
+  .stm-voice-studio .stm-voice-item { border:0; background:transparent; border-radius:0; padding:9px 0; row-gap:2px }
+  .stm-voice-studio .stm-voice-item + .stm-voice-item { border-top:1px solid var(--studio-rule) }
+  .stm-voice-studio .stm-voice-play { background:var(--v-tint); color:var(--v-link); border:0 }
+  .stm-voice-studio .stm-voice-item-btns { flex-wrap:wrap; gap:4px 10px }
+  .stm-voice-studio .stm-voice-item-btns .stn-linkbtn { font-size:11.5px; padding:0; min-height:28px; color:var(--v-link) }
+  .stm-voice-studio .stm-voice-editor { background:transparent; padding:0; margin:0 }
+  .stm-voice-studio .stm-voice-editor .stm-illust-editor-grid { gap:9px }
+  .sp-im-sheet.sp-v-editor .sp-im-ft .sp-im-btn { height:34px; padding:0 18px; border-radius:10px }
+  .sp-im-sheet.sp-v-editor .sp-im-seg.blue { background:var(--im-seg) }
+  .sp-im-sheet.sp-v-editor strong { font-size:13px }
+  .sp-im-sheet.sp-v-editor :is(em,[role=alert]) { font-style:normal; color:var(--im-danger) }
+  dialog.sp-im-sheet.sp-v-editor :is(input,textarea).sp-im-input {
+    background:var(--im-soft) !important; border:0 !important; border-radius:10px !important;
+    color:var(--im-text) !important; padding:8px 10px;
+  }
+  dialog.sp-im-sheet.sp-v-editor input.sp-im-input { height:37px }
+  @media (max-width:340px) {
+    .stm-voice-studio .sp-v-card { padding-inline:10px }
+    .stm-voice-studio .sp-v-seg > button { font-size:11.5px; gap:2px }
+    .stm-voice-studio .sp-v-tone b { font-size:15px }
+  }
+}

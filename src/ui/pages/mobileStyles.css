@@ -1,45 +1,56 @@
+/* 星绘手机页：库入口归标题行，针对当前画风的操作放到封面下。 */
 .ms-styles {
-  --ms-muted:var(--stnd-text3,#959aa7);
-  --ms-tint:color-mix(in srgb,var(--studio-blue) 10%,var(--studio-card));
-  --ms-paper:var(--studio-card);
-  --ms-light:var(--studio-soft);
-  --ms-line:var(--studio-rule);
-  min-width:0; border-radius:14px; background:var(--ms-paper); color:var(--studio-ink);
-  font-size:13px; line-height:1.4;
+  --ms-sub:var(--stnd-text2,var(--sp-hint));
+  --ms-accent:var(--studio-blue);
+  --ms-tools:color-mix(in srgb,var(--studio-blue) 9%,var(--studio-card));
+  --ms-tools-text:color-mix(in srgb,var(--studio-blue) 72%,var(--studio-ink));
+  min-width:0;border-radius:15px;background:var(--studio-card);color:var(--studio-ink);
+  font-size:13px;line-height:1.5;box-shadow:0 1px 2px #10182809;
 }
 html.stn-look-light .ms-styles {
-  --ms-muted:#989eaa; --ms-line:#edf0f4; --ms-light:#f5f6f8; --ms-tint:#ebf2ff;
+  --ms-sub:#657186;--ms-tools:#f1f5fe;--ms-tools-text:#385894;--ms-accent:#346ae2;
 }
-.ms-styles * { box-sizing:border-box; min-width:0 }
+.ms-styles * {box-sizing:border-box;min-width:0}
 .ms-styles button {
-  appearance:none; padding:0; margin:0; border:0; border-radius:0; background:none; color:inherit;
-  font:inherit; font-weight:600; box-shadow:none; cursor:pointer; text-align:center; white-space:nowrap;
+  appearance:none;padding:0;margin:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;
+  font-weight:600;line-height:1.3;box-shadow:none;cursor:pointer;text-align:center;white-space:nowrap;
 }
-.ms-styles :is(header,.ms-current,.ms-quick > div ) { display:flex; align-items:center; gap:7px }
-.ms-styles header { padding:0 12px; height:46px; font-size:13px }
-.ms-styles header small { margin-left:auto;color:var(--studio-blue);font-size:11.5px;font-weight:600 }
-.ms-styles > header button { color:var(--studio-blue); font-size:12px; height:100%;flex:none }
-.ms-styles > header .ms-inspect {margin-left:auto;color:var(--studio-blue);background:var(--ms-tint);height:27px;border-radius:8px;padding:0 8px;font-size:11.5px}
-.ms-styles .ms-current { gap:10px;padding:9px;margin:0 12px;background:var(--ms-light);border-radius:12px }
-.ms-current strong {display:flex;align-items:end;justify-content:center;width:52px;height:52px;position:relative;overflow:hidden;color:white;flex:none;border-radius:9px;font-size:9.5px;padding:4px;text-shadow:0 1px 3px #0007}
-.ms-current strong img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.ms-current strong span {position:relative}
-.ms-current div { flex:1 }
-.ms-styles :is(.ms-current b,.ms-current small,.ms-quick nav button ) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.ms-current b { font-size:13px }
-.ms-current small { margin-top:3px; font-size:11px; color:var(--stnd-text2,#626b78) }
-.ms-styles .ms-current button { flex:none; background:var(--ms-paper); border-radius:8px; padding:6px 10px; font-size:11.5px }
-.ms-quick {padding:10px 12px 12px}
-.ms-quick > div {color:var(--stnd-text2,var(--ms-muted));font-size:11.5px;font-weight:600}
-.ms-quick div span {margin-right:auto}
-.ms-quick div small {font-size:11px;color:var(--ms-muted);font-weight:400}
-.ms-quick nav { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px }
-.ms-quick nav button { padding:0 9px; height:29px; font-size:11.5px; max-width:min(100%,170px); background:var(--ms-light); border-radius:9px }
-.ms-quick nav button[aria-pressed=true] { background:var(--studio-blue); color:white }
-.ms-quick i { font-style:normal; color:#f5a315; margin-right:4px }
-.ms-styles > header .ms-fold-button {display:flex;gap:6px;align-items:center;color:inherit;margin:0;text-align:left;font-size:13px;flex:1 0 auto}
-.ms-styles > header .ms-fold-button span {color:var(--ms-muted)}
-.ms-styles > header small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:42%}
+.ms-styles button:active {opacity:.74}
+.ms-styles :is(header,.ms-current,.ms-quick > div,.ms-tools > button,.ms-library,.ms-fold-button) {display:flex;align-items:center;gap:7px}
+.ms-styles header {padding:4px 12px 3px;min-height:50px}
+.ms-styles > header button {font-size:12px;min-height:40px}
+.ms-styles > header .ms-library {color:var(--ms-accent);gap:5px;flex:none}
+.ms-styles > header .ms-fold-button {text-align:left;font-size:14.5px;flex:1}
+.ms-styles .ms-fold-button b {flex:none}
+.ms-styles .ms-fold-button small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11.5px;color:var(--ms-sub)}
+.ms-styles .ms-current {gap:10px;margin:0 12px}
+.ms-current strong {width:58px;height:62px;position:relative;overflow:hidden;color:white;flex:none;border-radius:11px;background:linear-gradient(160deg,#78b1ff,#ffe1c7 68%,#fedbe5)}
+.ms-current strong :is(svg,img) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ms-current strong span {position:absolute;inset:auto 0 0;text-align:center;background:#1b396979;padding:2px 0 3px;font-size:10px;font-weight:650}
+.ms-current div {flex:1}
+.ms-styles :is(.ms-current b,.ms-current small,.ms-quick nav button) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-current b {font-size:13.5px;font-weight:650}
+.ms-current small {margin-top:4px;font-size:11.5px;color:var(--ms-sub)}
+.ms-styles .ms-current button {flex:none;background:var(--studio-soft);border-radius:9px;min-height:30px;padding:0 10px;font-size:12px}
+.ms-styles .ms-tools {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 12px 14px;background:var(--ms-tools);border-radius:10px}
+.ms-styles .ms-tools button {min-height:38px;position:relative;font-size:12px;gap:6px;color:var(--ms-tools-text);justify-content:center}
+.ms-tools button svg {color:var(--studio-blue);flex:none}
+.ms-tools button+button::before {content:'';position:absolute;width:1px;height:14px;background:color-mix(in srgb,var(--studio-blue) 16%,var(--ms-tools));left:0}
+.ms-quick {padding:0 12px 11px}
+.ms-quick > div {font-size:12.5px;font-weight:650}
+.ms-quick > div svg {color:#d79734}
+.ms-quick nav {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0 1px}
+.ms-quick nav::-webkit-scrollbar {display:none}
+.ms-quick nav button {flex:none;padding:0 10px;height:30px;font-size:12px;font-weight:500;max-width:min(100%,170px);background:var(--studio-soft);border-radius:9px}
+.ms-quick nav button[aria-pressed=true] {background:var(--sp-on);color:var(--ms-accent);font-weight:650}
+.ms-quick i {font-style:normal;color:#d79734;margin-right:4px}
+@media(max-width:345px) {
+  .ms-styles .ms-tools button {gap:4px;font-size:11.5px}
+  .ms-styles > header .ms-fold-button {font-size:14px}
+  .ms-current b {font-size:12.5px}
+  .ms-current small {font-size:11px}
+  .ms-styles .ms-current button {padding-inline:8px}
+}
 
 .sp-im-sheet .sp-im-style-batch {border-radius:10px;color:var(--im-blue);background:var(--im-tint);padding:8px 10px;gap:6px}
 .sp-im-style-batch b {font-size:12px;flex:1}
@@ -68,3 +79,52 @@ html.stn-look-light .ms-styles {
 .sp-im-style-check {flex:none;width:14px;height:14px;border-radius:3px;line-height:14px;font-size:11px;text-align:center;background:var(--im-card);border:1px solid var(--im-muted)}
 .sp-im-style-pick[aria-pressed=true] .sp-im-style-check {background:var(--im-blue);color:#fff;border:none}
 .sp-im-styles-grid .sp-im-style-check {position:absolute;top:62px;left:8px;z-index:1}
+
+/* 复用原勾选器的同名处理、分组和批量按钮；只在手机画风页使用抽屉外观。 */
+@media (max-width:899px) {
+  .sp-illust-style-transfer.stm-style-editor-backdrop {
+    --tr-bg:var(--stnd-bg1,#10131a);--tr-card:var(--stnd-bg2,#181d27);--tr-text:var(--stnd-text1,#eef2f8);
+    --tr-sub:var(--stnd-text2,#9aa4b5);--tr-blue:var(--stnd-accent,#5e8ff7);
+    --tr-tint:color-mix(in srgb,var(--tr-blue) 12%,var(--tr-card));
+    align-items:flex-end;padding:0;
+  }
+  html.stn-look-light .sp-illust-style-transfer {
+    --tr-bg:#f2f4f7;--tr-card:#fff;--tr-text:#1c2230;--tr-sub:#667085;--tr-blue:#426fdb;
+  }
+  .sp-illust-style-transfer .stm-lib-backup-modal {
+    width:min(100%,640px);height:92dvh;padding:0 10px;gap:9px;border:0;border-radius:20px 20px 0 0;
+    color:var(--tr-text);background:var(--tr-bg);font:12.5px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  .sp-illust-style-transfer .stm-lib-backup-modal :is(.stn-titlebar,.stm-lib-modal-foot) {
+    margin:0 -10px;padding:9px 12px;background:var(--tr-card);border:0;
+  }
+  .sp-illust-style-transfer .stm-lib-backup-modal .stn-titlebar-title {font-size:14px;color:var(--tr-text)}
+  .sp-illust-style-transfer .stm-lib-backup-modal .stn-titlebar-x {width:32px;height:32px;color:var(--tr-text);background:var(--tr-bg)}
+  .sp-illust-style-transfer .stn-titlebar-x i,.sp-illust-style-transfer .stm-sticky-cat-toggle i {display:none}
+  .sp-illust-style-transfer .stn-titlebar-x::after {content:'×';font:20px/1 sans-serif}
+  .sp-illust-style-transfer .stm-lib-backup-modal :is(.stm-lib-file-bar,.stm-lib-strategy-bar,.stm-sticky-cat) {
+    border:0;background:var(--tr-card);border-radius:12px;
+  }
+  .sp-illust-style-transfer .stm-lib-strategy-bar .stm-style-view-seg {background:var(--tr-bg);border:0}
+  .sp-illust-style-transfer .stm-lib-strategy-bar .stm-style-view-seg > button.active {background:var(--tr-card);color:var(--tr-blue);border-color:transparent!important;box-shadow:none}
+  .sp-illust-style-transfer .stm-lib-backup-modal .stm-lib-toolbar input.stn-input {background:var(--tr-card)!important;border:0;border-radius:10px;color:var(--tr-text)}
+  .sp-illust-style-transfer .stm-lib-toolbar .stm-lib-bulk-btns {gap:7px}
+  .sp-illust-style-transfer .stm-lib-bulk-btns .stn-btn-ghost {background:var(--tr-card);color:var(--tr-blue);border:0;min-height:30px}
+  .sp-illust-style-transfer .stm-lib-backup-modal .stm-sticky-cat-head {background:var(--tr-card);padding-inline:11px}
+  .sp-illust-style-transfer .stm-sticky-cat-toggle::before {content:'';width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+  .sp-illust-style-transfer .stm-sticky-cat.is-open .stm-sticky-cat-toggle::before {transform:translateY(-1px) rotate(45deg)}
+  .sp-illust-style-transfer .stm-sticky-cat .stm-sticky-cat-toggle b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sp-illust-style-transfer .stm-sticky-cat .stm-sticky-cat-list {padding:4px;gap:1px}
+  .sp-illust-style-transfer .stm-sticky-cat .stm-lib-item-row {padding:9px 7px;border:0;background:none;color:var(--tr-text)}
+  .sp-illust-style-transfer .stm-sticky-cat .stm-lib-item-row.is-checked {background:var(--tr-tint)}
+  .sp-illust-style-transfer .stm-lib-backup-modal input[type=checkbox] {width:16px;height:16px;margin:0;accent-color:var(--tr-blue);flex:none}
+  .sp-illust-style-transfer .stm-lib-item-main :is(small,.stm-lib-item-head b) {overflow-wrap:anywhere}
+  .sp-illust-style-transfer .stm-lib-item-main small {color:var(--tr-sub)}
+  .sp-illust-style-transfer .stm-lib-backup-modal .stm-lib-modal-foot {padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))}
+  .sp-illust-style-transfer .stm-lib-modal-foot .stn-btn {font-size:12px;padding-inline:10px;border-radius:9px}
+  .sp-illust-style-transfer .stm-lib-backup-modal .stm-lib-file-name {overflow:auto;max-height:3.2em}
+}
+@media (max-width:899px) and (max-height:550px) {
+  .sp-illust-style-transfer .stm-lib-backup-modal {overflow-y:auto}
+  .sp-illust-style-transfer .stm-single-scroll-body {min-height:170px !important}
+}

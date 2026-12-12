@@ -4,6 +4,7 @@ import { shortList } from '../../core/styleShortcuts';
 import { settings, saveSettings, toast, type StylePreset } from '../../st/st';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
 import { activateStylePreset, deleteStylePreset, exportSelectedStylePresetsToFile, illustTick, saveStylePreset } from '../../tools/illust/engine';
+import { IllustStudioIcon } from './IllustStudioIcon';
 import './mobileStyles.css';
 
 const colors = [
@@ -22,7 +23,7 @@ type Props = {
   onInspect: () => void;
   cover: (path?: string) => string;
   onImport: () => void;
-  onExport: () => void;
+  onExport: (selectedStyleId?: string) => void;
 };
 
 export function MobileStyles({presets, current, onEdit, natural, onInspect, cover, onImport, onExport}: Props) {
@@ -118,25 +119,39 @@ export function MobileStyles({presets, current, onEdit, natural, onInspect, cove
   }) : [];
   const inspect = () => {close(); onInspect();};
   return <section class="ms-styles">
-    <header><button type="button" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-      <span aria-hidden="true">{expanded?'▾':'▸'}</span> <b>画风预设</b>
-    </button>
-      {expanded ? <>
-        <button type="button" class="ms-inspect" onClick={onInspect}>识图导入</button>
-        <button type="button" onClick={show}>全部 {presets.length} 套 ›</button>
-      </> : <small>{current.name}</small>}
+    <header>
+      <button type="button" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+        <b>画风预设</b>{!expanded && <small>{current.name}</small>}
+      </button>
+      <button type="button" class="ms-library" onClick={show}>
+        画风库 · {presets.length} 套 <IllustStudioIcon name="angle" size={14}/>
+      </button>
     </header>
     {expanded && <>
     <div class="ms-current">
-      <strong style={background(current)}>
-        {current.previewPath && <img key={current.id} src={cover(current.previewPath)} alt="" onError={e => {e.currentTarget.hidden = true;}} />}
+      <strong>
+        <svg aria-hidden="true" viewBox="0 0 72 78" preserveAspectRatio="xMidYMid slice">
+          <circle cx="49" cy="23" r="9" fill="#fff9df"/>
+          <path fill="#fff" opacity=".74" d="M0 17q7-3 13 1 7-5 11 0 9-1 13 3H0zm31 12q10-4 13-1 7-6 15-2 8-1 13-3v7H31Z"/>
+          <path fill="#7b98d5" d="M0 38l9 3 18-11 10 9 7-2 11 8 17-8v20H0Z"/>
+          <path fill="#dce9fe" d="m13 39 14-9 9 8-9-4-4 3 2-3Z"/>
+          <path fill="#4668ac" d="m0 39 17 5 16 9 19-7 8 1 12-7v38H0Z"/>
+          <path fill="#233d74" d="m0 43 7 4 6-13 1 8 3-1-1 6 4-2v7l15 9 37-13v30H0Z"/>
+          <path stroke="#26427a" stroke-width="1.5" fill="none" d="m31 18 3 1 3-2m-14-4 2 1 3-2"/>
+        </svg>
+        {current.previewPath && <img key={current.previewPath} src={cover(current.previewPath)} alt="" onError={e => {e.currentTarget.hidden = true;}} />}
         <span>在用</span>
       </strong>
-      <div><b>{favorites.has(current.id) && '★ '}{current.name}</b><small>{description(current)}</small></div>
+      <div><b title={current.name}>{favorites.has(current.id) && '★ '}{current.name}</b><small>{description(current)}</small></div>
       <button type="button" onClick={() => edit(current)}>编辑</button>
     </div>
+    <div class="ms-tools" role="group" aria-label="画风导入导出">
+      <button type="button" onClick={onInspect}><IllustStudioIcon name="image"/>识图导入</button>
+      <button type="button" onClick={onImport}><IllustStudioIcon name="import"/>导入画风</button>
+      <button type="button" onClick={()=>onExport(current.id)}><IllustStudioIcon name="export"/>导出画风</button>
+    </div>
     <div class="ms-quick">
-      <div><span>★ 收藏与最近常用</span><small>点标签秒切</small></div>
+      <div><IllustStudioIcon name="star" size={14}/>收藏与最近常用</div>
       <nav aria-label="收藏与最近常用">
         {quick.map(p => <button type="button" key={p.id} aria-pressed={p.id === current.id}
           title={p.name} onClick={() => select(p.id)}>
