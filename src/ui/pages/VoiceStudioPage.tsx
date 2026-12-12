@@ -1,5 +1,5 @@
 import { useStudioMobile } from '../useStudioMobile';
-import { useStudioConnections } from './StudioConnections';
+import { StudioPicker } from './StudioConnections';
 import { StudioFold } from './StudioFold';
 /**
  * 星声 · 剧情配音工坊（星航台「星声」页签 / 独立大面板 / 右栏「星声」分页共用）：
@@ -92,7 +92,7 @@ function ConnTab() {
   const [showKey, setShowKey] = useState(false);
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   const mobile = useStudioMobile();
-  const { entries: vault, refresh } = useStudioConnections();
+  const [picking,setPicking] = useState(false);
   const endpoint = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
   const activePreset = TTS_ENDPOINT_PRESETS.find((p) => cfg.apiUrl.includes(new URL(p.apiUrl).host));
 
@@ -143,26 +143,8 @@ function ConnTab() {
             ))}
           </div>
 
-          <div class="stn-field">
-              <span class="stn-field-head">
-                <span class="stn-field-label">复用已有 API</span>
-                <button type="button" class="stn-linkbtn" onClick={refresh}>重新扫描</button>
-              </span>
-              <select
-                class="text_pole stn-select"
-                aria-label="复用已有 API"
-                value=""
-                onChange={(e) => {
-                  const id = (e.currentTarget as HTMLSelectElement).value;
-                  e.currentTarget.value = "";
-                  const hit = vault.find((v) => v.id === id);
-                  if (hit) void applyTtsEndpointFromVaultEntry(hit);
-                }}
-              >
-                <option value="">选择支持语音的酒馆或插件副 API…</option>
-                {vault.map((v) => <option key={v.id} value={v.id}>{v.name}{v.group ? ` · ${v.group}` : ''}</option>)}
-              </select>
-          </div>
+          <button type="button" class="stn-btn stn-btn-small studio-pick" onClick={()=>setPicking(true)}>选择副 API ›</button>
+          {picking && <StudioPicker kind="voice" onPick={applyTtsEndpointFromVaultEntry} onClose={()=>setPicking(false)} />}
 
           <div class="stm-illust-editor-grid">
             <label class="stn-field">

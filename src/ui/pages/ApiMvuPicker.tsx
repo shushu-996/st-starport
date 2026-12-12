@@ -1,4 +1,4 @@
-import { DatabaseNotice } from './StudioConnections';
+import { ApiChoices, DatabaseNotice } from './StudioConnections';
 import { useEffect, useState } from 'preact/hooks';
 import { applyVaultChannelToMvuSettings, normalizeMvuBaseUrl, toMvuStoredApiUrl } from '../../core/mvu';
 import { toast } from '../../st/st';
@@ -6,7 +6,7 @@ import { apiVaultEntries, canReadApiKeys, readApiEntryKey, type ApiVaultEntry } 
 import { scanPluginApis, type ScannedApi } from '../../tools/studio/apiImport';
 import { readMvuSettings, updateMvuSettings } from '../../tools/vars/mvuControl';
 import { ApiV5Editor } from './ApiV5Editor';
-import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { ApiDialog } from './ApiV5Parts';
 
 export async function useMvuApiEntry(entry: ApiVaultEntry, supplied = ''): Promise<boolean> {
   const url = toMvuStoredApiUrl(entry.url, entry.source);
@@ -38,7 +38,6 @@ export async function useMvuApiEntry(entry: ApiVaultEntry, supplied = ''): Promi
 }
 
 export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => void; initial?: ApiVaultEntry; onApplied?: () => void }) {
-  const [query, setQuery] = useState('');
   const [exposure, setExposure] = useState<boolean | null>(null);
   const [dialog, setDialog] = useState<'list' | 'help' | 'new' | 'key'>(initial ? 'key' : 'list');
   const [target, setTarget] = useState(initial);
@@ -48,11 +47,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
   const [scanned] = useState(scanPluginApis);
   const [problem, setProblem] = useState('');
   const finish = () => { onClose(); onApplied?.(); };
-  const q = query.trim().toLocaleLowerCase();
-  const matches = (...fields: string[]) => fields.join(' ').toLocaleLowerCase().includes(q);
-  const plugin = scanned.filter((item) => matches(item.name, item.plugin, item.model, item.url));
-  const native = apiVaultEntries.value.filter((item) => toMvuStoredApiUrl(item.url, item.source)
-    && matches(item.name, item.model, item.group, item.url));
+  const native = apiVaultEntries.value.filter(item => toMvuStoredApiUrl(item.url,item.source));
   useEffect(() => { void canReadApiKeys().then(setExposure); }, []);
 
   const back = () => {
@@ -120,29 +115,20 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
     </ApiDialog>
   );
 
-  return <ApiDialog title="选择副 API" onClose={onClose} busy={busy}
+  return <ApiChoices onClose={onClose} busy={busy} problem={problem}
+    groups={[
+      {label:'其他插件已填',hint:'直接可用',items:scanned.map(item=>({
+        name:item.name,detail:item.plugin+' · '+(item.model || item.url),select:()=>chooseScanned(item),
+      }))},
+      {label:'酒馆 API 配置',hint:exposure ? '直接可用' : exposure === false ? '首次需填 Key' : '',items:native.map(item=>({
+        name:item.name,detail:item.model || item.group,select:()=>select(item),
+      }))},
+    ]}
     footer={<button type="button" class="primary" onClick={() => setDialog('new')} disabled={busy}>＋ 新建连接</button>}>
     <DatabaseNotice />
-    <ApiSearch value={query} onChange={setQuery} placeholder="搜索连接名称、插件或模型…" />
-    {plugin.length > 0 && <>
-      <div class="stm-api-v5-between stm-api-v5-picker-head"><b>其他插件已填 ({plugin.length})</b><small>直接可用</small></div>
-      {plugin.map((item) => <div key={item.id} class="stm-api-v5-row">
-        <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.plugin} · {item.model || item.url}</small></span>
-        <button type="button" class="primary" onClick={() => chooseScanned(item)} disabled={busy}>选用</button>
-      </div>)}
-    </>}
-    {native.length > 0 && <>
-      <div class="stm-api-v5-between stm-api-v5-picker-head"><b>酒馆 API 配置 ({native.length})</b><small>{exposure ? '直接可用' : exposure === false ? '首次需填 Key' : ''}</small></div>
-      {native.map((item) => <div key={item.id} class="stm-api-v5-row">
-        <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.model || item.group}</small></span>
-        <button type="button" onClick={() => void select(item)} disabled={busy}>选用</button>
-      </div>)}
-    </>}
-    {!plugin.length && !native.length && <p class="stm-api-v5-empty">没有匹配的连接</p>}
     {exposure === false && <div class="stm-api-v5-between stm-api-v5-note">
       <span>选酒馆原有的 API 配置需补填一次 Key</span>
       <button type="button" class="link" onClick={() => setDialog('help')}>如何免填 ›</button>
     </div>}
-    {problem && <p role="alert" class="stm-api-v5-note">{problem}</p>}
-  </ApiDialog>;
+  </ApiChoices>;
 }

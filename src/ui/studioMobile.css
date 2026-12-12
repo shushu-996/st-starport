@@ -128,3 +128,68 @@
   html.stn-look-light .stm-rsp-filter-row .stm-rsp-scope-seg { background:#f2f4f8 !important; border:0 !important }
   html.stn-look-light .stm-rsp-filter-row .stm-rsp-scope-seg button.on { background:white !important }
 }
+
+.stn-scope .studio-pick,.stn-scope button.stm-subapi-select {
+  width:100%; min-width:0; text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; cursor:pointer;
+}
+@media (max-width:899px) {
+  .stm-illust-studio {
+    --sp-hint:color-mix(in srgb,var(--studio-ink) 55%,var(--studio-card));
+    --sp-on:color-mix(in srgb,var(--studio-blue) 11%,var(--studio-card));
+  }
+  .stm-illust-studio :is(.sp-status,.sp-triggers,.sp-more,.sp-connect) button {
+    box-sizing:border-box; min-width:0; margin:0; background:var(--studio-soft); color:var(--studio-ink);
+    font:inherit; font-size:12px; font-weight:600; border:1px solid var(--studio-rule); padding:5px 8px; border-radius:8px; cursor:pointer;
+  }
+  .stm-illust-studio .stm-studio-card:has(.sp-more) {overflow:visible}
+  .sp-more {position:relative}
+  .stm-illust-studio .sp-more > button {background:transparent; border:0; min-height:32px}
+  .sp-more > div {
+    display:grid; position:absolute; z-index:20; right:-5px; top:100%; width:165px; padding:5px;
+    background:var(--studio-card); box-shadow:0 4px 18px #101a342b; border-radius:12px;
+  }
+  .stm-illust-studio .sp-more > div button {background:transparent; border:0; text-align:left; min-height:35px; font-size:13px; font-weight:400}
+  .sp-status {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:6px 0 10px}
+  .stm-illust-studio .sp-status button {display:grid; gap:3px; text-align:left; padding:7px 5px; line-height:1.25}
+  .sp-status small {font-size:11px; color:var(--sp-hint); font-weight:400}
+  .sp-status i {font-style:normal; color:#279971}
+  .sp-status b {overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:clamp(10px,3vw,12px)}
+  .stm-illust-studio .sp-status button[aria-pressed=true] {border-color:var(--studio-blue)}
+  .sp-triggers {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:0 -11px -10px; padding:10px 11px;
+    border-radius:0 0 14px 14px; background:var(--studio-soft); border-top:1px solid var(--studio-rule)}
+  .stm-illust-studio .sp-triggers button {display:flex; justify-content:space-between; align-items:center; min-height:34px; background:var(--studio-card)}
+  .stm-illust-studio .sp-triggers button[aria-pressed=true] {color:var(--studio-blue); background:var(--sp-on); border-color:var(--studio-blue)}
+  .sp-triggers label,.sp-fields label {font-size:12px; font-weight:600; color:var(--studio-ink); opacity:.75}
+  .sp-triggers label {grid-column:1/-1; margin-top:8px}
+  .stm-illust-studio #sp-mode,.stm-illust-studio .sp-fields > :is(input,select) {
+    grid-column:1/-1; margin:0; width:100%; padding:0 10px; height:36px; font-size:14px; color:var(--studio-ink);
+    background:var(--studio-soft); border:1px solid var(--studio-rule); border-radius:9px; box-shadow:none;
+  }
+  .stm-illust-studio #sp-mode {background:var(--studio-card)}
+  .sp-connect {background:var(--studio-card); border-radius:15px; min-width:0; color:var(--studio-ink); font-size:13px}
+  .sp-connect header {display:flex; align-items:center; gap:6px; padding:0 11px; min-height:44px; border-bottom:1px solid var(--studio-rule)}
+  .sp-connect header button {margin-left:auto!important; min-height:29px}
+  .sp-backends {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--studio-soft); margin:11px 11px 6px; border-radius:10px; padding:3px}
+  .stm-illust-studio .sp-backends button {border:0; background:transparent; font-weight:400; min-height:30px; padding:0}
+  .stm-illust-studio .sp-backends [aria-selected=true] {background:var(--studio-card); color:var(--studio-blue); font-weight:600; box-shadow:0 2px 5px #0001}
+  .sp-fields {display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:0 11px 11px}
+  .sp-fields > div {display:flex; justify-content:space-between; align-items:center; margin-top:5px}
+  .stm-illust-studio .sp-fields > div :is(button,select) {max-width:62%; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+    width:auto; appearance:none; background:transparent; padding:0; border:0; margin:0; height:24px; font-size:12px; font-weight:400; color:var(--sp-hint); box-shadow:none}
+  .stm-illust-studio .sp-fields .sp-key {color:var(--studio-blue)}
+  .sp-balance {border-top:1px solid var(--studio-rule)}
+  .sp-balance header small {background:#eea71718; color:#c48616; padding:2px 5px; border-radius:5px; font-weight:700}
+  .sp-balance > div {display:grid; grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sp-balance span {text-align:center; font-size:11px; color:var(--sp-hint); padding:9px 0}
+  .sp-balance span + span {border-left:1px solid var(--studio-rule)}
+  .sp-balance span b {display:block; font-size:16px; margin-bottom:3px; color:var(--studio-ink)}
+  .sp-connect > .stm-studio-fold {border-top:1px solid var(--studio-rule); border-radius:0 0 15px 15px}
+  .sp-connect summary small,.sp-external summary small {color:var(--sp-hint)}
+  .stm-illust-studio .stm-studio-fold > .stn-card-section {padding:0; border:0; box-shadow:none}
+  .stm-illust-studio .stm-studio-fold > .stn-card-section > .stn-card-section-top {display:none}
+}
+@media (max-width:899px) {
+  .stm-illust-studio #sp-mode {background-color:var(--studio-card)!important; border:1px solid var(--studio-rule)!important}
+  .stm-illust-studio #sp-nai-model {background-color:var(--studio-soft)!important; border:1px solid var(--studio-rule)!important}
+  .stm-illust-studio .sp-fields > div select {background:transparent!important; width:auto!important; height:24px!important; padding:0!important; border:0!important; text-align:right}
+}

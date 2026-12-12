@@ -1,3 +1,4 @@
+import { TextChannelPicker } from './pages/StudioConnections';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -748,22 +749,7 @@ export default function BonusBoxDialog() {
                       </label>
                       <label class="stn-field">
                         <span>单独出 / 手动抽盒专用副 API 渠道</span>
-                        <select
-                          class="text_pole stn-select"
-                          value={bonus.channelId}
-                          onChange={(e) =>
-                            updateBonusSettings({
-                              channelId: (e.currentTarget as HTMLSelectElement).value,
-                            })
-                          }
-                        >
-                          <option value="">跟随星绘当前导演模型（默认）</option>
-                          {subApiOptions.map((opt) => (
-                            <option key={opt.id} value={opt.id}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                        <TextChannelPicker options={subApiOptions} value={bonus.channelId} follow onPick={next=>updateBonusSettings({channelId:next})} />
                       </label>
                     </div>
 

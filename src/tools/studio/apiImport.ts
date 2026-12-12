@@ -66,6 +66,8 @@ export function scanPluginApis(knownOnly = false): ScannedApi[] {
       if (!apiKey) continue;
       const model = strings.find(([key]) => NORMALIZED_MODEL.test(key) && key.replace(NORMALIZED_MODEL, '') === prefix)?.[1]
         ?? strings.find(([key]) => NORMALIZED_MODEL.test(key))?.[1] ?? '';
+      if (/^(nai|novelai|tts|voice|image|embedding|rerank)/i.test(prefix)
+        || /(?:embed(?:ding)?s?|rerank(?:er)?|nai-diffusion)(?:[-_/.]|$)/i.test(model)) continue;
       const fingerprint = JSON.stringify([url.replace(/\/+$/, ''), model, apiKey]);
       if (candidates.has(fingerprint)) continue;
       candidates.add(fingerprint);

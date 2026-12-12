@@ -220,8 +220,11 @@ it('matches MVU and director keys without mixing sites, voices or protected data
       illust: {directorApiUrl:'https://two.example/v1', directorApiKey:'beta', directorModel:'two'},
       tts: {apiUrl:'https://voice.example/v1',apiKey:'ignored'},
     },
+    vectors_enhanced: {apiUrl:'https://embed.example/v1',apiKey:'ignored',model:'Qwen3-Embedding-8B'},
+    pictures: {naiApiUrl:'https://image.example',naiApiKey:'ignored'},
     AutoCardUpdater: {apiUrl:'https://protected.example/v1',apiKey:'ignored'},
   };
+  expect(scanPluginApis().map(x=>x.apiKey)).toEqual(['alpha','beta']);
   expect(scanPluginApis(true).map(x => [x.plugin, x.apiKey, x.model])).toEqual([
     ['MVU','alpha','one'], ['星绘','beta','two'],
   ]);

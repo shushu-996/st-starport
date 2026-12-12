@@ -1,3 +1,4 @@
+import { TextChannelPicker } from './pages/StudioConnections';
 /**
  * 划线生词预览与副 API 即时微调工作台（按需懒加载，0 生图点数消耗）：
  * 1. 划选正文点「🎨 划线生图」或精修窗点「为此段生图」后打开，默认调用独立副 API 拆解出 1~4 张分镜草稿；
@@ -84,7 +85,7 @@ export function SelectionIllustDialog() {
 
   const channelOptions = st.open ? listSubApiChannelOptions() : [];
   const savedChannelId = cfg.selectionChannelId || 'auto-sub';
-  const activeChannelOpt = channelOptions.find((o) => o.id === savedChannelId) ?? channelOptions[0];
+  const activeChannelOpt = channelOptions.find((o) => o.id === savedChannelId) ?? (savedChannelId.startsWith('acu:') ? {id:savedChannelId,isSubApi:true,shortLabel:'数据库代发'} : channelOptions[0]);
   const rosterEntries = useMemo(
     () => (st.open ? getEffectiveChatRosterState({ targetFloor: st.mesId >= 0 ? st.mesId : undefined }).entries : []),
     [st.open, st.mesId, illustTick.value],
@@ -367,20 +368,7 @@ export function SelectionIllustDialog() {
             <span class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
               {activeChannelOpt?.isSubApi ? '副 API' : '主 API'}
             </span>
-            <select
-              class="text_pole stm-subapi-select"
-              value={activeChannelOpt?.id || 'auto-sub'}
-              disabled={loading}
-              title="选择用于划线生词与改词的模型渠道（默认优先走副 API，不消耗酒馆主聊天预设 Token）"
-              onChange={(e) => {
-                const next = (e.currentTarget as HTMLSelectElement).value;
-                updateIllustConfig({ selectionChannelId: next });
-              }}
-            >
-              {channelOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>{opt.label}</option>
-              ))}
-            </select>
+            <TextChannelPicker options={channelOptions} value={savedChannelId} disabled={loading} onPick={next=>updateIllustConfig({selectionChannelId:next})} />
             {!activeChannelOpt?.isSubApi && (
               <button
                 type="button"

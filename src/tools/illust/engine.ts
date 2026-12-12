@@ -333,6 +333,11 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
       : patch;
   const previous = getIllustConfig();
   const next: IllustConfig = { ...previous, ...normalizedPatch };
+  if (!sameNaiAccount(previous,next)) {
+    naiQuotaSnap.value = null;
+    naiLastSpend.value = null;
+    naiQuotaLoading.value = false;
+  }
   if (!opts.fromAutoApply && patch.activeStyleId && patch.activeStyleId !== previous.activeStyleId) {
     const shortcuts = s.styleShortcuts ??= { favorites: [], recent: [] };
     shortcuts.recent = rememberStyle(shortcuts.recent, patch.activeStyleId);
@@ -3194,7 +3199,7 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
     ? saved.find((c) => normalizeOpenAiBaseUrl(c.url) === curCustomBase && (c.model || '').trim() === (cfg.directorModel || '').trim())
     : undefined;
 
-  const autoTarget = resolveSubApiEndpoint('auto-sub');
+  const autoTarget = cfg.directorSource === 'database' ? {label:cfg.directorDatabasePreset || '数据库代发',model:''} : resolveSubApiEndpoint('auto-sub');
   const options: SubApiChannelOption[] = [
     {
       id: 'auto-sub',
@@ -3210,6 +3215,10 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
   if (databaseAvailable()) {
     options.push({ id: 'acu:current', label: '龙血玄黄数据库 · 当前配置（仅文本）',
       shortLabel: '数据库代发', isSubApi: true, model: '' });
+  }
+  if (databaseAvailable() && cfg.directorDatabasePreset?.trim()) {
+    const name = cfg.directorDatabasePreset.trim();
+    options.push({id:'acu:preset:'+name, label:'龙血玄黄数据库 · '+name, shortLabel:name, isSubApi:true, model:''});
   }
   if (curCustomBase && !curMatchesSaved) {
     const m = cfg.directorModel.trim() || 'gpt-4o-mini';
@@ -3392,8 +3401,11 @@ export async function callDirectorModel(
 
   // 解析本次实际使用的副 API 终端（若有 channelChoiceId 则按独立副 API 路由，否则保持星绘全局 directorSource 行为）
   const explicitChoice = opts?.channelChoiceId !== undefined;
-  if (opts?.channelChoiceId === 'acu:current' || (!explicitChoice && cfg.directorSource === 'database')) {
-    return raceWithAbort(requestDatabaseText(msgList, explicitChoice ? '' : cfg.directorDatabasePreset), opts?.signal);
+  if (opts?.channelChoiceId?.startsWith('acu:preset:')) {
+    return raceWithAbort(requestDatabaseText(msgList, opts.channelChoiceId.slice('acu:preset:'.length)), opts.signal);
+  }
+  if (opts?.channelChoiceId === 'acu:current' || ((!explicitChoice || opts?.channelChoiceId === 'auto-sub') && cfg.directorSource === 'database')) {
+    return raceWithAbort(requestDatabaseText(msgList, opts?.channelChoiceId === 'acu:current' ? '' : cfg.directorDatabasePreset), opts?.signal);
   }
   const subEndpoint: ResolvedSubApiEndpoint | null = explicitChoice
     ? await resolveSubApiCredentials(resolveSubApiEndpoint(opts.channelChoiceId || 'auto-sub'))
@@ -3523,6 +3535,10 @@ async function syncNaiSecretIfProvided(apiKey: string): Promise<void> {
   } catch { /* ignore if unavailable */ }
 }
 
+function sameNaiAccount(a: IllustConfig, b: IllustConfig) {
+  return a.naiApiUrl === b.naiApiUrl && a.naiApiKey === b.naiApiKey && a.naiMode === b.naiMode;
+}
+
 export const naiQuotaSnap = signal<NaiQuotaSnapshot | null>(null);
 export const naiQuotaLoading = signal(false);
 export const naiLastSpend = signal<NaiGenerationSpend | null>(null);
@@ -3532,7 +3548,7 @@ export async function fetchNaiSubscriptionQuota(
   opts?: { force?: boolean; timeoutMs?: number },
 ): Promise<NaiQuotaSnapshot | null> {
   if (cfg.backend !== 'novelai') return null;
-  const cached = naiQuotaSnap.value;
+  const cached = sameNaiAccount(cfg,getIllustConfig()) ? naiQuotaSnap.value : null;
   if (!opts?.force && cached && Date.now() - cached.fetchedAt < 10_000) {
     return cached;
   }
@@ -3572,7 +3588,7 @@ export async function fetchNaiSubscriptionQuota(
     return parseNaiSubscriptionResponse(data);
   };
 
-  naiQuotaLoading.value = true;
+  if (sameNaiAccount(cfg,getIllustConfig())) naiQuotaLoading.value = true;
   try {
     let snap: NaiQuotaSnapshot | null = null;
     if (cfg.naiMode === 'direct' && token) {
@@ -3600,13 +3616,13 @@ export async function fetchNaiSubscriptionQuota(
         try { snap = await tryStProxy('https://image.novelai.net'); } catch { /* ignore */ }
       }
     }
-    if (snap) {
+    if (snap && sameNaiAccount(cfg,getIllustConfig())) {
       naiQuotaSnap.value = snap;
     }
     return snap;
   } finally {
     clearTimeout(timer);
-    naiQuotaLoading.value = false;
+    if (sameNaiAccount(cfg,getIllustConfig())) naiQuotaLoading.value = false;
   }
 }
 
@@ -3663,9 +3679,9 @@ async function generateViaNovelAIStProxy(
       model,
       width: cfg.width,
       height: cfg.height,
-      steps: cfg.steps,
+      steps: isNaiV5Medium(model) ? 14 : cfg.steps,
       scale: cfg.cfgScale,
-      sampler: cfg.sampler || 'k_euler_ancestral',
+      sampler: isNaiV5Medium(model) ? 'k_euler_ancestral' : cfg.sampler || 'k_euler_ancestral',
       seed,
       sm: cfg.naiSmea,
       sm_dyn: cfg.naiDyn,
@@ -3848,7 +3864,7 @@ async function generateViaNovelAI(
   const imgRes = await runCore();
   const quotaAfter = await fetchNaiSubscriptionQuota(cfg, { force: true, timeoutMs: 3000 });
   const naiSpend = computeNaiGenerationSpend(quotaBefore, quotaAfter);
-  if (naiSpend) {
+  if (naiSpend && sameNaiAccount(cfg,getIllustConfig())) {
     naiLastSpend.value = naiSpend;
   }
   return {
@@ -4038,7 +4054,18 @@ export function allDirectorChannels(): DirectorChannel[] {
   return Array.isArray(list) ? list : [];
 }
 
-/** 保存或更新一条导演 LLM 渠道，并立即设为当前生效导演配置 */
+/** 从其他模块导入渠道。避免同名站点互相覆盖，文本工具单独选用时不切换全局导演。 */
+export function importStudioChannel(draft: Parameters<typeof upsertDirectorChannel>[0], activate = true) {
+  const channels = allDirectorChannels();
+  const base = draft.name.trim() || draft.model.trim() || '导演渠道';
+  let name = base;
+  for (let n=2; channels.some(c=>c.name===name && (c.url!==draft.url || c.model!==draft.model || c.key!==draft.key)); n++)
+    name = base+' ('+n+')';
+  return upsertDirectorChannel({...draft,id:undefined,name}, activate);
+}
+
+/** 保存或更新一条导演 LLM 渠道，默认立即设为当前生效导演配置 */
+
 export function upsertDirectorChannel(draft: {
   id?: string;
   name: string;
@@ -4051,7 +4078,7 @@ export function upsertDirectorChannel(draft: {
   customHeaders?: string;
   customBody?: string;
   mergeSystemUser?: boolean;
-}): DirectorChannel {
+}, activate = true): DirectorChannel {
   const url = draft.url.trim();
   if (!url) throw new Error('请先填写独立导演 Base URL');
   if (draft.customHeaders?.trim()) {
@@ -4088,6 +4115,10 @@ export function upsertDirectorChannel(draft: {
     ...(mergeSystemUser ? { mergeSystemUser: true } : {}),
   };
   const next = existing ? list.map((c) => (c.id === existing.id ? channel : c)) : [...list, channel];
+  if (!activate) {
+    updateIllustConfig({directorChannels:next});
+    return channel;
+  }
   updateIllustConfig({
     directorChannels: next,
     activeDirectorChannelId: channel.id,
