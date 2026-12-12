@@ -1,4 +1,4 @@
-import { useStudioMobile } from './useStudioMobile';
+import { useTouchStudio } from './useStudioMobile';
 import { useCardLocalHost } from './pages/CardLocalNav';
 import { DrawSheet } from './current/DrawSheet';
 import { CurrentLine } from './current/Line';
@@ -151,7 +151,7 @@ function CharacterEditorModal({
 }) {
   // 右栏宽度独立于窗口。沿用适配窄栏的编辑器、底部保存栏以及局部返回逻辑。
   const localHost = useCardLocalHost();
-  const mobile = useStudioMobile() || !!localHost;
+  const mobile = useTouchStudio() || !!localHost;
   const [timelineOpen, setTimelineOpen] = useState(!!target.timeline);
   const timelineStart = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -1072,7 +1072,7 @@ function RosterChipCard({
   onToggleEnabled: (next: boolean) => void;
   studioMobile?: boolean;
 }) {
-  const mobile = useStudioMobile();
+  const mobile = useTouchStudio();
   const chips = buildEntryChips(entry);
   const badge = entrySourceBadge(entry, scope);
   const isEnabled = entry.enabled !== false;
@@ -1218,7 +1218,7 @@ function RosterChipCard({
 }
 
 export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope: 'card' | 'global'; onStudioTab?: RosterTabChange; inDrawer?: boolean }) {
-  const mobile = useStudioMobile();
+  const mobile = useTouchStudio();
   void illustTick.value;
   const c = ctx();
   const cfg = getIllustConfig();

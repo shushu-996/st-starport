@@ -1,3 +1,5 @@
+import { requestedDrawerRow } from '../views';
+import { drawerRowRef } from '../drawerRowRef';
 import { useCardLocal } from './CardLocalNav';
 /**
  * 全局工具箱 › 脚本：酒馆助手脚本轻量化管理台。
@@ -118,12 +120,12 @@ const ALLOW: Record<ThGroup['kind'], [string, string]> = {
 };
 
 /** 一组脚本最上面的「允许运行」：保留导出供外部详情页复用。 */
-export function AllowRow({ g }: { g: ThGroup }) {
+export function AllowRow({ g, hint }: { g: ThGroup; hint?: string }) {
   return (
     <div class={`stm-rsp-master ${g.allowed ? '' : 'off'}`}>
       <div>
         <b>{ALLOW[g.kind][0]}</b>
-        <small>{g.allowed ? '总开关已开启' : ALLOW[g.kind][1]}</small>
+        <small>{hint ?? (g.allowed ? '总开关已开启' : ALLOW[g.kind][1])}</small>
       </div>
       <Toggle checked={g.allowed} onChange={(v) => { void setGroupAllowed(g, v); }} title={ALLOW[g.kind][0]} />
     </div>
@@ -464,8 +466,10 @@ function ScriptCompactRow({
   }, [script.id, script.content, scanVersion]);
 
   const sub = scriptSub(script, frontend);
+  const localScope = useCardLocal();
+  const scope = group.kind === 'character' ? 'card' : group.kind;
   return (
-    <div class={`stm-rsp-row ${running ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
+    <div ref={localScope ? undefined : drawerRowRef('scripts', scope, group.key, script.id)} class={`stm-rsp-row ${running ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
       {batchMode && (
         <button
           type="button"
@@ -531,6 +535,15 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{ script?: ThScript; folderName?: string; isNew?: boolean } | null>(null);
 
+  const reveal = local ? null : requestedDrawerRow.value;
+  useEffect(() => {
+    if (reveal?.tab !== 'scripts' || reveal.scope !== 'global' || g.kind !== 'global') return;
+    setSearchOpen(false);
+    setQ('');
+    setFolderFilter('ALL');
+    setActiveOpen(true);
+    setInactiveOpen(true);
+  }, [reveal, g.kind]);
   const flat = useMemo(() => flattenGroupScripts(g), [g.nodes, g.allowed]);
   const total = flat.length;
   const feedback = useRspToggleFeedback();
@@ -610,48 +623,58 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
     }
   };
 
+  const tools = (
+    <>
+      <RspSearchBtn
+        active={searchOpen || Boolean(q)}
+        title="搜索脚本"
+        onClick={() => {
+          if (searchOpen && !q) setSearchOpen(false);
+          else setSearchOpen((v) => !v);
+        }}
+      />
+      {g.editable && total > 0 && (
+        <button
+          type="button"
+          class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
+          onClick={() => {
+            setBatchMode((v) => !v);
+            setPickedIds([]);
+          }}
+        >
+          {batchMode ? '完成' : '整理'}
+        </button>
+      )}
+    </>
+  );
+  const search = (searchOpen || Boolean(q)) && (
+    <RspExpandableSearch
+      value={q}
+      onSearch={setQ}
+      placeholder="搜索脚本名称、简介或文件夹…"
+      focusOnMount={searchOpen && !q}
+    />
+  );
+  const scopeHint = g.kind === 'preset'
+    ? (g.allowed ? '已开启，使用这个预设的角色都会受影响。' : '使用这个预设的角色都会受影响，仅在信任来源时开启。')
+    : g.kind === 'character' && !g.allowed ? '脚本由角色卡作者编写，仅在信任来源时开启。' : undefined;
+
   return (
     <>
       <section class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
-            <strong>{KIND_TITLE(g)}</strong>
+            {local ? <>
+              {g.kind !== 'global' && <span>{g.kind === 'character' ? '当前角色' : '关联预设'}</span>}
+              <strong>{g.kind === 'global' ? '影响所有角色' : g.label}</strong>
+            </> : <strong>{KIND_TITLE(g)}</strong>}
             <span class="stm-rsp-count-pill">运行中 {runningCount} / {total}</span>
           </div>
-          <div class="stm-rsp-head-acts">
-            <RspSearchBtn
-              active={searchOpen || Boolean(q)}
-              title="搜索脚本"
-              onClick={() => {
-                if (searchOpen && !q) setSearchOpen(false);
-                else setSearchOpen((v) => !v);
-              }}
-            />
-            {g.editable && total > 0 && (
-              <button
-                type="button"
-                class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
-                onClick={() => {
-                  setBatchMode((v) => !v);
-                  setPickedIds([]);
-                }}
-              >
-                {batchMode ? '完成' : '整理'}
-              </button>
-            )}
-          </div>
+          {!local && <div class="stm-rsp-head-acts">{tools}</div>}
         </div>
 
-        {(searchOpen || Boolean(q)) && (
-          <RspExpandableSearch
-            value={q}
-            onSearch={setQ}
-            placeholder="搜索脚本名称、简介或文件夹…"
-            focusOnMount={searchOpen && !q}
-          />
-        )}
-
-        <AllowRow g={g} />
+        {!local && search}
+        <AllowRow g={g} hint={local ? scopeHint : undefined} />
 
         <div class="stm-rsp-filter-row">
           {folderOptions.length > 0 ? (
@@ -664,9 +687,10 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
               <RspChevron size={12} />
             </button>
           ) : (
-            <span class="stm-rsp-muted-sm">{total ? `共 ${total} 个脚本` : '暂无脚本'}</span>
+            <span class="stm-rsp-muted-sm">{local ? '脚本列表' : total ? `共 ${total} 个脚本` : '暂无脚本'}</span>
           )}
           <div class="stm-rsp-head-acts">
+            {local && tools}
             {g.editable && (
               <button type="button" class="stm-rsp-link-btn" onClick={() => setEditing({ isNew: true, folderName: folderFilter !== 'ALL' ? folderFilter : '' })}>
                 ＋ 新建
@@ -677,6 +701,8 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
             </button>}
           </div>
         </div>
+
+        {local && search}
 
         {batchMode && (
           <div class="stm-rsp-batch-top">
@@ -690,7 +716,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
         )}
 
         {total === 0 ? (
-          <div class="stm-rsp-empty">暂无脚本</div>
+          <div class="stm-rsp-empty">{local && g.kind === 'character' ? '这张卡暂无脚本' : '暂无脚本'}</div>
         ) : !filtered.length ? (
           <div class="stm-rsp-empty">当前筛选下暂无匹配脚本</div>
         ) : (
@@ -954,6 +980,12 @@ export function ScriptsPage() {
   const [otherPresetQ, setOtherPresetQ] = useState('');
   const [otherCardQ, setOtherCardQ] = useState('');
   const [modalTarget, setModalTarget] = useState<{ kind: 'preset' | 'card'; key: string } | null>(null);
+
+  const row = requestedDrawerRow.value;
+  useEffect(() => {
+    if (row?.tab !== 'scripts' || row.scope === 'global' || requestedDrawerRow.peek() !== row) return;
+    setModalTarget({ kind: row.scope, key: row.owner });
+  }, [row]);
 
   const otherPresets = useMemo(() => {
     const base = presets?.filter((p) => p.name !== curPresetGroup?.key);

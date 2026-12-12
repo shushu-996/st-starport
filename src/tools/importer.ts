@@ -284,6 +284,7 @@ export async function runImport(items: ImportItem[], hooks: {
    */
   skipWorldPrompt?: (avatar: string) => void;
   normalizeUrl: (s: string) => string;
+  onThemeImported?: (name: string, importedAt: number) => void;
   /** Switch ST's UI theme to this one (and turn the toolbox's own look off). */
   useTheme: (name: string) => Promise<void>;
   /** 用这个文件更新酒馆里已有的卡 `avatar`（酒馆的替换角色卡）。等酒馆把角色列表也刷新完才返回。 */
@@ -327,6 +328,7 @@ export async function runImport(items: ImportItem[], hooks: {
     if (!feed('ui_preset_import_file', [it.file], 'change')) { toast('error', `美化「${name || it.file.name}」没有导入。请切回原版界面，在「用户设置 › 界面主题」里导入。`, '导入'); break; }
     const t0 = Date.now();
     while (!has() && Date.now() - t0 < 15000) await wait(300);
+    if (has()) hooks.onThemeImported?.(name, Date.now());
     if (has() && hasExtra(it)) hooks.saveSource('theme', name, { author: it.author.trim(), links: linksOf(it), notes: it.notes.trim() });
     if (has() && it.activate) await hooks.useTheme(name);
     if (has() && it.toCard) toCardTheme = name;

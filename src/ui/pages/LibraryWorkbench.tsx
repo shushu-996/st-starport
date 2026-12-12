@@ -42,6 +42,7 @@ import {
   setChatBg,
   uploadChatBg,
 } from '../../look/chatBg';
+import { readThemeOrder, sortThemeGroup, THEME_ORDERS, THEME_ORDER_KEY, themeImportTime, type ThemeOrder } from '../../core/themeOrder';
 import { BgShadeRow } from './BgShadeRow';
 
 // -------------------------------------------------------- inline SVGs ---
@@ -519,6 +520,61 @@ function moveInArray<T>(arr: T[], index: number, targetIndex: number): T[] {
   return next;
 }
 
+function ThemeOrderMenu({ order, choose, unknown }: {
+  order: ThemeOrder; choose: (next: ThemeOrder) => void; unknown: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', escape, true);
+    };
+  }, [open]);
+  const selected = THEME_ORDERS.find(([id]) => id === order)!;
+  return (
+    <div class="stm-overflow-wrap stm-theme-sort" ref={ref} onFocusOut={(e) => {
+      if (e.relatedTarget && !ref.current?.contains(e.relatedTarget as Node)) setOpen(false);
+    }}>
+      <button type="button" class="stn-btn stn-btn-small stm-theme-sort-trigger" ref={trigger}
+        aria-label={`主题排序：${selected[2]}`} aria-expanded={open}
+        onClick={() => setOpen(!open)}>
+        <i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true" />
+        {selected[1]}<i class={`fa-solid fa-chevron-${open ? 'up' : 'down'}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div class="stm-overflow-menu stm-theme-sort-list" role="group" aria-label="主题排序">
+          {THEME_ORDERS.map(([id, , title]) => (
+            <button type="button" class="stm-overflow-item" key={id} aria-pressed={order === id}
+              onClick={() => {
+                choose(id);
+                setOpen(false);
+                trigger.current?.focus({ preventScroll: true });
+              }}>
+              {title}{order === id && <i class="fa-solid fa-check" aria-hidden="true" />}
+            </button>
+          ))}
+          <small>仅排组内及未分组主题，不改变文件夹顺序。{unknown > 0 && `有 ${unknown} 套无导入时间，按时间排序时保留原顺序排在末尾。`}</small>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // -------------------------------------------------- LazyFolderList ---
 
 export interface LazyFolderListProps {
@@ -574,7 +630,23 @@ export function LazyFolderList({
   extraOverflowItems,
   searchPlaceholder,
 }: LazyFolderListProps) {
-  void sourcesTick.value;
+  const sourceVersion = sourcesTick.value;
+  const [themeOrder, setThemeOrder] = useState<ThemeOrder>(() => kind === 'theme' ? readThemeOrder() : 'custom');
+  const viewOrder = kind === 'theme' ? themeOrder : 'custom';
+  const chooseThemeOrder = (next: ThemeOrder) => {
+    setThemeOrder(next);
+    try { localStorage.setItem(THEME_ORDER_KEY, next); } catch { /* keep this session's view */ }
+  };
+  const themeTimes = useMemo(() => {
+    if (kind !== 'theme') return null;
+    const records = settings().themeInfo;
+    const times = new Map<string, number>();
+    for (const n of allNames) {
+      const t = themeImportTime(records?.[n]?.importedAt);
+      if (t) times.set(n, t);
+    }
+    return times;
+  }, [kind, allNames, sourceVersion]);
   const fallbackOrg = useOrganize(organize ? `__unused_${kind}` : kind);
   const org = organize ?? fallbackOrg;
   const managing = org.on;
@@ -596,6 +668,59 @@ export function LazyFolderList({
   const overflowRef = useRef<HTMLDivElement>(null);
   const listHostRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<FolderDragState | null>(null);
+  const themeRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = themeRow.current;
+    if (!row || !row.closest('.stm-lib-mobile-stack')) return;
+    const input = row.querySelector('input');
+    const card = row.closest<HTMLElement>('.stm-lib-card');
+    const body = row.closest<HTMLElement>('.stn-sheet-body');
+    if (!input || !card || !body) return;
+
+    // 搜索不缩放整张面板。键盘遮挡时仅移动内层滚区，尽量露出首条结果。
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const reveal = () => {
+      if (document.activeElement !== input) return;
+      const bounds = body.getBoundingClientRect();
+      const field = row.getBoundingClientRect();
+      const top = Math.max(bounds.top, viewport?.offsetTop ?? 0);
+      const bottom = Math.min(bounds.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+      const delta = field.bottom > bottom - 8
+        ? Math.min(field.top - top - 8, field.bottom + 64 - bottom)
+        : 0;
+      if (body.scrollTop + delta <= 0) return;
+      // 筛到零条也要保留当前滚动距离；失焦时立刻撤掉会让浏览器把位置夹回页首。
+      const room = bounds.bottom - card.getBoundingClientRect().top + delta;
+      card.style.minHeight = Math.ceil(room) + 'px';
+      if (delta > 0) body.scrollTop += delta;
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(reveal);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+    const start = () => {
+      viewport?.addEventListener('resize', schedule);
+      viewport?.addEventListener('scroll', schedule);
+      window.addEventListener('resize', schedule);
+      schedule();
+    };
+    input.addEventListener('focus', start);
+    input.addEventListener('blur', stop);
+    if (document.activeElement === input) start();
+    return () => {
+      stop();
+      input.removeEventListener('focus', start);
+      input.removeEventListener('blur', stop);
+      card.style.removeProperty('min-height');
+    };
+  }, [kind, managing, allNames.length > 0]);
 
   const persistOrder = (next: KindOrderState) => {
     setOrderState(next);
@@ -675,10 +800,15 @@ export function LazyFolderList({
       if (v.notes && v.notes.toLowerCase().includes(q)) return true;
       return false;
     });
-  }, [baseNames, q, kind]);
+  }, [baseNames, q, kind, sourceVersion]);
 
   // 按系列分组 + 应用自定义文件夹/组内顺序 + 空文件夹占位（整理态也可见）
   const { manualFolders, autoGroups, singleLoose } = useMemo(() => {
+    // Keep manual/folder order and auto-group discovery independent of the display sort.
+    const sortItems = (list: string[]) => sortThemeGroup(
+      list, managing ? 'custom' : viewOrder, zhCompare,
+      (n) => themeTimes?.get(n),
+    );
     const by = new Map<string, string[]>();
     for (const n of names) {
       const s = sourceFor(kind, n).series;
@@ -700,7 +830,7 @@ export function LazyFolderList({
       );
       return {
         series,
-        items: applyCustomOrder(rawItems, orderState.items[series]),
+        items: sortItems(applyCustomOrder(rawItems, orderState.items[series])),
       };
     });
 
@@ -709,7 +839,7 @@ export function LazyFolderList({
       orderState.items[''],
     );
     if (q || managing) {
-      return { manualFolders: mf, autoGroups: [] as { prefix: string; items: string[] }[], singleLoose: rawLoose };
+      return { manualFolders: mf, autoGroups: [] as { prefix: string; items: string[] }[], singleLoose: sortItems(rawLoose) };
     }
     const buckets = new Map<string, string[]>();
     for (const n of rawLoose) {
@@ -723,16 +853,16 @@ export function LazyFolderList({
     const groupedSet = new Set<string>();
     for (const [pfx, items] of buckets) {
       if (items.length >= 2) {
-        ag.push({ prefix: pfx, items });
+        ag.push({ prefix: pfx, items: sortItems(items) });
         items.forEach((x) => groupedSet.add(x));
       }
     }
     return {
       manualFolders: mf,
       autoGroups: ag,
-      singleLoose: rawLoose.filter((x) => !groupedSet.has(x)),
+      singleLoose: sortItems(rawLoose.filter((x) => !groupedSet.has(x))),
     };
-  }, [names, kind, orderState, q, managing]);
+  }, [names, kind, orderState, q, managing, viewOrder, sourceVersion, themeTimes]);
 
   const allFolderKeys = useMemo(
     () => [
@@ -1377,7 +1507,12 @@ export function LazyFolderList({
         </div>
       </div>
 
-      {allNames.length > 3 && (
+      {kind === 'theme' && allNames.length > 0 ? (
+        <div ref={themeRow} class="stm-theme-search-row">
+          <ImeSearchInput value={query} onSearch={setQuery} placeholder="搜索主题名或作者…" />
+          <ThemeOrderMenu order={themeOrder} choose={chooseThemeOrder} unknown={allNames.length - (themeTimes?.size ?? 0)} />
+        </div>
+      ) : allNames.length > 3 && (
         <ImeSearchInput
           value={query}
           onSearch={setQuery}

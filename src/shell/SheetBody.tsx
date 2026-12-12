@@ -120,7 +120,7 @@ function collectGlobalSearchSources(): GlobalSearchSources {
   };
 }
 
-function executeShortcutAction(id: ShortcutActionId): void {
+export function executeShortcutAction(id: ShortcutActionId): void {
   const [domain, sub] = id.split(':') as [string, string];
   switch (domain) {
     case 'illust':

@@ -45,6 +45,7 @@ export interface SourceView {
   notes: string;
   /** Looks: uploaded screenshot (user/files path), or ''. */
   preview: string;
+  importedAt?: number;
 }
 
 export function sourceFor(kind: SourceKind, key: string): SourceView {
@@ -55,6 +56,7 @@ export function sourceFor(kind: SourceKind, key: string): SourceView {
   const autoLinks = auto.homePage && !links.some((l) => l.url === auto.homePage) ? [{ label: '主页', url: auto.homePage }] : [];
   const autoVer = kind === 'plugin' ? '' : versionFromName(key);
   return {
+    importedAt: rec?.importedAt,
     author: rec?.author?.trim() || auto.author, autoAuthor: auto.author, autoLinks, links,
     series: rec?.series?.trim() ?? '', version: rec?.version?.trim() || autoVer, versionIsAuto: !rec?.version?.trim() && !!autoVer, notes: rec?.notes ?? '', preview: rec?.preview ?? '',
   };
@@ -68,7 +70,7 @@ export function updateSource(kind: SourceKind, key: string, patch: Partial<Omit<
   const all = store(kind);
   const cur = all[key] ?? { author: '', links: [], updatedAt: '' };
   const next = { ...cur, ...patch, updatedAt: new Date().toISOString() };
-  if (!next.author.trim() && !next.links.length && !next.series?.trim() && !next.version?.trim() && !next.notes?.trim() && !next.model && !next.preview) { delete all[key]; markDeleted(SECTION[kind], key); }
+  if (!next.author.trim() && !next.links.length && !next.series?.trim() && !next.version?.trim() && !next.notes?.trim() && !next.model && !next.preview && !(kind === 'theme' && next.importedAt)) { delete all[key]; markDeleted(SECTION[kind], key); }
   else all[key] = next;
   saveSettings();
   sourcesTick.value++;

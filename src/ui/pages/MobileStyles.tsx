@@ -214,7 +214,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       </nav>
     </div>
     </>}
-    {open && <IllustMobileSheet full title={`画风预设库 (${presets.length})`} onClose={close} busy={exporting}
+    {open && <IllustMobileSheet full className="sp-im-style-library" title={`画风预设库 (${presets.length})`} onClose={close} busy={exporting}
       actions={<>
         <button type="button" class="sp-im-btn primary sm" onClick={()=>edit()}>+ 新建</button>
         <button type="button" class="sp-im-btn icon" aria-label="画风库选项" aria-expanded={libraryMenu} onClick={()=>setLibraryMenu(!libraryMenu)}>···</button>

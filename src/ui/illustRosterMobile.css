@@ -1,5 +1,5 @@
 /* 星绘 · 角色与画廊。只供移动工作台使用，不改变右栏共用组件和桌面布局。 */
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (hover: none) {
   .stm-illust-studio .stn-page-group:has(> .sp-rg-tabs) { gap: 10px; }
   .stm-illust-studio :is(.sp-rg-card,.sp-rg-tabs) {
     --rg-sub: color-mix(in srgb,var(--studio-ink) 65%,var(--studio-card));
@@ -100,4 +100,8 @@
 @media (max-width: 350px) {
   .stm-illust-studio .sp-rg-card .sp-rg-heading { gap: 4px; }
   .stm-illust-studio .sp-rg-heading button.sp-rg-action { padding-inline: 6px; }
+}
+
+@media (min-width:680px) {
+  .stm-illust-studio .sp-rg-gallery {grid-template-columns:repeat(auto-fill,minmax(min(164px,100%),1fr))}
 }

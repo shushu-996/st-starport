@@ -1,5 +1,6 @@
 import { createPortal, memo } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { cardAddedAt, orderCardRows, type CardTableSort as Sort } from '../../core/cardTableOrder';
 import { unnamedRegex } from '../../core/setup';
 import { charsTick } from '../../shell/characters';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
@@ -48,6 +49,7 @@ interface Row {
   has: boolean;
   /** 上次聊天的时间（排序「最近聊过」用） */
   lastChat: number;
+  addedAt: number;
 }
 
 function buildPersonasByCardMap(): Map<string, { id: string; name: string }[]> {
@@ -104,6 +106,7 @@ function buildRows(): Row[] {
       personas,
       has: !!p || personas.length > 0,
       lastChat: Number(ch.date_last_chat) || 0,
+      addedAt: cardAddedAt(ch),
     };
   });
 }
@@ -291,16 +294,8 @@ function useRows(): Row[] {
   return useMemo(buildRows, [personaTick.value, archiveVersion.value, envReport.value, stThemes.value, cardLookTick.value, charsTick.value]);
 }
 
-type Sort = 'custom' | 'recent' | 'name';
-const SORT_TEXT: Record<Sort, string> = { custom: '有专用设置的在前', recent: '最近聊过', name: '名称' };
+const SORT_TEXT: Record<Sort, string> = { custom: '有专用设置的在前', recent: '最近聊过', newest: '最新添加', oldest: '最早添加', name: '名称' };
 const SORT_KEY = 'stn-ct-sort';
-
-/** 正在聊的卡一直排第一；其余按选的方式排。 */
-function sortRows(rows: Row[], sort: Sort): Row[] {
-  const name = (a: Row, b: Row) => zhCompare(a.name, b.name);
-  const by = sort === 'name' ? name : sort === 'recent' ? (a: Row, b: Row) => b.lastChat - a.lastChat || name(a, b) : (a: Row, b: Row) => Number(b.has) - Number(a.has) || name(a, b);
-  return [...rows].sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || by(a, b));
-}
 
 function Toolbar({ q, setQ, sort, setSort, count }: { q: string; setQ: (v: string) => void; sort: Sort; setSort: (v: Sort) => void; count: number }) {
   return (
@@ -329,13 +324,18 @@ export function CardsTablePage() {
     mq?.addEventListener?.('change', change);
     return () => mq?.removeEventListener?.('change', change);
   }, []);
-  return <CardsTableBody key={String(phone)} rows={rows} folderInfo={folderInfo} defaults={phone ? globals() : undefined} />;
-}
-
-function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInfo: FolderInfo; defaults?: ReturnType<typeof globals> }) {
-  const phone = Boolean(defaults);
+  // 手机列表与桌面表格切换时重建各自的分页、弹层，但保留用户正在查找的角色与分类。
   const [q, setQ] = useState('');
   const [selectedFolder, setFolder] = useState<FolderFilter>(null);
+  return <CardsTableBody key={String(phone)} rows={rows} folderInfo={folderInfo} defaults={phone ? globals() : undefined}
+    q={q} setQ={setQ} selectedFolder={selectedFolder} setFolder={setFolder} />;
+}
+
+function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, setFolder }: {
+  rows: Row[]; folderInfo: FolderInfo; defaults?: ReturnType<typeof globals>;
+  q: string; setQ: (query: string) => void; selectedFolder: FolderFilter; setFolder: (folder: FolderFilter) => void;
+}) {
+  const phone = Boolean(defaults);
   const [limit, setLimit] = useState(phone ? MOBILE_PAGE : TABLE_PAGE);
   const [sort, setSortState] = useState<Sort>(() => {
     const value = getCompatStorage(SORT_KEY);
@@ -345,7 +345,7 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
   const sentinel = useRef<HTMLDivElement>(null);
   const currentFolder = folderInfo.folders.find((f) => f.name === selectedFolder);
   const folderFilter = currentFolder?.name ?? (selectedFolder === '' ? '' : null);
-  const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
+  const sorted = useMemo(() => orderCardRows(rows, sort, zhCompare), [rows, sort]);
   const shown = useMemo(() => {
     const key = searchKey(q);
     if (!key && folderFilter === null) return sorted;
@@ -430,7 +430,7 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
               </button>
             </div>
             {popup === 'folders' && <FolderPicker info={folderInfo} selected={folderFilter} onPick={selectFolder} onManage={manageFolders} />}
-            {popup === 'sort' && <div class="stn-ct-pop stn-ct-sort-pop">
+            {popup === 'sort' && <div class="stn-ct-pop stn-ct-sort-pop" style={{ maxHeight: 'calc(var(--stn-full-vh, 100svh) - 152px)', overflowY: 'auto' }}>
               {(Object.keys(SORT_TEXT) as Sort[]).map((key) => (
                 <button type="button" key={key} class="stn-ct-option" aria-pressed={key === sort} onClick={() => setSort(key)}>
                   <span>{SORT_TEXT[key]}</span>{key === sort && <span aria-hidden="true">✓</span>}
@@ -499,7 +499,7 @@ function CardsTableBody({ rows, folderInfo, defaults }: { rows: Row[]; folderInf
   );
 }
 
-const SHORT_SORT: Record<Sort, string> = { custom: '专用在前', recent: '最近聊过', name: '按名称' };
+const SHORT_SORT: Record<Sort, string> = { custom: '专用在前', recent: '最近聊过', newest: '最新添加', oldest: '最早添加', name: '按名称' };
 
 function SearchBox({ label, value, onInput, placeholder, icon = true }: {
   label: string; value: string; onInput: (value: string) => void; placeholder?: string; icon?: boolean;

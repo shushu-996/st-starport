@@ -74,6 +74,7 @@ import {
   openStarPortPreset,
   openStarPortWardrobe,
   openStarPortWorldbook,
+  requestedDrawerRow,
   requestedLooksSubMode,
   requestedLooksTopTab,
   requestedPluginFocus,
@@ -407,7 +408,7 @@ function PresetsPage() {
   const presetRequest = requestedPreset.value;
   const [tabMode, setTabMode] = useState<PresetTab>(() => presetRequest?.tab ?? 'manage');
   const [focusParamField, setFocusParamField] = useState<'context' | 'reply' | null>(null);
-  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(null);
+  const [focusReq, setFocusReq] = useState<{ name: string; seq: number; entryId?: string } | null>(null);
   const names = presetNames();
   const cur = currentPresetName();
   const [selectedPreset, setSelectedPreset] = useState<string | null>(() => cur || names[0] || null);
@@ -417,7 +418,7 @@ function PresetsPage() {
     setMobileDetailName(null);
     setTabMode(presetRequest.tab);
     setFocusParamField(presetRequest.paramField ?? null);
-    setFocusReq(presetRequest.name ? { name: presetRequest.name, seq: ++stitcherTargetSeq } : null);
+    setFocusReq(presetRequest.name ? { name: presetRequest.name, entryId: presetRequest.entryId, seq: ++stitcherTargetSeq } : null);
     requestedPreset.value = null;
   }, [presetRequest]);
   const activePreset = selectedPreset && names.includes(selectedPreset)
@@ -908,7 +909,7 @@ function WorldsPage() {
   const desktopLibSplit = useDesktopLibrarySplit(pageRef);
   const worldRequest = requestedWorldBook.value;
   const [tabMode, setTabMode] = useState<WorldbookTab>(() => worldRequest?.tab ?? 'manage');
-  const [focusReq, setFocusReq] = useState<{ name: string; seq: number } | null>(null);
+  const [focusReq, setFocusReq] = useState<{ name: string; seq: number; entryId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(settings().autoImportWorld);
   const [globalPickerOpen, setGlobalPickerOpen] = useState(false);
@@ -917,7 +918,7 @@ function WorldsPage() {
     if (!worldRequest || requestedWorldBook.peek() !== worldRequest) return;
     setMobileDetailName(null);
     setTabMode(worldRequest.tab);
-    setFocusReq(worldRequest.name ? { name: worldRequest.name, seq: ++stitcherTargetSeq } : null);
+    setFocusReq(worldRequest.name ? { name: worldRequest.name, entryId: worldRequest.entryId, seq: ++stitcherTargetSeq } : null);
     requestedWorldBook.value = null;
   }, [worldRequest]);
   const ov = tabMode === 'library' ? overview() : null;
@@ -1225,6 +1226,12 @@ function RegexPage() {
   const [cardQ, setCardQ] = useState('');
   const [modalTarget, setModalTarget] = useState<{ kind: 'preset' | 'card'; key: string; label: string } | null>(null);
 
+  const row = requestedDrawerRow.value;
+  useEffect(() => {
+    if (row?.tab === 'regex' && row.scope !== 'global' && requestedDrawerRow.peek() === row)
+      setModalTarget({ kind: row.scope, key: row.owner, label: row.label });
+  }, [row]);
+
   const presetRx = useMemo(() => {
     const base = presets?.slice().sort((a, b) => Number(b.p === cur) - Number(a.p === cur));
     if (!base) return undefined;
@@ -1308,15 +1315,17 @@ function RegexPage() {
 
 function PluginsPage() {
   const focusReq = requestedPluginFocus.value;
+  const reveal = requestedDrawerRow.value;
   const [subTab, setSubTab] = useState<'manage' | 'ext-settings'>(() => (focusReq ? 'ext-settings' : 'manage'));
   const [focusTarget, setFocusTarget] = useState<string | HTMLElement | null>(() => focusReq?.target ?? null);
 
   useEffect(() => {
+    if (reveal?.tab === 'plugins') { setSubTab('manage'); return; }
     if (!focusReq) return;
     setFocusTarget(focusReq.target || null);
     setSubTab('ext-settings');
     requestedPluginFocus.value = null;
-  }, [focusReq]);
+  }, [focusReq, reveal]);
 
   return (
     <div class="stn-page">

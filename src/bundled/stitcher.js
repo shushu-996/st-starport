@@ -16834,6 +16834,27 @@ export function pendingInlineStitcherTarget(domain) {
     ? (draft?.baseName ?? state.presetTargetName ?? '') : null;
 }
 
+// Search has already switched the preset (never the worldbook). Use the exact
+// draft identity: a late mount must not open a different book's matching UID.
+export function editInlineSearchEntry(domain, owner, id) {
+  const world = domain === 'worldbook';
+  const draft = world ? state.wbDraft : state.presetDraft;
+  if (!state.modalOpen || state.workspaceView !== 'manage' || state.manageDomain !== domain ||
+      !draft || draft.baseName !== owner) return;
+  if (world) {
+    const item = draft.data.entries?.[id];
+    if (item && typeof item === 'object') {
+      openDraftContentEditor(item, item.comment, draft, () =>
+        state.wbDraft === draft && draft.data.entries[id] === item, { isWorldbook: true });
+      return;
+    }
+  } else if (draft.data.prompts?.some(item => item?.identifier === id && !isPureMarkerPrompt(item))) {
+    openPresetContentEditor(id);
+    return;
+  }
+  notifyToast('warning', '该条目无法编辑或已发生变化，请重新搜索。');
+}
+
 export function unmountInlineStitcher() {
   desktopSplitMqCleanup?.();
   desktopSplitMqCleanup = null;

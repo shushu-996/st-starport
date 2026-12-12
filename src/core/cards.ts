@@ -36,6 +36,8 @@ export interface SourceRecord {
   model?: ModelChoice;
   /** Looks: a screenshot the player uploaded (path under user/files). */
   preview?: string;
+  /** Recorded on a confirmed StarPort theme import; never substitute updatedAt. */
+  importedAt?: number;
   updatedAt: string;
 }
 

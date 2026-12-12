@@ -3160,3 +3160,52 @@ body.stn-shell .stn-nav.stm-nav-home {
   .stn-wardrobe-resize-width { inset: 10px auto 10px 0; width: 6px; cursor: ew-resize; }
   .stn-wardrobe-resize-height { inset: auto 10px 0; height: 6px; cursor: ns-resize; }
 }
+
+/* 左栏：四枚等宽小胶囊。第三方按钮保留原有入口，不挤占内置的第一行。 */
+.stm-ext-pill-strip > .stm-ext-mini-pill:nth-child(-n+4) {
+  flex: 0 0 calc((100% - 12px) / 4);
+  justify-content: center;
+  min-width: 0;
+  padding-inline: 0;
+  white-space: nowrap;
+  gap: 3px;
+}
+.stm-dsearch {
+  display: flex; flex: 1; flex-direction: column; min-height: 0; padding-inline: 12px;
+  --ds-ink: var(--stnd-text1, var(--SmartThemeBodyColor));
+  --ds-dim: var(--stnd-text2, currentColor);
+  --ds-color: var(--stnd-accent, #5b8def);
+}
+.stm-dsearch button {
+  color: var(--ds-dim); font: inherit; border: none; background: none; cursor: pointer;
+  text-align: left; padding: 0; margin: 0; min-width: 0;
+}
+.stm-dsearch-filters { display: flex; gap: 5px; overflow-x: auto; flex-shrink: 0; padding-bottom: 4px; scrollbar-width: none; }
+.stm-dsearch-filters button {
+  flex: none; background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: 100px; padding: 6px 10px; font-size: 12px;
+}
+.stm-dsearch-filters button[aria-pressed=true] {
+  color: var(--ds-color); font-weight: 600; background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.stm-dsearch-body { min-height: 0; overflow: auto; overscroll-behavior: contain; flex: 1; }
+.stm-dsearch .stm-dsearch-hit, .stm-dsearch .stm-dsearch-deep {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 3px; min-height: 44px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.stm-dsearch .stm-dsearch-deep { border-bottom: 0; }
+.stm-dsearch button:active, .stm-dsearch .stm-dsearch-hit:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.stm-dsearch-hit > span { min-width: 0; flex: 1; }
+.stm-dsearch-hit strong, .stm-dsearch-hit small {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.5;
+}
+.stm-dsearch-hit strong { color: var(--ds-ink); font-size: 14px; }
+.stm-dsearch-hit small, .stm-dsearch-body > small { font-size: 12px; opacity: .8; }
+.stm-dsearch-hit mark { color: var(--ds-color); padding: 0; background: transparent; }
+.stm-dsearch-hit em { white-space: nowrap; font-style: normal; font-size: 12px; }
+.stm-dsearch .fa-chevron-right { margin-left: auto; font-size: 10px; opacity: .6; }
+.stm-dsearch-body > small { display: block; padding: 6px 4px; }
+.stm-rsp-row.stm-search-revealed {
+  background: color-mix(in srgb, var(--stnd-accent,#5b8def) 16%, transparent) !important;
+  box-shadow: inset 3px 0 var(--stnd-accent, #5b8def); opacity: 1;
+}

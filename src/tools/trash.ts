@@ -179,12 +179,15 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
   const what = done.length === 1 ? `「${done[0].name}」` : `${done.length} 个${label}`;
   if (kind === 'theme') {
     const previousSources = new Map(done.map((item) => [item.id, sourceFor('theme', item.id)]));
+    for (const [id, v] of previousSources) {
+      if (v.importedAt) updateSource('theme', id, { importedAt: undefined });
+    }
     showThemeUndo(what, failed, async () => {
       try {
         const restored = await restore(done);
         for (const id of restored) {
           const v = previousSources.get(id);
-          if (v) updateSource('theme', id, { author: v.author, links: v.links, series: v.series, version: v.versionIsAuto ? '' : v.version, notes: v.notes });
+          if (v) updateSource('theme', id, { importedAt: v.importedAt, author: v.author, links: v.links, series: v.series, version: v.versionIsAuto ? '' : v.version, notes: v.notes });
         }
         after(kind);
         if (restored.length === done.length) toast('success', `已恢复${what}。`, '撤销删除');

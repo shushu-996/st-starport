@@ -1,6 +1,6 @@
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
 import { IllustMobileSheet } from '../IllustMobileSheet';
-import { useStudioMobile } from '../useStudioMobile';
+import { useTouchStudio } from '../useStudioMobile';
 import { useVoiceCatalog } from './useSystemVoices';
 import { exactVoice, unavailableVoiceText } from '../../core/ttsBrowserVoice';
 import { StudioPicker, StudioServiceBinding } from './StudioConnections';
@@ -696,7 +696,7 @@ function ReadTab({ mobile }: { mobile: boolean }) {
 export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {}) {
   void ttsTick.value;
   // 右栏有独立宽度。各页及编辑器共用同一个判断，不跟随外层桌面切回宽版。
-  const mobile = useStudioMobile() || compact;
+  const mobile = useTouchStudio() || compact;
   const tab = voiceStudioTab.value;
   const cfg = getTtsConfig();
   const ready = cfg.provider === 'browser' || Boolean(cfg.apiUrl.trim());

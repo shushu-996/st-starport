@@ -30,7 +30,7 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
       onClick={e => {
         if (busy || e.target !== e.currentTarget) return;
         const box = e.currentTarget.getBoundingClientRect();
-        if (e.clientY < box.top || e.clientX < box.left || e.clientX > box.right) onClose();
+        if (e.clientY < box.top || e.clientY > box.bottom || e.clientX < box.left || e.clientX > box.right) onClose();
       }}>
       <header class="sp-im-hd">
         <strong>{title}</strong>

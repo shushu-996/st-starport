@@ -406,6 +406,7 @@ export function ImportDialog() {
         switchPreset,
         setWorldGlobal: async (n) => { await runSlash(`/world state=on silent=true ${slashQuote(n)}`); },
         openCharacter: async (avatar) => { const i = (ctx().characters ?? []).findIndex((c: { avatar: string }) => c.avatar === avatar); if (i >= 0) await ctx().selectCharacterById(i); },
+        onThemeImported: (name, importedAt) => updateSource('theme', name, { importedAt }),
         saveSource: (kind, name, rec) => updateSource(kind, name, { author: rec.author, links: rec.links, notes: rec.notes }),
         saveCardRecord: (avatar, rec) => {
           const ch = (ctx().characters ?? []).find((c: { avatar: string }) => c.avatar === avatar);

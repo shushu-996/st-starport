@@ -366,6 +366,22 @@ function lookupRawPreset(idx: NonNullable<ReturnType<typeof getRawPresetsIndex>>
   return i !== undefined ? idx.presets[i] ?? null : null;
 }
 
+/** One pass over native data. Read only: never clone or assign a live prompt. */
+export function readPresetBodies(): [string, Any][] {
+  const idx = getRawPresetsIndex();
+  const names = presetNames();
+  const pm = ctx().getPresetManager?.();
+  const index = idx && Array.isArray(idx.presetNames)
+    ? new Map(idx.presetNames.map((n, i) => [n, i])) : null;
+  return names.map(name => {
+    const raw = idx && index && name !== idx.selectedName
+      ? idx.presets[index.get(name) ?? -1] : idx && lookupRawPreset(idx, name);
+    if (raw) return [name, raw];
+    try { return [name, pm?.getCompletionPresetByName?.(name)]; }
+    catch { return [name, undefined]; }
+  });
+}
+
 export function presetRegexCount(name: string): number {
   try {
     const idx = getRawPresetsIndex();

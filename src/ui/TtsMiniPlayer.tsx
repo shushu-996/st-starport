@@ -1,4 +1,4 @@
-import { useStudioMobile } from './useStudioMobile';
+import { useTouchStudio } from './useStudioMobile';
 /**
  * 星声播放条：正在朗读时显示「谁在说 · 第几句 · 上一句 / 暂停 / 下一句 / 停止」。
  * - `floating`：全局悬浮在聊天底部（任何页面都能随手停掉）；
@@ -13,7 +13,7 @@ import {
 } from '../tools/tts/engine';
 
 export function TtsMiniPlayer({ floating = false }: { floating?: boolean }) {
-  const mobile = useStudioMobile();
+  const mobile = useTouchStudio();
   const st = ttsPlaybackState.value;
   if (st.status === 'idle') {
     if (floating || mobile) return null;

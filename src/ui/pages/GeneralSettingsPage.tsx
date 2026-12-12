@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from '../../core/think';
 import { nativeDrawersOn, setNativeDrawersEnabled } from '../../shell/nativeMode';
+import { compass, setCompassEnabled } from '../../shell/compassSettings';
 import { ctx, scheduleReloadChatSafe, saveSettings, settings, toast, type Any } from '../../st/st';
 import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
@@ -178,6 +179,12 @@ export function GeneralSettingsPage({
                 <option value="native">酒馆原版面板</option>
               </select>
             </label>
+            <CheckRow
+              label="悬浮罗盘"
+              detail="默认关闭。聊天时点击展开快捷入口，拖动可换边，点底部编辑可增减和排序。"
+              checked={compass.value.enabled}
+              onChange={setCompassEnabled}
+            />
           </Section>
 
           <Section title="角色切换与自动应用" hint="管理打开角色卡时的世界书导入与专属配置提示">

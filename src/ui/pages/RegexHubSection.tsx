@@ -1,3 +1,5 @@
+import { requestedDrawerRow } from '../views';
+import { drawerRowRef } from '../drawerRowRef';
 import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 正则页核心视图：
@@ -551,7 +553,7 @@ export function SubRegexManagerModal({
             {shown.map((it) => {
               const realIdx = items.findIndex((x) => x.id === it.id);
               return (
-                <div key={it.id} class={`stm-rsp-row ${!it.enabled || !allowed ? 'dim' : ''}`}>
+                <div key={it.id} ref={drawerRowRef('regex', kind, targetKey, it.id)} class={`stm-rsp-row ${!it.enabled || !allowed ? 'dim' : ''}`}>
                   <div class="stm-rsp-row-main" onClick={() => !sortMode && setEditing(it)}>
                     <div class="stm-rsp-row-top">
                       <span class="stm-rsp-row-title">{it.name}</span>
@@ -653,6 +655,20 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
   const [batchGroupOpen, setBatchGroupOpen] = useState(false);
   const [autoGroupOpen, setAutoGroupOpen] = useState(false);
   const [migrateOpen, setMigrateOpen] = useState(false);
+
+  const reveal = local || globalOnly ? null : requestedDrawerRow.value;
+  useEffect(() => {
+    if (reveal?.tab !== 'regex' || reveal.scope !== 'global') return;
+    setQ('');
+    setSearchOpen(false);
+    setGroupFilter('ALL');
+    setScope('global');
+    const index = items.findIndex(item => item.scope === 'global' && item.id === reveal.id);
+    if (index < 0) return;
+    if (items[index].enabled) setActiveOpen(true);
+    else setInactiveOpen(true);
+    setLimit(limit => Math.max(limit, index + 1));
+  }, [reveal, items]);
 
   const request = local || globalOnly ? null : requestedRegex.value;
   const pendingRevealKey = useRef<string | null>(initialId && initialScope ? `${initialScope}:${initialId}` : null);
@@ -930,7 +946,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
     const sameScope = batchMode ? items.filter((x) => x.scope === it.scope) : [];
     const scopeIdx = sameScope.findIndex((x) => x.id === it.id);
     return (
-      <div key={key} class={`stm-rsp-row ${it.enabled ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
+      <div key={key} ref={local || globalOnly || it.scope !== 'global' ? undefined : drawerRowRef('regex', 'global', '', it.id)} class={`stm-rsp-row ${it.enabled ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
         {batchMode && (
           <button
             type="button"

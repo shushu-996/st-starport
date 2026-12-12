@@ -5,7 +5,7 @@
  * - 支持放大灯箱预览、解析 NAI 原图画师串、存为角色参考图、设为当前 User 头像与原图下载。
  */
 import { MobileGalleryLightbox, galleryFileName } from './MobileGalleryLightbox';
-import { useStudioMobile } from './useStudioMobile';
+import { useTouchStudio } from './useStudioMobile';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { DrawGallery } from './current/DrawGallery';
 import { jumpToChatFloor } from '../tools/perfEngine';
@@ -46,7 +46,7 @@ function downloadGalleryImage(url: string, name: string): void {
 }
 
 export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'global'; onStudioTab?: RosterTabChange }) {
-  const mobile = useStudioMobile();
+  const mobile = useTouchStudio();
   const [previewChatKey, setPreviewChatKey] = useState<{floor: number; id: string; historyUrl?: string} | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   void illustTick.value;

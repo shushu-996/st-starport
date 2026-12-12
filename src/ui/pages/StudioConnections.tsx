@@ -11,7 +11,7 @@ import { IllustMobileSheet } from '../IllustMobileSheet';
 import { getApiSourceMeta } from '../../tools/studio/apiSources';
 import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
-import { useStudioMobile } from '../useStudioMobile';
+import { useTouchStudio } from '../useStudioMobile';
 
 export type ApiChoice = { name: string; detail: string; select: () => void | Promise<void>; edit?: () => void; remove?: () => void };
 type Group = { label: string; items: ApiChoice[]; hint?: string };
@@ -98,7 +98,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   const [directorSearch,setDirectorSearch] = useState('');
   const [activeGroup, setActiveGroup] = useState('');
   const manage = kind !== 'nai';
-  const directorSheet = useStudioMobile() && kind === 'director';
+  const directorSheet = useTouchStudio() && kind === 'director';
   const groupNames = [...new Set(apiVaultEntries.value.filter(e=>kind!=='nai' && sharedUrl(e,kind)).map(entry=>entry.group).filter(Boolean))];
   const [form,setForm] = useState<'list'|'new'>('list');
   const [url,setUrl] = useState('');

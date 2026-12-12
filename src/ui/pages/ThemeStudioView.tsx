@@ -14,7 +14,7 @@ import {
   type ScannedCssImage,
   type TextDecoStyle,
 } from '../../core/themeCssScan';
-import { bgFiles, bgTick, chatUploads, currentChatBg, loadBgFiles } from '../../look/chatBg';
+import { bgFiles, bgTick, chatUploads, currentChatBg, loadBgFiles, TRANSPARENT_BG } from '../../look/chatBg';
 import { currentStTheme, loadThemes, lookOn, stThemes } from '../../look/look';
 import { openDrawer } from '../../shell/drawers';
 import { nativeDrawersOn } from '../../shell/nativeMode';
@@ -1131,6 +1131,14 @@ interface StBgCandidate {
   thumb: string;
 }
 
+function isTransparentCover(bg: ReturnType<typeof currentChatBg>): boolean {
+  return bg.path.replace(/^\//, '') === `backgrounds/${TRANSPARENT_BG}`;
+}
+
+function coverBackgroundName(bg: ReturnType<typeof currentChatBg>): string {
+  return isTransparentCover(bg) ? '透明背景' : bg.name;
+}
+
 function describeCoverSlotSubtitle(sl: ScannedCssImage, rep: ReplacedCoverSlot | undefined, curBgName: string): string {
   const baseLoc = sl.propName?.startsWith('--') ? `${sl.selector} · ${sl.propName}` : sl.selector;
   if (!rep) return baseLoc;
@@ -1164,6 +1172,9 @@ function ThemeCoverPickerModal({
 
   useEffect(() => {
     void loadBgFiles();
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -1234,14 +1245,15 @@ function ThemeCoverPickerModal({
 
         <div class="stm-cover-picker-body">
           <div class={`stm-cover-quick-card ${isFollowing ? 'is-active' : ''}`}>
-            <CoverSlotThumb src={curBg.thumb} />
+            {isTransparentCover(curBg)
+              ? <span class="stm-cover-slot-thumb is-transparent" aria-hidden="true" />
+              : <CoverSlotThumb src={curBg.thumb} />}
             <div class="stm-cover-quick-main">
               <b>跟随酒馆当前背景</b>
-              <small>
-                {curBg.name
-                  ? `当前：${curBg.name}（以后在酒馆背景面板或单卡背景切图会自动同步）`
-                  : '当前未选背景（在酒馆背景面板选图后此处自动同步）'}
+              <small class="stm-cover-current-name" title={coverBackgroundName(curBg)}>
+                {curBg.name ? `当前：${coverBackgroundName(curBg)}` : '当前未选背景'}
               </small>
+              <small>跟随后，切换酒馆或单卡背景时自动同步。</small>
             </div>
             <div class="stm-cover-quick-acts">
               <button
@@ -1271,10 +1283,10 @@ function ThemeCoverPickerModal({
 
           <div class="stm-cover-quick-card">
             <div class="stm-cover-quick-main">
-              <b>手机 / 电脑本地相册上传</b>
+              <b>从本地上传</b>
               <small>
                 {compressCoversDefault.value
-                  ? '默认自动压成高清 WebP 省内存（动图 GIF 原样保留）'
+                  ? '自动压缩为高清 WebP，GIF 动图保留原格式。'
                   : '按原文件格式存入本机浏览器'}
               </small>
             </div>
@@ -1305,12 +1317,12 @@ function ThemeCoverPickerModal({
           </div>
 
           <div class="stm-cover-lib-head">
-            <b>从酒馆背景库直接选图（{filtered.length}）</b>
+            <b>酒馆背景库（{filtered.length}）</b>
             {candidates.length > 6 && (
               <input
                 type="search"
                 class="text_pole"
-                style={{ width: '170px', maxWidth: '100%', padding: '4px 8px', fontSize: '12px' }}
+                aria-label="搜索背景名"
                 placeholder="搜索背景名…"
                 value={search}
                 onInput={(e) => setSearch((e.currentTarget as HTMLInputElement).value)}
@@ -1353,9 +1365,10 @@ function ThemeCoverPickerModal({
 export function CoversAndTextsPanel() {
   void studioTick.value;
   void bgTick.value;
-  void loadThemes();
   const [pickingSlot, setPickingSlot] = useState<ScannedCssImage | null>(null);
   const tName = !lookOn.value ? currentStTheme() : '';
+  // loadThemes 会写回 stThemes，不能在渲染时重复触发请求。
+  useEffect(() => { if (tName) void loadThemes(); }, [tName]);
   const baseTheme = stThemes.value.find((x) => x.name === tName);
 
   if (!tName || !baseTheme) {
@@ -1423,7 +1436,7 @@ export function CoversAndTextsPanel() {
                   <CoverSlotThumb src={previewUrl} />
                   <div class="stm-cover-slot-main">
                     <b>{sl.label}</b>
-                    <small class="stn-muted">{describeCoverSlotSubtitle(sl, rep, curBg.name)}</small>
+                    <small class="stn-muted">{describeCoverSlotSubtitle(sl, rep, coverBackgroundName(curBg))}</small>
                   </div>
                   <div class="stm-greet-acts">
                     <button

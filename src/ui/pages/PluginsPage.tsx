@@ -1,3 +1,5 @@
+import { requestedDrawerRow } from '../views';
+import { drawerRowRef } from '../drawerRowRef';
 import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 扩展页（方案 B 高密度单行清单）：
@@ -6,7 +8,7 @@ import { useCardLocal } from './CardLocalNav';
  * - 已安装扩展主卡片（🔍 搜索 + 整理 + ＋ 安装弹窗 + 全部/启用中/可更新 + 分类筛选弹层 + 单行列表 + 详情弹窗 + 批量操作栏）
  * - 扩展分类与备注复用 `sourceFor('plugin', id)`（服务端 `ctx().extensionSettings.starmap_tools.pluginInfo` 持久化，跨端同步）
  */
-import { useComputed } from '@preact/signals';
+import { signal, useComputed } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { scanOverlappingPlugins } from '../../core/pluginOverlap';
 import { searchKey } from '../../core/text';
@@ -273,25 +275,50 @@ function SelfCheckLabel() {
   return <>尚未检查星港更新</>;
 }
 
+// 跨筛选和页面重开共用一把锁，避免同一批扩展被重复提交。
+const updatingAll = signal(false);
+
+async function updateAllAvailable(fresh: ExtInfo[]): Promise<void> {
+  if (updatingAll.peek() || !fresh.length) return;
+  updatingAll.value = true;
+  try {
+    await updatePlugins(fresh);
+  } finally {
+    updatingAll.value = false;
+  }
+}
+
 /** 进度单独订阅，普通的「已是最新」结果不需要重绘整个扩展清单。 */
-function PluginCheckRow({ list }: { list: ExtInfo[] }) {
+function PluginCheckRow({ list, fresh }: { list: ExtInfo[]; fresh: ExtInfo[] }) {
+  const updating = updatingAll.value;
   const checks = pluginChecks.value;
   const ids = list.map(({ id }) => id);
   const pending = ids.filter((id) => !checks.has(id) || checks.get(id) === 'checking').length;
   const failed = ids.filter((id) => checks.get(id) === 'failed');
   if (!ids.length) return null;
   return (
-    <div class="stm-rsp-filter-row stm-rsp-check-row">
-      <span class="stm-rsp-count-plain">
-        {pending ? `正在检查扩展 ${ids.length - pending}/${ids.length}` : '扩展检查完成'}
-        {failed.length > 0 && ` · ${failed.length} 个未查到`}
+    <div class="stm-rsp-check-row" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '8px', padding: '2px 0' }}>
+      <span class="stm-rsp-count-plain" role="status">
+        {pending ? `检查中 ${ids.length - pending}/${ids.length}` : !failed.length && '扩展检查完成'}
+        {failed.length > 0 && `${pending ? ' · ' : ''}${failed.length} 个未查到`}
       </span>
-      <div class="stm-rsp-head-acts">
+      <div class="stm-rsp-head-acts" style={{ marginInlineStart: 'auto', flexWrap: 'wrap', maxWidth: '100%' }}>
         {failed.length > 0 && (
           <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(failed, true)}>重试</button>
         )}
         {!pending && (
           <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(ids, true)}>重新检查</button>
+        )}
+        {(fresh.length > 0 || updating) && (
+          <button
+            type="button"
+            class="stm-rsp-btn accent-soft"
+            title={`更新全部 ${fresh.length} 个可更新扩展，不受当前筛选限制`}
+            disabled={updating}
+            onClick={() => void updateAllAvailable(fresh)}
+          >
+            {updating ? '更新中…' : `全部更新 (${fresh.length})`}
+          </button>
         )}
       </div>
     </div>
@@ -333,6 +360,15 @@ export function PluginsPage() {
   const [batchMode, setBatchMode] = useState(false);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+
+  const reveal = local ? null : requestedDrawerRow.value;
+  useEffect(() => {
+    if (reveal?.tab !== 'plugins') return;
+    setFilter('all');
+    setCatFilter('ALL');
+    setSearchOpen(false);
+    setQ('');
+  }, [reveal]);
 
   const [showDupPanel, setShowDupPanel] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
@@ -577,11 +613,6 @@ export function PluginsPage() {
           </div>
 
           <div class="stm-rsp-head-acts">
-            {filter === 'updatable' && fresh.length > 0 && (
-              <button type="button" class="stm-rsp-link-btn" onClick={() => void updatePlugins(fresh)}>
-                全部更新
-              </button>
-            )}
             <button
               type="button"
               class={`stm-rsp-grp-trigger ${catFilter !== 'ALL' ? 'on' : ''}`}
@@ -593,7 +624,7 @@ export function PluginsPage() {
           </div>
         </div>
 
-        <PluginCheckRow list={list} />
+        <PluginCheckRow list={list} fresh={fresh} />
 
         {batchMode && (
           <div class="stm-rsp-batch-top">
@@ -629,7 +660,7 @@ export function PluginsPage() {
               const picked = pickedSet.has(e.id);
 
               return (
-                <div key={e.id} class={`stm-rsp-row ${on ? '' : 'dim'}`}>
+                <div key={e.id} ref={local ? undefined : drawerRowRef('plugins', 'global', '', e.id)} class={`stm-rsp-row ${on ? '' : 'dim'}`}>
                   {batchMode && (
                     <button
                       type="button"

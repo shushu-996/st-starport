@@ -15,7 +15,7 @@ import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
 import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
-import { useLazyComponent } from '../ui/LazyMount';
+import { useLazyComponent, useLazyState } from '../ui/LazyMount';
 import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
 import { DRAWERS, drawerButtonHandlers, extButtonHandlers, extDrawers, openDrawer, openDrawers, openExt, type DrawerKey } from './drawers';
 import { ToolboxButton } from './EnvStatus';
@@ -30,6 +30,7 @@ import { nativeDrawersOn } from './nativeMode';
 import {
   activeLooksSubMode,
   requestedLooksSubMode,
+  requestedLooksTopTab,
   closeSheet,
   globalTab,
   openGacha,
@@ -80,20 +81,17 @@ function bumpPersona(): void {
 }
 
 const COLLAPSE_KEY = 'stn-shell-left-collapsed';
-/**
- * 左栏第一层级精选高频顶栏入口（2×4 共 8 格）：
- * 只保留每天高频使用的 7 个酒馆核心抽屉 + 第 8 格「星航台」总控；
- * 低频的「格式化 (AdvancedFormatting)」收进左下角 ⋯，绝不一股脑乱塞。
- */
-const CURATED_TOPBAR_KEYS: { key: DrawerKey; short: string }[] = [
+// 常用功能固定两行；设置和背景保留在底部更多。
+const CURATED_TOPBAR_KEYS = [
   { key: 'preset', short: '预设' },
-  { key: 'extensions', short: '扩展' },
   { key: 'api', short: 'API' },
-  { key: 'persona', short: '人设' },
   { key: 'worldinfo', short: '世界书' },
-  { key: 'settings', short: '设置' },
-  { key: 'backgrounds', short: '背景' },
-];
+  { key: 'persona', short: '人设' },
+  { key: 'scripts', short: '脚本' },
+  { key: 'regex', short: '正则' },
+  { key: 'extensions', short: '扩展' },
+] as const;
+const loadDrawerSearch = () => import('./DrawerSearch');
 
 /** Whether the API is connected (ST's online_status). */
 export const apiOnline = signal(true);
@@ -162,7 +160,18 @@ function inChat(): boolean {
   return inSavedChat() || inTempChat;
 }
 
-function goHome(): void {
+export function openShellSearch(): void {
+  if (!shellOn.value) return;
+  if (compact.value) setNavOpen(true);
+  else if (leftCollapsed.value) setCollapsed(false);
+  requestAnimationFrame(() => {
+    if (shellOn.peek() && (!compact.peek() || navOpen.peek())) {
+      document.querySelector<HTMLInputElement>('#stn-shell-root .stm-left-search input')?.focus({ preventScroll: true });
+    }
+  });
+}
+
+export function goHome(): void {
   if (inChat()) trigger('#option_close_chat');
 }
 
@@ -379,7 +388,7 @@ function loadVersion(): void {
 
 /**
  * 左栏第一层级 2×4 无框精选总控：
- * 7 个真正高频的酒馆顶栏抽屉（预设 / 扩展 / API / 人设 / 世界书 / 设置 / 背景）+ 第 8 格「星航台」总控。
+ * 5 个酒馆核心面板与脚本、正则+ 第 8 格「星航台」总控。
  * 若装有第三方顶栏插件（如 Novel Inject），在下方以轻量小胶囊紧随显示。
  */
 function openStarPortForTopbarKey(key: RoutableDrawerKey): void {
@@ -411,14 +420,24 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
   const thirdPartyExts = extDrawers.value.filter(
     (x) => !/st[_-]persona[_-]wardrobe|st[_-]prompt[_-]stitcher/i.test(x.id),
   );
-  const anyTileMappedActive = !useNative && CURATED_TOPBAR_KEYS.some(({ key }) =>
-    isStarPortTileActive(key as RoutableDrawerKey, { hubOpen, globalTab: curTab, looksSubMode: curLooksSub }),
+  const beautyActive = hubOpen && curTab === 'looks' && curLooksSub === 'lib';
+  const anyTileMappedActive = beautyActive || CURATED_TOPBAR_KEYS.some(({ key }) =>
+    key === 'scripts' || key === 'regex' ? hubOpen && curTab === key :
+      !useNative && isStarPortTileActive(key, { hubOpen, globalTab: curTab, looksSubMode: curLooksSub }),
   );
 
   return (
     <section class="stm-topbar-dock" aria-label="快捷总控">
       <div class="stm-topbar-bento">
         {CURATED_TOPBAR_KEYS.map(({ key, short }) => {
+          if (key === 'scripts' || key === 'regex') {
+            const selected = hubOpen && curTab === key;
+            return <button key={key} type="button" class={`stm-topbar-tile ${selected ? 'active' : ''}`}
+              title={`打开「${short}」`} onClick={() => { if (selected) closeSheet(); else openGlobal(key); onAction?.(); }}>
+              <span class="stm-topbar-tile-ico"><i class={`fa-solid ${key === 'scripts' ? 'fa-scroll' : 'fa-code'} fa-fw`} aria-hidden="true" /></span>
+              <span class="stm-topbar-tile-lbl">{short}</span>
+            </button>;
+          }
           const d = DRAWERS.find((x) => x.key === key)!;
           const rKey = key as RoutableDrawerKey;
           const active = useNative
@@ -501,6 +520,16 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           <i class="fa-solid fa-microphone-lines fa-fw" aria-hidden="true" />
           <span>星声</span>
         </button>
+        <button type="button" class={`stm-ext-mini-pill ${beautyActive ? 'active' : ''}`} title="打开主题美化库"
+          onClick={() => {
+            requestedLooksTopTab.value = 'library';
+            requestedLooksSubMode.value = 'lib';
+            activeLooksSubMode.value = 'lib';
+            openGlobal('looks');
+            onAction?.();
+          }}>
+          <i class="fa-solid fa-palette fa-fw" aria-hidden="true" /><span>美化</span>
+        </button>
         {thirdPartyExts.map((x) => {
           const active = openExt.value.includes(x.id);
           const h = extButtonHandlers(x);
@@ -546,6 +575,16 @@ function FootMore({ version }: { version: string }) {
       </button>
       {open && (
         <Menu title="更多选项" cls="stn-foot-menu" menuRef={menuRef} onClose={() => setOpen(false)}>
+          {(['settings', 'backgrounds'] as const).map(key => (
+            <button key={key} type="button" role="menuitem" onClick={() => {
+              setOpen(false);
+              if (compact.value) setNavOpen(false);
+              if (nativeDrawersOn.value) openDrawer(key);
+              else openStarPortForTopbarKey(key);
+            }}>
+              <i class={`fa-solid ${key === 'settings' ? 'fa-user-gear' : 'fa-image'} fa-fw`} aria-hidden="true" /> {key === 'settings' ? '设置' : '背景'}
+            </button>
+          ))}
           <button type="button" role="menuitem" onClick={() => {
             setOpen(false);
             if (nativeDrawersOn.value) openDrawer('formatting');
@@ -568,11 +607,14 @@ function LeftColumn() {
   const [q, setQ] = useState('');
   const version = stVersion.value;
   const phone = compact.value;
+  const query = q.trim();
+  const searching = !!query && (!phone || navOpen.value);
+  const { Comp: Results, error, retry } = useLazyState(searching, loadDrawerSearch);
   const charTotal = (ctx().characters?.length ?? 0) + (ctx().groups?.length ?? 0);
   const autoClose = (e: MouseEvent) => {
     if (!phone) return;
     const el = (e.target as HTMLElement).closest('button, a');
-    if (!el || el.closest('.stn-left-head, .stm-left-sec-head, .stn-foot-more, .stn-recent-more')) return;
+    if (!el || el.closest('.stm-dsearch, .stm-left-search-wrap, .stn-left-head, .stm-left-sec-head, .stn-foot-more, .stn-recent-more')) return;
     setTimeout(() => setNavOpen(false), 0);
   };
 
@@ -605,10 +647,16 @@ function LeftColumn() {
       <div class="stm-left-search-wrap">
         <label class="stn-search stm-left-search">
           <i class="fa-solid fa-magnifying-glass" />
-          <input type="search" placeholder={leftMode.value === 'chats' ? '搜索对话记录…' : '搜索新导入角色…'} value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} />
+          <input type="search" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索" onKeyDown={e => {
+            if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); }
+          }} value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} />
         </label>
       </div>
 
+      {searching ? (Results
+        ? <Results query={query} onDone={() => { setQ(''); if (phone) setNavOpen(false); }} />
+        : <div class="stn-recent">{error ? <button type="button" onClick={retry}>重新载入搜索</button> : '正在加载搜索…'}</div>
+      ) : <>
       {/* 书架主入口 + 随机抽卡 */}
       <nav class="stm-left-nav stm-master-nav" aria-label="角色书架">
         <div class={`stm-master-shelf-row ${homeActive.value && !sheetOpen.value ? 'active' : ''}`}>
@@ -635,7 +683,7 @@ function LeftColumn() {
         </div>
       </nav>
 
-      {/* 第一层级精选 2×4 无框总控（7 个核心顶栏面板 + 星航台） */}
+      {/* 第一层级精选 2×4 无框总控（5 个核心顶栏面板 + 脚本、正则和星航台） */}
       <TavernTopBarDock onAction={() => { if (phone) setNavOpen(false); }} />
 
       <div class="stm-left-sec-head" role="tablist" aria-label="列表切换">
@@ -646,7 +694,8 @@ function LeftColumn() {
         </div>
       </div>
 
-      {leftMode.value === 'chats' ? <ChatList q={q} /> : <AddedList q={q} />}
+      {leftMode.value === 'chats' ? <ChatList q="" /> : <AddedList q="" />}
+      </>}
 
       <div class="stn-left-foot">
         <button type="button" class="stn-foot-btn" title="和酒馆助手临时聊几句，不会保存" onClick={openTemporaryChat}>

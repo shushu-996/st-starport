@@ -85,6 +85,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
 }
 
 export interface StitcherTargetRequest {
+  entryId?: string;
   name: string;
   seq: number;
 }
@@ -140,6 +141,9 @@ export function EmbeddedStitcherView({
         : '';
       if (targetRequest && explicitTarget) lastAppliedStitcherTargetSeq = targetRequest.seq;
       await m.mountInlineStitcher(hostRef.current, mode, explicitTarget, defaultTargetName ?? '');
+      if (alive && explicitTarget && targetRequest?.entryId && hostRef.current?.isConnected) {
+        m.editInlineSearchEntry(domain, explicitTarget, targetRequest.entryId);
+      }
       if (alive) {
         mountedOnceRef.current = true;
         setLoading(false);

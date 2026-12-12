@@ -1,0 +1,108 @@
+.sp-compass {
+  --sp-paper: var(--stnd-bg1);
+  --sp-ink: var(--stnd-text1);
+  --sp-accent: var(--stnd-accent);
+  --sp-line: var(--stnd-hairline);
+  --sp-quiet: var(--stnd-text2);
+  --sp-shadow: 0 3px 15px rgb(0 0 0 / .16);
+  position: fixed;
+  z-index: 100;
+  top: calc(env(safe-area-inset-top, 0px) + var(--topBarBlockSize, 48px) + 8px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 86px);
+  right: env(safe-area-inset-right, 0px);
+  left: env(safe-area-inset-left, 0px);
+  pointer-events: none;
+  color: var(--sp-ink);
+  text-shadow: none;
+  font-size: 14px; line-height: 1.4;
+}
+html.stn-look .sp-compass { --sp-paper: var(--stnd-bg2); }
+body.stn-shell:not(.stn-compact) .sp-compass { left: max(env(safe-area-inset-left, 0px), var(--stn-L)); }
+.sp-compass *, .sp-compass *::before { box-sizing: border-box; }
+.sp-compass button {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  font: inherit; color: inherit; background: none; border: none; margin: 0;
+  padding: 0; cursor: pointer; text-shadow: none; box-shadow: none;
+  -webkit-tap-highlight-color: transparent; user-select: none; touch-action: manipulation;
+}
+.sp-compass button[hidden] { display: none; }
+.sp-compass button:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: -3px; }
+.sp-compass :is(.sp-pin,.sp-rail) {
+  position: absolute; right: 0; top: var(--sp-offset);
+  transform: translateY(calc(-1 * var(--sp-offset)));
+  pointer-events: auto;
+}
+.sp-compass.is-left :is(.sp-pin,.sp-rail) { right: auto; left: 0; }
+.sp-compass .sp-pin {
+  width: 44px; height: 44px; border-radius: 50%; justify-content: flex-end;
+  touch-action: none; cursor: grab; padding: 0 2px; -webkit-touch-callout: none;
+}
+.sp-compass.is-left .sp-pin { justify-content: flex-start; }
+.sp-pin span {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--sp-paper); color: var(--sp-accent);
+  box-shadow: 0 1px 5px rgb(0 0 0 / .12), inset 0 0 0 1px var(--sp-line);
+}
+.sp-rail {
+  display: flex; flex-direction: column; width: 56px; max-height: 100%; margin: 0 6px; padding: 6px 0;
+  border-radius: 28px; box-shadow: var(--sp-shadow), inset 0 0 0 1px var(--sp-line);
+  background: var(--sp-paper); color: var(--sp-ink); overflow: hidden;
+}
+.sp-shortcuts, .sp-edit-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.sp-shortcuts { scrollbar-width: none; }
+.sp-shortcuts::-webkit-scrollbar { display: none; }
+.sp-compass .sp-rail button {
+  position: relative; flex-direction: column; gap: 3px; width: 100%; height: 46px;
+  font-size: 11px; line-height: 1.15; border-radius: 14px; white-space: nowrap;
+}
+.sp-rail button[data-entry="hub"], .sp-rail button[data-entry="paint"] { color: var(--sp-accent); }
+.sp-rail button[data-entry="hub"] { font-weight: 600; }
+.sp-rail button[data-entry="hub"]:not(:first-child)::before,
+.sp-rail .sp-shortcuts:not(:empty) + .sp-edit::before {
+  content: ""; position: absolute; top: 0; left: 16px; right: 16px; border-top: 1px solid var(--stnd-line);
+}
+.sp-rail button.sp-edit { color: var(--sp-quiet); }
+.sp-compass .sp-editor {
+  position: fixed; inset: 0; margin: auto; padding: 0; width: min(440px, calc(100dvw - 28px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  height: min(720px, 66.67dvh); max-height: calc(100dvh - 24px); max-width: none;
+  color: var(--sp-ink); background: var(--sp-paper); border: 0; border-radius: 20px;
+  box-shadow: var(--sp-shadow); pointer-events: auto; overflow: hidden; font-size: 14px; line-height: 1.35;
+}
+.sp-editor::backdrop { background: rgb(0 0 0 / .22); }
+.sp-edit-wrap { display: flex; flex-direction: column; height: 100%; }
+.sp-editor header {
+  display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; text-align: center;
+  flex: 0 0 52px; border-bottom: 1px solid var(--sp-line);
+}
+.sp-editor header strong { font-size: 16px; }
+.sp-editor header button { height: 100%; color: var(--sp-quiet); }
+.sp-editor header button:last-child { color: var(--sp-accent); font-weight: 600; }
+.sp-editor .sp-section { display: flex; align-items: center; justify-content: space-between; color: var(--sp-quiet); font-size: 12px; min-height: 44px; padding: 0 16px; }
+.sp-section b { color: var(--sp-ink); font-size: 14px; }
+.sp-section small, .sp-entry small { font-weight: normal; margin-left: 4px; color: var(--sp-quiet); }
+.sp-editor .sp-entry { display: flex; align-items: center; height: 44px; margin: 0 6px; gap: 10px; position: relative; }
+.sp-entry + .sp-entry::before { content: ""; position: absolute; left: 46px; right: 10px; top: 0; border-top: 1px solid var(--sp-line); }
+.sp-entry button { width: 44px; height: 44px; }
+.sp-entry .sp-minus { margin-right: -7px; }
+.sp-entry .sp-grip { color: var(--sp-quiet); margin-left: auto; cursor: grab; touch-action: none; }
+.sp-entry.sp-drop { background: var(--stnd-accent-soft); border-radius: 10px; }
+.sp-minus span, .sp-options span {
+  display: grid; place-items: center; font-size: 16px; line-height: 1;
+  width: 18px; height: 18px; border-radius: 50%; color: var(--sp-accent); background: var(--stnd-accent-soft);
+}
+.sp-more { border-top: 8px solid var(--stnd-bg3); margin-top: 8px; padding-top: 8px !important; }
+.sp-filter { display: flex; align-items: center; gap: 8px; margin: 6px 16px; padding: 0 10px; background: var(--stnd-bg3); border-radius: 10px; color: var(--sp-quiet); }
+.sp-compass .sp-filter input[type="search"] {
+  background: transparent; color: var(--sp-ink); border: none; box-shadow: none; padding: 0; margin: 0;
+  min-width: 0; width: 100%; height: 40px; font-size: 16px;
+}
+.sp-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; padding: 0 16px 8px; }
+.sp-editor .sp-options button { height: 46px; justify-content: flex-start; gap: 7px; border-bottom: 1px solid var(--sp-line); }
+.sp-options span { margin-left: auto; }
+.sp-editor .sp-reset { color: var(--sp-accent); width: 100%; min-height: 46px; font-size: 13px; }
+@media (hover: hover) {
+  .sp-compass button:not(.sp-pin):hover { background: var(--stnd-bg3); }
+}
+@media (max-height: 240px) {
+  .sp-compass { top: 8px; bottom: 8px; }
+}

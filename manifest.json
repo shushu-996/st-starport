@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.156.js",
-  "css": "dist/style-3.3.2-test.156.css",
+  "js": "dist/entry-3.3.2-test.158.js",
+  "css": "dist/style-3.3.2-test.158.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.156",
+  "version": "3.3.2-test.158",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！预设管理顶部切换会同步到酒馆，修复保存后重新生成还用旧条目的问题，保护保存期间的新编辑，区分卡内和全局预设。顺手修了世界书插入策略、保存提示和生成参数同步。"
+  "stn_whats_new": "来自喵喵大王的更新！左栏可搜角色、对话、预设与世界书条目、正则、脚本和扩展；美化、星绘、画廊、星声一键直达。在「设置 → 快捷入口设置」开启悬浮罗盘，快捷入口自己排。查到扩展更新后可直接全部更新。主题和角色总表新增时间排序，本卡脚本改用顶部标签。修复主题搜索被键盘挡住、换图挤字和平板旋转清空角色筛选，调整星绘和星声的平板布局。"
 }

@@ -6,6 +6,7 @@ export function mountInlineStitcher(
   defaultTargetName?: string,
 ): Promise<void>;
 export function pendingInlineStitcherTarget(domain: 'preset' | 'worldbook'): string | null;
+export function editInlineSearchEntry(domain: 'preset' | 'worldbook', owner: string, id: string): void;
 export function unmountInlineStitcher(): void;
 export function openStandaloneStitcherModal(
   initialMode?: 'manage' | 'manage_preset' | 'manage_wb' | 'preset' | 'worldbook' | 'convert',

@@ -156,8 +156,9 @@ export function resolveView(name: string): { view: ViewId; tab?: GlobalTab } | n
 /** 外部（如酒馆世界书抽屉或世界书详情）指定直达「星航台 › 世界书工作台」并自动选中的世界书名。 */
 export type WorldbookTab = 'manage' | 'stitch' | 'library';
 export type PresetTab = 'manage' | 'stitch' | 'convert' | 'params' | 'library';
-export const requestedWorldBook = signal<{ name: string; tab: WorldbookTab } | null>(null);
-export const requestedPreset = signal<{ name: string; tab: PresetTab; paramField?: 'context' | 'reply' } | null>(null);
+export const requestedDrawerRow = signal<import('../core/drawerSearch').RowTarget | null>(null);
+export const requestedWorldBook = signal<{ name: string; tab: WorldbookTab; entryId?: string } | null>(null);
+export const requestedPreset = signal<{ name: string; tab: PresetTab; entryId?: string; paramField?: 'context' | 'reply' } | null>(null);
 export const requestedModelsTab = signal<'connections' | 'bindings' | 'mvu' | null>(null);
 export const requestedRegex = signal<{ scope: 'all' | RegexScope; id?: string } | null>(null);
 export const activeLooksSubMode = signal<LooksSubMode>('lib');
@@ -174,17 +175,17 @@ export function openStarPortWardrobe(avatarId: string): void {
   openGlobal('personas', { asSheet: true, wardrobeAvatarId: avatarId });
 }
 
-export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions & { tab?: WorldbookTab }): void {
+export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions & { tab?: WorldbookTab; entryId?: string }): void {
   batch(() => {
     openGlobal('worlds', options);
-    requestedWorldBook.value = { name: bookName?.trim() ?? '', tab: options?.tab ?? 'manage' };
+    requestedWorldBook.value = { name: bookName?.trim() ?? '', tab: options?.tab ?? 'manage', ...(options?.entryId ? { entryId: options.entryId } : {}) };
   });
 }
 
-export function openStarPortPreset(presetName?: string, options?: GlobalOpenOptions & { tab?: PresetTab }): void {
+export function openStarPortPreset(presetName?: string, options?: GlobalOpenOptions & { tab?: PresetTab; entryId?: string }): void {
   batch(() => {
     openGlobal('presets', options);
-    requestedPreset.value = { name: presetName?.trim() ?? '', tab: options?.tab ?? 'manage' };
+    requestedPreset.value = { name: presetName?.trim() ?? '', tab: options?.tab ?? 'manage', ...(options?.entryId ? { entryId: options.entryId } : {}) };
   });
 }
 
@@ -212,6 +213,7 @@ export function openStarPortSettings(focus?: 'formatting', options?: GlobalOpenO
 }
 
 function clearWorkbenchRequests(): void {
+  requestedDrawerRow.value = null;
   requestedPreset.value = null;
   requestedWorldBook.value = null;
 }

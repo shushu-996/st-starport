@@ -11,7 +11,7 @@ import { StudioNumber } from '../StudioNumber';
 import { MobileStyles, type MobileStyleEditor } from './MobileStyles';
 import { MobileDirectorEditor } from './MobileDirectorEditor';
 import { useCardLocalHost } from './CardLocalNav';
-import { useStudioMobile } from '../useStudioMobile';
+import { useTouchStudio } from '../useStudioMobile';
 import { NaiFields, NaiSampler } from './NaiMobile';
 import { isNaiV5Medium } from '../../core/illust';
 import { StudioPicker, StudioServiceBinding } from './StudioConnections';
@@ -269,7 +269,7 @@ export function IllustGlobalPage() {
     setStPresetNames(listStChatPresetNames());
   }, []);
   const loadedStPreset = getLoadedStChatPresetName();
-  const mobile = useStudioMobile();
+  const mobile = useTouchStudio();
   const [editingDirector, setEditingDirector] = useState<false | {vault?: ApiVaultEntry}>(false);
   const [picker,setPicker] = useState<'director'|'image'|null>(null);
   const medium = isNaiV5Medium(cfg.naiModel);

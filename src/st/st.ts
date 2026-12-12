@@ -548,6 +548,7 @@ export interface StnSettings {
   toastOnCardSwitch: boolean;
   /** 三栏外壳（左栏 + 导航条）是否开启。只在宽于 1000px 的屏幕上生效。 */
   shellEnabled: boolean;
+  compass?: import('../core/compass').CompassPrefs;
   /** 手机上重排消息（头像到名字旁边、按钮到正文下面）。没设过 = 开。 */
   phoneMesLayout?: boolean;
   /** 已经提醒过「这个美化改了消息排版」的主题名（每个主题只提醒一次） */

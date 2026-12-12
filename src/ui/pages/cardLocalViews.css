@@ -38,3 +38,47 @@
   box-sizing:border-box; width:100%; min-width:0; min-height:38px; margin:0; padding:7px 0;
   border:0; border-radius:0; box-shadow:none; outline:none; background:transparent; color:var(--t1); font:inherit;
 }
+
+/* 本卡 → 脚本。顶部三等分导航，工具栏不挤占角色名。 */
+.stm-card-local .stm-cl-script-scopes {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); box-sizing:border-box;
+  width:100%; border-radius:14px; background:var(--g2);
+}
+.stm-card-local .stm-cl-script-scopes button {
+  position:relative; margin:0; padding:0 4px; min-width:0; min-height:48px; border:0; border-radius:14px;
+  color:var(--t2); font:inherit; font-size:15px; font-weight:500; background:transparent;
+  box-shadow:none; text-shadow:none; white-space:nowrap; cursor:pointer;
+}
+.stm-card-local .stm-cl-script-scopes button[aria-selected=true] {
+  color:var(--accent); font-weight:650;
+}
+.stm-card-local .stm-cl-script-scopes button[aria-selected=true]::after {
+  content:""; position:absolute; inset:auto auto 0 50%; transform:translateX(-50%);
+  width:24px; height:3px; border-radius:3px; background:currentColor;
+}
+.stm-card-local .stm-cl-script-scopes button:disabled { opacity:.45; cursor:default }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-card {
+  min-width:0; margin-inline:calc(-1 * var(--drawer-gap)); padding:0 calc(var(--drawer-gap) + 4px) 8px;
+  border:0; border-radius:0; box-shadow:none; background:var(--g2);
+}
+.stm-card-local[data-local-view="scripts"] .stm-rsp-card-head { min-height:50px; margin:0; border-bottom:1px solid var(--hair) }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-card-title { gap:9px; color:var(--t2); font-size:13px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-card-title > span { flex:none }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-card-title strong { white-space:normal; overflow-wrap:anywhere; font-size:15px; padding-block:10px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-count-pill { padding:0; background:transparent; margin-left:auto; font-size:12px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-master {
+  margin:0; padding:13px 0; background:transparent; border-radius:0; border-bottom:1px solid var(--hair);
+}
+.stm-card-local[data-local-view="scripts"] .stm-rsp-master b { font-size:14px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-master small { margin-top:4px; font-size:12px; line-height:1.5 }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-filter-row { min-height:44px; margin:0; gap:4px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-grp-trigger { min-width:0; flex:0 1 auto; padding-left:0 }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-muted-sm { color:var(--t2); font-size:14px; font-weight:600 }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-srch-ico { width:38px; height:38px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-srch-ico:not(.on) { background:transparent }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-srch-ico svg { width:18px; height:18px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-filter-row .stm-rsp-link-btn { min-height:38px; padding-inline:4px; font-size:14px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-empty { padding:14px 0 20px; font-size:14px }
+.stm-card-local[data-local-view="scripts"] .stm-rsp-filter-row .stm-rsp-link-btn::before {
+  content:""; display:inline-block; height:1.1em; margin-right:10px; vertical-align:middle; border-left:1px solid var(--hair);
+}

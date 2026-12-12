@@ -81,7 +81,7 @@ html.stn-look-light .ms-styles {
 .sp-im-styles-grid .sp-im-style-check {position:absolute;top:62px;left:8px;z-index:1}
 
 /* 复用原勾选器的同名处理、分组和批量按钮；只在手机画风页使用抽屉外观。 */
-@media (max-width:899px) {
+@media (max-width:899px), (pointer: coarse) and (hover: none) {
   .sp-illust-style-transfer.stm-style-editor-backdrop {
     --tr-bg:var(--stnd-bg1,#10131a);--tr-card:var(--stnd-bg2,#181d27);--tr-text:var(--stnd-text1,#eef2f8);
     --tr-sub:var(--stnd-text2,#9aa4b5);--tr-blue:var(--stnd-accent,#5e8ff7);

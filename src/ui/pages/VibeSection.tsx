@@ -37,7 +37,7 @@ import { Tag, Toggle } from '../common';
 import { Section } from './parts';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
-import { useStudioMobile } from '../useStudioMobile';
+import { useTouchStudio } from '../useStudioMobile';
 
 function resolveThumbSrc(path?: string): string {
   if (!path) return '';
@@ -64,7 +64,7 @@ export function VibeSection() {
   const [encodingItemId, setEncodingItemId] = useState<string | null>(null);
   const [syncingC8, setSyncingC8] = useState(false);
 
-  const mobile = useStudioMobile();
+  const mobile = useTouchStudio();
   const [query, setQuery] = useState('');
   const [groupQuery, setGroupQuery] = useState('');
   const [newGroup, setNewGroup] = useState('');

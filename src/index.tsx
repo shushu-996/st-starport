@@ -42,6 +42,8 @@ import { installChatSaves } from './shell/chatSaves';
 import { installRecentWatch } from './shell/recent';
 import { SheetHost } from './shell/Sheet';
 import { closeImport, importModalActive, importOpen } from './ui/quickImport';
+import { CompassHost } from './shell/CompassHost';
+import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { Shell, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
@@ -445,6 +447,7 @@ function installTauriTavernBackBridge(): void {
     if (paraEditorOpen()) { closeParaEditor(); return true; }
     if (naiInspectorOpen()) { closeNaiInspector(); return true; }
     if (importOpen()) { closeImport(); return true; }
+    if (compass.peek().enabled && dismissCompass()) return true;
     if (detailStack.value.length > 0) { goBack(); return true; }
     if (sheetOpen.value) { closeSheet(); return true; }
     if (!shellActive.value && panelOpen.value) { panelOpen.value = false; return true; }
@@ -531,10 +534,11 @@ async function init(): Promise<void> {
 
   initNativeDrawerMode();
   initShellState();
+  initCompass();
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';
   document.body.appendChild(shellRoot);
-  render(<><Shell /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><LazyBonusBoxHost /><IllustLightbox /><TtsMiniPlayer floating /><PureReadingHost /></>, shellRoot);
+  render(<><Shell /><CompassHost /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><LazyBonusBoxHost /><IllustLightbox /><TtsMiniPlayer floating /><PureReadingHost /></>, shellRoot);
 
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
   const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openFloorCatalog, setShellEnabled, reloadChatSafe };

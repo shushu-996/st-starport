@@ -34,15 +34,14 @@ function LocalScripts({ info }: { info?: CardInfo }) {
   const group = scope === 'character' ? info && cardGroup(info.avatar)
     : scope === 'preset' ? preset && presetGroup(preset) : currentGroups('global')[0];
   return <div class="stn-page">
-    <div class="stn-tabs" role="tablist" aria-label="脚本范围">
+    <div class="stm-cl-script-scopes" role="tablist" aria-label="脚本范围">
       {([['character', '角色卡'], ['preset', '预设'], ['global', '全局']] as const).map(([key, label]) =>
         <button type="button" key={key} role="tab" class={scope === key ? 'active' : ''} aria-selected={scope === key}
           disabled={key === 'character' && !info || key === 'preset' && !preset} onClick={() => setScope(key)}>{label}</button>)}
     </div>
     {!group ? <p class="stn-muted">没有找到对应的脚本列表。</p>
       : !group.editable ? <><p class="stn-muted">正在查看「{group.label}」。进入这张卡的聊天后才能修改脚本。</p><NodeRows g={group} /></>
-      : <><p class="stn-muted">{scope === 'global' ? '修改会影响所有角色。' : scope === 'preset' ? '共用「' + group.label + '」的角色都会受影响。' : '只修改「' + group.label + '」的脚本。'}</p>
-        <ScriptsMainCard key={scope + group.key} g={group} /></>}
+      : <ScriptsMainCard key={scope + group.key} g={group} />}
   </div>;
 }
 

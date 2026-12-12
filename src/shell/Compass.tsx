@@ -1,0 +1,221 @@
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { allItems, compassItems, defaultItems, moveItem, type CompassKey, type CompassPrefs } from '../core/compass';
+import { isTextEntryTarget } from '../core/mobileViewportGuard';
+import './compass.css';
+
+const paths = {
+  card: 'M2 5h20v14H2z M6 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M5 16q3-5 6 0 M14 10h5 M14 14h3',
+  paint: 'M3 3h18v18H3z M3 18l5-5 3 3 5-6 5 5 M8 7a1 1 0 1 0 .1 0',
+  bonus: 'M11 2Q10 10 2 11Q10 12 11 20Q12 12 20 11Q12 10 11 2Z M19 16v6 M16 19h6',
+  voice: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3 M9 22h6',
+  catalog: 'M3 5h18 M3 12h14 M3 19h10',
+  notebook: 'M5 2h15v20H5z M9 8h7 M9 12h5',
+  search: 'M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0 M16 16l6 6',
+  shelf: 'M2 4h5v16H2z M10 4v16 M13 5l4-1 5 15-4 1z',
+  worlds: 'M4 21V5q0-2 2-2h14v18H6a2 2 0 0 1 0-4h14 M16 10a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M12 6v8 M8 10h8',
+  presets: 'M2 5h6m4 0h10 M2 12h12m4 0h4 M2 19h6m4 0h10 M8 3h4v4H8z M14 10h4v4h-4z M8 17h4v4H8z',
+  scripts: 'M7 5l-6 7 6 7 M17 5l6 7-6 7 M14 3l-4 18',
+  regex: 'M15 2v12 M9.8 5l10.4 6 M9.8 11l10.4-6 M6 19a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0',
+  plugins: 'M3 9V4h6a3 3 0 1 1 6 0h5v6a3 3 0 1 0 0 6v5h-6a3 3 0 1 0-6 0H3v-6a3 3 0 1 0 0-6Z',
+  looks: 'M12 22A10 10 0 1 1 22 12Q22 16 16 16Q13 16 15 19Q16 22 12 22 M6 11h1 M10 7h1 M16 8h1',
+  personas: 'M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M4 21a8 8 0 0 1 16 0Z',
+  models: 'M9 3v5 M15 3v5 M5 8h14v3a7 7 0 0 1-14 0Z M12 18v4',
+  vars: 'M8 3Q5 3 5 7v2q0 3-3 3q3 0 3 3v2q0 4 3 4 M16 3q3 0 3 4v2q0 3 3 3q-3 0-3 3v2q0 4-3 4',
+  flow: 'M3 21V11 M11 21V3 M19 21V7',
+  edit: 'M3 21l1-6L17 2l5 5L9 20z M14 5l5 5',
+};
+function Icon({ id }: { id: CompassKey | 'edit' }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"
+    stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    {id === 'hub' ? <>
+      <circle cx="12" cy="12" r="10.5" stroke-width="1.4" />
+      <path d="M18.2 4.2L14 13.5 5.8 19.8 10 10.5Z" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="12" r="1.35" fill="var(--sp-paper)" stroke="none" />
+    </> : <path d={paths[id]} />}
+  </svg>;
+}
+
+interface Props {
+  prefs: CompassPrefs;
+  shell: boolean;
+  onChange: (patch: Partial<CompassPrefs>) => void;
+  onOpen: (id: CompassKey) => void;
+}
+
+export function Compass({ prefs, shell, onChange, onOpen }: Props) {
+  const [mode, setMode] = useState<'idle' | 'rail' | 'edit'>('idle');
+  const [typing, setTyping] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number; travel: number; moved: boolean }>();
+  const ignoreClick = useRef(false);
+  const available = allItems.filter(id => shell || (id !== 'search' && id !== 'shelf'));
+  const close = () => setMode('idle');
+  useLayoutEffect(() => {
+    if (mode === 'edit') return;
+    const keyboard = () => {
+      const busy = (navigator.maxTouchPoints > 0 || window.matchMedia('(pointer:coarse)').matches) && isTextEntryTarget(document.activeElement);
+      if (busy) close();
+      setTyping(busy);
+    };
+    keyboard();
+    document.addEventListener('focusin', keyboard);
+    document.addEventListener('focusout', keyboard);
+    return () => {
+      document.removeEventListener('focusin', keyboard);
+      document.removeEventListener('focusout', keyboard);
+    };
+  }, [mode]);
+  useLayoutEffect(() => {
+    if (mode !== 'rail') return;
+    const outside = (e: Event) => { if (!frame.current?.contains(e.target as Node)) close(); };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      requestAnimationFrame(() => frame.current?.querySelector('button')?.focus({ preventScroll: true }));
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [mode]);
+
+  if (typing && mode !== 'edit') return null;
+  return <div class={'sp-compass' + (prefs.left ? ' is-left' : '')} ref={frame}
+    style={{ '--sp-offset': prefs.y * 100 + '%' }}>
+    {mode === 'idle' && <button type="button" class="sp-pin" aria-label="展开快捷入口" title="快捷入口 · 拖动可换边"
+      onPointerDown={e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        ignoreClick.current = false;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: Math.max(1, frame.current!.clientHeight - 44), moved: false };
+      }}
+      onPointerMove={e => {
+        const d = drag.current;
+        if (!d || e.pointerId !== d.id) return;
+        const x = e.clientX - d.x, y = e.clientY - d.y;
+        if (!d.moved && Math.hypot(x, y) < 7) return;
+        d.moved = true;
+        e.currentTarget.style.translate = x + 'px ' + y + 'px';
+      }}
+      onLostPointerCapture={e => {
+        if (drag.current?.id !== e.pointerId) return;
+        drag.current = undefined;
+        e.currentTarget.style.translate = '';
+      }}
+      onPointerUp={e => {
+        const d = drag.current;
+        if (!d || e.pointerId !== d.id) return;
+        drag.current = undefined;
+        e.currentTarget.style.translate = '';
+        if (d.moved) {
+          ignoreClick.current = true;
+          onChange({ left: e.clientX < window.innerWidth / 2, y: prefs.y + (e.clientY - d.y) / d.travel });
+        }
+      }}
+      onClick={e => {
+        if (ignoreClick.current && e.detail) { ignoreClick.current = false; return; }
+        setMode('rail');
+      }}><span><Icon id="hub" /></span></button>}
+    {mode === 'rail' && <nav class="sp-rail" aria-label="快捷入口">
+      <div class="sp-shortcuts">
+        {prefs.items.filter(id => available.includes(id)).map(id =>
+          <button type="button" key={id} data-entry={id}
+            title={id === 'voice' ? '打开星声工坊，不自动朗读' : id === 'bonus' ? '打开番外工坊，不自动抽取' : compassItems[id]}
+            onClick={() => { close(); onOpen(id); }}>
+            <Icon id={id} />{compassItems[id]}
+          </button>)}
+      </div>
+      <button type="button" class="sp-edit" onClick={() => setMode('edit')}><Icon id="edit"/>编辑</button>
+      <button type="button" hidden data-compass-back onClick={close}>收起</button>
+    </nav>}
+    {mode === 'edit' && <Editor selected={prefs.items} available={available}
+      done={items => { if (items) onChange({ items }); setMode('rail'); }} />}
+  </div>;
+}
+
+function Editor({ selected, available, done }: {
+  selected: CompassKey[]; available: CompassKey[]; done: (items?: CompassKey[]) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState(selected);
+  const [q, setQ] = useState('');
+  const [drop, setDrop] = useState(-1);
+  const dragId = useRef<number>();
+  const choices = available.filter(id => !draft.includes(id) && compassItems[id].toLowerCase().includes(q.trim().toLowerCase()));
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  return <dialog class="sp-editor" aria-label="编辑快捷入口" ref={dialog}
+    onCancel={e => { e.preventDefault(); done(); }}
+    onClick={e => { if (e.target === e.currentTarget) done(); }}>
+    <div class="sp-edit-wrap">
+      <header>
+        <button type="button" data-compass-back onClick={() => done()}>取消</button>
+        <strong>编辑快捷入口</strong>
+        <button type="button" onClick={() => done(draft)}>完成</button>
+      </header>
+      <div class="sp-edit-scroll">
+        <div class="sp-section"><b>已添加 <small>{draft.length}</small></b>拖动右侧调整顺序</div>
+        {draft.map((id, i) => <div key={id} class={'sp-entry' + (drop === i ? ' sp-drop' : '')} data-row={i}>
+          <button type="button" class="sp-minus" aria-label={'移除' + compassItems[id]}
+            onClick={() => setDraft(draft.filter(key => key !== id))}><span>−</span></button>
+          <Icon id={id} />{compassItems[id]}{!available.includes(id) && <small>仅三栏</small>}
+          <button type="button" class="sp-grip" aria-label={'排序' + compassItems[id]} title="拖动或按上下键排序"
+            onKeyDown={e => {
+              if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+              e.preventDefault();
+              setDraft(moveItem(draft, i, i + (e.key === 'ArrowUp' ? -1 : 1)));
+              const handle = e.currentTarget;
+              requestAnimationFrame(() => { handle.focus(); handle.scrollIntoView({ block: 'nearest' }); });
+            }}
+            onPointerDown={e => {
+              if (!e.isPrimary || e.button !== 0) return;
+              dragId.current = e.pointerId;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDrop(i);
+            }}
+            onPointerMove={e => {
+              if (dragId.current !== e.pointerId) return;
+              const scroll = e.currentTarget.closest('.sp-edit-scroll')!;
+              const rect = scroll.getBoundingClientRect();
+              if (e.clientY < rect.top + 24) scroll.scrollTop -= 10;
+              else if (e.clientY > rect.bottom - 24) scroll.scrollTop += 10;
+              const first = scroll.querySelector('[data-row]')!.getBoundingClientRect();
+              setDrop(Math.max(0, Math.min(draft.length - 1, Math.floor((e.clientY - first.top) / first.height))));
+            }}
+            onPointerUp={e => {
+              if (dragId.current !== e.pointerId) return;
+              dragId.current = undefined;
+              setDraft(moveItem(draft, i, drop));
+              setDrop(-1);
+            }}
+            onLostPointerCapture={e => {
+              if (dragId.current === e.pointerId) { dragId.current = undefined; setDrop(-1); }
+            }}>
+            <svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true">
+              {[4, 10, 16].map(y => <g key={y}><circle cx="5" cy={y} r="1.4"/><circle cx="11" cy={y} r="1.4"/></g>)}
+            </svg>
+          </button>
+        </div>)}
+        <div class="sp-section sp-more"><b>可添加</b>不必填满所有位置</div>
+        <label class="sp-filter"><Icon id="search"/><input type="search" aria-label="搜索其他入口" placeholder="搜索其他入口" value={q}
+          onInput={e => setQ(e.currentTarget.value)}/></label>
+        <div class="sp-options">
+          {choices.map(id => <button key={id} type="button" aria-label={'添加' + compassItems[id]}
+            onClick={() => setDraft([...draft, id])}><Icon id={id}/>{compassItems[id]}<span>+</span></button>)}
+        </div>
+        {!choices.length && <div class="sp-section">{q.trim() ? '没有匹配的入口' : '已全部添加'}</div>}
+        <button type="button" class="sp-reset" onClick={() => { setDraft([...defaultItems]); setQ(''); }}>恢复默认顺序和入口</button>
+      </div>
+    </div>
+  </dialog>;
+}
