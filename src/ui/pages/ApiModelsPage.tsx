@@ -1,3 +1,4 @@
+import { useCardLocal } from './CardLocalNav';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, settings, toast, type Any } from '../../st/st';
 import { archiveVersion, presetNames, thumbnailUrl } from '../../tools/cards/cards';
@@ -143,7 +144,8 @@ function ModelPicker({ target, onClose, onUse, saving }: {
 export function ApiModelsPage() {
   void archiveVersion.value;
   void apiLiveTick.value;
-  const reqTab = requestedModelsTab.value;
+  const local = useCardLocal();
+  const reqTab = local ? null : requestedModelsTab.value;
   const [tab, setTab] = useState<ModelsTab>(() => reqTab ?? 'connections');
   useEffect(() => {
     if (!reqTab) return;
@@ -214,9 +216,9 @@ export function ApiModelsPage() {
         <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="模型绑定范围">
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
-          <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+          {!local && <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
             原生面板 ↗
-          </button>
+          </button>}
         </div>
         <div class="stm-api-v5-card">
           <header class="stm-api-v5-between"><strong>{scope === 'card' ? '角色卡专用模型' : '预设专用模型'}</strong>

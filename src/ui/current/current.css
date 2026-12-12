@@ -1,0 +1,486 @@
+/* 当前对话只使用星港现有的表面、文字和强调色。保留宿主定义的侧栏定位及键盘高度。 */
+.stn-panel.stm-current {
+  --drawer-gap: 12px;
+  --drawer-inset: 14px;
+  --drawer-wash: color-mix(in srgb, var(--accent) 11%, var(--g2));
+  --drawer-accent: color-mix(in srgb, var(--accent) 84%, var(--t1));
+  background: var(--g1);
+}
+.stn-panel.stm-current .stn-dock-titlebar {
+  flex: none;
+  min-height: 54px;
+  gap: 5px;
+  padding: 6px 10px 6px 14px;
+  background: var(--g2);
+  border-bottom: 0;
+}
+.stm-current .stn-dock-titlebar .stn-titlebar-title { min-width: 0; gap: 6px; color: var(--t1); font-size: 17px; }
+.stm-current .stn-dock-titlebar .stn-titlebar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stm-current .stn-dock-titlebar .stm-masthead { gap: 6px; padding: 0; max-width: 100%; }
+.stm-current .stn-dock-titlebar .stm-masthead b { font-size: 18px; letter-spacing: .4px; }
+.stm-current .stn-dock-titlebar :is(.stm-masthead-sub, .stm-masthead-sep) { display: block; font-size: 14px; }
+.stm-current .stn-dock-titlebar .stn-title-who {
+  display: inline-grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  margin: 0 1px;
+  background: var(--g1);
+  border-radius: 50%;
+  object-fit: cover;
+}
+.stm-current .stn-dock-titlebar :is(.stn-titlebar-x, .stn-titlebar-btn, .stn-titlebar-back),
+.stm-current .stm-current-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  color: var(--t2);
+  background: transparent;
+  border-radius: 11px;
+  cursor: pointer;
+  font-size: 16px;
+}
+.stm-current .stn-dock-titlebar .stn-titlebar-back { margin-left: -7px; font-size: 0; gap: 0; }
+.stm-current .stn-dock-titlebar .stn-titlebar-back i { font-size: 16px; }
+.stn-panel.stm-current > .stn-body {
+  min-height: 0;
+  padding: var(--drawer-gap) var(--drawer-gap) calc(25px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  scroll-padding: 14px;
+}
+.stn-panel.stm-current.is-root > .stn-body {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+.stm-current .stm-current-bottom {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 20px var(--drawer-gap) calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  background: linear-gradient(transparent, var(--g1) 72%);
+  pointer-events: none;
+}
+.stm-current .stm-current-bottom nav {
+  display: flex;
+  align-items: stretch;
+  height: 53px;
+  gap: 2px;
+  padding: 5px;
+  box-sizing: border-box;
+  background: var(--g2);
+  border-radius: 40px;
+  box-shadow: 0 5px 22px #10213e1f, 0 1px 4px #1324410a;
+  pointer-events: auto;
+}
+.stm-current :is(.stm-current-bottom, .stm-current-hero, .stm-current-section, .stm-current-lane) button,
+.stm-current :is(.stm-current-line, .stm-current-more) {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  text-shadow: none;
+  box-shadow: none;
+  cursor: pointer;
+  min-width: 0;
+  padding: 0;
+}
+.stm-current .stm-current-bottom button {
+  flex: 1 1 0;
+  font-size: 15px;
+  font-weight: 540;
+  color: var(--t2);
+  border-radius: 40px;
+  white-space: nowrap;
+}
+.stm-current .stm-current-bottom button[aria-current="page"] { background: var(--accent); color: white; font-weight: 640; }
+.stm-current .stm-current-box {
+  padding: 0 var(--drawer-inset);
+  background: var(--g2);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px #1b294608;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stm-current .stm-current-pad { padding-block: var(--drawer-inset); }
+.stm-current .stm-current-property { margin-top: 14px; }
+.stm-current .stm-current-property small { color: var(--t2); font-size: 13px; }
+.stm-current .stm-current-all-tags { color: var(--drawer-accent); margin: 0 0 12px; }
+.stm-current .stm-current-hero { padding-block: 15px; }
+.stm-current .stm-current-intro { display: flex; align-items: center; gap: 14px; }
+.stm-current .stm-current-cover {
+  display: block;
+  flex: none;
+  width: 78px;
+  height: 99px;
+  border-radius: 10px;
+  background: var(--g1);
+  box-shadow: 0 3px 9px #12234f18;
+  overflow: hidden;
+}
+.stm-current .stm-current-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.stm-current .stm-current-meta { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.stm-current .stm-current-name, .stm-current .stm-current-credit { display: flex; gap: 5px; align-items: center; }
+.stm-current .stm-current-name b, .stm-current .stm-current-credit :is(span, button), .stm-current .stm-current-tags {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: left;
+  min-width: 0;
+}
+.stm-current .stm-current-name b { flex: 1; font-size: 22px; line-height: 1.35; letter-spacing: .4px; }
+.stm-current .stm-current-name .stm-current-icon { width: 32px; height: 32px; font-size: 16px; background: var(--g1); }
+.stm-current .stm-current-credit { color: var(--t2); font-size: 13px; }
+.stm-current .stm-current-credit button, .stm-current .stm-current-tags {
+  font-size: 13px;
+  min-height: 25px;
+  color: var(--drawer-accent);
+}
+.stm-current .stm-current-credit i, .stm-current .stm-current-section i { font-size: 10px; }
+.stm-current .stm-current-acts { display: flex; gap: 9px; margin-top: 13px; }
+.stm-current .stm-current-acts button {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border-radius: 11px;
+  min-height: 39px;
+  font-size: 14px;
+  background: var(--g1);
+  color: var(--t1);
+}
+.stm-current .stm-current-acts button:first-child { color: var(--drawer-accent); background: var(--drawer-wash); }
+.stm-current .stm-current-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 4px 7px;
+  font-size: 13px;
+  color: var(--t2);
+}
+.stm-current .stm-current-section:first-child { padding-top: 1px; }
+.stm-current .stm-current-section button { color: var(--drawer-accent); padding: 7px 4px; margin: -7px -4px; }
+.stm-current .stm-current-section b { font-weight: 560; }
+.stm-current .stm-current-box > .stn-pick { margin: 0; padding: 0; border: 0; min-width: 0; }
+.stm-current .stm-current-box > :is(.stn-pick, .stm-current-line) + :is(.stn-pick, .stm-current-line),
+.stm-current .stm-current-lane + .stm-current-lane,
+.stm-current .stm-current-lane .stm-current-line + .stm-current-line { border-top: 1px solid var(--hair); }
+.stm-current .stm-current-box button.stn-pick-row[data-pick-key], .stm-current button.stm-current-line {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 51px;
+  gap: 9px;
+  margin: 0;
+  padding: 11px 0;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--t1);
+  background: none;
+  box-shadow: none;
+  border: 0;
+  cursor: pointer;
+}
+.stm-current .stm-current-box button.stn-pick-row[data-pick-key] > .stn-pick-k,
+.stm-current .stm-current-line .stm-current-label {
+  flex: 1 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 540;
+  color: var(--t1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.stm-current .stm-current-box button.stn-pick-row[data-pick-key] > .stn-pick-v,
+.stm-current .stm-current-line .stm-current-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 58%;
+  display: block;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--t2);
+}
+.stm-current .stm-current-line > i:first-child, .stm-current .stn-pick-row > i.stn-pick-icon {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--t2);
+}
+.stm-current .stm-current-box .stn-pick-row > .stn-pick-lead { width: 23px; height: 23px; object-fit: cover; flex: none; border-radius: 50%; }
+.stm-current .stm-current-box .stn-pick-row > i.stn-pick-ar, .stm-current .stm-current-line i:last-child {
+  color: var(--t3);
+  font-size: 12px;
+  flex: none;
+}
+.stm-current .stm-current-edit { padding-block: 12px; }
+.stm-current .stm-current-edit .stm-card-desc-editor { margin: 0; padding: 0; border: none; background: transparent; }
+.stm-current .stm-current-edit .stm-desc-textarea { min-height: 45vh; }
+.stm-current .stm-current-home .stm-revert-bar { background: transparent; border: none; padding: 10px 4px; margin: 0; }
+.stm-current .stm-current-rules :is(.stn-fold, .stn-fold-list) { min-width: 0; }
+.stm-current :is(.stm-current-line, .stn-pick-row, .stm-current-acts button, .stm-current-icon, .stm-current-lane > button):active { opacity: .68; }
+
+/* 一次打开一个任务分区，不在窄屏堆积分类胶囊。 */
+.stm-current .stm-current-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 var(--drawer-inset);
+  background: var(--g2);
+  border-radius: 14px;
+  margin-bottom: 11px;
+  min-height: 45px;
+  color: var(--t2);
+}
+.stm-current .stm-current-search input[type=search] {
+  min-width: 0;
+  flex: 1;
+  width: 0;
+  margin: 0;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--t1);
+  font: inherit;
+  font-size: 15px !important;
+}
+.stm-current .stm-current-search input[type=search]::-webkit-search-cancel-button { display: none; }
+.stm-current .stm-current-count { margin: 0 4px 8px; color: var(--t2); }
+.stm-current .stm-current-lane > button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  text-align: left;
+  padding: 13px 0;
+  width: 100%;
+  min-height: 71px;
+}
+.stm-current .stm-current-lane > button i:first-child {
+  display: grid; place-items: center;
+  color: var(--drawer-accent);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  font-size: 16px;
+  background: var(--drawer-wash);
+}
+.stm-current .stm-current-lane > button span { flex: 1; font-weight: 620; font-size: 15.5px; }
+.stm-current .stm-current-lane > button i:last-child { color: var(--t3); font-size: 12px; }
+.stm-current .stm-current-lane > button[aria-expanded=true] { color: var(--drawer-accent); }
+.stm-current .stm-current-lane > button[aria-expanded=true] i:last-child { transform: rotate(180deg); color: inherit; }
+.stm-current .stm-current-lane > div { margin: -4px 0 7px 47px; }
+.stm-current .stm-current-lane button.stm-current-line { min-height: 46px; }
+.stm-current .stm-current-find small { display: block; color: var(--t2); font-size: 13px; font-weight: 400; margin-top: 3px; }
+.stm-current .stm-current-find .stm-current-line .stm-current-label { flex: 1 1 auto; white-space: normal; }
+.stm-current .stm-current-find .stm-current-value { font-size: 13px; }
+.stm-current .stm-current-more { min-height: 44px; width: 100%; color: var(--drawer-accent); font-size: 14px; }
+
+/* 管理和快捷选择器占用右栏，不覆盖桌面聊天。 */
+.stm-current .stm-current-shade {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: #0a152548;
+  z-index: 20;
+}
+.stm-current .stm-current-sheet {
+  flex: 1;
+  min-width: 0;
+  max-height: 92%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--drawer-gap) calc(12px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  border-radius: 20px 20px 0 0;
+  background: var(--g2);
+  color: var(--t1);
+}
+.stm-current .stm-current-sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0 7px 8px;
+  font-size: 16px;
+  border-bottom: 1px solid var(--hair);
+}
+.stm-current .stm-current-sheet-body { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.stm-current .stm-current-sheet-body :is(.stm-more-item, .stm-card-export-row) { min-height: 44px; font-size: 14px; }
+.stm-current .stm-current-sheet-body .stm-more-item i { margin-right: 6px; }
+.stm-current .stm-current-photo img { display: block; max-width: 100%; max-height: 50vh; margin: 10px auto; border-radius: 12px; }
+
+/* 二级控件始终留在正文上部，不能和一级底栏重叠。 */
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) {
+  position: static;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  gap: 0;
+  min-height: 43px;
+  background: var(--g2);
+  box-shadow: none;
+  border: 0;
+  border-radius: 12px;
+  transform: none;
+  backdrop-filter: none;
+  z-index: auto;
+}
+/* 桌面三栏也可能只有 320px 宽，不能用整个 viewport 来猜右栏的列数。 */
+.stn-panel.stm-current > .stm-current-tabs[role="tablist"] {
+  width:auto; margin:var(--drawer-gap) var(--drawer-gap) 0;
+}
+.stn-panel.stm-current .stm-backend-segbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.stn-panel.stm-current .stm-backend-segbar > button {
+  min-width:0; padding:5px 4px; line-height:1.4; white-space:normal; overflow-wrap:anywhere;
+}
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) > button[role="tab"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 540;
+  background: transparent;
+  color: var(--t2);
+  box-shadow: none;
+}
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) > button[aria-selected="true"] { color: var(--drawer-accent); }
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) > button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 22px;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 3px;
+}
+.stn-panel.stm-current :is(.stm-studio-segbar, .stm-nb-subtabs) > button > i { display: none; }
+/* 桌面配置页带步骤编号与预设数量，按实宽分配，拖窄时整项换行而不是截掉字。 */
+.stn-panel.stm-current .stn-page:is(.stm-illust-studio, .stm-voice-studio) > .stm-studio-segbar { flex-wrap: wrap; }
+.stn-panel.stm-current .stn-page:is(.stm-illust-studio, .stm-voice-studio) > .stm-studio-segbar > button[role="tab"] {
+  min-height: 41px;
+  flex: 1 0 auto;
+  padding-inline: 3px;
+}
+@container (max-width: 427px) {
+  .stn-panel.stm-current .stn-page.stm-illust-studio > .stm-studio-segbar > button[role="tab"] { min-width: 26%; }
+}
+.stn-panel.stm-current .stm-nb-topbar { flex-direction: column; align-items: stretch; }
+.stn-panel.stm-current .stm-nb-top-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.stn-panel.stm-current .stm-nb-top-acts button { flex: 1 0 auto; }
+@container (max-width: 355px) {
+  .stn-panel.stm-current .stn-page.stm-voice-studio > .stm-studio-segbar > button[role="tab"] { min-width: 40%; }
+  .stn-panel.stm-current .stn-dock-titlebar { padding-inline: 9px 7px; gap: 3px; }
+  .stn-panel.stm-current .stn-dock-titlebar .stm-masthead { gap: 4px; }
+  .stn-panel.stm-current .stm-masthead .stm-masthead-sub { font-size: 13px; }
+  .stn-panel.stm-current .stn-dock-titlebar .stm-masthead b { font-size: 16px; }
+  .stn-panel.stm-current .stn-dock-titlebar .stn-title-who { width: 20px; height: 20px; }
+  .stn-panel.stm-current .stn-dock-titlebar :is(.stn-titlebar-x, .stn-titlebar-btn) { width: 32px; }
+  .stn-panel.stm-current .stn-body { --drawer-gap: 9px; --drawer-inset: 12px; }
+  .stm-current .stm-current-intro { gap: 11px; }
+  .stm-current .stm-current-cover { width: 65px; height: 91px; }
+  .stm-current .stm-current-box button.stn-pick-row[data-pick-key], .stm-current button.stm-current-line { gap: 7px; }
+}
+
+.stm-current .stm-current-hero .stm-current-tags { color:var(--drawer-accent); }
+.stm-current .stm-current-original { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.stm-current .stm-current-original label { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; font-size:14px; color:var(--t1); }
+.stm-current .stm-current-original :is(input,textarea) {
+  min-width:0; width:100%; box-sizing:border-box; margin:0; padding:10px; font:inherit; line-height:1.6;
+  resize:vertical; background:var(--g1); color:var(--t1); border:1px solid var(--hair); border-radius:10px;
+}
+.stm-current .stm-current-original small { margin-top:-9px; color:var(--t2); font-size:12px; }
+.stm-current .stm-current-save { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.stm-current .stm-current-save .stm-ghost-pill { min-height:36px; padding:6px 16px; }
+.stn-panel.stm-current .stm-current-director {
+  border-top:1px solid var(--hair);
+  padding:10px 0;
+  margin-top:6px;
+}
+
+/* 配图只让楼层和两个常用按钮占据首屏，单项参数就地展开。 */
+.stm-current .stm-draw-face { min-width:0; color:var(--t1); }
+.stm-current .stm-draw-lead, .stm-current .stm-draw-manual, .stm-current .stm-draw-foldbody {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px;
+}
+.stm-current .stm-draw-pick { display:flex; align-items:center; gap:10px; font-size:14px; }
+.stm-current .stm-draw-pick b { flex:none; font-weight:600; }
+.stm-current .stm-draw-pick .stm-floor-pick {
+  flex:1 1 auto; width:0; min-width:0; max-width:none; margin:0;
+  border:0; text-align:right; color:var(--drawer-accent); background-color:transparent; font-size:14px;
+}
+.stm-current .stm-draw-preview { width:100%; background:none; padding:0; border:none; cursor:pointer; }
+.stm-current .stm-draw-preview img { display:block; width:100%; max-height:200px; border-radius:10px; object-fit:cover; }
+.stm-current .stm-draw-snippet { padding:0; margin:0; line-height:1.65; color:var(--t1); font-size:14px; word-break:break-word; }
+.stm-current .stm-draw-buttons { display:flex; gap:8px; flex-wrap:wrap; }
+.stm-current .stm-draw-buttons button.stn-btn {
+  flex:1 0 auto; min-width:0; min-height:39px; height:auto; padding:7px 10px;
+  margin:0; white-space:normal; border-radius:10px; font-size:14px; line-height:1.5;
+}
+.stm-current .stm-draw-buttons .stm-draw-hand { background:var(--g1); color:var(--t1); }
+.stm-current .stm-draw-buttons .stm-draw-hand[aria-expanded=true] { background:var(--drawer-wash); color:var(--drawer-accent); }
+.stm-current .stm-draw-face .stm-current-box > * + :is(.stm-draw-fold,.stm-current-line) { border-top:1px solid var(--hair); }
+.stm-current .stm-draw-fold { margin:0; border:0; padding:0; }
+.stm-current .stm-draw-fold > summary, .stm-current .stm-draw-auto {
+  display:flex; width:100%; align-items:center; box-sizing:border-box; gap:9px; min-height:51px;
+  margin:0; padding:10px 0; min-width:0; font-size:14px; font-weight:540; cursor:pointer; color:var(--t1);
+}
+.stm-current .stm-draw-fold > summary::-webkit-details-marker { display:none; }
+.stm-current .stm-draw-fold > summary > i { width:16px; flex:none; text-align:center; color:var(--t2); }
+.stm-current .stm-draw-fold > summary > span {
+  color:var(--t2); flex:0 1 auto; min-width:0; margin-left:auto; overflow:hidden; white-space:nowrap;
+  text-overflow:ellipsis; font-size:14px; font-weight:400; max-width:56%;
+}
+.stm-current .stm-draw-fold > summary::after {
+  content:''; display:block; width:6px; height:6px; border:solid var(--t2); border-width:0 1.5px 1.5px 0;
+  transform:rotate(-45deg); margin:0 5px 0 0; opacity:.75; flex:none;
+}
+.stm-current .stm-draw-fold > summary:not(:has(span))::after { margin-left:auto; }
+.stm-current .stm-draw-fold[open] > summary::after { transform:rotate(45deg); }
+.stm-current .stm-draw-fold[open] > summary { color:var(--drawer-accent); }
+.stm-current .stm-draw-foldbody { padding-bottom:12px; }
+.stm-current .stm-draw-foldbody :is(.stm-chat-backend-bar,.stm-illust-editor-grid), .stm-current .stm-draw-manual .stm-illust-editor-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); min-width:0;
+}
+.stm-current .stm-draw-foldbody .stm-chat-backend-bar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.stm-current .stm-draw-face .stm-draw-auto {
+  justify-content:space-between; cursor:default; background:transparent; border-radius:0; border:0;
+}
+.stm-current .stm-draw-face .stm-draw-auto .stn-switch-text span { font-size:14px; }
+.stm-current .stm-draw-face :is(select,textarea,.stn-field,.stn-switch-text) { min-width:0; max-width:100%; }
+.stm-current .stm-draw-face .stn-switch-row { flex-wrap:wrap; }

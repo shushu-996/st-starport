@@ -1,3 +1,4 @@
+import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 正则页核心视图：
  * - RegexHubSection：「当前生效」主卡片（来源分段 + 多分组可搜索弹层 + 双可折叠状态区 + 统一整理模式 + ✨ 一键分组 + 迁移/备份删除）
@@ -620,7 +621,8 @@ export function SubRegexManagerModal({
   );
 }
 
-export function RegexHubSection() {
+export function RegexHubSection({ initialScope, initialId, globalOnly }: { initialScope?: RegexScope; initialId?: string; globalOnly?: boolean } = {}) {
+  const local = useCardLocal();
   const tick = regexHubTick.value;
   const char = currentCharacter();
   const report = envReport.value;
@@ -634,7 +636,7 @@ export function RegexHubSection() {
   // 仅首次加载未完成时显示骨架占位；后续开关/保存触发的静默同步原位更新，绝不把列表清空闪回「正在读取…」
   const loading = loadedKey === '';
 
-  const [scope, setScope] = useState<'all' | RegexScope>('all');
+  const [scope, setScope] = useState<'all' | RegexScope>(globalOnly ? 'global' : initialScope ?? 'all');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -652,8 +654,8 @@ export function RegexHubSection() {
   const [autoGroupOpen, setAutoGroupOpen] = useState(false);
   const [migrateOpen, setMigrateOpen] = useState(false);
 
-  const request = requestedRegex.value;
-  const pendingRevealKey = useRef<string | null>(null);
+  const request = local || globalOnly ? null : requestedRegex.value;
+  const pendingRevealKey = useRef<string | null>(initialId && initialScope ? `${initialScope}:${initialId}` : null);
 
   useEffect(() => {
     if (!request || requestedRegex.peek() !== request) return;
@@ -670,8 +672,9 @@ export function RegexHubSection() {
   useEffect(() => {
     let active = true;
     void loadAllScopedRegexes().then(
-      (next) => {
+      (loaded) => {
         if (!active) return;
+        const next = globalOnly ? loaded.filter(item => item.scope === 'global') : loaded;
         setItems(next);
         setLoadError(false);
         setLoadedKey(loadKey);
@@ -691,7 +694,7 @@ export function RegexHubSection() {
     return () => {
       active = false;
     };
-  }, [loadKey]);
+  }, [loadKey, globalOnly]);
 
   const globalItems = useMemo(() => items.filter((x) => x.scope === 'global'), [items]);
 
@@ -1020,9 +1023,9 @@ export function RegexHubSection() {
 
         <div class="stm-rsp-card-meta-row">
           <span class="stm-rsp-muted-sm">启用 {enabledTotal} / {items.length}</span>
-          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
+          {!local && <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
             原生正则面板 ↗
-          </button>
+          </button>}
         </div>
 
         {(searchOpen || Boolean(q)) && (
@@ -1039,7 +1042,7 @@ export function RegexHubSection() {
 
         <div class="stm-rsp-filter-row">
           <div class="stm-rsp-scope-seg" role="tablist" aria-label="正则来源筛选">
-            {SCOPE_TABS.map((tab) => (
+            {SCOPE_TABS.filter(tab => !globalOnly || tab.id === 'global').map((tab) => (
               <button
                 key={tab.id}
                 type="button"

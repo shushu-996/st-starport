@@ -1,3 +1,4 @@
+import { useCardOverlay } from './pages/CardLocalNav';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -15,12 +16,14 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const { host, backdrop } = useCardOverlay(onClose, busy);
   useLayoutEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
+    if (host) dialog?.show();
+    else dialog?.showModal();
     return () => dialog?.close();
-  }, []);
-  return createPortal(
+  }, [host]);
+  const node = (
     <dialog ref={ref} class={`stn-scope sp-im-sheet ${full ? 'is-full' : ''} ${className}`} aria-label={title}
       onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}
       onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
@@ -36,7 +39,10 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
       </header>
       <div class="sp-im-body">{children}</div>
       {footer && <footer class="sp-im-ft">{footer}</footer>}
-    </dialog>, document.body);
+    </dialog>
+  );
+  return createPortal(host ? <div ref={backdrop} class="stm-card-local-overlay"
+    onClick={e => { if (!busy && e.currentTarget === e.target) onClose(); }}>{node}</div> : node, host ?? document.body);
 }
 
 /** 在原生抽屉上方确认，避免宿主用非 top-layer 弹窗时删除确认落到遮罩下。 */

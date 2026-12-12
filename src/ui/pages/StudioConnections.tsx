@@ -1,12 +1,12 @@
 import { getIllustConfig, importStudioChannel } from '../../tools/illust/engine';
 import { useEffect, useState, useMemo } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { toMvuStoredApiUrl } from '../../core/mvu';
+import { missingShared, rememberSharedKey, sharedUrl } from '../../tools/studio/sharedApi';
 import { scanPluginApis } from '../../tools/studio/apiImport';
 import { apiVaultEntries, ensureApiVaultLoaded, isHttpApiUrl, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { confirmText } from '../../st/st';
 import { deleteApiVaultEntry } from '../../tools/studio/apiVault';
-import { directorEntryUrl, matchDirectorEntry } from './directorConnection';
+import { matchDirectorEntry } from './directorConnection';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { getApiSourceMeta } from '../../tools/studio/apiSources';
 import { ApiV5Editor } from './ApiV5Editor';
@@ -62,7 +62,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   onPick: (entry: ApiVaultEntry) => void | Promise<void>;
   special?: ApiChoice[]; onImport?: () => void | Promise<void>;
 }) {
-  const [scanned] = useState(() => kind === 'nai' ? [] : scanPluginApis());
+  const [scanned] = useState(() => kind === 'nai' ? [] : scanPluginApis().filter(e => sharedUrl({...e,updatedAt:0},kind)));
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [target,setTarget] = useState<ApiVaultEntry>();
@@ -70,9 +70,9 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   const [editing, setEditing] = useState<Partial<ApiVaultEntry>>();
   const [directorSearch,setDirectorSearch] = useState('');
   const [activeGroup, setActiveGroup] = useState('');
-  const manage = Boolean(onImport) || kind === 'director';
+  const manage = kind !== 'nai';
   const directorSheet = useStudioMobile() && kind === 'director';
-  const groupNames = [...new Set(apiVaultEntries.value.map(entry=>entry.group).filter(Boolean))];
+  const groupNames = [...new Set(apiVaultEntries.value.filter(e=>kind!=='nai' && sharedUrl(e,kind)).map(entry=>entry.group).filter(Boolean))];
   const [form,setForm] = useState<'list'|'new'>('list');
   const [url,setUrl] = useState('');
   const [model,setModel] = useState('');
@@ -83,9 +83,19 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     setBusy(true);
     setError('');
     try {
-      const apiKey = supplied.trim() || await readApiEntryKey(entry);
-      if (!apiKey && entry.secretId) {setTarget(entry); return;}
-      await onPick({...entry, apiKey});
+      if (entry.nativeProfileId && kind !== 'nai') {
+        const url = sharedUrl(entry,kind);
+        if (!url) throw new Error(missingShared);
+        const byId = kind === 'director' && entry.source === 'custom' && getIllustConfig().directorPresetMode === 'independent';
+        if (!byId && !supplied.trim() && !await readApiEntryKey(entry) && (entry.secretId || entry.source !== 'custom')) {
+          setTarget(entry);
+          return;
+        }
+        rememberSharedKey(entry, supplied);
+        await onPick({...entry, url, apiKey:''});
+      } else {
+        await onPick({...entry, apiKey: supplied.trim() || entry.apiKey});
+      }
       onClose();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -96,17 +106,12 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       setEditing(undefined);
       setActiveGroup('');
     } : undefined}
-    onSaved={async (saved, supplied) => {
-      const url = saved.url || toMvuStoredApiUrl('',saved.source);
-      if (!isHttpApiUrl(url)) throw new Error('此连接没有可用于独立导演的接口地址');
-      await onPick({...saved,url,apiKey:supplied || await readApiEntryKey(saved)});
-      onClose();
-    }} />;
+    onSaved={async (saved, supplied) => { await pick(saved, supplied); }} />;
   if (target || form === 'new') return <ApiDialog title={target ? '补填一次密钥' : '新建连接'} busy={busy} onClose={back}
     footer={<button type="button" class="primary" disabled={busy || (target ? !key.trim() : !isHttpApiUrl(url.trim()))}
       onClick={()=>void pick(target ?? {id:'manual', name:new URL(url.trim()).hostname, source:'custom', group:'',
         url:url.trim(), apiKey:'', model:model.trim(), updatedAt:0}, key)}>应用到当前功能</button>}>
-    {target ? <p>{target.name} · {target.url}</p> : <>
+    {target ? <p>{target.name} · 仅供本次页面使用，不写入角色或连接库。</p> : <>
       <label class="stm-api-v5-field">接口地址<input value={url} onInput={e=>setUrl(e.currentTarget.value)} /></label>
       {kind === 'director' && <label class="stm-api-v5-field">模型<input value={model} onInput={e=>setModel(e.currentTarget.value)} /></label>}
     </>}
@@ -131,7 +136,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     const current = channels.find(channel=>channel.id===cfg.activeDirectorChannelId);
     const activeEntry = current && cfg.directorSource==='custom' ? matchDirectorEntry(current,apiVaultEntries.value) : undefined;
     const entries = apiVaultEntries.value.flatMap(entry=>{
-      const url = directorEntryUrl(entry);
+      const url = sharedUrl(entry,'director');
       if (!isHttpApiUrl(url)) return [];
       const address = new URL(url);
       const channel = entry===activeEntry ? current : channels.find(c=>c.name===entry.name && c.url===url && c.model===entry.model);
@@ -146,7 +151,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       footer={<button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button>}>
       <div class="sp-im-card" style={{gap:8}}>
         <div class="sp-im-between">
-          <span class="sp-im-sub">全星港共用同一套 API 连接库，切换后立即同步给星绘导演模型。</span>
+          <span class="sp-im-sub">选择连接库里的副 API 后，导演跟随它的地址、认证和模型，不切换主聊天。</span>
           {onImport && <button type="button" class="sp-im-link" disabled={busy} onClick={async()=>{
             setBusy(true); setError('');
             try { await onImport(); } catch (e) {setError((e as Error).message);} finally {setBusy(false);}
@@ -171,7 +176,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
               </div>
               <div class="sp-im-row" style={{gap:5,flexShrink:0}}>
                 <button type="button" class={`sp-im-btn sm ${active?'':'primary'}`} disabled={busy}
-                  onClick={()=>void pick({...entry,url})}>{active?'重连':'选用'}</button>
+                  onClick={()=>void pick(entry)}>{active?'重连':'选用'}</button>
                 <button type="button" class="sp-im-btn sm" disabled={busy} onClick={()=>setEditing(entry)}>编辑</button>
               </div>
             </div>
@@ -189,14 +194,14 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       </div>
     </IllustMobileSheet>;
   }
-  const groups: Group[] = [...sources,
-    {label:'酒馆 API 配置',items:kind==='nai' ? [] : apiVaultEntries.value.flatMap(entry=>{
+  const groups: Group[] = [
+    {label:'已保存的副 API',items:kind==='nai' ? [] : apiVaultEntries.value.flatMap(entry=>{
       if (manage && activeGroup && entry.group!==activeGroup) return [];
-      const url = entry.url.trim() || toMvuStoredApiUrl('',entry.source);
+      const url = sharedUrl(entry,kind);
       if (!isHttpApiUrl(url)) return [];
       return [{
         name:entry.name, detail:[entry.group,entry.model || url].filter(Boolean).join(' · '),
-        select:()=>pick({...entry,url}),
+        select:()=>pick(entry),
         ...(manage ? {
           edit:()=>setEditing(entry),
           remove:async()=>{
@@ -206,6 +211,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
         } : {}),
       }];
     })},
+    ...sources,
   ];
   const create = <button type="button" class="primary" onClick={()=>manage ? setEditing({source:'custom'}) : setForm('new')} disabled={busy}>
     {manage ? '＋ 新建渠道' : '＋ 新建连接'}
@@ -217,7 +223,10 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       {['',...groupNames].map(group=><button type="button" key={group} aria-pressed={group===activeGroup}
         onClick={()=>setActiveGroup(group)}>{group || '全部分组'}</button>)}
     </div>}
-    footer={<>{importButton}{create}</>} />;
+    footer={<>{importButton}{manage && kind !== 'director' && <button type="button" onClick={()=>setForm('new')}>手动填写</button>}{create}</>}>
+    {manage && <small class="stn-muted">{kind==='director' ? '跟随副 API 的地址、认证和模型。' :
+      '跟随副 API 的地址和认证，保留' + (kind==='voice' ? '语音' : '生图') + '模型。请确认服务支持该功能。'}其他插件的配置仅带入一次。</small>}
+  </ApiChoices>;
 }
 
 export function TextChannelPicker({options,value,disabled,onPick,follow}:{

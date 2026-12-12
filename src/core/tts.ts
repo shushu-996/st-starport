@@ -50,6 +50,7 @@ export interface TtsConfig {
   provider: TtsProviderId;
   /** 请求链路：`auto` 默认优先走酒馆服务端代发免跨域（不可用或带自定义语气指令时回退浏览器直连） */
   transportMode: TtsTransportMode;
+  apiRef?: string;
   apiUrl: string;
   apiKey: string;
   model: string;
@@ -346,6 +347,7 @@ export function resolveTtsConfig(raw?: Partial<TtsConfig> | null): TtsConfig {
     enabled: raw.enabled !== false,
     provider,
     transportMode,
+    apiRef: typeof raw.apiRef === 'string' ? raw.apiRef : '',
     apiUrl: typeof raw.apiUrl === 'string' ? raw.apiUrl.trim() : d.apiUrl,
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : d.apiKey,
     model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : d.model,

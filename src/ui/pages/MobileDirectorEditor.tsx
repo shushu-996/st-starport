@@ -19,7 +19,9 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
   const channels = allDirectorChannels();
   const saved = channels.find(c=>c.id===draft.id);
   const change = (fields: Partial<Draft>) => {
-    setDraft(prev=>({...prev,...fields}));
+    setDraft(prev=>({...prev,...('url' in fields && saved && prev.url ? {customHeaders:'',customBody:'',key:''} : {}),...fields,
+      ...('url' in fields || 'key' in fields ? {vaultRef:undefined,vaultEntryId:undefined,modelOverride:undefined}
+        : prev.vaultRef && 'model' in fields ? {modelOverride:fields.model} : {})}));
     if ('url' in fields || 'key' in fields) setModels([]);
     setMessage('');
   };

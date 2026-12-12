@@ -13249,6 +13249,11 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
   renderWardrobeModalContent({ force: true });
 }
 
+export function hasInlineWardrobeDraft() {
+  const draft = state.wardrobeDraft;
+  return Boolean(draft && (draft.desc !== draft.saved.desc || draft.note !== draft.saved.note));
+}
+
 export function unmountInlineWardrobe() {
   state.editorResizeObserver?.disconnect();
   state.editorResizeObserver = null;

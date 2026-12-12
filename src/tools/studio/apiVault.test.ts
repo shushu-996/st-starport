@@ -356,3 +356,59 @@ describe('V5 remembered model catalogues', () => {
     expect(v.apiModelHistory(live, true).ids).toEqual([]);
   });
 });
+
+describe('shared studio API references', () => {
+  it('resolves old IDs against the same profile and rejects missing and incompatible destinations', async () => {
+    dependency.context.extensionSettings.starmap_api_connections_v5 = { profiles:{}, legacyIds: {old:'main'} };
+    const v = await import('./apiVault');
+    const shared = await import('./sharedApi');
+    await v.ensureApiVaultLoaded();
+    const main = v.apiVaultEntries.value.find(e => e.nativeProfileId === 'main')!;
+    expect(shared.sharedEntry('vault:old', 'director')).toBe(main);
+    expect(shared.directorAddressChanged(main.url, main.url + '/chat/completions')).toBe(false);
+    expect(shared.directorAddressChanged(main.url, 'https://changed.example/v1')).toBe(true);
+    expect(shared.sharedEntry('vault:embed', 'voice')).toBeUndefined();
+    expect(shared.sharedUrl({...main, url:'https://test.example/audio/speech'}, 'image')).toBe('');
+    expect(shared.sharedUrl({...main, url:'https://test.example/v1?api_key=unsafe'}, 'director')).toBe('');
+    expect(shared.sharedUrl({...main, url:'https://test.example/images/generations'}, 'voice')).toBe('');
+    v.apiVaultEntries.value = [];
+    await expect(shared.resolveSharedApi('vault:old', 'director')).rejects.toThrow(shared.missingShared);
+  });
+
+  it('limits a one-off credential to its original profile, endpoint and host without saving or rotating a secret', async () => {
+    const v = await import('./apiVault');
+    const shared = await import('./sharedApi');
+    const fetch = vi.fn(async () => Response.json({allowKeysExposure:false}));
+    vi.stubGlobal('fetch', fetch);
+    await v.ensureApiVaultLoaded();
+    const main = v.apiVaultEntries.value.find(e => e.nativeProfileId === 'main')!;
+    shared.rememberSharedKey(main, 'session-only');
+    for (const kind of ['image','voice','director'] as const) {
+      expect(await shared.resolveSharedApi('vault:main', kind)).toMatchObject({apiKey:'session-only', temporary:true});
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    expect(JSON.stringify(dependency.context.extensionSettings)).not.toContain('session-only');
+    for (const edit of [{url:'https://changed.example/v1'}, {secretId:'changed-secret'}]) {
+      v.apiVaultEntries.value = [{...main, ...edit}];
+      await expect(shared.resolveSharedApi('vault:main', 'image')).rejects.toThrow('不可读取');
+    }
+    v.apiVaultEntries.value = [main];
+    dependency.context.extensionSettings = {...dependency.context.extensionSettings};
+    await expect(shared.resolveSharedApi('vault:main', 'voice')).rejects.toThrow('不可读取');
+    expect(await shared.resolveSharedApi('vault:main', 'director', true)).toMatchObject({apiKey:'', temporary:false});
+    expect(fetch.mock.calls.every((call: unknown[]) => call[0] === '/api/secrets/settings')).toBe(true);
+  });
+
+  it('does not deliver a pending credential after an endpoint changes', async () => {
+    const v = await import('./apiVault');
+    const shared = await import('./sharedApi');
+    await v.ensureApiVaultLoaded();
+    const main = v.apiVaultEntries.value.find(e => e.nativeProfileId === 'main')!;
+    vi.stubGlobal('fetch', vi.fn(async (url:string) => {
+      if (url.endsWith('/settings')) return Response.json({allowKeysExposure:true});
+      v.apiVaultEntries.value = [{...main, url:'https://changed.example/v1'}];
+      return Response.json({value:'stale'});
+    }));
+    await expect(shared.resolveSharedApi('vault:main', 'voice')).rejects.toThrow('变更');
+  });
+});

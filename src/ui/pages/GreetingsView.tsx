@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { buildGreetingPreviewText, serializeGreetingMetaAndBody } from '../../core/greetings';
 import { matchSearch } from '../../core/text';
 import { statusTick } from '../../shell/EnvStatus';
@@ -43,6 +44,11 @@ export function GreetingsView() {
 
   const activeSwipe = activeGreetingSwipeId();
   const dirty = items.some((x) => x.modified);
+  const local = useContext(CardLocalNav);
+  useLayoutEffect(() => {
+    if (!local || (!dirty && !saving)) return;
+    return registerCardLocalGuard(() => !saving && window.confirm('开场白还没有保存，放弃修改？'));
+  }, [local, dirty, saving]);
 
   const groups = useMemo(() => {
     const map = new Map<string, number>();

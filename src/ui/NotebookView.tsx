@@ -357,8 +357,6 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
   const [manualQuoteOpen, setManualQuoteOpen] = useState(false);
   const [exportingCardId, setExportingCardId] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const shownMemos = useMemo(
     () =>
       filterMemos(allMemos, {
@@ -432,16 +430,6 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
     }
   };
 
-  const handleImportFile = async (file: File) => {
-    try {
-      const text = await file.text();
-      const res = await importNotebookJsonText(text, 'merge');
-      toast('success', `导入完成：合并了 ${res.memosAdded} 条备忘、${res.quotesAdded} 条金句`);
-    } catch (err) {
-      toast('error', `导入失败：${(err as Error)?.message || String(err)}`);
-    }
-  };
-
   return (
     <div class={`stm-notebook ${mode === 'global' ? 'is-global' : 'is-chat'}`}>
       <div class="stm-nb-topbar">
@@ -488,34 +476,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
               <i class="fa-solid fa-plus" /> 手动摘录
             </button>
           )}
-          <button
-            type="button"
-            class="stn-btn stn-btn-small"
-            title="导出整份手账 JSON 备份"
-            onClick={() => { void exportNotebookJson(); }}
-          >
-            <i class="fa-solid fa-download" /> 备份
-          </button>
-          <button
-            type="button"
-            class="stn-btn stn-btn-small"
-            title="从 JSON 备份文件合并导入手账"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <i class="fa-solid fa-upload" /> 导入
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const input = e.currentTarget as HTMLInputElement;
-              const f = input.files?.[0];
-              input.value = '';
-              if (f) void handleImportFile(f);
-            }}
-          />
+          <NotebookBackup />
         </div>
       </div>
 
@@ -833,5 +794,51 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
         />
       )}
     </div>
+  );
+}
+
+export function NotebookBackup() {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const handleImportFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const res = await importNotebookJsonText(text, 'merge');
+      toast('success', `导入完成：合并了 ${res.memosAdded} 条备忘、${res.quotesAdded} 条金句`);
+    } catch (err) {
+      toast('error', `导入失败：${(err as Error)?.message || String(err)}`);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        class="stn-btn stn-btn-small"
+        title="导出整份手账 JSON 备份"
+        onClick={() => { void exportNotebookJson(); }}
+      >
+        <i class="fa-solid fa-download" /> 备份
+      </button>
+      <button
+        type="button"
+        class="stn-btn stn-btn-small"
+        title="从 JSON 备份文件合并导入手账"
+        onClick={() => fileInputRef.current?.click()}
+      >
+        <i class="fa-solid fa-upload" /> 导入
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const input = e.currentTarget as HTMLInputElement;
+          const f = input.files?.[0];
+          input.value = '';
+          if (f) void handleImportFile(f);
+        }}
+      />
+    </>
   );
 }

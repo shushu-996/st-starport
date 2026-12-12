@@ -27,7 +27,7 @@ function sentAt(t: Date): string {
 /** 这一轮输入的总 Token：接口给的准数，没有就用估算 */
 const inputOf = (c: Capture): number => c.usage?.input || c.result.totalTokens;
 
-function PreviewButton({ onDone }: { onDone: () => void }) {
+export function PreviewButton({ onDone }: { onDone: () => void }) {
   return (
     <button
       class="stn-btn"
@@ -77,7 +77,7 @@ function ShowRow({ label, sample, checked, onChange }: { label: string; sample: 
  * 在聊天里显示：放在最上面，平时收起来，右边写着现在开了哪些。
  * 点开后按位置分两组，每组标题前一个小示意图标出位置；每行右边是它在聊天里的样子。
  */
-function ShowInChat() {
+export function ShowInChat({ expanded }: { expanded?: boolean }) {
   void usageTick.value;
   const phone = isPhone();
   // 别人做的美化：每一楼用的是酒馆自带的用时和 tokens（写法也是酒馆的），不显示花费
@@ -85,7 +85,7 @@ function ShowInChat() {
   const floor = floorOn(), timer = timerOn(), tokens = tokensOn(), cost = costOn(), bird = birdOn();
   const on = [floor && U.showFloor, timer && U.showTimer, tokens && U.showTokens, cost && U.showCost, bird && U.showBird].filter(Boolean) as string[];
   return (
-    <details class="stn-sec stn-show">
+    <details class="stn-sec stn-show" open={expanded}>
       <summary class="stn-sec-h">
         <b>{U.showTitle}</b>
         <span class="stn-show-sum">{on.length ? on.join(' · ') : U.showNone}</span>

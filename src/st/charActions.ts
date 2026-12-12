@@ -69,15 +69,20 @@ export async function exportCharacterCard(avatar: string, format: 'png' | 'json'
 }
 
 /** 只提交实际修改的字段，避免覆盖编辑器打开以后在别处保存的内容。 */
-export async function saveCharEditableFields(avatar: string, initial: CharEditableFields, draft: CharEditableFields): Promise<void> {
+export async function saveCharEditableFields(avatar: string, initial: CharEditableFields, draft: CharEditableFields, displayName?: { before: string; after: string }): Promise<void> {
   const found = findChar(avatar);
   if (!found || found.char.shallow) throw new Error('角色卡尚未加载完成');
   const previous = readCharEditableFields(found.char);
   const changes = editableKeys.filter((key) => initial[key] !== draft[key]);
-  if (!changes.length) return;
+  // 只改卡内显示名称，文件名和聊天归属仍由 avatar 标识。原生改文件名另走角色卡管理。
+  const name = displayName?.after.trim();
+  if (displayName && !name) throw new Error('角色名称不能为空');
+  const renamed = name && name !== displayName?.before;
+  if (!changes.length && !renamed) return;
 
-  const data: Partial<CharEditableFields> = {};
+  const data: Partial<CharEditableFields> & { name?: string } = {};
   const legacy: Record<string, string> = {};
+  if (renamed) data.name = legacy.name = name;
   for (const key of changes) {
     data[key] = draft[key];
     legacy[EDITABLE_FIELDS[key].legacy] = draft[key];
@@ -102,13 +107,17 @@ export async function saveCharEditableFields(avatar: string, initial: CharEditab
       console.warn('[StarMap] refresh edited character failed', error);
     }
   }
+  const main = renamed && currentCharacter()?.avatar === avatar ? await stModule('/script.js') : null;
   const live = findChar(avatar);
   if (live) {
     if (!refreshed) {
       Object.assign(live.char, legacy);
       Object.assign(live.char.data ??= {}, data);
     }
-    if (currentCharacter()?.avatar === avatar && hasNativeCharacterForm(avatar)) {
+    if (renamed && currentCharacter()?.avatar === avatar) main?.setCharacterName?.(name);
+    if (hasNativeCharacterForm(avatar)) {
+      const nameInput = document.querySelector<HTMLInputElement>('#character_name_pole');
+      if (renamed && nameInput && nameInput.value === displayName?.before) nameInput.value = name;
       for (const key of changes) {
         const input = document.getElementById(EDITABLE_FIELDS[key].input) as HTMLTextAreaElement | null;
         if (input?.value === previous[key]) input.value = draft[key];
@@ -116,7 +125,7 @@ export async function saveCharEditableFields(avatar: string, initial: CharEditab
     }
     const event = c.eventTypes?.CHARACTER_EDITED;
     if (event) {
-      await c.eventSource.emit(event, { detail: { id: live.chid, character: live.char } })
+      await Promise.resolve(c.eventSource.emit(event, { detail: { id: live.chid, character: live.char } }))
         .catch((error: unknown) => console.warn('[StarMap] notify character edit failed', error));
     }
   }

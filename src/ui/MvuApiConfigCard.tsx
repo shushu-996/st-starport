@@ -265,6 +265,7 @@ export function MvuApiConfigCard({
             <span class="stm-api-v5-info"><b>{ex.当前api方案 || '独立副 API'}</b><small>{ex.模型名称 || '未指定模型'}</small></span>
             <button type="button" onClick={() => openModal('picker')}>更换接口</button>
           </div>
+          <small class="stn-muted">同步给外部插件 · MVU 单独保存此配置。修改副 API 后，请在「更换接口」重新选用。</small>
           <div class="stm-api-v5-actions stm-api-v5-mvu-create">
             <button type="button" onClick={() => openModal('new')}>＋ 新建并同步到酒馆</button>
           </div>

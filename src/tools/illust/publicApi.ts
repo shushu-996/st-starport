@@ -119,7 +119,7 @@ export function createStarPortIllustApi(): StarPortIllustPublicApi {
     isReady() {
       const cfg = getIllustConfig();
       if (cfg.backend === 'novelai') return cfg.naiMode === 'st-proxy' || Boolean(cfg.naiApiKey.trim());
-      if (cfg.backend === 'openai') return Boolean(cfg.oaiApiUrl.trim() && cfg.oaiApiKey.trim());
+      if (cfg.backend === 'openai') return Boolean(cfg.oaiApiUrl.trim() && (cfg.oaiApiKey.trim() || cfg.oaiApiRef));
       if (cfg.backend === 'sdwebui') return Boolean(cfg.sdApiUrl.trim());
       return Boolean(cfg.comfyApiUrl.trim());
     },

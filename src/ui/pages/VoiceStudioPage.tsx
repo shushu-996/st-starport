@@ -1,3 +1,4 @@
+import { sharedEntry, missingShared } from '../../tools/studio/sharedApi';
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { useStudioMobile } from '../useStudioMobile';
@@ -125,6 +126,9 @@ function ConnTab() {
       </div>
 
       <button type="button" class="stn-btn stn-btn-small studio-pick" onClick={()=>setPicking(true)}>{mobile && cfg.provider === 'browser' ? '选择副 API 并切换到接口 ›' : '选择副 API ›'}</button>
+      {cfg.apiRef && <p class="stn-muted">{sharedEntry(cfg.apiRef, 'voice')
+        ? '跟随副 API · ' + sharedEntry(cfg.apiRef, 'voice')!.name + '。只跟随地址和认证，语音模型单独设置。修改地址或密钥即解除跟随。'
+        : missingShared}</p>}
       {picking && <StudioPicker kind="voice" onPick={applyTtsEndpointFromVaultEntry} onClose={()=>setPicking(false)} />}
 
       <div class="stm-illust-editor-grid">
@@ -147,7 +151,7 @@ function ConnTab() {
             type={showKey ? 'text' : 'password'}
             class="text_pole"
             value={cfg.apiKey}
-            placeholder="sk-...（本地服务可留空）"
+            placeholder={cfg.apiRef ? '跟随副 API，不复制密钥' : 'sk-...（本地服务可留空）'}
             autocomplete="off"
             onChange={(e) => updateTtsConfig({ apiKey: (e.currentTarget as HTMLInputElement).value.trim() })}
           />
@@ -180,6 +184,7 @@ function ConnTab() {
           <span class="stn-field-label">连接方式</span>
           <small class="stn-field-hint">服务端代发可绕开跨域限制，也支持本机 / 内网地址</small>
         </span>
+        {cfg.apiRef && <small class="stn-muted">跟随副 API 时请选择自动或浏览器直连，不会把密钥另存到酒馆的语音接口。</small>}
         <select class="text_pole stn-select" value={cfg.transportMode} onChange={(e) => updateTtsConfig({ transportMode: (e.currentTarget as HTMLSelectElement).value as 'auto' | 'server' | 'browser' })}>
           <option value="auto">自动（优先酒馆服务端代发，失败回退浏览器直连）</option>
           <option value="server">只走酒馆服务端代发</option>

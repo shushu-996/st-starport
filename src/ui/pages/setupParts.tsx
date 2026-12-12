@@ -6,7 +6,8 @@ import { ApiSearch } from './ApiV5Parts';
 import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
 import { matchSearch } from '../../core/text';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { CardLocalNav, CardPickerField, useCardLocalHost } from './CardLocalNav';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { isPhone } from '../Menu';
 import { APP_NAME, ctx, loaded, settings, toast, type Any } from '../../st/st';
@@ -49,6 +50,13 @@ export function Pill({ kind, img }: { kind: PillKind; img?: string }) {
 
 export interface Opt { key: string; title: string; sub?: string; /** 选项右边的小东西（比如美化的色块） */ trail?: ComponentChildren; /** 分组：和上一个不同时，前面加一个小标题 */ group?: string; lead?: string; /** lead 是横图（背景）：长方形，不是圆头像 */ wideLead?: boolean; selected?: boolean; disabled?: boolean; onPick: () => void }
 
+const cardPickRows: Record<string, [string, string]> = {
+  '用户人设': ['我的人设', 'user'], '对话预设': ['预设', 'sliders'], '对话模型': ['模型', 'microchip'],
+  '衣柜快照': ['衣柜快照', 'camera'], 'API 站点': ['API 站点', 'globe'], '生图画风': ['画风', 'image'],
+  '角色配音': ['音色', 'microphone'], '界面美化': ['主题', 'wand-magic-sparkles'], '背景': ['聊天背景', 'layer-group'],
+  '龙血模板': ['龙血模板', 'table'], '龙血推进': ['剧情推进', 'timeline'],
+};
+
 /**
  * 一行：左边小字名字，右边整行是框（全名换行、标签在右、箭头图标）。点框弹出选择框：
  * 电脑上盖在下面的内容上；手机上从底部弹出（点外面关掉）。选项多（超过 8 个）时上面有搜索框。
@@ -62,9 +70,32 @@ export function PickRow({ k, title, placeholder, value, sub, lead, pill, thumb, 
   above?: ComponentChildren; top?: ComponentChildren; head?: string; options?: Opt[]; bottom?: ComponentChildren;
   cls?: string;
 }) {
+  const nav = useContext(CardLocalNav);
+  const picker = useContext(CardPickerField);
+  const direct = picker?.field === k;
+  const opened = useRef(false);
+  // 目录直达也由原选择器负责初始化范围、写入与关闭；不模拟 DOM 点击。
+  useLayoutEffect(() => {
+    if (!direct) { opened.current = false; return; }
+    if (open) opened.current = true;
+    else if (opened.current) { opened.current = false; picker.onBack(); }
+    else if (!busy && !disabled) onToggle();
+  }, [direct, open, busy, disabled]);
+  if (picker && !direct) return null;
+  if (direct && !open && (busy || disabled)) return <p class="stn-muted">{busy ? '正在切换…' : '当前无法切换此项。'}</p>;
+  const compact = nav && cardPickRows[k];
   return (
-    <Popup title={title ?? k} placeholder={placeholder} open={open} onClose={onClose} above={above} top={top} head={head} options={options} bottom={bottom} cls={cls}>
-      <div class="stn-pick-row">
+    <Popup title={title ?? k} placeholder={placeholder} open={open} onClose={onClose} above={above} top={top} head={head} options={options} bottom={bottom} cls={cls} inline={direct}>
+      {direct ? null : compact ? (
+        <button type="button" class="stn-pick-row" data-pick-key={k} disabled={disabled || busy} aria-busy={busy || undefined} aria-expanded={open} aria-haspopup="listbox" onClick={onToggle}>
+          <i class={`fa-solid fa-${compact[1]} stn-pick-icon`} aria-hidden="true" />
+          <span class="stn-pick-k">{compact[0]}</span>
+          {lead && <img class="stn-pick-lead" src={lead} alt="" />}
+          <span class="stn-pick-v" title={sub}>{value}</span>
+          {thumb && <img class="stn-pick-thumb" src={thumb} alt="" />}
+          {busy ? <span class="stn-spin stn-pick-ar" role="status" aria-label="正在换" /> : <i class="fa-solid fa-chevron-right stn-pick-ar" aria-hidden="true" />}
+        </button>
+      ) : <div class="stn-pick-row" data-pick-key={k}>
         <span class="stn-pick-k">{k}</span>
         <button type="button" class={`stn-pick-box ${open ? 'open' : ''}`} disabled={disabled || busy} aria-busy={busy || undefined} aria-expanded={open} aria-haspopup="listbox" onClick={onToggle}>
           {lead && <img class="stn-pick-lead" src={lead} alt="" />}
@@ -74,13 +105,13 @@ export function PickRow({ k, title, placeholder, value, sub, lead, pill, thumb, 
           {busy ? <span class="stn-spin stn-pick-ar" role="status" aria-label="正在换" />
             : !disabled && <i class={`fa-solid ${open ? 'fa-chevron-up' : 'fa-chevron-down'} stn-pick-ar`} aria-hidden="true" />}
         </button>
-      </div>
+      </div>}
     </Popup>
   );
 }
 
 /** 点一个按钮（children）弹出的选择框，PickRow、「＋ 附加世界书」、首页的排序和筛选共用。 */
-export function Popup({ title, placeholder, open, onClose, above, top, head, options, bottom, wide, cls, fixed, children }: {
+export function Popup({ title, placeholder, open, onClose, above, top, head, options, bottom, wide, cls, fixed, inline, children }: {
   title: string; placeholder?: string; open: boolean; onClose: () => void;
   /** 标题下面、不跟着列表滚动的一块（比如人设的「本卡 | 本存档」） */
   above?: ComponentChildren;
@@ -91,19 +122,22 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
   cls?: string;
   /** 电脑上按屏幕位置贴着按钮弹出：按钮在会滚动、会裁切的框里（比如角色表）时用，不然选择框会被框裁掉。外面一滚动就关掉 */
   fixed?: boolean;
+  inline?: boolean;
   children: ComponentChildren;
 }) {
   const [q, setQ] = useState('');
   const ref = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const host = useCardLocalHost();
   useEffect(() => {
     if (!open) { setQ(''); return; }
+    if (inline) return;
     // 电脑上选择框往下展开，按钮在面板底部时会被面板挡住一截：把面板滚到能看全
-    if (!isPhone() && !fixed) sheetRef.current?.scrollIntoView({ block: 'nearest' });
+    if (!host && !isPhone() && !fixed) sheetRef.current?.scrollIntoView({ block: 'nearest' });
     const scroll = (e: Event) => { if (!sheetRef.current?.contains(e.target as Node)) onClose(); };
     if (fixed && !isPhone()) window.addEventListener('scroll', scroll, true);
     // 手机上点外面是点到遮罩上，遮罩自己会关（这里再关，那一下点击会落到下面的按钮上）
-    const away = (e: PointerEvent) => { const t = e.target as Node; if (!isPhone() && !ref.current?.contains(t) && !sheetRef.current?.contains(t)) onClose(); };
+    const away = (e: PointerEvent) => { const t = e.target as Node; if (!host && !isPhone() && !ref.current?.contains(t) && !sheetRef.current?.contains(t)) onClose(); };
     // Esc 只关这个选择框，不要连带关掉外面的全局工具箱或酒馆面板
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('pointerdown', away, true);
@@ -122,15 +156,16 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
     m.style.left = `${b.left + (b.left - r.left)}px`;
   }, [open]);
   // 手机上从底部弹出：放到页面最外层（工具箱面板里的 fixed 会被面板裁掉）
-  const sheet = (node: ComponentChildren) => (isPhone() ? createPortal(<div class="stn-scope stn-menu-portal">{node}</div>, document.body) : node);
+  const sheet = (node: ComponentChildren) => !inline && (host || isPhone())
+    ? createPortal(<div class="stn-scope stn-menu-portal">{node}</div>, host ?? document.body) : node;
   const list = (options ?? []).filter((o) => matchSearch(q, o.title, o.sub));
   return (
-    <div class={`stn-pick ${open ? 'open' : ''} ${wide ? 'wide' : ''} ${cls ?? ''}`} ref={ref}>
+    <div class={`stn-pick ${inline ? 'stm-picker-inline' : ''} ${open ? 'open' : ''} ${wide ? 'wide' : ''} ${cls ?? ''}`} ref={ref}>
       {children}
       {open && sheet(<>
-        <div class="stn-menu-scrim" onClick={onClose} />
+        {!inline && <div class="stn-menu-scrim" onClick={onClose} />}
         <div class="stn-menu" role="listbox" aria-label={title} ref={sheetRef}>
-          <div class="stn-menu-title">{title}<button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button></div>
+          {!inline && <div class="stn-menu-title">{title}<button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button></div>}
           {above}
           {(options?.length ?? 0) > 8 && <ApiSearch placeholder={placeholder ?? `搜${title}名字`} value={q} onChange={setQ} />}
           <div class="stn-menu-scroll">
@@ -252,7 +287,8 @@ function allCards(info: CardInfo, key: string, label: string): void {
 
 // ------------------------------------------------------ 预设和模型 ---
 
-export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: boolean }) {
+export function PresetModelSection({ info, bare, primaryOnly }: { info: CardInfo; bare?: boolean; primaryOnly?: boolean }) {
+  const nav = useContext(CardLocalNav);
   void archiveVersion.value;
   void ecosystemTick.value;
   const [open, toggle, close] = useOpen();
@@ -274,6 +310,8 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
   const pickModel = (m: ModelChoice) => run({ k: 'model', value: m.model, sub: SOURCE_LABEL[m.source] ?? m.source }, () => setCardItem(info.avatar, info.name, 'model', m));
 
   // API 快切站点列表（装了 st-api-switcher 且存了站点时显示）
+  const openPreset = () => nav ? nav.onOpen({ kind: 'preset', name: preset }) : openStarPortPreset(preset, { asSheet: true });
+  const openApi = () => nav ? nav.onOpen({ kind: 'models' }) : openStarPortApiSettings();
   const stations = readApiSwitcherStations();
   const ownStationId = p?.apiStation;
   const liveStationId = currentApiStationId();
@@ -299,13 +337,13 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
         head={`${info.name}专用`}
         options={names.map((n) => ({ key: n, title: n, selected: own === n, onPick: () => run({ k: 'preset', value: n }, () => setCardItem(info.avatar, info.name, 'preset', n)) }))}
         bottom={<>
-          {preset && names.includes(preset) && <MenuFoot inside label={`「${preset}」的详情`} onClick={() => { close(); openGlobal('presets', { asSheet: true }); openDetail({ kind: 'preset', name: preset }, GLOBAL_TAB_LABELS.presets); }} />}
-          <MenuFoot inside label="预设工作台" onClick={() => { close(); openStarPortPreset(preset, { asSheet: true }); }} />
+          {preset && names.includes(preset) && <MenuFoot inside label={nav ? '生成参数' : `「${preset}」的详情`} onClick={() => { close(); if (nav) nav.onOpen({ kind: 'preset', name: preset, tab: 'params' }); else { openGlobal('presets', { asSheet: true }); openDetail({ kind: 'preset', name: preset }, GLOBAL_TAB_LABELS.presets); } }} />}
+          <MenuFoot inside label="预设工作台" onClick={() => { close(); openPreset(); }} />
         </>} />
-      {p?.preset && p.preset.api === api && !names.includes(p.preset.name) && <div class="stn-pick-hint warn">这张卡专用的「{p.preset.name}」已经删掉了，现在用全局的。</div>}
-      {p?.preset && p.preset.api !== api && <div class="stn-pick-hint warn">这张卡专用的「{p.preset.name}」是「{apiLabel(p.preset.api)}」的预设，现在用的是「{apiLabel(api)}」，所以没换。</div>}
+      {!primaryOnly && p?.preset && p.preset.api === api && !names.includes(p.preset.name) && <div class="stn-pick-hint warn">这张卡专用的「{p.preset.name}」已经删掉了，现在用全局的。</div>}
+      {!primaryOnly && p?.preset && p.preset.api !== api && <div class="stn-pick-hint warn">这张卡专用的「{p.preset.name}」是「{apiLabel(p.preset.api)}」的预设，现在用的是「{apiLabel(api)}」，所以没换。</div>}
 
-      {stations.length > 0 && (
+      {!primaryOnly && stations.length > 0 && (
         <PickRow
           k="API 站点"
           value={pending?.k === 'apiStation' ? pending.value : shownStation ? shownStation.name : '跟随当前连接'}
@@ -326,7 +364,7 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
             selected: ownStationId === st.id,
             onPick: () => run({ k: 'apiStation', value: st.name, sub: st.model }, () => setCardItem(info.avatar, info.name, 'apiStation', st.id)),
           }))}
-          bottom={<MenuFoot inside label="API 连接设置" onClick={() => { close(); openStarPortApiSettings(); }} />}
+          bottom={<MenuFoot inside label="API 连接设置" onClick={() => { close(); openApi(); }} />}
         />
       )}
 
@@ -344,18 +382,18 @@ export function PresetModelSection({ info, bare }: { info: CardInfo; bare?: bool
           bottom={<>
             <MenuHead>列表里没有，手动填写</MenuHead>
             <ModelForm initial={p?.model ?? model ?? undefined} onUse={pickModel} />
-            <MenuFoot inside label="API 连接设置" onClick={() => { close(); openStarPortApiSettings(); }} />
+            <MenuFoot inside label="API 连接设置" onClick={() => { close(); openApi(); }} />
           </>} />
       )}
-      {modelsApply() && live && !model && <div class="stn-pick-hint">连上 API 后才能选模型。</div>}
+      {!primaryOnly && modelsApply() && live && !model && <div class="stn-pick-hint">连上 API 后才能选模型。</div>}
     </>
   );
 
   if (bare) return inner;
   return (
     <FoldSection title="预设和模型" summary={preset || '没有预设'} defaultOpen action={<>
-      <PanelBtn label="预设工作台" onClick={() => openStarPortPreset(preset, { asSheet: true })} />
-      <PanelBtn label="API 设置" onClick={openStarPortApiSettings} />
+      <PanelBtn label="预设工作台" onClick={openPreset} />
+      <PanelBtn label="API 设置" onClick={openApi} />
     </>}>
       {inner}
     </FoldSection>
@@ -383,11 +421,12 @@ export function ModelForm({ initial, onUse }: { initial?: ModelChoice; onUse: (m
 
 // ----------------------------------------------------------- 人设 ---
 
-export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boolean }) {
+export function PersonaSetupSection({ info, bare, primaryOnly }: { info: CardInfo; bare?: boolean; primaryOnly?: boolean }) {
+  const nav = useContext(CardLocalNav);
   void personaTick.value;
   useEffect(watchPersonas, []);
   const [open, toggle, close] = useOpen();
-  const want = pickPersona.value && info.isCurrent;
+  const want = !nav && pickPersona.value && info.isCurrent;
   const c = ctx();
   const pu = c.powerUserSettings ?? {};
   const all = personaIds();
@@ -451,13 +490,24 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
         toast('success', `已复制成「${to}」，这段聊天现在用它。`);
       }
       personaTick.value++;
-      openGlobal('personas', { asSheet: true });
-      openDetail({ kind: 'persona', id }, GLOBAL_TAB_LABELS.personas);
+      if (nav) nav.onOpen({ kind: 'personas', id });
+      else { openGlobal('personas', { asSheet: true }); openDetail({ kind: 'persona', id }, GLOBAL_TAB_LABELS.personas); }
     } catch (e) { toast('error', `没能复制人设。请再试一次。（${(e as Error).message}）`); }
   };
-  const newFor = (d: Detail) => { close(); openGlobal('personas', { asSheet: true }); openDetail(d, GLOBAL_TAB_LABELS.personas); };
+  const wardrobe = (id?: string) => {
+    close();
+    if (nav) nav.onOpen({ kind: 'personas', id });
+    else if (id) openStarPortWardrobe(id);
+    else openGlobal('personas', { asSheet: true });
+  };
+  const newFor = (d: Detail) => {
+    close();
+    if (nav && d.kind === 'persona-new') nav.onOpen(d);
+    else if (nav && d.kind === 'persona') nav.onOpen({ kind: 'personas', id: d.id });
+    else { openGlobal('personas', { asSheet: true }); openDetail(d, GLOBAL_TAB_LABELS.personas); }
+  };
   // 编辑现在这个人设：打开全局工具箱里它的页面（不用先换成正在用的；不常用的设置在那页的「高级设置 ↗」里）
-  const edit = () => { close(); if (cur) newFor({ kind: 'persona', id: cur }); else openGlobal('personas', { asSheet: true }); };
+  const edit = () => { close(); if (cur) newFor({ kind: 'persona', id: cur }); else wardrobe(); };
   const chatScope = live && scope === 'chat';
   const makeDefault = (id: string) => {
     close();
@@ -507,11 +557,14 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
         })}
         bottom={<>
           <MenuLine />
-          {hasWardrobe && <MenuAct icon="fa-shirt" title="打开内置人设衣柜（分组 / 快照 / 详情）" onPick={() => { close(); openGlobal('personas', { asSheet: true }); }} />}
+          {nav && (!chatScope || chatId) && <MenuAct icon="fa-plus" title="新建人设" onPick={() => newFor(chatScope ? { kind: 'persona-new', forChat: chatId } : { kind: 'persona-new', forCard: info.avatar })} />}
+          {nav && cur && <MenuAct icon="fa-pen" title="编辑人设" onPick={edit} />}
+          {nav && cur && <MenuAct icon="fa-images" title="人设头像轮换" onPick={() => { close(); nav.onOpen({ kind: 'persona-avatar-rotation', id: cur }); }} />}
+          {!nav && hasWardrobe && <MenuAct icon="fa-shirt" title="打开内置人设衣柜（分组 / 快照 / 详情）" onPick={() => { close(); openGlobal('personas', { asSheet: true }); }} />}
           {cur && <MenuAct icon="fa-copy" title={chatScope ? `复制「${personaName(cur)}」给本存档用` : `复制「${personaName(cur)}」给「${info.name}」用`} sub={`在原来的基础上改，不影响「${personaName(cur)}」`} onPick={() => { void copyFor(cur, chatScope ? 'chat' : 'card'); }} />}
-          <MenuFoot inside label="人设衣柜管理" onClick={() => { close(); openGlobal('personas', { asSheet: true }); }} />
+          <MenuFoot inside label="人设衣柜管理" onClick={() => wardrobe()} />
         </>} />
-      {cur && wMeta && wMeta.presets.length > 0 && (
+      {!primaryOnly && cur && wMeta && wMeta.presets.length > 0 && (
         <PickRow
           k="衣柜快照"
           value={boundSnap ? boundSnap.name : activeSnap ? activeSnap.name : '保持当前状态'}
@@ -528,13 +581,13 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
             selected: boundSnap?.id === pr.id,
             onPick: () => { close(); void setCardItem(info.avatar, info.name, 'wardrobeSnap', encodeWardrobeSnapKey(cur, pr.id)); },
           }))}
-          bottom={<MenuFoot inside label="打开人设衣柜管理快照" onClick={() => { close(); openStarPortWardrobe(cur); }} />}
+          bottom={<MenuFoot inside label="打开人设衣柜管理快照" onClick={() => { wardrobe(cur); }} />}
         />
       )}
-      {lukerDedicated.length > 0 && (
+      {!primaryOnly && lukerDedicated.length > 0 && (
         <div class="stn-pick-hint">Luker 卡内自带专属人设：{lukerDedicated.map((d) => d.name).join('、')}。</div>
       )}
-      {locked && (
+      {!primaryOnly && locked && (
         <div class="stn-pick-hint">
           本存档已锁定为「{personaName(locked)}」 · <button type="button" class="stn-linkbtn" onClick={() => { void lock(null); }}>解除锁定</button>
         </div>
@@ -545,7 +598,7 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
   if (bare) return inner;
   return (
     <FoldSection title="用户人设" summary={cur ? personaLabel(cur) : '没有人设'} defaultOpen want={want} action={<>
-      {hasWardrobe && <PanelBtn label="人设衣柜" onClick={() => { openGlobal('personas', { asSheet: true }); }} />}
+      {hasWardrobe && <PanelBtn label="人设衣柜" onClick={() => wardrobe()} />}
       <PanelBtn label="编辑人设" onClick={edit} />
     </>}>
       {inner}
@@ -555,10 +608,7 @@ export function PersonaSetupSection({ info, bare }: { info: CardInfo; bare?: boo
 
 // --------------------------------------------------------- 世界书 ---
 
-export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInfo; openWorld: (name: string) => void; cardBook: ComponentChildren }) {
-  void archiveVersion.value;
-  const [open, setOpen] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+function worldSetup(info: CardInfo) {
   const avatar = info.avatar;
   const live = info.isCurrent;
   const set = profileOf(avatar)?.worlds ?? {};
@@ -573,6 +623,20 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
   const report = live ? buildEnvReport() : null;
   const chat = report ? report.items.filter((i) => i.scope === 'chat' && i.kind === 'worldbook').map((i) => i.name) : [];
   const persona = report ? report.items.filter((i) => i.scope === 'persona' && i.kind === 'worldbook').map((i) => i.name) : [];
+  const onCount = (info.world.state === 'ok' ? 1 : 0) + attached.filter(exists).length + globals.filter((w) => cardUses(avatar, `w:${w}`)).length + chat.length + persona.length;
+  return { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount };
+}
+
+export function cardWorldCount(info: CardInfo): number {
+  return worldSetup(info).onCount;
+}
+
+export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { info: CardInfo; openWorld: (name: string) => void; cardBook: ComponentChildren; defaultOpen?: boolean }) {
+  const nav = useContext(CardLocalNav);
+  void archiveVersion.value;
+  const [open, setOpen] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount } = worldSetup(info);
   const detach = (w: string) => {
     detachBook(avatar, w);
     toast('success', `已从「${info.name}」移除世界书「${w}」。点这里撤销。`, APP_NAME, { onclick: () => attachBook(avatar, w), timeOut: 8000 });
@@ -596,7 +660,6 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
   };
   // 导入卡时没绑上：世界书和卡同名、又没绑给别的卡，多半就是这张卡的
   const guess = own ? known.find((w) => (w === info.name || w === info.world.importName) && !attached.includes(w) && !owners.get(w)) : undefined;
-  const onCount = (info.world.state === 'ok' ? 1 : 0) + attached.filter(exists).length + globals.filter((w) => cardUses(avatar, `w:${w}`)).length + chat.length + persona.length;
   const preferredCardBook =
     (info.world.state === 'ok' && info.world.name) ||
     attached.find(exists) ||
@@ -605,8 +668,8 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
     globals.find((w) => cardUses(avatar, `w:${w}`)) ||
     undefined;
   return (
-    <FoldSection title="世界书" summary={onCount ? `${onCount} 本启用` : '没有'} defaultOpen={info.world.state === 'missing' || info.world.state === 'unbound'} action={<>
-      <PanelBtn label="工作台" onClick={() => openStarPortWorldbook(preferredCardBook, { asSheet: true })} />
+    <FoldSection title="世界书" summary={onCount ? `${onCount} 本启用` : '没有'} defaultOpen={defaultOpen ?? (info.world.state === 'missing' || info.world.state === 'unbound')} action={<>
+      <PanelBtn label="工作台" onClick={() => nav ? nav.onOpen({ kind: 'world', name: preferredCardBook }) : openStarPortWorldbook(preferredCardBook, { asSheet: true })} />
     </>}>
       {info.world.state !== 'none' && <div class="stn-use-group"><GroupHead title="角色卡自带" />{cardBook}</div>}
       {guess && (
@@ -659,6 +722,9 @@ export function WorldSetupSection({ info, openWorld, cardBook }: { info: CardInf
 // ----------------------------------------------------------- 正则 ---
 
 export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openScoped: () => void }) {
+  const nav = useContext(CardLocalNav);
+  const editRule = (scope: 'character' | 'global' | 'preset', id: string) =>
+    nav ? nav.onOpen({ kind: 'regex', scope, id }) : openStarPortRegex(scope, id);
   void archiveVersion.value;
   const [q, setQ] = useState('');
   const avatar = info.avatar;
@@ -694,13 +760,13 @@ export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openSc
           <GroupHead title="角色卡里的" count={cardRows.length} />
           {!allowed && <GroupIssue text="酒馆还没允许这张卡的正则运行" button={live ? '允许运行' : undefined} onClick={() => { void cardItem?.toggle?.(true); }} />}
           {cardRows.filter((r) => match(r.name)).map((r) => (
-            <UseRow key={`c${r.key}`} name={r.name} on={r.on && allowed} onToggle={flip(r, allowed)} onEdit={live ? () => openStarPortRegex('character', r.key) : undefined} />
+            <UseRow key={`c${r.key}`} name={r.name} on={r.on && allowed} onToggle={flip(r, allowed)} onEdit={live ? () => editRule('character', r.key) : undefined} />
           ))}
         </div>}
         {globRows.length > 0 && <div class="stn-use-group">
           <GroupHead title="全局" count={globRows.length} note="所有卡共用" />
           {globRows.filter((r) => match(r.name)).map((r) => (
-            <UseRow key={`g${r.id}`} name={r.name} on={r.on} sub={r.sub} onEdit={() => openStarPortRegex('global', r.id)}
+            <UseRow key={`g${r.id}`} name={r.name} on={r.on} sub={r.sub} onEdit={() => editRule('global', r.id)}
               onToggle={(v) => { void setCardUse(avatar, info.name, r.key, v); }} />
           ))}
         </div>}
@@ -708,7 +774,7 @@ export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openSc
           <GroupHead title={`预设「${preset}」里的`} count={presetRows.length} note="改了会存进预设" />
           {!presetAllowed && <GroupIssue text={`酒馆还没允许预设「${preset}」的正则运行`} button="允许运行" onClick={() => { void presetItem?.toggle?.(true); }} />}
           {presetRows.filter((r) => match(r.name)).map((r) => (
-            <UseRow key={`p${r.key}`} name={r.name} on={r.on && presetAllowed} onToggle={flip(r, presetAllowed)} onEdit={() => openStarPortRegex('preset', r.key)} />
+            <UseRow key={`p${r.key}`} name={r.name} on={r.on && presetAllowed} onToggle={flip(r, presetAllowed)} onEdit={() => editRule('preset', r.key)} />
           ))}
         </div>}
       </>}

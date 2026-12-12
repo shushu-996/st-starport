@@ -1,3 +1,5 @@
+import { profileEmpty } from '../env/profile';
+import { directorAddressChanged, missingShared, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../studio/sharedApi';
 import { rememberStyle } from '../../core/styleShortcuts';
 /**
  * 剧情文生图运行时调度器：
@@ -169,8 +171,6 @@ import {
 } from '../ecosystem';
 import {
   apiVaultEntries,
-  findApiVaultEntry,
-  readApiEntryKey,
   verifyApiSecretBinding,
   type ApiVaultEntry,
   ensureApiVaultLoaded,
@@ -260,7 +260,7 @@ const LOCAL_ILLUST_PREFS_KEY = 'stn-illust-prefs-v1';
 const SAFE_MIRROR_KEYS: (keyof IllustConfig)[] = [
   'enabled', 'autoGenerate', 'autoGeneratePaused', 'placement', 'backend', 'activeStyleId',
   'directorSource', 'directorPresetMode', 'directorPresetName',
-  'directorApiUrl', 'directorModel', 'directorReasoningEffort', 'directorStream', 'directorTemperature',
+  'directorApiRef', 'directorModelOverride', 'activeDirectorChannelId', 'directorApiUrl', 'directorModel', 'directorReasoningEffort', 'directorStream', 'directorTemperature',
   'directorCustomHeaders', 'directorCustomBody', 'directorMergeSystemUser', 'directorTransport',
   'orientationMode', 'portraitWidth', 'portraitHeight', 'landscapeWidth', 'landscapeHeight',
   'displaySize', 'styleViewMode', 'autoCollapse', 'useBaiBaiBook', 'cleanDownloadByDefault',
@@ -272,7 +272,7 @@ const SAFE_MIRROR_KEYS: (keyof IllustConfig)[] = [
   'activeVibeIds', 'naiNormalizeVibeStrength',
   'sdMode', 'sdApiUrl', 'sdModel', 'sdScheduler',
   'comfyApiUrl',
-  'oaiApiUrl', 'oaiModel', 'oaiProtocol', 'oaiSizeMode', 'oaiQuality', 'oaiResolution',
+  'oaiApiRef', 'oaiApiUrl', 'oaiModel', 'oaiProtocol', 'oaiSizeMode', 'oaiQuality', 'oaiResolution',
   'oaiResponseFormat', 'oaiPromptMode', 'autoLockCharacters', 'oaiSendRefImages',
   'activeProfileId', 'extraPositiveTags', 'extraNegativeTags', 'directorCustomPrompt',
   'enableJailbreak', 'jailbreakPrompt', 'enableNaiSpec', 'naiSpecPrompt', 'enableNaiThinking', 'naiThinkingPrompt',
@@ -315,7 +315,76 @@ function ensureLocalIllustHydrated(): void {
 
 export function getIllustConfig(): IllustConfig {
   ensureLocalIllustHydrated();
-  return resolveIllustConfig(settings().illust);
+  const cfg = resolveIllustConfig(settings().illust);
+  // 只投影名称、地址和模型。密钥仅在发出请求时解析，永不写入本卡或功能设置。
+  if (cfg.directorApiRef || cfg.oaiApiRef || (Array.isArray(cfg.directorChannels) && cfg.directorChannels.some(ch => ch?.vaultRef))) void ensureApiVaultLoaded();
+  if (cfg.oaiApiRef) {
+    const e = sharedEntry(cfg.oaiApiRef, 'image');
+    cfg.oaiApiUrl = e ? sharedUrl(e,'image') : '';
+    cfg.oaiApiKey = '';
+  }
+  if (cfg.directorApiRef) {
+    const e = sharedEntry(cfg.directorApiRef, 'director');
+    const url = e ? sharedUrl(e,'director') : '';
+    if (directorAddressChanged(cfg.directorApiUrl, url)) {
+      cfg.directorCustomHeaders = '';
+      cfg.directorCustomBody = '';
+    }
+    cfg.directorApiUrl = url;
+    cfg.directorApiKey = '';
+    cfg.directorModel = cfg.directorModelOverride || e?.model || '';
+  }
+  if (Array.isArray(cfg.directorChannels)) cfg.directorChannels = cfg.directorChannels.map(ch => {
+    if (!ch?.vaultRef) return ch;
+    const e = sharedEntry(ch.vaultRef, 'director');
+    const url = e ? sharedUrl(e,'director') : '';
+    return { ...ch, name:e?.name || ch.name, url, key:'', model:ch.modelOverride || e?.model || '',
+      ...(directorAddressChanged(ch.url, url) ? {customHeaders:'',customBody:''} : {}) };
+  });
+  return cfg;
+}
+
+/** 直接改地址或密钥即切回独立设置；也适用于老的渠道、画风方案和第三方导入。 */
+function unlinkedApiFields(previous: IllustConfig, patch: Partial<IllustConfig>): Partial<IllustConfig> {
+  const changes: Partial<IllustConfig> = {};
+  if (!('oaiApiRef' in patch) && ('oaiApiKey' in patch || ('oaiApiUrl' in patch && patch.oaiApiUrl !== previous.oaiApiUrl))) {
+    changes.oaiApiRef = '';
+    changes.oaiApiKey = '';
+  }
+  if (patch.directorApiUrl !== undefined && directorAddressChanged(previous.directorApiUrl, patch.directorApiUrl)) {
+    changes.directorCustomHeaders = '';
+    changes.directorCustomBody = '';
+  }
+  if (!('directorApiRef' in patch) && ('directorApiUrl' in patch || 'directorApiKey' in patch)) {
+    changes.directorApiRef = '';
+    changes.directorModelOverride = '';
+    changes.directorApiKey = '';
+    if (previous.directorApiRef) changes.activeDirectorChannelId = '';
+  }
+  return changes;
+}
+
+export function cardDirectorChoice(avatar: string): string {
+  return settings().profiles[avatar]?.directorChoice || '';
+}
+
+export function setCardDirectorChoice(avatar: string, choice: string): void {
+  if (!avatar || cardDirectorChoice(avatar) === choice) return;
+  const s = settings();
+  const card = ctx().characters?.find((c: Any) => c?.avatar === avatar);
+  const next = { ...(s.profiles[avatar] ?? { cardName: String(card?.name || avatar), v: 2 as const }), updatedAt: new Date().toISOString() };
+  if (choice) next.directorChoice = choice;
+  else delete next.directorChoice;
+  if (profileEmpty(next)) {
+    delete s.profiles[avatar];
+    markDeleted('profiles', avatar);
+  } else {
+    s.profiles[avatar] = next;
+    delete s.deleted?.profiles?.[avatar];
+  }
+  saveSettings();
+  void flushSettingsNow();
+  illustTick.value++;
 }
 
 export interface UpdateIllustOptions {
@@ -332,7 +401,9 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
       ? { ...patch, autoGeneratePaused: false }
       : patch;
   const previous = getIllustConfig();
-  const next: IllustConfig = { ...previous, ...normalizedPatch };
+  const next: IllustConfig = { ...previous, ...unlinkedApiFields(previous, normalizedPatch), ...normalizedPatch };
+  if (next.directorApiRef) next.directorApiKey = '';
+  if (next.oaiApiRef) next.oaiApiKey = '';
   if (!sameNaiAccount(previous,next)) {
     naiQuotaSnap.value = null;
     naiLastSpend.value = null;
@@ -665,11 +736,7 @@ export function clearCurrentCardIllustOverride(): void {
   const next = { ...p };
   delete next.illustTarget;
   next.updatedAt = new Date().toISOString();
-  const hasOther = Boolean(
-    next.preset || next.model || next.apiStation || next.wardrobeSnap || next.theme ||
-    Object.keys(next.worlds ?? {}).length || Object.keys(next.regex ?? {}).length,
-  );
-  if (hasOther) {
+  if (!profileEmpty(next)) {
     s.profiles[avatar] = next;
   } else {
     delete s.profiles[avatar];
@@ -1070,6 +1137,7 @@ export function saveCurrentAsIllustProfile(name: string, existingId?: string): I
     naiUcPreset: cfg.naiUcPreset ?? 'heavy',
     activeVibeIds: [...(cfg.activeVibeIds ?? [])],
     oaiApiUrl: cfg.oaiApiUrl,
+    oaiApiRef: cfg.oaiApiRef,
     oaiModel: cfg.oaiModel,
     oaiProtocol: cfg.oaiProtocol,
     oaiSizeMode: cfg.oaiSizeMode,
@@ -1131,7 +1199,7 @@ export function applyIllustProfile(profileId: string, quiet = false, opts: Updat
       ...(typeof prof.naiQualityToggle === 'boolean' ? { naiQualityToggle: prof.naiQualityToggle } : {}),
       ...(prof.naiUcPreset ? { naiUcPreset: prof.naiUcPreset } : {}),
       ...(Array.isArray(prof.activeVibeIds) ? { activeVibeIds: prof.activeVibeIds } : {}),
-      ...(prof.oaiApiUrl ? { oaiApiUrl: prof.oaiApiUrl } : {}),
+      ...(prof.oaiApiRef ? { oaiApiRef: prof.oaiApiRef, oaiApiKey:'' } : prof.oaiApiUrl ? { oaiApiUrl: prof.oaiApiUrl } : {}),
       ...(prof.oaiModel ? { oaiModel: prof.oaiModel } : {}),
       ...(prof.oaiProtocol ? { oaiProtocol: prof.oaiProtocol } : {}),
       ...(prof.oaiSizeMode ? { oaiSizeMode: prof.oaiSizeMode } : {}),
@@ -1979,7 +2047,7 @@ export async function extractVisualCharacterFieldsFromImage(
   extraText = '',
 ): Promise<RosterCharacterEntry | null> {
   const cfg = getIllustConfig();
-  const subEp = await resolveSubApiCredentials(resolveSubApiEndpoint('auto-sub'));
+  const subEp = await directorEndpoint('auto-sub');
   let rawBaseUrl = '';
   let endpoint = '';
   let apiKey = '';
@@ -1990,7 +2058,8 @@ export async function extractVisualCharacterFieldsFromImage(
     endpoint = `${trimSlash(subEp.rawUrl)}/chat/completions`;
     apiKey = subEp.apiKey.trim();
     model = subEp.model.trim() || 'gpt-4o-mini';
-  } else if (cfg.oaiApiUrl.trim() && cfg.oaiApiKey.trim()) {
+  } else if (cfg.oaiApiRef || (cfg.oaiApiUrl.trim() && cfg.oaiApiKey.trim())) {
+    const {cfg} = await imageCredentials(getIllustConfig());
     rawBaseUrl = normalizeOpenAiBaseUrl(cfg.oaiApiUrl);
     endpoint = buildOpenAiImageEndpointUrl(cfg.oaiApiUrl, 'chat');
     apiKey = cfg.oaiApiKey.trim();
@@ -3196,7 +3265,7 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
   void ensureApiVaultLoaded();
   const cfg = getIllustConfig();
   const saved = allDirectorChannels().filter((c) => Boolean(c.url?.trim()));
-  const vault = apiVaultEntries.value.filter((v) => Boolean(v.url?.trim()));
+  const vault = apiVaultEntries.value.filter((v) => sharedUrl(v,'director'));
   const curCustomBase = normalizeOpenAiBaseUrl(cfg.directorApiUrl);
   const curMatchesSaved = curCustomBase
     ? saved.find((c) => normalizeOpenAiBaseUrl(c.url) === curCustomBase && (c.model || '').trim() === (cfg.directorModel || '').trim())
@@ -3238,10 +3307,10 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
   }
 
   for (const v of vault) {
-    const vBase = normalizeOpenAiBaseUrl(v.url);
+    const vBase = normalizeOpenAiBaseUrl(sharedUrl(v,'director'));
     if (!vBase) continue;
     const dupInDirector = saved.some(
-      (c) => normalizeOpenAiBaseUrl(c.url) === vBase && (c.model || '').trim() === (v.model || '').trim(),
+      (c) => c.vaultRef === vaultRef(v) && !c.modelOverride,
     );
     if (dupInDirector) continue;
     const m = v.model?.trim() || '默认模型';
@@ -3268,7 +3337,7 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
 export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint | null {
   const cfg = getIllustConfig();
   const saved = allDirectorChannels().filter((c) => Boolean(c.url?.trim()));
-  const vault = apiVaultEntries.value.filter((v) => Boolean(v.url?.trim()));
+  const vault = apiVaultEntries.value.filter((v) => sharedUrl(v,'director'));
   const defaultTemp =
     typeof cfg.directorTemperature === 'number' && Number.isFinite(cfg.directorTemperature)
       ? cfg.directorTemperature
@@ -3280,6 +3349,7 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
     return {
       rawUrl: base,
       apiKey: ch.key || '',
+      vaultEntry: sharedEntry(ch.vaultRef,'director'),
       model: ch.model?.trim() || 'gpt-4o-mini',
       temperature: typeof ch.temperature === 'number' && Number.isFinite(ch.temperature) ? ch.temperature : defaultTemp,
       reasoningEffort: ch.reasoningEffort,
@@ -3298,6 +3368,7 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
     return {
       rawUrl: base,
       apiKey: cfg.directorApiKey || '',
+      vaultEntry: sharedEntry(cfg.directorApiRef,'director'),
       model: m,
       temperature: defaultTemp,
       reasoningEffort: cfg.directorReasoningEffort,
@@ -3305,14 +3376,14 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
       customHeaders: cfg.directorCustomHeaders,
       customBody: cfg.directorCustomBody,
       mergeSystemUser: cfg.directorMergeSystemUser,
-      label: m,
+      label: [sharedEntry(cfg.directorApiRef,'director')?.name || saved.find(ch=>ch.id===cfg.activeDirectorChannelId)?.name, m].filter(Boolean).join(' · '),
     };
   };
 
   const fromVault = (id: string): ResolvedSubApiEndpoint | null => {
-    const found = findApiVaultEntry(id);
+    const found = sharedEntry('vault:' + id, 'director');
     if (!found) return null;
-    const base = normalizeOpenAiBaseUrl(found.url);
+    const base = normalizeOpenAiBaseUrl(sharedUrl(found, 'director'));
     if (!base) return null;
     const m = found.model?.trim() || 'gpt-4o-mini';
     return {
@@ -3328,24 +3399,17 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
   const clean = String(choiceId ?? '').trim();
   if (clean === 'st-main') return null;
 
-  if (clean === 'illust-custom') {
-    const cur = fromCurrentCustom();
-    if (cur) return cur;
-  } else if (clean.startsWith('vault:')) {
-    const hit = fromVault(clean.slice('vault:'.length));
-    if (hit) return hit;
-  } else if (clean && clean !== 'auto-sub') {
-    const ch = saved.find((c) => c.id === clean);
-    if (ch) {
-      const hit = fromDirectorChannel(ch);
-      if (hit) return hit;
-    }
+  if (clean === 'illust-custom') return fromCurrentCustom();
+  if (clean.startsWith('vault:')) return fromVault(clean.slice('vault:'.length));
+  if (clean && clean !== 'auto-sub') {
+    const chosen = saved.find((c) => c.id === clean);
+    return chosen ? fromDirectorChannel(chosen) : null;
   }
 
-  // auto-sub 或原选定渠道已被删除时：按「星绘当前开启的独立副 API → 星绘已存渠道 → API 保险箱」顺序自动择优走副 API
+  // 只有自动模式允许择优。显式选过的连接失效不能把聊天内容转交其它站点。
   if (cfg.directorSource === 'custom') {
     const cur = fromCurrentCustom();
-    if (cur) return cur;
+    if (cur || cfg.directorApiRef) return cur;
   }
   const activeSaved = saved.find((c) => c.id === cfg.activeDirectorChannelId) ?? saved[0];
   if (activeSaved) {
@@ -3361,10 +3425,20 @@ export function resolveSubApiEndpoint(choiceId?: string): ResolvedSubApiEndpoint
   return null;
 }
 
-async function resolveSubApiCredentials(endpoint: ResolvedSubApiEndpoint | null): Promise<ResolvedSubApiEndpoint | null> {
-  if (!endpoint?.vaultEntry || endpoint.apiKey) return endpoint;
-  const key = await readApiEntryKey(endpoint.vaultEntry);
-  return key ? { ...endpoint, apiKey: key } : endpoint;
+async function directorEndpoint(choice: string, allowSecretId = false, signal?: AbortSignal): Promise<ResolvedSubApiEndpoint | null> {
+  if (choice === 'st-main') return null;
+  await ensureApiVaultLoaded();
+  const endpoint = resolveSubApiEndpoint(choice);
+  if (!endpoint) {
+    const cfg = getIllustConfig();
+    if (choice === 'auto-sub' && !(cfg.directorSource === 'custom' && cfg.directorApiRef)) return null;
+    throw new Error(missingShared);
+  }
+  if (!endpoint.vaultEntry) return endpoint;
+  const resolved = await resolveSharedApi(vaultRef(endpoint.vaultEntry), 'director', allowSecretId, signal);
+  if (normalizeOpenAiBaseUrl(resolved.url) !== endpoint.rawUrl || resolved.entry.model !== endpoint.vaultEntry.model)
+    throw new Error('副 API 已变更，请重试。');
+  return { ...endpoint, apiKey: resolved.apiKey, vaultEntry: resolved.entry };
 }
 
 export async function callDirectorModel(
@@ -3394,28 +3468,11 @@ export async function callDirectorModel(
   const presetMode = cfg.directorPresetMode;
   const usePreset = !opts?.bypassPreset && (presetMode === 'current-preset' || presetMode === 'named-preset');
 
-  // 解析本次实际使用的副 API 终端（若有 channelChoiceId 则按独立副 API 路由，否则保持星绘全局 directorSource 行为）
-  const explicitChoice = opts?.channelChoiceId !== undefined;
-  const subEndpoint: ResolvedSubApiEndpoint | null = explicitChoice
-    ? await resolveSubApiCredentials(resolveSubApiEndpoint(opts.channelChoiceId || 'auto-sub'))
-    : cfg.directorSource === 'custom'
-      ? (() => {
-          const base = normalizeOpenAiBaseUrl(cfg.directorApiUrl);
-          if (!base) throw new Error('尚未填写独立导演 API 地址（可在「星绘 › 独立导演 API」填写，或把来源切回跟随酒馆当前聊天模型）');
-          return {
-            rawUrl: base,
-            apiKey: cfg.directorApiKey,
-            model: cfg.directorModel.trim() || 'gpt-4o-mini',
-            temperature: typeof cfg.directorTemperature === 'number' && Number.isFinite(cfg.directorTemperature) ? cfg.directorTemperature : 1.0,
-            reasoningEffort: cfg.directorReasoningEffort,
-            stream: cfg.directorStream,
-            customHeaders: cfg.directorCustomHeaders,
-            customBody: cfg.directorCustomBody,
-            mergeSystemUser: cfg.directorMergeSystemUser,
-            label: cfg.directorModel.trim() || 'gpt-4o-mini',
-          };
-        })()
-      : null;
+  // 明确指定的划线/番外等渠道 > 本卡的配置 > 全局导演。单独选择不改变主聊天和其它卡。
+  const card = cardDirectorChoice(String(currentCharacter()?.avatar || ''));
+  const choice = opts?.channelChoiceId !== undefined ? opts.channelChoiceId || 'auto-sub'
+    : card || (cfg.directorSource === 'custom' ? 'illust-custom' : 'st-main');
+  const subEndpoint = await directorEndpoint(choice, !usePreset, opts?.signal);
 
   if (usePreset) {
     return raceWithAbort(
@@ -4056,7 +4113,8 @@ export function importStudioChannel(draft: Parameters<typeof upsertDirectorChann
     (c.vaultEntryId && c.vaultEntryId!==draft.vaultEntryId)
   );
   for (let n=2; channels.some(conflicts); n++) name = base+' ('+n+')';
-  return upsertDirectorChannel({...draft,id,name}, activate);
+  const override = linked.length === 1 && draft.vaultRef && linked[0].vaultRef === draft.vaultRef ? linked[0].modelOverride : '';
+  return upsertDirectorChannel({...draft,id,name,...(override ? {modelOverride:override, model:override} : {})}, activate);
 }
 
 /** 保存或更新一条导演 LLM 渠道，默认立即设为当前生效导演配置 */
@@ -4064,6 +4122,8 @@ export function importStudioChannel(draft: Parameters<typeof upsertDirectorChann
 export function upsertDirectorChannel(draft: {
   id?: string;
   vaultEntryId?: string;
+  vaultRef?: string;
+  modelOverride?: string;
   name: string;
   url: string;
   key: string;
@@ -4093,16 +4153,18 @@ export function upsertDirectorChannel(draft: {
   const temp = typeof draft.temperature === 'number' && Number.isFinite(draft.temperature)
     ? draft.temperature
     : existing?.temperature ?? 1.0;
-  const customHeaders = draft.customHeaders !== undefined ? draft.customHeaders.trim() : (existing?.customHeaders ?? '');
-  const customBody = draft.customBody !== undefined ? draft.customBody.trim() : (existing?.customBody ?? '');
+  const changedTarget = existing && (existing.url !== url || existing.vaultRef !== draft.vaultRef);
+  const customHeaders = draft.customHeaders !== undefined ? draft.customHeaders.trim() : (changedTarget ? '' : existing?.customHeaders ?? '');
+  const customBody = draft.customBody !== undefined ? draft.customBody.trim() : (changedTarget ? '' : existing?.customBody ?? '');
   const mergeSystemUser =
     typeof draft.mergeSystemUser === 'boolean' ? draft.mergeSystemUser : Boolean(existing?.mergeSystemUser);
   const channel: DirectorChannel = {
     id: existing?.id ?? `dch_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name: cleanName,
     ...(draft.vaultEntryId ? {vaultEntryId:draft.vaultEntryId} : {}),
+    ...(draft.vaultRef ? {vaultRef:draft.vaultRef, modelOverride:draft.modelOverride || ''} : {}),
     url,
-    key: draft.key.trim(),
+    key: draft.vaultRef ? '' : draft.key.trim(),
     model: draft.model.trim(),
     reasoningEffort: effort,
     stream,
@@ -4120,6 +4182,8 @@ export function upsertDirectorChannel(draft: {
     directorChannels: next,
     activeDirectorChannelId: channel.id,
     directorSource: 'custom',
+    directorApiRef: channel.vaultRef || '',
+    directorModelOverride: channel.modelOverride || '',
     directorApiUrl: channel.url,
     directorApiKey: channel.key,
     directorModel: channel.model,
@@ -4162,6 +4226,8 @@ export function importBaiBaiChannelsToDirector(): { count: number; first?: Direc
       ? {
           activeDirectorChannelId: active.id,
           directorSource: 'custom' as const,
+          directorApiRef: active.vaultRef || '',
+          directorModelOverride: active.modelOverride || '',
           directorApiUrl: active.url,
           directorApiKey: active.key,
           directorModel: active.model,
@@ -4180,6 +4246,8 @@ export function saveDirectorChannel(name: string): DirectorChannel | null {
   if (!name.trim() || !cfg.directorApiUrl.trim()) return null;
   return upsertDirectorChannel({
     name,
+    vaultRef: cfg.directorApiRef,
+    modelOverride: cfg.directorModelOverride,
     url: cfg.directorApiUrl,
     key: cfg.directorApiKey,
     model: cfg.directorModel,
@@ -4198,6 +4266,8 @@ export function applyDirectorChannel(id: string): DirectorChannel | null {
   updateIllustConfig({
     directorSource: 'custom',
     activeDirectorChannelId: ch.id,
+    directorApiRef: ch.vaultRef || '',
+    directorModelOverride: ch.modelOverride || '',
     directorApiUrl: ch.url,
     directorApiKey: ch.key,
     directorModel: ch.model,
@@ -4229,17 +4299,27 @@ export function deleteDirectorChannel(id: string): void {
   });
 }
 
+async function directorProbe(cfg: IllustConfig, draft?: { vaultRef?: string; url?: string; key?: string }, allowSecretId = true) {
+  const ref = draft ? draft.vaultRef : cfg.directorApiRef;
+  if (!ref) return { url:(draft?.url ?? cfg.directorApiUrl).trim(), key:draft?.key ?? cfg.directorApiKey };
+  const {url, apiKey:key, entry} = await resolveSharedApi(ref,'director',allowSecretId);
+  if (directorAddressChanged(draft?.url ?? cfg.directorApiUrl, url)) throw new Error('副 API 地址已变更，请重新打开后再试。');
+  const customSecretId = !key && entry.source === 'custom' ? entry.secretId : undefined;
+  if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
+  return {url,key,customSecretId};
+}
+
 /** 拉取导演渠道的模型列表（支持传入表单当前未保存的草稿 url/key 直接拉取） */
-export async function fetchDirectorModels(override?: { url?: string; key?: string }): Promise<string[]> {
+export async function fetchDirectorModels(override?: { url?: string; key?: string; vaultRef?: string }): Promise<string[]> {
   const cfg = getIllustConfig();
-  const url = (override?.url ?? cfg.directorApiUrl).trim();
-  const key = override?.key ?? cfg.directorApiKey;
+  const {url,key} = await directorProbe(cfg, override, false);
   if (!url) throw new Error('请先填写导演 Base URL');
   return fetchModelsFromEndpoint(url, key, 'openai');
 }
 
 /** 用当前导演渠道（或正在编辑的表单草稿）发一句极短请求，确认地址、Key、模型都能用，并返回上游详细报错 */
 export async function testDirectorConnection(override?: {
+  vaultRef?: string;
   url?: string;
   key?: string;
   model?: string;
@@ -4248,15 +4328,15 @@ export async function testDirectorConnection(override?: {
 }): Promise<string> {
   const started = Date.now();
   const cfg = getIllustConfig();
-  const url = (override?.url ?? cfg.directorApiUrl).trim();
-  const key = override?.key ?? cfg.directorApiKey;
+  const {url,key,customSecretId} = await directorProbe(cfg, override);
   const model = (override?.model ?? cfg.directorModel).trim() || 'gpt-4o-mini';
-  if (override && url) {
-    const customHeaders = parseCustomHeadersInput(override.customHeaders ?? cfg.directorCustomHeaders, { strict: true });
-    const customBody = parseCustomBodyInput(override.customBody ?? cfg.directorCustomBody, { strict: true });
+  if ((override || cfg.directorSource === 'custom') && url) {
+    const customHeaders = parseCustomHeadersInput(override ? override.customHeaders : cfg.directorCustomHeaders, { strict: true });
+    const customBody = parseCustomBodyInput(override ? override.customBody : cfg.directorCustomBody, { strict: true });
     const reply = await requestChatViaStProxy({
       rawUrl: url,
       apiKey: key,
+      customSecretId,
       model,
       temperature: 0.2,
       maxTokens: 32,
@@ -4358,7 +4438,7 @@ export function syncDirectorTransportFromChatu8(): {
       (ch) =>
         normalizeOpenAiBaseUrl(ch.url) === normalizeOpenAiBaseUrl(cfg.directorApiUrl) &&
         (!ch.model || !cfg.directorModel || ch.model === cfg.directorModel),
-    ) ?? c8.llmChannels[0];
+    ) ?? (cfg.directorApiUrl ? undefined : c8.llmChannels[0]);
 
   const hasExtras = Boolean(
     matchedCh && (matchedCh.customHeaders || matchedCh.customBody || matchedCh.mergeSystemUser),
@@ -4388,6 +4468,7 @@ export function syncDirectorTransportFromChatu8(): {
 
 /** 用一段极简虚构样句完整跑通当前副 API 的「ToolCall 函数包裹 + Tail 末尾消息 + JSON 解包」实测 */
 export async function testDirectorToolTransport(override?: {
+  vaultRef?: string;
   url?: string;
   key?: string;
   model?: string;
@@ -4400,16 +4481,16 @@ export async function testDirectorToolTransport(override?: {
   const started = Date.now();
   const cfg = getIllustConfig();
   const transport = getDirectorTransport();
-  const url = normalizeOpenAiBaseUrl(override?.url ?? cfg.directorApiUrl);
+  const {url:rawUrl,key,customSecretId} = await directorProbe(cfg, override);
+  const url = normalizeOpenAiBaseUrl(rawUrl);
   if (!url) {
     throw new Error('请先切换到「独立导演 API」并填写有效的 Base URL 与模型名');
   }
-  const key = override?.key ?? cfg.directorApiKey;
   const model = (override?.model ?? cfg.directorModel).trim() || 'gpt-4o-mini';
   const useStream = typeof override?.stream === 'boolean' ? override.stream : Boolean(cfg.directorStream);
   const effort = override?.reasoningEffort ?? cfg.directorReasoningEffort;
-  const customHeaders = parseCustomHeadersInput(override?.customHeaders ?? cfg.directorCustomHeaders, { strict: true });
-  const customBody = parseCustomBodyInput(override?.customBody ?? cfg.directorCustomBody, { strict: true });
+  const customHeaders = parseCustomHeadersInput(override ? override.customHeaders : cfg.directorCustomHeaders, { strict: true });
+  const customBody = parseCustomBodyInput(override ? override.customBody : cfg.directorCustomBody, { strict: true });
   const mergeSystemUser = Boolean(
     override?.mergeSystemUser ?? cfg.directorMergeSystemUser ?? transport.mergeSystemUser,
   );
@@ -4438,6 +4519,7 @@ export async function testDirectorToolTransport(override?: {
   const reply = await requestChatViaStProxy({
     rawUrl: url,
     apiKey: key,
+    customSecretId,
     model,
     temperature: 0.4,
     maxTokens: 2048,
@@ -4747,6 +4829,14 @@ async function resolveRemoteGeneratedImageOrThrow(
   return { remoteUrl: cleanUrl, mime: 'image/png', model };
 }
 
+async function imageCredentials(cfg: IllustConfig, signal?: AbortSignal) {
+  if (!cfg.oaiApiRef) return {cfg, secretId:''};
+  const {url, apiKey, entry, temporary} = await resolveSharedApi(cfg.oaiApiRef, 'image', false, signal);
+  // Luker 可直接读已有的 custom secret。临时输入和其它类型不写进酒馆密钥槽。
+  const secretId = !temporary && entry.source === 'custom' && !entry.apiKey ? entry.secretId || '' : '';
+  return {cfg:{...cfg, oaiApiUrl:url, oaiApiKey:apiKey}, secretId};
+}
+
 async function generateViaOpenAIImage(
   cfg: IllustConfig,
   assembled: AssembledPrompt,
@@ -4754,6 +4844,8 @@ async function generateViaOpenAIImage(
   sizeStr = `${cfg.width}x${cfg.height}`,
   signal?: AbortSignal,
 ): Promise<{ base64?: string; remoteUrl?: string; mime: string; model: string }> {
+  const credentials = await imageCredentials(cfg, signal);
+  cfg = credentials.cfg;
   const key = cfg.oaiApiKey.trim();
   if (!key) throw new Error('请先在「星航台 › 剧情生图」填写 GPT / OpenAI 生图接口的 API Key');
   const model = cfg.oaiModel.trim() || 'image-2';
@@ -4816,7 +4908,7 @@ async function generateViaOpenAIImage(
   // =========================================================================
   if (protocol === 'chat') {
     if (hasStServer && lukerChatImageRouteState !== 'unsupported') {
-      let secretId = await ensureIsolatedIllustSecretId(key);
+      let secretId = cfg.oaiApiRef ? credentials.secretId : await ensureIsolatedIllustSecretId(key);
       if (secretId) {
         const serverRefs = resolvedRefs.length > 0 ? await stageRefsForServerDispatch(resolvedRefs, signal) : [];
         const callLukerChatImage = async (sid: string, refs: readonly ServerManagedReferenceInput[]) => {
@@ -4843,7 +4935,7 @@ async function generateViaOpenAIImage(
           lukerChatImageRouteState = 'unsupported';
         } else {
           lukerChatImageRouteState = 'supported';
-          if (!lkRes.ok && isMissingSecretIdError(lkRes.status, lkRaw)) {
+          if (!cfg.oaiApiRef && !lkRes.ok && isMissingSecretIdError(lkRes.status, lkRaw)) {
             secretId = await ensureIsolatedIllustSecretId(key, { forceRefresh: true });
             if (secretId) {
               ({ res: lkRes, text: lkRaw } = await callLukerChatImage(secretId, serverRefs));
@@ -4970,7 +5062,7 @@ async function generateViaOpenAIImage(
         : '';
 
   if (hasStServer && isLukerServerHost()) {
-    let secretId = await ensureIsolatedIllustSecretId(key);
+    let secretId = cfg.oaiApiRef ? credentials.secretId : await ensureIsolatedIllustSecretId(key);
     if (secretId) {
       const wantServerEdits = resolvedRefs.length > 0 && !isDalleLegacy && !unsupportedEditsEndpoints.has(editsCacheKey);
       const serverRefs = wantServerEdits ? await stageRefsForServerDispatch(resolvedRefs, signal) : [];
@@ -5000,7 +5092,7 @@ async function generateViaOpenAIImage(
       };
 
       let { res: srvRes, text: srvRaw } = await postLukerOpenAiImages(secretId, reqBody, serverRefs);
-      if (!srvRes.ok && isMissingSecretIdError(srvRes.status, srvRaw)) {
+      if (!cfg.oaiApiRef && !srvRes.ok && isMissingSecretIdError(srvRes.status, srvRaw)) {
         secretId = await ensureIsolatedIllustSecretId(key, { forceRefresh: true });
         if (secretId) {
           ({ res: srvRes, text: srvRaw } = await postLukerOpenAiImages(secretId, reqBody, serverRefs));
@@ -6725,6 +6817,7 @@ export function syncFromBaiBaiImage(opts: { overwriteConfig?: boolean; silent?: 
     const now = new Date().toISOString();
     s.illust = {
       ...getIllustConfig(),
+      ...unlinkedApiFields(getIllustConfig(), bundle.illustPatch),
       ...bundle.illustPatch,
       baibaiImportedAt: now,
       updatedAt: now,
@@ -7173,7 +7266,7 @@ export async function syncFromChatu8(
   const nowC8 = new Date().toISOString();
   s.illust = {
     ...getIllustConfig(),
-    ...(shouldApplyCfg ? bundle.illustPatch : {}),
+    ...(shouldApplyCfg ? { ...unlinkedApiFields(getIllustConfig(), bundle.illustPatch), ...bundle.illustPatch } : {}),
     chatu8ImportedAt: nowC8,
     ...(shouldApplyCfg ? { updatedAt: nowC8 } : {}),
   };

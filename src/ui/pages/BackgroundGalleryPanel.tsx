@@ -1,3 +1,4 @@
+import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 主题美化 › 背景画廊：
  * 原生背景面板的清爽替代：一处统管全局背景库、铺放适应模式、背景压暗度与当前对话专属背景锁定。
@@ -44,10 +45,11 @@ function stripExt(name: string): string {
 }
 
 export function BackgroundGalleryPanel() {
+  const local = useCardLocal();
   void bgTick.value;
   const inChat = Boolean(ctx().getCurrentChatId?.() && ctx().chatMetadata);
   const locked = inChat ? lockedFile() : '';
-  const [scope, setScope] = useState<'global' | 'chat'>(() => (locked ? 'chat' : 'global'));
+  const [scope, setScope] = useState<'global' | 'chat'>(() => (locked || (local && inChat) ? 'chat' : 'global'));
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_STEP);
   const [busy, setBusy] = useState(false);
@@ -145,9 +147,9 @@ export function BackgroundGalleryPanel() {
         }
         actions={
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('backgrounds')}>
+            {!local && <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('backgrounds')}>
               原生背景 ↗
-            </button>
+            </button>}
             <button type="button" class="stm-ghost-pill primary" disabled={busy} onClick={() => fileRef.current?.click()}>
               <i class="fa-solid fa-upload" aria-hidden="true" /> {scope === 'chat' && inChat ? '上传本对话背景' : '上传全局背景'}
             </button>

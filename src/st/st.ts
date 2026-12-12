@@ -347,6 +347,7 @@ export interface IllustPresetProfile {
   naiQualityToggle?: boolean;
   naiUcPreset?: NaiUcPresetId;
   activeVibeIds?: string[];
+  oaiApiRef?: string;
   oaiApiUrl?: string;
   oaiModel?: string;
   oaiProtocol?: 'auto' | 'images' | 'chat';
@@ -385,6 +386,8 @@ export interface IllustConfig {
   directorPresetMode?: DirectorPresetMode;
   /** 当 directorPresetMode === 'named-preset' 时选用的酒馆对话预设名称 */
   directorPresetName?: string;
+  directorApiRef?: string;
+  directorModelOverride?: string;
   directorApiUrl: string;
   directorApiKey: string;
   directorModel: string;
@@ -452,6 +455,9 @@ export interface IllustConfig {
     id: string;
     /** 从连接库选用时保留来源 ID；旧版和星绘私有渠道没有此字段。 */
     vaultEntryId?: string;
+    /** 仅明确选择后才跟随，旧 vaultEntryId 仍是独立副本的来源记录。 */
+    vaultRef?: string;
+    modelOverride?: string;
     name: string;
     url: string;
     key: string;
@@ -474,6 +480,7 @@ export interface IllustConfig {
   sdScheduler: string;
   comfyApiUrl: string;
   comfyWorkflowJson: string;
+  oaiApiRef?: string;
   oaiApiUrl: string;
   oaiApiKey: string;
   oaiModel: string;
@@ -705,6 +712,8 @@ export interface EnvProfile {
   apiStation?: string;
   /** 本卡专用生图画风或整套方案（`style:<id>` 或 `plan:<id>`） */
   illustTarget?: string;
+  /** 仅保存本卡导演连接 ID，缺省跟随星绘全局。随角色档案一起改名、移除、恢复。 */
+  directorChoice?: string;
   /** 本卡专用主角色配音音色 ID（对应 `TtsVoiceEntry.id`） */
   ttsVoice?: string;
   /** 本卡专用人设衣柜状态快照（`<avatarId>::<presetId>`） */

@@ -1,3 +1,4 @@
+import { useCardLocal } from './CardLocalNav';
 /**
  * 全局工具箱 › 脚本：酒馆助手脚本轻量化管理台。
  *
@@ -517,7 +518,8 @@ function ScriptCompactRow({
 }
 
 /** 轻量脚本主卡片（全局 / 正在用的预设 / 正在聊的角色卡） */
-function ScriptsMainCard({ g }: { g: ThGroup }) {
+export function ScriptsMainCard({ g }: { g: ThGroup }) {
+  const local = useCardLocal();
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState('');
   const [folderFilter, setFolderFilter] = useState('ALL');
@@ -670,9 +672,9 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
                 ＋ 新建
               </button>
             )}
-            <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('#tavern_helper')}>
+            {!local && <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('#tavern_helper')}>
               酒馆脚本编辑器 ↗
-            </button>
+            </button>}
           </div>
         </div>
 

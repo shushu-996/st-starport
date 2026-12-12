@@ -11,6 +11,8 @@
  */
 import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, runSlash, saveSettings, settings, slashQuote, toast, type Any, type Baseline, type EnvProfile } from '../../st/st';
 import { markDeleted } from '../../st/store';
+import { profileEmpty } from './profile';
+export { profileEmpty } from './profile';
 import { decodeWardrobeSnapKey } from '../../core/ecosystem';
 import { migrateProfile, migrateWorlds, unnamedRegex, worldDefault, type WorldFacts } from '../../core/setup';
 import {
@@ -71,10 +73,6 @@ export function migrateAll(): void {
   const s = settings() as unknown as Record<string, unknown>;
   // 两个开关去掉了：本卡专用的一定会换上
   if ('autoApplyEnv' in s || 'cardLook' in s) { delete s.autoApplyEnv; delete s.cardLook; saveSettings(); }
-}
-
-export function profileEmpty(p: EnvProfile): boolean {
-  return !p.preset && !p.model && !p.apiStation && !p.illustTarget && !p.ttsVoice && !p.wardrobeSnap && !p.acuTemplate && !p.acuPlot && !p.theme && !Object.keys(p.worlds ?? {}).length && !Object.keys(p.regex ?? {}).length;
 }
 
 /** 这张卡哪些项是本卡专用（美化、人设除外）。 */

@@ -1,3 +1,4 @@
+import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 扩展页（方案 B 高密度单行清单）：
  * - 顶部单行星港版本条（星港 vX.Y.Z + 查重 + 检查更新 + 有更新时立即更新）
@@ -146,7 +147,8 @@ function PluginDetailModal({
   const [category, setCategory] = useState(src.series);
   const [notes, setNotes] = useState(src.notes);
   const [catPickerOpen, setCatPickerOpen] = useState(false);
-  const openSettings = ext.enabled ? findPluginSettingsOpener(ext.name, ext.id) : null;
+  const local = useCardLocal();
+  const openSettings = !local && ext.enabled ? findPluginSettingsOpener(ext.name, ext.id) : null;
   const selfId = installedId()?.replace(/^third-party\//, '');
   const isSelf = Boolean(selfId && selfId === ext.id);
 
@@ -307,6 +309,7 @@ function EmptyPlugins({ updatable }: { updatable: boolean }) {
 }
 
 export function PluginsPage() {
+  const local = useCardLocal();
   void pluginProbeTick.value;
   void sourcesTick.value;
 
@@ -479,9 +482,9 @@ export function PluginsPage() {
               <SelfCheckLabel />
             </span>
           )}
-          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
+          {!local && <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
             原生扩展面板 ↗
-          </button>
+          </button>}
         </div>
       </section>
 

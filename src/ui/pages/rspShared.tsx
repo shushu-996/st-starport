@@ -1,3 +1,4 @@
+import { useCardOverlay } from './CardLocalNav';
 /**
  * 正则 / 脚本 / 扩展三页共享轻量化 UI 组件：
  * - RspModal：Portal 弹窗（自动继承星港与第三方主题变量，支持 Esc 与遮罩关闭）
@@ -85,18 +86,20 @@ export function RspModal({
   footer?: ComponentChildren;
   wide?: boolean;
 }) {
+  const { host, backdrop } = useCardOverlay(onClose);
   useEffect(() => {
+    if (host) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, host]);
 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div class="stn-scope stm-rsp-backdrop" onClick={onClose}>
+    <div ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={onClose}>
       <div
         class={`stm-rsp-modal ${wide ? 'is-wide' : ''}`}
         role="dialog"
@@ -114,7 +117,7 @@ export function RspModal({
         {footer && <div class="stm-rsp-modal-foot">{footer}</div>}
       </div>
     </div>,
-    document.body,
+    host ?? document.body,
   );
 }
 

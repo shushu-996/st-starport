@@ -1,3 +1,4 @@
+import { useCardOverlay } from './CardLocalNav';
 import { type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
@@ -35,12 +36,14 @@ export function ApiDialog({ title, children, footer, onClose, busy = false, head
   title: string; children: ComponentChildren; footer?: ComponentChildren; onClose: () => void; busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const { host, backdrop } = useCardOverlay(onClose, busy);
   useEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
+    if (host) dialog?.show();
+    else dialog?.showModal();
     return () => dialog?.close();
-  }, []);
-  return createPortal(
+  }, [host]);
+  const node = (
     <dialog class={`stn-scope stm-api-v5-dialog${studioSheet ? ' sp-illustration-sheet' : ''}`} ref={ref} aria-label={title}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
       onClick={(event) => { if (!busy && event.target === event.currentTarget) onClose(); }}>
@@ -51,6 +54,8 @@ export function ApiDialog({ title, children, footer, onClose, busy = false, head
         <div class="stm-api-v5-dialog-body">{children}</div>
         {footer && <footer class="stm-api-v5-actions">{footer}</footer>}
       </div>
-    </dialog>, document.body,
+    </dialog>
   );
+  return createPortal(host ? <div ref={backdrop} class="stm-card-local-overlay"
+    onClick={e => { if (!busy && e.currentTarget === e.target) onClose(); }}>{node}</div> : node, host ?? document.body);
 }

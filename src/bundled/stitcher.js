@@ -16654,6 +16654,18 @@ export async function mountInlineStitcher(hostEl, initialMode = 'manage_preset',
   await openWorkbenchModal(initialMode, !alreadyMountedHere || Boolean(cleanTarget));
 }
 
+// 显式指定另一个目标会清空草稿。右栏在跳转前先检查，不能偷偷覆盖工作区的编辑。
+export function pendingInlineStitcherTarget(domain) {
+  if (domain === 'worldbook') {
+    return state.wbDraft?.dirty || state.selectedWbItemUids.size || state.wbDraft?.stagedMeta?.size
+      ? (state.wbDraft?.baseName ?? state.wbTargetName ?? '') : null;
+  }
+  const draft = state.presetDraft;
+  return draft?.dirty || draft?.stagedMeta?.size || draft?.stagedRegexMeta?.size || draft?.stagedScriptMeta?.size ||
+    state.selectedPresetItemIds.size || state.selectedPresetRegexIds.size || state.selectedPresetScriptIds.size
+    ? (draft?.baseName ?? state.presetTargetName ?? '') : null;
+}
+
 export function unmountInlineStitcher() {
   desktopSplitMqCleanup?.();
   desktopSplitMqCleanup = null;

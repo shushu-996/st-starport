@@ -40,7 +40,8 @@ import {
   type Any,
 } from '../../st/st';
 import { personaName, currentPersona } from '../../st/personas';
-import { readApiEntryKey, type ApiVaultEntry } from '../studio/apiVault';
+import { ensureApiVaultLoaded, type ApiVaultEntry } from '../studio/apiVault';
+import { sharedEntry, resolveSharedApi, sharedUrl, vaultRef } from '../studio/sharedApi';
 
 export const ttsTick = signal(0);
 
@@ -85,6 +86,7 @@ const SAFE_TTS_MIRROR_KEYS: (keyof TtsConfig)[] = [
   'enabled',
   'provider',
   'transportMode',
+  'apiRef',
   'apiUrl',
   'model',
   'responseFormat',
@@ -139,7 +141,14 @@ function ensureLocalTtsHydrated(): void {
 
 export function getTtsConfig(): TtsConfig {
   ensureLocalTtsHydrated();
-  return resolveTtsConfig(settings().tts);
+  const cfg = resolveTtsConfig(settings().tts);
+  if (cfg.apiRef) {
+    void ensureApiVaultLoaded();
+    const entry = sharedEntry(cfg.apiRef, 'voice');
+    cfg.apiUrl = entry ? sharedUrl(entry, 'voice') : '';
+    cfg.apiKey = '';
+  }
+  return cfg;
 }
 
 export function updateTtsConfig(
@@ -156,9 +165,11 @@ export function updateTtsConfig(
   const next: TtsConfig = {
     ...previous,
     ...(patch.apiUrl !== undefined && patch.apiUrl !== previous.apiUrl ? { apiKey: '' } : {}),
+    ...('apiUrl' in patch || 'apiKey' in patch ? { apiRef:'' } : {}),
     ...normalizedPatch,
     updatedAt: stamp,
   };
+  if (next.apiRef) next.apiKey = '';
   // 不把 resolveTtsConfig 填的旧占位值当成用户手动保存的声线。
   const saved = new Set(previous.savedApiVoiceIds);
   for (const field of ['defaultCharVoiceId', 'narratorVoiceId', 'userVoiceId'] as const) {
@@ -330,27 +341,13 @@ export function applyTtsVoiceTarget(
   return true;
 }
 
-/** 从星航台 API 保险箱条目一键带入地址与密钥 */
+/** 只有用户在语音入口明确选用才关联 V5，不把文字模型/默认声线带过来。 */
 export async function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): Promise<void> {
-  const url = String(entry.url ?? '').trim();
-  const apiKey = await readApiEntryKey(entry);
-  if (!apiKey && entry.secretId) {
-    toast('warning', '酒馆未开放此密钥，已保留原配置。请手动填写地址和密钥，或选择插件副 API。', VOICE_NAME);
-    return;
-  }
-  const isSilicon = /siliconflow\.cn/i.test(url);
-  const cur = getTtsConfig();
-  updateTtsConfig({
-    provider: 'openai',
-    ...(url ? { apiUrl: url } : {}),
-    apiKey,
-    ...(isSilicon && !cur.model.includes('/')
-      ? { model: 'FunAudioLLM/CosyVoice2-0.5B', defaultCharVoiceId: 'sf-alex', narratorVoiceId: 'sf-anna' }
-      : {}),
-  });
-  toast('success', apiKey
-    ? `已从「${entry.name}」带入接口地址与密钥`
-    : `已带入「${entry.name}」的接口地址`, VOICE_NAME);
+  const apiRef = entry.nativeProfileId ? vaultRef(entry) : '';
+  const url = apiRef ? sharedUrl(entry, 'voice') : entry.url.trim();
+  if (!url) throw new Error('此连接没有可用的语音接口地址。');
+  updateTtsConfig({ provider: 'openai', apiUrl: url, apiRef, apiKey: apiRef ? '' : entry.apiKey });
+  toast('success', apiRef ? '已跟随副 API「' + entry.name + '」，语音模型不变' : '已带入接口设置', VOICE_NAME);
 }
 
 export function exportTtsVoicesAsJson(avatar?: string): void {
@@ -438,6 +435,11 @@ async function synthesizeViaOpenAiCompatible(
   cfg: TtsConfig,
   signal: AbortSignal,
 ): Promise<Blob> {
+  if (cfg.apiRef) {
+    if (cfg.transportMode === 'server') throw new Error('服务端转发需要另存语音密钥。跟随副 API 时请选自动或浏览器直连。');
+    const { url, apiKey } = await resolveSharedApi(cfg.apiRef, 'voice', false, signal);
+    cfg = { ...cfg, apiUrl:url, apiKey };
+  }
   const endpointUrl = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
   if (!endpointUrl) {
     throw new Error('尚未填写语音 API 地址，请先在「星声 › 语音接口」填写或从 API 保险箱一键带入');
@@ -446,13 +448,15 @@ async function synthesizeViaOpenAiCompatible(
   const effModel = voiceEntry.model?.trim() || cfg.model.trim() || 'tts-1';
   const effSpeed = clampTtsSpeed(voiceEntry.speed ?? cfg.speed);
   const instructions = voiceEntry.instructions?.trim() || '';
-  const cacheKey = `${endpointUrl}|${effModel}|${voiceEntry.voice}|${effSpeed}|${cfg.responseFormat}|${instructions}|${text}`;
+  const cacheKey = `${cfg.apiRef || ''}|${fingerprintApiKey(cfg.apiKey)}|${endpointUrl}|${effModel}|${voiceEntry.voice}|${effSpeed}|${cfg.responseFormat}|${instructions}|${text}`;
   const cached = audioBlobCache.get(cacheKey);
   if (cached) return cached;
 
   const c = ctx();
   const canTryServer =
     cfg.transportMode !== 'browser' &&
+    // 自动模式不要把共用的 Key 写进酒馆另一处全局密钥槽。
+    !cfg.apiRef &&
     !instructions &&
     typeof c?.getRequestHeaders === 'function';
 

@@ -1,6 +1,7 @@
 import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
-import { apiVaultEntries, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
+import { directorAddressChanged, missingShared, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../../tools/studio/sharedApi';
+import { apiVaultEntries, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { ApiDialog } from './ApiV5Parts';
 import { DirectorPreferences, DirectorPromptField } from './DirectorPrompt';
 import { IllustStudioIcon } from './IllustStudioIcon';
@@ -8,8 +9,9 @@ import { IllustMobileSheet } from '../IllustMobileSheet';
 import { MoreMenu } from '../Menu';
 import { StudioNumber } from '../StudioNumber';
 import { MobileStyles, type MobileStyleEditor } from './MobileStyles';
-import { directorEntryUrl, matchDirectorEntry } from './directorConnection';
+import { matchDirectorEntry } from './directorConnection';
 import { MobileDirectorEditor } from './MobileDirectorEditor';
+import { useCardLocalHost } from './CardLocalNav';
 import { useStudioMobile } from '../useStudioMobile';
 import { NaiFields, NaiSampler } from './NaiMobile';
 import { isNaiV5Medium } from '../../core/illust';
@@ -236,6 +238,7 @@ function ImportedSourceActions({ source, counts, onCleared }: { source: Imported
 }
 
 export function IllustGlobalPage() {
+  const cardHost = useCardLocalHost();
   void illustTick.value;
   const cfg = getIllustConfig();
   const isGptMode = cfg.backend === 'openai';
@@ -307,9 +310,11 @@ export function IllustGlobalPage() {
   const matchedActiveDirCh =
     directorChannels.find((c) => c.id === cfg.activeDirectorChannelId) ??
     directorChannels.find((c) => c.url === cfg.directorApiUrl.trim() && c.key === cfg.directorApiKey.trim() && c.model === cfg.directorModel.trim());
-  const [dirDraft, setDirDraft] = useState<{
+  const [dirState, setDirDraft] = useState<{
     id: string;
     vaultEntryId?: string;
+    vaultRef?: string;
+    modelOverride?: string;
     name: string;
     url: string;
     key: string;
@@ -335,6 +340,16 @@ export function IllustGlobalPage() {
           mergeSystemUser: Boolean(cfg.directorMergeSystemUser),
         },
   );
+  const sharedDirector = sharedEntry(dirState.vaultRef, 'director');
+  const sharedDirectorUrl = sharedDirector ? sharedUrl(sharedDirector, 'director') : '';
+  const dirDraft = dirState.vaultRef ? {
+    ...dirState, name: sharedDirector?.name || dirState.name, key:'',
+    url: sharedDirectorUrl,
+    ...(directorAddressChanged(dirState.url, sharedDirectorUrl) ? {customHeaders:'',customBody:''} : {}),
+    model: dirState.model === '' ? '' : dirState.modelOverride || sharedDirector?.model || '',
+  } : dirState;
+  const changeDirectorModel = (model: string) => setDirDraft({...dirDraft, model,
+    modelOverride:dirDraft.vaultRef && model.trim() !== sharedDirector?.model.trim() ? model.trim() : ''});
   const [syncingC8, setSyncingC8] = useState(false);
   const [testingToolTransport, setTestingToolTransport] = useState(false);
   const [oaiRemoteModels, setOaiRemoteModels] = useState<string[]>([]);
@@ -388,7 +403,7 @@ export function IllustGlobalPage() {
     cfg.backend === 'novelai'
       ? cfg.naiMode === 'st-proxy' || Boolean(cfg.naiApiKey.trim())
       : cfg.backend === 'openai'
-        ? Boolean(cfg.oaiApiUrl.trim() && cfg.oaiApiKey.trim())
+        ? Boolean(cfg.oaiApiUrl.trim() && (cfg.oaiApiKey.trim() || cfg.oaiApiRef))
         : cfg.backend === 'sdwebui'
           ? Boolean(cfg.sdApiUrl.trim())
           : Boolean(cfg.comfyApiUrl.trim());
@@ -2031,7 +2046,8 @@ export function IllustGlobalPage() {
             const pullOaiModels = async () => {
               setFetchingOaiModels(true);
               try {
-                const list = await fetchOpenAiImageModels(cfg.oaiApiUrl, cfg.oaiApiKey);
+                const conn = cfg.oaiApiRef ? await resolveSharedApi(cfg.oaiApiRef, 'image') : null;
+                const list = await fetchOpenAiImageModels(conn?.url ?? cfg.oaiApiUrl, conn?.apiKey ?? cfg.oaiApiKey);
                 if (!list.length) {
                   toast('warning', '该接口未返回模型列表，可直接手动输入模型名（如 image-2）');
                 } else {
@@ -2050,8 +2066,11 @@ export function IllustGlobalPage() {
                 hint="直接对接 image-2 / gpt-image-1 或中转对话生图，自动输出自然语言插画指令"
               >
                 <button type="button" class="stn-btn studio-pick" onClick={()=>setPicker('image')}>选择副 API ›</button>
+                {cfg.oaiApiRef && <small class="stn-muted">{sharedEntry(cfg.oaiApiRef,'image')
+                  ? '跟随副 API · ' + sharedEntry(cfg.oaiApiRef,'image')!.name + '。生图模型单独设置。修改地址或密钥即解除跟随。'
+                  : missingShared}</small>}
                 {picker==='image' && <StudioPicker kind="image" onClose={()=>setPicker(null)}
-                  onPick={entry=>{updateIllustConfig({oaiApiUrl:entry.url,oaiApiKey:entry.apiKey});}}
+                  onPick={entry=>{updateIllustConfig({oaiApiRef:entry.nativeProfileId ? vaultRef(entry) : '',oaiApiUrl:entry.url,oaiApiKey:entry.apiKey});}}
                   special={[
                     ...[...customBbiImgEps,...bbi.apiChannels].map(ep=>({name:ep.name,detail:'柏宝绘 · '+ep.url,select:()=>{updateIllustConfig({oaiApiUrl:ep.url,oaiApiKey:ep.key});}})),
                     ...(c8.bananaConfig?[{name:'智绘姬 · Banana',detail:c8.bananaConfig.model||'生图',select:()=>{applyChatu8BananaConfig();}}]:[])
@@ -2080,7 +2099,7 @@ export function IllustGlobalPage() {
                       type={showKey ? 'text' : 'password'}
                       class="text_pole"
                       value={cfg.oaiApiKey}
-                      placeholder="Bearer API Key"
+                      placeholder={cfg.oaiApiRef ? '跟随副 API，不复制密钥' : 'Bearer API Key'}
                       onInput={(e) => updateIllustConfig({ oaiApiKey: (e.currentTarget as HTMLInputElement).value })}
                     />
                   </label>
@@ -2662,7 +2681,7 @@ export function IllustGlobalPage() {
                 toast('success', `已导入 ${imported.count} 个柏宝绘渠道`);
               } : undefined}
               onPick={entry=>importDirector({name:entry.name,url:entry.url,key:entry.apiKey,model:entry.model,
-                vaultEntryId:entry.nativeProfileId || apiVaultEntries.value.find(item=>item.id===entry.id)?.id})}
+                vaultEntryId:entry.nativeProfileId, vaultRef:entry.nativeProfileId ? vaultRef(entry) : undefined})}
               special={[
                 ...bbi.apiChannels.map(ch=>({name:ch.name, detail:'柏宝绘 · '+ch.model,
                   select:()=>importDirector({name:ch.name,url:ch.url,key:ch.key,model:ch.model,reasoningEffort:ch.reasoningEffort,stream:ch.stream,temperature:ch.temperature})})),
@@ -2713,7 +2732,7 @@ export function IllustGlobalPage() {
                     }
                     setSavingDir(true);
                     try {
-                      const saved = upsertDirectorChannel(dirDraft);
+                      const saved = upsertDirectorChannel({...dirDraft,model:dirDraft.model.trim() || sharedDirector?.model || ''});
                       setDirDraft({ ...saved });
                       await saveIllustSettingsNow();
                       toast('success', `已保存并启用导演渠道「${saved.name}」`);
@@ -2732,6 +2751,9 @@ export function IllustGlobalPage() {
                       .finally(()=>setTestingDir(false));
                   };
                   const editFields = <>
+                      {dirDraft.vaultRef && <small class="stn-muted">{sharedDirector
+                        ? '跟随副 API · ' + sharedDirector.name + '。导演模型可单独指定，修改地址或密钥即解除跟随。'
+                        : missingShared}</small>}
                       {directorChannels.length>0 && <label class="stn-field">已存导演渠道
                         <select class="text_pole stn-select" value={dirDraft.id || ''} onChange={event=>{
                           const channel=applyDirectorChannel(event.currentTarget.value);
@@ -2755,7 +2777,7 @@ export function IllustGlobalPage() {
                           </span>
                           <input
                             class="text_pole"
-                            value={dirDraft.name}
+                            value={dirDraft.name} readOnly={Boolean(dirDraft.vaultRef)}
                             placeholder="如：火山 / DeepSeek / 天翼云"
                             onInput={(e) => setDirDraft({ ...dirDraft, name: (e.currentTarget as HTMLInputElement).value })}
                           />
@@ -2769,7 +2791,12 @@ export function IllustGlobalPage() {
                             class="text_pole"
                             value={dirDraft.url}
                             placeholder="https://ark.cn-beijing.volces.com/api/coding/v3"
-                            onInput={(e) => setDirDraft({ ...dirDraft, url: (e.currentTarget as HTMLInputElement).value })}
+                            onInput={(e) => {
+                              const url = (e.currentTarget as HTMLInputElement).value;
+                              setDirDraft({ ...dirDraft, vaultRef:undefined, vaultEntryId:undefined, modelOverride:undefined, url,
+                                ...(dirDraft.url && directorAddressChanged(dirDraft.url,url) && (dirDraft.id || cfg.directorApiUrl)
+                                  ? {customHeaders:'', customBody:'', key:''} : {}) });
+                            }}
                           />
                         </label>
                       </div>
@@ -2788,7 +2815,7 @@ export function IllustGlobalPage() {
                             autocomplete="off"
                             value={dirDraft.key}
                             placeholder="填入对应渠道的有效 API Key"
-                            onInput={(e) => setDirDraft({ ...dirDraft, key: (e.currentTarget as HTMLInputElement).value })}
+                            onInput={(e) => setDirDraft({ ...dirDraft, vaultRef:undefined, vaultEntryId:undefined, modelOverride:undefined, key: (e.currentTarget as HTMLInputElement).value })}
                           />
                         </label>
                         <div class="stn-field">
@@ -2800,11 +2827,11 @@ export function IllustGlobalPage() {
                               disabled={fetchingDirModels || !dirDraft.url.trim()}
                               onClick={() => {
                                 setFetchingDirModels(true);
-                                void fetchDirectorModels({ url: dirDraft.url, key: dirDraft.key })
+                                void fetchDirectorModels(dirDraft)
                                   .then((list) => {
                                     setDirModels(list);
                                     if (list.length && !dirDraft.model.trim()) {
-                                      setDirDraft((prev) => ({ ...prev, model: list[0] }));
+                                      changeDirectorModel(list[0]);
                                     }
                                     toast(
                                       list.length ? 'success' : 'info',
@@ -2822,7 +2849,7 @@ export function IllustGlobalPage() {
                             class="text_pole"
                             value={dirDraft.model}
                             placeholder="如 deepseek-chat / gemini-2.5-flash"
-                            onInput={(e) => setDirDraft({ ...dirDraft, model: (e.currentTarget as HTMLInputElement).value })}
+                            onInput={(e) => changeDirectorModel((e.currentTarget as HTMLInputElement).value)}
                           />
                           {dirModels.length > 0 && (
                             <select
@@ -2831,7 +2858,7 @@ export function IllustGlobalPage() {
                               value={dirModels.includes(dirDraft.model) ? dirDraft.model : ''}
                               onChange={(e) => {
                                 const v = (e.currentTarget as HTMLSelectElement).value;
-                                if (v) setDirDraft({ ...dirDraft, model: v });
+                                if (v) changeDirectorModel(v);
                               }}
                             >
                               <option value="">— 从刚拉取的 {dirModels.length} 个模型里点选 —</option>
@@ -2968,7 +2995,7 @@ export function IllustGlobalPage() {
                           onClick={() => {
                             setTestingDir(true);
                             void testDirectorConnection({
-                              url: dirDraft.url,
+                              vaultRef: dirDraft.vaultRef, url: dirDraft.url,
                               key: dirDraft.key,
                               model: dirDraft.model,
                               customHeaders: dirDraft.customHeaders,
@@ -2999,10 +3026,17 @@ export function IllustGlobalPage() {
                   const vault = editingDirector && editingDirector.vault;
                   return <>
                     <div class="sp-director-current">
-                      <span><b>{dirDraft.name || '尚未选择渠道'}</b><small>{dirDraft.model || dirDraft.url}</small></span>
+                      <span><b>{dirDraft.name || '尚未选择渠道'}</b><small>{dirDraft.vaultRef
+                        ? sharedDirector ? '跟随副 API · ' + (dirDraft.model || '默认模型') : missingShared
+                        : dirDraft.model || dirDraft.url}</small></span>
                       <button type="button" class="stn-btn stn-btn-small" onClick={()=>setEditingDirector({vault:matchDirectorEntry(dirDraft,apiVaultEntries.value)})}>编辑</button>
                     </div>
                     <StudioFold mobile title="本次导演请求参数" meta={'SSE '+(dirDraft.stream?'开':'关')}>
+                      {sharedDirector && <label class="stn-field">导演专用模型
+                        <input key={sharedDirector.id} class="text_pole" value={dirDraft.modelOverride || ''}
+                          placeholder={'跟随副 API · ' + (sharedDirector.model || '默认模型')}
+                          onChange={e=>patchRequest({modelOverride:e.currentTarget.value.trim(), model:e.currentTarget.value.trim() || sharedDirector.model})}/>
+                      </label>}
                       <div class="sp-two-columns">
                         <label class="stn-field">思考强度<select class="text_pole stn-select" disabled={!dirDraft.url}
                           value={dirDraft.reasoningEffort || ''} onChange={event=>patchRequest({reasoningEffort:event.currentTarget.value})}>
@@ -3019,9 +3053,12 @@ export function IllustGlobalPage() {
                     {editingDirector && (vault
                       ? <ApiV5Editor studioDirector initial={vault} onClose={()=>setEditingDirector(false)}
                           onSaved={async (entry,key)=>{
-                            const url=directorEntryUrl(entry);
-                            const saved=upsertDirectorChannel({...dirDraft,name:entry.name,url,vaultEntryId:entry.nativeProfileId||entry.id,
-                              model:entry.model,key:key || await readApiEntryKey(entry) || (url===dirDraft.url ? dirDraft.key : '')});
+                            const url = sharedUrl(entry, 'director');
+                            if (!url) throw new Error(missingShared);
+                            rememberSharedKey(entry,key);
+                            const saved=upsertDirectorChannel({...dirDraft, name:entry.name,url,vaultEntryId:entry.nativeProfileId || entry.id,
+                              ...(directorAddressChanged(dirDraft.url, url) ? {customHeaders:'', customBody:''} : {}),
+                              vaultRef:vaultRef(entry), model:dirDraft.modelOverride || entry.model,key:''});
                             setDirDraft({...saved});
                             await saveIllustSettingsNow();
                           }}/>
@@ -3554,7 +3591,7 @@ export function IllustGlobalPage() {
                               void testDirectorToolTransport(
                                 dirDraft.url.trim()
                                   ? {
-                                      url: dirDraft.url,
+                                      vaultRef: dirDraft.vaultRef, url: dirDraft.url,
                                       key: dirDraft.key,
                                       model: dirDraft.model,
                                       stream: dirDraft.stream,
@@ -4599,7 +4636,7 @@ export function IllustGlobalPage() {
                   </div>
                 </div>
               );
-              return typeof document !== 'undefined' ? createPortal(styleModalNode, document.body) : styleModalNode;
+              return typeof document !== 'undefined' ? createPortal(styleModalNode, cardHost ?? document.body) : styleModalNode;
             })()}
           </>
         )}

@@ -5,6 +5,7 @@ export function mountInlineStitcher(
   targetName?: string,
   defaultTargetName?: string,
 ): Promise<void>;
+export function pendingInlineStitcherTarget(domain: 'preset' | 'worldbook'): string | null;
 export function unmountInlineStitcher(): void;
 export function openStandaloneStitcherModal(
   initialMode?: 'manage' | 'manage_preset' | 'manage_wb' | 'preset' | 'worldbook' | 'convert',

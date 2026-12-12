@@ -867,7 +867,7 @@ function AcuLedgerSection({ acu, q }: { acu: AcuParsedLedger; q: string }) {
   );
 }
 
-export function VarsView() {
+export function VarsView({ initialTool }: { initialTool?: 'aid' | 'ledger' } = {}) {
   const tick = varsTick.value;
   void thTick.value;
   void mvuSettingsTick.value;
@@ -878,7 +878,7 @@ export function VarsView() {
   useEffect(() => subscribeAcuDatabase(() => setBookTick((v) => v + 1)), []);
 
   const [scope, setScope] = useState<MvuEditScope>('message');
-  const [drawer, setDrawer] = useState<ActiveToolDrawer>(null);
+  const [drawer, setDrawer] = useState<ActiveToolDrawer>(initialTool === 'aid' ? 'aid' : null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // 新增变量表单状态
@@ -1050,6 +1050,14 @@ export function VarsView() {
         ? '副:同插头'
         : '独立副API'
       : '随AI输出';
+
+  if (initialTool === 'ledger') return (
+    <div class="stn-page">
+      {hasBook && book && <BaiBaiLedgerSection book={book} q={q} />}
+      {hasAcu && acu && <AcuLedgerSection acu={acu} q={q} />}
+      {!hasBook && !hasAcu && <div class="stn-empty">当前对话还没有剧情台账。</div>}
+    </div>
+  );
 
   return (
     <div class="stn-vars">
