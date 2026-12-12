@@ -30,61 +30,132 @@ export interface Hit {
   tab?: GlobalTab;
 }
 
-export function rankHits(list: readonly Hit[], query: string, bodies = false): Hit[] {
+// Hits are immutable snapshots. Remember only normalized names/aliases, never body text.
+const keys = new WeakMap<Hit, { title: string; alias: string }>();
+export function createMatcher(query: string, bodies = false) {
   const q = searchKey(query);
-  if (!q) return [];
   const scores: Hit[][] = [[], [], [], [], []];
-  for (const item of list) {
-    const title = searchKey(item.title);
-    if (title === q) scores[0].push(item);
-    else if (title.startsWith(q)) scores[1].push(item);
-    else if (title.includes(q)) scores[2].push(item);
-    else if (item.alias && searchKey(item.alias).includes(q)) scores[3].push(item);
+  function add(item: Hit) {
+    if (!q) return;
+    let key = keys.get(item);
+    if (!key) {
+      key = { title: searchKey(item.title), alias: item.alias ? searchKey(item.alias) : '' };
+      keys.set(item, key);
+    }
+    if (key.title === q) scores[0].push(item);
+    else if (key.title.startsWith(q)) scores[1].push(item);
+    else if (key.title.includes(q)) scores[2].push(item);
+    else if (key.alias.includes(q)) scores[3].push(item);
     else if (bodies && item.body && (item.kind === 'entry' || item.kind === 'prompt')) {
       const text = item.body();
       if (searchKey(text).includes(q)) {
         const i = Math.max(0, text.toLowerCase().indexOf(query.trim().toLowerCase()) - 10);
-        scores[4].push({ ...item, note: item.parent + ' · 正文：' + text.slice(i, i + 48).replace(/\s+/g, ' ') });
+        scores[4].push({ ...item, body: undefined, note: item.parent + ' · 正文：' + text.slice(i, i + 48).replace(/\s+/g, ' ') });
       }
     }
   }
-  const hits = scores.flat();
-  const objects = hits.filter(item => item.kind !== 'feature');
-  return objects.length ? objects : hits;
+  return { add, scores };
+}
+
+// Merge only hits, never rescan the previous batches when a new book arrives.
+export function mergeScores(...sources: Hit[][][]): Hit[] {
+  const hits: Hit[] = [], features: Hit[] = [];
+  for (let i = 0; i < 5; i++) for (const source of sources) {
+    for (const hit of source[i] ?? []) (hit.kind === 'feature' ? features : hits).push(hit);
+  }
+  return hits.length ? hits : features;
+}
+
+export function rankHits(list: readonly Hit[], query: string, bodies = false): Hit[] {
+  const matcher = createMatcher(query, bodies);
+  list.forEach(matcher.add);
+  return mergeScores(matcher.scores);
 }
 
 export function rowKey(row: Pick<RowTarget, 'tab' | 'scope' | 'owner' | 'id'>): string {
   return JSON.stringify([row.tab, row.scope, row.owner, row.id]);
 }
 
-export function entryHits(kind: 'prompt' | 'entry', parent: string, raw: unknown): Hit[] {
-  if (!raw || typeof raw !== 'object') return [];
-  const out: Hit[] = [];
-  for (const [key, item] of Object.entries(raw)) {
+export function* entries(kind: 'prompt' | 'entry', parent: string, raw: unknown, bodies: boolean): Generator<Hit> {
+  if (!raw || typeof raw !== 'object') return;
+  for (const key in raw) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const item = (raw as Record<string, any>)[key];
     if (!item || typeof item !== 'object') continue;
     const prompt = kind === 'prompt';
     if (prompt && (item.marker || !item.identifier)) continue;
     const id = String(prompt ? item.identifier : key);
     const title = String((prompt ? item.name : item.comment || item.key?.[0]) || ('条目 ' + id));
-    out.push({ kind, title, id, parent, note: parent, body: () => String(item.content ?? '') });
+    const hit: Hit = { kind, title, id, parent, note: parent };
+    if (bodies) hit.body = () => String(item.content ?? '');
+    yield hit;
   }
-  return out;
 }
 
-/** Read at most two books concurrently; don't keep loading a closed drawer. */
+export function entryHits(kind: 'prompt' | 'entry', parent: string, raw: unknown): Hit[] {
+  return Array.from(entries(kind, parent, raw, true));
+}
+
+// Cached promises can complete in a single microtask chain. Yield to a real browser
+// task even when no network I/O is required. One budget per two concurrent readers.
+export function timeSlice(ms = 5) {
+  let start = performance.now();
+  let pause: Promise<void> | undefined;
+  return () => {
+    if (!pause && performance.now() - start >= ms) {
+      pause = new Promise<void>(resolve => setTimeout(() => {
+        start = performance.now();
+        pause = undefined;
+        resolve();
+      }, 0));
+    }
+    return pause;
+  };
+}
+
+/** Keep only names + stable targets between searches, never an entire book or closure. */
+export class BookTitles {
+  private cache = new Map<string, Hit[]>();
+  get(name: string) { return this.cache.get(name); }
+  invalidate(name?: string) { if (name) this.cache.delete(name); else this.cache.clear(); }
+  prune(names: Set<string>) {
+    for (const key of this.cache.keys()) if (!names.has(key)) this.cache.delete(key);
+  }
+  set(name: string, rows: Hit[]) { this.cache.set(name, rows); }
+}
+
 export async function readBooks(names: string[], read: (name: string) => Promise<unknown>,
-  alive: () => boolean, publish: (entries: Hit[], missing: number) => void): Promise<void> {
+  alive: () => boolean, publish: (entries: Hit[], missing: number) => void,
+  options?: { titles: BookTitles; bodies: boolean; match: (hit: Hit) => void }) {
   let next = 0;
+  const pause = timeSlice();
   const worker = async () => {
     while (next < names.length && alive()) {
+      const wait = pause();
+      if (wait) await wait;
+      if (!alive() || next >= names.length) return;
       const name = names[next++];
-      let entries: Hit[] = [], missing = 0;
       try {
-        const data = await read(name) as { entries?: unknown } | undefined;
-        if (data?.entries) entries = entryHits('entry', name, data.entries);
-        else missing = 1;
-      } catch { missing = 1; }
-      if (alive()) publish(entries, missing);
+        const cached = !options?.bodies && options?.titles.get(name);
+        const data = cached ? null : await read(name) as { entries?: unknown } | undefined;
+        if (!alive()) return;
+        if (!cached && !data?.entries) { publish([], 1); continue; }
+        const rows: Hit[] = cached || [];
+        const source = cached || entries('entry', name, data?.entries, options?.bodies ?? true);
+        for (const hit of source) {
+          const yieldNow = pause();
+          if (yieldNow) await yieldNow;
+          if (!alive()) return;
+          options?.match(hit);
+          if (!cached) {
+            if (options?.bodies) delete hit.body;
+            rows.push(hit);
+          }
+        }
+        if (!alive()) return;
+        if (!cached) options?.titles.set(name, rows);
+        publish(rows, 0);
+      } catch { if (alive()) publish([], 1); }
     }
   };
   await Promise.all([worker(), worker()]);

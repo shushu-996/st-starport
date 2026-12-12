@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.159.js",
-  "css": "dist/style-3.3.2-test.159.css",
+  "js": "dist/entry-3.3.2-test.160.js",
+  "css": "dist/style-3.3.2-test.160.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.159",
+  "version": "3.3.2-test.160",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！左栏可搜角色、对话、预设与世界书条目、正则、脚本和扩展；美化、星绘、画廊、星声一键直达。在「设置 → 快捷入口设置」开启悬浮罗盘，快捷入口自己排。查到扩展更新后可直接全部更新。主题和角色总表新增时间排序，本卡脚本改用顶部标签。修复主题搜索被键盘挡住、换图挤字和平板旋转清空角色筛选，调整星绘和星声的平板布局。"
+  "stn_whats_new": "来自喵喵大王的更新！悬浮罗盘换成短款贴边表盘，修复拖到顶部或底部后不好点的问题。左栏统一搜索先显示名称匹配，再分批查条目，中文组词时不反复重搜。预设选择器和条目搜索只刷新结果，匹配多时可加载更多，整理全选仍覆盖全部匹配项。"
 }

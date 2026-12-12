@@ -35,6 +35,26 @@ function Icon({ id }: { id: CompassKey | 'edit' }) {
   </svg>;
 }
 
+/** The resting tab has a detailed dial; the open menu keeps its compact hub icon. */
+function CompassDial() {
+  return <svg class="sp-dial" viewBox="0 0 46 48" fill="none" aria-hidden="true">
+    <path d="M48 .7H44Q40 2.1 34 2.1H23.5A21.9 21.9 0 0 0 23.5 45.9H34Q40 45.9 44 47.3H48"
+      fill="var(--sp-paper)" stroke="var(--sp-quiet)" stroke-opacity=".55" stroke-width=".95" />
+    <g transform="translate(23.5 24)">
+      <circle r="17.7" stroke="currentColor" stroke-width="1.05" fill="currentColor" fill-opacity=".09" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <path key={i} transform={`rotate(${i * 30})`} stroke="currentColor"
+          stroke-width={i % 3 ? .63 : 1.38} d={i % 3 ? 'M0 -15.9v1.8' : 'M0 -15.9v3.25'} />
+      ))}
+      <g transform="rotate(36)">
+        <path d="M0 -13.7L4.75 0H-4.75Z" fill="currentColor" />
+        <path d="M0 13.7L4.75 -.12H-4.75Z" fill="var(--sp-quiet)" />
+        <circle r="2.34" fill="var(--sp-paper)" />
+      </g>
+    </g>
+  </svg>;
+}
+
 interface Props {
   prefs: CompassPrefs;
   shell: boolean;
@@ -85,21 +105,60 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
     };
   }, [mode]);
 
+  // Keep the hit area inside the actual chat viewport, not a theme's sometimes stale
+  // --topBarBlockSize. Only observe chrome while the control is mounted, not while typing.
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el || typing || mode === 'edit') return;
+    const nav = document.querySelector(shell ? '#stn-shell-root .stn-nav' : '#top-bar');
+    const composer = document.querySelector('#send_form');
+    const vv = window.visualViewport;
+    const update = () => {
+      const top = nav?.getBoundingClientRect().bottom ?? 0;
+      const form = composer?.getBoundingClientRect();
+      const offsetY = vv?.offsetTop ?? 0, offsetX = vv?.offsetLeft ?? 0;
+      const inset = (edge: string, value: number) => {
+        const size = Math.max(0, Math.ceil(value)) + 'px';
+        if (el.style.getPropertyValue('--sp-' + edge) !== size) el.style.setProperty('--sp-' + edge, size);
+      };
+      inset('top', Math.max(offsetY, top) + 8);
+      inset('bottom', Math.max(form?.height ? window.innerHeight - form.top + 8 : 0,
+        vv ? window.innerHeight - vv.height - offsetY + 8 : 0));
+      inset('left', offsetX);
+      inset('right', vv ? window.innerWidth - vv.width - offsetX : 0);
+    };
+    update();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    if (nav) observer?.observe(nav);
+    if (composer) observer?.observe(composer);
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    return () => {
+      observer?.disconnect();
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+    };
+  }, [typing, mode === 'edit', shell]);
+
   if (typing && mode !== 'edit') return null;
-  return <div class={'sp-compass' + (prefs.left ? ' is-left' : '')} ref={frame}
-    style={{ '--sp-offset': prefs.y * 100 + '%' }}>
+  return <div class={'sp-compass' + (prefs.left ? ' is-left' : '') + (prefs.y > 0.5 ? ' is-up' : '')} ref={frame}
+    style={{ '--sp-offset': prefs.y * 100 + '%', '--sp-side': Math.min(prefs.y, 1 - prefs.y) }}>
     {mode === 'idle' && <button type="button" class="sp-pin" aria-label="展开快捷入口" title="快捷入口 · 拖动可换边"
+      onTouchStart={e => {
+        // Suppress the emulated click so it cannot hit the first shortcut after the pin unmounts.
+        if (e.cancelable && e.touches.length === 1) e.preventDefault();
+      }}
       onPointerDown={e => {
         if (!e.isPrimary || e.button !== 0) return;
         ignoreClick.current = false;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: Math.max(1, frame.current!.clientHeight - 44), moved: false };
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: Math.max(1, frame.current!.clientHeight - e.currentTarget.offsetHeight), moved: false };
       }}
       onPointerMove={e => {
         const d = drag.current;
         if (!d || e.pointerId !== d.id) return;
         const x = e.clientX - d.x, y = e.clientY - d.y;
-        if (!d.moved && Math.hypot(x, y) < 7) return;
+        if (!d.moved && Math.hypot(x, y) < (e.pointerType === 'touch' ? 12 : 7)) return;
         d.moved = true;
         e.currentTarget.style.translate = x + 'px ' + y + 'px';
       }}
@@ -116,12 +175,15 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         if (d.moved) {
           ignoreClick.current = true;
           onChange({ left: e.clientX < window.innerWidth / 2, y: prefs.y + (e.clientY - d.y) / d.travel });
+        } else if (e.pointerType === 'touch') {
+          // Chromium can omit the click for a second touch immediately after dragging.
+          setMode('rail');
         }
       }}
       onClick={e => {
         if (ignoreClick.current && e.detail) { ignoreClick.current = false; return; }
         setMode('rail');
-      }}><span><Icon id="hub" /></span></button>}
+      }}><CompassDial /></button>}
     {mode === 'rail' && <nav class="sp-rail" aria-label="快捷入口">
       <div class="sp-shortcuts">
         {prefs.items.filter(id => available.includes(id)).map(id =>

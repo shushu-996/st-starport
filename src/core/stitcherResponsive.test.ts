@@ -98,6 +98,22 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     expect(styleCss).toContain('height: var(--stn-full-vh, 100dvh) !important;');
   });
 
+  it('pages the complete preset library and updates only the results during IME commits', async () => {
+    const js = await loadText('../bundled/stitcher.js');
+    const picker = js.slice(js.indexOf('function getResourcePickerPage'), js.indexOf('let switchingManagedPreset'));
+    expect(picker).toContain('listToShow.slice(start, start + SEARCH_BATCH)');
+    expect(picker).toContain('data-action="more-picker-items"');
+    expect(picker).not.toContain('renderWorkbenchModal()');
+    const input = js.slice(js.indexOf('const applySearchInputRender'), js.indexOf("modal.addEventListener('compositionend'"));
+    const localUpdates = input.split('renderWorkbenchModal()')[0];
+    expect(localUpdates).toContain('lastSearchValue.get(target) === target.value');
+    expect(localUpdates).toContain('updateResourcePickerList(modal)');
+    expect(localUpdates).toContain('renderStandaloneManagePaneHtml({ searchOnly: true })');
+    expect(localUpdates).not.toContain('.focus(');
+    expect(js).toContain('isSearching && !organize');
+    expect(js).toContain('data-action="more-preset-matches"');
+  });
+
   it('does not auto-focus picker search inputs on open/tab-switch and exempts picker search from mobile sheet shrink', async () => {
     const stitcherJs = await loadText('../bundled/stitcher.js');
     const guardTs = await loadText('./mobileViewportGuard.ts');

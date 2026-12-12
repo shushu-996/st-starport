@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { entryHits, rankHits, readBooks, rowKey, type Hit } from './drawerSearch';
+import { BookTitles, createMatcher, mergeScores, timeSlice, entryHits, rankHits, readBooks, rowKey, type Hit } from './drawerSearch';
 import { closeSheet, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWorldBook, requestedDrawerRow } from '../ui/views';
 
 describe('侧栏统一搜索', () => {
@@ -64,5 +64,74 @@ describe('侧栏统一搜索', () => {
     expect(requestedWorldBook.value).toEqual({name:'海风', tab:'manage',entryId:'0'});
     requestedDrawerRow.value = {tab:'regex',scope:'global',id:'a',owner:'',label:'全局'};
     closeSheet(); expect(requestedDrawerRow.value).toBeNull(); expect(requestedWorldBook.value).toBeNull();
+  });
+
+  it('分批加入标题仍保留原排序、归一化与功能兜底逻辑', () => {
+    const main = createMatcher('京腔'), secondary = createMatcher('京腔');
+    main.add({ kind: 'feature', title: '京腔', id: 'f' });
+    expect(mergeScores(main.scores)[0].kind).toBe('feature');
+    main.add({ kind: 'chat', title: '聊天', alias: '京腔', id: 'chat' });
+    secondary.add({ kind: 'entry', id: 'e', title: '去京腔' });
+    secondary.add({ kind: 'prompt', id: 'p', title: '京·腔' });
+    expect(mergeScores(main.scores, secondary.scores).map(x => x.id)).toEqual(['p', 'e', 'chat']);
+  });
+
+  it('跨次搜索复用书名下的轻量条目，改动只重读一本，正文按需读取且不在缓存驻留', async () => {
+    const titles = new BookTitles();
+    const body = vi.fn(() => '含一个测试关键词');
+    const loader = vi.fn(async (name: string) => ({ entries: { 0: { comment: name, get content() { return body(); } } } }));
+    const search = async (query: string, bodies = false) => {
+      const matcher = createMatcher(query, bodies);
+      await readBooks(['诗', '海'], loader, () => true, () => {}, { titles, bodies, match: matcher.add });
+      return mergeScores(matcher.scores);
+    };
+    expect(await search('诗')).toMatchObject([{ id: '0', parent: '诗' }]);
+    expect(await search('海')).toMatchObject([{ parent: '海' }]);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(body).not.toHaveBeenCalled();
+    expect(titles.get('海')?.[0]).not.toHaveProperty('body');
+    titles.invalidate('海');
+    await search('诗');
+    expect(loader).toHaveBeenCalledTimes(3);
+    expect(loader).toHaveBeenLastCalledWith('海');
+    expect(await search('关键词', true)).toHaveLength(2);
+    expect(body).toHaveBeenCalledTimes(2);
+    expect(titles.get('海')?.[0]).not.toHaveProperty('body');
+    expect(await search('关键词')).toHaveLength(0);
+    expect(loader).toHaveBeenCalledTimes(5);
+    titles.prune(new Set(['海']));
+    expect(titles.get('诗')).toBeUndefined();
+    expect(titles.get('海')).toHaveLength(1);
+  });
+
+  it('在中途取消时不会缓存半本书，坏书与迟到结果也不会污染缓存', async () => {
+    const titles = new BookTitles();
+    let active = true;
+    const publish = vi.fn();
+    const read = async () => ({ entries: { 0: { comment: '第一条' }, 1: { comment: '第二条' } } });
+    await readBooks(['第一本'], read, () => active, publish, {
+      titles, bodies: false, match: () => { active = false; },
+    });
+    expect(titles.get('第一本')).toBeUndefined();
+    expect(publish).not.toHaveBeenCalled();
+    await readBooks(['坏书'], async () => undefined, () => true, publish,
+      { titles, bodies: false, match: vi.fn() });
+    expect(titles.get('坏书')).toBeUndefined();
+    expect(publish).toHaveBeenCalledWith([], 1);
+  });
+
+  it('缓存热读同样需要让出浏览器主线程，两个并发任务共用一次让步', async () => {
+    vi.useFakeTimers();
+    try {
+      const pause = timeSlice(5);
+      expect(pause()).toBeUndefined();
+      vi.advanceTimersByTime(6);
+      const first = pause();
+      expect(first).toBeInstanceOf(Promise);
+      expect(pause()).toBe(first);
+      await vi.runAllTimersAsync();
+      await first;
+      expect(pause()).toBeUndefined();
+    } finally { vi.useRealTimers(); }
   });
 });

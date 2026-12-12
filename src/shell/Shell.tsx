@@ -602,14 +602,51 @@ function FootMore({ version }: { version: string }) {
   );
 }
 
+// Keep live IME text in the input, not in the parent that owns the whole result list.
+function DrawerInput({ query, commit }: { query: string; commit: (value: string) => void }) {
+  const composing = useRef(false);
+  const [draft, setDraft] = useState(query);
+  useEffect(() => { if (!composing.current) setDraft(query); }, [query]);
+  const finish = (value: string) => {
+    composing.current = false;
+    setDraft(value);
+    commit(value);
+  };
+  return <input type="search" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索"
+    value={draft} onCompositionStart={() => { composing.current = true; }}
+    onCompositionEnd={e => finish(e.currentTarget.value)}
+    onInput={e => {
+      if (composing.current || (e as InputEvent).isComposing) setDraft(e.currentTarget.value);
+      else finish(e.currentTarget.value);
+    }}
+    onKeyDown={e => {
+      if (e.key === 'Escape' && draft && !composing.current && !e.isComposing) {
+        e.stopPropagation();
+        finish('');
+      }
+    }} />;
+}
+
 function LeftColumn() {
   void charsTick.value;
   const [q, setQ] = useState('');
   const version = stVersion.value;
   const phone = compact.value;
   const query = q.trim();
-  const searching = !!query && (!phone || navOpen.value);
-  const { Comp: Results, error, retry } = useLazyState(searching, loadDrawerSearch);
+  const visible = !phone || navOpen.value;
+  const searching = !!query && visible;
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (!visible || warm || searching) return;
+    // Preload only the component. No data access before the first committed query.
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => setWarm(true), { timeout: 1000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(() => setWarm(true), 300);
+    return () => clearTimeout(id);
+  }, [visible, warm, searching]);
+  const { Comp: Results, error, retry } = useLazyState(searching || warm, loadDrawerSearch);
   const charTotal = (ctx().characters?.length ?? 0) + (ctx().groups?.length ?? 0);
   const autoClose = (e: MouseEvent) => {
     if (!phone) return;
@@ -647,9 +684,7 @@ function LeftColumn() {
       <div class="stm-left-search-wrap">
         <label class="stn-search stm-left-search">
           <i class="fa-solid fa-magnifying-glass" />
-          <input type="search" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索" onKeyDown={e => {
-            if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); }
-          }} value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} />
+          <DrawerInput query={q} commit={setQ} />
         </label>
       </div>
 

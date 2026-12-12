@@ -35,15 +35,15 @@ export function currentChatOwnerTarget(chatId?: string): ChatSaveTarget {
   };
 }
 
-export function getChatSaveNote(target: ChatSaveTarget): ChatSaveNote | undefined {
+export function getChatSaveNote(target: ChatSaveTarget, notes?: Record<string, ChatSaveNote>): ChatSaveNote | undefined {
   void chatNotesTick.value;
   const key = makeChatNoteKey(target);
   if (!key) return undefined;
-  return notesMap()[key];
+  return (notes ?? notesMap())[key];
 }
 
-export function getChatAlias(target: ChatSaveTarget): string {
-  const note = getChatSaveNote(target);
+export function getChatAlias(target: ChatSaveTarget, notes?: Record<string, ChatSaveNote>): string {
+  const note = getChatSaveNote(target, notes);
   return sanitizeChatAlias(note?.alias ?? '');
 }
 

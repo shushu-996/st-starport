@@ -9,6 +9,7 @@ import { openStarPortPreset, openStarPortWorldbook } from '../ui/views';
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+const SEARCH_BATCH = 24;
 const MODULE_ID = 'st-prompt-stitcher';
 const EXTENSION_FOLDER = 'third-party/st-prompt-stitcher';
 const CURRENT_EXT_VERSION = '1.5.2';
@@ -108,6 +109,7 @@ const state = {
   manageScriptCollapsed: false,
   manageDomain: 'preset', // 'preset' | 'worldbook'
   manageSearch: '',
+  managePresetSearchLimit: SEARCH_BATCH,
   managePresetFilter: 'all_ordered', // 'all_ordered' | 'custom_only' | 'enabled_only' | 'disabled_only'
   manageWbFilter: 'all', // 'all' | 'constant' | 'keyword' | 'enabled'
   manageSelectedPresetIds: new Set(),
@@ -3774,16 +3776,18 @@ function describeRegexScopeBadge(rx) {
   return stage ? `${parts[0]}·${stage}` : parts.join('/');
 }
 
-function extractPresetRegexInspectItems(presetData) {
+function extractPresetRegexInspectItems(presetData, { countsOnly = false } = {}) {
   if (!presetData || typeof presetData !== 'object') return [];
   const rawList = Array.isArray(presetData?.extensions?.regex_scripts)
     ? presetData.extensions.regex_scripts
     : Array.isArray(presetData?.regex_scripts)
       ? presetData.regex_scripts
       : [];
+  const records = rawList.filter((r) => r && typeof r === 'object' && !Array.isArray(r));
+  // A collapsed binding section only needs the enabled/total counts.
+  if (countsOnly) return records.map((r) => ({ enabled: !r.disabled }));
   const usedIds = new Set();
-  return rawList
-    .filter((r) => r && typeof r === 'object' && !Array.isArray(r))
+  return records
     .map((r, idx) => {
       const norm = normalizeSinglePresetRegexScript(r, idx, usedIds);
       return {
@@ -7177,10 +7181,9 @@ function renderPickerTriggerHtml(side, { compactMobile = false } = {}) {
   `;
 }
 
-function renderResourcePickerPopoverHtml() {
+// Match against the entire library, but only create the next page of buttons.
+function getResourcePickerPage(start = 0) {
   const side = state.pickerOpenFor;
-  if (side !== 'source' && side !== 'target') return '';
-
   const isSource = side === 'source';
   const currentInfo = isSource ? getCurrentSourceSummary() : getCurrentTargetSummary();
   const activePreset = getActiveOpenAiPresetName();
@@ -7250,14 +7253,13 @@ function renderResourcePickerPopoverHtml() {
   else if (activeTab === 'external') listToShow = filteredExts;
   else listToShow = [...filteredPresets, ...filteredWbs, ...filteredExts];
 
-  const PICKER_CAP = 120;
-  const shouldCapPicker = !q && !state.pickerShowAll && listToShow.length > PICKER_CAP;
-  let cappedPickerList = shouldCapPicker ? listToShow.slice(0, PICKER_CAP) : listToShow;
-  if (shouldCapPicker && currentInfo.selectedVal && !cappedPickerList.some((x) => x.val === currentInfo.selectedVal)) {
-    const selHit = listToShow.find((x) => x.val === currentInfo.selectedVal);
-    if (selHit) cappedPickerList = [selHit, ...cappedPickerList];
+  // Keep a distant selection visible without duplicating it in a later page.
+  const selectedIndex = listToShow.findIndex((item) => item.val === currentInfo.selectedVal);
+  if (selectedIndex >= SEARCH_BATCH) {
+    listToShow.unshift(...listToShow.splice(selectedIndex, 1));
   }
-
+  const page = listToShow.slice(start, start + SEARCH_BATCH);
+  const end = start + page.length;
   const rowsHtml =
     listToShow.length === 0
       ? `<div class="st-ps-picker-empty">
@@ -7269,7 +7271,7 @@ function renderResourcePickerPopoverHtml() {
                 : '当前分类暂无条目'
           }
         </div>`
-      : cappedPickerList
+      : page
           .map((item) => {
             const isSelected = item.val === currentInfo.selectedVal;
             return `
@@ -7286,9 +7288,55 @@ function renderResourcePickerPopoverHtml() {
             `;
           })
           .join('') +
-        (shouldCapPicker
-          ? `<button type="button" class="menu_button interactable st-ps-compact-btn" style="width:100%;margin-top:6px;justify-content:center;" data-action="expand-all-picker-items">已显示前 ${PICKER_CAP} 项，点此展开全部 ${listToShow.length} 项（或直接输入关键词搜索）</button>`
+        (end < listToShow.length
+          ? `<button type="button" class="menu_button interactable st-ps-compact-btn" style="width:100%;margin-top:6px;justify-content:center;" data-action="more-picker-items" data-next="${end}">加载更多（${end} / ${listToShow.length}）</button>`
           : '');
+
+  const counts = { preset: filteredPresets.length, worldbook: filteredWbs.length, external: filteredExts.length };
+  counts.all = counts.preset + counts.worldbook + counts.external;
+  return { rowsHtml, activeTab, counts };
+}
+
+function updateResourcePickerList(modal, moreButton = null) {
+  const popover = modal.querySelector('[data-action="close-resource-picker"].st-ps-picker-backdrop');
+  if (!popover) return;
+  const { rowsHtml, activeTab, counts } = getResourcePickerPage(Number(moreButton?.dataset.next) || 0);
+  if (moreButton) {
+    moreButton.outerHTML = rowsHtml;
+    return;
+  }
+  const list = popover.querySelector('[data-scroll-id="resource-picker-list"]');
+  list.scrollTop = 0;
+  list.innerHTML = rowsHtml;
+  for (const button of popover.querySelectorAll('[data-action="set-picker-tab"]')) {
+    button.classList.toggle('is-active', button.dataset.tab === activeTab);
+    const count = button.querySelector('span');
+    const value = String(counts[button.dataset.tab]);
+    if (count.textContent !== value) count.textContent = value;
+  }
+  popover.querySelector('[data-expect]').dataset.expect = activeTab === 'worldbook' ? 'worldbook' : 'preset';
+}
+
+// The picker is a sibling overlay. Never tear down the editor behind it.
+function syncResourcePickerOverlay(modal) {
+  closeManagePopover(modal);
+  modal.querySelector('[data-action="close-resource-picker"].st-ps-picker-backdrop')?.remove();
+  for (const trigger of modal.querySelectorAll('[data-action="toggle-resource-picker"]')) {
+    const open = trigger.dataset.side === state.pickerOpenFor;
+    trigger.classList.toggle('is-open', open);
+    const chevron = trigger.querySelector('i');
+    if (chevron) chevron.className = open ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
+  }
+  if (state.pickerOpenFor) {
+    modal.querySelector('.st-ps-window').insertAdjacentHTML('beforeend', renderResourcePickerPopoverHtml());
+  }
+}
+
+function renderResourcePickerPopoverHtml() {
+  const side = state.pickerOpenFor;
+  if (side !== 'source' && side !== 'target') return '';
+  const isSource = side === 'source';
+  const { rowsHtml, activeTab, counts } = getResourcePickerPage();
 
   return `
     <div class="st-ps-picker-backdrop" data-action="close-resource-picker">
@@ -7311,20 +7359,20 @@ function renderResourcePickerPopoverHtml() {
         <div class="st-ps-picker-toolbar">
           <div class="st-ps-picker-tabs">
             <button type="button" class="st-ps-picker-tab ${activeTab === 'preset' ? 'is-active' : ''}" data-action="set-picker-tab" data-tab="preset">
-              只看预设 (${filteredPresets.length})
+              只看预设 (<span>${counts.preset}</span>)
             </button>
             <button type="button" class="st-ps-picker-tab ${activeTab === 'worldbook' ? 'is-active' : ''}" data-action="set-picker-tab" data-tab="worldbook">
-              只看世界书 (${filteredWbs.length})
+              只看世界书 (<span>${counts.worldbook}</span>)
             </button>
             ${
               isSource
                 ? `<button type="button" class="st-ps-picker-tab ${activeTab === 'external' ? 'is-active' : ''}" data-action="set-picker-tab" data-tab="external">
-                    本地文件 (${filteredExts.length})
+                    本地文件 (<span>${counts.external}</span>)
                   </button>`
                 : ''
             }
             <button type="button" class="st-ps-picker-tab ${activeTab === 'all' ? 'is-active' : ''}" data-action="set-picker-tab" data-tab="all">
-              全部 (${filteredPresets.length + filteredWbs.length + filteredExts.length})
+              全部 (<span>${counts.all}</span>)
             </button>
           </div>
 
@@ -7420,7 +7468,6 @@ async function applyPickedResourceValue(side, val) {
       applySourceTargetDomainPair('worldbook', curTgtDomain);
     }
     state.pickerOpenFor = '';
-    state.pickerShowAll = false;
     await ensureActiveResourcesHydrated({ forceRefreshWorldbooks: false });
     renderWorkbenchModal();
     return;
@@ -7440,7 +7487,6 @@ async function applyPickedResourceValue(side, val) {
       state.manageRegexOrganize = false;
       applySourceTargetDomainPair(curSrcDomain, 'preset');
       state.pickerOpenFor = '';
-      state.pickerShowAll = false;
       if (state.workspaceView === 'manage') {
         // 原生切换已完成。直接读取当前面板，缺少数据时才按需加载该预设。
         resetPresetDraftFromHost(true);
@@ -7465,7 +7511,6 @@ async function applyPickedResourceValue(side, val) {
       if (state.wbTargetName === '__NEW_BLANK__') state.wbSaveMode = 'save_as';
       applySourceTargetDomainPair(curSrcDomain, 'worldbook');
       state.pickerOpenFor = '';
-      state.pickerShowAll = false;
       await ensureActiveResourcesHydrated({ forceRefreshWorldbooks: false });
       resetWbDraftFromHost(true);
     }
@@ -10317,7 +10362,7 @@ function renderDesktopManageWbRightPane({ draft, orderedItems, uidIndexMap, save
   `;
 }
 
-function renderStandaloneManagePaneHtml() {
+function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } = {}) {
   const desktopSplit = isDesktopSplitView();
   const isPreset = state.manageDomain === 'preset';
   const organize = state.manageOrganize[state.manageDomain];
@@ -10332,18 +10377,24 @@ function renderStandaloneManagePaneHtml() {
       ? extractPresetInspectItems(draft.data).filter((x) => x.inOrder)
       : [];
     const visibleItems = getFilteredManagePresetItems(orderedItems);
-    const targetRegexes = draft ? extractPresetRegexInspectItems(draft.data) : [];
-    const targetScripts = draft ? extractPresetHelperScriptInspectItems(draft.data) : [];
+    const isSearching = state.manageSearch.trim().length > 0;
+    // Search results omit bindings and groups. Only a full desktop render
+    // might still need them for the independent editor on the right.
+    const needDetails = !isSearching || (desktopSplit && !searchOnly);
+    const targetRegexes = draft && needDetails ? extractPresetRegexInspectItems(draft.data, {
+      countsOnly: state.manageRegexCollapsed && !state.manageRegexOrganize && (!desktopSplit || searchOnly),
+    }) : [];
+    const targetScripts = draft && needDetails ? extractPresetHelperScriptInspectItems(draft.data) : [];
 
     const itemOrderIndexMap = new Map(
       orderedItems.map((it, idx) => [it.identifier, idx])
     );
 
-    const tgtGroupModel = draft
+    const tgtGroupModel = draft && needDetails
       ? buildPresetGroupingModel(visibleItems, draft.data)
       : { hasGroups: false, groupCount: 0, entries: [] };
     const tgtIdentityKey = `${state.presetTargetName || ''}`;
-    if (state.targetGroupsInitializedFor !== tgtIdentityKey) {
+    if (needDetails && state.targetGroupsInitializedFor !== tgtIdentityKey) {
       state.targetGroupsInitializedFor = tgtIdentityKey;
       state.expandedPresetTargetGroupKeys.clear();
       if (tgtGroupModel.groupCount > 0 && tgtGroupModel.groupCount <= 4) {
@@ -10352,7 +10403,6 @@ function renderStandaloneManagePaneHtml() {
         }
       }
     }
-    const isSearching = state.manageSearch.trim().length > 0;
     const useGrouped =
       !isSearching &&
       tgtGroupModel.hasGroups &&
@@ -10372,7 +10422,7 @@ function renderStandaloneManagePaneHtml() {
     const selectedCount = state.manageSelectedPresetIds.size;
 
     const batches = getPresetBatches(state.presetTargetName);
-    const stagedGroups = getStagedPresetSourceGroups();
+    const stagedGroups = !searchOnly && state.presetShowHistoryDrawer ? getStagedPresetSourceGroups() : [];
     const stagedCount = draft
       ? draft.stagedMeta.size +
         (draft.stagedRegexMeta?.size || 0) +
@@ -10404,7 +10454,7 @@ function renderStandaloneManagePaneHtml() {
       }
     }
 
-    const historyDrawerHtml = state.presetShowHistoryDrawer
+    const historyDrawerHtml = !searchOnly && state.presetShowHistoryDrawer
       ? `<div class="st-ps-drawer-box">
           <div class="st-ps-drawer-head">
             <span>拆回管理（支持拆回历史缝合批次）</span>
@@ -10613,6 +10663,14 @@ function renderStandaloneManagePaneHtml() {
           `;
         })
         .join('');
+    } else if (isSearching && !organize) {
+      // Keep all matches available in organize mode for drag and select-all.
+      const end = state.managePresetSearchLimit;
+      listHtml = visibleItems.slice(appendFrom, end).map(renderManagePresetRow).join('');
+      if (visibleItems.length > end) {
+        listHtml += `<button type="button" class="st-ps-flat-btn" data-action="more-preset-matches">加载更多（${end} / ${visibleItems.length}）</button>`;
+      }
+      if (appendFrom) return { listHtml };
     } else {
       listHtml = visibleItems.map(renderManagePresetRow).join('');
     }
@@ -10732,6 +10790,26 @@ function renderStandaloneManagePaneHtml() {
       `;
     }
 
+    const toolbarHtml = `
+          ${
+            tgtGroupModel.hasGroups && !isSearching && !organize
+              ? `<button type="button" class="st-ps-flat-btn is-mode" data-action="toggle-target-group-mode">
+                  <i class="fa-solid fa-folder"></i>
+                  <span>${useGrouped ? `分组 (${tgtGroupModel.groupCount})` : '平铺'}</span>
+                </button>
+                ${
+                  useGrouped
+                    ? `<button type="button" class="st-ps-flat-btn" data-action="${allGroupsExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${allGroupsExpanded ? '收起全部' : '展开全部'}</button>`
+                    : ''
+                }`
+              : ''
+          }
+          ${organize ? `<span class="st-ps-flat-count" aria-live="polite">已选 ${selectedCount} 项</span>` : '<span class="st-ps-subbar-spacer"></span>'}
+          ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedPresetIds.has(item.identifier))) : ''}
+          ${organizeButton}
+    `;
+    if (searchOnly) return { listHtml, toolbarHtml };
+
     const presetLeftColumnHtml = `
       <div class="st-ps-pane-top">
         <div class="st-ps-flat-domain-row">
@@ -10757,22 +10835,7 @@ function renderStandaloneManagePaneHtml() {
         </div>
 
         <div class="st-ps-flat-toolbar">
-          ${
-            tgtGroupModel.hasGroups && !isSearching && !organize
-              ? `<button type="button" class="st-ps-flat-btn is-mode" data-action="toggle-target-group-mode">
-                  <i class="fa-solid fa-folder"></i>
-                  <span>${useGrouped ? `分组 (${tgtGroupModel.groupCount})` : '平铺'}</span>
-                </button>
-                ${
-                  useGrouped
-                    ? `<button type="button" class="st-ps-flat-btn" data-action="${allGroupsExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${allGroupsExpanded ? '收起全部' : '展开全部'}</button>`
-                    : ''
-                }`
-              : ''
-          }
-          ${organize ? `<span class="st-ps-flat-count" aria-live="polite">已选 ${selectedCount} 项</span>` : '<span class="st-ps-subbar-spacer"></span>'}
-          ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedPresetIds.has(item.identifier))) : ''}
-          ${organizeButton}
+          ${toolbarHtml}
         </div>
 
       </div>
@@ -11347,7 +11410,6 @@ function closeWorkbenchModal() {
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
   state.pickerOpenFor = '';
-  state.pickerShowAll = false;
   state.insertPickerOpen = false;
   state.insertPickerPending = null;
   state.modalOpen = false;
@@ -11493,7 +11555,6 @@ async function handleDirectHostImportFilesSelected(fileList, expectedDomain = 'p
   }
 
   state.pickerOpenFor = '';
-  state.pickerShowAll = false;
 
   if (lastImportedPreset && (expectedDomain === 'preset' || !lastImportedWb)) {
     state.presetTargetName = lastImportedPreset;
@@ -14202,19 +14263,25 @@ function bindModalDelegatedEvents(modal) {
       const side = actionEl.getAttribute('data-side') || 'source';
       if (state.pickerOpenFor === side) {
         state.pickerOpenFor = '';
-        renderWorkbenchModal();
+        syncResourcePickerOverlay(modal);
         return;
       }
       state.pickerOpenFor = side;
       state.pickerSearch = '';
       const info = side === 'source' ? getCurrentSourceSummary() : getCurrentTargetSummary();
       state.pickerTab = info.defaultTab || 'preset';
-      renderWorkbenchModal();
+      syncResourcePickerOverlay(modal);
       return;
     }
-    if (action === 'expand-all-picker-items') {
-      state.pickerShowAll = true;
-      renderWorkbenchModal();
+    if (action === 'more-preset-matches') {
+      const appendFrom = state.managePresetSearchLimit;
+      state.managePresetSearchLimit += SEARCH_BATCH;
+      const { listHtml } = renderStandaloneManagePaneHtml({ searchOnly: true, appendFrom });
+      actionEl.outerHTML = listHtml;
+      return;
+    }
+    if (action === 'more-picker-items') {
+      updateResourcePickerList(modal, actionEl);
       return;
     }
     if (action === 'expand-all-manage-wb-rows') {
@@ -14227,13 +14294,12 @@ function bindModalDelegatedEvents(modal) {
         return;
       }
       state.pickerOpenFor = '';
-      state.pickerShowAll = false;
-      renderWorkbenchModal();
+      syncResourcePickerOverlay(modal);
       return;
     }
     if (action === 'set-picker-tab') {
       state.pickerTab = actionEl.getAttribute('data-tab') || 'preset';
-      renderWorkbenchModal();
+      updateResourcePickerList(modal);
       return;
     }
     if (action === 'pick-resource-item') {
@@ -16200,7 +16266,27 @@ function bindModalDelegatedEvents(modal) {
     }
   });
 
+  // Browsers can emit both compositionend and a final input for one IME
+  // commit. Keep the original input, its caret and the desktop editor alive.
+  const lastSearchValue = new WeakMap();
   const applySearchInputRender = (target, inputKey) => {
+    if (lastSearchValue.get(target) === target.value) return;
+    lastSearchValue.set(target, target.value);
+    if (inputKey === 'resource-picker-search') {
+      updateResourcePickerList(modal);
+      return;
+    }
+    if (inputKey === 'manage-search' && state.manageDomain === 'preset') {
+      state.managePresetSearchLimit = SEARCH_BATCH;
+      const pane = target.closest('.st-ps-manage-pane');
+      const list = pane.querySelector('[data-scroll-id="manage-list"]');
+      const { listHtml, toolbarHtml } = renderStandaloneManagePaneHtml({ searchOnly: true });
+      closeManagePopover(modal);
+      list.scrollTop = 0;
+      pane.querySelector('.st-ps-flat-toolbar').innerHTML = toolbarHtml;
+      list.innerHTML = listHtml;
+      return;
+    }
     const cursor = target.selectionStart;
     renderWorkbenchModal();
     const nextInput = modal.querySelector(`[data-input="${inputKey}"]`);
@@ -16868,7 +16954,6 @@ export function unmountInlineStitcher() {
   document.getElementById(PRESET_CONTENT_EDITOR_ID)?.remove();
   cleanupPointerDragState();
   state.pickerOpenFor = '';
-  state.pickerShowAll = false;
   state.insertPickerOpen = false;
   state.insertPickerPending = null;
   state.modalOpen = false;
