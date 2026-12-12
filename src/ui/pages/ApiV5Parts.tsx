@@ -30,7 +30,8 @@ export function ApiSearch({ value, onChange, placeholder, disabled = false }: {
   );
 }
 
-export function ApiDialog({ title, children, footer, onClose, busy = false }: {
+export function ApiDialog({ title, children, footer, onClose, busy = false, headerAction, studioSheet }: {
+  headerAction?: ComponentChildren; studioSheet?: boolean;
   title: string; children: ComponentChildren; footer?: ComponentChildren; onClose: () => void; busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -40,11 +41,11 @@ export function ApiDialog({ title, children, footer, onClose, busy = false }: {
     return () => dialog?.close();
   }, []);
   return createPortal(
-    <dialog class="stn-scope stm-api-v5-dialog" ref={ref} aria-label={title}
+    <dialog class={`stn-scope stm-api-v5-dialog${studioSheet ? ' sp-illustration-sheet' : ''}`} ref={ref} aria-label={title}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
       onClick={(event) => { if (!busy && event.target === event.currentTarget) onClose(); }}>
       <div class="stm-api-v5-dialog-inner">
-        <header class="stm-api-v5-between"><strong>{title}</strong>
+        <header class="stm-api-v5-between"><strong>{title}</strong>{headerAction}
           <button type="button" class="stm-api-v5-icon-button" aria-label="关闭" onClick={onClose} disabled={busy}>×</button>
         </header>
         <div class="stm-api-v5-dialog-body">{children}</div>

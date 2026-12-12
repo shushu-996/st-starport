@@ -38,6 +38,7 @@ import {
   type QueuedSelectionPassage,
 } from '../tools/paraEdit';
 import { TitleBar } from './TitleBar';
+import { useStudioMobile } from './useStudioMobile';
 import { openStarPaint } from './views';
 
 const QUICK_SCENE_DIRECTIONS: { label: string; prompt: string }[] = [
@@ -63,6 +64,7 @@ function createEmptyPlan(anchorText: string, charName: string): DirectorScenePla
 }
 
 export function SelectionIllustDialog() {
+  const mobile = useStudioMobile();
   void illustTick.value;
   void apiLiveTick.value;
   const st = selectionIllustState.value;
@@ -353,6 +355,89 @@ export function SelectionIllustDialog() {
   const presentNamesLower = new Set(presentList.map((c) => c.name.trim().toLowerCase()).filter(Boolean));
   const quickAddRoster = rosterEntries.filter((r) => !presentNamesLower.has(r.name.trim().toLowerCase())).slice(0, 6);
 
+  const toolbar = (
+    <div class="stm-sel-illust-toolbar" role="toolbar" aria-label="拆词渠道与张数设置">
+      <div class="stm-subapi-bar">
+        <span class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
+          {activeChannelOpt?.isSubApi ? '副 API' : '主 API'}
+        </span>
+        <TextChannelPicker options={channelOptions} value={savedChannelId} disabled={loading} onPick={next=>updateIllustConfig({selectionChannelId:next})} />
+        {!activeChannelOpt?.isSubApi && (
+          <button
+            type="button"
+            class="stm-subapi-cfg-btn"
+            disabled={loading}
+            title="前往「星绘 › 导演模型」配置独立副 API"
+            onClick={() => {
+              handleClose();
+              openStarPaint('director');
+            }}
+          >
+            配副 API
+          </button>
+        )}
+      </div>
+
+      <div class="stm-sel-illust-toolbar-right">
+        <label class="stm-para-trig" title="切换本次划线生图的导演分镜构图风格（切换后自动按新模式重新拆词）">
+          <span>分镜</span>
+          <select
+            value={selectedModeId}
+            disabled={loading}
+            onChange={(e) => {
+              const nextMode = (e.currentTarget as HTMLSelectElement).value;
+              setSelectedModeId(nextMode);
+              void runDraftGen({ overrideModeId: nextMode, keepExistingForRefine: false });
+            }}
+          >
+            {modeOptions.map((m) => (
+              <option key={m.id} value={m.id}>{m.shortLabel}</option>
+            ))}
+          </select>
+        </label>
+
+        {isMultiSegments ? (
+          <span class="stm-sel-multi-badge" title="同一楼多段一对一模式：单次调用同步拆解出全部选中段落的生图 Tag">
+            <i class="fa-solid fa-layer-group" /> {segments.length} 段一对一
+          </span>
+        ) : (
+          <label class="stm-para-trig" title="将所选文字拆解为几张不同机位的画面">
+            <span>张数</span>
+            <select
+              value={String(shotCount)}
+              disabled={loading}
+              onChange={(e) => {
+                const n = Math.max(1, Math.min(4, Number((e.currentTarget as HTMLSelectElement).value) || 1));
+                setShotCount(n);
+                void runDraftGen({ nextCount: n, keepExistingForRefine: false });
+              }}
+            >
+              <option value="1">1 张画面</option>
+              <option value="2">2 张连贯分镜</option>
+              <option value="3">3 张多机位</option>
+              <option value="4">4 张分镜组图</option>
+            </select>
+          </label>
+        )}
+
+        <label class="stm-sel-illust-pref" title="取消勾选后，下次点「划线生图」将跳过此预览窗直接出图（可在星绘顶栏随时重开）">
+          <input
+            type="checkbox"
+            checked={cfg.selectionPreviewMode !== false}
+            onChange={(e) => {
+              const on = (e.currentTarget as HTMLInputElement).checked;
+              updateIllustConfig({ selectionPreviewMode: on });
+              if (!on) {
+                toast('info', '已切换为划线直接生图；后续可在「星绘」顶栏随时恢复「划线先预览生词」。');
+              }
+            }}
+          />
+          <span>先预览生词</span>
+        </label>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div class="stm-para-backdrop" onMouseDown={() => { if (!loading) handleClose(); }} />
@@ -363,92 +448,13 @@ export function SelectionIllustDialog() {
           onClose={handleClose}
         />
 
-        <div class="stm-sel-illust-toolbar" role="toolbar" aria-label="拆词渠道与张数设置">
-          <div class="stm-subapi-bar">
-            <span class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
-              {activeChannelOpt?.isSubApi ? '副 API' : '主 API'}
-            </span>
-            <TextChannelPicker options={channelOptions} value={savedChannelId} disabled={loading} onPick={next=>updateIllustConfig({selectionChannelId:next})} />
-            {!activeChannelOpt?.isSubApi && (
-              <button
-                type="button"
-                class="stm-subapi-cfg-btn"
-                disabled={loading}
-                title="前往「星绘 › 导演模型」配置独立副 API"
-                onClick={() => {
-                  handleClose();
-                  openStarPaint('director');
-                }}
-              >
-                配副 API
-              </button>
-            )}
-          </div>
-
-          <div class="stm-sel-illust-toolbar-right">
-            <label class="stm-para-trig" title="切换本次划线生图的导演分镜构图风格（切换后自动按新模式重新拆词）">
-              <span>分镜</span>
-              <select
-                value={selectedModeId}
-                disabled={loading}
-                onChange={(e) => {
-                  const nextMode = (e.currentTarget as HTMLSelectElement).value;
-                  setSelectedModeId(nextMode);
-                  void runDraftGen({ overrideModeId: nextMode, keepExistingForRefine: false });
-                }}
-              >
-                {modeOptions.map((m) => (
-                  <option key={m.id} value={m.id}>{m.shortLabel}</option>
-                ))}
-              </select>
-            </label>
-
-            {isMultiSegments ? (
-              <span class="stm-sel-multi-badge" title="同一楼多段一对一模式：单次调用同步拆解出全部选中段落的生图 Tag">
-                <i class="fa-solid fa-layer-group" /> {segments.length} 段一对一
-              </span>
-            ) : (
-              <label class="stm-para-trig" title="将所选文字拆解为几张不同机位的画面">
-                <span>张数</span>
-                <select
-                  value={String(shotCount)}
-                  disabled={loading}
-                  onChange={(e) => {
-                    const n = Math.max(1, Math.min(4, Number((e.currentTarget as HTMLSelectElement).value) || 1));
-                    setShotCount(n);
-                    void runDraftGen({ nextCount: n, keepExistingForRefine: false });
-                  }}
-                >
-                  <option value="1">1 张画面</option>
-                  <option value="2">2 张连贯分镜</option>
-                  <option value="3">3 张多机位</option>
-                  <option value="4">4 张分镜组图</option>
-                </select>
-              </label>
-            )}
-
-            <label class="stm-sel-illust-pref" title="取消勾选后，下次点「划线生图」将跳过此预览窗直接出图（可在星绘顶栏随时重开）">
-              <input
-                type="checkbox"
-                checked={cfg.selectionPreviewMode !== false}
-                onChange={(e) => {
-                  const on = (e.currentTarget as HTMLInputElement).checked;
-                  updateIllustConfig({ selectionPreviewMode: on });
-                  if (!on) {
-                    toast('info', '已切换为划线直接生图；后续可在「星绘」顶栏随时恢复「划线先预览生词」。');
-                  }
-                }}
-              />
-              <span>先预览生词</span>
-            </label>
-          </div>
-        </div>
+        {!mobile && toolbar}
 
         <div class="stm-para-body stm-sel-illust-body">
           <div class="stm-sel-illust-quote" title={activeSegment?.text || st.selectedText}>
             <div class="stm-sel-quote-head">
               <span class="stm-sel-illust-quote-k">
-                {isMultiSegments ? `同楼多段选区（共 ${segments.length} 段 · 单次调用批量出词）` : '选中片段'}
+                {isMultiSegments ? `同楼多段选区（共 ${segments.length} 段 · 单次调用批量出词）` : mobile ? '选中剧情片段' : '选中片段'}
               </span>
               <div class="stm-sel-quote-acts">
                 {floorParagraphs.length > 1 && (
@@ -581,6 +587,8 @@ export function SelectionIllustDialog() {
 
             <p>{activeSegment?.text || st.selectedText}</p>
           </div>
+
+          {mobile && toolbar}
 
           <div class="stm-para-ai-box">
             <div class="stm-para-ai-head">

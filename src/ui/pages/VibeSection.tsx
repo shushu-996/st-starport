@@ -66,6 +66,7 @@ export function VibeSection() {
   const mobile = useStudioMobile();
   const [query, setQuery] = useState('');
   const [groupQuery, setGroupQuery] = useState('');
+  const [newGroup, setNewGroup] = useState('');
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [assignGroup, setAssignGroup] = useState<string>();
@@ -78,6 +79,9 @@ export function VibeSection() {
   const groups = [...new Set([...prefs.names, ...vibes.map(v => (v.group || '').trim()).filter(Boolean)])];
   const quickGroups = [...new Set([groupFilter, ...prefs.pinned, ...prefs.recent, ...groups])]
     .filter(group=>groups.includes(group)).slice(0,3);
+  const matchingGroups = groupsOpen ? [...new Set([...prefs.pinned, ...prefs.recent, ...groups])]
+    .filter(group => groups.includes(group) && (!pinnedOnly || prefs.pinned.includes(group)) &&
+      group.toLowerCase().includes(groupQuery.trim().toLowerCase())) : [];
   const search = query.trim().toLowerCase();
   const visibleVibes = vibes.filter(v => search
     ? [v.name,v.group].some(text=>text?.toLowerCase().includes(search))
@@ -94,8 +98,8 @@ export function VibeSection() {
   }
   function renameGroup(old: string | undefined, name: string) {
     name = name.trim();
-    if (!name || old === name) return;
-    if (groups.includes(name)) {toast('warning','已有同名分组');return;}
+    if (!name || old === name) return false;
+    if (groups.includes(name)) {toast('warning','已有同名分组');return false;}
     if (old) {
       for (const vibe of vibes.filter(v=>v.group===old)) updateVibeMeta(vibe.id,{group:name});
       if (groupFilter===old) setGroupFilter(name);
@@ -106,6 +110,7 @@ export function VibeSection() {
       recent:prefs.recent.map(group=>group===old?name:group),
     });
     setGroupEditor(undefined);
+    return true;
   }
   async function deleteGroup(group: string) {
     if (!await confirmText('删除分组', `「${group}」里的参考图将移到未分组。`, '删除')) return;
@@ -216,7 +221,7 @@ export function VibeSection() {
           ? `已启用 ${activeList.length} / ${vibes.length} 张 · 叠加固定画风笔触与色调氛围`
           : `共 ${vibes.length} 张 · 支持原图编码、.naiv4vibe 导入及柏宝绘/智绘姬无损同步`
       }
-      actions={
+      actions={!mobile &&
         <span class="stm-sec-act-group">
           <button
             type="button"
@@ -244,6 +249,13 @@ export function VibeSection() {
           <span>当前所选 <b>NAI V5</b> 模型官方暂未开放 Vibe 协议；此处勾选的 Vibe 会原样保留并在出图时自动跳过，切回 <b>NAI V4.5</b> 即可立即生效。</span>
         </div>
       )}
+
+      {mobile && <div class="sp-vibe-actions">
+        <button class="stn-btn stn-btn-small stn-btn-primary" type="button" disabled={encodingBusy} onClick={onPickImageToEncode}>
+          {encodingBusy ? '编码中…' : '+ 图片编码'}
+        </button>
+        <button class="stn-btn stn-btn-small" type="button" onClick={onImportFiles}>导入 .naiv4vibe</button>
+      </div>}
 
       {(bbi.summary.vibeCount > 0 || c8.summary.vibeCount > 0) && (
         <div class="stm-vibe-sync-bar">
@@ -278,7 +290,11 @@ export function VibeSection() {
         </small>
       ) : (
         <>
-          {mobile && <ApiSearch value={query} onChange={setQuery} placeholder="搜索 Vibe 名称或分组名…" />}
+          {mobile && <div class="sp-vibe-search">
+            <ApiSearch value={query} onChange={setQuery} placeholder="搜索 Vibe 名称或分组名…" />
+            <label title="总强度超过 1 时自动按比例降低"><input type="checkbox" checked={cfg.naiNormalizeVibeStrength!==false}
+              onChange={e=>updateIllustConfig({naiNormalizeVibeStrength:e.currentTarget.checked})}/> 归一化</label>
+          </div>}
           <div class="stm-vibe-toolbar">
             <div class="stm-vibe-groups">
               <button
@@ -295,7 +311,7 @@ export function VibeSection() {
                   class={`stm-quick-pill ${groupFilter === g ? 'on' : ''}`}
                   onClick={() => selectGroup(g)}
                 >
-                  {g}
+                  {mobile && prefs.pinned.includes(g) && '★ '}{g}
                 </button>
               ))}
               {(mobile || (groups.length > 0 && vibes.some(v=>!v.group?.trim()))) && (
@@ -320,13 +336,13 @@ export function VibeSection() {
                   取消全选
                 </button>
               )}
-              <label class="stm-vibe-norm-toggle" title="同时勾选多张 Vibe 且强度总和超过 1 时，自动按比例压回 1，避免画面过曝崩坏">
+              {!mobile && <label class="stm-vibe-norm-toggle" title="同时勾选多张 Vibe 且强度总和超过 1 时，自动按比例压回 1，避免画面过曝崩坏">
                 <span>强度归一化</span>
                 <Toggle
                   checked={cfg.naiNormalizeVibeStrength !== false}
                   onChange={(v) => updateIllustConfig({ naiNormalizeVibeStrength: v })}
                 />
-              </label>
+              </label>}
             </div>
           </div>
 
@@ -420,16 +436,32 @@ export function VibeSection() {
           <input type="range" min={0.05} max={1} step={0.05} value={editing.strength} onInput={e=>setEditing({...editing,strength:e.currentTarget.valueAsNumber})}/>
         </label>
       </ApiDialog>}
-      {groupsOpen && <ApiDialog title="全部 Vibe 分组" onClose={()=>setGroupsOpen(false)}
-        footer={<button type="button" class="primary" onClick={()=>setGroupEditor({name:''})}>＋ 新建分组</button>}>
-        <ApiSearch value={groupQuery} onChange={setGroupQuery} placeholder="搜索分组名称…"/>
-        <label class="stm-api-v5-between"><span>仅显示置顶分组</span><input type="checkbox" checked={pinnedOnly} onChange={e=>setPinnedOnly(e.currentTarget.checked)}/></label>
-        {groups.filter(group=>group.toLowerCase().includes(groupQuery.trim().toLowerCase()) && (!pinnedOnly || prefs.pinned.includes(group))).map(group=>{
+      {groupsOpen && <ApiDialog studioSheet title={`全部 Vibe 分组 (${groups.length})`} onClose={()=>setGroupsOpen(false)}>
+        <div class="sp-vibe-new">
+          <div><b>新建 Vibe 分组</b><small>标星 ★ 的分组优先置顶到首页</small></div>
+          <div>
+            <input aria-label="新分组名" placeholder="输入新分组名" value={newGroup} onInput={e=>setNewGroup(e.currentTarget.value)}/>
+            <button type="button" class="primary" disabled={!newGroup.trim()} onClick={()=>{
+              if (renameGroup(undefined,newGroup)) {setNewGroup('');setGroupQuery('');setPinnedOnly(false);}
+            }}>+ 新建</button>
+          </div>
+        </div>
+        <div class="sp-vibe-search">
+          <ApiSearch value={groupQuery} onChange={setGroupQuery} placeholder={`搜索 ${groups.length} 个分组名称…`}/>
+          <div role="group" aria-label="筛选分组">
+            <button type="button" aria-pressed={!pinnedOnly} onClick={()=>setPinnedOnly(false)}>全部</button>
+            <button type="button" aria-pressed={pinnedOnly} onClick={()=>setPinnedOnly(true)}>★ 置顶</button>
+          </div>
+        </div>
+        <div class="sp-vibe-list">
+          <div><b>分组列表 ({matchingGroups.length})</b><small>点组名直达筛选 · 删组不删图</small></div>
+          {!matchingGroups.length && <small>暂无匹配的分组</small>}
+          {matchingGroups.map(group=>{
           const pinned = prefs.pinned.includes(group);
           return <div class="sp-vibe-group" key={group}>
             <button type="button" aria-label={pinned?'取消置顶':'置顶'} aria-pressed={pinned}
               onClick={()=>storeGroups({pinned:pinned?prefs.pinned.filter(name=>name!==group):[group,...prefs.pinned]})}>{pinned?'★':'☆'}</button>
-            <button class="link" type="button" onClick={()=>{selectGroup(group);setGroupsOpen(false);}}>{group}</button>
+            <button class="link" type="button" onClick={()=>{selectGroup(group);setGroupsOpen(false);}}>{group} · {vibes.filter(v=>v.group===group).length} 张</button>
             <button type="button" onClick={()=>{
               setAssigned(new Set(vibes.filter(v=>v.group===group).map(v=>v.id)));
               setAssignQuery('');
@@ -438,7 +470,8 @@ export function VibeSection() {
             <button type="button" onClick={()=>setGroupEditor({old:group,name:group})}>改名</button>
             <button type="button" class="danger" onClick={()=>void deleteGroup(group)}>删</button>
           </div>;
-        })}
+          })}
+        </div>
       </ApiDialog>}
       {groupEditor && <ApiDialog title={groupEditor.old?'改名':'新建 Vibe 分组'} onClose={()=>setGroupEditor(undefined)}
         footer={<button type="button" class="primary" disabled={!groupEditor.name.trim()}

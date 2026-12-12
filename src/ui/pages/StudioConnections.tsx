@@ -8,11 +8,13 @@ import { confirmText } from '../../st/st';
 import { deleteApiVaultEntry } from '../../tools/studio/apiVault';
 import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { useStudioMobile } from '../useStudioMobile';
 
 export type ApiChoice = { name: string; detail: string; select: () => void | Promise<void>; edit?: () => void; remove?: () => void };
 type Group = { label: string; items: ApiChoice[]; hint?: string };
 
-export function ApiChoices({groups, onClose, footer, children, busy, problem, title = "选择副 API", controls}: {
+export function ApiChoices({groups, onClose, footer, children, busy, problem, title = "选择副 API", controls, headerAction}: {
+  headerAction?: ComponentChildren;
   groups: Group[]; onClose: () => void; footer?: ComponentChildren; children?: ComponentChildren;
   busy?: boolean; problem?: string; title?: string; controls?: ComponentChildren;
 }) {
@@ -21,7 +23,7 @@ export function ApiChoices({groups, onClose, footer, children, busy, problem, ti
   const query = search.trim().toLowerCase();
   const results = groups.map(group => ({ ...group, items: group.items.filter(item =>
     [group.label, item.name, item.detail].join(' ').toLowerCase().includes(query)) })).filter(g => g.items.length);
-  return <ApiDialog title={title} onClose={onClose} busy={busy} footer={footer}>
+  return <ApiDialog title={title} onClose={onClose} busy={busy} footer={footer} studioSheet={Boolean(headerAction)} headerAction={headerAction}>
     {children}
     <ApiSearch value={search} onChange={value => {setSearch(value); setExpanded({});}} placeholder="搜索连接名称、插件或模型…" />
     {controls}
@@ -65,6 +67,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   const [editing, setEditing] = useState<Partial<ApiVaultEntry>>();
   const [activeGroup, setActiveGroup] = useState('');
   const manage = Boolean(onImport) || kind === 'director';
+  const directorSheet = useStudioMobile() && kind === 'director';
   const groupNames = [...new Set(apiVaultEntries.value.map(entry=>entry.group).filter(Boolean))];
   const [form,setForm] = useState<'list'|'new'>('list');
   const [url,setUrl] = useState('');
@@ -126,18 +129,20 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       }];
     })},
   ];
+  const create = <button type="button" class="primary" onClick={()=>manage ? setEditing({source:'custom'}) : setForm('new')} disabled={busy}>
+    {manage ? '＋ 新建渠道' : '＋ 新建连接'}
+  </button>;
+  const importButton = onImport && <button type="button" disabled={busy} onClick={()=>void onImport()}>导入柏宝绘</button>;
   return <ApiChoices groups={groups} busy={busy} problem={error} onClose={onClose}
-    title={manage ? '副 API 与连接库' : '选择副 API'}
+    headerAction={directorSheet ? create : undefined}
+    title={directorSheet ? '星港 · 副 API 与连接库' : manage ? '副 API 与连接库' : '选择副 API'}
     controls={manage && groupNames.length>0 && <div class="stm-picker-filters">
       {['',...groupNames].map(group=><button type="button" key={group} aria-pressed={group===activeGroup}
         onClick={()=>setActiveGroup(group)}>{group || '全部分组'}</button>)}
     </div>}
-    footer={<>
-      {onImport && <button type="button" onClick={()=>void onImport()}>导入柏宝绘</button>}
-      <button type="button" class="primary" onClick={()=>manage ? setEditing({source:'custom'}) : setForm('new')} disabled={busy}>
-        {manage ? '＋ 新建渠道' : '＋ 新建连接'}
-      </button>
-    </>} />;
+    footer={directorSheet ? undefined : <>{importButton}{create}</>}>
+    {directorSheet && <div class="stm-api-v5-between"><small>与星港共用连接库，选用后立即切换星绘导演渠道。</small>{importButton}</div>}
+  </ApiChoices>;
 }
 
 export function TextChannelPicker({options,value,disabled,onPick,follow}:{

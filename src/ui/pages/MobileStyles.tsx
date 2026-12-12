@@ -33,6 +33,8 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [list, setList] = useState(false);
+  const filterTabs = [['all','全部'],['favorite','★ 收藏'],['custom','自建'],['builtin','内置']] as const;
+  const otherFilter = !filterTabs.some(([id]) => id === filter);
   const prefs = settings().styleShortcuts ?? { favorites: [], recent: [] };
   const favorites = new Set(prefs.favorites);
   const quick = shortList(presets, prefs);
@@ -56,6 +58,7 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
     close();
   };
   const show = () => {
+    setLibraryMenu(false);
     setQuery('');
     setFilter('all');
     setOpen(true);
@@ -71,24 +74,27 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
     if (source === 'gpt') return filter === (BUILTIN_STYLE_PRESETS.some(b => b.id === p.id) ? 'builtin' : 'custom');
     return source === filter;
   }) : [];
-  const actions = <>
-    <button type="button" class="ms-new" onClick={() => {close(); onNew();}}>+ 新建</button>
-    <button type="button" class="ms-inspect" onClick={() => {close(); onInspect();}}>识图</button>
-  </>;
+  const inspect = () => {close(); onInspect();};
   return <section class="ms-styles">
     <header><button type="button" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
       <span aria-hidden="true">{expanded?'▾':'▸'}</span> <b>画风预设</b>
-    </button><small>{expanded ? presets.length+' 套' : current.name}</small>
-      <button type="button" onClick={show}>全部 {presets.length} 套 ›</button>
+    </button>
+      {expanded ? <>
+        <button type="button" class="ms-inspect" onClick={onInspect}>识图导入</button>
+        <button type="button" onClick={show}>全部 {presets.length} 套 ›</button>
+      </> : <small>{current.name}</small>}
     </header>
     {expanded && <>
     <div class="ms-current">
-      <strong style={background(current)}>{Array.from(title(current)).slice(0,2).join('')}</strong>
-      <div><b>{current.name}</b><small>{description(current)}</small></div>
+      <strong style={background(current)}>
+        {current.previewPath && <img key={current.id} src={cover(current.previewPath)} alt="" onError={e => {e.currentTarget.hidden = true;}} />}
+        <span>在用</span>
+      </strong>
+      <div><b>{favorites.has(current.id) && '★ '}{current.name}</b><small>{description(current)}</small></div>
       <button type="button" onClick={() => onEdit(current.id)}>编辑</button>
     </div>
     <div class="ms-quick">
-      <div><span>★ 收藏与最近常用</span>{actions}</div>
+      <div><span>★ 收藏与最近常用</span><small>点标签秒切</small></div>
       <nav aria-label="收藏与最近常用">
         {quick.map(p => <button type="button" key={p.id} aria-pressed={p.id === current.id}
           title={p.name} onClick={() => select(p.id)}>
@@ -100,11 +106,13 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
     <dialog ref={library} class="ms-library" aria-label="全部画风预设" onClose={e => { if (!e.currentTarget.open) setOpen(false); }}
       onKeyDown={e => {if (e.key === 'Escape') e.stopPropagation();}}
       onClick={e => {if (e.target === library.current && e.clientY < e.currentTarget.getBoundingClientRect().top) close();}}>
-      <header><b>全部画风预设 ({presets.length})</b>{actions}
+      <header><b>画风预设库 ({presets.length})</b>
+        <button type="button" class="ms-new" onClick={() => {close(); onNew();}}>+ 新建</button>
         <button type="button" aria-label="画风库选项" aria-expanded={libraryMenu} onClick={()=>setLibraryMenu(!libraryMenu)}>···</button>
         <button type="button" class="ms-close" aria-label="关闭" onClick={close}>×</button>
       </header>
       {libraryMenu && <div class="ms-library-options">
+        <button type="button" onClick={inspect}>识图导入</button>
         <button type="button" onClick={()=>{setLibraryMenu(false);close();onImport();}}>勾选导入</button>
         <button type="button" onClick={()=>{setLibraryMenu(false);close();onExport();}}>勾选导出</button>
       </div>}
@@ -112,20 +120,20 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
         <input type="search" aria-label="搜索画风" placeholder={`搜索 ${presets.length} 条画师串、标签…`}
           value={query} onInput={e => setQuery(e.currentTarget.value)} />
-        <label class="ms-filter"><select aria-label="筛选画风" value={filter} onChange={e => setFilter(e.currentTarget.value)}>
-          <option value="all">全部</option><option value="favorite">收藏</option>
-          <option value="builtin">内置</option><option value="custom">自建</option>
+        <button type="button" aria-pressed={list} onClick={() => setList(true)}>列表</button>
+        <button type="button" aria-pressed={!list} onClick={() => setList(false)}>画廊</button>
+      </div>
+      <div class="ms-filter-tabs" role="group" aria-label="筛选画风">
+        {filterTabs.map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}
+      </div>
+      {(libraryMenu || otherFilter) && <label class="ms-filter">来源与标签
+        <select aria-label="来源与标签" value={otherFilter ? filter : 'all'} onChange={e => setFilter(e.currentTarget.value)}>
+          <option value="all">全部</option>
           {presets.some(p => resolveStylePresetSource(p) === 'baibai') && <option value="baibai">柏宝绘</option>}
           {presets.some(p => resolveStylePresetSource(p) === 'chatu8') && <option value="chatu8">智绘姬</option>}
           {open && [...new Set(presets.flatMap(p => p.tags || []))].map(tag => <option key={tag} value={'tag:'+tag}>#{tag}</option>)}
-        </select></label>
-        <button type="button" aria-label="列表" aria-pressed={list} onClick={() => setList(true)}>
-          <svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>
-        </button>
-        <button type="button" aria-label="画廊" aria-pressed={!list} onClick={() => setList(false)}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>
-        </button>
-      </div>
+        </select>
+      </label>}
       <div class={list ? 'ms-grid is-list' : 'ms-grid'} key={filter+':'+query}>
         {shown.map(p => <article key={p.id} class={p.id === current.id ? 'is-active' : ''}>
           <button type="button" class="ms-pick" onClick={() => select(p.id)} aria-label={'使用'+p.name}>

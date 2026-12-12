@@ -40,9 +40,7 @@ import {
   extractCurrentUserToRosterWithAI,
   extractVisualCharacterFieldsFromImage,
   getCardLockPrefs,
-  getCardRosterEntries,
   getCharacterTimelineSnapshots,
-  getChatRosterEntries,
   getGlobalRosterEntries,
   getIllustConfig,
   activeMemoryBookNames,
@@ -66,6 +64,7 @@ import { Tag, Toggle } from './common';
 import { MoreMenu, type MoreItem } from './Menu';
 import { Section } from './pages/parts';
 import { TitleBar } from './TitleBar';
+import { cardRosterSnapshot, RosterGalleryCard, RosterGalleryTabs, type RosterTabChange } from './RosterGalleryStudio';
 
 type RosterScope = 'card' | 'global';
 type FoldSectionKey = 'ref' | 'global' | 'card';
@@ -137,10 +136,12 @@ interface EditingModalTarget {
 function CharacterEditorModal({
   target,
   hasActiveCard,
+  studioMobile,
   onClose,
 }: {
   target: EditingModalTarget;
   hasActiveCard: boolean;
+  studioMobile: boolean;
   onClose: () => void;
 }) {
   const existing = target.entry;
@@ -342,7 +343,7 @@ function CharacterEditorModal({
 
   const modalNode = (
     <div
-      class="stm-nai-backdrop stm-roster-modal-backdrop"
+      class={`stm-nai-backdrop stm-roster-modal-backdrop${studioMobile ? ' sp-rg-editor' : ''}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -858,6 +859,7 @@ function RosterChipCard({
   onToggleBatch,
   onEdit,
   onToggleEnabled,
+  studioMobile,
 }: {
   entry: RosterCharacterEntry;
   scope: RosterScope;
@@ -868,6 +870,7 @@ function RosterChipCard({
   onToggleBatch?: () => void;
   onEdit: () => void;
   onToggleEnabled: (next: boolean) => void;
+  studioMobile?: boolean;
 }) {
   const mobile = useStudioMobile();
   const chips = buildEntryChips(entry);
@@ -878,6 +881,39 @@ function RosterChipCard({
     if (batchMode && onToggleBatch) onToggleBatch();
     else onEdit();
   };
+
+  if (studioMobile) {
+    const summary = entry.fields.outfit || entry.aliases.join(' / ') ||
+      (timelineCount ? `穿搭记录 · ${timelineCount} 条` : scope === 'card' ? '本卡共享' : '跨卡通用');
+    const tags = entry.rawTags || composeRosterStaticTags(entry) || entry.nlLock || '待填写外貌';
+    return (
+      <article class="sp-rg-person" data-selected={batchMode && batchChecked}>
+        <div class="sp-rg-line">
+          {batchMode && <input type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch} />}
+          <button type="button" class="sp-rg-identity" onClick={handlePrimaryClick}>
+            {entry.refImage
+              ? <img class="sp-rg-avatar" src={resolveImgSrc(entry.refImage)} alt="" loading="lazy" />
+              : <span class="sp-rg-avatar" aria-hidden="true">{Array.from(entry.name)[0]}</span>}
+            <span class="sp-rg-names">
+              <span><b title={entry.name}>{entry.name}</b>
+                <em>{!isEnabled ? '已暂停' : overriddenByCard ? '本卡已覆盖' : overridesGlobal ? '覆盖全局' : badge.text}</em>
+              </span>
+              <small title={summary}>{summary}</small>
+            </span>
+          </button>
+          {!batchMode && <button type="button" class="sp-rg-action" onClick={onEdit}>编辑</button>}
+        </div>
+        <button type="button" class="sp-rg-tags" onClick={handlePrimaryClick}>{tags}</button>
+        {!batchMode && <div class="sp-rg-line">
+          <button type="button" class="sp-rg-ref" data-linked={Boolean(entry.refImage)} onClick={onEdit}>
+            {entry.refImage ? '已绑定参考图' : '+ 添加参考图'}
+          </button>
+          <span class="sp-rg-enable">启用角色</span>
+          <Toggle checked={isEnabled} title={`启用角色 · ${entry.name}`} onChange={onToggleEnabled} />
+        </div>}
+      </article>
+    );
+  }
 
   if (mobile) return <div class={`sp-roster-row ${!isEnabled ? 'is-off' : ''}`}>
     {batchMode && <input type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch}/>}
@@ -981,7 +1017,7 @@ function RosterChipCard({
   );
 }
 
-export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) {
+export function CharacterRosterSection({ scope, onStudioTab }: { scope: 'card' | 'global'; onStudioTab?: RosterTabChange }) {
   const mobile = useStudioMobile();
   void illustTick.value;
   const c = ctx();
@@ -1003,6 +1039,10 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
   const [pendingImgScope, setPendingImgScope] = useState<RosterScope>('card');
   const [pendingJsonScope, setPendingJsonScope] = useState<RosterScope>('global');
   const [searchQuery, setSearchQuery] = useState('');
+  const [studioGlobalQuery, setStudioGlobalQuery] = useState('');
+  const [studioGlobalFolded, setStudioGlobalFolded] = useState(hasCard);
+  const [studioRefFolded, setStudioRefFolded] = useState(true);
+  const [studioBatchScope, setStudioBatchScope] = useState<RosterScope | null>(null);
   const [matchNameDraft, setMatchNameDraft] = useState(prefs.cardAvatarMatchName || '');
   const [editingTarget, setEditingTarget] = useState<EditingModalTarget | null>(null);
   const [batchMode, setBatchMode] = useState(false);
@@ -1017,7 +1057,8 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
 
   useEffect(() => {
     setBatchSelectedKeys(new Set());
-  }, [cardKey]);
+    setStudioBatchScope(null);
+  }, [cardKey, Boolean(onStudioTab)]);
 
   const toggleFold = (k: FoldSectionKey) => {
     if (k === 'ref') {
@@ -1036,18 +1077,10 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
   };
 
   const globalList = getGlobalRosterEntries();
-  const cardList = hasCard ? [...getCardRosterEntries(cardKey), ...getChatRosterEntries()] : [];
-  const dedupCardList: RosterCharacterEntry[] = [];
-  const seenCardKeys = new Set<string>();
-  for (const item of cardList) {
-    const k = normalizeRosterKeyName(item.name);
-    if (!k || seenCardKeys.has(k)) continue;
-    seenCardKeys.add(k);
-    dedupCardList.push(item);
-  }
+  const { seenCardKeys, dedupCardList } = cardRosterSnapshot(hasCard ? cardKey : '');
   const globalKeySet = new Set(globalList.map((e) => normalizeRosterKeyName(e.name)));
 
-  const filteredGlobalList = globalList.filter((e) => matchRosterEntrySearch(e, searchQuery));
+  const filteredGlobalList = globalList.filter((e) => matchRosterEntrySearch(e, onStudioTab ? studioGlobalQuery : searchQuery));
   const filteredCardList = dedupCardList.filter((e) => matchRosterEntrySearch(e, searchQuery));
   const showSearchBar = mobile || globalList.length + dedupCardList.length >= 4 || Boolean(searchQuery.trim());
 
@@ -1317,12 +1350,175 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
       deleteCardRosterEntry(e.id, cardKey);
     }
     setBatchSelectedKeys(new Set());
+    setStudioBatchScope(null);
     if (globalList.length - toDeleteGlobal.length + (dedupCardList.length - toDeleteCard.length) <= 0) {
       setBatchMode(false);
     }
     toast('success', `已批量删除 ${total} 个角色档案`);
   };
 
+  const fileInputs = (
+    <>
+      <input
+        ref={imgCreateInputRef}
+        type="file"
+        accept="image/*,.png,.webp,.jpg,.jpeg"
+        style={{ display: 'none' }}
+        onChange={(e) => { void handleImageCreatePicked(e); }}
+      />
+      <input
+        ref={jsonImportInputRef}
+        type="file"
+        accept=".json,application/json"
+        style={{ display: 'none' }}
+        onChange={(e) => { void handleJsonPicked(e); }}
+      />
+    </>
+  );
+  const editor = editingTarget && (
+        <CharacterEditorModal
+          target={editingTarget}
+          studioMobile={Boolean(onStudioTab)}
+          hasActiveCard={hasCard}
+          onClose={() => setEditingTarget(null)}
+        />
+      );
+  const referenceTools = hasCard && char ? (
+              <div class="stm-bbi-group-body">
+                <div class="stm-bbi-ref-row">
+                  <div class="stm-bbi-ref-lead">
+                    {cardThumb && <img class="stm-bbi-mini-ava" src={cardThumb} alt="" loading="lazy" />}
+                    <div>
+                      <b>直接使用本卡封面原图</b>
+                      <small>直连 `/characters/` 原图，换封面自动跟随</small>
+                    </div>
+                  </div>
+                  <div class="stm-sec-act-group">
+                    <button
+                      type="button"
+                      class="stn-btn stn-btn-small stn-btn-quiet"
+                      disabled={extractingCover}
+                      onClick={() => { void handleExtractCover(); }}
+                      title="识别封面与角色设定，提炼发色、瞳色存入本卡角色库"
+                    >
+                      {extractingCover ? '提炼中' : '提炼入库'}
+                    </button>
+                    <Toggle
+                      checked={prefs.useCardAvatarRef}
+                      onChange={(v) => updateCardLockPrefs({ useCardAvatarRef: v }, cardKey)}
+                    />
+                  </div>
+                </div>
+
+                {prefs.useCardAvatarRef && (isBookTitle || Boolean(prefs.cardAvatarMatchName)) && (
+                  <input
+                    class="text_pole stm-bbi-sub-input"
+                    value={matchNameDraft}
+                    placeholder={`群像/书名卡请填写封面上对应的人物真名（默认跟随「${char.name}」）`}
+                    onInput={(e) => setMatchNameDraft((e.currentTarget as HTMLInputElement).value)}
+                    onBlur={() => updateCardLockPrefs({ cardAvatarMatchName: matchNameDraft.trim() }, cardKey)}
+                  />
+                )}
+
+                <div class="stm-bbi-ref-row">
+                  <div class="stm-bbi-ref-lead">
+                    {userThumb ? (
+                      <img class="stm-bbi-mini-ava" src={userThumb} alt="" loading="lazy" />
+                    ) : (
+                      <span class="stm-bbi-mini-mono">{(user.name || 'U').slice(0, 1)}</span>
+                    )}
+                    <div>
+                      <b>附带当前 User 头像垫图 · {user.name}</b>
+                      <small>多模态生图时直接把当前穿戴的 User 头像作为参考图</small>
+                    </div>
+                  </div>
+                  <Toggle
+                    checked={Boolean(prefs.enableUserLock && prefs.useUserAvatarRef)}
+                    onChange={(v) => updateCardLockPrefs({ enableUserLock: v ? true : prefs.enableUserLock, useUserAvatarRef: v }, cardKey)}
+                  />
+                </div>
+              </div>
+  ) : null;
+
+  if (onStudioTab) {
+    const renderLibrary = (library: RosterScope) => {
+      const isCard = library === 'card';
+      const list = isCard ? filteredCardList : filteredGlobalList;
+      const total = isCard ? dedupCardList.length : globalList.length;
+      const keys = isCard ? allVisibleCardKeys : allVisibleGlobalKeys;
+      const selected = studioBatchScope === library;
+      const query = isCard ? searchQuery : studioGlobalQuery;
+      const writeQuery = isCard ? setSearchQuery : setStudioGlobalQuery;
+      const options: MoreItem[] = [
+        { icon: 'fa-file-image', text: importingImgScope ? '读取中…' : '导图建角色', onClick: () => triggerImportImageAsCharacter(library) },
+        ...(!isCard ? [{
+          icon: 'fa-user-check', text: extractingUser ? '正在提炼…' : `导入 User · ${user.name}`,
+          onClick: () => { void handleImportCurrentUser('global'); },
+        }] : []),
+        ...moreItems,
+      ];
+      return (
+        <RosterGalleryCard title={isCard ? '本卡角色库' : '全局角色库'} summary={`${total} 名角色`}
+          collapsed={isCard ? foldCard : studioGlobalFolded}
+          onToggle={() => isCard ? toggleFold('card') : setStudioGlobalFolded(!studioGlobalFolded)}
+          actions={<>
+            {isCard && <button type="button" class="sp-rg-action" disabled={extractingAll || !hasCard}
+              onClick={() => { void handleAutoExtractAll(); }}>{extractingAll ? '提取中…' : '提取外貌'}</button>}
+            <button type="button" class="sp-rg-action is-primary" disabled={isCard && !hasCard}
+              onClick={() => openCreateModal(library)}>+ 新建</button>
+            <button type="button" class="sp-rg-action" disabled={!total && !selected}
+              onClick={() => { setBatchSelectedKeys(new Set()); setStudioBatchScope(selected ? null : library); }}>
+              {selected ? '取消' : '多选'}
+            </button>
+          </>}>
+          {(!isCard || hasCard) && <div class="sp-rg-line">
+            {total > 0 || query ? (
+              <input class="sp-rg-query" type="search" value={query} placeholder="搜索姓名、别名或外貌…"
+                aria-label={isCard ? '搜索本卡角色' : '搜索全局角色'} onInput={e => writeQuery(e.currentTarget.value)} />
+            ) : <small class="sp-rg-note">{isCard ? '暂无本卡角色，可提取外貌或新建。' : '暂无全局角色，可导入 User 或新建。'}</small>}
+            <MoreMenu title={isCard ? '本卡角色库' : '全局角色库'} items={options}>···</MoreMenu>
+          </div>}
+          {isCard && !hasCard && <small class="sp-rg-note">打开角色卡聊天后可管理本卡角色。常驻角色可在全局角色库新建。</small>}
+          {selected && <div class="sp-rg-batch">
+            <b>已选 {batchSelectedKeys.size} 名</b>
+            <button type="button" class="sp-rg-action" disabled={!keys.length} onClick={() => toggleBatchKeyGroup(keys)}>
+              {(isCard ? allCardChecked : allGlobalChecked) ? '取消全选' : '全选'}
+            </button>
+            {isCard && aiAutoCardEntries.length > 0 && <button type="button" class="sp-rg-action"
+              onClick={() => toggleBatchKeyGroup(aiAutoCardEntries.map(e => `card:${e.id}`), true)}>仅选 AI</button>}
+            <button type="button" class="sp-rg-action is-danger" disabled={!batchSelectedKeys.size}
+              onClick={() => { void handleBatchDeleteSelected(); }}>批量移除</button>
+            {batchSelectedKeys.size > 0 && <button type="button" class="sp-rg-action"
+              onClick={() => setBatchSelectedKeys(new Set())}>清空勾选</button>}
+          </div>}
+          {total > 0 && !list.length && <small class="sp-rg-note">未找到匹配角色</small>}
+          {list.map(entry => {
+            const key = `${library}:${entry.id}`;
+            const nameKey = normalizeRosterKeyName(entry.name);
+            return <RosterChipCard key={key} studioMobile entry={entry} scope={library}
+              overriddenByCard={!isCard && seenCardKeys.has(nameKey)} overridesGlobal={isCard && globalKeySet.has(nameKey)}
+              batchMode={selected} batchChecked={batchSelectedKeys.has(key)} onToggleBatch={() => toggleBatchKey(key)}
+              onEdit={() => setEditingTarget({ entry, scope: library, canSwitchScope: false })}
+              onToggleEnabled={enabled => {
+                if (isCard) upsertCardRosterEntry({ ...entry, enabled }, cardKey);
+                else upsertGlobalRosterEntry({ ...entry, enabled });
+              }} />;
+          })}
+        </RosterGalleryCard>
+      );
+    };
+    return <>
+      <RosterGalleryTabs tab="roster" count={dedupCardList.length} onChange={onStudioTab} />
+      {fileInputs}
+      {renderLibrary('card')}
+      {renderLibrary('global')}
+      {referenceTools && <RosterGalleryCard title="参考图垫图" summary={`${activeRefCount} 已开`}
+        collapsed={studioRefFolded} onToggle={() => setStudioRefFolded(!studioRefFolded)}>
+        {referenceTools}
+      </RosterGalleryCard>}
+      {editor}
+    </>;
+  }
   return (
     <Section
       title="角色库"
@@ -1383,20 +1579,7 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
         </span>
       }
     >
-      <input
-        ref={imgCreateInputRef}
-        type="file"
-        accept="image/*,.png,.webp,.jpg,.jpeg"
-        style={{ display: 'none' }}
-        onChange={(e) => { void handleImageCreatePicked(e); }}
-      />
-      <input
-        ref={jsonImportInputRef}
-        type="file"
-        accept=".json,application/json"
-        style={{ display: 'none' }}
-        onChange={(e) => { void handleJsonPicked(e); }}
-      />
+      {fileInputs}
 
       <div class="stm-roster-ctrl-bar">
         <div class="stm-roster-auto-lead">
@@ -1496,62 +1679,7 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
                 {activeRefCount > 0 && <span class="stm-bbi-count">{activeRefCount} 已开</span>}
               </button>
             </div>
-            {!foldRef && (
-              <div class="stm-bbi-group-body">
-                <div class="stm-bbi-ref-row">
-                  <div class="stm-bbi-ref-lead">
-                    {cardThumb && <img class="stm-bbi-mini-ava" src={cardThumb} alt="" loading="lazy" />}
-                    <div>
-                      <b>直接使用本卡封面原图</b>
-                      <small>直连 `/characters/` 原图，换封面自动跟随</small>
-                    </div>
-                  </div>
-                  <div class="stm-sec-act-group">
-                    <button
-                      type="button"
-                      class="stn-btn stn-btn-small stn-btn-quiet"
-                      disabled={extractingCover}
-                      onClick={() => { void handleExtractCover(); }}
-                      title="识别封面与角色设定，提炼发色、瞳色存入本卡角色库"
-                    >
-                      {extractingCover ? '提炼中' : '提炼入库'}
-                    </button>
-                    <Toggle
-                      checked={prefs.useCardAvatarRef}
-                      onChange={(v) => updateCardLockPrefs({ useCardAvatarRef: v }, cardKey)}
-                    />
-                  </div>
-                </div>
-
-                {prefs.useCardAvatarRef && (isBookTitle || Boolean(prefs.cardAvatarMatchName)) && (
-                  <input
-                    class="text_pole stm-bbi-sub-input"
-                    value={matchNameDraft}
-                    placeholder={`群像/书名卡请填写封面上对应的人物真名（默认跟随「${char.name}」）`}
-                    onInput={(e) => setMatchNameDraft((e.currentTarget as HTMLInputElement).value)}
-                    onBlur={() => updateCardLockPrefs({ cardAvatarMatchName: matchNameDraft.trim() }, cardKey)}
-                  />
-                )}
-
-                <div class="stm-bbi-ref-row">
-                  <div class="stm-bbi-ref-lead">
-                    {userThumb ? (
-                      <img class="stm-bbi-mini-ava" src={userThumb} alt="" loading="lazy" />
-                    ) : (
-                      <span class="stm-bbi-mini-mono">{(user.name || 'U').slice(0, 1)}</span>
-                    )}
-                    <div>
-                      <b>附带当前 User 头像垫图 · {user.name}</b>
-                      <small>多模态生图时直接把当前穿戴的 User 头像作为参考图</small>
-                    </div>
-                  </div>
-                  <Toggle
-                    checked={Boolean(prefs.enableUserLock && prefs.useUserAvatarRef)}
-                    onChange={(v) => updateCardLockPrefs({ enableUserLock: v ? true : prefs.enableUserLock, useUserAvatarRef: v }, cardKey)}
-                  />
-                </div>
-              </div>
-            )}
+            {!foldRef && referenceTools}
           </div>
         )}
 
@@ -1728,13 +1856,7 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
         )}
       </div>
 
-      {editingTarget && (
-        <CharacterEditorModal
-          target={editingTarget}
-          hasActiveCard={hasCard}
-          onClose={() => setEditingTarget(null)}
-        />
-      )}
+      {editor}
     </Section>
   );
 }

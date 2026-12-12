@@ -4,6 +4,7 @@
  * - 支持单张一键删除（同步从楼层移除并清理服务端磁盘图片文件，不留垃圾占空间）以及多选「批量删除」；
  * - 支持放大灯箱预览、解析 NAI 原图画师串、存为角色参考图、设为当前 User 头像与原图下载。
  */
+import { createPortal } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import type { MessageIllustration } from '../core/illust';
 import { privateGalleryAddon } from '../privateSlot';
@@ -31,12 +32,15 @@ import { downloadCleanImage, downloadOriginalImage } from '../tools/illust/clean
 import { Empty } from './common';
 import { Section } from './pages/parts';
 import { closeSheet } from './views';
+import { MoreMenu, type MoreItem } from './Menu';
+import { RosterGalleryCard, RosterGalleryTabs, type RosterTabChange } from './RosterGalleryStudio';
 
 function downloadGalleryImage(url: string, name: string): void {
   downloadOriginalImage(url, name);
 }
 
-export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
+export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'global'; onStudioTab?: RosterTabChange }) {
+  const [collapsed, setCollapsed] = useState(false);
   void illustTick.value;
   void charsTick.value;
   const c = ctx();
@@ -220,6 +224,175 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
     ? reversedChatItems.map(({ floor, item }) => `${floor}::${item.id}::${item.imageUrl}`)
     : albumItems.map((x) => x.relPath);
   const allPicked = totalCurrentKeys.length > 0 && totalCurrentKeys.every((k) => pickedKeys.has(k));
+
+  const albumPreview = previewAlbumUrl && (
+        <div
+          class={`stm-lightbox stn-scope${onStudioTab ? ' sp-rg-lightbox' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewAlbumUrl.fileName}
+          onClick={() => setPreviewAlbumUrl(null)}
+        >
+          <div class="stm-lightbox-inner" onClick={(e) => e.stopPropagation()}>
+            <div class="stm-lightbox-stage">
+              <img src={previewAlbumUrl.url} alt={previewAlbumUrl.fileName} />
+              <button
+                type="button"
+                class="stm-lightbox-close"
+                aria-label="关闭大图预览"
+                onClick={() => setPreviewAlbumUrl(null)}
+              >
+                <i class="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div class="stm-lightbox-foot">
+              <div class="stm-lightbox-meta">
+                <b>{previewAlbumUrl.folder}</b>
+                <small>{previewAlbumUrl.fileName}</small>
+              </div>
+              <div class="stm-lightbox-btns">
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small"
+                  onClick={() => {
+                    const { url, fileName } = previewAlbumUrl;
+                    // 移动工作台的大图挂在 body，先关闭，避免盖住随后打开的参数解析器。
+                    if (onStudioTab) setPreviewAlbumUrl(null);
+                    void onInspectUrl(url, fileName);
+                  }}
+                >
+                  <i class="fa-solid fa-wand-magic-sparkles" /> 解析参数
+                </button>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small"
+                  onClick={() => { void setIllustrationAsCurrentUserAvatar(previewAlbumUrl.url); }}
+                >
+                  <i class="fa-solid fa-user-check" /> 设为 User 头像
+                </button>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small"
+                  title="抹除文件头块与透明通道/RGB隐写水印，导出安全晒图用纯净 PNG"
+                  onClick={() => { void downloadCleanImage(previewAlbumUrl.url, previewAlbumUrl.fileName); }}
+                >
+                  <i class="fa-solid fa-shield-halved" /> 去元下载
+                </button>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small"
+                  onClick={() => downloadGalleryImage(previewAlbumUrl.url, previewAlbumUrl.fileName)}
+                >
+                  <i class="fa-solid fa-download" /> 下载原图
+                </button>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small stm-stop-btn"
+                  onClick={() => {
+                    const target = previewAlbumUrl;
+                    setPreviewAlbumUrl(null);
+                    void handleDeleteSingleAlbumItem(target);
+                  }}
+                >
+                  <i class="fa-solid fa-trash-can" /> 删除此图
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+
+  if (onStudioTab) {
+    const loading = sourceTab === 'album' && loadingAlbum;
+    const toggleAllChat = (hide: boolean) => {
+      const n = setAllChatIllustrationsCollapsed(hide);
+      toast('info', `已${hide ? '隐藏收起' : '展开'}本存档 ${n} 张插图`);
+    };
+    const renderTile = (key: string, url: string, title: string, subtitle: string, actions: MoreItem[],
+      open: () => void, floorLabel?: string) => {
+      const picked = pickedKeys.has(key);
+      return (
+        <div key={key} class={`stm-gallery-item sp-rg-tile${picked ? ' is-picked' : ''}`}>
+          <button type="button" class="sp-rg-art" aria-pressed={selecting ? picked : undefined}
+            onClick={() => selecting ? togglePick(key) : open()} disabled={deletingBusy}>
+            <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer"
+              onError={floorLabel ? () => { void reconcileMissingChatIllustrations([url]); } : undefined} />
+            {selecting ? <span class="sp-rg-check">{picked ? '✓' : ''}</span> : floorLabel && <span>{floorLabel}</span>}
+            <b>{title}</b><small>{subtitle}</small>
+          </button>
+          {!selecting && !deletingBusy && <MoreMenu title={title} items={actions}>···</MoreMenu>}
+        </div>
+      );
+    };
+
+    return <>
+      <RosterGalleryTabs tab="gallery" count={chatItems.length} onChange={onStudioTab} />
+      <RosterGalleryCard title="插图画廊" collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)}
+        summary={loading ? '读取中…' : `${totalCurrentKeys.length} 张插图`}
+        actions={<>
+          {sourceTab === 'chat' && !selecting && chatItems.length > 0 &&
+            <MoreMenu title="对话插图" items={[
+              { icon: 'fa-eye-slash', text: '全部隐藏', onClick: () => toggleAllChat(true) },
+              { icon: 'fa-eye', text: '全部展开', onClick: () => toggleAllChat(false) },
+            ]}>···</MoreMenu>}
+          <button type="button" class={`sp-rg-action${selecting ? ' is-danger' : ''}`}
+            disabled={deletingBusy || loading || (!selecting && !totalCurrentKeys.length)}
+            onClick={() => { setSelecting(!selecting); setPickedKeys(new Set()); }}>
+            {selecting ? '完成' : '批量删图'}
+          </button>
+        </>}>
+        <div class="sp-rg-tabs is-inner" role="tablist" aria-label="画廊范围">
+          <button type="button" role="tab" aria-selected={sourceTab === 'chat'} disabled={deletingBusy}
+            onClick={() => setSourceTab('chat')}>当前对话</button>
+          <button type="button" role="tab" aria-selected={sourceTab === 'album'} disabled={deletingBusy}
+            onClick={() => setSourceTab('album')}>全角色相册</button>
+        </div>
+        {sourceTab === 'album' && <div class="sp-rg-line">
+          {folders.length > 0 && <select class="sp-rg-query" aria-label="切换角色相册文件夹"
+            value={activeFolder} disabled={loadingAlbum || deletingBusy}
+            onChange={e => { void onSwitchFolder(e.currentTarget.value); }}>
+            {folders.map(f => <option key={f} value={f}>{f}</option>)}
+          </select>}
+          <button type="button" class="sp-rg-action" disabled={loadingAlbum || deletingBusy}
+            onClick={() => { void refreshFoldersAndAlbum(activeFolder); }}>刷新相册</button>
+        </div>}
+        {selecting && <div class="sp-rg-batch">
+          <b>已勾选 {pickedKeys.size} 张插图</b>
+          <button type="button" class="sp-rg-action" disabled={deletingBusy}
+            onClick={() => setPickedKeys(allPicked ? new Set() : new Set(totalCurrentKeys))}>
+            {allPicked ? '取消全选' : '全选'}
+          </button>
+          <button type="button" class="sp-rg-action is-danger" disabled={deletingBusy || !pickedKeys.size}
+            onClick={() => { void handleBatchDelete(); }}>{deletingBusy ? '删除中…' : '确认删除'}</button>
+        </div>}
+        {loading ? <small class="sp-rg-note">正在读取相册目录…</small> : totalCurrentKeys.length === 0 ?
+          <small class="sp-rg-note">{sourceTab === 'chat' ? '当前对话还没有插图，可在全角色相册查看历史插图。' : '暂无已保存的角色插图。'}</small>
+          : <div class="stm-gallery-grid sp-rg-gallery">
+            {sourceTab === 'chat' ? reversedChatItems.map(({ floor, item, isHistory }) => {
+              const title = item.plan.captionZh || '剧情插图';
+              const name = item.plan.presentCharacters?.[0]?.name || char?.name;
+              return renderTile(`${floor}::${item.id}::${item.imageUrl}`, item.imageUrl, title,
+                [name, item.model || item.backend].filter(Boolean).join(' · '), [
+                  { icon: 'fa-location-dot', text: `定位到 #${floor} 楼`, onClick: () => jumpToFloor(floor) },
+                  { icon: 'fa-id-card', text: '存为角色参考图', onClick: () => { void bindImageAsCharacterRef(item.imageUrl, name); } },
+                  { icon: 'fa-user-check', text: '设为当前 User 头像', onClick: () => { void setIllustrationAsCurrentUserAvatar(item.imageUrl); } },
+                  { icon: 'fa-images', text: '加入头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); } },
+                  { icon: 'fa-shield-halved', text: '去元下载', onClick: () => { void downloadCleanImage(item.imageUrl, title); } },
+                  { icon: 'fa-download', text: '下载原图', onClick: () => downloadOriginalImage(item.imageUrl, title) },
+                  { icon: 'fa-trash-can', danger: true, text: '删除此图', onClick: () => { void handleDeleteSingleChatItem(floor, item); } },
+                ], () => openIllustrationLightbox(item, isHistory ? undefined : floor), `#${floor}${isHistory ? ' · 历史' : ''}`);
+            }) : albumItems.map(item => renderTile(item.relPath, item.url, item.fileName, item.folder, [
+              { icon: 'fa-wand-magic-sparkles', text: '解析参数', onClick: () => { void onInspectUrl(item.url, item.fileName); } },
+              { icon: 'fa-id-card', text: '存为角色参考图', onClick: () => { void bindImageAsCharacterRef(item.url, item.folder); } },
+              { icon: 'fa-shield-halved', text: '去元下载', onClick: () => { void downloadCleanImage(item.url, item.fileName); } },
+              { icon: 'fa-download', text: '下载原图', onClick: () => downloadGalleryImage(item.url, item.fileName) },
+              { icon: 'fa-trash-can', danger: true, text: '删除原图', onClick: () => { void handleDeleteSingleAlbumItem(item); } },
+            ], () => setPreviewAlbumUrl(item)))}
+          </div>}
+      </RosterGalleryCard>
+      {albumPreview && createPortal(albumPreview, document.body)}
+    </>;
+  }
 
   return (
     <div class="stm-gallery-panel">
@@ -566,77 +739,7 @@ export function IllustGalleryPanel({ mode }: { mode: 'chat' | 'global' }) {
         </Section>
       )}
 
-      {previewAlbumUrl && (
-        <div
-          class="stm-lightbox stn-scope"
-          role="dialog"
-          aria-modal="true"
-          aria-label={previewAlbumUrl.fileName}
-          onClick={() => setPreviewAlbumUrl(null)}
-        >
-          <div class="stm-lightbox-inner" onClick={(e) => e.stopPropagation()}>
-            <div class="stm-lightbox-stage">
-              <img src={previewAlbumUrl.url} alt={previewAlbumUrl.fileName} />
-              <button
-                type="button"
-                class="stm-lightbox-close"
-                aria-label="关闭大图预览"
-                onClick={() => setPreviewAlbumUrl(null)}
-              >
-                <i class="fa-solid fa-xmark" />
-              </button>
-            </div>
-            <div class="stm-lightbox-foot">
-              <div class="stm-lightbox-meta">
-                <b>{previewAlbumUrl.folder}</b>
-                <small>{previewAlbumUrl.fileName}</small>
-              </div>
-              <div class="stm-lightbox-btns">
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small"
-                  onClick={() => { void onInspectUrl(previewAlbumUrl.url, previewAlbumUrl.fileName); }}
-                >
-                  <i class="fa-solid fa-wand-magic-sparkles" /> 解析参数
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small"
-                  onClick={() => { void setIllustrationAsCurrentUserAvatar(previewAlbumUrl.url); }}
-                >
-                  <i class="fa-solid fa-user-check" /> 设为 User 头像
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small"
-                  title="抹除文件头块与透明通道/RGB隐写水印，导出安全晒图用纯净 PNG"
-                  onClick={() => { void downloadCleanImage(previewAlbumUrl.url, previewAlbumUrl.fileName); }}
-                >
-                  <i class="fa-solid fa-shield-halved" /> 去元下载
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small"
-                  onClick={() => downloadGalleryImage(previewAlbumUrl.url, previewAlbumUrl.fileName)}
-                >
-                  <i class="fa-solid fa-download" /> 下载原图
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-small stm-stop-btn"
-                  onClick={() => {
-                    const target = previewAlbumUrl;
-                    setPreviewAlbumUrl(null);
-                    void handleDeleteSingleAlbumItem(target);
-                  }}
-                >
-                  <i class="fa-solid fa-trash-can" /> 删除此图
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {albumPreview}
     </div>
   );
 }

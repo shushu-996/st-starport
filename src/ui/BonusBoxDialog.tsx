@@ -52,6 +52,7 @@ import {
 } from '../tools/illust/engine';
 import { LibraryBackupModal, type LibraryBackupModalRequest } from './LibraryBackupModal';
 import { TitleBar } from './TitleBar';
+import { useStudioMobile } from './useStudioMobile';
 
 type LibraryFilter = 'all' | 'enabled' | 'disabled' | 'custom';
 
@@ -67,6 +68,7 @@ function currentChatMemoryKey(): string {
 }
 
 export default function BonusBoxDialog() {
+  const mobile = useStudioMobile();
   void illustTick.value;
   const dialog = bonusBoxDialogState.value;
   const cfg = getIllustConfig();
@@ -599,6 +601,15 @@ export default function BonusBoxDialog() {
     0,
   );
 
+  const stepper = (
+    <div class="stm-bonus-stepper">
+      <button type="button" aria-label="减少连抽张数" disabled={drawCount<=1} onClick={()=>changeDrawCount(drawCount-1)}>−</button>
+      <StudioNumber type="number" min={1} max={20} step={1} value={drawCount}
+        aria-label="一次连抽张数" class="text_pole" onInput={event=>changeDrawCount(event.currentTarget.valueAsNumber)} />
+      <button type="button" aria-label="增加连抽张数" disabled={drawCount>=20} onClick={()=>changeDrawCount(drawCount+1)}>+</button>
+    </div>
+  );
+
   return createPortal(
     <>
       <div
@@ -653,21 +664,21 @@ export default function BonusBoxDialog() {
               <div class={`stm-bonus-card stm-bonus-master-card ${bonus.triggerMode !== 'off' ? 'is-auto-on' : ''}`}>
                 <div class="stm-bonus-sec-head">
                   <div>
-                    <b>⚡ 番外盲盒自动随楼掉落开关</b>
-                    <span class={`stm-lib-badge ${bonus.triggerMode !== 'off' ? 'is-custom' : ''}`} style={{ marginLeft: '6px' }}>
+                    <b>{mobile ? '自动随楼掉落' : '⚡ 番外盲盒自动随楼掉落开关'}</b>
+                    {!mobile && <span class={`stm-lib-badge ${bonus.triggerMode !== 'off' ? 'is-custom' : ''}`} style={{ marginLeft: '6px' }}>
                       {bonus.triggerMode === 'off'
                         ? '当前已关闭（仅手动抽，不耗额外额度）'
                         : bonus.triggerMode === 'always'
                           ? '已开启 · 每层 AI 回复必掉'
                           : `已开启 · 每楼 ${bonus.dropChance}% 概率掉落`}
-                    </span>
+                    </span>}
                   </div>
                   <button
                     type="button"
                     class="stn-btn stn-btn-ghost stn-btn-small"
                     onClick={() => setShowAdvSettings((v) => !v)}
                   >
-                    <i class="fa-solid fa-sliders" /> {showAdvSettings ? '收起高级设置' : '双轨 API / 皮肤音效'}
+                    <i class="fa-solid fa-sliders" /> {showAdvSettings ? '收起高级设置' : mobile ? 'API / 皮肤音效 ▾' : '双轨 API / 皮肤音效'}
                   </button>
                 </div>
 
@@ -815,12 +826,13 @@ export default function BonusBoxDialog() {
               {/* 1. 挂载目标楼层与剧情余韵 */}
               <div class="stm-bonus-card">
                 <div class="stm-bonus-sec-head">
-                  <b>① 本次手动抽盒挂载楼层</b>
+                  <b>{mobile ? '① 挂载楼层' : '① 本次手动抽盒挂载楼层'}</b>
                 </div>
                 <label class="stn-field">
-                  <span>挂载到哪一层聊天消息底部</span>
+                  {!mobile && <span>挂载到哪一层聊天消息底部</span>}
                   <select
                     class="text_pole stn-select"
+                    aria-label="挂载楼层"
                     value={String(targetFloor)}
                     onChange={(e) => setTargetFloor(Number((e.currentTarget as HTMLSelectElement).value))}
                   >
@@ -841,7 +853,7 @@ export default function BonusBoxDialog() {
                     checked={useStoryMood}
                     onChange={(e) => setUseStoryMood((e.currentTarget as HTMLInputElement).checked)}
                   />
-                  <span>结合本楼剧情情绪余韵（取消勾选则彻底脱离当楼低气压，纯拍独立平行番外大片）</span>
+                  <span>{mobile ? '结合本楼剧情情绪余韵（不勾则纯拍独立平行大片）' : '结合本楼剧情情绪余韵（取消勾选则彻底脱离当楼低气压，纯拍独立平行番外大片）'}</span>
                 </label>
               </div>
 
@@ -852,7 +864,7 @@ export default function BonusBoxDialog() {
                     <b>② 出镜参演人物</b>
                     {castFromMem && <span class="stm-lib-badge" style={{ marginLeft: '6px' }}>已沿用本聊天上次选择</span>}
                   </div>
-                  <div class="stm-lib-bulk-btns">
+                  <div class="stm-lib-bulk-btns sp-cast-tools">
                     <button
                       type="button"
                       class="stn-btn stn-btn-ghost stn-btn-small"
@@ -881,15 +893,15 @@ export default function BonusBoxDialog() {
                       }}
                       title="全不选人物，将特典主题画成纯意境空镜与静物"
                     >
-                      清空（空镜）
+                      {mobile ? '空镜' : '清空（空镜）'}
                     </button>
-                    <button
+                    {!mobile && <button
                       type="button"
                       class="stn-btn stn-btn-ghost stn-btn-small"
                       onClick={() => setAddingGuest((v) => !v)}
                     >
                       <i class="fa-solid fa-user-plus" /> 临时加人
-                    </button>
+                    </button>}
                   </div>
                 </div>
                 <div class="stm-bonus-cast-chips">
@@ -921,6 +933,8 @@ export default function BonusBoxDialog() {
                       </button>
                     </span>
                   ))}
+                  {mobile && <button type="button" class="stm-cast-chip sp-add-guest" aria-expanded={addingGuest}
+                    onClick={() => setAddingGuest(v => !v)}>{addingGuest ? '收起' : '+ 临时加入'}</button>}
                   {selectedCast.length === 0 && guestCast.length === 0 && (
                     <small class="stn-muted">当前未选任何人物，将以「纯意境空镜」演绎本次特典企划</small>
                   )}
@@ -949,11 +963,19 @@ export default function BonusBoxDialog() {
                 )}
               </div>
 
+              {mobile && <div class="stm-bonus-card sp-bonus-quantity">
+                <div>
+                  <b>③ 一次连抽张数</b>
+                  <small>{pickMode === 'random' ? '支持直接输入 1 ~ 20 张' : '按所选主题数量出图，最多 3 张'}</small>
+                </div>
+                {pickMode === 'random' ? stepper : <b>{manualThemeIds.length} 张</b>}
+              </div>}
+
               {/* 3. 特典主题抽取方式 */}
               <div class="stm-bonus-card">
                 <div class="stm-bonus-sec-head" style={{ flexWrap: 'wrap', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <b>③ 特典企划抽取方式</b>
+                    <b>{mobile ? '特典企划抽取方式' : '③ 特典企划抽取方式'}</b>
                     <button
                       type="button"
                       class="stn-btn stn-btn-ghost stn-btn-small"
@@ -1006,15 +1028,10 @@ export default function BonusBoxDialog() {
                         ))}
                       </select>
                     </label>
-                    <label class="stn-field">
+                    {!mobile && <label class="stn-field">
                       <span>一次连抽张数（同盒可翻页）</span>
-                      <div class="stm-bonus-stepper">
-                        <button type="button" aria-label="减少连抽张数" disabled={drawCount<=1} onClick={()=>changeDrawCount(drawCount-1)}>−</button>
-                        <StudioNumber type="number" min={1} max={20} step={1} value={drawCount}
-                          aria-label="一次连抽张数" class="text_pole" onInput={event=>changeDrawCount(event.currentTarget.valueAsNumber)} />
-                        <button type="button" aria-label="增加连抽张数" disabled={drawCount>=20} onClick={()=>changeDrawCount(drawCount+1)}>+</button>
-                      </div>
-                    </label>
+                      {stepper}
+                    </label>}
                   </div>
                 ) : (
                   <div class="stm-bonus-manual-picker">

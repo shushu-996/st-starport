@@ -1,0 +1,149 @@
+/* 星绘 · 角色与画廊。只供移动工作台使用，不改变右栏共用组件和桌面布局。 */
+@media (max-width: 899px) {
+  .stm-illust-studio .stn-page-group:has(> .sp-rg-tabs) { gap: 10px; }
+  .stm-illust-studio :is(.sp-rg-card,.sp-rg-tabs) {
+    --rg-sub: color-mix(in srgb,var(--studio-ink) 65%,var(--studio-card));
+    box-sizing: border-box; min-width: 0; width: 100%; color: var(--studio-ink);
+    background: var(--studio-card); border: 0; border-radius: 14px; box-shadow: 0 1px 2px #1018280a;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  }
+  .stm-illust-studio .sp-rg-tabs {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; padding: 4px; border-radius: 12px;
+  }
+  .stm-illust-studio .sp-rg-tabs.is-inner { background: var(--studio-soft); padding: 3px; border-radius: 10px; box-shadow: none; }
+  .stm-illust-studio :is(.sp-rg-tabs > button,.sp-rg-card button:not(.stn-btn,.stn-linkbtn)) {
+    appearance: none; min-width: 0; box-sizing: border-box; margin: 0; padding: 0; border: 0; box-shadow: none;
+    background: transparent; color: inherit; font: inherit; line-height: 1.4; text-align: left; cursor: pointer;
+  }
+  .stm-illust-studio .sp-rg-card button:disabled { opacity: .5; cursor: default; }
+  .stm-illust-studio :is(.sp-rg-tabs > button,.sp-rg-card .sp-rg-action,.sp-rg-card button.stn-more-trigger) {
+    min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+    text-align: center; color: var(--studio-ink); background: var(--studio-soft);
+  }
+  .stm-illust-studio .sp-rg-card button.stn-more-trigger { width: 32px; font-size: 15px; }
+  .stm-illust-studio .sp-rg-tabs > button[role=tab] { overflow: hidden; text-overflow: ellipsis; color: var(--rg-sub); background: transparent; }
+  .stm-illust-studio .sp-rg-tabs > button[aria-selected=true],
+  .stm-illust-studio .sp-rg-card button.sp-rg-action.is-primary { background: var(--studio-blue); color: white; }
+  .stm-illust-studio .sp-rg-tabs.is-inner > button[aria-selected=true] {
+    background: var(--studio-card); color: var(--studio-ink); box-shadow: 0 1px 3px #10182814;
+  }
+  .stm-illust-studio .sp-rg-card :is(.sp-rg-heading,.sp-rg-line,.sp-rg-batch,.sp-rg-title,.sp-rg-identity,.sp-rg-names > span) {
+    display: flex; min-width: 0; align-items: center; gap: 5px;
+  }
+  .stm-illust-studio .sp-rg-card button.sp-rg-title { flex: 1; min-height: 28px; font-size: 13px; font-weight: 700; }
+  .sp-rg-card button.sp-rg-title > span { color: var(--rg-sub); transition: transform .18s; }
+  .sp-rg-card button.sp-rg-title[aria-expanded=true] > span { transform: rotate(90deg); }
+  .sp-rg-title > small { margin-left: auto; white-space: nowrap; color: var(--rg-sub); font-size: 11.5px; font-weight: 500; }
+  .sp-rg-card .sp-rg-note { flex: 1; color: var(--rg-sub); font-size: 12px; line-height: 1.5; }
+  .stm-illust-studio .sp-rg-card :is(.sp-rg-query,.stm-bbi-sub-input) {
+    flex: 1; min-width: 0; width: 100%; font: inherit; font-size: 12px; min-height: 32px;
+    background: var(--studio-soft) !important; color: var(--studio-ink) !important;
+    padding: 6px 10px; border-radius: 10px; border: none !important; box-shadow: none !important; margin: 0;
+  }
+  .stm-illust-studio .sp-rg-query::placeholder { color: var(--rg-sub); }
+  .sp-rg-card .sp-rg-batch { padding: 7px; flex-wrap: wrap; background: #e04f5f16; border-radius: 10px; font-size: 11.5px; }
+  .sp-rg-batch > b { margin-right: auto; }
+  .stm-illust-studio .sp-rg-card .sp-rg-batch button.sp-rg-action,
+  .stm-illust-studio .sp-rg-card .sp-rg-person button.sp-rg-action { background: var(--studio-card); }
+  .stm-illust-studio .sp-rg-card button.sp-rg-action.is-danger { color: color-mix(in srgb,#e04f5f 80%,var(--studio-ink)); }
+
+  .sp-rg-card .sp-rg-person {
+    display: flex; flex-direction: column; gap: 8px; min-width: 0; background: var(--studio-soft); padding: 10px; border-radius: 12px;
+  }
+  .sp-rg-card .sp-rg-person[data-selected=true] { box-shadow: 0 0 0 1px var(--studio-blue) inset; }
+  .stm-illust-studio .sp-rg-card .sp-rg-line { gap: 8px; }
+  .stm-illust-studio .sp-rg-card .sp-rg-identity { flex: 1; gap: 8px; }
+  .sp-rg-identity .sp-rg-avatar {
+    flex: none; width: 36px; height: 36px; border-radius: 10px; object-fit: cover;
+    display: grid; place-items: center; color: white; background: var(--studio-blue); font-size: 14px; font-weight: 700;
+  }
+  .sp-rg-person:nth-of-type(3n + 2) .sp-rg-avatar { background: #8275bb; }
+  .sp-rg-person:nth-of-type(3n) .sp-rg-avatar { background: #438a8f; }
+  .sp-rg-names { display: grid; min-width: 0; gap: 2px; }
+  .sp-rg-names b,.sp-rg-names small,.sp-rg-art > :is(b,small) {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .sp-rg-names b { font-size: 12.5px; }
+  .sp-rg-names small { font-size: 11px; color: var(--rg-sub); }
+  .sp-rg-names em { font-weight: 600; line-height: 1.35; font-style: normal; font-size: 10.5px; white-space: nowrap;
+    color: var(--studio-blue); background: var(--sp-on); padding: 2px 6px; border-radius: 6px; }
+  .stm-illust-studio .sp-rg-card button.sp-rg-tags {
+    color: var(--rg-sub); background: var(--studio-card); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere;
+    padding: 6px 8px; border-radius: 8px;
+  }
+  .stm-illust-studio .sp-rg-card button.sp-rg-ref { font-size: 11.5px; color: var(--studio-blue); min-height: 24px; }
+  .stm-illust-studio .sp-rg-card .sp-rg-ref[data-linked=true] { color: color-mix(in srgb,#18a058 80%,var(--studio-ink)); }
+  .sp-rg-enable { margin-left: auto; font-size: 11.5px; color: var(--rg-sub); }
+  .sp-rg-card :is(.stm-bbi-ref-row,.stm-anchor-ov-row) { background: var(--studio-soft); border-radius: 10px; padding: 8px; min-width: 0; border: 0; }
+  .sp-rg-card :is(.stm-bbi-ref-lead,.stm-anchor-ov-main,.stm-anchor-ov-head) > * { min-width: 0; }
+  .sp-rg-card .stm-bbi-ref-row { flex-wrap: wrap; }
+  .sp-rg-card .stm-bbi-ref-row > :last-child { margin-left: auto; }
+  .sp-rg-card > .stm-fold-body { display: flex; flex-direction: column; gap: 8px; padding: 0; min-width: 0; }
+  .sp-rg-card .sp-two-columns .stn-btn { font-size: 12px; padding-inline: 4px; white-space: normal; }
+
+  .stm-illust-studio .sp-rg-gallery { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .stm-illust-studio .sp-rg-gallery .sp-rg-tile {
+    position: relative; min-width: 0; background: var(--studio-soft); border-radius: 12px; border: 0;
+  }
+  .stm-illust-studio .sp-rg-card .sp-rg-art {
+    position: relative; display: flex; flex-direction: column; width: 100%; padding-bottom: 7px; border-radius: 12px;
+  }
+  .sp-rg-art > img { width: 100%; height: clamp(118px,32vw,220px); object-fit: cover; display: block; margin-bottom: 7px; }
+  .sp-rg-art > :is(b,small) { box-sizing: border-box; width: 100%; padding: 0 36px 0 8px; font-size: 11.5px; }
+  .sp-rg-art > small { font-size: 10.5px; color: var(--rg-sub); }
+  .sp-rg-art > span { position: absolute; top: 6px; left: 6px; padding: 2px 6px; border-radius: 6px; color: white; font-size: 10px; background: #0008; }
+  .sp-rg-art > .sp-rg-check { width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 1.5px solid white; }
+  .sp-rg-art[aria-pressed=true] > .sp-rg-check { background: var(--studio-blue); }
+  .sp-rg-tile > .stn-more { position: absolute; right: 3px; bottom: 7px; }
+
+  /* 角色编辑器和相册灯箱挂到 body 后已不继承工作台变量。 */
+  .sp-rg-editor .stm-roster-modal-sheet,
+  .sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox {
+    --rg-sheet: var(--stnd-bg1,#10131a); --rg-card: var(--stnd-bg2,#181d27);
+    --rg-ink: var(--stnd-text1,#edf0f6); --rg-soft: color-mix(in srgb,var(--rg-ink) 6%,var(--rg-card));
+  }
+  html.stn-look-light :is(.sp-rg-editor .stm-roster-modal-sheet,.sp-rg-lightbox),
+  html.stn-look-light body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox {
+    --rg-sheet: #f2f4f7; --rg-card: #fff; --rg-ink: #1c2230; --rg-soft: #f2f4f8;
+  }
+  .sp-rg-editor .stm-roster-modal-sheet { background: var(--rg-sheet); color: var(--rg-ink); border: 0; }
+  .sp-rg-editor .stm-roster-modal-body { padding: 10px; gap: 10px; min-height: 0; overflow-wrap: anywhere; }
+  .sp-rg-editor .stm-roster-modal-body > * {
+    flex-shrink: 0; background: var(--rg-card); border: none; border-radius: 14px; padding: 10px; box-sizing: border-box;
+    width: 100%; min-width: 0; margin: 0;
+  }
+  .sp-rg-editor .stm-roster-modal-body :is(.text_pole,.stn-select,.stm-modal-enable-box) {
+    color: var(--rg-ink) !important; background: var(--rg-soft) !important; border: 0 !important; box-shadow: none !important;
+    border-radius: 10px; max-width: 100%; width: 100%; box-sizing: border-box;
+  }
+  .sp-rg-editor .stm-roster-modal-sheet :is(.stm-roster-tag-preview,code) { background: var(--rg-card); color: var(--rg-ink); }
+  .sp-rg-editor .stm-roster-modal-body .stm-roster-modal-foot {
+    position: sticky; z-index: 1; bottom: 0; flex-wrap: wrap; justify-content: flex-end; box-shadow: 0 -3px 12px #1018280f;
+  }
+  .sp-rg-editor .stm-roster-modal-foot > .stm-sec-act-group { flex-wrap: wrap; margin-left: auto; }
+  .sp-rg-editor .stm-roster-modal-foot > .stm-sec-act-group:empty { display: none; }
+  .sp-rg-editor .stm-roster-modal-body :is(.stn-field-head,.stm-sec-act-group,.stm-roster-ref-btns) { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .sp-rg-editor .stm-roster-modal-body .stn-field-hint { white-space: normal; }
+  .sp-rg-editor .stm-roster-modal-body :is(.stn-btn,.stm-style-view-seg) { border: 0; background: var(--rg-soft); color: var(--rg-ink); }
+  .sp-rg-editor .stm-roster-modal-body .stn-btn.stn-btn-primary { color: #fff; background: var(--stnd-accent,#4c7ef3); }
+  .sp-rg-editor .stm-roster-modal-body .stn-btn.stn-btn-danger { color: #dc485b; }
+  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-inner {
+    color: var(--rg-ink); background: var(--rg-card); width: min(100%,560px); max-width: 100%; border: 0;
+  }
+  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-stage > img {
+    max-width: 100%; height: 100%; max-height: 64dvh; object-fit: contain;
+  }
+  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-foot {
+    display: grid; grid-template-columns: minmax(0,1fr); max-height: 45dvh; overflow-y: auto; padding: 10px; box-sizing: border-box;
+  }
+  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-btns {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px;
+  }
+  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-btns .stn-btn {
+    white-space: normal; font-size: 12px; padding: 4px; min-height: 32px; border: 0; line-height: 1.35;
+  }
+}
+@media (max-width: 350px) {
+  .stm-illust-studio .sp-rg-card .sp-rg-heading { gap: 4px; }
+  .stm-illust-studio .sp-rg-heading button.sp-rg-action { padding-inline: 6px; }
+}

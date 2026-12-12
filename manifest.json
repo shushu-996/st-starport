@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.146.js",
-  "css": "dist/style-3.3.2-test.146.css",
+  "js": "dist/entry-3.3.2-test.147.js",
+  "css": "dist/style-3.3.2-test.147.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.146",
+  "version": "3.3.2-test.147",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复预设和世界书误开旧缝合窗口，转换时正确选中来源预设，人设衣柜按绑定打开星航台世界书。"
+  "stn_whats_new": "星绘移动端：重排角色库和双列画廊，修复相册大图遮住参数解析；整理画风、接口、导演、使用说明及相关弹窗。"
 }
