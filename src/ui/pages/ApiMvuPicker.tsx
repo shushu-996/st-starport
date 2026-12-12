@@ -1,3 +1,4 @@
+import { DatabaseNotice } from './StudioConnections';
 import { useEffect, useState } from 'preact/hooks';
 import { applyVaultChannelToMvuSettings, normalizeMvuBaseUrl, toMvuStoredApiUrl } from '../../core/mvu';
 import { toast } from '../../st/st';
@@ -121,6 +122,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
 
   return <ApiDialog title="选择副 API" onClose={onClose} busy={busy}
     footer={<button type="button" class="primary" onClick={() => setDialog('new')} disabled={busy}>＋ 新建连接</button>}>
+    <DatabaseNotice />
     <ApiSearch value={query} onChange={setQuery} placeholder="搜索连接名称、插件或模型…" />
     {plugin.length > 0 && <>
       <div class="stm-api-v5-between stm-api-v5-picker-head"><b>其他插件已填 ({plugin.length})</b><small>直接可用</small></div>

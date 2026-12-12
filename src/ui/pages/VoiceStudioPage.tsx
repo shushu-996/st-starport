@@ -1,3 +1,6 @@
+import { useStudioMobile } from '../useStudioMobile';
+import { useStudioConnections } from './StudioConnections';
+import { StudioFold } from './StudioFold';
 /**
  * 星声 · 剧情配音工坊（星航台「星声」页签 / 独立大面板 / 右栏「星声」分页共用）：
  * ① 语音接口：OpenAI 兼容 `/v1/audio/speech`（中转站、OpenAI、硅基流动 CosyVoice2）或系统内置免费语音；
@@ -16,7 +19,7 @@ import {
   type TtsVoiceGender,
 } from '../../core/tts';
 import { confirmText, currentCharacter, toast } from '../../st/st';
-import { apiVaultEntries, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
+import { ensureApiVaultLoaded } from '../../tools/studio/apiVault';
 import {
   applyTtsEndpointFromVaultEntry,
   auditionTtsVoice,
@@ -88,10 +91,21 @@ function ConnTab() {
   const cfg = getTtsConfig();
   const [showKey, setShowKey] = useState(false);
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
-  const vault = apiVaultEntries.value.filter((v) => Boolean(v.url?.trim()));
+  const mobile = useStudioMobile();
+  const { entries: vault, refresh } = useStudioConnections();
   const endpoint = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
   const activePreset = TTS_ENDPOINT_PRESETS.find((p) => cfg.apiUrl.includes(new URL(p.apiUrl).host));
 
+  const formatField = (
+    <label class="stn-field">
+      <span class="stn-field-head"><span class="stn-field-label">音频格式</span></span>
+      <select class="text_pole stn-select" value={cfg.responseFormat} onChange={(e) => updateTtsConfig({ responseFormat: (e.currentTarget as HTMLSelectElement).value as 'mp3' | 'wav' | 'opus' })}>
+        <option value="mp3">MP3（推荐，兼容最好）</option>
+        <option value="opus">Opus（体积小，iOS 旧版可能不支持）</option>
+        <option value="wav">WAV（无损，体积大）</option>
+      </select>
+    </label>
+  );
   return (
     <>
       <Section title="语音合成方式" hint="推荐 OpenAI 兼容接口（中转站、OpenAI、硅基流动都支持）；没有语音额度时可先用系统内置语音免费试听。">
@@ -124,31 +138,31 @@ function ConnTab() {
                   narratorVoiceId: p.id === 'siliconflow' ? 'sf-anna' : 'oai-alloy',
                 })}
               >
-                {p.label}
+                {mobile && p.id === 'siliconflow' ? '硅基流动 SiliconFlow' : p.label}
               </button>
             ))}
           </div>
 
-          {vault.length > 0 && (
-            <label class="stn-field">
+          <div class="stn-field">
               <span class="stn-field-head">
-                <span class="stn-field-label">从 酒馆连接库带入</span>
-                <small class="stn-field-hint">一键填入同一中转站的地址与密钥</small>
+                <span class="stn-field-label">复用已有 API</span>
+                <button type="button" class="stn-linkbtn" onClick={refresh}>重新扫描</button>
               </span>
               <select
                 class="text_pole stn-select"
+                aria-label="复用已有 API"
                 value=""
                 onChange={(e) => {
                   const id = (e.currentTarget as HTMLSelectElement).value;
+                  e.currentTarget.value = "";
                   const hit = vault.find((v) => v.id === id);
                   if (hit) void applyTtsEndpointFromVaultEntry(hit);
                 }}
               >
-                <option value="">选择一个已保存的 API 站点…</option>
+                <option value="">选择支持语音的酒馆或插件副 API…</option>
                 {vault.map((v) => <option key={v.id} value={v.id}>{v.name}{v.group ? ` · ${v.group}` : ''}</option>)}
               </select>
-            </label>
-          )}
+          </div>
 
           <div class="stm-illust-editor-grid">
             <label class="stn-field">
@@ -194,16 +208,10 @@ function ConnTab() {
                 {TTS_ENDPOINT_PRESETS.flatMap((p) => p.models).map((m) => <option key={m} value={m} />)}
               </datalist>
             </label>
-            <label class="stn-field">
-              <span class="stn-field-head"><span class="stn-field-label">音频格式</span></span>
-              <select class="text_pole stn-select" value={cfg.responseFormat} onChange={(e) => updateTtsConfig({ responseFormat: (e.currentTarget as HTMLSelectElement).value as 'mp3' | 'wav' | 'opus' })}>
-                <option value="mp3">MP3（推荐，兼容最好）</option>
-                <option value="opus">Opus（体积小，iOS 旧版可能不支持）</option>
-                <option value="wav">WAV（无损，体积大）</option>
-              </select>
-            </label>
+            {!mobile && formatField}
           </div>
-
+          <StudioFold mobile={mobile} title="进阶连接" meta={cfg.responseFormat.toUpperCase() + ' · ' + ({auto:'自动代发',server:'服务端',browser:'浏览器'})[cfg.transportMode]}>
+            {mobile && formatField}
           <label class="stn-field">
             <span class="stn-field-head">
               <span class="stn-field-label">连接方式</span>
@@ -216,6 +224,7 @@ function ConnTab() {
             </select>
           </label>
 
+          </StudioFold>
           <div class="stm-voice-actions">
             <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void auditionTtsVoice(cfg.defaultCharVoiceId); }}>
               <i class="fa-solid fa-play" aria-hidden="true" /> 用默认角色音色试听
@@ -599,20 +608,29 @@ function ReadTab() {
 
 export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {}) {
   void ttsTick.value;
+  const mobile = useStudioMobile();
   const tab = voiceStudioTab.value;
   const cfg = getTtsConfig();
   const ready = cfg.provider === 'browser' || Boolean(cfg.apiUrl.trim());
 
   return (
     <div class={`stn-page stm-voice-studio ${compact ? 'is-compact' : ''}`}>
-      <div class="stm-studio-segbar" role="tablist" aria-label="星声配置步骤">
+      <div class={mobile ? "stm-studio-dock" : "stm-studio-segbar"} role="tablist" aria-label="星声配置步骤">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} class={tab === t.id ? 'active' : ''} onClick={() => { voiceStudioTab.value = t.id; }}>
-            <i class={`fa-solid ${t.icon}`} aria-hidden="true" /> {t.label}
+            {mobile ? t.label.slice(2) : <><i class={`fa-solid ${t.icon}`} aria-hidden="true" /> {t.label}</>}
           </button>
         ))}
       </div>
 
+      {mobile ? <div class="stm-studio-card">
+        <div class="stm-studio-line"><Toggle checked={cfg.enabled} onChange={enabled => updateTtsConfig({enabled})} />
+          <b>剧情配音</b><span class={ready ? 'ok' : 'warn'}>{ready ? '✓ 已就绪' : '● 待配接口'}</span></div>
+        <div class="stm-studio-line">
+          <button type="button" aria-pressed={cfg.autoPlay} onClick={() => updateTtsConfig({autoPlay: !cfg.autoPlay})}>自动播报：{cfg.autoPlay ? '开' : '关'}</button>
+          <button type="button" onClick={() => {voiceStudioTab.value = 'read';}}>{READ_MODE_OPTIONS.find(m => m.id === cfg.readMode)?.label} ›</button>
+        </div>
+      </div> : (
       <div class="stm-illust-top-bar">
         <div class="stm-illust-top-row">
           <div class="stm-illust-master">
@@ -629,6 +647,7 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
         </div>
       </div>
 
+      )}
       <TtsMiniPlayer />
 
       {tab === 'conn' && <ConnTab />}

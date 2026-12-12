@@ -43,7 +43,7 @@ const NORMALIZED_URL = /(?:api(?:base)?url|(?:base|endpoint|proxy|server)url|end
 const NORMALIZED_KEY = /(?:apikey|proxy(?:password|accesskey)|access(?:token|key)|secret(?:key)?|密钥|key)$/i;
 const NORMALIZED_MODEL = /(?:model(?:name|id)?|模型(?:名称)?)$/i;
 
-export function scanPluginApis(): ScannedApi[] {
+export function scanPluginApis(knownOnly = false): ScannedApi[] {
   const found: ScannedApi[] = [];
   const seen = new WeakSet<object>();
   const candidates = new Set<string>();
@@ -51,7 +51,8 @@ export function scanPluginApis(): ScannedApi[] {
   function visit(value: unknown, plugin: string): void {
     if (!value || typeof value !== 'object' || seen.has(value)) return;
     seen.add(value);
-    const fields = Object.entries(value);
+    let fields: [string, unknown][];
+    try { fields = Object.entries(value); } catch { return; }
     const strings = fields.filter((field): field is [string, string] => typeof field[1] === 'string')
       .map(([key, raw]) => [key.replace(/[ _-]/g, '').toLowerCase(), raw.trim()] as const);
     const keys = strings.filter(([key, val]) => NORMALIZED_KEY.test(key)
@@ -60,7 +61,7 @@ export function scanPluginApis(): ScannedApi[] {
       && !/(?:\/audio\/|image|\/embeddings(?:\/|$)|\/rerank(?:\/|$))/i.test(new globalThis.URL(val).pathname));
     for (const [field, url] of urls) {
       const prefix = field.replace(NORMALIZED_URL, '');
-      const matching = keys.find(([key]) => prefix && key.replace(NORMALIZED_KEY, '') === prefix);
+      const matching = keys.find(([key]) => key.replace(NORMALIZED_KEY, '') === prefix);
       const apiKey = matching?.[1] ?? (keys.length === 1 && urls.length === 1 ? keys[0][1] : '');
       if (!apiKey) continue;
       const model = strings.find(([key]) => NORMALIZED_MODEL.test(key) && key.replace(NORMALIZED_MODEL, '') === prefix)?.[1]
@@ -78,7 +79,12 @@ export function scanPluginApis(): ScannedApi[] {
   }
   const c = ctx();
   for (const [plugin, value] of Object.entries(c.extensionSettings ?? {})) {
-    if (ignored.has(plugin)) continue;
+    if (knownOnly && plugin !== 'starmap_tools' && !/mvu|magvar/i.test(plugin)) continue;
+    if (ignored.has(plugin) || /^(acu(?:_|$)|autocardupdater|shujuku)/i.test(plugin)) continue;
+    if (knownOnly && plugin === 'starmap_tools') {
+      visit((value as {illust?: unknown} | null)?.illust, '星绘');
+      continue;
+    }
     visit(value, /mvu|magvar/i.test(plugin) ? 'MVU' : plugin === 'starmap_tools' ? '星港' : plugin);
   }
   visit(c.chatCompletionSettings?.proxies, '酒馆反代');

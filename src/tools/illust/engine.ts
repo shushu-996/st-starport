@@ -1,3 +1,5 @@
+import { rememberStyle } from '../../core/styleShortcuts';
+import { databaseAvailable, requestDatabaseText } from '../studio/databaseApi';
 /**
  * 剧情文生图运行时调度器：
  * - 调用酒馆当前聊天模型或独立 OpenAI 兼容小模型执行「分槽位 AI 导演」与「人设外貌 Tag 一键提炼」；
@@ -257,7 +259,7 @@ export function bumpIllust(): void {
 const LOCAL_ILLUST_PREFS_KEY = 'stn-illust-prefs-v1';
 const SAFE_MIRROR_KEYS: (keyof IllustConfig)[] = [
   'enabled', 'autoGenerate', 'autoGeneratePaused', 'placement', 'backend', 'activeStyleId',
-  'directorSource', 'directorPresetMode', 'directorPresetName',
+  'directorSource', 'directorDatabasePreset', 'directorPresetMode', 'directorPresetName',
   'directorApiUrl', 'directorModel', 'directorReasoningEffort', 'directorStream', 'directorTemperature',
   'directorCustomHeaders', 'directorCustomBody', 'directorMergeSystemUser', 'directorTransport',
   'orientationMode', 'portraitWidth', 'portraitHeight', 'landscapeWidth', 'landscapeHeight',
@@ -329,7 +331,12 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
     'autoGenerate' in patch && patch.autoGenerate !== undefined && !('autoGeneratePaused' in patch)
       ? { ...patch, autoGeneratePaused: false }
       : patch;
-  const next: IllustConfig = { ...getIllustConfig(), ...normalizedPatch };
+  const previous = getIllustConfig();
+  const next: IllustConfig = { ...previous, ...normalizedPatch };
+  if (!opts.fromAutoApply && patch.activeStyleId && patch.activeStyleId !== previous.activeStyleId) {
+    const shortcuts = s.styleShortcuts ??= { favorites: [], recent: [] };
+    shortcuts.recent = rememberStyle(shortcuts.recent, patch.activeStyleId);
+  }
   // 切换生图后端或提示词模式时，若当前选中的是另一阵营专属画风（如 NAI 画师串 vs GPT 自然语言画风），自动切到匹配的默认画风
   if (!patch.activeStyleId) {
     const all = allStylePresets();
@@ -1157,6 +1164,11 @@ export function deleteIllustProfile(profileId: string): void {
 }
 
 export function deleteStylePreset(id: string): void {
+  const shortcuts = settings().styleShortcuts;
+  if (shortcuts) {
+    shortcuts.recent = shortcuts.recent.filter(x => x !== id);
+    shortcuts.favorites = shortcuts.favorites.filter(x => x !== id);
+  }
   delete settings().stylePresets[id];
   markDeleted('stylePresets', id);
   if (getIllustConfig().activeStyleId === id) {
@@ -3195,6 +3207,10 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
     },
   ];
 
+  if (databaseAvailable()) {
+    options.push({ id: 'acu:current', label: '龙血玄黄数据库 · 当前配置（仅文本）',
+      shortLabel: '数据库代发', isSubApi: true, model: '' });
+  }
   if (curCustomBase && !curMatchesSaved) {
     const m = cfg.directorModel.trim() || 'gpt-4o-mini';
     options.push({
@@ -3376,6 +3392,9 @@ export async function callDirectorModel(
 
   // 解析本次实际使用的副 API 终端（若有 channelChoiceId 则按独立副 API 路由，否则保持星绘全局 directorSource 行为）
   const explicitChoice = opts?.channelChoiceId !== undefined;
+  if (opts?.channelChoiceId === 'acu:current' || (!explicitChoice && cfg.directorSource === 'database')) {
+    return raceWithAbort(requestDatabaseText(msgList, explicitChoice ? '' : cfg.directorDatabasePreset), opts?.signal);
+  }
   const subEndpoint: ResolvedSubApiEndpoint | null = explicitChoice
     ? await resolveSubApiCredentials(resolveSubApiEndpoint(opts.channelChoiceId || 'auto-sub'))
     : cfg.directorSource === 'custom'

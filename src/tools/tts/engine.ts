@@ -123,8 +123,8 @@ function ensureLocalTtsHydrated(): void {
     const s = settings();
     const curStamp = typeof s.tts?.updatedAt === 'string' ? s.tts.updatedAt : '';
     if (parsed.updatedAt > curStamp) {
-      const preservedKey = typeof s.tts?.apiKey === 'string' ? s.tts.apiKey : '';
-      s.tts = { ...(s.tts ?? {}), ...parsed, ...(preservedKey ? { apiKey: preservedKey } : {}) };
+      const preservedKey = parsed.apiUrl === s.tts?.apiUrl ? s.tts?.apiKey : '';
+      s.tts = { ...(s.tts ?? {}), ...parsed, apiKey: preservedKey || '' };
       saveSettings();
       void flushSettingsNow();
     }
@@ -146,8 +146,10 @@ export function updateTtsConfig(
       ? { ...patch, autoPlayPaused: false }
       : patch;
   const stamp = opts.fromAutoApply ? (s.tts?.updatedAt ?? '') : new Date().toISOString();
+  const previous = getTtsConfig();
   const next: TtsConfig = {
-    ...getTtsConfig(),
+    ...previous,
+    ...(patch.apiUrl !== undefined && patch.apiUrl !== previous.apiUrl ? { apiKey: '' } : {}),
     ...normalizedPatch,
     updatedAt: stamp,
   };
@@ -286,6 +288,10 @@ export function applyTtsVoiceTarget(
 export async function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): Promise<void> {
   const url = String(entry.url ?? '').trim();
   const apiKey = await readApiEntryKey(entry);
+  if (!apiKey && entry.secretId) {
+    toast('warning', '酒馆未开放此密钥，已保留原配置。请手动填写地址和密钥，或选择插件副 API。', VOICE_NAME);
+    return;
+  }
   const isSilicon = /siliconflow\.cn/i.test(url);
   const cur = getTtsConfig();
   updateTtsConfig({
@@ -296,9 +302,9 @@ export async function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): Prom
       ? { model: 'FunAudioLLM/CosyVoice2-0.5B', defaultCharVoiceId: 'sf-alex', narratorVoiceId: 'sf-anna' }
       : {}),
   });
-  toast(apiKey || !entry.secretId ? 'success' : 'info', apiKey
+  toast('success', apiKey
     ? `已从「${entry.name}」带入接口地址与密钥`
-    : `已带入「${entry.name}」的接口地址${entry.secretId ? '，请在星声补填密钥' : ''}`, VOICE_NAME);
+    : `已带入「${entry.name}」的接口地址`, VOICE_NAME);
 }
 
 export function exportTtsVoicesAsJson(avatar?: string): void {
@@ -404,8 +410,12 @@ async function synthesizeViaOpenAiCompatible(
     !instructions &&
     typeof c?.getRequestHeaders === 'function';
 
-  if (canTryServer) {
-    await ensureServerTtsSecretSynced(cfg.apiKey);
+  // 服务端只有一个 TTS 密钥槽，禁止在空密钥或同步失败时借用上一个站点的密钥。
+  const synced = canTryServer && Boolean(cfg.apiKey.trim()) && await ensureServerTtsSecretSynced(cfg.apiKey);
+  if (canTryServer && !synced && cfg.transportMode === 'server') {
+    throw new Error('无法同步语音密钥。无密钥接口请使用浏览器直连。');
+  }
+  if (synced) {
     try {
       const serverRes = await fetch('/api/openai/custom/generate-voice', {
         method: 'POST',

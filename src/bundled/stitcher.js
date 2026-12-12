@@ -8133,7 +8133,7 @@ function renderPresetSourcePaneHtml() {
             item.isPureMarker
               ? ''
               : `<div class="st-ps-flat-right">
-                  <button type="button" class="st-ps-pick-btn ${isChecked ? 'is-picked' : ''}" data-action="toggle-preset-item" data-item-id="${escapeAttr(item.identifier)}">${isChecked ? (desktopSplit ? '✓ 已缝入' : '✓ 已挑') : '+ 缝入'}</button>
+                  <button type="button" class="st-ps-pick-btn ${isChecked ? 'is-picked' : ''}" data-action="toggle-preset-item" data-item-id="${escapeAttr(item.identifier)}">${isChecked ? (desktopSplit || window.innerWidth < 900 ? '✓ 已缝入' : '✓ 已挑') : '+ 缝入'}</button>
                 </div>`
           }
         </div>
@@ -8185,7 +8185,7 @@ function renderPresetSourcePaneHtml() {
                 ${
                   selectableItems.length > 0
                     ? `<div class="st-ps-flat-right st-ps-group-acts">
-                        <button type="button" class="st-ps-pick-btn ${allChecked ? 'is-picked' : ''}" data-action="toggle-check-source-group" data-group-key="${escapeAttr(entry.groupKey)}">${allChecked ? (desktopSplit ? '✓ 整组已缝' : '✓ 整组已挑') : '+ 整组'}</button>
+                        <button type="button" class="st-ps-pick-btn ${allChecked ? 'is-picked' : ''}" data-action="toggle-check-source-group" data-group-key="${escapeAttr(entry.groupKey)}">${allChecked ? (desktopSplit || window.innerWidth < 900 ? '✓ 整组已缝' : '✓ 整组已挑') : '+ 整组'}</button>
                       </div>`
                     : ''
                 }
@@ -8442,7 +8442,7 @@ function renderWorldbookSourcePaneHtml() {
                     </div>
                   </div>
                   <div class="st-ps-flat-right">
-                    <button type="button" class="st-ps-pick-btn ${isChecked ? 'is-picked' : ''}" data-action="toggle-wb-item" data-uid="${item.uid}">${isChecked ? (desktopSplit ? '✓ 已缝入' : '✓ 已挑') : '+ 缝入'}</button>
+                    <button type="button" class="st-ps-pick-btn ${isChecked ? 'is-picked' : ''}" data-action="toggle-wb-item" data-uid="${item.uid}">${isChecked ? (desktopSplit || window.innerWidth < 900 ? '✓ 已缝入' : '✓ 已挑') : '+ 缝入'}</button>
                   </div>
                 </div>
                 ${

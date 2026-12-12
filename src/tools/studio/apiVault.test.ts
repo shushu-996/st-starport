@@ -210,3 +210,19 @@ describe('V5 connection checks', () => {
     }
   });
 });
+
+it('matches MVU and director keys without mixing sites, voices or protected database settings', async () => {
+  const { scanPluginApis } = await import('./apiImport');
+  const mvu = { api地址: 'https://one.example/v1', 密钥: 'alpha', customApiKey: 'alpha', 模型名称: 'one' };
+  dependency.context.extensionSettings = {
+    mvu_settings: { 额外模型解析配置: mvu, duplicate: {...mvu} },
+    starmap_tools: {
+      illust: {directorApiUrl:'https://two.example/v1', directorApiKey:'beta', directorModel:'two'},
+      tts: {apiUrl:'https://voice.example/v1',apiKey:'ignored'},
+    },
+    AutoCardUpdater: {apiUrl:'https://protected.example/v1',apiKey:'ignored'},
+  };
+  expect(scanPluginApis(true).map(x => [x.plugin, x.apiKey, x.model])).toEqual([
+    ['MVU','alpha','one'], ['星绘','beta','two'],
+  ]);
+});
