@@ -27,7 +27,7 @@ import { ILLUSTRATION_NAME } from './core/name';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from './core/think';
 import { installThinkFold, refreshThinkFold, thinkFoldSupported, thinkTags } from './tools/thinkFold';
 import { installStore } from './st/store';
-import { checkForUpdate, newVersion, updateNow, installedManifest, installedVersion, installUpdateCheck, loadInstalledManifest } from './tools/update';
+import { checkForUpdate, checkingUpdate, newVersion, updateNow, installedManifest, installedVersion, installUpdateCheck, loadInstalledManifest } from './tools/update';
 import { installModelGuard } from './tools/model';
 import { installCharactersWatch } from './shell/characters';
 import { closeDrawer, installDrawers, openDrawers } from './shell/drawers';
@@ -332,7 +332,14 @@ function addSettingsDrawer(): boolean {
   bindThinkFold(wrap, bind);
   const ver = wrap.querySelector<HTMLElement>('#stn_version');
   if (ver) ver.textContent = installedVersion() || '?';
-  wrap.querySelector('#stn_check_update')?.addEventListener('click', () => { void checkForUpdate(true); });
+  const checkButton = wrap.querySelector<HTMLButtonElement>('#stn_check_update');
+  if (checkButton) {
+    checkButton.addEventListener('click', () => { void checkForUpdate(true); });
+    checkingUpdate.subscribe((busy) => {
+      checkButton.disabled = busy;
+      checkButton.textContent = busy ? '检查中…' : '检查更新';
+    });
+  }
   // 有新版本时，在设置里直接给一个「更新」按钮（启动后查一次 GitHub 上的版本号）
   wrap.querySelector('#stn_update_now')?.addEventListener('click', () => { void updateNow(); });
   newVersion.subscribe((v) => {

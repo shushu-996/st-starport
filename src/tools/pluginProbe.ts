@@ -43,7 +43,7 @@ async function fetchLocalHeadText(url: string, maxBytes: number): Promise<string
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), 3500);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, credentials: 'same-origin' });
+    const res = await fetch(url, { signal: ctrl.signal, credentials: 'same-origin', priority: 'low' });
     if (!res.ok) return '';
 
     const reader = res.body?.getReader?.();
@@ -125,7 +125,8 @@ export function ensurePluginsProbed(force = false): Promise<void> {
   if (todo.length === 0) return Promise.resolve();
 
   pluginProbing.value = true;
-  const concurrency = 5;
+  // 每个插件至多同时读 3 个本地文件；不要和版本检查抢占所有连接。
+  const concurrency = force ? 5 : 2;
   let cursor = 0;
 
   probingPromise = (async () => {

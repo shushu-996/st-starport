@@ -10,7 +10,9 @@ import { confirmText, currentCharacter, toast } from '../../st/st';
 import {
   allCharacters,
   archiveVersion,
+  currentPresetName,
   moveRegex,
+  presetApi,
   presetNames,
   thumbnailUrl,
 } from '../../tools/cards/cards';
@@ -48,6 +50,7 @@ import {
   RspModal,
   RspSearchBtn,
   RspStatusBar,
+  useRspToggleFeedback,
   type GroupOption,
 } from './rspShared';
 
@@ -623,6 +626,9 @@ export function RegexHubSection() {
   const report = envReport.value;
   const [items, setItems] = useState<UnifiedRegexItem[]>([]);
   const [loadedKey, setLoadedKey] = useState('');
+  const feedback = useRspToggleFeedback();
+  const latest = useRef(items);
+  latest.current = items;
   const [loadError, setLoadError] = useState(false);
   const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, tick]);
   // 仅首次加载未完成时显示骨架占位；后续开关/保存触发的静默同步原位更新，绝不把列表清空闪回「正在读取…」
@@ -723,8 +729,9 @@ export function RegexHubSection() {
     });
   }, [items, scope, showGroupFilter, groupFilter, qKey]);
 
-  const activeItems = useMemo(() => shown.filter((x) => x.enabled), [shown]);
-  const inactiveItems = useMemo(() => shown.filter((x) => !x.enabled), [shown]);
+  const section = (it: UnifiedRegexItem) => feedback.rows.get(itemKey(it))?.section ?? it.enabled;
+  const activeItems = useMemo(() => shown.filter(section), [shown, feedback.rows]);
+  const inactiveItems = useMemo(() => shown.filter((x) => !section(x)), [shown, feedback.rows]);
   const effectiveActiveOpen = qKey ? true : activeOpen;
   const effectiveInactiveOpen = qKey ? true : inactiveOpen;
 
@@ -751,10 +758,24 @@ export function RegexHubSection() {
     setPickedKeys((cur) => (cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key]));
   };
 
-  const toggleOne = async (it: UnifiedRegexItem, on: boolean) => {
-    const next = items.map((x) => (itemKey(x) === itemKey(it) ? { ...x, enabled: on } : x));
-    setItems(next);
-    await saveScopedRegexes(it.scope, next, { redraw: regexAffectsDisplay(it) });
+  const toggleOne = (it: UnifiedRegexItem, on: boolean) => {
+    const key = itemKey(it);
+    const owner = () => it.scope === 'preset' ? JSON.stringify([presetApi(), currentPresetName()])
+      : it.scope === 'character' ? currentCharacter()?.avatar : 'global';
+    const target = owner();
+    return feedback.toggle(key, { scope: it.scope, section: it.enabled, checked: on }, async () => {
+      // 连点时从最新确认的表开始，避免前一次失败的开关被下一次整表保存带上。
+      const list = latest.current;
+      const current = list.find(x => itemKey(x) === key);
+      if (!current || owner() !== target) return false;
+      const update = (x: UnifiedRegexItem) => itemKey(x) === key ? { ...x, enabled: on } : x;
+      const next = list.map(update);
+      if (!await saveScopedRegexes(it.scope, next, { redraw: regexAffectsDisplay(current) })) return false;
+      if (owner() !== target) return false;
+      latest.current = latest.current === list ? next : latest.current.map(update);
+      setItems(latest.current);
+      return true;
+    });
   };
 
   const moveWithinScope = async (it: UnifiedRegexItem, dir: -1 | 1) => {
@@ -895,17 +916,18 @@ export function RegexHubSection() {
     }
   };
 
-  const enabledTotal = items.filter((x) => x.enabled).length;
+  const enabledTotal = items.filter(section).length;
   const groupTriggerLabel =
     groupFilter === 'ALL' ? '全部' : groupFilter === UNGROUPED_KEY ? '未分组' : groupFilter;
 
   const renderRow = (it: UnifiedRegexItem) => {
     const key = itemKey(it);
+    const change = feedback.rows.get(key);
     const picked = pickedSet.has(key);
-    const sameScope = items.filter((x) => x.scope === it.scope);
+    const sameScope = batchMode ? items.filter((x) => x.scope === it.scope) : [];
     const scopeIdx = sameScope.findIndex((x) => x.id === it.id);
     return (
-      <div key={key} class={`stm-rsp-row ${it.enabled ? '' : 'dim'}`}>
+      <div key={key} class={`stm-rsp-row ${it.enabled ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
         {batchMode && (
           <button
             type="button"
@@ -952,7 +974,7 @@ export function RegexHubSection() {
             </button>
           </span>
         ) : (
-          <Toggle checked={it.enabled} onChange={(on) => void toggleOne(it, on)} title={`开 / 关「${it.name}」`} />
+          <Toggle checked={change?.checked ?? it.enabled} onChange={(on) => void toggleOne(it, on)} title={`开 / 关「${it.name}」`} />
         )}
       </div>
     );

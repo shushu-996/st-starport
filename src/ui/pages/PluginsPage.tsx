@@ -5,6 +5,7 @@
  * - 已安装扩展主卡片（🔍 搜索 + 整理 + ＋ 安装弹窗 + 全部/启用中/可更新 + 分类筛选弹层 + 单行列表 + 详情弹窗 + 批量操作栏）
  * - 扩展分类与备注复用 `sourceFor('plugin', id)`（服务端 `ctx().extensionSettings.starmap_tools.pluginInfo` 持久化，跨端同步）
  */
+import { useComputed } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { scanOverlappingPlugins } from '../../core/pluginOverlap';
 import { searchKey } from '../../core/text';
@@ -32,6 +33,7 @@ import {
   installedId,
   installedVersion,
   newVersion,
+  pluginChecks,
   pluginStates,
   updatePlugins,
 } from '../../tools/update';
@@ -196,6 +198,11 @@ function PluginDetailModal({
       >
         <div class="stm-rsp-detail-meta">
           <span>目录：{ext.id}</span>
+          {pluginChecks.value.get(ext.id) === 'failed' && (
+            <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates([ext.id], true)}>未查到更新状态，重试</button>
+          )}
+          {pluginChecks.value.get(ext.id) === 'checking' && <span>正在检查更新…</span>}
+          {pluginChecks.value.get(ext.id) === 'local' && <span>本地安装，不支持在线更新</span>}
           {ext.version && <span>版本：v{ext.version}</span>}
           {src.author && <span>作者：{src.author}</span>}
           {openSettings && (
@@ -251,15 +258,64 @@ function PluginDetailModal({
   );
 }
 
+function SelfCheckLabel() {
+  const id = installedId()?.replace(/^third-party\//, '') ?? '';
+  const status = pluginChecks.value.get(id);
+  const state = pluginStates.value[id];
+  if (state === 'updated') return <>已安装，刷新后生效</>;
+  if (state === 'updating') return <>正在更新星港…</>;
+  if (status === 'current') return <><span class="stm-rsp-ver-dot" aria-hidden="true" />已是最新版本</>;
+  if (status === 'checking') return <>正在检查星港更新…</>;
+  if (status === 'failed') return <>未查到，点上方重试</>;
+  if (status === 'local') return <>本地安装，无法在线更新</>;
+  return <>尚未检查星港更新</>;
+}
+
+/** 进度单独订阅，普通的「已是最新」结果不需要重绘整个扩展清单。 */
+function PluginCheckRow({ list }: { list: ExtInfo[] }) {
+  const checks = pluginChecks.value;
+  const ids = list.map(({ id }) => id);
+  const pending = ids.filter((id) => !checks.has(id) || checks.get(id) === 'checking').length;
+  const failed = ids.filter((id) => checks.get(id) === 'failed');
+  if (!ids.length) return null;
+  return (
+    <div class="stm-rsp-filter-row stm-rsp-check-row">
+      <span class="stm-rsp-count-plain">
+        {pending ? `正在检查扩展 ${ids.length - pending}/${ids.length}` : '扩展检查完成'}
+        {failed.length > 0 && ` · ${failed.length} 个未查到`}
+      </span>
+      <div class="stm-rsp-head-acts">
+        {failed.length > 0 && (
+          <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(failed, true)}>重试</button>
+        )}
+        {!pending && (
+          <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(ids, true)}>重新检查</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function UnverifiedTag({ id }: { id: string }) {
+  const failed = useComputed(() => pluginChecks.value.get(id) === 'failed');
+  return failed.value ? <span class="stm-rsp-grp-tag">未查到</span> : null;
+}
+
+function EmptyPlugins({ updatable }: { updatable: boolean }) {
+  const checking = updatable && [...pluginChecks.value.values()].includes('checking');
+  return <div class="stm-rsp-empty">{checking ? '正在检查，发现更新后会显示在这里' : '当前筛选下暂无扩展'}</div>;
+}
+
 export function PluginsPage() {
   void pluginProbeTick.value;
   void sourcesTick.value;
 
   const curVer = installedVersion();
-  const latest = newVersion.value;
+  const states = pluginStates.value;
+  const selfState = states[installedId()?.replace(/^third-party\//, '') ?? ''];
+  const latest = selfState === 'updating' ? null : newVersion.value;
   const checking = checkingUpdate.value;
   const probing = pluginProbing.value;
-  const states = pluginStates.value;
 
   const list = useMemo(
     () => installedExtensions().sort((x, y) => Number(y.enabled) - Number(x.enabled) || x.name.localeCompare(y.name, 'zh-Hans-CN')),
@@ -283,8 +339,10 @@ export function PluginsPage() {
 
   useEffect(() => {
     checkPluginUpdates(list.map((e) => e.id));
-    void ensurePluginsProbed(false);
-  }, []);
+    // 先让版本查询发出；后台查重需要并行读多个文件，不要抢占首批连接。
+    const timer = window.setTimeout(() => { void ensurePluginsProbed(false); }, 200);
+    return () => window.clearTimeout(timer);
+  }, [list]);
 
   const ignoredList: string[] = settings().ignoredOverlapPlugins ?? [];
   const dupFindings = useMemo(
@@ -402,7 +460,8 @@ export function PluginsPage() {
             <button
               type="button"
               class="stm-rsp-btn soft"
-              disabled={checking}
+              title="仅检查星港自身的更新"
+              disabled={checking || selfState === 'updating' || selfState === 'updated'}
               onClick={() => void checkForUpdate(true)}
             >
               {checking ? '检查中…' : '检查更新'}
@@ -413,12 +472,11 @@ export function PluginsPage() {
           {latest ? (
             <button type="button" class="stm-rsp-ver-status is-update" onClick={() => void askUpdate(latest)}>
               <span class="stm-rsp-ver-dot is-update" aria-hidden="true" />
-              <span>发现新版 v{latest.version} · 立即更新</span>
+              <span>{latest.version} · 立即更新</span>
             </button>
           ) : (
             <span class="stm-rsp-ver-status">
-              <span class="stm-rsp-ver-dot" aria-hidden="true" />
-              <span>{checking ? '正在检查星港更新…' : '当前已是最新版本'}</span>
+              <SelfCheckLabel />
             </span>
           )}
           <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('extensions')}>
@@ -532,6 +590,8 @@ export function PluginsPage() {
           </div>
         </div>
 
+        <PluginCheckRow list={list} />
+
         {batchMode && (
           <div class="stm-rsp-batch-top">
             <span>已选 {pickedExts.length} 个扩展</span>
@@ -553,7 +613,7 @@ export function PluginsPage() {
         )}
 
         {!shown.length ? (
-          <div class="stm-rsp-empty">当前筛选下暂无扩展</div>
+          <EmptyPlugins updatable={filter === 'updatable'} />
         ) : (
           <div class="stm-rsp-list">
             {shown.map((e) => {
@@ -590,6 +650,7 @@ export function PluginsPage() {
                       {e.version && <span class="stm-rsp-ver-tag">v{e.version}</span>}
                       {src.series && <span class="stm-rsp-grp-tag">{src.series}</span>}
                       {isUpdatable && <span class="stm-rsp-grp-tag is-accent">可更新</span>}
+                      <UnverifiedTag id={e.id} />
                       {st === 'updating' && <span class="stm-rsp-grp-tag is-accent">更新中…</span>}
                       {pending && <span class="stm-rsp-grp-tag is-accent">待刷新</span>}
                     </div>

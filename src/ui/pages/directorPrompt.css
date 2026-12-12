@@ -10,15 +10,15 @@ html.stn-look-light .stm-illust-studio .sp-dir-card {
   --dir-link:#346ae2;--dir-field:#f4f6fa;--dir-sub:#657186;--dir-text:#34445e;--dir-seg:#eff3f8;--dir-red:#a35964;--dir-tint:#eaf1ff;
 }
 .sp-dir-card * {box-sizing:border-box;min-width:0}
-.sp-dir-card > summary,.sp-dir-card .sp-dir-line {display:flex;align-items:center;justify-content:space-between;gap:7px}
-.sp-dir-card > summary {min-height:47px;padding:12px;list-style:none;text-align:left;cursor:pointer}
+.sp-dir-card .sp-dir-line {display:flex;align-items:center;justify-content:space-between;gap:7px}
+.sp-dir-card > summary {display:flex;align-items:center;gap:6px;min-height:46px;padding:0 12px;font-size:13px;font-weight:700;list-style:none;text-align:left;cursor:pointer}
+.sp-dir-card > summary::before {content:'▸';flex:none;color:var(--sp-hint);transition:transform .17s}
+.sp-dir-card[open] > summary::before {transform:rotate(90deg)}
 .sp-dir-card > summary::marker {content:''}
 .sp-dir-card > summary::-webkit-details-marker {display:none}
-.sp-dir-card > summary b {font-size:14.5px;line-height:1.4}
+.sp-dir-card > summary b {font:inherit}
 .sp-dir-card > summary b:has(+ small) {flex:none}
-.sp-dir-card > summary small {margin-left:auto;font-size:11.5px;color:var(--dir-link);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.sp-dir-card > summary svg {flex:none;color:var(--dir-sub);transition:transform .17s}
-.sp-dir-card[open] > summary svg {transform:rotate(90deg)}
+.sp-dir-card > summary small {margin-left:auto;font-size:11.5px;font-weight:400;color:var(--studio-blue);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .sp-dir-card .sp-dir-body {padding:0 12px 12px}
 .sp-dir-card .sp-dir-line small {font-size:11.5px;color:var(--dir-sub)}
 .sp-dir-card .sp-dir-subhead,.sp-dir-card .stn-field-head {margin-top:9px;min-height:29px}
@@ -82,9 +82,8 @@ dialog.sp-dir-full .sp-im-body textarea {min-height:50vh;min-height:50dvh;backgr
   .sp-dir-card .stm-tool-transport-studio .stm-illust-editor-grid {grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:345px) {
-  .sp-dir-card > summary b {font-size:13.5px}
   .sp-dir-card .sp-dir-lens {padding-left:7px;gap:5px}
 }
 @media(prefers-reduced-motion:reduce) {
-  .sp-dir-card > summary svg {transition:none}
+  .sp-dir-card > summary::before {transition:none}
 }

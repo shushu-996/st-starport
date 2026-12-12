@@ -50,7 +50,9 @@ import {
   RspModal,
   RspSearchBtn,
   RspStatusBar,
+  useRspToggleFeedback,
   type GroupOption,
+  type RspToggleFeedback,
 } from './rspShared';
 
 const KIND_TITLE = (g: ThGroup) =>
@@ -432,6 +434,7 @@ function ScriptEditModal({
 
 function ScriptCompactRow({
   entry,
+  change,
   group,
   batchMode,
   picked,
@@ -442,6 +445,7 @@ function ScriptCompactRow({
   onMove,
 }: {
   entry: FlatScriptEntry;
+  change?: RspToggleFeedback;
   group: ThGroup;
   batchMode: boolean;
   picked: boolean;
@@ -460,7 +464,7 @@ function ScriptCompactRow({
 
   const sub = scriptSub(script, frontend);
   return (
-    <div class={`stm-rsp-row ${running ? '' : 'dim'}`}>
+    <div class={`stm-rsp-row ${running ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
       {batchMode && (
         <button
           type="button"
@@ -502,7 +506,7 @@ function ScriptCompactRow({
         </span>
       ) : (
         <Toggle
-          checked={script.enabled}
+          checked={change?.checked ?? script.enabled}
           disabled={!group.editable || busy}
           onChange={onToggleEnabled}
           title={`开 / 关「${script.name}」`}
@@ -527,7 +531,9 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
 
   const flat = useMemo(() => flattenGroupScripts(g), [g.nodes, g.allowed]);
   const total = flat.length;
-  const runningCount = useMemo(() => flat.filter((x) => x.running).length, [flat]);
+  const feedback = useRspToggleFeedback();
+  const section = (entry: FlatScriptEntry) => feedback.rows.get(entry.script.id)?.section ?? entry.running;
+  const runningCount = useMemo(() => flat.filter(section).length, [flat, feedback.rows]);
 
   const folderOptions = useMemo<GroupOption[]>(() => {
     const out: GroupOption[] = [];
@@ -554,8 +560,8 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
     });
   }, [flat, folderFilter, qKey]);
 
-  const runningEntries = useMemo(() => filtered.filter((x) => x.running), [filtered]);
-  const stoppedEntries = useMemo(() => filtered.filter((x) => !x.running), [filtered]);
+  const runningEntries = useMemo(() => filtered.filter(section), [filtered, feedback.rows]);
+  const stoppedEntries = useMemo(() => filtered.filter((x) => !section(x)), [filtered, feedback.rows]);
   const effectiveActiveOpen = qKey ? true : activeOpen;
   const effectiveInactiveOpen = qKey ? true : inactiveOpen;
 
@@ -593,15 +599,12 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
   };
 
   const handleToggleOne = async (entry: FlatScriptEntry, on: boolean) => {
-    setBusy(true);
-    try {
-      // 如果所属文件夹被关着，开启单条脚本时顺带提示用户（不悄悄改文件夹以免误开同目录其他脚本）
-      await setNodeEnabled(g, entry.script.id, on);
-      if (on && entry.folder && !entry.folder.enabled) {
-        toast('info', `脚本已打开，但所在文件夹「${entry.folder.name}」在酒馆助手中处于停用状态。`);
-      }
-    } finally {
-      setBusy(false);
+    const running = on && g.allowed && (!entry.folder || entry.folder.enabled);
+    // 复用能报告保存结果的脚本树写入，不悄悄改整个文件夹的开关。
+    const ok = await feedback.toggle(entry.script.id, { scope: g.kind, section: entry.running, checked: on, running },
+      () => batchSetScriptsEnabled(g, [entry.script.id], on));
+    if (ok && on && entry.folder && !entry.folder.enabled) {
+      toast('info', `脚本已打开，但所在文件夹「${entry.folder.name}」在酒馆助手中处于停用状态。`);
     }
   };
 
@@ -712,6 +715,7 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
                     <ScriptCompactRow
                       key={entry.script.id}
                       entry={entry}
+                      change={feedback.rows.get(entry.script.id)}
                       group={g}
                       batchMode={batchMode}
                       picked={pickedSet.has(entry.script.id)}
@@ -753,6 +757,7 @@ function ScriptsMainCard({ g }: { g: ThGroup }) {
                     <ScriptCompactRow
                       key={entry.script.id}
                       entry={entry}
+                      change={feedback.rows.get(entry.script.id)}
                       group={g}
                       batchMode={batchMode}
                       picked={pickedSet.has(entry.script.id)}
@@ -989,7 +994,7 @@ export function ScriptsPage() {
         now={globalGroup ? <ScriptsMainCard g={globalGroup} /> : <Empty>正在读取脚本…</Empty>}
         presets={
           <>
-            {group && count > 0 && <ScriptsMainCard g={group} />}
+            {group && count > 0 && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}
             <Section title={count ? '其他含脚本的预设' : '含脚本的预设'} hint="点击弹出脚本管理窗口，支持授权、开关、编辑与排序">
               <div style={{ marginBottom: '8px' }}>
                 <ImeSearchInput value={otherPresetQ} onSearch={setOtherPresetQ} placeholder="搜索含脚本的预设…" />
@@ -1012,7 +1017,7 @@ export function ScriptsPage() {
         }
         cards={
           <>
-            {group && count > 0 && <ScriptsMainCard g={group} />}
+            {group && count > 0 && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}
             <Section title={count ? '其他含脚本的角色卡' : '含脚本的角色卡'} hint="点击弹出脚本管理窗口，可切换运行权限与查看脚本">
               <div style={{ marginBottom: '8px' }}>
                 <ImeSearchInput value={otherCardQ} onSearch={setOtherCardQ} placeholder="搜索含脚本的角色卡…" />

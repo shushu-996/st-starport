@@ -7,7 +7,7 @@
  *    - 点一下直接调用酒馆更新接口拉取最新代码，完成后询问是否立即刷新页面。
  */
 import { signal } from '@preact/signals';
-import { extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast, type GitRemoteCandidate, type ManifestRemoteCandidate, type ResolvedUpdate } from '../core/version';
+import { extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast, versionResult, type VersionResult, type GitRemoteCandidate, type ManifestRemoteCandidate, type ResolvedUpdate } from '../core/version';
 import { readCompatWhatsNew } from '../core/legacyCompat';
 import { APP_NAME, confirmText, ctx, flushSettingsNow, loaded, stModule, toast } from '../st/st';
 
@@ -72,10 +72,10 @@ export const newVersion = signal<Latest | null>(null);
 export const checkingUpdate = signal(false);
 
 async function fetchManifestLatest(git: GitRemoteCandidate): Promise<ManifestRemoteCandidate | null> {
-  const url = manifestUrlForGitBranch(git);
-  if (!url) return null;
   try {
-    const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+    const url = manifestUrlForGitBranch(git);
+    if (!url) return null;
+    const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(2500) });
     if (!res.ok) return null;
     const m = await res.json();
     return m?.version ? { version: String(m.version), whatsNew: readCompatWhatsNew(m) } : null;
@@ -84,12 +84,11 @@ async function fetchManifestLatest(git: GitRemoteCandidate): Promise<ManifestRem
   }
 }
 
-async function fetchGitLatest(): Promise<GitRemoteCandidate | null> {
-  const id = installedId()?.replace(/^third-party\//, '');
-  if (!id) return null;
+async function fetchGitLatest(id: string): Promise<GitRemoteCandidate | null> {
   try {
     const res = await fetch('/api/extensions/version', {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: ctx().getRequestHeaders(),
       body: JSON.stringify({ extensionName: id, global: isGlobal(id) }),
     });
@@ -138,14 +137,20 @@ let updating = false;
 /** 一键更新自身。更新完问要不要刷新页面；失败时说清原因，并给出手动更新的入口。 */
 export async function updateNow(): Promise<void> {
   if (updating) return;
-  const id = installedId();
+  const id = installedId()?.replace(/^third-party\//, '');
   if (!id) { openManager(); return; }
+  if (pluginStates.peek()[id] === 'updating' || pluginStates.peek()[id] === 'updated') return;
   updating = true;
+  setPluginState(id, 'updating');
   toast('info', `正在拉取最新${APP_NAME}版本…`, APP_NAME, { timeOut: 4500 });
   try {
-    const r = await updateExtension(id.replace(/^third-party\//, ''));
-    if (!r.ok) { toast('error', `没能自动更新${APP_NAME}，点此打开「管理扩展」手动更新。（${r.why}）`, APP_NAME, { onclick: openManager, timeOut: 12000 }); return; }
-    newVersion.value = null;
+    const r = await updateExtension(id);
+    if (!r.ok) {
+      setPluginState(id, 'new');
+      toast('error', `没能自动更新${APP_NAME}，点此打开「管理扩展」手动更新。（${r.why}）`, APP_NAME, { onclick: openManager, timeOut: 12000 });
+      return;
+    }
+    markInstalled(id, r.upToDate);
     if (r.upToDate) { toast('success', '已经是最新版本。', APP_NAME); return; }
     await askReload();
   } finally {
@@ -155,37 +160,136 @@ export async function updateNow(): Promise<void> {
 
 // ---------------------------------------------------------- 别的插件 ---
 
-/** 每个插件的更新状态。插件页打开时查一遍（每次打开页面最多查一次，酒馆每查一个都要去 Git 仓库拉一次）。 */
 export type PluginState = 'new' | 'updating' | 'updated';
 export const pluginStates = signal<Record<string, PluginState>>({});
-let pluginsChecked = false;
+type CheckState = VersionResult | 'checking';
+export const pluginChecks = signal<ReadonlyMap<string, CheckState>>(new Map());
+const checkedAt = new Map<string, number>();
+const pending = new Map<string, Promise<void>>();
+const queue: Array<() => void> = [];
+let active = 0;
+let notes: Promise<void> | undefined;
 
-export function checkPluginUpdates(ids: string[]): void {
-  if (pluginsChecked) return;
-  pluginsChecked = true;
-  for (const id of ids) {
-    void (async () => {
-      try {
-        const res = await fetch('/api/extensions/version', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ extensionName: id, global: isGlobal(id) }) });
-        const data = res.ok ? await res.json() : null;
-        if (data && data.isUpToDate === false) pluginStates.value = { ...pluginStates.value, [id]: 'new' };
-      } catch { /* 查不到就当没有新版本 */ }
-    })();
+function setPluginState(id: string, state?: PluginState) {
+  if (pluginStates.peek()[id] === state) return;
+  if (state === 'updating' && pluginChecks.peek().get(id) === 'checking') {
+    // 安装以用户当时看到的版本为准，作废并行的复查，避免晚回的结果覆盖安装状态。
+    pluginChecks.value = new Map(pluginChecks.peek()).set(id, 'new');
+  }
+  const next = { ...pluginStates.peek() };
+  if (state) next[id] = state;
+  else delete next[id];
+  pluginStates.value = next;
+}
+
+function markInstalled(id: string, upToDate: boolean) {
+  setPluginState(id, upToDate ? undefined : 'updated');
+  pluginChecks.value = new Map(pluginChecks.peek()).set(id, 'current');
+  checkedAt.set(id, Date.now());
+  if (installedId() === `third-party/${id}`) newVersion.value = null;
+}
+
+// 一次查 Git，两处显示。说明文件只是补充，不能让它卡住「可更新」或占着其他扩展的检查名额。
+function describeSelf(git: GitRemoteCandidate | null, result: VersionResult) {
+  const current = installedVersion();
+  const latest = result === 'new' ? resolveRemoteUpdate(current, null, git) : null;
+  const previous = newVersion.peek();
+  if (latest && git?.remoteCommitHash && latest.refKey === previous?.refKey && (notes || previous.fromManifest)) return;
+  newVersion.value = latest;
+  notes = undefined;
+  if (latest && git) {
+    const request = fetchManifestLatest(git).then((manifest) => {
+      if (manifest && newVersion.peek() === latest) {
+        newVersion.value = resolveRemoteUpdate(current, manifest, git);
+      }
+    }).finally(() => {
+      if (notes === request) notes = undefined;
+    });
+    notes = request;
+  }
+}
+
+function drainChecks() {
+  // 与酒馆原生扩展管理相同，最多同时检查 5 个；每完成一项就发布并补位。
+  while (active < 5 && queue.length) {
+    active++;
+    queue.shift()!();
+  }
+}
+
+function checkOne(id: string, self: boolean, force: boolean): Promise<void> {
+  const running = pending.get(id);
+  if (running) return running;
+  const state = pluginStates.peek()[id];
+  if (state === 'updated' || state === 'updating') return Promise.resolve();
+  const last = checkedAt.get(id);
+  if (!force && last !== undefined && Date.now() - last < 30_000) return Promise.resolve();
+
+  const task = new Promise<void>((start) => {
+    if (self) queue.unshift(start);
+    else queue.push(start);
+  }).then(async () => {
+    if (pluginChecks.peek().get(id) !== 'checking') return;
+    const git = await fetchGitLatest(id);
+    if (pluginChecks.peek().get(id) !== 'checking') return;
+    const result = versionResult(git);
+    if (result === 'failed') checkedAt.delete(id);
+    else checkedAt.set(id, Date.now());
+    pluginChecks.value = new Map(pluginChecks.peek()).set(id, result);
+    setPluginState(id, result === 'new' ? 'new' : undefined);
+    if (self) describeSelf(git, result);
+  }).finally(() => {
+    if (self) checkingUpdate.value = false;
+    pending.delete(id);
+    active--;
+    drainChecks();
+  });
+  pending.set(id, task);
+  if (self) checkingUpdate.value = true;
+  pluginChecks.value = new Map(pluginChecks.peek()).set(id, 'checking');
+  drainChecks();
+  return task;
+}
+
+export function checkPluginUpdates(ids: string[], force = false): void {
+  const self = installedId()?.replace(/^third-party\//, '');
+  if (self && ids.includes(self)) void checkOne(self, true, force);
+  // 原生管理器没有导出版本缓存。只认当前打开的弹窗里同目录的明确正向结果；
+  // 按钮还隐藏时可能只是没查完，不能当作「最新」。手动复查始终以宿主接口为准。
+  const known = new Set<string>();
+  if (!force) {
+    for (const row of document.querySelectorAll<HTMLElement>('dialog[open] .extensions_info .extension_block[data-name]')) {
+      if (row.querySelector('.extension_name.update_available') && row.querySelector('.btn_update:not(.displayNone)')) {
+        known.add(row.dataset.name ?? '');
+      }
+    }
+  }
+  for (const id of new Set(ids)) {
+    if (id === self) continue;
+    if (known.has('/' + id) && !pending.has(id) && !pluginStates.peek()[id]) {
+      checkedAt.delete(id);
+      setPluginState(id, 'new');
+      pluginChecks.value = new Map(pluginChecks.peek()).set(id, 'new');
+      continue;
+    }
+    void checkOne(id, false, force);
   }
 }
 
 /** 更新这些插件（一个接一个），全部做完后问一次要不要刷新。 */
 export async function updatePlugins(list: { id: string; name: string }[]): Promise<void> {
-  const set = (id: string, st: PluginState | undefined) => {
-    const next = { ...pluginStates.value };
-    if (st) next[id] = st; else delete next[id];
-    pluginStates.value = next;
-  };
   let done = 0;
   for (const { id, name } of list) {
-    set(id, 'updating');
+    if (pluginStates.peek()[id] !== 'new') continue;
+    setPluginState(id, 'updating');
     const r = await updateExtension(id);
-    if (r.ok) { set(id, 'updated'); done++; } else { set(id, 'new'); toast('error', `没能更新「${name}」。请在「管理扩展程序」里手动更新。（${r.why}）`, APP_NAME, { timeOut: 12000 }); }
+    if (r.ok) {
+      markInstalled(id, r.upToDate);
+      if (!r.upToDate) done++;
+    } else {
+      setPluginState(id, 'new');
+      toast('error', `没能更新「${name}」。请在「管理扩展程序」里手动更新。（${r.why}）`, APP_NAME, { timeOut: 12000 });
+    }
   }
   if (done) await askReload();
 }
@@ -317,48 +421,43 @@ export async function batchDeletePlugins(list: { id: string; name: string }[]): 
   return deleted;
 }
 
-/** 问一句要不要更新到这个版本，点「立即更新」就一键拉取。 */
+let asking = false;
 export async function askUpdate(latest: Latest): Promise<void> {
-  const desc = latest.whatsNew ? `\n\n更新内容：${latest.whatsNew}` : '';
-  if (await confirmText(`发现${APP_NAME} ${latest.version}`, `当前已装版本 v${installedVersion()}。${desc}\n\n现在一键拉取更新吗？`, '立即更新', '稍后')) {
-    await updateNow();
+  if (asking || updating) return;
+  asking = true;
+  try {
+    const desc = latest.whatsNew ? `\n\n更新内容：${latest.whatsNew}` : '';
+    if (await confirmText(`发现${APP_NAME} ${latest.version}`, `当前已装版本 v${installedVersion()}。${desc}\n\n现在一键拉取更新吗？`, '立即更新', '稍后')) {
+      await updateNow();
+    }
+  } finally {
+    asking = false;
   }
 }
 
-/**
- * `force`: 手动点击「检查更新」时总给出明确反馈；
- * `force = false`: 启动后自动静默检查，兼容私有仓库与公开仓库，发现新提交立即点亮左栏红点并弹提示。
- */
+let checkingManually = false;
+/** 手动、自动和扩展列表共享同一个宿主请求，检查本身不会拉取更新。 */
 export async function checkForUpdate(force = false): Promise<UpdateInfo | null> {
   const current = installedVersion();
-  if (!current) return null;
-  checkingUpdate.value = true;
+  const id = installedId()?.replace(/^third-party\//, '');
+  if (!current || !id) {
+    if (force) toast('info', '未能识别当前安装版本，请打开原生扩展面板查看。', APP_NAME);
+    return null;
+  }
+  if (force && checkingManually) return null;
+  if (force) checkingManually = true;
   try {
-    const git = await fetchGitLatest();
-    let manifest: ManifestRemoteCandidate | null = null;
-    if (git?.isUpToDate === false) {
-      manifest = await fetchManifestLatest(git);
-    } else if (!git?.currentBranchName) {
-      const fallbackHome = String(installedManifest()?.homePage ?? '').trim();
-      if (fallbackHome.includes('st-starport')) {
-        manifest = await fetchManifestLatest({ remoteUrl: fallbackHome, currentBranchName: 'main' });
-      }
-    }
-    const latest =
-      git?.isUpToDate === false
-        ? resolveRemoteUpdate(current, manifest, git)
-        : !git?.currentBranchName && manifest
-          ? resolveRemoteUpdate(current, manifest, null)
-          : null;
-    newVersion.value = latest;
-
+    await checkOne(id, true, force);
+    // 给快速返回的说明留一点时间，慢时直接用已确认的提交号；页面上的标记已显示。
+    if (notes) await Promise.race([notes, new Promise((resolve) => setTimeout(resolve, 350))]);
+    const latest = newVersion.peek();
     if (!latest) {
       if (force) {
-        if ((git?.currentBranchName && git.isUpToDate === true) || (!git?.currentBranchName && manifest)) {
-          toast('success', `已经是最新版本（v${current}）。`, APP_NAME);
-        } else {
-          toast('info', `当前版本 v${current}（未检测到 Git 远端分支信息）。`, APP_NAME);
-        }
+        const status = pluginChecks.peek().get(id);
+        if (pluginStates.peek()[id] === 'updated') toast('info', '已安装更新，刷新后生效。', APP_NAME);
+        else if (status === 'current') toast('success', `已经是最新版本（v${current}）。`, APP_NAME);
+        else if (status === 'local') toast('info', '当前不是 Git 安装，无法在线检查更新。', APP_NAME);
+        else toast('warning', '未能确认远端版本，请稍后重试。', APP_NAME);
       }
       return null;
     }
@@ -368,6 +467,7 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
       await askUpdate(latest);
       return info;
     }
+    if (checkingManually) return info;
 
     let shouldToast = true;
     try {
@@ -389,7 +489,7 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
     }
     return info;
   } finally {
-    checkingUpdate.value = false;
+    if (force) checkingManually = false;
   }
 }
 

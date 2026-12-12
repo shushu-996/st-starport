@@ -3185,7 +3185,6 @@ export function IllustGlobalPage() {
                 {mobile ? <>
                   <b>高级词条与破限微调</b>
                   <small>{activeDirectorOpt?.shortLabel || '默认叙事'}{toolTransportActive ? ' · ToolCall 已开' : ''}</small>
-                  <IllustStudioIcon name="angle"/>
                 </> : <>
                   <span class="stm-fold-lead">
                     <i class="fa-solid fa-chevron-right stm-fold-chev" /> 高级词条与破限微调

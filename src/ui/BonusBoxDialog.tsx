@@ -369,6 +369,17 @@ export default function BonusBoxDialog() {
   if (!dialog.open || typeof document === 'undefined') return null;
 
   const hasActiveLibFilter = Boolean(libQuery.trim()) || libFilter !== 'all';
+  // 搜索结果默认展开，收起结果不修改未筛选时的分组状态。
+  const isExpanded = (id: string) => hasActiveLibFilter ? !filteredCollapsed.has(id) : expandedCats.has(id);
+  const allOpen = filteredCategoryGroups.length > 0 && filteredCategoryGroups.every(g => isExpanded(g.cat.id));
+  const changeLibQuery = (value: string) => {
+    setLibQuery(value);
+    setFilteredCollapsed(new Set());
+  };
+  const changeLibFilter = (value: LibraryFilter) => {
+    setLibFilter(value);
+    setFilteredCollapsed(new Set());
+  };
   const scrollLibToTop = () => {
     requestAnimationFrame(() => {
       if (libBodyRef.current) libBodyRef.current.scrollTop = 0;
@@ -491,11 +502,7 @@ export default function BonusBoxDialog() {
   };
 
   const toggleCatExpandWithGuard = (catId: string) => {
-    if (hasActiveLibFilter) {
-      if (mobile) setFilteredCollapsed(prev => toggleSet(prev, catId));
-      return;
-    }
-    const isCollapsing = expandedCats.has(catId);
+    const isCollapsing = isExpanded(catId);
     const bodyEl = libBodyRef.current;
     let shouldCompensate = false;
     if (isCollapsing && bodyEl) {
@@ -509,12 +516,8 @@ export default function BonusBoxDialog() {
       }
     }
 
-    setExpandedCats((prev) => {
-      const next = new Set(prev);
-      if (next.has(catId)) next.delete(catId);
-      else next.add(catId);
-      return next;
-    });
+    const setGroupState = hasActiveLibFilter ? setFilteredCollapsed : setExpandedCats;
+    setGroupState(prev => toggleSet(prev, catId));
 
     if (shouldCompensate && bodyEl) {
       requestAnimationFrame(() => {
@@ -701,6 +704,18 @@ export default function BonusBoxDialog() {
     0,
   );
 
+  const foldAllButton = (
+    <button type="button" class={mobile ? undefined : 'stn-btn stn-btn-ghost stn-btn-small'}
+      disabled={!filteredCategoryGroups.length}
+      onClick={() => {
+        const shown = new Set(filteredCategoryGroups.map(g => g.cat.id));
+        if (hasActiveLibFilter) setFilteredCollapsed(allOpen ? shown : new Set());
+        else setExpandedCats(allOpen ? new Set() : shown);
+      }}>
+      {allOpen ? '全收起' : '全展开'}
+    </button>
+  );
+
   const quickImportInput = (
     <input
       ref={quickImportInputRef}
@@ -742,8 +757,6 @@ export default function BonusBoxDialog() {
         ? { mode: 'rename', catId: cat.id, name: cat.name, baseCategory: cat.baseCategory, isNsfw: cat.isNsfw }
         : { mode: 'create', name: '', baseCategory: 'daily', isNsfw: false });
     };
-    const isExpanded = (id: string) => hasActiveLibFilter ? !filteredCollapsed.has(id) : expandedCats.has(id);
-    const allOpen = filteredCategoryGroups.every(g => isExpanded(g.cat.id));
     const setBatchEnabled = (enabled: boolean) => {
       if (!batchSelectedIds.size) return;
       updateBonusSettings(batchSetBonusThemesEnabled(bonus, batchSelectedIds, enabled));
@@ -887,11 +900,11 @@ export default function BonusBoxDialog() {
         </> : <>
           <div class="bb-card bb-tools">
             <input type="search" placeholder="搜索特典名称或提示词…" value={libQuery}
-              onInput={e => { setLibQuery(e.currentTarget.value); setFilteredCollapsed(new Set()); }} />
+              onInput={e => changeLibQuery(e.currentTarget.value)} />
             <div class="bb-seg bb-filter">
               {([['all','全部'], ['enabled','已启用'], ['disabled','已停用'], ['custom','自建']] as const).map(([id, label]) =>
                 <button key={id} aria-pressed={libFilter === id} title={id === 'custom' ? '自建或已修改的词条' : label}
-                  onClick={() => { setLibFilter(id); setFilteredCollapsed(new Set()); }}>{label}</button>)}
+                  onClick={() => changeLibFilter(id)}>{label}</button>)}
             </div>
             <div class="bb-actions">
               <button class="bb-primary" onClick={() => openTheme()}>+ 新建特典</button>
@@ -899,6 +912,7 @@ export default function BonusBoxDialog() {
               <button aria-pressed={batchMode} onClick={() => {
                 setBatchMode(v => !v); setBatchSelectedIds(new Set()); setBatchMoveCat(categories[0]?.id ?? 'daily');
               }}>{batchMode ? '退出批量' : '批量'}</button>
+              {foldAllButton}
               <button class="bb-more" aria-label="词库操作" aria-expanded={showLibMenu} onClick={() => setShowLibMenu(v => !v)}>···</button>
             </div>
             {showCats && <div class="bb-wrap bb-options">
@@ -907,10 +921,6 @@ export default function BonusBoxDialog() {
               <button class="bb-tint" onClick={() => openCategory()}>+ 子分类 ({bonus.customCategories.length}/{MAX_CUSTOM_BONUS_CATEGORIES})</button>
             </div>}
             {showLibMenu && <div class="bb-wrap bb-options" onClick={() => setShowLibMenu(false)}>
-              <button onClick={() => {
-                if (hasActiveLibFilter) setFilteredCollapsed(allOpen ? new Set(categories.map(c => c.id)) : new Set());
-                else setExpandedCats(allOpen ? new Set() : new Set(categories.map(c => c.id)));
-              }}>{allOpen ? '全收起' : '全展开'}</button>
               <button onClick={triggerQuickFileImport}>导入文件</button>
               <button onClick={() => setBackupReq({ kind:'bonus', action:'import', initialPasteOpen:true })}>粘贴导入</button>
               <button onClick={() => setBackupReq({ kind:'bonus', action:'export' })}>导出</button>
@@ -1619,7 +1629,7 @@ export default function BonusBoxDialog() {
                   class="text_pole stn-input"
                   placeholder={`搜索 ${resolvedThemes.length} 套特典名称或提示词…`}
                   value={libQuery}
-                  onInput={(e) => setLibQuery((e.currentTarget as HTMLInputElement).value)}
+                  onInput={e => changeLibQuery(e.currentTarget.value)}
                 />
                 <div class="stm-style-view-seg">
                   {(
@@ -1634,7 +1644,7 @@ export default function BonusBoxDialog() {
                       key={k}
                       type="button"
                       class={libFilter === k ? 'active' : ''}
-                      onClick={() => setLibFilter(k)}
+                      onClick={() => changeLibFilter(k)}
                     >
                       {label}
                     </button>
@@ -1688,9 +1698,8 @@ export default function BonusBoxDialog() {
                 >
                   <i class="fa-solid fa-list-check" /> {batchMode ? '退出批量' : '批量操作'}
                 </button>
+                {foldAllButton}
                 <MoreMenu title="词库操作" items={[
-                  {icon:'fa-arrows-up-down',text:categories.every(c=>expandedCats.has(c.id))?'全收起':'全展开',
-                    onClick:()=>setExpandedCats(categories.every(c=>expandedCats.has(c.id)) ? new Set() : new Set(categories.map(c=>c.id)))},
                   {icon:'fa-file-import',text:'导入文件',onClick:triggerQuickFileImport},
                   {icon:'fa-paste',text:'粘贴导入',onClick:()=>setBackupReq({kind:'bonus',action:'import',initialPasteOpen:true})},
                   {icon:'fa-download',text:'导出',onClick:()=>setBackupReq({kind:'bonus',action:'export'})},
@@ -1974,7 +1983,7 @@ export default function BonusBoxDialog() {
                   <div class="stm-lib-empty">没有匹配当前搜索或筛选条件的特典词条</div>
                 ) : (
                   filteredCategoryGroups.map(({ cat, allCount, enabledInAll, items }) => {
-                    const isOpen = hasActiveLibFilter || expandedCats.has(cat.id);
+                    const isOpen = isExpanded(cat.id);
                     const menuOpen = openMenuCatId === cat.id;
                     const batchAllInCat = items.length > 0 && items.every((t) => batchSelectedIds.has(t.id));
                     return (
@@ -2012,6 +2021,7 @@ export default function BonusBoxDialog() {
                           <button
                             type="button"
                             class="stm-sticky-cat-toggle"
+                            aria-expanded={isOpen}
                             onClick={() => toggleCatExpandWithGuard(cat.id)}
                           >
                             <i class={`fa-solid fa-chevron-${isOpen ? 'down' : 'right'}`} />

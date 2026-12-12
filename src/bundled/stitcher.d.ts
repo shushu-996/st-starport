@@ -57,3 +57,11 @@ export function dropPresetItemsIntoGroup(
 export function stepPresetItemInGroupedOrder(
   presetData: unknown, itemId: string, direction: 'up' | 'down'
 ): boolean;
+export function extractWorldbookInspectItems(
+  worldData: unknown, customUidOrder?: number[] | null, direction?: 'asc' | 'desc'
+): Array<{ uid: number; order: number }>;
+export function getWbViewUids(draft: {
+  data: { entries: Record<string, { order?: number }> };
+  uidOrder: number[];
+  previewOrderDir?: 'asc' | 'desc' | null;
+}, view?: 'stitch' | 'manage'): number[];

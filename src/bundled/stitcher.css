@@ -6287,3 +6287,109 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
   .st-ps-flat-manage .st-ps-mobile-save-btn:enabled .st-ps-save-svg { display:none }
   .st-ps-flat-manage .st-ps-mobile-save-btn:enabled::before { content:'●'; font-size:8px }
 }
+
+/* 缝合 A/B：Order 是整块可点击的排序切换，不是列表标题。 */
+.st-ps-flat-stitch-window .st-ps-wb-order-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--psf-accent) 10%, var(--psf-surface));
+  color: color-mix(in srgb, var(--psf-accent) 72%, var(--psf-text));
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.st-ps-flat-stitch-window :is(.st-ps-wb-order-toggle, .st-ps-target-tools) svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.st-ps-flat-stitch-window .st-ps-wb-order-toggle:active {
+  background: color-mix(in srgb, var(--psf-accent) 20%, var(--psf-surface));
+}
+
+/* 目标 B：与搜索栏同一底色；视图动作靠左，草稿动作靠右。 */
+.st-ps-flat-stitch-window .st-ps-col-right .st-ps-flat-controls {
+  container: ps-target / inline-size;
+}
+.st-ps-flat-stitch-window .st-ps-target-tools,
+.st-ps-flat-stitch-window .st-ps-target-order .st-ps-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--psf-border);
+}
+.st-ps-flat-stitch-window .st-ps-target-tools { margin-inline: 14px; }
+.st-ps-flat-stitch-window .st-ps-target-order { padding: 0 14px; }
+.st-ps-flat-stitch-window .st-ps-target-order .st-ps-list-meta { padding-block: 5px; }
+.st-ps-flat-stitch-window :is(.st-ps-target-view,.st-ps-target-acts) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.st-ps-flat-stitch-window .st-ps-target-acts { margin-inline-start: auto; }
+.st-ps-flat-stitch-window .st-ps-target-tools :is(strong,button),
+.st-ps-flat-stitch-window .st-ps-target-order :is(button,label) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.st-ps-flat-stitch-window .st-ps-target-tools strong {
+  font-weight: 650;
+  color: var(--psf-text);
+}
+.st-ps-flat-stitch-window .st-ps-target-tools :is(strong svg,[aria-pressed="true"],[aria-expanded="true"]) {
+  color: color-mix(in srgb, var(--psf-accent) 76%, var(--psf-text));
+}
+.st-ps-flat-stitch-window .st-ps-target-tools small {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--psf-accent-soft);
+  color: var(--psf-accent);
+  font-size: 11px;
+}
+@container ps-target (max-width: 380px) {
+  .st-ps-flat-stitch-window .st-ps-target-tools { margin-inline: 12px; }
+  .st-ps-flat-stitch-window .st-ps-target-order { padding-inline: 12px; }
+  .st-ps-flat-stitch-window .st-ps-target-tools:has([data-action="toggle-target-group-mode"]) .st-ps-target-acts:has(small, :nth-child(3)) svg { display: none; }
+}
+@container ps-target (max-width: 330px) {
+  .st-ps-flat-stitch-window :is(.st-ps-target-view,.st-ps-target-acts,.st-ps-target-order .st-ps-list-meta-left) { gap: 8px; }
+  .st-ps-flat-stitch-window .st-ps-target-tools button svg { display: none; }
+}
+@media (max-width: 899px) {
+  #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-col-right .st-ps-footer.is-flat {
+    border-radius: 14px 14px 0 0 !important;
+    border-bottom-color: var(--psf-border) !important;
+  }
+  .st-ps-flat-stitch-window .st-ps-col-right .st-ps-bottom-acts .st-ps-btn-sec {
+    border: 0;
+    padding: 0 6px;
+    background: transparent;
+    color: var(--psf-text-sec);
+  }
+  .st-ps-flat-stitch-window .st-ps-col-right .st-ps-bottom-acts .st-ps-btn-pri {
+    padding: 0 11px;
+    border-radius: 999px;
+  }
+}

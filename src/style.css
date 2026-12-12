@@ -15347,6 +15347,19 @@ html.stn-look.stn-look-warm .stm-rsp-modal {
   border-bottom: 0;
 }
 
+/* 正则 / 脚本按运行状态分区：先看见开关滑动，再淡出原行；不动画列表高度。 */
+@keyframes stm-rsp-leave {
+  from, 58% { opacity: 1; }
+  to { opacity: .42; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stm-rsp-row.is-leaving { animation: stm-rsp-leave 300ms ease-out forwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stm-rsp-sections .stm-rsp-row > .stn-switch span,
+  .stm-rsp-sections .stm-rsp-row > .stn-switch span::before { transition: none; }
+}
+
 .stm-rsp-row.dim .stm-rsp-row-title:not(.updatable) {
   color: var(--t2, var(--stnd-text2));
 }

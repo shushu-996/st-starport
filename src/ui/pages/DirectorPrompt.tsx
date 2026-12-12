@@ -57,7 +57,7 @@ export function DirectorPreferences({mobile, cfg}: {mobile: boolean; cfg: Illust
     </button>;
   });
   if (mobile) return <details class="sp-dir-card" open>
-    <summary><b>自定义导演偏好与全局附加正/负面词</b><IllustStudioIcon name="angle"/></summary>
+    <summary><b>自定义导演偏好与全局附加正/负面词</b></summary>
     <div class="sp-dir-body">
       <div class="sp-dir-line"><b>镜头与风格</b><small>点选填入，可多选</small></div>
       <div class="sp-dir-lenses">{lenses}</div>

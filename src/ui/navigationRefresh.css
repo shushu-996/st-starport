@@ -436,6 +436,11 @@ html.stn-look.stn-look-light .stn-bgshade {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
+.stm-rsp-plugins-page .stm-rsp-check-row,
+.stm-rsp-ver-top {
+  flex-wrap: wrap;
+}
+
 .stm-rsp-ver-top {
   display: flex;
   align-items: center;

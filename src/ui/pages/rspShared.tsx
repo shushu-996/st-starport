@@ -10,7 +10,67 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { searchKey } from '../../core/text';
+import { toast } from '../../st/st';
 import { ImeSearchInput } from './LibraryWorkbench';
+
+export interface RspToggleFeedback {
+  section: boolean;
+  checked: boolean;
+  leaving: boolean;
+}
+
+type ToggleTicket = RspToggleFeedback & { timer?: number };
+
+/** 仅在开关会改变所在分区的列表里使用。立即写入，原行先留一下，让拨动看得见。 */
+export function useRspToggleFeedback() {
+  const [rows, setRows] = useState(() => new Map<string, RspToggleFeedback>());
+  const writes = useRef(new Map<string, Promise<boolean>>());
+  const pending = useRef(new Map<string, ToggleTicket>());
+  useEffect(() => () => {
+    pending.current.forEach(ticket => window.clearTimeout(ticket.timer));
+    pending.current.clear();
+  }, []);
+
+  const toggle = async (
+    key: string,
+    { scope, section, checked, running = checked }: { scope: string; section: boolean; checked: boolean; running?: boolean },
+    save: () => Promise<boolean>,
+  ) => {
+    const start = performance.now();
+    const old = pending.current.get(key);
+    window.clearTimeout(old?.timer);
+    const from = old?.section ?? section;
+    const ticket: ToggleTicket = { section: from, checked, leaving: from !== running };
+    pending.current.set(key, ticket);
+    setRows(new Map(pending.current));
+
+    // 同一来源的正则会写整张表。只等前一次写入，不等动画，也不锁住其他开关。
+    const previous = writes.current.get(scope);
+    const write = async () => {
+      try {
+        if (previous) await previous;
+        return await save();
+      } catch {
+        toast('warning', '开关未能保存，请重试。');
+        return false;
+      }
+    };
+    const request = write();
+    writes.current.set(scope, request);
+    const ok = await request;
+    if (writes.current.get(scope) === request) writes.current.delete(scope);
+
+    if (pending.current.get(key) !== ticket) return false; // 已经反向拨回或离开这页
+    const release = () => {
+      pending.current.delete(key);
+      setRows(new Map(pending.current));
+    };
+    if (!ok) release();
+    else ticket.timer = window.setTimeout(release, Math.max(50, 300 - (performance.now() - start)));
+    return ok;
+  };
+  return { rows, toggle };
+}
 
 export function RspModal({
   title,

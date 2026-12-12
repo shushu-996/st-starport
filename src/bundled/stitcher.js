@@ -116,6 +116,7 @@ const state = {
   manageBatchTargetRow: '1',
   wbAutoSyncOrderOnMove: true,
   wbOrderSortDir: 'asc', // 'asc' | 'desc'
+  wbSourceOrderSortDir: 'asc', // A 的浏览顺序与 B、排序管理互不影响
   mode: 'preset', // 'preset' | 'worldbook' | 'convert'
   convertDir: 'preset_to_wb', // 'preset_to_wb' | 'wb_to_preset'
   mobilePane: 'left', // 'left' | 'right'
@@ -5279,7 +5280,7 @@ function renderWbAdvancedStripHtml(rawEntry, uid, isOpen, { forDialog = false } 
   `;
 }
 
-function extractWorldbookInspectItems(worldData, customUidOrder = null) {
+function extractWorldbookInspectItems(worldData, customUidOrder = null, direction = 'asc') {
   const norm = ensureValidWorldbookObject(worldData || {});
   if (Array.isArray(customUidOrder) && customUidOrder.length > 0) {
     const out = [];
@@ -5299,7 +5300,7 @@ function extractWorldbookInspectItems(worldData, customUidOrder = null) {
   return Object.values(norm.entries)
     .sort(
       (a, b) =>
-        Number(a.order ?? 100) - Number(b.order ?? 100) ||
+        (direction === 'desc' ? -1 : 1) * (Number(a.order ?? 100) - Number(b.order ?? 100)) ||
         Number(a.displayIndex ?? a.uid) - Number(b.displayIndex ?? b.uid) ||
         a.uid - b.uid
     )
@@ -5348,6 +5349,30 @@ function analyzeWorldbookCollisions(selectedSourceEntries, targetWorldData) {
   return { sameTitleCount, overlappingKeyCount, byUid };
 }
 
+// 同一 Order 内保持原有相对位置。只为预览生成副本，不把查看顺序写回草稿。
+function sortedWbUids(draft, direction) {
+  const entries = draft.data.entries;
+  const sign = direction === 'desc' ? -1 : 1;
+  return [...draft.uidOrder].sort((a, b) =>
+    sign * (Number(entries[a]?.order ?? 100) - Number(entries[b]?.order ?? 100))
+  );
+}
+
+function getWbViewUids(draft, view = state.workspaceView) {
+  return view === 'stitch' && draft.previewOrderDir
+    ? sortedWbUids(draft, draft.previewOrderDir)
+    : draft.uidOrder;
+}
+
+// 只有明确插入、移位或重排时，才以眼前 B 的排列为起点。普通保存、导出仍使用原草稿。
+function useWbViewForMove(visibleOrder) {
+  const draft = state.wbDraft;
+  if (!draft?.previewOrderDir || state.workspaceView !== 'stitch') return;
+  draft.uidOrder = visibleOrder ?? getWbViewUids(draft);
+  state.wbOrderSortDir = draft.previewOrderDir;
+  draft.previewOrderDir = null;
+}
+
 function syncWbDraftDisplayIndexFromUidOrder() {
   if (!state.wbDraft) return;
   const entries = state.wbDraft.data.entries;
@@ -5385,6 +5410,8 @@ function renumberWbDraftOrdersFromUidOrder({
 
 function syncWbDraftOrdersFromUidOrder() {
   if (!state.wbDraft) return;
+  // 排序管理里也可能移动同一草稿，不能让旧的缝合预览遮住刚刚的变更。
+  state.wbDraft.previewOrderDir = null;
   if (state.wbAutoSyncOrderOnMove) {
     renumberWbDraftOrdersFromUidOrder({
       start: 10,
@@ -5500,7 +5527,9 @@ function resetWbDraftFromHost(force = false) {
   const sortedItems = extractWorldbookInspectItems(normalized);
   const uidOrder = sortedItems.map((x) => x.uid);
 
+  state.wbOrderSortDir = 'asc';
   state.wbDraft = {
+    previewOrderDir: null,
     baseName: targetName,
     baseSnapshot: deepClone(normalized),
     data: normalized,
@@ -5602,6 +5631,7 @@ function insertEntriesIntoWbDraft(
   }
 
   if (newlyPlacedUids.length > 0) {
+    useWbViewForMove();
     if (state.wbAnchorTargetUid === '__TOP__') {
       draft.uidOrder.unshift(...newlyPlacedUids);
     } else if (state.wbAnchorTargetUid === '__BOTTOM__') {
@@ -5648,7 +5678,7 @@ function reorderWbDraftItemsRelative(sourceUids, targetUid, pos = 'before') {
 
   const curOrder = extractWorldbookInspectItems(
     state.wbDraft.data,
-    state.wbDraft.uidOrder
+    getWbViewUids(state.wbDraft)
   ).map((x) => x.uid);
   const moving = curOrder.filter((u) => moveSet.has(u));
   if (moving.length === 0) return [];
@@ -5668,6 +5698,7 @@ function reorderWbDraftItemsRelative(sourceUids, targetUid, pos = 'before') {
     }
   }
 
+  useWbViewForMove(curOrder);
   state.wbDraft.uidOrder = rest;
   syncWbDraftOrdersFromUidOrder();
   state.wbDraft.dirty = true;
@@ -5684,7 +5715,7 @@ function moveWbDraftItemsToRow(sourceUids, targetOneBasedRow) {
 
   const curOrder = extractWorldbookInspectItems(
     state.wbDraft.data,
-    state.wbDraft.uidOrder
+    getWbViewUids(state.wbDraft)
   ).map((x) => x.uid);
   const moving = curOrder.filter((u) => moveSet.has(u));
   if (moving.length === 0) return [];
@@ -5694,6 +5725,7 @@ function moveWbDraftItemsToRow(sourceUids, targetOneBasedRow) {
   const spliceIdx = Math.max(0, Math.min(rest.length, desiredRow - 1));
   rest.splice(spliceIdx, 0, ...moving);
 
+  useWbViewForMove(curOrder);
   state.wbDraft.uidOrder = rest;
   syncWbDraftOrdersFromUidOrder();
   state.wbDraft.dirty = true;
@@ -5702,18 +5734,9 @@ function moveWbDraftItemsToRow(sourceUids, targetOneBasedRow) {
 
 function sortWbDraftByOrderDirection(direction = 'asc') {
   if (!state.wbDraft) return;
-  const entries = state.wbDraft.data.entries;
-  const prevRank = new Map(state.wbDraft.uidOrder.map((u, i) => [u, i]));
-  const sign = direction === 'desc' ? -1 : 1;
   state.wbOrderSortDir = direction === 'desc' ? 'desc' : 'asc';
-  state.wbDraft.uidOrder = [...state.wbDraft.uidOrder].sort((ua, ub) => {
-    const ea = entries[String(ua)];
-    const eb = entries[String(ub)];
-    const oa = Number(ea?.order ?? 100);
-    const ob = Number(eb?.order ?? 100);
-    if (oa !== ob) return sign * (oa - ob);
-    return (prevRank.get(ua) ?? 0) - (prevRank.get(ub) ?? 0);
-  });
+  state.wbDraft.previewOrderDir = null;
+  state.wbDraft.uidOrder = sortedWbUids(state.wbDraft, state.wbOrderSortDir);
   syncWbDraftDisplayIndexFromUidOrder();
   state.wbDraft.dirty = true;
 }
@@ -5725,6 +5748,7 @@ function updateSingleWbDraftEntryOrder(uid, newOrderValue, { resortList = true }
   if (!entry) return false;
   const parsed = Number(newOrderValue);
   if (!Number.isFinite(parsed)) return false;
+  if (resortList) useWbViewForMove();
   entry.order = Math.trunc(parsed);
   if (resortList) {
     sortWbDraftByOrderDirection(state.wbOrderSortDir || 'asc');
@@ -5755,14 +5779,14 @@ function reorderWbDraftEntry(sourceUid, targetUid, pos = 'before') {
 
 function stepMoveWbDraftEntry(uid, direction) {
   if (!state.wbDraft) return;
-  const order = state.wbDraft.uidOrder;
+  const order = getWbViewUids(state.wbDraft);
   const idx = order.indexOf(Number(uid));
   if (idx < 0) return;
   const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
   if (swapIdx < 0 || swapIdx >= order.length) return;
-  const tmp = order[idx];
-  order[idx] = order[swapIdx];
-  order[swapIdx] = tmp;
+  useWbViewForMove(order);
+  const uids = state.wbDraft.uidOrder;
+  [uids[idx], uids[swapIdx]] = [uids[swapIdx], uids[idx]];
   syncWbDraftOrdersFromUidOrder();
   state.wbDraft.dirty = true;
 }
@@ -6859,7 +6883,7 @@ function getCheckedPresetScriptsInOrder() {
 
 function getFilteredWorldbookSourceItems() {
   const srcData = getActiveWorldbookSourceDataSync();
-  const allItems = extractWorldbookInspectItems(srcData);
+  const allItems = extractWorldbookInspectItems(srcData, null, state.wbSourceOrderSortDir);
   const q = state.wbSourceSearch.trim().toLowerCase();
 
   return allItems.filter((item) => {
@@ -6876,7 +6900,7 @@ function getFilteredWorldbookSourceItems() {
 
 function getCheckedWorldbookEntriesInOrder() {
   const srcData = getActiveWorldbookSourceDataSync();
-  const allItems = extractWorldbookInspectItems(srcData);
+  const allItems = extractWorldbookInspectItems(srcData, null, state.wbSourceOrderSortDir);
   return allItems.filter((item) => state.selectedWbItemUids.has(item.uid));
 }
 
@@ -7451,7 +7475,7 @@ function describeCurrentTargetAnchorLabel() {
   }
   resetWbDraftFromHost(false);
   const ordered = state.wbDraft
-    ? extractWorldbookInspectItems(state.wbDraft.data, state.wbDraft.uidOrder)
+    ? extractWorldbookInspectItems(state.wbDraft.data, getWbViewUids(state.wbDraft))
     : [];
   if (state.wbAnchorTargetUid === '__TOP__') return '列表最顶部';
   if (state.wbAnchorTargetUid === '__BOTTOM__') return '列表最末尾';
@@ -7563,7 +7587,7 @@ function renderInsertPositionPickerPopoverHtml() {
     resetWbDraftFromHost(false);
     const draft = state.wbDraft;
     const ordered = draft
-      ? extractWorldbookInspectItems(draft.data, draft.uidOrder)
+      ? extractWorldbookInspectItems(draft.data, getWbViewUids(draft))
       : [];
     curAnchorTarget = String(state.wbAnchorTargetUid ?? '__BOTTOM__');
     curAnchorPos = state.wbAnchorPos || 'after';
@@ -7994,7 +8018,7 @@ function syncTargetFindInDom(modal, kind, { scrollToCurrent = true } = {}) {
   } else {
     const draft = state.wbDraft;
     const orderedItems = draft
-      ? extractWorldbookInspectItems(draft.data, draft.uidOrder)
+      ? extractWorldbookInspectItems(draft.data, getWbViewUids(draft))
       : [];
     hits = getWbTargetFindHits(orderedItems);
     safeIdx = hits.length > 0 ? ((state.wbTargetFindIdx % hits.length) + hits.length) % hits.length : 0;
@@ -8371,6 +8395,16 @@ function renderPresetSourcePaneHtml() {
   `;
 }
 
+function renderWbOrderToggle(side, direction) {
+  const desc = direction === 'desc';
+  const title = (side === 'source' ? 'A' : 'B') + ' 切换为' + (desc ? '升序' : '降序') + '，只改变显示顺序';
+  return `<button type="button" class="st-ps-wb-order-toggle" data-action="preview-wb-order"
+      data-side="${side}" data-dir="${desc ? 'asc' : 'desc'}" title="${title}">
+    Order ${desc ? '降序' : '升序'}
+    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="${desc ? 'M8 2v12m-5-5 5 5 5-5' : 'M8 14V2M3 7l5-5 5 5'}"/></svg>
+  </button>`;
+}
+
 function renderWorldbookSourcePaneHtml() {
   const desktopSplit = isDesktopSplitView();
   const stagedSrcUids = desktopSplit ? getStagedSourceWbUidSet() : new Set();
@@ -8480,7 +8514,7 @@ function renderWorldbookSourcePaneHtml() {
           </div>
           <div class="st-ps-list-meta">
             <div class="st-ps-list-meta-left">
-              <span class="st-ps-meta-strong">Order 升序 ↑</span>
+              ${renderWbOrderToggle('source', state.wbSourceOrderSortDir)}
             </div>
             <div class="st-ps-list-meta-right">
               <button type="button" class="st-ps-meta-link" data-action="open-external-json" data-expect="worldbook">+ 本地 JSON</button>
@@ -8523,6 +8557,25 @@ function renderStitchInsertionStrip({ position, edgeLabel, positionAction, inser
       </div>
     </div>
   `;
+}
+
+// B 的预览工具与保存操作分开；不重复显示上方已有的操作说明。
+function renderTargetTools({ preset, showHistory, count, dirty, canBackup, viewActions = '' }) {
+  const kind = preset ? 'preset' : 'wb';
+  return `<div class="st-ps-target-tools" role="group" aria-label="${preset ? '目标 B' : '目标书 B'} 排序预览">
+    <div class="st-ps-target-view">
+      ${viewActions || `<strong><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h9M3 10h7M3 15h5M15 4v12m-3-3 3 3 3-3"/></svg>排序预览</strong>`}
+    </div>
+    <div class="st-ps-target-acts">
+      <button type="button" class="st-ps-meta-link" data-action="toggle-${kind}-history-drawer" aria-expanded="${showHistory}">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 4 3 8l4 4M3 8h9a5 5 0 0 1 0 10h-2"/></svg>拆回${count ? `<small>${count}</small>` : ''}
+      </button>
+      ${dirty ? `<button type="button" class="st-ps-meta-link" data-action="reset-${kind}-draft" title="放弃未保存的修改">重置</button>` : ''}
+      ${canBackup ? `<button type="button" class="st-ps-meta-link" data-action="backup-base-${kind}">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 12v4h14v-4"/></svg>备份
+      </button>` : ''}
+    </div>
+  </div>`;
 }
 
 function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
@@ -9004,27 +9057,18 @@ function renderPresetTargetPaneHtml({ fromWorldbookConvert = false } = {}) {
   return `
     <div class="st-ps-pane is-flat-surface">
       <div class="st-ps-flat-controls">
-        <div class="st-ps-section-bar">
-          <div class="st-ps-section-head-left">
-            <span class="st-ps-section-title">目标 B 排序预览</span>
-            <span class="st-ps-section-sub">新缝入条目可直接 ↑↓ 移位或拆回</span>
-          </div>
-          <div class="st-ps-section-head-acts">
-            ${
-              tgtGroupModel.hasGroups
-                ? `<button type="button" class="st-ps-meta-link ${useTargetGroupedView ? 'is-active' : ''}" data-action="toggle-target-group-mode">${useTargetGroupedView ? `分组(${tgtGroupModel.groupCount})` : '平铺'}</button>`
-                : ''
-            }
-            <button type="button" class="st-ps-meta-link ${state.presetShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-preset-history-drawer">拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</button>
-            ${draft?.dirty ? `<button type="button" class="st-ps-meta-link" data-action="reset-preset-draft">重置</button>` : ''}
-            <button type="button" class="st-ps-meta-link" data-action="backup-base-preset">备份</button>
-            ${
-              useTargetGroupedView && targetGroupEntries.length > 0
-                ? `<button type="button" class="st-ps-meta-link" data-action="${anyTargetGroupExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${anyTargetGroupExpanded ? '分组收起' : '分组展开'}</button>`
-                : ''
-            }
-          </div>
-        </div>
+        ${renderTargetTools({
+          preset: true, showHistory: state.presetShowHistoryDrawer,
+          count: totalUnsewBadgeCount, dirty: draft?.dirty, canBackup: true,
+          viewActions: tgtGroupModel.hasGroups ? `
+            <button type="button" class="st-ps-meta-link" aria-pressed="${useTargetGroupedView}" data-action="toggle-target-group-mode" title="切换分组和平铺">
+              <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg>${useTargetGroupedView ? `分组(${tgtGroupModel.groupCount})` : '平铺'}
+            </button>
+            ${useTargetGroupedView && targetGroupEntries.length > 0
+              ? `<button type="button" class="st-ps-meta-link" data-action="${anyTargetGroupExpanded ? 'collapse-all-target-groups' : 'expand-all-target-groups'}">${anyTargetGroupExpanded ? '分组收起' : '分组展开'}</button>`
+              : ''}
+          ` : '',
+        })}
 
         ${historyDrawerHtml}
 
@@ -9141,7 +9185,7 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
   const pendingLeftCount = pendingLeftItems.length;
 
   const orderedItems = draft
-    ? extractWorldbookInspectItems(draft.data, draft.uidOrder)
+    ? extractWorldbookInspectItems(draft.data, getWbViewUids(draft))
     : [];
 
   const wbFindHits = getWbTargetFindHits(orderedItems);
@@ -9326,17 +9370,10 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
   return `
     <div class="st-ps-pane is-flat-surface">
       <div class="st-ps-flat-controls">
-        <div class="st-ps-section-bar">
-          <div class="st-ps-section-head-left">
-            <span class="st-ps-section-title">目标书 B 排序预览</span>
-            <span class="st-ps-section-sub">移位自动同步 Order · 支持一键拆回</span>
-          </div>
-          <div class="st-ps-section-head-acts">
-            <button type="button" class="st-ps-meta-link ${state.wbShowHistoryDrawer ? 'is-active' : ''}" data-action="toggle-wb-history-drawer">拆回${totalUnsewBadgeCount ? `(${totalUnsewBadgeCount})` : ''}</button>
-            ${draft?.dirty ? `<button type="button" class="st-ps-meta-link" data-action="reset-wb-draft">重置</button>` : ''}
-            ${isBlankBase ? '' : `<button type="button" class="st-ps-meta-link" data-action="backup-base-wb">备份</button>`}
-          </div>
-        </div>
+        ${renderTargetTools({
+          preset: false, showHistory: state.wbShowHistoryDrawer,
+          count: totalUnsewBadgeCount, dirty: draft?.dirty, canBackup: !isBlankBase,
+        })}
 
         ${historyDrawerHtml}
 
@@ -9381,19 +9418,17 @@ function renderWorldbookTargetPaneHtml({ fromPresetConvert = false } = {}) {
         }
         ${
           orderedItems.length > 0
-            ? `<div class="st-ps-search-zone">
+            ? `<div class="st-ps-search-zone st-ps-target-order">
                 <div class="st-ps-list-meta">
                   <div class="st-ps-list-meta-left">
-                    <button type="button" class="st-ps-meta-strong" data-action="sort-wb-by-order" data-dir="${state.wbOrderSortDir === 'asc' ? 'desc' : 'asc'}">
-                      <span>Order ${state.wbOrderSortDir === 'desc' ? '降序 ↓' : '升序 ↑'}</span>
-                    </button>
-                    <label class="st-ps-meta-check">
+                    ${renderWbOrderToggle('target', draft.previewOrderDir || state.wbOrderSortDir)}
+                    <label class="st-ps-meta-check" title="移动条目时自动调整 Order">
                       <input type="checkbox" class="st-ps-cb" ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" />
                       <span>同步 Order</span>
                     </label>
                   </div>
                   <div class="st-ps-list-meta-right">
-                    <button type="button" class="st-ps-meta-link" data-action="renumber-wb-orders">顺排 Order</button>
+                    <button type="button" class="st-ps-meta-link" data-action="renumber-wb-orders" title="按当前顺序重新编号">顺排 Order</button>
                   </div>
                 </div>
               </div>`
@@ -11788,7 +11823,7 @@ function openOrExecuteInsertPositionPicker(pendingSpec) {
   if (!isUsingPresetTarget()) {
     resetWbDraftFromHost(false);
     const ordered = state.wbDraft
-      ? extractWorldbookInspectItems(state.wbDraft.data, state.wbDraft.uidOrder)
+      ? extractWorldbookInspectItems(state.wbDraft.data, getWbViewUids(state.wbDraft))
       : [];
     if (ordered.length === 0) {
       executeInsertAtPickedPosition('__BOTTOM__', 'after');
@@ -11915,7 +11950,7 @@ function executeInsertAtPickedPosition(targetVal, posVal) {
   } else {
     resetWbDraftFromHost(false);
     const orderedBefore = state.wbDraft
-      ? extractWorldbookInspectItems(state.wbDraft.data, state.wbDraft.uidOrder)
+      ? extractWorldbookInspectItems(state.wbDraft.data, getWbViewUids(state.wbDraft))
       : [];
     if (orderedBefore.length === 0) {
       posDesc = '空白世界书起始处';
@@ -12538,7 +12573,7 @@ function commitRowJumpFromInput(inputEl) {
     const uid = Number(inputEl.getAttribute('data-uid'));
     if (!Number.isInteger(uid) || !state.wbDraft) return;
     const total = state.wbDraft.uidOrder.length;
-    const curIdx = state.wbDraft.uidOrder.indexOf(uid);
+    const curIdx = getWbViewUids(state.wbDraft).indexOf(uid);
     const clampedTarget = Math.min(Math.max(1, total), desiredRow);
     if (curIdx < 0 || curIdx + 1 === clampedTarget) {
       inputEl.value = String(curIdx >= 0 ? curIdx + 1 : 1);
@@ -13952,6 +13987,20 @@ function bindModalDelegatedEvents(modal) {
       }
       return;
     }
+    if (action === 'preview-wb-order') {
+      ev.stopPropagation();
+      const dir = actionEl.dataset.dir === 'desc' ? 'desc' : 'asc';
+      if (actionEl.dataset.side === 'source') state.wbSourceOrderSortDir = dir;
+      else if (state.wbDraft) {
+        state.wbDraft.previewOrderDir = dir;
+        state.wbTargetFindIdx = 0;
+      }
+      renderWorkbenchModal();
+      if (ev.detail === 0) {
+        modal.querySelector(`[data-action="preview-wb-order"][data-side="${actionEl.dataset.side}"]`)?.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (action === 'sort-wb-by-order') {
       const dir = actionEl.getAttribute('data-dir') === 'desc' ? 'desc' : 'asc';
       sortWbDraftByOrderDirection(dir);
@@ -13965,6 +14014,7 @@ function bindModalDelegatedEvents(modal) {
       return;
     }
     if (action === 'renumber-wb-orders') {
+      useWbViewForMove();
       renumberWbDraftOrdersFromUidOrder({
         start: 10,
         step: 10,
@@ -16654,4 +16704,4 @@ export async function openStandaloneStitcherModal(initialMode = 'preset', target
   await openWorkbenchModal(initialMode);
 }
 
-export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, movePresetGroupBlock, stepPresetItemInGroupedOrder };
+export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, extractWorldbookInspectItems, getWbViewUids, movePresetGroupBlock, stepPresetItemInGroupedOrder };

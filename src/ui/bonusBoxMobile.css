@@ -147,6 +147,7 @@
   .sp-bb .stm-bonus-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .sp-bb .bb-tools, .sp-bb .bb-stack { gap: 8px; }
   .sp-bb .bb-actions { gap: 5px; }
+  .sp-bb .bb-tools > .bb-actions { flex-wrap: wrap; }
   .sp-bb .bb-actions button, .sp-bb .bb-batch button, .sp-bb .bb-options button {
     height: 26px; padding: 0 8px; border-radius: 8px; font-size: 11.5px;
   }
@@ -186,6 +187,8 @@
 }
 @media (max-width: 355px) {
   .sp-bb .bb-actions button { padding-inline: 6px; }
+  .sp-bb .bb-tools > .bb-actions { gap: 4px; }
+  .sp-bb .bb-tools > .bb-actions button:not(.bb-more) { padding-inline: 4px; }
   .sp-bb .bb-cast { gap: 5px; }
   .sp-bb .bb-between { flex-wrap: wrap; gap: 5px; }
   .sp-bb .bb-options, .sp-bb .bb-wrap { row-gap: 5px; }

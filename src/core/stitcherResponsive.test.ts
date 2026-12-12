@@ -7,6 +7,14 @@ const loadText = async (relFromTestDir: string): Promise<string> => {
 };
 
 describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', () => {
+  it('uses real Order buttons in both stitch panes, not a static label or the edit action', async () => {
+    const js = await loadText('../bundled/stitcher.js');
+    expect(js).toContain("renderWbOrderToggle('source',");
+    expect(js).toContain("renderWbOrderToggle('target',");
+    expect(js).toMatch(/<button[^>]+data-action="preview-wb-order"/);
+    expect(js).toContain("if (action === 'preview-wb-order')");
+  });
+
   it('keeps mobile drag handles >= 32px with touch-action: none and removes 16px narrow handle', async () => {
     const stitcherCss = await loadText('../bundled/stitcher.css');
     expect(stitcherCss).not.toMatch(/\.st-ps-manage-row\s+\.st-ps-drag-handle\s*\{\s*width:\s*16px;/);

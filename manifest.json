@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.150.js",
-  "css": "dist/style-3.3.2-test.150.css",
+  "js": "dist/entry-3.3.2-test.151.js",
+  "css": "dist/style-3.3.2-test.151.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.150",
+  "version": "3.3.2-test.151",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "补回预设与世界书的缝合提示，生成参数和人设生效预览跟随主题；星绘合并画风编辑，恢复 NAI 解析台入口并修番外工坊；星声按实际可用音色显示。"
+  "stn_whats_new": "预设和世界书精简排 B 界面，世界书升降序可点且只影响预览；正则与脚本先显开关反馈再归类；特典一键展开收起，导演标题对齐；扩展检查不再等慢项或更新说明。"
 }
