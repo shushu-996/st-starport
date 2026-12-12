@@ -85,7 +85,7 @@ export function SelectionIllustDialog() {
 
   const channelOptions = st.open ? listSubApiChannelOptions() : [];
   const savedChannelId = cfg.selectionChannelId || 'auto-sub';
-  const activeChannelOpt = channelOptions.find((o) => o.id === savedChannelId) ?? (savedChannelId.startsWith('acu:') ? {id:savedChannelId,isSubApi:true,shortLabel:'数据库代发'} : channelOptions[0]);
+  const activeChannelOpt = channelOptions.find((o) => o.id === savedChannelId) ?? channelOptions[0];
   const rosterEntries = useMemo(
     () => (st.open ? getEffectiveChatRosterState({ targetFloor: st.mesId >= 0 ? st.mesId : undefined }).entries : []),
     [st.open, st.mesId, illustTick.value],
@@ -374,10 +374,10 @@ export function SelectionIllustDialog() {
                 type="button"
                 class="stm-subapi-cfg-btn"
                 disabled={loading}
-                title="前往「星绘 › 接口连接」配置独立副 API"
+                title="前往「星绘 › 导演模型」配置独立副 API"
                 onClick={() => {
                   handleClose();
-                  openStarPaint('conn');
+                  openStarPaint('director');
                 }}
               >
                 配副 API
@@ -1033,9 +1033,9 @@ export function SelectionIllustDialog() {
             <button
               type="button"
               class="stn-btn stn-btn-small"
-              onClick={handleClose}
+              onClick={handleReturnToChatSelectMore}
             >
-              取消
+              继续追加片段
             </button>
             <button
               type="button"
@@ -1043,7 +1043,7 @@ export function SelectionIllustDialog() {
               disabled={loading || drafts.length === 0}
               onClick={handleConfirmGenerate}
             >
-              <i class="fa-solid fa-palette" /> 确认生图（{drafts.length || 1} 张）
+              <i class="fa-solid fa-palette" /> 立即出图（{drafts.length || 1} 张）
             </button>
           </div>
         </div>

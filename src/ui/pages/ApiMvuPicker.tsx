@@ -1,4 +1,4 @@
-import { ApiChoices, DatabaseNotice } from './StudioConnections';
+import { ApiChoices } from './StudioConnections';
 import { useEffect, useState } from 'preact/hooks';
 import { applyVaultChannelToMvuSettings, normalizeMvuBaseUrl, toMvuStoredApiUrl } from '../../core/mvu';
 import { toast } from '../../st/st';
@@ -125,7 +125,6 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
       }))},
     ]}
     footer={<button type="button" class="primary" onClick={() => setDialog('new')} disabled={busy}>＋ 新建连接</button>}>
-    <DatabaseNotice />
     {exposure === false && <div class="stm-api-v5-between stm-api-v5-note">
       <span>选酒馆原有的 API 配置需补填一次 Key</span>
       <button type="button" class="link" onClick={() => setDialog('help')}>如何免填 ›</button>

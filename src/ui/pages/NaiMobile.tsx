@@ -1,19 +1,18 @@
 import { useState } from 'preact/hooks';
-import { NAI_MODELS } from '../../core/illust';
+import { NAI_MODELS, isNaiV5Medium, naiSamplerOptions, resolveNaiSampler } from '../../core/illust';
 import { getIllustConfig, updateIllustConfig } from '../../tools/illust/engine';
 import { NaiQuotaBar } from '../NaiQuotaBar';
 import { StudioPicker } from './StudioConnections';
 
-const samplers = ['k_euler','k_euler_ancestral','k_dpmpp_2s_ancestral','k_dpmpp_2m','k_dpmpp_sde','k_dpmpp_2m_sde','ddim_v3'];
-
-export function NaiSampler({value, change, optional, fixed}: {
-  value:string; change:(v:string)=>void; optional?:boolean; fixed?:boolean;
+export function NaiSampler({value, change, optional, model}: {
+  value: string; change: (value: string) => void; optional?: boolean; model: string;
 }) {
-  const selected = fixed ? 'k_euler_ancestral' : value || (optional ? '' : 'k_euler_ancestral');
-  return <select class="text_pole stn-select" disabled={fixed} value={selected} onChange={e=>change(e.currentTarget.value)}>
-    {optional && <option value="">不绑定</option>}
-    {selected && !samplers.includes(selected) && <option value={selected}>{selected}（原配置）</option>}
-    {samplers.map(s=><option key={s} value={s}>{s}</option>)}
+  const fixed = isNaiV5Medium(model);
+  const options = naiSamplerOptions(model);
+  const selected = optional && !fixed && !options.some(([id]) => id === value) ? '' : resolveNaiSampler(model, value);
+  return <select class="text_pole stn-select" disabled={fixed} value={selected} onChange={e => change(e.currentTarget.value)}>
+    {optional && !fixed && <option value="">不绑定</option>}
+    {options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
   </select>;
 }
 

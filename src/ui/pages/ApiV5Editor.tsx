@@ -14,8 +14,9 @@ const EXAMPLES = [
   'https://relay.example.com/v1 a8f9e2c4b6d103948576a1b2c3d4e5f6 gemini-2.5-pro',
 ];
 
-export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
+export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved }: {
   initial?: Partial<ApiVaultEntry>; mode?: ApiMode; onClose: () => void;
+  onSaved?: (entry: ApiVaultEntry, key: string) => void | Promise<void>;
   onApplyMvu?: (entry: ApiVaultEntry, key: string) => void;
 }) {
   const fieldId = useId();
@@ -63,6 +64,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
         const saved = await saveApiVaultEntry({ ...entry, mode }, { activate: apply && !onApplyMvu });
         if (apply && onApplyMvu) onApplyMvu(saved, entry.apiKey);
         else if (apply) await applyApiVaultEntry(saved, entry.apiKey);
+        await onSaved?.(saved, entry.apiKey);
         toast('success', chat ? '已保存到酒馆' : '已保存到 Luker');
         onClose();
       } else {
@@ -151,7 +153,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu }: {
         </select>}
         {status && <p class={`stm-api-v5-feedback ${status.error ? 'is-error' : 'is-success'}`}
           role={status.error ? 'alert' : 'status'}>{status.text}</p>}
-        {chat && <div class="stm-api-v5-divider">
+        {chat && !onSaved && <div class="stm-api-v5-divider">
           <label class="stm-api-v5-between"><b>{onApplyMvu ? '保存后立即应用到 MVU 副 API' : '保存后立即切换为当前主连接'}</b>
             <input type="checkbox" checked={apply} onChange={(event) => setApply(event.currentTarget.checked)} />
           </label>

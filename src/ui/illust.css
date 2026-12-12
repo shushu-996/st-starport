@@ -5091,7 +5091,7 @@
   gap: 8px;
   padding: 14px 16px;
   border-radius: 16px;
-  background: var(--stnd-bg1, var(--stn-surface, #1a1f2e));
+  background: var(--stnd-bg2);
   border: 1px solid var(--hair, rgba(160, 176, 210, 0.2));
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56);
   color: var(--t1, #eceff4);
@@ -5140,7 +5140,7 @@
   gap: 8px;
   padding: 8px 11px;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--stn-surface, #1d2333) 96%, transparent);
+  background: color-mix(in srgb, var(--stnd-bg2) 96%, transparent);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
@@ -5364,7 +5364,7 @@
 }
 
 .stm-bonus-top-tabs > button.active {
-  background: var(--stn-surface, #242b3d);
+  background: var(--stnd-bg2);
   color: var(--t1);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }

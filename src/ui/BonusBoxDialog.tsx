@@ -1,3 +1,5 @@
+import { MoreMenu } from './Menu';
+import { StudioNumber } from './StudioNumber';
 import { TextChannelPicker } from './pages/StudioConnections';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -146,6 +148,13 @@ export default function BonusBoxDialog() {
   // 抽盒参数态
   const [pickMode, setPickMode] = useState<'random' | 'manual'>('random');
   const [drawCount, setDrawCount] = useState<number>(() => bonus.drawCount || 1);
+  function changeDrawCount(raw: number) {
+    if (!Number.isFinite(raw)) return;
+    const next = Math.max(1, Math.min(20, Math.round(raw)));
+    setDrawCount(next);
+    updateBonusSettings({drawCount: next});
+  }
+
   const [catFilter, setCatFilter] = useState<string>('');
   const [manualThemeIds, setManualThemeIds] = useState<string[]>([]);
   const [manualSearch, setManualSearch] = useState('');
@@ -665,9 +674,9 @@ export default function BonusBoxDialog() {
                 <div class="stm-bonus-trigger-seg" role="radiogroup" aria-label="番外自动掉落模式">
                   {(
                     [
-                      ['off', '关闭自动掉落'],
-                      ['random', `随机掉落 (${bonus.dropChance}%)`],
-                      ['always', '每楼常驻必掉'],
+                      ['off', '关闭'],
+                      ['random', `随机 ${bonus.dropChance}%`],
+                      ['always', '每楼必掉'],
                     ] as const
                   ).map(([mode, label]) => (
                     <button
@@ -999,20 +1008,11 @@ export default function BonusBoxDialog() {
                     </label>
                     <label class="stn-field">
                       <span>一次连抽张数（同盒可翻页）</span>
-                      <div class="stm-style-view-seg">
-                        {[1, 2, 3].map((n) => (
-                          <button
-                            key={n}
-                            type="button"
-                            class={drawCount === n ? 'active' : ''}
-                            onClick={() => {
-                              setDrawCount(n);
-                              updateBonusSettings({ drawCount: n });
-                            }}
-                          >
-                            {n} 张
-                          </button>
-                        ))}
+                      <div class="stm-bonus-stepper">
+                        <button type="button" aria-label="减少连抽张数" disabled={drawCount<=1} onClick={()=>changeDrawCount(drawCount-1)}>−</button>
+                        <StudioNumber type="number" min={1} max={20} step={1} value={drawCount}
+                          aria-label="一次连抽张数" class="text_pole" onInput={event=>changeDrawCount(event.currentTarget.valueAsNumber)} />
+                        <button type="button" aria-label="增加连抽张数" disabled={drawCount>=20} onClick={()=>changeDrawCount(drawCount+1)}>+</button>
                       </div>
                     </label>
                   </div>
@@ -1182,48 +1182,14 @@ export default function BonusBoxDialog() {
                 >
                   <i class="fa-solid fa-list-check" /> {batchMode ? '退出批量' : '批量操作'}
                 </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-ghost stn-btn-small"
-                  onClick={() => {
-                    const allOpen = categories.every((c) => expandedCats.has(c.id));
-                    setExpandedCats(allOpen ? new Set() : new Set(categories.map((c) => c.id)));
-                  }}
-                >
-                  {categories.every((c) => expandedCats.has(c.id)) ? '全收起' : '全展开'}
-                </button>
-                <span style={{ flex: '1 1 auto' }} />
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-ghost stn-btn-small"
-                  title="选择 .json 文件一键导入自建或群友分享的番外词库（兼容星绘与冬雪版）"
-                  onClick={triggerQuickFileImport}
-                >
-                  <i class="fa-solid fa-file-import" /> 导入文件
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-ghost stn-btn-small"
-                  title="直接粘贴番外词库 JSON 文本导入"
-                  onClick={() => setBackupReq({ kind: 'bonus', action: 'import', initialPasteOpen: true })}
-                >
-                  <i class="fa-solid fa-paste" /> 粘贴导入
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-ghost stn-btn-small"
-                  onClick={() => setBackupReq({ kind: 'bonus', action: 'export' })}
-                >
-                  <i class="fa-solid fa-download" /> 导出
-                </button>
-                <button
-                  type="button"
-                  class="stn-btn stn-btn-ghost stn-btn-small"
-                  title="清空自建内容并还原出厂 32 套精雕词库（不影响开关与皮肤偏好）"
-                  onClick={() => void handleResetEntireLibrary()}
-                >
-                  <i class="fa-solid fa-rotate-left" /> 还原出厂
-                </button>
+                <MoreMenu title="词库操作" items={[
+                  {icon:'fa-arrows-up-down',text:categories.every(c=>expandedCats.has(c.id))?'全收起':'全展开',
+                    onClick:()=>setExpandedCats(categories.every(c=>expandedCats.has(c.id)) ? new Set() : new Set(categories.map(c=>c.id)))},
+                  {icon:'fa-file-import',text:'导入文件',onClick:triggerQuickFileImport},
+                  {icon:'fa-paste',text:'粘贴导入',onClick:()=>setBackupReq({kind:'bonus',action:'import',initialPasteOpen:true})},
+                  {icon:'fa-download',text:'导出',onClick:()=>setBackupReq({kind:'bonus',action:'export'})},
+                  {icon:'fa-rotate-left',text:'还原出厂',danger:true,onClick:()=>void handleResetEntireLibrary()},
+                ]}/>
               </div>
 
               {batchMode && (

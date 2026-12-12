@@ -582,9 +582,10 @@ export function NaiInspectorDialog() {
                     <Toggle checked={withThumb} onChange={setWithThumb} />
                   </div>
 
-                  <div class="stm-nai-cta-row">
+                  <div class="stm-nai-cta-row sp-nai-style-actions">
+                    <button type="button" class="stn-btn" onClick={()=>void copyText(prefixTags, '画师串')}>仅复制画师串</button>
                     <button type="button" class="stn-btn stn-btn-primary" disabled={savingStyle} onClick={() => { void onSaveStyle(); }}>
-                      <i class={`fa-solid ${savingStyle ? 'fa-spinner fa-spin' : 'fa-bookmark'}`} /> {savingStyle ? '正在保存…' : '保存进画风库并立即启用'}
+                      <i class={`fa-solid ${savingStyle ? 'fa-spinner fa-spin' : 'fa-bookmark'}`} /> {savingStyle ? '正在保存…' : '+ 存为画风预设'}
                     </button>
                   </div>
                 </div>

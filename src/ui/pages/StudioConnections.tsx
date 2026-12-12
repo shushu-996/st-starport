@@ -4,51 +4,69 @@ import type { ComponentChildren } from 'preact';
 import { toMvuStoredApiUrl } from '../../core/mvu';
 import { scanPluginApis } from '../../tools/studio/apiImport';
 import { apiVaultEntries, ensureApiVaultLoaded, isHttpApiUrl, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
-import { databaseAvailable } from '../../tools/studio/databaseApi';
+import { confirmText } from '../../st/st';
+import { deleteApiVaultEntry } from '../../tools/studio/apiVault';
+import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
 
-export function DatabaseNotice() {
-  return databaseAvailable() ? <p class="stm-api-v5-note">龙血玄黄只提供文本代发，不能导入 MVU。使用代发请到「星绘 → 导演模型 → 选择副 API」。</p> : null;
-}
-
-export type ApiChoice = { name: string; detail: string; select: () => void | Promise<void> };
+export type ApiChoice = { name: string; detail: string; select: () => void | Promise<void>; edit?: () => void; remove?: () => void };
 type Group = { label: string; items: ApiChoice[]; hint?: string };
 
-export function ApiChoices({groups, onClose, footer, children, busy, problem}: {
+export function ApiChoices({groups, onClose, footer, children, busy, problem, title = "选择副 API", controls}: {
   groups: Group[]; onClose: () => void; footer?: ComponentChildren; children?: ComponentChildren;
-  busy?: boolean; problem?: string;
+  busy?: boolean; problem?: string; title?: string; controls?: ComponentChildren;
 }) {
   const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const query = search.trim().toLowerCase();
   const results = groups.map(group => ({ ...group, items: group.items.filter(item =>
     [group.label, item.name, item.detail].join(' ').toLowerCase().includes(query)) })).filter(g => g.items.length);
-  return <ApiDialog title="选择副 API" onClose={onClose} busy={busy} footer={footer}>
+  return <ApiDialog title={title} onClose={onClose} busy={busy} footer={footer}>
     {children}
-    <ApiSearch value={search} onChange={setSearch} placeholder="搜索连接名称、插件或模型…" />
+    <ApiSearch value={search} onChange={value => {setSearch(value); setExpanded({});}} placeholder="搜索连接名称、插件或模型…" />
+    {controls}
     {problem && <p role="alert" class="stm-api-v5-note">{problem}</p>}
-    {results.map(group => <div key={group.label}>
-      <div class="stm-api-v5-between stm-api-v5-picker-head"><b>{group.label} ({group.items.length})</b><small>{group.hint}</small></div>
-      {group.items.map((item,i) => <div key={i} class="stm-api-v5-row">
-        <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.detail}</small></span>
-        <button type="button" class="primary" disabled={busy} onClick={() => void item.select()}>选用</button>
-      </div>)}
-    </div>)}
+    {results.map(group => {
+      const collapsible = group.label === '其他插件已填' || group.label === '酒馆 API 配置';
+      const open = !collapsible || (expanded[group.label] ?? Boolean(query));
+      const label = `${group.label} (${group.items.length})`;
+      return <div key={group.label}>
+        <div class="stm-api-v5-between stm-api-v5-picker-head">
+          {collapsible ? <button type="button" class="link stm-picker-group" aria-expanded={open}
+            onClick={() => setExpanded(previous => ({...previous, [group.label]: !open}))}>
+            <b>{label}</b><span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          </button> : <b>{label}</b>}
+          <small>{group.hint}</small>
+        </div>
+        {open && group.items.map((item, i) => <div key={i} class="stm-api-v5-row">
+          <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.detail}</small></span>
+          <div class="stm-picker-actions">
+            {item.edit && <button type="button" class="link" onClick={item.edit} disabled={busy}>编辑</button>}
+            {item.remove && <button type="button" class="link danger" onClick={item.remove} disabled={busy}>删除</button>}
+            <button type="button" class="primary" disabled={busy} onClick={() => void item.select()}>选用</button>
+          </div>
+        </div>)}
+      </div>;
+    })}
     {!results.length && <p class="stm-api-v5-empty">没有匹配的连接</p>}
   </ApiDialog>;
 }
 
-export function StudioPicker({onClose, kind, onPick, special = [], onDatabase, preset = ''}: {
+export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   onClose: () => void; kind: 'voice' | 'image' | 'director' | 'nai';
   onPick: (entry: ApiVaultEntry) => void | Promise<void>;
-  special?: ApiChoice[]; onDatabase?: (preset: string) => void; preset?: string;
+  special?: ApiChoice[]; onImport?: () => void | Promise<void>;
 }) {
   const [scanned] = useState(() => kind === 'nai' ? [] : scanPluginApis());
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [target,setTarget] = useState<ApiVaultEntry>();
   const [key,setKey] = useState('');
-  const [form,setForm] = useState<'list'|'new'|'preset'>('list');
-  const [name,setName] = useState(preset);
+  const [editing, setEditing] = useState<Partial<ApiVaultEntry>>();
+  const [activeGroup, setActiveGroup] = useState('');
+  const manage = Boolean(onImport) || kind === 'director';
+  const groupNames = [...new Set(apiVaultEntries.value.map(entry=>entry.group).filter(Boolean))];
+  const [form,setForm] = useState<'list'|'new'>('list');
   const [url,setUrl] = useState('');
   const [model,setModel] = useState('');
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
@@ -65,15 +83,13 @@ export function StudioPicker({onClose, kind, onPick, special = [], onDatabase, p
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  const database = onDatabase && databaseAvailable() ? [
-    {name:'龙血玄黄数据库', detail:'使用数据库当前配置代发文本', select:()=>{onDatabase(''); onClose();}},
-    {name:'指定数据库预设', detail:'按预设名称调用，无需填写密钥', select:()=>setForm('preset')},
-  ] : [];
-  if (form === 'preset') return <ApiDialog title="指定数据库预设" onClose={back}
-    footer={<button type="button" class="primary" disabled={!name.trim()} onClick={()=>{onDatabase?.(name.trim());onClose();}}>选用</button>}>
-    <label class="stm-api-v5-field">数据库未开放预设列表，请填写完整的 API 预设名
-      <input value={name} onInput={e=>setName(e.currentTarget.value)} /></label>
-  </ApiDialog>;
+  if (editing) return <ApiV5Editor initial={editing} onClose={()=>setEditing(undefined)}
+    onSaved={async (saved, supplied) => {
+      const url = saved.url || toMvuStoredApiUrl('',saved.source);
+      if (!isHttpApiUrl(url)) throw new Error('此连接没有可用于独立导演的接口地址');
+      await onPick({...saved,url,apiKey:supplied || await readApiEntryKey(saved)});
+      onClose();
+    }} />;
   if (target || form === 'new') return <ApiDialog title={target ? '补填一次密钥' : '新建连接'} busy={busy} onClose={back}
     footer={<button type="button" class="primary" disabled={busy || (target ? !key.trim() : !isHttpApiUrl(url.trim()))}
       onClick={()=>void pick(target ?? {id:'manual', name:new URL(url.trim()).hostname, source:'custom', group:'',
@@ -86,7 +102,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onDatabase, p
     {error && <p role="alert">{error}</p>}
   </ApiDialog>;
   const groups: Group[] = [
-    {label:'数据库代发',items:database}, {label:'已保存的接入点',items:special.map(option => ({...option,select:async()=>{
+    {label:'已保存的接入点',items:special.map(option => ({...option,select:async()=>{
       setBusy(true);
       try { await option.select(); onClose(); } catch(e) {setError((e as Error).message);} finally {setBusy(false);}
     }}))},
@@ -94,12 +110,34 @@ export function StudioPicker({onClose, kind, onPick, special = [], onDatabase, p
       name:item.name,detail:item.plugin+' · '+(item.model || item.url),select:()=>pick({...item,updatedAt:0}),
     }))},
     {label:'酒馆 API 配置',items:kind==='nai' ? [] : apiVaultEntries.value.flatMap(entry=>{
+      if (manage && activeGroup && entry.group!==activeGroup) return [];
       const url = entry.url.trim() || toMvuStoredApiUrl('',entry.source);
-      return isHttpApiUrl(url) ? [{name:entry.name,detail:entry.model || entry.group || url,select:()=>pick({...entry,url})}] : [];
+      if (!isHttpApiUrl(url)) return [];
+      return [{
+        name:entry.name, detail:[entry.group,entry.model || url].filter(Boolean).join(' · '),
+        select:()=>pick({...entry,url}),
+        ...(manage ? {
+          edit:()=>setEditing(entry),
+          remove:async()=>{
+            if (!await confirmText('删除 API 配置',entry.name,'删除')) return;
+            try { await deleteApiVaultEntry(entry.id); } catch(error) { setError((error as Error).message); }
+          },
+        } : {}),
+      }];
     })},
   ];
   return <ApiChoices groups={groups} busy={busy} problem={error} onClose={onClose}
-    footer={<button type="button" class="primary" onClick={()=>setForm('new')} disabled={busy}>＋ 新建连接</button>} />;
+    title={manage ? '副 API 与连接库' : '选择副 API'}
+    controls={manage && groupNames.length>0 && <div class="stm-picker-filters">
+      {['',...groupNames].map(group=><button type="button" key={group} aria-pressed={group===activeGroup}
+        onClick={()=>setActiveGroup(group)}>{group || '全部分组'}</button>)}
+    </div>}
+    footer={<>
+      {onImport && <button type="button" onClick={()=>void onImport()}>导入柏宝绘</button>}
+      <button type="button" class="primary" onClick={()=>manage ? setEditing({source:'custom'}) : setForm('new')} disabled={busy}>
+        {manage ? '＋ 新建渠道' : '＋ 新建连接'}
+      </button>
+    </>} />;
 }
 
 export function TextChannelPicker({options,value,disabled,onPick,follow}:{
@@ -110,12 +148,12 @@ export function TextChannelPicker({options,value,disabled,onPick,follow}:{
   const list=follow?[{id:'',label:'跟随星绘当前导演模型（默认）',shortLabel:'跟随星绘'},...options]:options;
   const scanned=useMemo(()=>open ? scanPluginApis() : [],[open]);
   useEffect(()=>{ if(open) void ensureApiVaultLoaded(); },[open]);
-  const groups:Group[]=['数据库代发','模型渠道'].map((label,i)=>({label,
-    items:list.filter(o=>o.id.startsWith('acu:')===(i===0)).map(o=>({
+  const groups: Group[] = ['模型渠道', '酒馆 API 配置'].map((label, i) => ({label,
+    items:list.filter(o => o.id.startsWith('vault:') === (i === 1)).map(o => ({
       name:o.shortLabel,detail:o.label,select:()=>{onPick(o.id);setOpen(false);}
     }))
   }));
-  groups.splice(1,0,{label:'其他插件已填',items:scanned.map(entry=>({
+  groups.splice(1, 0,{label:'其他插件已填',items:scanned.map(entry=>({
     name:entry.name,detail:entry.plugin+' · '+(entry.model || entry.url),
     select:()=>{
       const channel=importStudioChannel({name:entry.name,url:entry.url,key:entry.apiKey,model:entry.model},false);

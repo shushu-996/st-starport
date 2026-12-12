@@ -1,5 +1,4 @@
 import { rememberStyle } from '../../core/styleShortcuts';
-import { databaseAvailable, requestDatabaseText } from '../studio/databaseApi';
 /**
  * 剧情文生图运行时调度器：
  * - 调用酒馆当前聊天模型或独立 OpenAI 兼容小模型执行「分槽位 AI 导演」与「人设外貌 Tag 一键提炼」；
@@ -72,6 +71,7 @@ import {
   isNaiV4Family,
   isNaiV5,
   isNaiV5Medium,
+  resolveNaiSampler,
   isStoryChatMessage,
   isValidDirectorModeId,
   MAX_MULTI_SELECTION_PASSAGES,
@@ -259,7 +259,7 @@ export function bumpIllust(): void {
 const LOCAL_ILLUST_PREFS_KEY = 'stn-illust-prefs-v1';
 const SAFE_MIRROR_KEYS: (keyof IllustConfig)[] = [
   'enabled', 'autoGenerate', 'autoGeneratePaused', 'placement', 'backend', 'activeStyleId',
-  'directorSource', 'directorDatabasePreset', 'directorPresetMode', 'directorPresetName',
+  'directorSource', 'directorPresetMode', 'directorPresetName',
   'directorApiUrl', 'directorModel', 'directorReasoningEffort', 'directorStream', 'directorTemperature',
   'directorCustomHeaders', 'directorCustomBody', 'directorMergeSystemUser', 'directorTransport',
   'orientationMode', 'portraitWidth', 'portraitHeight', 'landscapeWidth', 'landscapeHeight',
@@ -3199,7 +3199,7 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
     ? saved.find((c) => normalizeOpenAiBaseUrl(c.url) === curCustomBase && (c.model || '').trim() === (cfg.directorModel || '').trim())
     : undefined;
 
-  const autoTarget = cfg.directorSource === 'database' ? {label:cfg.directorDatabasePreset || '数据库代发',model:''} : resolveSubApiEndpoint('auto-sub');
+  const autoTarget = resolveSubApiEndpoint('auto-sub');
   const options: SubApiChannelOption[] = [
     {
       id: 'auto-sub',
@@ -3212,14 +3212,6 @@ export function listSubApiChannelOptions(): SubApiChannelOption[] {
     },
   ];
 
-  if (databaseAvailable()) {
-    options.push({ id: 'acu:current', label: '龙血玄黄数据库 · 当前配置（仅文本）',
-      shortLabel: '数据库代发', isSubApi: true, model: '' });
-  }
-  if (databaseAvailable() && cfg.directorDatabasePreset?.trim()) {
-    const name = cfg.directorDatabasePreset.trim();
-    options.push({id:'acu:preset:'+name, label:'龙血玄黄数据库 · '+name, shortLabel:name, isSubApi:true, model:''});
-  }
   if (curCustomBase && !curMatchesSaved) {
     const m = cfg.directorModel.trim() || 'gpt-4o-mini';
     options.push({
@@ -3401,12 +3393,6 @@ export async function callDirectorModel(
 
   // 解析本次实际使用的副 API 终端（若有 channelChoiceId 则按独立副 API 路由，否则保持星绘全局 directorSource 行为）
   const explicitChoice = opts?.channelChoiceId !== undefined;
-  if (opts?.channelChoiceId?.startsWith('acu:preset:')) {
-    return raceWithAbort(requestDatabaseText(msgList, opts.channelChoiceId.slice('acu:preset:'.length)), opts.signal);
-  }
-  if (opts?.channelChoiceId === 'acu:current' || ((!explicitChoice || opts?.channelChoiceId === 'auto-sub') && cfg.directorSource === 'database')) {
-    return raceWithAbort(requestDatabaseText(msgList, opts?.channelChoiceId === 'acu:current' ? '' : cfg.directorDatabasePreset), opts?.signal);
-  }
   const subEndpoint: ResolvedSubApiEndpoint | null = explicitChoice
     ? await resolveSubApiCredentials(resolveSubApiEndpoint(opts.channelChoiceId || 'auto-sub'))
     : cfg.directorSource === 'custom'
@@ -3681,7 +3667,7 @@ async function generateViaNovelAIStProxy(
       height: cfg.height,
       steps: isNaiV5Medium(model) ? 14 : cfg.steps,
       scale: cfg.cfgScale,
-      sampler: isNaiV5Medium(model) ? 'k_euler_ancestral' : cfg.sampler || 'k_euler_ancestral',
+      sampler: resolveNaiSampler(model, cfg.sampler),
       seed,
       sm: cfg.naiSmea,
       sm_dyn: cfg.naiDyn,
@@ -3722,7 +3708,7 @@ async function generateViaNovelAIDirect(
   const v5 = isNaiV5(model);
   const v5Medium = isNaiV5Medium(model);
   const v4 = isNaiV4Family(model);
-  const sampler = v5Medium ? 'k_euler_ancestral' : (cfg.sampler || 'k_euler_ancestral');
+  const sampler = resolveNaiSampler(model, cfg.sampler);
   const steps = v5Medium ? 14 : cfg.steps;
   const skipCfg = naiSkipCfgAboveSigma(cfg.width, cfg.height, model, cfg.naiVarietyBoost);
 
@@ -4217,9 +4203,18 @@ export function applyDirectorChannel(id: string): DirectorChannel | null {
 export function deleteDirectorChannel(id: string): void {
   const cfg = getIllustConfig();
   const next = allDirectorChannels().filter((c) => c.id !== id);
+  if (cfg.activeDirectorChannelId !== id) {
+    updateIllustConfig({directorChannels:next});
+    return;
+  }
+  if (next[0]) {
+    applyDirectorChannel(next[0].id);
+    updateIllustConfig({directorChannels:next});
+    return;
+  }
   updateIllustConfig({
-    directorChannels: next,
-    ...(cfg.activeDirectorChannelId === id ? { activeDirectorChannelId: next[0]?.id ?? '' } : {}),
+    directorChannels:next, activeDirectorChannelId:'', directorApiUrl:'', directorApiKey:'', directorModel:'',
+    directorReasoningEffort:'', directorStream:false, directorCustomHeaders:'', directorCustomBody:'',directorMergeSystemUser:false,
   });
 }
 

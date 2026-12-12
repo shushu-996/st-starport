@@ -1,3 +1,4 @@
+import { useStudioMobile } from './useStudioMobile';
 /**
  * 星港 · 统一角色库（全局角色库 + 本卡角色库 + 参考图垫图）：
  * 1. 「参考图垫图」（仅打开角色卡时可见 · 同卡共享）：一行开关用本卡封面原图、一行开关用当前 User 头像垫图；
@@ -868,6 +869,7 @@ function RosterChipCard({
   onEdit: () => void;
   onToggleEnabled: (next: boolean) => void;
 }) {
+  const mobile = useStudioMobile();
   const chips = buildEntryChips(entry);
   const badge = entrySourceBadge(entry, scope);
   const isEnabled = entry.enabled !== false;
@@ -876,6 +878,20 @@ function RosterChipCard({
     if (batchMode && onToggleBatch) onToggleBatch();
     else onEdit();
   };
+
+  if (mobile) return <div class={`sp-roster-row ${!isEnabled ? 'is-off' : ''}`}>
+    {batchMode && <input type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch}/>}
+    {entry.refImage ? <img src={resolveImgSrc(entry.refImage)} alt="" loading="lazy"/>
+      : <span class="sp-roster-avatar" aria-hidden="true">{Array.from(entry.name)[0]}</span>}
+    <div>
+      <b>{entry.name}</b>{entry.refImage && <Tag tone="ok">参考图锁脸</Tag>}
+      <small title={entry.rawTags}>{chips.map(chip=>chip.value).join(' · ') || entry.rawTags || entry.nlLock || '待填写外貌'}</small>
+    </div>
+    {!batchMode && <>
+      <Toggle checked={isEnabled} title={isEnabled?'暂停角色':'启用角色'} onChange={onToggleEnabled}/>
+      <button type="button" class="stn-btn stn-btn-small" onClick={onEdit}>编辑</button>
+    </>}
+  </div>;
 
   return (
     <div
@@ -966,6 +982,7 @@ function RosterChipCard({
 }
 
 export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) {
+  const mobile = useStudioMobile();
   void illustTick.value;
   const c = ctx();
   const cfg = getIllustConfig();
@@ -1032,7 +1049,7 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
 
   const filteredGlobalList = globalList.filter((e) => matchRosterEntrySearch(e, searchQuery));
   const filteredCardList = dedupCardList.filter((e) => matchRosterEntrySearch(e, searchQuery));
-  const showSearchBar = globalList.length + dedupCardList.length >= 4 || Boolean(searchQuery.trim());
+  const showSearchBar = mobile || globalList.length + dedupCardList.length >= 4 || Boolean(searchQuery.trim());
 
   const cardThumb = char?.avatar ? (c.getThumbnailUrl?.('avatar', char.avatar) ?? thumbnailUrl(char.avatar)) : '';
   const userThumb = user.id ? personaThumb(user.id) : '';
@@ -1333,7 +1350,7 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
               title="批量勾选并一键删除不需要的自动建档或旧角色"
             >
               <i class="fa-solid fa-list-check" />
-              {batchMode ? '退出多选' : '多选删除'}
+              {batchMode ? '退出多选' : mobile ? '多选' : '多选删除'}
             </button>
           )}
           {hasCard && bookOnline && (
@@ -1357,9 +1374,11 @@ export function CharacterRosterSection({ scope }: { scope: 'card' | 'global' }) 
               title="扫描当前角色卡设定、关联世界书、柏宝书与近期对话，一键建立本卡全部角色外貌档案"
             >
               <i class={`fa-solid ${extractingAll ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} />
-              {extractingAll ? '识别中…' : 'AI 识别本卡人物'}
+              {extractingAll ? '识别中…' : mobile ? '提取外貌' : 'AI 识别本卡人物'}
             </button>
           )}
+          {mobile && <button type="button" class="stn-btn stn-btn-small stn-btn-primary"
+            onClick={()=>openCreateModal(hasCard?'card':'global')}>+ 新建</button>}
           <MoreMenu title="角色库选项" items={moreItems} />
         </span>
       }

@@ -49,7 +49,7 @@ export function ParagraphEditorDialog() {
   const origSlice = st.located?.rawSlice ?? '';
   const draft = versions[verIdx] ?? origSlice;
   const channelOptions = st.open ? listSubApiChannelOptions() : [];
-  const activeChannelOpt = channelOptions.find((o) => o.id === channelId) ?? (channelId.startsWith('acu:') ? {id:channelId,isSubApi:true,shortLabel:'数据库代发'} : channelOptions[0]);
+  const activeChannelOpt = channelOptions.find((o) => o.id === channelId) ?? channelOptions[0];
 
   useEffect(() => {
     if (!st.open) {

@@ -88,3 +88,6 @@ html.stn-look-light .ms-styles {
 .ms-grid.is-list .ms-pick small { display:none }
 .ms-grid.is-list .ms-star { right:26px; color:var(--ms-muted); text-shadow:none }
 .ms-grid.is-list :is(.ms-star,.ms-edit) { height:100% }
+.ms-styles > header .ms-fold-button {display:flex;gap:6px;align-items:center;color:inherit;margin:0;text-align:left}
+.ms-styles > header small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:42%}
+.ms-library-options {display:flex;gap:6px;justify-content:flex-end;padding:6px 10px}

@@ -1,4 +1,3 @@
-import { DatabaseNotice } from './StudioConnections';
 import { useEffect, useState } from 'preact/hooks';
 import { toMvuStoredApiUrl } from '../../core/mvu';
 import { currentCharacter, toast } from '../../st/st';
@@ -315,7 +314,6 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
             } else { close(); setSelected([]); }
             if (imported.length) toast('success', `已导入 ${imported.length} 条 API 配置`);
           })}>导入所选 ({selected.length})</button>}</>}>
-      <DatabaseNotice />
       {dialog.items.length ? <>
         <p class="stm-api-v5-note">已从 MVU、星绘、反代配置及其他插件中整理出以下已填接口，勾选即可导入连接库。</p>
         {dialog.items.map((item) => <label key={item.id} class="stm-api-v5-row">

@@ -20,10 +20,14 @@ type Props = {
   onNew: () => void;
   onInspect: () => void;
   cover: (path?: string) => string;
+  onImport: () => void;
+  onExport: () => void;
 };
 
-export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover}: Props) {
+export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover, onImport, onExport}: Props) {
   void illustTick.value;
+  const [expanded, setExpanded] = useState(true);
+  const [libraryMenu, setLibraryMenu] = useState(false);
   const library = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -72,9 +76,12 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover}
     <button type="button" class="ms-inspect" onClick={() => {close(); onInspect();}}>识图</button>
   </>;
   return <section class="ms-styles">
-    <header><b>画风预设</b><small>{presets.length} 套</small>
+    <header><button type="button" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+      <span aria-hidden="true">{expanded?'▾':'▸'}</span> <b>画风预设</b>
+    </button><small>{expanded ? presets.length+' 套' : current.name}</small>
       <button type="button" onClick={show}>全部 {presets.length} 套 ›</button>
     </header>
+    {expanded && <>
     <div class="ms-current">
       <strong style={background(current)}>{Array.from(title(current)).slice(0,2).join('')}</strong>
       <div><b>{current.name}</b><small>{description(current)}</small></div>
@@ -89,12 +96,18 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover}
         </button>)}
       </nav>
     </div>
+    </>}
     <dialog ref={library} class="ms-library" aria-label="全部画风预设" onClose={e => { if (!e.currentTarget.open) setOpen(false); }}
       onKeyDown={e => {if (e.key === 'Escape') e.stopPropagation();}}
       onClick={e => {if (e.target === library.current && e.clientY < e.currentTarget.getBoundingClientRect().top) close();}}>
       <header><b>全部画风预设 ({presets.length})</b>{actions}
+        <button type="button" aria-label="画风库选项" aria-expanded={libraryMenu} onClick={()=>setLibraryMenu(!libraryMenu)}>···</button>
         <button type="button" class="ms-close" aria-label="关闭" onClick={close}>×</button>
       </header>
+      {libraryMenu && <div class="ms-library-options">
+        <button type="button" onClick={()=>{setLibraryMenu(false);close();onImport();}}>勾选导入</button>
+        <button type="button" onClick={()=>{setLibraryMenu(false);close();onExport();}}>勾选导出</button>
+      </div>}
       <div class="ms-search">
         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
         <input type="search" aria-label="搜索画风" placeholder={`搜索 ${presets.length} 条画师串、标签…`}

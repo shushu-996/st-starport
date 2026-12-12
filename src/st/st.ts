@@ -380,8 +380,7 @@ export interface IllustConfig {
   placement: 'inline' | 'bottom';
   backend: IllustBackendId;
   activeStyleId: string;
-  directorSource: 'st' | 'custom' | 'database';
-  directorDatabasePreset?: string;
+  directorSource: 'st' | 'custom';
   /** 导演提示词组装方式：independent = 星绘独立分层组装（省 Token 且命中前缀缓存）；current-preset = 使用酒馆当前对话预设；named-preset = 使用指定酒馆对话预设 */
   directorPresetMode?: DirectorPresetMode;
   /** 当 directorPresetMode === 'named-preset' 时选用的酒馆对话预设名称 */
@@ -669,6 +668,7 @@ export interface StnSettings {
   quoteMarks: Record<string, QuoteMarkItem>;
   /** NovelAI Vibe 氛围参考库（键：vibe id；编码正文存 `/user/files/` 或本地 IndexedDB） */
   vibes: Record<string, VibeItem>;
+  vibeGroupPrefs?: {names: string[]; pinned: string[]; recent: string[]};
   /** 全局正则自定义分组（服务端同步，键：全局正则 id，值：分组名） */
   regexGroups?: Record<string, string>;
   /** 按聊天存档保存的 MVU 变量 SL 快照点（键：`char:<avatar>::<chatId>` 或 `group:<id>::<chatId>`） */

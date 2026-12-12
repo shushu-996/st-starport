@@ -518,3 +518,9 @@ describe('illustBonus (R3 32-preset parity), dual-track parsing, selective backu
     expect(animalBonusAssembled.fullPrompt).not.toMatch(/\b(?:1boy|boy|tall|muscular|tailored black suit)\b/i);
   });
 });
+
+it('keeps a twelve-image draw count through normalization and random selection', () => {
+  const config = normalizeBonusSettings({drawCount:12});
+  expect(config.drawCount).toBe(12);
+  expect(drawRandomBonusThemes(config, {count:12})).toHaveLength(12);
+});
