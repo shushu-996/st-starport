@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { allItems, compassItems, defaultItems, moveItem, type CompassKey, type CompassPrefs } from '../core/compass';
+import { allItems, compassDrop, compassItems, defaultItems, moveItem, type CompassKey, type CompassPrefs } from '../core/compass';
 import { isTextEntryTarget } from '../core/mobileViewportGuard';
 import './compass.css';
 
@@ -36,10 +36,11 @@ function Icon({ id }: { id: CompassKey | 'edit' }) {
 }
 
 /** The resting tab has a detailed dial; the open menu keeps its compact hub icon. */
-function CompassDial() {
+function CompassDial({ floating }: { floating: boolean }) {
   return <svg class="sp-dial" viewBox="0 0 46 48" fill="none" aria-hidden="true">
+    {floating ? <circle cx="23.5" cy="24" r="21.9" fill="var(--sp-paper)" stroke="var(--sp-quiet)" stroke-opacity=".55" stroke-width=".95" /> :
     <path d="M48 .7H44Q40 2.1 34 2.1H23.5A21.9 21.9 0 0 0 23.5 45.9H34Q40 45.9 44 47.3H48"
-      fill="var(--sp-paper)" stroke="var(--sp-quiet)" stroke-opacity=".55" stroke-width=".95" />
+      fill="var(--sp-paper)" stroke="var(--sp-quiet)" stroke-opacity=".55" stroke-width=".95" />}
     <g transform="translate(23.5 24)">
       <circle r="17.7" stroke="currentColor" stroke-width="1.05" fill="currentColor" fill-opacity=".09" />
       {Array.from({ length: 12 }, (_, i) => (
@@ -66,7 +67,7 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
   const [mode, setMode] = useState<'idle' | 'rail' | 'edit'>('idle');
   const [typing, setTyping] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; travel: number; moved: boolean }>();
+  const drag = useRef<{ id: number; x: number; y: number; pin: DOMRect; area: DOMRect; moved: boolean }>();
   const ignoreClick = useRef(false);
   const available = allItems.filter(id => shell || (id !== 'search' && id !== 'shelf'));
   const close = () => setMode('idle');
@@ -121,9 +122,14 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         const size = Math.max(0, Math.ceil(value)) + 'px';
         if (el.style.getPropertyValue('--sp-' + edge) !== size) el.style.setProperty('--sp-' + edge, size);
       };
-      inset('top', Math.max(offsetY, top) + 8);
-      inset('bottom', Math.max(form?.height ? window.innerHeight - form.top + 8 : 0,
-        vv ? window.innerHeight - vv.height - offsetY + 8 : 0));
+      // A theme can use a full-height form wrapper or a stale layout during IME
+      // dismissal. Do not reduce the rail to just its padding or the drag range to 0.
+      const height = vv?.height || window.innerHeight;
+      const topEdge = top < offsetY + height / 2 ? Math.max(offsetY, top) : offsetY;
+      const bottomEdge = offsetY + height;
+      const formTop = form?.height && form.top >= topEdge + 120 ? Math.min(bottomEdge, form.top) : bottomEdge;
+      inset('top', topEdge + 8);
+      inset('bottom', window.innerHeight - formTop + 8);
       inset('left', offsetX);
       inset('right', vv ? window.innerWidth - vv.width - offsetX : 0);
     };
@@ -131,19 +137,23 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
     if (nav) observer?.observe(nav);
     if (composer) observer?.observe(composer);
+    window.addEventListener('resize', update);
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);
     return () => {
       observer?.disconnect();
+      window.removeEventListener('resize', update);
       vv?.removeEventListener('resize', update);
       vv?.removeEventListener('scroll', update);
     };
   }, [typing, mode === 'edit', shell]);
 
   if (typing && mode !== 'edit') return null;
-  return <div class={'sp-compass' + (prefs.left ? ' is-left' : '') + (prefs.y > 0.5 ? ' is-up' : '')} ref={frame}
-    style={{ '--sp-offset': prefs.y * 100 + '%', '--sp-side': Math.min(prefs.y, 1 - prefs.y) }}>
-    {mode === 'idle' && <button type="button" class="sp-pin" aria-label="展开快捷入口" title="快捷入口 · 拖动可换边"
+  const floating = prefs.x !== undefined;
+  const xRatio = prefs.x ?? (prefs.left ? 0 : 1);
+  return <div class={'sp-compass' + (floating ? ' is-free' : prefs.left ? ' is-left' : '') + (prefs.y > 0.5 ? ' is-up' : '')} ref={frame}
+    style={{ '--sp-x': xRatio, '--sp-y': prefs.y, '--sp-side': Math.min(prefs.y, 1 - prefs.y) }}>
+    {mode === 'idle' && <button type="button" class="sp-pin" aria-label="展开快捷入口" title="快捷入口 · 自由拖动，靠近左右边缘吸附"
       onTouchStart={e => {
         // Suppress the emulated click so it cannot hit the first shortcut after the pin unmounts.
         if (e.cancelable && e.touches.length === 1) e.preventDefault();
@@ -152,7 +162,8 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         if (!e.isPrimary || e.button !== 0) return;
         ignoreClick.current = false;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: Math.max(1, frame.current!.clientHeight - e.currentTarget.offsetHeight), moved: false };
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY,
+          pin: e.currentTarget.getBoundingClientRect(), area: frame.current!.getBoundingClientRect(), moved: false };
       }}
       onPointerMove={e => {
         const d = drag.current;
@@ -160,7 +171,9 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         const x = e.clientX - d.x, y = e.clientY - d.y;
         if (!d.moved && Math.hypot(x, y) < (e.pointerType === 'touch' ? 12 : 7)) return;
         d.moved = true;
-        e.currentTarget.style.translate = x + 'px ' + y + 'px';
+        const dx = Math.max(d.area.left - d.pin.left, Math.min(x, d.area.right - d.pin.right));
+        const dy = Math.max(d.area.top - d.pin.top, Math.min(y, d.area.bottom - d.pin.bottom));
+        e.currentTarget.style.translate = dx + 'px ' + dy + 'px';
       }}
       onLostPointerCapture={e => {
         if (drag.current?.id !== e.pointerId) return;
@@ -174,7 +187,10 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         e.currentTarget.style.translate = '';
         if (d.moved) {
           ignoreClick.current = true;
-          onChange({ left: e.clientX < window.innerWidth / 2, y: prefs.y + (e.clientY - d.y) / d.travel });
+          const area = frame.current!.getBoundingClientRect();
+          if (area.width <= d.pin.width || area.height <= d.pin.height) return;
+          onChange(compassDrop(d.pin.left + e.clientX - d.x - area.left, d.pin.top + e.clientY - d.y - area.top,
+            area.width - d.pin.width, area.height - d.pin.height));
         } else if (e.pointerType === 'touch') {
           // Chromium can omit the click for a second touch immediately after dragging.
           setMode('rail');
@@ -183,7 +199,7 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
       onClick={e => {
         if (ignoreClick.current && e.detail) { ignoreClick.current = false; return; }
         setMode('rail');
-      }}><CompassDial /></button>}
+      }}><CompassDial floating={floating} /></button>}
     {mode === 'rail' && <nav class="sp-rail" aria-label="快捷入口">
       <div class="sp-shortcuts">
         {prefs.items.filter(id => available.includes(id)).map(id =>

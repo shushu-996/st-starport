@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compassPrefs, defaultItems, moveItem } from './compass';
+import { compassDrop, compassPrefs, defaultItems, moveItem } from './compass';
 
 describe('floating compass preferences', () => {
   it('is opt-in and starts with the seven chat shortcuts', () => {
@@ -14,6 +14,21 @@ describe('floating compass preferences', () => {
     expect(compassPrefs({ y: NaN }).y).toBe(.7);
     expect(compassPrefs({ y: -1 }).y).toBe(0);
     expect(compassPrefs({ y: 2 }).y).toBe(1);
+  });
+  it('keeps old docks, restores floating positions, and drops stale x on re-dock', () => {
+    const old = compassPrefs({ left: true, y: .8 });
+    expect(old.x).toBeUndefined();
+    expect(compassPrefs({ x: Infinity }).x).toBeUndefined();
+    const free = compassPrefs({ ...old, ...compassDrop(110, 60, 200, 300) });
+    expect(compassPrefs(JSON.parse(JSON.stringify(free)))).toEqual({ ...old, x: .55, left: false, y: .2 });
+    expect(compassPrefs({ ...free, ...compassDrop(8, 240, 200, 300) })).toEqual(old);
+  });
+  it('snaps only near a side, without changing vertical placement or pulling toward the top', () => {
+    expect(compassDrop(17, 220, 200, 400).x).toBe(.085);
+    expect(compassDrop(183, 220, 200, 400).x).toBe(.915);
+    expect(compassDrop(184, 375, 200, 400)).toEqual({ left: false, x: undefined, y: .9375 });
+    expect(compassDrop(-42, 900, 200, 400)).toEqual({ left: true, x: undefined, y: 1 });
+    expect(compassDrop(100, -10, 200, 400)).toEqual({ left: false, x: .5, y: 0 });
   });
   it('reorders drafts without changing stored preferences or losing edge rows', () => {
     const input = compassPrefs().items;

@@ -181,7 +181,7 @@ export function GeneralSettingsPage({
             </label>
             <CheckRow
               label="悬浮罗盘"
-              detail="默认关闭。聊天时点击展开快捷入口，拖动可换边，点底部编辑可增减和排序。"
+              detail="默认关闭。拖到哪里就停在哪里，靠近左右边缘会吸附。点击展开，点底部「编辑」可增减和排序。"
               checked={compass.value.enabled}
               onChange={setCompassEnabled}
             />

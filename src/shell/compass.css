@@ -9,17 +9,22 @@
   z-index: 100;
   --sp-hit: 44px;
   display: flex; flex-direction: column; align-items: flex-end;
-  top: max(var(--sp-top, 0px), calc(env(safe-area-inset-top, 0px) + var(--stn-nav-h, var(--topBarBlockSize, 48px)) + 8px));
-  bottom: max(var(--sp-bottom, 0px), calc(env(safe-area-inset-bottom, 0px) + 86px));
-  right: max(var(--sp-right, 0px), env(safe-area-inset-right, 0px));
-  left: max(var(--sp-left, 0px), env(safe-area-inset-left, 0px));
+  /* A transformed host may be zero-height. Opposing insets alone would then
+     collapse both the drag area and the menu to zero regardless of viewport. */
+  --sp-t: max(var(--sp-top, 0px), calc(env(safe-area-inset-top, 0px) + var(--stn-nav-h, var(--topBarBlockSize, 48px)) + 8px));
+  --sp-b: max(var(--sp-bottom, 0px), calc(env(safe-area-inset-bottom, 0px) + 86px));
+  --sp-r: max(var(--sp-right, 0px), env(safe-area-inset-right, 0px));
+  --sp-l: max(var(--sp-left, 0px), env(safe-area-inset-left, 0px));
+  top: var(--sp-t); left: var(--sp-l);
+  width: calc(100dvw - var(--sp-l) - var(--sp-r));
+  height: calc(100dvh - var(--sp-t) - var(--sp-b));
   pointer-events: none;
   color: var(--sp-ink);
   text-shadow: none;
   font-size: 14px; line-height: 1.4;
 }
 html.stn-look .sp-compass { --sp-paper: var(--stnd-bg2); }
-body.stn-shell:not(.stn-compact) .sp-compass { left: max(var(--sp-left, 0px), env(safe-area-inset-left, 0px), var(--stn-L)); }
+body.stn-shell:not(.stn-compact) .sp-compass { --sp-l: max(var(--sp-left, 0px), env(safe-area-inset-left, 0px), var(--stn-L)); }
 .sp-compass *, .sp-compass *::before { box-sizing: border-box; }
 .sp-compass button {
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -37,16 +42,21 @@ body.stn-shell:not(.stn-compact) .sp-compass { left: max(var(--sp-left, 0px), en
   content: ""; flex: 0 1 calc((100% - var(--sp-hit)) * var(--sp-side)); min-height: 0;
 }
 .sp-compass .sp-pin {
-  position: absolute; right: 0; top: var(--sp-offset);
-  transform: translateY(calc(-1 * var(--sp-offset)));
+  position: absolute;
+  left: calc((100% - var(--sp-hit)) * var(--sp-x));
+  top: calc((100% - var(--sp-hit)) * var(--sp-y));
   pointer-events: auto;
 }
-.sp-compass.is-left .sp-pin { right: auto; left: 0; }
 .sp-compass .sp-pin {
   width: var(--sp-hit); height: var(--sp-hit); border-radius: 0; justify-content: flex-end;
   touch-action: none; cursor: grab; padding: 0; -webkit-touch-callout: none;
 }
 .sp-compass.is-left .sp-pin { justify-content: flex-start; }
+.sp-compass.is-free .sp-pin { justify-content: center; }
+.sp-compass.is-free .sp-rail {
+  align-self: flex-start;
+  margin-left: clamp(6px, calc((100% - var(--sp-hit)) * var(--sp-x) + var(--sp-hit) / 2 - 28px), 100% - 62px);
+}
 .sp-pin .sp-dial {
   display: block; flex: none; width: 34px; height: 36px;
   color: var(--sp-accent); pointer-events: none; overflow: hidden;
@@ -120,5 +130,5 @@ body.stn-shell:not(.stn-compact) .sp-compass { left: max(var(--sp-left, 0px), en
   .sp-compass button:not(.sp-pin):hover { background: var(--stnd-bg3); }
 }
 @media (max-height: 240px) {
-  .sp-compass { bottom: max(var(--sp-bottom, 0px), env(safe-area-inset-bottom, 0px), 8px); }
+  .sp-compass { --sp-b: max(var(--sp-bottom, 0px), env(safe-area-inset-bottom, 0px), 8px); }
 }

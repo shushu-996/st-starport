@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { batch, signal } from '@preact/signals';
-import { BookTitles, createMatcher, entries, labels, mergeScores, readBooks, rowKey, timeSlice, type Hit, type Kind, type RowTarget } from '../core/drawerSearch';
+import { BookTitles, createMatcher, entries, labels, mergeScores, readBooks, rowKey, detailIndex, type DetailResult, type Hit, type Kind, type RowTarget } from '../core/drawerSearch';
 import { FEATURE_SHORTCUTS } from '../core/globalSearch';
 import { ctx, loaded, settings, toast, type Any } from '../st/st';
 import { allCharacters, archiveVersion, currentPresetName, globalRegexScripts, installedExtensions, presetNames, switchPreset, worldNames, readPresetBodies } from '../tools/cards/cards';
-import { currentGroups, thInstalled, thTick } from '../tools/scripts/th';
+import { thTick } from '../tools/scripts/th';
 import { regexHubTick } from '../tools/studio/regexHub';
 import { chatNotesTick, getChatAlias } from '../tools/chatNotes';
 import { showSeg } from '../ui/pages/scope';
@@ -39,46 +39,82 @@ function readNames(): Hit[] {
   return out;
 }
 
-// Script trees and preset contents need not delay the first local hits.
-function* readDetails(): Generator<Hit> {
-  const out: Hit[] = [];
-  const groups = thInstalled() ? currentGroups() : [];
-  function addRules(scope: RowTarget['scope'], owner: string, label: string, regex: Any, scripts: Any) {
-    const source = scope === 'global' ? '全局' : (scope === 'preset' ? '预设' : '角色卡') + ' / ' + label;
-    const add = (tab: 'regex' | 'scripts', id: string, title: string, folder = '') => {
-      if (!id || !title) return;
-      out.push({ kind: tab, id, title, row: { tab, scope, owner, label, id }, note: source + (folder ? ' / ' + folder : '') });
+// Yield metadata first. Explicit deep searches resolve the body lazily in
+// createMatcher; a normal search never reads prompt text or script code.
+function* readDetails(fail: () => void): Generator<Hit | undefined> {
+  const presets: [string, Any][] = [];
+  try {
+    for (const [name, preset] of readPresetBodies()) {
+      presets.push([name, preset]);
+      try { yield* entries('prompt', name, preset?.prompts, true); }
+      catch { fail(); }
+      yield undefined; // budget checkpoint even for a preset without prompts
+    }
+  } catch { fail(); }
+
+  // Resolve current script titles against TavernHelper's live trees. Keep
+  // the same owner keys as currentGroups(), without parsing script bodies.
+  const groups = new Map<string, Any[]>();
+  const helper = (window as Any).TavernHelper;
+  const installed = !!helper?.getScriptTrees;
+  if (installed) {
+    const live = (scope: RowTarget['scope'], owner: string, type: string) => {
+      try {
+        const tree = helper.getScriptTrees({ type });
+        if (Array.isArray(tree)) groups.set(scope + ':' + owner, tree);
+      } catch { fail(); }
     };
-    if (Array.isArray(regex)) regex.forEach((r, i) => {
-      if (r) add('regex', String(r.id ?? ((scope === 'card' ? 'character' : scope) + '_' + i)), String(r.script_name ?? r.scriptName ?? ''));
-    });
-    if (!groups.length) return;
-    const nodes = groups.find(g => g.kind === (scope === 'card' ? 'character' : scope) && g.key === owner)?.nodes ?? scripts;
+    live('global', '', 'global');
+    yield undefined;
+    try {
+      const c = ctx();
+      const preset = c.getPresetManager?.('openai')?.getSelectedPresetName?.();
+      if (preset) live('preset', String(preset), 'preset');
+      const id = c.characterId;
+      const ch = !c.groupId && id != null && id !== '' && c.characters?.[Number(id)];
+      if (ch) live('card', String(ch.avatar), 'character');
+    } catch { fail(); }
+  }
+
+  function* rules(scope: RowTarget['scope'], owner: string, label: string, regex: Any, scripts: Any): Generator<Hit> {
+    const source = scope === 'global' ? '全局' : (scope === 'preset' ? '预设' : '角色卡') + ' / ' + label;
+    if (Array.isArray(regex)) for (let i = 0; i < regex.length; i++) {
+      const r = regex[i];
+      if (!r) continue;
+      const id = String(r.id ?? ((scope === 'card' ? 'character' : scope) + '_' + i));
+      const title = String(r.script_name ?? r.scriptName ?? '');
+      if (id && title) yield { kind: 'regex', id, title, row: { tab: 'regex', scope, owner, label, id }, note: source };
+    }
+    if (!installed) return;
+    const nodes = groups.get(scope + ':' + owner) ?? scripts;
     if (Array.isArray(nodes)) for (const node of nodes) {
       const folder = node?.type === 'folder';
       const children = folder ? node.scripts : [node];
-      if (Array.isArray(children)) for (const script of children)
-        if (script?.id && script.name) add('scripts', String(script.id), String(script.name), folder ? node.name : '');
+      if (Array.isArray(children)) for (const script of children) {
+        if (!script?.id || !script.name) continue;
+        const id = String(script.id);
+        yield { kind: 'scripts', id, title: String(script.name), row: { tab: 'scripts', scope, owner, label, id },
+          note: source + (folder && node.name ? ' / ' + node.name : '') };
+      }
     }
   }
 
-  for (const c of allCharacters()) {
-    const id = String(c.avatar), title = String(c.name || id);
-    const ext = c.data?.extensions ?? {};
-    let helper = ext.tavern_helper;
-    if (Array.isArray(helper)) { try { helper = Object.fromEntries(helper); } catch { helper = null; } }
-    addRules('card', id, title, ext.regex_scripts, helper?.scripts ?? ext.TavernHelper_scripts);
-    yield* out;
-    out.length = 0;
+  try { yield* rules('global', '', '全局', globalRegexScripts(), []); }
+  catch { fail(); }
+  for (const [name, preset] of presets) {
+    try { yield* rules('preset', name, name, preset?.extensions?.regex_scripts, preset?.extensions?.tavern_helper?.scripts); }
+    catch { fail(); }
+    yield undefined;
   }
-  addRules('global', '', '全局', globalRegexScripts(), []);
-  yield* out;
-  out.length = 0;
-  for (const [name, preset] of readPresetBodies()) {
-    yield* entries('prompt', name, preset?.prompts, true);
-    addRules('preset', name, name, preset?.extensions?.regex_scripts, preset?.extensions?.tavern_helper?.scripts);
-    yield* out;
-    out.length = 0;
+  for (const c of allCharacters()) {
+    try {
+      const id = String(c.avatar), title = String(c.name || id);
+      const ext = c.data?.extensions ?? {};
+      let stored = ext.tavern_helper;
+      if (Array.isArray(stored)) { try { stored = Object.fromEntries(stored); } catch { stored = null; } }
+      yield* rules('card', id, title, ext.regex_scripts, stored?.scripts ?? ext.TavernHelper_scripts);
+    } catch { fail(); }
+    yield undefined;
   }
 }
 
@@ -197,30 +233,21 @@ function useBookResults(query: string, bodies: boolean, names: string[]) {
 }
 
 function useDetails(query: string, bodies: boolean) {
-  const snapshot = useMemo<{ rows?: Hit[] }>(() => ({}), [archiveVersion.value, charsTick.value, thTick.value, regexHubTick.value]);
-  const task = useMemo(() => ({ query, bodies, snapshot }), [query, bodies, snapshot]);
-  const [state, setState] = useState<{ task: typeof task; scores: Hit[][] }>();
+  const task = useMemo(() => ({ query, bodies }), [query, bodies]);
+  const [state, setState] = useState<{ task: typeof task; result: DetailResult }>();
+  const index = useMemo(() => detailIndex<typeof task>(readDetails,
+    (task, result) => setState({ task, result })), []);
+  const revision = [archiveVersion.value, charsTick.value, thTick.value, regexHubTick.value].join(':');
+  const last = useRef(revision);
+  useLayoutEffect(() => () => index.stop(), [index]);
+  useLayoutEffect(() => { index.search(task); }, [task, index]);
   useLayoutEffect(() => {
-    let alive = true;
-    const run = async () => {
-      const matcher = createMatcher(query, bodies), pause = timeSlice();
-      const rows: Hit[] = [];
-      for (const hit of snapshot.rows ?? readDetails()) {
-        const wait = pause();
-        if (wait) await wait;
-        if (!alive) return;
-        if (!snapshot.rows) rows.push(hit);
-        matcher.add(hit);
-      }
-      snapshot.rows ??= rows;
-      setState({ task, scores: matcher.scores });
-    };
-    let timer = 0;
-    if (snapshot.rows && !bodies) void run();
-    else timer = window.setTimeout(run, 0);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [task]);
-  return state?.task === task ? state.scores : null;
+    if (revision !== last.current) {
+      last.current = revision;
+      index.invalidate();
+    }
+  }, [revision, index]);
+  return state?.task === task ? state.result : undefined;
 }
 
 export default function DrawerSearch({ query, onDone }: { query: string; onDone: () => void }) {
@@ -251,7 +278,7 @@ export default function DrawerSearch({ query, onDone }: { query: string; onDone:
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [query, filter]);
-  const results = useMemo(() => mergeScores(direct, details ?? [], books.scores), [direct, details, books.scores]);
+  const results = useMemo(() => mergeScores(direct, details?.scores ?? [], books.scores), [direct, details, books.scores]);
   const kinds = [...new Set(results.map(r => r.kind))];
   const filtered = filter && kinds.includes(filter) ? results.filter(r => r.kind === filter) : results;
   const select = async (item: Hit) => {
@@ -280,11 +307,12 @@ export default function DrawerSearch({ query, onDone }: { query: string; onDone:
         <i class="fa-solid fa-chevron-right" aria-hidden="true" />
       </button>)}
       {filtered.length > limit && <button type="button" class="stn-recent-showmore" onClick={() => setLimit(limit + 35)}>显示更多（还有 {filtered.length - limit} 项）</button>}
-      {!results.length && details && !books.pending && !books.failed && <div class="stn-recent-empty">没有匹配结果</div>}
+      {!results.length && details && !details.pending && !details.failed && !books.pending && !books.failed && <div class="stn-recent-empty">没有匹配结果</div>}
       {bodyQuery !== query && <button type="button" class="stm-dsearch-deep" onClick={() => { setFilter(''); setBodyQuery(query); }}>
         <i class="fa-solid fa-magnifying-glass" /> 在预设和世界书正文里找 <i class="fa-solid fa-chevron-right" />
       </button>}
-      {(!details || books.pending) && <small role="status">{deep ? '正在查找正文…' : !details ? '正在查找预设条目和脚本等…' : '正在查找世界书条目…'}</small>}
+      {(!details || details.pending || books.pending) && <small role="status">{deep ? '正在查找正文…' : !details || details.pending ? '正在查找预设条目和脚本等…' : '正在查找世界书条目…'}</small>}
+      {details?.failed && <small role="status">部分条目暂时未能读取</small>}
       {books.failed > 0 && <small role="status">{books.failed} 本世界书暂时未能读取</small>}
     </div>
   </div>;

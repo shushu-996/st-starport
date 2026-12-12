@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BookTitles, createMatcher, mergeScores, timeSlice, entryHits, rankHits, readBooks, rowKey, type Hit } from './drawerSearch';
+import { BookTitles, detailIndex, createMatcher, mergeScores, timeSlice, entryHits, rankHits, readBooks, rowKey, type Hit } from './drawerSearch';
 import { closeSheet, openStarPortPreset, openStarPortWorldbook, requestedPreset, requestedWorldBook, requestedDrawerRow } from '../ui/views';
 
 describe('侧栏统一搜索', () => {
@@ -132,6 +132,95 @@ describe('侧栏统一搜索', () => {
       await vi.runAllTimersAsync();
       await first;
       expect(pause()).toBeUndefined();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('侧栏条目索引', () => {
+  const word = (query: string, bodies = false) => ({ query, bodies });
+  const row = (title: string): Hit => ({ kind: 'prompt', id: 'p', title, parent: '示例' });
+
+  it('首批就显示；中途换词沿用已读部分且旧查询不能覆写新结果', async () => {
+    vi.useFakeTimers();
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    try {
+      let scans = 0;
+      const publish = vi.fn();
+      const first = word('去京味'), second = word('替换');
+      const index = detailIndex(function* () {
+        scans++;
+        clock += 6;
+        yield row('去京味');
+        clock += 6;
+        yield row('替换');
+      }, publish);
+      index.search(first);
+      await vi.advanceTimersToNextTimerAsync();
+      expect(publish).toHaveBeenCalledWith(first, expect.objectContaining({ pending: true }));
+      const checkpoint = publish.mock.calls.length;
+      index.search(second);
+      await vi.runAllTimersAsync();
+      expect(scans).toBe(1);
+      expect(publish.mock.calls.slice(checkpoint).every(([task]) => task === second)).toBe(true);
+      expect(publish.mock.lastCall?.[1]).toMatchObject({ pending: false, failed: false });
+      expect(mergeScores(publish.mock.lastCall?.[1].scores)).toEqual([row('替换')]);
+      index.stop();
+    } finally { now.mockRestore(); vi.useRealTimers(); }
+  });
+
+  it('刷新风暴不打断初建、不清空命中，也不会漏掉同一对象改名和删除', async () => {
+    vi.useFakeTimers();
+    try {
+      const record = { name: '去京味' };
+      let scans = 0;
+      const publish = vi.fn();
+      const index = detailIndex(function* () {
+        scans++;
+        if (scans === 1) index.invalidate();
+        if (record.name) yield row(record.name);
+      }, publish);
+      index.search(word('去京味'));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(scans).toBe(1);
+      expect(publish.mock.lastCall?.[1].pending).toBe(false);
+      record.name += ' · 修改';
+      for (let i = 0; i < 12; i++) {
+        index.invalidate();
+        await vi.advanceTimersByTimeAsync(250);
+      }
+      expect(scans).toBe(2);
+      expect(publish.mock.calls.every(([, result]) => !result.pending && mergeScores(result.scores).length === 1)).toBe(true);
+      expect(mergeScores(publish.mock.lastCall?.[1].scores)).toEqual([row(record.name)]);
+      record.name = '';
+      index.invalidate();
+      await vi.advanceTimersByTimeAsync(351);
+      expect(mergeScores(publish.mock.lastCall?.[1].scores)).toEqual([]);
+      index.stop();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('普通匹配不取正文；单项异常保留其他命中，结束等待；关闭后不再重建', async () => {
+    vi.useFakeTimers();
+    try {
+      const broken = vi.fn(() => { throw new Error('broken'); });
+      const publish = vi.fn();
+      const source = vi.fn(function* () {
+        yield { ...row('其他'), body: broken };
+        yield row('去京味');
+      });
+      const index = detailIndex(source, publish);
+      index.search(word('去京味'));
+      await vi.runAllTimersAsync();
+      expect(broken).not.toHaveBeenCalled();
+      index.search(word('去京味', true));
+      expect(broken).toHaveBeenCalledTimes(1);
+      expect(publish.mock.lastCall?.[1]).toMatchObject({ failed: true, pending: false });
+      expect(mergeScores(publish.mock.lastCall?.[1].scores)).toEqual([row('去京味')]);
+      index.invalidate();
+      index.stop();
+      await vi.runAllTimersAsync();
+      expect(source).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
 });

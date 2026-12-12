@@ -160,3 +160,113 @@ export async function readBooks(names: string[], read: (name: string) => Promise
   };
   await Promise.all([worker(), worker()]);
 }
+
+// One index per mounted drawer. Building an index and matching a word are
+// separate jobs: a new word reuses the prefix instead of restarting at item 0.
+export interface DetailResult {
+  scores: Hit[][];
+  pending: boolean;
+  failed: boolean;
+}
+
+export function detailIndex<T extends { query: string; bodies: boolean }>(
+  source: (fail: () => void) => Iterable<Hit | undefined>,
+  publish: (task: T, result: DetailResult) => void,
+) {
+  let rows: Hit[] = [], ready = false, failed = false;
+  let stopped = false, building = false, dirty = false;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let initial: ReturnType<typeof setTimeout> | undefined;
+  let request: T;
+  function reader(task: T, replacing = false) {
+    return { task, replacing, matcher: createMatcher(task.query, task.bodies), cursor: 0, busy: false, sent: 0, last: 0 };
+  }
+  let current: ReturnType<typeof reader>;
+
+  async function match() {
+    const job = current;
+    if (stopped || job.busy) return;
+    job.busy = true;
+    const pause = timeSlice();
+    const update = (done: boolean) => {
+      const scores = job.matcher.scores;
+      const count = scores.reduce((total, hits) => total + hits.length, 0);
+      if (!done && (job.replacing || count === job.sent || (job.sent && performance.now() - job.last < 80))) return;
+      job.sent = count;
+      job.last = performance.now();
+      publish(job.task, { scores: done ? scores : scores.map(hits => hits.slice()), pending: !done, failed });
+    };
+    while (job.cursor < rows.length) {
+      try { job.matcher.add(rows[job.cursor]); } catch { failed = true; }
+      job.cursor++;
+      const wait = pause();
+      if (wait) {
+        update(false);
+        await wait;
+        if (stopped || current !== job) return;
+      }
+    }
+    job.busy = false;
+    update(ready);
+  }
+
+  async function build() {
+    if (stopped || building) return;
+    clearTimeout(quiet);
+    clearTimeout(deadline);
+    deadline = undefined;
+    building = true;
+    dirty = false;
+    const refresh = ready;
+    const next: Hit[] = refresh ? [] : rows;
+    let lost = false;
+    const pause = timeSlice();
+    try {
+      for (const hit of source(() => { lost = true; })) {
+        if (hit) next.push(hit);
+        const wait = pause();
+        if (wait) {
+          if (!refresh) void match();
+          await wait;
+          if (stopped) return;
+        }
+      }
+    } catch { lost = true; }
+    // Refresh in the background. Keep the last usable results visible until
+    // the replacement is ready, even if settings events keep arriving.
+    rows = next;
+    failed = lost || (!refresh && failed);
+    ready = true;
+    building = false;
+    if (refresh) current = reader(request, true);
+    void match();
+    if (dirty) invalidate();
+  }
+
+  function invalidate() {
+    if (stopped) return;
+    dirty = true;
+    if (building || !ready) return;
+    clearTimeout(quiet);
+    quiet = setTimeout(build, 350);
+    // A continuous stream of unrelated events must not hide a real edit forever.
+    deadline ??= setTimeout(build, 2500);
+  }
+
+  return {
+    search(task: T) {
+      request = task;
+      current = reader(task);
+      if (!ready && !building && initial === undefined) initial = setTimeout(build, 0);
+      if (ready || rows.length) void match();
+    },
+    invalidate,
+    stop() {
+      stopped = true;
+      clearTimeout(initial);
+      clearTimeout(quiet);
+      clearTimeout(deadline);
+    },
+  };
+}
