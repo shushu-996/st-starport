@@ -121,4 +121,26 @@ describe('preset & worldbook desktop split-pane + mobile ergonomics contracts', 
     expect(stitcherJs).not.toMatch(/querySelector\('\[data-input="insert-pos-picker-search"\]'\)\s*;\s*searchInput\?\.focus\(\)/);
     expect(guardTs).toContain('.st-ps-picker-search');
   });
+
+  it('keeps the active search input mounted in both workbench modes', async () => {
+    const js = await loadText('../bundled/stitcher.js');
+    const update = js.slice(js.indexOf('const applySearchInputRender'), js.indexOf("modal.addEventListener('compositionend'"));
+    expect(update).not.toContain('renderWorkbenchModal()');
+    expect(update).toContain("if (inputKey === 'manage-search')");
+    expect(update).toContain('renderInsertPositionPickerPopoverHtml(true)');
+    expect(js).toContain('data-action="more-wb-matches"');
+    expect(js).toContain('visibleItems.slice(appendFrom, shouldCapWbRows ? end : undefined)');
+  });
+
+  it('loads the chosen book before switching and renders once after saving', async () => {
+    const js = await loadText('../bundled/stitcher.js');
+    const pick = js.slice(js.indexOf("const book = raw.slice('wb_target::'"), js.indexOf('function getStagedPresetSourceGroups'));
+    expect(pick).toContain('await readHostWorldbook(book)');
+    expect(pick.indexOf('if (stale()) return')).toBeLessThan(pick.indexOf('state.wbTargetName = book'));
+    expect(pick).toContain("if (state.workspaceView !== 'manage') await ensureActiveResourcesHydrated");
+    const save = js.slice(js.indexOf('async function commitWbDraftSave'), js.indexOf('async function handleUnstitchPresetBatch'));
+    expect(save.match(/renderWorkbenchModal\(\)/g)).toHaveLength(1);
+    expect(save).toContain('reconcileWbDraftWithLiveHost()');
+    expect(save).toContain('if (revision !== JSON.stringify(');
+  });
 });

@@ -5364,7 +5364,8 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
       .sort((a, b) => b.order - a.order || Number(a.uid) - Number(b.uid));
   }
 
-  function redraw() {
+  let filtered = [];
+  function redraw(searchOnly = false) {
     const allEntries = getEntriesArray();
     const enabledCount = allEntries.filter((e) => !e.disable).length;
     const constantCount = allEntries.filter((e) => !e.disable && e.constant).length;
@@ -5372,7 +5373,7 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
     const disabledCount = allEntries.length - enabledCount;
     const q = searchFilter.trim().toLowerCase();
 
-    const filtered = allEntries.filter((item) => {
+    filtered = allEntries.filter((item) => {
       if (statusFilter === 'enabled' && item.disable) return false;
       if (statusFilter === 'constant' && (item.disable || !item.constant)) return false;
       if (statusFilter === 'keyword' && (item.disable || item.constant)) return false;
@@ -5386,42 +5387,7 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
       );
     });
 
-    modal.innerHTML = `
-      <div class="st-pw-wb-dialog" role="dialog" aria-modal="true">
-        <div class="st-pw-modal-header">
-          <div class="st-pw-header-left">
-            <span class="st-pw-modal-title">${sanitizeHtml(worldbookName)}</span>
-            <span class="st-pw-header-meta">${enabledCount} / ${allEntries.length} 启用</span>
-          </div>
-          <div class="st-pw-modal-header-actions">
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-jump-host-btn" title="在酒馆原生世界书面板中打开">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> 原生编辑器
-            </button>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-add-entry-btn">
-              <i class="fa-solid fa-plus"></i> 新建条目
-            </button>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wb-modal" title="关闭">
-              <i class="fa-solid fa-xmark"></i> 关闭
-            </button>
-          </div>
-        </div>
-
-        <div class="st-pw-wb-toolbar">
-          <input type="search" class="text_pole st-pw-wb-search-input st-pw-themed-search" placeholder="搜索标题、关键词或内容…" value="${escapeAttr(searchFilter)}" />
-          <div class="st-pw-wb-filter-tabs">
-            <button type="button" class="st-pw-filter-pill ${statusFilter === 'all' ? 'active' : ''}" data-filter="all">全部 (${allEntries.length})</button>
-            <button type="button" class="st-pw-filter-pill ${statusFilter === 'constant' ? 'active' : ''}" data-filter="constant">常驻 (${constantCount})</button>
-            <button type="button" class="st-pw-filter-pill ${statusFilter === 'keyword' ? 'active' : ''}" data-filter="keyword">关键词 (${keywordCount})</button>
-            <button type="button" class="st-pw-filter-pill ${statusFilter === 'disabled' ? 'active' : ''}" data-filter="disabled">停用 (${disabledCount})</button>
-          </div>
-          <div class="st-pw-wb-bulk-btns">
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-enable-all">全开</button>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-disable-all">全关</button>
-          </div>
-        </div>
-
-        <div class="st-pw-wb-list">
-          ${
+    const rows = `${
             filtered.length === 0
               ? `<div class="st-pw-empty-state">无匹配条目</div>`
               : filtered
@@ -5496,7 +5462,50 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
                     `;
                   })
                   .join('')
-          }
+          }`;
+    if (searchOnly) {
+      const list = modal.querySelector('.st-pw-wb-list');
+      list.innerHTML = rows;
+      list.scrollTop = 0;
+      bindEntryActions();
+      return;
+    }
+    modal.innerHTML = `
+      <div class="st-pw-wb-dialog" role="dialog" aria-modal="true">
+        <div class="st-pw-modal-header">
+          <div class="st-pw-header-left">
+            <span class="st-pw-modal-title">${sanitizeHtml(worldbookName)}</span>
+            <span class="st-pw-header-meta">${enabledCount} / ${allEntries.length} 启用</span>
+          </div>
+          <div class="st-pw-modal-header-actions">
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-jump-host-btn" title="在酒馆原生世界书面板中打开">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> 原生编辑器
+            </button>
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-add-entry-btn">
+              <i class="fa-solid fa-plus"></i> 新建条目
+            </button>
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wb-modal" title="关闭">
+              <i class="fa-solid fa-xmark"></i> 关闭
+            </button>
+          </div>
+        </div>
+
+        <div class="st-pw-wb-toolbar">
+          <input type="search" class="text_pole st-pw-wb-search-input st-pw-themed-search" placeholder="搜索标题、关键词或内容…" value="${escapeAttr(searchFilter)}" />
+          <div class="st-pw-wb-filter-tabs">
+            <button type="button" class="st-pw-filter-pill ${statusFilter === 'all' ? 'active' : ''}" data-filter="all">全部 (${allEntries.length})</button>
+            <button type="button" class="st-pw-filter-pill ${statusFilter === 'constant' ? 'active' : ''}" data-filter="constant">常驻 (${constantCount})</button>
+            <button type="button" class="st-pw-filter-pill ${statusFilter === 'keyword' ? 'active' : ''}" data-filter="keyword">关键词 (${keywordCount})</button>
+            <button type="button" class="st-pw-filter-pill ${statusFilter === 'disabled' ? 'active' : ''}" data-filter="disabled">停用 (${disabledCount})</button>
+          </div>
+          <div class="st-pw-wb-bulk-btns">
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-enable-all">全开</button>
+            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-disable-all">全关</button>
+          </div>
+        </div>
+
+        <div class="st-pw-wb-list">
+          ${rows}
         </div>
       </div>
     `;
@@ -5513,22 +5522,16 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
     const searchInput = modal.querySelector('.st-pw-wb-search-input');
     let wbSearchComposing = false;
     const applyWbSearchRedraw = (el) => {
-      const pos = el.selectionStart;
-      redraw();
-      const nextInput = modal.querySelector('.st-pw-wb-search-input');
-      if (nextInput) {
-        nextInput.focus({ preventScroll: true });
-        if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
-      }
+      if (searchFilter === el.value) return;
+      searchFilter = el.value;
+      redraw(true);
     };
     searchInput?.addEventListener('compositionstart', () => { wbSearchComposing = true; });
     searchInput?.addEventListener('compositionend', (e) => {
       wbSearchComposing = false;
-      searchFilter = e.target.value;
       applyWbSearchRedraw(e.target);
     });
     searchInput?.addEventListener('input', (e) => {
-      searchFilter = e.target.value;
       if (wbSearchComposing || e.isComposing) return;
       applyWbSearchRedraw(e.target);
     });
@@ -5603,6 +5606,10 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
       redraw();
     });
 
+    bindEntryActions();
+  }
+
+  function bindEntryActions() {
     modal.querySelectorAll('.st-pw-wb-toggle-enable').forEach((checkbox) => {
       checkbox.addEventListener('change', async (e) => {
         const key = e.target.getAttribute('data-entry-key');
