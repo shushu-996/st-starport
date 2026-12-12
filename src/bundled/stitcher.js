@@ -4045,15 +4045,11 @@ function resetPresetDraftFromHost(force = false) {
     state.presetDraft = null;
     return;
   }
+  // 已有草稿时先短路，避免每次重绘都复制整份预设及内置正则。
+  const reuseDraft = !force && state.presetDraft?.baseName === targetName;
+  if (reuseDraft && state.presetDraft.hydrated) return;
   const hostData = readHostOpenAiPreset(targetName);
-  if (
-    !force &&
-    state.presetDraft &&
-    state.presetDraft.baseName === targetName &&
-    (state.presetDraft.hydrated || !hostData)
-  ) {
-    return;
-  }
+  if (reuseDraft && !hostData) return;
   if (!hostData) {
     state.presetDraft = null;
     return;
@@ -7445,8 +7441,18 @@ async function applyPickedResourceValue(side, val) {
       applySourceTargetDomainPair(curSrcDomain, 'preset');
       state.pickerOpenFor = '';
       state.pickerShowAll = false;
-      await ensureActiveResourcesHydrated({ forceRefreshWorldbooks: false });
-      resetPresetDraftFromHost(true);
+      if (state.workspaceView === 'manage') {
+        // 原生切换已完成。直接读取当前面板，缺少数据时才按需加载该预设。
+        resetPresetDraftFromHost(true);
+        if (!state.presetDraft) {
+          await hydrateHostOpenAiPresetIfNeeded(name);
+          if (state.presetTargetName !== name || state.workspaceView !== 'manage') return;
+          resetPresetDraftFromHost(false);
+        }
+      } else {
+        await ensureActiveResourcesHydrated({ forceRefreshWorldbooks: false });
+        resetPresetDraftFromHost(true);
+      }
     } else if (raw.startsWith('wb_target::')) {
       state.wbTargetName = raw.slice('wb_target::'.length);
       state.wbUserExplicitlyPickedBlank = state.wbTargetName === '__NEW_BLANK__';
