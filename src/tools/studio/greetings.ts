@@ -1,3 +1,4 @@
+import { characterMergeBody } from '../../st/characterMerge';
 import { signal } from '@preact/signals';
 import {
   parseGreetingMetaAndBody,
@@ -150,7 +151,7 @@ export async function saveCharacterGreetings(items: GreetingItem[], expectedAvat
     const res = await fetch('/api/characters/merge-attributes', {
       method: 'POST',
       headers: c.getRequestHeaders?.() ?? { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ avatar, ...fields, data: fields }),
+      body: characterMergeBody(avatar, fields, fields),
     });
     if (!res.ok) {
       const th = getTH();

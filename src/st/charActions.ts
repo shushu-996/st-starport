@@ -1,4 +1,5 @@
 /** 角色卡管理复用酒馆的动作，保留 Luker 的导出打包与替换备份。 */
+import { characterMergeBody } from './characterMerge';
 import { archiveVersion, findChar } from '../tools/cards/cards';
 import { saveFiles } from './saveFile';
 import { ctx, currentCharacter, stModule, toast, type Any } from './st';
@@ -92,7 +93,7 @@ export async function saveCharEditableFields(avatar: string, initial: CharEditab
   const res = await fetch('/api/characters/merge-attributes', {
     method: 'POST',
     headers: c.getRequestHeaders(),
-    body: JSON.stringify({ avatar, ...legacy, data }),
+    body: characterMergeBody(avatar, data, legacy),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 

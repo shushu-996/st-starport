@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.154.js",
-  "css": "dist/style-3.3.2-test.154.css",
+  "js": "dist/entry-3.3.2-test.155.js",
+  "css": "dist/style-3.3.2-test.155.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.154",
+  "version": "3.3.2-test.155",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "模型与 API 跟随主题，新建连接保存到酒馆原生库；右栏楼层可搜索，头像、分类和底栏对齐；数据、星声和画廊补齐交互，修复切相册误删和开场白切卡串写。"
+  "stn_whats_new": "来自喵喵大王的更新！手机上画图、配音和切换模型更顺手了，右栏也重新整理了一遍。现在能从画廊挑封面、整组管理开场白、只看置顶手账，还修了 Luker 保存角色卡时的警告。剩下的记不清了喵，太多了！"
 }
