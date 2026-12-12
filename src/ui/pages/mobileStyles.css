@@ -128,3 +128,43 @@ html.stn-look-light .ms-styles {
   .sp-illust-style-transfer .stm-lib-backup-modal {overflow-y:auto}
   .sp-illust-style-transfer .stm-single-scroll-body {min-height:170px !important}
 }
+
+/* 画风：封面、词条和配方共用一个编辑页。仅覆盖这个手机抽屉的桌面字段样式。 */
+.sp-im-style-editor .sp-im-card {gap:12px}
+.sp-im-style-editor .stm-style-modal-top {
+  flex-wrap:nowrap;gap:12px;padding:0 0 11px;border:0;border-radius:0;
+  border-bottom:1px solid var(--im-line);background:none
+}
+.sp-im-style-editor .stm-style-modal-cover :is(img,button) {
+  display:grid;place-items:center;width:55px;height:62px;border:none;border-radius:10px;
+  margin:0;background:var(--im-tint);color:var(--im-blue);font-size:18px
+}
+.sp-im-style-editor .stm-style-modal-top-acts {row-gap:5px}
+.sp-im-style-editor .stm-style-modal-top-acts > :first-child {
+  display:flex;flex:1 0 100%;justify-content:flex-start;align-items:center;width:100%;color:var(--im-blue);
+  background:none;padding:0;border:none;box-shadow:none;line-height:1.4;font-size:12px;font-weight:600
+}
+.sp-im-style-editor .stm-style-modal-top-acts > button:first-child {height:27px}
+.sp-im-style-editor .stm-illust-editor-grid {grid-template-columns:minmax(0,1fr);gap:12px}
+.sp-im-style-editor .stn-field {display:flex;flex-direction:column;gap:5px;margin:0;padding:0}
+.sp-im-style-editor .sp-im-card .stn-field-head {
+  display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  text-align:left;gap:2px 5px;height:auto;min-height:0;line-height:1.45
+}
+.sp-im-style-editor .sp-im-card .stn-field-label {font-size:12.5px;font-weight:600;line-height:1.45;color:var(--im-text)}
+.sp-im-style-editor .sp-im-card .stn-muted {color:var(--im-muted);font-size:11px;line-height:1.45}
+.sp-im-style-editor .sp-im-card textarea.sp-im-input {min-height:0;line-height:1.5}
+.sp-im-style-editor .sp-im-extra {border-block:1px solid var(--im-line);padding-block:10px}
+.sp-im-style-editor .sp-im-extra summary {color:var(--im-text);line-height:1.6}
+.sp-im-style-editor .stm-fold-meta {display:inline;color:var(--im-sub);margin-left:6px;overflow-wrap:anywhere}
+.sp-im-style-editor .sp-im-recipe .stm-sec-act-group {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.sp-im-style-editor .sp-im-recipe .stn-linkbtn {color:var(--im-blue);font-size:12px;min-height:30px}
+.sp-im-style-editor .sp-im-recipe .stn-linkbtn.danger {color:var(--im-danger)}
+.sp-im-style-editor .sp-im-recipe select.stn-select {
+  margin:0;width:100%;height:34px;padding:0 26px 0 10px;border:none;box-shadow:none;
+  font-size:12.5px;color:var(--im-text) !important;border-radius:10px !important;background-color:var(--im-soft) !important
+}
+.sp-im-style-editor .sp-im-ft {flex-wrap:wrap}
+.sp-im-style-editor .sp-im-ft [role=alert] {flex:1 0 100%;color:var(--im-danger);overflow-wrap:anywhere}
+.sp-im-style-editor .sp-im-ft button {height:37px;padding:0 16px}
+.sp-im-style-editor .sp-im-ft .primary {flex:1}

@@ -81,9 +81,12 @@ const KIND_TITLES: Record<LibraryBackupKind, string> = {
 };
 
 export function LibraryBackupModal({
+  inline = false,
   request,
   onClose,
 }: {
+  /** 工坊本身处在全屏图层，备份窗口跟随它，不传送到下层的 body。 */
+  inline?: boolean;
   request: LibraryBackupModalRequest;
   onClose: () => void;
 }) {
@@ -461,7 +464,7 @@ export function LibraryBackupModal({
 
   if (typeof document === 'undefined') return null;
 
-  return createPortal(
+  const modal = (
     <div
       class={`stm-style-editor-backdrop stn-scope${kind === 'styles' ? ' sp-illust-style-transfer' : ''}`}
       role="dialog"
@@ -810,7 +813,7 @@ export function LibraryBackupModal({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? modal : createPortal(modal, document.body);
 }

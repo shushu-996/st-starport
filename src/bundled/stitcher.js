@@ -10949,6 +10949,16 @@ function renderWorkbenchModal() {
 
   const usingPresetSrc = isUsingPresetSource();
   const usingPresetTgt = isUsingPresetTarget();
+  const saveLabel = usingPresetTgt ? '保存预设'
+    : state.wbTargetName === '__NEW_BLANK__' ? '保存新世界书' : '保存世界书';
+  let stitchHint = `在 A 点「+ 缝入」，在 B 排好后点「${saveLabel}」。`;
+  if (activeSelectedCount && !isDesktopSplitView(modal)) {
+    stitchHint = state.mobilePane === 'left'
+      ? `点「去排 B 位置」，选好后点「${saveLabel}」。`
+      : `点「插入已选」，确认位置后点「${saveLabel}」。`;
+  } else if (draftDirtyCount && state.mobilePane === 'right') {
+    stitchHint = `在 B 确认条目顺序，再点「${saveLabel}」。`;
+  }
   const autoFlowLabel = isManageView
     ? state.manageDomain === 'preset'
       ? '单独管理预设'
@@ -11008,7 +11018,7 @@ function renderWorkbenchModal() {
                   </button>
                   ${modal.classList.contains('stm-embedded-stitcher') ? `<button type="button" class="st-ps-ab-refresh" data-action="refresh-host-lists" aria-label="刷新" title="刷新"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>` : ''}
                 </div>
-                ${state.mobilePane === 'left' && activeSelectedCount === 0 ? '<div class="st-ps-stitch-mobile-tip">轻点「+ 缝入」选好条目，再去上方「② 排 B 与保存」</div>' : ''}
+                <div class="st-ps-stitch-mobile-tip">${stitchHint}</div>
               </div>
               <div class="st-ps-body is-flat-stitch" data-mobile-pane="${escapeAttr(state.mobilePane)}">
                 <div class="st-ps-col st-ps-col-left">${leftHtml}</div>

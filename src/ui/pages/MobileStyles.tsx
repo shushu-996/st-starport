@@ -1,4 +1,6 @@
-import { useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { createStyleThumbnail } from '../../tools/illust/naiInspect';
 import { BUILTIN_STYLE_PRESETS, matchStylePreset, resolveStylePresetSource } from '../../core/illust';
 import { shortList } from '../../core/styleShortcuts';
 import { settings, saveSettings, toast, type StylePreset } from '../../st/st';
@@ -15,10 +17,30 @@ const title = (p: StylePreset) => p.name.replace(/^NAI\s+/i, '');
 const description = (p: StylePreset) =>
   (p.descZh || p.prefixTags || p.tags?.join(' · ') || p.suffixTags || '').replace(/（(?:NAI )?默认推荐）$/, '');
 
+export type MobileStyleEditor = {
+  fresh: boolean;
+  cannotSave: boolean;
+  tags: string;
+  setTags: (raw: string) => void;
+  preview?: string;
+  pickCover: () => void;
+  clearCover: () => void;
+  activate: () => void;
+};
+
+type StyleDraft = {
+  value: StylePreset;
+  fresh: boolean;
+  favorite: boolean;
+  tags: string;
+  coverFile?: File;
+  preview?: string;
+};
+
 type Props = {
   presets: StylePreset[];
   current: StylePreset;
-  onEdit: (id: string) => void;
+  fields: (value: StylePreset, change: (next: StylePreset) => void, editor: MobileStyleEditor) => ComponentChildren;
   natural: boolean;
   onInspect: () => void;
   cover: (path?: string) => string;
@@ -26,7 +48,7 @@ type Props = {
   onExport: (selectedStyleId?: string) => void;
 };
 
-export function MobileStyles({presets, current, onEdit, natural, onInspect, cover, onImport, onExport}: Props) {
+export function MobileStyles({presets, current, fields, natural, onInspect, cover, onImport, onExport}: Props) {
   void illustTick.value;
   const [expanded, setExpanded] = useState(true);
   const [libraryMenu, setLibraryMenu] = useState(false);
@@ -50,7 +72,15 @@ export function MobileStyles({presets, current, onEdit, natural, onInspect, cove
     saveSettings();
     illustTick.value++;
   };
-  const [draft, setDraft] = useState<{value:StylePreset; fresh:boolean; favorite:boolean}>();
+  const [draft, setDraft] = useState<StyleDraft>();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const coverInput = useRef<HTMLInputElement>(null);
+  const cannotSave = !draft?.value.name.trim() || saving;
+  useEffect(() => {
+    const url = draft?.preview;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [draft?.preview]);
   const [removing, setRemoving] = useState(false);
   const [batch, setBatch] = useState<Set<string>>();
   const [exporting, setExporting] = useState(false);
@@ -60,7 +90,9 @@ export function MobileStyles({presets, current, onEdit, natural, onInspect, cove
   };
   const edit = (p?:StylePreset) => {
     setLibraryMenu(false);
+    setSaveError('');
     setDraft({
+      tags:p?.tags?.join(', ') ?? '',
       fresh:!p, favorite:p?favorites.has(p.id):true,
       value:p || {
         id:(natural?'gpt_custom_':'style_')+Date.now(),name:'',prefixTags:'',
@@ -70,17 +102,39 @@ export function MobileStyles({presets, current, onEdit, natural, onInspect, cove
       }
     });
   };
-  const patch = (changes:Partial<StylePreset>) => {
-    if (draft) setDraft({...draft,value:{...draft.value,...changes}});
+  const patchDraft = (patch: Partial<StyleDraft>) => {
+    setDraft(prev => prev && {...prev,...patch});
+    setSaveError('');
   };
-  const save = (advanced=false) => {
-    if (!draft?.value.name.trim()) return;
-    const {value,fresh,favorite}=draft;
-    saveStylePreset({...value,name:value.name.trim()});
-    if (favorite!==favorites.has(value.id)) toggle(value.id);
-    if (fresh) activateStylePreset(value.id);
-    setDraft(undefined);
-    if (advanced) { close();onEdit(value.id); }
+  const save = async (intent: 'save' | 'activate' | 'copy' = 'save') => {
+    if (!draft || cannotSave) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      // 上传推迟到确认，以免取消编辑也在酒馆里留下文件。
+      const value = {...draft.value, name:draft.value.name.trim()};
+      if (draft.coverFile) {
+        const thumb = await createStyleThumbnail(draft.coverFile);
+        if (!thumb) throw new Error('生成封面缩略图失败，请换一张图片再试。');
+        value.previewPath = thumb;
+      }
+      if (intent === 'copy') {
+        value.id = (natural ? 'gpt_custom_' : 'style_') + Date.now();
+        value.name += ' (副本)';
+        value.source = natural ? 'gpt' : 'custom';
+        saveStylePreset(value);
+        edit(value);
+        return;
+      }
+      saveStylePreset(value);
+      if (draft.favorite !== favorites.has(value.id)) toggle(value.id);
+      if (draft.fresh || intent === 'activate') activateStylePreset(value.id);
+      setDraft(undefined);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
   };
   const exportBatch = async () => {
     if (!batch?.size || exporting) return;
@@ -218,39 +272,35 @@ export function MobileStyles({presets, current, onEdit, natural, onInspect, cove
       </div>
       {!shown.length && <div class="sp-im-sub">没有符合条件的画风</div>}
     </IllustMobileSheet>}
-    {draft && <IllustMobileSheet title={draft.fresh?'新建画风预设':'编辑画风预设'} onClose={()=>setDraft(undefined)}
+    {draft && <IllustMobileSheet key={draft.value.id} full className="sp-im-style-editor"
+      title={draft.fresh?'新建画风预设':'编辑画风预设'} busy={saving} onClose={()=>setDraft(undefined)}
+      actions={!draft.fresh && <button type="button" class="sp-im-btn" disabled={cannotSave}
+        onClick={()=>void save('copy')}>复制副本</button>}
       footer={<>
+        {saveError && <div role="alert">{saveError}</div>}
         {!draft.fresh && !BUILTIN_STYLE_PRESETS.some(p=>p.id===draft.value.id)
-          ? <button type="button" class="sp-im-btn danger" onClick={()=>setRemoving(true)}>删除</button>
-          : <button type="button" class="sp-im-btn" onClick={()=>setDraft(undefined)}>取消</button>}
-        <button type="button" class="sp-im-btn primary" disabled={!draft.value.name.trim()} onClick={()=>save()}>保存画风</button>
+          ? <button type="button" class="sp-im-btn danger" disabled={saving} onClick={()=>setRemoving(true)}>删除</button>
+          : <button type="button" class="sp-im-btn" disabled={saving} onClick={()=>setDraft(undefined)}>取消</button>}
+        <button type="button" class="sp-im-btn primary" disabled={cannotSave} onClick={()=>void save()}>
+          {saving?'保存中…':'保存画风'}
+        </button>
       </>}>
-      <div class="sp-im-card">
-        <label class="sp-im-field">画风名称
-          <input class="sp-im-input" value={draft.value.name} placeholder="例如：清透水彩插画" onInput={e=>patch({name:e.currentTarget.value})}/>
-        </label>
-        <label class="sp-im-field">一句话简介
-          <input class="sp-im-input" value={draft.value.descZh||''} placeholder="光影、笔触与色彩特征" onInput={e=>patch({descZh:e.currentTarget.value})}/>
-        </label>
-        <label class="sp-im-field">{natural?'正面风格描述':'正面画师串与画质词'}
-          <textarea class="sp-im-input" value={draft.value.prefixTags} placeholder={natural?'风格、质感、光线…':'artist:..., best quality...'}
-            onInput={e=>patch({prefixTags:e.currentTarget.value})}/>
-        </label>
-        <label class="sp-im-field">负面排除词
-          <textarea class="sp-im-input" style={{minHeight:56}} value={draft.value.negativeTags} placeholder="lowres, bad anatomy..."
-            onInput={e=>patch({negativeTags:e.currentTarget.value})}/>
-        </label>
-        <label class="sp-im-check"><input type="checkbox" checked={draft.favorite} onChange={e=>setDraft({...draft,favorite:e.currentTarget.checked})}/>
+      <div class="sp-im-card" inert={saving}>
+        <input type="file" hidden accept="image/*" ref={coverInput} onChange={e=>{
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (file) patchDraft({coverFile:file, preview:URL.createObjectURL(file)});
+        }}/>
+        {fields(draft.value, value=>patchDraft({value}), {
+          fresh:draft.fresh, cannotSave, tags:draft.tags, setTags:tags=>patchDraft({tags}),
+          preview:draft.preview, pickCover:()=>coverInput.current?.click(),
+          clearCover:()=>patchDraft({coverFile:undefined, preview:undefined, value:{...draft.value, previewPath:undefined}}),
+          activate:()=>void save('activate'),
+        })}
+        <label class="sp-im-check">
+          <input type="checkbox" checked={draft.favorite} onChange={e=>patchDraft({favorite:e.currentTarget.checked})}/>
           标星收藏（置顶显示在首页常用区）
         </label>
-        <details class="sp-im-extra"><summary>更多画风设置</summary><div>
-          <label class="sp-im-field">{natural?'后置说明':'后置画质词'}
-            <textarea class="sp-im-input" style={{minHeight:56}} value={draft.value.suffixTags||''} onInput={e=>patch({suffixTags:e.currentTarget.value})}/>
-          </label>
-          <button type="button" class="sp-im-btn" disabled={!draft.value.name.trim()} onClick={()=>save(true)}>
-            保存并打开完整编辑器（封面、标签、配方、副本）
-          </button>
-        </div></details>
       </div>
     </IllustMobileSheet>}
     {draft && removing && <IllustSheetConfirm title="删除画风" message={`确定删除画风「${draft.value.name}」？删除后不可恢复。`}

@@ -22,7 +22,10 @@ import {
 } from '../../tools/ecosystem';
 import { stylePresetsForBackend } from '../../core/illust';
 import { allIllustProfiles, allStylePresets, currentLiveIllustTarget, getIllustConfig, illustTargetLabel, illustTick } from '../../tools/illust/engine';
-import { auditionTtsVoice, currentLiveTtsVoiceId, listAllTtsVoices, ttsTick, ttsVoiceLabel } from '../../tools/tts/engine';
+import { auditionTtsVoice, currentLiveTtsVoiceId, setDeviceCardVoice, ttsTick, ttsVoiceLabel } from '../../tools/tts/engine';
+import { devicePrefs } from '../../tools/tts/device';
+import { exactVoice } from '../../core/ttsBrowserVoice';
+import { useVoiceCatalog } from './useSystemVoices';
 import { openStarVoice } from '../views';
 import { modelLabel, sameModel, type ModelChoice } from '../../tools/model';
 import type { BookDiff } from '../../core/cards';
@@ -297,20 +300,23 @@ function VoiceSetupRow({ info }: { info: CardInfo }) {
   void ttsTick.value;
   void archiveVersion.value;
   const [open, setOpen] = useState(false);
-  const p = profileOf(info.avatar);
-  const own = p?.ttsVoice;
-  const globalRaw = String(globalValue('ttsVoice') ?? currentLiveTtsVoiceId());
-  const globalLabel = ttsVoiceLabel(globalRaw);
-  const shown = own ? ttsVoiceLabel(own) : globalLabel;
+  const { cfg, voices } = useVoiceCatalog(info.avatar);
+  const system = cfg.provider === 'browser';
+  const own = system ? devicePrefs(info.avatar).voiceId : profileOf(info.avatar)?.ttsVoice;
+  const globalRaw = system ? cfg.defaultCharVoiceId : String(globalValue('ttsVoice') ?? currentLiveTtsVoiceId());
+  const label = (id: string) => exactVoice(voices, id)?.name || (voices.length ? '音色不可用，请重新选择' : '暂无可选音色');
+  const globalLabel = label(globalRaw);
+  const shown = own ? label(own) : globalLabel;
   const pick = (val: string | null) => {
     setOpen(false);
-    void setCardItem(info.avatar, info.name, 'ttsVoice', val);
+    if (system) setDeviceCardVoice(info.avatar, val);
+    else void setCardItem(info.avatar, info.name, 'ttsVoice', val);
   };
-  const options: Opt[] = listAllTtsVoices().map((v) => ({
+  const options: Opt[] = voices.map((v) => ({
     key: v.id,
     title: v.name,
     sub: v.descZh || v.voice,
-    group: v.source === 'custom' ? '我的音色收藏' : v.id.startsWith('sf-') ? '硅基流动 CosyVoice2' : 'OpenAI / 通用中转站',
+    group: system ? '当前浏览器的系统声音' : v.source === 'custom' ? '我的音色收藏' : v.id.startsWith('sf-') ? '硅基流动 CosyVoice2' : 'OpenAI / 通用中转站',
     selected: own === v.id,
     onPick: () => pick(v.id),
   }));
@@ -326,7 +332,7 @@ function VoiceSetupRow({ info }: { info: CardInfo }) {
       head={`进「${info.name}」自动切换为`}
       options={options}
       bottom={<>
-        <MenuFoot inside label="试听当前音色" onClick={() => { setOpen(false); void auditionTtsVoice(own || globalRaw); }} />
+        {exactVoice(voices, own || globalRaw) && <MenuFoot inside label="试听当前音色" onClick={() => { setOpen(false); void auditionTtsVoice(own || globalRaw); }} />}
         <MenuFoot inside label="打开星声（群像分角色配音）" onClick={() => { setOpen(false); openStarVoice('cast'); }} />
       </>}
     />

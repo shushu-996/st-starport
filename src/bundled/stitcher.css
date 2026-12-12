@@ -6060,8 +6060,13 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
   border-top: 1px solid var(--stnd-hairline, rgba(148, 170, 212, 0.12));
 }
 
-.st-ps-stitch-mobile-tip {
-  display: none;
+.st-ps-flat-stitch-window .st-ps-stitch-mobile-tip {
+  padding: 7px 0 0;
+  color: var(--psf-text-sec, var(--t2));
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .st-ps-flat-manage input[type="number"]::-webkit-inner-spin-button,
@@ -6230,15 +6235,6 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
     border-color: var(--manage-line) !important;
     font-size: 12.5px !important;
   }
-
-  .st-ps-stitch-mobile-tip {
-    display: block;
-    padding: 5px 2px 0;
-    font-size: 11.5px;
-    line-height: 1.35;
-    color: var(--psf-text-muted, var(--t3));
-    text-align: center;
-  }
 }
 
 @media (max-width: 899px) {
@@ -6264,7 +6260,7 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
   }
   .stm-embedded-stitcher .st-ps-flat-stitch-window {
     .st-ps-stitch-flow-zone { padding:10px 10px 0 }
-    .st-ps-stitch-mobile-tip { display:none }
+    .st-ps-stitch-mobile-tip { padding: 6px 0 8px; font-size: 11.5px }
     .st-ps-ab-row { grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr); margin-bottom:4px }
     .st-ps-ab-row > .st-ps-picker-trigger { min-width:0; border:0; background:var(--psf-soft); box-shadow:none }
     .st-ps-ab-row > [data-side=target] { background:color-mix(in srgb,var(--psf-accent) 7%,var(--psf-surface)) }

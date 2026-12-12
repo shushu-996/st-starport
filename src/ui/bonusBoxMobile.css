@@ -1,4 +1,17 @@
-/* 星绘番外工坊。挂到 body，不继承桌面旧弹窗的布局、硬边框或半透明底色。 */
+/* 与星绘主面板同挂在 #stn-shell-root。宿主主题可能让 fixed 的参照框变成 0×0，
+   不能只靠 inset:0 拉满，工坊外层和移动抽屉都要用视口尺寸。 */
+.sp-bonus-host, .sp-bb {
+  position: fixed; top: 0; left: 0; z-index: 2147483641;
+  width: 100vw; width: 100dvw; height: 100vh; height: 100dvh;
+}
+.sp-bonus-host {display: grid; place-items: center}
+.sp-bonus-host > :is(.stm-load-error-card, .sp-bonus-loading) {
+  margin: 0; padding: 16px; max-width: min(420px, 90vw); box-sizing: border-box;
+  border-radius: 14px; background: var(--stnd-bg2, #181d27); color: var(--stnd-text1, #eef2f8);
+  overflow-wrap: anywhere; box-shadow: 0 0 0 100vmax rgba(10,14,24,.44);
+}
+.sp-bonus-host .sp-bonus-loading {display: flex; align-items: center; gap: 12px; font-size: 13px}
+
 @media (max-width: 899px) {
   .sp-bb {
     --bb-bg: var(--stnd-bg1, #10131a);
@@ -18,7 +31,6 @@
     --bb-warn: #d97706;
     --bb-off: #cfd6e2;
 
-    position: fixed; inset: 0; z-index: 2147483641;
     display: flex; align-items: flex-end; justify-content: center;
     background: rgba(10,14,24,.48); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
     font: 12px/normal var(--stnd-font, sans-serif); text-align: left;

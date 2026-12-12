@@ -1,6 +1,8 @@
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { useStudioMobile } from '../useStudioMobile';
+import { useVoiceCatalog } from './useSystemVoices';
+import { exactVoice, unavailableVoiceText } from '../../core/ttsBrowserVoice';
 import { StudioPicker } from './StudioConnections';
 import { StudioFold } from './StudioFold';
 /**
@@ -13,7 +15,6 @@ import { StudioFold } from './StudioFold';
 import { useEffect, useState } from 'preact/hooks';
 import { VOICE_NAME } from '../../core/name';
 import {
-  BUILTIN_TTS_VOICES,
   buildOpenAiSpeechEndpointUrl,
   TTS_ENDPOINT_PRESETS,
   type TtsVoiceEntry,
@@ -29,7 +30,7 @@ import {
   getCardTtsCastRules,
   getTtsConfig,
   importTtsVoicesFromJson,
-  listAllTtsVoices,
+  assignVoice,
   removeCardTtsCastRule,
   ttsTick,
   updateTtsConfig,
@@ -61,23 +62,16 @@ function VoiceSelect({
   allowEmpty?: boolean;
   emptyLabel?: string;
 }) {
-  const customs = voices.filter((v) => v.source === 'custom');
-  const oai = voices.filter((v) => v.source !== 'custom' && !v.id.startsWith('sf-'));
-  const sf = voices.filter((v) => v.source !== 'custom' && v.id.startsWith('sf-'));
+  const selected = exactVoice(voices, value);
+  const unavailable = !selected && (!allowEmpty || Boolean(value));
   return (
-    <select class="text_pole stn-select" value={value} onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value)}>
+    <select class="text_pole stn-select" value={selected?.id ?? value} disabled={!voices.length}
+      onChange={e => onChange(e.currentTarget.value)}>
+      {unavailable && <option value={value} disabled>{voices.length ? '音色不可用，请重新选择' : '暂无可选音色'}</option>}
       {allowEmpty && <option value="">{emptyLabel}</option>}
-      {customs.length > 0 && (
-        <optgroup label="我的音色收藏">
-          {customs.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </optgroup>
-      )}
-      <optgroup label="OpenAI / 通用中转站">
-        {oai.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-      </optgroup>
-      <optgroup label="硅基流动 CosyVoice2">
-        {sf.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-      </optgroup>
+      {voices.map(v => <option key={v.id} value={v.id}>
+        {v.name}{v.id.startsWith('system:') && v.descZh ? ' · ' + v.descZh : ''}
+      </option>)}
     </select>
   );
 }
@@ -85,14 +79,16 @@ function VoiceSelect({
 function ConnTab() {
   // 独立订阅：父页更新时，零参数子页可能复用旧的接口选中状态。
   void ttsTick.value;
-  const cfg = getTtsConfig();
+  const catalog = useVoiceCatalog();
+  const { cfg, voices } = catalog;
+  const voice = exactVoice(voices, cfg.defaultCharVoiceId);
   const [creating, setCreating] = useState(false);
   const [showKey, setShowKey] = useState(false);
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   const mobile = useStudioMobile();
   const [picking,setPicking] = useState(false);
   const endpoint = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
-  const activePreset = TTS_ENDPOINT_PRESETS.find((p) => cfg.apiUrl.includes(new URL(p.apiUrl).host));
+  const activePreset = TTS_ENDPOINT_PRESETS.find(p => endpoint === buildOpenAiSpeechEndpointUrl(p.apiUrl));
 
   const formatField = (
     <label class="stn-field">
@@ -194,9 +190,9 @@ function ConnTab() {
       </StudioFold>
       {!mobile && (
         <div class="stm-voice-actions">
-          <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void auditionTtsVoice(cfg.defaultCharVoiceId); }}>
-            <i class="fa-solid fa-play" aria-hidden="true" /> 用默认角色音色试听
-          </button>
+          {voice ? <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void auditionTtsVoice(voice.id); }}>
+            <i class="fa-solid fa-play" aria-hidden="true" /> 试听 · {voice.name}
+          </button> : <small class="stn-muted">{unavailableVoiceText(catalog)}</small>}
         </div>
       )}
     </Section>
@@ -204,7 +200,7 @@ function ConnTab() {
 
   if (mobile) {
     return <>
-      <MobileVoiceConnection cfg={cfg} onNew={() => setCreating(true)} onHideKey={() => setShowKey(false)}>
+      <MobileVoiceConnection catalog={catalog} onNew={() => setCreating(true)} onHideKey={() => setShowKey(false)}>
         {connectionFields}
       </MobileVoiceConnection>
       {creating && <VoiceEditor onDone={saved => {
@@ -226,7 +222,12 @@ function ConnTab() {
           </button>
         </div>
         {cfg.provider === 'browser' && (
-          <p class="stn-muted">使用设备自带的语音朗读，不需要密钥，但音色较机械、不同设备效果不同。男声 / 女声会按所选音色的性别自动挑选最接近的系统声线。</p>
+          <>
+            <p class="stn-muted">{catalog.hint}</p>
+            {voice ? <button type="button" class="stn-btn stn-btn-primary" onClick={() => void auditionTtsVoice(voice.id)}>
+              试听 · {voice.name}
+            </button> : <small class="stn-muted">{unavailableVoiceText(catalog)}</small>}
+          </>
         )}
       </Section>
 
@@ -294,7 +295,7 @@ function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: (sa
       <div class="sp-im-card">
         <strong>合成偏好</strong>
         <div class="sp-im-field">
-          <span class="sp-im-between">性别<small class="sp-im-hint">用于匹配系统语音</small></span>
+          <span class="sp-im-between">性别<small class="sp-im-hint">音色备注</small></span>
           <div class="sp-im-seg blue" role="group" aria-label="性别">
             {genderOptions.map(([value, label]) =>
               <button type="button" key={value} aria-pressed={gender === value} onClick={() => setGender(value)}>{label}</button>)}
@@ -345,7 +346,7 @@ function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: (sa
           <input class="text_pole" value={model} placeholder="FunAudioLLM/CosyVoice2-0.5B" onInput={(e) => setModel((e.currentTarget as HTMLInputElement).value)} />
         </label>
         <label class="stn-field">
-          <span class="stn-field-head"><span class="stn-field-label">性别（用于系统语音兜底）</span></span>
+          <span class="stn-field-head"><span class="stn-field-label">性别（仅作备注）</span></span>
           <select class="text_pole stn-select" value={gender} onChange={(e) => setGender((e.currentTarget as HTMLSelectElement).value as TtsVoiceGender | '')}>
             <option value="">不指定</option>
             <option value="male">男声</option>
@@ -385,20 +386,21 @@ function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: (sa
 function VoicesTab() {
   const mobile = useStudioMobile();
   void ttsTick.value;
-  const cfg = getTtsConfig();
-  const voices = listAllTtsVoices();
+  const catalog = useVoiceCatalog();
+  const { cfg, voices } = catalog;
+  const system = cfg.provider === 'browser';
+  const current = exactVoice(voices, cfg.defaultCharVoiceId);
+  const narratorId = exactVoice(voices, cfg.narratorVoiceId)?.id;
+  const userId = exactVoice(voices, cfg.userVoiceId)?.id;
   const [editing, setEditing] = useState<TtsVoiceEntry | 'new' | null>(null);
   const [filter, setFilter] = useState<'all' | 'custom' | 'oai' | 'sf'>('all');
 
-  const shown = voices.filter((v) =>
-    filter === 'all'
-      ? true
-      : filter === 'custom'
-        ? v.source === 'custom'
-        : filter === 'sf'
-          ? v.source !== 'custom' && v.id.startsWith('sf-')
-          : v.source !== 'custom' && !v.id.startsWith('sf-'),
-  );
+  const filters = ([
+    ['all', '全部'], ['custom', '我的收藏'], ['oai', 'OpenAI'], ['sf', '硅基流动'],
+  ] as const).filter(([id]) => id === 'all' || id === 'custom' || voices.some(v => v.source !== 'custom' && v.id.startsWith(id + '-')));
+  const active = !system && filters.some(([id]) => id === filter) ? filter : 'all';
+  const shown = voices.filter(v => active === 'all' || (active === 'custom'
+    ? v.source === 'custom' : v.source !== 'custom' && v.id.startsWith(active + '-')));
 
   const onImport = () => {
     const input = document.createElement('input');
@@ -419,37 +421,37 @@ function VoicesTab() {
 
   const defaultVoice = <label class="stn-field">
     <span class="stn-field-head"><span class="stn-field-label">默认角色音色</span></span>
-    <VoiceSelect voices={voices} value={cfg.defaultCharVoiceId} onChange={v => updateTtsConfig({ defaultCharVoiceId: v })} />
+    <VoiceSelect voices={voices} value={cfg.defaultCharVoiceId} onChange={v => assignVoice({ defaultCharVoiceId: v })} />
   </label>;
   const narrator = <label class="stn-field">
     <span class="stn-field-head"><span class="stn-field-label">旁白音色</span>
       {!mobile && <small class="stn-field-hint">「旁白+对话分音色」时使用</small>}
     </span>
-    <VoiceSelect voices={voices} value={cfg.narratorVoiceId} onChange={v => updateTtsConfig({ narratorVoiceId: v })} />
+    <VoiceSelect voices={voices} value={cfg.narratorVoiceId} onChange={v => assignVoice({ narratorVoiceId: v })} />
   </label>;
   const userVoice = <label class="stn-field">
     <span class="stn-field-head"><span class="stn-field-label">{mobile ? '主控音色' : '主控（你）的台词音色'}</span>
       {!mobile && <small class="stn-field-hint">正文里你说的话用这个音色</small>}
     </span>
     <VoiceSelect voices={voices} allowEmpty emptyLabel={mobile ? '跟随角色音色' : '不单独区分（跟随角色音色）'} value={cfg.userVoiceId}
-      onChange={v => updateTtsConfig({ userVoiceId: v })} />
+      onChange={v => assignVoice({ userVoiceId: v })} />
   </label>;
   return (
     <>
-      <Section title="默认音色" hint={mobile ? undefined : '没有在「群像配音」里单独绑定的角色，一律使用默认角色音色；角色卡也可以在「本卡配套 › 角色配音」里单独绑定。'}>
+      {voices.length > 0 && <Section title="默认音色" hint={mobile ? undefined : '没有在「群像配音」里单独绑定的角色，一律使用默认角色音色；角色卡也可以在「本卡配套 › 角色配音」里单独绑定。'}>
         {mobile ? <>
-          <div class="sp-v-between sp-v-default-row">{defaultVoice}<AuditionButton cfg={cfg} /></div>
+          <div class="sp-v-between sp-v-default-row">{defaultVoice}<AuditionButton cfg={cfg} voice={current} /></div>
           <div class="sp-v-defaults">{narrator}{userVoice}</div>
         </> : <>
           <div class="stm-illust-editor-grid">{defaultVoice}{narrator}</div>
           {userVoice}
         </>}
-      </Section>
+      </Section>}
 
       {mobile && <TtsMiniPlayer />}
       <Section
         title={`音色库 (${voices.length})`}
-        actions={
+        actions={!system &&
           <span class="stm-sec-act-group">
             <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => setEditing('new')}>
               <i class="fa-solid fa-plus" aria-hidden="true" /> 新建音色
@@ -463,34 +465,30 @@ function VoicesTab() {
           </span>
         }
       >
-        {editing && (
+        {!system && editing && (
           <VoiceEditor key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} onDone={saved => {
             setEditing(null);
             if (mobile && saved) setFilter('custom');
           }} />
         )}
 
-        <div class="stm-style-src-pills" role="tablist" aria-label="音色来源筛选">
-          {([
-            ['all', '全部'],
-            ['custom', '我的收藏'],
-            ['oai', 'OpenAI / 中转'],
-            ['sf', '硅基流动'],
-          ] as const).map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={filter === id} class={filter === id ? 'active' : ''} onClick={() => setFilter(id)}>
+        <small class="stn-muted">{catalog.hint}</small>
+        {!system && filters.length > 2 && <div class="stm-style-src-pills" role="tablist" aria-label="音色来源筛选">
+          {filters.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={active === id} class={active === id ? 'active' : ''} onClick={() => setFilter(id)}>
               {label}
             </button>
           ))}
-        </div>
-
+        </div>}
         {shown.length === 0 ? (
-          <Empty>这里还没有音色。点「新建音色」添加中转站或克隆音色的 Voice ID。</Empty>
+          <Empty>{voices.length ? '还没有自建音色。点「新建音色」添加 Voice ID。'
+            : !system && !cfg.apiUrl ? '暂无音色。可按服务商提供的 Voice ID 新建。' : unavailableVoiceText(catalog)}</Empty>
         ) : (
           <ul class="stm-voice-list">
             {shown.map((v) => {
-              const isChar = cfg.defaultCharVoiceId === v.id;
-              const isNarr = cfg.narratorVoiceId === v.id;
-              const isUser = cfg.userVoiceId === v.id;
+              const isChar = current?.id === v.id;
+              const isNarr = narratorId === v.id;
+              const isUser = userId === v.id;
               return (
                 <li key={v.id} class="stm-voice-item">
                   <button type="button" class="stm-voice-play" title="试听" aria-label={`试听 ${v.name}`} onClick={() => { void auditionTtsVoice(v.id); }}>
@@ -501,7 +499,7 @@ function VoicesTab() {
                   <div class="stm-voice-item-main">
                     <div class="stm-voice-item-title">
                       <b>{v.name}</b>
-                      {v.source === 'custom' && <Tag tone="accent">自建</Tag>}
+                      {!system && <Tag tone="accent">{v.source === 'custom' ? '自建' : catalog.recommended.has(v.id) ? '推荐' : '已保存'}</Tag>}
                       {isChar && <Tag tone="ok">角色</Tag>}
                       {isNarr && <Tag>旁白</Tag>}
                       {isUser && <Tag>主控</Tag>}
@@ -509,9 +507,9 @@ function VoicesTab() {
                     <small class="stn-muted">{v.descZh || v.voice}{v.model ? ` · ${v.model}` : ''}</small>
                   </div>
                   <div class="stm-voice-item-btns">
-                    <button type="button" class="stn-linkbtn" disabled={isChar} onClick={() => updateTtsConfig({ defaultCharVoiceId: v.id })}>设为角色</button>
-                    <button type="button" class="stn-linkbtn" disabled={isNarr} onClick={() => updateTtsConfig({ narratorVoiceId: v.id })}>设为旁白</button>
-                    {v.source === 'custom' ? (
+                    <button type="button" class="stn-linkbtn" disabled={isChar} onClick={() => assignVoice({ defaultCharVoiceId: v.id })}>设为角色</button>
+                    <button type="button" class="stn-linkbtn" disabled={isNarr} onClick={() => assignVoice({ narratorVoiceId: v.id })}>设为旁白</button>
+                    {system ? null : v.source === 'custom' ? (
                       <>
                         <button type="button" class="stn-linkbtn" onClick={() => setEditing(v)}>编辑</button>
                         <button
@@ -541,11 +539,14 @@ function VoicesTab() {
 function CastTab() {
   void ttsTick.value;
   const char = currentCharacter();
-  const voices = listAllTtsVoices();
+  const catalog = useVoiceCatalog(char?.avatar);
+  const { voices } = catalog;
   const rules = getCardTtsCastRules(char?.avatar);
   const [name, setName] = useState('');
   const [aliases, setAliases] = useState('');
-  const [voiceId, setVoiceId] = useState(BUILTIN_TTS_VOICES[0]?.id ?? '');
+  const [selection, setVoiceId] = useState('');
+  const voiceId = selection || voices[0]?.id || '';
+  const available = Boolean(exactVoice(voices, voiceId));
 
   if (!char) {
     return <Empty>先打开一张角色卡，再为卡里的角色分别绑定音色（群像卡、多男主卡都适用）。</Empty>;
@@ -553,7 +554,7 @@ function CastTab() {
 
   const add = () => {
     const cleanName = name.trim();
-    if (!cleanName || !voiceId) return;
+    if (!cleanName || !available) return;
     upsertCardTtsCastRule({
       characterName: cleanName,
       aliases: aliases.split(/[，,、\s]+/).map((s) => s.trim()).filter(Boolean),
@@ -607,10 +608,11 @@ function CastTab() {
         </div>
         <label class="stn-field">
           <span class="stn-field-head"><span class="stn-field-label">音色</span></span>
+          {!voices.length && <small class="stn-muted">{unavailableVoiceText(catalog)}</small>}
           <VoiceSelect voices={voices} value={voiceId} onChange={setVoiceId} />
         </label>
         <div class="stm-voice-actions">
-          <button type="button" class="stn-btn stn-btn-primary" disabled={!name.trim()} onClick={add}>
+          <button type="button" class="stn-btn stn-btn-primary" disabled={!name.trim() || !available} onClick={add}>
             <i class="fa-solid fa-plus" aria-hidden="true" /> 添加绑定
           </button>
         </div>

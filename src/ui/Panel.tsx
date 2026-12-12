@@ -82,7 +82,7 @@ export function Panel() {
       if (e.key !== 'Escape' || e.defaultPrevented || (window.innerWidth || 1280) > 1000) return;
       const dock = dockRef.current;
       if (!dock || getComputedStyle(dock).visibility === 'hidden') return;
-      if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;
+      if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .sp-bonus-host, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;
       panelOpen.value = false;
     };
     document.addEventListener('keydown', onKey, true);

@@ -8969,8 +8969,9 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
     });
   });
 
-  modal.querySelector('.st-pw-preview-active-prompt-btn')?.addEventListener('click', async () => {
-    await openActivePromptPreviewModal();
+  modal.querySelector('.st-pw-preview-active-prompt-btn')?.addEventListener('click', event => {
+    const button = event.currentTarget;
+    void openActivePromptPreviewModal(button.closest('details')?.querySelector('summary') || button);
   });
 
   const searchInput = modal.querySelector('#st_pw_search_input');
@@ -10004,7 +10005,7 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas) {
   });
 }
 
-async function openActivePromptPreviewModal() {
+async function openActivePromptPreviewModal(opener) {
   const personas = getHostPersonas();
   const active = personas.find((p) => p.isActive);
   let chat = [];
@@ -10021,53 +10022,97 @@ async function openActivePromptPreviewModal() {
     modal.className = 'st-pw-modal-backdrop';
     document.body.appendChild(modal);
   }
+  inheritEmbeddedWardrobePalette(modal);
   bindModalBackdropEvents(modal);
-  modal.classList.remove('st-pw-hidden');
+  bindAvatarErrorFallback(modal);
+
+  const avatar = active && (currentRotationImage({ kind: 'persona', id: active.avatarId }) || active.avatarUrl);
+  // 与实际注入顺序一致；每一段原文紧跟自己的来源和命中原因，不再分成两份长列表。
+  const hits = summary.map((item, index) => {
+    const source = item.book ? `${item.book} · ${item.title}` : '随身设定';
+    return `<div class="st-pw-preview-hit">
+      <div class="st-pw-preview-meta">
+        <i aria-hidden="true" class="fa-solid fa-${item.book ? 'book' : 'bookmark'}"></i>
+        <strong>${escapeAttr(source)}</strong>
+        <span>${escapeAttr(item.reason)}</span>
+      </div>
+      <div class="st-pw-preview-text">${escapeAttr(blocks[index])}</div>
+    </div>`;
+  }).join('');
 
   modal.innerHTML = `
-    <div class="st-pw-wb-dialog" role="dialog" aria-modal="true">
-      <div class="st-pw-modal-header">
-        <div class="st-pw-header-left">
-          <span class="st-pw-modal-title">当前生效预览：${sanitizeHtml(active?.name || '无')}</span>
+    <div class="st-pw-preview-sheet" role="dialog" aria-modal="true" aria-labelledby="st_pw_preview_heading">
+      <div class="st-pw-preview-head">
+        ${avatar ? `<img class="b-loaded loaded" src="${escapeAttr(avatar)}" alt="" decoding="async"
+          data-no-lazy="1" data-loaded="true" data-real-src="${escapeAttr(avatar)}" data-avatar-id="${escapeAttr(active.avatarId)}"
+          data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(active.avatarId))}" />` : ''}
+        <div id="st_pw_preview_heading">
+          <strong>当前生效预览</strong>
+          <span title="${escapeAttr(active?.name)}">${escapeAttr(active?.name || '暂无生效人设')}</span>
         </div>
-        <div class="st-pw-modal-header-actions">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-close-preview-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
-        </div>
+        <button type="button" class="st-pw-close-preview-btn" aria-label="关闭预览" title="关闭">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="st-pw-wb-body">
-        <div class="st-pw-block">
-          <div class="st-pw-block-title">原生人设描述</div>
-          <pre class="st-pw-code-preview">${sanitizeHtml(active?.description || '（空）')}</pre>
+      <div class="st-pw-preview-tabs" role="tablist" aria-label="预览内容">
+        <button type="button" role="tab" id="st_pw_desc_tab" aria-controls="st_pw_desc_panel" aria-selected="true">原生人设描述</button>
+        <button type="button" role="tab" id="st_pw_hits_tab" aria-controls="st_pw_hits_panel" aria-selected="false" tabindex="-1">
+          本轮命中 <span>${summary.length}</span>
+        </button>
+      </div>
+      <div role="tabpanel" tabindex="0" id="st_pw_desc_panel" aria-labelledby="st_pw_desc_tab">
+        <div class="st-pw-preview-meta">
+          <i class="fa-solid fa-book" aria-hidden="true"></i>
+          主绑定世界书 <strong>${escapeAttr(active?.lorebook || '未绑定')}</strong>
         </div>
-        <div class="st-pw-block">
-          <div class="st-pw-block-title">主绑定世界书</div>
-          <div>${active?.lorebook ? sanitizeHtml(active.lorebook) : '未绑定'}</div>
-        </div>
-        <div class="st-pw-block">
-          <div class="st-pw-block-title">本轮命中的附加书与随身设定 (${summary.length})</div>
-          ${
-            summary.length === 0
-              ? `<div class="st-pw-muted">无额外命中项</div>`
-              : `
-                <ul class="st-pw-hit-list">
-                  ${summary
-                    .map(
-                      (s) =>
-                        `<li><strong>${sanitizeHtml(s.book ? `[${s.book}] ${s.title}` : s.title)}</strong> <span class="st-pw-muted">(${sanitizeHtml(s.reason)})</span></li>`
-                    )
-                    .join('')}
-                </ul>
-                <pre class="st-pw-code-preview">${sanitizeHtml(blocks.join('\n\n'))}</pre>
-              `
-          }
-        </div>
+        ${active?.description
+          ? `<div class="st-pw-preview-text">${escapeAttr(active.description)}</div>`
+          : '<div class="st-pw-preview-empty">暂无人设描述</div>'}
+      </div>
+      <div role="tabpanel" tabindex="0" id="st_pw_hits_panel" aria-labelledby="st_pw_hits_tab" hidden>
+        ${hits || '<div class="st-pw-preview-empty">本轮未命中附加书或随身设定</div>'}
       </div>
     </div>
   `;
 
-  modal.querySelector('.st-pw-close-preview-btn')?.addEventListener('click', () => {
+  const sheet = modal.querySelector('.st-pw-preview-sheet');
+  const closeButton = sheet.querySelector('.st-pw-close-preview-btn');
+  const tabs = Array.from(sheet.querySelectorAll('[role="tab"]'));
+  const panels = Array.from(sheet.querySelectorAll('[role="tabpanel"]'));
+  const select = index => {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      panels[i].hidden = i !== index;
+    });
+    tabs[index].focus({ preventScroll: true });
+  };
+  tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i)));
+  closeButton.addEventListener('click', () => {
     modal.classList.add('st-pw-hidden');
+    opener?.focus({ preventScroll: true });
   });
+  sheet.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeButton.click();
+    } else if (event.key === 'Tab') {
+      const panel = panels.find(p => !p.hidden);
+      if (event.shiftKey && event.target === closeButton) {
+        event.preventDefault();
+        panel.focus();
+      } else if (!event.shiftKey && event.target === panel) {
+        event.preventDefault();
+        closeButton.focus();
+      }
+    } else if (tabs.includes(event.target) && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      select(event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - tabs.indexOf(event.target));
+    }
+  });
+  modal.classList.remove('st-pw-hidden');
+  tabs[0].focus({ preventScroll: true });
 }
 
 /**

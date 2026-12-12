@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { findTtsVoiceById, type TtsConfig, type TtsProviderId, type TtsReadMode } from '../../core/tts';
-import { settings } from '../../st/st';
+import type { TtsConfig, TtsProviderId, TtsReadMode, TtsVoiceEntry } from '../../core/tts';
+import { exactVoice, unavailableVoiceText, type VoiceCatalog } from '../../core/ttsBrowserVoice';
 import { auditionTtsVoice, stopTtsPlayback, ttsPlaybackState, updateTtsConfig } from '../../tools/tts/engine';
 import { TtsMiniPlayer } from '../TtsMiniPlayer';
 import { voiceStudioTab } from '../views';
@@ -73,15 +73,15 @@ export function MobileVoiceControls({ cfg }: { cfg: TtsConfig }) {
   </div>;
 }
 
-function auditionStatus(name: string) {
+function auditionStatus(id: string) {
   const state = ttsPlaybackState.value;
-  return state.sourceLabel === '音色试听' && state.currentVoiceName === name ? state.status : 'idle';
+  return state.sourceLabel === '音色试听' && state.currentVoiceId === id ? state.status : 'idle';
 }
 
 /** 只停止正在试听的这条声线。其它楼层的朗读仍交给原有迷你播放器。 */
-export function AuditionButton({ cfg, onMissing }: { cfg: TtsConfig; onMissing?: () => void }) {
-  const voice = findTtsVoiceById(cfg.defaultCharVoiceId, settings().ttsVoices);
-  const status = auditionStatus(voice.name);
+export function AuditionButton({ cfg, voice, onMissing }: { cfg: TtsConfig; voice?: TtsVoiceEntry; onMissing?: () => void }) {
+  if (!voice) return null;
+  const status = auditionStatus(voice.id);
   const active = status === 'loading' || status === 'playing' || status === 'paused';
   return <button type="button" class="sp-v-listen" title={voice.name} onClick={() => {
     if (active) { stopTtsPlayback(); return; }
@@ -98,8 +98,8 @@ export function AuditionButton({ cfg, onMissing }: { cfg: TtsConfig; onMissing?:
 // 静态声波是装饰，不采集音频。只在当前默认音色实际播放时做动效。
 const BARS = [6,11,8,17,13,20,8,6,11,18,28,22,32,17,10,14,8,9,12,19,27,35,23,26,18,8,12,18,22,13,20,27,39,31,19,13,12,21,15,11,7,10,16,27,21,31,17,12,16,23,19,8,10,6];
 
-export function MobileVoiceConnection({ cfg, onNew, onHideKey, children }: {
-  cfg: TtsConfig;
+export function MobileVoiceConnection({ catalog, onNew, onHideKey, children }: {
+  catalog: VoiceCatalog;
   onNew: () => void;
   onHideKey: () => void;
   children: ComponentChildren;
@@ -108,11 +108,11 @@ export function MobileVoiceConnection({ cfg, onNew, onHideKey, children }: {
   const [feedback, setFeedback] = useState('');
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const voice = findTtsVoiceById(cfg.defaultCharVoiceId, settings().ttsVoices);
+  const { cfg, voices } = catalog;
+  const voice = exactVoice(voices, cfg.defaultCharVoiceId);
   const system = cfg.provider === 'browser';
   const configured = Boolean(cfg.apiUrl.trim());
-  const status = auditionStatus(voice.name);
-  const support = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  const status = voice ? auditionStatus(voice.id) : 'idle';
   useEffect(() => {
     if (!feedback) return;
     const timer = window.setTimeout(() => setFeedback(''), 1800);
@@ -122,7 +122,6 @@ export function MobileVoiceConnection({ cfg, onNew, onHideKey, children }: {
     const changed = cfg.provider !== provider;
     setFeedback((changed ? '已切换到' : '当前使用') + (provider === 'browser' ? '系统内置语音' : 'OpenAI 兼容接口'));
     if (!changed) return;
-    if (status === 'loading' || status === 'playing' || status === 'paused') stopTtsPlayback();
     onHideKey();
     setOpen(false);
     updateTtsConfig({ provider });
@@ -135,8 +134,8 @@ export function MobileVoiceConnection({ cfg, onNew, onHideKey, children }: {
   return <>
     <div class="sp-v-card">
       <div class="sp-v-between"><strong>语音合成方式</strong>
-        <span role="status" class={`sp-v-badge ${(system ? support : configured) ? '' : 'warn'}`}>
-          {system ? (support ? '系统语音已选' : '设备不支持') : (configured ? '接口已选' : '待配接口')}
+        <span role="status" class={`sp-v-badge ${(system ? catalog.supported : configured) ? '' : 'warn'}`}>
+          {system ? (catalog.supported ? '系统语音已选' : '设备不支持') : (configured ? '接口已选' : '待配接口')}
         </span>
       </div>
       <div class="sp-v-seg" role="group" aria-label="语音合成方式">
@@ -145,7 +144,7 @@ export function MobileVoiceConnection({ cfg, onNew, onHideKey, children }: {
       </div>
       <div class="sp-v-tip" aria-live="polite">
         {feedback || (system
-          ? support ? '无需密钥，按音色性别匹配设备声线。实际声音因设备而异，不会使用接口音色。' : '当前浏览器不支持系统语音，请改用兼容接口。'
+          ? catalog.hint
           : configured ? '按所选模型和音色合成。切换到系统语音后，已填的接口设置会保留。' : '请展开下方「接口设置」填写地址，或选择免费的系统内置语音。')}
       </div>
     </div>
@@ -154,20 +153,22 @@ export function MobileVoiceConnection({ cfg, onNew, onHideKey, children }: {
         <strong>默认角色音色</strong>
         <button type="button" class="sp-v-link" onClick={() => { voiceStudioTab.value = 'voices'; }}>切换音色<Chevron right /></button>
       </div>
-      <div class="sp-v-between">
-        <div class="sp-v-tone">
-          <b title={voice.name}>{voice.name}</b>
-          <small>{system ? `系统匹配 · ${voice.gender === 'female' ? '优先女声' : voice.gender === 'male' ? '优先男声' : '可用声线'}`
-            : `${voice.model || cfg.model} · ${voice.voice}`}</small>
+      {voice ? <>
+        <div class="sp-v-between">
+          <div class="sp-v-tone">
+            <b title={voice.name}>{voice.name}</b>
+            <small>{system ? voice.descZh : `${voice.model || cfg.model} · ${voice.voice}`}</small>
+          </div>
+          <AuditionButton cfg={cfg} voice={voice} onMissing={showSettings} />
         </div>
-        <AuditionButton cfg={cfg} onMissing={showSettings} />
-      </div>
-      <div class={`sp-v-wave ${status === 'playing' ? 'playing' : ''}`} aria-hidden="true">
-        {BARS.map((height, i) => <i key={i} style={{ height, animationDelay: `-${i * .17}s` }} />)}
-      </div>
+        <div class={`sp-v-wave ${status === 'playing' ? 'playing' : ''}`} aria-hidden="true">
+          {BARS.map((height, i) => <i key={i} style={{ height, animationDelay: `-${i * .17}s` }} />)}
+        </div>
+      </> : <small>{unavailableVoiceText(catalog)}</small>}
       <div class="sp-v-between sp-v-foot">
-        <small>语速 {(voice.speed ?? cfg.speed).toFixed(2)}× · 音量 {Math.round(cfg.volume * 100)}%</small>
-        <button type="button" class="sp-v-link" onClick={onNew}>＋ 新建音色</button>
+        <small>语速 {(voice?.speed ?? cfg.speed).toFixed(2)}× · 音量 {Math.round(cfg.volume * 100)}%</small>
+        {system ? <small>设备声线 {voices.length} 条</small>
+          : <button type="button" class="sp-v-link" onClick={onNew}>＋ 新建音色</button>}
       </div>
     </div>
     <TtsMiniPlayer />

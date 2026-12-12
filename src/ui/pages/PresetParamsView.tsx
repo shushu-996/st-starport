@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { currentPresetName } from '../../tools/cards/cards';
 import { ctx, toast, type Any } from '../../st/st';
-import { CheckRow } from '../common';
-import { Section } from './parts';
+import type { RefObject } from 'preact';
+import './presetParams.css';
 
 interface SelectOpt {
   value: string;
@@ -64,6 +64,57 @@ const REASONING_FALLBACK: SelectOpt[] = [
   { value: 'max', label: '最大 (Max)' },
 ];
 
+function ParameterSwitch({ label, hint, checked, onChange }: {
+  label: string; hint: string; checked: boolean; onChange: (value: boolean) => void;
+}) {
+  return (
+    <label class="stm-gen-switch">
+      <span>{label}<small>{hint}</small></span>
+      <span class="stn-switch">
+        <input type="checkbox" role="switch" aria-label={label} checked={checked}
+          onChange={(e) => onChange(e.currentTarget.checked)} />
+        <span />
+      </span>
+    </label>
+  );
+}
+
+function ParameterSlider({ label, unit, value, min, max, step, numberStep, numberMin = min, onChange, rowRef }: {
+  label: string; unit?: string; value: number; min: number; max: number; step: number;
+  numberStep?: number; numberMin?: number; onChange: (value: number) => void; rowRef?: RefObject<HTMLDivElement>;
+}) {
+  const percent = Math.max(0, Math.min(100, 100 * (value - min) / Math.max(max - min, 1)));
+  return (
+    <div ref={rowRef} class="stm-gen-slider">
+      <div>
+        <span>{label}{unit && <small>{unit}</small>}</span>
+        {numberStep !== undefined ? (
+          <input type="number" inputMode={numberStep < 1 ? 'decimal' : 'numeric'} aria-label={label + '数值'}
+            min={numberMin} max={max} step={numberStep} value={value}
+            onChange={(e) => onChange(Number(e.currentTarget.value))} />
+        ) : <output>{value.toFixed(2)}</output>}
+      </div>
+      <input type="range" aria-label={label} min={min} max={max} step={step}
+        value={Math.min(value, max)} style={{ '--gen-fill': percent + '%' }}
+        onInput={(e) => onChange(Number(e.currentTarget.value))} />
+    </div>
+  );
+}
+
+function ParameterSelect({ label, hint, value, options, onChange }: {
+  label: string; hint: string; value: string; options: SelectOpt[]; onChange: (value: string) => void;
+}) {
+  return (
+    <label class="stm-gen-select">
+      <span>{label}</span>
+      <select class="stn-select" aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <small>{hint}</small>
+    </label>
+  );
+}
+
 export function PresetParamsView({
   focusField,
   onFocusHandled,
@@ -71,8 +122,8 @@ export function PresetParamsView({
   focusField?: 'context' | 'reply' | null;
   onFocusHandled?: () => void;
 }) {
-  const contextRowRef = useRef<HTMLLabelElement>(null);
-  const replyRowRef = useRef<HTMLLabelElement>(null);
+  const contextRowRef = useRef<HTMLDivElement>(null);
+  const replyRowRef = useRef<HTMLDivElement>(null);
 
   const isChatComp = () => (ctx().mainApi ?? 'openai') === 'openai';
 
@@ -326,228 +377,83 @@ export function PresetParamsView({
   const presetName = currentPresetName();
 
   return (
-    <div class="stn-page-cols">
-      <div class="stn-page-group">
-        <Section
-          title="长度与流式传输"
-          hint={presetName ? `当前预设：${presetName} · 修改后立即对下一轮生成生效` : '修改后立即对下一轮生成生效'}
-          actions={
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-              {snap.cc && presetName && (
-                <button type="button" class="stm-ghost-pill" onClick={saveIntoCurrentPreset} title="将修改后的参数覆写保存到当前预设文件">
-                  <i class="fa-solid fa-floppy-disk" aria-hidden="true" /> 存回预设
-                </button>
-              )}
-              <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('preset')}>
-                原生预设 ↗
-              </button>
-            </div>
-          }
-        >
-          <CheckRow
-            label="解锁超大上下文上限"
-            detail="允许将上下文长度拉到 200K / 512K 以上（适合 Gemini / Claude 长记忆对话）"
-            checked={snap.unlocked}
-            onChange={setUnlocked}
-          />
+    <div class="stm-gen-params">
+      <header class="stm-gen-head">
+        <div class="stm-gen-current">
+          <strong title={presetName}>{presetName || '当前生成参数'}</strong>
+          <small>修改后从下一条回复开始生效。</small>
+        </div>
+        <div class="stm-gen-actions">
+          {snap.cc && presetName && (
+            <button type="button" class="stm-gen-save" onClick={saveIntoCurrentPreset}
+              title="将修改后的参数覆写保存到当前预设文件">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v6h8V3M7 21v-7h10v7" /></svg>
+              存回预设
+            </button>
+          )}
+          <button type="button" class="stm-gen-native" onClick={() => openNativeDrawerFromSheet('preset')}>
+            原生预设 ↗
+          </button>
+        </div>
+      </header>
 
-          <div class="stm-slider-grid" style={{ marginTop: '6px' }}>
-            <label ref={contextRowRef} class="stm-slider-item">
-              <div class="stm-slider-head">
-                <span>上下文总长度 (Tokens)</span>
-                <input
-                  type="number"
-                  class="text_pole stm-inline-num"
-                  min={512}
-                  max={snap.maxCtxCap}
-                  step={512}
-                  value={snap.maxContext}
-                  onChange={(e) => setMaxContext(Number((e.currentTarget as HTMLInputElement).value))}
-                />
-              </div>
-              <input
-                type="range"
-                min={2048}
-                max={snap.maxCtxCap}
-                step={512}
-                value={Math.min(snap.maxContext, snap.maxCtxCap)}
-                onInput={(e) => setMaxContext(Number((e.currentTarget as HTMLInputElement).value))}
-              />
-            </label>
+      <div class="stm-gen-sections">
+        <section>
+          <h3>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M4 10h11M4 15h13M4 20h7" /></svg>
+            长度与流式传输
+          </h3>
+          <ParameterSwitch label="解锁超大上下文上限" hint="允许设置更长的上下文，实际长度取决于模型。"
+            checked={snap.unlocked} onChange={setUnlocked} />
+          <ParameterSlider label="上下文总长度" unit="Tokens" value={snap.maxContext}
+            min={2048} max={snap.maxCtxCap} step={512} numberMin={512} numberStep={512}
+            rowRef={contextRowRef} onChange={setMaxContext} />
+          <ParameterSlider label="单次最大回复" unit="Tokens" value={snap.maxTokens}
+            min={256} max={snap.maxReplyCap} step={128} numberMin={64} numberStep={128}
+            rowRef={replyRowRef} onChange={setMaxTokens} />
+          <ParameterSwitch label="流式传输回复" hint="边生成边显示。接口不支持时可以关闭。"
+            checked={snap.stream} onChange={setStream} />
+        </section>
 
-            <label ref={replyRowRef} class="stm-slider-item">
-              <div class="stm-slider-head">
-                <span>单次最大回复 (Tokens)</span>
-                <input
-                  type="number"
-                  class="text_pole stm-inline-num"
-                  min={64}
-                  max={snap.maxReplyCap}
-                  step={128}
-                  value={snap.maxTokens}
-                  onChange={(e) => setMaxTokens(Number((e.currentTarget as HTMLInputElement).value))}
-                />
-              </div>
-              <input
-                type="range"
-                min={256}
-                max={snap.maxReplyCap}
-                step={128}
-                value={Math.min(snap.maxTokens, snap.maxReplyCap)}
-                onInput={(e) => setMaxTokens(Number((e.currentTarget as HTMLInputElement).value))}
-              />
-            </label>
-          </div>
-
-          <CheckRow
-            label="流式传输回复 (Streaming)"
-            detail="开启后逐字实时流式蹦字；部分不支持流式的公益反代报错时可关闭此项"
-            checked={snap.stream}
-            onChange={setStream}
-          />
-        </Section>
-      </div>
-
-      <div class="stn-page-group">
-        <Section title="温度、推理与兼容处理" hint="控制创意发散度、模型思考预算与反代消息合并规则">
-          <div class="stm-slider-grid">
-            <label class="stm-slider-item">
-              <div class="stm-slider-head">
-                <span>温度 (Temperature)</span>
-                <input
-                  type="number"
-                  class="text_pole stm-inline-num"
-                  min={0}
-                  max={2}
-                  step={0.05}
-                  value={snap.temp}
-                  onChange={(e) => setTemp(Number((e.currentTarget as HTMLInputElement).value))}
-                />
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={2}
-                step={0.01}
-                value={snap.temp}
-                onInput={(e) => setTemp(Number((e.currentTarget as HTMLInputElement).value))}
-              />
-            </label>
-          </div>
-
+        <section>
+          <h3>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3" /><circle cx="9" cy="7" r="3" /><circle cx="15" cy="17" r="3" /></svg>
+            {snap.cc ? '温度、推理与兼容处理' : '温度与采样'}
+          </h3>
+          <ParameterSlider label="温度" unit="Temperature" value={snap.temp}
+            min={0} max={2} step={0.01} numberStep={0.05} onChange={setTemp} />
           {snap.cc && (
             <>
-              <label class="stn-field" style={{ marginTop: '6px' }}>
-                <span class="stn-field-head">
-                  <span class="stn-field-label">思维链 / 推理强度 (Reasoning Effort)</span>
-                  <small class="stn-field-hint">Claude / Gemini / o3 等推理模型思考深度</small>
-                </span>
-                <select
-                  class="text_pole stn-select"
-                  value={snap.reasoningEffort}
-                  onChange={(e) => setReasoningEffort((e.currentTarget as HTMLSelectElement).value)}
-                >
-                  {snap.reasoningOpts.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <CheckRow
-                label="请求并保留模型思考过程"
-                detail="开启后接收模型返回的思维链内容，便于折叠查看与排查逻辑"
-                checked={snap.showThoughts}
-                onChange={setShowThoughts}
-              />
-
-              <label class="stn-field">
-                <span class="stn-field-head">
-                  <span class="stn-field-label">提示词角色后处理 (Post-Processing)</span>
-                  <small class="stn-field-hint">遇到 Claude / Gemini 反代 400 角色交替报错时建议选 Merge 或 Strict</small>
-                </span>
-                <select
-                  class="text_pole stn-select"
-                  value={snap.postProc}
-                  onChange={(e) => setPostProc((e.currentTarget as HTMLSelectElement).value)}
-                >
-                  {snap.postProcOpts.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </label>
+              <ParameterSelect label="推理强度" hint="控制模型思考的深度，只对支持的模型生效。"
+                value={snap.reasoningEffort} options={snap.reasoningOpts} onChange={setReasoningEffort} />
+              <ParameterSwitch label="请求并保留模型思考过程" hint="模型返回思考过程时，可在对话里展开查看。"
+                checked={snap.showThoughts} onChange={setShowThoughts} />
+              <ParameterSelect label="提示词角色后处理" hint="如果接口提示角色必须交替出现，可选 Merge 或 Strict。"
+                value={snap.postProc} options={snap.postProcOpts} onChange={setPostProc} />
             </>
           )}
-
-          <details class="stm-fold" style={{ marginTop: '6px' }}>
+          <details class="stm-gen-advanced">
             <summary>
-              <span class="stm-fold-lead">
-                <i class="fa-solid fa-chevron-right stm-fold-chev" /> 进阶采样与系统消息压缩
-              </span>
-              <span class="stm-fold-meta">Top P {snap.topP} · 惩罚 {snap.freqPen}/{snap.presPen}</span>
+              <span>{snap.cc ? '进阶采样与系统消息' : '进阶采样'}</span>
+              <small>Top P {snap.topP}{snap.cc && ` · 惩罚 ${snap.freqPen}/${snap.presPen}`}</small>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
             </summary>
-            <div class="stm-fold-body">
-              <div class="stm-slider-grid">
-                <label class="stm-slider-item">
-                  <div class="stm-slider-head">
-                    <span>Top P (核采样)</span>
-                    <b>{snap.topP.toFixed(2)}</b>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={snap.topP}
-                    onInput={(e) => setTopP(Number((e.currentTarget as HTMLInputElement).value))}
-                  />
-                </label>
-
-                {snap.cc && (
-                  <>
-                    <label class="stm-slider-item">
-                      <div class="stm-slider-head">
-                        <span>频率惩罚 (Frequency Penalty)</span>
-                        <b>{snap.freqPen.toFixed(2)}</b>
-                      </div>
-                      <input
-                        type="range"
-                        min={-2}
-                        max={2}
-                        step={0.05}
-                        value={snap.freqPen}
-                        onInput={(e) => setFreqPen(Number((e.currentTarget as HTMLInputElement).value))}
-                      />
-                    </label>
-
-                    <label class="stm-slider-item">
-                      <div class="stm-slider-head">
-                        <span>存在惩罚 (Presence Penalty)</span>
-                        <b>{snap.presPen.toFixed(2)}</b>
-                      </div>
-                      <input
-                        type="range"
-                        min={-2}
-                        max={2}
-                        step={0.05}
-                        value={snap.presPen}
-                        onInput={(e) => setPresPen(Number((e.currentTarget as HTMLInputElement).value))}
-                      />
-                    </label>
-                  </>
-                )}
-              </div>
-
+            <div>
+              <ParameterSlider label="Top P" unit="核采样" min={0} max={1} step={0.01}
+                value={snap.topP} onChange={setTopP} />
               {snap.cc && (
-                <CheckRow
-                  label="合并压缩连续 System 消息"
-                  detail="将相邻的系统提示词合并成单条发送（部分模型缓存命中更稳）"
-                  checked={snap.squashSys}
-                  onChange={setSquashSys}
-                />
+                <>
+                  <ParameterSlider label="频率惩罚" unit="Frequency Penalty" min={-2} max={2} step={0.05}
+                    value={snap.freqPen} onChange={setFreqPen} />
+                  <ParameterSlider label="存在惩罚" unit="Presence Penalty" min={-2} max={2} step={0.05}
+                    value={snap.presPen} onChange={setPresPen} />
+                  <ParameterSwitch label="合并压缩连续 System 消息" hint="把相邻的系统提示词合成一条再发送。"
+                    checked={snap.squashSys} onChange={setSquashSys} />
+                </>
               )}
             </div>
           </details>
-        </Section>
+        </section>
       </div>
     </div>
   );

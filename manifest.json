@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.149.js",
-  "css": "dist/style-3.3.2-test.149.css",
+  "js": "dist/entry-3.3.2-test.150.js",
+  "css": "dist/style-3.3.2-test.150.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.149",
+  "version": "3.3.2-test.150",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星绘画风导入导出挪到卡片下，导演两块可独立折叠；星声切换立刻更新，试听留在当前音色旁，新增音色用新抽屉；USER 头像下可直达头像轮换。"
+  "stn_whats_new": "补回预设与世界书的缝合提示，生成参数和人设生效预览跟随主题；星绘合并画风编辑，恢复 NAI 解析台入口并修番外工坊；星声按实际可用音色显示。"
 }

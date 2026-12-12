@@ -78,7 +78,7 @@ import { installTtsChatIntegration } from './tools/tts/chatIntegration';
 import { TtsMiniPlayer } from './ui/TtsMiniPlayer';
 import { closeNaiInspector, naiInspectorOpen, naiInspectorState, openNaiInspector } from './tools/illust/naiInspect';
 import { closeParaEditor, closeSelectionIllust, getParaEditTrigger, installParagraphQuickEdit, paraEditorOpen, paraEditorState, selectionIllustOpen, selectionIllustState, setParaEditTrigger, type ParaEditTrigger } from './tools/paraEdit';
-import { useLazyComponent } from './ui/LazyMount';
+import { LazyErrorFallback, useLazyComponent, useLazyState, ViewErrorBoundary } from './ui/LazyMount';
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
 import { Panel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
@@ -136,8 +136,21 @@ function LazySelectionIllustHost() {
 
 function LazyBonusBoxHost() {
   const open = bonusBoxDialogState.value.open;
-  const Comp = useLazyComponent(open, loadBonusBoxDialog);
-  return open && Comp ? <Comp /> : null;
+  const { Comp, error, retry } = useLazyState(open, loadBonusBoxDialog);
+  if (!open) return null;
+  // 与星绘主面板同一层级；即使旧分包失效或读取旧词库报错也不能让点击静默失效。
+  return <div class="sp-bonus-host">
+    <ViewErrorBoundary onClose={closeBonusBoxDialog}>
+      {Comp ? <Comp /> : error ? (
+        <LazyErrorFallback title="番外工坊未能载入" onRetry={retry} onClose={closeBonusBoxDialog} />
+      ) : (
+        <div class="sp-bonus-loading" role="status">
+          正在打开番外工坊…
+          <button type="button" class="stn-btn" onClick={closeBonusBoxDialog}>取消</button>
+        </div>
+      )}
+    </ViewErrorBoundary>
+  </div>;
 }
 
 /** 换卡时最多让酒馆等工具箱多久（见 init 里的 onSwitch） */

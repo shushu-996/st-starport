@@ -3,7 +3,6 @@ import './bonusBoxMobile.css';
 import { MoreMenu } from './Menu';
 import { StudioNumber } from './StudioNumber';
 import { TextChannelPicker } from './pages/StudioConnections';
-import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   batchDeleteCustomBonusThemes,
@@ -760,7 +759,7 @@ export default function BonusBoxDialog() {
       {pickMode === 'manual' ? `抽取所选特典 (${manualThemeIds.length})` : `手动抽取 ${drawCount} 张番外盲盒`}
     </button>;
 
-    return createPortal(<>
+    return <>
       <BonusSheet title="番外特典盲盒工坊" full onClose={closeBonusBoxDialog} bodyRef={libBodyRef}
         blocked={!!(editingTheme || catPanel || addingGuest || mobileResult || backupReq)}
         footer={<>
@@ -1118,11 +1117,11 @@ export default function BonusBoxDialog() {
         </div>
       </BonusSheet>}
 
-      {backupReq && <LibraryBackupModal request={backupReq} onClose={() => setBackupReq(null)} />}
-    </>, document.body);
+      {backupReq && <LibraryBackupModal inline request={backupReq} onClose={() => setBackupReq(null)} />}
+    </>;
   }
 
-  return createPortal(
+  return (
     <>
       <div
         class="stm-style-editor-backdrop stn-scope"
@@ -2243,9 +2242,8 @@ export default function BonusBoxDialog() {
       </div>
 
       {backupReq && (
-        <LibraryBackupModal request={backupReq} onClose={() => setBackupReq(null)} />
+        <LibraryBackupModal inline request={backupReq} onClose={() => setBackupReq(null)} />
       )}
-    </>,
-    document.body,
+    </>
   );
 }

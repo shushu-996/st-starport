@@ -7,12 +7,15 @@
 import { signal } from '@preact/signals';
 import { isErroredOrRateLimitedFloorMessage, isStoryChatMessage } from '../../core/illust';
 import { VOICE_NAME } from '../../core/name';
+import {
+  apiCatalog, deviceVoiceId, exactVoice, systemCatalog, unavailableVoiceText, type VoiceAssignments, type VoiceCatalog,
+} from '../../core/ttsBrowserVoice';
+import { devicePrefs, deviceVoices, saveDevicePrefs, systemSupported } from './device';
 import { fingerprintApiKey } from '../../core/oaiImageProxy';
 import {
   buildOpenAiSpeechEndpointUrl,
   clampTtsSpeed,
   clampTtsVolume,
-  findTtsVoiceById,
   mergeTtsVoices,
   normalizeTtsCastRule,
   normalizeTtsVoiceEntry,
@@ -52,6 +55,7 @@ export interface TtsPlaybackSnapshot {
   chunkIndex: number;
   totalChunks: number;
   currentSpeaker: string;
+  currentVoiceId: string;
   currentVoiceName: string;
   currentText: string;
   error: string;
@@ -64,6 +68,7 @@ const IDLE_SNAPSHOT: TtsPlaybackSnapshot = {
   chunkIndex: 0,
   totalChunks: 0,
   currentSpeaker: '',
+  currentVoiceId: '',
   currentVoiceName: '',
   currentText: '',
   error: '',
@@ -86,6 +91,7 @@ const SAFE_TTS_MIRROR_KEYS: (keyof TtsConfig)[] = [
   'speed',
   'volume',
   'readMode',
+  'savedApiVoiceIds',
   'defaultCharVoiceId',
   'narratorVoiceId',
   'userVoiceId',
@@ -153,6 +159,13 @@ export function updateTtsConfig(
     ...normalizedPatch,
     updatedAt: stamp,
   };
+  // 不把 resolveTtsConfig 填的旧占位值当成用户手动保存的声线。
+  const saved = new Set(previous.savedApiVoiceIds);
+  for (const field of ['defaultCharVoiceId', 'narratorVoiceId', 'userVoiceId'] as const) {
+    if (patch[field]) saved.add(patch[field]);
+  }
+  next.savedApiVoiceIds = [...saved].filter(id => [next.defaultCharVoiceId, next.narratorVoiceId, next.userVoiceId].includes(id));
+  if (next.provider !== previous.provider) stopTtsPlayback();
   s.tts = next;
   if (!opts.fromAutoApply) {
     writeLocalTtsMirror(next);
@@ -169,6 +182,30 @@ export function updateTtsConfig(
 export function listAllTtsVoices(): TtsVoiceEntry[] {
   void ttsTick.value;
   return mergeTtsVoices(settings().ttsVoices);
+}
+
+/** 所有面板与播放器共享同一个当前目录。设备 ID 永远不写入 API 角色配置。 */
+export function activeVoiceCatalog(avatar?: string): VoiceCatalog {
+  const cfg = getTtsConfig();
+  if (cfg.provider === 'browser') return systemCatalog(cfg, deviceVoices(), devicePrefs(), systemSupported());
+  const key = avatar ?? currentCharacter()?.avatar;
+  const bound = getCardTtsCastRules(key).map(r => r.voiceId);
+  const role = key ? settings().profiles?.[key]?.ttsVoice : '';
+  if (role) bound.push(role);
+  return apiCatalog(cfg, listAllTtsVoices(), bound);
+}
+
+export function assignVoice(patch: Partial<VoiceAssignments>) {
+  if (getTtsConfig().provider === 'browser') {
+    saveDevicePrefs(patch);
+    bumpTts();
+  } else updateTtsConfig(patch);
+}
+
+export function setDeviceCardVoice(avatar: string, id: string | null) {
+  if (!avatar) return;
+  saveDevicePrefs({ voiceId: id || '' }, avatar);
+  bumpTts();
 }
 
 export function upsertCustomTtsVoice(input: Partial<TtsVoiceEntry> & { name: string; voice: string }): TtsVoiceEntry {
@@ -202,21 +239,27 @@ export function deleteCustomTtsVoice(id: string): void {
   ttsTick.value++;
 }
 
-export function getCardTtsCastRules(avatar?: string): TtsCastRule[] {
+export function getCardTtsCastRules(avatar?: string, apiOnly = false): TtsCastRule[] {
   void ttsTick.value;
   const key = (avatar ?? currentCharacter()?.avatar ?? '').trim();
   if (!key) return [];
+  if (!apiOnly && getTtsConfig().provider === 'browser') return devicePrefs(key).rules ?? [];
   const raw = settings().cardTtsCast?.[key]?.rules;
   if (!Array.isArray(raw)) return [];
   return raw.map((r) => normalizeTtsCastRule(r)).filter((r): r is TtsCastRule => Boolean(r));
 }
 
-export function setCardTtsCastRules(rules: readonly TtsCastRule[], avatar?: string): void {
+export function setCardTtsCastRules(rules: readonly TtsCastRule[], avatar?: string, apiOnly = false): void {
   const key = (avatar ?? currentCharacter()?.avatar ?? '').trim();
   if (!key) return;
   const cleanRules = rules
     .map((r) => normalizeTtsCastRule(r))
     .filter((r): r is TtsCastRule => Boolean(r));
+  if (!apiOnly && getTtsConfig().provider === 'browser') {
+    saveDevicePrefs({ rules: cleanRules }, key);
+    bumpTts();
+    return;
+  }
   const s = settings();
   if (cleanRules.length === 0) {
     delete s.cardTtsCast[key];
@@ -265,7 +308,8 @@ export function currentLiveTtsVoiceId(): string {
 
 export function ttsVoiceLabel(voiceId: string | undefined | null): string {
   if (!voiceId) return '跟随全局音色';
-  return findTtsVoiceById(voiceId, settings().ttsVoices).name;
+  const entry = exactVoice(listAllTtsVoices(), voiceId);
+  return (getTtsConfig().provider === 'browser' ? '接口配置：' : '') + (entry?.name || '音色已失效');
 }
 
 /** 供「本卡配套」换卡自动套用/离卡恢复主角色音色 */
@@ -276,7 +320,9 @@ export function applyTtsVoiceTarget(
 ): boolean {
   const clean = String(voiceId ?? '').trim();
   if (!clean) return false;
-  const found = findTtsVoiceById(clean, settings().ttsVoices);
+  if (getTtsConfig().provider === 'browser') return false;
+  const found = exactVoice(listAllTtsVoices(), clean);
+  if (!found) return false;
   updateTtsConfig({ defaultCharVoiceId: found.id }, { fromAutoApply: opts.fromAutoApply });
   if (!silent) {
     toast('info', `已切换角色配音为「${found.name}」`, VOICE_NAME);
@@ -310,7 +356,7 @@ export async function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): Prom
 export function exportTtsVoicesAsJson(avatar?: string): void {
   const json = serializeTtsVoicesBackup({
     voices: listAllTtsVoices(),
-    castRules: getCardTtsCastRules(avatar),
+    castRules: getCardTtsCastRules(avatar, true),
   });
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -331,11 +377,11 @@ export function importTtsVoicesFromJson(rawText: string, avatar?: string): { voi
   }
   saveSettings();
   if (parsed.castRules.length > 0 && (avatar ?? currentCharacter()?.avatar)) {
-    const existing = getCardTtsCastRules(avatar);
+    const existing = getCardTtsCastRules(avatar, true);
     const mergedMap = new Map<string, TtsCastRule>();
     for (const r of existing) mergedMap.set(r.characterName.toLowerCase(), r);
     for (const r of parsed.castRules) mergedMap.set(r.characterName.toLowerCase(), r);
-    setCardTtsCastRules([...mergedMap.values()], avatar);
+    setCardTtsCastRules([...mergedMap.values()], avatar, true);
   } else {
     void flushSettingsNow();
     ttsTick.value++;
@@ -607,18 +653,13 @@ function speakChunkViaBrowserSpeech(
     const utter = new SpeechSynthesisUtterance(chunk.text);
     utter.rate = clampTtsSpeed(voiceEntry.speed ?? cfg.speed);
     utter.volume = clampTtsVolume(cfg.volume);
-    const voices = window.speechSynthesis.getVoices();
-    const zhVoices = voices.filter((v) => /zh|cmn/i.test(v.lang));
-    const pool = zhVoices.length > 0 ? zhVoices : voices;
-    if (pool.length > 0) {
-      const wantFemale = voiceEntry.gender === 'female';
-      const matched = pool.find((v) =>
-        wantFemale
-          ? /female|xiaoxiao|xiaoyi|huihui|ting|mei|女/i.test(v.name)
-          : /male|yunxi|yunjian|kangkang|男/i.test(v.name),
-      );
-      utter.voice = matched ?? pool[0];
+    const matched = deviceVoices().find(v => deviceVoiceId(v) === voiceEntry.id);
+    if (!matched) {
+      reject(new Error('已选的系统声音不在当前列表中，请重新选择。'));
+      return;
     }
+    utter.voice = matched;
+    utter.lang = matched.lang;
     utter.onstart = () => {
       if (sessionId !== activeSessionId) return;
       ttsPlaybackState.value = {
@@ -652,15 +693,16 @@ async function playFromChunkIndex(startIdx: number): Promise<void> {
   const controller = new AbortController();
   activeAbort = controller;
 
-  const cfg = getTtsConfig();
-  const customVoices = settings().ttsVoices;
+  const catalog = activeVoiceCatalog();
+  const { cfg, voices } = catalog;
   const prefetched = new Map<number, Promise<Blob>>();
 
   const getChunkBlob = (idx: number): Promise<Blob> => {
     const existing = prefetched.get(idx);
     if (existing) return existing;
     const target = chunks[idx];
-    const vEntry = findTtsVoiceById(target.voiceId, customVoices);
+    const vEntry = exactVoice(voices, target.voiceId);
+    if (!vEntry) return Promise.reject(new Error(unavailableVoiceText(catalog)));
     const p = synthesizeViaOpenAiCompatible(target.text, vEntry, cfg, controller.signal);
     prefetched.set(idx, p);
     return p;
@@ -669,7 +711,8 @@ async function playFromChunkIndex(startIdx: number): Promise<void> {
   for (let i = startIdx; i < chunks.length; i++) {
     if (sessionId !== activeSessionId || controller.signal.aborted) return;
     const chunk = chunks[i];
-    const voiceEntry = findTtsVoiceById(chunk.voiceId, customVoices);
+    const voiceEntry = exactVoice(voices, chunk.voiceId);
+    if (!voiceEntry) return reportMissingVoice(catalog);
 
     ttsPlaybackState.value = {
       status: 'loading',
@@ -678,6 +721,7 @@ async function playFromChunkIndex(startIdx: number): Promise<void> {
       chunkIndex: i,
       totalChunks: chunks.length,
       currentSpeaker: chunk.speakerName,
+      currentVoiceId: voiceEntry.id,
       currentVoiceName: voiceEntry.name,
       currentText: chunk.text,
       error: '',
@@ -770,6 +814,7 @@ function ensureProviderReadyOrPrompt(cfg: TtsConfig, isAutoTrigger = false): boo
 
 function resolveEffectiveCardPrimaryVoiceId(cfg: TtsConfig): string {
   const char = currentCharacter();
+  if (cfg.provider === 'browser') return (char?.avatar && devicePrefs(char.avatar).voiceId) || cfg.defaultCharVoiceId;
   const cardBound = char?.avatar ? settings().profiles?.[char.avatar]?.ttsVoice : undefined;
   return cardBound?.trim() || cfg.defaultCharVoiceId;
 }
@@ -795,8 +840,13 @@ export async function toggleSpeakChatFloor(
     if (isErroredOrRateLimitedFloorMessage(msg, settings().thinkTags).blocked) return;
   }
 
-  const cfg = getTtsConfig();
+  const catalog = activeVoiceCatalog();
+  const { cfg } = catalog;
   if (!ensureProviderReadyOrPrompt(cfg, opts?.isAutoTrigger)) return;
+  if (!catalog.voices.length) {
+    if (!opts?.isAutoTrigger) reportMissingVoice(catalog);
+    return;
+  }
 
   const curUserId = currentPersona();
   const curUserName = (curUserId ? personaName(curUserId) : c?.name1) || '玩家';
@@ -847,8 +897,10 @@ export async function speakSelectedPassage(
   text: string,
   opts?: { mesId?: number; charName?: string; isUser?: boolean },
 ): Promise<void> {
-  const cfg = getTtsConfig();
+  const catalog = activeVoiceCatalog();
+  const { cfg } = catalog;
   if (!ensureProviderReadyOrPrompt(cfg, false)) return;
+  if (!catalog.voices.length) return reportMissingVoice(catalog);
 
   const c = ctx();
   const curUserId = currentPersona();
@@ -883,11 +935,19 @@ export async function speakSelectedPassage(
   await playFromChunkIndex(0);
 }
 
+function reportMissingVoice(catalog: VoiceCatalog) {
+  stopTtsPlayback();
+  const error = unavailableVoiceText(catalog);
+  ttsPlaybackState.value = { ...IDLE_SNAPSHOT, status: 'error', error };
+  toast('error', error, VOICE_NAME);
+}
+
 /** 音色库一键试听指定声线 */
 export async function auditionTtsVoice(voiceId: string, customSampleText?: string): Promise<void> {
-  const cfg = getTtsConfig();
-  if (!ensureProviderReadyOrPrompt(cfg, false)) return;
-  const entry = findTtsVoiceById(voiceId, settings().ttsVoices);
+  const catalog = activeVoiceCatalog();
+  if (!ensureProviderReadyOrPrompt(catalog.cfg, false)) return;
+  const entry = exactVoice(catalog.voices, voiceId);
+  if (!entry) return reportMissingVoice(catalog);
   const sample = (customSampleText ?? '').trim() || `你好，我是${entry.name.split('·')[0].trim()}。星港长夜漫漫，愿我的声音能陪你走过这一程故事。`;
 
   ensureSharedAudio();
