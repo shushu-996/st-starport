@@ -1,3 +1,4 @@
+import { TextChannelPicker } from './pages/StudioConnections';
 /**
  * 聊天正文单段落精修与 AI 局部重写工作台（按需懒加载）：
  * - 只展示被点中的那一段原文，彻底免去在几千字 `<thinking>` / `<status>` 源码海里翻找一句话的痛苦；
@@ -294,21 +295,7 @@ export function ParagraphEditorDialog() {
                     <span class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
                       {activeChannelOpt?.isSubApi ? '副 API' : '主 API'}
                     </span>
-                    <select
-                      class="text_pole stm-subapi-select"
-                      value={activeChannelOpt?.id || 'auto-sub'}
-                      disabled={rewriting || saving}
-                      title="选择用于本段改写的模型渠道（默认优先走副 API，不占用主聊天接口与大预设）"
-                      onChange={(e) => {
-                        const next = (e.currentTarget as HTMLSelectElement).value;
-                        setChannelId(next);
-                        setParaEditChannelId(next);
-                      }}
-                    >
-                      {channelOptions.map((opt) => (
-                        <option key={opt.id} value={opt.id}>{opt.label}</option>
-                      ))}
-                    </select>
+                    <TextChannelPicker options={channelOptions} value={channelId} disabled={rewriting || saving} onPick={next=>{setChannelId(next);setParaEditChannelId(next);}} />
                     {!activeChannelOpt?.isSubApi && (
                       <button
                         type="button"

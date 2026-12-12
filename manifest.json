@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.3.js",
-  "css": "dist/style-3.3.3.css",
+  "js": "dist/entry-3.3.4.js",
+  "css": "dist/style-3.3.4.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.3",
+  "version": "3.3.4",
   "auto_update": true,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的优化：全新升级手机端导航（底部悬浮切换 + 顶栏全功能宫格与全站超级搜索），统一预设、世界书、正则、脚本、扩展、人设衣柜与模型 API 的清爽卡片视觉；世界书补齐扫描递归全局设置、单条高级触发（带大白话问号说明）以及未分组世界书折叠收纳；点顶栏头像打开的人设快切现已完整跟随各类主题，并支持直接展开查看和微调当前人设；同时修复了内部跳转错开旧黑窗、开关正则/脚本连闪两下等体验问题。"
+  "stn_whats_new": "来自喵喵大王的更新！手机上画图、配音和切换模型更顺手了，右栏也重新整理了一遍。现在能从画廊挑封面、整组管理开场白、只看置顶手账，还修了 Luker 保存角色卡时的警告。剩下的记不清了喵，太多了！"
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { toMvuStoredApiUrl } from '../../core/mvu';
+import { sharedUrl } from '../../tools/studio/sharedApi';
 import { currentCharacter, toast } from '../../st/st';
 import { heldByCard, modelHolder } from '../../tools/env/setup';
 import { activeConnection, modelsApply, type ModelChoice } from '../../tools/model';
@@ -11,6 +11,7 @@ import {
   type ApiLibrarySort, type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
+import { useCardLocal } from './CardLocalNav';
 import { ApiMvuPicker, useMvuApiEntry } from './ApiMvuPicker';
 import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
@@ -40,6 +41,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   onCardBinding: (avatar: string) => void;
   onMvuApplied: () => void;
 }) {
+  const local = useCardLocal();
   void apiLiveTick.value;
   const [mode, setMode] = useState<ApiMode>('cc');
   const [query, setQuery] = useState('');
@@ -144,15 +146,15 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   }
 
   return <section class="stm-api-v5">
-    <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="连接类型">
+    {(!local || isLukerApiHost()) && <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="连接类型">
       {isLukerApiHost() && (['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
         aria-selected={mode === value} onClick={() => selectMode(value)}>
         {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
       </button>)}
-      <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+      {!local && <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
         原生面板 ↗
-      </button>
-    </div>
+      </button>}
+    </div>}
     {chat ? <div class="stm-api-v5-card">
       <div class="stm-api-v5-live">
         <Plug active />
@@ -255,12 +257,12 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
     {dialog?.type === 'more' && <ApiDialog title={dialog.entry.name} onClose={close} busy={busy}>
       <div class="stm-api-v5-menu">
         <button type="button" onClick={() => setDialog({ type: 'edit', entry: dialog.entry })}>{chat ? '编辑 API 配置' : '编辑配置'}</button>
-        {chat && <button type="button" disabled={busy} onClick={() => void run(async () => {
+        {chat && sharedUrl(dialog.entry,'director') && <button type="button" disabled={busy} onClick={() => void run(async () => {
           if (await useMvuApiEntry(dialog.entry)) { close(); onMvuApplied(); }
-          else if (toMvuStoredApiUrl(dialog.entry.url, dialog.entry.source)) {
+          else if (sharedUrl(dialog.entry,'director')) {
             setDialog({ type: 'mvu', entry: dialog.entry });
           }
-        })}>用于 MVU 副 API</button>}
+        })}>同步给 MVU（含密钥，仅本次）</button>}
         <button type="button" class="danger" disabled={active?.id === dialog.entry.id}
           onClick={() => setDialog({ type: 'delete', ids: [dialog.entry.id] })}>{chat ? '删除 API 配置' : '删除配置'}</button>
       </div>
@@ -293,7 +295,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         if (result.failed.length) setProblem(`暂未导入：${result.failed.join('、')}。切换服务来源或等当前回复完成后可重试。`);
         else close();
       })}>导入配置</button>}>
-      <p>可将 {legacy.length} 条旧版连接配置导入酒馆连接库。</p>
+      <p>将 {legacy.length} 条旧版配置导入酒馆原生连接库，已填密钥会一起保存到酒馆。未确认不会导入。</p>
       {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
     </ApiDialog>}
     {dialog?.type === 'scan' && <ApiDialog title="⚡ 扫描导入已有副 API" onClose={close} busy={busy}
@@ -315,7 +317,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
             if (imported.length) toast('success', `已导入 ${imported.length} 条 API 配置`);
           })}>导入所选 ({selected.length})</button>}</>}>
       {dialog.items.length ? <>
-        <p class="stm-api-v5-note">已从 MVU、星绘、反代配置及其他插件中整理出以下已填接口，勾选即可导入连接库。</p>
+        <p class="stm-api-v5-note">已从 MVU、星绘、反代配置及其他插件中整理出以下已填接口，仅勾选需要的配置，导入时也会把已填密钥保存到酒馆。</p>
         {dialog.items.map((item) => <label key={item.id} class="stm-api-v5-row">
           <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.plugin} · {item.model || item.url}</small></span>
           <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} disabled={busy} />

@@ -1,9 +1,10 @@
+import { useCardLocal } from './CardLocalNav';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, settings, toast, type Any } from '../../st/st';
 import { archiveVersion, presetNames, thumbnailUrl } from '../../tools/cards/cards';
 import { globalValue, heldByCard, presetModel, setCardItem, setGlobalModel, setPresetModel } from '../../tools/env/setup';
 import { currentModel, modelsApply, presetBindsConnection, sameModel, withoutModelGuard, type ModelChoice } from '../../tools/model';
-import { apiLiveTick, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, probeChatConfiguration } from '../../tools/studio/apiVault';
+import { apiLiveTick, apiModelHistory, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, probeChatConfiguration } from '../../tools/studio/apiVault';
 import { getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { MvuApiConfigCard } from '../MvuApiConfigCard';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
@@ -33,14 +34,14 @@ function ModelPicker({ target, onClose, onUse, saving }: {
   const [source, setSource] = useState(target.kind === 'global' ? current.source : target.model?.source || current.source);
   const [selected, setSelected] = useState(target.model?.source === source ? target.model.model : target.kind === 'global' ? current.model : '');
   const [query, setQuery] = useState('');
-  const [models, setModels] = useState<string[]>([]);
-  const [checked, setChecked] = useState(false);
+  const live = source === current.source ? current : getLiveApiState(source);
+  const [models, setModels] = useState(() => apiModelHistory(live, true).ids);
+  const [checked, setChecked] = useState(models.length > 0);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState<'models' | 'test' | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  const live = source === current.source ? current : getLiveApiState(source);
   const model = query.trim() || selected;
   const q = query.trim().toLocaleLowerCase();
   const options = models.filter((id) => id.toLocaleLowerCase().includes(q));
@@ -57,14 +58,19 @@ function ModelPicker({ target, onClose, onUse, saving }: {
     pending.current = controller;
     setBusy(action);
     setStatus(null);
-    if (action === 'models') setModels([]);
+    const history = apiModelHistory(live, true);
     try {
       const result = await probeChatConfiguration({ ...live, model }, action, {
         useActiveCredentials: true, signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       if (action === 'models') {
-        setModels(result);
+        if (result.length) {
+          history.remember(result);
+          setModels(result);
+        } else if (models.length) {
+          setStatus({ text: '站点未返回模型，已保留上次列表。', error: false });
+        }
         setChecked(true);
       } else {
         setStatus({ text: `连通成功 · ${model}`, error: false });
@@ -108,8 +114,9 @@ function ModelPicker({ target, onClose, onUse, saving }: {
           const next = event.currentTarget.value;
           setSource(next);
           selectModel(target.model?.source === next ? target.model.model : '');
-          setModels([]);
-          setChecked(false);
+          const cached = apiModelHistory(getLiveApiState(next), true).ids;
+          setModels(cached);
+          setChecked(cached.length > 0);
         }}>
           {!sources.some((item) => item.value === source) && <option value={source}>{live.meta.label}</option>}
           {sources.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
@@ -137,7 +144,8 @@ function ModelPicker({ target, onClose, onUse, saving }: {
 export function ApiModelsPage() {
   void archiveVersion.value;
   void apiLiveTick.value;
-  const reqTab = requestedModelsTab.value;
+  const local = useCardLocal();
+  const reqTab = local ? null : requestedModelsTab.value;
   const [tab, setTab] = useState<ModelsTab>(() => reqTab ?? 'connections');
   useEffect(() => {
     if (!reqTab) return;
@@ -159,7 +167,7 @@ export function ApiModelsPage() {
     return model ? [{ kind: 'preset', name, model }] : [];
   });
   const live = getLiveApiState();
-  const activeId = getActiveApiEntry()?.id;
+  const active = getActiveApiEntry();
   const globalTarget = () => setTarget({ kind: 'global', model: globalModel, name: '全局模型' });
 
   async function assign(next: ModelTarget, model: ModelChoice | null) {
@@ -208,9 +216,9 @@ export function ApiModelsPage() {
         <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="模型绑定范围">
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
-          <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
+          {!local && <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
             原生面板 ↗
-          </button>
+          </button>}
         </div>
         <div class="stm-api-v5-card">
           <header class="stm-api-v5-between"><strong>{scope === 'card' ? '角色卡专用模型' : '预设专用模型'}</strong>
@@ -230,7 +238,8 @@ export function ApiModelsPage() {
       </> : <p class="stm-api-v5-caption">切回聊天补全后可修改模型绑定。</p>}
     </section>}
     {tab === 'mvu' && <MvuApiConfigCard />}
-    {target && <ModelPicker key={JSON.stringify([target.kind, target.name, activeId, live.source, live.url])} target={target} saving={saving} onClose={() => setTarget(null)}
+    {target && <ModelPicker key={JSON.stringify([target.kind, target.name, active?.id, active?.secretId, live.source, live.url,
+      live.azureDeployment, live.azureApiVersion, live.workersAccountId])} target={target} saving={saving} onClose={() => setTarget(null)}
       onUse={(model) => void assign(target, model)} />}
   </div>;
 }

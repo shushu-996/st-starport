@@ -15,11 +15,24 @@ export interface ManifestRemoteCandidate {
 }
 
 export interface GitRemoteCandidate {
+  isGitRepo?: boolean;
   isUpToDate?: boolean;
   remoteCommitHash?: string;
   currentCommitHash?: string;
   currentBranchName?: string;
   remoteUrl?: string;
+}
+
+export type VersionResult = 'new' | 'current' | 'local' | 'failed';
+
+/** Luker may return HTTP 200 + isUpToDate:true on a failed remote lookup.
+ * Older ST versions don't expose remoteCommitHash at all; honor their explicit boolean. */
+export function versionResult(git: GitRemoteCandidate | null): VersionResult {
+  if (git?.isGitRepo === false) return 'local';
+  if (git?.isUpToDate === false) return 'new';
+  if (git?.isUpToDate !== true) return 'failed';
+  if ('remoteCommitHash' in git && !git.remoteCommitHash) return 'failed';
+  return 'current';
 }
 
 /** The extension loader can have two installations whose folder names differ only in case. */

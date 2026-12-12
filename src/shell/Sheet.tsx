@@ -83,7 +83,7 @@ export function SheetHost() {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const sheet = sheetRef.current;
       if (!sheet || getComputedStyle(sheet).visibility === 'hidden') return;
-      if (document.querySelector('dialog[open]:not(.ugd-main)') || document.querySelector('.stn-imp')) return;
+      if (document.querySelector('dialog[open]:not(.ugd-main)') || document.querySelector('.stn-imp, .sp-bonus-host')) return;
       closeSheet();
     };
     document.addEventListener('keydown', onKey);

@@ -5,6 +5,7 @@ export function mountInlineStitcher(
   targetName?: string,
   defaultTargetName?: string,
 ): Promise<void>;
+export function pendingInlineStitcherTarget(domain: 'preset' | 'worldbook'): string | null;
 export function unmountInlineStitcher(): void;
 export function openStandaloneStitcherModal(
   initialMode?: 'manage' | 'manage_preset' | 'manage_wb' | 'preset' | 'worldbook' | 'convert',
@@ -57,3 +58,11 @@ export function dropPresetItemsIntoGroup(
 export function stepPresetItemInGroupedOrder(
   presetData: unknown, itemId: string, direction: 'up' | 'down'
 ): boolean;
+export function extractWorldbookInspectItems(
+  worldData: unknown, customUidOrder?: number[] | null, direction?: 'asc' | 'desc'
+): Array<{ uid: number; order: number }>;
+export function getWbViewUids(draft: {
+  data: { entries: Record<string, { order?: number }> };
+  uidOrder: number[];
+  previewOrderDir?: 'asc' | 'desc' | null;
+}, view?: 'stitch' | 'manage'): number[];

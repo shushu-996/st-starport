@@ -1,6 +1,6 @@
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
-import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { batch, signal } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { getCompatStorage } from '../core/legacyCompat';
 import { APP_NAME } from '../core/name';
 import { observeViewportWidth } from '../core/mobileViewportGuard';
@@ -9,8 +9,12 @@ import { dismissBlockingHostOverlays } from './hostCompat';
 import { HubMastheadSwitcher } from './HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { TitleBar } from './TitleBar';
+import { useStudioMobile } from './useStudioMobile';
 import { openFloorCatalog } from './FloorCatalogDialog';
-import { detailStack, globalTab, shellActive, VIEW_LABELS, type ViewId } from './views';
+import { detailStack, globalTab, shellActive, type ViewId } from './views';
+import { backCurrent, currentStack, currentTitle, dockTabs, openCurrent, resetCurrent, type CurrentPage } from './current/navigation';
+import './current/current.css';
+import './current/currentDock.css';
 
 export type TabId = ViewId;
 
@@ -19,11 +23,21 @@ export const activeTab = signal<TabId>('card');
 
 const loadPanelBody = () => import('./PanelBody');
 
-/** In shell mode the management views open as overlays, so the dock keeps only the watch-while-playing tabs. */
-function tabsNow(): TabId[] {
-  return shellActive.value
-    ? ['card', 'greetings', 'illust', 'voice', 'notebook', 'flow', 'vars']
-    : ['card', 'greetings', 'illust', 'voice', 'notebook', 'flow', 'vars', 'global'];
+function chooseTab(tab: TabId) {
+  if (!resetCurrent()) return;
+  batch(() => {
+    // 保持现有快捷命令可用：开场白现在归入本卡，不多占一个一级标签。
+    activeTab.value = tab === 'greetings' ? 'card' : tab;
+    if (tab === 'greetings') currentStack.value = [{ id: 'greetings' }];
+  });
+}
+
+function closePanel() {
+  if (resetCurrent()) panelOpen.value = false;
+}
+
+function isOverlay(page?: CurrentPage) {
+  return page?.id === 'manage' || page?.id === 'pick' || page?.id === 'cover';
 }
 
 const WIDTH_KEY = 'stn-dock-width';
@@ -54,7 +68,7 @@ function detectThemeLayout(): void {
 
 export function openPanel(tab?: TabId): void {
   dismissBlockingHostOverlays();
-  if (tab) activeTab.value = tab;
+  if (tab) chooseTab(tab);
   panelOpen.value = true;
 }
 
@@ -62,12 +76,68 @@ export function Panel() {
   const open = panelOpen.value;
   const dockRef = useRef<HTMLElement>(null);
   const { Comp: Body, error, retry } = useLazyState(open, loadPanelBody);
-  if (!tabsNow().includes(activeTab.value)) activeTab.value = 'card';
+  if (shellActive.value && activeTab.value === 'global') activeTab.value = 'card';
+  const tab = activeTab.value;
+  const global = tab === 'global';
+  const stack = currentStack.value;
+  const top = stack.at(-1);
+  const overlay = isOverlay(top) ? top : undefined;
+  const page = overlay ? stack.findLast((p) => !isOverlay(p)) : top;
+  const root = !page && !global;
+  const body = useRef<HTMLDivElement>(null);
+  const mobile = useStudioMobile();
+  const scroll = useRef(new Map<CurrentPage | TabId, number>());
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!open || !el) { scroll.current.clear(); return; }
+    el.scrollTop = scroll.current.get(page ?? tab) ?? 0;
+    return () => { scroll.current.set(page ?? tab, el.scrollTop); };
+  }, [page, tab, open, Body]);
+  useLayoutEffect(() => {
+    for (const key of scroll.current.keys()) {
+      if (typeof key !== 'string' && !stack.includes(key)) scroll.current.delete(key);
+    }
+    if (body.current) body.current.inert = !!overlay;
+  }, [stack, overlay]);
+
+  // 和星航台胶囊一致。只监听右栏内容区，嵌套列表滚动也让位，不触发组件重绘。
+  useEffect(() => {
+    const el = body.current;
+    if (!mobile || !open || !root || overlay || !Body || !el) return;
+    const tops = new WeakMap<HTMLElement, number>();
+    tops.set(el, scroll.current.get(tab) ?? 0);
+    let distance = 0;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const reveal = () => {
+      distance = 0;
+      el.classList.remove('stm-l2-hidden');
+    };
+    const onScroll = ({ target }: Event) => {
+      if (!(target instanceof HTMLElement) || target.matches('input, textarea')) return;
+      const next = target.scrollTop;
+      const delta = Math.abs(next - (tops.get(target) ?? 0));
+      tops.set(target, next);
+      if (!delta) return;
+      if (distance < 12) {
+        distance += delta;
+        if (distance >= 12) el.classList.add('stm-l2-hidden');
+      }
+      clearTimeout(idle);
+      idle = setTimeout(reveal, 320);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll, true);
+      clearTimeout(idle);
+      reveal();
+    };
+  }, [mobile, open, root, overlay, tab, Body]);
 
   useEffect(() => {
     document.body.classList.toggle('stn-docked', open);
     if (!open) {
       document.body.classList.remove('stn-theme-layout');
+      if (currentStack.peek().length) currentStack.value = [];
       return;
     }
     detectThemeLayout();
@@ -79,11 +149,16 @@ export function Panel() {
       setDockWidth(loadWidth(width));
     });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || (window.innerWidth || 1280) > 1000) return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const nested = currentStack.peek().length > 0;
+      if (!nested && (window.innerWidth || 1280) > 1000) return;
       const dock = dockRef.current;
       if (!dock || getComputedStyle(dock).visibility === 'hidden') return;
-      if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;
-      panelOpen.value = false;
+      if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .sp-bonus-host, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;
+      if (document.querySelector('.stm-hub-switch-popover, .stn-float-menu, .stn-pick-menu, .stn-more-menu, .stn-menu-scrim, .stn-menu-portal')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (nested) backCurrent(); else closePanel();
     };
     document.addEventListener('keydown', onKey, true);
     return () => {
@@ -110,57 +185,71 @@ export function Panel() {
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
+    handle.addEventListener('lostpointercapture', () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      document.body.classList.remove('stn-resizing');
+    }, { once: true });
   };
 
-  const cardsSurface = !shellActive.value && activeTab.value === 'global' && !detailStack.value.length && globalTab.value === 'cards';
+  const cardsSurface = global && !detailStack.value.length && globalTab.value === 'cards';
+  const selected = tab === 'vars' ? 'flow' : tab;
+  const mods = global ? '' : ' stm-current' + (root ? ' is-root' : ' is-child');
   return (
-    <aside ref={dockRef} class={`stn-panel stn-dock stn-scope${cardsSurface ? ' stn-ct-stable' : ''}`} role="dialog" aria-label={APP_NAME}>
+    <aside ref={dockRef} data-card-local-host={global ? undefined : ''} class={`stn-panel stn-dock stn-scope${mods}${cardsSurface ? ' stn-ct-stable' : ''}`}
+      role="dialog" aria-label={global ? APP_NAME : '当前对话'}>
       <div class="stn-resize-handle" title="拖动调整宽度" onPointerDown={onResizeStart} />
       <TitleBar
         class="stn-dock-titlebar"
-        icon={shellActive.value ? 'fa-toolbox' : 'fa-compass'}
-        title={
-          <HubMastheadSwitcher
-            current={!shellActive.value && activeTab.value === 'global' ? 'hub' : 'chat'}
-            subLabel={!shellActive.value && activeTab.value === 'global' ? '星航台' : '当前对话'}
-            showCharAvatar={shellActive.value || activeTab.value !== 'global'}
-          />
-        }
-        onClose={() => { panelOpen.value = false; }}
+        icon={page ? undefined : 'fa-compass'}
+        title={page ? currentTitle(page) :
+          <HubMastheadSwitcher current={global ? 'hub' : 'chat'} subLabel={global ? '星航台' : '当前对话'}
+            showCharAvatar={!global} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />}
+        onBack={page ? backCurrent : undefined}
+        onClose={page ? () => chooseTab('card') : closePanel}
+        closeLabel={page ? '回到本卡' : '关闭右栏'}
       >
-        <button type="button" class="stn-titlebar-btn" title="打开当前聊天楼层剧情目录与书签" aria-label="打开楼层目录" onClick={openFloorCatalog}><i class="fa-solid fa-book-bookmark" /></button>
-        <button type="button" class="stn-titlebar-btn" title="导出诊断文件，用来排查问题" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>
+        {!page && <button type="button" class="stn-titlebar-btn" title="剧情目录与书签" aria-label="剧情目录与书签" onClick={openFloorCatalog}><i class="fa-solid fa-book-bookmark" /></button>}
+        {global && <button type="button" class="stn-titlebar-btn" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>}
+        {!global && page?.id !== 'find' && <button type="button" class="stn-titlebar-btn" title="找功能" aria-label="找功能" onClick={() => openCurrent({ id: 'find' })}>
+          <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
+        </button>}
       </TitleBar>
-      <div class="stn-header-tabs">
-        <div class="stn-tabs stm-constellation-tabs" role="tablist">
-          {tabsNow().map((id) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={activeTab.value === id}
-              class={activeTab.value === id ? 'active' : ''}
-              onClick={(e) => {
-                activeTab.value = id;
-                (e.currentTarget as HTMLButtonElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-              }}
-            >
-              <span>{id === 'global' ? '全局' : VIEW_LABELS[id]}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      {root && selected === 'flow' && <div class="stm-current-tabs" role="tablist" aria-label="数据分区">
+        <button type="button" role="tab" aria-selected={tab === 'flow'} onClick={() => chooseTab('flow')}>用量明细</button>
+        <button type="button" role="tab" aria-selected={tab === 'vars'} onClick={() => chooseTab('vars')}>变量状态</button>
+      </div>}
       <ThemeUndoHeaderSlot />
-      <div class="stn-body">
+      <div class="stn-body" ref={body}>
         {Body ? (
-          <ViewErrorBoundary resetKey={activeTab.value} onClose={() => { panelOpen.value = false; }}>
-            <Body tab={activeTab.value} />
+          <ViewErrorBoundary resetKey={page ? currentTitle(page) : tab} onClose={closePanel}>
+            <Body tab={tab} page={page} />
           </ViewErrorBoundary>
         ) : error ? (
-          <LazyErrorFallback detail={error} onRetry={retry} onClose={() => { panelOpen.value = false; }} />
+          <LazyErrorFallback detail={error} onRetry={retry} onClose={closePanel} />
         ) : (
           <div class="stn-empty">正在载入面板…</div>
         )}
       </div>
+      {root && <div class="stm-current-bottom">
+        <nav aria-label="当前对话分区">
+          {dockTabs.map(([id, title]) => (
+            <button type="button" key={id} aria-current={selected === id ? 'page' : undefined}
+              onClick={() => { if (selected !== id) chooseTab(id); }}>{title}</button>
+          ))}
+        </nav>
+      </div>}
+      {overlay && Body && <div class="stm-current-shade" onClick={(e) => { if (e.target === e.currentTarget) backCurrent(); }}>
+        <section class="stm-current-sheet" role="dialog" aria-modal="true" aria-label={currentTitle(overlay)}>
+          <header><b>{currentTitle(overlay)}</b><button type="button" class="stm-current-icon" aria-label="关闭" onClick={backCurrent}><i class="fa-solid fa-xmark" /></button></header>
+          <div class="stm-current-sheet-body">
+            <ViewErrorBoundary resetKey={currentTitle(overlay)} onClose={backCurrent}><Body tab={tab} page={overlay} /></ViewErrorBoundary>
+          </div>
+        </section>
+      </div>}
     </aside>
   );
 }

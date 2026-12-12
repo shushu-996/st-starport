@@ -1,10 +1,11 @@
+import { CoverView } from '../current/CoverView';
 /**
  * 「这张卡」页面用到的各个分区（原「角色档案 · 这张卡」）。
  */
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { normalizeUrl, splitLinks } from '../../core/cards';
 import { APP_NAME, canSwitchChat, ctx, currentCharacter, loaded, toast } from '../../st/st';
 import { ensureDescriptor, extractLukerDedicatedIds, syncLukerCharacterDedicatedPersona } from '../../st/personas';
@@ -24,7 +25,10 @@ import {
 import { Chip } from '../common';
 import { SourceLine } from '../SourceEditor';
 import { sourceFor, sourcesTick, updateSource, type SourceKind } from '../../tools/sources';
-import { openDrawer } from '../../shell/drawers';
+import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
+import { panelOpen } from '../Panel';
+import { backCurrent, openCurrent } from '../current/navigation';
+import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
 import { deleteCharacters, listCharacters } from '../../shell/characters';
 import { closeSheet, openCharFolderManager, openGlobal, useFocusSection } from '../views';
 import { charDropdownOption, charEditableTabs, exportCharacterCard, hasNativeCharacterForm, isWelcomePageAssistant, nativeCardExport, readCharEditableFields, saveCharEditableFields, triggerCharDropdownAction, triggerNativeCharButton, type CharEditableFields } from '../../st/charActions';
@@ -261,7 +265,9 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleD
 }
 
 
-function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarRotation?: () => void }) {
+export function CardActionsMenu({ info, onAvatarRotation, inline }: {
+  info: CardInfo; onAvatarRotation?: () => void; inline?: 'manage' | 'cover';
+}) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -309,6 +315,7 @@ function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarR
 
   const run = (action: () => void | Promise<void>) => {
     setOpen(false);
+    if (inline) backCurrent();
     void (async () => {
       try { await action(); }
       catch (error) {
@@ -323,14 +330,32 @@ function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarR
     if (option) native(() => option.click());
     else run(() => exportCharacterCard(info.avatar, format));
   };
-  const assistantOn = open && isWelcomePageAssistant(info.avatar);
+  const assistantOn = (open || inline) && isWelcomePageAssistant(info.avatar);
   const item = (icon: string, label: string, action: () => void, options?: { hint?: string; danger?: boolean }) => (
     <button type="button" class={`stm-more-item${options?.danger ? ' is-danger' : ''}`} role="menuitem" onClick={action}>
       <span><i class={`fa-solid ${icon} fa-fw`} aria-hidden="true" /> {label}</span>
       {options?.hint && <small>{options.hint}</small>}
     </button>
   );
-  const content = open && <div class="stm-card-more-content">
+  if (inline === 'cover') return <CoverView key={info.avatar} avatar={info.avatar} name={info.name}
+    rotate={onAvatarRotation} upload={file => native(() => {
+      if (!file) return triggerNativeCharButton('#add_avatar_button');
+      const input = document.querySelector<HTMLInputElement>('input#add_avatar_button[type=file]');
+      if (!input) throw Error('找不到原生封面上传入口');
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })} />;
+  const content = (open || inline) && <div class="stm-card-more-content">
+    {inline && <>
+      {item('fa-note-sticky', '备注与来源', () => openCurrent({ id: 'remarks' }))}
+      {item('fa-folder-open', '分类与标签', () => openCharFolderManager(foldersOfCard(info.avatar)[0]))}
+      {onAvatarRotation && item('fa-images', '头像轮换', onAvatarRotation)}
+      {item('fa-image', '更换封面', () => openCurrent({ id: 'cover' }))}
+      {item('fa-address-card', '原卡资料', () => openCurrent({ id: 'original' }))}
+      <div class="stm-more-div" />
+    </>}
     <div class="stm-more-label">更新与导出</div>
     <div class="stm-card-export-row">
       <span>导出角色卡</span>
@@ -344,10 +369,13 @@ function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarR
     <div class="stm-more-div" />
     <div class="stm-more-label">管理与外观</div>
     {charDropdownOption('renameCharButton') && item('fa-i-cursor', '重命名角色卡', () => native(() => triggerCharDropdownAction('renameCharButton')))}
-    {onAvatarRotation && item('fa-images', '头像轮换池', () => run(onAvatarRotation))}
-    {item('fa-image', '更换封面头像', () => native(() => triggerNativeCharButton('#add_avatar_button')))}
+    {!inline && onAvatarRotation && item('fa-images', '头像轮换池', () => run(onAvatarRotation))}
+    {!inline && item('fa-image', '更换封面头像', () => native(() => triggerNativeCharButton('#add_avatar_button')))}
     {charDropdownOption('set_as_assistant') && item('fa-user-graduate', assistantOn ? '取消欢迎页助理' : '设为欢迎页助理', () => native(() => triggerCharDropdownAction('set_as_assistant')))}
-    {item('fa-arrow-up-right-from-square', '跳转酒馆原卡', () => native(() => openDrawer('characters')))}
+    {inline ? item('fa-arrow-up-right-from-square', '酒馆原生角色卡管理', () => {
+      panelOpen.value = false;
+      openNativeDrawerFromSheet('characters');
+    }) : item('fa-arrow-up-right-from-square', '跳转酒馆原卡', () => native(() => openDrawer('characters')))}
     {!info.isCurrent && item('fa-comment', '去聊天', () => run(() => withCardOpen(info, () => {})))}
     <div class="stm-more-div" />
     {item('fa-trash-can', '删除角色卡', () => run(async () => {
@@ -356,6 +384,7 @@ function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarR
     }), { danger: true })}
   </div>;
 
+  if (inline) return <div role="menu" aria-label={info.name}>{content}</div>;
   return <div class="stm-card-more-wrap">
     <button type="button" ref={anchor} class={`stm-ghost-pill stm-card-more-btn ${open ? 'active' : ''}`}
       title="更多角色卡操作" aria-label="更多角色卡操作" aria-haspopup="menu" aria-expanded={open}
@@ -368,25 +397,38 @@ function CardActionsMenu({ info, onAvatarRotation }: { info: CardInfo; onAvatarR
   </div>;
 }
 
-export function CardInlineEditor({ info, onClose }: { info: CardInfo; onClose: () => void }) {
+export function CardInlineEditor({ info, onClose, original }: { info: CardInfo; onClose: () => void; original?: boolean }) {
   const char = findChar(info.avatar)?.char;
   if (!char || char.shallow) return <div class="stm-card-desc-editor" role="status">正在加载角色设定…</div>;
-  return <CardEditableForm info={info} onClose={onClose} fields={readCharEditableFields(char)} />;
+  return <CardEditableForm key={info.avatar} original={original} info={info} onClose={onClose} fields={readCharEditableFields(char)} />;
 }
 
-function CardEditableForm({ info, onClose, fields }: { info: CardInfo; onClose: () => void; fields: CharEditableFields }) {
+function CardEditableForm({ info, onClose, fields, original }: { info: CardInfo; onClose: () => void; fields: CharEditableFields; original?: boolean }) {
+  const local = useContext(CardLocalNav);
+  const saved = useRef(false);
   const initial = useRef(fields);
+  const originalName = useRef(info.name);
+  const [displayName, setDisplayName] = useState(info.name);
   const [tab, setTab] = useState<keyof CharEditableFields>('description');
   const [draft, setDraft] = useState(fields);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const dirty = (original && displayName.trim() !== originalName.current) || charEditableTabs.some(({ key }) => draft[key] !== initial.current[key]);
+  useLayoutEffect(() => {
+    if (!local) return;
+    return registerCardLocalGuard(() => saved.current || (!saving && (
+      !dirty || window.confirm('角色设定还没有保存，放弃修改？')
+    )));
+  }, [local, saving, dirty]);
   const label = charEditableTabs.find((entry) => entry.key === tab)?.label;
 
   const onSave = async () => {
     setSaving(true);
     setError('');
     try {
-      await saveCharEditableFields(info.avatar, initial.current, draft);
+      await saveCharEditableFields(info.avatar, initial.current, draft,
+        original ? { before: originalName.current, after: displayName } : undefined);
+      saved.current = true;
       onClose();
     } catch (cause) {
       console.warn('[StarMap] character settings save failed', cause);
@@ -395,6 +437,27 @@ function CardEditableForm({ info, onClose, fields }: { info: CardInfo; onClose: 
       setSaving(false);
     }
   };
+
+  if (original) return (
+    <div class="stm-current-original">
+      <label>角色名称<input class="stn-input" aria-label="角色名称" value={displayName} disabled={saving}
+        onInput={(event) => setDisplayName(inputValue(event))} /></label>
+      <small>{displayName.trim() ? '只改卡内显示名，不改文件名和已有聊天。' : '角色名称不能为空。'}</small>
+      {charEditableTabs.map(({ key, label: title }) => (
+        <label key={key}>{title}
+          <textarea class="stn-textarea" rows={key === 'description' ? 5 : 3} aria-label={title} value={draft[key]} disabled={saving}
+            onInput={(event) => setDraft({ ...draft, [key]: inputValue(event) })} />
+        </label>
+      ))}
+      {error && <div class="stm-desc-error" role="alert">{error}</div>}
+      <div class="stm-current-save">
+        <button type="button" class="stm-ghost-pill" disabled={saving} onClick={onClose}>取消</button>
+        <button type="button" class="stm-ghost-pill primary" disabled={saving || !dirty || !displayName.trim()} onClick={() => void onSave()}>
+          {saving ? '保存中…' : '保存原卡'}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div class="stm-card-desc-editor">
@@ -411,7 +474,7 @@ function CardEditableForm({ info, onClose, fields }: { info: CardInfo; onClose: 
       <div class="stm-desc-foot">
         <span class="stm-desc-count">{draft[tab].length} 字</span>
         <div class="stm-desc-foot-acts">
-          <button type="button" class="stm-ghost-pill" disabled={saving} onClick={onClose}>收起</button>
+          <button type="button" class="stm-ghost-pill" disabled={saving} onClick={onClose}>{local ? '返回' : '收起'}</button>
           <button type="button" class="stm-ghost-pill primary" disabled={saving} onClick={() => { void onSave(); }}>
             {saving ? '保存中…' : '保存设定'}
           </button>

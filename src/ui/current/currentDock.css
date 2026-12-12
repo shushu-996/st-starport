@@ -1,0 +1,72 @@
+/* 本卡署名：作者先收，长分类仅省略文字，保留分类入口和箭头。 */
+.stm-current .stm-current-hero .stm-current-credit > :is(button, [aria-hidden]) { flex: none; }
+.stm-current .stm-current-hero .stm-current-credit > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.stm-current .stm-current-hero .stm-current-author ~ button { max-width: max(4.5em, 55%); }
+.stm-current .stm-current-hero .stm-current-credit > button > i { flex: none; }
+
+/* 当前对话手机底栏沿用星航台四项以上的胶囊密度。桌面仍是原有的固定分区。 */
+@media (max-width: 899px) {
+  .stm-current.is-root > .stm-current-bottom {
+    inset: auto 12px calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 0;
+    background: none;
+  }
+  .stm-current.is-root > .stm-current-bottom nav {
+    width: max-content;
+    max-width: 100%;
+    height: auto;
+    margin-inline: auto;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--hair, #0001);
+    background: color-mix(in srgb, var(--g2) 90%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 8px 26px #0f172a22, 0 1px 3px #0f172a10;
+    transition: transform .28s cubic-bezier(.22, 1, .36, 1), opacity .22s ease;
+  }
+  .stm-current.is-root > .stm-current-bottom nav > button {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 44px;
+    min-height: 33px;
+    box-sizing: border-box;
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 500;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color .16s ease, color .16s ease, box-shadow .16s ease;
+  }
+  /* 视觉高度 33px，触摸可点到上下内边距；相邻按钮热区不重叠。 */
+  .stm-current.is-root > .stm-current-bottom nav > button::after {
+    content: '';
+    position: absolute;
+    inset: -5px -2px;
+  }
+  .stm-current.is-root > .stm-current-bottom nav > button[aria-current="page"] {
+    font-weight: 600;
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  .stm-current.is-root > .stm-current-bottom nav > button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .stm-current.is-root > .stn-body.stm-l2-hidden + .stm-current-bottom nav:not(:has(:focus-visible)),
+  .stm-current.is-root.stn-kb-editing > .stm-current-bottom nav {
+    transform: translateY(calc(72px + env(safe-area-inset-bottom, 0px))) scale(.92);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stm-current.is-root > .stm-current-bottom nav,
+    .stm-current.is-root > .stm-current-bottom nav > button { transition: none; }
+  }
+}

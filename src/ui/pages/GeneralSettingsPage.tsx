@@ -166,12 +166,9 @@ export function GeneralSettingsPage({
     <div class="stn-page">
       <div class="stn-page-cols">
         <div class="stn-page-group">
-          <Section title="星港界面与入口模式" hint="控制左栏快捷总控、顶栏状态条与切卡联动行为">
+          <Section title="快捷入口设置" hint="选择点击左栏或顶栏快捷图标时打开的页面">
             <label class="stn-field">
-              <span class="stn-field-head">
-                <span class="stn-field-label">快捷入口打开方式</span>
-                <small class="stn-field-hint">点左栏 / 顶栏的预设、API、人设、世界书、扩展、背景等图标时</small>
-              </span>
+              <span class="stn-field-label">快捷入口打开方式</span>
               <select
                 class="text_pole stn-select"
                 value={nativeDrawersOn.value ? 'native' : 'starport'}
@@ -181,8 +178,11 @@ export function GeneralSettingsPage({
                 <option value="native">酒馆原版面板</option>
               </select>
             </label>
+          </Section>
+
+          <Section title="角色切换与自动应用" hint="管理打开角色卡时的世界书导入与专属配置提示">
             <CheckRow
-              label="打开角色卡时自动导入卡内世界书"
+              label="自动导入角色卡内置世界书"
               detail="若角色卡自带世界书尚未导入，进卡时自动导入并绑定（不会覆盖已有的同名世界书）"
               checked={autoWorld}
               onChange={(v) => {
@@ -192,7 +192,7 @@ export function GeneralSettingsPage({
               }}
             />
             <CheckRow
-              label="换卡应用专属配套时显示提示"
+              label="应用角色专属配置时显示提示"
               detail="切换角色并自动换上本卡预设、模型或美化时，在角落弹出简短提示"
               checked={switchToast}
               onChange={(v) => {

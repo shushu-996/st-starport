@@ -13,6 +13,7 @@ import type { Capture } from '../tools/flow/capture';
 import { chatCost, openRouterBalance, pluginName, priceFor, usageTick } from '../tools/flow/usage';
 import { ctx } from '../st/st';
 import { openStarPortPresetParams } from './views';
+import { useCardLocal } from './pages/CardLocalNav';
 import { fmtTokens, useTokenCount } from './common';
 import { USAGE_COPY as U } from './copy';
 import { ContextChart, CostChart, TimeChart, useFloors } from './FlowChat';
@@ -52,7 +53,10 @@ const tok = (n: number) => <>{fmtInt(n)}<small>t</small></>;
 
 /** 紧跟在设置名后面的「修改 ↗」：打开酒馆的预设面板，滚到这一项 */
 function EditLink({ field }: { field: 'context' | 'reply' }) {
-  return <button type="button" class="stn-linkbtn stn-edit" onClick={() => openStarPortPresetParams(field, { asSheet: true })}>修改 ↗</button>;
+  const local = useCardLocal();
+  return <button type="button" class="stn-linkbtn stn-edit" onClick={() => local
+    ? local.onOpen({ kind: 'preset', tab: 'params', field })
+    : openStarPortPresetParams(field, { asSheet: true })}>修改{local ? '' : ' ↗'}</button>;
 }
 
 function Sec({ title, right, children }: { title: string; right?: preact.ComponentChildren; children: preact.ComponentChildren }) {
@@ -106,7 +110,7 @@ const vsAvg = (v: number, avg: number | null, fmt: (x: number) => string, more: 
 };
 
 /** 楼层：AI 看得到哪几楼、哪些放不下、哪些隐藏了。 */
-function floorsOf(cap: Capture): { sent: number[]; unsent: { hidden: number[]; other: number[] } } {
+export function floorsOf(cap: Capture): { sent: number[]; unsent: { hidden: number[]; other: number[] } } {
   const sent = cap.result.messages.map((m) => m.chatIndex).filter((n): n is number => typeof n === 'number');
   const b = cap.budget;
   const unsent = b && !(cap.genType === 'quiet' && !sent.length) ? unsentFloors(sent, b.hidden, cap.targetFloor ?? b.chatLength) : { hidden: [], other: [] };
@@ -178,7 +182,7 @@ function dismiss(kind: string): void {
   dismissTick.value++;
 }
 
-export function bannerFor(cap: Capture, brk: CacheBreak | null, prev: Capture | null): BannerData | null {
+export function bannerFor(cap: Capture, brk: CacheBreak | null, prev: Capture | null, openReply?: () => void): BannerData | null {
   const u = cap.usage;
   const p = prev?.usage;
   const b = cap.budget;
@@ -206,7 +210,7 @@ export function bannerFor(cap: Capture, brk: CacheBreak | null, prev: Capture | 
     kind = 'cut';
     title = '回复达到最大回复长度，可能不完整';
     body = [`最大回复长度为 ${fmtTokens(b.reply)} Token。调高后重新生成。`];
-    button = ['打开预设 ↗', () => openStarPortPresetParams('reply', { asSheet: true })];
+    button = openReply ? ['修改回复长度', openReply] : ['打开预设 ↗', () => openStarPortPresetParams('reply', { asSheet: true })];
   } else if (on('longchat') && sameModel && couldCache && missed && unsent.other.length && f0 != null && f1 != null && f0 > f1) {
     kind = 'longchat';
     note = {
@@ -406,7 +410,7 @@ export function RoundCostSection({ cap }: { cap: Capture }) {
  * 「存档总览」：一张小卡片，偶尔看一眼（一共花了多少、平均多久、账户余额）。图表点进第二层看。
  * 这段聊天没有任何记录、也不是 OpenRouter 就不显示。
  */
-export function WholeChatGroup({ onOpen }: { onOpen: () => void }) {
+export function WholeChatGroup({ onOpen }: { onOpen?: () => void }) {
   void usageTick.value;
   const floors = useFloors();
   const { isOR, bal } = useBalance();
@@ -431,14 +435,14 @@ export function WholeChatGroup({ onOpen }: { onOpen: () => void }) {
         {isOR && bal === null && <p class="stn-sec-note">{U.balanceFail}</p>}
         {isOR && <button type="button" class="stn-linkbtn stn-usage-bill" onClick={() => window.open('https://openrouter.ai/activity', '_blank', 'noopener')}>{U.bill}</button>}
         {/* 去第二层的入口：和「查看输入明细」同一种整行按钮，不和上面的数据行长一样 */}
-        {floors.length >= 2 && <button type="button" class="stn-btn stn-in-btn" onClick={onOpen}>按楼层查看详细统计 <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>}
+        {onOpen && floors.length >= 2 && <button type="button" class="stn-btn stn-in-btn" onClick={onOpen}>按楼层查看详细统计 <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>}
       </section>
     </div>
   );
 }
 
 /** 第二层：详细统计，按楼层画花费、上下文、用时（从「存档总览」那张卡片的「查看详细统计」进来）。 */
-export function WholeChatPage() {
+export function WholeChatPage({ metric }: { metric?: 'cost' | 'input' | 'time' } = {}) {
   void usageTick.value;
   const floors = useFloors();
   const cost = chatCost();
@@ -446,15 +450,15 @@ export function WholeChatPage() {
   return (
     <>
       <div class="stn-flow-group">存档总览</div>
-      {cost.replies > 0 && (
+      {(!metric || metric === 'cost') && cost.replies > 0 && (
         <Sec title="花费">
           <Big value={fmtMoney(cost.total)} sub={U.chatTotalSub(cost.replies)} />
           <CostChart />
           {since && <p class="stn-sec-note">{U.since(`${since.getMonth() + 1} 月 ${since.getDate()} 日`)}</p>}
         </Sec>
       )}
-      {floors.some((f) => f.input > 0) && <Sec title="上下文"><ContextChart /></Sec>}
-      {floors.some((f) => f.timing) && <Sec title="用时"><TimeChart /></Sec>}
+      {(!metric || metric === 'input') && floors.some((f) => f.input > 0) && <Sec title="上下文"><ContextChart /></Sec>}
+      {(!metric || metric === 'time') && floors.some((f) => f.timing) && <Sec title="用时"><TimeChart /></Sec>}
     </>
   );
 }
@@ -558,7 +562,7 @@ export function vsLast(delta: number | null): string {
 }
 
 /** 「输入」卡片：总数和比较、出问题时的提醒（上下文已满、隐藏了楼层）；最下面一个按钮进第二层「输入明细」。 */
-export function ContextSection({ cap, v, onOpenSent }: { cap: Capture; v: SentView; onOpenSent: () => void }) {
+export function ContextSection({ cap, v, onOpenSent }: { cap: Capture; v: SentView; onOpenSent?: () => void }) {
   const u = cap.usage;
   const b = cap.budget;
   const preview = cap.genType === 'preview';
@@ -588,7 +592,7 @@ export function ContextSection({ cap, v, onOpenSent }: { cap: Capture; v: SentVi
       {unsent.hidden.length > 0 && <p class="stn-sec-note">{floorsText(unsent.hidden)}已用 /hide 隐藏，本轮未发送。</p>}
       {/* 第一层只画上下文长度条；放大和组成条在第二层「输入明细」 */}
       <ContextZoom cap={cap} used={used} compose={false} />
-      <button type="button" class="stn-btn stn-in-btn" onClick={onOpenSent}>查看输入明细 <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>
+      {onOpenSent && <button type="button" class="stn-btn stn-in-btn" onClick={onOpenSent}>查看输入明细 <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>}
     </Sec>
   );
 }
@@ -625,10 +629,10 @@ function FloorStrip({ total, sent, hidden }: { total: number; sent: number[]; hi
 
 /** 用时不到 10 秒写一位小数（1.7 秒），不然 360 Token ÷ 2 秒 和速度对不上。 */
 // 10 秒以内都留一位小数（「1.0 秒」），同一行里几个数写法一样
-const sec = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} 秒` : fmtDuration(ms));
+export const sec = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} 秒` : fmtDuration(ms));
 
 /** 本轮这条回复的用时三段（取整后补差，三段加起来正好是合计）。没量到用时返回 null。 */
-function timingOf(u: ReplyUsage): { wait: number; think: number; write: number; total: number } | null {
+export function timingOf(u: ReplyUsage): { wait: number; think: number; write: number; total: number } | null {
   if (u.wait == null) return null;
   const r100 = (ms: number) => Math.round(ms / 100) * 100;
   // 合计按原始数取整（和「平均回复用时」一样）；三段各自取整后差的那一点补到最长的一段上
@@ -642,7 +646,7 @@ function timingOf(u: ReplyUsage): { wait: number; think: number; write: number; 
  * 这一轮回复写了多少 Token（思考在内）、其中思考多少：接口给的准数；
  * 接口没给（很多反代、公益站不带用量）就用酒馆的分词器数这一楼，和酒馆每楼显示的 Token 数一样。还没数完 = null。
  */
-function useReplyTokens(cap: Capture): { out: number; think: number } | null {
+export function useReplyTokens(cap: Capture): { out: number; think: number } | null {
   const u = cap.usage;
   const m = u?.output ? null : ctx().chat?.[cap.targetFloor ?? -1];
   const think = useTokenCount(m ? String(m.extra?.reasoning ?? '') : '');

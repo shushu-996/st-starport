@@ -544,6 +544,9 @@ export function normalizeImageCountRange(
 
 export function resolveIllustConfig(raw: Partial<IllustConfig> | undefined): IllustConfig {
   const merged = { ...defaultIllustConfig(), ...(raw ?? {}) };
+  merged.directorSource = merged.directorSource === 'custom' ? 'custom' : 'st';
+  if (merged.selectionChannelId?.startsWith('acu:')) merged.selectionChannelId = 'auto-sub';
+  delete (merged as IllustConfig & { directorDatabasePreset?: string }).directorDatabasePreset;
   const range = normalizeImageCountRange(merged.minImages, merged.maxImages);
   const numConc = Number(merged.concurrency);
   const concurrency = Number.isFinite(numConc) ? Math.max(1, Math.min(4, Math.round(numConc))) : 1;
@@ -735,6 +738,28 @@ export function isNaiV5(model: string): boolean {
 
 export function isNaiV5Medium(model: string): boolean {
   return String(model || '').includes('nai-diffusion-5-full-medium');
+}
+
+const NAI_STANDARD_SAMPLERS = [
+  ['k_euler_ancestral', 'Euler Ancestral'],
+  ['k_euler', 'Euler'],
+  ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'],
+  ['k_dpmpp_2m', 'DPM++ 2M'],
+  ['k_dpmpp_sde', 'DPM++ SDE'],
+] as const;
+
+export function naiSamplerOptions(model: string): ReadonlyArray<readonly [string, string]> {
+  if (isNaiV5Medium(model)) return [NAI_STANDARD_SAMPLERS[0]];
+  if (isNaiV5(model) || model.includes('nai-diffusion-4-5')) {
+    return [...NAI_STANDARD_SAMPLERS, ['k_dpmpp_2m_sde', 'DPM++ 2M SDE']];
+  }
+  if (model === 'nai-diffusion-3') return [...NAI_STANDARD_SAMPLERS, ['ddim_v3', 'DDIM']];
+  return NAI_STANDARD_SAMPLERS;
+}
+
+export function resolveNaiSampler(model: string, sampler?: string): string {
+  const options = naiSamplerOptions(model);
+  return options.find(([id]) => id === sampler)?.[0] ?? options[0][0];
 }
 
 export function isNaiV4Family(model: string): boolean {

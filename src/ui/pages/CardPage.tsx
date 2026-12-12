@@ -4,7 +4,7 @@
  * 规则见 dev/角色档案重做-spec.md；本卡专用的读写在 tools/env/setup.ts。
  */
 import { LOOK_NAME } from '../copy';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { APP_NAME, confirmBox, confirmText, ctx, currentCharacter, loaded, toast } from '../../st/st';
 import { panelOpen } from '../Panel';
 import { bgFiles, chatUploads, currentChatBg, CUSTOM_BG, AVATAR_BG, loadBgFiles, lockedFile, setChatBg, uploadChatBg } from '../../look/chatBg';
@@ -22,9 +22,12 @@ import {
 } from '../../tools/ecosystem';
 import { stylePresetsForBackend } from '../../core/illust';
 import { allIllustProfiles, allStylePresets, currentLiveIllustTarget, getIllustConfig, illustTargetLabel, illustTick } from '../../tools/illust/engine';
-import { auditionTtsVoice, currentLiveTtsVoiceId, listAllTtsVoices, ttsTick, ttsVoiceLabel } from '../../tools/tts/engine';
+import { auditionTtsVoice, currentLiveTtsVoiceId, setDeviceCardVoice, ttsTick, ttsVoiceLabel } from '../../tools/tts/engine';
+import { devicePrefs } from '../../tools/tts/device';
+import { exactVoice } from '../../core/ttsBrowserVoice';
+import { useVoiceCatalog } from './useSystemVoices';
 import { openStarVoice } from '../views';
-import { modelLabel, sameModel, type ModelChoice } from '../../tools/model';
+import { modelsApply, modelLabel, sameModel, type ModelChoice } from '../../tools/model';
 import type { BookDiff } from '../../core/cards';
 import { cardIssues, LEVEL_ICON, statusTick } from '../../shell/EnvStatus';
 import { Empty } from '../common';
@@ -34,12 +37,21 @@ import { EditButton } from './GlobalPage';
 import { openStarPortRegex, showSeg } from './scope';
 import { CompanionTakeoverBanner } from '../EmbeddedWorkbenches';
 import { switchUserAvatarSafely } from '../../st/personas';
-import { bindPersona, boundPersonas, CardHeader, CardInlineEditor, DiffList, ExtSection, personaTick, SourceSection, unbindPersona } from './parts';
-import { FoldSection, UseRow, MenuAct, MenuFoot, MenuOpt, PanelBtn, PickRow, Pill, PersonaSetupSection, PresetModelSection, RegexSetupSection, WorldSetupSection, type Opt } from './setupParts';
+import { CardActionsMenu, withCardOpen, bindPersona, boundPersonas, CardHeader, CardInlineEditor, DiffList, ExtSection, personaTick, SourceSection, unbindPersona } from './parts';
+import { cardWorldCount, FoldSection, UseRow, MenuAct, MenuFoot, MenuOpt, PanelBtn, PickRow, Pill, PersonaSetupSection, PresetModelSection, RegexSetupSection, WorldSetupSection, type Opt } from './setupParts';
 import { currentStTheme, loadThemes, lookOn, LOOKS, stThemes, themesLoading } from '../../look/look';
 import { appliedCardTheme, cardLookTick, cardThemeOf, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { stripBuiltInLookTag } from '../../core/legacyCompat';
-import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortWorldbook, openView, shellActive } from '../views';
+import { charFoldersTick, foldersOfCard } from '../../tools/cards/charFolders';
+import { greetingsTick } from '../../tools/studio/greetings';
+import { avatarRotation, avatarRotationTick } from '../../st/avatarRotation';
+import { AvatarRotationWorkspace } from './AvatarRotationPage';
+import { backCurrent, openCardLocal, openCurrent, type CurrentPage } from '../current/navigation';
+import { CurrentLine } from '../current/Line';
+import { CardDirectorConnection } from './CardDirectorConnection';
+import { CardLocalContent } from './CardLocalViews';
+import { CardLocalNav, CardPickerField } from './CardLocalNav';
+import { openCharFolderPicker, GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortWorldbook, openView, shellActive } from '../views';
 import { extStatus, installedExtensions, requiredExtensions } from '../../tools/cards/cards';
 
 // ------------------------------------------------------------ 卡面 ---
@@ -73,6 +85,7 @@ function AttentionBox({ char }: { char: unknown }) {
 
 /** 卡自带的那本：没有方框（和这张卡聊天时一直用）；没导入、找不到、和卡里不一样时给按钮。 */
 function CardBook({ info }: { info: CardInfo }) {
+  const nav = useContext(CardLocalNav);
   const [diff, setDiff] = useState<BookDiff | null | 'loading'>('loading');
   const [busy, setBusy] = useState(false);
   const w = info.world;
@@ -111,7 +124,7 @@ function CardBook({ info }: { info: CardInfo }) {
   const bookCounts = w.state === 'ok' ? getWorldBookCounts(w.name) : null;
   return (
     <>
-      {w.state === 'ok' && <UseRow name={w.name} on sub={formatWorldBookCountText(bookCounts, w.embedded)} onEdit={() => openStarPortWorldbook(w.name, { asSheet: true })} />}
+      {w.state === 'ok' && <UseRow name={w.name} on sub={formatWorldBookCountText(bookCounts, w.embedded)} onEdit={() => nav ? nav.onOpen({ kind: 'world', name: w.name }) : openStarPortWorldbook(w.name, { asSheet: true })} />}
       {w.state === 'missing' && <UseRow name={w.name} on={false} sub="卡上绑了这本，但它已经不在了" />}
       {w.state === 'unbound' && <UseRow name={w.importName} on={false} sub={`卡里自带的还没导入${n}`} />}
       {(w.state === 'missing' || w.state === 'unbound') && w.embedded !== null && (
@@ -146,6 +159,7 @@ function CardBook({ info }: { info: CardInfo }) {
 // ----------------------------------------------------------- 脚本 ---
 
 function ScriptsSetupSection({ info }: { info: CardInfo }) {
+  const nav = useContext(CardLocalNav);
   void thTick.value;
   if (!thInstalled()) {
     return info.scripts.total > 0 ? <FoldSection title="脚本" summary={`${info.scripts.total} 个 · 要先装酒馆助手`} tone="warn">
@@ -159,7 +173,7 @@ function ScriptsSetupSection({ info }: { info: CardInfo }) {
   const summary = !total ? '没有' : own && g && !g.allowed ? `${own} 个 · 没允许运行` : `${total} 个`;
   return (
     <FoldSection title="脚本" summary={summary} tone={!total ? 'dim' : own && g && !g.allowed ? 'warn' : undefined}
-      action={info.isCurrent ? <PanelBtn label="脚本面板" onClick={() => { showSeg('scripts', 'cards'); openGlobal('scripts', { asSheet: true }); }} /> : undefined}>
+      action={info.isCurrent ? <PanelBtn label="脚本面板" onClick={() => { if (nav) return nav.onOpen({ kind: 'scripts' }); showSeg('scripts', 'cards'); openGlobal('scripts', { asSheet: true }); }} /> : undefined}>
       {total > 0 && <>
         {g && own > 0 && <>
           <AllowRow g={g} />
@@ -181,20 +195,22 @@ function ScriptsSetupSection({ info }: { info: CardInfo }) {
 // ----------------------------------------------------------- 插件 ---
 
 function PluginsSetupSection({ info }: { info: CardInfo }) {
+  const nav = useContext(CardLocalNav);
   const installed = installedExtensions();
   const list = requiredExtensions(info).map((r) => extStatus(r.req, installed));
   const bad = list.filter((s) => s.status !== 'enabled');
   const missing = bad.filter((s) => s.status === 'missing').length;
-  if (!list.length) return null;
+  if (!list.length && !nav) return null;
   const summary = !list.length ? '没有' : missing ? `${missing} 个没装` : bad.length ? `${bad.length} 个没启用` : list.length === 1 ? `${list[0].match?.name ?? ''}已启用` : '都启用了';
   return (
-    <FoldSection title="插件" summary={summary} tone={!list.length ? 'dim' : bad.length ? 'warn' : 'ok'} action={<PanelBtn label="插件面板" onClick={() => openGlobal('plugins', { asSheet: true })} />}>
+    <FoldSection title="插件" summary={summary} tone={!list.length ? 'dim' : bad.length ? 'warn' : 'ok'} action={<PanelBtn label="插件面板" onClick={() => nav ? nav.onOpen({ kind: 'plugins' }) : openGlobal('plugins', { asSheet: true })} />}>
       <ExtSection info={info} bare />
     </FoldSection>
   );
 }
 
 function IllustSetupRow({ info }: { info: CardInfo }) {
+  const nav = useContext(CardLocalNav);
   void illustTick.value;
   void archiveVersion.value;
   const [open, setOpen] = useState(false);
@@ -286,7 +302,7 @@ function IllustSetupRow({ info }: { info: CardInfo }) {
       top={<MenuOpt title="跟随全局" sub={`当前全局：${globalLabel}`} selected={!own} onPick={() => pick(null)} />}
       head={`进「${info.name}」自动切换为`}
       options={options}
-      bottom={<MenuFoot inside label="打开全局生图设置" onClick={() => { setOpen(false); openGlobal('illust'); }} />}
+      bottom={<MenuFoot inside label="打开全局生图设置" onClick={() => { setOpen(false); if (nav) nav.onOpen({ kind: 'illust', tab: 'styles' }); else openGlobal('illust'); }} />}
     />
   );
 }
@@ -294,23 +310,27 @@ function IllustSetupRow({ info }: { info: CardInfo }) {
 // ------------------------------------------------------- 星声配音 ---
 
 function VoiceSetupRow({ info }: { info: CardInfo }) {
+  const nav = useContext(CardLocalNav);
   void ttsTick.value;
   void archiveVersion.value;
   const [open, setOpen] = useState(false);
-  const p = profileOf(info.avatar);
-  const own = p?.ttsVoice;
-  const globalRaw = String(globalValue('ttsVoice') ?? currentLiveTtsVoiceId());
-  const globalLabel = ttsVoiceLabel(globalRaw);
-  const shown = own ? ttsVoiceLabel(own) : globalLabel;
+  const { cfg, voices } = useVoiceCatalog(info.avatar);
+  const system = cfg.provider === 'browser';
+  const own = system ? devicePrefs(info.avatar).voiceId : profileOf(info.avatar)?.ttsVoice;
+  const globalRaw = system ? cfg.defaultCharVoiceId : String(globalValue('ttsVoice') ?? currentLiveTtsVoiceId());
+  const label = (id: string) => exactVoice(voices, id)?.name || (voices.length ? '音色不可用，请重新选择' : '暂无可选音色');
+  const globalLabel = label(globalRaw);
+  const shown = own ? label(own) : globalLabel;
   const pick = (val: string | null) => {
     setOpen(false);
-    void setCardItem(info.avatar, info.name, 'ttsVoice', val);
+    if (system) setDeviceCardVoice(info.avatar, val);
+    else void setCardItem(info.avatar, info.name, 'ttsVoice', val);
   };
-  const options: Opt[] = listAllTtsVoices().map((v) => ({
+  const options: Opt[] = voices.map((v) => ({
     key: v.id,
     title: v.name,
     sub: v.descZh || v.voice,
-    group: v.source === 'custom' ? '我的音色收藏' : v.id.startsWith('sf-') ? '硅基流动 CosyVoice2' : 'OpenAI / 通用中转站',
+    group: system ? '当前浏览器的系统声音' : v.source === 'custom' ? '我的音色收藏' : v.id.startsWith('sf-') ? '硅基流动 CosyVoice2' : 'OpenAI / 通用中转站',
     selected: own === v.id,
     onPick: () => pick(v.id),
   }));
@@ -326,8 +346,8 @@ function VoiceSetupRow({ info }: { info: CardInfo }) {
       head={`进「${info.name}」自动切换为`}
       options={options}
       bottom={<>
-        <MenuFoot inside label="试听当前音色" onClick={() => { setOpen(false); void auditionTtsVoice(own || globalRaw); }} />
-        <MenuFoot inside label="打开星声（群像分角色配音）" onClick={() => { setOpen(false); openStarVoice('cast'); }} />
+        {exactVoice(voices, own || globalRaw) && <MenuFoot inside label="试听当前音色" onClick={() => { setOpen(false); void auditionTtsVoice(own || globalRaw); }} />}
+        <MenuFoot inside label="打开星声（群像分角色配音）" onClick={() => { setOpen(false); if (nav) nav.onOpen({ kind: 'voice', tab: 'cast' }); else openStarVoice('cast'); }} />
       </>}
     />
   );
@@ -375,7 +395,7 @@ function AcuSetupRows({ info }: { info: CardInfo }) {
             selected: ownTpl === n,
             onPick: () => pickTpl(n),
           }))}
-          bottom={acuOnline ? <MenuFoot inside label="打开龙血数据库面板" onClick={() => { setOpenKind(null); openAcuVisualizer(); }} /> : undefined}
+          bottom={acuOnline ? <MenuFoot inside label="在龙血中打开 ↗" onClick={() => { setOpenKind(null); openAcuVisualizer(); }} /> : undefined}
         />
       )}
       {(plotNames.length > 0 || ownPlot) && (
@@ -394,7 +414,7 @@ function AcuSetupRows({ info }: { info: CardInfo }) {
             selected: ownPlot === n,
             onPick: () => pickPlot(n),
           }))}
-          bottom={acuOnline ? <MenuFoot inside label="打开龙血数据库面板" onClick={() => { setOpenKind(null); openAcuVisualizer(); }} /> : undefined}
+          bottom={acuOnline ? <MenuFoot inside label="在龙血中打开 ↗" onClick={() => { setOpenKind(null); openAcuVisualizer(); }} /> : undefined}
         />
       )}
     </>
@@ -403,7 +423,8 @@ function AcuSetupRows({ info }: { info: CardInfo }) {
 
 // ----------------------------------------------------------- 美化 ---
 
-function LookSetupRow({ info }: { info: CardInfo }) {
+function LookSetupRow({ info, primaryOnly }: { info: CardInfo; primaryOnly?: boolean }) {
+  const nav = useContext(CardLocalNav);
   void cardLookTick.value;
   void archiveVersion.value;
   useEffect(() => { if (!stThemes.value.length && !themesLoading.value) void loadThemes(); }, []);
@@ -415,7 +436,7 @@ function LookSetupRow({ info }: { info: CardInfo }) {
   const shownRaw = info.isCurrent && appliedCardTheme.value ? appliedCardTheme.value : own ?? (lookOn.value ? STN_LOOK : currentStTheme());
   const shownTheme = shownRaw && !isBuiltInLookTag(shownRaw) && names.includes(shownRaw) ? shownRaw : '';
   const pick = (v: string | null) => { setOpen(false); setCardTheme(info.avatar, info.name, v); };
-  const goAll = () => { openGlobal('looks'); if (own && names.includes(own)) openDetail({ kind: 'theme', name: own }, GLOBAL_TAB_LABELS.looks); };
+  const goAll = () => { if (nav) return nav.onOpen({ kind: 'looks' }); openGlobal('looks'); if (own && names.includes(own)) openDetail({ kind: 'theme', name: own }, GLOBAL_TAB_LABELS.looks); };
   const gone = own && !isBuiltInLookTag(own) && names.length > 0 && !names.includes(own);
   const ownBuiltInId = own && isBuiltInLookTag(own) ? stripBuiltInLookTag(own) : '';
   const options: Opt[] = [
@@ -429,10 +450,10 @@ function LookSetupRow({ info }: { info: CardInfo }) {
         top={<MenuOpt title="全局" sub={`和其他卡一样：${global}`} selected={!own} onPick={() => pick(null)} />}
         head={`${info.name}专用`} options={options}
         bottom={<>
-          {shownTheme && <MenuFoot inside label={`「${shownTheme}」的详情`} onClick={() => { setOpen(false); openGlobal('looks'); openDetail({ kind: 'theme', name: shownTheme }, GLOBAL_TAB_LABELS.looks); }} />}
+          {shownTheme && <MenuFoot inside label={`「${shownTheme}」的详情`} onClick={() => { setOpen(false); if (nav) return nav.onOpen({ kind: 'theme', name: shownTheme }); openGlobal('looks'); openDetail({ kind: 'theme', name: shownTheme }, GLOBAL_TAB_LABELS.looks); }} />}
           <MenuFoot inside label="打开美化库" onClick={() => { setOpen(false); goAll(); }} />
         </>} />
-      {info.isCurrent && ctx().getCurrentChatId?.() && <ChatBgRow />}
+      {!primaryOnly && info.isCurrent && ctx().getCurrentChatId?.() && <ChatBgRow />}
     </>
   );
 }
@@ -548,6 +569,7 @@ function differences(info: CardInfo): [string, string, string, string][] {
     const same = k === 'model' ? sameModel(now as ModelChoice, g as ModelChoice) : now === g;
     lines.push([k, name, show(k, now), same ? '全局也是它' : `全局：${show(k, g)}`]);
   }
+  if (p?.directorChoice) lines.push(['directorChoice', '配图导演', p.directorChoice === 'st-main' ? '酒馆主连接' : '本卡单独选', '跟随星绘全局设置']);
   const persona = boundPersonas(info.avatar);
   const def = String(ctx().powerUserSettings?.default_persona ?? '');
   const pname = (id: string) => (ctx().powerUserSettings?.personas ?? {})[id] || id;
@@ -602,7 +624,7 @@ function RevertRow({ info }: { info: CardInfo }) {
 // ------------------------------------------------------------- 页面 ---
 
 /** `avatar`: show this card (a detail inside 全局管理); otherwise the dock's current / picked card. */
-export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedded?: boolean } = {}) {
+export function CardPage({ avatar: forced, embedded, page }: { avatar?: string; embedded?: boolean; page?: CurrentPage } = {}) {
   void archiveVersion.value;
   void statusTick.value;
   const [drawer, setDrawer] = useState<{ avatar: string; kind: 'notes' | 'edit' } | null>(null);
@@ -613,6 +635,7 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
     if (avatar) void ensureFullCharacter(avatar).catch((error) => console.warn('[StarMap] load character failed', error));
   }, [avatar]);
   const f = avatar ? findChar(avatar) : null;
+  if (page?.id === 'local') return <CardLocalContent view={page.view} info={f ? cardInfo(f.char) : undefined} onOpen={openCardLocal} onBack={backCurrent} />;
   if (!f) {
     if (ctx().groupId) return <Empty>群聊暂不支持单卡控制台，打开单人角色后查看。</Empty>;
     return (
@@ -628,6 +651,7 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
     );
   }
   const info = cardInfo(f.char);
+  if (!embedded && !forced) return <CurrentCard key={info.avatar} info={info} page={page} />;
   const activeDrawer = drawer?.avatar === info.avatar ? drawer.kind : null;
   const toggleDrawer = (kind: 'notes' | 'edit') => {
     setDrawer(activeDrawer === kind ? null : { avatar: info.avatar, kind });
@@ -685,6 +709,174 @@ export function CardPage({ avatar: forced, embedded }: { avatar?: string; embedd
         </div>
       </div>
 
+      <RevertRow info={info} />
+    </div>
+  );
+}
+
+type LocalProps = { info: CardInfo; page?: CurrentPage };
+
+function CurrentHero({ info }: LocalProps) {
+  void charFoldersTick.value;
+  void greetingsTick.value;
+  const folders = foldersOfCard(info.avatar);
+  const char = findChar(info.avatar)?.char;
+  const alts = char?.data?.alternate_greetings ?? char?.alternate_greetings;
+  const count = Array.isArray(char?.first_messages) && char.first_messages.length
+    ? char.first_messages.length : 1 + (Array.isArray(alts) ? alts.length : 0);
+  return (
+    <section class="stm-current-box stm-current-hero">
+      <div class="stm-current-intro">
+        <button type="button" class="stm-current-cover" aria-label="查看或更换封面" onClick={() => openCurrent({ id: 'cover' })}>
+          <img src={thumbnailUrl(info.avatar)} alt="" />
+        </button>
+        <div class="stm-current-meta">
+          <div class="stm-current-name">
+            <b title={info.name}>{info.name}</b>
+            <button type="button" class="stm-current-icon" aria-label="角色卡管理" aria-haspopup="dialog" onClick={() => openCurrent({ id: 'manage' })}>
+              <i class="fa-solid fa-ellipsis" aria-hidden="true" />
+            </button>
+          </div>
+          <div class="stm-current-credit">
+            {info.creator && <><span class="stm-current-author" title={info.creator}>by {info.creator}</span><span aria-hidden="true">·</span></>}
+            <button type="button" onClick={() => openCharFolderPicker(info.avatar)}>
+              <span title={folders[0] || '未分类'}>{folders[0] || '未分类'}</span>
+              <i class="fa-solid fa-chevron-right" aria-hidden="true" />
+            </button>
+          </div>
+          <button type="button" class="stm-current-tags" onClick={() => openCurrent({ id: 'remarks' })}>
+            {info.tags.length ? info.tags.map((tag) => '# ' + tag).join('　') : '备注与来源'}
+          </button>
+        </div>
+      </div>
+      <div class="stm-current-acts">
+        <button type="button" onClick={() => openCurrent({ id: 'edit' })}><i class="fa-solid fa-pen-to-square" aria-hidden="true" /> 编辑设定</button>
+        {info.isCurrent ? (
+          <button type="button" onClick={() => openCurrent({ id: 'greetings' })}>
+            <i class="fa-regular fa-comment" aria-hidden="true" /> 开场白{!info.shallow && ' · ' + count}
+          </button>
+        ) : (
+          <button type="button" onClick={() => void withCardOpen(info, () => { archiveTarget.value = null; })}>
+            <i class="fa-regular fa-comment" aria-hidden="true" /> 去聊天
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function CurrentOriginal({ info }: LocalProps) {
+  const credit = [info.creator && 'by ' + info.creator, info.version].filter(Boolean).join(' · ');
+  return <>
+    <section class="stm-current-box stm-current-pad">
+      {credit && <p class="stm-current-credit">{credit}</p>}
+      <CardInlineEditor info={info} original onClose={backCurrent} />
+    </section>
+    <section class="stm-current-box">
+      {info.isCurrent && <CurrentLine icon="comment" label="开场白" onClick={() => openCurrent({ id: 'greetings' })} />}
+      <CurrentLine icon="book-open" label="世界书" value={cardWorldCount(info) + ' 本'} onClick={() => openCurrent({ id: 'worlds' })} />
+      <CurrentLine icon="note-sticky" label="备注与来源" value={info.tags.join('、')} onClick={() => openCurrent({ id: 'remarks' })} />
+    </section>
+  </>;
+}
+
+function CurrentPick({ info, field }: LocalProps & { field: Extract<CurrentPage, { id: 'pick' }>['field'] }) {
+  if (field === '对话模型' && !modelsApply()) return (
+    <CurrentLine icon="plug" label="连接与模型" onClick={() => openCardLocal({ kind: 'models' })} />
+  );
+  return (
+    <CardPickerField.Provider value={{ field, onBack: backCurrent }}>
+      {field === '用户人设' && <PersonaSetupSection info={info} bare primaryOnly />}
+      {(field === '对话预设' || field === '对话模型') && <PresetModelSection info={info} bare primaryOnly />}
+      {field === '生图画风' && <IllustSetupRow info={info} />}
+      {field === '角色配音' && <VoiceSetupRow info={info} />}
+      {field === '界面美化' && <LookSetupRow info={info} primaryOnly />}
+    </CardPickerField.Provider>
+  );
+}
+
+function CurrentCard({ info, page }: LocalProps) {
+  switch (page?.id) {
+    case 'edit': return <div class="stm-current-box stm-current-edit"><CardInlineEditor info={info} onClose={backCurrent} /></div>;
+    case 'remarks': return <div class="stm-current-box stm-current-pad">
+      {info.tags.length > 0 && <p class="stm-current-all-tags">{info.tags.map((t) => '# ' + t).join('　')}</p>}
+      <SourceSection info={info} bare />
+    </div>;
+    case 'original': return <CurrentOriginal info={info} />;
+    case 'rotation': return <AvatarRotationWorkspace target={{ kind: 'character', id: info.avatar }}
+      name={info.name} avatarUrl={'/characters/' + encodeURIComponent(info.avatar)} />;
+    case 'manage': case 'cover': return <CardActionsMenu info={info} inline={page.id}
+      onAvatarRotation={() => openCurrent({ id: 'rotation' })} />;
+    case 'worlds': return <div class="stm-current-box stm-current-rules">
+      <WorldSetupSection info={info} defaultOpen openWorld={(name) => openCardLocal({ kind: 'world', name })} cardBook={<CardBook info={info} />} />
+    </div>;
+    case 'rules': return <div class="stm-current-box stm-current-rules">
+      <RegexSetupSection info={info} openScoped={() => openCardLocal({ kind: 'regex', scope: 'character' })} />
+      <ScriptsSetupSection info={info} />
+      <PluginsSetupSection info={info} />
+      {!thInstalled() && <CurrentLine icon="code" label="脚本管理" onClick={() => openCardLocal({ kind: 'scripts' })} />}
+    </div>;
+    case 'conversation': return <div class="stm-current-box">
+      <PresetModelSection info={info} bare />
+      <CurrentLine icon="plug" label="连接与模型" onClick={() => openCardLocal({ kind: 'models' })} />
+      <CurrentLine icon="sliders" label="预设与生成参数" onClick={() => openCardLocal({ kind: 'preset', tab: 'params' })} />
+    </div>;
+    case 'appearance': return <div class="stm-current-box">
+      <LookSetupRow info={info} />
+      <CurrentLine icon="images" label="背景画廊" onClick={() => openCardLocal({ kind: 'backgrounds' })} />
+    </div>;
+    case 'pick': return <CurrentPick info={info} field={page.field} />;
+    default: return <CurrentBindings info={info} all={page?.id === 'all'} />;
+  }
+}
+
+function CurrentBindings({ info, all }: LocalProps & { all: boolean }) {
+  void avatarRotationTick.value;
+  const enabled = avatarRotation({ kind: 'character', id: info.avatar }).enabled;
+  const profile = all ? profileOf(info.avatar) : undefined;
+  return (
+    <div class="stm-current-home">
+      {!all && <>
+        <CompanionTakeoverBanner />
+        <CurrentHero info={info} />
+        {info.isCurrent ? <AttentionBox char={findChar(info.avatar)?.char} /> :
+          <p class="stn-muted">打开这张卡聊天时才会应用专用设置。
+            {currentCharacter() && <button type="button" class="stn-linkbtn" onClick={() => { archiveTarget.value = null; }}>回到当前卡</button>}
+          </p>}
+      </>}
+      <div class="stm-current-section">
+        <b>{all ? '对话' : '对话设置'}</b>
+        {!all && <button type="button" onClick={() => openCurrent({ id: 'all' })}>全部设置 <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>}
+      </div>
+      <section class="stm-current-box">
+        <PersonaSetupSection info={info} bare primaryOnly={!all} />
+        <PresetModelSection info={info} bare primaryOnly={!all} />
+        {!modelsApply() && <CurrentLine icon="cube" label="模型" value="连接与模型" onClick={() => openCardLocal({ kind: 'models' })} />}
+        <CurrentLine icon="book-open" label="世界书" value={cardWorldCount(info) + ' 本'} onClick={() => openCurrent({ id: 'worlds' })} />
+      </section>
+      <div class="stm-current-section"><b>{all ? '外观与声音' : '本卡偏好'}</b></div>
+      <section class="stm-current-box">
+        <IllustSetupRow info={info} />
+        <VoiceSetupRow info={info} />
+        <LookSetupRow info={info} primaryOnly={!all} />
+        {all && <div class="stm-current-director"><CardDirectorConnection avatar={info.avatar} onManage={() => openCardLocal({ kind: 'models' })} /></div>}
+      </section>
+      {all && (hasAcuDatabaseAvailable() || profile?.acuTemplate || profile?.acuPlot) && <>
+        <div class="stm-current-section"><b>记录与推进</b></div>
+        <section class="stm-current-box"><AcuSetupRows info={info} /></section>
+      </>}
+      <div class="stm-current-section"><b>{all ? '规则与扩展' : '工具与规则'}</b></div>
+      <section class="stm-current-box">
+        {all ? <>
+          <CurrentLine icon="code" label="正则" onClick={() => openCardLocal({ kind: 'regex', scope: 'character' })} />
+          <CurrentLine icon="layer-group" label="脚本" onClick={() => openCardLocal({ kind: 'scripts' })} />
+          <CurrentLine icon="link" label="依赖插件" onClick={() => openCurrent({ id: 'rules' })} />
+        </> : <>
+          <CurrentLine icon="code" label="正则、脚本与依赖" onClick={() => openCurrent({ id: 'rules' })} />
+          <CurrentLine icon="note-sticky" label="备注与来源" onClick={() => openCurrent({ id: 'remarks' })} />
+          <CurrentLine icon="arrows-rotate" label="头像轮换" value={enabled ? '已开启' : '未开启'} onClick={() => openCurrent({ id: 'rotation' })} />
+        </>}
+      </section>
       <RevertRow info={info} />
     </div>
   );

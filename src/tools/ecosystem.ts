@@ -560,25 +560,26 @@ export function subscribeAcuDatabase(onChange: () => void): () => void {
   };
 }
 
-/** 一键唤起龙血玄黄·数据库的可视化看表 / 主面板 */
+/** 有些版本只提供表格读取，不能据此假定它也能打开原生窗口。 */
+function acuPanelMethod(api: Any) {
+  return (['openVisualizer', 'open', 'openSettings'] as const).find(name => typeof api?.[name] === 'function');
+}
+
+export function canOpenAcuVisualizer(): boolean {
+  return !!acuPanelMethod((window as Any).AutoCardUpdaterAPI);
+}
+
+/** 仅调用插件提供的看表 / 主面板入口，不接管第三方的 DOM、样式或编辑事件。 */
 export function openAcuVisualizer(): boolean {
   const api = (window as Any).AutoCardUpdaterAPI;
-  if (!api) return false;
+  const method = acuPanelMethod(api);
+  if (!method) return false;
   try {
-    if (typeof api.openVisualizer === 'function') {
-      void api.openVisualizer();
-      return true;
-    }
-    if (typeof api.open === 'function') {
-      void api.open();
-      return true;
-    }
-    if (typeof api.openSettings === 'function') {
-      void api.openSettings();
-      return true;
-    }
-  } catch { /* ignore */ }
-  return false;
+    const result = api[method]();
+    if (result === false) return false;
+    void Promise.resolve(result).catch(() => toast('warning', '龙血面板未能打开，请在数据库插件里查看。'));
+    return true;
+  } catch { return false; }
 }
 
 /** 获取龙血玄黄·数据库的全局表格模板预设名称列表 */

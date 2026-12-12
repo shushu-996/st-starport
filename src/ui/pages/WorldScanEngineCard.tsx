@@ -6,7 +6,7 @@
  * - 双向同步酒馆原生 #world_info_* 控件与 loaded.worldInfo，兼容标准酒馆与 Luker。
  */
 import { useEffect, useState } from 'preact/hooks';
-import { ctx, loaded, type Any } from '../../st/st';
+import { toast, loaded, type Any } from '../../st/st';
 import { Toggle } from '../common';
 
 export interface WorldEngineSettings {
@@ -55,36 +55,38 @@ export function readWorldEngineSettings(): WorldEngineSettings {
   };
 }
 
-function syncNativeCheckbox(domId: string, value: boolean): void {
+function syncNativeCheckbox(domId: string, value: boolean) {
   const $ = window.jQuery;
   if ($ && $(`#${domId}`).length) {
     $(`#${domId}`).prop('checked', value).trigger('input');
-    return;
+    return true;
   }
   const el = document.getElementById(domId) as HTMLInputElement | null;
   if (el) {
     el.checked = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
-    return;
+    return true;
   }
-  ctx().saveSettingsDebounced?.();
+  toast('warning', '未找到酒馆对应的世界书控件，本次修改未保存。请打开原生世界书面板检查。');
+  return false;
 }
 
-function syncNativeNumeric(domId: string, value: number, eventName: 'input' | 'change' = 'input'): void {
+function syncNativeNumeric(domId: string, value: number, eventName: 'input' | 'change' = 'input') {
   const str = String(value);
   const $ = window.jQuery;
   if ($ && $(`#${domId}`).length) {
     $(`#${domId}`).val(str).trigger(eventName);
-    return;
+    return true;
   }
   const el = document.getElementById(domId) as HTMLInputElement | HTMLSelectElement | null;
   if (el) {
     el.value = str;
     el.dispatchEvent(new Event(eventName, { bubbles: true }));
-    return;
+    return true;
   }
-  ctx().saveSettingsDebounced?.();
+  toast('warning', '未找到酒馆对应的世界书控件，本次修改未保存。请打开原生世界书面板检查。');
+  return false;
 }
 
 export function formatWorldEngineSummary(s: WorldEngineSettings): string {
@@ -108,8 +110,8 @@ export function WorldScanEngineCard() {
     domId: string,
     next: boolean,
   ) => {
+    if (syncNativeCheckbox(domId, next) === false) return setEng(readWorldEngineSettings());
     setEng((cur) => ({ ...cur, [key]: next }));
-    syncNativeCheckbox(domId, next);
   };
 
   const updateNum = (
@@ -122,13 +124,13 @@ export function WorldScanEngineCard() {
     const clamped = Number.isFinite(parsed)
       ? Math.min(opts?.max ?? 999999, Math.max(opts?.min ?? 0, Math.round(parsed)))
       : 0;
+    if (syncNativeNumeric(domId, clamped, 'input') === false) return setEng(readWorldEngineSettings());
     setEng((cur) => ({ ...cur, [key]: clamped }));
-    syncNativeNumeric(domId, clamped, 'input');
   };
 
   const updateStrategy = (val: number) => {
+    if (syncNativeNumeric('world_info_insertion_strategy', val, 'change') === false) return;
     setEng((cur) => ({ ...cur, insertionStrategy: val }));
-    syncNativeNumeric('world_info_insertion_strategy', val, 'change');
   };
 
   const summary = formatWorldEngineSummary(eng);

@@ -1,3 +1,4 @@
+import { registerCardLocalGuard } from './CardLocalNav';
 import { BgShadeRow } from './BgShadeRow';
 import { WorldScanEngineCard } from './WorldScanEngineCard';
 /**
@@ -696,13 +697,20 @@ function PersonaDetail({ id }: { id: string }) {
 }
 
 /** 新建人设：头像、名字、描述。从某张卡点进来的（forCard），建好就给这张卡用；从某段聊天点进来的（forChat），建好就锁定在这段聊天上。 */
-function PersonaNew({ forCard, forChat }: { forCard?: string; forChat?: string }) {
+export function PersonaNew({ forCard, forChat, onCancel = goBack, onCreated }: {
+  forCard?: string; forChat?: string; onCancel?: () => void; onCreated?: (id: string) => void;
+}) {
   const card = forCard ? (ctx().characters ?? []).find((x: { avatar: string }) => x.avatar === forCard) : null;
   const chatName = forChat ? shortSaveName(forChat, currentCharacter()?.name) : '';
   const [avatar, setAvatar] = useState<PickedAvatar | null>(null);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [busy, setBusy] = useState(false);
+  const created = useRef(false);
+  useLayoutEffect(() => {
+    if (!onCreated) return;
+    return registerCardLocalGuard(() => created.current || (!busy && (!(name || desc || avatar) || window.confirm('新建的人设还没保存。要放弃并离开吗？'))));
+  }, [onCreated, name, desc, avatar, busy]);
   const create = async () => {
     const n = name.trim();
     if (!n) return;
@@ -719,8 +727,11 @@ function PersonaNew({ forCard, forChat }: { forCard?: string; forChat?: string }
         toast('success', `已创建「${n}」，「${card.name}」现在用它。`);
       } else toast('success', `已创建「${n}」。`);
       personaTick.value++;
-      goBack();
-      openDetail({ kind: 'persona', id }, GLOBAL_TAB_LABELS.personas);
+      if (onCreated) { created.current = true; onCreated(id); }
+      else {
+        goBack();
+        openDetail({ kind: 'persona', id }, GLOBAL_TAB_LABELS.personas);
+      }
     } catch (e) {
       toast('error', `没能创建人设。请再试一次。（${(e as Error).message}）`);
     } finally { setBusy(false); }
@@ -748,7 +759,7 @@ function PersonaNew({ forCard, forChat }: { forCard?: string; forChat?: string }
             </label>
             <div class="stn-form-row">
               <button type="button" class="stn-btn stn-btn-primary" disabled={busy || !name.trim()} onClick={() => void create()}>创建</button>
-              <button type="button" class="stn-btn" disabled={busy} onClick={goBack}>取消</button>
+              <button type="button" class="stn-btn" disabled={busy} onClick={onCancel}>取消</button>
             </div>
           </section>
         </div>
@@ -3172,36 +3183,35 @@ function PresetModelSection({ name }: { name: string }) {
     <section class="stm-flat-card stm-pm-card">
       <div class="stm-pm-head">
         <h3 class="stm-flat-card-title">预设专用模型</h3>
-        <small class="stn-muted">切到此预设时自动切换接入点与模型，无需跳去别的面板。</small>
+        <small class="stn-muted" title="酒馆设置：将预设与 API 配置绑定">
+          {!value
+            ? '未指定专用模型，沿用角色卡或全局模型。'
+            : presetBindsConnection()
+              ? '换预设时自动切换模型，角色卡的专用模型优先。'
+              : '酒馆已关闭 API 绑定，换预设时不会自动换模型。'}
+        </small>
       </div>
-      <div class="stm-pm-box">
-        <div class="stm-pm-info">
-          {value ? (
-            <>
-              <div class="stm-pm-meta">
-                <span class="stm-pm-source-tag">{SOURCE_LABEL[value.source] ?? value.source}</span>
-                {matchedVault?.name && <span class="stm-pm-ep-name">{matchedVault.name}</span>}
-              </div>
-              <div class="stm-pm-model-name">{value.model}</div>
-            </>
-          ) : (
-            <div class="stm-pm-empty">未指定专用模型（沿用全局或角色卡模型）</div>
-          )}
-        </div>
-        <div class="stm-pm-acts">
-          {value && (
-            <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void set(null)}>
-              不指定
-            </button>
-          )}
-          <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={busy} onClick={() => setPickerOpen(true)}>
-            选择模型
-          </button>
-        </div>
-      </div>
-      {!presetBindsConnection() && (
-        <small class="stn-muted">酒馆当前关闭了「将预设与 API 配置绑定」，换预设时不会自动换模型。</small>
+      {value && (
+        <dl class="stm-pm-info">
+          <dt>来源</dt>
+          <dd class="stm-pm-source">
+            <span>{SOURCE_LABEL[value.source] ?? value.source}</span>
+            {matchedVault?.name && <span class="stm-pm-ep-name">{matchedVault.name}</span>}
+          </dd>
+          <dt>模型</dt>
+          <dd class="stm-pm-model-name">{value.model}</dd>
+        </dl>
       )}
+      <div class="stm-detail-sym-bar stm-pm-acts">
+        {value && (
+          <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void set(null)}>
+            不指定
+          </button>
+        )}
+        <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={busy} onClick={() => setPickerOpen(true)}>
+          选择模型
+        </button>
+      </div>
       <FullScreenPresetModelPicker
         open={pickerOpen}
         value={value}

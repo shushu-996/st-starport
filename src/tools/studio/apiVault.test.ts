@@ -61,6 +61,11 @@ beforeEach(() => {
     onlineStatus: 'connected',
     chatCompletionSettings: { chat_completion_source: 'custom', custom_url: current['api-url'], custom_model: current.model },
     extensionSettings: { connectionManager: { profiles: [{ ...current }, { ...embedding }], selectedProfile: 'main' } },
+    connectionProfiles: {
+      list: () => dependency.context.extensionSettings.connectionManager.profiles.filter((p: any) => p.mode === 'cc'),
+      embedding: { list: () => dependency.context.extensionSettings.connectionManager.profiles.filter((p: any) => p.mode === 'embed') },
+    },
+    saveSettings: vi.fn(async () => ({ ok: true })),
     saveSettingsDebounced: vi.fn(),
     eventSource: { on: vi.fn(), emit: vi.fn() },
     eventTypes: { CONNECTION_PROFILE_CREATED: 'created', CONNECTION_PROFILE_UPDATED: 'updated' },
@@ -72,6 +77,106 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('V5 connection profiles', () => {
+  const draft = { name:'新连接', group:'', source:'custom', model:'test', url:'https://demo.invalid/v1', apiKey:'' };
+
+  it('waits for Luker persistence and verifies the host view before reporting a new connection', async () => {
+    const host = dependency.context;
+    vi.stubGlobal('Luker', { getContext:()=>host });
+    let complete!: () => void;
+    host.saveSettings.mockImplementation(() => new Promise(resolve=>{complete=()=>resolve({ok:true})}));
+    const { saveApiVaultEntry } = await import('./apiVault');
+    const pending = saveApiVaultEntry(draft);
+    await vi.waitFor(()=>expect(host.saveSettings).toHaveBeenCalledOnce());
+    expect(host.eventSource.emit).not.toHaveBeenCalled();
+    complete();
+    const result = await pending;
+    expect(host.connectionProfiles.list()).toContainEqual(expect.objectContaining({
+      id:result.nativeProfileId, name:draft.name, mode:'cc', api:'custom', model:draft.model,
+    }));
+    expect(host.eventSource.emit).toHaveBeenCalledWith('created',expect.objectContaining({id:result.nativeProfileId}));
+  });
+
+  it('refuses a disconnected manager or unsupported provider before any key write', async () => {
+    const host = dependency.context;
+    const manager = host.extensionSettings.connectionManager;
+    const secret = mockSecretApi();
+    const { saveApiVaultEntry } = await import('./apiVault');
+    const save = () => saveApiVaultEntry({...draft,apiKey:'synthetic-secret'});
+    delete host.extensionSettings.connectionManager;
+    await expect(save()).rejects.toThrow('原生连接库');
+    expect(host.extensionSettings.connectionManager).toBeUndefined();
+    host.extensionSettings.connectionManager = manager;
+    vi.mocked(document.querySelector).mockImplementation((s:string)=>s==='#chat_completion_source' ? {options:[{value:'claude'}]} as any : null);
+    await expect(save()).rejects.toThrow('服务来源');
+    expect(secret.calls).toEqual([]);
+    expect(host.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('never falls back to a local list when the native registry cannot see the record', async () => {
+    const host = dependency.context;
+    host.connectionProfiles.list = () => [{...current}];
+    const { saveApiVaultEntry, apiVaultEntries } = await import('./apiVault');
+    await expect(saveApiVaultEntry(draft)).rejects.toThrow('原生连接库');
+    expect(host.saveSettings).not.toHaveBeenCalled();
+    expect(apiVaultEntries.value.map(e=>e.id)).toEqual(['main']);
+    expect(host.extensionSettings.connectionManager.profiles).toEqual([current,embedding]);
+  });
+
+  it.each(['failed','deferred','rejected'])('rolls back newly added and edited profiles if the host save is %s',async status=>{
+    const host = dependency.context;
+    host.saveSettings.mockImplementation(async()=>{
+      if (status==='rejected') throw new Error('private host details');
+      return {ok:false,status};
+    });
+    const { saveApiVaultEntry, apiVaultEntries, ensureApiVaultLoaded } = await import('./apiVault');
+    await ensureApiVaultLoaded();
+    const original = host.extensionSettings.connectionManager.profiles[0];
+    await expect(saveApiVaultEntry(draft)).rejects.toThrow('未确认保存');
+    await expect(saveApiVaultEntry({...apiVaultEntries.value[0],name:'重命名'})).rejects.toThrow('未确认保存');
+    expect(host.extensionSettings.connectionManager.profiles[0]).toBe(original);
+    expect(host.extensionSettings.connectionManager.profiles).toEqual([current,embedding]);
+    expect(host.eventSource.emit).not.toHaveBeenCalled();
+    expect(apiVaultEntries.value[0].name).toBe(current.name);
+    expect(host.extensionSettings.starmap_api_connections_v5.profiles).toEqual({});
+  });
+
+  it('rejects an acknowledged settings snapshot that omitted the new native connection',async()=>{
+    const host = dependency.context;
+    host.saveSettings.mockResolvedValue({ok:true,payload:{extension_settings:{connectionManager:{profiles:[current]}}}});
+    const {saveApiVaultEntry} = await import('./apiVault');
+    await expect(saveApiVaultEntry(draft)).rejects.toThrow('原生连接库');
+    expect(host.extensionSettings.connectionManager.profiles).toEqual([current,embedding]);
+    expect(host.eventSource.emit).not.toHaveBeenCalled();
+  });
+
+  it('does not activate an alternate secret if a requested save-and-apply fails', async()=>{
+    const host = mockSecretApi();
+    dependency.context.saveSettings.mockResolvedValue({ok:false,status:'failed'});
+    const {saveApiVaultEntry} = await import('./apiVault');
+    await expect(saveApiVaultEntry({...draft,apiKey:'test-only'},{activate:true})).rejects.toThrow('未确认保存');
+    expect(host.active()).toBe('active-key');
+    expect(dependency.context.extensionSettings.connectionManager.selectedProfile).toBe('main');
+  });
+
+  it('keeps a committed profile if a native event listener rejects after onSaved',async()=>{
+    const host = dependency.context;
+    host.saveSettings.mockImplementation(async(_i:number,{onSaved}:any)=>{onSaved();throw new Error('listener failed');});
+    const {saveApiVaultEntry} = await import('./apiVault');
+    const result = await saveApiVaultEntry(draft);
+    expect(host.connectionProfiles.list().map((p:any)=>p.id)).toContain(result.nativeProfileId);
+  });
+
+  it('does not forward a previous site credential to another site or create a deleted profile under a new id', async()=>{
+    const {saveApiVaultEntry, ensureApiVaultLoaded, apiVaultEntries} = await import('./apiVault');
+    await ensureApiVaultLoaded();
+    const moved=await saveApiVaultEntry({...apiVaultEntries.value[0],url:draft.url});
+    expect(moved.nativeProfileId).toBe('main');
+    expect(moved.secretId).toBeFalsy();
+    dependency.context.extensionSettings.connectionManager.profiles.shift();
+    await expect(saveApiVaultEntry(moved)).rejects.toThrow('移除');
+    expect(dependency.context.extensionSettings.connectionManager.profiles).toEqual([embedding]);
+  });
+
   it('writes a server secret, restores the prior active secret and keeps the live connection selected', async () => {
     const host = mockSecretApi();
     const { saveApiVaultEntry } = await import('./apiVault');
@@ -208,5 +313,207 @@ describe('V5 connection checks', () => {
     } finally {
       timeout.mockRestore();
     }
+  });
+});
+
+it('matches MVU and director keys without mixing sites, voices or protected database settings', async () => {
+  const { scanPluginApis } = await import('./apiImport');
+  const mvu = { api地址: 'https://one.example/v1', 密钥: 'alpha', customApiKey: 'alpha', 模型名称: 'one' };
+  dependency.context.extensionSettings = {
+    mvu_settings: { 额外模型解析配置: mvu, duplicate: {...mvu} },
+    starmap_tools: {
+      illust: {directorApiUrl:'https://two.example/v1', directorApiKey:'beta', directorModel:'two'},
+      tts: {apiUrl:'https://voice.example/v1',apiKey:'ignored'},
+    },
+    vectors_enhanced: {apiUrl:'https://embed.example/v1',apiKey:'ignored',model:'Qwen3-Embedding-8B'},
+    pictures: {naiApiUrl:'https://image.example',naiApiKey:'ignored'},
+    AutoCardUpdater: {apiUrl:'https://protected.example/v1',apiKey:'ignored'},
+  };
+  expect(scanPluginApis().map(x=>x.apiKey)).toEqual(['alpha','beta']);
+  expect(scanPluginApis(true).map(x => [x.plugin, x.apiKey, x.model])).toEqual([
+    ['MVU','alpha','one'], ['星绘','beta','two'],
+  ]);
+});
+
+describe('V5 remembered model catalogues', () => {
+  it('shares a manual fetch with the editor and survives a settings reload without fetching on open', async () => {
+    dependency.context.getRequestHeaders = () => ({});
+    const fetcher = vi.fn(async (url: string) => {
+      expect(url).toBe('/api/backends/chat-completions/status');
+      return Response.json({ data: [{ id: 'model-b', details: 'not metadata' }, { id: 'model-a' }] });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    let v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual([]);
+    await v.reconnectLiveApi();
+    expect(dependency.context.saveSettingsDebounced).toHaveBeenCalled();
+    const saved = JSON.stringify(dependency.context.extensionSettings.starmap_api_connections_v5);
+    for (const text of [current['api-url'], current['secret-id'], 'not metadata']) expect(saved).not.toContain(text);
+    vi.resetModules();
+    dependency.context.extensionSettings = JSON.parse(JSON.stringify(dependency.context.extensionSettings));
+    v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    const expected = ['model-a', 'model-b'];
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual(expected);
+    expect(v.apiModelHistory(v.apiVaultEntries.value[0]).ids).toEqual(expected);
+    expect(fetcher).toHaveBeenCalledOnce();
+    fetcher.mockResolvedValueOnce(Response.json({ data: [] })).mockResolvedValueOnce(new Response('', { status: 503 }));
+    await v.reconnectLiveApi();
+    await expect(v.reconnectLiveApi()).rejects.toThrow('503');
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual(expected);
+    v.apiModelHistory(v.apiVaultEntries.value[0]).remember(['refreshed']);
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual(['refreshed']);
+  });
+
+  it('separates profiles on the same site, skips unsaved changes and drops stale data after edits and deletion', async () => {
+    const v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    const live = v.getLiveApiState();
+    const main = v.apiVaultEntries.value[0];
+    const history = v.apiModelHistory(main);
+    history.remember(['main-only']);
+    const alternate = await v.saveApiVaultEntry({ ...live, name: 'Alternate', group: '' });
+    expect(v.apiModelHistory(alternate).ids).toEqual([]);
+    v.apiModelHistory(alternate).remember(['alternate-only']);
+    expect(v.apiModelHistory(live, true).ids).toEqual(['main-only']);
+    const cm = dependency.context.extensionSettings.connectionManager;
+    cm.selectedProfile = alternate.nativeProfileId;
+    expect(v.apiModelHistory(live, true).ids).toEqual(['alternate-only']);
+    for (const overrides of [{ url: 'https://other.example' }, { source: 'openai' }, { secretId: 'other' },
+      { mode: 'embed' as const }, { azureDeployment: 'deployment' }, { workersAccountId: 'other' }]) {
+      expect(v.apiModelHistory({ ...main, ...overrides }).ids).toEqual([]);
+    }
+    const temporary = v.apiModelHistory({ ...main, apiKey: 'different' });
+    expect(temporary.ids).toEqual([]);
+    expect(temporary.remember(['unsaved'])).toBe(false);
+    expect(v.apiModelHistory(main).ids).toEqual(['main-only']);
+    const renamed = await v.saveApiVaultEntry({ ...main, name: 'Renamed', model: 'changed-model' });
+    expect(v.apiModelHistory(renamed).ids).toEqual(['main-only']);
+    const moved = await v.saveApiVaultEntry({ ...renamed, url: 'https://other.example/v1' });
+    history.remember(['old-slow-request']);
+    expect(v.apiModelHistory(moved).ids).toEqual([]);
+    expect(v.apiModelHistory(main).ids).toEqual([]);
+    v.apiModelHistory(moved).remember(['new-site']);
+    await v.deleteApiVaultEntry(main.id);
+    expect(v.apiModelHistory(moved).ids).toEqual([]);
+    expect(v.apiModelHistory(alternate).ids).toEqual(['alternate-only']);
+  });
+
+  it('only saves an editor draft under the final connection, and never stores a supplied secret or URL', async () => {
+    mockSecretApi();
+    const v = await import('./apiVault');
+    const draft = {
+      source: 'custom', url: 'https://mock.example/v1?client=sensitive', apiKey: 'mock-credential',
+      name: 'Demo', group: '', model: 'model-a',
+    };
+    const ids = ['model-a', draft.apiKey, 'echo ' + draft.apiKey, 'https://mock.example/', 'Bearer secret', 'sk-not-a-real-credential'];
+    v.apiModelHistory(draft).remember(ids);
+    expect(v.apiModelHistory(draft).ids).toEqual([]);
+    const saved = await v.saveApiVaultEntry(draft);
+    v.apiModelHistory(saved).remember(ids, draft.apiKey);
+    expect(v.apiModelHistory(saved).ids).toEqual(['model-a']);
+    const stored = JSON.stringify(dependency.context.extensionSettings.starmap_api_connections_v5);
+    expect(stored).not.toMatch(/sensitive|mock-credential|mock\.example|new-key|Bearer|sk-not/);
+  });
+
+  it('keeps the original live key separate after editing the selected profile without applying it', async () => {
+    const host = mockSecretApi();
+    let v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    v.apiModelHistory(v.getLiveApiState(), true).remember(['old-live']);
+    const edited = await v.saveApiVaultEntry({ ...v.apiVaultEntries.value[0], apiKey: 'new-demo-credential' });
+    expect(host.active()).toBe(current['secret-id']);
+    expect(edited.secretId).toBe('new-key');
+    v.apiModelHistory(edited).remember(['new-a', 'new-b']);
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual(['old-live']);
+    vi.resetModules();
+    dependency.context.extensionSettings = JSON.parse(JSON.stringify(dependency.context.extensionSettings));
+    v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    const live = v.apiModelHistory(v.getLiveApiState(), true);
+    expect(live.ids).toEqual(['old-live']);
+    live.remember(['old-key-refresh']);
+    expect(v.apiModelHistory(edited).ids).toEqual(['new-a', 'new-b']);
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual(['old-key-refresh']);
+    dependency.context.SlashCommandParser = { commands: { profile: { callback: () => edited.name } } };
+    await v.switchNativeProfile(edited.nativeProfileId!);
+    expect(host.active()).toBe('new-key');
+    expect(v.apiModelHistory(v.getLiveApiState(), true).ids).toEqual(['new-a', 'new-b']);
+    expect(live.remember(['late-old-key-refresh'])).toBe(false);
+    expect(JSON.stringify(dependency.context.extensionSettings.starmap_api_connections_v5))
+      .not.toMatch(/new-demo-credential|active-key|new-key/);
+  });
+
+  it('keeps live sources without a saved profile isolated by endpoint and account, even for late results', async () => {
+    const v = await import('./apiVault');
+    dependency.context.extensionSettings.connectionManager.selectedProfile = '';
+    await v.ensureApiVaultLoaded();
+    const live = v.getLiveApiState();
+    const history = v.apiModelHistory(live, true);
+    history.remember(['site-only']);
+    expect(v.apiModelHistory(live, true).ids).toEqual(['site-only']);
+    expect(v.apiModelHistory({ ...live, source: 'openai' }, true).ids).toEqual([]);
+    expect(v.apiModelHistory({ ...live, url: 'https://elsewhere.example' }, true).ids).toEqual([]);
+    expect(v.apiModelHistory(v.apiVaultEntries.value[0]).ids).toEqual([]);
+    dependency.context.extensionSettings = { connectionManager: { profiles: [] } };
+    history.remember(['too-late']);
+    expect(v.apiModelHistory(live, true).ids).toEqual([]);
+  });
+});
+
+describe('shared studio API references', () => {
+  it('resolves old IDs against the same profile and rejects missing and incompatible destinations', async () => {
+    dependency.context.extensionSettings.starmap_api_connections_v5 = { profiles:{}, legacyIds: {old:'main'} };
+    const v = await import('./apiVault');
+    const shared = await import('./sharedApi');
+    await v.ensureApiVaultLoaded();
+    const main = v.apiVaultEntries.value.find(e => e.nativeProfileId === 'main')!;
+    expect(shared.sharedEntry('vault:old', 'director')).toBe(main);
+    expect(shared.directorAddressChanged(main.url, main.url + '/chat/completions')).toBe(false);
+    expect(shared.directorAddressChanged(main.url, 'https://changed.example/v1')).toBe(true);
+    expect(shared.sharedEntry('vault:embed', 'voice')).toBeUndefined();
+    expect(shared.sharedUrl({...main, url:'https://test.example/audio/speech'}, 'image')).toBe('');
+    expect(shared.sharedUrl({...main, url:'https://test.example/v1?api_key=unsafe'}, 'director')).toBe('');
+    expect(shared.sharedUrl({...main, url:'https://test.example/images/generations'}, 'voice')).toBe('');
+    v.apiVaultEntries.value = [];
+    await expect(shared.resolveSharedApi('vault:old', 'director')).rejects.toThrow(shared.missingShared);
+  });
+
+  it('limits a one-off credential to its original profile, endpoint and host without saving or rotating a secret', async () => {
+    const v = await import('./apiVault');
+    const shared = await import('./sharedApi');
+    const fetch = vi.fn(async () => Response.json({allowKeysExposure:false}));
+    vi.stubGlobal('fetch', fetch);
+    await v.ensureApiVaultLoaded();
+    const main = v.apiVaultEntries.value.find(e => e.nativeProfileId === 'main')!;
+    shared.rememberSharedKey(main, 'session-only');
+    for (const kind of ['image','voice','director'] as const) {
+      expect(await shared.resolveSharedApi('vault:main', kind)).toMatchObject({apiKey:'session-only', temporary:true});
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    expect(JSON.stringify(dependency.context.extensionSettings)).not.toContain('session-only');
+    for (const edit of [{url:'https://changed.example/v1'}, {secretId:'changed-secret'}]) {
+      v.apiVaultEntries.value = [{...main, ...edit}];
+      await expect(shared.resolveSharedApi('vault:main', 'image')).rejects.toThrow('不可读取');
+    }
+    v.apiVaultEntries.value = [main];
+    dependency.context.extensionSettings = {...dependency.context.extensionSettings};
+    await expect(shared.resolveSharedApi('vault:main', 'voice')).rejects.toThrow('不可读取');
+    expect(await shared.resolveSharedApi('vault:main', 'director', true)).toMatchObject({apiKey:'', temporary:false});
+    expect(fetch.mock.calls.every((call: unknown[]) => call[0] === '/api/secrets/settings')).toBe(true);
+  });
+
+  it('does not deliver a pending credential after an endpoint changes', async () => {
+    const v = await import('./apiVault');
+    const shared = await import('./sharedApi');
+    await v.ensureApiVaultLoaded();
+    const main = v.apiVaultEntries.value.find(e => e.nativeProfileId === 'main')!;
+    vi.stubGlobal('fetch', vi.fn(async (url:string) => {
+      if (url.endsWith('/settings')) return Response.json({allowKeysExposure:true});
+      v.apiVaultEntries.value = [{...main, url:'https://changed.example/v1'}];
+      return Response.json({value:'stale'});
+    }));
+    await expect(shared.resolveSharedApi('vault:main', 'voice')).rejects.toThrow('变更');
   });
 });

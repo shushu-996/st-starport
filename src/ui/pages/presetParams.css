@@ -1,0 +1,180 @@
+/* 只影响「预设 → 生成参数」。窄侧栏也沿用手机排版，按面板实际宽度分栏。 */
+.stm-gen-params {
+  --gen-accent: var(--accent, var(--stnd-accent));
+  --gen-ink: color-mix(in srgb, var(--gen-accent) 68%, var(--t1));
+  --gen-surface: var(--g2, var(--stnd-bg2));
+  --gen-field: color-mix(in srgb, var(--t1) 5%, transparent);
+  container: gen-params / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  color: var(--t1);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.stm-gen-params svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stm-gen-params small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--t2);
+}
+.stm-gen-head, .stm-gen-sections {
+  border-radius: 14px;
+  background: var(--gen-surface);
+  padding-inline: 14px;
+}
+.stm-gen-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+}
+.stm-gen-current { min-width: 0; }
+.stm-gen-current strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.stm-gen-actions { display: flex; flex-direction: column; flex: none; }
+.stm-gen-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gen-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.stm-gen-actions button.stm-gen-save {
+  background: color-mix(in srgb, var(--gen-accent) 12%, transparent);
+  font-weight: 650;
+}
+.stm-gen-actions svg { width: 14px; height: 14px; }
+.stm-gen-actions button:hover { background: color-mix(in srgb, var(--gen-accent) 17%, transparent); }
+.stm-gen-sections section, .stm-gen-advanced > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  align-content: start;
+  padding-block: 16px;
+}
+.stm-gen-sections section + section { border-top: 1px solid var(--hair); }
+.stm-gen-sections h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--t1);
+}
+.stm-gen-sections h3 svg { color: var(--gen-accent); }
+.stm-gen-switch, .stm-gen-slider > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.stm-gen-switch { cursor: pointer; }
+.stm-gen-switch .stn-switch { flex: none; }
+.stm-gen-slider small { display: inline; margin-left: 6px; }
+.stm-gen-slider :is(input[type="number"], output) {
+  color: var(--gen-ink);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stm-gen-params .stm-gen-slider input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  background: color-mix(in srgb, var(--gen-accent) 9%, transparent) !important;
+  color: var(--gen-ink) !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  box-sizing: border-box;
+  margin: 0;
+  width: 90px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 9px !important;
+  text-align: right;
+  font-size: 13px !important;
+}
+.stm-gen-slider input[type="number"]::-webkit-inner-spin-button,
+.stm-gen-slider input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.stm-gen-params .stm-gen-slider input[type="range"] {
+  /* 复用星港的滑块与触控热区，仅给已选范围上色。 */
+  --stm-range-track: linear-gradient(to right,
+    var(--gen-accent) var(--gen-fill),
+    color-mix(in srgb, var(--t1) 13%, transparent) var(--gen-fill)) !important;
+  height: 32px !important;
+  margin: 1px 0 -6px !important;
+}
+.stm-gen-select { display: block; min-width: 0; }
+.stm-gen-params .stm-gen-select select.stn-select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 36px;
+  padding-inline-start: 10px !important;
+  box-sizing: border-box;
+  margin: 6px 0 0;
+  background-color: var(--gen-field) !important;
+  color: var(--t1);
+  text-overflow: ellipsis;
+}
+.stm-gen-params :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--gen-accent);
+  outline-offset: 2px;
+}
+.stm-gen-advanced { border-top: 1px solid var(--hair); }
+.stm-gen-advanced summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-top: 8px;
+  list-style: none;
+}
+.stm-gen-advanced summary::-webkit-details-marker { display: none; }
+.stm-gen-advanced summary small { margin: 0 0 0 auto; text-align: right; }
+.stm-gen-advanced summary > span { flex: none; font-weight: 600; }
+.stm-gen-advanced summary svg { color: var(--t2); }
+.stm-gen-advanced[open] summary svg { transform: rotate(180deg); }
+.stm-gen-advanced > div { padding-block: 12px 0; }
+@container gen-params (min-width: 420px) {
+  .stm-gen-actions { flex-direction: row; gap: 6px; }
+}
+@container gen-params (min-width: 740px) {
+  .stm-gen-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 0; }
+  .stm-gen-sections section { padding: 18px 22px; }
+  .stm-gen-sections section + section { border-top: 0; border-left: 1px solid var(--hair); }
+  .stm-gen-head { padding-inline: 22px; }
+}

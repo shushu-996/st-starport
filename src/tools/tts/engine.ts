@@ -7,12 +7,15 @@
 import { signal } from '@preact/signals';
 import { isErroredOrRateLimitedFloorMessage, isStoryChatMessage } from '../../core/illust';
 import { VOICE_NAME } from '../../core/name';
+import {
+  apiCatalog, deviceVoiceId, exactVoice, systemCatalog, unavailableVoiceText, type VoiceAssignments, type VoiceCatalog,
+} from '../../core/ttsBrowserVoice';
+import { devicePrefs, deviceVoices, saveDevicePrefs, systemSupported } from './device';
 import { fingerprintApiKey } from '../../core/oaiImageProxy';
 import {
   buildOpenAiSpeechEndpointUrl,
   clampTtsSpeed,
   clampTtsVolume,
-  findTtsVoiceById,
   mergeTtsVoices,
   normalizeTtsCastRule,
   normalizeTtsVoiceEntry,
@@ -37,7 +40,8 @@ import {
   type Any,
 } from '../../st/st';
 import { personaName, currentPersona } from '../../st/personas';
-import { readApiEntryKey, type ApiVaultEntry } from '../studio/apiVault';
+import { ensureApiVaultLoaded, type ApiVaultEntry } from '../studio/apiVault';
+import { sharedEntry, resolveSharedApi, sharedUrl, vaultRef } from '../studio/sharedApi';
 
 export const ttsTick = signal(0);
 
@@ -52,6 +56,7 @@ export interface TtsPlaybackSnapshot {
   chunkIndex: number;
   totalChunks: number;
   currentSpeaker: string;
+  currentVoiceId: string;
   currentVoiceName: string;
   currentText: string;
   error: string;
@@ -64,6 +69,7 @@ const IDLE_SNAPSHOT: TtsPlaybackSnapshot = {
   chunkIndex: 0,
   totalChunks: 0,
   currentSpeaker: '',
+  currentVoiceId: '',
   currentVoiceName: '',
   currentText: '',
   error: '',
@@ -80,12 +86,14 @@ const SAFE_TTS_MIRROR_KEYS: (keyof TtsConfig)[] = [
   'enabled',
   'provider',
   'transportMode',
+  'apiRef',
   'apiUrl',
   'model',
   'responseFormat',
   'speed',
   'volume',
   'readMode',
+  'savedApiVoiceIds',
   'defaultCharVoiceId',
   'narratorVoiceId',
   'userVoiceId',
@@ -123,8 +131,8 @@ function ensureLocalTtsHydrated(): void {
     const s = settings();
     const curStamp = typeof s.tts?.updatedAt === 'string' ? s.tts.updatedAt : '';
     if (parsed.updatedAt > curStamp) {
-      const preservedKey = typeof s.tts?.apiKey === 'string' ? s.tts.apiKey : '';
-      s.tts = { ...(s.tts ?? {}), ...parsed, ...(preservedKey ? { apiKey: preservedKey } : {}) };
+      const preservedKey = parsed.apiUrl === s.tts?.apiUrl ? s.tts?.apiKey : '';
+      s.tts = { ...(s.tts ?? {}), ...parsed, apiKey: preservedKey || '' };
       saveSettings();
       void flushSettingsNow();
     }
@@ -133,7 +141,14 @@ function ensureLocalTtsHydrated(): void {
 
 export function getTtsConfig(): TtsConfig {
   ensureLocalTtsHydrated();
-  return resolveTtsConfig(settings().tts);
+  const cfg = resolveTtsConfig(settings().tts);
+  if (cfg.apiRef) {
+    void ensureApiVaultLoaded();
+    const entry = sharedEntry(cfg.apiRef, 'voice');
+    cfg.apiUrl = entry ? sharedUrl(entry, 'voice') : '';
+    cfg.apiKey = '';
+  }
+  return cfg;
 }
 
 export function updateTtsConfig(
@@ -146,11 +161,22 @@ export function updateTtsConfig(
       ? { ...patch, autoPlayPaused: false }
       : patch;
   const stamp = opts.fromAutoApply ? (s.tts?.updatedAt ?? '') : new Date().toISOString();
+  const previous = getTtsConfig();
   const next: TtsConfig = {
-    ...getTtsConfig(),
+    ...previous,
+    ...(patch.apiUrl !== undefined && patch.apiUrl !== previous.apiUrl ? { apiKey: '' } : {}),
+    ...('apiUrl' in patch || 'apiKey' in patch ? { apiRef:'' } : {}),
     ...normalizedPatch,
     updatedAt: stamp,
   };
+  if (next.apiRef) next.apiKey = '';
+  // 不把 resolveTtsConfig 填的旧占位值当成用户手动保存的声线。
+  const saved = new Set(previous.savedApiVoiceIds);
+  for (const field of ['defaultCharVoiceId', 'narratorVoiceId', 'userVoiceId'] as const) {
+    if (patch[field]) saved.add(patch[field]);
+  }
+  next.savedApiVoiceIds = [...saved].filter(id => [next.defaultCharVoiceId, next.narratorVoiceId, next.userVoiceId].includes(id));
+  if (next.provider !== previous.provider) stopTtsPlayback();
   s.tts = next;
   if (!opts.fromAutoApply) {
     writeLocalTtsMirror(next);
@@ -167,6 +193,30 @@ export function updateTtsConfig(
 export function listAllTtsVoices(): TtsVoiceEntry[] {
   void ttsTick.value;
   return mergeTtsVoices(settings().ttsVoices);
+}
+
+/** 所有面板与播放器共享同一个当前目录。设备 ID 永远不写入 API 角色配置。 */
+export function activeVoiceCatalog(avatar?: string): VoiceCatalog {
+  const cfg = getTtsConfig();
+  if (cfg.provider === 'browser') return systemCatalog(cfg, deviceVoices(), devicePrefs(), systemSupported());
+  const key = avatar ?? currentCharacter()?.avatar;
+  const bound = getCardTtsCastRules(key).map(r => r.voiceId);
+  const role = key ? settings().profiles?.[key]?.ttsVoice : '';
+  if (role) bound.push(role);
+  return apiCatalog(cfg, listAllTtsVoices(), bound);
+}
+
+export function assignVoice(patch: Partial<VoiceAssignments>) {
+  if (getTtsConfig().provider === 'browser') {
+    saveDevicePrefs(patch);
+    bumpTts();
+  } else updateTtsConfig(patch);
+}
+
+export function setDeviceCardVoice(avatar: string, id: string | null) {
+  if (!avatar) return;
+  saveDevicePrefs({ voiceId: id || '' }, avatar);
+  bumpTts();
 }
 
 export function upsertCustomTtsVoice(input: Partial<TtsVoiceEntry> & { name: string; voice: string }): TtsVoiceEntry {
@@ -200,21 +250,27 @@ export function deleteCustomTtsVoice(id: string): void {
   ttsTick.value++;
 }
 
-export function getCardTtsCastRules(avatar?: string): TtsCastRule[] {
+export function getCardTtsCastRules(avatar?: string, apiOnly = false): TtsCastRule[] {
   void ttsTick.value;
   const key = (avatar ?? currentCharacter()?.avatar ?? '').trim();
   if (!key) return [];
+  if (!apiOnly && getTtsConfig().provider === 'browser') return devicePrefs(key).rules ?? [];
   const raw = settings().cardTtsCast?.[key]?.rules;
   if (!Array.isArray(raw)) return [];
   return raw.map((r) => normalizeTtsCastRule(r)).filter((r): r is TtsCastRule => Boolean(r));
 }
 
-export function setCardTtsCastRules(rules: readonly TtsCastRule[], avatar?: string): void {
+export function setCardTtsCastRules(rules: readonly TtsCastRule[], avatar?: string, apiOnly = false): void {
   const key = (avatar ?? currentCharacter()?.avatar ?? '').trim();
   if (!key) return;
   const cleanRules = rules
     .map((r) => normalizeTtsCastRule(r))
     .filter((r): r is TtsCastRule => Boolean(r));
+  if (!apiOnly && getTtsConfig().provider === 'browser') {
+    saveDevicePrefs({ rules: cleanRules }, key);
+    bumpTts();
+    return;
+  }
   const s = settings();
   if (cleanRules.length === 0) {
     delete s.cardTtsCast[key];
@@ -263,7 +319,8 @@ export function currentLiveTtsVoiceId(): string {
 
 export function ttsVoiceLabel(voiceId: string | undefined | null): string {
   if (!voiceId) return '跟随全局音色';
-  return findTtsVoiceById(voiceId, settings().ttsVoices).name;
+  const entry = exactVoice(listAllTtsVoices(), voiceId);
+  return (getTtsConfig().provider === 'browser' ? '接口配置：' : '') + (entry?.name || '音色已失效');
 }
 
 /** 供「本卡配套」换卡自动套用/离卡恢复主角色音色 */
@@ -274,7 +331,9 @@ export function applyTtsVoiceTarget(
 ): boolean {
   const clean = String(voiceId ?? '').trim();
   if (!clean) return false;
-  const found = findTtsVoiceById(clean, settings().ttsVoices);
+  if (getTtsConfig().provider === 'browser') return false;
+  const found = exactVoice(listAllTtsVoices(), clean);
+  if (!found) return false;
   updateTtsConfig({ defaultCharVoiceId: found.id }, { fromAutoApply: opts.fromAutoApply });
   if (!silent) {
     toast('info', `已切换角色配音为「${found.name}」`, VOICE_NAME);
@@ -282,29 +341,19 @@ export function applyTtsVoiceTarget(
   return true;
 }
 
-/** 从星航台 API 保险箱条目一键带入地址与密钥 */
+/** 只有用户在语音入口明确选用才关联 V5，不把文字模型/默认声线带过来。 */
 export async function applyTtsEndpointFromVaultEntry(entry: ApiVaultEntry): Promise<void> {
-  const url = String(entry.url ?? '').trim();
-  const apiKey = await readApiEntryKey(entry);
-  const isSilicon = /siliconflow\.cn/i.test(url);
-  const cur = getTtsConfig();
-  updateTtsConfig({
-    provider: 'openai',
-    ...(url ? { apiUrl: url } : {}),
-    apiKey,
-    ...(isSilicon && !cur.model.includes('/')
-      ? { model: 'FunAudioLLM/CosyVoice2-0.5B', defaultCharVoiceId: 'sf-alex', narratorVoiceId: 'sf-anna' }
-      : {}),
-  });
-  toast(apiKey || !entry.secretId ? 'success' : 'info', apiKey
-    ? `已从「${entry.name}」带入接口地址与密钥`
-    : `已带入「${entry.name}」的接口地址${entry.secretId ? '，请在星声补填密钥' : ''}`, VOICE_NAME);
+  const apiRef = entry.nativeProfileId ? vaultRef(entry) : '';
+  const url = apiRef ? sharedUrl(entry, 'voice') : entry.url.trim();
+  if (!url) throw new Error('此连接没有可用的语音接口地址。');
+  updateTtsConfig({ provider: 'openai', apiUrl: url, apiRef, apiKey: apiRef ? '' : entry.apiKey });
+  toast('success', apiRef ? '已跟随副 API「' + entry.name + '」，语音模型不变' : '已带入接口设置', VOICE_NAME);
 }
 
 export function exportTtsVoicesAsJson(avatar?: string): void {
   const json = serializeTtsVoicesBackup({
     voices: listAllTtsVoices(),
-    castRules: getCardTtsCastRules(avatar),
+    castRules: getCardTtsCastRules(avatar, true),
   });
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -325,11 +374,11 @@ export function importTtsVoicesFromJson(rawText: string, avatar?: string): { voi
   }
   saveSettings();
   if (parsed.castRules.length > 0 && (avatar ?? currentCharacter()?.avatar)) {
-    const existing = getCardTtsCastRules(avatar);
+    const existing = getCardTtsCastRules(avatar, true);
     const mergedMap = new Map<string, TtsCastRule>();
     for (const r of existing) mergedMap.set(r.characterName.toLowerCase(), r);
     for (const r of parsed.castRules) mergedMap.set(r.characterName.toLowerCase(), r);
-    setCardTtsCastRules([...mergedMap.values()], avatar);
+    setCardTtsCastRules([...mergedMap.values()], avatar, true);
   } else {
     void flushSettingsNow();
     ttsTick.value++;
@@ -386,6 +435,11 @@ async function synthesizeViaOpenAiCompatible(
   cfg: TtsConfig,
   signal: AbortSignal,
 ): Promise<Blob> {
+  if (cfg.apiRef) {
+    if (cfg.transportMode === 'server') throw new Error('服务端转发需要另存语音密钥。跟随副 API 时请选自动或浏览器直连。');
+    const { url, apiKey } = await resolveSharedApi(cfg.apiRef, 'voice', false, signal);
+    cfg = { ...cfg, apiUrl:url, apiKey };
+  }
   const endpointUrl = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
   if (!endpointUrl) {
     throw new Error('尚未填写语音 API 地址，请先在「星声 › 语音接口」填写或从 API 保险箱一键带入');
@@ -394,18 +448,24 @@ async function synthesizeViaOpenAiCompatible(
   const effModel = voiceEntry.model?.trim() || cfg.model.trim() || 'tts-1';
   const effSpeed = clampTtsSpeed(voiceEntry.speed ?? cfg.speed);
   const instructions = voiceEntry.instructions?.trim() || '';
-  const cacheKey = `${endpointUrl}|${effModel}|${voiceEntry.voice}|${effSpeed}|${cfg.responseFormat}|${instructions}|${text}`;
+  const cacheKey = `${cfg.apiRef || ''}|${fingerprintApiKey(cfg.apiKey)}|${endpointUrl}|${effModel}|${voiceEntry.voice}|${effSpeed}|${cfg.responseFormat}|${instructions}|${text}`;
   const cached = audioBlobCache.get(cacheKey);
   if (cached) return cached;
 
   const c = ctx();
   const canTryServer =
     cfg.transportMode !== 'browser' &&
+    // 自动模式不要把共用的 Key 写进酒馆另一处全局密钥槽。
+    !cfg.apiRef &&
     !instructions &&
     typeof c?.getRequestHeaders === 'function';
 
-  if (canTryServer) {
-    await ensureServerTtsSecretSynced(cfg.apiKey);
+  // 服务端只有一个 TTS 密钥槽，禁止在空密钥或同步失败时借用上一个站点的密钥。
+  const synced = canTryServer && Boolean(cfg.apiKey.trim()) && await ensureServerTtsSecretSynced(cfg.apiKey);
+  if (canTryServer && !synced && cfg.transportMode === 'server') {
+    throw new Error('无法同步语音密钥。无密钥接口请使用浏览器直连。');
+  }
+  if (synced) {
     try {
       const serverRes = await fetch('/api/openai/custom/generate-voice', {
         method: 'POST',
@@ -597,18 +657,13 @@ function speakChunkViaBrowserSpeech(
     const utter = new SpeechSynthesisUtterance(chunk.text);
     utter.rate = clampTtsSpeed(voiceEntry.speed ?? cfg.speed);
     utter.volume = clampTtsVolume(cfg.volume);
-    const voices = window.speechSynthesis.getVoices();
-    const zhVoices = voices.filter((v) => /zh|cmn/i.test(v.lang));
-    const pool = zhVoices.length > 0 ? zhVoices : voices;
-    if (pool.length > 0) {
-      const wantFemale = voiceEntry.gender === 'female';
-      const matched = pool.find((v) =>
-        wantFemale
-          ? /female|xiaoxiao|xiaoyi|huihui|ting|mei|女/i.test(v.name)
-          : /male|yunxi|yunjian|kangkang|男/i.test(v.name),
-      );
-      utter.voice = matched ?? pool[0];
+    const matched = deviceVoices().find(v => deviceVoiceId(v) === voiceEntry.id);
+    if (!matched) {
+      reject(new Error('已选的系统声音不在当前列表中，请重新选择。'));
+      return;
     }
+    utter.voice = matched;
+    utter.lang = matched.lang;
     utter.onstart = () => {
       if (sessionId !== activeSessionId) return;
       ttsPlaybackState.value = {
@@ -642,15 +697,16 @@ async function playFromChunkIndex(startIdx: number): Promise<void> {
   const controller = new AbortController();
   activeAbort = controller;
 
-  const cfg = getTtsConfig();
-  const customVoices = settings().ttsVoices;
+  const catalog = activeVoiceCatalog();
+  const { cfg, voices } = catalog;
   const prefetched = new Map<number, Promise<Blob>>();
 
   const getChunkBlob = (idx: number): Promise<Blob> => {
     const existing = prefetched.get(idx);
     if (existing) return existing;
     const target = chunks[idx];
-    const vEntry = findTtsVoiceById(target.voiceId, customVoices);
+    const vEntry = exactVoice(voices, target.voiceId);
+    if (!vEntry) return Promise.reject(new Error(unavailableVoiceText(catalog)));
     const p = synthesizeViaOpenAiCompatible(target.text, vEntry, cfg, controller.signal);
     prefetched.set(idx, p);
     return p;
@@ -659,7 +715,8 @@ async function playFromChunkIndex(startIdx: number): Promise<void> {
   for (let i = startIdx; i < chunks.length; i++) {
     if (sessionId !== activeSessionId || controller.signal.aborted) return;
     const chunk = chunks[i];
-    const voiceEntry = findTtsVoiceById(chunk.voiceId, customVoices);
+    const voiceEntry = exactVoice(voices, chunk.voiceId);
+    if (!voiceEntry) return reportMissingVoice(catalog);
 
     ttsPlaybackState.value = {
       status: 'loading',
@@ -668,6 +725,7 @@ async function playFromChunkIndex(startIdx: number): Promise<void> {
       chunkIndex: i,
       totalChunks: chunks.length,
       currentSpeaker: chunk.speakerName,
+      currentVoiceId: voiceEntry.id,
       currentVoiceName: voiceEntry.name,
       currentText: chunk.text,
       error: '',
@@ -760,6 +818,7 @@ function ensureProviderReadyOrPrompt(cfg: TtsConfig, isAutoTrigger = false): boo
 
 function resolveEffectiveCardPrimaryVoiceId(cfg: TtsConfig): string {
   const char = currentCharacter();
+  if (cfg.provider === 'browser') return (char?.avatar && devicePrefs(char.avatar).voiceId) || cfg.defaultCharVoiceId;
   const cardBound = char?.avatar ? settings().profiles?.[char.avatar]?.ttsVoice : undefined;
   return cardBound?.trim() || cfg.defaultCharVoiceId;
 }
@@ -785,8 +844,13 @@ export async function toggleSpeakChatFloor(
     if (isErroredOrRateLimitedFloorMessage(msg, settings().thinkTags).blocked) return;
   }
 
-  const cfg = getTtsConfig();
+  const catalog = activeVoiceCatalog();
+  const { cfg } = catalog;
   if (!ensureProviderReadyOrPrompt(cfg, opts?.isAutoTrigger)) return;
+  if (!catalog.voices.length) {
+    if (!opts?.isAutoTrigger) reportMissingVoice(catalog);
+    return;
+  }
 
   const curUserId = currentPersona();
   const curUserName = (curUserId ? personaName(curUserId) : c?.name1) || '玩家';
@@ -837,8 +901,10 @@ export async function speakSelectedPassage(
   text: string,
   opts?: { mesId?: number; charName?: string; isUser?: boolean },
 ): Promise<void> {
-  const cfg = getTtsConfig();
+  const catalog = activeVoiceCatalog();
+  const { cfg } = catalog;
   if (!ensureProviderReadyOrPrompt(cfg, false)) return;
+  if (!catalog.voices.length) return reportMissingVoice(catalog);
 
   const c = ctx();
   const curUserId = currentPersona();
@@ -873,11 +939,19 @@ export async function speakSelectedPassage(
   await playFromChunkIndex(0);
 }
 
+function reportMissingVoice(catalog: VoiceCatalog) {
+  stopTtsPlayback();
+  const error = unavailableVoiceText(catalog);
+  ttsPlaybackState.value = { ...IDLE_SNAPSHOT, status: 'error', error };
+  toast('error', error, VOICE_NAME);
+}
+
 /** 音色库一键试听指定声线 */
 export async function auditionTtsVoice(voiceId: string, customSampleText?: string): Promise<void> {
-  const cfg = getTtsConfig();
-  if (!ensureProviderReadyOrPrompt(cfg, false)) return;
-  const entry = findTtsVoiceById(voiceId, settings().ttsVoices);
+  const catalog = activeVoiceCatalog();
+  if (!ensureProviderReadyOrPrompt(catalog.cfg, false)) return;
+  const entry = exactVoice(catalog.voices, voiceId);
+  if (!entry) return reportMissingVoice(catalog);
   const sample = (customSampleText ?? '').trim() || `你好，我是${entry.name.split('·')[0].trim()}。星港长夜漫漫，愿我的声音能陪你走过这一程故事。`;
 
   ensureSharedAudio();

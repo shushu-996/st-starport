@@ -50,6 +50,7 @@ export interface TtsConfig {
   provider: TtsProviderId;
   /** 请求链路：`auto` 默认优先走酒馆服务端代发免跨域（不可用或带自定义语气指令时回退浏览器直连） */
   transportMode: TtsTransportMode;
+  apiRef?: string;
   apiUrl: string;
   apiKey: string;
   model: string;
@@ -60,6 +61,8 @@ export interface TtsConfig {
   volume: number;
   /** 朗读范围：`dialogue` 仅读引号台词 / `full` 全文朗读 / `split` 旁白+对话分音色 */
   readMode: TtsReadMode;
+  /** 已保存的接口声线；区分用户明确选择和空配置的内置占位值。 */
+  savedApiVoiceIds?: string[];
   /** 全局默认角色音色 ID */
   defaultCharVoiceId: string;
   /** 旁白音色 ID（`split` 模式下用于非引号叙述段落） */
@@ -206,7 +209,7 @@ export const BUILTIN_TTS_VOICES: ReadonlyArray<TtsVoiceEntry> = [
     name: 'Alloy · 均衡中性旁白',
     voice: 'alloy',
     gender: 'neutral',
-    descZh: '干净均衡无偏科，全中转站 100% 通用，适合默认旁白',
+    descZh: '干净均衡，适合默认旁白',
     source: 'builtin',
     updatedAt: '2026-12-10T00:00:00.000Z',
   },
@@ -344,6 +347,7 @@ export function resolveTtsConfig(raw?: Partial<TtsConfig> | null): TtsConfig {
     enabled: raw.enabled !== false,
     provider,
     transportMode,
+    apiRef: typeof raw.apiRef === 'string' ? raw.apiRef : '',
     apiUrl: typeof raw.apiUrl === 'string' ? raw.apiUrl.trim() : d.apiUrl,
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : d.apiKey,
     model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : d.model,
@@ -351,6 +355,10 @@ export function resolveTtsConfig(raw?: Partial<TtsConfig> | null): TtsConfig {
     speed: clampTtsSpeed(raw.speed ?? d.speed),
     volume: clampTtsVolume(raw.volume ?? d.volume),
     readMode,
+    // 旧版中转可能保存过实际可用的内置 ID，迁移时保留；新装未选择则不凭空塞入 Onyx。
+    savedApiVoiceIds: (Array.isArray(raw.savedApiVoiceIds)
+      ? raw.savedApiVoiceIds : raw.apiUrl ? [raw.defaultCharVoiceId, raw.narratorVoiceId, raw.userVoiceId] : [])
+      .filter((v): v is string => typeof v === 'string' && Boolean(v.trim())),
     defaultCharVoiceId:
       typeof raw.defaultCharVoiceId === 'string' && raw.defaultCharVoiceId.trim()
         ? raw.defaultCharVoiceId.trim()

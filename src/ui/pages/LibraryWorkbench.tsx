@@ -22,6 +22,7 @@ import { NavRow, Tag } from '../common';
 import { MoreMenu } from '../Menu';
 import { useOrganize } from './parts';
 import {
+  apiModelHistory,
   apiVaultEntries,
   apiVaultLoaded,
   ensureApiVaultLoaded,
@@ -1681,7 +1682,6 @@ export function FullScreenPresetModelPicker({
   const [manualModel, setManualModel] = useState(value?.model ?? '');
   const [selectedEndpointId, setSelectedEndpointId] = useState<string>('');
   const [mobileStep, setMobileStep] = useState<'models' | 'endpoints'>('models');
-  const [fetchedModels, setFetchedModels] = useState<Record<string, string[]>>({});
   const [fetchingId, setFetchingId] = useState<string | null>(null);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 900px)').matches : false,
@@ -1739,6 +1739,8 @@ export function FullScreenPresetModelPicker({
 
   const activeEndpoint = endpoints.find((ep) => ep.id === selectedEndpointId) ?? endpoints[0];
 
+  const modelEntry = open && activeEndpoint?.isVault ? findApiVaultEntry(activeEndpoint.id.slice('vault:'.length)) : undefined;
+  const fetchedModels = modelEntry && apiModelHistory(modelEntry).ids;
   const filteredEndpoints = useMemo(() => {
     const q = endpointQuery.trim().toLowerCase();
     if (!q) return endpoints;
@@ -1766,7 +1768,7 @@ export function FullScreenPresetModelPicker({
     if (activeEndpoint.defaultModel) {
       push(activeEndpoint.defaultModel, activeEndpoint.defaultModel, '配置默认');
     }
-    for (const m of fetchedModels[activeEndpoint.id] ?? []) push(m, m);
+    for (const m of fetchedModels ?? []) push(m, m);
     for (const m of stModelList(activeEndpoint.source)) push(m.id, m.label);
     return list;
   }, [activeEndpoint, value, fetchedModels]);
@@ -1778,13 +1780,12 @@ export function FullScreenPresetModelPicker({
   }, [modelsForActive, modelQuery]);
 
   const pullRemoteModels = async () => {
-    if (!activeEndpoint?.url || fetchingId) return;
+    if (!activeEndpoint?.url || fetchingId || !modelEntry) return;
     setFetchingId(activeEndpoint.id);
     try {
-      const entry = findApiVaultEntry(activeEndpoint.id.slice('vault:'.length));
-      if (!entry) return;
-      const list = await probeChatConfiguration(entry, 'models');
-      setFetchedModels((prev) => ({ ...prev, [activeEndpoint.id]: list }));
+      const history = apiModelHistory(modelEntry);
+      const list = await probeChatConfiguration(modelEntry, 'models');
+      history.remember(list);
       toast('success', `已拉取 ${list.length} 个模型`);
     } catch (e) {
       toast('error', `拉取模型列表失败：${(e as Error).message}`);

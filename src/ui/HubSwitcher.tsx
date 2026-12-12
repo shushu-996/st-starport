@@ -96,11 +96,13 @@ export function HubMastheadSwitcher({
   subLabel,
   showCharAvatar = false,
   compactLabel = false,
+  onDiagnostics,
 }: {
   current: HubTargetId;
   subLabel?: string;
   showCharAvatar?: boolean;
   compactLabel?: boolean;
+  onDiagnostics?: () => void;
 }) {
   void charsTick.value;
   const [open, setOpen] = useState(false);
@@ -181,6 +183,7 @@ export function HubMastheadSwitcher({
             title={char.name}
           />
         )}
+        {showCharAvatar && !char && c.groupId && <i class="fa-solid fa-user-group stn-title-who" aria-label="群聊" />}
         <i class="fa-solid fa-chevron-down stm-masthead-caret" aria-hidden="true" />
       </button>
 
@@ -223,6 +226,10 @@ export function HubMastheadSwitcher({
                 </button>
               );
             })}
+            {onDiagnostics && <button type="button" class="stm-hub-switch-item" role="menuitem" onClick={() => { setOpen(false); onDiagnostics(); }}>
+              <span class="stm-hub-switch-ico"><i class="fa-solid fa-file-arrow-down fa-fw" /></span>
+              <span class="stm-hub-switch-text"><b>导出诊断文件</b></span>
+            </button>}
           </div>,
           document.body,
         )}

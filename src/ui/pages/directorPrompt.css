@@ -1,0 +1,89 @@
+/* 仅手机星绘的两个导演折叠区使用；不借用带有旧箭头或灰色内框的 stm-fold。 */
+.stm-illust-studio .sp-dir-card {
+  --dir-link:var(--studio-blue);--dir-field:var(--studio-soft);--dir-sub:var(--stnd-text2,#9aa4b5);
+  --dir-text:var(--studio-ink);--dir-seg:var(--studio-soft);--dir-red:#f68794;
+  --dir-tint:color-mix(in srgb,var(--studio-blue) 14%,var(--studio-card));
+  border:0;min-width:0;border-radius:15px;background:var(--studio-card);color:var(--studio-ink);
+  font-size:12.5px;line-height:1.5;box-shadow:0 1px 2px #10182809;flex-shrink:0;
+}
+html.stn-look-light .stm-illust-studio .sp-dir-card {
+  --dir-link:#346ae2;--dir-field:#f4f6fa;--dir-sub:#657186;--dir-text:#34445e;--dir-seg:#eff3f8;--dir-red:#a35964;--dir-tint:#eaf1ff;
+}
+.sp-dir-card * {box-sizing:border-box;min-width:0}
+.sp-dir-card .sp-dir-line {display:flex;align-items:center;justify-content:space-between;gap:7px}
+.sp-dir-card > summary {display:flex;align-items:center;gap:6px;min-height:46px;padding:0 12px;font-size:13px;font-weight:700;list-style:none;text-align:left;cursor:pointer}
+.sp-dir-card > summary::before {content:'▸';flex:none;color:var(--sp-hint);transition:transform .17s}
+.sp-dir-card[open] > summary::before {transform:rotate(90deg)}
+.sp-dir-card > summary::marker {content:''}
+.sp-dir-card > summary::-webkit-details-marker {display:none}
+.sp-dir-card > summary b {font:inherit}
+.sp-dir-card > summary b:has(+ small) {flex:none}
+.sp-dir-card > summary small {margin-left:auto;font-size:11.5px;font-weight:400;color:var(--studio-blue);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sp-dir-card .sp-dir-body {padding:0 12px 12px}
+.sp-dir-card .sp-dir-line small {font-size:11.5px;color:var(--dir-sub)}
+.sp-dir-card .sp-dir-subhead,.sp-dir-card .stn-field-head {margin-top:9px;min-height:29px}
+.sp-dir-card .sp-dir-global {margin-top:10px;justify-content:flex-start;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
+.sp-dir-card .sp-dir-global small {font-size:11px}
+.sp-dir-card .sp-dir-body .stm-prompt-mod-seg {
+  grid-template-columns:.91fr 1.12fr .94fr 1.23fr;gap:2px;padding:3px;background:var(--dir-seg);border:0;border-radius:11px;
+}
+.sp-dir-card :where(.sp-dir-lens,.sp-dir-subhead button,.sp-dir-zoom,.stn-linkbtn),.sp-dir-card .stm-prompt-mod-seg > button {
+  appearance:none;display:flex;align-items:center;justify-content:center;font:inherit;margin:0;padding:0;box-shadow:none;
+  background:none;color:var(--dir-link);border:0;cursor:pointer;line-height:1.4;min-height:28px;font-size:12px;
+}
+.sp-dir-card .sp-dir-subhead button:disabled {opacity:.52;cursor:default}
+.sp-dir-card .stn-linkbtn.danger {color:var(--dir-red)}
+.sp-dir-card .sp-dir-body .stm-prompt-mod-seg > button {
+  position:relative;border-radius:8px;height:30px;min-height:30px;color:var(--dir-sub);font-size:clamp(10.5px,3.25vw,11.5px);font-weight:500;
+}
+.stm-illust-studio .sp-dir-card .sp-dir-body .stm-prompt-mod-seg > button.active {
+  background:var(--studio-card);box-shadow:0 1px 3px #203b6518;color:var(--dir-link);font-weight:650;
+}
+.sp-dir-card .stm-prompt-mod-seg .stm-mode-dot {position:absolute;right:3px;top:3px;width:4px;height:4px;background:var(--studio-blue)}
+.sp-dir-card .sp-dir-body > .stn-field {display:block;margin:0}
+.sp-dir-card .sp-dir-body > .stn-field .stn-field-head {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 4px;margin-bottom:3px}
+.sp-dir-card .sp-dir-body .stn-field-label {font-size:12.5px;font-weight:650;color:var(--studio-ink)}
+.sp-dir-card .stm-sec-act-group {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp-dir-card .sp-dir-editor {position:relative}
+.sp-dir-card .sp-dir-editor .sp-dir-zoom {position:absolute;top:2px;right:2px;width:30px;min-height:30px;color:var(--dir-sub);border-radius:7px}
+.sp-dir-card .sp-dir-zoom:hover {background:var(--dir-tint)}
+.stm-illust-studio .sp-dir-card :is(textarea,input[type=text],select),dialog.sp-dir-full .sp-im-body textarea {
+  display:block;width:100%;max-width:100%;padding:10px 11px;resize:none;background:var(--dir-field,var(--im-soft))!important;
+  border:1px solid transparent;border-radius:10px;font:inherit;font-size:12.5px;line-height:1.6;outline:none;
+  color:var(--dir-text,var(--im-text))!important;box-shadow:none;margin:0;
+}
+.stm-illust-studio .sp-dir-card :is(textarea,input[type=text],select):focus,.sp-dir-card .sp-dir-token:focus-within {
+  background:var(--studio-card)!important;border-color:var(--studio-blue);box-shadow:0 0 0 2px var(--dir-tint);
+}
+.stm-illust-studio .sp-dir-card textarea::placeholder {color:var(--dir-sub);opacity:.83}
+.stm-illust-studio .sp-dir-card .sp-dir-editor textarea {padding-right:32px;min-height:114px}
+.stm-illust-studio .sp-dir-card .sp-dir-editor textarea:read-only {color:var(--dir-sub)!important}
+dialog.sp-dir-full .sp-im-body textarea {min-height:50vh;min-height:50dvh;background:var(--im-card)!important;font-size:14px}
+.sp-dir-full .sp-im-ft button {flex:1;min-height:37px}
+.sp-dir-card .sp-dir-lenses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
+.sp-dir-card .sp-dir-lens {padding:3px 6px 3px 12px;background:var(--studio-soft);border-radius:9px;min-height:33px;color:var(--dir-text);justify-content:flex-start;gap:7px;text-align:left}
+.sp-dir-card .sp-dir-lens svg {flex:none}
+.sp-dir-card .sp-dir-lens[aria-pressed=true] {background:var(--dir-tint);color:var(--dir-link);font-weight:600}
+.sp-dir-card .sp-dir-token {display:flex;align-items:flex-start;gap:6px;margin:7px 0 0;padding-left:10px;background:var(--dir-field);border:1px solid transparent;border-radius:10px}
+.sp-dir-card .sp-dir-token b {display:flex;align-items:center;gap:4px;flex:none;color:var(--dir-link);padding-top:10px;font-size:12px}
+.sp-dir-card .sp-dir-token.negative b {color:var(--dir-red)}
+.stm-illust-studio .sp-dir-card .sp-dir-token :is(textarea,textarea:focus) {
+  field-sizing:content;padding:9px 9px 9px 2px;background:transparent!important;box-shadow:none;border:0;line-height:20px;min-height:38px;max-height:130px;overflow-y:auto;
+}
+/* 实际的思维链、ToolCall 比原型有更多可编辑项，沿用原结构和事件，只把内外灰底改为留白 + 分隔线。 */
+.sp-dir-card :is(.stm-thinking-studio,.stm-tool-transport-studio) {margin-top:10px}
+.sp-dir-card :is(.stm-tool-transport-banner,.stm-tool-block,.stm-tool-field-item) {background:none;padding:0;border:0;border-radius:0}
+.sp-dir-card :is(.stm-tool-block,.stm-tool-field-item + .stm-tool-field-item) {border-top:1px solid var(--studio-rule);padding-top:10px}
+.sp-dir-card :is(.stm-tool-tail-top,.stm-size-pills,.stm-director-mode-pills) {display:flex;flex-wrap:wrap;gap:6px}
+.sp-dir-card .stm-tool-transport-studio .stn-field-head {margin:0;min-height:23px}
+.sp-dir-card .sp-dir-body :is(.stm-director-mode-pill,.stn-btn) {max-width:100%;white-space:normal;background:var(--studio-soft);border-radius:9px;color:var(--dir-text);font-size:12px;min-height:30px;box-shadow:none;border:0}
+.stm-illust-studio .sp-dir-card .sp-dir-body :is(.stm-director-mode-pill.active,.stn-btn-primary) {background:var(--dir-tint);color:var(--dir-link)}
+@media(max-width:520px) {
+  .sp-dir-card .stm-tool-transport-studio .stm-illust-editor-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:345px) {
+  .sp-dir-card .sp-dir-lens {padding-left:7px;gap:5px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .sp-dir-card > summary::before {transition:none}
+}

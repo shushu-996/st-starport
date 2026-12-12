@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersion, extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast } from './version';
+import { compareVersion, extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast, versionResult } from './version';
 
 describe('compareVersion', () => {
   it('orders versions numerically', () => {
@@ -64,5 +64,15 @@ describe('installed update source', () => {
     expect(manifestUrlForGitBranch({ remoteUrl: 'git@github.com:Wellilam/st-starport.git', currentBranchName: 'main' }))
       .toBe('https://raw.githubusercontent.com/Wellilam/st-starport/main/manifest.json');
     expect(manifestUrlForGitBranch({ remoteUrl: 'https://github.com/shushu-996/ST-StarPort' })).toBeNull();
+  });
+});
+
+describe('versionResult', () => {
+  it('区别非 Git 安装、Luker 远端失败和老宿主未提供哈希', () => {
+    expect(versionResult({ isGitRepo: false, isUpToDate: true, remoteCommitHash: '' })).toBe('local');
+    expect(versionResult({ isGitRepo: true, isUpToDate: true, remoteCommitHash: '' })).toBe('failed');
+    expect(versionResult({ isUpToDate: true })).toBe('current');
+    expect(versionResult({ isUpToDate: false })).toBe('new');
+    expect(versionResult(null)).toBe('failed');
   });
 });

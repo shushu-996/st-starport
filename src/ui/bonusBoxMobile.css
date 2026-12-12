@@ -1,0 +1,195 @@
+/* 与星绘主面板同挂在 #stn-shell-root。宿主主题可能让 fixed 的参照框变成 0×0，
+   不能只靠 inset:0 拉满，工坊外层和移动抽屉都要用视口尺寸。 */
+.sp-bonus-host, .sp-bb {
+  position: fixed; top: 0; left: 0; z-index: 2147483641;
+  width: 100vw; width: 100dvw; height: 100vh; height: 100dvh;
+}
+.sp-bonus-host {display: grid; place-items: center}
+.sp-bonus-host > :is(.stm-load-error-card, .sp-bonus-loading) {
+  margin: 0; padding: 16px; max-width: min(420px, 90vw); box-sizing: border-box;
+  border-radius: 14px; background: var(--stnd-bg2, #181d27); color: var(--stnd-text1, #eef2f8);
+  overflow-wrap: anywhere; box-shadow: 0 0 0 100vmax rgba(10,14,24,.44);
+}
+.sp-bonus-host .sp-bonus-loading {display: flex; align-items: center; gap: 12px; font-size: 13px}
+
+@media (max-width: 899px) {
+  .sp-bb {
+    --bb-bg: var(--stnd-bg1, #10131a);
+    --bb-ink: var(--stnd-text1, #eef2f8);
+    --bb-card: color-mix(in srgb, var(--bb-ink) 5%, var(--bb-bg));
+    --bb-soft: color-mix(in srgb, var(--bb-ink) 6%, var(--bb-card));
+    --bb-sub: var(--stnd-text2, #9aa4b5);
+    --bb-muted: var(--stnd-text3, #8c95a6);
+    --bb-line: var(--stnd-line, #272e3d);
+    --bb-blue: var(--stnd-accent, #5e8ff7);
+    --bb-tint: color-mix(in srgb, var(--bb-blue) 16%, transparent);
+    --bb-seg: var(--bb-soft);
+    --bb-active: var(--bb-card);
+    --bb-shadow: 0 1px 2px rgba(16,24,40,.04);
+    --bb-ok: #18a058;
+    --bb-danger: #e04f5f;
+    --bb-warn: #d97706;
+    --bb-off: #cfd6e2;
+
+    display: flex; align-items: flex-end; justify-content: center;
+    background: rgba(10,14,24,.48); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+    font: 12px/normal var(--stnd-font, sans-serif); text-align: left;
+    color: var(--bb-ink); overflow-wrap: anywhere;
+  }
+  html.stn-look:not(.stn-look-light):not(.stn-look-warm) .sp-bb {
+    --bb-bg: #10131a; --bb-card: #181d27; --bb-soft: #222836;
+    --bb-ink: #eef2f8; --bb-sub: #9aa4b5; --bb-muted: #6e788a; --bb-line: #272e3d;
+    --bb-blue: #5e8ff7; --bb-seg: #202634; --bb-active: #2c3446; --bb-off: #363f52;
+    --bb-ok: #34c77b; --bb-warn: #f59e0b; --bb-danger: #f26b7a;
+    --bb-shadow: 0 1px 2px rgba(0,0,0,.28);
+  }
+  html.stn-look-light .sp-bb {
+    --bb-bg: #f2f4f7; --bb-card: #fff; --bb-soft: #f2f4f8;
+    --bb-ink: #1c2230; --bb-sub: #667085; --bb-muted: #8c95a6; --bb-line: #eaedf2;
+    --bb-blue: #4c7ef3; --bb-tint: rgba(76,126,243,.11); --bb-seg: #ebeff5;
+  }
+  html.stn-look-warm .sp-bb { --bb-card: var(--stnd-bg2, #faf4e4); }
+  .sp-bb, .sp-bb * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  .sp-bb .bb-sheet {
+    display: flex; flex-direction: column; overflow: hidden; width: 100%; max-height: 92%;
+    border-radius: 20px 20px 0 0; background: var(--bb-bg); box-shadow: 0 -10px 32px rgba(0,0,0,.22);
+  }
+  .sp-bb .bb-full { height: 92%; }
+  .sp-bb :is(.bb-head,.bb-foot,.bb-between,.bb-row,.bb-wrap,.bb-actions,.bb-check,.bb-item,.bb-fold) {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .sp-bb :is(.bb-head,.bb-foot,.bb-between) { justify-content: space-between; }
+  .sp-bb :is(.bb-head,.bb-foot) { flex: none; background: var(--bb-card); }
+  .sp-bb .bb-head { padding: 12px 14px; border-bottom: 1px solid var(--bb-line); }
+  .sp-bb .bb-head b { font-size: 14.5px; }
+  .sp-bb .bb-foot { padding: 10px 12px calc(10px + env(safe-area-inset-bottom,0px)); border-top: 1px solid var(--bb-line); }
+  .sp-bb :is(.bb-body,.bb-card,.bb-inset,.bb-field,.bb-list,.bb-stack,.bb-info) {
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .sp-bb .bb-body {
+    min-height: 0; flex: 1 1 auto; padding: 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  }
+  .sp-bb .bb-body::-webkit-scrollbar { width: 0; }
+  .sp-bb .bb-body > * { flex: none; }
+  .sp-bb .bb-card { background: var(--bb-card); padding: 12px; border-radius: 14px; box-shadow: var(--bb-shadow); }
+  .sp-bb b { color: var(--bb-ink); font-size: 14px; font-weight: 700; }
+  .sp-bb small, .sp-bb .bb-check.bb-quiet { color: var(--bb-sub); font-size: 11.5px; line-height: 1.45; }
+  .sp-bb :is(.bb-field,.bb-inset) { font-size: 12px; font-weight: 600; }
+  .sp-bb .bb-field { gap: 5px; }
+  .sp-bb .bb-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .sp-bb .bb-check { cursor: pointer; gap: 7px; font-size: 12px; }
+  .sp-bb .bb-wrap { flex-wrap: wrap; gap: 6px; }
+  .sp-bb .bb-info { flex: 1; gap: 2px; }
+  .sp-bb button {
+    display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px;
+    margin: 0; padding: 0 10px; max-width: 100%; height: 30px; min-height: 0;
+    border: none; border-radius: 9px; box-shadow: none; background: var(--bb-soft);
+    color: var(--bb-ink); font: inherit; font-weight: 600; white-space: nowrap;
+    cursor: pointer; transition: background .15s, color .15s;
+  }
+  .sp-bb button:disabled { opacity: .5; cursor: default; }
+  .sp-bb button:enabled:active { opacity: .85; }
+  .sp-bb .bb-head button { width: 30px; padding: 0; font-size: 13px; }
+  .sp-bb .bb-full > .bb-head button { width: 28px; height: 28px; }
+  .sp-bb .bb-foot .bb-fill { flex: 1; }
+  .sp-bb .bb-link { padding: 0; height: auto; color: var(--bb-blue); background: transparent; }
+  .sp-bb .bb-cast { gap: 6px; font-size: 11.5px; }
+  .sp-bb .bb-link.bb-quiet { color: var(--bb-sub); }
+  .sp-bb .bb-sheet :is(input[type=text],input[type=search],select,textarea,.stm-subapi-select) {
+    display: block; width: 100%; max-width: 100%; height: auto; min-height: 0; border: 0 !important;
+    background: var(--bb-soft) !important; color: var(--bb-ink) !important;
+    border-radius: 10px !important; padding: 8px 10px !important; margin: 0;
+    font: 400 12.5px/normal var(--stnd-font, sans-serif); outline: none; text-align: left;
+    box-shadow: none; text-overflow: ellipsis; overflow: hidden;
+  }
+  .sp-bb .bb-sheet .bb-field textarea { min-height: 76px; resize: vertical; line-height: 1.5; overflow: auto; }
+  .sp-bb .bb-sheet :is(input,select,textarea):focus { box-shadow: 0 0 0 2px color-mix(in srgb,var(--bb-blue) 28%,transparent); }
+  .sp-bb .bb-sheet :is(input,textarea)::placeholder { color: var(--bb-muted); }
+  .sp-bb .bb-sheet input[type=checkbox] {
+    accent-color: var(--bb-blue); width: 15px; height: 15px; flex: none; cursor: pointer; margin: 0;
+  }
+  .sp-bb input[type=range] { accent-color: var(--bb-blue); flex: 1; width: 100%; margin: 0; }
+  .sp-bb .bb-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bb-seg); }
+  .sp-bb .bb-seg button {
+    display: block; flex: 1; padding: 0 4px; height: 28px; border-radius: 8px; font-size: 11.5px;
+    background: transparent; color: var(--bb-sub); overflow: hidden; text-overflow: ellipsis;
+  }
+  .sp-bb .bb-seg.bb-tabs { padding: 4px; background: var(--bb-card); box-shadow: var(--bb-shadow); }
+  .sp-bb .bb-chip { font-weight: 500; border-radius: 8px; font-size: 11.5px; height: 28px; overflow: hidden; }
+  .sp-bb .bb-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .sp-bb .bb-between .bb-switch {
+    position: relative; width: 34px; height: 19px; padding: 2px; border-radius: 99px; background: var(--bb-off);
+  }
+  .sp-bb .bb-switch::after {
+    content: ""; position: absolute; left: 2px; width: 15px; height: 15px; border-radius: 50%;
+    background: white; box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform .18s;
+  }
+  .sp-bb .bb-switch[aria-checked=true]::after { transform: translateX(15px); }
+  .sp-bb .bb-inset { padding: 9px 10px; gap: 8px; background: var(--bb-soft); border-radius: 11px; }
+  .sp-bb .bb-inset .bb-skins { width: 166px; background: var(--bb-card); }
+  .sp-bb .bb-skins button { font-size: 11px; height: 24px; padding: 0 2px; }
+  .sp-bb .bb-sheet .bb-inset :is(.stm-subapi-select,input,select) { background: var(--bb-card) !important; }
+  .sp-bb .bb-extras summary { cursor: pointer; font-size: 11.5px; color: var(--bb-sub); }
+  .sp-bb .bb-extras[open] summary { margin-bottom: 8px; }
+  .sp-bb .bb-extras .bb-link { white-space: normal; justify-content: flex-start; }
+  .sp-bb .stm-bonus-stepper {
+    display: inline-flex; flex: none; gap: 2px; align-items: center; padding: 2px; background: var(--bb-soft); border-radius: 10px;
+  }
+  .sp-bb .stm-bonus-stepper button {
+    width: 28px; height: 28px; border-radius: 8px; padding: 0; font-size: 15px; font-weight: 700; background: var(--bb-card);
+  }
+  .sp-bb .stm-bonus-stepper input[type=number] {
+    width: 44px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0;
+    text-align: center; font-size: 13px; font-weight: 700; outline: none; color: var(--bb-ink); background: transparent;
+    -moz-appearance: textfield; appearance: textfield;
+  }
+  .sp-bb .stm-bonus-stepper input::-webkit-inner-spin-button,
+  .sp-bb .stm-bonus-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .sp-bb .bb-tools, .sp-bb .bb-stack { gap: 8px; }
+  .sp-bb .bb-actions { gap: 5px; }
+  .sp-bb .bb-tools > .bb-actions { flex-wrap: wrap; }
+  .sp-bb .bb-actions button, .sp-bb .bb-batch button, .sp-bb .bb-options button {
+    height: 26px; padding: 0 8px; border-radius: 8px; font-size: 11.5px;
+  }
+  .sp-bb .bb-actions .bb-more { width: 26px; padding: 0; margin-left: auto; }
+  .sp-bb .bb-options { background: var(--bb-soft); border-radius: 10px; padding: 7px; gap: 5px; }
+  .sp-bb .bb-options button, .sp-bb .bb-item button { background: var(--bb-card); }
+  .sp-bb .bb-batch { background: var(--bb-tint); padding: 7px 9px; border-radius: 10px; }
+  .sp-bb .bb-batch .bb-between > span { color: var(--bb-blue); font-size: 11.5px; font-weight: 600; }
+  .sp-bb .bb-category { padding: 10px; }
+  .sp-bb .bb-category-head { position: sticky; top: -10px; z-index: 1; background: var(--bb-card); }
+  .sp-bb .bb-category-head .bb-link { min-height: 20px; width: 21px; color: var(--bb-sub); }
+  .sp-bb .bb-fold { flex: 1; justify-content: flex-start; background: none; height: auto; padding: 0; gap: 6px; color: var(--bb-sub); }
+  .sp-bb .bb-fold b { font-size: 13px; text-overflow: ellipsis; overflow: hidden; }
+  .sp-bb .bb-fold small { flex: none; margin-left: auto; font-weight: 500; color: var(--bb-muted); }
+  .sp-bb .bb-tag { flex: none; padding: 2px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 600;
+    color: var(--bb-sub); background: var(--bb-card); white-space: nowrap; }
+  .sp-bb .bb-list { gap: 7px; }
+  .sp-bb .bb-item { align-items: flex-start; padding: 9px 10px; border-radius: 11px; background: var(--bb-soft); }
+  .sp-bb .bb-item input[type=checkbox] { margin-top: 2px; }
+  .sp-bb .bb-item .bb-row { gap: 5px; }
+  .sp-bb .bb-item .bb-actions { gap: 4px; flex: none; }
+  .sp-bb .bb-item strong { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sp-bb .bb-item small { font-size: 11px; line-height: 1.4; }
+  /* 实际提示词常有几百字，词库保留短预览，「改」可查看完整内容。 */
+  .sp-bb .bb-category .bb-item small {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  }
+  .sp-bb .bb-sheet .bb-tint { background: var(--bb-tint); color: var(--bb-blue); }
+  .sp-bb .bb-sheet .bb-danger { color: var(--bb-danger); background: color-mix(in srgb, var(--bb-danger) 10%,transparent); }
+  .sp-bb .bb-sheet .bb-warn { color: var(--bb-warn); background: color-mix(in srgb, var(--bb-warn) 11%,transparent); }
+  .sp-bb .bb-sheet .bb-ok { color: var(--bb-ok); background: color-mix(in srgb, var(--bb-ok) 10%,transparent); }
+  .sp-bb .bb-primary, .sp-bb .bb-seg button[aria-pressed=true],
+  .sp-bb .bb-chip[aria-pressed=true], .sp-bb .bb-switch[aria-checked=true] { background: var(--bb-blue); color: white; font-weight: 600; }
+  .sp-bb .bb-seg.bb-filter button[aria-pressed=true] {
+    background: var(--bb-active); color: var(--bb-ink); box-shadow: 0 1px 3px rgba(16,24,40,.08);
+  }
+}
+@media (max-width: 355px) {
+  .sp-bb .bb-actions button { padding-inline: 6px; }
+  .sp-bb .bb-tools > .bb-actions { gap: 4px; }
+  .sp-bb .bb-tools > .bb-actions button:not(.bb-more) { padding-inline: 4px; }
+  .sp-bb .bb-cast { gap: 5px; }
+  .sp-bb .bb-between { flex-wrap: wrap; gap: 5px; }
+  .sp-bb .bb-options, .sp-bb .bb-wrap { row-gap: 5px; }
+}

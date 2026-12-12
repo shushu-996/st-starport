@@ -5,13 +5,19 @@
  * - 内置 MVU 副 API 一键配置面板（联动星港 API 保险箱 / 星绘副 API）、MVU 多源双开冲突一键修复、
  *   楼层急救（重算本楼 / 副 API 重解析 / 上一楼还原 / 向后重演）与聊天级 SL 变量快照。
  */
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { CurrentLine } from './current/Line';
+import { backCurrent, openCurrent, type VariablesDetail } from './current/navigation';
+import { registerCardLocalGuard } from './pages/CardLocalNav';
+import './current/dataViews.css';
 import { describeNpcAffinity } from '../core/ecosystem';
 import { detectVarValueKind, parseTypedVarInput, type VarValueKind } from '../core/mvu';
 import { matchSearch } from '../core/text';
 import { flattenVars, formatValue, type Leaf, type VarChange } from '../core/vars';
 import { confirmText, ctx, toast } from '../st/st';
 import {
+  canOpenAcuVisualizer,
   openAcuVisualizer,
   readAcuFullLedger,
   readBaiBaiBookFullLedger,
@@ -52,7 +58,7 @@ import {
   wholeTreeReaders,
   type TextSource,
 } from '../tools/vars/vars';
-import { Empty, Tag } from './common';
+import { Empty } from './common';
 import { MvuApiConfigCard } from './MvuApiConfigCard';
 
 interface Row {
@@ -70,7 +76,6 @@ interface Group {
   changed: number;
 }
 
-type ActiveToolDrawer = 'api' | 'aid' | 'add' | 'json' | null;
 
 const SCOPE_TABS: Array<{ id: MvuEditScope; label: string; tip: string }> = [
   { id: 'message', label: '楼层 MVU', tip: '每条消息各自的 MVU stat_data 快照（支持回溯与顺延修改）' },
@@ -204,10 +209,11 @@ function VarRow({
 
   return (
     <div class={`stn-vrow ${ch ? 'changed' : ''} ${removed ? 'removed' : ''} ${open ? 'open' : ''}`}>
-      <button type="button" class="stn-vrow-main" onClick={() => setOpen(!open)} title={r.desc || r.path}>
+      <button type="button" class="stn-vrow-main" aria-expanded={open} onClick={() => setOpen(!open)} title={r.desc || r.path}>
         <span class="stn-vrow-mark" />
         <span class="stn-vrow-name">{r.name}</span>
         <span class="stn-vrow-value">{removed ? '已删除' : formatValue(r.value, open ? 2000 : 80)}</span>
+        <i aria-hidden="true" class={'fa-solid fa-chevron-' + (open ? 'down' : 'right')} />
       </button>
       {ch && !removed && (
         <div class="stn-vrow-was">{ch.kind === 'added' ? '本轮新加的' : <>原来 {formatValue(ch.before, 80)}</>}</div>
@@ -526,348 +532,145 @@ function filterGroups(groups: Group[], q: string): Group[] {
     .filter((g) => g.rows.length);
 }
 
-function LocalVars({
-  data,
-  onEditChatScope,
-}: {
-  data: Record<string, unknown>;
-  onEditChatScope: () => void;
+function DataSearch({ value, set, placeholder }: { value: string; set: (s: string) => void; placeholder: string }) {
+  return <label class="stm-current-search">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
+    <input type="search" value={value} aria-label={placeholder} placeholder={placeholder}
+      onInput={e => set(e.currentTarget.value)} />
+    {value && <button type="button" aria-label="清空搜索" class="stm-current-icon" onClick={() => set('')}><i class="fa-solid fa-xmark" /></button>}
+  </label>;
+}
+
+type RecordField = [string, string | undefined];
+interface LedgerEntry {
+  key: string;
+  name: string;
+  summary?: string;
+  fields: RecordField[];
+}
+
+function LedgerFields({ fields }: { fields: RecordField[] }) {
+  return <dl class="stm-data-fields">{fields.map(([title, text], index) => text && (
+    <div key={index}><dt>{title}</dt><dd>{text}</dd></div>
+  ))}</dl>;
+}
+
+function LedgerGroup({ title, rows }: { title: string; rows: LedgerEntry[] }) {
+  if (!rows.length) return null;
+  return <>
+    <div class="stm-current-section"><b>{title}</b><span>{rows.length} 项</span></div>
+    <div class="stm-current-box">
+      {rows.map(row => {
+        const more = row.fields.some(([, value]) => value);
+        return <details class="stm-data-record" key={row.key}>
+          <summary><span>{row.name}</span><small>{row.summary}</small><i class="fa-solid fa-chevron-right" aria-hidden="true" /></summary>
+          {more ? <LedgerFields fields={row.fields} /> : <p class="stm-data-note">{row.summary || '暂无其他记录。'}</p>}
+        </details>;
+      })}
+    </div>
+  </>;
+}
+
+function TableRows({ table }: { table: AcuParsedLedger['sheets'][number] }) {
+  const [limit, setLimit] = useState(12);
+  const rows = table.rows;
+  return <>
+    {rows.slice(0, limit).map((row, i) =>
+      <LedgerFields key={i} fields={row.map((text, idx) => [table.headers[idx] || '第 ' + (idx + 1) + ' 列', text])} />)}
+    {rows.length > limit && <button type="button" class="stm-data-link" onClick={() => setLimit(limit + 12)}>再看 {Math.min(rows.length - limit, 12)} 行</button>}
+  </>;
+}
+
+/** 龙血读取实时表，柏宝书能回看单楼快照。两份台账只切换显示，不会合并或替换数据。 */
+function Ledger({ book, acu, floorPicker }: {
+  book: BaiBaiBookViewData | null; acu: AcuParsedLedger | null; floorPicker: ComponentChildren;
 }) {
-  const leaves = useMemo(() => [...flattenVars(data).values()], [data]);
-  if (!leaves.length) return null;
-  return (
-    <details class="stn-vlocal">
-      <summary>
-        聊天变量（/setvar）{leaves.length} 个{' '}
-        <button
-          type="button"
-          class="stn-linkbtn"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onEditChatScope();
-          }}
-        >
-          点此编辑 ›
-        </button>
-      </summary>
-      <div class="stn-vgroup-body">
-        {leaves.map((l) => (
-          <div key={l.path} class="stn-vrow">
-            <div class="stn-vrow-main static">
-              <span class="stn-vrow-mark" />
-              <span class="stn-vrow-name">{l.path}</span>
-              <span class="stn-vrow-value">{formatValue(l.value, 120)}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </details>
-  );
-}
-
-function affinityTagTone(tone: 'bad' | 'dim' | 'ok' | 'accent'): 'bad' | 'ok' | 'accent' | undefined {
-  return tone === 'dim' ? undefined : tone;
-}
-
-function BaiBaiLedgerSection({ book, q }: { book: BaiBaiBookViewData; q: string }) {
-  const [openNpc, setOpenNpc] = useState<string | null>(null);
-  const [showProtagAppearance, setShowProtagAppearance] = useState(false);
-
-  const npcs = useMemo(() => {
-    const sorted = [...book.npcs].sort((a, b) => Number(b.important) - Number(a.important));
-    if (!q.trim()) return sorted;
-    return sorted.filter((n) => matchSearch(q, n.name, n.title, n.relation, n.outfit, n.condition, n.location, n.desc, n.affinityNote));
-  }, [book.npcs, q]);
-
-  const items = useMemo(() => {
-    if (!q.trim()) return book.items;
-    return book.items.filter((it) => matchSearch(q, it.name, it.desc, it.location));
-  }, [book.items, q]);
-
-  const bookLeaves = useMemo(() => {
-    const all = [...flattenVars(book.vars).values()];
-    if (!q.trim()) return all;
-    return all.filter((l) => matchSearch(q, l.path, formatValue(l.value, 300), l.desc));
-  }, [book.vars, q]);
-
-  const p = book.protagonist;
-  const showScene = !q.trim() || matchSearch(q, book.time, book.location, p?.identity, p?.outfit, p?.condition, p?.appearance);
-
-  return (
-    <div class="stm-ledger">
-      {showScene && (book.time || book.location || p) && (
-        <section class="stn-vgroup stm-ledger-card">
-          <h4 class="stn-vgroup-title"><i class="fa-solid fa-compass" /> 柏宝书 · 时空与主角状态</h4>
-          {(book.time || book.location) && (
-            <div class="stm-ledger-meta">
-              {book.time && <span><i class="fa-solid fa-clock" /> {book.time}</span>}
-              {book.location && <span><i class="fa-solid fa-location-dot" /> {book.location}</span>}
-            </div>
-          )}
-          {p && (
-            <div class="stm-ledger-protag">
-              {(p.identity || p.gender) && (
-                <div class="stm-ledger-kv"><span>身份</span><b>{[p.identity, p.gender].filter(Boolean).join(' · ')}</b></div>
-              )}
-              {p.outfit && <div class="stm-ledger-kv"><span>当前穿着</span><b>{p.outfit}</b></div>}
-              {p.condition && <div class="stm-ledger-kv"><span>身体/状态</span><b>{p.condition}</b></div>}
-              {p.appearance && (
-                <div class="stm-ledger-kv">
-                  <span>外貌特征</span>
-                  <b class={showProtagAppearance ? '' : 'stn-clamp2'} onClick={() => setShowProtagAppearance(!showProtagAppearance)} style={{ cursor: 'pointer' }} title="点击展开/收起">
-                    {p.appearance}
-                  </b>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {npcs.length > 0 && (
-        <section class="stn-vgroup">
-          <h4 class="stn-vgroup-title"><i class="fa-solid fa-users" /> 登场人物与好感台账 ({npcs.length})</h4>
-          <div class="stm-npc-list">
-            {npcs.map((n) => {
-              const inner = describeNpcAffinity('inner', n.affinityInner);
-              const outer = describeNpcAffinity('outer', n.affinityOuter);
-              const expanded = openNpc === n.id;
-              return (
-                <div key={n.id} class={`stm-npc-card ${expanded ? 'open' : ''}`} onClick={() => setOpenNpc(expanded ? null : n.id)}>
-                  <div class="stm-npc-head">
-                    <span class="stm-npc-name">
-                      <b>{n.name}</b>
-                      {n.important && <Tag tone="accent">关键</Tag>}
-                      {n.relation && <span class="stm-npc-rel">{n.relation}</span>}
-                      {n.title && <small class="stn-muted">{n.title}</small>}
-                    </span>
-                    <span class="stm-npc-aff">
-                      {inner && <Tag tone={affinityTagTone(inner.tone)}>内心 · {inner.text}</Tag>}
-                      {outer && <Tag tone={affinityTagTone(outer.tone)}>态度 · {outer.text}</Tag>}
-                    </span>
-                  </div>
-                  {(n.outfit || n.condition || n.location) && (
-                    <div class="stm-npc-sub">
-                      {n.location && <span>📍 {n.location}</span>}
-                      {n.outfit && <span>👔 {n.outfit}</span>}
-                      {n.condition && <span>💫 {n.condition}</span>}
-                    </div>
-                  )}
-                  {n.affinityNote && <div class="stm-npc-note">💭 {n.affinityNote}</div>}
-                  {expanded && n.desc && <div class="stm-npc-desc">{n.desc}</div>}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {items.length > 0 && (
-        <section class="stn-vgroup">
-          <h4 class="stn-vgroup-title"><i class="fa-solid fa-toolbox" /> 物品与行囊 ({items.length})</h4>
-          <div class="stm-item-grid">
-            {items.map((it) => (
-              <div key={it.id} class="stm-item-chip" title={[it.desc, !it.carried && it.location ? `存放于：${it.location}` : '随身携带'].filter(Boolean).join('\n')}>
-                <span class="stm-item-name">
-                  <i class={`fa-solid ${it.carried ? 'fa-bag-shopping' : 'fa-box-archive'}`} />
-                  <b>{it.name}</b>
-                  {it.qty !== null && it.qty !== 1 && <span class="stm-item-qty">×{it.qty}</span>}
-                </span>
-                {(!it.carried && it.location)
-                  ? <small class="stn-muted">存放在 {it.location}</small>
-                  : it.desc && <small class="stn-muted stn-clamp2">{it.desc}</small>}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {bookLeaves.length > 0 && (
-        <section class="stn-vgroup">
-          <h4 class="stn-vgroup-title">柏宝书跟踪变量 ({bookLeaves.length})</h4>
-          <div class="stn-vgroup-body">
-            {bookLeaves.map((l) => (
-              <div key={l.path} class="stn-vrow">
-                <div class="stn-vrow-main static">
-                  <span class="stn-vrow-mark" />
-                  <span class="stn-vrow-name">{l.path}</span>
-                  <span class="stn-vrow-value">{formatValue(l.value, 120)}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+  const [mode, setMode] = useState<'book' | 'acu'>(book ? 'book' : 'acu');
+  const [q, setQ] = useState('');
+  const [opened, setOpened] = useState<string | null>(null);
+  const source = (mode === 'book' && book) || !acu ? book : null;
+  const db = !source ? acu : null;
+  const scene = source || db;
+  const canOpen = canOpenAcuVisualizer();
+  const launch = canOpen && <button type="button" onClick={() => {
+    if (!openAcuVisualizer()) toast('warning', '龙血面板未能打开，请在数据库插件里查看。');
+  }}>打开龙血面板 ↗</button>;
+  if (!scene) return <div class="stm-data stn-vars">
+    {canOpen
+      ? <div class="stm-current-section"><b>龙血玄黄 · 实时数据库</b>{launch}</div>
+      : floorPicker}
+    <div class="stm-current-box stm-data-empty">{canOpen ? '当前聊天还没有读到表格记录。' : '当前对话还没有剧情台账。'}</div>
+  </div>;
+  const matches = (row: LedgerEntry) => !q.trim() || matchSearch(q, row.name, row.summary, ...row.fields.map(([, text]) => text));
+  const main = scene.protagonist;
+  const summary: LedgerEntry = {
+    key: 'main', name: '主角状态', summary: db?.protagonist?.name || main?.identity || scene.location || scene.time,
+    fields: [['时间', scene.time], ['地点', scene.location], ['天气', db?.weather], ['姓名', db?.protagonist?.name],
+      ['身份', main?.identity], ['性别', main?.gender], ['当前穿着', main?.outfit], ['状态', main?.condition], ['外貌特征', main?.appearance]],
+  };
+  const protagonist = summary.fields.some(([, v]) => v) && matches(summary) ? [summary] : [];
+  const actors = (source
+    ? [...source.npcs].sort((a,b) => Number(b.important) - Number(a.important)).map<LedgerEntry>(n => {
+        const inner = describeNpcAffinity('inner', n.affinityInner);
+        const outer = describeNpcAffinity('outer', n.affinityOuter);
+        return {
+          key: n.id, name: n.name, summary: inner?.text || outer?.text || n.relation || n.title,
+          fields: [['备注', n.important ? '关键人物' : ''], ['称呼', n.title], ['关系', n.relation], ['性别', n.gender],
+            ['内心', inner?.text], ['态度', outer?.text], ['好感备注', n.affinityNote], ['位置', n.location],
+            ['穿着', n.outfit], ['状态', n.condition], ['介绍', n.desc]],
+        };
+      })
+    : (db?.npcs ?? []).map<LedgerEntry>(n => ({
+        key: n.id, name: n.name, summary: n.attitude || n.relation || n.identity,
+        fields: [['关系', n.relation], ['身份', n.identity], ['性别', n.gender], ['态度', n.attitude], ['位置', n.location],
+          ['穿着', n.outfit], ['状态', n.condition], ['外貌', n.appearance]],
+      }))).filter(matches);
+  const items = scene.items.map<LedgerEntry>(it => {
+    const place = 'carried' in it ? it.carried ? '随身携带' : it.location : it.status;
+    const qty = it.qty != null ? String(it.qty) : '';
+    return { key: it.id, name: it.name, summary: place || (qty ? '×' + qty : it.desc),
+      fields: [['数量', qty], ['位置或状态', place], ['说明', it.desc]] };
+  }).filter(matches);
+  const tracked = source ? [...flattenVars(source.vars).values()].map<LedgerEntry>(l => ({
+    key: l.path, name: l.path, summary: formatValue(l.value, 120),
+    fields: [['当前值', formatValue(l.value, 2000)], ['说明', l.desc]],
+  })).filter(matches) : [];
+  const tables = (db?.sheets ?? []).map(table =>
+    !q.trim() || matchSearch(q, table.name, ...table.headers) ? table
+      : { ...table, rows: table.rows.filter(row => matchSearch(q, ...row)) }
+  ).filter(table => table.rows.length > 0);
+  return <div class="stm-data stn-vars">
+    {book && acu && <div class="stm-data-seg" role="tablist" aria-label="台账来源">
+      <button type="button" role="tab" aria-selected={mode === 'book'} onClick={() => setMode('book')}>柏宝书</button>
+      <button type="button" role="tab" aria-selected={mode === 'acu'} onClick={() => setMode('acu')}>龙血玄黄</button>
+    </div>}
+    <div class="stm-current-section"><b>{source ? '柏宝书' : '龙血玄黄 · 实时数据库'}</b>
+      {(db || !acu) && launch}
     </div>
-  );
-}
-
-function AcuLedgerSection({ acu, q }: { acu: AcuParsedLedger; q: string }) {
-  const [openNpc, setOpenNpc] = useState<string | null>(null);
-  const [openSheet, setOpenSheet] = useState<string | null>(null);
-
-  const npcs = useMemo(() => {
-    if (!q.trim()) return acu.npcs;
-    return acu.npcs.filter((n) =>
-      matchSearch(q, n.name, n.identity, n.relation, n.outfit, n.condition, n.attitude, n.location, n.appearance),
-    );
-  }, [acu.npcs, q]);
-
-  const items = useMemo(() => {
-    if (!q.trim()) return acu.items;
-    return acu.items.filter((it) => matchSearch(q, it.name, it.desc, it.status));
-  }, [acu.items, q]);
-
-  const sheets = useMemo(() => {
-    const nonEmpty = acu.sheets.filter((s) => s.rows.length > 0);
-    if (!q.trim()) return nonEmpty;
-    return nonEmpty.filter(
-      (s) =>
-        matchSearch(q, s.name, ...s.headers) ||
-        s.rows.some((r) => matchSearch(q, ...r)),
-    );
-  }, [acu.sheets, q]);
-
-  const p = acu.protagonist;
-  const showScene =
-    !q.trim() ||
-    matchSearch(q, acu.time, acu.location, acu.weather, p?.name, p?.identity, p?.outfit, p?.condition, p?.appearance);
-
-  return (
-    <div class="stm-ledger">
-      <section class="stn-vgroup stm-ledger-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-          <h4 class="stn-vgroup-title" style={{ margin: 0 }}>
-            <i class="fa-solid fa-database" /> 龙血玄黄·数据库 ({acu.sheets.filter((s) => s.rows.length > 0).length} 张活跃表)
-          </h4>
-          <button
-            type="button"
-            class="stn-btn stn-btn-small stn-btn-ghost"
-            onClick={() => { openAcuVisualizer(); }}
-            title="打开龙血玄黄·数据库完整可视化表格面板"
-          >
-            打开龙血面板 <i class="fa-solid fa-arrow-up-right-from-square" />
+    {source && floorPicker}
+    <DataSearch value={q} set={setQ} placeholder={source ? '搜索人物、物品或变量' : '搜索人物、物品或数据表'} />
+    <LedgerGroup title="主角与场景" rows={protagonist} />
+    <LedgerGroup title="登场人物与好感" rows={actors} />
+    <LedgerGroup title="物品与位置" rows={items} />
+    <LedgerGroup title="柏宝书变量" rows={tracked} />
+    {tables.length > 0 && <>
+      <div class="stm-current-section"><b>{q.trim() ? '匹配的数据表' : '全部数据表'}</b><span>{tables.length} 张</span></div>
+      <div class="stm-current-box">
+        {tables.map(t => <div class="stm-data-table" key={t.key}>
+          <button type="button" class="stm-current-line" aria-expanded={opened === t.key}
+            onClick={() => setOpened(opened === t.key ? null : t.key)}>
+            <span class="stm-current-label">{t.name}<small>{t.headers.join(' · ')}</small></span>
+            <span class="stm-current-value">{t.rows.length} 行</span>
+            <i class={'fa-solid fa-chevron-' + (opened === t.key ? 'down' : 'right')} aria-hidden="true" />
           </button>
-        </div>
-        {showScene && (acu.time || acu.location || acu.weather) && (
-          <div class="stm-ledger-meta" style={{ marginTop: '6px' }}>
-            {acu.time && <span><i class="fa-solid fa-clock" /> {acu.time}</span>}
-            {acu.location && <span><i class="fa-solid fa-location-dot" /> {acu.location}</span>}
-            {acu.weather && <span><i class="fa-solid fa-cloud-sun" /> {acu.weather}</span>}
-          </div>
-        )}
-        {showScene && p && (
-          <div class="stm-ledger-protag" style={{ marginTop: '6px' }}>
-            {(p.name || p.identity || p.gender) && (
-              <div class="stm-ledger-kv">
-                <span>主角</span>
-                <b>{[p.name, p.identity, p.gender].filter(Boolean).join(' · ')}</b>
-              </div>
-            )}
-            {p.outfit && <div class="stm-ledger-kv"><span>当前穿着</span><b>{p.outfit}</b></div>}
-            {p.condition && <div class="stm-ledger-kv"><span>身体/状态</span><b>{p.condition}</b></div>}
-            {p.appearance && <div class="stm-ledger-kv"><span>外貌特征</span><b class="stn-clamp2">{p.appearance}</b></div>}
-          </div>
-        )}
-      </section>
-
-      {npcs.length > 0 && (
-        <section class="stn-vgroup">
-          <h4 class="stn-vgroup-title"><i class="fa-solid fa-users" /> 龙血人物关系与状态 ({npcs.length})</h4>
-          <div class="stm-npc-list">
-            {npcs.map((n) => {
-              const expanded = openNpc === n.id;
-              return (
-                <div key={n.id} class={`stm-npc-card ${expanded ? 'open' : ''}`} onClick={() => setOpenNpc(expanded ? null : n.id)}>
-                  <div class="stm-npc-head">
-                    <span class="stm-npc-name">
-                      <b>{n.name}</b>
-                      {n.relation && <span class="stm-npc-rel">{n.relation}</span>}
-                      {n.identity && <small class="stn-muted">{n.identity}</small>}
-                    </span>
-                    {n.attitude && (
-                      <span class="stm-npc-aff">
-                        <Tag tone="accent">{n.attitude}</Tag>
-                      </span>
-                    )}
-                  </div>
-                  {(n.outfit || n.condition || n.location) && (
-                    <div class="stm-npc-sub">
-                      {n.location && <span>📍 {n.location}</span>}
-                      {n.outfit && <span>👔 {n.outfit}</span>}
-                      {n.condition && <span>💫 {n.condition}</span>}
-                    </div>
-                  )}
-                  {expanded && n.appearance && <div class="stm-npc-desc">{n.appearance}</div>}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {items.length > 0 && (
-        <section class="stn-vgroup">
-          <h4 class="stn-vgroup-title"><i class="fa-solid fa-toolbox" /> 龙血物品与行囊 ({items.length})</h4>
-          <div class="stm-item-grid">
-            {items.map((it) => (
-              <div key={it.id} class="stm-item-chip" title={[it.desc, it.status].filter(Boolean).join('\n')}>
-                <span class="stm-item-name">
-                  <i class="fa-solid fa-bag-shopping" />
-                  <b>{it.name}</b>
-                  {it.qty && it.qty !== '1' && <span class="stm-item-qty">×{it.qty}</span>}
-                </span>
-                {(it.desc || it.status) && <small class="stn-muted stn-clamp2">{[it.status, it.desc].filter(Boolean).join(' · ')}</small>}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {sheets.length > 0 && (
-        <section class="stn-vgroup">
-          <h4 class="stn-vgroup-title"><i class="fa-solid fa-table" /> 全部数据表速览 ({sheets.length})</h4>
-          <div class="stn-vgroup-body">
-            {sheets.map((s) => {
-              const isOpen = openSheet === s.key;
-              return (
-                <div key={s.key} class="stn-vrow">
-                  <div
-                    class="stn-vrow-main"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => setOpenSheet(isOpen ? null : s.key)}
-                  >
-                    <i class={`fa-solid fa-chevron-${isOpen ? 'down' : 'right'}`} style={{ fontSize: '10px', opacity: 0.7 }} />
-                    <span class="stn-vrow-name"><b>{s.name}</b></span>
-                    <span class="stn-vrow-value">{s.rows.length} 行 · {s.headers.slice(0, 4).join(' / ')}{s.headers.length > 4 ? '…' : ''}</span>
-                  </div>
-                  {isOpen && (
-                    <div style={{ padding: '6px 8px 8px 18px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}>
-                      {s.rows.slice(0, 12).map((r, rIdx) => (
-                        <div key={rIdx} style={{ padding: '4px 6px', borderRadius: '6px', background: 'rgba(128,138,160,0.08)', lineHeight: 1.45 }}>
-                          {s.headers
-                            .map((h, cIdx) => (r[cIdx] ? `${h}: ${r[cIdx]}` : ''))
-                            .filter(Boolean)
-                            .join(' ｜ ')}
-                        </div>
-                      ))}
-                      {s.rows.length > 12 && (
-                        <small class="stn-muted">仅速览前 12 行，点右上角「打开龙血面板」可查看与编辑完整表格。</small>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-    </div>
-  );
+          {opened === t.key && <TableRows key={q} table={t} />}
+        </div>)}
+      </div>
+    </>}
+    {![protagonist, actors, items, tracked, tables].some(rows => rows.length) && <Empty>没有找到匹配的记录。</Empty>}
+  </div>;
 }
-
-export function VarsView() {
+export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledger'; detail?: VariablesDetail } = {}) {
   const tick = varsTick.value;
   void thTick.value;
   void mvuSettingsTick.value;
@@ -877,8 +680,8 @@ export function VarsView() {
   useEffect(() => subscribeBaiBaiBook(() => setBookTick((v) => v + 1)), []);
   useEffect(() => subscribeAcuDatabase(() => setBookTick((v) => v + 1)), []);
 
-  const [scope, setScope] = useState<MvuEditScope>('message');
-  const [drawer, setDrawer] = useState<ActiveToolDrawer>(null);
+  const [scope, setScope] = useState<MvuEditScope>(detail?.scope ?? 'message');
+  const drawer = detail?.view ?? initialTool;
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // 新增变量表单状态
@@ -895,9 +698,14 @@ export function VarsView() {
 
   const floors = useMemo(() => collectFloors(), [tick, chatId]);
   const diffs = useMemo(() => floorDiffs(floors), [floors]);
-  const [selected, setSelected] = useState<number | null>(null);
-  useEffect(() => {
+  const [selected, setSelected] = useState<number | null>(detail?.floor ?? null);
+  const priorChat = useRef(chatId);
+  useLayoutEffect(() => {
+    if (priorChat.current === chatId) return;
+    priorChat.current = chatId;
     setSelected(null);
+    setOnlyChanged(false);
+    setQ('');
   }, [chatId]);
 
   const [sources, setSources] = useState<TextSource[] | null>(null);
@@ -912,9 +720,11 @@ export function VarsView() {
   }, [chatId, floors.length]);
 
   const chatLen = Array.isArray(ctx().chat) ? ctx().chat.length : 0;
-  const current = diffs.find((d) => d.floor.index === selected) ?? diffs[diffs.length - 1];
-  const latest = current ? current === diffs[diffs.length - 1] : selected === null || selected >= chatLen - 1;
-  const activeFloor = current ? current.floor.index : selected ?? (chatLen > 0 ? chatLen - 1 : null);
+  const editing = drawer === 'add' || drawer === 'json';
+  const chosen = editing ? detail?.floor : selected;
+  const current = diffs.find((d) => d.floor.index === chosen) ?? diffs[diffs.length - 1];
+  const latest = current ? current === diffs[diffs.length - 1] : chosen == null || chosen >= chatLen - 1;
+  const activeFloor = current ? current.floor.index : chosen ?? (chatLen > 0 ? chatLen - 1 : null);
 
   const book = useMemo(() => readBaiBaiBookFullLedger(activeFloor), [activeFloor, tick, chatId, bookTick]);
   const hasBook = Boolean(
@@ -952,23 +762,34 @@ export function VarsView() {
   const groups = useMemo(() => buildGroups(activeLeaves, changes), [activeLeaves, changes]);
   const shown = filterGroups(groups, q);
 
-  const openJsonDrawer = () => {
-    if (drawer === 'json') {
-      setDrawer(null);
-      return;
+  const messageScope = scope === 'message';
+  const editable = messageScope ? activeFloor != null && activeFloor >= 0 && activeFloor < chatLen : !!altScopeData?.supported;
+  const sameTarget = detail?.chat === chatId && detail.scope === scope && (!messageScope || detail.floor === activeFloor);
+  const rawStart = useRef('');
+  const leaving = useRef(false);
+  useLayoutEffect(() => {
+    leaving.current = false;
+    if (drawer === 'json' && editable && sameTarget) {
+      rawStart.current = JSON.stringify(readScopeVarTree(scope, activeFloor).tree, null, 2);
+      setRawJsonDraft(rawStart.current);
     }
-    const { tree } = readScopeVarTree(scope, activeFloor);
-    setRawJsonDraft(JSON.stringify(tree, null, 2));
-    setDrawer('json');
-  };
-
-  const toggleDrawer = (target: Exclude<ActiveToolDrawer, null>) => {
-    if (target === 'json') {
-      openJsonDrawer();
-      return;
+    if (drawer === 'add') {
+      setAddPath('');
+      setAddKind('number');
+      setAddValue('0');
+      setAddPropagate(true);
     }
-    setDrawer((prev) => (prev === target ? null : target));
-  };
+  }, [detail, chatId]);
+  useLayoutEffect(() => {
+    if (!editing && !busyAction) return;
+    return registerCardLocalGuard(() => {
+      if (leaving.current) return true;
+      if (busyAction) return false;
+      const dirty = drawer === 'json' ? rawJsonDraft !== rawStart.current : !!addPath.trim() || addValue !== '0';
+      return !dirty || window.confirm('变量还没保存，要放弃修改并返回吗？');
+    });
+  }, [editing, drawer, rawJsonDraft, addPath, addValue, busyAction]);
+  const finish = () => { leaving.current = true; backCurrent(); };
 
   const handleFixScriptHealth = async (keepId?: string) => {
     setBusyAction('fix-script');
@@ -1005,7 +826,7 @@ export function VarsView() {
           : `已写入变量「${cleanPath}」`,
       );
       setAddPath('');
-      setDrawer(null);
+      finish();
     } catch (err) {
       toast('warning', (err as Error)?.message || '新增变量失败');
     } finally {
@@ -1016,13 +837,17 @@ export function VarsView() {
   const handleSaveRawJson = async () => {
     setBusyAction('save-json');
     try {
+      try { JSON.parse(rawJsonDraft); }
+      catch { throw new Error('JSON 格式有误，请检查。'); }
+      const target = messageScope ? floorLabel : scopeLabel;
+      if (!window.confirm('将用这份 JSON 替换' + target + '的全部变量，确定写入吗？')) return;
       await replaceScopeTreeJson({
         scope,
         floorIdx: activeFloor,
         jsonText: rawJsonDraft,
       });
       toast('success', '整树变量 JSON 已校验并保存生效');
-      setDrawer(null);
+      finish();
     } catch (err) {
       toast('warning', (err as Error)?.message || 'JSON 格式有误');
     } finally {
@@ -1031,6 +856,13 @@ export function VarsView() {
   };
 
   const runAidAction = async (key: string, fn: () => Promise<string>) => {
+    const message: Record<string, string> = {
+      reparse: '重算' + floorLabel + '的变量？这会覆盖这一楼的变量。',
+      extra: '使用副 API 重新解析最新楼层？这会更新变量，可能产生费用。',
+      'restore-prev': '要用上一楼的变量覆盖' + floorLabel + '吗？',
+      replay: '从' + floorLabel + '重演到最新楼？这会更新后续楼层的变量。',
+    };
+    if (message[key] && !window.confirm(message[key] + '建议先保存快照。')) return;
     setBusyAction(key);
     try {
       const msg = await fn();
@@ -1044,97 +876,47 @@ export function VarsView() {
 
   const readers = sources ? wholeTreeReaders(sources) : [];
   const nChanged = changes.length;
-  const subApiShortBadge =
-    mvuCfg.更新方式 === '额外模型解析'
-      ? mvuCfg.额外模型解析配置.模型来源 === '与插头相同'
-        ? '副:同插头'
-        : '独立副API'
-      : '随AI输出';
+  const subApiShortBadge = mvuCfg.更新方式 === '额外模型解析'
+    ? mvuCfg.额外模型解析配置.模型来源 === '与插头相同' ? '跟随主连接'
+      : mvuCfg.额外模型解析配置.模型来源 === '更多' ? '更多来源' : '独立副 API'
+    : '主模型更新';
+  const open = (view: VariablesDetail['view']) => openCurrent({ id: 'varsDetail', view, chat: chatId, scope, floor: activeFloor });
+  const scopeLabel = SCOPE_TABS.find(t => t.id === scope)!.label;
+  const floorLabel = activeFloor == null ? '暂无楼层' : '第 ' + activeFloor + ' 楼';
+  const showingOnlyChanges = onlyChanged && nChanged > 0 && messageScope;
+  const liveTables = acu?.sheets.filter(s => s.rows.length).length ?? 0;
+  const ledgerCount = [hasBook && book && `人物 ${book.npcs.length} · 物品 ${book.items.length}`,
+    hasAcu && acu && (hasBook ? `${liveTables} 张表` : `人物 ${acu.npcs.length} · ${liveTables} 张表`)].filter(Boolean).join(' · ');
+  const options = diffs.length ? [...diffs].reverse().map((d, i) => ({
+    floor: d.floor.index, text: (i === 0 ? '最新 · ' : '') + `第 ${d.floor.index} 楼` + (d.prev ? '' : ' · 初始值'),
+  })) : Array.from({ length: chatLen }, (_, idx) => ({
+    floor: chatLen - idx - 1, text: (idx ? '' : '最新 · ') + `第 ${chatLen - idx - 1} 楼`,
+  }));
+  const floorPicker = <label class="stm-data-select">
+    <i class="fa-solid fa-book-open" aria-hidden="true" />
+    <span>{drawer === 'aid' ? '目标楼层' : '查看楼层'}</span>
+    <select aria-label="查看楼层" value={activeFloor ?? ''} disabled={!options.length} onChange={e => {
+      const v = Number(e.currentTarget.value);
+      setSelected(v === options[0]?.floor ? null : v);
+      setOnlyChanged(false);
+    }}>
+      {options.length ? options.map(opt => <option key={opt.floor} value={opt.floor}>{opt.text}</option>) : <option value="">暂无楼层</option>}
+    </select>
+    <i class="fa-solid fa-chevron-down" aria-hidden="true" />
+  </label>;
+  if (detail && detail.chat !== chatId) return <p class="stm-data-note">当前聊天已切换，请返回重新选择。</p>;
+  if (editing && (!editable || !sameTarget)) {
+    return <p class="stm-data-note">原来的变量范围已不可用，请返回重新选择。</p>;
+  }
+  if (drawer === 'ledger') return <Ledger
+    book={hasBook ? book : null} acu={hasAcu ? acu : null}
+    floorPicker={<div class="stm-current-box">{floorPicker}</div>} />;
 
-  return (
-    <div class="stn-vars">
-      {/* 1. MVU 脚本未启用或多源双开冲突一键修复条 */}
-      {(scriptHealth.state === 'conflict' || scriptHealth.state === 'disabled') && (
-        <div class="stm-mvu-health-banner">
-          <div class="stm-mvu-health-text">
-            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true" />
-            <span>{scriptHealth.summary}</span>
-          </div>
-          <div class="stm-mvu-health-actions">
-            <button
-              type="button"
-              class="stm-ghost-pill primary"
-              disabled={busyAction === 'fix-script'}
-              onClick={() => void handleFixScriptHealth()}
-            >
-              <i class={`fa-solid ${busyAction === 'fix-script' ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} aria-hidden="true" />
-              {scriptHealth.state === 'conflict' ? '一键去重保留最优源' : '一键开启 MVU 脚本'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2. 顶部 MVU 工作台动作栏 + 4 作用域切换 */}
-      <div class="stm-mvu-workbench-bar">
-        <div class="stn-vseg stm-mvu-scope-seg" role="tablist" aria-label="变量作用域">
-          {SCOPE_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              class={scope === t.id ? 'active' : ''}
-              title={t.tip}
-              onClick={() => {
-                setScope(t.id);
-                setOnlyChanged(false);
-                if (drawer === 'json') setDrawer(null);
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div class="stm-mvu-tool-pills">
-          <button
-            type="button"
-            class={`stm-ghost-pill ${drawer === 'api' ? 'primary' : ''}`}
-            title="配置 MVU 变量解析方式与独立副 API（可从 API 保险箱一键填入）"
-            onClick={() => toggleDrawer('api')}
-          >
-            <i class="fa-solid fa-sliders" aria-hidden="true" /> 副API · {subApiShortBadge}
-          </button>
-          <button
-            type="button"
-            class={`stm-ghost-pill ${drawer === 'aid' ? 'primary' : ''}`}
-            title="楼层变量急救重算与 SL 变量存档点"
-            onClick={() => toggleDrawer('aid')}
-          >
-            <i class="fa-solid fa-kit-medical" aria-hidden="true" /> 急救·快照
-            {snapshots.length > 0 ? ` (${snapshots.length})` : ''}
-          </button>
-          <button
-            type="button"
-            class={`stm-ghost-pill ${drawer === 'add' ? 'primary' : ''}`}
-            title="在当前作用域新增或写入一个变量"
-            onClick={() => toggleDrawer('add')}
-          >
-            <i class="fa-solid fa-plus" aria-hidden="true" /> 新增
-          </button>
-          <button
-            type="button"
-            class={`stm-ghost-pill ${drawer === 'json' ? 'primary' : ''}`}
-            title="查看或直接批量编辑当前变量树的原始 JSON"
-            onClick={() => toggleDrawer('json')}
-          >
-            {'{ }'} JSON
-          </button>
-        </div>
-      </div>
-
-      {/* 3. 内联展开面板：副 API 配置 / 楼层急救与快照 / 新增变量 / 整树 JSON */}
+  if (drawer) return <div class="stm-data stn-vars">
+    {drawer === 'aid' && <div class="stm-current-box">{floorPicker}</div>}
       {drawer === 'api' && (
         <div class="stm-mvu-drawer-card">
-          <MvuApiConfigCard compact onClose={() => setDrawer(null)} />
+          <MvuApiConfigCard compact />
         </div>
       )}
 
@@ -1142,11 +924,8 @@ export function VarsView() {
         <div class="stm-mvu-drawer-card">
           <div class="stm-mvu-row-between">
             <b>
-              <i class="fa-solid fa-kit-medical" aria-hidden="true" /> 楼层变量急救 & SL 快照存档
+              <i class="fa-solid fa-kit-medical" aria-hidden="true" /> 楼层急救
             </b>
-            <button type="button" class="stm-ghost-pill" onClick={() => setDrawer(null)}>
-              收起
-            </button>
           </div>
 
           <div class="stm-mvu-aid-grid">
@@ -1167,7 +946,7 @@ export function VarsView() {
               <b>
                 <i class={`fa-solid ${busyAction === 'reparse' ? 'fa-spinner fa-spin' : 'fa-arrows-rotate'}`} /> 重算第 {activeFloor ?? '-'} 楼
               </b>
-              <small>重新扫描本楼正文中的 &lt;UpdateVariable&gt; 并落盘</small>
+              <small>按本楼正文重新计算并保存变量。</small>
             </button>
 
             <button
@@ -1182,9 +961,9 @@ export function VarsView() {
               }
             >
               <b>
-                <i class={`fa-solid ${busyAction === 'extra' || mvuRuntime.isAnalyzing ? 'fa-spinner fa-spin' : 'fa-bolt'}`} /> 副API重解析最新楼
+                <i class={`fa-solid ${busyAction === 'extra' || mvuRuntime.isAnalyzing ? 'fa-spinner fa-spin' : 'fa-bolt'}`} /> 让副 API 重新解析最新楼层
               </b>
-              <small>唤醒副模型重新阅读最近剧情并补算最新楼变量</small>
+              <small>使用副模型，可能产生费用。</small>
             </button>
 
             <button
@@ -1202,7 +981,7 @@ export function VarsView() {
               <b>
                 <i class={`fa-solid ${busyAction === 'restore-prev' ? 'fa-spinner fa-spin' : 'fa-clock-rotate-left'}`} /> 从上一楼继承还原
               </b>
-              <small>本楼变量被 AI 改崩时，一键退回上一楼干净状态</small>
+              <small>用上一楼的变量覆盖这一楼。</small>
             </button>
 
             {activeFloor !== null && activeFloor < chatLen - 1 && (
@@ -1227,7 +1006,7 @@ export function VarsView() {
 
           <div class="stm-mvu-snap-box">
             <span class="stn-field-label">
-              <i class="fa-solid fa-bookmark" aria-hidden="true" /> 本聊天 SL 变量存档点（分支剧情前存一份，随时读档）
+              <i class="fa-solid fa-bookmark" aria-hidden="true" /> 本聊天存档点
             </span>
             <div class="stm-mvu-snap-create">
               <input
@@ -1251,7 +1030,7 @@ export function VarsView() {
                   }
                 }}
               >
-                <i class="fa-solid fa-camera" aria-hidden="true" /> 存快照
+                <i class="fa-solid fa-camera" aria-hidden="true" /> 保存快照
               </button>
             </div>
 
@@ -1302,7 +1081,7 @@ export function VarsView() {
                 ))}
               </div>
             ) : (
-              <small class="stn-muted">当前聊天还没有保存过 SL 变量快照。</small>
+              <small class="stn-muted">还没有保存过快照。</small>
             )}
           </div>
         </div>
@@ -1312,11 +1091,8 @@ export function VarsView() {
         <div class="stm-mvu-drawer-card">
           <div class="stm-mvu-row-between">
             <b>
-              <i class="fa-solid fa-plus" aria-hidden="true" /> 在「{SCOPE_TABS.find((x) => x.id === scope)?.label}」新增或覆盖变量
+              <i class="fa-solid fa-plus" aria-hidden="true" /> {scopeLabel} · {messageScope ? floorLabel + ' · ' : ''}新增或覆盖
             </b>
-            <button type="button" class="stm-ghost-pill" onClick={() => setDrawer(null)}>
-              取消
-            </button>
           </div>
           <div class="stm-greet-meta-grid">
             <label class="stn-field">
@@ -1409,12 +1185,9 @@ export function VarsView() {
         <div class="stm-mvu-drawer-card">
           <div class="stm-mvu-row-between">
             <b>
-              {'{ }'} 整树原始 JSON 编辑（{SCOPE_TABS.find((x) => x.id === scope)?.label}
+              {'{ }'} 原始 JSON（{SCOPE_TABS.find((x) => x.id === scope)?.label}
               {scope === 'message' && activeFloor !== null ? ` · 第 ${activeFloor} 楼` : ''}）
             </b>
-            <button type="button" class="stm-ghost-pill" onClick={() => setDrawer(null)}>
-              收起
-            </button>
           </div>
           <textarea
             rows={10}
@@ -1423,12 +1196,17 @@ export function VarsView() {
             onInput={(e) => setRawJsonDraft((e.currentTarget as HTMLTextAreaElement).value)}
           />
           <div class="stm-mvu-edit-actions">
+            <button type="button" class="stm-ghost-pill" onClick={() => {
+              try { setRawJsonDraft(JSON.stringify(JSON.parse(rawJsonDraft), null, 2)); }
+              catch { toast('warning', 'JSON 格式有误，请检查。'); }
+            }}>整理格式</button>
+            <button type="button" class="stm-ghost-pill" onClick={() => setRawJsonDraft(rawStart.current)}>恢复原文</button>
             <button
               type="button"
               class="stm-ghost-pill"
-              onClick={() => {
+              onClick={async () => {
                 try {
-                  void navigator.clipboard?.writeText(rawJsonDraft);
+                  await navigator.clipboard.writeText(rawJsonDraft);
                   toast('success', '已复制 JSON 到剪贴板');
                 } catch {
                   toast('info', '请长按文本框全选复制');
@@ -1443,187 +1221,85 @@ export function VarsView() {
               disabled={busyAction === 'save-json'}
               onClick={() => void handleSaveRawJson()}
             >
-              <i class="fa-solid fa-floppy-disk" aria-hidden="true" /> 校验并写回整树
+              <i class="fa-solid fa-floppy-disk" aria-hidden="true" /> 校验并写入
             </button>
           </div>
         </div>
       )}
 
-      {/* 4. 非楼层作用域视图（聊天 / 角色 / 全局） */}
-      {scope !== 'message' ? (
-        <>
-          <div class="stn-vhead">
-            <div class="stn-vhead-line">
-              <span class="stn-vhead-count">
-                {SCOPE_TABS.find((x) => x.id === scope)?.label}变量 · 共 <b>{activeLeaves.length}</b> 项
-              </span>
-              <span class="stn-vhead-sub">{SCOPE_TABS.find((x) => x.id === scope)?.tip}</span>
-            </div>
-          </div>
-
-          {!altScopeData?.supported ? (
-            <Empty>{altScopeData?.hint || '当前环境暂不可读取此作用域变量。'}</Empty>
-          ) : (
-            <>
-              {activeLeaves.length > 0 && (
-                <div class="stn-vtools">
-                  <label class="stn-vsearch">
-                    <i class="fa-solid fa-magnifying-glass" />
-                    <input
-                      type="search"
-                      placeholder="搜索变量名或值…"
-                      value={q}
-                      onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
-                    />
-                  </label>
-                </div>
-              )}
-              {shown.map((g) => (
-                <GroupBlock
-                  key={g.key || '_'}
-                  g={g}
-                  sources={null}
-                  onlyChanged={false}
-                  scope={scope}
-                  floorIdx={null}
-                  isHistoricalFloor={false}
-                />
-              ))}
-              {!activeLeaves.length && (
-                <Empty>
-                  当前「{SCOPE_TABS.find((x) => x.id === scope)?.label}」作用域还没有变量。<br />
-                  可点上方「+ 新增」创建，或通过酒馆脚本写入。
-                </Empty>
-              )}
-              {activeLeaves.length > 0 && !shown.length && <Empty>没有符合搜索条件的变量。</Empty>}
-            </>
-          )}
-        </>
-      ) : !current && !hasBook && !hasAcu ? (
-        <>
-          <Empty>
-            这个聊天还没有楼层变量或剧情台账。<br />
-            用 MVU 的角色卡，或开启「柏宝书」/「龙血玄黄·数据库」后，这里会实时展示并允许直接点选修改每一轮变量；你也可以现在先点上方「副API」配好 MVU 解析模型。
-          </Empty>
-          <LocalVars data={local} onEditChatScope={() => setScope('chat')} />
-        </>
-      ) : (
-        <>
-          <div class="stn-vhead">
-            <div class="stn-vhead-line">
-              {current ? (
-                <>
-                  <span class="stn-vhead-count">
-                    跟踪 <b>{activeLeaves.length}</b> 个变量
-                    {hasBook ? <> · 人物 <b>{book!.npcs.length}</b></> : null}
-                  </span>
-                  <span class="stn-vhead-sub">
-                    {current.prev
-                      ? nChanged
-                        ? <>本轮变了 <b class="stn-accent">{nChanged}</b> 个</>
-                        : '本轮没有变化'
-                      : '这是初始值'}
-                    {' · 点任意一行可直接改值'}
-                  </span>
-                  <select
-                    class="text_pole stn-select stn-vfloor"
-                    value={current.floor.index}
-                    title="看某一楼当时的变量与台账"
-                    onChange={(e) => setSelected(Number((e.currentTarget as HTMLSelectElement).value))}
-                  >
-                    {[...diffs].reverse().map((d, i) => (
-                      <option key={d.floor.index} value={d.floor.index}>
-                        {i === 0 ? '最新 · ' : ''}第 {d.floor.index} 楼
-                        {d.prev ? (d.changes.length ? ` · 变了 ${d.changes.length} 个` : '') : ' · 初始值'}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              ) : hasBook ? (
-                <>
-                  <span class="stn-vhead-count">
-                    柏宝书实时台账 · 人物 <b>{book!.npcs.length}</b> · 物品 <b>{book!.items.length}</b>
-                  </span>
-                  {chatLen > 0 && (
-                    <select
-                      class="text_pole stn-select stn-vfloor"
-                      value={selected ?? chatLen - 1}
-                      title="回看某一楼当时的柏宝书台账"
-                      onChange={(e) => {
-                        const v = Number((e.currentTarget as HTMLSelectElement).value);
-                        setSelected(v >= chatLen - 1 ? null : v);
-                      }}
-                    >
-                      {Array.from({ length: chatLen }, (_, idx) => chatLen - 1 - idx).map((floorIdx, i) => (
-                        <option key={floorIdx} value={floorIdx}>
-                          {i === 0 ? `最新 · 第 ${floorIdx} 楼` : `第 ${floorIdx} 楼`}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </>
-              ) : (
-                <span class="stn-vhead-count">
-                  龙血实时数据库 · 活跃表 <b>{acu!.sheets.filter((s) => s.rows.length > 0).length}</b> · 人物 <b>{acu!.npcs.length}</b>
-                </span>
-              )}
-            </div>
-            {!latest && (
-              <small class="stn-muted">
-                正在查看/编辑第 {activeFloor} 楼当时的快照（修改时默认顺延同步后续楼层）。
-                <button type="button" class="stn-linkbtn" onClick={() => setSelected(null)}>
-                  回到最新
-                </button>
-              </small>
-            )}
-            {current && readers.length > 0 && (
-              <small class="stn-muted">
-                「{readers.slice(0, 2).map((r) => r.label).join('」「')}」
-                {readers.length > 2 ? ` 等 ${readers.length} 处` : ''}会把全部变量发给 AI，在此修改后会直接影响下一轮剧情。
-              </small>
-            )}
-          </div>
-
-          <div class="stn-vtools">
-            <label class="stn-vsearch">
-              <i class="fa-solid fa-magnifying-glass" />
-              <input
-                type="search"
-                placeholder={hasBook ? '搜索人物、穿着、物品、变量…' : '搜索变量、值、说明'}
-                value={q}
-                onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
-              />
-            </label>
-            {nChanged > 0 && (
-              <div class="stn-vseg" role="tablist">
-                <button type="button" class={!onlyChanged ? 'active' : ''} onClick={() => setOnlyChanged(false)}>
-                  全部
-                </button>
-                <button type="button" class={onlyChanged ? 'active' : ''} onClick={() => setOnlyChanged(true)}>
-                  只看变了的
-                </button>
-              </div>
-            )}
-          </div>
-
-          {hasBook && book && (!onlyChanged || !current) && <BaiBaiLedgerSection book={book} q={q} />}
-          {hasAcu && acu && (!onlyChanged || !current) && <AcuLedgerSection acu={acu} q={q} />}
-          {current &&
-            shown.map((g) => (
-              <GroupBlock
-                key={g.key || '_'}
-                g={g}
-                sources={sources}
-                onlyChanged={onlyChanged}
-                scope="message"
-                floorIdx={current.floor.index}
-                isHistoricalFloor={!latest}
-              />
-            ))}
-          {current && !shown.length && !hasBook && !hasAcu && <Empty>没有符合的变量。</Empty>}
-          <LocalVars data={local} onEditChatScope={() => setScope('chat')} />
-        </>
-      )}
+  </div>;
+  const useScope = (next: MvuEditScope) => {
+    setScope(next);
+    setOnlyChanged(false);
+    setQ('');
+  };
+  const chatVars = flattenVars(local).size;
+  return <div class="stm-data stn-vars">
+    <div class="stm-data-seg" role="tablist" aria-label="变量作用域">
+      {SCOPE_TABS.map(t => <button key={t.id} type="button" role="tab" title={t.tip}
+        aria-selected={scope === t.id} onClick={() => useScope(t.id)}>{t.label}</button>)}
     </div>
-  );
+    {messageScope && <>
+      <div class="stm-current-box">
+        {floorPicker}
+        <CurrentLine icon="user" label="剧情台账" value={ledgerCount || '暂无记录'} onClick={() => open('ledger')} />
+      </div>
+      {!latest && <p class="stm-data-note">正在查看{floorLabel}，修改默认同步到后续楼层。
+        <button type="button" class="stm-data-link" onClick={() => setSelected(null)}>回到最新</button></p>}
+    </>}
+    <div class="stm-current-section">
+      <b>{messageScope ? '楼层变量' : scopeLabel + '变量'}{activeLeaves.length ? ' · ' + activeLeaves.length : ''}</b>
+      <button type="button" disabled={!editable} onClick={() => open('add')}>＋ 新增</button>
+    </div>
+    <DataSearch value={q} set={setQ} placeholder="搜索名称、路径或值" />
+    {messageScope && <div class="stm-data-seg stm-data-change" role="tablist" aria-label="变量筛选">
+      <button type="button" role="tab" aria-selected={!showingOnlyChanges} onClick={() => setOnlyChanged(false)}>全部</button>
+      <button type="button" role="tab" aria-selected={showingOnlyChanges} disabled={!nChanged}
+        onClick={() => setOnlyChanged(true)}>仅看变化{nChanged ? ' · ' + nChanged : ''}</button>
+    </div>}
+    {messageScope && current && readers.length > 0 && (
+      <p class="stm-data-note">「{readers.slice(0, 2).map(r => r.label).join('」「')}」
+        {readers.length > 2 ? `等 ${readers.length} 处` : ''}会发送全部变量，修改会影响下一轮剧情。</p>
+    )}
+    {!messageScope && !altScopeData?.supported ? <Empty>{altScopeData?.hint || '当前环境暂不可读取此类变量。'}</Empty>
+      : shown.some(g => !showingOnlyChanges || g.rows.some(r => r.change)) ? shown.map(g =>
+        <GroupBlock key={[scope, activeFloor, g.key].join(':')} g={g} sources={messageScope ? sources : null}
+          onlyChanged={showingOnlyChanges} scope={scope} floorIdx={messageScope ? activeFloor : null} isHistoricalFloor={messageScope && !latest} />)
+      : <div class="stm-current-box stm-data-empty">{q.trim() ? '没有符合搜索条件的变量。'
+        : messageScope && (hasBook || hasAcu) ? '这一楼没有 MVU 变量。人物和物品在「剧情台账」里。'
+          : '还没有' + scopeLabel + '变量。' + (editable ? '点「＋ 新增」就能添加。' : '')}</div>}
+    {(messageScope || editable) && <>
+    <div class="stm-current-section"><b>管理</b></div>
+    <div class="stm-current-box">
+      {editable && <CurrentLine icon="code" label="查看或编辑 JSON" onClick={() => open('json')} />}
+      {messageScope && <>
+        <CurrentLine icon="clock-rotate-left" label="楼层急救与快照"
+          value={snapshots.length ? snapshots.length + ' 份快照' : ''} onClick={() => open('aid')} />
+        <CurrentLine icon="sliders" label="解析方式与副 API" value={subApiShortBadge} onClick={() => open('api')} />
+        {chatVars > 0 && <CurrentLine icon="comments" label="聊天变量" value={chatVars + ' 个'} onClick={() => useScope('chat')} />}
+      </>}
+    </div>
+    </>}
+      {/* 1. MVU 脚本未启用或多源双开冲突一键修复条 */}
+      {(scriptHealth.state === 'conflict' || scriptHealth.state === 'disabled') && (
+        <div class="stm-mvu-health-banner">
+          <div class="stm-mvu-health-text">
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+            <span>{scriptHealth.summary}</span>
+          </div>
+          <div class="stm-mvu-health-actions">
+            <button
+              type="button"
+              class="stm-ghost-pill primary"
+              disabled={busyAction === 'fix-script'}
+              onClick={() => void handleFixScriptHealth()}
+            >
+              <i class={`fa-solid ${busyAction === 'fix-script' ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} aria-hidden="true" />
+              {scriptHealth.state === 'conflict' ? '一键去重保留最优源' : '一键开启 MVU 脚本'}
+            </button>
+          </div>
+        </div>
+      )}
+
+  </div>;
 }

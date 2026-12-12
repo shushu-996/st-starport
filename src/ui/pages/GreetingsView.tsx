@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildGreetingPreviewText, serializeGreetingMetaAndBody } from '../../core/greetings';
 import { matchSearch } from '../../core/text';
 import { statusTick } from '../../shell/EnvStatus';
-import { confirmText, currentCharacter } from '../../st/st';
+import { askText, toast, confirmText, currentCharacter } from '../../st/st';
 import {
   activeGreetingSwipeId,
   greetingsTick,
@@ -17,7 +18,21 @@ export function GreetingsView() {
   void statusTick.value;
   void greetingsTick.value;
   const char = currentCharacter();
-  const [loading, setLoading] = useState(false);
+  if (!char) {
+    return (
+      <div class="stn-page">
+        <Empty>请先进入一张单人角色卡对话，即可在此浏览、瞬切或编辑全部开场白。</Empty>
+      </div>
+    );
+  }
+
+  // 换角色时换一份编辑状态，上一张卡的异步读取/保存不会落到新卡上。
+  const avatar = String(char.avatar ?? '');
+  return <GreetingEditor key={avatar} avatar={avatar} />;
+}
+
+function GreetingEditor({ avatar }: { avatar: string }) {
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [jumping, setJumping] = useState<number | null>(null);
   const [items, setItems] = useState<GreetingItem[]>([]);
@@ -29,20 +44,29 @@ export function GreetingsView() {
     setLoading(true);
     try {
       const res = await loadCurrentGreetings();
-      setItems(res.items);
+      if (res.avatar === avatar) setItems(res.items);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    setExpandedIdx(null);
-    setGroupFilter('ALL');
-    void reload();
-  }, [char?.avatar]);
+  useEffect(() => { void reload(); }, [avatar]);
+
+  const added = useRef(false);
+  const editor = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!added.current) return;
+    added.current = false;
+    editor.current?.scrollIntoView({ block: 'start' });
+  }, [expandedIdx]);
 
   const activeSwipe = activeGreetingSwipeId();
   const dirty = items.some((x) => x.modified);
+  const local = useContext(CardLocalNav);
+  useLayoutEffect(() => {
+    if (!local || (!dirty && !saving)) return;
+    return registerCardLocalGuard(() => !saving && window.confirm('开场白还没有保存，放弃修改？'));
+  }, [local, dirty, saving]);
 
   const groups = useMemo(() => {
     const map = new Map<string, number>();
@@ -63,16 +87,15 @@ export function GreetingsView() {
     return true;
   }), [items, groupFilter, q]);
 
-  if (!char) {
-    return (
-      <div class="stn-page">
-        <Empty>请先进入一张单人角色卡对话，即可在此浏览、瞬切或编辑全部开场白。</Empty>
-      </div>
-    );
-  }
-
   const patchItem = (idx: number, patch: Partial<GreetingItem>) => {
     setItems((prev) => prev.map((it) => (it.index === idx ? { ...it, ...patch, modified: true } : it)));
+  };
+
+  const appendItem = (item: GreetingItem) => {
+    added.current = true;
+    setQ('');
+    setItems([...items, item]);
+    setExpandedIdx(item.index);
   };
 
   const addGreeting = () => {
@@ -86,8 +109,7 @@ export function GreetingsView() {
       body: '',
       modified: true,
     };
-    setItems([...items, created]);
-    setExpandedIdx(nextIdx);
+    appendItem(created);
   };
 
   const duplicateItem = (it: GreetingItem) => {
@@ -97,35 +119,58 @@ export function GreetingsView() {
       title: it.title ? `${it.title}（副本）` : `开场白 #${items.length + 1}`,
       modified: true,
     };
-    setItems([...items, copy]);
-    setExpandedIdx(copy.index);
+    appendItem(copy);
   };
 
   const removeItem = async (it: GreetingItem) => {
     if (items.length <= 1) return;
     const ok = await confirmText(
       `删除第 #${it.index + 1} 条开场白？`,
-      '删除后需点击顶部「保存全部修改」写入角色卡。',
+      '删除后需点击顶部「保存修改」写入角色卡。',
       '移除',
     );
     if (!ok) return;
     const next = items
       .filter((x) => x.index !== it.index)
       .map((x, idx) => ({ ...x, index: idx, modified: true }));
+    if (!next.some(x => x.group === groupFilter)) setGroupFilter('ALL');
     setItems(next);
     setExpandedIdx(null);
+  };
+
+  const selectedCount = groups.list.find(([name]) => name === groupFilter)?.[1] ?? 0;
+  const manageGroup = async (action: 'rename' | 'clear' | 'delete') => {
+    if (!selectedCount || saving || loading) return;
+    let next = '';
+    if (action === 'rename') {
+      next = (await askText('重命名分组', groupFilter, '确定'))?.trim() || '';
+      if (!next || next === groupFilter) return;
+      if (/^(ALL|__NONE__)$|-->|<!--|[\r\n]/.test(next)) return toast('warning', '请换一个分组名');
+      if (groups.list.some(([name]) => name === next)) return toast('warning', '已有同名分组');
+    } else {
+      const remove = action === 'delete';
+      if (remove && selectedCount === items.length) return;
+      const warning = remove && items[0]?.group === groupFilter ? '首条剩余内容将成为主开场白。' : '';
+      if (!await confirmText(remove ? '删除整组开场白？' : '解散分组？',
+        '「' + groupFilter + '」全部 ' + selectedCount + ' 条' + (remove ? '都将删除。' : '将移到未分组，保留正文。') +
+        warning + '点击「保存修改」后生效。', remove ? '删除整组' : '解散')) return;
+    }
+    setItems(action === 'delete'
+      ? items.filter(it => it.group !== groupFilter).map((it,index) => ({ ...it, index, modified: true }))
+      : items.map(it => it.group === groupFilter ? { ...it, group: next, modified: true } : it));
+    setExpandedIdx(null);
+    setGroupFilter(next || 'ALL');
+    setQ('');
   };
 
   const saveAll = async () => {
     setSaving(true);
     try {
-      const ok = await saveCharacterGreetings(items);
-      if (ok) {
-        setItems((prev) => prev.map((it) => ({
-          ...it,
-          raw: serializeGreetingMetaAndBody(it),
-          modified: false,
-        })));
+      if (await saveCharacterGreetings(items, avatar)) {
+        // 每次编辑都会生成新对象。只确认本次提交过的版本，不抹掉等待期间的新改动。
+        setItems((prev) => prev.map((it, i) => it.modified && it === items[i]
+          ? { ...it, raw: serializeGreetingMetaAndBody(it), modified: false }
+          : it));
       }
     } finally {
       setSaving(false);
@@ -144,21 +189,22 @@ export function GreetingsView() {
             {activeSwipe >= 0 && <span class="stm-count-pill accent">当前 #{activeSwipe + 1}</span>}
           </div>
           <div class="stm-detail-hero-acts">
-            <button type="button" class="stm-ghost-pill" disabled={loading} onClick={() => void reload()}>
+            <button type="button" class="stm-ghost-pill" disabled={loading || saving} onClick={() => {
+              if (!dirty || window.confirm('放弃未保存的开场白修改并刷新？')) {
+                setGroupFilter('ALL'); setExpandedIdx(null); void reload();
+              }
+            }}>
               <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 刷新
             </button>
-            <button type="button" class="stm-ghost-pill" onClick={addGreeting}>
+            <button type="button" class="stm-ghost-pill" disabled={loading} onClick={addGreeting}>
               <i class="fa-solid fa-plus" aria-hidden="true" /> 新建
             </button>
             {dirty && (
-              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving} onClick={() => void saveAll()}>
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
                 <i class="fa-solid fa-floppy-disk" aria-hidden="true" /> {saving ? '保存中…' : '保存修改'}
               </button>
             )}
           </div>
-        </div>
-        <div class="stm-detail-hero-note">
-          自动识别备注中的 <code>&lt;!-- group / title / desc --&gt;</code> 分组；点右侧「跳转」一键切到对应开场白，点卡片可原地编辑。
         </div>
         <label class="stn-search stm-studio-search">
           <i class="fa-solid fa-magnifying-glass" />
@@ -186,6 +232,15 @@ export function GreetingsView() {
             )}
           </div>
         )}
+        {selectedCount > 0 && groupFilter !== 'ALL' && groupFilter !== '__NONE__' && (
+          <fieldset class="stm-group-tools" disabled={saving || loading}>
+            <legend>整组 · {selectedCount} 条</legend>
+            <button type="button" onClick={() => void manageGroup('rename')}>重命名</button>
+            <button type="button" onClick={() => void manageGroup('clear')}>解散分组</button>
+            <button type="button" disabled={selectedCount === items.length} title="至少保留一条开场白"
+              onClick={() => void manageGroup('delete')}>删除整组</button>
+          </fieldset>
+        )}
       </section>
 
       {loading ? (
@@ -199,7 +254,7 @@ export function GreetingsView() {
             const open = expandedIdx === it.index;
             const heading = it.title || (it.index === 0 ? '主开场白' : `备选开场白 #${it.index + 1}`);
             return (
-              <article key={it.index} class={`stm-greet-card ${isNow ? 'is-now' : ''} ${open ? 'is-open' : ''}`}>
+              <article key={it.index} ref={open ? editor : null} class={`stm-greet-card ${isNow ? 'is-now' : ''} ${open ? 'is-open' : ''}`}>
                 <div class="stm-greet-head" onClick={() => setExpandedIdx(open ? null : it.index)}>
                   <div class="stm-greet-main">
                     <div class="stm-greet-title-row">
@@ -281,7 +336,7 @@ export function GreetingsView() {
                           <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除此条
                         </button>
                       )}
-                      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving} onClick={() => void saveAll()}>
+                      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
                         {saving ? '保存中…' : '保存到角色卡'}
                       </button>
                     </div>

@@ -6,6 +6,7 @@ export function mountInlineWardrobe(hostEl: HTMLElement, options?: {
   openAvatarRotation?: (avatarId: string) => void;
   openWorldbook?: (name: string) => void;
 }): Promise<void>;
+export function hasInlineWardrobeDraft(): boolean;
 export function unmountInlineWardrobe(): void;
 export function openStandaloneWardrobeModal(initialAvatarId?: string | null): Promise<void>;
 export function runBundledWardrobeInterceptor(chat: unknown[], contextSize: number, abort: unknown, type: string): Promise<void>;

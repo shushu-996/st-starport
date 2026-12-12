@@ -750,9 +750,10 @@ export function normalizeBonusSettings(raw?: Partial<BonusSettings> | null): Bon
   const rawChance = Number(r.dropChance ?? r.probability);
   const dropChance = Number.isFinite(rawChance) ? Math.max(5, Math.min(100, Math.round(rawChance))) : 35;
   const rawCount = Number(r.drawCount ?? r.countPerFloor);
-  const drawCount = Number.isFinite(rawCount) ? Math.max(1, Math.min(3, Math.round(rawCount))) : 1;
+  const drawCount = Number.isFinite(rawCount) ? Math.max(1, Math.min(20, Math.round(rawCount))) : 1;
   const apiMode: BonusApiMode = r.apiMode === 'separate_round' ? 'separate_round' : 'same_round';
-  const channelId = typeof r.channelId === 'string' ? r.channelId.trim() : '';
+  let channelId = typeof r.channelId === 'string' ? r.channelId.trim() : '';
+  if (channelId.startsWith('acu:')) channelId = '';
   const useStoryMood = r.useStoryMood !== false;
   const boxTheme = normalizeBonusBoxThemePref(r.boxTheme);
   const boxSfx = r.boxSfx !== false;
@@ -1146,7 +1147,7 @@ export function drawRandomBonusThemes(
 ): BonusThemePreset[] {
   const norm = normalizeBonusSettings(cfg);
   const rng = opts?.rng ?? defaultCsprng;
-  const count = Math.max(1, Math.min(3, Math.round(opts?.count ?? norm.drawCount)));
+  const count = Math.max(1, Math.min(20, Math.round(opts?.count ?? norm.drawCount)));
   const cats = listBonusCategories(norm);
   const catMap = new Map(cats.map((c) => [c.id, c]));
   const filterCat = opts?.categoryFilter ? normalizeLegacyBonusCategoryId(opts.categoryFilter) : '';

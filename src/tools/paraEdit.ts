@@ -67,7 +67,8 @@ export function setParaEditTrigger(mode: ParaEditTrigger): void {
 }
 
 export function getParaEditChannelId(): string {
-  return settings().paraEditChannelId || 'auto-sub';
+  const id = settings().paraEditChannelId;
+  return id && !id.startsWith('acu:') ? id : 'auto-sub';
 }
 
 export function setParaEditChannelId(id: string): void {

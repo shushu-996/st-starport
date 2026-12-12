@@ -1,24 +1,32 @@
+import { sharedUrl } from '../../tools/studio/sharedApi';
+import { ApiChoices } from './StudioConnections';
 import { useEffect, useState } from 'preact/hooks';
 import { applyVaultChannelToMvuSettings, normalizeMvuBaseUrl, toMvuStoredApiUrl } from '../../core/mvu';
 import { toast } from '../../st/st';
-import { apiVaultEntries, canReadApiKeys, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
+import { apiVaultEntries, canReadApiKeys, ensureApiVaultLoaded, findApiVaultEntry, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { scanPluginApis, type ScannedApi } from '../../tools/studio/apiImport';
 import { readMvuSettings, updateMvuSettings } from '../../tools/vars/mvuControl';
 import { ApiV5Editor } from './ApiV5Editor';
-import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { ApiDialog } from './ApiV5Parts';
 
 export async function useMvuApiEntry(entry: ApiVaultEntry, supplied = ''): Promise<boolean> {
   const url = toMvuStoredApiUrl(entry.url, entry.source);
-  if (!url) {
+  if (!url || !sharedUrl(entry,'director')) {
     toast('warning', '此服务没有可用于 MVU 的 OpenAI 兼容地址');
     return false;
   }
   const ex = readMvuSettings().额外模型解析配置;
   const matches = ex.api方案列表.find((scheme) => (scheme.名称 === entry.name || scheme.名称.startsWith(`${entry.name} (`))
     && normalizeMvuBaseUrl(scheme.api地址) === normalizeMvuBaseUrl(url) && scheme.模型名称 === entry.model);
-  const existingKey = ex.模型来源 === '自定义' && normalizeMvuBaseUrl(ex.api地址) === normalizeMvuBaseUrl(url)
-    && ex.模型名称 === entry.model ? ex.密钥 : '';
-  const key = supplied.trim() || await readApiEntryKey(entry) || matches?.密钥 || existingKey;
+  // 同址同模型也可能属于不同账户，不借用旧方案或当前 MVU 的密钥。
+  const key = supplied.trim() || await readApiEntryKey(entry);
+  if (entry.nativeProfileId) {
+    const current = findApiVaultEntry(entry.nativeProfileId);
+    if (!current || current.url !== entry.url || current.source !== entry.source || current.secretId !== entry.secretId ||
+        current.model !== entry.model || current.apiKey !== entry.apiKey) {
+      throw new Error('连接已变更，请重新选择。');
+    }
+  }
   if (!key) return false;
   let name = matches?.名称 || entry.name;
   if (supplied.trim() && !matches) {
@@ -29,7 +37,8 @@ export async function useMvuApiEntry(entry: ApiVaultEntry, supplied = ''): Promi
     const next = applyVaultChannelToMvuSettings(current, { ...entry, name, url, apiKey: key }, {
       enableExtraMethod: true, saveToProfile: Boolean(supplied.trim()),
     });
-    if (!supplied.trim()) next.额外模型解析配置.当前api方案 = matches?.名称 ?? '';
+    if (!supplied.trim()) next.额外模型解析配置.当前api方案 = matches?.密钥 === key ? matches.名称 : '';
+    if (!entry.model.trim()) next.额外模型解析配置.模型名称 = '';
     return next;
   }, { flushImmediate: true });
   toast('success', `已将「${entry.name}」应用到 MVU 副 API`);
@@ -37,22 +46,17 @@ export async function useMvuApiEntry(entry: ApiVaultEntry, supplied = ''): Promi
 }
 
 export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => void; initial?: ApiVaultEntry; onApplied?: () => void }) {
-  const [query, setQuery] = useState('');
   const [exposure, setExposure] = useState<boolean | null>(null);
   const [dialog, setDialog] = useState<'list' | 'help' | 'new' | 'key'>(initial ? 'key' : 'list');
   const [target, setTarget] = useState(initial);
   const [key, setKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [scanned] = useState(scanPluginApis);
+  const [scanned] = useState(() => scanPluginApis().filter(e => sharedUrl({...e,updatedAt:0},'director')));
   const [problem, setProblem] = useState('');
   const finish = () => { onClose(); onApplied?.(); };
-  const q = query.trim().toLocaleLowerCase();
-  const matches = (...fields: string[]) => fields.join(' ').toLocaleLowerCase().includes(q);
-  const plugin = scanned.filter((item) => matches(item.name, item.plugin, item.model, item.url));
-  const native = apiVaultEntries.value.filter((item) => toMvuStoredApiUrl(item.url, item.source)
-    && matches(item.name, item.model, item.group, item.url));
-  useEffect(() => { void canReadApiKeys().then(setExposure); }, []);
+  const native = apiVaultEntries.value.filter(item => sharedUrl(item,'director'));
+  useEffect(() => { void ensureApiVaultLoaded(); void canReadApiKeys().then(setExposure); }, []);
 
   const back = () => {
     if (initial) onClose();
@@ -65,7 +69,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
     setProblem('');
     try {
       if (await useMvuApiEntry(entry, supplied)) { finish(); return; }
-      if (!toMvuStoredApiUrl(entry.url, entry.source)) return;
+      if (!sharedUrl(entry,'director')) return;
       setTarget(entry);
       setDialog('key');
     } catch (error) {
@@ -86,8 +90,9 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
     finish();
   };
 
-  if (dialog === 'new') return <ApiV5Editor onClose={back} onApplyMvu={(entry, raw) => {
-    void useMvuApiEntry(entry, raw).then((ok) => { if (ok) finish(); });
+  if (dialog === 'new') return <ApiV5Editor onClose={back} onApplyMvu={async (entry, raw) => {
+    if (!await useMvuApiEntry(entry, raw)) throw new Error('已存入酒馆，但未能应用到 MVU。');
+    finish();
   }} />;
   if (dialog === 'help') return <ApiDialog title="如何免填 API Key" onClose={back}>
     <p>打开酒馆目录下的 <code>config.yaml</code>，将以下设置改为 <code>true</code>，然后重启酒馆。</p>
@@ -119,28 +124,20 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
     </ApiDialog>
   );
 
-  return <ApiDialog title="选择副 API" onClose={onClose} busy={busy}
+  return <ApiChoices title="同步给外部插件 · MVU" onClose={onClose} busy={busy} problem={problem}
+    groups={[
+      {label:'其他插件已填',hint:'直接可用',items:scanned.map(item=>({
+        name:item.name,detail:item.plugin+' · '+(item.model || item.url),select:()=>chooseScanned(item),
+      }))},
+      {label:'酒馆 API 配置',hint:exposure ? '直接可用' : exposure === false ? '首次需填 Key' : '',items:native.map(item=>({
+        name:item.name,detail:item.model || item.group,select:()=>select(item),
+      }))},
+    ]}
     footer={<button type="button" class="primary" onClick={() => setDialog('new')} disabled={busy}>＋ 新建连接</button>}>
-    <ApiSearch value={query} onChange={setQuery} placeholder="搜索连接名称、插件或模型…" />
-    {plugin.length > 0 && <>
-      <div class="stm-api-v5-between stm-api-v5-picker-head"><b>其他插件已填 ({plugin.length})</b><small>直接可用</small></div>
-      {plugin.map((item) => <div key={item.id} class="stm-api-v5-row">
-        <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.plugin} · {item.model || item.url}</small></span>
-        <button type="button" class="primary" onClick={() => chooseScanned(item)} disabled={busy}>选用</button>
-      </div>)}
-    </>}
-    {native.length > 0 && <>
-      <div class="stm-api-v5-between stm-api-v5-picker-head"><b>酒馆 API 配置 ({native.length})</b><small>{exposure ? '直接可用' : exposure === false ? '首次需填 Key' : ''}</small></div>
-      {native.map((item) => <div key={item.id} class="stm-api-v5-row">
-        <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.model || item.group}</small></span>
-        <button type="button" onClick={() => void select(item)} disabled={busy}>选用</button>
-      </div>)}
-    </>}
-    {!plugin.length && !native.length && <p class="stm-api-v5-empty">没有匹配的连接</p>}
+    <p class="stm-api-v5-note">选用会把地址、密钥和模型一次性复制给 MVU。以后修改副 API，请在这里重新同步。</p>
     {exposure === false && <div class="stm-api-v5-between stm-api-v5-note">
       <span>选酒馆原有的 API 配置需补填一次 Key</span>
       <button type="button" class="link" onClick={() => setDialog('help')}>如何免填 ›</button>
     </div>}
-    {problem && <p role="alert" class="stm-api-v5-note">{problem}</p>}
-  </ApiDialog>;
+  </ApiChoices>;
 }

@@ -20,7 +20,7 @@ import {
   refreshNaiSubscriptionQuota,
 } from '../tools/illust/engine';
 
-export function NaiQuotaBar({ compact = false }: { compact?: boolean }) {
+export function NaiQuotaBar({ compact = false, strip = false }: { compact?: boolean; strip?: boolean }) {
   void illustTick.value;
   const cfg = getIllustConfig();
   const snap = naiQuotaSnap.value;
@@ -34,13 +34,25 @@ export function NaiQuotaBar({ compact = false }: { compact?: boolean }) {
     if (!ready) return;
     const cur = naiQuotaSnap.value;
     if (!cur || Date.now() - cur.fetchedAt > 60_000) {
-      void fetchNaiSubscriptionQuota(cfg);
+      const timer = setTimeout(() => void fetchNaiSubscriptionQuota(cfg), 500);
+      return () => clearTimeout(timer);
     }
-  }, [ready, cfg.naiMode, cfg.naiApiUrl, Boolean(cfg.naiApiKey.trim())]);
+  }, [ready, cfg.naiMode, cfg.naiApiUrl, cfg.naiApiKey]);
 
   if (!isNai) return null;
 
   const tierLabel = snap ? formatNaiTierLabel(snap.tier) : '';
+
+  if (strip) return <div class="sp-balance">
+    <header><b>实时额度</b>{tierLabel && <small>{tierLabel}</small>}
+      <button type="button" disabled={!ready || loading} onClick={()=>void refreshNaiSubscriptionQuota({quiet:false})}>{loading?'查询中…':'↻ 查询'}</button>
+    </header>
+    <div>
+      <span><b>{ready && snap ? snap.totalAnlas.toLocaleString('zh-CN') : '—'}</b>可用 Anlas</span>
+      <span><b>{ready && snap?.batteryPercent != null ? fmtPct1(snap.batteryPercent)+'%' : '—'}</b>V5 电池</span>
+      <span title={lastSpend ? formatNaiSpendShort(lastSpend) : ''}><b>{lastSpend ? lastSpend.anlasSpent : '待统计'}</b>上次花费</span>
+    </div>
+  </div>;
 
   if (compact) {
     if (!ready) return null;

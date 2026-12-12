@@ -8,6 +8,7 @@
  * 6. 文件名——最弱的一行小灰字。
  * 都不勾、不填，就是普通导入。
  */
+import { characterMergeBody } from '../st/characterMerge';
 import { LOOK_COPY } from './copy';
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -454,7 +455,7 @@ export function ImportDialog() {
           const open = c.characters?.[c.characterId]?.avatar === avatar ? c.characters[c.characterId].chat : null;
           return script.processDroppedFiles([file], new Map([[file, avatar]])).then(async () => {
             if (keep.chat) {
-              const res = await fetch('/api/characters/merge-attributes', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ avatar, ...keep }) });
+              const res = await fetch('/api/characters/merge-attributes', { method: 'POST', headers: c.getRequestHeaders(), body: characterMergeBody(avatar, keep.data, { fav: keep.fav }, keep.chat) });
               const now = (ctx().characters ?? []).find((x: { avatar: string }) => x.avatar === avatar);
               if (res.ok && now) { now.chat = keep.chat; now.fav = keep.fav; now.data ??= {}; now.data.extensions = { ...now.data.extensions, fav: keep.data.extensions.fav }; }
             }

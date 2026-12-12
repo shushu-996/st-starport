@@ -34,6 +34,7 @@ import {
   getDirectorPresets,
   illustTick,
   inspectStylePresetsBackupFile,
+  visibleStylePresets,
 } from '../tools/illust/engine';
 import { TitleBar } from './TitleBar';
 
@@ -47,6 +48,8 @@ export interface LibraryBackupModalRequest {
   initialFile?: File | null;
   /** 是否打开时直接展开「粘贴 JSON 文本」输入框（方便手机端从聊天软件复制文本直接导入） */
   initialPasteOpen?: boolean;
+  /** 从画风卡发起时可勾选整个当前画风库（包括内置），默认只分享当前项。 */
+  selectedStyleId?: string;
 }
 
 interface SelectableRow {
@@ -78,14 +81,18 @@ const KIND_TITLES: Record<LibraryBackupKind, string> = {
 };
 
 export function LibraryBackupModal({
+  inline = false,
   request,
   onClose,
 }: {
+  /** 工坊本身处在全屏图层，备份窗口跟随它，不传送到下层的 body。 */
+  inline?: boolean;
   request: LibraryBackupModalRequest;
   onClose: () => void;
 }) {
   void illustTick.value;
   const { kind, action } = request;
+  const selectedStyleId = kind === 'styles' && action === 'export' ? request.selectedStyleId : undefined;
 
   const [query, setQuery] = useState('');
   const [importMode, setImportMode] = useState<LibraryImportMode>('merge');
@@ -182,7 +189,7 @@ export function LibraryBackupModal({
       );
       const list =
         action === 'export'
-          ? Object.values(localMap)
+          ? (selectedStyleId ? visibleStylePresets() : Object.values(localMap))
           : (incomingStyles?.presets ?? []);
 
       return list.map((p) => {
@@ -283,19 +290,21 @@ export function LibraryBackupModal({
         hasConflict: conflict,
       };
     });
-  }, [kind, action, incomingStyles, incomingDirector, incomingBonus, illustTick.value]);
+  }, [kind, action, selectedStyleId, incomingStyles, incomingDirector, incomingBonus, illustTick.value]);
 
   // 导出模式下首次默认选中自建与微调项（若尚无自建项则默认全选方便直接分享）
   useEffect(() => {
     if (action === 'export') {
-      if (kind === 'bonus') {
+      if (selectedStyleId) {
+        setSelectedKeys(new Set(rows.filter(row => row.key === selectedStyleId).map(row => row.key)));
+      } else if (kind === 'bonus') {
         const customOrEdited = rows.filter((r) => !r.badges.includes('内置同款'));
         setSelectedKeys(new Set((customOrEdited.length > 0 ? customOrEdited : rows).map((r) => r.key)));
       } else {
         setSelectedKeys(new Set(rows.map((r) => r.key)));
       }
     }
-  }, [action, kind]);
+  }, [action, kind, selectedStyleId]);
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -393,7 +402,7 @@ export function LibraryBackupModal({
       const dateTag = new Date().toISOString().slice(0, 10);
       if (action === 'export') {
         if (kind === 'styles') {
-          await exportSelectedStylePresetsToFile(selectedKeys);
+          await exportSelectedStylePresetsToFile(selectedKeys, { includeBuiltin: Boolean(selectedStyleId) });
         } else if (kind === 'director') {
           const json = serializeDirectorPresetsBackup(getDirectorPresets(), selectedKeys);
           downloadJsonText(`星绘-导演模式与思维链库-${dateTag}.json`, json);
@@ -455,9 +464,9 @@ export function LibraryBackupModal({
 
   if (typeof document === 'undefined') return null;
 
-  return createPortal(
+  const modal = (
     <div
-      class="stm-style-editor-backdrop stn-scope"
+      class={`stm-style-editor-backdrop stn-scope${kind === 'styles' ? ' sp-illust-style-transfer' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={`${action === 'export' ? '选择导出' : '选择导入'} · ${KIND_TITLES[kind]}`}
@@ -804,7 +813,7 @@ export function LibraryBackupModal({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? modal : createPortal(modal, document.body);
 }

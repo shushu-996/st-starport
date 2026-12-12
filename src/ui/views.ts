@@ -94,7 +94,7 @@ export const sheetOpen = signal(false);
 /** 为 true 时以无侧栏独立大面板打开「星绘」，免绕道先进星航台再切页。 */
 export const sheetStandaloneIllust = signal(false);
 /** 「星绘」大面板当前激活的子分页（支持外部快捷按钮一键跳至指定分页）。 */
-export const illustStudioTab = signal<IllustStudioTab>('conn');
+export const illustStudioTab = signal<IllustStudioTab>(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 899px)').matches ? 'styles' : 'conn');
 
 export type VoiceStudioTab = 'conn' | 'voices' | 'cast' | 'read';
 /** 为 true 时以无侧栏独立大面板打开「星声」配音工坊。 */
@@ -112,9 +112,13 @@ export function openGacha(): void { gachaOpen.value = true; }
 export function closeGacha(): void { gachaOpen.value = false; }
 
 /** 角色分类管理弹窗开关（可传入默认选中的分类名）。 */
-export const charFolderModalState = signal<{ open: boolean; focusFolder?: string }>({ open: false });
+export const charFolderModalState = signal<{ open: boolean; focusFolder?: string; pickAvatar?: string }>({ open: false });
 export function openCharFolderManager(focusFolder?: string): void {
   charFolderModalState.value = { open: true, focusFolder };
+}
+/** 右栏入口固定到所点角色，不能用聊天切换后可能变化的当前角色。 */
+export function openCharFolderPicker(avatar: string): void {
+  if (avatar) charFolderModalState.value = { open: true, pickAvatar: avatar };
 }
 export function closeCharFolderManager(): void {
   charFolderModalState.value = { open: false };

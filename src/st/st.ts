@@ -347,6 +347,7 @@ export interface IllustPresetProfile {
   naiQualityToggle?: boolean;
   naiUcPreset?: NaiUcPresetId;
   activeVibeIds?: string[];
+  oaiApiRef?: string;
   oaiApiUrl?: string;
   oaiModel?: string;
   oaiProtocol?: 'auto' | 'images' | 'chat';
@@ -385,6 +386,8 @@ export interface IllustConfig {
   directorPresetMode?: DirectorPresetMode;
   /** 当 directorPresetMode === 'named-preset' 时选用的酒馆对话预设名称 */
   directorPresetName?: string;
+  directorApiRef?: string;
+  directorModelOverride?: string;
   directorApiUrl: string;
   directorApiKey: string;
   directorModel: string;
@@ -450,6 +453,11 @@ export interface IllustConfig {
   /** 生图导演用的已保存 LLM 渠道（OpenAI 兼容），可一键切换 */
   directorChannels?: Array<{
     id: string;
+    /** 从连接库选用时保留来源 ID；旧版和星绘私有渠道没有此字段。 */
+    vaultEntryId?: string;
+    /** 仅明确选择后才跟随，旧 vaultEntryId 仍是独立副本的来源记录。 */
+    vaultRef?: string;
+    modelOverride?: string;
     name: string;
     url: string;
     key: string;
@@ -472,6 +480,7 @@ export interface IllustConfig {
   sdScheduler: string;
   comfyApiUrl: string;
   comfyWorkflowJson: string;
+  oaiApiRef?: string;
   oaiApiUrl: string;
   oaiApiKey: string;
   oaiModel: string;
@@ -629,6 +638,7 @@ export interface StnSettings {
   cardLockPrefs: Record<string, CardFaceLockPrefs>;
   /** 画师串与画风预设库（键：preset id） */
   stylePresets: Record<string, StylePreset>;
+  styleShortcuts?: import('../core/styleShortcuts').StyleShortcuts;
   /** 星港自建整套生图方案库（键：profile id） */
   illustProfiles: Record<string, IllustPresetProfile>;
   /** 星港自建美化方案库（键：profile id） */
@@ -667,6 +677,7 @@ export interface StnSettings {
   quoteMarks: Record<string, QuoteMarkItem>;
   /** NovelAI Vibe 氛围参考库（键：vibe id；编码正文存 `/user/files/` 或本地 IndexedDB） */
   vibes: Record<string, VibeItem>;
+  vibeGroupPrefs?: {names: string[]; pinned: string[]; recent: string[]};
   /** 全局正则自定义分组（服务端同步，键：全局正则 id，值：分组名） */
   regexGroups?: Record<string, string>;
   /** 按聊天存档保存的 MVU 变量 SL 快照点（键：`char:<avatar>::<chatId>` 或 `group:<id>::<chatId>`） */
@@ -701,6 +712,8 @@ export interface EnvProfile {
   apiStation?: string;
   /** 本卡专用生图画风或整套方案（`style:<id>` 或 `plan:<id>`） */
   illustTarget?: string;
+  /** 仅保存本卡导演连接 ID，缺省跟随星绘全局。随角色档案一起改名、移除、恢复。 */
+  directorChoice?: string;
   /** 本卡专用主角色配音音色 ID（对应 `TtsVoiceEntry.id`） */
   ttsVoice?: string;
   /** 本卡专用人设衣柜状态快照（`<avatarId>::<presetId>`） */

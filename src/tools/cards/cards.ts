@@ -34,6 +34,7 @@ import {
 import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, runSlash, saveSettings, settings, slashQuote, thCharacterScriptsEnabled, toast, type Any, type CardFacts, type EnvProfile, confirmText } from '../../st/st';
 import { refreshEnv, thScripts } from '../env/env';
 import { profileEmpty } from '../env/setup';
+import { setCardDirectorChoice } from '../illust/engine';
 import { markDeleted, syncStore } from '../../st/store';
 
 /** Avatar of the card shown in 档案; null = follow the current card. */
@@ -967,6 +968,15 @@ export function installCardsWatch(): void {
       } else {
         invalidateWorldBookCounts();
       }
+      bump();
+    });
+  }
+  // 酒馆确认删卡后仍可手动重联孤立档案，但新导入的同文件名卡不应沿用旧导演的发送目标。
+  if (c.eventTypes.CHARACTER_DELETED) {
+    c.eventSource.on(c.eventTypes.CHARACTER_DELETED, (event: Any) => {
+      const avatar = event?.character?.avatar;
+      if (typeof avatar !== 'string' || !settings().profiles[avatar]?.directorChoice) return;
+      setCardDirectorChoice(avatar, '');
       bump();
     });
   }

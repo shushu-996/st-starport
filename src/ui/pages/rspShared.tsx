@@ -1,3 +1,4 @@
+import { useCardOverlay } from './CardLocalNav';
 /**
  * 正则 / 脚本 / 扩展三页共享轻量化 UI 组件：
  * - RspModal：Portal 弹窗（自动继承星港与第三方主题变量，支持 Esc 与遮罩关闭）
@@ -10,7 +11,67 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { searchKey } from '../../core/text';
+import { toast } from '../../st/st';
 import { ImeSearchInput } from './LibraryWorkbench';
+
+export interface RspToggleFeedback {
+  section: boolean;
+  checked: boolean;
+  leaving: boolean;
+}
+
+type ToggleTicket = RspToggleFeedback & { timer?: number };
+
+/** 仅在开关会改变所在分区的列表里使用。立即写入，原行先留一下，让拨动看得见。 */
+export function useRspToggleFeedback() {
+  const [rows, setRows] = useState(() => new Map<string, RspToggleFeedback>());
+  const writes = useRef(new Map<string, Promise<boolean>>());
+  const pending = useRef(new Map<string, ToggleTicket>());
+  useEffect(() => () => {
+    pending.current.forEach(ticket => window.clearTimeout(ticket.timer));
+    pending.current.clear();
+  }, []);
+
+  const toggle = async (
+    key: string,
+    { scope, section, checked, running = checked }: { scope: string; section: boolean; checked: boolean; running?: boolean },
+    save: () => Promise<boolean>,
+  ) => {
+    const start = performance.now();
+    const old = pending.current.get(key);
+    window.clearTimeout(old?.timer);
+    const from = old?.section ?? section;
+    const ticket: ToggleTicket = { section: from, checked, leaving: from !== running };
+    pending.current.set(key, ticket);
+    setRows(new Map(pending.current));
+
+    // 同一来源的正则会写整张表。只等前一次写入，不等动画，也不锁住其他开关。
+    const previous = writes.current.get(scope);
+    const write = async () => {
+      try {
+        if (previous) await previous;
+        return await save();
+      } catch {
+        toast('warning', '开关未能保存，请重试。');
+        return false;
+      }
+    };
+    const request = write();
+    writes.current.set(scope, request);
+    const ok = await request;
+    if (writes.current.get(scope) === request) writes.current.delete(scope);
+
+    if (pending.current.get(key) !== ticket) return false; // 已经反向拨回或离开这页
+    const release = () => {
+      pending.current.delete(key);
+      setRows(new Map(pending.current));
+    };
+    if (!ok) release();
+    else ticket.timer = window.setTimeout(release, Math.max(50, 300 - (performance.now() - start)));
+    return ok;
+  };
+  return { rows, toggle };
+}
 
 export function RspModal({
   title,
@@ -25,18 +86,20 @@ export function RspModal({
   footer?: ComponentChildren;
   wide?: boolean;
 }) {
+  const { host, backdrop } = useCardOverlay(onClose);
   useEffect(() => {
+    if (host) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, host]);
 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div class="stn-scope stm-rsp-backdrop" onClick={onClose}>
+    <div ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={onClose}>
       <div
         class={`stm-rsp-modal ${wide ? 'is-wide' : ''}`}
         role="dialog"
@@ -54,7 +117,7 @@ export function RspModal({
         {footer && <div class="stm-rsp-modal-foot">{footer}</div>}
       </div>
     </div>,
-    document.body,
+    host ?? document.body,
   );
 }
 

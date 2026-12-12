@@ -4,13 +4,13 @@
  * - 支持一键同步「柏宝绘」与「智绘姬 (st-chatu8)」已存 Vibe 库（自动保留智绘姬 `vibeGroups` 分组与各自强度，内容指纹去重）；
  * - 支持按分组筛选、点选叠加多张 Vibe、逐张调节参考强度（0.05~1.00）以及总强度 > 1 自动归一化。
  */
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import {
   checkVibeCompatibility,
   naiSupportsVibes,
   vibeModelKey,
 } from '../../core/vibe';
-import { askText, confirmText, toast, type VibeItem } from '../../st/st';
+import { askText, confirmText, settings, saveSettings, toast, type VibeItem } from '../../st/st';
 import {
   activeVibeItems,
   allVibeItems,
@@ -35,6 +35,9 @@ import {
 } from '../../tools/illust/vibeRuntime';
 import { Tag, Toggle } from '../common';
 import { Section } from './parts';
+import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
+import { useStudioMobile } from '../useStudioMobile';
 
 function resolveThumbSrc(path?: string): string {
   if (!path) return '';
@@ -61,12 +64,76 @@ export function VibeSection() {
   const [encodingItemId, setEncodingItemId] = useState<string | null>(null);
   const [syncingC8, setSyncingC8] = useState(false);
 
-  const groups = [...new Set(vibes.map((v) => (v.group || '').trim()).filter(Boolean))];
-  const visibleVibes = groupFilter === '__all__'
-    ? vibes
-    : groupFilter === '__ungrouped__'
-      ? vibes.filter((v) => !(v.group || '').trim())
-      : vibes.filter((v) => (v.group || '').trim() === groupFilter);
+  const mobile = useStudioMobile();
+  const [query, setQuery] = useState('');
+  const [groupQuery, setGroupQuery] = useState('');
+  const [newGroup, setNewGroup] = useState('');
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [removingGroup, setRemovingGroup] = useState<string>();
+  const [removingVibe, setRemovingVibe] = useState(false);
+  const [assignGroup, setAssignGroup] = useState<string>();
+  const [assignQuery, setAssignQuery] = useState('');
+  // 更新归类同时会写 updatedAt。抽屉打开期间固定展示顺序，避免边勾边跳行。
+  const assignmentOrder = useRef(new Map<string,number>());
+  const assignable: VibeItem[] = [];
+  if (assignGroup) {
+    const order = assignmentOrder.current;
+    for (const vibe of vibes) {
+      if (!order.has(vibe.id)) order.set(vibe.id,order.size);
+      if ([vibe.name,vibe.group].some(t=>t?.toLowerCase().includes(assignQuery.trim().toLowerCase()))) assignable.push(vibe);
+    }
+    assignable.sort((a,b)=>order.get(a.id)!-order.get(b.id)!);
+  }
+  const [preview, setPreview] = useState<VibeItem>();
+  const [editing, setEditing] = useState<VibeItem>();
+  const [groupEditor, setGroupEditor] = useState<{old?: string; name: string}>();
+  const prefs = settings().vibeGroupPrefs ?? {names:[],pinned:[],recent:[]};
+  const groups = [...new Set([...prefs.names, ...vibes.map(v => (v.group || '').trim()).filter(Boolean)])];
+  const quickGroups = [...new Set([groupFilter, ...prefs.pinned, ...prefs.recent, ...groups])]
+    .filter(group=>groups.includes(group)).slice(0,3);
+  const matchingGroups = groupsOpen ? [...new Set([...prefs.pinned, ...prefs.recent, ...groups])]
+    .filter(group => groups.includes(group) && (!pinnedOnly || prefs.pinned.includes(group)) &&
+      group.toLowerCase().includes(groupQuery.trim().toLowerCase())) : [];
+  const search = query.trim().toLowerCase();
+  const visibleVibes = vibes.filter(v => search
+    ? [v.name,v.group].some(text=>text?.toLowerCase().includes(search))
+    : groupFilter==='__all__' || (v.group || '') === (groupFilter==='__ungrouped__' ? '' : groupFilter));
+  function storeGroups(patch: Partial<typeof prefs>) {
+    settings().vibeGroupPrefs = {...prefs,...patch};
+    saveSettings();
+    bumpIllust();
+  }
+  function selectGroup(group: string) {
+    setQuery('');
+    setGroupFilter(group);
+    if (groups.includes(group)) storeGroups({recent:[group,...prefs.recent.filter(name=>name!==group)].slice(0,50)});
+  }
+  function renameGroup(old: string | undefined, name: string) {
+    name = name.trim();
+    if (!name || old === name) return false;
+    if (['未分组','__all__','__ungrouped__'].includes(name) || groups.includes(name)) {toast('warning','已有同名分组');return false;}
+    if (old) {
+      for (const vibe of vibes.filter(v=>v.group===old)) updateVibeMeta(vibe.id,{group:name});
+      if (groupFilter===old) setGroupFilter(name);
+    }
+    storeGroups({
+      names:[...prefs.names.filter(group=>group!==old),name],
+      pinned:old?prefs.pinned.map(group=>group===old?name:group):[name,...prefs.pinned],
+      recent:old?prefs.recent.map(group=>group===old?name:group):[name,...prefs.recent].slice(0,50),
+    });
+    setGroupEditor(undefined);
+    return true;
+  }
+  function deleteGroup(group: string) {
+    setRemovingGroup(undefined);
+    for (const vibe of vibes.filter(v=>v.group===group)) updateVibeMeta(vibe.id,{group:''});
+    if (groupFilter===group) setGroupFilter('__ungrouped__');
+    storeGroups({
+      names:prefs.names.filter(name=>name!==group), pinned:prefs.pinned.filter(name=>name!==group),
+      recent:prefs.recent.filter(name=>name!==group),
+    });
+  }
 
   const onPickImageToEncode = () => {
     if (encodingBusy) return;
@@ -143,9 +210,10 @@ export function VibeSection() {
     updateVibeMeta(v.id, { name: nextName });
   };
 
-  const onDeleteVibe = async (v: VibeItem) => {
-    if (!(await confirmText('删除 Vibe', `确定从星绘移除 Vibe「${v.name}」吗？（不会影响柏宝绘或智绘姬内的原数据）`, '移除'))) return;
+  const onDeleteVibe = async (v: VibeItem, confirmed = false) => {
+    if (!confirmed && !(await confirmText('删除 Vibe', `确定从星绘移除 Vibe「${v.name}」吗？（不会影响柏宝绘或智绘姬内的原数据）`, '移除'))) return;
     await deleteVibeById(v.id, bumpIllust);
+    setEditing(current=>current?.id===v.id?undefined:current);
     toast('success', `已移除 Vibe「${v.name}」`);
   };
 
@@ -167,7 +235,7 @@ export function VibeSection() {
           ? `已启用 ${activeList.length} / ${vibes.length} 张 · 叠加固定画风笔触与色调氛围`
           : `共 ${vibes.length} 张 · 支持原图编码、.naiv4vibe 导入及柏宝绘/智绘姬无损同步`
       }
-      actions={
+      actions={!mobile &&
         <span class="stm-sec-act-group">
           <button
             type="button"
@@ -196,6 +264,13 @@ export function VibeSection() {
         </div>
       )}
 
+      {mobile && <div class="sp-vibe-actions">
+        <button class="stn-btn stn-btn-small stn-btn-primary" type="button" disabled={encodingBusy} onClick={onPickImageToEncode}>
+          {encodingBusy ? '编码中…' : '+ 图片编码'}
+        </button>
+        <button class="stn-btn stn-btn-small" type="button" onClick={onImportFiles}>导入 .naiv4vibe</button>
+      </div>}
+
       {(bbi.summary.vibeCount > 0 || c8.summary.vibeCount > 0) && (
         <div class="stm-vibe-sync-bar">
           <small class="stn-muted">从已有插件无损同步 Vibe 编码（免重扣 Anlas）：</small>
@@ -223,40 +298,46 @@ export function VibeSection() {
         </div>
       )}
 
-      {vibes.length === 0 ? (
+      {vibes.length === 0 && !mobile ? (
         <small class="stn-muted">
           尚未添加 Vibe 参考图。点右上角「+ 图片编码」上传喜欢的画风参考图，或直接「导入文件」载入 <code>.naiv4vibe</code> / <code>.naiv4vibebundle</code>。
         </small>
       ) : (
         <>
+          {mobile && <div class="sp-vibe-search">
+            <ApiSearch value={query} onChange={setQuery} placeholder="搜索 Vibe 名称或分组名…" />
+            <label title="总强度超过 1 时自动按比例降低"><input type="checkbox" checked={cfg.naiNormalizeVibeStrength!==false}
+              onChange={e=>updateIllustConfig({naiNormalizeVibeStrength:e.currentTarget.checked})}/> 归一化</label>
+          </div>}
           <div class="stm-vibe-toolbar">
             <div class="stm-vibe-groups">
               <button
                 type="button"
                 class={`stm-quick-pill ${groupFilter === '__all__' ? 'on' : ''}`}
-                onClick={() => setGroupFilter('__all__')}
+                onClick={() => selectGroup('__all__')}
               >
                 全部 ({vibes.length})
               </button>
-              {groups.map((g) => (
+              {(mobile ? quickGroups : groups).map((g) => (
                 <button
                   key={g}
                   type="button"
                   class={`stm-quick-pill ${groupFilter === g ? 'on' : ''}`}
-                  onClick={() => setGroupFilter(g)}
+                  onClick={() => selectGroup(g)}
                 >
-                  {g}
+                  {mobile && prefs.pinned.includes(g) && '★ '}{g}
                 </button>
               ))}
-              {groups.length > 0 && vibes.some((v) => !(v.group || '').trim()) && (
+              {(mobile || (groups.length > 0 && vibes.some(v=>!v.group?.trim()))) && (
                 <button
                   type="button"
                   class={`stm-quick-pill ${groupFilter === '__ungrouped__' ? 'on' : ''}`}
-                  onClick={() => setGroupFilter('__ungrouped__')}
+                  onClick={() => selectGroup('__ungrouped__')}
                 >
                   未分组
                 </button>
               )}
+              {mobile && <button type="button" class="stn-linkbtn" onClick={()=>setGroupsOpen(true)}>全部 {groups.length} 组 ›</button>}
             </div>
 
             <div class="stm-vibe-toolbar-end">
@@ -269,13 +350,13 @@ export function VibeSection() {
                   取消全选
                 </button>
               )}
-              <label class="stm-vibe-norm-toggle" title="同时勾选多张 Vibe 且强度总和超过 1 时，自动按比例压回 1，避免画面过曝崩坏">
+              {!mobile && <label class="stm-vibe-norm-toggle" title="同时勾选多张 Vibe 且强度总和超过 1 时，自动按比例压回 1，避免画面过曝崩坏">
                 <span>强度归一化</span>
                 <Toggle
                   checked={cfg.naiNormalizeVibeStrength !== false}
                   onChange={(v) => updateIllustConfig({ naiNormalizeVibeStrength: v })}
                 />
-              </label>
+              </label>}
             </div>
           </div>
 
@@ -289,7 +370,8 @@ export function VibeSection() {
                   <div class="stm-vibe-card-top" onClick={() => toggleVibeActive(v.id)}>
                     <div class="stm-vibe-thumb">
                       {thumbSrc ? (
-                        <img src={thumbSrc} alt={v.name} loading="lazy" />
+                        <button class="sp-vibe-image" type="button" aria-label={`查看 ${v.name}`}
+                          onClick={e=>{e.stopPropagation();setPreview(v);}}><img src={thumbSrc} alt={v.name} loading="lazy" /></button>
                       ) : (
                         <i class="fa-solid fa-palette" />
                       )}
@@ -336,7 +418,7 @@ export function VibeSection() {
                       <b class="stm-vibe-str-val">{v.strength.toFixed(2)}</b>
                     </label>
                     <div class="stm-vibe-card-acts">
-                      <button type="button" class="stn-iconbtn" title="重命名" onClick={() => { void onRenameVibe(v); }}>
+                      <button type="button" class="stn-iconbtn" title="编辑" onClick={() => { if (mobile) setEditing({...v}); else void onRenameVibe(v); }}>
                         <i class="fa-solid fa-pen" />
                       </button>
                       <button type="button" class="stn-iconbtn" title="导出 .naiv4vibe 文件" onClick={() => { void exportVibeToFile(v.id); }}>
@@ -353,6 +435,103 @@ export function VibeSection() {
           </div>
         </>
       )}
+      {preview && <ApiDialog title={preview.name} onClose={()=>setPreview(undefined)}>
+        <img class="sp-vibe-preview" src={resolveThumbSrc(preview.thumbnailPath)} alt={preview.name}/>
+      </ApiDialog>}
+      {editing && <IllustMobileSheet title="编辑 Vibe 与分组" onClose={()=>setEditing(undefined)}
+        footer={<>
+          <button type="button" class="sp-im-btn danger" onClick={()=>setRemovingVibe(true)}>移除</button>
+          <button type="button" class="sp-im-btn primary" disabled={!editing.name.trim()} onClick={()=>{
+            updateVibeMeta(editing.id,{name:editing.name.trim(),group:editing.group?.trim() || ''});
+            setVibeStrength(editing.id,editing.strength);
+            setEditing(undefined);
+          }}>保存设置</button>
+        </>}>
+        <div class="sp-im-card">
+          <label class="sp-im-field">Vibe 名称
+            <input class="sp-im-input" placeholder="输入名称" value={editing.name} onInput={e=>setEditing({...editing,name:e.currentTarget.value})}/>
+          </label>
+          <label class="sp-im-field">
+            <span class="sp-im-between">所属分组 <small class="sp-im-hint">留空则归入未分组</small></span>
+            <input class="sp-im-input" placeholder="输入或选择分组" value={editing.group || ''} onInput={e=>setEditing({...editing,group:e.currentTarget.value})}/>
+          </label>
+          <div class="sp-im-chips">{[...groups,''].map(group=>
+            <button key={group} type="button" class="sp-im-chip" aria-pressed={(editing.group || '')===group}
+              onClick={()=>setEditing({...editing,group})}><span>{group||'未分组'}</span></button>)}</div>
+          <label class="sp-im-field">
+            <span class="sp-im-between">默认参考强度 <b style={{color:'var(--im-blue)'}}>{editing.strength.toFixed(2)}</b></span>
+            <input type="range" min={0.05} max={1} step={0.05} style={{width:'100%',accentColor:'var(--im-blue)'}} value={editing.strength}
+              onInput={e=>setEditing({...editing,strength:e.currentTarget.valueAsNumber})}/>
+          </label>
+        </div>
+      </IllustMobileSheet>}
+      {groupsOpen && <IllustMobileSheet full title={`全部 Vibe 分组 (${groups.length})`} onClose={()=>setGroupsOpen(false)}
+        footer={<button type="button" class="sp-im-btn primary" onClick={()=>setGroupsOpen(false)}>完成</button>}>
+        <div class="sp-im-card" style={{gap:8}}>
+          <div class="sp-im-between"><b>新建 Vibe 分组</b><small class="sp-im-hint">标星 ★ 的分组会优先置顶到首页</small></div>
+          <div class="sp-im-row">
+            <input class="sp-im-input" aria-label="新分组名" placeholder="输入新分组名，如：厚涂光影 / 胶片人像" value={newGroup}
+              onInput={e=>setNewGroup(e.currentTarget.value)}/>
+            <button type="button" class="sp-im-btn primary" style={{height:33,padding:'0 12px'}} disabled={!newGroup.trim()} onClick={()=>{
+              if (renameGroup(undefined,newGroup)) {setNewGroup('');setGroupQuery('');setPinnedOnly(false);}
+            }}>+ 新建</button>
+          </div>
+        </div>
+        <div class="sp-im-row" style={{gap:6}}>
+          <input class="sp-im-input" style={{background:'var(--im-card)'}} value={groupQuery} onInput={e=>setGroupQuery(e.currentTarget.value)}
+            placeholder={`搜索 ${groups.length} 个分组名称…`}/>
+          <div class="sp-im-seg blue" style={{width:104,flexShrink:0}} role="group" aria-label="筛选分组">
+            <button type="button" aria-pressed={!pinnedOnly} onClick={()=>setPinnedOnly(false)}>全部</button>
+            <button type="button" aria-pressed={pinnedOnly} onClick={()=>setPinnedOnly(true)}>★ 置顶</button>
+          </div>
+        </div>
+        <div class="sp-im-card" style={{gap:7}}>
+          <div class="sp-im-between"><b class="sp-im-card-title">分组列表 ({matchingGroups.length})</b><small class="sp-im-hint">点组名直达筛选 · 删组不删图</small></div>
+          {!matchingGroups.length && <span class="sp-im-sub">未搜到匹配的分组。</span>}
+          {matchingGroups.map(group=>{
+            const pinned = prefs.pinned.includes(group);
+            const count = vibes.filter(v=>v.group===group).length;
+            return <div class="sp-im-item sp-im-group" key={group} aria-current={groupFilter===group}>
+              <button type="button" class="sp-im-btn icon" aria-label={pinned?'取消置顶':'置顶'} aria-pressed={pinned}
+                onClick={()=>storeGroups({pinned:pinned?prefs.pinned.filter(name=>name!==group):[group,...prefs.pinned]})}>★</button>
+              <button class="sp-im-link" type="button" onClick={()=>{selectGroup(group);setGroupsOpen(false);}}>
+                <span>{group}</span><small class={count?'has-items':''}>{count} 张</small>
+              </button>
+              <button class="sp-im-btn sm tint" type="button" onClick={()=>{assignmentOrder.current.clear();setAssignQuery('');setAssignGroup(group);}}>归类</button>
+              <button class="sp-im-btn sm" style={{background:'var(--im-card)'}} type="button" onClick={()=>setGroupEditor({old:group,name:group})}>改名</button>
+              <button type="button" class="sp-im-btn sm danger" onClick={()=>setRemovingGroup(group)}>删</button>
+            </div>;
+          })}
+        </div>
+      </IllustMobileSheet>}
+      {groupEditor && <IllustMobileSheet title="重命名分组" onClose={()=>setGroupEditor(undefined)}
+        footer={<>
+          <button type="button" class="sp-im-btn" onClick={()=>setGroupEditor(undefined)}>取消</button>
+          <button type="button" class="sp-im-btn primary" disabled={!groupEditor.name.trim()}
+            onClick={()=>renameGroup(groupEditor.old,groupEditor.name)}>确认改名</button>
+        </>}>
+        <div class="sp-im-card"><label class="sp-im-field">新分组名称
+          <input class="sp-im-input" value={groupEditor.name} onInput={e=>setGroupEditor({...groupEditor,name:e.currentTarget.value})}/>
+        </label></div>
+      </IllustMobileSheet>}
+      {assignGroup && <IllustMobileSheet title={`归类到「${assignGroup}」`} onClose={()=>setAssignGroup(undefined)}
+        footer={<button type="button" class="sp-im-btn primary" onClick={()=>setAssignGroup(undefined)}>完成归类</button>}>
+        <div class="sp-im-card" style={{gap:7}}>
+          <input class="sp-im-input" value={assignQuery} onInput={e=>setAssignQuery(e.currentTarget.value)} placeholder="搜索要归类的 Vibe 名称…"/>
+          <div class="sp-im-sub">勾选即归入「{assignGroup}」，取消勾选则退回未分组：</div>
+          {assignable.map(v=>
+            <label key={v.id} class="sp-im-item">
+              <input type="checkbox" checked={v.group===assignGroup} onChange={e=>updateVibeMeta(v.id,{group:e.currentTarget.checked?assignGroup:''})}/>
+              <span class="sp-im-vibe-thumb">{v.thumbnailPath && <img src={resolveThumbSrc(v.thumbnailPath)} alt="" loading="lazy"/>}</span>
+              <span class="sp-im-item-text"><b>{v.name}</b><small>当前：{v.group || '未分组'}</small></span>
+            </label>)}
+        </div>
+      </IllustMobileSheet>}
+      {removingGroup && <IllustSheetConfirm title="删除分组" message={`「${removingGroup}」里的参考图将移到未分组。`}
+        onClose={()=>setRemovingGroup(undefined)} onConfirm={()=>deleteGroup(removingGroup)}/>}
+      {removingVibe && editing && <IllustSheetConfirm title="删除 Vibe" label="移除"
+        message={`确定从星绘移除 Vibe「${editing.name}」吗？（不会影响柏宝绘或智绘姬内的原数据）`}
+        onClose={()=>setRemovingVibe(false)} onConfirm={()=>{setRemovingVibe(false); void onDeleteVibe(editing,true);}}/>}
     </Section>
   );
 }

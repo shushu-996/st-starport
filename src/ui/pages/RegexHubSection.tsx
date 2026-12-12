@@ -1,3 +1,4 @@
+import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 正则页核心视图：
  * - RegexHubSection：「当前生效」主卡片（来源分段 + 多分组可搜索弹层 + 双可折叠状态区 + 统一整理模式 + ✨ 一键分组 + 迁移/备份删除）
@@ -10,7 +11,9 @@ import { confirmText, currentCharacter, toast } from '../../st/st';
 import {
   allCharacters,
   archiveVersion,
+  currentPresetName,
   moveRegex,
+  presetApi,
   presetNames,
   thumbnailUrl,
 } from '../../tools/cards/cards';
@@ -48,6 +51,7 @@ import {
   RspModal,
   RspSearchBtn,
   RspStatusBar,
+  useRspToggleFeedback,
   type GroupOption,
 } from './rspShared';
 
@@ -617,18 +621,22 @@ export function SubRegexManagerModal({
   );
 }
 
-export function RegexHubSection() {
+export function RegexHubSection({ initialScope, initialId, globalOnly }: { initialScope?: RegexScope; initialId?: string; globalOnly?: boolean } = {}) {
+  const local = useCardLocal();
   const tick = regexHubTick.value;
   const char = currentCharacter();
   const report = envReport.value;
   const [items, setItems] = useState<UnifiedRegexItem[]>([]);
   const [loadedKey, setLoadedKey] = useState('');
+  const feedback = useRspToggleFeedback();
+  const latest = useRef(items);
+  latest.current = items;
   const [loadError, setLoadError] = useState(false);
   const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, tick]);
   // 仅首次加载未完成时显示骨架占位；后续开关/保存触发的静默同步原位更新，绝不把列表清空闪回「正在读取…」
   const loading = loadedKey === '';
 
-  const [scope, setScope] = useState<'all' | RegexScope>('all');
+  const [scope, setScope] = useState<'all' | RegexScope>(globalOnly ? 'global' : initialScope ?? 'all');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -646,8 +654,8 @@ export function RegexHubSection() {
   const [autoGroupOpen, setAutoGroupOpen] = useState(false);
   const [migrateOpen, setMigrateOpen] = useState(false);
 
-  const request = requestedRegex.value;
-  const pendingRevealKey = useRef<string | null>(null);
+  const request = local || globalOnly ? null : requestedRegex.value;
+  const pendingRevealKey = useRef<string | null>(initialId && initialScope ? `${initialScope}:${initialId}` : null);
 
   useEffect(() => {
     if (!request || requestedRegex.peek() !== request) return;
@@ -664,8 +672,9 @@ export function RegexHubSection() {
   useEffect(() => {
     let active = true;
     void loadAllScopedRegexes().then(
-      (next) => {
+      (loaded) => {
         if (!active) return;
+        const next = globalOnly ? loaded.filter(item => item.scope === 'global') : loaded;
         setItems(next);
         setLoadError(false);
         setLoadedKey(loadKey);
@@ -685,7 +694,7 @@ export function RegexHubSection() {
     return () => {
       active = false;
     };
-  }, [loadKey]);
+  }, [loadKey, globalOnly]);
 
   const globalItems = useMemo(() => items.filter((x) => x.scope === 'global'), [items]);
 
@@ -723,8 +732,9 @@ export function RegexHubSection() {
     });
   }, [items, scope, showGroupFilter, groupFilter, qKey]);
 
-  const activeItems = useMemo(() => shown.filter((x) => x.enabled), [shown]);
-  const inactiveItems = useMemo(() => shown.filter((x) => !x.enabled), [shown]);
+  const section = (it: UnifiedRegexItem) => feedback.rows.get(itemKey(it))?.section ?? it.enabled;
+  const activeItems = useMemo(() => shown.filter(section), [shown, feedback.rows]);
+  const inactiveItems = useMemo(() => shown.filter((x) => !section(x)), [shown, feedback.rows]);
   const effectiveActiveOpen = qKey ? true : activeOpen;
   const effectiveInactiveOpen = qKey ? true : inactiveOpen;
 
@@ -751,10 +761,24 @@ export function RegexHubSection() {
     setPickedKeys((cur) => (cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key]));
   };
 
-  const toggleOne = async (it: UnifiedRegexItem, on: boolean) => {
-    const next = items.map((x) => (itemKey(x) === itemKey(it) ? { ...x, enabled: on } : x));
-    setItems(next);
-    await saveScopedRegexes(it.scope, next, { redraw: regexAffectsDisplay(it) });
+  const toggleOne = (it: UnifiedRegexItem, on: boolean) => {
+    const key = itemKey(it);
+    const owner = () => it.scope === 'preset' ? JSON.stringify([presetApi(), currentPresetName()])
+      : it.scope === 'character' ? currentCharacter()?.avatar : 'global';
+    const target = owner();
+    return feedback.toggle(key, { scope: it.scope, section: it.enabled, checked: on }, async () => {
+      // 连点时从最新确认的表开始，避免前一次失败的开关被下一次整表保存带上。
+      const list = latest.current;
+      const current = list.find(x => itemKey(x) === key);
+      if (!current || owner() !== target) return false;
+      const update = (x: UnifiedRegexItem) => itemKey(x) === key ? { ...x, enabled: on } : x;
+      const next = list.map(update);
+      if (!await saveScopedRegexes(it.scope, next, { redraw: regexAffectsDisplay(current) })) return false;
+      if (owner() !== target) return false;
+      latest.current = latest.current === list ? next : latest.current.map(update);
+      setItems(latest.current);
+      return true;
+    });
   };
 
   const moveWithinScope = async (it: UnifiedRegexItem, dir: -1 | 1) => {
@@ -895,17 +919,18 @@ export function RegexHubSection() {
     }
   };
 
-  const enabledTotal = items.filter((x) => x.enabled).length;
+  const enabledTotal = items.filter(section).length;
   const groupTriggerLabel =
     groupFilter === 'ALL' ? '全部' : groupFilter === UNGROUPED_KEY ? '未分组' : groupFilter;
 
   const renderRow = (it: UnifiedRegexItem) => {
     const key = itemKey(it);
+    const change = feedback.rows.get(key);
     const picked = pickedSet.has(key);
-    const sameScope = items.filter((x) => x.scope === it.scope);
+    const sameScope = batchMode ? items.filter((x) => x.scope === it.scope) : [];
     const scopeIdx = sameScope.findIndex((x) => x.id === it.id);
     return (
-      <div key={key} class={`stm-rsp-row ${it.enabled ? '' : 'dim'}`}>
+      <div key={key} class={`stm-rsp-row ${it.enabled ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
         {batchMode && (
           <button
             type="button"
@@ -952,7 +977,7 @@ export function RegexHubSection() {
             </button>
           </span>
         ) : (
-          <Toggle checked={it.enabled} onChange={(on) => void toggleOne(it, on)} title={`开 / 关「${it.name}」`} />
+          <Toggle checked={change?.checked ?? it.enabled} onChange={(on) => void toggleOne(it, on)} title={`开 / 关「${it.name}」`} />
         )}
       </div>
     );
@@ -998,9 +1023,9 @@ export function RegexHubSection() {
 
         <div class="stm-rsp-card-meta-row">
           <span class="stm-rsp-muted-sm">启用 {enabledTotal} / {items.length}</span>
-          <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
+          {!local && <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeExtensionSection('.regex_settings')}>
             原生正则面板 ↗
-          </button>
+          </button>}
         </div>
 
         {(searchOpen || Boolean(q)) && (
@@ -1017,7 +1042,7 @@ export function RegexHubSection() {
 
         <div class="stm-rsp-filter-row">
           <div class="stm-rsp-scope-seg" role="tablist" aria-label="正则来源筛选">
-            {SCOPE_TABS.map((tab) => (
+            {SCOPE_TABS.filter(tab => !globalOnly || tab.id === 'global').map((tab) => (
               <button
                 key={tab.id}
                 type="button"
