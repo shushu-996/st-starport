@@ -357,6 +357,8 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
   const [manualQuoteOpen, setManualQuoteOpen] = useState(false);
   const [exportingCardId, setExportingCardId] = useState<string | null>(null);
 
+  const [memoPins, setMemoPins] = useState(false);
+  const [quotePins, setQuotePins] = useState(false);
   const shownMemos = useMemo(
     () =>
       filterMemos(allMemos, {
@@ -364,8 +366,8 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
         group: memoGroup,
         scope: currentCard ? memoScope : 'all',
         currentAvatar: currentCard?.avatar,
-      }),
-    [allMemos, memoQuery, memoGroup, memoScope, currentCard?.avatar],
+      }).filter(m => !memoPins || m.pinned),
+    [memoPins, allMemos, memoQuery, memoGroup, memoScope, currentCard?.avatar],
   );
 
   const quoteChars = useMemo(() => {
@@ -377,8 +379,8 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
   }, [allQuotes]);
 
   const shownQuotes = useMemo(
-    () => filterQuotes(allQuotes, { query: quoteQuery, charName: quoteChar }),
-    [allQuotes, quoteQuery, quoteChar],
+    () => filterQuotes(allQuotes, { query: quoteQuery, charName: quoteChar }).filter(q => !quotePins || q.pinned),
+    [quotePins, allQuotes, quoteQuery, quoteChar],
   );
 
   const handleAddGroup = async () => {
@@ -549,13 +551,18 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
               )}
             </div>
 
-            <input
+            <div class="stm-pin-search">
+              <input
               type="search"
               class="text_pole stn-input stm-nb-search"
               placeholder="搜索小剧场标题、指令内容或角色名…"
               value={memoQuery}
               onInput={(e) => setMemoQuery((e.currentTarget as HTMLInputElement).value)}
             />
+              <button type="button" aria-pressed={memoPins} onClick={() => setMemoPins(!memoPins)}>
+                <i class="fa-solid fa-thumbtack" aria-hidden="true" /> 只看置顶
+              </button>
+            </div>
           </div>
 
           {shownMemos.length === 0 ? (
@@ -677,13 +684,18 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
               </div>
             )}
 
-            <input
+            <div class="stm-pin-search">
+              <input
               type="search"
               class="text_pole stn-input stm-nb-search"
               placeholder="搜索摘录原句、批注或角色名…"
               value={quoteQuery}
               onInput={(e) => setQuoteQuery((e.currentTarget as HTMLInputElement).value)}
             />
+              <button type="button" aria-pressed={quotePins} onClick={() => setQuotePins(!quotePins)}>
+                <i class="fa-solid fa-thumbtack" aria-hidden="true" /> 只看置顶
+              </button>
+            </div>
           </div>
 
           {shownQuotes.length === 0 ? (

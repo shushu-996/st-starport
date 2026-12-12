@@ -28,14 +28,15 @@ export function DrawSheet({ title, onClose, children }: {
       <section class="stm-current-sheet stm-draw-sheet" ref={sheet} role="dialog" aria-label={title} tabIndex={-1}
         onKeyDown={e => {
           if (e.key !== 'Tab') return;
-          const elements = e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled])');
-          const last = elements[elements.length - 1];
-          if (e.shiftKey && (e.target === elements[0] || e.target === e.currentTarget)) {
+          const elements = e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled])');
+          const visible = Array.from(elements).filter(el => el.getClientRects().length);
+          const last = visible[visible.length - 1];
+          if (e.shiftKey && (e.target === visible[0] || e.target === e.currentTarget)) {
             e.preventDefault();
             last.focus();
           } else if (!e.shiftKey && e.target === last) {
             e.preventDefault();
-            elements[0].focus();
+            visible[0].focus();
           }
         }}>
         <header><b>{title}</b>

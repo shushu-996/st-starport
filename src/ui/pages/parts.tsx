@@ -1,3 +1,4 @@
+import { CoverView } from '../current/CoverView';
 /**
  * 「这张卡」页面用到的各个分区（原「角色档案 · 这张卡」）。
  */
@@ -336,11 +337,16 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
       {options?.hint && <small>{options.hint}</small>}
     </button>
   );
-  if (inline === 'cover') return <div class="stm-current-photo stm-card-more-content">
-    <img src={'/characters/' + encodeURIComponent(info.avatar)} alt={info.name} />
-    {item('fa-image', '更换封面头像', () => native(() => triggerNativeCharButton('#add_avatar_button')))}
-    {onAvatarRotation && item('fa-images', '头像轮换', onAvatarRotation)}
-  </div>;
+  if (inline === 'cover') return <CoverView key={info.avatar} avatar={info.avatar} name={info.name}
+    rotate={onAvatarRotation} upload={file => native(() => {
+      if (!file) return triggerNativeCharButton('#add_avatar_button');
+      const input = document.querySelector<HTMLInputElement>('input#add_avatar_button[type=file]');
+      if (!input) throw Error('找不到原生封面上传入口');
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })} />;
   const content = (open || inline) && <div class="stm-card-more-content">
     {inline && <>
       {item('fa-note-sticky', '备注与来源', () => openCurrent({ id: 'remarks' }))}
