@@ -1,0 +1,121 @@
+/* 星绘 06：手机编辑器与画廊大图。使用星绘弹层的配色与控件，不改变聊天楼层灯箱。 */
+@media (max-width: 899px) {
+  dialog.sp-im-sheet:is(.sp-rg-editor,.sp-rg-lightbox) {
+    inset: 0; width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0;
+    font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
+  }
+  dialog.sp-im-sheet:is(.sp-rg-editor,.sp-rg-lightbox) .sp-im-link {
+    background: transparent; color: var(--im-blue); border: 0; padding: 0; height: auto; font-size: 11.5px;
+  }
+  dialog.sp-im-sheet:is(.sp-rg-editor,.sp-rg-lightbox) .sp-im-link.danger { color: var(--im-danger); }
+  .sp-im-sheet.sp-rg-editor .sp-im-hd { gap: 6px; padding-top: calc(12px + env(safe-area-inset-top,0px)); }
+  .sp-im-sheet.sp-rg-editor .sp-im-ft { position: relative; }
+  .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-row { gap: 6px; }
+  .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-btn,
+  .sp-im-sheet.sp-rg-lightbox .sp-im-grid .sp-im-btn { height: 32px; padding: 0 11px; border-radius: 10px; }
+  .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-btn.primary { padding: 0 18px; }
+  .sp-rg-editor .sp-rg-notice {
+    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 5px); padding: 7px 12px;
+    color: var(--im-text); background: var(--im-card); text-align: center; border-radius: 10px; box-shadow: 0 2px 12px #10182823;
+  }
+  .sp-im-sheet.sp-rg-editor .sp-im-body { overflow-x: hidden; }
+  .sp-im-sheet.sp-rg-editor .sp-im-card b { font-weight: 600; }
+  .sp-im-sheet.sp-rg-editor .sp-im-card strong { font-size: 13px; }
+  .sp-im-sheet.sp-rg-editor .sp-rg-scope { gap: 8px; }
+  .sp-im-sheet.sp-rg-editor .sp-im-seg.blue { background: var(--im-seg); }
+  .sp-im-sheet.sp-rg-editor .sp-im-seg.blue > button { font-size: 12px; }
+  .sp-im-sheet.sp-rg-editor .sp-im-between .sp-im-seg { width: 146px; }
+  .sp-im-sheet.sp-rg-editor .sp-im-between .sp-im-seg > button { height: 24px; font-size: 11px; }
+  .sp-rg-editor .sp-rg-hint {
+    padding: 8px 10px; border-radius: 10px; background: var(--im-tint); color: var(--im-blue); font-size: 11.5px; line-height: 1.45;
+  }
+  .sp-im-sheet.sp-rg-editor :is(input,textarea,select).sp-im-input {
+    background: var(--im-soft) !important; color: var(--im-text) !important; border: 0 !important; font-size: 12.5px;
+  }
+  dialog.sp-im-sheet.sp-rg-editor :is(input,select).sp-im-input {
+    height: 36px !important; max-height: none !important; padding: 0 10px !important; border-radius: 10px !important;
+  }
+  dialog.sp-im-sheet.sp-rg-editor select.sp-im-input { appearance: auto; }
+  .sp-rg-editor .sp-rg-enable {
+    position: relative; flex: none; width: 36px; height: 20px; padding: 2px; margin: 0; cursor: pointer;
+    background: color-mix(in srgb,var(--im-text) 20%,var(--im-soft)); border: 0; border-radius: 99px; transition: background .18s;
+  }
+  .sp-rg-editor .sp-rg-enable::after {
+    content: ""; position: absolute; inset: 2px auto auto 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: white; transition: transform .18s;
+  }
+  .sp-rg-editor .sp-rg-enable[aria-checked=true] { background: var(--im-blue); }
+  .sp-rg-editor .sp-rg-enable[aria-checked=true]::after { transform: translateX(16px); }
+  .sp-rg-editor .sp-rg-ref {
+    display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 12px; background: var(--im-soft);
+  }
+  .sp-rg-editor .sp-rg-ref > :is(img,span) {
+    width: 66px; height: 84px; flex: none; object-fit: cover; border-radius: 10px; background: var(--im-card);
+  }
+  .sp-rg-editor .sp-rg-ref > span {
+    display: grid; place-items: center; border: 1.5px dashed var(--im-line); font-size: 11px; color: var(--im-muted); text-align: center;
+  }
+  .sp-rg-editor .sp-rg-ref > div,.sp-rg-editor .sp-rg-timeline {
+    flex: 1; display: flex; flex-direction: column; gap: 7px;
+  }
+  .sp-rg-editor .sp-rg-ref .sp-im-row { flex-wrap: wrap; gap: 5px; }
+  .sp-rg-editor .sp-rg-ref .sp-im-btn:not(.primary) { background: var(--im-card); }
+  .sp-rg-editor .sp-rg-ref .sp-im-row:last-child .sp-im-link:not(.danger) { font-size: 11px; }
+  dialog.sp-im-sheet.sp-rg-editor .sp-rg-timeline-toggle { color: var(--im-text); font-size: 13px; font-weight: 700; gap: 6px; }
+  .sp-rg-editor .sp-rg-timeline-toggle > span { color: var(--im-sub); transition: transform .18s; }
+  .sp-rg-editor .sp-rg-timeline-toggle[aria-expanded=true] > span { transform: rotate(90deg); }
+  .sp-rg-editor .sp-rg-timeline > .sp-im-row { background: var(--im-soft); border-radius: 10px; padding: 8px 10px; }
+  .sp-rg-editor .sp-rg-timeline .sp-im-row b {
+    flex: none; padding: 2px 7px; border-radius: 6px; background: var(--im-tint); color: var(--im-blue); font-size: 10.5px;
+  }
+  .sp-rg-editor .sp-rg-timeline .sp-im-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-rg-editor .sp-rg-timeline .sp-im-btn.icon { width: 24px; height: 24px; background: var(--im-card); }
+  dialog.sp-im-sheet.sp-rg-lightbox { background: #0c0f16; }
+  .sp-rg-lightbox .sp-lb-top {
+    flex: none; display: flex; align-items: center; gap: 7px; height: calc(48px + env(safe-area-inset-top,0px)); padding: env(safe-area-inset-top,0px) 12px 0;
+    color: #fff; background: linear-gradient(180deg,#0c0f16eb,transparent);
+  }
+  .sp-lb-top > strong { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-lb-top > span { flex: none; color: #ffffffad; background: #ffffff1f; padding: 2px 8px; border-radius: 99px; font-size: 11px; }
+  .sp-rg-lightbox :is(.sp-lb-top,.sp-lb-stage) button {
+    display: inline-flex; justify-content: center; align-items: center; flex: none; width: 30px; height: 30px; padding: 0; margin: 0;
+    color: white; background: #ffffff24; font-size: 13px; border-radius: 50%; border: none; cursor: pointer;
+  }
+  .sp-lb-stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 8px 14px 12px; min-height: 0; }
+  .sp-rg-lightbox .sp-lb-stage > img {
+    display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; min-height: 0; border-radius: 16px;
+    object-fit: contain; box-shadow: 0 14px 40px #0009;
+  }
+  .sp-rg-lightbox .sp-lb-stage > button {
+    position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px;
+    font-size: 20px; background: #0c0f1685; backdrop-filter: blur(4px);
+  }
+  .sp-lb-prev { left: 20px; }
+  .sp-lb-next { right: 20px; }
+  .sp-lb-badges { position: absolute; inset: 22px 28px auto; display: flex; gap: 7px; pointer-events: none; }
+  .sp-lb-badges span { border-radius: 99px; padding: 3px 9px; font-size: 11px; font-weight: 600; color: white; background: #0006; }
+  .sp-lb-badges span + span { margin-left: auto; }
+  .sp-lb-versions {
+    position: absolute; bottom: 18px; display: flex; align-items: center; gap: 8px; border-radius: 99px;
+    background: #0c0f1685; color: #fff; font-size: 11px;
+  }
+  .sp-lb-dock {
+    flex: none; display: flex; flex-direction: column; gap: 9px; border-radius: 20px 20px 0 0; box-shadow: 0 -8px 28px #0006;
+    background: var(--im-card); color: var(--im-text); padding: 12px 12px calc(14px + env(safe-area-inset-bottom,0px));
+    max-height: 60%; overflow-y: auto; overscroll-behavior: contain;
+  }
+  .sp-lb-dock > * { flex-shrink: 0; }
+  .sp-lb-meta { display: flex; flex-direction: column; flex: 1; }
+  .sp-lb-meta > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-lb-meta strong { font-size: 13px; font-weight: 700; }
+  .sp-lb-prompt {
+    padding: 8px 10px; border-radius: 10px; background: var(--im-soft); color: var(--im-sub); font-size: 11.5px; line-height: 1.48;
+    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22dvh; overflow-y: auto; user-select: text;
+  }
+  .sp-lb-prompt .sp-im-between { color: var(--im-text); margin-bottom: 4px; }
+  .sp-lb-prompt small { display: block; margin-top: 4px; }
+  .sp-rg-lightbox .sp-im-grid.sp-lb-secondary { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+  .sp-rg-lightbox .sp-lb-dock .sp-im-grid.sp-lb-secondary .sp-im-btn { height: 30px; font-size: 11.5px; }
+  .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child { padding-top: 2px; min-height: 22px; }
+  .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child > .danger { margin-left: auto; }
+}

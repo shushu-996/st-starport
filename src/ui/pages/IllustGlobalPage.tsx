@@ -1,10 +1,13 @@
 import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
-import { apiVaultEntries, readApiEntryKey } from '../../tools/studio/apiVault';
+import { apiVaultEntries, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { ApiDialog } from './ApiV5Parts';
+import { IllustMobileSheet } from '../IllustMobileSheet';
 import { MoreMenu } from '../Menu';
 import { StudioNumber } from '../StudioNumber';
 import { MobileStyles } from './MobileStyles';
+import { directorEntryUrl, matchDirectorEntry } from './directorConnection';
+import { MobileDirectorEditor } from './MobileDirectorEditor';
 import { useStudioMobile } from '../useStudioMobile';
 import { NaiFields, NaiSampler } from './NaiMobile';
 import { isNaiV5Medium } from '../../core/illust';
@@ -263,7 +266,7 @@ export function IllustGlobalPage() {
   }, []);
   const loadedStPreset = getLoadedStChatPresetName();
   const mobile = useStudioMobile();
-  const [editingDirector, setEditingDirector] = useState(false);
+  const [editingDirector, setEditingDirector] = useState<false | {vault?: ApiVaultEntry}>(false);
   const [picker,setPicker] = useState<'director'|'image'|null>(null);
   const medium = isNaiV5Medium(cfg.naiModel);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -305,6 +308,7 @@ export function IllustGlobalPage() {
     directorChannels.find((c) => c.url === cfg.directorApiUrl.trim() && c.key === cfg.directorApiKey.trim() && c.model === cfg.directorModel.trim());
   const [dirDraft, setDirDraft] = useState<{
     id: string;
+    vaultEntryId?: string;
     name: string;
     url: string;
     key: string;
@@ -369,6 +373,7 @@ export function IllustGlobalPage() {
   const styleJsonInputRef = useRef<HTMLInputElement>(null);
   const externalPluginsRef = useRef<HTMLDetailsElement>(null);
   const [showHowTo, setShowHowTo] = useState(false);
+  const [newMode, setNewMode] = useState<{name:string;spec:string}>();
   const [pickingRemoval, setPickingRemoval] = useState(false);
   const savedProfiles = allIllustProfiles();
   const privAddon = privateGalleryAddon.value;
@@ -696,10 +701,8 @@ export function IllustGlobalPage() {
     }
   };
 
-  const onCreateCustomDirectorMode = async () => {
-    const name = await askText('新建自定义导演分镜模式', `自定义分镜 ${dp.customModes.length + 1}`, '创建模式');
-    if (!name) return;
-    const created = createCustomDirectorMode(name, '');
+  const addDirectorMode = (name: string, spec: string) => {
+    const created = createCustomDirectorMode(name, spec);
     updateDirectorPresets((prev) => ({
       ...prev,
       activeModeId: created.id,
@@ -707,6 +710,15 @@ export function IllustGlobalPage() {
     }));
     setPromptModTab('naiSpec');
     toast('success', `已创建并切换至导演模式「${created.name}」`);
+  };
+
+  const onCreateCustomDirectorMode = async () => {
+    if (mobile) {
+      setNewMode({name:'', spec:''});
+      return;
+    }
+    const name = await askText('新建自定义导演分镜模式', `自定义分镜 ${dp.customModes.length + 1}`, '创建模式');
+    if (name) addDirectorMode(name, '');
   };
 
   const onRenameCustomDirectorMode = async (modeId: string, curName: string) => {
@@ -1229,6 +1241,7 @@ export function IllustGlobalPage() {
                 <button type="button" aria-label="更多操作" aria-expanded={more} onClick={() => setMore(!more)}>···</button>
                 {more && <div onClick={()=>setMore(false)}>
                   <button type="button" onClick={()=>openBonusBoxDialog(undefined,'draw')}>🎁 番外工坊</button>
+                  <button type="button" onClick={()=>void openNaiInspector({preferredTab:'params'})}>🔍 NAI 原图解析台</button>
                   <button type="button" onClick={()=>setShowHowTo(!showHowTo)}>📖 聊天里三种生图方式</button>
                   <button type="button" onClick={openExternalPlugins}>🔌 外部插件同步</button>
                   {!isGptMode && <>
@@ -1384,15 +1397,38 @@ export function IllustGlobalPage() {
 
         </>}
 
-        {mobile && showHowTo && (
-          <ApiDialog studioSheet title="聊天里三种生图方式" onClose={()=>setShowHowTo(false)}
-            footer={<button type="button" class="primary" onClick={()=>setShowHowTo(false)}>知道了</button>}>
-            <div class="sp-howto">
-              <div><b>1. 自动随楼出图</b><small>打开「剧情文生图」，再展开「触发与分镜」开启自动配图，角色回复后就会按剧情配图。</small></div>
-              <div><b>2. 划线精准生图</b><small>选中一段正文，点悬浮的「生图」。如果开启了拆词预览，可以先调整提示词再出图。</small></div>
-              <div><b>3. 番外特典盲盒</b><small>进入「番外工坊」手动抽取番外小卡，也可以开启随楼掉落。</small></div>
+        {mobile && newMode && (
+          <IllustMobileSheet title="新建导演分镜模式" onClose={()=>setNewMode(undefined)}
+            footer={<>
+              <button type="button" class="sp-im-btn" onClick={()=>setNewMode(undefined)}>取消</button>
+              <button type="button" class="sp-im-btn primary" disabled={!newMode.name.trim()}
+                onClick={()=>{addDirectorMode(newMode.name.trim(),newMode.spec.trim());setNewMode(undefined);}}>保存并启用</button>
+            </>}>
+            <div class="sp-im-card">
+              <label class="sp-im-field">模式名称
+                <input class="sp-im-input" placeholder="例如：电影宽银幕·特写" value={newMode.name}
+                  onInput={e=>setNewMode({...newMode,name:e.currentTarget.value})}/>
+              </label>
+              <label class="sp-im-field">构图与分镜说明
+                <textarea class="sp-im-input" placeholder="描述视角、景别与色彩倾向…" value={newMode.spec}
+                  onInput={e=>setNewMode({...newMode,spec:e.currentTarget.value})}/>
+              </label>
             </div>
-          </ApiDialog>
+          </IllustMobileSheet>
+        )}
+        {mobile && showHowTo && (
+          <IllustMobileSheet title="聊天里三种生图方式" onClose={()=>setShowHowTo(false)}
+            footer={<button type="button" class="sp-im-btn primary" onClick={()=>setShowHowTo(false)}>知道了</button>}>
+            <div class="sp-im-card">
+              {[
+                ['1. 自动随楼出图','开启「剧情文生图」和自动配图后，每次角色回复自动分析剧情并配图。'],
+                ['2. 划线精准生图','在聊天消息里框选任意一段描写，点悬浮「生图」即可自动拆词并在微调弹窗里确认出图。'],
+                ['3. 番外特典盲盒','脱离主线低气压，随时手动抽取或随楼掉落平行世界番外小卡。'],
+              ].map(([title, details])=><div class="sp-im-item" key={title}>
+                <div class="sp-im-item-text"><b>{title}</b><small>{details}</small></div>
+              </div>)}
+            </div>
+          </IllustMobileSheet>
         )}
         {!mobile && showHowTo && (
           <div class="stm-howto-card">
@@ -2297,7 +2333,8 @@ export function IllustGlobalPage() {
                 await saveIllustSettingsNow();
                 toast('success', `已导入 ${imported.count} 个柏宝绘渠道`);
               } : undefined}
-              onPick={entry=>importDirector({name:entry.name,url:entry.url,key:entry.apiKey,model:entry.model})}
+              onPick={entry=>importDirector({name:entry.name,url:entry.url,key:entry.apiKey,model:entry.model,
+                vaultEntryId:entry.nativeProfileId || apiVaultEntries.value.find(item=>item.id===entry.id)?.id})}
               special={[
                 ...bbi.apiChannels.map(ch=>({name:ch.name, detail:'柏宝绘 · '+ch.model,
                   select:()=>importDirector({name:ch.name,url:ch.url,key:ch.key,model:ch.model,reasoningEffort:ch.reasoningEffort,stream:ch.stream,temperature:ch.temperature})})),
@@ -2631,11 +2668,11 @@ export function IllustGlobalPage() {
                     const saved=upsertDirectorChannel(next);
                     setDirDraft({...saved});
                   };
-                  const vault = apiVaultEntries.value.find(entry=>entry.url===dirDraft.url && entry.model===dirDraft.model);
+                  const vault = editingDirector && editingDirector.vault;
                   return <>
                     <div class="sp-director-current">
                       <span><b>{dirDraft.name || '尚未选择渠道'}</b><small>{dirDraft.model || dirDraft.url}</small></span>
-                      <button type="button" class="stn-btn stn-btn-small" onClick={()=>setEditingDirector(true)}>编辑</button>
+                      <button type="button" class="stn-btn stn-btn-small" onClick={()=>setEditingDirector({vault:matchDirectorEntry(dirDraft,apiVaultEntries.value)})}>编辑</button>
                     </div>
                     <StudioFold mobile title="本次导演请求参数" meta={'SSE '+(dirDraft.stream?'开':'关')}>
                       <div class="sp-two-columns">
@@ -2652,14 +2689,16 @@ export function IllustGlobalPage() {
                       <button type="button" class="stn-btn stn-btn-primary" onClick={()=>setPicker('director')}>选择其他副 API ›</button>
                     </div>
                     {editingDirector && (vault
-                      ? <ApiV5Editor initial={vault} onClose={()=>setEditingDirector(false)}
+                      ? <ApiV5Editor studioDirector initial={vault} onClose={()=>setEditingDirector(false)}
                           onSaved={async (entry,key)=>{
-                            const saved=upsertDirectorChannel({...dirDraft,name:entry.name,url:entry.url,
-                              model:entry.model,key:key || await readApiEntryKey(entry) || (entry.url===dirDraft.url ? dirDraft.key : '')});
+                            const url=directorEntryUrl(entry);
+                            const saved=upsertDirectorChannel({...dirDraft,name:entry.name,url,vaultEntryId:entry.nativeProfileId||entry.id,
+                              model:entry.model,key:key || await readApiEntryKey(entry) || (url===dirDraft.url ? dirDraft.key : '')});
                             setDirDraft({...saved});
                             await saveIllustSettingsNow();
                           }}/>
-                      : <ApiDialog title="编辑导演渠道" onClose={()=>setEditingDirector(false)}>{editFields}</ApiDialog>)}
+                      : <MobileDirectorEditor initial={dirDraft} onClose={()=>setEditingDirector(false)}
+                          onChange={next=>{setDirDraft(next);setDirModels([]);setEditingDirector(false);}}/>)}
                   </>;
                 })()}
               </div>
@@ -3913,7 +3952,7 @@ export function IllustGlobalPage() {
             <input ref={styleJsonInputRef} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange={(e) => { void handleStyleJsonPicked(e); }} />
 
           {mobile ? <MobileStyles presets={presets} current={curStyle}
-            onEdit={setEditingStyleId} onNew={createNewStyle}
+            onEdit={setEditingStyleId} natural={isGptNatural}
             onInspect={() => void openNaiInspector({ preferredTab: 'style' })}
             cover={resolveStyleCoverSrc}
             onImport={()=>setLibBackupReq({kind:'styles',action:'import'})}

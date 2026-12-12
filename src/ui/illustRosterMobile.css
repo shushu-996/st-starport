@@ -96,52 +96,6 @@
   .sp-rg-art[aria-pressed=true] > .sp-rg-check { background: var(--studio-blue); }
   .sp-rg-tile > .stn-more { position: absolute; right: 3px; bottom: 7px; }
 
-  /* 角色编辑器和相册灯箱挂到 body 后已不继承工作台变量。 */
-  .sp-rg-editor .stm-roster-modal-sheet,
-  .sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox {
-    --rg-sheet: var(--stnd-bg1,#10131a); --rg-card: var(--stnd-bg2,#181d27);
-    --rg-ink: var(--stnd-text1,#edf0f6); --rg-soft: color-mix(in srgb,var(--rg-ink) 6%,var(--rg-card));
-  }
-  html.stn-look-light :is(.sp-rg-editor .stm-roster-modal-sheet,.sp-rg-lightbox),
-  html.stn-look-light body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox {
-    --rg-sheet: #f2f4f7; --rg-card: #fff; --rg-ink: #1c2230; --rg-soft: #f2f4f8;
-  }
-  .sp-rg-editor .stm-roster-modal-sheet { background: var(--rg-sheet); color: var(--rg-ink); border: 0; }
-  .sp-rg-editor .stm-roster-modal-body { padding: 10px; gap: 10px; min-height: 0; overflow-wrap: anywhere; }
-  .sp-rg-editor .stm-roster-modal-body > * {
-    flex-shrink: 0; background: var(--rg-card); border: none; border-radius: 14px; padding: 10px; box-sizing: border-box;
-    width: 100%; min-width: 0; margin: 0;
-  }
-  .sp-rg-editor .stm-roster-modal-body :is(.text_pole,.stn-select,.stm-modal-enable-box) {
-    color: var(--rg-ink) !important; background: var(--rg-soft) !important; border: 0 !important; box-shadow: none !important;
-    border-radius: 10px; max-width: 100%; width: 100%; box-sizing: border-box;
-  }
-  .sp-rg-editor .stm-roster-modal-sheet :is(.stm-roster-tag-preview,code) { background: var(--rg-card); color: var(--rg-ink); }
-  .sp-rg-editor .stm-roster-modal-body .stm-roster-modal-foot {
-    position: sticky; z-index: 1; bottom: 0; flex-wrap: wrap; justify-content: flex-end; box-shadow: 0 -3px 12px #1018280f;
-  }
-  .sp-rg-editor .stm-roster-modal-foot > .stm-sec-act-group { flex-wrap: wrap; margin-left: auto; }
-  .sp-rg-editor .stm-roster-modal-foot > .stm-sec-act-group:empty { display: none; }
-  .sp-rg-editor .stm-roster-modal-body :is(.stn-field-head,.stm-sec-act-group,.stm-roster-ref-btns) { min-width: 0; max-width: 100%; flex-wrap: wrap; }
-  .sp-rg-editor .stm-roster-modal-body .stn-field-hint { white-space: normal; }
-  .sp-rg-editor .stm-roster-modal-body :is(.stn-btn,.stm-style-view-seg) { border: 0; background: var(--rg-soft); color: var(--rg-ink); }
-  .sp-rg-editor .stm-roster-modal-body .stn-btn.stn-btn-primary { color: #fff; background: var(--stnd-accent,#4c7ef3); }
-  .sp-rg-editor .stm-roster-modal-body .stn-btn.stn-btn-danger { color: #dc485b; }
-  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-inner {
-    color: var(--rg-ink); background: var(--rg-card); width: min(100%,560px); max-width: 100%; border: 0;
-  }
-  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-stage > img {
-    max-width: 100%; height: 100%; max-height: 64dvh; object-fit: contain;
-  }
-  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-foot {
-    display: grid; grid-template-columns: minmax(0,1fr); max-height: 45dvh; overflow-y: auto; padding: 10px; box-sizing: border-box;
-  }
-  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-btns {
-    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px;
-  }
-  :is(.sp-rg-lightbox,body:has(.stm-illust-studio .sp-rg-gallery) .stm-lightbox) .stm-lightbox-btns .stn-btn {
-    white-space: normal; font-size: 12px; padding: 4px; min-height: 32px; border: 0; line-height: 1.35;
-  }
 }
 @media (max-width: 350px) {
   .stm-illust-studio .sp-rg-card .sp-rg-heading { gap: 4px; }

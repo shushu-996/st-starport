@@ -859,11 +859,14 @@ async function uploadImportedStyleCover(bytes: Uint8Array, mime: string, ext: st
 /**
  * 导出已勾选（或不传时导出全部自建/导入）的画师串预设库：
  * - 若包含任何样图封面，自动打包为带封面的 `.zip` 画风包（`presets.json` + `previews/*`）；
- * - 若均无封面图，则导出轻量 `.json` 文件。
+ * - 若均无封面图，则导出轻量 `.json` 文件；移动库的「导出 ZIP」明确选择时可含内置画风。
  */
-export async function exportSelectedStylePresetsToFile(selectedIds?: ReadonlySet<string>): Promise<void> {
-  const allCustom = Object.values(settings().stylePresets ?? {});
-  const list = selectedIds ? allCustom.filter((p) => selectedIds.has(p.id)) : allCustom;
+export async function exportSelectedStylePresetsToFile(
+  selectedIds?: ReadonlySet<string>,
+  options?: {includeBuiltin?:boolean;zip?:boolean},
+): Promise<void> {
+  const library = selectedIds && options?.includeBuiltin ? allStylePresets() : Object.values(settings().stylePresets ?? {});
+  const list = selectedIds ? library.filter((p) => selectedIds.has(p.id)) : library;
   if (!list.length) {
     toast('info', '当前没有可导出的画师串预设');
     return;
@@ -887,7 +890,7 @@ export async function exportSelectedStylePresetsToFile(selectedIds?: ReadonlySet
   }
 
   const dateTag = new Date().toISOString().slice(0, 10);
-  if (imageEntries.length > 0) {
+  if (imageEntries.length > 0 || options?.zip) {
     const jsonBytes = new TextEncoder().encode(buildStylePresetsJsonExport(exportEntries));
     const zipBytes = buildZipArchive([
       { path: 'presets.json', data: jsonBytes },
@@ -4043,17 +4046,24 @@ export function allDirectorChannels(): DirectorChannel[] {
 /** 从其他模块导入渠道。避免同名站点互相覆盖，文本工具单独选用时不切换全局导演。 */
 export function importStudioChannel(draft: Parameters<typeof upsertDirectorChannel>[0], activate = true) {
   const channels = allDirectorChannels();
+  // 重新选用同一个酒馆连接时，按来源更新其星绘副本，不再因改了模型或密钥生成同名 (2)。
+  const linked = draft.vaultEntryId ? channels.filter(c=>c.vaultEntryId===draft.vaultEntryId) : [];
+  const id = linked.length===1 ? linked[0].id : undefined;
   const base = draft.name.trim() || draft.model.trim() || '导演渠道';
   let name = base;
-  for (let n=2; channels.some(c=>c.name===name && (c.url!==draft.url || c.model!==draft.model || c.key!==draft.key)); n++)
-    name = base+' ('+n+')';
-  return upsertDirectorChannel({...draft,id:undefined,name}, activate);
+  const conflicts = (c:DirectorChannel) => c.id!==id && c.name===name && (
+    c.url!==draft.url || c.model!==draft.model || c.key!==draft.key ||
+    (c.vaultEntryId && c.vaultEntryId!==draft.vaultEntryId)
+  );
+  for (let n=2; channels.some(conflicts); n++) name = base+' ('+n+')';
+  return upsertDirectorChannel({...draft,id,name}, activate);
 }
 
 /** 保存或更新一条导演 LLM 渠道，默认立即设为当前生效导演配置 */
 
 export function upsertDirectorChannel(draft: {
   id?: string;
+  vaultEntryId?: string;
   name: string;
   url: string;
   key: string;
@@ -4090,6 +4100,7 @@ export function upsertDirectorChannel(draft: {
   const channel: DirectorChannel = {
     id: existing?.id ?? `dch_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name: cleanName,
+    ...(draft.vaultEntryId ? {vaultEntryId:draft.vaultEntryId} : {}),
     url,
     key: draft.key.trim(),
     model: draft.model.trim(),

@@ -1,6 +1,7 @@
 import './wardrobe.css';
 import { dropWardrobeGroup, rankWardrobeGroups } from '../core/wardrobeGroupOrder';
-import { avatarRotation, clonePersonaAvatarRotation, restoreRotationImage, updateAvatarRotation } from '../st/avatarRotation';
+import { wardrobeBioSnippet } from '../core/wardrobeBio';
+import { avatarRotation, clonePersonaAvatarRotation, currentRotationImage, restoreRotationImage, updateAvatarRotation } from '../st/avatarRotation';
 import { createRotationPackReader, createRotationPackWriter } from '../core/avatarRotationPack';
 import { renamePersona } from '../st/personas';
 import { toast } from '../st/st';
@@ -6553,12 +6554,34 @@ function renderLeftHeaderControlsHtml({
         <button type="button" class="st-pw-fold-all-btn">${icon('arrows-up-down')}<span>全部收起</span></button>
         <button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>${icon('sort')}<span>调整分组顺序</span></button>
         <span class="st-pw-menu-section">数据维护</span>
+        <button type="button" class="st-pw-preview-active-prompt-btn">${icon('eye')}<span>生效预览</span></button>
         <button type="button" class="st-pw-scan-history-btn st-pw-home-scan-btn" ${state.isScanningHistory ? 'disabled' : ''}>${icon('chart-simple')}<span>扫描使用统计</span></button>
         <button type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>
         <button type="button" class="st-pw-open-native-persona-btn">${icon('arrow-up-right-from-square')}<span>酒馆原生人设面板</span></button>
       `)}<span class="st-pw-scan-indicator" aria-hidden="true" hidden></span></div>
     </div>`;
 
+}
+
+function renderActivePersonaCard(persona) {
+  if (!persona) return '<div class="st-pw-active-banner">暂无生效人设，请从下方选择或新建</div>';
+  const avatar = currentRotationImage({ kind: 'persona', id: persona.avatarId }) || persona.avatarUrl;
+  const bio = wardrobeBioSnippet(persona.description) || '还没有人设描述，点此补充';
+  return `<button type="button" class="st-pw-active-banner st-pw-active-persona-link" data-avatar-id="${escapeAttr(persona.avatarId)}"
+      aria-label="编辑当前人设：${escapeAttr(persona.name)}" aria-describedby="st_pw_active_bio">
+    <img class="st-pw-active-avatar b-loaded loaded" src="${escapeAttr(avatar)}" alt="" decoding="async"
+      data-no-lazy="1" data-loaded="true" data-real-src="${escapeAttr(avatar)}" data-avatar-id="${escapeAttr(persona.avatarId)}"
+      data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(persona.avatarId))}" />
+    <span class="st-pw-active-copy">
+      <span class="st-pw-active-head"><strong>${escapeAttr(persona.name)}</strong>
+        <span class="st-pw-active-status"><span class="st-pw-active-dot" aria-hidden="true"></span>当前生效</span>
+      </span>
+      <span id="st_pw_active_bio" class="st-pw-active-bio">${escapeAttr(bio)}</span>
+    </span>
+    <span class="st-pw-active-edit" aria-hidden="true">编辑
+      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 2 4 4-4 4"/></svg>
+    </span>
+  </button>`;
 }
 
 function renderWardrobeModalContent({ force = false } = {}) {
@@ -6638,13 +6661,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
     inlineDetail.select(selectedPersona ? { avatarId, name, title, avatarUrl } : null);
   }
   const compactPrefs = isEmbedded ? renderWardrobeListPrefs(settings, 'st-pw-add-group-btn', true) : '';
-  const compactActive = isEmbedded ? `<div class="st-pw-active-banner">
-    <span class="st-pw-active-dot" aria-hidden="true"></span>
-    ${activePersona ? `<button type="button" class="st-pw-active-persona-link" data-avatar-id="${escapeAttr(activePersona.avatarId)}"
-      title="打开当前 User 详情">${sanitizeHtml(activePersona.name)}</button>` : '<strong>无</strong>'}
-    <span class="st-pw-active-label">当前生效</span>
-    <button type="button" class="st-pw-preview-active-prompt-btn" aria-label="生效预览">预览 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-  </div>
+  const compactActive = isEmbedded ? `${renderActivePersonaCard(activePersona)}
   ${activePersona?.lorebook || activeExtraBooks.length || activeTraits.length ? `<div class="st-pw-active-extras">
     ${activePersona?.lorebook ? `<span>世界书：${sanitizeHtml(activePersona.lorebook)}</span>
       <button type="button" class="st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.147.js",
-  "css": "dist/style-3.3.2-test.147.css",
+  "js": "dist/entry-3.3.2-test.148.js",
+  "css": "dist/style-3.3.2-test.148.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.147",
+  "version": "3.3.2-test.148",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星绘移动端：重排角色库和双列画廊，修复相册大图遮住参数解析；整理画风、接口、导演、使用说明及相关弹窗。"
+  "stn_whats_new": "按原稿补齐星绘手机弹窗：番外工坊、角色编辑、画廊大图、画风、Vibe、NAI、划线与副 API。模型列表记住上次拉取，衣柜当前人设整卡可编辑。"
 }

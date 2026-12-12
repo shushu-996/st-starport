@@ -4,7 +4,8 @@
  * - 支持单张一键删除（同步从楼层移除并清理服务端磁盘图片文件，不留垃圾占空间）以及多选「批量删除」；
  * - 支持放大灯箱预览、解析 NAI 原图画师串、存为角色参考图、设为当前 User 头像与原图下载。
  */
-import { createPortal } from 'preact/compat';
+import { MobileGalleryLightbox, galleryFileName } from './MobileGalleryLightbox';
+import { useStudioMobile } from './useStudioMobile';
 import { useEffect, useState } from 'preact/hooks';
 import type { MessageIllustration } from '../core/illust';
 import { privateGalleryAddon } from '../privateSlot';
@@ -40,6 +41,8 @@ function downloadGalleryImage(url: string, name: string): void {
 }
 
 export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'global'; onStudioTab?: RosterTabChange }) {
+  const mobile = useStudioMobile();
+  const [previewChatKey, setPreviewChatKey] = useState<{floor: number; id: string; historyUrl?: string} | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   void illustTick.value;
   void charsTick.value;
@@ -225,9 +228,45 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
     : albumItems.map((x) => x.relPath);
   const allPicked = totalCurrentKeys.length > 0 && totalCurrentKeys.every((k) => pickedKeys.has(k));
 
-  const albumPreview = previewAlbumUrl && (
+  const previewChat = (floor: number, item: MessageIllustration, isHistory: boolean) => {
+    if (!mobile) return openIllustrationLightbox(item, floor);
+    setPreviewChatKey({ floor, id: item.id, historyUrl: isHistory ? item.imageUrl : undefined });
+  };
+  const closePreview = () => { setPreviewChatKey(null); setPreviewAlbumUrl(null); };
+  const mobilePreview = (() => {
+    if (!mobile) return null;
+    if (previewAlbumUrl && sourceTab === 'album') {
+      const index = albumItems.findIndex(x => x.relPath === previewAlbumUrl.relPath);
+      if (index < 0) return null;
+      const { fileName, folder, url } = previewAlbumUrl;
+      const linked = reversedChatItems.find(row => row.item.imageUrl === url);
+      return <MobileGalleryLightbox url={url} fileName={fileName} folder={folder} title={fileName}
+        suggestedName={folder} index={index} count={albumItems.length} item={linked?.item} floor={linked?.floor}
+        onStep={i => setPreviewAlbumUrl(albumItems[i])} onClose={closePreview}
+        onInspect={() => { void onInspectUrl(url, fileName); }}
+        onDelete={() => { void handleDeleteSingleAlbumItem(previewAlbumUrl); }}
+        onJump={linked ? () => jumpToFloor(linked.floor) : undefined} />;
+    }
+    if (!previewChatKey || sourceTab !== 'chat') return null;
+    const index = reversedChatItems.findIndex(({ floor, item, isHistory }) =>
+      floor === previewChatKey.floor && item.id === previewChatKey.id &&
+      (previewChatKey.historyUrl ? item.imageUrl === previewChatKey.historyUrl : !isHistory));
+    if (index < 0) return null;
+    const { floor, item, isHistory } = reversedChatItems[index];
+    const title = item.plan.captionZh || '剧情插图';
+    const name = item.plan.presentCharacters?.[0]?.name || char?.name;
+    const fileName = galleryFileName(item.imageUrl) || title;
+    return <MobileGalleryLightbox url={item.imageUrl} fileName={fileName} folder={`${name || '#' + floor} · 当前对话${isHistory ? ' · 历史' : ''}`}
+      title={`#${floor} ${title}`} suggestedName={name} index={index} count={reversedChatItems.length}
+      item={item} floor={floor} allowVersions={!isHistory}
+      onStep={i => { const row = reversedChatItems[i]; previewChat(row.floor, row.item, row.isHistory); }}
+      onClose={closePreview} onInspect={() => { void onInspectUrl(item.imageUrl, fileName); }}
+      onDelete={() => { void handleDeleteSingleChatItem(floor, item); }} onJump={() => jumpToFloor(floor)} />;
+  })();
+
+  const albumPreview = !mobile && previewAlbumUrl && (
         <div
-          class={`stm-lightbox stn-scope${onStudioTab ? ' sp-rg-lightbox' : ''}`}
+          class="stm-lightbox stn-scope"
           role="dialog"
           aria-modal="true"
           aria-label={previewAlbumUrl.fileName}
@@ -256,8 +295,6 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                   class="stn-btn stn-btn-small"
                   onClick={() => {
                     const { url, fileName } = previewAlbumUrl;
-                    // 移动工作台的大图挂在 body，先关闭，避免盖住随后打开的参数解析器。
-                    if (onStudioTab) setPreviewAlbumUrl(null);
                     void onInspectUrl(url, fileName);
                   }}
                 >
@@ -380,17 +417,18 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                   { icon: 'fa-shield-halved', text: '去元下载', onClick: () => { void downloadCleanImage(item.imageUrl, title); } },
                   { icon: 'fa-download', text: '下载原图', onClick: () => downloadOriginalImage(item.imageUrl, title) },
                   { icon: 'fa-trash-can', danger: true, text: '删除此图', onClick: () => { void handleDeleteSingleChatItem(floor, item); } },
-                ], () => openIllustrationLightbox(item, isHistory ? undefined : floor), `#${floor}${isHistory ? ' · 历史' : ''}`);
+                ], () => previewChat(floor, item, isHistory), `#${floor}${isHistory ? ' · 历史' : ''}`);
             }) : albumItems.map(item => renderTile(item.relPath, item.url, item.fileName, item.folder, [
               { icon: 'fa-wand-magic-sparkles', text: '解析参数', onClick: () => { void onInspectUrl(item.url, item.fileName); } },
               { icon: 'fa-id-card', text: '存为角色参考图', onClick: () => { void bindImageAsCharacterRef(item.url, item.folder); } },
+              { icon: 'fa-images', text: '加入头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.url, item.fileName); } },
               { icon: 'fa-shield-halved', text: '去元下载', onClick: () => { void downloadCleanImage(item.url, item.fileName); } },
               { icon: 'fa-download', text: '下载原图', onClick: () => downloadGalleryImage(item.url, item.fileName) },
               { icon: 'fa-trash-can', danger: true, text: '删除原图', onClick: () => { void handleDeleteSingleAlbumItem(item); } },
             ], () => setPreviewAlbumUrl(item)))}
           </div>}
       </RosterGalleryCard>
-      {albumPreview && createPortal(albumPreview, document.body)}
+      {mobilePreview}
     </>;
   }
 
@@ -522,7 +560,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                         class="stm-gallery-thumb"
                         onClick={() => {
                           if (selecting) togglePick(pickKey);
-                          else openIllustrationLightbox(item, floor);
+                          else previewChat(floor, item, isHistory);
                         }}
                         title={selecting ? '点击勾选/取消' : '点击放大查看原图'}
                       >
@@ -739,7 +777,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
         </Section>
       )}
 
-      {albumPreview}
+      {mobilePreview || albumPreview}
     </div>
   );
 }

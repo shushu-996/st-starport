@@ -50,7 +50,17 @@ interface ConnectionMeta {
 
 export type ApiLibrarySort = 'default' | 'name' | 'recent';
 
+type ModelListTarget = Pick<ApiVaultEntry, 'source' | 'url' | 'apiKey' | 'mode' | 'nativeProfileId'
+  | 'secretId' | 'azureDeployment' | 'azureApiVersion' | 'workersAccountId'>;
+interface ModelListSnapshot {
+  profileId?: string;
+  binding: string;
+  ids: string[];
+}
+
 interface VaultMetadata {
+  modelLists?: ModelListSnapshot[];
+  detachedLiveList?: ModelListSnapshot;
   profiles: Record<string, ConnectionMeta>;
   legacyIds: Record<string, string>;
   sorts?: Partial<Record<ApiMode, ApiLibrarySort>>;
@@ -168,6 +178,18 @@ function syncEntries(): void {
     };
     (mode === 'cc' ? chat : aux).push(entry);
   }
+  // A profile can also be changed or deleted in the host's native connection manager.
+  if (meta?.detachedLiveList && meta.detachedLiveList.profileId !== manager()?.selectedProfile) {
+    delete meta.detachedLiveList;
+  }
+  if (meta?.modelLists?.length) {
+    const byId = new Map(chat.map((entry) => [entry.nativeProfileId, entry]));
+    meta.modelLists = meta.modelLists.filter(({ profileId, binding }) => {
+      if (!profileId) return true;
+      const entry = byId.get(profileId);
+      return entry && modelBinding(entry) === binding;
+    });
+  }
   apiVaultEntries.value = chat;
   auxiliaryApiEntries.value = aux;
   apiLiveTick.value++;
@@ -182,11 +204,19 @@ export function ensureApiLiveEventsBound(): void {
   const refresh = () => syncEntries();
   for (const name of [
     'CONNECTION_PROFILE_CREATED', 'CONNECTION_PROFILE_UPDATED', 'CONNECTION_PROFILE_DELETED',
-    'CONNECTION_PROFILE_LOADED', 'MAIN_API_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED',
+    'MAIN_API_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED',
     'OAI_PRESET_CHANGED_AFTER', 'SETTINGS_UPDATED', 'ONLINE_STATUS_CHANGED',
   ]) {
     if (c.eventTypes[name]) c.eventSource.on(c.eventTypes[name], refresh);
   }
+  if (c.eventTypes.CONNECTION_PROFILE_LOADED) c.eventSource.on(c.eventTypes.CONNECTION_PROFILE_LOADED, () => {
+    const state = metadata();
+    if (state?.detachedLiveList) {
+      delete state.detachedLiveList;
+      ctx().saveSettingsDebounced();
+    }
+    refresh();
+  });
 }
 
 export function inferApiGroup(source: string, model: string, name: string): string {
@@ -391,6 +421,13 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
       patch['secret-id'] = input.secretId;
     }
     const state = metadata(true)!;
+    // Saving over the selected profile does not apply it. The host keeps its old
+    // active key even though selectedProfile now points to the NEW credential.
+    if (old && mode === 'cc' && !options.activate && cm.selectedProfile === id
+      && (old['secret-id'] !== patch['secret-id'] || !sameSource || url !== profileUrl(old, input.source, mode))) {
+      const live = getLiveApiState();
+      state.detachedLiveList = { profileId: id, binding: modelBinding(live), ids: apiModelHistory(live, true).ids };
+    }
     state.profiles[id] = {
       group: input.group.trim() || inferApiGroup(input.source, input.model, name),
       notes: input.notes?.trim(),
@@ -499,6 +536,71 @@ export function getActiveApiEntry(): ApiVaultEntry | null {
   const selected = String(manager()?.selectedProfile ?? '');
   if (selected) return apiVaultEntries.value.find((item) => item.nativeProfileId === selected) ?? null;
   return null;
+}
+
+function modelEndpoint(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+// A non-secret change detector, not an authorization token. Never copy URLs (which
+// can contain credentials), headers, key values or whole API entries into history.
+function modelBinding(entry: ModelListTarget): string {
+  const identity = JSON.stringify([entry.mode ?? 'cc', entry.source, modelEndpoint(entry.url),
+    entry.secretId || '', entry.azureDeployment || '', entry.azureApiVersion || '', entry.workersAccountId || '']);
+  let hash = 0xcbf29ce484222325n;
+  for (let i = 0; i < identity.length; i++) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(identity.charCodeAt(i))) * 0x100000001b3n);
+  }
+  return hash.toString(36);
+}
+
+/** One last good result per saved chat connection, in the current account's plugin settings.
+ * Unsaved editor drafts stay local until saved. A live site without a matching profile
+ * has its own history and must never overwrite a saved connection on the same host. */
+export function apiModelHistory(entry: ModelListTarget, live = false) {
+  const owner = ctx().extensionSettings;
+  const active = live ? getActiveApiEntry() : null;
+  const prior = active && metadata()?.detachedLiveList;
+  const detached = prior && prior.profileId === active.nativeProfileId && prior.binding === modelBinding(entry)
+    ? prior : undefined;
+  const profile = !detached && active && active.source === entry.source && modelEndpoint(active.url) === modelEndpoint(entry.url)
+    ? active : entry;
+  const profileId = profile.nativeProfileId;
+  const binding = modelBinding({ ...entry, secretId: profile.secretId });
+  const matches = () => {
+    if (!owner || owner !== ctx().extensionSettings) return false;
+    if (detached) return metadata()?.detachedLiveList === detached
+      && manager()?.selectedProfile === detached.profileId;
+    if (!profileId) return live;
+    const saved = apiVaultEntries.value.find((item) => item.nativeProfileId === profileId);
+    return saved && modelBinding(saved) === binding && (live || saved.apiKey === entry.apiKey);
+  };
+  const stored = matches() && (detached ?? metadata()?.modelLists?.find((item) =>
+    item.profileId === profileId && item.binding === binding));
+  return {
+    ids: stored && Array.isArray(stored.ids) ? stored.ids : [],
+    remember(ids: string[], suppliedKey = entry.apiKey): boolean {
+      // Recheck after the request: a profile may have been changed or removed.
+      if (!matches() || !ids.length) return false;
+      // Persist just model IDs, even if a malformed server response echoes sensitive fields.
+      const key = suppliedKey.trim() || (profile.secretId && sessionKeys.get(profile.secretId));
+      const clean = ids.filter((id) => typeof id === 'string' && id.length && id.length <= 512
+        && !(key && id.includes(key)) && id !== profile.secretId
+        && !/(?:https?:\/\/|bearer\s|sk-[a-zA-Z0-9_-]{12,}|[\r\n])/i.test(id));
+      if (!clean.length) return false;
+      const state = metadata(true)!;
+      // Bound settings payloads even when a site returns a very large catalogue.
+      if (detached) {
+        detached.ids = clean.slice(0, 4096);
+      } else {
+        const rest = (state.modelLists ?? []).filter((item) => profileId
+          ? item.profileId !== profileId : Boolean(item.profileId) || item.binding !== binding);
+        state.modelLists = [{ profileId, binding, ids: clean.slice(0, 4096) }, ...rest].slice(0, 32);
+      }
+      ctx().saveSettingsDebounced();
+      return true;
+    },
+  };
 }
 
 function scanReference(value: unknown, references: Set<string>, seen: WeakSet<object>): void {
@@ -749,6 +851,7 @@ export async function switchNativeProfile(profileId: string, suppliedKey = ''): 
       }
       if (entry?.secretId && suppliedKey.trim()) sessionKeys.set(entry.secretId, suppliedKey.trim());
       const state = metadata(true)!;
+      delete state.detachedLiveList;
       (state.profiles[profileId] ??= {}).lastUsedAt = Date.now();
       c.saveSettingsDebounced();
       syncEntries();
@@ -906,6 +1009,7 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
 export async function reconnectLiveApi(): Promise<string> {
   const live = getLiveApiState();
   const active = getActiveApiEntry()?.id;
+  const history = apiModelHistory(live, true);
   const models = await probeChatConfiguration(live, 'models', { useActiveCredentials: true, timeoutMs: 10000 });
   const stillCurrent = () => {
     const current = getLiveApiState();
@@ -916,6 +1020,7 @@ export async function reconnectLiveApi(): Promise<string> {
     throw new Error('检测期间已更换连接，请对当前接口重试');
   }
   if (!models.length) return '接口已响应，未返回模型列表';
+  history.remember(models);
   void stModule('/script.js').then((host) => {
     if (stillCurrent()) host?.setOnlineStatus?.('已连接');
   }).catch(() => undefined);

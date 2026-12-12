@@ -450,6 +450,8 @@ export interface IllustConfig {
   /** 生图导演用的已保存 LLM 渠道（OpenAI 兼容），可一键切换 */
   directorChannels?: Array<{
     id: string;
+    /** 从连接库选用时保留来源 ID；旧版和星绘私有渠道没有此字段。 */
+    vaultEntryId?: string;
     name: string;
     url: string;
     key: string;

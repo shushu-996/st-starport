@@ -1,8 +1,9 @@
-import { useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { BUILTIN_STYLE_PRESETS, matchStylePreset, resolveStylePresetSource } from '../../core/illust';
 import { shortList } from '../../core/styleShortcuts';
-import { settings, saveSettings, type StylePreset } from '../../st/st';
-import { activateStylePreset, illustTick } from '../../tools/illust/engine';
+import { settings, saveSettings, toast, type StylePreset } from '../../st/st';
+import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
+import { activateStylePreset, deleteStylePreset, exportSelectedStylePresetsToFile, illustTick, saveStylePreset } from '../../tools/illust/engine';
 import './mobileStyles.css';
 
 const colors = [
@@ -17,22 +18,21 @@ type Props = {
   presets: StylePreset[];
   current: StylePreset;
   onEdit: (id: string) => void;
-  onNew: () => void;
+  natural: boolean;
   onInspect: () => void;
   cover: (path?: string) => string;
   onImport: () => void;
   onExport: () => void;
 };
 
-export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover, onImport, onExport}: Props) {
+export function MobileStyles({presets, current, onEdit, natural, onInspect, cover, onImport, onExport}: Props) {
   void illustTick.value;
   const [expanded, setExpanded] = useState(true);
   const [libraryMenu, setLibraryMenu] = useState(false);
-  const library = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [list, setList] = useState(false);
+  const [list, setList] = useState(true);
   const filterTabs = [['all','全部'],['favorite','★ 收藏'],['custom','自建'],['builtin','内置']] as const;
   const otherFilter = !filterTabs.some(([id]) => id === filter);
   const prefs = settings().styleShortcuts ?? { favorites: [], recent: [] };
@@ -49,21 +49,63 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
     saveSettings();
     illustTick.value++;
   };
+  const [draft, setDraft] = useState<{value:StylePreset; fresh:boolean; favorite:boolean}>();
+  const [removing, setRemoving] = useState(false);
+  const [batch, setBatch] = useState<Set<string>>();
+  const [exporting, setExporting] = useState(false);
   const close = () => {
-    library.current?.close();
     setOpen(false);
+    setBatch(undefined);
+  };
+  const edit = (p?:StylePreset) => {
+    setLibraryMenu(false);
+    setDraft({
+      fresh:!p, favorite:p?favorites.has(p.id):true,
+      value:p || {
+        id:(natural?'gpt_custom_':'style_')+Date.now(),name:'',prefixTags:'',
+        suffixTags:natural?'no text or speech bubbles':(current.suffixTags||'masterpiece, best quality, very aesthetic'),
+        negativeTags:natural?'text, speech bubbles, watermark':current.negativeTags,
+        source:natural?'gpt':'custom',updatedAt:new Date().toISOString(),
+      }
+    });
+  };
+  const patch = (changes:Partial<StylePreset>) => {
+    if (draft) setDraft({...draft,value:{...draft.value,...changes}});
+  };
+  const save = (advanced=false) => {
+    if (!draft?.value.name.trim()) return;
+    const {value,fresh,favorite}=draft;
+    saveStylePreset({...value,name:value.name.trim()});
+    if (favorite!==favorites.has(value.id)) toggle(value.id);
+    if (fresh) activateStylePreset(value.id);
+    setDraft(undefined);
+    if (advanced) { close();onEdit(value.id); }
+  };
+  const exportBatch = async () => {
+    if (!batch?.size || exporting) return;
+    setExporting(true);
+    try {
+      await exportSelectedStylePresetsToFile(batch, {includeBuiltin:true,zip:true});
+      setBatch(undefined);
+    } catch (err) {
+      toast('error',String(err));
+    } finally {
+      setExporting(false);
+    }
   };
   const select = (id: string) => {
-    if (id !== current.id) activateStylePreset(id);
-    close();
+    if (batch) {
+      const next=new Set(batch);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setBatch(next);
+    } else if (id !== current.id) activateStylePreset(id);
   };
   const show = () => {
     setLibraryMenu(false);
     setQuery('');
     setFilter('all');
     setOpen(true);
-    library.current?.showModal();
-    library.current?.querySelector('.ms-grid')?.scrollTo(0, 0);
   };
   const shown = open ? presets.filter(p => {
     if (!matchStylePreset(p, query)) return false;
@@ -91,7 +133,7 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
         <span>在用</span>
       </strong>
       <div><b>{favorites.has(current.id) && '★ '}{current.name}</b><small>{description(current)}</small></div>
-      <button type="button" onClick={() => onEdit(current.id)}>编辑</button>
+      <button type="button" onClick={() => edit(current)}>编辑</button>
     </div>
     <div class="ms-quick">
       <div><span>★ 收藏与最近常用</span><small>点标签秒切</small></div>
@@ -103,54 +145,104 @@ export function MobileStyles({presets, current, onEdit, onNew, onInspect, cover,
       </nav>
     </div>
     </>}
-    <dialog ref={library} class="ms-library" aria-label="全部画风预设" onClose={e => { if (!e.currentTarget.open) setOpen(false); }}
-      onKeyDown={e => {if (e.key === 'Escape') e.stopPropagation();}}
-      onClick={e => {if (e.target === library.current && e.clientY < e.currentTarget.getBoundingClientRect().top) close();}}>
-      <header><b>画风预设库 ({presets.length})</b>
-        <button type="button" class="ms-new" onClick={() => {close(); onNew();}}>+ 新建</button>
-        <button type="button" aria-label="画风库选项" aria-expanded={libraryMenu} onClick={()=>setLibraryMenu(!libraryMenu)}>···</button>
-        <button type="button" class="ms-close" aria-label="关闭" onClick={close}>×</button>
-      </header>
-      {libraryMenu && <div class="ms-library-options">
-        <button type="button" onClick={inspect}>识图导入</button>
-        <button type="button" onClick={()=>{setLibraryMenu(false);close();onImport();}}>勾选导入</button>
-        <button type="button" onClick={()=>{setLibraryMenu(false);close();onExport();}}>勾选导出</button>
+    {open && <IllustMobileSheet full title={`画风预设库 (${presets.length})`} onClose={close} busy={exporting}
+      actions={<>
+        <button type="button" class="sp-im-btn primary sm" onClick={()=>edit()}>+ 新建</button>
+        <button type="button" class="sp-im-btn icon" aria-label="画风库选项" aria-expanded={libraryMenu} onClick={()=>setLibraryMenu(!libraryMenu)}>···</button>
+      </>}>
+      {libraryMenu && <div class="sp-im-chips" style={{background:'var(--im-card)',padding:8,borderRadius:12}}>
+        <button type="button" class="sp-im-btn sm" onClick={inspect}>识图导入</button>
+        <button type="button" class="sp-im-btn sm" onClick={()=>{close();onImport();}}>勾选导入 JSON/ZIP</button>
+        <button type="button" class="sp-im-btn sm" onClick={()=>{setLibraryMenu(false);setBatch(batch?undefined:new Set());}}>
+          {batch?'退出多选':'勾选导出 / 批量'}
+        </button>
       </div>}
-      <div class="ms-search">
-        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
-        <input type="search" aria-label="搜索画风" placeholder={`搜索 ${presets.length} 条画师串、标签…`}
+      <div class="sp-im-row" style={{gap:6}}>
+        <input class="sp-im-input" style={{background:'var(--im-card)'}} type="search" aria-label="搜索画风" placeholder="搜索画师串、标签、正面词…"
           value={query} onInput={e => setQuery(e.currentTarget.value)} />
-        <button type="button" aria-pressed={list} onClick={() => setList(true)}>列表</button>
-        <button type="button" aria-pressed={!list} onClick={() => setList(false)}>画廊</button>
+        <div class="sp-im-seg blue" style={{width:94,flexShrink:0}}>
+          <button type="button" aria-pressed={list} onClick={() => setList(true)}>列表</button>
+          <button type="button" aria-pressed={!list} onClick={() => setList(false)}>画廊</button>
+        </div>
       </div>
-      <div class="ms-filter-tabs" role="group" aria-label="筛选画风">
+      <div class="sp-im-seg blue" role="group" aria-label="筛选画风">
         {filterTabs.map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}
       </div>
-      {(libraryMenu || otherFilter) && <label class="ms-filter">来源与标签
-        <select aria-label="来源与标签" value={otherFilter ? filter : 'all'} onChange={e => setFilter(e.currentTarget.value)}>
-          <option value="all">全部</option>
+      {(libraryMenu || otherFilter) && <div class="sp-im-row">
+        <select class="sp-im-input" aria-label="来源与标签" value={otherFilter ? filter : 'all'} onChange={e => setFilter(e.currentTarget.value)}>
+          <option value="all">来源与标签：全部</option>
           {presets.some(p => resolveStylePresetSource(p) === 'baibai') && <option value="baibai">柏宝绘</option>}
           {presets.some(p => resolveStylePresetSource(p) === 'chatu8') && <option value="chatu8">智绘姬</option>}
-          {open && [...new Set(presets.flatMap(p => p.tags || []))].map(tag => <option key={tag} value={'tag:'+tag}>#{tag}</option>)}
+          {[...new Set(presets.flatMap(p => p.tags || []))].map(tag => <option key={tag} value={'tag:'+tag}>#{tag}</option>)}
         </select>
-      </label>}
-      <div class={list ? 'ms-grid is-list' : 'ms-grid'} key={filter+':'+query}>
-        {shown.map(p => <article key={p.id} class={p.id === current.id ? 'is-active' : ''}>
-          <button type="button" class="ms-pick" onClick={() => select(p.id)} aria-label={'使用'+p.name}>
-            <span style={background(p)}>
-              {p.previewPath && <img loading="lazy" src={cover(p.previewPath)} alt="" onError={e => { e.currentTarget.hidden = true; }}/>}
-              {p.id === current.id && <em>✓ 在用</em>}
-              <small>{description(p)}</small>
-            </span>
-            <b>{p.name}</b>
-          </button>
-          <button type="button" class="ms-star" aria-label={'收藏'+p.name} aria-pressed={favorites.has(p.id)} onClick={() => toggle(p.id)}>{favorites.has(p.id) ? '★' : '☆'}</button>
-          <button type="button" class="ms-edit" aria-label={'编辑'+p.name} onClick={() => {close(); onEdit(p.id);}}>
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1 1 2l1 2 2-2zM3 5l2-2 8 8-2 2zM12 14l3 1-1-3z"/></svg>
-          </button>
-        </article>)}
-        {open && !shown.length && <p>没有符合条件的画风</p>}
+        <button type="button" class="sp-im-link" onClick={()=>{close();onExport();}}>自建库备份</button>
+      </div>}
+      {batch && <div class="sp-im-between sp-im-style-batch">
+        <b>已选 {batch.size} 套画风</b>
+        <button type="button" class="sp-im-btn primary sm" disabled={exporting||!batch.size} onClick={()=>void exportBatch()}>{exporting?'打包中…':'导出 ZIP'}</button>
+        <button type="button" class="sp-im-btn sm" disabled={exporting} onClick={()=>setBatch(undefined)}>退出</button>
+      </div>}
+      <div class={list?'sp-im-styles-list':'sp-im-styles-grid'}>
+        {shown.map(p=>{
+          const active = p.id === current.id;
+          const builtin = BUILTIN_STYLE_PRESETS.some(b=>b.id===p.id);
+          return <article key={p.id} aria-current={active}>
+            <button type="button" class="sp-im-style-pick" onClick={()=>select(p.id)}
+              aria-label={(batch?'选择':'使用')+p.name} aria-pressed={batch?batch.has(p.id):active}>
+              {batch && <span class="sp-im-style-check" aria-hidden="true">{batch.has(p.id)?'✓':''}</span>}
+              <span class="sp-im-style-art" style={background(p)}>
+                {p.previewPath && <img loading="lazy" src={cover(p.previewPath)} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
+                {list ? (active && <strong>✓</strong>) : <small>{active?'✓ 在用':builtin?'内置':'自建'}</small>}
+              </span>
+              <span class="sp-im-item-text"><b>{p.name}</b>{list && <small>{description(p)}</small>}</span>
+            </button>
+            <button type="button" class="sp-im-btn icon" aria-label={'收藏'+p.name} aria-pressed={favorites.has(p.id)} onClick={()=>toggle(p.id)}>★</button>
+            <button type="button" class={list?'sp-im-btn sm':'sp-im-link'} aria-label={'编辑'+p.name} onClick={()=>edit(p)}>编辑</button>
+          </article>;
+        })}
       </div>
-    </dialog>
+      {!shown.length && <div class="sp-im-sub">没有符合条件的画风</div>}
+    </IllustMobileSheet>}
+    {draft && <IllustMobileSheet title={draft.fresh?'新建画风预设':'编辑画风预设'} onClose={()=>setDraft(undefined)}
+      footer={<>
+        {!draft.fresh && !BUILTIN_STYLE_PRESETS.some(p=>p.id===draft.value.id)
+          ? <button type="button" class="sp-im-btn danger" onClick={()=>setRemoving(true)}>删除</button>
+          : <button type="button" class="sp-im-btn" onClick={()=>setDraft(undefined)}>取消</button>}
+        <button type="button" class="sp-im-btn primary" disabled={!draft.value.name.trim()} onClick={()=>save()}>保存画风</button>
+      </>}>
+      <div class="sp-im-card">
+        <label class="sp-im-field">画风名称
+          <input class="sp-im-input" value={draft.value.name} placeholder="例如：清透水彩插画" onInput={e=>patch({name:e.currentTarget.value})}/>
+        </label>
+        <label class="sp-im-field">一句话简介
+          <input class="sp-im-input" value={draft.value.descZh||''} placeholder="光影、笔触与色彩特征" onInput={e=>patch({descZh:e.currentTarget.value})}/>
+        </label>
+        <label class="sp-im-field">{natural?'正面风格描述':'正面画师串与画质词'}
+          <textarea class="sp-im-input" value={draft.value.prefixTags} placeholder={natural?'风格、质感、光线…':'artist:..., best quality...'}
+            onInput={e=>patch({prefixTags:e.currentTarget.value})}/>
+        </label>
+        <label class="sp-im-field">负面排除词
+          <textarea class="sp-im-input" style={{minHeight:56}} value={draft.value.negativeTags} placeholder="lowres, bad anatomy..."
+            onInput={e=>patch({negativeTags:e.currentTarget.value})}/>
+        </label>
+        <label class="sp-im-check"><input type="checkbox" checked={draft.favorite} onChange={e=>setDraft({...draft,favorite:e.currentTarget.checked})}/>
+          标星收藏（置顶显示在首页常用区）
+        </label>
+        <details class="sp-im-extra"><summary>更多画风设置</summary><div>
+          <label class="sp-im-field">{natural?'后置说明':'后置画质词'}
+            <textarea class="sp-im-input" style={{minHeight:56}} value={draft.value.suffixTags||''} onInput={e=>patch({suffixTags:e.currentTarget.value})}/>
+          </label>
+          <button type="button" class="sp-im-btn" disabled={!draft.value.name.trim()} onClick={()=>save(true)}>
+            保存并打开完整编辑器（封面、标签、配方、副本）
+          </button>
+        </div></details>
+      </div>
+    </IllustMobileSheet>}
+    {draft && removing && <IllustSheetConfirm title="删除画风" message={`确定删除画风「${draft.value.name}」？删除后不可恢复。`}
+      onClose={()=>setRemoving(false)} onConfirm={()=>{
+        deleteStylePreset(draft.value.id);
+        if (batch?.has(draft.value.id)) setBatch(new Set([...batch].filter(id=>id!==draft.value.id)));
+        setRemoving(false);setDraft(undefined);
+      }}/>}
   </section>;
 }

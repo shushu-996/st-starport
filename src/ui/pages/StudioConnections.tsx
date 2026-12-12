@@ -1,4 +1,4 @@
-import { importStudioChannel } from '../../tools/illust/engine';
+import { getIllustConfig, importStudioChannel } from '../../tools/illust/engine';
 import { useEffect, useState, useMemo } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { toMvuStoredApiUrl } from '../../core/mvu';
@@ -6,6 +6,9 @@ import { scanPluginApis } from '../../tools/studio/apiImport';
 import { apiVaultEntries, ensureApiVaultLoaded, isHttpApiUrl, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { confirmText } from '../../st/st';
 import { deleteApiVaultEntry } from '../../tools/studio/apiVault';
+import { directorEntryUrl, matchDirectorEntry } from './directorConnection';
+import { IllustMobileSheet } from '../IllustMobileSheet';
+import { getApiSourceMeta } from '../../tools/studio/apiSources';
 import { ApiV5Editor } from './ApiV5Editor';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
 import { useStudioMobile } from '../useStudioMobile';
@@ -65,6 +68,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   const [target,setTarget] = useState<ApiVaultEntry>();
   const [key,setKey] = useState('');
   const [editing, setEditing] = useState<Partial<ApiVaultEntry>>();
+  const [directorSearch,setDirectorSearch] = useState('');
   const [activeGroup, setActiveGroup] = useState('');
   const manage = Boolean(onImport) || kind === 'director';
   const directorSheet = useStudioMobile() && kind === 'director';
@@ -86,7 +90,12 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  if (editing) return <ApiV5Editor initial={editing} onClose={()=>setEditing(undefined)}
+  if (editing) return <ApiV5Editor initial={editing} onClose={()=>setEditing(undefined)} studioDirector={directorSheet}
+    onStudioDelete={directorSheet && editing.id ? async () => {
+      await deleteApiVaultEntry(editing.id!);
+      setEditing(undefined);
+      setActiveGroup('');
+    } : undefined}
     onSaved={async (saved, supplied) => {
       const url = saved.url || toMvuStoredApiUrl('',saved.source);
       if (!isHttpApiUrl(url)) throw new Error('此连接没有可用于独立导演的接口地址');
@@ -104,7 +113,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     <label class="stm-api-v5-field">API 密钥<input type="password" autoComplete="off" value={key} onInput={e=>setKey(e.currentTarget.value)} /></label>
     {error && <p role="alert">{error}</p>}
   </ApiDialog>;
-  const groups: Group[] = [
+  const sources: Group[] = [
     {label:'已保存的接入点',items:special.map(option => ({...option,select:async()=>{
       setBusy(true);
       try { await option.select(); onClose(); } catch(e) {setError((e as Error).message);} finally {setBusy(false);}
@@ -112,6 +121,75 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     {label:'其他插件已填',hint:kind==='voice'?'需支持语音合成':kind==='image'?'需支持生图':'', items:scanned.map(item=>({
       name:item.name,detail:item.plugin+' · '+(item.model || item.url),select:()=>pick({...item,updatedAt:0}),
     }))},
+  ];
+  if (directorSheet) {
+    // 星绘用连接库卡片，第三方已填的只读接入点仍能单独选用。
+    const cfg = getIllustConfig();
+    const query = directorSearch.trim().toLowerCase();
+    const matches = (...parts:string[]) => parts.join(' ').toLowerCase().includes(query);
+    const channels = cfg.directorChannels || [];
+    const current = channels.find(channel=>channel.id===cfg.activeDirectorChannelId);
+    const activeEntry = current && cfg.directorSource==='custom' ? matchDirectorEntry(current,apiVaultEntries.value) : undefined;
+    const entries = apiVaultEntries.value.flatMap(entry=>{
+      const url = directorEntryUrl(entry);
+      if (!isHttpApiUrl(url)) return [];
+      const address = new URL(url);
+      const channel = entry===activeEntry ? current : channels.find(c=>c.name===entry.name && c.url===url && c.model===entry.model);
+      return [{entry,url,channel,group:entry.group || '通用反代',address:address.origin + address.pathname}];
+    });
+    const filters = [...new Set(entries.map(e=>e.group))];
+    const connections = entries.filter(({entry,group,address})=>
+      (!activeGroup || group===activeGroup) && matches(entry.name,group,entry.model,address));
+    const external = activeGroup ? [] : sources.flatMap(g=>g.items.filter(item=>matches(g.label,item.name,item.detail)));
+    return <IllustMobileSheet title="星港 · 副 API 与连接库" onClose={onClose} busy={busy}
+      actions={<button type="button" class="sp-im-btn primary sm" disabled={busy} onClick={()=>setEditing({source:'custom'})}>+ 新建渠道</button>}
+      footer={<button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button>}>
+      <div class="sp-im-card" style={{gap:8}}>
+        <div class="sp-im-between">
+          <span class="sp-im-sub">全星港共用同一套 API 连接库，切换后立即同步给星绘导演模型。</span>
+          {onImport && <button type="button" class="sp-im-link" disabled={busy} onClick={async()=>{
+            setBusy(true); setError('');
+            try { await onImport(); } catch (e) {setError((e as Error).message);} finally {setBusy(false);}
+          }}>导入柏宝绘</button>}
+        </div>
+        <input class="sp-im-input" aria-label="搜索连接" placeholder={`搜索 ${entries.length + sources.reduce((n,g)=>n+g.items.length,0)} 条连接（名称 / 分组 / 模型 / 地址）…`}
+          value={directorSearch} onInput={e=>setDirectorSearch(e.currentTarget.value)} />
+        <div class="sp-im-chips sp-im-api-filters">
+          {['',...filters].map(group=><button key={group} type="button" class="sp-im-chip" aria-pressed={activeGroup===group}
+            onClick={()=>setActiveGroup(group)}><span>{group || '全部'}</span></button>)}
+        </div>
+        {error && <span role="alert" class="sp-im-sub" style={{color:'var(--im-danger)'}}>{error}</span>}
+      </div>
+      <div class="sp-im-api-list">
+        {connections.map(({entry,url,group,address,channel})=>{
+          const active=entry===activeEntry;
+          return <div key={entry.id} class="sp-im-card" aria-current={active}>
+            <div class="sp-im-between">
+              <div class="sp-im-row sp-im-api-name">
+                <b title={entry.name}>{entry.name}</b><span title={group}>{group}</span>
+                {active && <span>当前使用</span>}
+              </div>
+              <div class="sp-im-row" style={{gap:5,flexShrink:0}}>
+                <button type="button" class={`sp-im-btn sm ${active?'':'primary'}`} disabled={busy}
+                  onClick={()=>void pick({...entry,url})}>{active?'重连':'选用'}</button>
+                <button type="button" class="sp-im-btn sm" disabled={busy} onClick={()=>setEditing(entry)}>编辑</button>
+              </div>
+            </div>
+            <span class="sp-im-sub">{[getApiSourceMeta(entry.source).label,entry.model].filter(Boolean).join(' · ')}</span>
+            <small class="sp-im-hint">{address}{channel && ` · 思考 ${channel.reasoningEffort||'默认'} · SSE ${channel.stream?'开':'关'}`}</small>
+          </div>;
+        })}
+        {external.map((item,i)=><div class="sp-im-card" key={i}>
+          <div class="sp-im-between"><b>{item.name}</b>
+            <button type="button" class="sp-im-btn sm primary" disabled={busy} onClick={()=>void item.select()}>选用</button>
+          </div>
+          <span class="sp-im-sub">{item.detail}</span>
+        </div>)}
+        {!connections.length && !external.length && <span class="sp-im-sub">没有匹配的连接</span>}
+      </div>
+    </IllustMobileSheet>;
+  }
+  const groups: Group[] = [...sources,
     {label:'酒馆 API 配置',items:kind==='nai' ? [] : apiVaultEntries.value.flatMap(entry=>{
       if (manage && activeGroup && entry.group!==activeGroup) return [];
       const url = entry.url.trim() || toMvuStoredApiUrl('',entry.source);
@@ -134,15 +212,12 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   </button>;
   const importButton = onImport && <button type="button" disabled={busy} onClick={()=>void onImport()}>导入柏宝绘</button>;
   return <ApiChoices groups={groups} busy={busy} problem={error} onClose={onClose}
-    headerAction={directorSheet ? create : undefined}
-    title={directorSheet ? '星港 · 副 API 与连接库' : manage ? '副 API 与连接库' : '选择副 API'}
+    title={manage ? '副 API 与连接库' : '选择副 API'}
     controls={manage && groupNames.length>0 && <div class="stm-picker-filters">
       {['',...groupNames].map(group=><button type="button" key={group} aria-pressed={group===activeGroup}
         onClick={()=>setActiveGroup(group)}>{group || '全部分组'}</button>)}
     </div>}
-    footer={directorSheet ? undefined : <>{importButton}{create}</>}>
-    {directorSheet && <div class="stm-api-v5-between"><small>与星港共用连接库，选用后立即切换星绘导演渠道。</small>{importButton}</div>}
-  </ApiChoices>;
+    footer={<>{importButton}{create}</>} />;
 }
 
 export function TextChannelPicker({options,value,disabled,onPick,follow}:{

@@ -116,8 +116,8 @@
   #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-flat-stitch-window .st-ps-footer.is-flat {
     background:var(--psf-surface) !important; border-radius:0 0 14px 14px !important;
   }
-  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-active-banner > button.st-pw-preview-active-prompt-btn {
-    color:var(--stnd-accent,#4c7ef3) !important;
+  #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-sidebar {
+    box-sizing:border-box;
   }
   #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-compact-search input.st-pw-sidebar-search.st-pw-themed-search {
     background:var(--pw-mob-soft) !important; border-color:var(--pw-mob-border) !important; text-overflow:ellipsis;

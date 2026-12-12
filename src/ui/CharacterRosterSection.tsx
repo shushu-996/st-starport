@@ -1,4 +1,6 @@
 import { useStudioMobile } from './useStudioMobile';
+import { IllustMobileSheet, IllustSheetConfirm } from './IllustMobileSheet';
+import './illustEditorGalleryMobile.css';
 /**
  * 星港 · 统一角色库（全局角色库 + 本卡角色库 + 参考图垫图）：
  * 1. 「参考图垫图」（仅打开角色卡时可见 · 同卡共享）：一行开关用本卡封面原图、一行开关用当前 User 头像垫图；
@@ -40,6 +42,7 @@ import {
   extractCurrentUserToRosterWithAI,
   extractVisualCharacterFieldsFromImage,
   getCardLockPrefs,
+  getCardRosterEntries,
   getCharacterTimelineSnapshots,
   getGlobalRosterEntries,
   getIllustConfig,
@@ -136,14 +139,26 @@ interface EditingModalTarget {
 function CharacterEditorModal({
   target,
   hasActiveCard,
-  studioMobile,
   onClose,
 }: {
   target: EditingModalTarget;
   hasActiveCard: boolean;
-  studioMobile: boolean;
   onClose: () => void;
 }) {
+  const mobile = useStudioMobile();
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [confirm, setConfirm] = useState<'delete' | 'replace' | null>(null);
+  const [notice, setNotice] = useState('');
+  const notify = (kind: Parameters<typeof toast>[0], text: string) => {
+    // 全屏弹层位于页面 toast 上方，改为在弹层内反馈上传、识图及校验结果。
+    if (mobile) setNotice(text);
+    else toast(kind, text);
+  };
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const existing = target.entry;
   const isNew = !existing?.id;
   const hasAnyStructured = Boolean(
@@ -186,9 +201,9 @@ function CharacterEditorModal({
           void uploadCharacterRefImageFile(blob, name || 'char')
             .then((url) => {
               setRefImage(url);
-              toast('success', '已从剪贴板载入角色参考图');
+              notify('success', '已从剪贴板载入角色参考图');
             })
-            .catch((err) => toast('error', (err as Error).message))
+            .catch((err) => notify('error', (err as Error).message))
             .finally(() => setUploadingRef(false));
           break;
         }
@@ -200,7 +215,7 @@ function CharacterEditorModal({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('paste', onPaste);
     };
-  }, [onClose, name]);
+  }, [onClose, name, mobile]);
 
   const updateField = (k: keyof RosterCharacterFields, val: string) => {
     setFields((prev) => ({ ...prev, [k]: val }));
@@ -223,9 +238,9 @@ function CharacterEditorModal({
     try {
       const url = await uploadCharacterRefImageFile(file, name || 'char');
       setRefImage(url);
-      toast('success', '已载入角色参考图');
+      notify('success', '已载入角色参考图');
     } catch (err) {
-      toast('error', (err as Error).message);
+      notify('error', (err as Error).message);
     } finally {
       setUploadingRef(false);
     }
@@ -237,7 +252,7 @@ function CharacterEditorModal({
     try {
       const recognized = await extractVisualCharacterFieldsFromImage(resolveImgSrc(refImage), name.trim() || '角色');
       if (!recognized) {
-        toast('info', '当前未配置支持看图识别的独立导演 API（可在「全局 › 生图 › AI 导演」配置多模态接口，或直接靠此参考图在对话式生图中垫图）');
+        notify('info', '当前未配置支持看图识别的独立导演 API（可在「全局 › 生图 › AI 导演」配置多模态接口，或直接靠此参考图在对话式生图中垫图）');
         return;
       }
       setFields((prev) => ({
@@ -247,9 +262,9 @@ function CharacterEditorModal({
       }));
       if (recognized.nlLock) setNlLock(recognized.nlLock);
       setInputMode('fields');
-      toast('success', '已通过 AI 识图提取角色五官、发型与穿搭特征！');
+      notify('success', '已通过 AI 识图提取角色五官、发型与穿搭特征！');
     } catch (err) {
-      toast('error', (err as Error).message);
+      notify('error', (err as Error).message);
     } finally {
       setRecognizingImg(false);
     }
@@ -265,7 +280,7 @@ function CharacterEditorModal({
       : [char?.description, char?.personality, char?.data?.description].filter(Boolean).join('\n\n');
     const who = cleanName || (isUserTarget ? user.name : String(char?.name || '角色'));
     if (!sourceText.trim()) {
-      toast('info', `未读取到「${who}」的文字设定，可直接手动填写下方特征`);
+      notify('info', `未读取到「${who}」的文字设定，可直接手动填写下方特征`);
       return;
     }
     setExtractingDesc(true);
@@ -284,18 +299,19 @@ function CharacterEditorModal({
         setRawTags(extracted.tags);
         setInputMode('raw');
       }
-      toast('success', `已从设定提炼「${who}」的外貌 Tag，确认无误后点保存即可`);
+      notify('success', `已从设定提炼「${who}」的外貌 Tag，确认无误后点保存即可`);
     } catch (err) {
-      toast('error', (err as Error).message);
+      notify('error', (err as Error).message);
     } finally {
       setExtractingDesc(false);
     }
   };
 
-  const handleSave = () => {
+  const handleSave = (allowOverwrite = false) => {
     const cleanName = name.trim();
     if (!cleanName) {
-      toast('warning', '请先填写角色姓名');
+      if (mobile) setNotice('请先填写角色姓名');
+      else toast('warning', '请先填写角色姓名');
       return;
     }
     const nextFields: RosterCharacterFields = inputMode === 'raw'
@@ -309,12 +325,22 @@ function CharacterEditorModal({
         (['fandom', 'hair', 'eyes', 'skin', 'body', 'extra', 'outfit'] as const).some((k) => Boolean(nextFields[k]?.trim())),
     );
     if (!hasVisual) {
-      toast('warning', '请至少填写发色/瞳色、整串 Tag 或绑定一张参考图');
+      if (mobile) setNotice('请填写外貌、Tag 或绑定参考图');
+      else toast('warning', '请至少填写发色/瞳色、整串 Tag 或绑定一张参考图');
       return;
     }
 
+    // 切换保存位置是另存为；不要用源库的 id 在目标库执行改名或删除。
+    const copying = mobile && !isNew && draftScope !== target.scope;
+    if (copying && !allowOverwrite) {
+      const targetEntries = draftScope === 'global' ? getGlobalRosterEntries() : getCardRosterEntries();
+      if (targetEntries.some(e => normalizeRosterKeyName(e.name) === normalizeRosterKeyName(cleanName))) {
+        setConfirm('replace');
+        return;
+      }
+    }
     const payload = {
-      id: existing?.id || undefined,
+      id: copying ? undefined : existing?.id || undefined,
       name: cleanName,
       aliases: parseAliasesInput(aliasInput, cleanName),
       fields: nextFields,
@@ -336,14 +362,198 @@ function CharacterEditorModal({
     if (!existing?.id) return;
     const where = target.scope === 'global' ? '全局角色库' : '本卡角色库';
     if (!(await confirmText(`移除「${existing.name}」`, `确定从${where}中删除「${existing.name}」吗？`, '删除'))) return;
+    removeExisting();
+  };
+  const removeExisting = () => {
+    if (!existing?.id) return;
     if (target.scope === 'global') deleteGlobalRosterEntry(existing.id);
     else deleteCardRosterEntry(existing.id);
     onClose();
   };
 
+  const handleClone = () => {
+    if (!existing) return;
+    const cloneName = `${(name.trim() || existing.name)} (新造型)`;
+    const payload = {
+      name: cloneName,
+      aliases: [],
+      fields: inputMode === 'raw' ? { ...emptyRosterFields(), sex: fields.sex } : fields,
+      rawTags: inputMode === 'raw' ? rawTags.trim() : '',
+      nlLock: nlLock.trim(),
+      ...(refImage.trim() ? { refImage: refImage.trim() } : {}),
+      source: 'manual' as const,
+      enabled: false,
+    };
+    if (draftScope === 'global') upsertGlobalRosterEntry(payload);
+    else upsertCardRosterEntry(payload);
+    toast('success', `已克隆副本「${cloneName}」（默认暂停，改名调整后开启即可）`);
+    onClose();
+  };
+
+  const showRawTags = () => {
+    if (!rawTags.trim()) {
+      const composed = composeRosterStaticTags({ fields, rawTags: '' });
+      if (composed) setRawTags([composed, fields.outfit].filter(Boolean).join(', '));
+    }
+    setInputMode('raw');
+  };
+
+  if (mobile) {
+    const field = (key: keyof RosterCharacterFields, label: string, example: string) =>
+      <label class="sp-im-field">{label}
+        <input class="sp-im-input" value={fields[key]} placeholder={example}
+          onInput={e => updateField(key, e.currentTarget.value)} />
+      </label>;
+    const natural = <label class="sp-im-field">自然语言外貌描述（选填）
+      <textarea class="sp-im-input" rows={2} value={nlLock}
+        placeholder={synthesizeNaturalFaceLock({ name: name || 'Character', fields: inputMode === 'raw'
+          ? { ...emptyRosterFields(), sex: fields.sex } : fields, rawTags: inputMode === 'raw' ? rawTags : '', nlLock: '' })}
+        onInput={e => setNlLock(e.currentTarget.value)} />
+    </label>;
+    const lookupName = (name.trim() || existing?.name || '').trim();
+    const timeline = lookupName ? getCharacterTimelineSnapshots({ name: lookupName, aliases: parseAliasesInput(aliasInput, lookupName) }) : [];
+    const floor = (ctx().chat?.length || 0) - 1;
+    const cardAvatar = currentCharacter()?.avatar;
+    const userId = activeUserInfo().id;
+    const copying = !isNew && target.scope !== draftScope;
+    const busy = uploadingRef || recognizingImg || extractingDesc;
+    const selectScope = (scope: RosterScope) => {
+      setDraftScope(scope);
+      setNotice('');
+    };
+    return <IllustMobileSheet className="sp-rg-editor" title={`编辑角色 · ${name.trim() || '新角色'}`} full onClose={onClose}
+      actions={<button class="sp-im-btn tint sm" type="button" disabled={busy}
+        onClick={() => { void handleExtractFromHostDesc(); }}>{extractingDesc ? '提炼中…' : '从设定提取'}</button>}
+      footer={<>
+        {notice && <span role="status" class="sp-rg-notice">{notice}</span>}
+        <span class="sp-im-row">
+          {!isNew && <button class="sp-im-btn danger" type="button" onClick={() => setConfirm('delete')}>删除</button>}
+          {!isNew && <button class="sp-im-btn" type="button" disabled={busy} onClick={handleClone}>克隆副本</button>}
+        </span>
+        <button type="button" class="sp-im-btn primary" disabled={busy} onClick={() => handleSave()}>✓ 保存</button>
+      </>}>
+      <div class="sp-im-card sp-rg-scope">
+        <div class="sp-im-between"><b>保存位置</b>
+          <span class="sp-im-hint">{draftScope === 'global' ? '跨所有卡生效' : '仅当前角色卡生效'}</span>
+        </div>
+        <div class="sp-im-seg blue" role="group" aria-label="保存位置">
+          <button type="button" aria-pressed={draftScope === 'card'} disabled={!hasActiveCard} onClick={() => selectScope('card')}>本卡角色库</button>
+          <button type="button" aria-pressed={draftScope === 'global'} onClick={() => selectScope('global')}>全局角色库</button>
+        </div>
+        {(draftScope === 'global' || copying) && <div class="sp-im-between sp-rg-hint">
+          <span>{copying ? `保存时复制到${draftScope === 'global' ? '全局库' : '本卡'}，原角色不变。` : '全局模板跨卡通用，AI 不会自动篡改。'}</span>
+          {draftScope === 'global' && hasActiveCard &&
+            <button type="button" class="sp-im-btn primary sm" onClick={() => selectScope('card')}>复制进本卡</button>}
+        </div>}
+      </div>
+      <div class="sp-im-card">
+        <div class="sp-im-grid">
+          <label class="sp-im-field">角色姓名
+            <input class="sp-im-input" value={name} placeholder="角色或 User 名字" onInput={e => setName(e.currentTarget.value)} />
+          </label>
+          <label class="sp-im-field">性别主体
+            <select class="sp-im-input" value={fields.sex || '1girl'} onChange={e => updateField('sex', e.currentTarget.value)}>
+              <option value="1boy">男性 (1boy)</option>
+              <option value="1girl">女性 (1girl)</option>
+              <option value="1other">中性/其他</option>
+            </select>
+          </label>
+        </div>
+        <label class="sp-im-field"><span class="sp-im-between">常用称呼 / 别名<span class="sp-im-hint">用 | 分隔</span></span>
+          <input class="sp-im-input" value={aliasInput} placeholder="如 小名 | 姓氏称呼 | 头衔" onInput={e => setAliasInput(e.currentTarget.value)} />
+        </label>
+        <div class="sp-im-between">
+          <div><b>生图启用此角色</b><div class="sp-im-hint">{enabled ? '已启用（出场自动套用外貌）' : '已暂停（暂不注入）'}</div></div>
+          <button type="button" class="sp-rg-enable" role="switch" aria-label="生图启用此角色" aria-checked={enabled} onClick={() => setEnabled(!enabled)} />
+        </div>
+      </div>
+      <div class="sp-im-card">
+        <div class="sp-im-between">
+          <strong>固定外貌特征</strong>
+          <div class="sp-im-seg" role="group" aria-label="填写模式">
+            <button type="button" aria-pressed={inputMode === 'fields'} onClick={() => setInputMode('fields')}>分项填写</button>
+            <button type="button" aria-pressed={inputMode === 'raw'} onClick={showRawTags}>整串 Tag</button>
+          </div>
+        </div>
+        {inputMode === 'fields' ? <>
+          {field('hair', '发色与长短发型', '如 long black hair, hime cut')}
+          <div class="sp-im-grid">{field('eyes', '瞳色与眼型', '如 amber eyes')}{field('skin', '肤色', '如 pale skin')}</div>
+          <div class="sp-im-grid">{field('body', '身高体型', '如 tall slender build')}{field('extra', '标志面部特征', '如 mole under left eye')}</div>
+          {field('outfit', '固定常驻着装', '选填，如 white shirt, black coat')}
+          {field('fandom', '同人原作标识（选填）', '同人填 character (series)，原创留空')}
+        </> : <>
+          <label class="sp-im-field">整串固定外貌 Tag（英文逗号分隔）
+            <textarea class="sp-im-input" rows={3} value={rawTags} onInput={e => setRawTags(e.currentTarget.value)} />
+          </label>
+          {natural}
+        </>}
+        <details class="sp-im-extra">
+          <summary>{inputMode === 'fields' ? '自然语言描述与 Tag 预览' : '合成 Tag 预览'}</summary>
+          <div>
+            {inputMode === 'fields' && natural}
+            <span class="sp-im-sub">{previewTags || '暂无外貌 Tag'}</span>
+          </div>
+        </details>
+      </div>
+      <div class="sp-im-card">
+        <b>角色参考图（支持 Ctrl+V 粘贴）</b>
+        <input ref={fileRef} type="file" accept="image/*" hidden
+          onChange={e => { void handlePickFile(e); e.currentTarget.value = ''; }} />
+        <div class="sp-rg-ref">
+          {refImage ? <img src={resolveImgSrc(refImage)} alt="参考图" referrerPolicy="no-referrer" />
+            : <span>未绑定<br />参考图</span>}
+          <div>
+            <span class="sp-im-sub">对话式生图自动附带此参考立绘，也可让视觉模型反推外貌词。</span>
+            <div class="sp-im-row">
+              <button class="sp-im-btn primary sm" type="button" disabled={busy || !refImage}
+                onClick={() => { void handleRecognizeRefImage(); }}>{recognizingImg ? '识图中…' : 'AI 识图填外貌'}</button>
+              <button class="sp-im-btn sm" type="button" disabled={busy}
+                onClick={() => fileRef.current?.click()}>{uploadingRef ? '处理中…' : refImage ? '换图' : '上传参考图'}</button>
+              {refImage && <button class="sp-im-link danger" type="button" disabled={busy} onClick={() => setRefImage('')}>清除</button>}
+            </div>
+            {(cardAvatar || userId) && <div class="sp-im-row">
+              {cardAvatar && <button type="button" class="sp-im-link" disabled={busy}
+                onClick={() => setRefImage(cardCoverDirectUrl(cardAvatar))}>用本卡封面</button>}
+              {userId && <button type="button" class="sp-im-link" disabled={busy}
+                onClick={() => setRefImage(personaThumb(userId))}>用当前 User 头像</button>}
+            </div>}
+          </div>
+        </div>
+      </div>
+      <div class="sp-im-card">
+        <div class="sp-im-between">
+          <button type="button" class="sp-im-link sp-rg-timeline-toggle" aria-expanded={timelineOpen} onClick={() => setTimelineOpen(!timelineOpen)}>
+            <span aria-hidden="true">▸</span>本存档穿搭时间线 ({timeline.length})
+          </button>
+          {timeline.length ? <button type="button" class="sp-im-link danger" onClick={() => deleteChatCharacterSnapshot(lookupName)}>清空时间线</button>
+            : <span class="sp-im-hint">暂无节点</span>}
+        </div>
+        {timelineOpen && <div class="sp-rg-timeline">
+          {timeline.map(sn => <div class="sp-im-row" key={sn.mesId}>
+            <b>#{sn.mesId}</b>
+            <span title={sn.note}>{sn.outfit || sn.hair || sn.extra || sn.note}</span>
+            <button type="button" class="sp-im-btn icon" aria-label={`移除第 #${sn.mesId} 楼穿搭节点`}
+              onClick={() => deleteChatCharacterSnapshot(lookupName, sn.mesId)}>✕</button>
+          </div>)}
+          {floor >= 0 && lookupName && <button type="button" class="sp-im-link" onClick={async () => {
+            const value = await askText(`记录「${lookupName}」自第 #${floor} 楼起的新穿搭 Tag`, fields.outfit, '记录换装');
+            if (value) recordChatFloorSnapshots([{ name: lookupName, snap: { mesId: floor, outfit: value, note: '手动记录' } }]);
+          }}>+ 记当前楼 (#{floor}) 换装</button>}
+          {floor < 0 && !timeline.length && <span class="sp-im-sub">暂无可记录的对话楼层。</span>}
+        </div>}
+      </div>
+      {confirm && existing && <IllustSheetConfirm
+        title={confirm === 'delete' ? `移除「${existing.name}」` : `覆盖「${name.trim()}」？`}
+        message={confirm === 'delete' ? `确定从${target.scope === 'global' ? '全局角色库' : '本卡角色库'}中删除吗？`
+          : '目标角色库已有同名角色，继续将覆盖该角色的设定。原库的角色不变。'}
+        label={confirm === 'delete' ? '删除' : '覆盖'}
+        onClose={() => setConfirm(null)} onConfirm={() => confirm === 'delete' ? removeExisting() : handleSave(true)} />}
+    </IllustMobileSheet>;
+  }
+
   const modalNode = (
     <div
-      class={`stm-nai-backdrop stm-roster-modal-backdrop${studioMobile ? ' sp-rg-editor' : ''}`}
+      class="stm-nai-backdrop stm-roster-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -408,13 +618,7 @@ function CharacterEditorModal({
                 <button
                   type="button"
                   class={inputMode === 'raw' ? 'active' : ''}
-                  onClick={() => {
-                    if (!rawTags.trim()) {
-                      const composed = composeRosterStaticTags({ fields, rawTags: '' });
-                      if (composed) setRawTags([composed, fields.outfit].filter(Boolean).join(', '));
-                    }
-                    setInputMode('raw');
-                  }}
+                  onClick={showRawTags}
                 >
                   整串 Tag
                 </button>
@@ -791,23 +995,7 @@ function CharacterEditorModal({
                   type="button"
                   class="stn-btn stn-btn-small stn-btn-quiet"
                   title="复制一份当前角色作为新卡片（方便制作不同时期/换装版本）"
-                  onClick={() => {
-                    const cloneName = `${(name.trim() || existing.name)} (新造型)`;
-                    const payload = {
-                      name: cloneName,
-                      aliases: [],
-                      fields: inputMode === 'raw' ? { ...emptyRosterFields(), sex: fields.sex } : fields,
-                      rawTags: inputMode === 'raw' ? rawTags.trim() : '',
-                      nlLock: nlLock.trim(),
-                      ...(refImage.trim() ? { refImage: refImage.trim() } : {}),
-                      source: 'manual' as const,
-                      enabled: false,
-                    };
-                    if (draftScope === 'global') upsertGlobalRosterEntry(payload);
-                    else upsertCardRosterEntry(payload);
-                    toast('success', `已克隆副本「${cloneName}」（默认暂停，改名调整后开启即可）`);
-                    onClose();
-                  }}
+                  onClick={handleClone}
                 >
                   克隆副本
                 </button>
@@ -836,7 +1024,7 @@ function CharacterEditorModal({
             </div>
             <div class="stm-sec-act-group">
               <button type="button" class="stn-btn stn-btn-small" onClick={onClose}>取消</button>
-              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={handleSave}>
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => handleSave()}>
                 <i class="fa-solid fa-check" /> 保存
               </button>
             </div>
@@ -1378,7 +1566,6 @@ export function CharacterRosterSection({ scope, onStudioTab }: { scope: 'card' |
   const editor = editingTarget && (
         <CharacterEditorModal
           target={editingTarget}
-          studioMobile={Boolean(onStudioTab)}
           hasActiveCard={hasCard}
           onClose={() => setEditingTarget(null)}
         />

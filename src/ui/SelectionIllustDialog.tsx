@@ -38,6 +38,7 @@ import {
   type QueuedSelectionPassage,
 } from '../tools/paraEdit';
 import { TitleBar } from './TitleBar';
+import { IllustMobileSheet } from './IllustMobileSheet';
 import { useStudioMobile } from './useStudioMobile';
 import { openStarPaint } from './views';
 
@@ -72,6 +73,8 @@ export function SelectionIllustDialog() {
 
   const [drafts, setDrafts] = useState<DirectorScenePlan[]>([]);
   const [segments, setSegments] = useState<QueuedSelectionPassage[]>([]);
+  const [mobileText, setMobileText] = useState<{plan:DirectorScenePlan;text:string}>();
+  const [choosingCast, setChoosingCast] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerChecked, setPickerChecked] = useState<string[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -207,6 +210,8 @@ export function SelectionIllustDialog() {
       ? st.passages.slice(0, MAX_MULTI_SELECTION_PASSAGES)
       : [{ id: 'seg_0', text: st.selectedText, anchorText: st.anchorText || st.selectedText }];
     setSegments(initSegs);
+    setMobileText(undefined);
+    setChoosingCast(false);
     setPickerOpen(false);
     setDrafts([]);
     setActiveIdx(0);
@@ -231,14 +236,14 @@ export function SelectionIllustDialog() {
   useEffect(() => {
     if (!st.open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !loading) {
+      if (!mobile && e.key === 'Escape' && !loading) {
         e.preventDefault();
         handleClose();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [st.open, loading]);
+  }, [st.open, loading, mobile]);
 
   if (!st.open) return null;
 
@@ -379,7 +384,7 @@ export function SelectionIllustDialog() {
       </div>
 
       <div class="stm-sel-illust-toolbar-right">
-        <label class="stm-para-trig" title="切换本次划线生图的导演分镜构图风格（切换后自动按新模式重新拆词）">
+        {!mobile && <label class="stm-para-trig" title="切换本次划线生图的导演分镜构图风格（切换后自动按新模式重新拆词）">
           <span>分镜</span>
           <select
             value={selectedModeId}
@@ -394,7 +399,7 @@ export function SelectionIllustDialog() {
               <option key={m.id} value={m.id}>{m.shortLabel}</option>
             ))}
           </select>
-        </label>
+        </label>}
 
         {isMultiSegments ? (
           <span class="stm-sel-multi-badge" title="同一楼多段一对一模式：单次调用同步拆解出全部选中段落的生图 Tag">
@@ -438,19 +443,7 @@ export function SelectionIllustDialog() {
     </div>
   );
 
-  return (
-    <>
-      <div class="stm-para-backdrop" onMouseDown={() => { if (!loading) handleClose(); }} />
-      <section class="stm-para-sheet stm-sel-illust-sheet stn-scope" role="dialog" aria-label="划线生词微调">
-        <TitleBar
-          icon="fa-palette"
-          title={`划线生词微调 · #${st.mesId + 1} ${st.charName || ''}`}
-          onClose={handleClose}
-        />
-
-        {!mobile && toolbar}
-
-        <div class="stm-para-body stm-sel-illust-body">
+  const quote = (<>
           <div class="stm-sel-illust-quote" title={activeSegment?.text || st.selectedText}>
             <div class="stm-sel-quote-head">
               <span class="stm-sel-illust-quote-k">
@@ -585,15 +578,14 @@ export function SelectionIllustDialog() {
               </div>
             )}
 
-            <p>{activeSegment?.text || st.selectedText}</p>
+            {!mobile && <p>{activeSegment?.text || st.selectedText}</p>}
           </div>
-
-          {mobile && toolbar}
-
+  </>);
+  const refinement = (<>
           <div class="stm-para-ai-box">
             <div class="stm-para-ai-head">
               <span><i class="fa-solid fa-wand-magic-sparkles" /> 让副 API 调整镜头与画面词（不耗生图点数）</span>
-              {drafts.length > 0 && !loading && (
+              {!mobile && drafts.length > 0 && !loading && (
                 <button
                   type="button"
                   class="stm-subapi-cfg-btn"
@@ -662,7 +654,8 @@ export function SelectionIllustDialog() {
               </small>
             )}
           </div>
-
+  </>);
+  const status = (<>
           {loading && drafts.length === 0 && (
             <div class="stm-sel-illust-status">
               <i class="fa-solid fa-spinner fa-spin" />
@@ -696,7 +689,8 @@ export function SelectionIllustDialog() {
               </div>
             </div>
           )}
-
+  </>);
+  const editor = (<>
           {activePlan && (
             <div class="stm-sel-illust-editor">
               <div class="stm-sel-illust-tabs">
@@ -1014,9 +1008,8 @@ export function SelectionIllustDialog() {
               )}
             </div>
           )}
-        </div>
-
-        <div class="stm-para-foot">
+  </>);
+  const copyActions = (<>
           <div class="stm-para-foot-left">
             <button
               type="button"
@@ -1037,6 +1030,128 @@ export function SelectionIllustDialog() {
               </button>
             )}
           </div>
+  </>);
+
+  if (mobile) {
+    const onScreen: SceneCharacterAppearance[] = !activePlan || activePlan.cast==='scenery' ? [] :
+      presentList.length ? presentList : [
+        ...(activePlan.cast!=='user' && st.charName ? [{name:st.charName,dynamicTags:activePlan.charDynamicTags}] : []),
+        ...(activePlan.cast!=='char' && currentUserName ? [{name:currentUserName,dynamicTags:activePlan.userDynamicTags}] : []),
+      ];
+    const people = new Map<string,string>();
+    for (const name of [...onScreen.map(c=>c.name),...rosterEntries.map(c=>c.name),st.charName,currentUserName]) {
+      if (name?.trim()) people.set(name.trim().toLowerCase(),name.trim());
+    }
+    const togglePerson = (name:string, selected:boolean) => {
+      const next = selected
+        ? onScreen.filter(c=>c.name.trim().toLowerCase()!==name.toLowerCase())
+        : [...onScreen,{name,dynamicTags:'looking at viewer'}];
+      if (!next.length) {
+        patchActivePlan({cast:'scenery',presentCharacters:[],charDynamicTags:'',userDynamicTags:''});
+        return;
+      }
+      patchPresentCharacters(next, {cast:next.length>1?'both':next[0].name===currentUserName?'user':'char'});
+    };
+    // 一个可编辑的公共词框对应两段原生字段。不要把人物分区、外貌和附加画风折回公共词里。
+    const prompt = activePlan ? [activePlan.interactionTags,activePlan.sceneTags].filter(Boolean).join('\n') : '';
+    const editPrompt = (raw:string) => {
+      if (!activePlan) return;
+      const split = raw.indexOf('\n');
+      const sceneOnly = !activePlan.interactionTags && !!activePlan.sceneTags;
+      const next = {
+        ...activePlan,
+        interactionTags:split>=0?raw.slice(0,split):sceneOnly?'':raw,
+        sceneTags:split>=0?raw.slice(split+1):sceneOnly?raw:'',
+      };
+      setMobileText({plan:next,text:raw});
+      setDrafts(previous=>previous.map((item,idx)=>idx===activeIdx?next:item));
+    };
+    return <IllustMobileSheet title="划线生词微调" onClose={handleClose}
+      footer={<>
+        <button class="sp-im-btn" type="button" onClick={handleClose}>取消</button>
+        <button class="sp-im-btn primary" style={{flex:1}} type="button" disabled={loading||!drafts.length}
+          onClick={()=>void handleConfirmGenerate()}>
+          立即按此提示词出图{drafts.length>1?`（${drafts.length} 张）`:''}
+        </button>
+      </>}>
+      <div class="sp-im-card">
+        <div class="sp-im-between"><b>选中剧情片段</b>
+          <button type="button" class="sp-im-link" disabled={loading} onClick={handleReturnToChatSelectMore}>继续加选</button>
+        </div>
+        <div class="sp-im-selection-quote">{activeSegment?.text || st.selectedText}</div>
+        {drafts.length>1 && <div class="sp-im-chips" aria-label="切换分镜">
+          {drafts.map((_,idx)=><button type="button" key={idx} class="sp-im-chip" aria-pressed={idx===activeIdx}
+            onClick={()=>setActiveIdx(idx)}>画面 {idx+1}</button>)}
+        </div>}
+      </div>
+      <div class="sp-im-card">
+        <div class="sp-im-between"><b class="sp-im-card-title">导演拆词结果</b>
+          <button class="sp-im-link" type="button" onClick={()=>loading?cancelRequest():void runDraftGen({keepExistingForRefine:false})}>
+            {loading?'停止拆词':'重新拆词'}
+          </button>
+        </div>
+        {status}
+        {activePlan && <>
+          <textarea class="sp-im-input" aria-label="导演拆词结果" disabled={loading}
+            value={mobileText?.plan===activePlan?mobileText.text:prompt} onInput={e=>editPrompt(e.currentTarget.value)}/>
+          <div class="sp-im-between"><b>出镜角色 ({onScreen.length})</b>
+            <button class="sp-im-link" type="button" disabled={loading} aria-expanded={choosingCast}
+              onClick={()=>setChoosingCast(!choosingCast)}>{choosingCast?'收起':'选择角色 ▾'}</button>
+          </div>
+          {choosingCast && <div class="sp-im-chips">
+            {[...people].map(([key,name])=>{
+              const selected = onScreen.some(c=>c.name.trim().toLowerCase()===key);
+              return <button type="button" class="sp-im-chip" key={key} aria-pressed={selected} disabled={loading}
+                onClick={()=>togglePerson(name,selected)}><span>{selected?'✓ ':''}{name}</span></button>;
+            })}
+          </div>}
+        </>}
+        <label class="sp-im-field">本次分镜模式
+          <select class="sp-im-input" value={selectedModeId} disabled={loading} onChange={e=>{
+            const nextMode=e.currentTarget.value;
+            setSelectedModeId(nextMode);
+            void runDraftGen({overrideModeId:nextMode,keepExistingForRefine:false});
+          }}>
+            {modeOptions.map(mode=><option key={mode.id} value={mode.id}>{mode.label}</option>)}
+          </select>
+        </label>
+        {instruction.trim() && <div class="sp-im-sub">已填修改要求，出图前会先通过副 API 改词。</div>}
+        <details class="sp-im-extra">
+          <summary>多段、渠道与分镜细调</summary>
+          <div class="sp-im-selection-tools">
+            {quote}
+            {toolbar}
+            {refinement}
+            {editor}
+            {copyActions}
+          </div>
+        </details>
+      </div>
+    </IllustMobileSheet>;
+  }
+
+  return (
+    <>
+      <div class="stm-para-backdrop" onMouseDown={() => { if (!loading) handleClose(); }} />
+      <section class="stm-para-sheet stm-sel-illust-sheet stn-scope" role="dialog" aria-label="划线生词微调">
+        <TitleBar
+          icon="fa-palette"
+          title={`划线生词微调 · #${st.mesId + 1} ${st.charName || ''}`}
+          onClose={handleClose}
+        />
+
+        {toolbar}
+
+        <div class="stm-para-body stm-sel-illust-body">
+          {quote}
+
+          {refinement}
+          {status}
+          {editor}
+        </div>
+
+        <div class="stm-para-foot">
+          {copyActions}
           <div class="stm-para-foot-right">
             <button
               type="button"

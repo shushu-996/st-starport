@@ -2,11 +2,12 @@ import { useId, useState } from 'preact/hooks';
 import { toast } from '../../st/st';
 import { parseApiPaste } from '../../tools/studio/apiImport';
 import {
-  applyApiVaultEntry, probeChatConfiguration, saveApiVaultEntry,
+  apiModelHistory, applyApiVaultEntry, probeChatConfiguration, saveApiVaultEntry,
   type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { API_SOURCES, COMMON_API_SOURCE_COUNT, getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { ApiDialog } from './ApiV5Parts';
+import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
 
 const EXAMPLES = [
   '【薄荷公益站】\n接口地址：https://mint-relay.example.com/v1\nAPI Key：sk-mint-example-not-a-real-key\n推荐模型：claude-sonnet-4-5-20250929',
@@ -14,12 +15,14 @@ const EXAMPLES = [
   'https://relay.example.com/v1 a8f9e2c4b6d103948576a1b2c3d4e5f6 gemini-2.5-pro',
 ];
 
-export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved }: {
+export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved, studioDirector, onStudioDelete }: {
+  studioDirector?: boolean; onStudioDelete?: () => Promise<void>;
   initial?: Partial<ApiVaultEntry>; mode?: ApiMode; onClose: () => void;
   onSaved?: (entry: ApiVaultEntry, key: string) => void | Promise<void>;
   onApplyMvu?: (entry: ApiVaultEntry, key: string) => void;
 }) {
   const fieldId = useId();
+  const [confirmRemoval,setConfirmRemoval] = useState(false);
   const sources = getAvailableApiSources(mode);
   const [entry, setEntry] = useState({
     name: '', group: '', model: '', url: '', apiKey: '',
@@ -31,14 +34,19 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   const [sample, setSample] = useState(0);
   const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState('');
-  const [models, setModels] = useState<string[]>([]);
   const def = getApiSourceMeta(entry.source, mode);
   const chat = mode === 'cc';
+  const [models, setModels] = useState(() => chat ? apiModelHistory({ ...entry, mode }).ids : []);
+  const [pendingList, setPendingList] = useState(false);
   const sourceSupported = sources.some(({ value }) => value === entry.source);
   const patch = (values: Partial<ApiVaultEntry>) => {
     setEntry((old) => ({ ...old, ...values }));
     setStatus(null);
-    if (Object.hasOwn(values, 'url') || Object.hasOwn(values, 'source') || Object.hasOwn(values, 'apiKey')) setModels([]);
+    const connectionFields = ['url', 'source', 'apiKey', 'secretId', 'azureDeployment', 'azureApiVersion', 'workersAccountId'] as const;
+    if (chat && connectionFields.some((key) => Object.hasOwn(values, key) && values[key] !== entry[key])) {
+      setModels(apiModelHistory({ ...entry, ...values, mode }).ids);
+      setPendingList(false);
+    }
   };
 
   const parse = () => {
@@ -62,19 +70,25 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         if (!entry.name.trim()) throw new Error('请填写连接名称');
         if (apply && onApplyMvu && !entry.apiKey.trim()) throw new Error('请填写 MVU 副 API 的密钥');
         const saved = await saveApiVaultEntry({ ...entry, mode }, { activate: apply && !onApplyMvu });
+        // A new or edited connection only gets its final profile/secret IDs when saved.
+        if (pendingList) apiModelHistory(saved).remember(models, entry.apiKey);
         if (apply && onApplyMvu) onApplyMvu(saved, entry.apiKey);
         else if (apply) await applyApiVaultEntry(saved, entry.apiKey);
         await onSaved?.(saved, entry.apiKey);
         toast('success', chat ? '已保存到酒馆' : '已保存到 Luker');
         onClose();
       } else {
-        if (action === 'models') setModels([]);
+        const history = apiModelHistory({ ...entry, mode });
         const found = await probeChatConfiguration(entry, action, {
           useActiveCredentials: Boolean(initial?.nativeProfileId && initial.source === entry.source && initial.url === entry.url),
         });
-        if (action === 'models') setModels(found);
+        if (action === 'models' && found.length) {
+          setPendingList(!history.remember(found));
+          setModels(found);
+        }
         setStatus({ text: action === 'test' ? `连通成功 · ${entry.model}`
-          : found.length ? `已拉取 ${found.length} 个模型，可在下方选择` : '接口未返回模型列表，可手动填写模型 ID' });
+          : found.length ? `已拉取 ${found.length} 个模型，可在下方选择`
+          : models.length ? '接口未返回模型，已保留上次列表' : '接口未返回模型列表，可手动填写模型 ID' });
       }
     } catch (error) {
       const message = (error as Error).message;
@@ -84,6 +98,96 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
 
   const sourceOption = (source: typeof def) => <option key={source.value} value={source.value}>{source.label}</option>;
   const modeName = mode === 'embed' ? '嵌入配置' : '重排序配置';
+  const sourceSelect = <select class={studioDirector ? 'sp-im-input' : undefined} value={entry.source} onChange={(event) => {
+    patch({ source: event.currentTarget.value, apiKey: '', secretId: undefined, url: '', model: '',
+      azureDeployment: undefined, azureApiVersion: undefined, workersAccountId: undefined });
+    setVisible(false);
+  }}>
+    {!sourceSupported && <option value={entry.source} disabled>{def.label}</option>}
+    {chat ? <>
+      <optgroup label="常用来源">{sources.filter((source) => API_SOURCES.indexOf(source) < COMMON_API_SOURCE_COUNT).map(sourceOption)}</optgroup>
+      <optgroup label="更多官方来源">{sources.filter((source) => API_SOURCES.indexOf(source) >= COMMON_API_SOURCE_COUNT).map(sourceOption)}</optgroup>
+    </> : sources.map(sourceOption)}
+  </select>;
+  if (studioDirector) {
+    const remove = async () => {
+      if (!onStudioDelete || busy) return;
+      setConfirmRemoval(false);
+      setBusy('delete');
+      try { await onStudioDelete(); }
+      catch (e) { setStatus({text:(e as Error).message,error:true}); }
+      finally { setBusy(''); }
+    };
+    return <IllustMobileSheet title={entry.id?'编辑副 API 渠道':'新建副 API 渠道'} onClose={onClose} busy={!!busy}
+      footer={<>
+        {onStudioDelete ? <button type="button" class="sp-im-btn danger" disabled={!!busy} onClick={()=>setConfirmRemoval(true)}>删除</button>
+          : <button type="button" class="sp-im-btn" disabled={!!busy} onClick={onClose}>取消</button>}
+        <button type="button" class="sp-im-btn primary" disabled={!!busy} onClick={()=>void run('save')}>
+          {busy==='save'?'保存中…':'保存并选用'}
+        </button>
+      </>}>
+      <fieldset class="sp-im-card" disabled={!!busy} style={{margin:0,border:0}}>
+        <div class="sp-im-grid">
+          <label class="sp-im-field">预设名称<input class="sp-im-input" value={entry.name} placeholder="如：DeepSeek 副 API" onInput={e=>patch({name:e.currentTarget.value})}/></label>
+          <label class="sp-im-field">分组标签<input class="sp-im-input" value={entry.group} placeholder="DeepSeek / Gemini" onInput={e=>patch({group:e.currentTarget.value})}/></label>
+        </div>
+        <label class="sp-im-field">接口类型{sourceSelect}</label>
+        {def.urlMode!=='hidden' && <label class="sp-im-field">接口地址 / 反代 URL
+          <input class="sp-im-input" type="url" value={entry.url}
+            placeholder={def.urlMode==='required'?'https://api.example.com/v1':'选填，留空直连官方'}
+            onInput={e=>patch({url:e.currentTarget.value})}/>
+        </label>}
+        {entry.source==='azure_openai' && <div class="sp-im-grid">
+          <label class="sp-im-field">部署名称<input class="sp-im-input" value={entry.azureDeployment??''} placeholder="默认使用模型 ID"
+            onInput={e=>patch({azureDeployment:e.currentTarget.value})}/></label>
+          <label class="sp-im-field">API 版本<input class="sp-im-input" value={entry.azureApiVersion??''} placeholder="2024-02-15-preview"
+            onInput={e=>patch({azureApiVersion:e.currentTarget.value})}/></label>
+        </div>}
+        {entry.source==='workers_ai' && <label class="sp-im-field">Cloudflare 账户 ID
+          <input class="sp-im-input" value={entry.workersAccountId??''} onInput={e=>patch({workersAccountId:e.currentTarget.value})}/>
+        </label>}
+        {(def.secretKey || def.proxyKey) && <div class="sp-im-field">
+          <div class="sp-im-between">
+            <label htmlFor={`${fieldId}-key`}>API 密钥 (Key)</label>
+            <button class="sp-im-link" type="button" onClick={()=>setVisible(!visible)}>{visible?'隐藏':'显示'}</button>
+          </div>
+          <input id={`${fieldId}-key`} class="sp-im-input" type={visible?'text':'password'} autocomplete="off"
+            value={entry.apiKey} placeholder={entry.secretId||entry.id?'留空保留现有密钥':'sk-…'}
+            onInput={e=>patch({apiKey:e.currentTarget.value})}/>
+          {def.proxyKey && <small class="sp-im-hint">自定义地址密钥随 Luker 配置保存，此处默认掩码显示</small>}
+        </div>}
+        <div class="sp-im-field">
+          <div class="sp-im-between">
+            <label htmlFor={`${fieldId}-model`}>模型 ID</label>
+            <button type="button" class="sp-im-link" onClick={()=>void run('models')}>
+              {busy==='models'?'拉取中…':models.length?'重新拉取':'从接口拉取模型'}
+            </button>
+          </div>
+          <input class="sp-im-input" id={`${fieldId}-model`} value={entry.model} placeholder={def.defaultModel?`默认：${def.defaultModel}`:'如 deepseek-chat / gemini-2.5-flash'}
+            onInput={e=>patch({model:e.currentTarget.value})}/>
+          {models.length>0 && <div class="sp-im-chips" aria-label="已拉取的模型" style={{maxHeight:144,overflowY:'auto'}}>
+            {models.map(model=><button key={model} type="button" class="sp-im-chip" aria-pressed={model===entry.model} title={model}
+              onClick={()=>patch({model})}><span>{model}</span></button>)}
+          </div>}
+        </div>
+        <details class="sp-im-extra">
+          <summary>智能识别与连通测试</summary>
+          <div>
+            <div class="sp-im-between">
+              <button type="button" class="sp-im-link" onClick={()=>{setRaw(EXAMPLES[sample]);setSample((sample+1)%EXAMPLES.length);}}>填入示例</button>
+              <button type="button" class="sp-im-link" disabled={!entry.model.trim()} onClick={()=>void run('test')}>{busy==='test'?'测试中…':'测试连通'}</button>
+            </div>
+            <textarea class="sp-im-input" value={raw} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型…" onInput={e=>setRaw(e.currentTarget.value)}/>
+            <button type="button" class="sp-im-btn" onClick={parse}>一键识别填入</button>
+          </div>
+        </details>
+        {status && <span class="sp-im-sub" style={{color:status.error?'var(--im-danger)':'var(--im-blue)',overflowWrap:'anywhere'}}
+          role={status.error?'alert':'status'}>{status.text}</span>}
+      </fieldset>
+      {confirmRemoval && <IllustSheetConfirm title="删除 API 配置" message={`从酒馆连接库删除「${initial?.name}」？此操作会影响共用这条连接的其他功能。`}
+        onClose={()=>setConfirmRemoval(false)} onConfirm={()=>void remove()}/>}
+    </IllustMobileSheet>;
+  }
   return (
     <ApiDialog title={`${entry.id ? '编辑' : '新建'}${chat ? ' API 配置' : modeName}`} onClose={onClose} busy={Boolean(busy)}
       footer={<><button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
@@ -99,17 +203,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         <label>{chat ? '连接名称' : '配置名称'}<input value={entry.name} onInput={(event) => patch({ name: event.currentTarget.value })} /></label>
         <div class={chat ? 'stm-api-v5-form-grid' : ''}>
           <label>{chat ? '聊天补全来源' : '服务来源'}
-            <select value={entry.source} onChange={(event) => {
-              patch({ source: event.currentTarget.value, apiKey: '', secretId: undefined, url: '', model: '',
-                azureDeployment: undefined, azureApiVersion: undefined, workersAccountId: undefined });
-              setVisible(false);
-            }}>
-              {!sourceSupported && <option value={entry.source} disabled>{def.label}</option>}
-              {chat ? <>
-                <optgroup label="常用来源">{sources.filter((source) => API_SOURCES.indexOf(source) < COMMON_API_SOURCE_COUNT).map(sourceOption)}</optgroup>
-                <optgroup label="更多官方来源">{sources.filter((source) => API_SOURCES.indexOf(source) >= COMMON_API_SOURCE_COUNT).map(sourceOption)}</optgroup>
-              </> : sources.map(sourceOption)}
-            </select>
+            {sourceSelect}
           </label>
           {chat && <label>分组标签<input value={entry.group} placeholder="Claude / Gemini / DeepSeek" onInput={(event) => patch({ group: event.currentTarget.value })} /></label>}
         </div>
@@ -140,7 +234,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         <div class="stm-api-v5-field">
           <div class="stm-api-v5-between"><label htmlFor={`${fieldId}-model`}>模型 ID</label>
             {chat && <div class="stm-api-v5-actions">
-              <button type="button" class="link" onClick={() => void run('models')}>{busy === 'models' ? '拉取中…' : '拉取模型'}</button>
+              <button type="button" class="link" onClick={() => void run('models')}>{busy === 'models' ? '拉取中…' : models.length ? '重新拉取' : '拉取模型'}</button>
               <button type="button" class="link" disabled={!entry.model.trim()} onClick={() => void run('test')}>{busy === 'test' ? '测试中…' : '测试连通'}</button>
             </div>}
           </div>
