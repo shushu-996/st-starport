@@ -113,7 +113,7 @@ export function CardLocalWorkbench({ view, info }: { view: Resource; info?: Card
       {preset && <button role="tab" type="button" class={tab === 'params' ? 'active' : ''} aria-selected={tab === 'params'} onClick={() => setTab('params')}>生成参数</button>}
     </div>
     {tab === 'params'
-      ? (!name || name === currentPresetName() ? <PresetParamsView /> : <p class="stn-muted">请先切换到「{name}」，再修改它的生成参数。</p>)
+      ? (!name || name === currentPresetName() ? <PresetParamsView focusField={view.kind === 'preset' ? view.field : undefined} /> : <p class="stn-muted">请先切换到「{name}」，再修改它的生成参数。</p>)
       : preset && presetApi() !== 'openai' ? <p class="stn-muted">排序和缝合只支持对话补全预设。</p>
       : <Slot key={tab} kind={view.kind} name={name} stitch={tab === 'stitch'} />}
   </>;

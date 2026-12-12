@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.152.js",
-  "css": "dist/style-3.3.2-test.152.css",
+  "js": "dist/entry-3.3.2-test.153.js",
+  "css": "dist/style-3.3.2-test.153.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.152",
+  "version": "3.3.2-test.153",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "当前对话右栏重排为本卡、星绘、星声、手账和数据，常用窗口在栏内进退；配图导演、兼容的生图和语音可跟随副 API；星绘星声图标跟随主色，预设专用模型布局对齐。"
+  "stn_whats_new": "模型与 API 跟随主题，新建连接保存到酒馆原生库；右栏楼层可搜索，头像、分类和底栏对齐；数据、星声和画廊补齐交互，修复切相册误删和开场白切卡串写。"
 }

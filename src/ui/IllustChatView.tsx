@@ -58,6 +58,8 @@ import { ILLUSTRATION_NAME } from '../core/name';
 import type { IllustStudioTab } from './views';
 import { openCardLocal, openCurrent } from './current/navigation';
 import { CurrentLine } from './current/Line';
+import { DrawFloorPicker } from './current/DrawFloorPicker';
+import { latestDrawFloor } from './current/drawFloors';
 import type { DrawDraft, DrawFold } from './current/drawDraft';
 import { openNaiInspector } from '../tools/illust/naiInspect';
 import { openIllustrationLightbox } from '../tools/illust/inlineMount';
@@ -111,22 +113,9 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
     },
   });
 
-  // 收集全部剧情楼层（包含被酒馆 /hide 或总结插件自动隐藏的历史楼层 #0..#N 以及玩家楼层，剔除真系统通知并剥离预设水印）
   const extraThinkTags = settings().thinkTags;
-  const storyFloors: { id: number; isUser: boolean; snippet: string }[] = [];
-  for (let i = chat.length - 1; i >= 0; i--) {
-    const m = chat[i];
-    if (isStoryChatMessage(m)) {
-      const clean = summarizeFloorPreviewText(String(m.mes ?? ''), extraThinkTags, 20);
-      storyFloors.push({
-        id: i,
-        isUser: Boolean(m.is_user),
-        snippet: clean || (m.name ? String(m.name) : '剧情楼层'),
-      });
-    }
-  }
-  const lastAiFloor = storyFloors.find((f) => !f.isUser)?.id ?? (storyFloors[0]?.id ?? -1);
-  const activeTargetFloor = pickedFloor >= 0 && storyFloors.some((f) => f.id === pickedFloor) ? pickedFloor : lastAiFloor;
+  const lastAiFloor = latestDrawFloor(chat);
+  const activeTargetFloor = pickedFloor >= 0 && isStoryChatMessage(chat[pickedFloor]) ? pickedFloor : lastAiFloor;
 
   // 收集本存档在当前生效 Swipe 下的所有插图
   const gallery: { floor: number; item: ReturnType<typeof readMessageIllustrations>[number] }[] = [];
@@ -221,24 +210,8 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
             <section class="stm-current-box stm-current-pad stm-draw-lead">
               <div class="stm-draw-pick">
                 <b>本次配图</b>
-                {storyFloors.length > 0 && (
-                  <select
-                    class="text_pole stn-select stm-floor-pick"
-                    aria-label="选择目标生图楼层"
-                    value={pickedFloor >= 0 && storyFloors.some((f) => f.id === pickedFloor) ? String(pickedFloor) : 'latest'}
-                    onChange={(e) => {
-                      const v = (e.currentTarget as HTMLSelectElement).value;
-                      draft.pickedFloor.value = v === 'latest' ? -1 : Number(v);
-                    }}
-                  >
-                    <option value="latest">最新楼 (#{lastAiFloor})</option>
-                    {storyFloors.map((f) => (
-                      <option key={f.id} value={String(f.id)}>
-                        #{f.id}{f.id === lastAiFloor ? ' (最新)' : ''}{f.isUser ? ' [玩家]' : ''} · {f.snippet}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                {lastAiFloor >= 0 && <DrawFloorPicker chat={chat} extraTags={extraThinkTags} latest={lastAiFloor}
+                  picked={pickedFloor} onPick={floor => { draft.pickedFloor.value = floor; }} />}
               </div>
               {targetPic && <button type="button" class="stm-draw-preview" aria-label="查看这层的插图"
                 onClick={() => openIllustrationLightbox(targetPic, activeTargetFloor)}>
@@ -813,7 +786,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
         );
       })()}
 
-      {chatSubTab === 'roster' && <CharacterRosterSection scope="card" />}
+      {chatSubTab === 'roster' && <CharacterRosterSection scope="card" inDrawer />}
 
       {chatSubTab === 'gallery' && <IllustGalleryPanel mode="chat" />}
     </div>

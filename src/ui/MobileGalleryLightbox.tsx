@@ -64,14 +64,15 @@ interface GalleryPreviewProps {
   onStep: (index: number) => void;
   onClose: () => void;
   onInspect: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
+  onRotate?: () => void;
   onJump?: () => void;
 }
 
 /** 工作台和侧栏画廊共用；左右翻页仅切换查看的图片，绝不替换聊天楼层的重绘版本。 */
 export function MobileGalleryLightbox({
   url, fileName, title, folder, suggestedName, item, floor, allowVersions, index, count,
-  onStep, onClose, onInspect, onDelete, onJump,
+  onStep, onClose, onInspect, onDelete, onRotate, onJump,
 }: GalleryPreviewProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [showPrompt, setShowPrompt] = useState(false);
@@ -144,7 +145,8 @@ export function MobileGalleryLightbox({
         </div>
         <div class="sp-im-between">
           {onJump && <button class="sp-im-link" type="button" onClick={() => leave(onJump)}>定位到所在楼层 ›</button>}
-          <button class="sp-im-link danger" type="button" onClick={() => leave(onDelete)}>删除此图</button>
+          {onRotate && <button class="sp-im-link" type="button" onClick={() => leave(onRotate)}>加入头像轮换池</button>}
+          {onDelete && <button class="sp-im-link danger" type="button" onClick={() => leave(onDelete)}>删除此图</button>}
         </div>
       </footer>
     </dialog>, document.body,

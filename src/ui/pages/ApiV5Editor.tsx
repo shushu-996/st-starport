@@ -1,5 +1,6 @@
 import { useId, useState } from 'preact/hooks';
 import { toast } from '../../st/st';
+import { sharedUrl, type SharedUse } from '../../tools/studio/sharedApi';
 import { parseApiPaste } from '../../tools/studio/apiImport';
 import {
   apiModelHistory, applyApiVaultEntry, probeChatConfiguration, saveApiVaultEntry,
@@ -15,15 +16,19 @@ const EXAMPLES = [
   'https://relay.example.com/v1 a8f9e2c4b6d103948576a1b2c3d4e5f6 gemini-2.5-pro',
 ];
 
-export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved, studioDirector, onStudioDelete }: {
+export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved, studioDirector, onStudioDelete, purpose }: {
+  purpose?: SharedUse;
   studioDirector?: boolean; onStudioDelete?: () => Promise<void>;
   initial?: Partial<ApiVaultEntry>; mode?: ApiMode; onClose: () => void;
   onSaved?: (entry: ApiVaultEntry, key: string) => void | Promise<void>;
-  onApplyMvu?: (entry: ApiVaultEntry, key: string) => void;
+  onApplyMvu?: (entry: ApiVaultEntry, key: string) => void | Promise<void>;
 }) {
   const fieldId = useId();
   const [confirmRemoval,setConfirmRemoval] = useState(false);
-  const sources = getAvailableApiSources(mode);
+  const use = purpose ?? (studioDirector || onApplyMvu ? 'director' : undefined);
+  const sources = getAvailableApiSources(mode).filter(({value}) => !use || value === 'custom' || sharedUrl({
+    id:'', name:'', model:'', url:'', source:value, group:'', apiKey:'', updatedAt:0, mode,
+  }, use));
   const [entry, setEntry] = useState({
     name: '', group: '', model: '', url: '', apiKey: '',
     source: sources[0]?.value ?? '', ...initial,
@@ -39,7 +44,13 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   const [models, setModels] = useState(() => chat ? apiModelHistory({ ...entry, mode }).ids : []);
   const [pendingList, setPendingList] = useState(false);
   const sourceSupported = sources.some(({ value }) => value === entry.source);
+  const changedAddress = Boolean((initial?.id || initial?.secretId || initial?.apiKey) && (entry.source !== initial.source || entry.url.trim() !== (initial.url || '').trim()));
+  const keyHint = changedAddress ? '地址已变，需重新填写密钥' : entry.secretId || entry.id ? '留空保留现有密钥' : '输入密钥';
   const patch = (values: Partial<ApiVaultEntry>) => {
+    if (('url' in values && values.url !== entry.url) || ('source' in values && values.source !== entry.source)) {
+      // An automatic parse or paste can also change the endpoint. Never reuse the previous site's credential.
+      values = {secretId:undefined, ...((initial?.secretId || initial?.apiKey) ? {apiKey:''} : {}), ...values};
+    }
     setEntry((old) => ({ ...old, ...values }));
     setStatus(null);
     const connectionFields = ['url', 'source', 'apiKey', 'secretId', 'azureDeployment', 'azureApiVersion', 'workersAccountId'] as const;
@@ -67,13 +78,24 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
     try {
       if (action === 'save') {
         if (!sourceSupported) throw new Error('当前酒馆不支持这个服务来源');
+        const draft = {id:'', updatedAt:0, ...entry, mode};
+        if ((use === 'image' || use === 'voice') && (!entry.nativeProfileId || changedAddress) && !sharedUrl(draft,'director')) {
+          throw new Error('此地址是专用接口，不能作为酒馆聊天连接。请填写兼容聊天补全的基础地址。');
+        }
+        if (use && !sharedUrl(draft, use)) {
+          throw new Error('该地址或来源不支持当前功能，请使用兼容的副 API。');
+        }
         if (!entry.name.trim()) throw new Error('请填写连接名称');
+        if (changedAddress && (initial?.secretId || initial?.apiKey) && (def.secretKey || def.proxyKey) && !entry.apiKey.trim()) {
+          throw new Error('接口地址或来源已变，请为新地址重新填写密钥，避免沿用旧站的认证。');
+        }
         if (apply && onApplyMvu && !entry.apiKey.trim()) throw new Error('请填写 MVU 副 API 的密钥');
         const saved = await saveApiVaultEntry({ ...entry, mode }, { activate: apply && !onApplyMvu });
+        setEntry({...saved,apiKey:entry.apiKey}); // A failed downstream apply must not create a duplicate on retry.
         // A new or edited connection only gets its final profile/secret IDs when saved.
         if (pendingList) apiModelHistory(saved).remember(models, entry.apiKey);
-        if (apply && onApplyMvu) onApplyMvu(saved, entry.apiKey);
-        else if (apply) await applyApiVaultEntry(saved, entry.apiKey);
+        if (apply && onApplyMvu) await onApplyMvu(saved, entry.apiKey);
+        else if (apply && !await applyApiVaultEntry(saved, entry.apiKey)) throw new Error('已存入酒馆，但无法切换当前主连接。');
         await onSaved?.(saved, entry.apiKey);
         toast('success', chat ? '已保存到酒馆' : '已保存到 Luker');
         onClose();
@@ -123,10 +145,11 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         {onStudioDelete ? <button type="button" class="sp-im-btn danger" disabled={!!busy} onClick={()=>setConfirmRemoval(true)}>删除</button>
           : <button type="button" class="sp-im-btn" disabled={!!busy} onClick={onClose}>取消</button>}
         <button type="button" class="sp-im-btn primary" disabled={!!busy} onClick={()=>void run('save')}>
-          {busy==='save'?'保存中…':'保存并选用'}
+          {busy==='save'?'保存中…':'存入酒馆并选用'}
         </button>
       </>}>
       <fieldset class="sp-im-card" disabled={!!busy} style={{margin:0,border:0}}>
+        <small class="sp-im-hint">保存到酒馆原生连接库，已填密钥会一同保存。所有引用此连接的功能都会跟随修改。</small>
         <div class="sp-im-grid">
           <label class="sp-im-field">预设名称<input class="sp-im-input" value={entry.name} placeholder="如：DeepSeek 副 API" onInput={e=>patch({name:e.currentTarget.value})}/></label>
           <label class="sp-im-field">分组标签<input class="sp-im-input" value={entry.group} placeholder="DeepSeek / Gemini" onInput={e=>patch({group:e.currentTarget.value})}/></label>
@@ -152,7 +175,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
             <button class="sp-im-link" type="button" onClick={()=>setVisible(!visible)}>{visible?'隐藏':'显示'}</button>
           </div>
           <input id={`${fieldId}-key`} class="sp-im-input" type={visible?'text':'password'} autocomplete="off"
-            value={entry.apiKey} placeholder={entry.secretId||entry.id?'留空保留现有密钥':'sk-…'}
+            value={entry.apiKey} placeholder={keyHint}
             onInput={e=>patch({apiKey:e.currentTarget.value})}/>
           {def.proxyKey && <small class="sp-im-hint">自定义地址密钥随 Luker 配置保存，此处默认掩码显示</small>}
         </div>}
@@ -191,8 +214,9 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   return (
     <ApiDialog title={`${entry.id ? '编辑' : '新建'}${chat ? ' API 配置' : modeName}`} onClose={onClose} busy={Boolean(busy)}
       footer={<><button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
-        <button type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
+        <button type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : onSaved ? '存入酒馆并选用' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
       <fieldset class="stm-api-v5-fields stm-api-v5-editor" disabled={Boolean(busy)}>
+        {onSaved && <small>存入酒馆原生连接库，已填密钥会一起保存。所有引用此连接的功能都会跟随修改。</small>}
         <div class="stm-api-v5-smart">
           <div class="stm-api-v5-between"><b>智能识别粘贴</b>
             <button type="button" class="link" onClick={() => { setRaw(EXAMPLES[sample]); setSample((sample + 1) % EXAMPLES.length); }}>填入示例</button>
@@ -227,7 +251,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
             <button type="button" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
           </div>
           <input id={`${fieldId}-key`} type={visible ? 'text' : 'password'} autocomplete="off" value={entry.apiKey}
-            placeholder={entry.secretId || entry.id ? '留空保留现有密钥' : '输入密钥'}
+            placeholder={keyHint}
             onInput={(event) => patch({ apiKey: event.currentTarget.value })} />
           {def.proxyKey && <small>自定义地址密钥随 Luker 配置保存，此处默认掩码显示</small>}
         </div>}

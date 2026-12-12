@@ -13,6 +13,7 @@ import type { SentGroup, SentItem, SentView } from '../core/sentItems';
 import type { ActivatedWI } from '../tools/flow/capture';
 import type { WIInfo } from '../core/sentItems';
 import { openStarPortPreset, openStarPortWorldbook } from './views';
+import { useCardLocal } from './pages/CardLocalNav';
 
 export const PART_NAME: Record<Part, string> = {
   chat: '聊天记录', preset: '预设', character: '角色卡', persona: '用户人设', wi: '世界书', extension: '插件插入', other: '其他',
@@ -146,6 +147,7 @@ export function SentList({ v, onOpen, pct }: { v: SentView; onOpen: (it: SentIte
 // ---------------------------------------------------------- 第三层 ---
 
 export function SentItemPage({ it, presetName }: { it: SentItem; presetName: string }) {
+  const local = useCardLocal();
   const w = it.wi;
   const where = it.part === 'wi' && w ? `世界书「${w.book}」${w.place ? ` · 插在${w.place}` : ''}`
     : it.part === 'preset' && presetName ? `预设「${presetName}」`
@@ -159,8 +161,8 @@ export function SentItemPage({ it, presetName }: { it: SentItem; presetName: str
       <pre class="stn-content">{it.text}</pre>
       {(w || canEditPreset) && (
         <div class="stn-row stn-sent-actions">
-          {w && <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortWorldbook(w.book, { asSheet: true })}>编辑世界书 <i class="fa-solid fa-arrow-up-right-from-square" /></button>}
-          {canEditPreset && <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortPreset(presetName, { asSheet: true })}>编辑预设 <i class="fa-solid fa-arrow-up-right-from-square" /></button>}
+          {w && <button type="button" class="stn-btn stn-btn-small" onClick={() => local ? local.onOpen({ kind: 'world', name: w.book }) : openStarPortWorldbook(w.book, { asSheet: true })}>编辑世界书 <i class={local ? "fa-solid fa-chevron-right" : "fa-solid fa-arrow-up-right-from-square"} /></button>}
+          {canEditPreset && <button type="button" class="stn-btn stn-btn-small" onClick={() => local ? local.onOpen({ kind: 'preset', name: presetName }) : openStarPortPreset(presetName, { asSheet: true })}>编辑预设 <i class={local ? "fa-solid fa-chevron-right" : "fa-solid fa-arrow-up-right-from-square"} /></button>}
         </div>
       )}
     </div>

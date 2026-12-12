@@ -6,7 +6,12 @@
  */
 import { MobileGalleryLightbox, galleryFileName } from './MobileGalleryLightbox';
 import { useStudioMobile } from './useStudioMobile';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { DrawGallery } from './current/DrawGallery';
+import { jumpToChatFloor } from '../tools/perfEngine';
+import { resetCurrent } from './current/navigation';
+import { useCardLocal } from './pages/CardLocalNav';
+import { panelOpen } from './Panel';
 import type { MessageIllustration } from '../core/illust';
 import { privateGalleryAddon } from '../privateSlot';
 import { charsTick } from '../shell/characters';
@@ -48,6 +53,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
   void charsTick.value;
   const c = ctx();
   const char = currentCharacter();
+  const drawer = !!useCardLocal() && !!(char || c.groupId);
   const user = activeUserInfo();
   const privAddon = privateGalleryAddon.value;
 
@@ -73,59 +79,51 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [previewAlbumUrl, setPreviewAlbumUrl] = useState<ServerAlbumImageItem | null>(null);
 
-  const refreshFoldersAndAlbum = async (preferFolder?: string) => {
+  // 刷新文件夹与直接切换共用一个序号：慢返回的 A 不得再覆盖 B 的列表或选区。
+  const albumVersion = useRef(0);
+  const loadAlbum = async (folder?: string) => {
+    const ticket = ++albumVersion.current;
     setLoadingAlbum(true);
+    setPreviewAlbumUrl(null);
+    setAlbumItems([]);
+    setPickedKeys(new Set());
+    setSelecting(false);
     try {
-      const list = await listServerImageFolders();
-      setFolders(list);
-      const curOwner = c.groupId ? String(c.groupId) : String(char?.name ?? '').trim();
-      const chosen =
-        (preferFolder && list.includes(preferFolder) ? preferFolder : '') ||
-        (activeFolder && list.includes(activeFolder) ? activeFolder : '') ||
-        (curOwner && list.includes(curOwner) ? curOwner : '') ||
-        (list[0] ?? '');
-      setActiveFolder(chosen);
-      if (chosen) {
-        const imgs = await listServerFolderImages(chosen);
-        setAlbumItems(imgs);
-      } else {
-        setAlbumItems([]);
+      if (folder === undefined) {
+        const list = await listServerImageFolders();
+        if (ticket !== albumVersion.current) return;
+        setFolders(list);
+        const owner = c.groupId ? String(c.groupId) : String(char?.name ?? '').trim();
+        folder = list.includes(activeFolder) ? activeFolder : list.includes(owner) ? owner : (list[0] ?? '');
       }
+      setActiveFolder(folder);
+      const imgs = folder ? await listServerFolderImages(folder) : [];
+      if (ticket === albumVersion.current) setAlbumItems(imgs.filter(x => x.folder === folder));
     } finally {
-      setLoadingAlbum(false);
+      if (ticket === albumVersion.current) setLoadingAlbum(false);
     }
   };
 
-  useEffect(() => {
-    if (sourceTab === 'album') {
-      void refreshFoldersAndAlbum();
-    }
-  }, [sourceTab, char?.avatar, c.chatId]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     setSelecting(false);
     setPickedKeys(new Set());
-  }, [sourceTab, activeFolder]);
+    if (sourceTab === 'album') void loadAlbum();
+    return () => { albumVersion.current++; };
+  }, [sourceTab, char?.avatar, c.chatId]);
 
-  const onSwitchFolder = async (folder: string) => {
-    setActiveFolder(folder);
-    setLoadingAlbum(true);
-    try {
-      const imgs = await listServerFolderImages(folder);
-      setAlbumItems(imgs);
-    } finally {
-      setLoadingAlbum(false);
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const jumpToFloor = async (floor: number) => {
+    if (mode === 'global' && !drawer) closeSheet();
+    // 复用剧情目录逐页加载尚未挂载的旧楼。没有定位成功时保留画廊，方便重试。
+    if (!await jumpToChatFloor(floor).catch(() => false)) {
+      toast('warning', `未能定位到第 #${floor} 楼`);
+      return;
     }
-  };
-
-  const jumpToFloor = (floor: number) => {
-    if (mode === 'global') {
-      closeSheet();
-    }
-    setTimeout(() => {
-      const el = document.querySelector(`#chat > .mes[mesid="${floor}"]`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, mode === 'global' ? 80 : 0);
+    if (drawer && mobile && mounted.current && resetCurrent()) panelOpen.value = false;
   };
 
   const togglePick = (key: string) => {
@@ -155,13 +153,14 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
   };
 
   const handleDeleteSingleAlbumItem = async (item: ServerAlbumImageItem) => {
-    if (deletingBusy) return;
+    if (deletingBusy || loadingAlbum || item.folder !== activeFolder) return;
+    const ticket = albumVersion.current;
     const ok = await confirmText(
       '彻底删除相册原图？',
       `确定从「${item.folder}」相册删除文件 ${item.fileName} 吗？若当前对话引用了该图也会一并移除。`,
       '删除原图',
     );
-    if (!ok) return;
+    if (!ok || ticket !== albumVersion.current) return;
     setDeletingBusy(true);
     try {
       const done = await deleteServerImageByPath(item.relPath);
@@ -176,37 +175,58 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
     }
   };
 
-  const handleBatchDelete = async () => {
-    if (deletingBusy || pickedKeys.size === 0) return;
-    const count = pickedKeys.size;
+  // 避免确认对话框期间切到其他卡或存档，仍按同一楼号修改新聊天。
+  const handleBatchDelete = async (keys = pickedKeys) => {
+    if (deletingBusy || keys.size === 0) return;
+    const count = keys.size;
+    const ticket = albumVersion.current;
+    const targets = albumItems.filter(x => x.folder === activeFolder && keys.has(x.relPath));
+    if (sourceTab === 'album' && (loadingAlbum || targets.length !== count)) return;
+    const chatId = c.getCurrentChatId?.() || c.chatId;
+    const avatar = char?.avatar;
+    const group = c.groupId;
+    const unchanged = () => {
+      const now = ctx();
+      return mounted.current && ticket === albumVersion.current && (now.getCurrentChatId?.() || now.chatId) === chatId &&
+        now.groupId === group && currentCharacter()?.avatar === avatar;
+    };
     const ok = await confirmText(
-      `批量删除 ${count} 张图片？`,
+      count === 1 ? '删除这张图片？' : `批量删除 ${count} 张图片？`,
       sourceTab === 'chat'
         ? `将从当前对话楼层中移除选中的 ${count} 张插图并同步清理磁盘原图文件。`
         : `将从「${activeFolder}」相册彻底删除选中的 ${count} 张图片文件。`,
       `删除 ${count} 张`,
     );
-    if (!ok) return;
+    if (!ok || !unchanged()) return;
 
     setDeletingBusy(true);
     try {
       if (sourceTab === 'chat') {
         for (const { floor, item } of reversedChatItems) {
           const k = `${floor}::${item.id}::${item.imageUrl}`;
-          if (pickedKeys.has(k)) {
+          if (keys.has(k)) {
+            if (!unchanged()) return;
             await removeIllustrationAndFile(floor, item.id, { deleteDiskFile: true, imageUrl: item.imageUrl });
           }
         }
       } else {
-        const targets = albumItems.filter((x) => pickedKeys.has(x.relPath));
+        const removed = new Set<string>();
         for (const t of targets) {
-          await deleteServerImageByPath(t.relPath);
+          if (!unchanged()) return;
+          if (await deleteServerImageByPath(t.relPath)) removed.add(t.relPath);
         }
-        setAlbumItems((prev) => prev.filter((x) => !pickedKeys.has(x.relPath)));
+        if (!unchanged()) return;
+        setAlbumItems(prev => prev.filter(x => !removed.has(x.relPath)));
+        setPickedKeys(prev => new Set([...prev].filter(key => !removed.has(key))));
+        if (removed.size !== targets.length) {
+          toast('warning', `已删除 ${removed.size} 张，另有 ${targets.length - removed.size} 张删除失败`);
+          return;
+        }
       }
       setPickedKeys(new Set());
       setSelecting(false);
       toast('success', `已删除 ${count} 张图片`);
+      return true;
     } finally {
       setDeletingBusy(false);
     }
@@ -339,6 +359,17 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
         </div>
       );
 
+  if (drawer) return <>
+    {onStudioTab && <RosterGalleryTabs tab="gallery" count={chatItems.length} onChange={onStudioTab} />}
+    <DrawGallery key={JSON.stringify([char?.avatar, c.groupId, c.getCurrentChatId?.(), c.chatId])}
+      current={reversedChatItems} busy={deletingBusy} onDelete={handleBatchDelete}
+      onInspect={onInspectUrl} onJump={jumpToFloor}
+      album={{ active: sourceTab === 'album', folders, folder: activeFolder, items: albumItems, loading: loadingAlbum,
+        show: active => setSourceTab(active ? 'album' : 'chat'), change: loadAlbum,
+        refresh: () => loadAlbum() }}
+    />
+  </>;
+
   if (onStudioTab) {
     const loading = sourceTab === 'album' && loadingAlbum;
     const toggleAllChat = (hide: boolean) => {
@@ -387,11 +418,11 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
         {sourceTab === 'album' && <div class="sp-rg-line">
           {folders.length > 0 && <select class="sp-rg-query" aria-label="切换角色相册文件夹"
             value={activeFolder} disabled={loadingAlbum || deletingBusy}
-            onChange={e => { void onSwitchFolder(e.currentTarget.value); }}>
+            onChange={e => { void loadAlbum(e.currentTarget.value); }}>
             {folders.map(f => <option key={f} value={f}>{f}</option>)}
           </select>}
           <button type="button" class="sp-rg-action" disabled={loadingAlbum || deletingBusy}
-            onClick={() => { void refreshFoldersAndAlbum(activeFolder); }}>刷新相册</button>
+            onClick={() => { void loadAlbum(); }}>刷新相册</button>
         </div>}
         {selecting && <div class="sp-rg-batch">
           <b>已勾选 {pickedKeys.size} 张插图</b>
@@ -666,7 +697,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                   class="text_pole stn-select stm-album-folder-pick"
                   aria-label="切换角色相册文件夹"
                   value={activeFolder}
-                  onChange={(e) => { void onSwitchFolder((e.currentTarget as HTMLSelectElement).value); }}
+                  onChange={(e) => { void loadAlbum((e.currentTarget as HTMLSelectElement).value); }}
                 >
                   {folders.map((f) => (
                     <option key={f} value={f}>{f}</option>
@@ -677,7 +708,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                 type="button"
                 class="stn-btn stn-btn-small stn-btn-quiet"
                 disabled={loadingAlbum}
-                onClick={() => { void refreshFoldersAndAlbum(activeFolder); }}
+                onClick={() => { void loadAlbum(); }}
                 title="重新扫描服务端相册目录"
               >
                 <i class={`fa-solid fa-rotate ${loadingAlbum ? 'fa-spin' : ''}`} />

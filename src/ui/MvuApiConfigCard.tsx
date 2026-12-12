@@ -623,8 +623,9 @@ export function MvuApiConfigCard({
       </section>
 
       {modal === 'picker' && <ApiMvuPicker onClose={() => { setModal(null); setTestReport(null); }} />}
-      {modal === 'new' && <ApiV5Editor onClose={() => setModal(null)} onApplyMvu={(entry, key) => {
-        void useMvuApiEntry(entry, key).then(() => setTestReport(null));
+      {modal === 'new' && <ApiV5Editor onClose={() => setModal(null)} onApplyMvu={async (entry, key) => {
+        if (!await useMvuApiEntry(entry, key)) throw new Error('已存入酒馆，但未能应用到 MVU。');
+        setTestReport(null);
       }} />}
       {modal === 'presets' && <ApiDialog title="选择破限用对话预设" onClose={() => setModal(null)}>
         <ApiSearch placeholder="搜索对话预设…" value={dialogQuery} onChange={setDialogQuery} />

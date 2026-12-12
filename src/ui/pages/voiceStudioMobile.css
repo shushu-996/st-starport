@@ -1,6 +1,28 @@
-/* 星声手机工坊。沿用星绘的色板与底抽屉，桌面仍走原有工作台。 */
-@media (max-width:899px) {
-  :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio {
+/* 星声手机工坊和本卡窄栏复用同一套样式。独立桌面工作台不渲染 sp-v-* 控件。 */
+@media (min-width:900px) {
+  .stm-voice-studio.is-compact {
+    --studio-card:var(--g2); --studio-ink:var(--t1); --studio-blue:var(--accent);
+    --studio-soft:var(--g1); --studio-rule:var(--hair); min-width:0; overflow-wrap:anywhere;
+  }
+  .stm-voice-studio.is-compact :is(.stn-field,.stn-field-head,.stn-card-section,.stn-card-section-top,.stn-card-section-actions,.stm-illust-editor-grid,select,input) {
+    min-width:0; max-width:100%; box-sizing:border-box;
+  }
+  .stm-voice-studio.is-compact .stm-illust-editor-grid { grid-template-columns:minmax(0,1fr) }
+  .stm-voice-studio.is-compact .stm-voice-item-btns { width:100%; box-sizing:border-box; padding-left:40px; justify-content:flex-start }
+  .stm-voice-studio.is-compact .stm-voice-preset-row .stm-quick-pill {
+    flex:1; justify-content:center; min-width:0; padding:5px 2px; height:auto; white-space:normal; font-size:12px;
+  }
+  .stm-voice-studio.is-compact .stm-style-src-pills { background:var(--studio-soft); padding:3px; border-radius:12px; gap:0 }
+  .stm-voice-studio.is-compact .stm-style-src-pills button {
+    flex:1; min-width:0; padding:0; height:32px; border:0; border-radius:10px;
+    font-size:12px; cursor:pointer; background:transparent; color:var(--studio-ink);
+  }
+  .stm-voice-studio.is-compact .stm-style-src-pills button.active { background:var(--studio-card); color:var(--studio-blue) }
+  .stm-voice-studio.is-compact .stm-studio-fold summary { display:flex; align-items:center; min-height:40px; gap:8px; cursor:pointer }
+  .stm-voice-studio.is-compact .stm-studio-fold summary small { margin-left:auto; color:var(--studio-blue) }
+}
+
+  :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio:where(.is-narrow) {
     --v-sub:var(--stnd-text2,#9aa4b5);
     --v-link:var(--studio-blue);
     --v-seg:var(--studio-soft);
@@ -9,11 +31,11 @@
     --v-tint:color-mix(in srgb,var(--studio-blue) 14%,var(--studio-card));
     gap:10px;
   }
-  html.stn-look-light :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio {
+  html.stn-look-light :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio:where(.is-narrow) {
     --v-sub:#667085; --v-link:#3264db; --v-seg:#ebeff5; --v-green:#218064; --v-safe:#e9f8f1;
   }
   .stm-voice-studio .sp-v-card, .stm-voice-studio .sp-v-card * { box-sizing:border-box; min-width:0 }
-  .stm-voice-studio .sp-v-card, :is(.stn-scope,.stn-panel) .stm-voice-studio > .stn-card-section:not(.stn-subsec) {
+  .stm-voice-studio .sp-v-card, :is(.stn-scope,.stn-panel) .stm-voice-studio:where(.is-narrow) > .stn-card-section:not(.stn-subsec) {
     display:flex; flex-direction:column; flex:none; gap:10px; padding:12px; margin:0;
     background:var(--studio-card); color:var(--studio-ink); border:0; border-radius:14px; box-shadow:0 1px 2px #1018280a;
     font-size:13px; line-height:1.45; text-shadow:none;
@@ -113,14 +135,17 @@
   .stm-voice-studio :is(.sp-v-default-row,.sp-v-defaults) select.stn-select {
     height:37px; max-width:100%; background-color:var(--studio-soft); color:var(--studio-ink); border:0; border-radius:10px;
   }
-  .stm-voice-studio .stm-voice-list { gap:0; margin:0 }
-  .stm-voice-studio .stm-voice-item { border:0; background:transparent; border-radius:0; padding:9px 0; row-gap:2px }
-  .stm-voice-studio .stm-voice-item + .stm-voice-item { border-top:1px solid var(--studio-rule) }
-  .stm-voice-studio .stm-voice-play { background:var(--v-tint); color:var(--v-link); border:0 }
-  .stm-voice-studio .stm-voice-item-btns { flex-wrap:wrap; gap:4px 10px }
-  .stm-voice-studio .stm-voice-item-btns .stn-linkbtn { font-size:11.5px; padding:0; min-height:28px; color:var(--v-link) }
-  .stm-voice-studio .stm-voice-editor { background:transparent; padding:0; margin:0 }
-  .stm-voice-studio .stm-voice-editor .stm-illust-editor-grid { gap:9px }
+  .stm-voice-studio.is-narrow .stm-lib-search::-webkit-search-cancel-button { display:none }
+  .stm-voice-studio.is-narrow .stm-voice-item-main { flex:1 1 0 }
+  .stm-voice-studio.is-narrow .stm-style-src-pills { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1fr }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-list { gap:0; margin:0 }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-item { border:0; background:transparent; border-radius:0; padding:9px 0; row-gap:2px }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-item + .stm-voice-item { border-top:1px solid var(--studio-rule) }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-play { background:var(--v-tint); color:var(--v-link); border:0 }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-item-btns { flex-wrap:wrap; gap:4px 10px }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-item-btns .stn-linkbtn { font-size:11.5px; padding:0; min-height:28px; color:var(--v-link) }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-editor { background:transparent; padding:0; margin:0 }
+  .stm-voice-studio:where(.is-narrow) .stm-voice-editor .stm-illust-editor-grid { gap:9px }
   .sp-im-sheet.sp-v-editor .sp-im-ft .sp-im-btn { height:34px; padding:0 18px; border-radius:10px }
   .sp-im-sheet.sp-v-editor .sp-im-seg.blue { background:var(--im-seg) }
   .sp-im-sheet.sp-v-editor strong { font-size:13px }
@@ -135,4 +160,3 @@
     .stm-voice-studio .sp-v-seg > button { font-size:11.5px; gap:2px }
     .stm-voice-studio .sp-v-tone b { font-size:15px }
   }
-}

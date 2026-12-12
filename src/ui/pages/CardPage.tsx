@@ -51,7 +51,7 @@ import { CurrentLine } from '../current/Line';
 import { CardDirectorConnection } from './CardDirectorConnection';
 import { CardLocalContent } from './CardLocalViews';
 import { CardLocalNav, CardPickerField } from './CardLocalNav';
-import { openCharFolderManager, GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortWorldbook, openView, shellActive } from '../views';
+import { openCharFolderPicker, GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortWorldbook, openView, shellActive } from '../views';
 import { extStatus, installedExtensions, requiredExtensions } from '../../tools/cards/cards';
 
 // ------------------------------------------------------------ 卡面 ---
@@ -738,9 +738,10 @@ function CurrentHero({ info }: LocalProps) {
             </button>
           </div>
           <div class="stm-current-credit">
-            {info.creator && <><span title={info.creator}>by {info.creator}</span><span>·</span></>}
-            <button type="button" onClick={() => openCharFolderManager(folders[0])}>
-              {folders[0] || '未分类'} <i class="fa-solid fa-chevron-right" aria-hidden="true" />
+            {info.creator && <><span class="stm-current-author" title={info.creator}>by {info.creator}</span><span aria-hidden="true">·</span></>}
+            <button type="button" onClick={() => openCharFolderPicker(info.avatar)}>
+              <span title={folders[0] || '未分类'}>{folders[0] || '未分类'}</span>
+              <i class="fa-solid fa-chevron-right" aria-hidden="true" />
             </button>
           </div>
           <button type="button" class="stm-current-tags" onClick={() => openCurrent({ id: 'remarks' })}>

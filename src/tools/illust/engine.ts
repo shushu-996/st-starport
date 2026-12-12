@@ -1,5 +1,5 @@
 import { profileEmpty } from '../env/profile';
-import { directorAddressChanged, missingShared, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../studio/sharedApi';
+import { directorAddressChanged, missingShared, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../studio/sharedApi';
 import { rememberStyle } from '../../core/styleShortcuts';
 /**
  * 剧情文生图运行时调度器：
@@ -171,6 +171,7 @@ import {
 } from '../ecosystem';
 import {
   apiVaultEntries,
+  saveApiVaultEntry,
   verifyApiSecretBinding,
   type ApiVaultEntry,
   ensureApiVaultLoaded,
@@ -4110,7 +4111,7 @@ export function importStudioChannel(draft: Parameters<typeof upsertDirectorChann
   let name = base;
   const conflicts = (c:DirectorChannel) => c.id!==id && c.name===name && (
     c.url!==draft.url || c.model!==draft.model || c.key!==draft.key ||
-    (c.vaultEntryId && c.vaultEntryId!==draft.vaultEntryId)
+    (draft.vaultEntryId && c.vaultEntryId!==draft.vaultEntryId)
   );
   for (let n=2; channels.some(conflicts); n++) name = base+' ('+n+')';
   const override = linked.length === 1 && draft.vaultRef && linked[0].vaultRef === draft.vaultRef ? linked[0].modelOverride : '';
@@ -4197,67 +4198,45 @@ export function upsertDirectorChannel(draft: {
   return channel;
 }
 
-/** 一键将柏宝绘已配置的副 API 渠道批量导入星港导演渠道库（同名按 URL+名称更新，不丢星港自建渠道） */
-export function importBaiBaiChannelsToDirector(): { count: number; first?: DirectorChannel } {
-  const bbi = inspectBaiBaiSnapshot();
-  if (!bbi.apiChannels.length) return { count: 0 };
-  const list = [...allDirectorChannels()];
-  let importedFirst: DirectorChannel | undefined;
-  for (const src of bbi.apiChannels) {
-    const existingIdx = list.findIndex((c) => c.name === src.name || (c.url === src.url && c.model === src.model));
-    const rec: DirectorChannel = {
-      id: existingIdx >= 0 ? list[existingIdx].id : `dch_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-      name: src.name,
-      url: src.url.trim(),
-      key: src.key.trim(),
-      model: src.model.trim(),
-      reasoningEffort: src.reasoningEffort ?? '',
-      stream: Boolean(src.stream),
-      temperature: typeof src.temperature === 'number' ? src.temperature : 1.0,
-    };
-    if (existingIdx >= 0) list[existingIdx] = rec;
-    else list.push(rec);
-    if (!importedFirst) importedFirst = rec;
+/**
+ * Only called after the user explicitly asks to save this old/private channel
+ * (including any entered credential) to the native library. Keep dch_* stable
+ * for existing cards; a name match alone must never take over another binding.
+ */
+export async function saveDirectorToNative(draft: Parameters<typeof upsertDirectorChannel>[0], activate = true) {
+  if (draft.vaultRef) {
+    if (!sharedEntry(draft.vaultRef, 'director')) throw new Error(missingShared);
+    // Dedicated model, headers and sampling are feature options, not edits to the shared profile.
+    return upsertDirectorChannel(draft, activate);
   }
-  const active = list.find((c) => c.id === getIllustConfig().activeDirectorChannelId) ?? importedFirst;
-  updateIllustConfig({
-    directorChannels: list,
-    ...(active
-      ? {
-          activeDirectorChannelId: active.id,
-          directorSource: 'custom' as const,
-          directorApiRef: active.vaultRef || '',
-          directorModelOverride: active.modelOverride || '',
-          directorApiUrl: active.url,
-          directorApiKey: active.key,
-          directorModel: active.model,
-          directorReasoningEffort: active.reasoningEffort ?? '',
-          directorStream: Boolean(active.stream),
-          directorTemperature: active.temperature ?? 1.0,
-        }
-      : {}),
-  });
-  return { count: bbi.apiChannels.length, first: active };
+  const name = draft.name.trim() || draft.model.trim() || '导演渠道';
+  const url = draft.url.trim();
+  if (!sharedUrl({id:'',name,url,model:draft.model,group:'',source:'custom',apiKey:'',updatedAt:0}, 'director')) {
+    throw new Error('请使用兼容聊天补全的副 API 地址。');
+  }
+  if (draft.customHeaders?.trim()) parseCustomHeadersInput(draft.customHeaders, {strict:true});
+  if (draft.customBody?.trim()) parseCustomBodyInput(draft.customBody, {strict:true});
+  const entry = await saveApiVaultEntry({name,url,model:draft.model,source:'custom',group:'',apiKey:draft.key});
+  rememberSharedKey(entry, draft.key);
+  const linked = {...draft, name:entry.name, url:entry.url, key:'', vaultRef:vaultRef(entry), vaultEntryId:entry.nativeProfileId};
+  return draft.id ? upsertDirectorChannel(linked, activate) : importStudioChannel(linked, activate);
 }
 
-/** 把当前填写的导演 Base URL / Key / 模型存成一个渠道；同名渠道直接覆盖 */
-export function saveDirectorChannel(name: string): DirectorChannel | null {
-  const cfg = getIllustConfig();
-  if (!name.trim() || !cfg.directorApiUrl.trim()) return null;
-  return upsertDirectorChannel({
-    name,
-    vaultRef: cfg.directorApiRef,
-    modelOverride: cfg.directorModelOverride,
-    url: cfg.directorApiUrl,
-    key: cfg.directorApiKey,
-    model: cfg.directorModel,
-    reasoningEffort: cfg.directorReasoningEffort,
-    stream: cfg.directorStream,
-    temperature: cfg.directorTemperature,
-    customHeaders: cfg.directorCustomHeaders,
-    customBody: cfg.directorCustomBody,
-    mergeSystemUser: cfg.directorMergeSystemUser,
-  });
+/** Only invoked via explicit batch import. Never infer shared identity from display names. */
+export async function importBaiBaiChannelsToDirector(): Promise<{ count: number; first?: DirectorChannel; failed: number }> {
+  const {apiChannels} = inspectBaiBaiSnapshot();
+  const activeId = getIllustConfig().activeDirectorChannelId;
+  let first: DirectorChannel | undefined;
+  let failed = 0;
+  for (const src of apiChannels) {
+    try {
+      const channel = await saveDirectorToNative({...src, id:undefined}, false);
+      first ??= channel;
+    } catch { failed++; }
+  }
+  const active = allDirectorChannels().find(c=>c.id === activeId);
+  if (!active && first) applyDirectorChannel(first.id);
+  return { count: apiChannels.length - failed, failed, first: active ?? first };
 }
 
 export function applyDirectorChannel(id: string): DirectorChannel | null {

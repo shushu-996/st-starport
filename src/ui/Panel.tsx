@@ -9,10 +9,12 @@ import { dismissBlockingHostOverlays } from './hostCompat';
 import { HubMastheadSwitcher } from './HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { TitleBar } from './TitleBar';
+import { useStudioMobile } from './useStudioMobile';
 import { openFloorCatalog } from './FloorCatalogDialog';
 import { detailStack, globalTab, shellActive, type ViewId } from './views';
 import { backCurrent, currentStack, currentTitle, dockTabs, openCurrent, resetCurrent, type CurrentPage } from './current/navigation';
 import './current/current.css';
+import './current/currentDock.css';
 
 export type TabId = ViewId;
 
@@ -83,6 +85,7 @@ export function Panel() {
   const page = overlay ? stack.findLast((p) => !isOverlay(p)) : top;
   const root = !page && !global;
   const body = useRef<HTMLDivElement>(null);
+  const mobile = useStudioMobile();
   const scroll = useRef(new Map<CurrentPage | TabId, number>());
   useLayoutEffect(() => {
     const el = body.current;
@@ -96,6 +99,39 @@ export function Panel() {
     }
     if (body.current) body.current.inert = !!overlay;
   }, [stack, overlay]);
+
+  // 和星航台胶囊一致。只监听右栏内容区，嵌套列表滚动也让位，不触发组件重绘。
+  useEffect(() => {
+    const el = body.current;
+    if (!mobile || !open || !root || overlay || !Body || !el) return;
+    const tops = new WeakMap<HTMLElement, number>();
+    tops.set(el, scroll.current.get(tab) ?? 0);
+    let distance = 0;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const reveal = () => {
+      distance = 0;
+      el.classList.remove('stm-l2-hidden');
+    };
+    const onScroll = ({ target }: Event) => {
+      if (!(target instanceof HTMLElement) || target.matches('input, textarea')) return;
+      const next = target.scrollTop;
+      const delta = Math.abs(next - (tops.get(target) ?? 0));
+      tops.set(target, next);
+      if (!delta) return;
+      if (distance < 12) {
+        distance += delta;
+        if (distance >= 12) el.classList.add('stm-l2-hidden');
+      }
+      clearTimeout(idle);
+      idle = setTimeout(reveal, 320);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll, true);
+      clearTimeout(idle);
+      reveal();
+    };
+  }, [mobile, open, root, overlay, tab, Body]);
 
   useEffect(() => {
     document.body.classList.toggle('stn-docked', open);

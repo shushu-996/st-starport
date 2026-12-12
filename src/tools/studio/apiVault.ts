@@ -85,13 +85,8 @@ export const apiVaultLoaded = signal(false);
 export const apiLiveTick = signal(0);
 const sessionKeys = new Map<string, string>();
 
-function manager(create = false): { profiles: NativeProfile[]; selectedProfile?: string } | undefined {
+function manager(): { profiles: NativeProfile[]; selectedProfile?: string } | undefined {
   const extensions = ctx().extensionSettings;
-  if (create) {
-    const cm = (extensions.connectionManager ??= {});
-    cm.profiles ??= [];
-    return cm;
-  }
   const cm = extensions?.connectionManager;
   return Array.isArray(cm?.profiles) ? cm : undefined;
 }
@@ -307,14 +302,15 @@ async function writeSecretKey(key: string, value: string, label: string, activat
   const settings = ctx();
   const sameSource = settings.mainApi === 'openai' && live.meta.secretKey === key;
   const previous = (await getSecretState())[key]?.find((item) => item.active)?.id;
-  if (!activate && sameSource && (chatBusy() || (!previous && settings.onlineStatus && settings.onlineStatus !== 'no_connection'))) {
+  if (sameSource && (chatBusy() || (!activate && !previous && settings.onlineStatus && settings.onlineStatus !== 'no_connection'))) {
     throw new Error(chatBusy() ? '当前接口正在使用密钥，请等回复完成后再保存' : '当前接口未绑定密钥。请切换到其他服务来源，再保存此密钥');
   }
   const response = await secretRequest('write', { key, value, label });
   if (!response.ok) throw new Error('酒馆未能保存密钥');
   const id = String((await response.json()).id ?? '');
   if (!id) throw new Error('酒馆未返回密钥编号');
-  if (!activate && previous) {
+  // Applying a profile happens after its settings are durable, never during key creation.
+  if (previous) {
     let restored = false;
     for (let attempt = 0; attempt < 2 && !restored; attempt++) {
       restored = await secretRequest('rotate', { key, id: previous }).then((res) => res.ok, () => false);
@@ -338,11 +334,17 @@ function syncNativeOption(profile: NativeProfile): void {
   const select = document.querySelector<HTMLSelectElement>('#connection_profiles');
   if (!select) return;
   const selected = select.value;
-  const option = nativeOption(profile.id) ?? document.createElement('option');
+  // Select2 caches the old label on the option, so a rename must replace the node.
+  const previous = nativeOption(profile.id);
+  const option = document.createElement('option');
   option.value = profile.id;
   option.textContent = profile.name;
-  if (!option.parentNode) select.append(option);
+  if (previous) previous.replaceWith(option);
+  else select.append(option);
   select.value = selected;
+  // Refresh Select2's rendered label, without firing the host's ordinary change handler (switch profile).
+  const widget = (globalThis as Any).jQuery?.(select);
+  if (widget?.data?.('select2')) widget.trigger('change.select2');
 }
 
 async function emitProfileEvent(name: string, ...args: NativeProfile[]): Promise<void> {
@@ -352,11 +354,76 @@ async function emitProfileEvent(name: string, ...args: NativeProfile[]): Promise
 }
 
 function uniqueName(name: string, profiles: NativeProfile[], id: string): string {
-  const taken = new Set(profiles.filter((profile) => profile.id !== id).map((profile) => profile.name));
+  const taken = new Set(profiles.filter((profile) => profile.id !== id).map((profile) => String(profile.name || '').trim()));
   if (!taken.has(name)) return name;
   let suffix = 2;
   while (taken.has(`${name} (${suffix})`)) suffix++;
   return `${name} (${suffix})`;
+}
+
+// Luker's workbench reads connectionProfiles.list(), not our signals or the native
+// select. It invalidates its cache on SETTINGS_UPDATED, emitted by a successful
+// *host* save, not CONNECTION_PROFILE_CREATED. Never fabricate either a manager
+// or a settings notification when the host isn't actually ready.
+async function nativeWriteTarget(mode: ApiMode, source: string) {
+  const cm = manager();
+  const c = ctx();
+  const luker = (globalThis as Any).Luker;
+  const native = luker?.getContext?.() ?? c;
+  const registry = mode === 'cc' ? native.connectionProfiles : native.connectionProfiles?.[mode === 'embed' ? 'embedding' : 'rerank'];
+  const nativeSelect = document.querySelector<HTMLSelectElement>('#connection_profiles');
+  const needsList = mode !== 'cc' || luker || !nativeSelect;
+  if (!cm || native.extensionSettings?.connectionManager !== cm || (needsList && typeof registry?.list !== 'function')) {
+    throw new Error('酒馆原生连接库未就绪或不支持该类型，请检查连接管理器后重试。');
+  }
+  if (mode === 'cc') {
+    const sources = document.querySelector<HTMLSelectElement>('#chat_completion_source');
+    if (sources && !Array.from(sources.options).some(option => option.value === source)) {
+      throw new Error('当前酒馆不支持这个服务来源');
+    }
+  }
+  const host = typeof native.saveSettings === 'function' ? native : await stModule('/script.js');
+  if (typeof host?.saveSettings !== 'function') throw new Error('酒馆暂时无法保存连接，请稍后重试。');
+  const list = (): NativeProfile[] => {
+    if (manager() !== cm) throw new Error('酒馆连接库已更换，请重新打开编辑器。');
+    if (typeof registry?.list !== 'function') return cm.profiles; // SillyTavern without Luker's API.
+    try {
+      const records = registry.list();
+      if (Array.isArray(records)) return records;
+    } catch { /* Do not forward host errors or credentials. */ }
+    throw new Error('无法读取酒馆原生连接库，请稍后重试。');
+  };
+  list(); // Check before sending an explicitly supplied key to the host.
+  function verify(entry: NativeProfile, profiles = list()) {
+    const item = profiles.find(p => p.id === entry.id);
+    if (!item || item.name !== entry.name || item.mode !== mode || item.model !== entry.model ||
+        resolveSource(item, mode) !== source || profileUrl(item, source, mode) !== profileUrl(entry, source, mode) ||
+        item['secret-id'] !== entry['secret-id']) {
+      throw new Error('酒馆原生连接库未读到这条配置，请检查连接管理器。');
+    }
+  }
+  async function persist(entry: NativeProfile) {
+    let acknowledged = false;
+    let outcome;
+    const failed = '酒馆未确认保存，连接配置未更新。请检查网络和酒馆保存状态。';
+    try {
+      outcome = await host!.saveSettings(0, { onSaved: () => { acknowledged = true; } });
+    } catch {
+      // Luker runs onSaved before listeners. A faulty listener cannot undo a committed save.
+      if (!acknowledged) throw new Error(failed);
+      return;
+    }
+    if (outcome === false || outcome?.ok === false || (luker && !acknowledged && outcome?.ok !== true)) {
+      throw new Error(failed);
+    }
+    // The checked Luker API exposes the exact snapshot acknowledged by the server.
+    if (outcome?.payload?.extension_settings) {
+      const saved = outcome.payload.extension_settings.connectionManager?.profiles;
+      if (!Array.isArray(saved)) throw new Error(failed);
+      verify(entry, saved);
+    }
+  }
+  return { cm, verify, persist };
 }
 
 type SaveEntry = Omit<ApiVaultEntry, 'id' | 'updatedAt'> & { id?: string };
@@ -365,13 +432,17 @@ interface SaveOptions { activate?: boolean; legacyId?: string; }
 export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions = {}): Promise<ApiVaultEntry> {
   await ensureApiVaultLoaded();
   return serializeMutation(async () => {
-    const cm = manager(true)!;
     const existing = [...apiVaultEntries.value, ...auxiliaryApiEntries.value].find((item) => item.id === input.id);
     if (input.id && !existing && !options.legacyId) throw new Error('这条连接配置已被移除');
     const mode = input.mode ?? existing?.mode ?? 'cc';
+    const { cm, verify, persist } = await nativeWriteTarget(mode, input.source);
     const def = getApiSourceMeta(input.source, mode);
     const link = Object.hasOwn(input, 'nativeProfileId') ? input.nativeProfileId : existing?.nativeProfileId;
     const old = cm.profiles.find((profile) => profile.id === link && resolveMode(profile) === mode);
+    if ((link && !old) || (existing && link !== existing.nativeProfileId)
+      || (options.legacyId && !old && cm.profiles.some(p => p.id === options.legacyId))) {
+      throw new Error('原生连接已移除或编号冲突，请重新打开编辑器。');
+    }
     const url = def.urlMode === 'hidden' ? '' : input.url.trim();
     if (!isRegisteredApiSource(input.source, mode)) throw new Error('当前酒馆不支持这个服务来源');
     if (def.urlMode === 'required' && !url) throw new Error('请填写接口地址');
@@ -383,6 +454,7 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
     const patch: NativeProfile = { ...old, id, mode, name, model };
     const sameSource = old ? resolveSource(old, mode) === input.source : true;
     const rawKey = input.apiKey.trim();
+    const sameAddress = sameSource && (!old || url === profileUrl(old, input.source, mode));
 
     if (mode === 'cc') {
       patch.api = input.source;
@@ -404,7 +476,7 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
       if (url) patch['api-url'] = url;
       else delete patch['api-url'];
       if (def.proxyKey && rawKey) patch['proxy-password'] = rawKey;
-      else if (!sameSource) delete patch['proxy-password'];
+      else if (!sameAddress) delete patch['proxy-password'];
     }
 
     if (input.source === 'workers_ai') {
@@ -413,14 +485,19 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
       if (!account) throw new Error('请填写 Cloudflare 账户 ID');
       patch[field] = account;
     }
-    if (!sameSource) delete patch['secret-id'];
+    if (!sameAddress) delete patch['secret-id'];
     if (def.secretKey && rawKey) {
-      const knownId = input.secretId && sessionKeys.get(input.secretId) === rawKey ? input.secretId : '';
+      const knownId = sameAddress && input.secretId && sessionKeys.get(input.secretId) === rawKey ? input.secretId : '';
       patch['secret-id'] = knownId || await writeSecretKey(def.secretKey, rawKey, name, Boolean(options.activate && mode === 'cc'));
-    } else if (def.secretKey && sameSource && input.secretId) {
+    } else if (def.secretKey && sameAddress && input.secretId) {
       patch['secret-id'] = input.secretId;
     }
+    if (manager() !== cm || (old && (!cm.profiles.includes(old) || Object.keys({...old, ...previous}).some(k=>old[k] !== previous![k])))) {
+      throw new Error('原生连接已变更，请重新打开编辑器。');
+    }
     const state = metadata(true)!;
+    const previousMeta = state.profiles[id];
+    const previousLive = state.detachedLiveList;
     // Saving over the selected profile does not apply it. The host keeps its old
     // active key even though selectedProfile now points to the NEW credential.
     if (old && mode === 'cc' && !options.activate && cm.selectedProfile === id
@@ -444,9 +521,29 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
         if (!Object.hasOwn(patch, key)) delete old[key];
       }
     }
-    syncNativeOption(patch);
-    ctx().saveSettingsDebounced();
+    try {
+      verify(patch);
+      await persist(patch);
+    } catch (error) {
+      // Restore only the pending edit; keep the object identity used by the host and all other profiles.
+      if (old) {
+        for (const key of Object.keys(old)) if (!Object.hasOwn(previous!, key)) delete old[key];
+        Object.assign(old, previous);
+      } else {
+        const index = cm.profiles.indexOf(patch);
+        if (index !== -1) cm.profiles.splice(index, 1);
+      }
+      if (previousMeta) state.profiles[id] = previousMeta;
+      else delete state.profiles[id];
+      if (options.legacyId) delete state.legacyIds[options.legacyId];
+      state.detachedLiveList = previousLive;
+      syncEntries();
+      if (rawKey && def.secretKey) throw new Error((error as Error).message + ' 已填密钥可能已存入酒馆密钥库。');
+      throw error;
+    }
     syncEntries();
+    verify(patch);
+    syncNativeOption(patch);
     await (previous
       ? emitProfileEvent('CONNECTION_PROFILE_UPDATED', previous, old!)
       : emitProfileEvent('CONNECTION_PROFILE_CREATED', patch)).catch(() => undefined);

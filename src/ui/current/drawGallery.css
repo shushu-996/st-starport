@@ -1,0 +1,60 @@
+/* 右栏的画廊跟随抽屉本身的宽度和主题，独立于星航台的大屏相册。 */
+.stm-current .stm-dg { min-width:0; color:var(--t1); }
+.stm-current :is(.stm-dg-tabs,.stm-dg-tools,.stm-dg-actions,.stm-dg-grid,.stm-dg-add) button {
+  appearance:none; background:transparent; border:0; box-shadow:none; color:inherit; font:inherit; cursor:pointer;
+}
+.stm-current :is(.stm-dg,.stm-dg-add) button:disabled { opacity:.45; cursor:default; }
+.stm-current :is(.stm-dg,.stm-dg-add) :is(button,input):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.stm-current .stm-dg-tabs {
+  display:flex; gap:3px; padding:4px; margin-bottom:12px; border-radius:14px; background:var(--g2);
+}
+.stm-current .stm-dg-tabs button {
+  flex:1; min-width:0; padding:0; min-height:37px; color:var(--t2);
+  font-size:13.5px; white-space:nowrap; border-radius:11px;
+}
+.stm-current .stm-dg-tabs button[aria-selected=true] {
+  background:var(--drawer-wash); color:var(--drawer-accent); font-weight:650;
+}
+.stm-current .stm-dg-hide {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  border-top:1px solid var(--hair); min-height:48px; font-size:14px;
+}
+.stm-current .stm-dg-note {
+  margin:10px 3px 0; color:var(--t2); font-size:13px; line-height:1.6; overflow-wrap:anywhere;
+}
+.stm-current .stm-dg-tools {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin:8px 0;
+}
+.stm-current .stm-dg-tools strong { font-size:14px; margin-right:auto; padding-left:3px; }
+.stm-current .stm-dg-tools button, .stm-current .stm-dg-actions button, .stm-current .stm-dg-add button {
+  color:var(--drawer-accent); font-size:14px; min-height:38px; padding:0 8px; border-radius:10px;
+}
+.stm-current .stm-dg-tools button:last-child, .stm-current .stm-dg-add button { background:var(--drawer-wash); padding:0 13px; }
+.stm-current .stm-dg-actions {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr)); gap:6px; margin:0 0 12px;
+}
+.stm-current .stm-dg-actions button { background:var(--g2); }
+.stm-current .stm-dg-actions button.is-danger { color:var(--danger,#d14b54); }
+.stm-current .stm-dg-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(85px,31%),1fr)); gap:7px;
+}
+.stm-current .stm-dg-grid button {
+  position:relative; min-width:0; width:100%; aspect-ratio:4/5; padding:0; border-radius:11px;
+  background:var(--g2); overflow:hidden; isolation:isolate;
+}
+.stm-current .stm-dg-grid button[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:1px; }
+.stm-current .stm-dg-grid img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.stm-current .stm-dg-grid small {
+  position:absolute; bottom:0; left:0; right:0; padding:17px 7px 6px; text-align:left;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:white; font-size:12px;
+  background:linear-gradient(transparent,#121a2cb5);
+}
+.stm-current .stm-dg-grid i {
+  position:absolute; top:6px; right:6px; font-size:19px; border-radius:50%; color:white; background:#11182752;
+}
+.stm-current .stm-dg-grid [aria-pressed=true] i { color:var(--accent); background:white; }
+.stm-current .stm-dg-add { display:flex; align-items:center; gap:8px; margin:12px 0; }
+.stm-current .stm-dg-add input[type=text] {
+  min-width:0; width:0; flex:1; margin:0; padding:0 10px; height:40px; background:var(--g1);
+  color:var(--t1); border:0; border-radius:10px; font-size:14px;
+}

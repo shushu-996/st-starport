@@ -40,8 +40,8 @@ function CurrentContent({ tab, page, session }: Route & { session: DrawSession }
   }, [page]);
   switch (page?.id ?? tab) {
     case 'find': return page && <Finder page={page} />;
-    case 'flow': case 'usage': return <FlowView />;
-    case 'vars': return <VarsView />;
+    case 'flow': case 'usage': case 'usageDetail': return <FlowView detail={page?.id === 'usageDetail' ? page : undefined} />;
+    case 'vars': case 'varsDetail': return <VarsView detail={page?.id === 'varsDetail' ? page : undefined} />;
     case 'ledger': return <VarsView initialTool="ledger" />;
     case 'aid': return <VarsView initialTool="aid" />;
     case 'preview': return <div class="stm-current-box stm-current-pad"><PreviewButton onDone={() => openCurrent({ id: 'usage' })} /></div>;
@@ -65,9 +65,11 @@ export default function PanelBody({ tab, page }: Route) {
   const c = ctx();
   held.current = drawSession(held.current, currentCharacter()?.avatar, c.groupId, c.getCurrentChatId?.(), c.chatId);
   if (!page && tab === 'global') return sheetOpen.value ? null : <DockGlobal />;
+  // 数据页进退沿用同一实例，保留所选轮次、楼层、作用域和搜索。
+  const key = page?.id === 'usageDetail' || page?.id === 'usage' ? 'flow' : page?.id === 'varsDetail' ? 'vars' : page?.id ?? tab;
   return (
     <CardLocalNav.Provider value={navigation}>
-      <CurrentContent tab={tab} page={page} session={held.current} key={page?.id ?? tab} />
+      <CurrentContent tab={tab} page={page} session={held.current} key={key} />
     </CardLocalNav.Provider>
   );
 }

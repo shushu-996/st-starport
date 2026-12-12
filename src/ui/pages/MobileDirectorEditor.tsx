@@ -1,11 +1,11 @@
 import { useId, useState } from 'preact/hooks';
 import { allDirectorChannels, deleteDirectorChannel, fetchDirectorModels, getIllustConfig,
-  saveIllustSettingsNow, testDirectorConnection, upsertDirectorChannel } from '../../tools/illust/engine';
+  saveDirectorToNative, saveIllustSettingsNow, testDirectorConnection, type upsertDirectorChannel } from '../../tools/illust/engine';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
 
 type Draft = Parameters<typeof upsertDirectorChannel>[0] & {id:string};
 
-/** 仅星绘私有的旧导演渠道不能当作酒馆连接写回；它们没有来源或分组字段。 */
+/** 旧导演渠道继续可用，只有明确保存时才把兼容连接迁入酒馆。 */
 export function MobileDirectorEditor({initial,onClose,onChange}: {
   initial: Draft; onClose: () => void; onChange: (next:Draft) => void;
 }) {
@@ -16,7 +16,7 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
   const [busy,setBusy] = useState('');
   const [message,setMessage] = useState('');
   const [models,setModels] = useState<string[]>([]);
-  const channels = allDirectorChannels();
+  const channels = allDirectorChannels().filter(c=>!c.vaultRef);
   const saved = channels.find(c=>c.id===draft.id);
   const change = (fields: Partial<Draft>) => {
     setDraft(prev=>({...prev,...('url' in fields && saved && prev.url ? {customHeaders:'',customBody:'',key:''} : {}),...fields,
@@ -39,7 +39,7 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
       } else if (action==='test') {
         setMessage('导演渠道可用：'+await testDirectorConnection(draft));
       } else if (action==='save') {
-        const next=upsertDirectorChannel(draft);
+        const next=await saveDirectorToNative(draft);
         await saveIllustSettingsNow();
         onChange(next);
       } else if (saved) {
@@ -56,12 +56,13 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
   const remove = <button class="sp-im-btn danger" type="button" disabled={!!busy} onClick={()=>setConfirm(true)}>删除</button>;
   return <IllustMobileSheet title={draft.id?'编辑副 API 渠道':'新建副 API 渠道'} busy={!!busy} onClose={onClose}
     footer={<>
-      {saved && channels.length>1 ? remove : <button class="sp-im-btn" type="button" onClick={onClose} disabled={!!busy}>取消</button>}
+      {saved && allDirectorChannels().length>1 ? remove : <button class="sp-im-btn" type="button" onClick={onClose} disabled={!!busy}>取消</button>}
       <button class="sp-im-btn primary" type="button" disabled={!!busy || !draft.url.trim()} onClick={()=>void run('save')}>
-        {busy==='save'?'保存中…':'保存并选用'}
+        {busy==='save'?'保存中…':'存入酒馆并选用'}
       </button>
     </>}>
     <fieldset class="sp-im-card" disabled={!!busy} style={{margin:0,border:0}}>
+      <small class="sp-im-hint">按兼容聊天补全保存到酒馆原生连接库，已填密钥会一起保存。取消不迁移旧配置。</small>
       <div class={channels.length?'sp-im-grid':''}>
         <label class="sp-im-field">预设名称<input class="sp-im-input" placeholder="如：DeepSeek 副 API" value={draft.name} onInput={e=>change({name:e.currentTarget.value})}/></label>
         {channels.length>0 && <label class="sp-im-field">已存导演渠道

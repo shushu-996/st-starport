@@ -5,7 +5,7 @@ import type { IllustStudioTab, VoiceStudioTab } from '../views';
 import type { RegexScope } from '../../tools/studio/regexHub';
 
 export type CardLocalView =
-  | { kind: 'preset'; name?: string; tab?: 'manage' | 'params' | 'stitch' }
+  | { kind: 'preset'; name?: string; tab?: 'manage' | 'params' | 'stitch'; field?: 'context' | 'reply' }
   | { kind: 'world'; name?: string }
   | { kind: 'theme'; name: string }
   | { kind: 'personas'; id?: string }

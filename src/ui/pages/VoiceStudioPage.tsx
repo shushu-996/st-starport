@@ -1,10 +1,9 @@
-import { sharedEntry, missingShared } from '../../tools/studio/sharedApi';
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { useStudioMobile } from '../useStudioMobile';
 import { useVoiceCatalog } from './useSystemVoices';
 import { exactVoice, unavailableVoiceText } from '../../core/ttsBrowserVoice';
-import { StudioPicker } from './StudioConnections';
+import { StudioPicker, StudioServiceBinding } from './StudioConnections';
 import { StudioFold } from './StudioFold';
 /**
  * 星声 · 剧情配音工坊（星航台「星声」页签 / 独立大面板 / 右栏「星声」分页共用）：
@@ -42,6 +41,7 @@ import { Empty, Tag, Toggle } from '../common';
 import { TtsMiniPlayer } from '../TtsMiniPlayer';
 import { voiceStudioTab, type VoiceStudioTab } from '../views';
 import { Section } from './parts';
+import { ImeSearchInput } from './LibraryWorkbench';
 
 const TABS: ReadonlyArray<{ id: VoiceStudioTab; label: string; icon: string }> = [
   { id: 'conn', label: '① 语音接口', icon: 'fa-plug' },
@@ -77,8 +77,8 @@ function VoiceSelect({
   );
 }
 
-function ConnTab() {
-  // 独立订阅：父页更新时，零参数子页可能复用旧的接口选中状态。
+function ConnTab({ mobile }: { mobile: boolean }) {
+  // 独立订阅：父页更新时，避免子页复用旧的接口选中状态。
   void ttsTick.value;
   const catalog = useVoiceCatalog();
   const { cfg, voices } = catalog;
@@ -86,7 +86,6 @@ function ConnTab() {
   const [creating, setCreating] = useState(false);
   const [showKey, setShowKey] = useState(false);
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
-  const mobile = useStudioMobile();
   const [picking,setPicking] = useState(false);
   const endpoint = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
   const activePreset = TTS_ENDPOINT_PRESETS.find(p => endpoint === buildOpenAiSpeechEndpointUrl(p.apiUrl));
@@ -126,9 +125,8 @@ function ConnTab() {
       </div>
 
       <button type="button" class="stn-btn stn-btn-small studio-pick" onClick={()=>setPicking(true)}>{mobile && cfg.provider === 'browser' ? '选择副 API 并切换到接口 ›' : '选择副 API ›'}</button>
-      {cfg.apiRef && <p class="stn-muted">{sharedEntry(cfg.apiRef, 'voice')
-        ? '跟随副 API · ' + sharedEntry(cfg.apiRef, 'voice')!.name + '。只跟随地址和认证，语音模型单独设置。修改地址或密钥即解除跟随。'
-        : missingShared}</p>}
+      <StudioServiceBinding kind="voice" apiRef={cfg.apiRef} url={cfg.apiUrl} apiKey={cfg.apiKey}
+        onPick={applyTtsEndpointFromVaultEntry} onSeparate={()=>updateTtsConfig({apiRef:'',apiUrl:'',apiKey:''})} />
       {picking && <StudioPicker kind="voice" onPick={applyTtsEndpointFromVaultEntry} onClose={()=>setPicking(false)} />}
 
       <div class="stm-illust-editor-grid">
@@ -136,7 +134,7 @@ function ConnTab() {
           <span class="stn-field-head"><span class="stn-field-label">接口地址</span></span>
           <input
             class="text_pole"
-            value={cfg.apiUrl}
+            value={cfg.apiUrl} readOnly={Boolean(cfg.apiRef)}
             placeholder="https://你的中转站/v1"
             onChange={(e) => updateTtsConfig({ apiUrl: (e.currentTarget as HTMLInputElement).value.trim() })}
           />
@@ -145,12 +143,12 @@ function ConnTab() {
         <label class="stn-field">
           <span class="stn-field-head">
             <span class="stn-field-label">API 密钥</span>
-            <button type="button" class="stn-linkbtn" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>
+            {!cfg.apiRef && <button type="button" class="stn-linkbtn" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>}
           </span>
           <input
             type={showKey ? 'text' : 'password'}
             class="text_pole"
-            value={cfg.apiKey}
+            value={cfg.apiKey} readOnly={Boolean(cfg.apiRef)}
             placeholder={cfg.apiRef ? '跟随副 API，不复制密钥' : 'sk-...（本地服务可留空）'}
             autocomplete="off"
             onChange={(e) => updateTtsConfig({ apiKey: (e.currentTarget as HTMLInputElement).value.trim() })}
@@ -208,7 +206,7 @@ function ConnTab() {
       <MobileVoiceConnection catalog={catalog} onNew={() => setCreating(true)} onHideKey={() => setShowKey(false)}>
         {connectionFields}
       </MobileVoiceConnection>
-      {creating && <VoiceEditor onDone={saved => {
+      {creating && <VoiceEditor mobile={mobile} onDone={saved => {
         setCreating(false);
         if (saved) voiceStudioTab.value = 'voices';
       }} />}
@@ -241,8 +239,7 @@ function ConnTab() {
   );
 }
 
-function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: (saved?: boolean) => void }) {
-  const mobile = useStudioMobile();
+function VoiceEditor({ mobile, initial, onDone }: { mobile: boolean; initial?: TtsVoiceEntry; onDone: (saved?: boolean) => void }) {
   const [error, setError] = useState('');
   const [name, setName] = useState(initial?.name ?? '');
   const [voice, setVoice] = useState(initial?.voice ?? '');
@@ -388,8 +385,7 @@ function VoiceEditor({ initial, onDone }: { initial?: TtsVoiceEntry; onDone: (sa
   );
 }
 
-function VoicesTab() {
-  const mobile = useStudioMobile();
+function VoicesTab({ mobile }: { mobile: boolean }) {
   void ttsTick.value;
   const catalog = useVoiceCatalog();
   const { cfg, voices } = catalog;
@@ -400,12 +396,19 @@ function VoicesTab() {
   const [editing, setEditing] = useState<TtsVoiceEntry | 'new' | null>(null);
   const [filter, setFilter] = useState<'all' | 'custom' | 'oai' | 'sf'>('all');
 
+  const [search, setSearch] = useState('');
+  const searchable = mobile && voices.length > 4;
+  useEffect(() => { if (!searchable) setSearch(''); }, [searchable]);
+  const query = searchable ? search.trim().toLowerCase() : '';
   const filters = ([
     ['all', '全部'], ['custom', '我的收藏'], ['oai', 'OpenAI'], ['sf', '硅基流动'],
   ] as const).filter(([id]) => id === 'all' || id === 'custom' || voices.some(v => v.source !== 'custom' && v.id.startsWith(id + '-')));
   const active = !system && filters.some(([id]) => id === filter) ? filter : 'all';
-  const shown = voices.filter(v => active === 'all' || (active === 'custom'
-    ? v.source === 'custom' : v.source !== 'custom' && v.id.startsWith(active + '-')));
+  const shown = voices.filter(v => {
+    const source = v.source === 'custom' ? 'custom' : v.id.split('-', 1)[0];
+    if (active !== 'all' && source !== active) return false;
+    return !query || v.name.toLowerCase().includes(query) || v.voice.toLowerCase().includes(query);
+  });
 
   const onImport = () => {
     const input = document.createElement('input');
@@ -471,8 +474,9 @@ function VoicesTab() {
         }
       >
         {!system && editing && (
-          <VoiceEditor key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} onDone={saved => {
+          <VoiceEditor mobile={mobile} key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} onDone={saved => {
             setEditing(null);
+            if (saved) setSearch('');
             if (mobile && saved) setFilter('custom');
           }} />
         )}
@@ -485,8 +489,9 @@ function VoicesTab() {
             </button>
           ))}
         </div>}
+        {searchable && <ImeSearchInput value={search} onSearch={setSearch} placeholder="搜索音色名称或 Voice ID" />}
         {shown.length === 0 ? (
-          <Empty>{voices.length ? '还没有自建音色。点「新建音色」添加 Voice ID。'
+          <Empty>{query ? '没有匹配的音色，试试其他名称或 Voice ID。' : voices.length ? '还没有自建音色。点「新建音色」添加 Voice ID。'
             : !system && !cfg.apiUrl ? '暂无音色。可按服务商提供的 Voice ID 新建。' : unavailableVoiceText(catalog)}</Empty>
         ) : (
           <ul class="stm-voice-list">
@@ -690,13 +695,14 @@ function ReadTab({ mobile }: { mobile: boolean }) {
 
 export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {}) {
   void ttsTick.value;
-  const mobile = useStudioMobile();
+  // 右栏有独立宽度。各页及编辑器共用同一个判断，不跟随外层桌面切回宽版。
+  const mobile = useStudioMobile() || compact;
   const tab = voiceStudioTab.value;
   const cfg = getTtsConfig();
   const ready = cfg.provider === 'browser' || Boolean(cfg.apiUrl.trim());
 
   return (
-    <div class={`stn-page stm-voice-studio ${compact ? 'is-compact' : ''}`}>
+    <div class={`stn-page stm-voice-studio ${mobile ? 'is-narrow' : ''} ${compact ? 'is-compact' : ''}`}>
       <div class={mobile ? "stm-studio-dock" : "stm-studio-segbar"} role="tablist" aria-label="星声配置步骤">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} class={tab === t.id ? 'active' : ''} onClick={() => { voiceStudioTab.value = t.id; }}>
@@ -726,8 +732,8 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
       {/* 手机端把播放条放在默认音色下，试听变停止时按钮不跳位。 */}
       {(!mobile || (tab !== 'conn' && tab !== 'voices')) && <TtsMiniPlayer />}
 
-      {tab === 'conn' && <ConnTab />}
-      {tab === 'voices' && <VoicesTab />}
+      {tab === 'conn' && <ConnTab mobile={mobile} />}
+      {tab === 'voices' && <VoicesTab key={cfg.provider} mobile={mobile} />}
       {tab === 'cast' && <CastTab />}
       {tab === 'read' && <ReadTab mobile={mobile} />}
     </div>

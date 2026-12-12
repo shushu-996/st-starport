@@ -1,5 +1,5 @@
 import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
-import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildGreetingPreviewText, serializeGreetingMetaAndBody } from '../../core/greetings';
 import { matchSearch } from '../../core/text';
 import { statusTick } from '../../shell/EnvStatus';
@@ -18,7 +18,21 @@ export function GreetingsView() {
   void statusTick.value;
   void greetingsTick.value;
   const char = currentCharacter();
-  const [loading, setLoading] = useState(false);
+  if (!char) {
+    return (
+      <div class="stn-page">
+        <Empty>请先进入一张单人角色卡对话，即可在此浏览、瞬切或编辑全部开场白。</Empty>
+      </div>
+    );
+  }
+
+  // 换角色时换一份编辑状态，上一张卡的异步读取/保存不会落到新卡上。
+  const avatar = String(char.avatar ?? '');
+  return <GreetingEditor key={avatar} avatar={avatar} />;
+}
+
+function GreetingEditor({ avatar }: { avatar: string }) {
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [jumping, setJumping] = useState<number | null>(null);
   const [items, setItems] = useState<GreetingItem[]>([]);
@@ -30,17 +44,21 @@ export function GreetingsView() {
     setLoading(true);
     try {
       const res = await loadCurrentGreetings();
-      setItems(res.items);
+      if (res.avatar === avatar) setItems(res.items);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    setExpandedIdx(null);
-    setGroupFilter('ALL');
-    void reload();
-  }, [char?.avatar]);
+  useEffect(() => { void reload(); }, [avatar]);
+
+  const added = useRef(false);
+  const editor = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!added.current) return;
+    added.current = false;
+    editor.current?.scrollIntoView({ block: 'start' });
+  }, [expandedIdx]);
 
   const activeSwipe = activeGreetingSwipeId();
   const dirty = items.some((x) => x.modified);
@@ -69,16 +87,15 @@ export function GreetingsView() {
     return true;
   }), [items, groupFilter, q]);
 
-  if (!char) {
-    return (
-      <div class="stn-page">
-        <Empty>请先进入一张单人角色卡对话，即可在此浏览、瞬切或编辑全部开场白。</Empty>
-      </div>
-    );
-  }
-
   const patchItem = (idx: number, patch: Partial<GreetingItem>) => {
     setItems((prev) => prev.map((it) => (it.index === idx ? { ...it, ...patch, modified: true } : it)));
+  };
+
+  const appendItem = (item: GreetingItem) => {
+    added.current = true;
+    setQ('');
+    setItems([...items, item]);
+    setExpandedIdx(item.index);
   };
 
   const addGreeting = () => {
@@ -92,8 +109,7 @@ export function GreetingsView() {
       body: '',
       modified: true,
     };
-    setItems([...items, created]);
-    setExpandedIdx(nextIdx);
+    appendItem(created);
   };
 
   const duplicateItem = (it: GreetingItem) => {
@@ -103,8 +119,7 @@ export function GreetingsView() {
       title: it.title ? `${it.title}（副本）` : `开场白 #${items.length + 1}`,
       modified: true,
     };
-    setItems([...items, copy]);
-    setExpandedIdx(copy.index);
+    appendItem(copy);
   };
 
   const removeItem = async (it: GreetingItem) => {
@@ -125,13 +140,11 @@ export function GreetingsView() {
   const saveAll = async () => {
     setSaving(true);
     try {
-      const ok = await saveCharacterGreetings(items);
-      if (ok) {
-        setItems((prev) => prev.map((it) => ({
-          ...it,
-          raw: serializeGreetingMetaAndBody(it),
-          modified: false,
-        })));
+      if (await saveCharacterGreetings(items, avatar)) {
+        // 每次编辑都会生成新对象。只确认本次提交过的版本，不抹掉等待期间的新改动。
+        setItems((prev) => prev.map((it, i) => it.modified && it === items[i]
+          ? { ...it, raw: serializeGreetingMetaAndBody(it), modified: false }
+          : it));
       }
     } finally {
       setSaving(false);
@@ -150,14 +163,14 @@ export function GreetingsView() {
             {activeSwipe >= 0 && <span class="stm-count-pill accent">当前 #{activeSwipe + 1}</span>}
           </div>
           <div class="stm-detail-hero-acts">
-            <button type="button" class="stm-ghost-pill" disabled={loading} onClick={() => void reload()}>
+            <button type="button" class="stm-ghost-pill" disabled={loading || saving} onClick={() => void reload()}>
               <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 刷新
             </button>
-            <button type="button" class="stm-ghost-pill" onClick={addGreeting}>
+            <button type="button" class="stm-ghost-pill" disabled={loading} onClick={addGreeting}>
               <i class="fa-solid fa-plus" aria-hidden="true" /> 新建
             </button>
             {dirty && (
-              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving} onClick={() => void saveAll()}>
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
                 <i class="fa-solid fa-floppy-disk" aria-hidden="true" /> {saving ? '保存中…' : '保存修改'}
               </button>
             )}
@@ -205,7 +218,7 @@ export function GreetingsView() {
             const open = expandedIdx === it.index;
             const heading = it.title || (it.index === 0 ? '主开场白' : `备选开场白 #${it.index + 1}`);
             return (
-              <article key={it.index} class={`stm-greet-card ${isNow ? 'is-now' : ''} ${open ? 'is-open' : ''}`}>
+              <article key={it.index} ref={open ? editor : null} class={`stm-greet-card ${isNow ? 'is-now' : ''} ${open ? 'is-open' : ''}`}>
                 <div class="stm-greet-head" onClick={() => setExpandedIdx(open ? null : it.index)}>
                   <div class="stm-greet-main">
                     <div class="stm-greet-title-row">
@@ -287,7 +300,7 @@ export function GreetingsView() {
                           <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除此条
                         </button>
                       )}
-                      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving} onClick={() => void saveAll()}>
+                      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
                         {saving ? '保存中…' : '保存到角色卡'}
                       </button>
                     </div>

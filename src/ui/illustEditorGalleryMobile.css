@@ -1,5 +1,4 @@
-/* 星绘 06：手机编辑器与画廊大图。使用星绘弹层的配色与控件，不改变聊天楼层灯箱。 */
-@media (max-width: 899px) {
+/* 星绘 06：手机及右栏共用的编辑器与画廊灯箱；不改变聊天楼层灯箱。 */
   dialog.sp-im-sheet:is(.sp-rg-editor,.sp-rg-lightbox) {
     inset: 0; width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0;
     font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
@@ -8,11 +7,12 @@
     background: transparent; color: var(--im-blue); border: 0; padding: 0; height: auto; font-size: 11.5px;
   }
   dialog.sp-im-sheet:is(.sp-rg-editor,.sp-rg-lightbox) .sp-im-link.danger { color: var(--im-danger); }
+  .sp-im-sheet.sp-rg-lightbox .sp-im-grid .sp-im-btn { height: 32px; padding: 0 11px; border-radius: 10px; }
+/* 角色编辑器在桌面右栏与手机共用；它由组件选用，不随浏览器宽度切换。 */
   .sp-im-sheet.sp-rg-editor .sp-im-hd { gap: 6px; padding-top: calc(12px + env(safe-area-inset-top,0px)); }
   .sp-im-sheet.sp-rg-editor .sp-im-ft { position: relative; }
   .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-row { gap: 6px; }
-  .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-btn,
-  .sp-im-sheet.sp-rg-lightbox .sp-im-grid .sp-im-btn { height: 32px; padding: 0 11px; border-radius: 10px; }
+  .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-btn { height: 32px; padding: 0 11px; border-radius: 10px; }
   .sp-im-sheet.sp-rg-editor .sp-im-ft .sp-im-btn.primary { padding: 0 18px; }
   .sp-rg-editor .sp-rg-notice {
     position: absolute; left: 10px; right: 10px; bottom: calc(100% + 5px); padding: 7px 12px;
@@ -116,6 +116,10 @@
   .sp-lb-prompt small { display: block; margin-top: 4px; }
   .sp-rg-lightbox .sp-im-grid.sp-lb-secondary { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
   .sp-rg-lightbox .sp-lb-dock .sp-im-grid.sp-lb-secondary .sp-im-btn { height: 30px; font-size: 11.5px; }
-  .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child { padding-top: 2px; min-height: 22px; }
+  .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child { padding-top: 2px; min-height: 22px; flex-wrap: wrap; }
   .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child > .danger { margin-left: auto; }
+@media (min-width: 900px) {
+  dialog.sp-im-sheet.sp-rg-lightbox { width:min(760px,94vw); height:min(94dvh,1024px); margin:auto; border-radius:20px; }
+  .sp-rg-lightbox .sp-lb-dock { padding:16px 20px; }
+  .sp-rg-lightbox .sp-lb-dock :is(.sp-im-btn,.sp-im-link) { min-height:34px; font-size:13px; }
 }

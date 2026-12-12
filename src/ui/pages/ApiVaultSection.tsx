@@ -295,7 +295,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         if (result.failed.length) setProblem(`暂未导入：${result.failed.join('、')}。切换服务来源或等当前回复完成后可重试。`);
         else close();
       })}>导入配置</button>}>
-      <p>可将 {legacy.length} 条旧版连接配置导入酒馆连接库。</p>
+      <p>将 {legacy.length} 条旧版配置导入酒馆原生连接库，已填密钥会一起保存到酒馆。未确认不会导入。</p>
       {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
     </ApiDialog>}
     {dialog?.type === 'scan' && <ApiDialog title="⚡ 扫描导入已有副 API" onClose={close} busy={busy}
@@ -317,7 +317,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
             if (imported.length) toast('success', `已导入 ${imported.length} 条 API 配置`);
           })}>导入所选 ({selected.length})</button>}</>}>
       {dialog.items.length ? <>
-        <p class="stm-api-v5-note">已从 MVU、星绘、反代配置及其他插件中整理出以下已填接口，勾选即可导入连接库。</p>
+        <p class="stm-api-v5-note">已从 MVU、星绘、反代配置及其他插件中整理出以下已填接口，仅勾选需要的配置，导入时也会把已填密钥保存到酒馆。</p>
         {dialog.items.map((item) => <label key={item.id} class="stm-api-v5-row">
           <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.plugin} · {item.model || item.url}</small></span>
           <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} disabled={busy} />

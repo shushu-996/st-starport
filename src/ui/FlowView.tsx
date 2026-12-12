@@ -1,14 +1,21 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { buildSent, type SentItem } from '../core/sentItems';
+import { buildSent, type SentView } from '../core/sentItems';
 import { captures, currentChat, flowFocus, previewBusy, previewNextPrompt, type Capture } from '../tools/flow/capture';
+import { fmtMoney, sideCost } from '../core/usage';
+import { currentStack, resetCurrent, openCurrent, backCurrent, openCardLocal, type UsageDetail } from './current/navigation';
+import { CurrentLine } from './current/Line';
+import { useFloors } from './FlowChat';
+import './current/dataViews.css';
 import { ctx, toast } from '../st/st';
 import { birdOn, costOn, floorOn, setBirdOn, setCostOn, setFloorOn, setTimerOn, setTokensOn, timerOn, tokensOn, usageTick } from '../tools/flow/usage';
 import { isPhone } from './Menu';
+import { jumpToChatFloor } from '../tools/perfEngine';
+import { panelOpen } from './Panel';
 import { lookShown } from '../look/look';
-import { Banner, Big, WholeChatGroup, WholeChatPage, ContextSection, ContextZoom, OutputSection, RoundCostSection, TimeSection, UnitToggle, bannerFor, cacheBreak, previousCapture, roundTitle, showPct, vsLast } from './FlowRound';
+import { Banner, Big, WholeChatGroup, WholeChatPage, ContextSection, ContextZoom, OutputSection, RoundCostSection, TimeSection, UnitToggle, bannerFor, cacheBreak, previousCapture, roundTitle, showPct, vsLast, timingOf, sec, useReplyTokens, floorsOf, pctText } from './FlowRound';
 import { USAGE_COPY as U } from './copy';
-import { SentItemPage, SentList, wiInfo } from './FlowSent';
+import { SentItemPage, SentList, wiInfo, PART_NAME, PART_COLOR } from './FlowSent';
 
 /** 「第 23 楼（AI 回复）」：这一轮写的是哪一楼、谁写的 */
 function floorText(c: Capture): string {
@@ -27,10 +34,11 @@ function sentAt(t: Date): string {
 /** 这一轮输入的总 Token：接口给的准数，没有就用估算 */
 const inputOf = (c: Capture): number => c.usage?.input || c.result.totalTokens;
 
-export function PreviewButton({ onDone }: { onDone: () => void }) {
+export function PreviewButton({ onDone, row }: { onDone: () => void; row?: boolean }) {
   return (
     <button
-      class="stn-btn"
+      type="button"
+      class={row ? 'stm-current-line' : 'stn-btn'}
       disabled={previewBusy.value}
       title="把下一轮要发给 AI 的内容先拼出来看看，不会真的发送，不花钱，也不改动聊天"
       onClick={async () => {
@@ -39,7 +47,13 @@ export function PreviewButton({ onDone }: { onDone: () => void }) {
         else toast('warning', '没能预览。请先打开一个角色，并使用 Chat Completion。');
       }}
     >
-      {previewBusy.value ? '正在预览…' : '预览下一轮'}
+      {row ? <>
+        <i class="fa-solid fa-book-open" aria-hidden="true" />
+        <span class="stm-current-label">{previewBusy.value ? '正在预览…' : '预览下一轮输入'}
+          <small>只拼好内容，不会发给模型。</small>
+        </span>
+        <i class="fa-solid fa-chevron-right" aria-hidden="true" />
+      </> : previewBusy.value ? '正在预览…' : '预览下一轮'}
     </button>
   );
 }
@@ -113,149 +127,227 @@ export function ShowInChat({ expanded }: { expanded?: boolean }) {
   );
 }
 
-export function FlowView() {
-  // 只看当前存档的轮次（换了存档，上一个存档的本轮不显示在这里）
+const numberText = (value: number) => Math.round(value).toLocaleString('en-US');
+type OpenUsage = (view: UsageDetail['view'], item?: string) => void;
+
+/** 首屏只放这一次模型请求。插件后台用量仍在花费明细中单独列出。 */
+function RoundSummary({ cap, rounds, select, open }: {
+  cap: Capture; rounds: Capture[]; select: (id: number) => void; open: OpenUsage;
+}) {
+  const u = cap.usage;
+  const preview = cap.genType === 'preview';
+  const reply = useReplyTokens(cap);
+  const input = inputOf(cap);
+  const output = !preview && u && (u.output || u.wait != null) ? reply?.out : undefined;
+  const total = input + (output ?? 0);
+  const time = u && timingOf(u);
+  const canBill = !!u?.input || !!Object.keys(u?.side ?? {}).length;
+  const charge = u?.cost == null ? null : fmtMoney(u.cost + (sideCost(u.side) ?? 0));
+  const approximate = !u?.input || (output != null && !u?.output);
+  const label = output == null ? '仅输入' : `输入 ${numberText(input)}　输出 ${numberText(output)}`;
+  const full = floorsOf(cap).unsent.other.length > 0;
+  return <div class="stm-current-box">
+    <label class="stm-data-select">
+      <i class="fa-regular fa-comment" aria-hidden="true" />
+      <span>本轮用量</span>
+      <select aria-label="查看轮次" value={cap.id} onChange={e => select(Number(e.currentTarget.value))}>
+        {rounds.filter(c => c.genType !== 'quiet' || c.id === cap.id).map(c =>
+          <option key={c.id} value={c.id}>{roundTitle(c)}</option>)}
+      </select>
+      <i class="fa-solid fa-chevron-down" aria-hidden="true" />
+    </label>
+    <div class="stm-data-hero">
+      <div>
+        <strong>{approximate && '约 '}{numberText(total)} <small>tokens</small></strong>
+        {!preview && canBill && <button type="button" class="stm-data-link" aria-label="花费明细"
+          onClick={() => open('cost')}>{charge ?? '花费明细'} <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>}
+      </div>
+      <small>{preview ? '预览 · 未发送' : label}</small>
+      {output != null && total > 0 && <div class="stm-data-meter" role="img" aria-label={label}>
+        <i style={{ flexGrow: input }} /><i style={{ flexGrow: output }} />
+      </div>}
+    </div>
+    <CurrentLine icon="paper-plane" label="发给模型的内容" value={`${u?.input ? '' : '约 '}${numberText(input)} tokens`} onClick={() => open('input')} />
+    {full && <button type="button" class="stm-data-warning" onClick={() => open('input')}>上下文已满，查看没发送的楼层</button>}
+    {!preview && <>
+      <CurrentLine icon="comment-dots" label="模型回复" value={output == null ? (u ? '未记录' : '待生成') : `${u?.output ? '' : '约 '}${numberText(output)} tokens`} onClick={() => open('output')} />
+      <CurrentLine icon="clock-rotate-left" label="等待与生成时间" value={time ? sec(time.total) : u ? '未记录' : '待生成'} onClick={() => open('time')} />
+    </>}
+  </div>;
+}
+
+/** 真实聊天楼层：预览、已删除的楼层不显示入口；定位失败不要把人带离详情。 */
+function ReadFloor({ floor }: { floor?: number | null }) {
+  if (floor == null || floor < 0 || !ctx().chat?.[floor]) return null;
+  const chat = currentChat.value;
+  const locate = async () => {
+    const from = currentStack.peek();
+    if (chat !== currentChat.peek()) return;
+    const found = await jumpToChatFloor(floor).catch(() => false);
+    if (from !== currentStack.peek() || chat !== currentChat.peek()) return;
+    if (!found) toast('warning', '未能定位到第 ' + floor + ' 楼。');
+    else if (isPhone() && resetCurrent()) panelOpen.value = false;
+  };
+  return <CurrentLine icon="book-open" label="阅读这一楼" value={'第 ' + floor + ' 楼'} onClick={() => void locate()} />;
+}
+
+function ChatUsage() {
+  const floors = useFloors();
+  const [metric, setMetric] = useState<'input' | 'cost' | 'time'>('input');
+  const canShow = floors.some(f => metric === 'input' ? f.input > 0 : metric === 'cost' ? f.cost != null : !!f.timing);
+  return <div class="stm-data stn-flow">
+    <div class="stm-data-seg" role="tablist" aria-label="趋势类型">
+      {([['input', '输入 Token'], ['cost', '花费'], ['time', '耗时']] as const).map(([key, title]) =>
+        <button type="button" role="tab" key={key} aria-selected={metric === key} onClick={() => setMetric(key)}>{title}</button>)}
+    </div>
+    <WholeChatGroup />
+    {canShow && floors.length > 1
+      ? <WholeChatPage metric={metric} />
+      : <p class="stm-data-note">{!canShow ? '还没有这项记录。' : '有两楼以上的记录后，就能对比趋势。'}</p>}
+  </div>;
+}
+
+function InputUsage({ cap, sent, open }: { cap: Capture; sent: SentView; open: OpenUsage }) {
+  const [source, setSource] = useState<string | null>(null);
+  const sources = new Map<keyof typeof PART_NAME, number>();
+  for (const item of sent.items) sources.set(item.part, (sources.get(item.part) ?? 0) + item.tokens);
+  return <div class="stm-data stn-flow">
+    {cap.genType === 'preview' && <p class="stm-data-note">这是预览，不发送给模型。世界书只显示合并后的内容。</p>}
+    <ContextSection cap={cap} v={sent} />
+    <div class="stm-current-section"><b>按来源查看</b></div>
+    <div class="stm-current-box">
+      {Array.from(sources, ([part, tokens]) => {
+        const active = source === part;
+        const rows = sent.items.filter(item => item.part === part);
+        return <div key={part} class="stm-data-source">
+          <button type="button" class="stm-current-line" aria-expanded={active}
+            onClick={() => rows.length === 1 ? open('item', rows[0].key) : setSource(active ? null : part)}>
+            <span class="stm-data-dot" style={{ background: PART_COLOR[part] }} />
+            <span class="stm-current-label">{PART_NAME[part]}</span>
+            <span class="stm-current-value">{showPct.value ? pctText(tokens, sent.total) : numberText(tokens) + ' tokens'}</span>
+            <i class={'fa-solid fa-chevron-' + (active ? 'down' : 'right')} aria-hidden="true" />
+          </button>
+          {active && rows.map(row => <button key={row.key} type="button" class="stm-current-line stm-data-sub"
+            onClick={() => open('item', row.key)}><span class="stm-current-label">{row.label}</span>
+            <span class="stm-current-value">{showPct.value ? pctText(row.tokens, sent.total) : numberText(row.tokens) + ' t'}</span>
+            <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>)}
+        </div>;
+      })}
+      <CurrentLine icon="layer-group" label="查看实际发送顺序" onClick={() => open('order')} />
+    </div>
+  </div>;
+}
+
+export function FlowView({ detail }: { detail?: UsageDetail } = {}) {
+  void usageTick.value;
   const chatId = currentChat.value;
-  const list = captures.value.filter((c) => c.chatId === chatId);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  // 第二层：sent = 按发送顺序看全部内容（从「输入」进来），chat = 整段聊天每一楼的图；第三层：item = 某一条的全文
-  const [page, setPage] = useState<'main' | 'sent' | 'chat' | 'item'>('main');
-  // 第三层打开的是哪一条：记 key，每次从当前这一轮的列表里找（来了新的一轮，就显示新一轮里的这一条；找不到回第二层）
-  const [itemKey, setItemKey] = useState<string | null>(null);
-  // 换了存档：回到第一层，不留上一个存档选中的轮次和打开的那一条
-  const [shownChat, setShownChat] = useState(chatId);
-  if (shownChat !== chatId) { setShownChat(chatId); setPage('main'); setItemKey(null); setSelectedId(null); }
-  // 「输入内容」每一行写 Token 还是百分比：记住上次选的
-  const go = (p: 'main' | 'sent' | 'chat' | 'item') => { setPage(p); requestAnimationFrame(() => document.querySelector('.stn-panel .stn-flow')?.scrollIntoView({ block: 'start' })); };
-  const back = <button type="button" class="stn-back" onClick={() => go('main')}><i class="fa-solid fa-chevron-left" /> 花费明细</button>;
-  // 从聊天里点了某一楼的用量（或图里的「看这一轮的明细」）：回到主页面，选这一楼最近的那一轮（这次打开酒馆以后才有；没有就照常显示最近一轮）
+  const list = captures.value.filter(c => c.chatId === chatId);
+  // 进入预设/世界书编辑器会卸载用量页。回来后也沿用原先选的那轮。
+  const [selection, setSelection] = useState<{ chat: string; id: number } | null>(() =>
+    detail?.round == null ? null : { chat: detail.chat, id: detail.round });
+  const select = (id: number) => setSelection({ chat: chatId, id });
   const focus = flowFocus.value;
-  if (focus != null) {
-    const hit = list.find((c) => c.targetFloor === focus && c.genType !== 'quiet' && c.genType !== 'preview');
+  useLayoutEffect(() => {
+    if (focus == null) return;
+    const hit = list.find(c => c.targetFloor === focus && c.genType !== 'quiet' && c.genType !== 'preview');
     flowFocus.value = null;
-    if (hit && hit.id !== selectedId) setSelectedId(hit.id);
-    if (page !== 'main') go('main');
-  }
-  // 默认打开最近一次自己的回复（不是插件在后台发的那几次）
-  const cap = list.find((c) => c.id === selectedId) ?? list.find((c) => c.genType !== 'quiet') ?? list[0];
+    if (hit) select(hit.id);
+    if (detail) backCurrent();
+  }, [focus]);
+  const id = detail?.round ?? (selection?.chat === chatId ? selection.id : undefined);
+  const cap = list.find(c => c.id === id) ?? list.find(c => c.genType !== 'quiet') ?? list[0];
   const prev = cap ? previousCapture(list, cap) : null;
-  const brk = useMemo(() => (cap && prev ? cacheBreak(prev.result.messages, cap.result.messages) : null), [cap, prev]);
-  const sent = useMemo(() => (cap ? buildSent(
+  const brk = useMemo(() => cap && prev ? cacheBreak(prev.result.messages, cap.result.messages) : null, [cap, prev]);
+  const view = detail?.view;
+  const needSent = view === 'input' || view === 'order' || view === 'item';
+  // 只有打开输入详情才拆整份消息，不在首屏创建每一条的全文。
+  const sent = useMemo(() => needSent && cap ? buildSent(
     { messages: cap.result.messages, wi: wiInfo(cap.wi), total: inputOf(cap) },
     prev ? { messages: prev.result.messages, wi: wiInfo(prev.wi), total: inputOf(prev) } : null,
-  // 接口的用量是回复写完后才挂到同一个对象上的：总数变了也要重算
-  ) : null), [cap, prev, cap && inputOf(cap), prev && inputOf(prev)]);
-
-  if (page === 'chat') {
-    return (
-      <div class="stn-flow">
-        {back}
-        <WholeChatPage />
-      </div>
-    );
+  ) : null, [needSent, cap, prev, cap && inputOf(cap), prev && inputOf(prev)]);
+  const open: OpenUsage = (next, item) => openCurrent({ id: 'usageDetail', view: next, chat: chatId, round: cap?.id, item });
+  if (view === 'chat') return <ChatUsage />;
+  if (view === 'display') return <div class="stm-data"><ShowInChat expanded /></div>;
+  if (detail && (detail.chat !== chatId || !cap || cap.id !== detail.round)) {
+    return <p class="stm-data-note">这条记录已不在当前聊天里，请返回重新选择。</p>;
   }
-  if (!cap) {
-    return (
-      <div class="stn-flow">
-        {/* 刷新以后还没抓到过：「这一轮」那几块等发了消息才有，存档总览照常看 */}
-        <div class="stn-flow-g">
-        <div class="stn-flow-group">本轮</div>
-        <section class="stn-sec">
-          {ctx().mainApi === 'openai' ? (
-            <>
-              <p class="stn-sec-note">发一条消息后，这里会显示本轮的花费、输入和回复。也可以先预览下一轮会发什么，不花钱。</p>
-              <div><PreviewButton onDone={() => setSelectedId(null)} /></div>
-            </>
-          ) : <p class="stn-sec-note">本轮的明细只支持 Chat Completion 接口。</p>}
-        </section>
+  if (view === 'item' && sent) {
+    const item = sent.items.find(it => it.key === detail?.item);
+    return <div class="stm-data stn-flow"><section class="stn-sec">{item
+      ? <SentItemPage it={item} presetName={cap.presetName} />
+      : '这段内容已不可用，请返回重新选择。'}</section>
+      {item?.floor != null && <div class="stm-current-box"><ReadFloor floor={item.floor} /></div>}
+    </div>;
+  }
+  if (view === 'input' && sent) return <InputUsage cap={cap} sent={sent} open={open} />;
+  if (view === 'order' && sent) {
+    return <div class="stm-data stn-flow">
+      <section class="stn-sec" data-lint-spacing="ok">
+        <div class="stn-sec-h">
+          <b>本轮输入</b>
+          {!cap.result.aligned && <Chip color="#c98a00" title="拿不到预设的结构，来源是按文字推测的">推测</Chip>}
+          <span class="stn-push"><UnitToggle /></span>
         </div>
-        <WholeChatGroup onOpen={() => go('chat')} />
-        <ShowInChat />
-      </div>
-    );
+        <div class="stn-sent-meta">
+          <span>楼层</span><span>{floorText(cap)}</span>
+          {cap.genType !== 'preview' && <><span>发送时间</span><span>{sentAt(cap.time)}</span></>}
+          {cap.presetName && <><span>预设</span><span>{cap.presetName}</span></>}
+        </div>
+        <div class="stn-in-top">
+          <Big value={`${cap.usage?.input ? '' : '约 '}${numberText(sent.total)}`} unit="Token" />
+          {sent.delta !== null && <span class="stn-in-cmp">{vsLast(sent.delta)}</span>}
+        </div>
+        <ContextZoom cap={cap} used={sent.total} bracket={cap.usage?.cached != null ? { tokens: cap.usage.cached, label: `已缓存 ${numberText(cap.usage.cached)}` }
+          : prev ? { tokens: sent.same, label: `可走缓存 约 ${numberText(sent.same)}` } : null} />
+      </section>
+      <section class="stn-sec" data-lint-spacing="ok">
+        <p class="stn-sec-note stn-sent-order">轻点一段查看内容和来源。</p>
+        <SentList v={sent} onOpen={it => open('item', it.key)} pct={showPct.value} />
+      </section>
+    </div>;
   }
-  const banner = bannerFor(cap, brk, prev);
-  const { result } = cap;
-  const globalWI = result.totals.wi_global;
-  const globalBooks = [...new Set(cap.wi.filter((e) => e.category === 'wi_global').map((e) => e.book))];
-  // 第三层：某一条的全文
-  const item = page === 'item' && sent ? sent.items.find((it) => it.key === itemKey) : undefined;
-  if (item) {
-    return (
-      <div class="stn-flow">
-        <button type="button" class="stn-back" onClick={() => go('sent')}><i class="fa-solid fa-chevron-left" /> 输入明细</button>
-        <section class="stn-sec"><SentItemPage it={item} presetName={cap.presetName} /></section>
-      </div>
-    );
-  }
-  // 第二层：输入明细（从「输入」卡片的「查看输入明细」或缓存提醒进来）
-  if ((page === 'sent' || page === 'item') && sent) {
-    return (
-      <div class="stn-flow">
-        {back}
-        {/* 上下文长度条、虚线、组成条故意排得紧，看得出是一组：ui-audit 不查这张卡片的间距 */}
-        <section class="stn-sec" data-lint-spacing="ok">
-          {/* 标题只写这一页是什么；是哪一轮、哪个预设写在下面 */}
-          <div class="stn-sec-h">
-            <b>输入明细</b>
-            {!result.aligned && <Chip color="#c98a00" title="拿不到预设的结构，来源是按文字推测的">推测</Chip>}
-            <span class="stn-push"><UnitToggle /></span>
-          </div>
-          {/* 一行一件事：哪一楼（谁写的）、什么时候发给 AI 的、用的哪个预设 */}
-          <div class="stn-sent-meta">
-            <span>楼层</span><span>{floorText(cap)}</span>
-            {cap.genType !== 'preview' && <><span>发送时间</span><span>{sentAt(cap.time)}</span></>}
-            {cap.presetName && <><span>预设</span><span>{cap.presetName}</span></>}
-          </div>
-          <div class="stn-in-top">
-            <Big value={`${cap.usage?.input ? '' : '约 '}${sent.total.toLocaleString('en-US')}`} unit="Token" />
-            {sent.delta !== null && <span class="stn-in-cmp">{vsLast(sent.delta)}</span>}
-          </div>
-          {/* 上下文长度条 → 放大「本轮输入」→ 按来源的组成条；下面是按发送顺序的每一条。
-              括号：接口给了缓存就画实际缓存了多少；否则画和上一轮开头相同、可走缓存的那一段 */}
-          <ContextZoom cap={cap} used={sent.total} bracket={cap.usage?.cached != null ? { tokens: cap.usage.cached, label: `已缓存 ${cap.usage.cached.toLocaleString('en-US')}` }
-            : prev ? { tokens: sent.same, label: `可走缓存 约 ${sent.same.toLocaleString('en-US')}` } : null} />
-        </section>
-        {/* 每一条单独一张卡片：上面看总量，这里看具体是哪一条。标题下那句说明故意紧贴标题：ui-audit 不查这张卡片的间距 */}
-        <section class="stn-sec" data-lint-spacing="ok">
-          <div class="stn-sec-h">
-            <b>输入内容</b>
-            <UnitToggle />
-          </div>
-          <p class="stn-sec-note stn-sent-order">从上到下是实际发送顺序。</p>
-          <SentList v={sent} onOpen={(it) => { setItemKey(it.key); go('item'); }} pct={showPct.value} />
-        </section>
-      </div>
-    );
-  }
-
-  return (
-    <div class="stn-flow">
-      {/* 按多常看排：这一轮（每次都看）→ 存档总览（偶尔看一眼，图在第二层）→ 在聊天里显示（设好就不动）。
-          「这一轮」那一组：先选第几楼，下面的提醒、花费、上下文、用时、发给 AI 的内容都只讲选中的这一轮 */}
-      <div class="stn-flow-g">
-      <div class="stn-flow-group">本轮</div>
-      <div class="stn-toolbar">
-        <select class="text_pole stn-select" value={cap.id} onChange={(e) => setSelectedId(Number((e.currentTarget as HTMLSelectElement).value))}>
-          {/* 只列回复和预览：插件后台调用的花费已经在「花费」表里单独列出 */}
-          {list.filter((c) => c.genType !== 'quiet' || c.id === cap.id).map((c) => <option key={c.id} value={c.id}>{roundTitle(c)}</option>)}
-        </select>
-        <PreviewButton onDone={() => setSelectedId(null)} />
-      </div>
-      {cap.genType === 'preview' && (
-        <div class="stn-hint">这是预览，没有发给 AI。预览时看不到具体触发了哪些世界书条目，发一条消息后就能看到。</div>
-      )}
-      <Banner data={banner} onOpenSent={() => go('sent')} />
-      {globalWI > 0 && (
-        <div class="stn-warn">全局世界书「{globalBooks.join('、')}」也发给了 AI，约 {globalWI} tokens。不是这张卡用的话，请把它关掉。</div>
-      )}
-      <RoundCostSection cap={cap} />
-      {sent && <ContextSection cap={cap} v={sent} onOpenSent={() => go('sent')} />}
-      <OutputSection cap={cap} />
-      <TimeSection cap={cap} />
-      </div>
-      <WholeChatGroup onOpen={() => go('chat')} />
-      <ShowInChat />
+  if (view === 'time') return <div class="stm-data stn-flow">{cap.usage?.wait != null
+    ? <TimeSection cap={cap} /> : <p class="stm-data-note">这一轮还没有记录到用时。</p>}</div>;
+  if (view === 'output') return <div class="stm-data stn-flow">
+    <OutputSection cap={cap} />
+    <div class="stm-current-box">
+      <ReadFloor floor={cap.targetFloor} />
+      {cap.usage?.wait != null && <CurrentLine icon="clock-rotate-left" label="耗时分布" onClick={() => open('time')} />}
     </div>
-  );
+  </div>;
+  if (view === 'cost') return <div class="stm-data stn-flow">
+    <RoundCostSection cap={cap} />
+    <div class="stm-current-box">
+      <CurrentLine icon="paper-plane" label="查看输入明细" onClick={() => open('input')} />
+      <CurrentLine icon="comment-dots" label="查看输出明细" onClick={() => open('output')} />
+    </div>
+  </div>;
+
+  const banner = cap && bannerFor(cap, brk, prev, () => openCardLocal({ kind: 'preset', tab: 'params', field: 'reply' }));
+  const globalWI = cap?.result.totals.wi_global;
+  const globalBooks = cap && [...new Set(cap.wi.filter(e => e.category === 'wi_global').map(e => e.book))];
+  const openPreview = () => {
+    const next = captures.peek().find(c => c.chatId === chatId && c.genType === 'preview');
+    if (chatId !== currentChat.peek() || !next) return;
+    select(next.id);
+    openCurrent({ id: 'usageDetail', view: 'input', chat: chatId, round: next.id });
+  };
+  const floors = ctx().chat?.length || 0;
+  return <div class="stm-data">
+    {cap ? <RoundSummary cap={cap} rounds={list} select={select} open={open} />
+      : <div class="stm-current-box stm-current-pad"><b>本轮用量</b>
+        <p class="stm-data-note">{ctx().mainApi === 'openai' ? '发一条消息后，这里会显示输入、回复和耗时。' : '本轮明细只支持 Chat Completion 接口。'}</p>
+      </div>}
+    {banner && <Banner data={banner} onOpenSent={() => open('input')} />}
+    {globalWI > 0 && <div class="stn-warn">全局世界书「{globalBooks.join('、')}」也发给了 AI，约 {globalWI} tokens。不是这张卡用的话，请把它关掉。</div>}
+    <div class="stm-current-section"><b>整份聊天</b></div>
+    <div class="stm-current-box">
+      <CurrentLine icon="sliders" label="用量趋势" value={floors ? floors + ' 楼' : ''} onClick={() => open('chat')} />
+      {(ctx().mainApi === 'openai' || cap) && <PreviewButton row onDone={openPreview} />}
+    </div>
+    <div class="stm-current-section"><b>显示</b></div>
+    <div class="stm-current-box">
+      <CurrentLine icon="layer-group" label="楼层与底栏统计" onClick={() => open('display')} />
+    </div>
+  </div>;
 }

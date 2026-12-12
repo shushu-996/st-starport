@@ -1,7 +1,7 @@
-import { getIllustConfig, importStudioChannel } from '../../tools/illust/engine';
+import { getIllustConfig } from '../../tools/illust/engine';
 import { useEffect, useState, useMemo } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { missingShared, rememberSharedKey, sharedUrl } from '../../tools/studio/sharedApi';
+import { missingShared, rememberSharedKey, sharedEntry, sharedUrl, vaultRef } from '../../tools/studio/sharedApi';
 import { scanPluginApis } from '../../tools/studio/apiImport';
 import { apiVaultEntries, ensureApiVaultLoaded, isHttpApiUrl, readApiEntryKey, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { confirmText } from '../../st/st';
@@ -57,6 +57,33 @@ export function ApiChoices({groups, onClose, footer, children, busy, problem, ti
   </ApiDialog>;
 }
 
+/** A named, shared connection is always edited in the host library. Dedicated
+ * endpoints (e.g. images-only APIs) are not advertised to the host as chat. */
+export function StudioServiceBinding({kind, apiRef, url, apiKey, onPick, onSeparate}: {
+  kind:'image'|'voice'; apiRef?:string; url:string; apiKey:string;
+  onPick:(entry:ApiVaultEntry)=>void|Promise<void>; onSeparate:()=>void;
+}) {
+  const [editing,setEditing] = useState<Partial<ApiVaultEntry>>();
+  const current = sharedEntry(apiRef, kind);
+  const purpose = kind==='voice' ? '语音' : '生图';
+  const draft = {id:'',source:'custom',group:'',name:'',model:'',url,apiKey,updatedAt:0};
+  const canImport = !apiRef && sharedUrl(draft,'director');
+  return <>
+    <small class="stn-muted">{apiRef ? current
+      ? '跟随副 API · ' + current.name + '。' + purpose + '模型单独设置。' : missingShared
+      : purpose + '专用接口不作为聊天连接。'}
+      {current && <button type="button" class="stn-linkbtn" onClick={()=>setEditing(current)}>编辑酒馆连接</button>}
+      {apiRef && <button type="button" class="stn-linkbtn" onClick={onSeparate}>改用专用接口</button>}
+      {canImport && <button type="button" class="stn-linkbtn" onClick={()=>setEditing({...draft,name:new URL(url).hostname})}>也支持聊天？存入酒馆</button>}
+    </small>
+    {editing && <ApiV5Editor initial={editing} purpose={kind} onClose={()=>setEditing(undefined)}
+      onSaved={async (entry, key)=>{
+        rememberSharedKey(entry,key);
+        await onPick({...entry, url:sharedUrl(entry,kind),apiKey:''});
+      }}/>}
+  </>;
+}
+
 export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   onClose: () => void; kind: 'voice' | 'image' | 'director' | 'nai';
   onPick: (entry: ApiVaultEntry) => void | Promise<void>;
@@ -75,7 +102,6 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
   const groupNames = [...new Set(apiVaultEntries.value.filter(e=>kind!=='nai' && sharedUrl(e,kind)).map(entry=>entry.group).filter(Boolean))];
   const [form,setForm] = useState<'list'|'new'>('list');
   const [url,setUrl] = useState('');
-  const [model,setModel] = useState('');
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   const back = () => {setTarget(undefined); setForm('list'); setError(''); setKey('');};
   async function pick(entry: ApiVaultEntry, supplied = '') {
@@ -100,20 +126,20 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  if (editing) return <ApiV5Editor initial={editing} onClose={()=>setEditing(undefined)} studioDirector={directorSheet}
+  if (editing) return <ApiV5Editor purpose={kind==='nai' ? undefined : kind} initial={editing} onClose={()=>setEditing(undefined)} studioDirector={directorSheet}
     onStudioDelete={directorSheet && editing.id ? async () => {
       await deleteApiVaultEntry(editing.id!);
       setEditing(undefined);
       setActiveGroup('');
     } : undefined}
     onSaved={async (saved, supplied) => { await pick(saved, supplied); }} />;
-  if (target || form === 'new') return <ApiDialog title={target ? '补填一次密钥' : '新建连接'} busy={busy} onClose={back}
+  if (target || form === 'new') return <ApiDialog title={target ? '补填一次密钥' : 'NovelAI 专用接口'} busy={busy} onClose={back}
     footer={<button type="button" class="primary" disabled={busy || (target ? !key.trim() : !isHttpApiUrl(url.trim()))}
       onClick={()=>void pick(target ?? {id:'manual', name:new URL(url.trim()).hostname, source:'custom', group:'',
-        url:url.trim(), apiKey:'', model:model.trim(), updatedAt:0}, key)}>应用到当前功能</button>}>
+        url:url.trim(), apiKey:'', model:'', updatedAt:0}, key)}>应用到当前功能</button>}>
     {target ? <p>{target.name} · 仅供本次页面使用，不写入角色或连接库。</p> : <>
       <label class="stm-api-v5-field">接口地址<input value={url} onInput={e=>setUrl(e.currentTarget.value)} /></label>
-      {kind === 'director' && <label class="stm-api-v5-field">模型<input value={model} onInput={e=>setModel(e.currentTarget.value)} /></label>}
+      <small>NovelAI 使用独立协议，不是酒馆聊天连接。</small>
     </>}
     <label class="stm-api-v5-field">API 密钥<input type="password" autoComplete="off" value={key} onInput={e=>setKey(e.currentTarget.value)} /></label>
     {error && <p role="alert">{error}</p>}
@@ -124,7 +150,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       try { await option.select(); onClose(); } catch(e) {setError((e as Error).message);} finally {setBusy(false);}
     }}))},
     {label:'其他插件已填',hint:kind==='voice'?'需支持语音合成':kind==='image'?'需支持生图':'', items:scanned.map(item=>({
-      name:item.name,detail:item.plugin+' · '+(item.model || item.url),select:()=>pick({...item,updatedAt:0}),
+      name:item.name,detail:item.plugin+' · '+(item.model || item.url),select:()=>setEditing({...item,id:undefined}),
     }))},
   ];
   if (directorSheet) {
@@ -214,18 +240,21 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     ...sources,
   ];
   const create = <button type="button" class="primary" onClick={()=>manage ? setEditing({source:'custom'}) : setForm('new')} disabled={busy}>
-    {manage ? '＋ 新建渠道' : '＋ 新建连接'}
+    {manage ? '＋ 新建渠道' : '填写 NovelAI 专用接口'}
   </button>;
-  const importButton = onImport && <button type="button" disabled={busy} onClick={()=>void onImport()}>导入柏宝绘</button>;
+  const importButton = onImport && <button type="button" disabled={busy} onClick={async()=>{
+    setBusy(true);setError('');
+    try {await onImport();} catch(e) {setError((e as Error).message);} finally {setBusy(false);}
+  }}>导入柏宝绘</button>;
   return <ApiChoices groups={groups} busy={busy} problem={error} onClose={onClose}
     title={manage ? '副 API 与连接库' : '选择副 API'}
     controls={manage && groupNames.length>0 && <div class="stm-picker-filters">
       {['',...groupNames].map(group=><button type="button" key={group} aria-pressed={group===activeGroup}
         onClick={()=>setActiveGroup(group)}>{group || '全部分组'}</button>)}
     </div>}
-    footer={<>{importButton}{manage && kind !== 'director' && <button type="button" onClick={()=>setForm('new')}>手动填写</button>}{create}</>}>
+    footer={<>{importButton}{create}</>}>
     {manage && <small class="stn-muted">{kind==='director' ? '跟随副 API 的地址、认证和模型。' :
-      '跟随副 API 的地址和认证，保留' + (kind==='voice' ? '语音' : '生图') + '模型。请确认服务支持该功能。'}其他插件的配置仅带入一次。</small>}
+      '跟随副 API 的地址和认证，保留' + (kind==='voice' ? '语音' : '生图') + '模型。请确认服务支持该功能。'}其他插件的配置需确认后存入酒馆，不会自动同步。</small>}
   </ApiChoices>;
 }
 
@@ -235,7 +264,8 @@ export function TextChannelPicker({options,value,disabled,onPick,follow}:{
 }) {
   const [open,setOpen]=useState(false);
   const list=follow?[{id:'',label:'跟随星绘当前导演模型（默认）',shortLabel:'跟随星绘'},...options]:options;
-  const scanned=useMemo(()=>open ? scanPluginApis() : [],[open]);
+  const [editing,setEditing]=useState<Partial<ApiVaultEntry>>();
+  const scanned=useMemo(()=>open ? scanPluginApis().filter(e=>sharedUrl({...e,updatedAt:0},'director')) : [],[open]);
   useEffect(()=>{ if(open) void ensureApiVaultLoaded(); },[open]);
   const groups: Group[] = ['模型渠道', '酒馆 API 配置'].map((label, i) => ({label,
     items:list.filter(o => o.id.startsWith('vault:') === (i === 1)).map(o => ({
@@ -244,16 +274,14 @@ export function TextChannelPicker({options,value,disabled,onPick,follow}:{
   }));
   groups.splice(1, 0,{label:'其他插件已填',items:scanned.map(entry=>({
     name:entry.name,detail:entry.plugin+' · '+(entry.model || entry.url),
-    select:()=>{
-      const channel=importStudioChannel({name:entry.name,url:entry.url,key:entry.apiKey,model:entry.model},false);
-      onPick(channel.id);
-      setOpen(false);
-    }
+    select:()=>setEditing({...entry,id:undefined}),
   }))});
   return <>
     <button class="text_pole stm-subapi-select" type="button" disabled={disabled} onClick={()=>setOpen(true)}>
       {list.find(o=>o.id===value)?.label || '重新选择副 API'} ›
     </button>
-    {open && <ApiChoices groups={groups} onClose={()=>setOpen(false)} />}
+    {editing ? <ApiV5Editor initial={editing} purpose="director" onClose={()=>setEditing(undefined)}
+      onSaved={entry=>{onPick(vaultRef(entry));setOpen(false);}}/> :
+      open && <ApiChoices groups={groups} onClose={()=>setOpen(false)} />}
   </>;
 }

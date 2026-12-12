@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerCardLocalGuard } from '../pages/CardLocalNav';
 import { findTasks, taskGroups } from './catalog';
-import { backCurrent, currentStack, dockTabs, openCardLocal, openCurrent, resetCurrent } from './navigation';
+import { backCurrent, currentStack, currentTitle, dockTabs, openCardLocal, openCurrent, resetCurrent } from './navigation';
 
 describe('当前对话抽屉', () => {
   afterEach(() => { currentStack.value = []; });
@@ -27,6 +27,32 @@ describe('当前对话抽屉', () => {
     openCurrent({ id: 'find' });
     expect(currentStack.peek()).toHaveLength(1);
     expect(currentStack.peek()[0]).toBe(finder);
+  });
+
+  it('输入来源回退逐层保留同一轮，预设编辑不清空发送顺序', () => {
+    const base = { id: 'usageDetail', chat: '同一存档', round: 8 } as const;
+    openCurrent({ ...base, view: 'input' });
+    openCurrent({ ...base, view: 'order' });
+    openCurrent({ ...base, view: 'item', item: 'preset:0' });
+    openCardLocal({ kind: 'preset', name: '起始预设' });
+    backCurrent();
+    expect(currentStack.peek().at(-1)).toEqual({ ...base, view: 'item', item: 'preset:0' });
+    backCurrent();
+    expect(currentStack.peek().map(currentTitle)).toEqual(['输入明细', '实际发送顺序']);
+  });
+
+  it('变量详情关联原始存档、楼层和作用域，返回时只移除当前详情', () => {
+    const base = { id: 'varsDetail', scope: 'message', chat: '测试', floor: 0 } as const;
+    openCurrent({ id: 'vars' });
+    openCurrent({ ...base, view: 'json' });
+    const release = registerCardLocalGuard(() => false);
+    try {
+      backCurrent();
+      expect(currentStack.peek().at(-1)).toEqual({ ...base, view: 'json' });
+    } finally { release(); }
+    backCurrent();
+    openCurrent({ ...base, view: 'ledger' });
+    expect(currentStack.peek().map(currentTitle)).toEqual(['变量状态', '剧情台账']);
   });
 
   it('有未保存的本地编辑时，拒绝退出会保住当前页和返回路径', () => {

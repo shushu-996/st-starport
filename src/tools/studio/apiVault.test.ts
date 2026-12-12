@@ -61,6 +61,11 @@ beforeEach(() => {
     onlineStatus: 'connected',
     chatCompletionSettings: { chat_completion_source: 'custom', custom_url: current['api-url'], custom_model: current.model },
     extensionSettings: { connectionManager: { profiles: [{ ...current }, { ...embedding }], selectedProfile: 'main' } },
+    connectionProfiles: {
+      list: () => dependency.context.extensionSettings.connectionManager.profiles.filter((p: any) => p.mode === 'cc'),
+      embedding: { list: () => dependency.context.extensionSettings.connectionManager.profiles.filter((p: any) => p.mode === 'embed') },
+    },
+    saveSettings: vi.fn(async () => ({ ok: true })),
     saveSettingsDebounced: vi.fn(),
     eventSource: { on: vi.fn(), emit: vi.fn() },
     eventTypes: { CONNECTION_PROFILE_CREATED: 'created', CONNECTION_PROFILE_UPDATED: 'updated' },
@@ -72,6 +77,106 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('V5 connection profiles', () => {
+  const draft = { name:'新连接', group:'', source:'custom', model:'test', url:'https://demo.invalid/v1', apiKey:'' };
+
+  it('waits for Luker persistence and verifies the host view before reporting a new connection', async () => {
+    const host = dependency.context;
+    vi.stubGlobal('Luker', { getContext:()=>host });
+    let complete!: () => void;
+    host.saveSettings.mockImplementation(() => new Promise(resolve=>{complete=()=>resolve({ok:true})}));
+    const { saveApiVaultEntry } = await import('./apiVault');
+    const pending = saveApiVaultEntry(draft);
+    await vi.waitFor(()=>expect(host.saveSettings).toHaveBeenCalledOnce());
+    expect(host.eventSource.emit).not.toHaveBeenCalled();
+    complete();
+    const result = await pending;
+    expect(host.connectionProfiles.list()).toContainEqual(expect.objectContaining({
+      id:result.nativeProfileId, name:draft.name, mode:'cc', api:'custom', model:draft.model,
+    }));
+    expect(host.eventSource.emit).toHaveBeenCalledWith('created',expect.objectContaining({id:result.nativeProfileId}));
+  });
+
+  it('refuses a disconnected manager or unsupported provider before any key write', async () => {
+    const host = dependency.context;
+    const manager = host.extensionSettings.connectionManager;
+    const secret = mockSecretApi();
+    const { saveApiVaultEntry } = await import('./apiVault');
+    const save = () => saveApiVaultEntry({...draft,apiKey:'synthetic-secret'});
+    delete host.extensionSettings.connectionManager;
+    await expect(save()).rejects.toThrow('原生连接库');
+    expect(host.extensionSettings.connectionManager).toBeUndefined();
+    host.extensionSettings.connectionManager = manager;
+    vi.mocked(document.querySelector).mockImplementation((s:string)=>s==='#chat_completion_source' ? {options:[{value:'claude'}]} as any : null);
+    await expect(save()).rejects.toThrow('服务来源');
+    expect(secret.calls).toEqual([]);
+    expect(host.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('never falls back to a local list when the native registry cannot see the record', async () => {
+    const host = dependency.context;
+    host.connectionProfiles.list = () => [{...current}];
+    const { saveApiVaultEntry, apiVaultEntries } = await import('./apiVault');
+    await expect(saveApiVaultEntry(draft)).rejects.toThrow('原生连接库');
+    expect(host.saveSettings).not.toHaveBeenCalled();
+    expect(apiVaultEntries.value.map(e=>e.id)).toEqual(['main']);
+    expect(host.extensionSettings.connectionManager.profiles).toEqual([current,embedding]);
+  });
+
+  it.each(['failed','deferred','rejected'])('rolls back newly added and edited profiles if the host save is %s',async status=>{
+    const host = dependency.context;
+    host.saveSettings.mockImplementation(async()=>{
+      if (status==='rejected') throw new Error('private host details');
+      return {ok:false,status};
+    });
+    const { saveApiVaultEntry, apiVaultEntries, ensureApiVaultLoaded } = await import('./apiVault');
+    await ensureApiVaultLoaded();
+    const original = host.extensionSettings.connectionManager.profiles[0];
+    await expect(saveApiVaultEntry(draft)).rejects.toThrow('未确认保存');
+    await expect(saveApiVaultEntry({...apiVaultEntries.value[0],name:'重命名'})).rejects.toThrow('未确认保存');
+    expect(host.extensionSettings.connectionManager.profiles[0]).toBe(original);
+    expect(host.extensionSettings.connectionManager.profiles).toEqual([current,embedding]);
+    expect(host.eventSource.emit).not.toHaveBeenCalled();
+    expect(apiVaultEntries.value[0].name).toBe(current.name);
+    expect(host.extensionSettings.starmap_api_connections_v5.profiles).toEqual({});
+  });
+
+  it('rejects an acknowledged settings snapshot that omitted the new native connection',async()=>{
+    const host = dependency.context;
+    host.saveSettings.mockResolvedValue({ok:true,payload:{extension_settings:{connectionManager:{profiles:[current]}}}});
+    const {saveApiVaultEntry} = await import('./apiVault');
+    await expect(saveApiVaultEntry(draft)).rejects.toThrow('原生连接库');
+    expect(host.extensionSettings.connectionManager.profiles).toEqual([current,embedding]);
+    expect(host.eventSource.emit).not.toHaveBeenCalled();
+  });
+
+  it('does not activate an alternate secret if a requested save-and-apply fails', async()=>{
+    const host = mockSecretApi();
+    dependency.context.saveSettings.mockResolvedValue({ok:false,status:'failed'});
+    const {saveApiVaultEntry} = await import('./apiVault');
+    await expect(saveApiVaultEntry({...draft,apiKey:'test-only'},{activate:true})).rejects.toThrow('未确认保存');
+    expect(host.active()).toBe('active-key');
+    expect(dependency.context.extensionSettings.connectionManager.selectedProfile).toBe('main');
+  });
+
+  it('keeps a committed profile if a native event listener rejects after onSaved',async()=>{
+    const host = dependency.context;
+    host.saveSettings.mockImplementation(async(_i:number,{onSaved}:any)=>{onSaved();throw new Error('listener failed');});
+    const {saveApiVaultEntry} = await import('./apiVault');
+    const result = await saveApiVaultEntry(draft);
+    expect(host.connectionProfiles.list().map((p:any)=>p.id)).toContain(result.nativeProfileId);
+  });
+
+  it('does not forward a previous site credential to another site or create a deleted profile under a new id', async()=>{
+    const {saveApiVaultEntry, ensureApiVaultLoaded, apiVaultEntries} = await import('./apiVault');
+    await ensureApiVaultLoaded();
+    const moved=await saveApiVaultEntry({...apiVaultEntries.value[0],url:draft.url});
+    expect(moved.nativeProfileId).toBe('main');
+    expect(moved.secretId).toBeFalsy();
+    dependency.context.extensionSettings.connectionManager.profiles.shift();
+    await expect(saveApiVaultEntry(moved)).rejects.toThrow('移除');
+    expect(dependency.context.extensionSettings.connectionManager.profiles).toEqual([embedding]);
+  });
+
   it('writes a server secret, restores the prior active secret and keeps the live connection selected', async () => {
     const host = mockSecretApi();
     const { saveApiVaultEntry } = await import('./apiVault');

@@ -5,7 +5,7 @@ import {
   type ParsedGreeting,
 } from '../../core/greetings';
 import { ctx, currentCharacter, reloadChatSafe, toast, type Any } from '../../st/st';
-import { archiveVersion, ensureFullCharacter } from '../cards/cards';
+import { archiveVersion, ensureFullCharacter, findChar } from '../cards/cards';
 
 export interface GreetingItem extends ParsedGreeting {
   index: number;
@@ -43,7 +43,8 @@ export async function loadCurrentGreetings(): Promise<{
   const th = getTH();
   if (typeof th?.getCharacter === 'function') {
     try {
-      const charData = await th.getCharacter('current');
+      const response = await th.getCharacter('current');
+      const charData = response?.avatar && response.avatar !== avatar ? null : response;
       if (Array.isArray(charData?.first_messages) && charData.first_messages.length > 0) {
         rawList = charData.first_messages.map((x: unknown) => String(x ?? ''));
       } else if (charData) {
@@ -57,7 +58,8 @@ export async function loadCurrentGreetings(): Promise<{
   }
 
   if (!rawList.length) {
-    const full = (await ensureFullCharacter(avatar)) ?? ch;
+    await ensureFullCharacter(avatar);
+    const full = findChar(avatar)?.char ?? ch;
     const main = String(full?.first_mes ?? full?.data?.first_mes ?? '');
     const altsRaw = full?.data?.alternate_greetings ?? full?.alternate_greetings;
     const alts = Array.isArray(altsRaw) ? altsRaw.map((x: unknown) => String(x ?? '')) : [];
@@ -119,12 +121,22 @@ export async function jumpToGreetingSwipe(swipeId: number, allRaws?: string[]): 
   }
 }
 
-export async function saveCharacterGreetings(items: GreetingItem[]): Promise<boolean> {
+function chatId(c: Any) {
+  return String(c.getCurrentChatId?.() ?? c.chatId ?? '');
+}
+
+export async function saveCharacterGreetings(items: GreetingItem[], expectedAvatar?: string): Promise<boolean> {
   const ch = currentCharacter();
   if (!ch) return false;
   const c = ctx();
   const avatar = String(ch.avatar ?? '');
   const charName = String(ch.name ?? '');
+  if (!avatar || (expectedAvatar !== undefined && avatar !== expectedAvatar)) {
+    toast('warning', '当前角色已变更，请重新打开开场白');
+    return false;
+  }
+  const savedChatId = chatId(c);
+  const first = c.chat?.[0];
   const serialized = items.map((it) => (
     it.modified ? serializeGreetingMetaAndBody(it) : String(it.raw ?? serializeGreetingMetaAndBody(it))
   ));
@@ -133,74 +145,55 @@ export async function saveCharacterGreetings(items: GreetingItem[]): Promise<boo
   const altMes = serialized.slice(1);
 
   try {
-    // 1. 更新内存角色对象
-    ch.first_mes = mainMes;
-    if (!ch.data) ch.data = {};
-    ch.data.first_mes = mainMes;
-    ch.data.alternate_greetings = altMes;
-    if ('alternate_greetings' in ch) ch.alternate_greetings = altMes;
+    // 按头像文件写指定卡；仅在旧宿主缺少接口时回退，不能用同名角色碰运气。
+    const fields = { first_mes: mainMes, alternate_greetings: altMes };
+    const res = await fetch('/api/characters/merge-attributes', {
+      method: 'POST',
+      headers: c.getRequestHeaders?.() ?? { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ avatar, ...fields, data: fields }),
+    });
+    if (!res.ok) {
+      const th = getTH();
+      const error = new Error(`HTTP ${res.status}`);
+      const unambiguous = () => {
+        const matches = ctx().characters.filter((card: Any) => card?.name === charName);
+        return matches.length === 1 && matches[0].avatar === avatar && currentCharacter()?.avatar === avatar;
+      };
+      if (![404, 405, 501].includes(res.status) || !charName || !th?.getCharacter || !th?.replaceCharacter || !unambiguous()) throw error;
+      const source = await th.getCharacter(charName);
+      if (!source || (source.avatar && source.avatar !== avatar) || !unambiguous()) throw error;
+      const updated = { ...source, ...fields, first_messages: serialized };
+      if (source.data) updated.data = { ...source.data, ...fields };
+      await th.replaceCharacter(charName, updated, { render: 'immediate' });
+    }
 
-    // 2. 同步酒馆原生角色面板表单（防止随后点保存被旧值覆盖）
+    // 落盘成功后才同步对应的角色，失败时保留原卡与可重试的草稿。
+    const saved = findChar(avatar)?.char;
+    if (saved) {
+      saved.first_mes = mainMes;
+      Object.assign(saved.data ??= {}, fields);
+      if ('alternate_greetings' in saved) saved.alternate_greetings = altMes;
+    }
+    const formAvatar = document.getElementById('avatar_url_pole') as HTMLInputElement | null;
     const firstMesEl = document.getElementById('first_mes') as HTMLTextAreaElement | null;
-    if (firstMesEl) {
+    if (firstMesEl && currentCharacter()?.avatar === avatar && (!formAvatar || formAvatar.value === avatar)) {
       firstMesEl.value = mainMes;
       firstMesEl.dispatchEvent(new Event('input', { bubbles: true }));
       firstMesEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
-    // 3. 优先走 TavernHelper.replaceCharacter，再兜底走酒馆后端 merge-attributes 落盘
-    let persisted = false;
-    const th = getTH();
-    if (typeof th?.getCharacter === 'function' && typeof th?.replaceCharacter === 'function') {
-      try {
-        const charObj = await th.getCharacter(charName || 'current');
-        if (charObj) {
-          charObj.first_messages = serialized;
-          charObj.first_mes = mainMes;
-          charObj.alternate_greetings = altMes;
-          if (charObj.data) {
-            charObj.data.first_mes = mainMes;
-            charObj.data.alternate_greetings = altMes;
-          }
-          await th.replaceCharacter(charName || 'current', charObj, { render: 'immediate' });
-          persisted = true;
-        }
-      } catch { /* fallback below */ }
-    }
-
-    if (!persisted && avatar) {
-      const headers = typeof c.getRequestHeaders === 'function'
-        ? c.getRequestHeaders()
-        : { 'Content-Type': 'application/json' };
-      const res = await fetch('/api/characters/merge-attributes', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          avatar,
-          first_mes: mainMes,
-          alternate_greetings: altMes,
-          data: {
-            first_mes: mainMes,
-            alternate_greetings: altMes,
-          },
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    }
-
-    // 同步更新第 0 层当前开场白内容
-    if (Array.isArray(c.chat) && c.chat[0]) {
-      c.chat[0].swipes = [...serialized];
-      const sid = Number(c.chat[0].swipe_id ?? 0);
-      if (serialized[sid] !== undefined) {
-        c.chat[0].mes = serialized[sid];
-      }
-      await c.saveChatConditional?.();
+    // Luker 切存档会复用 chat 数组，必须同时核对角色、存档和原来的首楼对象。
+    const live = ctx();
+    if (first && currentCharacter()?.avatar === avatar && chatId(live) === savedChatId && live.chat?.[0] === first) {
+      first.swipes = [...serialized];
+      const sid = Number(first.swipe_id ?? 0);
+      if (serialized[sid] !== undefined) first.mes = serialized[sid];
+      await live.saveChatConditional?.();
     }
 
     archiveVersion.value++;
     greetingsTick.value++;
-    toast('success', `已保存「${charName}」的全部 ${serialized.length} 条开场白`);
+    toast('success', `已保存「${charName}」本次提交的 ${serialized.length} 条开场白`);
     return true;
   } catch (err) {
     toast('error', `保存开场白失败：${(err as Error)?.message ?? '未知错误'}`);

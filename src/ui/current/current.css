@@ -16,7 +16,7 @@
 }
 .stm-current .stn-dock-titlebar .stn-titlebar-title { min-width: 0; gap: 6px; color: var(--t1); font-size: 17px; }
 .stm-current .stn-dock-titlebar .stn-titlebar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stm-current .stn-dock-titlebar .stm-masthead { gap: 6px; padding: 0; max-width: 100%; }
+.stm-current .stn-dock-titlebar .stm-masthead { display:flex; align-items:center; gap: 6px; padding: 0; margin:0; min-height:32px; max-width: 100%; }
 .stm-current .stn-dock-titlebar .stm-masthead b { font-size: 18px; letter-spacing: .4px; }
 .stm-current .stn-dock-titlebar :is(.stm-masthead-sub, .stm-masthead-sep) { display: block; font-size: 14px; }
 .stm-current .stn-dock-titlebar .stn-title-who {
@@ -28,6 +28,7 @@
   background: var(--g1);
   border-radius: 50%;
   object-fit: cover;
+  object-position: center top;
 }
 .stm-current .stn-dock-titlebar :is(.stn-titlebar-x, .stn-titlebar-btn, .stn-titlebar-back),
 .stm-current .stm-current-icon {
@@ -440,9 +441,33 @@
 }
 .stm-current .stm-draw-pick { display:flex; align-items:center; gap:10px; font-size:14px; }
 .stm-current .stm-draw-pick b { flex:none; font-weight:600; }
-.stm-current .stm-draw-pick .stm-floor-pick {
-  flex:1 1 auto; width:0; min-width:0; max-width:none; margin:0;
-  border:0; text-align:right; color:var(--drawer-accent); background-color:transparent; font-size:14px;
+.stm-current .stm-draw-pick button.stm-draw-choose {
+  flex:1; min-width:0; display:grid; grid-template-columns:14px minmax(0,1fr) 14px; align-items:center;
+  margin:0; min-height:40px; padding:0 11px; border:0; border-radius:11px; text-align:center;
+  color:var(--drawer-accent); background:var(--g1); font:inherit; cursor:pointer;
+}
+.stm-current .stm-draw-choose span { grid-column:2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stm-current .stm-draw-choose i { color:var(--t2); font-size:12px; }
+.stm-current .stm-draw-sheet { outline:0; }
+.stm-current .stm-floor-browser { display:flex; flex-direction:column; min-height:0; height:clamp(280px,68vh,590px); }
+.stm-current .stm-floor-browser .stm-current-search { margin:12px 0 6px; background:var(--g1); flex:none; }
+.stm-current .stm-draw-roster .stm-current-search input:focus, .stm-current .stm-floor-browser .stm-current-search input:focus { outline:0; }
+.stm-current .stm-draw-roster .stm-current-search:focus-within, .stm-current .stm-floor-browser .stm-current-search:focus-within { box-shadow:inset 0 0 0 1px var(--accent); }
+.stm-current button.stm-draw-option {
+  display:flex; align-items:center; width:100%; min-height:50px; gap:12px; padding:12px 10px; margin:0;
+  border:0; border-radius:11px; color:var(--t1); text-align:left; font:inherit; font-size:14px;
+  line-height:1.45; background:transparent; cursor:pointer;
+}
+.stm-current button.stm-draw-option > span { flex:1; min-width:0; }
+.stm-current button.stm-draw-option > .stm-draw-index { flex:none; min-width:2.7em; font-variant-numeric:tabular-nums; }
+.stm-current button.stm-draw-option strong { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-weight:550; }
+.stm-current button.stm-draw-option small {
+  color:var(--t2); font-size:13px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+  overflow:hidden; overflow-wrap:anywhere; margin-top:2px;
+}
+.stm-current button.stm-draw-option[aria-pressed=true] { background:var(--drawer-wash); color:var(--drawer-accent); }
+.stm-current :is(button.stm-draw-option,button.stm-draw-choose):focus-visible {
+  outline:2px solid var(--accent); outline-offset:-2px;
 }
 .stm-current .stm-draw-preview { width:100%; background:none; padding:0; border:none; cursor:pointer; }
 .stm-current .stm-draw-preview img { display:block; width:100%; max-height:200px; border-radius:10px; object-fit:cover; }
@@ -484,3 +509,53 @@
 .stm-current .stm-draw-face .stm-draw-auto .stn-switch-text span { font-size:14px; }
 .stm-current .stm-draw-face :is(select,textarea,.stn-field,.stn-switch-text) { min-width:0; max-width:100%; }
 .stm-current .stm-draw-face .stn-switch-row { flex-wrap:wrap; }
+
+/* 右栏角色库：查询和范围分开，工具不再挤占题名，长角色名只在列表中省略。 */
+.stm-current .stm-draw-roster { min-width:0; color:var(--t1); }
+.stm-current .stm-draw-scope {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:4px; background:var(--g2); border-radius:13px;
+}
+.stm-current .stm-draw-roster :is(.stm-draw-scope,.stm-draw-actions,.stm-draw-batch) button {
+  margin:0; padding:0 8px; white-space:nowrap; color:var(--t2); font:inherit; font-size:14px; line-height:1.4;
+  min-height:36px; background:transparent; border:none; border-radius:10px; cursor:pointer;
+}
+.stm-current .stm-draw-roster .stm-draw-scope button[aria-pressed=true] {
+  background:var(--drawer-wash); color:var(--drawer-accent); font-weight:600;
+}
+.stm-current .stm-draw-actions, .stm-current .stm-draw-batch {
+  display:flex; align-items:center; gap:7px; justify-content:space-between; flex-wrap:wrap; margin:4px 0;
+}
+.stm-current .stm-draw-roster .stm-draw-actions button {
+  display:flex; align-items:center; gap:6px; color:var(--drawer-accent); min-height:40px;
+}
+.stm-current .stm-draw-roster .stm-draw-actions button i { font-size:13px; }
+.stm-current .stm-draw-roster button:disabled { cursor:default; opacity:.5; }
+.stm-current .stm-draw-roster .stm-draw-batch { justify-content:flex-start; margin-bottom:10px; }
+.stm-current .stm-draw-roster .stm-draw-batch button { background:var(--g2); font-size:13px; }
+.stm-current .stm-draw-roster .stm-draw-batch button.is-danger { color:var(--danger, #d95e68); margin-left:auto; }
+.stm-current .stm-draw-empty { padding:20px 0; color:var(--t2); margin:0; font-size:14px; }
+.stm-current .stm-draw-person { display:flex; align-items:center; gap:12px; }
+.stm-current .stm-draw-roster .stm-current-box > * + * { border-top:1px solid var(--hair); }
+.stm-current .stm-draw-person > button {
+  display:flex; flex:1; min-width:0; gap:11px; align-items:center; margin:0; border:none; background:transparent;
+  padding:12px 0; color:var(--t1); text-align:left; cursor:pointer; font:inherit;
+}
+.stm-current .stm-draw-person > button i { color:var(--t3); font-size:12px; }
+.stm-current .stm-draw-person > button[aria-pressed] i { font-size:19px; }
+.stm-current .stm-draw-person > button[aria-pressed=true] i { color:var(--accent); }
+.stm-current .stm-draw-person :is(img,.stm-draw-letter) {
+  flex:none; width:39px; height:39px; border-radius:50%; object-fit:cover;
+  display:grid; place-items:center; font-size:16px; background:var(--drawer-wash); color:var(--drawer-accent);
+}
+.stm-current .stm-draw-name { display:block; flex:1; min-width:0; }
+.stm-current .stm-draw-name :is(b,small) { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; line-height:1.4; }
+.stm-current .stm-draw-name b { font-size:15px; font-weight:560; }
+.stm-current .stm-draw-name small { font-size:13px; margin-top:3px; color:var(--t2); }
+.stm-current .stm-draw-roster .stm-draw-auto { justify-content:space-between; cursor:default; }
+.stm-current .stm-draw-roster .stm-bbi-group-body { padding:5px 0 10px; border:none; }
+.stm-current .stm-draw-roster .stm-bbi-ref-row { flex-wrap:wrap; padding:9px; }
+.stm-current .stm-draw-roster .stm-bbi-ref-lead { flex:1 1 175px; }
+.stm-current .stm-draw-roster .stm-bbi-ref-row .stm-sec-act-group { margin-left:auto; min-width:0; }
+.stm-current .stm-draw-roster .stm-bbi-ref-lead b { font-size:13px; }
+.stm-current .stm-draw-roster .stm-bbi-ref-lead small { font-size:12px; line-height:1.45; color:var(--t2); }
+.stm-current .stm-draw-sheet .stm-draw-option { overflow-wrap:anywhere; }

@@ -90,8 +90,9 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
     finish();
   };
 
-  if (dialog === 'new') return <ApiV5Editor onClose={back} onApplyMvu={(entry, raw) => {
-    void useMvuApiEntry(entry, raw).then((ok) => { if (ok) finish(); });
+  if (dialog === 'new') return <ApiV5Editor onClose={back} onApplyMvu={async (entry, raw) => {
+    if (!await useMvuApiEntry(entry, raw)) throw new Error('已存入酒馆，但未能应用到 MVU。');
+    finish();
   }} />;
   if (dialog === 'help') return <ApiDialog title="如何免填 API Key" onClose={back}>
     <p>打开酒馆目录下的 <code>config.yaml</code>，将以下设置改为 <code>true</code>，然后重启酒馆。</p>

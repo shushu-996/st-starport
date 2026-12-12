@@ -1,7 +1,7 @@
 import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
 import { directorAddressChanged, missingShared, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../../tools/studio/sharedApi';
-import { apiVaultEntries, type ApiVaultEntry } from '../../tools/studio/apiVault';
+import { type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { ApiDialog } from './ApiV5Parts';
 import { DirectorPreferences, DirectorPromptField } from './DirectorPrompt';
 import { IllustStudioIcon } from './IllustStudioIcon';
@@ -9,13 +9,12 @@ import { IllustMobileSheet } from '../IllustMobileSheet';
 import { MoreMenu } from '../Menu';
 import { StudioNumber } from '../StudioNumber';
 import { MobileStyles, type MobileStyleEditor } from './MobileStyles';
-import { matchDirectorEntry } from './directorConnection';
 import { MobileDirectorEditor } from './MobileDirectorEditor';
 import { useCardLocalHost } from './CardLocalNav';
 import { useStudioMobile } from '../useStudioMobile';
 import { NaiFields, NaiSampler } from './NaiMobile';
 import { isNaiV5Medium } from '../../core/illust';
-import { StudioPicker } from './StudioConnections';
+import { StudioPicker, StudioServiceBinding } from './StudioConnections';
 import { StudioActionFold, StudioFold } from './StudioFold';
 /**
  * 全局工具箱 › 「生图」页签（v2.6.2 清爽双区重构版）：
@@ -87,6 +86,7 @@ import {
   activeVibeItems,
   allDirectorChannels,
   importStudioChannel,
+  saveDirectorToNative,
   applyDirectorChannel,
   applyDirectorTransportPreset,
   cancelAllIllustGenerations,
@@ -301,10 +301,20 @@ export function IllustGlobalPage() {
   const triggers = [cfg.autoGenerate, bonus.triggerMode !== 'off', cfg.autoLockCharacters !== false,
     cfg.selectionPillEnabled !== false, cfg.selectionPreviewMode !== false].filter(Boolean).length;
   async function importDirector(draft: Parameters<typeof upsertDirectorChannel>[0]) {
-    const saved = importStudioChannel(draft);
+    if (!draft.vaultRef && !await confirmText('存入酒馆并选用', '将此插件的渠道及已填密钥保存到酒馆原生连接库，不切换主聊天。', '保存')) return;
+    const saved = draft.vaultRef ? importStudioChannel(draft) : await saveDirectorToNative(draft);
     setDirDraft({...saved});
     setDirModels([]);
     await saveIllustSettingsNow();
+  }
+  async function importBaiBai() {
+    if (!await confirmText('导入柏宝绘渠道', '将这批渠道及已填密钥保存到酒馆原生连接库，不切换主聊天。', '导入')) return;
+    const imported = await importBaiBaiChannelsToDirector();
+    if (imported.first) setDirDraft({...imported.first});
+    setDirModels([]);
+    await saveIllustSettingsNow();
+    if (imported.failed) toast('warning', `已导入 ${imported.count} 条，${imported.failed} 条未存入酒馆，请检查连接管理器和服务类型。`);
+    else toast('success', `已导入 ${imported.count} 个柏宝绘渠道到酒馆`);
   }
   const directorChannels = allDirectorChannels();
   const matchedActiveDirCh =
@@ -2066,9 +2076,9 @@ export function IllustGlobalPage() {
                 hint="直接对接 image-2 / gpt-image-1 或中转对话生图，自动输出自然语言插画指令"
               >
                 <button type="button" class="stn-btn studio-pick" onClick={()=>setPicker('image')}>选择副 API ›</button>
-                {cfg.oaiApiRef && <small class="stn-muted">{sharedEntry(cfg.oaiApiRef,'image')
-                  ? '跟随副 API · ' + sharedEntry(cfg.oaiApiRef,'image')!.name + '。生图模型单独设置。修改地址或密钥即解除跟随。'
-                  : missingShared}</small>}
+                <StudioServiceBinding kind="image" apiRef={cfg.oaiApiRef} url={cfg.oaiApiUrl} apiKey={cfg.oaiApiKey}
+                  onPick={entry=>updateIllustConfig({oaiApiRef:vaultRef(entry),oaiApiUrl:entry.url,oaiApiKey:''})}
+                  onSeparate={()=>updateIllustConfig({oaiApiRef:'',oaiApiUrl:'',oaiApiKey:''})} />
                 {picker==='image' && <StudioPicker kind="image" onClose={()=>setPicker(null)}
                   onPick={entry=>{updateIllustConfig({oaiApiRef:entry.nativeProfileId ? vaultRef(entry) : '',oaiApiUrl:entry.url,oaiApiKey:entry.apiKey});}}
                   special={[
@@ -2082,7 +2092,7 @@ export function IllustGlobalPage() {
                   </span>
                   <input
                     class="text_pole"
-                    value={cfg.oaiApiUrl}
+                    value={cfg.oaiApiUrl} readOnly={Boolean(cfg.oaiApiRef)}
                     placeholder="https://img.pipiwangcom.com/api/v1/images/generations"
                     onInput={(e) => updateIllustConfig({ oaiApiUrl: (e.currentTarget as HTMLInputElement).value })}
                   />
@@ -2098,7 +2108,7 @@ export function IllustGlobalPage() {
                     <input
                       type={showKey ? 'text' : 'password'}
                       class="text_pole"
-                      value={cfg.oaiApiKey}
+                      value={cfg.oaiApiKey} readOnly={Boolean(cfg.oaiApiRef)}
                       placeholder={cfg.oaiApiRef ? '跟随副 API，不复制密钥' : 'Bearer API Key'}
                       onInput={(e) => updateIllustConfig({ oaiApiKey: (e.currentTarget as HTMLInputElement).value })}
                     />
@@ -2673,13 +2683,7 @@ export function IllustGlobalPage() {
           >
             {!mobile && <button type="button" class="stn-btn studio-pick" onClick={()=>setPicker('director')}>选择副 API ›</button>}
             {picker==='director' && <StudioPicker kind="director" onClose={()=>setPicker(null)}
-              onImport={bbi.apiChannels.length ? async()=>{
-                const imported=importBaiBaiChannelsToDirector();
-                if (imported.first) setDirDraft({...imported.first});
-                setDirModels([]);
-                await saveIllustSettingsNow();
-                toast('success', `已导入 ${imported.count} 个柏宝绘渠道`);
-              } : undefined}
+              onImport={bbi.apiChannels.length ? importBaiBai : undefined}
               onPick={entry=>importDirector({name:entry.name,url:entry.url,key:entry.apiKey,model:entry.model,
                 vaultEntryId:entry.nativeProfileId, vaultRef:entry.nativeProfileId ? vaultRef(entry) : undefined})}
               special={[
@@ -2693,13 +2697,7 @@ export function IllustGlobalPage() {
                         <button
                           type="button"
                           class="stn-linkbtn"
-                          onClick={async () => {
-                            const res = importBaiBaiChannelsToDirector();
-                            if (res.first) setDirDraft({ ...res.first });
-                            setDirModels([]);
-                            await saveIllustSettingsNow();
-                            toast('success', `已将柏宝绘的 ${res.count} 个副 API 渠道全部存入星绘渠道库，点下方标签即可切换！`);
-                          }}
+                          onClick={()=>void importBaiBai().catch(e=>toast('error',(e as Error).message))}
                         >
                           一键全部导入柏宝绘渠道 ({bbi.apiChannels.length})
                         </button>
@@ -2732,7 +2730,7 @@ export function IllustGlobalPage() {
                     }
                     setSavingDir(true);
                     try {
-                      const saved = upsertDirectorChannel({...dirDraft,model:dirDraft.model.trim() || sharedDirector?.model || ''});
+                      const saved = await saveDirectorToNative({...dirDraft,model:dirDraft.model.trim() || sharedDirector?.model || ''});
                       setDirDraft({ ...saved });
                       await saveIllustSettingsNow();
                       toast('success', `已保存并启用导演渠道「${saved.name}」`);
@@ -2751,9 +2749,10 @@ export function IllustGlobalPage() {
                       .finally(()=>setTestingDir(false));
                   };
                   const editFields = <>
-                      {dirDraft.vaultRef && <small class="stn-muted">{sharedDirector
-                        ? '跟随副 API · ' + sharedDirector.name + '。导演模型可单独指定，修改地址或密钥即解除跟随。'
-                        : missingShared}</small>}
+                      {dirDraft.vaultRef ? <>
+                        <small class="stn-muted">{sharedDirector ? '跟随副 API · ' + sharedDirector.name + '。导演模型可单独指定。' : missingShared}</small>
+                        {sharedDirector && <button type="button" class="stn-linkbtn" onClick={()=>setEditingDirector({vault:sharedDirector})}>编辑酒馆连接</button>}
+                      </> : <small class="stn-muted">保存到酒馆原生连接库，已填密钥会一起保存。未保存时旧配置不变。</small>}
                       {directorChannels.length>0 && <label class="stn-field">已存导演渠道
                         <select class="text_pole stn-select" value={dirDraft.id || ''} onChange={event=>{
                           const channel=applyDirectorChannel(event.currentTarget.value);
@@ -2789,7 +2788,7 @@ export function IllustGlobalPage() {
                           </span>
                           <input
                             class="text_pole"
-                            value={dirDraft.url}
+                            value={dirDraft.url} readOnly={Boolean(dirDraft.vaultRef)}
                             placeholder="https://ark.cn-beijing.volces.com/api/coding/v3"
                             onInput={(e) => {
                               const url = (e.currentTarget as HTMLInputElement).value;
@@ -2813,8 +2812,8 @@ export function IllustGlobalPage() {
                             type={showDirKey ? 'text' : 'password'}
                             class="text_pole"
                             autocomplete="off"
-                            value={dirDraft.key}
-                            placeholder="填入对应渠道的有效 API Key"
+                            value={dirDraft.key} readOnly={Boolean(dirDraft.vaultRef)}
+                            placeholder={dirDraft.vaultRef ? '跟随副 API，不复制密钥' : '填入对应渠道的有效 API Key'}
                             onInput={(e) => setDirDraft({ ...dirDraft, vaultRef:undefined, vaultEntryId:undefined, modelOverride:undefined, key: (e.currentTarget as HTMLInputElement).value })}
                           />
                         </label>
@@ -2986,7 +2985,7 @@ export function IllustGlobalPage() {
                           onClick={() => { void onSaveChannel(); }}
                         >
                           <i class={`fa-solid ${savingDir ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />{' '}
-                          {savingDir ? '保存中…' : dirDraft.id ? `保存修改到「${dirDraft.name.trim() || '当前渠道'}」` : '保存并启用渠道'}
+                          {savingDir ? '保存中…' : dirDraft.vaultRef ? `保存修改到「${dirDraft.name.trim() || '当前渠道'}」` : '存入酒馆并选用'}
                         </button>
                         <button
                           type="button"
@@ -3016,7 +3015,6 @@ export function IllustGlobalPage() {
                       </div>
                     </>
                   ;
-                  if (!mobile) return editFields;
                   const patchRequest = (patch: Partial<typeof dirDraft>) => {
                     const next = {...dirDraft,...patch};
                     if (!next.url.trim()) return;
@@ -3024,12 +3022,28 @@ export function IllustGlobalPage() {
                     setDirDraft({...saved});
                   };
                   const vault = editingDirector && editingDirector.vault;
+                  const editor = editingDirector && (vault
+                      ? <ApiV5Editor purpose="director" studioDirector={mobile} initial={vault} onClose={()=>setEditingDirector(false)}
+                          onSaved={async (entry,key)=>{
+                            const url = sharedUrl(entry, 'director');
+                            if (!url) throw new Error(missingShared);
+                            rememberSharedKey(entry,key);
+                            const saved=upsertDirectorChannel({...dirDraft, name:entry.name,url,vaultEntryId:entry.nativeProfileId || entry.id,
+                              ...(directorAddressChanged(dirDraft.url, url) ? {customHeaders:'', customBody:''} : {}),
+                              vaultRef:vaultRef(entry), model:dirDraft.modelOverride || entry.model,key:''});
+                            setDirDraft({...saved});
+                            await saveIllustSettingsNow();
+                          }}/>
+                      : <MobileDirectorEditor initial={dirDraft} onClose={()=>setEditingDirector(false)}
+                          onChange={next=>{setDirDraft(next);setDirModels([]);setEditingDirector(false);}}/>);
+                  if (!mobile) return <>{editFields}{editor}</>;
                   return <>
                     <div class="sp-director-current">
                       <span><b>{dirDraft.name || '尚未选择渠道'}</b><small>{dirDraft.vaultRef
                         ? sharedDirector ? '跟随副 API · ' + (dirDraft.model || '默认模型') : missingShared
                         : dirDraft.model || dirDraft.url}</small></span>
-                      <button type="button" class="stn-btn stn-btn-small" onClick={()=>setEditingDirector({vault:matchDirectorEntry(dirDraft,apiVaultEntries.value)})}>编辑</button>
+                      <button type="button" class="stn-btn stn-btn-small" disabled={Boolean(dirDraft.vaultRef && !sharedDirector)}
+                        onClick={()=>setEditingDirector({vault:dirDraft.vaultRef ? sharedDirector : undefined})}>编辑</button>
                     </div>
                     <StudioFold mobile title="本次导演请求参数" meta={'SSE '+(dirDraft.stream?'开':'关')}>
                       {sharedDirector && <label class="stn-field">导演专用模型
@@ -3050,20 +3064,7 @@ export function IllustGlobalPage() {
                       <button type="button" class="stn-btn" disabled={testingDir || !dirDraft.url} onClick={testCurrent}>{testingDir?'测试中…':'测试当前副 API'}</button>
                       <button type="button" class="stn-btn stn-btn-primary" onClick={()=>setPicker('director')}>选择其他副 API ›</button>
                     </div>
-                    {editingDirector && (vault
-                      ? <ApiV5Editor studioDirector initial={vault} onClose={()=>setEditingDirector(false)}
-                          onSaved={async (entry,key)=>{
-                            const url = sharedUrl(entry, 'director');
-                            if (!url) throw new Error(missingShared);
-                            rememberSharedKey(entry,key);
-                            const saved=upsertDirectorChannel({...dirDraft, name:entry.name,url,vaultEntryId:entry.nativeProfileId || entry.id,
-                              ...(directorAddressChanged(dirDraft.url, url) ? {customHeaders:'', customBody:''} : {}),
-                              vaultRef:vaultRef(entry), model:dirDraft.modelOverride || entry.model,key:''});
-                            setDirDraft({...saved});
-                            await saveIllustSettingsNow();
-                          }}/>
-                      : <MobileDirectorEditor initial={dirDraft} onClose={()=>setEditingDirector(false)}
-                          onChange={next=>{setDirDraft(next);setDirModels([]);setEditingDirector(false);}}/>)}
+                    {editor}
                   </>;
                 })()}
               </div>
