@@ -49,7 +49,7 @@ export function readWorldEngineSettings(): WorldEngineSettings {
     maxRecursionSteps: Math.max(0, Math.round(readDomNumber('world_info_max_recursion_steps', Number(wi.world_info_max_recursion_steps ?? 0)))),
     budgetPercent: Math.max(0, Math.min(100, Math.round(readDomNumber('world_info_budget', Number(wi.world_info_budget ?? 25))))),
     budgetCap: Math.max(0, Math.round(readDomNumber('world_info_budget_cap', Number(wi.world_info_budget_cap ?? 0)))),
-    insertionStrategy: Math.round(readDomNumber('world_info_insertion_strategy', Number(wi.world_info_insertion_strategy ?? 0))),
+    insertionStrategy: Math.round(readDomNumber('world_info_character_strategy', Number(wi.world_info_character_strategy ?? 1))),
     caseSensitive: readDomCheckbox('world_info_case_sensitive', Boolean(wi.world_info_case_sensitive ?? false)),
     matchWholeWords: readDomCheckbox('world_info_match_whole_words', Boolean(wi.world_info_match_whole_words ?? true)),
   };
@@ -129,7 +129,7 @@ export function WorldScanEngineCard() {
   };
 
   const updateStrategy = (val: number) => {
-    if (syncNativeNumeric('world_info_insertion_strategy', val, 'change') === false) return;
+    if (syncNativeNumeric('world_info_character_strategy', val, 'change') === false) return;
     setEng((cur) => ({ ...cur, insertionStrategy: val }));
   };
 

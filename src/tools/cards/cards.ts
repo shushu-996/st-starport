@@ -1,3 +1,4 @@
+import { activateChatPreset } from '../../st/presetSwitch';
 /**
  * 角色档案：everything that belongs to one card — what the card itself carries (lorebook, scoped
  * regex, Tavern Helper scripts, author fields) plus what the user fills in by hand (source links,
@@ -463,7 +464,20 @@ export async function switchPreset(name: string): Promise<boolean> {
     toast('error', `没有换预设。找不到「${name}」，可能已经删除或改名了。`, '预设');
     return false;
   }
-  await track('preset', () => runSlash(`/preset ${slashQuote(name)}`));
+  try {
+    await track('preset', async () => {
+      const c = ctx();
+      if (presetApi() === 'openai' && c.getPresetManager?.('openai')?.selectPreset) {
+        await activateChatPreset(c, name, loaded.openai?.getPresetApplicationPromise);
+      } else {
+        await runSlash(`/preset ${slashQuote(name)}`);
+        if (currentPresetName().trim() !== name.trim()) throw Error('酒馆未应用所选预设');
+      }
+    });
+  } catch (err) {
+    toast('warning', (err as Error).message, '切换预设失败');
+    return false;
+  }
   refreshEnv();
   bump();
   return true;

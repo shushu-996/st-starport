@@ -135,7 +135,7 @@ export function PresetParamsView({
     const pu: Any = c.powerUserSettings ?? {};
 
     const unlocked = Boolean(
-      (document.getElementById('max_context_unlocked') as HTMLInputElement | null)?.checked ??
+      (document.getElementById(cc ? 'oai_max_context_unlocked' : 'max_context_unlocked') as HTMLInputElement | null)?.checked ??
       oai.max_context_unlocked ??
       pu.max_context_unlocked,
     );
@@ -246,10 +246,13 @@ export function PresetParamsView({
 
   const setUnlocked = (v: boolean) => {
     const c = ctx();
-    if (c.powerUserSettings) c.powerUserSettings.max_context_unlocked = v;
-    if (c.chatCompletionSettings) c.chatCompletionSettings.max_context_unlocked = v;
-    triggerDomCheckbox('max_context_unlocked', v, 'input');
-    triggerDomCheckbox('oai_max_context_unlocked', v, 'input');
+    if (snap.cc) {
+      if (c.chatCompletionSettings) c.chatCompletionSettings.max_context_unlocked = v;
+      triggerDomCheckbox('oai_max_context_unlocked', v, 'input');
+    } else {
+      if (c.powerUserSettings) c.powerUserSettings.max_context_unlocked = v;
+      triggerDomCheckbox('max_context_unlocked', v, 'input');
+    }
     c.saveSettingsDebounced?.();
     setTimeout(() => setSnap(readSnapshot()), 30);
   };
@@ -314,7 +317,7 @@ export function PresetParamsView({
 
   const setShowThoughts = (v: boolean) => {
     if (ctx().chatCompletionSettings) ctx().chatCompletionSettings.show_thoughts = v;
-    triggerDomCheckbox('openai_show_thoughts', v, 'change');
+    triggerDomCheckbox('openai_show_thoughts', v, 'input');
     ctx().saveSettingsDebounced?.();
     setSnap((prev) => ({ ...prev, showThoughts: v }));
   };
@@ -357,21 +360,19 @@ export function PresetParamsView({
 
   const setSquashSys = (v: boolean) => {
     if (ctx().chatCompletionSettings) ctx().chatCompletionSettings.squash_system_messages = v;
-    triggerDomCheckbox('squash_system_messages', v, 'change');
+    triggerDomCheckbox('squash_system_messages', v, 'input');
     ctx().saveSettingsDebounced?.();
     setSnap((prev) => ({ ...prev, squashSys: v }));
   };
 
   const saveIntoCurrentPreset = () => {
     const btn = document.getElementById('update_oai_preset');
-    const cur = currentPresetName();
-    if (btn) {
-      btn.click();
-      toast('success', cur ? `已将当前参数写入预设「${cur}」` : '已更新当前预设');
-    } else {
-      ctx().saveSettingsDebounced?.();
-      toast('info', '已保存当前参数');
+    // 酒馆的异步点击处理器负责保存并提示结果。不能把 click 返回当作写入成功。
+    if (!btn || btn.matches(':disabled, [aria-disabled="true"]')) {
+      toast('warning', '当前无法写入预设，请检查原生预设面板。');
+      return;
     }
+    btn.click();
   };
 
   const presetName = currentPresetName();

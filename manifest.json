@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.155.js",
-  "css": "dist/style-3.3.2-test.155.css",
+  "js": "dist/entry-3.3.2-test.156.js",
+  "css": "dist/style-3.3.2-test.156.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.155",
+  "version": "3.3.2-test.156",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！手机上画图、配音和切换模型更顺手了，右栏也重新整理了一遍。现在能从画廊挑封面、整组管理开场白、只看置顶手账，还修了 Luker 保存角色卡时的警告。剩下的记不清了喵，太多了！"
+  "stn_whats_new": "来自喵喵大王的更新！预设管理顶部切换会同步到酒馆，修复保存后重新生成还用旧条目的问题，保护保存期间的新编辑，区分卡内和全局预设。顺手修了世界书插入策略、保存提示和生成参数同步。"
 }

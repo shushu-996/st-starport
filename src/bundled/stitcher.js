@@ -1,3 +1,4 @@
+import { activateChatPreset } from '../st/presetSwitch';
 import './stitcher.css';
 import { detectDynamicMemoryWorldEntry } from '../core/ecosystem';
 import { matchHybridQuery } from '../core/hybridSearch';
@@ -1438,12 +1439,71 @@ function waitForOaiPresetChangeSettle(timeoutMs = 350) {
   }
 }
 
+// 卡内与全局可同名。记录打开草稿时的来源，切卡后禁止按旧名字写回。
+function cardPresetTarget(name) {
+  const api = getContext().presets;
+  const ref = api?.getSelected?.('openai');
+  if (ref?.origin?.kind === 'character' && ref.name === name) return ref;
+  const selected = document.querySelector('#settings_preset_openai option:checked');
+  if (selected?.getAttribute('data-luker-char-bound') === '1' && selected.textContent.trim() === name) {
+    return { name, unsupported: true };
+  }
+  return null;
+}
+
+function assertPresetTarget(name, expected) {
+  const ref = cardPresetTarget(name);
+  if (ref?.unsupported || (ref && !getContext().presets?.save)) {
+    throw new Error('当前酒馆不支持直接保存卡内预设，请用原生面板保存。');
+  }
+  if (expected !== undefined && (expected?.origin?.avatar !== ref?.origin?.avatar || !!expected !== !!ref)) {
+    throw new Error('预设来源已改变，请回到原角色和预设再保存。');
+  }
+  return ref;
+}
+
+function presetApplied(name, payload) {
+  if (getActiveOpenAiPresetName() !== name) return false;
+  const ctx = getContext();
+  const live = ctx.chatCompletionSettings;
+  const expected = getPrimaryOrderListFromPreset(payload);
+  return [live, ctx.promptManager?.serviceSettings].filter((v,i) => i === 0 || (v && v !== live)).every(settings => {
+    const order = getPrimaryOrderListFromPreset(settings);
+    if (!order || !Array.isArray(settings?.prompts)) return false;
+    const byId = new Map(settings.prompts.map(p => [p.identifier, p]));
+    const ids = new Set(expected.map(o => o.identifier));
+    const actual = order.filter(o => ids.has(o.identifier));
+    return expected.length === actual.length && expected.every((o,i) =>
+      o.identifier === actual[i].identifier && !!o.enabled === !!actual[i].enabled)
+      && payload.prompts.every(p => p.marker || (byId.has(p.identifier)
+        && (p.content ?? '') === (byId.get(p.identifier)?.content ?? '')));
+  });
+}
+
+// 保存请求完成后才取得本次应用任务。旧宿主没有这个接口时，检查实际生成配置。
+async function confirmPresetApplied(name, payload, host) {
+  const task = host?.getPresetApplicationPromise?.();
+  if (task) {
+    let timer;
+    try {
+      await Promise.race([task, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('等待酒馆应用预设超时，已保留草稿。')), 15000);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+  for (let i = 0; i < (task ? 1 : 100); i++) {
+    if (presetApplied(name, payload)) return;
+    if (!task) await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error('已写入，但酒馆当前条目与提交内容不一致。已保留草稿，请检查当前预设。');
+}
+
 async function saveHostOpenAiPreset(
   targetName,
   presetData,
-  { switchActive = true, silentDiskAndMemoryOnly = false } = {}
+  { switchActive = true, silentDiskAndMemoryOnly = false, expectedTarget } = {}
 ) {
-  const cleanName = sanitizeFileStem(targetName, '缝合预设');
+  const cleanName = state.hostPresetNames.includes(targetName) || targetName === getActiveOpenAiPresetName() ? targetName : sanitizeFileStem(targetName, '缝合预设');
   const payload = ensureValidOpenAiPresetStructure(deepClone(presetData));
   const pm = getOpenAiPresetManager();
   const prevSelected = getActiveOpenAiPresetName();
@@ -1494,6 +1554,19 @@ async function saveHostOpenAiPreset(
     } catch (_e) {}
   };
 
+  const card = assertPresetTarget(cleanName, expectedTarget);
+  if (card) {
+    const result = await getContext().presets.save(card, payload);
+    if (!result?.ok) throw new Error('酒馆未确认卡内预设保存。');
+    assertPresetTarget(cleanName, card);
+    if (!silentDiskAndMemoryOnly && !presetApplied(cleanName, payload)) {
+      throw new Error('卡内预设已写入，当前条目尚未同步，已保留草稿。');
+    }
+    state.loadedHostPresets.set(cleanName, deepClone(payload));
+    notifyHostResourcesMutated();
+    return cleanName;
+  }
+
   if (pm && typeof pm.savePreset === 'function') {
     const existsAlready = Boolean(readStoredOpenAiPresetFromManager(cleanName));
     const shouldSkipUiTrigger =
@@ -1513,12 +1586,14 @@ async function saveHostOpenAiPreset(
       return resolvedSavedName;
     }
 
-    const settlePromise = waitForOaiPresetChangeSettle(350);
+    const activate = switchActive || isSameAsPrevActive;
+    const host = activate ? await import(/* @vite-ignore */ '/scripts/openai.js').catch(() => null) : null;
+    assertPresetTarget(cleanName, null);
     await pm.savePreset(cleanName, payload, {
       skipUpdate: false,
-      select: Boolean(switchActive),
+      select: activate,
     });
-    await settlePromise;
+    if (activate) await confirmPresetApplied(cleanName, payload, host);
 
     refreshHostPresetNames();
     const resolvedSavedName = state.hostPresetNames.includes(cleanName)
@@ -1557,6 +1632,7 @@ async function saveHostOpenAiPreset(
   updateStoredPresetInManagerMemory(savedName, payload);
   state.loadedHostPresets.set(savedName, deepClone(payload));
   refreshHostPresetNames();
+  if (switchActive || isSameAsPrevActive) await confirmPresetApplied(savedName, payload, null);
   syncActiveHostPresetExtensions(savedName);
   notifyHostResourcesMutated();
   return savedName;
@@ -1794,22 +1870,43 @@ async function readHostWorldbook(name, { forceRefresh = false } = {}) {
   throw new Error(`读取世界书 "${bookName}" 失败`);
 }
 
+function sameWorldData(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameWorldData(a[k], b[k]));
+}
+
 async function saveHostWorldbook(targetName, worldData) {
   const cleanName = sanitizeFileStem(targetName, '缝合世界书');
   const normalized = ensureValidWorldbookObject(deepClone(worldData));
   const ctx = getContext();
 
-  let savedViaContext = false;
-  if (typeof ctx.saveWorldInfo === 'function') {
+  const savedViaContext = typeof ctx.saveWorldInfo === 'function';
+  if (savedViaContext) {
     try {
-      await ctx.saveWorldInfo(cleanName, normalized, true);
-      savedViaContext = true;
+      // Luker 的原生保存会检查冲突和状态码。失败时不能绕开它再覆盖一次。
+      const result = await ctx.saveWorldInfo(cleanName, normalized, true);
+      if (result === false || result?.ok === false) throw new Error('酒馆拒绝保存世界书');
+      // ST 的 saveWorldInfo 先改缓存，而且 HTTP 失败也会正常返回。绕过缓存核对正文。
+      if (!globalThis.Luker && !document.getElementById('luker_update_controls')) {
+        const check = await fetch('/api/worldinfo/get', {
+          method: 'POST', headers: getRequestHeadersJson(), cache: 'no-store',
+          body: JSON.stringify({ name: cleanName }),
+        });
+        if (!check.ok) throw new Error('世界书回读失败，请保留草稿');
+        const raw = await check.json();
+        const data = raw?.value?.entries ? raw.value : raw;
+        if (!data?.entries || !sameWorldData(data.entries, JSON.parse(JSON.stringify(normalized.entries)))) {
+          throw new Error('世界书回读与提交内容不一致，已保留草稿');
+        }
+      }
     } catch (err) {
-      console.warn(`[${MODULE_ID}] ctx.saveWorldInfo 回退到 /api/worldinfo/edit:`, err);
+      state.hostWorldInfoModule?.worldInfoCache?.delete?.(cleanName);
+      state.loadedHostWorldbooks.delete(cleanName);
+      throw err;
     }
-  }
-
-  if (!savedViaContext) {
+  } else {
     const resp = await fetch('/api/worldinfo/edit', {
       method: 'POST',
       headers: getRequestHeadersJson(),
@@ -3969,6 +4066,7 @@ function resetPresetDraftFromHost(force = false) {
   }
   const normalized = ensureValidOpenAiPresetStructure(deepClone(hostData));
   state.presetDraft = {
+    targetRef: cardPresetTarget(targetName),
     baseName: targetName,
     baseSnapshot: deepClone(normalized),
     data: normalized,
@@ -7263,6 +7361,37 @@ function renderResourcePickerPopoverHtml() {
   `;
 }
 
+let switchingManagedPreset = false;
+
+async function switchManagedPreset(name) {
+  if (switchingManagedPreset || state.isSavingPreset || state.isSavingWb) {
+    notifyToast('info', '正在处理上一项操作，请稍候。');
+    return false;
+  }
+  switchingManagedPreset = true;
+  try {
+    const draft = state.presetDraft;
+    const current = getActiveOpenAiPresetName();
+    if (name === current && name === state.presetTargetName) {
+      state.pickerOpenFor = '';
+      renderWorkbenchModal();
+      return false;
+    }
+    if (draft?.dirty && !await confirmUserAction('切换预设？', '切换会放弃当前未保存的编辑。', { okText: '放弃并切换', danger: true })) return false;
+    if (name !== current) {
+      const host = await import(/* @vite-ignore */ '/scripts/openai.js').catch(() => null);
+      await activateChatPreset(getContext(), name, host?.getPresetApplicationPromise);
+      notifyHostResourcesMutated();
+    }
+    return state.presetDraft === draft && state.workspaceView === 'manage';
+  } catch (err) {
+    notifyToast('warning', err?.message || '预设切换失败');
+    return false;
+  } finally {
+    switchingManagedPreset = false;
+  }
+}
+
 async function applyPickedResourceValue(side, val) {
   const raw = String(val || '');
   if (!raw) return;
@@ -7304,7 +7433,9 @@ async function applyPickedResourceValue(side, val) {
   if (side === 'target') {
     const curSrcDomain = isUsingPresetSource() ? 'preset' : 'worldbook';
     if (raw.startsWith('preset_target::')) {
-      state.presetTargetName = raw.slice('preset_target::'.length);
+      const name = raw.slice('preset_target::'.length);
+      if (state.workspaceView === 'manage' && !await switchManagedPreset(name)) return;
+      state.presetTargetName = name;
       state.presetNewNameDirty = false;
       state.manageDomain = 'preset';
       state.manageSelectedPresetIds.clear();
@@ -12289,7 +12420,7 @@ async function commitPresetDraftSave({
     return;
   }
 
-  if (!downloadOnly && state.isSavingPreset) return;
+  if (!downloadOnly && (state.isSavingPreset || switchingManagedPreset)) return;
   if (!downloadOnly) {
     state.isSavingPreset = true;
     const modal = document.getElementById('stm_ps_workbench_modal');
@@ -12300,13 +12431,17 @@ async function commitPresetDraftSave({
     });
   }
 
+  const submitted = state.presetDraft;
+  const sameDraft = () => state.presetDraft === submitted && state.presetTargetName === prevBaseName;
   try {
+    assertPresetTarget(prevBaseName, submitted.targetRef);
     // 1) 获取目标原预设 B 的最新实时状态（包含已开/已关的人称与文风条目开关、已改动的提示词与采样滑块）
     const latestBase = await resolveFreshBasePresetBeforeSave(
       prevBaseName,
       state.presetDraft
     );
 
+    if (!sameDraft()) return;
     // 若选择「另存为新预设」，先静默把原预设 B 的实时面板改动落盘（不触发多余 UI change 竞态）
     if (
       saveMode === 'save_as' &&
@@ -12316,10 +12451,12 @@ async function commitPresetDraftSave({
     ) {
       await saveHostOpenAiPreset(prevBaseName, latestBase, {
         switchActive: false,
-        silentDiskAndMemoryOnly: true,
+        silentDiskAndMemoryOnly: true, expectedTarget: submitted.targetRef,
       });
     }
 
+    if (!sameDraft()) return;
+    const revision = JSON.stringify(submitted.data);
     // 2) 三路合并缝合项与原预设最新开关/正文/变量后，执行单次干净保存
     const finalPayload = mergeStitchedDraftOntoLatestBase(
       latestBase,
@@ -12328,7 +12465,14 @@ async function commitPresetDraftSave({
 
     const savedName = await saveHostOpenAiPreset(desiredName, finalPayload, {
       switchActive: state.presetSwitchActiveAfterSave,
+      expectedTarget: desiredName === prevBaseName ? submitted.targetRef : null,
     });
+    if (!sameDraft()) return;
+    if (JSON.stringify(submitted.data) !== revision) {
+      submitted.dirty = true;
+      notifyToast('info', '上一版已保存，后续编辑仍在草稿中，请再次保存。');
+      return;
+    }
 
     if (
       state.presetDraft.stagedMeta.size > 0 ||
@@ -12361,14 +12505,25 @@ async function commitPresetDraftSave({
       renderWorkbenchModal();
     });
   } catch (err) {
-    renderWorkbenchModal();
     notifyToast('error', `保存预设失败：${err?.message || err}`);
   } finally {
     state.isSavingPreset = false;
+    if (state.presetDraft?.dirty && state.modalOpen) renderWorkbenchModal();
   }
 }
 
-async function commitWbDraftSave({
+async function commitWbDraftSave(options) {
+  if (state.isSavingWb) return;
+  state.isSavingWb = true;
+  try {
+    await performWbDraftSave(options);
+  } finally {
+    state.isSavingWb = false;
+    if (state.modalOpen) renderWorkbenchModal();
+  }
+}
+
+async function performWbDraftSave({
   fromPreset = false,
   downloadOnly = false,
   explicitSaveMode = '',
@@ -12397,13 +12552,16 @@ async function commitWbDraftSave({
     ? sanitizeFileStem(state.wbNewName, '缝合世界书')
     : state.wbTargetName;
 
+  const submitted = state.wbDraft;
   // 保存前先拉取宿主该世界书的最新条目并与当前草稿三路对齐，防止把用户在酒馆/TRT 原生世界书页面刚加的新条目覆盖丢失
   if (!isBlankBase && state.wbTargetName) {
     try {
       await readHostWorldbook(state.wbTargetName, { forceRefresh: true });
+      if (state.wbDraft !== submitted) return;
       reconcileWbDraftWithLiveHost();
     } catch (_e) {}
   }
+  if (state.wbDraft !== submitted) return;
 
   syncWbDraftDisplayIndexFromUidOrder();
   const finalWorld = ensureValidWorldbookObject(deepClone(state.wbDraft.data));
@@ -12416,6 +12574,14 @@ async function commitWbDraftSave({
 
   try {
     const prevBase = state.wbTargetName;
+    const revision = JSON.stringify([submitted.data, submitted.uidOrder]);
+    const savedBookName = await saveHostWorldbook(desiredName, finalWorld);
+    if (state.wbDraft !== submitted || state.wbTargetName !== prevBase) return;
+    if (revision !== JSON.stringify([submitted.data, submitted.uidOrder])) {
+      submitted.dirty = true;
+      notifyToast('info', '上一版世界书已保存，后续编辑仍在草稿中。');
+      return;
+    }
     if (state.wbDraft.stagedMeta.size > 0) {
       commitStagedWbLedgerBatches({
         baseBookName: prevBase,
@@ -12424,7 +12590,6 @@ async function commitWbDraftSave({
         finalWorldData: finalWorld,
       });
     }
-    const savedBookName = await saveHostWorldbook(desiredName, finalWorld);
 
     state.wbTargetName = savedBookName;
     state.wbNewNameDirty = false;
@@ -13526,7 +13691,7 @@ function updateManageSaveButtons(modal) {
   if (state.workspaceView !== 'manage') return;
   const preset = state.manageDomain === 'preset';
   const draft = preset ? state.presetDraft : state.wbDraft;
-  if (!draft?.dirty) return;
+  if (!draft?.dirty || (preset ? state.isSavingPreset : state.isSavingWb)) return;
   const kind = preset ? 'preset' : 'wb';
   modal.querySelectorAll('[data-manage-save]:disabled')
     .forEach((button) => { button.disabled = false; });
@@ -15866,6 +16031,7 @@ function bindModalDelegatedEvents(modal) {
       const val = String(target.value || '');
       const curSrcDomain = isUsingPresetSource() ? 'preset' : 'worldbook';
       if (val.startsWith('preset_target::')) {
+        if (state.workspaceView === 'manage') return applyPickedResourceValue('target', val);
         state.presetTargetName = val.slice('preset_target::'.length);
         state.presetNewNameDirty = false;
         applySourceTargetDomainPair(curSrcDomain, 'preset');
@@ -15935,6 +16101,7 @@ function bindModalDelegatedEvents(modal) {
       await ensureActiveResourcesHydrated();
       renderWorkbenchModal();
     } else if (changeKey === 'preset-target-select') {
+      if (state.workspaceView === 'manage') return applyPickedResourceValue('target', 'preset_target::' + target.value);
       state.presetTargetName = target.value;
       state.presetNewNameDirty = false;
       await ensureActiveResourcesHydrated();
@@ -16541,6 +16708,7 @@ async function initExtensionRuntime() {
       } else {
         state.loadedHostWorldbooks.delete(clean);
       }
+      if (state.isSavingWb && state.wbDraft?.baseName === clean) return;
       if (state.wbDraft && state.wbDraft.baseName === clean) {
         if (!state.wbDraft.dirty) {
           resetWbDraftFromHost(true);
