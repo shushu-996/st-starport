@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.4.8-test.199.js",
-  "css": "dist/style-3.4.8-test.199.css",
+  "js": "dist/entry-3.4.9-test.200.js",
+  "css": "dist/style-3.4.9-test.200.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.4.8-test.199",
+  "version": "3.4.9-test.200",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 修复盲盒串图、重复发单、重试误画正文，补好多图解析、空镜、微调和批量进度。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 人设编织换上 A 版布局，选人能搜名字，下拉菜单跟随主题。"
 }

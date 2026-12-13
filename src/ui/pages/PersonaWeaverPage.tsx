@@ -23,7 +23,7 @@ import {
   type WeaverPromptKey,
   type WeaverTargetMode,
 } from '../../core/personaWeaver';
-import { currentPersona, personaDesc, personaIds, personaImage, personaName, personaTitle } from '../../st/personas';
+import { currentPersona, personaDesc, personaIds, personaImage, personaThumb, personaName, personaTitle } from '../../st/personas';
 import { APP_NAME, askText, confirmText, currentCharacter, toast } from '../../st/st';
 import { worldNames } from '../../tools/cards/cards';
 import {
@@ -70,9 +70,84 @@ import {
 import { Toggle } from '../common';
 import { MoreMenu, type MoreItem } from '../Menu';
 import { CompanionTakeoverBanner } from '../EmbeddedWorkbenches';
-import { BottomSheetDrawer, CollapsibleSectionCard } from './LibraryWorkbench';
+import { BottomSheetDrawer, CollapsibleSectionCard, ImeSearchInput } from './LibraryWorkbench';
 
 type ContextDrawerTab = 'template' | 'vision' | 'chat' | 'sources' | null;
+
+type WeaverOption = { value: string; label: string; note?: string };
+
+/** 与图库共用搜索和抽屉。按 id 而不是名字选择，搜索始终覆盖整份列表。 */
+function WeaverChoice({ title, value, options, onPick, kind }: {
+  title: string;
+  value: string;
+  options: WeaverOption[];
+  onPick: (next: string) => void;
+  kind?: 'persona' | 'channel';
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(40);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const current = options.find(item => item.value === value);
+  const persona = kind === 'persona';
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  const search = (next: string) => {
+    setQuery(next);
+    setLimit(40);
+    if (list.current) list.current.scrollTop = 0;
+  };
+  const key = query.trim().toLowerCase();
+  const matches = !open || !key ? options : options.filter(item =>
+    [item.label, item.note, item.value].some(part => part?.toLowerCase().includes(key)));
+  const renderItem = (item: WeaverOption) => <>
+    {persona && <img loading="lazy" class="stm-pw-persona-av" src={personaThumb(item.value)} alt="" />}
+    <span class="stm-pw-choice-copy">
+      <span>{item.label}</span>
+      {item.note && <small>{item.note}</small>}
+    </span>
+  </>;
+  return <>
+    <button type="button" ref={trigger} class={`stm-pw-choice ${kind ? 'is-' + kind : ''}`}
+      disabled={!options.length} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={`${title}：${current?.label ?? '未选择'}`} title={title}
+      onClick={() => { search(''); setOpen(true); }}>
+      {kind === 'channel' && <i class="fa-solid fa-microchip" aria-hidden="true" />}
+      {current ? renderItem(current) : persona ? '暂无 User 人设' : title}
+      {!!options.length && <i class="fa-solid fa-chevron-down" aria-hidden="true" />}
+    </button>
+    {open && <BottomSheetDrawer open title={title} onClose={close}>
+      <div class="stm-pw-choices">
+        {(persona || options.length > 6) && <ImeSearchInput value={query} onSearch={search}
+          placeholder={persona ? '搜索人设名字或设定名称' : '搜索选项'} />}
+        <div class="stm-pw-options" ref={list} onScroll={e => {
+          const el = e.currentTarget;
+          if (limit < matches.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 96) setLimit(limit + 40);
+        }}>
+          {matches.slice(0, limit).map(item => (
+            <button type="button" key={item.value} class="stm-pw-option"
+              aria-pressed={item.value === value} onClick={() => { onPick(item.value); close(); }}>
+              {renderItem(item)}
+              {item.value === value && <i class="fa-solid fa-check" aria-hidden="true" />}
+            </button>
+          ))}
+          {!matches.length && <p role="status">{persona ? '没找到这个人设，换个名字试试' : '没有匹配的选项'}</p>}
+          {matches.length > limit && <button type="button" class="stm-pw-option" onClick={() => setLimit(limit + 40)}>
+            加载更多（{limit} / {matches.length}）
+          </button>}
+        </div>
+      </div>
+    </BottomSheetDrawer>}
+  </>;
+}
+
+const floorChoices = [
+  ...['10', '20', '30', '50'].map(value => ({ value, label: `最近 ${value} 楼` })),
+  { value: 'all', label: '全部楼层' },
+];
 
 function WeaverDiffMergeEditor({
   blocks,
@@ -219,6 +294,11 @@ export function PersonaWeaverPage({
   const isOpening = mode === 'opening';
   const draft = isNpc ? cfg.npcDraft : cfg.userDraft;
   const allPersonas = personaIds();
+  const activePersona = currentPersona();
+  const personaOptions = allPersonas.map(value => ({
+    value, label: personaName(value),
+    note: [personaTitle(value), value === activePersona ? '当前使用' : ''].filter(Boolean).join(' · '),
+  }));
   const effectivePersonaId =
     targetPersonaId && allPersonas.includes(targetPersonaId)
       ? targetPersonaId
@@ -556,7 +636,7 @@ export function PersonaWeaverPage({
   const autoSummary = getWeaverNextAutoFloorSummary();
   const autoHeaderSummary = cfg.autoUpdate.enabled
     ? `已开启 · 每 ${cfg.autoUpdate.interval}+${cfg.autoUpdate.delay} 楼${autoSummary.nextFloor !== null ? ` · 下次 #${autoSummary.nextFloor} 楼` : ' · 待设锚点'}${autoSummary.snapshotCount > 0 ? ` · ${autoSummary.snapshotCount} 个快照` : ''}`
-    : '默认关闭 · 开启后按聊天楼层自动提炼新特征并留存快照';
+    : '关闭中 · 从对话提炼新特征，保留旧版本';
 
   const curChatKey = currentWeaverChatKey();
   const curChatSnapshots = cfg.autoUpdate.chatStates[curChatKey]?.snapshots ?? [];
@@ -577,6 +657,15 @@ export function PersonaWeaverPage({
     else if (cfg.presetStrategy !== 'current') parts.push(cfg.presetStrategy);
     return parts.join(' · ') || '预设与世界书';
   }, [charMat.charName, activeBooks.length, cfg.presetStrategy]);
+
+  const contextHeading = activeContextTab && (
+    <div class="stm-pw-row-between">
+      <strong>{{ template: '模版块', vision: '形象看图', chat: '聊天推断', sources: '参考来源' }[activeContextTab]}</strong>
+      <button type="button" class="stm-icon-32" aria-label="收起参考项" onClick={() => setActiveContextTab(null)}>
+        <i class="fa-solid fa-xmark" aria-hidden="true" />
+      </button>
+    </div>
+  );
 
   return (
     <div class="stm-pw-root">
@@ -615,22 +704,9 @@ export function PersonaWeaverPage({
         </div>
 
         <div class="stm-pw-topbar-right">
-          <select
-            class="text_pole stm-pw-channel-select"
-            aria-label="生成使用的模型渠道"
-            title="选择用于 AI 编织的模型渠道（直接复用 API 保险箱 / 副 API / 当前主插头）"
-            value={cfg.channelId}
-            onChange={(e) => {
-              const v = (e.currentTarget as HTMLSelectElement).value;
-              updateWeaverConfig((prev) => ({ ...prev, channelId: v }));
-            }}
-          >
-            {channels.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {ch.shortLabel}
-              </option>
-            ))}
-          </select>
+          <WeaverChoice title="生成使用的模型渠道" kind="channel" value={cfg.channelId}
+            options={channels.map(ch => ({ value: ch.id, label: ch.shortLabel }))}
+            onPick={channelId => updateWeaverConfig(prev => ({ ...prev, channelId }))} />
 
           <button
             type="button"
@@ -652,25 +728,8 @@ export function PersonaWeaverPage({
           {!isNpc ? (
             <div class="stm-pw-persona-bar">
               <div class="stm-pw-persona-pick">
-                {effectivePersonaId && (
-                  <img class="stm-pw-persona-av" src={personaImage(effectivePersonaId)} alt="" />
-                )}
-                <select
-                  class="text_pole stm-pw-persona-select"
-                  aria-label="目标 User 人设"
-                  value={effectivePersonaId}
-                  onChange={(e) => setTargetPersonaId((e.currentTarget as HTMLSelectElement).value)}
-                >
-                  {allPersonas.map((pid) => {
-                    const t = personaTitle(pid);
-                    const isCur = pid === currentPersona();
-                    return (
-                      <option key={pid} value={pid}>
-                        {personaName(pid)}{t ? `（${t}）` : ''}{isCur ? ' · 当前使用' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
+                <WeaverChoice title="选择人设" kind="persona" value={effectivePersonaId}
+                  options={personaOptions} onPick={setTargetPersonaId} />
               </div>
               {effectivePersonaId && (
                 <button
@@ -693,47 +752,56 @@ export function PersonaWeaverPage({
             <button
               type="button"
               class={`stm-pw-ctx-chip ${activeContextTab === 'template' ? 'is-open' : ''}`}
+              title={`模版块 · ${templateChips.length} 项`}
+              aria-expanded={activeContextTab === 'template'}
               onClick={() => toggleContextDrawer('template')}
             >
-              <span>模版块 ({templateChips.length})</span>
-              <i class={`fa-solid fa-chevron-${activeContextTab === 'template' ? 'up' : 'down'}`} aria-hidden="true" />
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></svg>
+              <span>模版块</span>
             </button>
 
             <button
               type="button"
               class={`stm-pw-ctx-chip ${activeRefCount > 0 ? 'is-active' : ''} ${activeContextTab === 'vision' ? 'is-open' : ''}`}
+              title={`形象看图 · ${activeRefCount} 张`}
+              aria-expanded={activeContextTab === 'vision'}
               onClick={() => toggleContextDrawer('vision')}
             >
-              <span>形象看图{activeRefCount > 0 ? ` (${activeRefCount})` : ''}</span>
-              <i class={`fa-solid fa-chevron-${activeContextTab === 'vision' ? 'up' : 'down'}`} aria-hidden="true" />
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 16l5-5 5 5 4-4 4 4 M16 8a1 1 0 1 0 0 .1" /></svg>
+              <span>形象看图</span>
             </button>
 
             <button
               type="button"
               class={`stm-pw-ctx-chip ${cfg.chatFilter.enabled ? 'is-active' : ''} ${activeContextTab === 'chat' ? 'is-open' : ''}`}
+              title={`聊天推断 · ${cfg.chatFilter.enabled ? cfg.chatFilter.preset === 'all' ? '全部' : cfg.chatFilter.preset === 'custom' ? '指定层' : cfg.chatFilter.preset + ' 楼' : '关闭'}`}
+              aria-expanded={activeContextTab === 'chat'}
               onClick={() => toggleContextDrawer('chat')}
             >
-              <span>
-                {cfg.chatFilter.enabled
-                  ? `聊天推断 · ${cfg.chatFilter.preset === 'all' ? '全部' : cfg.chatFilter.preset === 'custom' ? '指定层' : `${cfg.chatFilter.preset}楼`}`
-                  : '聊天推断'}
-              </span>
-              <i class={`fa-solid fa-chevron-${activeContextTab === 'chat' ? 'up' : 'down'}`} aria-hidden="true" />
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 16a4 4 0 0 1-4 3H9l-6 3 1-6Q-1 3 12 3Q24 3 20 16zM8 9h8M8 13h5" /></svg>
+              <span>聊天推断</span>
             </button>
 
             <button
               type="button"
               class={`stm-pw-ctx-chip ${activeContextTab === 'sources' ? 'is-open' : ''}`}
+              title={sourcesSummaryLabel}
+              aria-expanded={activeContextTab === 'sources'}
               onClick={() => toggleContextDrawer('sources')}
             >
-              <span>参考：{sourcesSummaryLabel}</span>
-              <i class={`fa-solid fa-chevron-${activeContextTab === 'sources' ? 'up' : 'down'}`} aria-hidden="true" />
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15" /></svg>
+              <span>参考来源</span>
             </button>
           </div>
 
           {/* 展开面板 1：YAML 模版块 & AI 定制世界观模版 */}
           {activeContextTab === 'template' && (
             <div class="stm-pw-drawer-panel">
+              {contextHeading}
               <div class="stm-pw-drawer-head">
                 <small class="stn-muted">
                   {editingTemplate ? '直接修改 YAML 字段骨架，或让 AI 按当前世界观定制字段' : '点击任意模块即可插入下方输入框按需填写（不必全填）'}
@@ -842,6 +910,7 @@ export function PersonaWeaverPage({
           {/* 展开面板 2：多模态形象看图参考 */}
           {activeContextTab === 'vision' && (
             <div class="stm-pw-drawer-panel">
+              {contextHeading}
               <div class="stm-pw-drawer-head">
                 <small class="stn-muted">点选参考图后，多模态模型会直接看图提炼发型、瞳色与穿搭写进外貌栏</small>
                 <button
@@ -921,6 +990,7 @@ export function PersonaWeaverPage({
           {/* 展开面板 3：聊天记录注入与标签过滤 */}
           {activeContextTab === 'chat' && (
             <div class="stm-pw-drawer-panel">
+              {contextHeading}
               <div class="stm-pw-row-between">
                 <div>
                   <b class="stm-pw-sub-label">从当前聊天记录推断 / 更新性格与关系</b>
@@ -945,24 +1015,11 @@ export function PersonaWeaverPage({
               {cfg.chatFilter.enabled && (
                 <div class="stm-pw-chat-opts">
                   <div class="stm-pw-inline-bar">
-                    <select
-                      class="text_pole"
-                      value={cfg.chatFilter.preset}
-                      onChange={(e) => {
-                        const v = (e.currentTarget as HTMLSelectElement).value as typeof cfg.chatFilter.preset;
-                        updateWeaverConfig((prev) => ({
-                          ...prev,
-                          chatFilter: { ...prev.chatFilter, preset: v },
-                        }));
-                      }}
-                    >
-                      <option value="10">最近 10 楼</option>
-                      <option value="20">最近 20 楼</option>
-                      <option value="30">最近 30 楼</option>
-                      <option value="50">最近 50 楼</option>
-                      <option value="all">全部楼层</option>
-                      <option value="custom">自定义起止楼层</option>
-                    </select>
+                    <WeaverChoice title="参考聊天范围" value={cfg.chatFilter.preset}
+                      options={[...floorChoices, { value: 'custom', label: '自定义起止楼层' }]}
+                      onPick={preset => updateWeaverConfig(prev => ({
+                        ...prev, chatFilter: { ...prev.chatFilter, preset: preset as typeof cfg.chatFilter.preset },
+                      }))} />
                     {cfg.chatFilter.preset === 'custom' && (
                       <div class="stm-pw-range-inputs">
                         <input
@@ -1089,43 +1146,23 @@ export function PersonaWeaverPage({
           {/* 展开面板 4：预设策略、参考开场白与世界书条目勾选 */}
           {activeContextTab === 'sources' && (
             <div class="stm-pw-drawer-panel">
+              {contextHeading}
               <div class="stm-pw-sources-grid">
                 <label class="stn-field">
                   <span class="stn-field-label">提示词预设策略</span>
-                  <select
-                    class="text_pole"
-                    value={cfg.presetStrategy}
-                    onChange={(e) => {
-                      const v = (e.currentTarget as HTMLSelectElement).value;
-                      updateWeaverConfig((prev) => ({ ...prev, presetStrategy: v }));
-                    }}
-                  >
-                    {presets.map((p) => (
-                      <option key={p.value} value={p.value}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                  <WeaverChoice title="选择预设" value={cfg.presetStrategy} options={presets}
+                    onPick={presetStrategy => updateWeaverConfig(prev => ({ ...prev, presetStrategy }))} />
                 </label>
 
                 <label class="stn-field">
                   <span class="stn-field-label">参考角色开场白</span>
-                  <select
-                    class="text_pole"
-                    value={greetingRefIdx === null ? 'auto' : String(greetingRefIdx)}
-                    onChange={(e) => {
-                      const v = (e.currentTarget as HTMLSelectElement).value;
-                      setGreetingRefIdx(v === 'auto' ? null : Number(v));
-                    }}
-                  >
-                    <option value="auto">自动跟随当前聊天第 0 楼开场白</option>
-                    <option value="-1">不参考开场白</option>
-                    {charMat.greetings.map((g) => (
-                      <option key={g.index} value={String(g.index)}>
-                        {g.label}
-                      </option>
-                    ))}
-                  </select>
+                  <WeaverChoice title="参考角色开场白" value={greetingRefIdx === null ? 'auto' : String(greetingRefIdx)}
+                    options={[
+                      { value: 'auto', label: '自动跟随当前聊天第 0 楼开场白' },
+                      { value: '-1', label: '不参考开场白' },
+                      ...charMat.greetings.map(g => ({ value: String(g.index), label: g.label })),
+                    ]}
+                    onPick={v => setGreetingRefIdx(v === 'auto' ? null : Number(v))} />
                 </label>
               </div>
 
@@ -1202,20 +1239,11 @@ export function PersonaWeaverPage({
                 )}
 
                 <div class="stm-pw-inline-bar">
-                  <select
-                    class="text_pole"
-                    value={addBookPick}
-                    onChange={(e) => setAddBookPick((e.currentTarget as HTMLSelectElement).value)}
-                  >
-                    <option value="">+ 额外挂载一本参考世界书…</option>
-                    {allWorldBooks
-                      .filter((b) => !activeBooks.includes(b))
-                      .map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                  </select>
+                  <WeaverChoice title="添加参考世界书" value={addBookPick} onPick={setAddBookPick}
+                    options={[
+                      { value: '', label: '+ 额外挂载一本参考世界书…' },
+                      ...allWorldBooks.filter(b => !activeBooks.includes(b)).map(value => ({ value, label: value })),
+                    ]} />
                   {addBookPick && (
                     <button
                       type="button"
@@ -1237,6 +1265,7 @@ export function PersonaWeaverPage({
           )}
 
           {/* 主创作要求输入框 + 全页唯一醒目主按钮 */}
+          <strong class="stm-pw-heading">{isOpening ? '场景想法' : isNpc ? '配角描述' : '人设想法'}</strong>
           <textarea
             class="text_pole stm-pw-req-area"
             rows={4}
@@ -1245,7 +1274,7 @@ export function PersonaWeaverPage({
                 ? '可留空直接从聊天记录提炼设定，也可补充额外要求（如：重点整理主角对某人的态度变化）…'
                 : isNpc
                   ? '输入想生成的配角简述（如：主角在宗门里的毒舌师姐，外冷内热；可一次写多个人名）…'
-                  : '写几句核心人设想法（如：表面温和的古籍修复师，实为隐世家族次子），或点上方「模版块」挑几项填…'
+                  : '写下人物的身份、性格，或从模版块里挑几项填…'
             }
             value={draft.request}
             onInput={(e) => setDraftField({ request: (e.currentTarget as HTMLTextAreaElement).value })}
@@ -1272,6 +1301,7 @@ export function PersonaWeaverPage({
           {/* 生成结果区：平时不占空间，有内容或载入现有设定后才展开 */}
           {(draft.result.trim().length > 0 || diffBlocks) && (
             <div class="stm-pw-result-block">
+              <strong class="stm-pw-heading">{diffBlocks ? '逐句对比' : '设定草稿'}</strong>
               {diffBlocks ? (
                 <>
                   <WeaverDiffMergeEditor blocks={diffBlocks} onChangeBlocks={setDiffBlocks} />
@@ -1426,6 +1456,7 @@ export function PersonaWeaverPage({
             自动结合人设「{effectivePersonaId ? personaName(effectivePersonaId) : '当前人设'}」、角色卡「{charMat.charName || '未开卡'}」与世界书，一次生成 4 版不同情境的开场白。
           </div>
 
+          <strong class="stm-pw-heading">{isOpening ? '场景想法' : isNpc ? '配角描述' : '人设想法'}</strong>
           <textarea
             class="text_pole stm-pw-req-area"
             rows={3}
@@ -1561,9 +1592,9 @@ export function PersonaWeaverPage({
         </section>
       )}
 
-      {/* ==================== 底部折叠卡 A：按楼层自动更新人设与快照 ==================== */}
+      {/* ==================== 底部折叠卡 A：人设自动更新与快照 ==================== */}
       <CollapsibleSectionCard
-        title="按楼层自动更新人设与快照"
+        title="人设自动更新与快照"
         summary={autoHeaderSummary}
         trailing={
           <Toggle
@@ -1619,42 +1650,23 @@ export function PersonaWeaverPage({
 
               <label class="stn-field">
                 <span class="stn-field-label">到楼层后的处理方式</span>
-                <select
-                  class="text_pole"
-                  value={cfg.autoUpdate.confirmMode}
-                  onChange={(e) => {
-                    const v = (e.currentTarget as HTMLSelectElement).value as typeof cfg.autoUpdate.confirmMode;
-                    updateWeaverConfig((prev) => ({
-                      ...prev,
-                      autoUpdate: { ...prev.autoUpdate, confirmMode: v },
-                    }));
-                  }}
-                >
-                  <option value="confirm">弹出红绿差异对比，确认后再写入（推荐）</option>
-                  <option value="notify">仅弹通知提醒，不自动调接口</option>
-                  <option value="silent">后台静默自动更新并留存快照</option>
-                </select>
+                <WeaverChoice title="更新方式" value={cfg.autoUpdate.confirmMode}
+                  options={[
+                    { value: 'confirm', label: '先对比改动，确认后再写入（推荐）' },
+                    { value: 'notify', label: '仅提醒，不自动调用 AI' },
+                    { value: 'silent', label: '后台自动更新并留存快照' },
+                  ]}
+                  onPick={confirmMode => updateWeaverConfig(prev => ({
+                    ...prev, autoUpdate: { ...prev.autoUpdate, confirmMode: confirmMode as typeof cfg.autoUpdate.confirmMode },
+                  }))} />
               </label>
 
               <label class="stn-field">
                 <span class="stn-field-label">每次读取最近聊天条数</span>
-                <select
-                  class="text_pole"
-                  value={cfg.autoUpdate.contextRange}
-                  onChange={(e) => {
-                    const v = (e.currentTarget as HTMLSelectElement).value as typeof cfg.autoUpdate.contextRange;
-                    updateWeaverConfig((prev) => ({
-                      ...prev,
-                      autoUpdate: { ...prev.autoUpdate, contextRange: v },
-                    }));
-                  }}
-                >
-                  <option value="10">最近 10 楼</option>
-                  <option value="20">最近 20 楼</option>
-                  <option value="30">最近 30 楼</option>
-                  <option value="50">最近 50 楼</option>
-                  <option value="all">全部楼层</option>
-                </select>
+                <WeaverChoice title="每次读取最近聊天条数" value={cfg.autoUpdate.contextRange} options={floorChoices}
+                  onPick={contextRange => updateWeaverConfig(prev => ({
+                    ...prev, autoUpdate: { ...prev.autoUpdate, contextRange: contextRange as typeof cfg.autoUpdate.contextRange },
+                  }))} />
               </label>
             </div>
 
@@ -1889,27 +1901,21 @@ export function PersonaWeaverPage({
 
       {/* ==================== 底部折叠卡 B：自定义底层 Prompt 模版与发送预览 ==================== */}
       <CollapsibleSectionCard
-        title="高级：自定义底层提示词模版"
+        title="自定义提示词模版"
         summary={
           Object.keys(cfg.prompts).length > 0
             ? `已自定义 ${Object.keys(cfg.prompts).length} 套模版 · 支持查看实际发送报文`
-            : '默认内置 8 套编织提示词 · 按需展开微调'
+            : '8 套内置提示词与发送报文'
         }
       >
         {() => (
           <div class="stm-pw-prompt-panel">
             <div class="stm-pw-inline-bar">
-              <select
-                class="text_pole"
-                value={promptEditKey}
-                onChange={(e) => setPromptEditKey((e.currentTarget as HTMLSelectElement).value as WeaverPromptKey)}
-              >
-                {(Object.keys(WEAVER_PROMPT_LABELS) as WeaverPromptKey[]).map((k) => (
-                  <option key={k} value={k}>
-                    {WEAVER_PROMPT_LABELS[k]}{cfg.prompts[k]?.trim() ? '（已自定义）' : ''}
-                  </option>
-                ))}
-              </select>
+              <WeaverChoice title="选择提示词模版" value={promptEditKey}
+                options={(Object.keys(WEAVER_PROMPT_LABELS) as WeaverPromptKey[]).map(value => ({
+                  value, label: WEAVER_PROMPT_LABELS[value] + (cfg.prompts[value]?.trim() ? '（已自定义）' : ''),
+                }))}
+                onPick={v => setPromptEditKey(v as WeaverPromptKey)} />
               {isPromptCustomized && (
                 <button
                   type="button"
