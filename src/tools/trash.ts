@@ -251,12 +251,14 @@ export async function trashOrganizedThemes(names: string[], onRemoved: (removed:
       return null;
     });
     if (!result) return;
+    let indexWarning = '';
     if (result.file) {
       try {
         if (!index) throw new Error();
         await index(result.file, result.copies.length, timestamp);
       } catch {
-        toast('warning', '备份已保存，但未能加入记录，请在结果页下载留存。', '美化备份');
+        indexWarning = '备份已保存，但未能加入记录，请在结果页下载留存。';
+        toast('warning', indexWarning, '美化备份');
       }
     }
     try {
@@ -266,7 +268,7 @@ export async function trashOrganizedThemes(names: string[], onRemoved: (removed:
         onRemoved(result.removed);
         void loadThemes(true);
       }
-    } finally { await showThemeBatchResult(result); }
+    } finally { await showThemeBatchResult(result, indexWarning); }
   });
   if (!acquired) toast('info', '已有主题正在删除，请稍候。');
 }

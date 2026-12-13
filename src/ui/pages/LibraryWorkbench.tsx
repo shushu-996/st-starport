@@ -1,4 +1,6 @@
 import { SearchField } from '../SearchField';
+import { themeGroupState, toggleThemeGroup } from '../../core/themeGroupPick';
+import './ThemeGroupPick.css';
 /**
  * 星港共享库工作台基础设施：
  * - ImeSearchInput：全站统一的 IME 安全搜索栏（拼音组词不打断、不自动聚焦、不触发移动端面板回缩）
@@ -170,7 +172,7 @@ export function BottomSheetDrawer({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing) {
+      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[data-stn-theme-preview][open]')) {
         e.stopPropagation();
         onClose();
       }
@@ -225,7 +227,7 @@ export function FullScreenPicker({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing) {
+      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[data-stn-theme-preview][open]')) {
         e.stopPropagation();
         onClose();
       }
@@ -1102,6 +1104,7 @@ export function LazyFolderList({
     window.addEventListener('pointercancel', onCancel, true);
   };
 
+  const themeSelection = useMemo(() => managing && kind === 'theme' ? new Set(picked) : null, [managing, kind, picked]);
   const deletable = picked.filter((n) => !locked?.(n));
   const togglePick = (n: string) => setPicked((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
   const allPicked = names.length > 0 && names.every((n) => picked.includes(n));
@@ -1151,7 +1154,7 @@ export function LazyFolderList({
       );
     }
     const why = locked?.(n);
-    const checked = picked.includes(n);
+    const checked = themeSelection?.has(n) ?? picked.includes(n);
     return (
       <div
         key={n}
@@ -1222,6 +1225,8 @@ export function LazyFolderList({
       {shownFolders.map(({ folder: f, rows }, fIdx) => {
         const key = `s:${f.series}`;
         const isOpen = Boolean(q) || expandedKeys.has(key);
+        const groupState = themeSelection ? themeGroupState(f.items, themeSelection) : false;
+        const groupLabel = `${groupState === true ? '取消全选' : '全选'}「${f.series}」${q ? '的搜索结果' : ''}（${f.items.length} 套）`;
         return (
           <div key={key} class={`stm-folder-block ${isOpen ? 'is-open' : ''}`} data-org-folder={f.series}>
             <div class="stm-folder-row" data-org-folder-head={f.series}>
@@ -1236,6 +1241,27 @@ export function LazyFolderList({
                   {GRIP_SVG}
                 </button>
               )}
+              {themeSelection && (
+                <button
+                  type="button"
+                  role="checkbox"
+                  class="stm-theme-group-check"
+                  aria-label={groupLabel}
+                  title={groupLabel}
+                  aria-checked={groupState}
+                  disabled={busy || !f.items.length}
+                  onClick={() => setPicked((cur) => toggleThemeGroup(cur, f.items))}
+                >
+                  <span aria-hidden="true">
+                    {groupState && (
+                      <svg viewBox="0 0 20 20" width="18" height="18" fill="none">
+                        <path d={groupState === true ? 'M5 10l3.2 3.5L15 6.5' : 'M5 10h10'}
+                          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 class="stm-folder-trigger"
@@ -1243,7 +1269,7 @@ export function LazyFolderList({
                 onClick={() => toggleOneFolder(key)}
               >
                 {CHEV_SVG}
-                {FOLDER_SVG}
+                {!themeSelection && FOLDER_SVG}
                 <span class="stm-folder-title">{f.series}</span>
                 <span class="stm-folder-cnt">{f.items.length} {unit}</span>
               </button>
@@ -1373,7 +1399,7 @@ export function LazyFolderList({
   // 满宽整理模式：不套外层灰框/圆角卡，直接满宽铺开
   if (managing) {
     return (
-      <div class="stm-org-fullbleed">
+      <div class="stm-org-fullbleed" data-theme-organize={themeSelection ? 'true' : undefined}>
         <div class="stm-org-topbar">
           <span class="stm-org-stat">已选 <b>{picked.length}</b> {unit}</span>
           <div class="stm-org-top-acts">

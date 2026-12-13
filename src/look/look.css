@@ -61,7 +61,7 @@
   --stnd-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans", sans-serif;
 }
 
-/* 工具箱自带的美化，九套：两款深色（默认午夜深海）和七款浅色。
+/* 工具箱自带的美化，十二套：两款深色（默认午夜深海）和十款浅色。
    深色：底色越往上越亮；浅色和护眼：底色是纸，卡片比纸更白。文字三级，线很淡。
    两级灰字在聊天区、面板、卡片三种底色上都至少 4.5:1（WCAG 小字的标准），所以浅色、护眼的灰比看起来该有的深。 */
 html.stn-look {
@@ -250,6 +250,78 @@ html.stn-look.stn-look-lilac {
   --white50a: rgba(40, 34, 54, 0.5);
   --white60a: rgba(40, 34, 54, 0.6);
   --white70a: rgba(40, 34, 54, 0.7);
+}
+
+/* 石榴冰萃 */
+html.stn-look.stn-look-pomegranate {
+  color-scheme: light;
+  --stnd-canvas: #faf5f7;
+  --stnd-bg1: #f3e9ed;
+  --stnd-bg2: #ffffff;
+  --stnd-bg2-hover: #f6edf0;
+  --stnd-bg3: #f6edf0;
+  --stnd-text1: #26171d;
+  --stnd-text2: rgba(38, 23, 29, 0.74);
+  --stnd-text3: rgba(38, 23, 29, 0.50);
+  --stnd-hairline: rgba(128, 38, 66, 0.09);
+  --stnd-line: rgba(128, 38, 66, 0.16);
+  --stnd-user-tint: rgba(190, 38, 76, 0.045);
+  --stm-gold: #be264c;
+  --stnd-em: #70505d;
+  --stnd-quote: #26171d;
+  --white20a: rgba(38, 23, 29, 0.2);
+  --white30a: rgba(38, 23, 29, 0.3);
+  --white50a: rgba(38, 23, 29, 0.5);
+  --white60a: rgba(38, 23, 29, 0.6);
+  --white70a: rgba(38, 23, 29, 0.7);
+}
+
+/* 霜雾冷灰 */
+html.stn-look.stn-look-frost {
+  color-scheme: light;
+  --stnd-canvas: #eff2f6;
+  --stnd-bg1: #e4e9f0;
+  --stnd-bg2: #fafbfd;
+  --stnd-bg2-hover: #eaedf4;
+  --stnd-bg3: #eaedf4;
+  --stnd-text1: #1c2430;
+  --stnd-text2: rgba(28, 36, 48, 0.74);
+  --stnd-text3: rgba(28, 36, 48, 0.50);
+  --stnd-hairline: rgba(42, 58, 82, 0.09);
+  --stnd-line: rgba(42, 58, 82, 0.16);
+  --stnd-user-tint: rgba(61, 90, 128, 0.045);
+  --stm-gold: #3d5a80;
+  --stnd-em: #5a6678;
+  --stnd-quote: #1c2430;
+  --white20a: rgba(28, 36, 48, 0.2);
+  --white30a: rgba(28, 36, 48, 0.3);
+  --white50a: rgba(28, 36, 48, 0.5);
+  --white60a: rgba(28, 36, 48, 0.6);
+  --white70a: rgba(28, 36, 48, 0.7);
+}
+
+/* 月影青岚 */
+html.stn-look.stn-look-moonmist {
+  color-scheme: light;
+  --stnd-canvas: #f0f2fa;
+  --stnd-bg1: #e5e9f6;
+  --stnd-bg2: #fafbff;
+  --stnd-bg2-hover: #eaedf9;
+  --stnd-bg3: #eaedf9;
+  --stnd-text1: #1d2238;
+  --stnd-text2: rgba(29, 34, 56, 0.74);
+  --stnd-text3: rgba(29, 34, 56, 0.50);
+  --stnd-hairline: rgba(52, 64, 118, 0.09);
+  --stnd-line: rgba(52, 64, 118, 0.16);
+  --stnd-user-tint: rgba(76, 95, 213, 0.045);
+  --stm-gold: #4c5fd5;
+  --stnd-em: #565f82;
+  --stnd-quote: #1d2238;
+  --white20a: rgba(29, 34, 56, 0.2);
+  --white30a: rgba(29, 34, 56, 0.3);
+  --white50a: rgba(29, 34, 56, 0.5);
+  --white60a: rgba(29, 34, 56, 0.6);
+  --white70a: rgba(29, 34, 56, 0.7);
 }
 
 /* 星海暮紫（第二套暗色） */

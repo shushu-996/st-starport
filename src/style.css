@@ -1097,120 +1097,194 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
 .stn-theme-color i { flex: none; width: 22px; height: 22px; border-radius: var(--stnd-r-s); box-shadow: inset 0 0 0 1px var(--hair, color-mix(in srgb, var(--stnd-text1) 8%, transparent)); }
 .stn-self-start { align-self: flex-start; }
 
-/* 美化标签：9 套内置主题精缩 3×3 九宫格小窗 */
-.stn-lookcards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-}
-.stn-lookcard {
-  box-sizing: border-box;
-  align-items: stretch;
+/* 美化标签：顶部当前微缩窗 + 6×2 宝石色珠盘 */
+.stn-look-picker {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 10px;
+}
+.stn-look-picker :is(.stn-look-hero, .stn-look-orb-item) {
+  box-sizing: border-box;
   min-width: 0;
-  padding: 5px;
-  border: 1.5px solid var(--hair);
+  min-height: 48px;
+  white-space: normal;
+}
+.stn-look-picker :is(.stn-look-hero, .stn-look-orb-item):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.stn-look-hero-win, .stn-look-hero-panel, .stn-look-orb { box-sizing: border-box; }
+.stn-look-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
   border-radius: 10px;
-  background: var(--g3, transparent);
+  border: 1px solid var(--hair);
+  background: var(--g3, rgba(128, 128, 128, 0.06));
   color: inherit;
   font: inherit;
-  text-align: center;
+  text-align: left;
   cursor: pointer;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
-.stn-lookcard:hover {
+.stn-look-hero:hover {
   border-color: var(--line);
-  transform: translateY(-1px);
 }
-.stn-lookcard.on {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.stn-lookcard-art, .stn-lookcard-panel { box-sizing: border-box; }
-.stn-lookcard-art {
-  position: relative;
+.stn-look-hero-win {
+  width: 68px;
+  height: 42px;
+  flex: none;
+  border-radius: 7px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 38px;
-  padding: 4px 5px;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.18);
-  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.22);
 }
-.stn-lookcard-top {
+.stn-look-hero-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
 }
-.stn-lookcard-top i {
+.stn-look-hero-top i {
   display: block;
   width: 52%;
-  height: 3.5px;
+  height: 4px;
   border-radius: 99px;
-  opacity: 0.72;
+  opacity: 0.74;
 }
-.stn-lookcard-top em {
+.stn-look-hero-top em {
   display: block;
-  width: 6.5px;
-  height: 6.5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  flex-shrink: 0;
+  flex: none;
 }
-.stn-lookcard-panel {
+.stn-look-hero-panel {
+  height: 16px;
+  border-radius: 4px;
+  padding: 3px 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  height: 15px;
-  padding: 3px 4px;
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.12);
 }
-.stn-lookcard-panel i {
+.stn-look-hero-panel i {
   display: block;
-  width: 60%;
+  width: 58%;
   height: 3px;
   border-radius: 99px;
   opacity: 0.48;
 }
-.stn-lookcard-panel b {
+.stn-look-hero-panel b {
   display: block;
-  width: 10px;
-  height: 4.5px;
+  width: 11px;
+  height: 5px;
   border-radius: 99px;
-  flex-shrink: 0;
+  flex: none;
 }
-.stn-lookcard-check {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
+.stn-look-hero-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stn-look-hero-row {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: #ffffff;
-  font-size: 8px;
-  font-weight: 800;
-  line-height: 1;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  gap: 6px;
 }
-.stn-lookcard-name {
-  display: block;
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1.2;
+.stn-look-hero-name {
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--t1);
+}
+.stn-look-hero-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.stn-look-hero-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.stn-look-hero-desc {
+  font-size: 11.5px;
+  color: var(--t2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
+.stn-look-orbs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px clamp(2px, 1vw, 6px);
+  justify-items: center;
+}
+.stn-look-orb-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.stn-look-orb {
+  position: relative;
+  width: min(34px, calc(100% - 6px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid rgba(128, 128, 128, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.stn-look-orb-item:hover .stn-look-orb {
+  transform: scale(1.07);
+}
+.stn-look-orb-item.on .stn-look-orb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--g2, #fff), 0 0 0 4px var(--accent);
+}
+.stn-look-orb-half {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.stn-look-orb-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.stn-look-orb-short {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--t2);
+  white-space: nowrap;
+}
+.stn-look-orb-item.on .stn-look-orb-short {
+  color: var(--accent);
+  font-weight: 700;
+}
 
 /* 行内的 ✎：打开对应的编辑界面（单条正则 → 酒馆的正则编辑窗口；一组 → 正则面板；脚本 → 酒馆助手） */
 .stn-row-edit {
@@ -13408,12 +13482,6 @@ html.stn-look .stn-theme-undo-bar {
   border-color: color-mix(in srgb, var(--stnd-accent, #5975a8) 38%, transparent) !important;
   background: color-mix(in srgb, var(--stnd-accent, #5975a8) 12%, transparent) !important;
   font-weight: 600;
-}
-
-.stm-lookcards-3col {
-  display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 8px !important;
 }
 
 .stm-inline-apply-btn {

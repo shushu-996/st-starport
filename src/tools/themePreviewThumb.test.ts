@@ -1,0 +1,46 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+
+const host = vi.hoisted(() => ({ currentUser:null as null | {handle:string}, accountsEnabled:true }));
+vi.mock('../st/st', () => ({ctx: () => host}));
+vi.mock('./sources', () => ({sourceFor: () => ({preview:'manual.png'})}));
+vi.mock('./studio/themeStudio', () => ({themeModsMap:{peek:()=>({})}}));
+import { manualThumbPath, generateThemeThumbnails, thumbOwner, thumbRevision, type ThumbnailProgress } from './themePreviewThumb';
+
+describe('local preview thumbnail', () => {
+  afterEach(() => { vi.unstubAllGlobals(); host.currentUser=null; host.accountsEnabled=true; });
+  it('does not share a namespace between accounts, origins or an unknown host account', () => {
+    vi.stubGlobal('window',{}); vi.stubGlobal('location',{origin:'https://example.test'});
+    expect(thumbOwner()).toBe('');
+    host.currentUser={handle:'a'}; const a=thumbOwner(); expect(a).not.toBe('');
+    host.currentUser={handle:'b'}; expect(thumbOwner()).not.toBe(a);
+    host.currentUser={handle:'a'}; vi.stubGlobal('location',{origin:'https://another.test'});
+    expect(thumbOwner()).not.toBe(a);
+    host.currentUser=null; host.accountsEnabled=false; expect(thumbOwner()).not.toBe('');
+  });
+  it('only accepts locally uploaded StarPort preview file paths', () => {
+    const path='/user/files/stn-look-preview-m4a8r5x8.webp';
+    expect(manualThumbPath(path)).toBe(path);
+    for (const invalid of ['https://example.test'+path,'/'+path,path+'?url=abc',path+'.svg','/user/files/other.png','/user/files/../x.png']) {
+      expect(manualThumbPath(invalid)).toBe('');
+    }
+  });
+  it('invalidates same-length edits and palette changes without retaining raw CSS', () => {
+    const theme={ name:'A', custom_css:'body{color:#123456}', main_text_color:'#eee' };
+    const rev=thumbRevision(theme, undefined);
+    expect(rev).not.toContain('body');
+    expect(thumbRevision({...theme, custom_css:'body{color:#654321}'},undefined)).not.toBe(rev);
+    expect(thumbRevision({...theme, main_text_color:'#fff'},undefined)).not.toBe(rev);
+    expect(thumbRevision(theme, {chatTint:'#fff'})).not.toBe(rev);
+  });
+  it('skips a manual cover without opening IndexedDB or rendering, and stops between items', async () => {
+    vi.stubGlobal('window',{}); vi.stubGlobal('location',{origin:'https://example.test'});
+    host.currentUser={handle:'a'};
+    const getPalette=vi.fn(), control=new AbortController(), states:ThumbnailProgress[]=[];
+    await generateThemeThumbnails([{name:'A'},{name:'B'}],getPalette,control.signal,state=>{
+      states.push(state);
+      if (state.done===1) control.abort();
+    });
+    expect(getPalette).not.toHaveBeenCalled();
+    expect(states).toEqual([{done:0,total:2,generated:0,skipped:0,failed:0},{done:1,total:2,generated:0,skipped:1,failed:0}]);
+  });
+});

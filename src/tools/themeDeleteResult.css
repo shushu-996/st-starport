@@ -1,0 +1,45 @@
+/* Only this native top-layer dialog. Keep host Popups, buttons and backdrop intact. */
+dialog#stm-theme-delete-result {
+  --td-bg: var(--stm-surface-2, var(--stnd-bg2));
+  --td-ink: var(--stm-ink-1, var(--stnd-text1));
+  --td-muted: var(--stm-ink-2, var(--stnd-text2));
+  --td-soft: var(--stm-surface-3, var(--stnd-bg3));
+  --td-accent: var(--stnd-accent);
+  --td-line: var(--stm-line, var(--stnd-line));
+  position: fixed; inset: 0; margin: auto; transform: none;
+  width: min(330px, calc(100vw - 32px)); height: fit-content; min-width: 0; min-height: 0;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto; overscroll-behavior: contain; padding: 23px 20px 20px;
+  background: var(--td-bg) !important; color: var(--td-ink) !important; border-radius: 22px !important;
+  border: 1px solid var(--td-line); box-shadow: 0 14px 46px #100c0929;
+  font: 15px/1.5 system-ui, sans-serif; text-align: left; text-shadow: none;
+}
+html.stn-look dialog#stm-theme-delete-result {
+  --td-bg: var(--stnd-bg2); --td-ink: var(--stnd-text1); --td-muted: var(--stnd-text2);
+  --td-soft: var(--stnd-bg3); --td-line: var(--stnd-line);
+}
+#stm-theme-delete-result[open] { display:flex; flex-direction:column }
+#stm-theme-delete-result::backdrop { background:rgb(22 16 14 / 33%); backdrop-filter:blur(2.5px) }
+#stm-theme-delete-result, #stm-theme-delete-result * { box-sizing:border-box }
+#stm-theme-delete-result [hidden] { display:none !important }
+#stm-theme-delete-result :is(.td-head,.td-actions,button), #stm-theme-delete-result #stm-td-files > div { display:flex; align-items:center; flex:none }
+#stm-theme-delete-result .td-head { gap:11px; font-size:19px; font-weight:700; letter-spacing:.4px }
+#stm-theme-delete-result svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#stm-theme-delete-result .td-mark { width:33px; height:33px; padding:6px; border-radius:50%; color:var(--td-accent); background:color-mix(in srgb,var(--td-accent) 13%,var(--td-bg)); stroke-width:2.5 }
+#stm-theme-delete-result button {
+  all:unset; display:flex; align-items:center; justify-content:center; box-sizing:border-box;
+  gap:6px; cursor:pointer; padding:0 11px; min-height:43px; border-radius:14px !important; border:none !important; box-shadow:none !important; text-shadow:none !important;
+  font:570 14px/1.45 system-ui,sans-serif; color:var(--td-ink) !important; background:var(--td-soft) !important;
+  touch-action:manipulation; white-space:nowrap;
+}
+#stm-theme-delete-result button:focus-visible { outline:2px solid var(--td-ink); outline-offset:1px }
+#stm-theme-delete-result button:active { opacity:.7 }
+#stm-theme-delete-result .td-close { margin-left:auto; min-height:38px; width:38px; background:none !important; margin-right:-10px; color:var(--td-muted) !important }
+#stm-theme-delete-result .td-body { overflow:auto; min-height:48px; overscroll-behavior:contain; overflow-wrap:anywhere; margin:0 0 14px }
+#stm-theme-delete-result p { margin:12px 0 7px; color:var(--td-muted); font-size:14px; line-height:1.65; text-align:left }
+#stm-theme-delete-result .td-actions { gap:10px }
+#stm-theme-delete-result .td-actions button { flex:1; min-width:0 }
+#stm-theme-delete-result .td-actions button:last-child { background:var(--td-accent) !important; color:var(--td-on,Canvas) !important }
+#stm-theme-delete-result #stm-td-files > div { min-height:45px; border-top:1px solid var(--td-line); font-size:14px; gap:9px }
+#stm-theme-delete-result #stm-td-files button { margin-left:auto; color:var(--stnd-accent-ink,var(--td-accent)) !important; background:none !important; font-size:13px }
+#stm-theme-delete-result #stm-td-files > div > svg { color:var(--td-muted) !important }

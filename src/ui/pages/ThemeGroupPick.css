@@ -1,0 +1,49 @@
+/* Only the third-party theme organizer: a square for the group, a circle per theme. */
+[data-theme-organize] .stm-folder-row { min-height: 48px; gap: 0; }
+[data-theme-organize] .stm-folder-row .stm-folder-trigger { padding: 6px 10px 6px 0; gap: 5px; }
+[data-theme-organize] .stm-folder-row .stm-acc-chev { order: 2; }
+[data-theme-organize] .stm-theme-group-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+[data-theme-organize] .stm-theme-group-check:disabled { opacity: .4; cursor: default; }
+[data-theme-organize] .stm-theme-group-check > span {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.6px solid color-mix(in srgb, var(--stnd-accent, var(--t1)) 52%, transparent);
+}
+[data-theme-organize] .stm-theme-group-check[aria-checked='true'] > span {
+  color: var(--stnd-on-accent, #fff);
+  background: var(--stnd-accent, var(--t1));
+  border-color: var(--stnd-accent, var(--t1));
+}
+[data-theme-organize] .stm-theme-group-check[aria-checked='mixed'] > span {
+  background: color-mix(in srgb, var(--stnd-accent, var(--t1)) 12%, transparent);
+  color: var(--stnd-accent, var(--t1));
+  border-color: currentColor;
+}
+[data-theme-organize] .stm-theme-group-check:focus-visible > span {
+  outline: 2px solid var(--stnd-accent, var(--t1));
+  outline-offset: 3px;
+}
+[data-theme-organize] .stm-org-check-main input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex: none;
+  border-radius: 50% !important;
+}
+html[data-stm-surface="dark"] [data-theme-organize] .stm-theme-group-check[aria-checked='true'] > span {
+  color: var(--stnd-on-accent, #12151f);
+}

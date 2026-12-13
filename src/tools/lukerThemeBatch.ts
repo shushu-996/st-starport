@@ -1,3 +1,4 @@
+import './themeDeleteResult.css';
 /**
  * Luker exposes read/list/delete-by-name, not its live theme manager.
  * Never switch themes, click native buttons, modify overrides, or auto-reload.
@@ -146,79 +147,135 @@ export async function runThemeBatch(
 }
 
 /** Render literal theme names. Backups are regular importable JSON, not a save request. */
-export async function showThemeBatchResult(r: ThemeResult): Promise<void> {
+export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): Promise<void> {
   const success = r.removed.length > 0 && r.removed.length === r.copies.length && !r.skipped.size && !r.failed.size;
   const summary = success ? '已自动备份，请刷新页面以同步更改。'
     : '已删除 ' + r.removed.length + ' 套，跳过 ' + r.skipped.size + ' 套，失败或待核对 ' + r.failed.size + ' 套。'
       + (r.file ? '请刷新酒馆页面。' : '');
-  const box = document.createElement('div');
-  box.style.cssText = 'text-align:left;overflow-wrap:anywhere';
-  const paragraph = (message: string) => {
-    const p = document.createElement('p');
-    p.textContent = message;
-    box.append(p);
+  const dialog = document.createElement('dialog');
+  dialog.id = 'stm-theme-delete-result';
+  dialog.setAttribute('aria-labelledby', 'stm-td-title');
+  dialog.setAttribute('aria-describedby', 'stm-td-summary');
+  // Only fixed markup here. Theme names and host messages are text, never HTML.
+  dialog.innerHTML = `
+    <div class="td-head">
+      <svg class="td-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12l5 5L20 6.5"/></svg>
+      <strong id="stm-td-title"></strong>
+      <button type="button" class="td-close" aria-label="关闭" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+    </div>
+    <div class="td-body">
+      <p id="stm-td-summary"></p>
+      <div class="td-details"></div>
+      <div id="stm-td-files" hidden></div>
+    </div>
+    <div class="td-actions">
+      <button type="button" aria-controls="stm-td-files" aria-expanded="false">查看备份</button>
+      <button type="button">立即刷新</button>
+    </div>`;
+  const get = (s: string) => dialog.querySelector<HTMLElement>(s)!;
+  const title = get('#stm-td-title');
+  const message = get('#stm-td-summary');
+  const details = get('.td-details');
+  const files = get('#stm-td-files');
+  const body = get('.td-body');
+  const close = get('.td-close');
+  const toggle = get('.td-actions button:first-child');
+  const refresh = get('.td-actions button:last-child');
+  const addReason = (text: string) => {
+    const line = document.createElement('p');
+    line.textContent = text;
+    details.append(line);
   };
-  if (success) {
-    const title = document.createElement('h3');
-    title.textContent = '删除完成';
-    box.append(title);
+  if (indexWarning) addReason(indexWarning);
+  for (const [name, why] of r.skipped) addReason('跳过「' + name + '」：' + why);
+  for (const [name, why] of r.failed) addReason('未确认「' + name + '」：' + why);
+  toggle.hidden = !r.copies.length;
+  let confirming = false;
+  let readyAt = 0;
+  function state(confirm: boolean) {
+    confirming = confirm;
+    get('.td-mark').toggleAttribute('hidden', !success || confirm);
+    title.textContent = confirm ? '刷新页面？' : success ? '删除完成' : '主题整理结果';
+    message.textContent = confirm ? '请先保存未保存的更改。现在刷新酒馆？' : summary;
+    details.hidden = confirm;
+    files.hidden = true;
+    body.scrollTop = 0;
+    toggle.textContent = confirm ? '取消' : '查看备份';
+    if (confirm) toggle.removeAttribute('aria-expanded');
+    else toggle.setAttribute('aria-expanded', 'false');
+    refresh.textContent = confirm ? '确认刷新' : r.copies.length ? '立即刷新' : '知道了';
   }
-  paragraph(summary);
-  for (const [name, why] of r.skipped) paragraph('跳过「' + name + '」：' + why);
-  for (const [name, why] of r.failed) paragraph('未确认「' + name + '」：' + why);
-  if (r.copies.length) {
-    const actions = document.createElement('div');
-    actions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
-    const downloads = document.createElement('div');
-    downloads.hidden = true;
-    downloads.style.cssText = 'max-height:40dvh;overflow:auto';
-    const toggle = document.createElement('button');
-    const refresh = document.createElement('button');
-    for (const b of [toggle, refresh]) {
-      b.type = 'button';
-      b.className = 'menu_button';
-      b.style.cssText = 'width:auto;min-height:40px;padding:6px 12px';
-      actions.append(b);
-    }
-    toggle.textContent = '查看备份';
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.onclick = (e) => {
-      e.stopPropagation();
-      downloads.hidden = !downloads.hidden;
-      toggle.setAttribute('aria-expanded', String(!downloads.hidden));
-      toggle.textContent = downloads.hidden ? '查看备份' : '收起备份';
-    };
-    refresh.textContent = '立即刷新';
-    refresh.onclick = async (e) => {
-      e.stopPropagation();
-      if (refresh.disabled) return;
-      refresh.disabled = true;
-      try {
-        if (await confirmText('立即刷新', '请先保存未保存的更改。现在刷新酒馆？', '立即刷新')) window.location.reload();
-      } finally {
-        refresh.disabled = false;
+  state(false);
+  function cancel() {
+    if (!confirming) return dialog.close();
+    state(false);
+    refresh.focus({preventScroll: true});
+  }
+  close.onclick = cancel;
+  dialog.oncancel = e => { e.preventDefault(); cancel(); };
+  const outside = (event: MouseEvent) => {
+    const b = dialog.getBoundingClientRect();
+    return event.target === dialog && (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom);
+  };
+  let startedOutside = false;
+  dialog.onpointerdown = e => { startedOutside = outside(e); };
+  dialog.onclick = e => {
+    e.stopPropagation();
+    if (startedOutside && outside(e)) cancel();
+    startedOutside = false;
+  };
+  toggle.onclick = () => {
+    if (confirming) return cancel();
+    if (!files.childElementCount) {
+      const removed = new Set(r.removed);
+      for (const {name, data} of r.copies) {
+        const row = document.createElement('div');
+        row.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg>
+          <span></span><button type="button">下载<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></button>`;
+        row.querySelector('span')!.textContent = (!success && removed.has(name) ? '已删除 · ' : '') + name;
+        const button = row.querySelector('button')!;
+        button.setAttribute('aria-label', '下载「' + name + '」');
+        button.onclick = () => {
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          void saveSingleBlob(blob, name + '.json', 'json').catch(() => toast('error', '下载失败，备份仍在酒馆文件夹中。'));
+        };
+        files.append(row);
       }
-    };
-    box.append(actions, downloads);
-    const removed = new Set(r.removed);
-    for (const { name, data } of r.copies) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'menu_button';
-      button.style.cssText = 'width:100%;white-space:normal;overflow-wrap:anywhere';
-      button.textContent = (removed.has(name) ? '已删除 · ' : '') + '下载「' + name + '」';
-      button.onclick = (e) => {
-        e.stopPropagation();
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        void saveSingleBlob(blob, name + '.json', 'json').catch(() => toast('error', '下载失败，备份仍在酒馆文件夹中。'));
-      };
-      downloads.append(button);
     }
-  }
+    files.hidden = !files.hidden;
+    toggle.setAttribute('aria-expanded', String(!files.hidden));
+    toggle.textContent = files.hidden ? '查看备份' : '收起备份';
+    body.scrollTop = files.hidden ? 0 : Math.max(0, files.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop);
+  };
+  refresh.onclick = e => {
+    if (!r.copies.length) return dialog.close();
+    if (confirming) {
+      // Do not interpret the second click of a double-click as confirmation.
+      if (performance.now() >= readyAt && e.detail < 2) window.location.reload();
+      else toggle.focus({preventScroll: true});
+      return;
+    }
+    readyAt = performance.now() + 350;
+    state(true);
+    toggle.focus({preventScroll: true});
+  };
+  // A completed deletion can remove or disable the original focus target.
+  const done = Array.from(document.querySelectorAll<HTMLElement>('.stm-org-done-push'))
+    .find(el => el.getClientRects().length);
   try {
-    const c = ctx();
-    await new c.Popup(box, c.POPUP_TYPE.TEXT, '', { okButton: '知道了', cancelButton: false }).show();
+    document.body.append(dialog);
+    // Pick the higher-contrast foreground for custom accents as well as built-ins.
+    const rgb = getComputedStyle(refresh).backgroundColor.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+    if (rgb?.length === 3) {
+      const [red, green, blue] = rgb.map(c => c <= 10 ? c / 3294.6 : ((c / 255 + .055) / 1.055) ** 2.4);
+      dialog.style.setProperty('--td-on', red * .2126 + green * .7152 + blue * .0722 > .179 ? '#100e11' : '#fffdfa');
+    }
+    dialog.showModal();
+    await new Promise<void>(resolve => dialog.addEventListener('close', () => resolve(), {once:true}));
   } catch {
     toast(success ? 'success' : 'warning', summary, success ? '删除完成' : '主题整理', { timeOut: 0, escapeHtml: true });
+  } finally {
+    dialog.remove();
+    if (document.activeElement === document.body && done?.isConnected) done.focus({preventScroll: true});
   }
 }

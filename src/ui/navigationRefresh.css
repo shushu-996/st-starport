@@ -669,7 +669,7 @@ html.stn-look.stn-look-light .stn-bgshade {
     box-shadow: 0 8px 26px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
-  html.stn-look:is(.stn-look-warm, .stn-look-peach, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac, .stn-look-twilight)
+  html.stn-look:is(.stn-look-warm, .stn-look-peach, .stn-look-pomegranate, .stn-look-frost, .stn-look-moonmist, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac, .stn-look-twilight)
     :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
     background: color-mix(in srgb, var(--stnd-bg2) 92%, transparent);
     box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
@@ -1481,7 +1481,7 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
   }
 
   /* 仅内置「纯净浅昼」固定冷浅灰与纯白；第三方浅色主题（绿/粉/奶油等）与护眼暖纸自动沿用各自实底与强调色 */
-  html.stn-look.stn-look-light:not(.stn-look-peach, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac) #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
+  html.stn-look.stn-look-light:not(.stn-look-peach, .stn-look-pomegranate, .stn-look-frost, .stn-look-moonmist, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac) #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
     --pw-mob-canvas: #f2f4f7;
     --pw-mob-card: #ffffff;
     --pw-mob-soft: #f6f8fb;

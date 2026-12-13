@@ -43,9 +43,11 @@ it('follows the card override and restores third-party and other built-in accent
   expect(accentColor()).toBe('#8f643e');
 });
 
-it('uses one quote palette and matching automatic accent for each of the nine looks', () => {
-  expect(LOOKS.map(l => l.id)).toEqual(['light', 'warm', 'peach', 'sage', 'seasalt', 'sakura', 'lilac', 'dark', 'twilight']);
+it('uses one quote palette and matching automatic accent for each of the twelve looks', () => {
+  expect(LOOKS.map(l => l.id)).toEqual(['light', 'warm', 'peach', 'pomegranate', 'sage', 'sakura', 'lilac', 'seasalt', 'frost', 'moonmist', 'dark', 'twilight']);
   lookOn.value = true;
+  expect(new Set(LOOKS.map(l => l.short)).size).toBe(12);
+  expect(LOOKS.filter(l => l.dark).map(l => l.id)).toEqual(['dark', 'twilight']);
   for (const l of LOOKS) {
     lookId.value = l.id;
     expect(quoteLookKind()).toBe(l.dark ? 'dark' : l.id === 'warm' ? 'warm' : 'light');

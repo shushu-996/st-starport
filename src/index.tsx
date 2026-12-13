@@ -431,6 +431,8 @@ function installTauriTavernBackBridge(): void {
   const g = globalThis as unknown as { __TAURITAVERN_HANDLE_BACK__?: () => boolean };
   const prev = g.__TAURITAVERN_HANDLE_BACK__;
   g.__TAURITAVERN_HANDLE_BACK__ = (): boolean => {
+    const preview = document.querySelector<HTMLDialogElement>('dialog[data-stn-theme-preview][open]');
+    if (preview) { preview.dispatchEvent(new Event('cancel', {cancelable:true})); return true; }
     const stitcherCancel = document.querySelector<HTMLElement>(
       '#stm_ps_group_picker_dialog[open] [data-grp-action="cancel"], #stm_ps_confirm_dialog[open] [data-dialog-action="cancel"]',
     ) ?? document.querySelector<HTMLElement>('#stm_ps_preset_content_editor[open] [data-preset-content-close]');

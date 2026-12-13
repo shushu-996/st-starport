@@ -1,3 +1,6 @@
+import { ThemePreviewThumbnail } from './ThemePreviewThumbnail';
+import { ThemePreviewBatch } from './ThemePreviewBatch';
+import { previewStyle } from './ThemePreviewStyle';
 import { ThemeBackupManager } from './ThemeBackupManager';
 import { SheetDock } from '../SheetDock';
 import { registerCardLocalGuard } from './CardLocalNav';
@@ -1422,35 +1425,84 @@ function useThemes(): void {
   useEffect(() => { if (!stThemes.value.length && !themesLoading.value) void loadThemes(); }, []);
 }
 
-/** 星航适配美化的一套：小样（纸色、卡片、两行字、强调色点）+ 名字 + 一句话。点了就换上。 */
-function LookCard({ l }: { l: (typeof LOOKS)[number] }) {
-  const p = l.preview;
-  const on = lookOn.value && lookId.value === l.id;
+function BuiltInLooksPicker() {
+  const active = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
+  const p = active.preview;
+  const isUsingBuiltIn = lookOn.value;
+  // Keep one tab stop, including when the native theme is active.
+  const focusId = isUsingBuiltIn ? active.id : LOOKS[0].id;
   return (
-    <button
-      type="button"
-      class={`stn-lookcard ${on ? 'on' : ''}`}
-      aria-pressed={on}
-      title={l.desc}
-      onClick={() => { void useBuiltInLook(l.id); }}
-    >
-      <span class="stn-lookcard-art" style={{ background: p.canvas }}>
-        <span class="stn-lookcard-top">
-          <i style={{ background: p.text }} />
-          <em style={{ background: p.accent }} />
-        </span>
-        <span class="stn-lookcard-panel" style={{ background: p.panel }}>
-          <i style={{ background: p.sub }} />
-          <b style={{ background: p.accent }} />
-        </span>
-        {on && (
-          <span class="stn-lookcard-check" style={{ background: p.accent }} aria-label="正在用">
-            ✓
+    <div class="stn-look-picker">
+      <button
+        type="button"
+        class={`stn-look-hero ${isUsingBuiltIn ? 'on' : ''}`}
+        onClick={() => { void useBuiltInLook(active.id); }}
+        aria-pressed={isUsingBuiltIn}
+        title={isUsingBuiltIn ? `当前正在使用「${active.label}」` : `点击启用「${active.label}」`}
+      >
+        <span class="stn-look-hero-win" style={{ background: p.canvas }}>
+          <span class="stn-look-hero-top">
+            <i style={{ background: p.text }} />
+            <em style={{ background: p.accent }} />
           </span>
-        )}
-      </span>
-      <span class="stn-lookcard-name">{l.label}</span>
-    </button>
+          <span class="stn-look-hero-panel" style={{ background: p.panel }}>
+            <i style={{ background: p.sub }} />
+            <b style={{ background: p.accent }} />
+          </span>
+        </span>
+        <span class="stn-look-hero-meta">
+          <span class="stn-look-hero-row">
+            <span class="stn-look-hero-name">{active.label}</span>
+            <span class="stn-look-hero-tag">{active.dark ? '暗色' : '浅色'}</span>
+            {!isUsingBuiltIn && <span class="stn-look-hero-hint">点此启用</span>}
+          </span>
+          <span class="stn-look-hero-desc">{active.desc}</span>
+        </span>
+      </button>
+
+      <div class="stn-look-orbs" role="radiogroup" aria-label={`${LOOKS.length} 套内置主题`}>
+        {LOOKS.map((l, index) => {
+          const on = isUsingBuiltIn && lookId.value === l.id;
+          return (
+            <button
+              key={l.id}
+              type="button"
+              class={`stn-look-orb-item ${on ? 'on' : ''}`}
+              role="radio"
+              aria-checked={on}
+              aria-label={l.label}
+              tabIndex={l.id === focusId ? 0 : -1}
+              onKeyDown={(event) => {
+                if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+                const count = LOOKS.length;
+                let target: number;
+                switch (event.key) {
+                  case 'ArrowRight': target = (index + 1) % count; break;
+                  case 'ArrowLeft': target = (index + count - 1) % count; break;
+                  case 'ArrowUp': case 'ArrowDown': target = (index + count / 2) % count; break;
+                  case 'Home': target = 0; break;
+                  case 'End': target = count - 1; break;
+                  default: return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                const next = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[target];
+                next?.focus();
+                next?.click();
+              }}
+              title={`${l.label} · ${l.desc}`}
+              onClick={() => { void useBuiltInLook(l.id); }}
+            >
+              <span class="stn-look-orb" style={{ background: l.preview.panel }}>
+                <span class="stn-look-orb-half" style={{ background: l.preview.canvas }} />
+                <span class="stn-look-orb-dot" style={{ background: l.preview.accent }} />
+              </span>
+              <span class="stn-look-orb-short">{l.short}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -1582,6 +1634,7 @@ function subModeFromLooksRoute(top: LooksTopTab, style: LooksStyleTab): LooksSub
 }
 
 function LooksPage() {
+  const [batchPreviewOpen, setBatchPreviewOpen] = useState(false);
   const [backupsOpen, setBackupsOpen] = useState(false);
   useThemes();
   void sourcesTick.value;
@@ -1605,12 +1658,14 @@ function LooksPage() {
   };
   useEffect(() => {
     if (!reqTop) return;
+    setBatchPreviewOpen(false);
     setBackupsOpen(false);
     setTopTabState(reqTop);
     requestedLooksTopTab.value = null;
   }, [reqTop]);
   useEffect(() => {
     if (!reqSub) return;
+    setBatchPreviewOpen(false);
     setBackupsOpen(false);
     const mapped = looksRouteFromSubMode(reqSub);
     setTopTabState(mapped.top);
@@ -1744,9 +1799,7 @@ function LooksPage() {
         <h3 class="stm-lib-card-title">内置主题</h3>
         <span class="stm-lib-card-count">官方适配</span>
       </div>
-      <div class="stn-lookcards stm-lookcards-3col">
-        {LOOKS.map((l) => <LookCard key={l.id} l={l} />)}
-      </div>
+      <BuiltInLooksPicker />
     </section>
   );
 
@@ -1780,7 +1833,7 @@ function LooksPage() {
         const isOn = !builtIn && n === cur;
         return (
           <span class="stm-row-tags">
-            {t && <Swatches t={t} />}
+            {t && <ThemePreviewThumbnail theme={t} fallback={<Swatches t={t} />} manual={sourceFor('theme', n).preview} />}
             {isOn ? (
               <Tag tone="accent">正在用</Tag>
             ) : (
@@ -1800,6 +1853,7 @@ function LooksPage() {
       }}
       locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
       extraOverflowItems={[
+        { key: 'batch-preview', label: '批量生成预览图', onClick: () => setBatchPreviewOpen(true) },
         { key: 'theme-backups', label: '备份管理', onClick: () => setBackupsOpen(true) },
         { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
       ]}
@@ -1815,6 +1869,10 @@ function LooksPage() {
 
   return (
     <div ref={pageRef} class={`stn-page${org ? ' stm-org-page' : ''}`}>
+      {batchPreviewOpen && <ThemePreviewBatch themes={list} close={() => setBatchPreviewOpen(false)} paletteFor={(t) => {
+        const sample = previewStyle(t, themeModsMap.peek()[t.name]?.palette);
+        return sample.hasStyle ? sample.palette : undefined;
+      }} />}
       {!org && (
         <SheetDock class="stm-resource-tabs" role="tablist" aria-label="主题美化导航">
           <button type="button" role="tab" aria-selected={topTab === 'library'} onClick={() => setTopTab('library')}>主题库</button>
@@ -2163,6 +2221,20 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
   const cur = currentStTheme();
   const inUse = !lookOn.value && name === cur;
   const [busy, setBusy] = useState(false);
+  const previewClose = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => { previewClose.current?.(); previewClose.current = null; }, [name]);
+  const preview = async (button: HTMLButtonElement) => {
+    if (!t || previewClose.current) return;
+    const pending = () => {};
+    previewClose.current = pending;
+    try {
+      const { openThemePreview } = await import('./ThemePreview');
+      if (button.isConnected && previewClose.current === pending) {
+        previewClose.current = openThemePreview(t, palMod, () => { previewClose.current = null; });
+      }
+    } catch { toast('error', '预览无法打开，请刷新页面后重试。'); }
+    finally { if (previewClose.current === pending) previewClose.current = null; }
+  };
   const css = t?.custom_css?.trim() ?? '';
   const palMod = themeModsMap.value[name]?.palette;
   const hasPalMod = Boolean(
@@ -2226,28 +2298,22 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
           </>
         }
         note={lookOn.value && t ? LOOK_COPY.willTurnOff : undefined}
-        primaryAction={
-          t && !inUse ? (
-            <button
-              type="button"
-              class="stn-btn stn-btn-primary stn-btn-small stm-detail-primary-btn"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try { await useStTheme(name); } finally { setBusy(false); }
-              }}
-            >
-              启用此主题
-            </button>
-          ) : undefined
-        }
-        secondaryAction={
-          t && nativeDrawersOn.value ? (
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => openDrawer('settings')}>
-              调色与 CSS ↗
-            </button>
-          ) : undefined
-        }
+        primaryAction={t && (
+          <button type="button" class="stn-btn stn-btn-small stm-accent-soft-btn" disabled={busy}
+            aria-haspopup="dialog" style={{flex:'1 1 0',minWidth:0,minHeight:36,justifyContent:'center',gap:5}}
+            onClick={e => void preview(e.currentTarget)}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12S5.5 5 12 5 22 12 22 12 18.5 19 12 19 2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            预览
+          </button>
+        )}
+        secondaryAction={t && !inUse && (
+          <button type="button" class="stn-btn stn-btn-primary stn-btn-small stm-detail-primary-btn"
+            style={{flex:'1 1 0',minWidth:0,minHeight:36,justifyContent:'center'}} disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try { await useStTheme(name); } finally { setBusy(false); }
+            }}>启用此主题</button>
+        )}
         overflowItems={overflowItems}
       >
         {t && (
