@@ -112,6 +112,24 @@ it('restores bundled media glyphs without retaining arbitrary private icons',()=
   expect(r.css).not.toContain('\ueac4');
 });
 
+it('uses only known bundled glyphs for a combined toolbar decoration',()=>{
+  const pair='"\uf002\u00a0\u00a0\u00a0\u00a0\uf142"';
+  fixture(rule('body::after',{content:pair}));
+  expect(previewStyle({name:'demo',custom_css:'fixture'}).css).toContain('content:'+pair+';font-family:"StarPort Symbols"!important');
+  for (const value of ['"\uf002 \ueac4"','"\uf002 x\uf142"','"\uf002\uf002\uf002\uf002\uf002"','"\uf002" url(x)']) {
+    expect(staticDeclaration('content',value)).toBe(false);
+  }
+});
+
+it('retains safe-area inset dimensions but does not allow arbitrary environment data',()=>{
+  expect(staticDeclaration('height','calc(100dvh - var(--bar, 45px) + env(safe-area-inset-bottom, 0px))')).toBe(true);
+  expect(staticDeclaration('padding-top','env(safe-area-inset-top)')).toBe(true);
+  for (const value of ['env(custom)','env(safe-area-inset-top, url(x))','env(safe-area-inset-left, var(--x))',
+    'env(safe-area-inset-top) env(untrusted)','unsafe-env(safe-area-inset-left)']) {
+    expect(staticDeclaration('padding',value)).toBe(false);
+  }
+});
+
 it('resolves author icon families against the local subset, including grouped rules',()=>{
   fixture(rule('.controls::before, .tool::before',{'font-family':'"Font Awesome 6 Free", sans-serif'}),
     rule('.tool::before',{content:'"\uf025"'}),rule('.book::before',{content:'"\uf518"'}),

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.184.js",
-  "css": "dist/style-3.3.2-test.184.css",
+  "js": "dist/entry-3.3.2-test.185.js",
+  "css": "dist/style-3.3.2-test.185.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.184",
+  "version": "3.3.2-test.185",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 美化预览补齐部分主题的镂空图标、字体和折叠思考栏。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 补齐美化预览的楼层状态、图标和字体，支持更多图片格式。单套聊天预览可显示当前角色头像。"
 }

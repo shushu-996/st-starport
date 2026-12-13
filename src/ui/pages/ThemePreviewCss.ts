@@ -31,20 +31,30 @@ function inlinePhoto(value:string) {
   return false;
 }
 
-// Only single icons present in both local preview fonts (including the
+// Only icons present in both local preview fonts (including the
 // bundled media subset) may replace a native icon. Never load author fonts
 // for an unknown private glyph or replace a working icon with a tofu box.
 const localIcon = /^"[\ue209\ue494\ue55d\ue561\uf001\uf002\uf004\uf008\uf009\uf00c\uf00d\uf023\uf024\uf025\uf02e\uf031\uf03e\uf044\uf048\uf049\uf04a\uf04b\uf04c\uf04d\uf04e\uf050\uf051\uf053\uf054\uf058\uf059\uf05a\uf061\uf062\uf06a\uf06e\uf070\uf071\uf074\uf077\uf078\uf09c\uf0a1\uf0c1\uf0c5\uf0c6\uf0c7\uf0c9\uf0ca\uf0eb\uf0ed\uf118\uf11e\uf126\uf13a\uf141\uf142\uf15c\uf1ab\uf1b3\uf1d8\uf1da\uf1de\uf1f8\uf1fc\uf21b\uf234\uf28d\uf2bb\uf2ed\uf2f6\uf303\uf31e\uf4fe\uf509\uf518\uf521\uf558\uf560\uf56b\uf56e\uf56f\uf58d\uf682\uf6e2\uf78c\uf87c]"$/;
+// Some themes combine multiple toolbar glyphs in one pseudo-element.
+// Every glyph must already exist in the bundled subset, never a new font.
+function localIcons(value:string) {
+  if (localIcon.test(value)) return true;
+  if (value.length>32 || !/^"[\ue000-\uf8ff \u00a0]+"$/.test(value)) return false;
+  const glyphs=value.slice(1,-1).replace(/[ \u00a0]/g,'');
+  return glyphs.length>=2 && glyphs.length<=4 && Array.from(glyphs).every(g=>localIcon.test('"'+g+'"'));
+}
 export function staticDeclaration(key:string, value:string):boolean {
   if (!properties.test(key) || key.length>120 || !value || value.length>1500) return false;
+  if (key==='content' && /[\ue000-\uf8ff]/.test(value)) return localIcons(value);
   // CSSOM serializes line breaks in captions as \a. Ignore only LF escapes
   // inside a single quoted string for validation; the original is emitted.
   if ((key==='content'||key.startsWith('--')) && value.length<=512 && /^(?:"[^"\r\n\f]*"|'[^'\r\n\f]*')$/.test(value)) {
     value=value.replace(/\\(?:00000a|0{0,4}a(?![a-f0-9]))/gi,' ');
   }
   if (/[{};<>@\\\x00-\x08\x0b\x0e-\x1f]/.test(value) || /\/\*|\*\/|:\/\/|(?:javascript|data|blob):/i.test(value)) return false;
-  if (key==='content' && /[\ue000-\uf8ff]/.test(value)) return localIcon.test(value);
   for (const m of value.matchAll(/([\w\u0080-\uffff-]+)\s*\(/g)) {
+    // Keep mobile safe-area calculations, not arbitrary env() fallbacks.
+    if (m[1]==='env' && /^env\(\s*safe-area-inset-(?:top|right|bottom|left)\s*(?:,\s*(?:0|\d{1,3}px)\s*)?\)/.test(value.slice(m.index))) continue;
     if (!functions.test(m[1])) return false;
   }
   return !/repeat\(\s*\d{3}|\b\d{5,}(?:px|em|rem|vh|vw|%)/i.test(value);
@@ -96,7 +106,7 @@ export function staticThemeCss(source:string) {
           if (isRoot && k.startsWith('--SmartTheme')) colors.set(k,v);
           declarations.push(k+':'+v+(style.getPropertyPriority(k)?'!important':''));
         }
-        if (localIcon.test(style.getPropertyValue('content').trim())) {
+        if (localIcons(style.getPropertyValue('content').trim())) {
           declarations.push('font-family:"StarPort Symbols"!important','font-weight:900!important');
         }
         const nested = cssRules?.length ? walk(cssRules,depth+1) : '';

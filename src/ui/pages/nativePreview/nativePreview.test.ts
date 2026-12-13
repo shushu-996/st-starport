@@ -5,6 +5,21 @@ import {staticDeclaration} from '../ThemePreviewCss';
 
 describe('offline host samples', () => {
   for (const trt of [false,true]) {
+    it('reflects native generated/user/last-row states on '+(trt?'TRT':'Luker'),async()=>{
+      const t={name:'sample',timer_enabled:true,message_token_count_enabled:true,show_swipe_num_all_messages:true};
+      const sample=await nativeDocument(t,'',0,trt);
+      expect(sample.match(/class="mes_timer">\d+\.\ds</g)).toHaveLength(4);
+      expect(sample.match(/class="tokenCounterDisplay">\d+t</g)).toHaveLength(7);
+      expect(sample.match(/class="swipes-counter">1\u200b\/\u200b1</g)).toHaveLength(3);
+      expect(sample.match(/class="mes last_mes last_swipe swipes_visible" swipeid="1"[^>]*mesid="6" is_user="false"/g)).toHaveLength(1);
+      expect(sample).toMatch(/mesid="1" is_user="true"[^>]*>.*?class="mes_timer"><\/div>/);
+      for (const theme of [{name:'plain'},{...t,timer_enabled:false,message_token_count_enabled:false,show_swipe_num_all_messages:false}]) {
+        const off=await nativeDocument(theme,'',0,trt);
+        expect(off).not.toMatch(/class="(?:mes_timer|tokenCounterDisplay)">\d/);
+        expect(off.match(/class="swipes-counter">\d/g)).toHaveLength(1);
+        expect(off).toContain('class="swipes-counter">2\u200b/\u200b2<');
+      }
+    });
     it('shows just one closed synthetic header for decorated themes on '+(trt?'TRT':'Luker'),async()=>{
       const t={name:'sample'};
       const page=await nativeDocument(t,'.mes_reasoning_header::after{content:var(--caption)}',0,trt);

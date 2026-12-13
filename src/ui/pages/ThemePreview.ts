@@ -1,3 +1,4 @@
+import {closeOnChatChange,visiblePortrait} from './nativePreview/chatPortrait';
 import {preparePreview} from './nativePreview/prepare';
 import type {StTheme} from '../../look/look';
 import {isTrtHost} from '../../tools/trtThemeBatch';
@@ -41,14 +42,23 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const status=root.querySelector('p')!;
   const lens = hasLens(theme);
   let closed=false, cached=false, revision=0;
+  const releaseFrame=()=>{
+    const frame=section.querySelector('iframe');
+    if (!frame) return;
+    frame.onload=null;
+    frame.remove();
+    frame.removeAttribute('srcdoc');
+  };
   const close=()=>{
     if (closed) return;
     closed=true;
     controller.abort();
+    releaseFrame();
     if (dialog.open && dialog.close) dialog.close();
     dialog.remove();
     onClose();
   };
+  closeOnChatChange(close,controller.signal);
   back.onclick=close;
   dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
   dialog.addEventListener('close',close);
@@ -57,7 +67,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   async function show(tab:number) {
     const pass = ++revision;
     for (const [i,b] of Array.from(nav.querySelectorAll('button')).entries()) b.setAttribute('aria-pressed',String(i===tab));
-    section.querySelector('iframe')?.remove();
+    releaseFrame();
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox','');
     status.style.display='grid';
@@ -81,7 +91,8 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     let html: string;
     const isolated=frame as HTMLIFrameElement & {credentialless?:boolean};
     if ('credentialless' in frame) isolated.credentialless=true;
-    try { html=await nativeDocument(theme,style.css,tab,trt,isolated.credentialless ? style.displayImages : []); }
+    try { html=await nativeDocument(theme,style.css,tab,trt,isolated.credentialless ? style.displayImages : [],
+      ()=>closed || pass!==revision || !dialog.isConnected ? undefined : visiblePortrait()); }
     catch {
       if (!closed && pass===revision) status.textContent='未能载入酒馆示例，点上方标签重试。';
       return;

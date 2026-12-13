@@ -33,19 +33,53 @@ function classes(t: StTheme) {
   ].filter(Boolean).join(' ');
 }
 
+// Both host excerpts contain the same seven synthetic messages. Native
+// themes lay out whole cards via :empty, :has() and .last_mes. Populate
+// the slots just as the host would, never from a real chat or theme text.
+function sampleMessages(body:string, t:StTheme) {
+  const rows=body.split('<div class="mes"');
+  const tokens=[56,23,54,7,37,8,42];
+  const seconds=['3.2','','2.8','','2.1','','2.4'];
+  for (let i=1;i<rows.length;i++) {
+    const last=i===rows.length-1;
+    const bot=/^[^>]*is_user="false"/.test(rows[i]);
+    let row=(last ? '<div class="mes last_mes last_swipe swipes_visible" swipeid="1"' : '<div class="mes" swipeid="0"')+rows[i];
+    if (bot && t.timer_enabled===true && seconds[i-1]) {
+      row=row.replace('<div class="mes_timer"></div>','<div class="mes_timer">'+seconds[i-1]+'s</div>');
+    }
+    if (t.message_token_count_enabled===true && tokens[i-1]) {
+      row=row.replace('<div class="tokenCounterDisplay"></div>','<div class="tokenCounterDisplay">'+tokens[i-1]+'t</div>');
+    }
+    if (bot && (last || t.show_swipe_num_all_messages===true)) {
+      row=row.replace('<div class="swipes-counter"></div>','<div class="swipes-counter">'+(last?'2\u200b/\u200b2':'1\u200b/\u200b1')+'</div>');
+    }
+    rows[i]=row;
+  }
+  return rows.join('');
+}
+
 // CSS is the output of previewStyle, never theme.custom_css. Only constant
 // import targets: a theme filename must never become a URL or module path.
-export async function nativeDocument(t: StTheme, css: string, tab: number, trt: boolean, displayImages: readonly {url:string;slot:number}[] = []) {
+export async function nativeDocument(t: StTheme, css: string, tab: number, trt: boolean, displayImages: readonly {url:string;slot:number}[] = [], chatPortrait?:()=>string|undefined) {
   const [host, lens] = await Promise.all([
     trt ? import('./trt') : import('./luker'),
     hasLens(t) ? import('./lens.css.txt?raw').then(m => m.default) : '',
   ]);
   // Some themes put artwork or captions on the collapsed reasoning header.
   // Give only the first synthetic assistant row that state. No chat data.
-  let sample = host.body;
+  let sample = sampleMessages(host.body,t);
   if (/\.mes_reasoning_(?:header(?:_block|_title)?|summary|details)::?(?:before|after)\b/.test(css)) {
     sample = sample.replace('<div class="mes"', '<div class="mes reasoning" data-reasoning-state="done"')
       .replace('<details class="mes_reasoning_details">', '<details class="mes_reasoning_details" data-state="done" data-has-content="true" inert>');
+  }
+  // Only the visible chat frame opts in, after module loading. Do not
+  // replace portraits in the character picker or in any cached document.
+  // Remote fallback art takes precedence: CSS selectors must not be able
+  // to turn private portrait attributes into conditional network requests.
+  const photo=tab===0 && displayImages.length===0 ? chatPortrait?.() : undefined;
+  if (photo && photo.length<1800000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+={0,2}$/.test(photo)) {
+    sample=sample.replaceAll('<div class="mesAvatarWrapper"><div class="avatar"><img src="__AVATAR0__">',
+      '<div class="mesAvatarWrapper"><div class="avatar"><img src="'+photo+'">');
   }
   const body = sample.replace('__MODE__', classes(t))
     .replace('__INPUT__', t.compact_input_area ? 'compact' : '')

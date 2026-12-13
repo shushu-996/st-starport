@@ -1,5 +1,5 @@
 import { describe,it,expect,vi,afterEach } from 'vitest';
-import { fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
+import { boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
 
 const sheet='https://font.example.org/font/result.css';
 const image='https://cdn.example.org/a.png';
@@ -205,5 +205,64 @@ describe('static vector masks',()=>{
       await loadPreviewAssets('@import "'+sheet+'";',new AbortController().signal);
       expect(request).toHaveBeenCalledTimes(size===290000?2:1);
     }
+  });
+});
+
+describe('preview font selection',()=>{
+  const google='https://fonts.googleapis.com/css2?family=Sample&display=swap';
+  const root='https://fonts.gstatic.com/s/sample/v42/';
+  const ttf=(weight:number,style:string)=>'@font-face{font-family:Demo;font-weight:'+weight+';font-style:'+style+';src:url('+root+weight+style+'.ttf)}';
+  it('keeps regular and italic independently and restricts TTF to the public Google font pair',()=>{
+    const css=ttf(700,'normal')+ttf(400,'italic')+ttf(400,'normal');
+    const selected=fontCandidates(css,google);
+    expect(selected.map(f=>f.url)).toEqual([root+'400normal.ttf',root+'400italic.ttf']);
+    expect(fontCandidates(css,sheet)).toEqual([]);
+    expect(fontCandidates(css.replaceAll(root,'./'),sheet)).toEqual([]);
+    expect(fontCandidates(css.replaceAll(root,'https://other.example.org/'),google)).toEqual([]);
+    expect(validTrueType(png)).toBe(false);
+    const truncated=new Uint8Array(76);
+    truncated[1]=1; truncated[5]=4;
+    expect(validTrueType(truncated)).toBe(false);
+  });
+  it('ranks the actual first chat line over unused characters',()=>{
+    const css=face.replace('4E00-9FFF','591C').replace('abc','night')+face.replace('4E00-9FFF','6A58').replace('abc','orange');
+    expect(fontCandidates(css,sheet).map(f=>f.url.split('/').pop())).toEqual(['orange.woff2']);
+  });
+  it('shares the twelve-part budget even with four competing sheets',async()=>{
+    const fetched:string[]=[];
+    vi.stubGlobal('fetch',async(url:string)=>{
+      if (url.endsWith('.css')) {
+        const prefix=url.split('/').pop()![0];
+        const css=Array.from({length:6},(_,i)=>face.replace('abc',prefix+'-'+i)).join('');
+        return response(new TextEncoder().encode(css),'text/css');
+      }
+      fetched.push(url.split('/').pop()![0]);
+      return response(png,'image/png');
+    });
+    await loadPreviewAssets(Array.from('abcd',c=>'@import "'+sheet.replace('result',c)+'";').join(''),new AbortController().signal);
+    expect(fetched.sort().join('')).toBe('aaabbbcccddd');
+  });
+});
+
+describe('static frame formats',()=>{
+  it('checks the GIF canvas and first image rectangle before decoding',()=>{
+    const header=Uint8Array.from(atob('R0lGODlhQAAwAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAAQAAACwAAAAAQAAwAAAIWg=='),c=>c.charCodeAt(0));
+    expect(boundedFrame(header,'image/gif')).toBe(true);
+    header[6]=3;
+    expect(boundedFrame(header,'image/gif')).toBe(false);
+    expect(boundedFrame(header,'image/webp')).toBe(false);
+  });
+  it('bounds the WebP canvas, checks the RIFF length, and never passes denied images through',async()=>{
+    const data=new Uint8Array(30),v=new DataView(data.buffer);
+    v.setUint32(0,0x52494646);v.setUint32(4,22,true);v.setUint32(8,0x57454250);
+    v.setUint32(12,0x56503858);v.setUint32(16,10,true);
+    expect(boundedFrame(data,'image/webp')).toBe(true);
+    data[26]=1;
+    expect(boundedFrame(data,'image/webp')).toBe(false);
+    expect(boundedFrame(data.slice(0,29),'image/webp')).toBe(false);
+    vi.stubGlobal('fetch',async()=>{throw new TypeError('denied')});
+    const result=await loadPreviewAssets(['webp','gif'].map(ext=>'a{background:url('+image.replace('png',ext)+')}').join(''),new AbortController().signal);
+    expect(result.displayImages).toEqual([]);
+    expect(result.skipped).toBe(2);
   });
 });
