@@ -1,8 +1,8 @@
 import { previewAssetHosts } from './nativePreview/assets';
 import { exportThemes } from '../../tools/themeExport';
 import { ThemePreviewThumbnail } from './ThemePreviewThumbnail';
-import { ThemePreviewBatch } from './ThemePreviewBatch';
-import { previewStyle } from './ThemePreviewStyle';
+import { selectedThemes } from '../../core/themeGroupPick';
+import { openPreviewBatch } from './ThemePreviewBatch';
 import { ThemeBackupManager } from './ThemeBackupManager';
 import { SheetDock } from '../SheetDock';
 import { registerCardLocalGuard } from './CardLocalNav';
@@ -1636,7 +1636,6 @@ function subModeFromLooksRoute(top: LooksTopTab, style: LooksStyleTab): LooksSub
 }
 
 function LooksPage() {
-  const [batchPreviewOpen, setBatchPreviewOpen] = useState(false);
   const [backupsOpen, setBackupsOpen] = useState(false);
   useThemes();
   void sourcesTick.value;
@@ -1660,14 +1659,12 @@ function LooksPage() {
   };
   useEffect(() => {
     if (!reqTop) return;
-    setBatchPreviewOpen(false);
     setBackupsOpen(false);
     setTopTabState(reqTop);
     requestedLooksTopTab.value = null;
   }, [reqTop]);
   useEffect(() => {
     if (!reqSub) return;
-    setBatchPreviewOpen(false);
     setBackupsOpen(false);
     const mapped = looksRouteFromSubMode(reqSub);
     setTopTabState(mapped.top);
@@ -1829,9 +1826,17 @@ function LooksPage() {
       selectedName={desktopSplit ? selectedTheme : null}
       onSelectItem={openThemePick}
       exportOnly={exportOnly}
+      onPreviewSelected={names => {
+        const themes = selectedThemes(themeByName, names);
+        if (!themes) {
+          toast('warning', '主题列表有变化，请重新选择。');
+          return;
+        }
+        openPreviewBatch(themes, true);
+      }}
       onExportSelected={async names => {
-        const themes = names.map(n => themeByName.get(n)).filter(t => t !== undefined);
-        if (themes.length !== names.length) {
+        const themes = selectedThemes(themeByName, names);
+        if (!themes) {
           toast('warning', '主题列表有变化，请重新选择。');
           return;
         }
@@ -1875,7 +1880,7 @@ function LooksPage() {
       locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
       extraOverflowItems={[
         { key: 'export-themes', label: '导出主题…', disabled: !list.length, onClick: () => { setExportOnly(true); orgCtrl.start(); } },
-        { key: 'batch-preview', label: '批量生成预览图', onClick: () => setBatchPreviewOpen(true) },
+        { key: 'batch-preview', label: '批量生成全部预览图', disabled: !list.length, onClick: () => openPreviewBatch(list, false) },
         { key: 'theme-backups', label: '备份管理', onClick: () => setBackupsOpen(true) },
         { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
       ]}
@@ -1891,10 +1896,6 @@ function LooksPage() {
 
   return (
     <div ref={pageRef} class={`stn-page${org ? ' stm-org-page' : ''}`}>
-      {batchPreviewOpen && <ThemePreviewBatch themes={list} close={() => setBatchPreviewOpen(false)} paletteFor={(t) => {
-        const sample = previewStyle(t, themeModsMap.peek()[t.name]?.palette);
-        return sample.hasStyle ? sample.palette : undefined;
-      }} />}
       {!org && (
         <SheetDock class="stm-resource-tabs" role="tablist" aria-label="主题美化导航">
           <button type="button" role="tab" aria-selected={topTab === 'library'} onClick={() => setTopTab('library')}>主题库</button>

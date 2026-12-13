@@ -15,3 +15,15 @@ export function toggleThemeGroup(current: string[], members: readonly string[]):
   }
   return [...next];
 }
+
+// Resolve once before starting a batch. A stale selection must never expand to all themes.
+export function selectedThemes<T extends {name:string}>(byName: ReadonlyMap<string,T>, names: readonly string[]): T[] | undefined {
+  if (!names.length) return;
+  const result:T[] = [];
+  for (const name of new Set(names)) {
+    const theme = byName.get(name);
+    if (!theme) return;
+    result.push(theme);
+  }
+  return result;
+}

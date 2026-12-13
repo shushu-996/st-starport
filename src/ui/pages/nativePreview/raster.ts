@@ -4,7 +4,7 @@ import type {PreviewPalette} from '../ThemePreviewStyle';
 import {nativeDocument, hasLens} from './index';
 import {preparePreview} from './prepare';
 
-type Ready = {css:string; missing?:string; artwork?:number; hasPalette?:boolean; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
+type Ready = {noPictures?:boolean; css:string; missing?:string; artwork?:number; hasPalette?:boolean; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
 const maxBytes=36*1024;
 // Tall portrait crop: at 390 px a photo-style avatar can fill a whole
 // 480 px card. Keep both chrome bars and several messages visible together.
@@ -61,7 +61,7 @@ export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalett
   // A failed font, icon or secondary background must not discard a usable
   // native scene. Keep the exact same sanitized output as the open viewer.
   const issue=style.partial ? (style.missing || '部分素材')+'未载入' : undefined;
-  if (!hasLens(theme) && !style.hasStyle) {
+  if (style.noPictures || (!hasLens(theme) && !style.hasStyle)) {
     return {issue:issue || '未识别到可预览的样式'};
   }
   const trt=Boolean((window as Window & {__TAURITAVERN__?:unknown}).__TAURITAVERN__);

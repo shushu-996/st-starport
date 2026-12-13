@@ -48,6 +48,16 @@ html.stn-look #stm-preview-batch {
   background:var(--pb-soft); color:var(--pb-fg); border-radius:10px; padding:6px 10px; font:13px/1.5 system-ui,sans-serif;
 }
 
-/* Hide list thumbnail refreshes behind a steady surface during the batch. */
-#stm-preview-batch[data-running="true"]::backdrop { background:#242329; backdrop-filter:none }
 #stm-preview-batch[data-running="true"] p { font-variant-numeric:tabular-nums }
+button#stm-preview-progress {
+  all:unset; box-sizing:border-box; position:fixed; right:8px; top:calc(14dvh + env(safe-area-inset-top));
+  z-index:2147483500; overflow:hidden; cursor:pointer; display:flex; gap:7px; align-items:center;
+  min-height:40px; padding:0 13px; border-radius:16px; background:var(--stnd-bg2,#292a32);
+  color:var(--stnd-text1,#fff); font:600 13px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  border:1px solid var(--stnd-line,#8885); box-shadow:0 3px 14px #0002; touch-action:manipulation;
+}
+button#stm-preview-progress > i {
+  display:block; position:absolute; inset:auto auto 0 0; height:3px;
+  background:var(--stnd-accent,#80b9ff); pointer-events:none;
+}
+button#stm-preview-progress:focus-visible { outline:2px solid currentColor }

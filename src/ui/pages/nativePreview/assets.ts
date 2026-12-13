@@ -94,7 +94,7 @@ export function previewAssetHosts(css:string):string[] {
   return [...hosts];
 }
 
-type Budget = { left:number };
+type Budget = { left:number; limited?:boolean };
 async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal, onDenied?:()=>void, onUnavailable?:()=>void, on503?:()=>void) {
   if (signal.aborted || budget.left<=0) return;
   let response: Response;
@@ -106,6 +106,7 @@ async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:A
     if (err instanceof TypeError || signal.aborted) onDenied?.();
     return;
   }
+  if (response.status===429) budget.limited=true;
   if (response.status===503) on503?.();
   // Only retry explicit transient gateway failures. Never retry a 4xx,
   // rejected MIME, oversized payload, a redirect, or a rate-limit response.
@@ -173,8 +174,9 @@ export function pngPoster(data:Uint8Array) {
     }
     if (tag===0x49444154) hasImage=true;
     if (tag===0x49454e44) {
-      if (end!==data.length || !hasImage) return;
-      return poster ? poster.subarray(0,offset) : data;
+      // Some editors append metadata after IEND. Never embed those bytes.
+      if (end!==i+12 || !hasImage || v.getUint32(i+8)!==0xae426082) return;
+      return poster ? poster.subarray(0,offset) : end===data.length ? data : data.subarray(0,end);
     }
     i=end;
   }
@@ -327,7 +329,7 @@ export function validWoff2(data:Uint8Array) {
   return v.getUint32(0)===0x774f4632 && v.getUint32(8)===data.length && v.getUint32(16)>0 && v.getUint32(16)<=4*MiB;
 }
 
-// One batch, one account. Retain only checked, self-contained images.
+// One account at a time. Retain only checked, self-contained images.
 // Re-check the disclosed host before lookup and never cache failures.
 export class BatchPictures {
   private entries=new Map<string,string>();
@@ -345,8 +347,16 @@ export class BatchPictures {
   }
 }
 
+let shared: {owner:string; expires:number; pictures:BatchPictures} | undefined;
+export function previewPictures(owner:string) {
+  if (!owner) return new BatchPictures();
+  if (!shared || owner!==shared.owner || Date.now()>=shared.expires)
+    shared={owner,expires:Date.now()+5*60_000,pictures:new BatchPictures()};
+  return shared.pictures;
+}
+
 export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[],
-  mode:'viewer'|'thumbnail'='thumbnail', batch?:BatchPictures) {
+  mode:'viewer'|'thumbnail'|'draft'='thumbnail', batch?:BatchPictures) {
   const input=raw.slice(0,previewCssLimit);
   const embedded=new Map<string,number>();
   // Extract data URLs before the CSS parser expands shorthands. Local
@@ -358,17 +368,19 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
       return 'var(--stn-preview-img-'+embedded.get(key)+',none)';
     });
   const p=plan(css,mode==='viewer'?12:maxSheets), images=new Map<string,string>();
-  const imageBudget={left:12*MiB}, fontBudget={left:mode==='viewer'?24*MiB:12*MiB};
+  const imageBudget:Budget={left:12*MiB}, fontBudget={left:mode==='viewer'?24*MiB:12*MiB};
   const down=new Set<string>();
   const displayImages: {url:string; slot:number}[]=[];
   const loadedSheets=new Set<Asset>();
   let remainingParts=mode==='viewer'?48:12;
-  const control=new AbortController(), stop=()=>control.abort();
+  const control=new AbortController(), fontControl=new AbortController();
+  const stop=()=>{control.abort();fontControl.abort();};
   if (signal.aborted) stop();
   signal.addEventListener('abort',stop,{once:true});
   // The viewer can already show the local sheet while a cold image host
   // connects. Keep batch timeouts and concurrency independent of that UI.
-  const timer=setTimeout(stop,mode==='viewer' ? 35000 : 10000);
+  const timer=setTimeout(stop,mode==='viewer' ? 35000 : batch ? 25000 : 10000);
+  const fontTimer=setTimeout(()=>fontControl.abort(),3500);
   // A font sheet can itself require several sequential subset downloads.
   // Never let font sheets occupy all three workers while art is waiting.
   // Round-robin image origins so one slow gallery cannot hide the others.
@@ -376,9 +388,10 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   for (const a of p.urls.values()) {
     const host=new URL(a.url).hostname;
     if (displayedHosts && !displayedHosts.includes(host)) continue;
-    if (a.font) { sheets.push(a); continue; }
+    if (a.font) { if (mode!=='draft') sheets.push(a); continue; }
     const cached=batch?.get(a.url);
     if (cached && !signal.aborted) { images.set(a.url,cached); continue; }
+    if (mode==='draft') continue;
     if (!galleries.has(host)) galleries.set(host,[]);
     galleries.get(host)!.push(a);
   }
@@ -388,10 +401,35 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   // Reserve a fair share before the workers race. Previously the first
   // two sheets could exhaust all twelve slots, starving later families.
   const share=Math.min(mode==='viewer'?48:fontParts,Math.floor(remainingParts/Math.max(1,sheets.length)));
+  const totalImages=[...p.urls.values()].filter(a=>!a.font).length;
+  const keep=(url:string,value:string)=>{
+    if (control.signal.aborted) return;
+    images.set(url,value);
+    batch?.put(url,value);
+  };
   const sheetOrder=sheets.slice(),extra=new Map<Asset,Face[]>();
   const retry:Asset[]=[];
+  // Leave time for other pictures when the first few connections stall.
+  // A timed-out GET gets at most one more turn after the rest of the gallery.
+  async function picture(a:Asset,mime:RegExp,max:number,retrying:boolean) {
+    const request=new AbortController();
+    const cancel=()=>request.abort();
+    control.signal.addEventListener('abort',cancel,{once:true});
+    const timed=!retrying && pictures.length>2 && !!batch;
+    const timer=timed ? setTimeout(cancel,7000) : undefined;
+    let delayed=false;
+    try {
+      return await read(a.url,mime,max,imageBudget,request.signal,
+        ()=>{if (!request.signal.aborted || control.signal.aborted) displayOnly(a);},
+        retrying ? undefined : ()=>{delayed=true;},()=>down.add(a.url));
+    } finally {
+      clearTimeout(timer);
+      control.signal.removeEventListener('abort',cancel);
+      if (!retrying && !control.signal.aborted && (delayed || request.signal.aborted)) retry.push(a);
+    }
+  }
   function displayOnly(a:Asset) {
-    if (!signal.aborted && !vectorType.test(a.url) && (!frameType.test(a.url) || mode==='viewer')) displayImages.push({url:a.url,slot:a.slot});
+    if (!signal.aborted && !images.has(a.url) && !displayImages.some(x=>x.url===a.url) && !vectorType.test(a.url) && (!frameType.test(a.url) || mode==='viewer')) displayImages.push({url:a.url,slot:a.slot});
   }
   const localVars:string[]=[];
   async function decodeEmbedded() {
@@ -413,9 +451,9 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     async function part() {
       while(cursor<faces.length) {
         const f=faces[cursor++];
-        if (control.signal.aborted) break;
+        if (fontControl.signal.aborted) break;
         try {
-          const w=await read(f.url,f.ttf ? /^font\/ttf$/ : /^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/,f.ttf?12*MiB:2*MiB,fontBudget,control.signal);
+          const w=await read(f.url,f.ttf ? /^font\/ttf$/ : /^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/,f.ttf?12*MiB:2*MiB,fontBudget,fontControl.signal);
           if (!w || !(f.ttf ? validTrueType(w.data) : validWoff2(w.data))) continue;
           const format=f.ttf?'truetype':'woff2',mime=f.ttf?'ttf':'woff2';
           loadedSheets.add(a);
@@ -428,16 +466,18 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   }
   async function worker(preferFont=false, retrying=false) {
     while (!control.signal.aborted) {
-      const a=preferFont ? sheets.shift() ?? pictures.shift() : pictures.shift() ?? sheets.shift();
-      if (!a) return;
+      const a=preferFont ? sheets.shift() : pictures.shift();
+      if (!a || (a.font && fontControl.signal.aborted)) return;
       try {
         if (a.direct) {
-          const f=await read(a.url,/^(?:font\/(?:ttf|otf|woff2)|application\/(?:octet-stream|font-woff2|x-font-ttf|x-font-opentype))$/,12*MiB,fontBudget,control.signal);
-          if(!f||control.signal.aborted) continue;
+          const f=await read(a.url,/^(?:font\/(?:ttf|otf|woff2)|application\/(?:octet-stream|font-woff2|x-font-ttf|x-font-opentype))$/,12*MiB,fontBudget,fontControl.signal);
+          if(!f||fontControl.signal.aborted) continue;
           const mime=validWoff2(f.data)?'woff2':validTrueType(f.data)?'ttf':f.data.length>12 && new DataView(f.data.buffer).getUint32(0)===0x4f54544f?'otf':'';
           if(!mime) continue;
           // Decode in the browser without registering the face on the host.
-          await new FontFace('sample',Uint8Array.from(f.data)).load();
+          const face=new FontFace('sample',Uint8Array.from(f.data));
+          await Promise.race([face.load(),new Promise<void>(resolve=>fontControl.signal.addEventListener('abort',()=>resolve(),{once:true}))]);
+          if (fontControl.signal.aborted) return;
           const src='url(data:font/'+mime+';base64,'+encode(f.data)+')';
           // Avoid duplicating large CJK files for repeated declarations.
           for(const descriptors of new Set(a.direct)) {
@@ -446,7 +486,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
           }
           loadedSheets.add(a);
         } else if (a.font) {
-          const sheet=await read(a.url,/^text\/css$/,384*1024,fontBudget,control.signal);
+          const sheet=await read(a.url,/^text\/css$/,384*1024,fontBudget,fontControl.signal);
           if (!sheet) continue;
           const faces=fontCandidates(new TextDecoder().decode(sheet.data),a.url,mode==='viewer'?48:fontParts)
             .filter(f=>!displayedHosts || displayedHosts.includes(new URL(f.url).hostname));
@@ -456,33 +496,39 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
           // Vector files require readable bytes, even in the full viewer.
           // Never pass a remote SVG through a direct-display fallback.
           if (vectorType.test(a.url)) {
-            const icon=await read(a.url,/^image\/svg\+xml$/,32768,imageBudget,control.signal,undefined,retrying ? undefined : ()=>retry.push(a),()=>down.add(a.url));
+            const icon=await picture(a,/^image\/svg\+xml$/,32768,retrying);
             const png=icon && await rasterVector(icon.data,control.signal);
-            if (png) images.set(a.url,'url("'+png+'")');
+            if (png) keep(a.url,'url("'+png+'")');
             continue;
           }
           if (frameType.test(a.url)) {
-            const file=await read(a.url,/^image\/(?:gif|webp)$/,3*MiB,imageBudget,control.signal,()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a),()=>down.add(a.url));
+            const file=await picture(a,/^image\/(?:gif|webp)$/,3*MiB,retrying);
             const still=file && await staticFrame(file,control.signal);
-            if (still) images.set(a.url,still);
+            if (still) keep(a.url,still);
             continue;
           }
-          const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,
-            ()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a),()=>down.add(a.url));
+          const file=await picture(a,/^image\/(?:png|jpeg)$/,3*MiB,retrying);
           if (!file) continue;
           const data=file.type==='image/png' ? pngPoster(file.data) : staticImage(file.data,file.type) ? file.data : undefined;
           if (data) {
             const image=await previewImage({data,type:file.type},control.signal);
-            if (image) images.set(a.url,image);
+            if (image) keep(a.url,image);
           }
         }
       } catch { /* Skip an interrupted response. */ }
     }
   }
   try {
-    const workers=[worker(),worker(),worker(true),decodeEmbedded()];
-    if (mode==='viewer' && pictures.length) workers.push(worker(),worker());
-    await Promise.all(workers);
+    const artReady=Promise.all([worker(),worker(),worker(),decodeEmbedded()]);
+    const fontsReady=(async()=>{
+      await Promise.all([worker(true),worker(true)]);
+      for (const a of sheetOrder) {
+        if (remainingParts<=0 || fontControl.signal.aborted) break;
+        const spare=extra.get(a);
+        if (spare) await loadFaces(a,spare.slice(0,remainingParts));
+      }
+    })();
+    await artReady;
     if (retry.length && !control.signal.aborted) {
       await new Promise<void>(resolve=>{
         const finish=()=>{clearTimeout(wait);control.signal.removeEventListener('abort',finish);resolve();};
@@ -494,24 +540,19 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
         await Promise.all([worker(false,true),worker(false,true),worker(false,true)]);
       }
     }
-    // Redistribute unused slots in stylesheet order, not response order.
-    for (const a of sheetOrder) {
-      if (remainingParts<=0 || control.signal.aborted) break;
-      const spare=extra.get(a);
-      if (spare) await loadFaces(a,spare.slice(0,remainingParts));
-    }
+    await fontsReady;
     // The shared fetch deadline may expire before a queued image even gets
     // a turn. The isolated viewer can still display it, unlike the canvas.
-    if (control.signal.aborted && !signal.aborted) pictures.forEach(displayOnly);
+    if (control.signal.aborted && !signal.aborted) [...pictures,...retry].forEach(displayOnly);
   }
-  finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
-  if (batch && !signal.aborted) for (const [url,value] of images) batch.put(url,value);
+  finally { clearTimeout(timer); clearTimeout(fontTimer); signal.removeEventListener('abort',stop); }
   const tasksForPlan=Array.from(p.urls.values());
   const loaded=images.size+loadedSheets.size;
   const vars=localVars.slice();
   for (const [url,value] of images) vars.push('--stn-preview-img-'+p.urls.get(url)!.slot+':'+value);
   const fallback=new Set(displayImages.map(({url})=>url));
   return {
+    limited:!!imageBudget.limited, totalImages, loadedImages:images.size, timedOut:control.signal.aborted && !signal.aborted,
     outage:[...down].some(url=>!images.has(url)),displayImages,
     css:css.replace(resources,(_,imported:string,a:string,b:string,c:string)=>{
       const url=a||b||c;

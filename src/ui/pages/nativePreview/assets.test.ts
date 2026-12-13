@@ -339,3 +339,59 @@ it('shares only successful images within an authorized batch',async()=>{
   await run(new BatchPictures());
   expect(request).toHaveBeenCalledTimes(3);
 });
+
+describe('preview and batch image sharing',()=>{
+  afterEach(()=>vi.useRealTimers());
+  it('does not request any missing resources for a draft and reuses the final art in a batch',async()=>{
+    const cache=new BatchPictures();
+    const request=vi.fn(async()=>response(png,'image/png'));
+    vi.stubGlobal('fetch',request);
+    const signal=new AbortController().signal;
+    const hosts=['cdn.example.org','font.example.org'];
+    expect((await loadPreviewAssets(input,signal,hosts,'draft',cache)).imageCount).toBe(0);
+    expect(request).not.toHaveBeenCalled();
+    await loadPreviewAssets(input,signal,[hosts[0]],'viewer',cache);
+    expect((await loadPreviewAssets(input,signal,hosts,'draft',cache)).imageCount).toBe(1);
+    expect((await loadPreviewAssets(input,signal,[hosts[0]],'thumbnail',cache)).imageCount).toBe(1);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('bounds slow fonts separately and waits for artwork beyond ten seconds in a batch',async()=>{
+    vi.useFakeTimers();
+    let stopped=false;
+    vi.stubGlobal('fetch',(url:string,init:RequestInit)=>new Promise<Response>((resolve,reject)=>{
+      if(url===image) setTimeout(()=>resolve(response(png,'image/png')),14000);
+      init.signal?.addEventListener('abort',()=>{if (url===sheet) stopped=true;reject(new Error('aborted'));});
+    }));
+    const task=loadPreviewAssets(input,new AbortController().signal,previewAssetHosts(input),'thumbnail',new BatchPictures());
+    await vi.advanceTimersByTimeAsync(3600);
+    expect(stopped).toBe(true);
+    await vi.advanceTimersByTimeAsync(10500);
+    expect(await task).toMatchObject({imageCount:1,totalImages:1,missingFont:true,missingImage:false});
+  });
+  it('only retains bytes through a complete PNG end marker',()=>{
+    const extra=Uint8Array.from([...png,1,2,3]);
+    expect(pngPoster(extra)).toEqual(png);
+    extra[png.length-1]=0;
+    expect(pngPoster(extra)).toBeUndefined();
+  });
+});
+
+it('moves stalled images behind the rest of a large batch and retries only those images',async()=>{
+  vi.useFakeTimers();
+  try {
+    const seen=new Map<string,number>();
+    const urls=Array.from({length:12},(_,i)=>image.replace('a.png',i+'.png'));
+    vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{
+      const n=seen.get(url)||0;
+      seen.set(url,n+1);
+      if (n===0 && urls.indexOf(url)<3)
+        return new Promise<Response>((_,reject)=>init.signal?.addEventListener('abort',()=>reject(new Error('late'))));
+      return response(png,'image/png');
+    });
+    const task=loadPreviewAssets(urls.map(u=>'a{background:url('+u+')}').join(''),new AbortController().signal,
+      ['cdn.example.org'],'thumbnail',new BatchPictures());
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await task).toMatchObject({loadedImages:12,missingImage:false});
+    expect(urls.map(u=>seen.get(u))).toEqual([2,2,2,1,1,1,1,1,1,1,1,1]);
+  } finally {vi.useRealTimers();}
+});

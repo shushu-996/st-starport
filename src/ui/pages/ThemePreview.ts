@@ -2,13 +2,15 @@ import {closeOnChatChange,visiblePortrait} from './nativePreview/chatPortrait';
 import {preparePreview} from './nativePreview/prepare';
 import type {StTheme} from '../../look/look';
 import {isTrtHost} from '../../tools/trtThemeBatch';
-import {cacheThemePreview} from '../../tools/themePreviewThumb';
+import {previewPictures} from './nativePreview/assets';
+import {thumbOwner,cacheThemePreview} from '../../tools/themePreviewThumb';
 import {previewStyle,previewSurface,type PreviewPalette} from './ThemePreviewStyle';
 import {hasLens, lensPalette, nativeDocument} from './nativePreview';
 
 const heads = ['聊天','预设','角色选择'];
 export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined, onClose:()=>void, displayedHosts:readonly string[]) {
   const trt = isTrtHost();
+  const pictures=previewPictures(thumbOwner());
   const controller = new AbortController();
   let pending:ReturnType<typeof preparePreview>|undefined;
   let local:ReturnType<typeof preparePreview>|undefined;
@@ -92,7 +94,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     if (displayedHosts.length) draftTimer=setTimeout(async()=>{
       if (finished || !current()) return;
       try {
-        const draft=await (local ??= preparePreview(theme,mods,controller.signal,[]));
+        const draft=await (local ??= preparePreview(theme,mods,controller.signal,displayedHosts,'draft',pictures));
         if (!draft || finished || !current() || !draft.hasStyle) return;
         const html=await nativeDocument(theme,draft.css,tab,trt);
         if (finished || !current()) return;
@@ -103,12 +105,12 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
         footer.textContent='静态示例 · 正在加载外部素材…';
       } catch { /* Continue with the final document. */ }
     },600);
-    const style=await (pending ??= preparePreview(theme,mods,controller.signal,displayedHosts,'viewer'));
+    const style=await (pending ??= preparePreview(theme,mods,controller.signal,displayedHosts,'viewer',pictures));
     finished=true;
     if (!style || !current()) return;
     clearTimeout(draftTimer);
     paint(style.palette);
-    const detail=style.outage?'图床挂了（503）':style.partial?(style.missing || '部分素材')+'未完全载入':style.remote?'已加载主题素材':'不切换当前主题';
+    const detail=style.partial?(style.missing || '部分素材')+'未完全载入'+(style.outage?'（503）':''):style.remote?'已加载主题素材':'不切换当前主题';
     footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail+saved;
     if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {
       releaseFrame();

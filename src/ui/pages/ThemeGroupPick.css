@@ -57,3 +57,9 @@ html[data-stm-surface="dark"] [data-theme-organize] .stm-theme-group-check[aria-
   white-space:nowrap;
 }
 [data-theme-organize][data-export-only] .stm-org-row { padding-inline:12px }
+
+[data-theme-organize] .stm-org-bottombar[data-preview-selection] { flex-wrap:wrap; }
+[data-theme-organize] .stm-org-bottombar > button.stn-btn.stm-org-preview {
+  flex: 1 0 100%;
+  min-height: 40px;
+}

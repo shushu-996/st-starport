@@ -577,6 +577,7 @@ export interface LazyFolderListProps {
   /** 是否在顶部 ⋯ 菜单里收纳智能系列归类建议（世界书库 / 主题库启用） */
   showOverflowMenu?: boolean;
   extraOverflowItems?: DetailOverflowItem[];
+  onPreviewSelected?: (names: string[]) => void;
   onExportSelected?: (names: string[]) => Promise<void>;
   exportOnly?: boolean;
   /** 是否显示未分组搜索标签等额外提示 */
@@ -611,6 +612,7 @@ export function LazyFolderList({
   organize,
   showOverflowMenu = false,
   extraOverflowItems,
+  onPreviewSelected,
   onExportSelected,
   exportOnly = false,
   searchPlaceholder,
@@ -1448,7 +1450,13 @@ export function LazyFolderList({
         )}
         {filterBar && <div class="stm-org-filters">{filterBar}</div>}
         {listContent}
-        <div class="stm-org-bottombar" role="toolbar" aria-label={`批量整理${label}`}>
+        <div class="stm-org-bottombar" data-preview-selection={(!exportOnly && !!onPreviewSelected) || undefined} role="toolbar" aria-label={`批量整理${label}`}>
+          {!exportOnly && onPreviewSelected && (
+            <button type="button" class="stn-btn stn-btn-small stm-org-preview" disabled={!picked.length || busy || exporting}
+              onClick={() => onPreviewSelected(picked)}>
+              生成预览图{picked.length ? `（${picked.length} 套）` : ''}
+            </button>
+          )}
           <button type="button" class="stn-btn stn-btn-small" disabled={exporting || !names.length} onClick={() => setPicked(allPicked ? [] : names)}>
             {allPicked ? '取消全选' : '全选'}
           </button>
