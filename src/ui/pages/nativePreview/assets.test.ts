@@ -1,5 +1,5 @@
 import { describe,it,expect,vi,afterEach } from 'vitest';
-import { BatchPictures, pngPoster, boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
+import { BatchPictures, pngPoster, boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, previewImagePaths, staticAssetUrl, staticImage, validWoff2 } from './assets';
 
 const sheet='https://font.example.org/font/result.css';
 const image='https://cdn.example.org/a.png';
@@ -55,6 +55,48 @@ describe('on-click preview assets',()=>{
     c.abort();
     await loadPreviewAssets(input,c.signal);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('known image gallery migration',()=>{
+  const old='https://i.mji.rip/2024/03/09/'+'a'.repeat(32)+'.png';
+  const current=old.replace('i.mji.rip','i.mij.rip');
+  const css='body{background:url("'+old+'")} .mes::after{background-image:url('+current+')}';
+  it('discloses, fetches and caches the same canonical path across viewer and batch',async()=>{
+    const request=vi.fn(async()=>response(png,'image/png'));
+    vi.stubGlobal('fetch',request);
+    const hosts=previewAssetHosts(css), batch=new BatchPictures();
+    expect(hosts).toEqual(['i.mij.rip']);
+    expect(request).not.toHaveBeenCalled();
+    for(const mode of ['viewer','thumbnail','draft'] as const) {
+      const result=await loadPreviewAssets(css,new AbortController().signal,hosts,mode,batch);
+      expect(result).toMatchObject({totalImages:1,loadedImages:1,displayImages:[],skipped:0});
+      expect(result.css.match(/var\(--stn-preview-img-0\)/g)).toHaveLength(2);
+      expect(result.css+result.fonts).not.toContain('https:');
+    }
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(current,expect.objectContaining({redirect:'error',credentials:'omit',mode:'cors',referrerPolicy:'no-referrer'}));
+  });
+  it('restricts display-only fallback to the disclosed destination',async()=>{
+    const request=vi.fn(async()=>{throw new TypeError('no CORS')});
+    vi.stubGlobal('fetch',request);
+    const signal=new AbortController().signal;
+    expect((await loadPreviewAssets(css,signal,['i.mji.rip'])).displayImages).toEqual([]);
+    expect(request).not.toHaveBeenCalled();
+    expect((await loadPreviewAssets(css,signal,['i.mij.rip'])).displayImages).toEqual([{url:current,slot:0}]);
+  });
+  it('leaves unrelated origins, unsupported paths, comments and local addresses untouched',()=>{
+    const wrap=(path:string)=>"body{background-image:url( '"+path+"' )}";
+    for(const path of [old+'?token=1',old+'#a',old.replace('https:','http:'),old.replace('rip/','rip.example.org/'),
+      old.replace('.png','.woff2'),old.replace('2024','custom'),old.replace('a'.repeat(32),'logo')]){
+      expect(previewImagePaths(wrap(path))).toBe(wrap(path));
+    }
+    expect(previewImagePaths('/*'+css+'*/')).toBe('/*'+css+'*/');
+    expect(previewImagePaths(wrap(old))).toBe(wrap(current));
+    for (const hostname of ['i.mji.rip','i.mij.rip']) {
+      vi.stubGlobal('location',{hostname});
+      expect(previewImagePaths(wrap(old))).toBe(wrap(old));
+    }
   });
 });
 

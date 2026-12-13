@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.193.js",
-  "css": "dist/style-3.3.2-test.193.css",
+  "js": "dist/entry-3.3.2-test.194.js",
+  "css": "dist/style-3.3.2-test.194.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.193",
+  "version": "3.3.2-test.194",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 批量生成主题预览图时，会自动跳过已有图片。中途停止或刷新页面后，重新打开就能继续剩余任务，缺少素材或生成失败的主题可以单独重试。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 批量预览新增效果差异提示。修复部分旧图床跳转，主题预览跳过开场动画，直接显示页面。"
 }

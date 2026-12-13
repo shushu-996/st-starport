@@ -1,7 +1,7 @@
 import {afterEach, describe,it,expect,vi} from 'vitest';
 import {literalColor,previewStyle} from './ThemePreviewStyle';
 import {previewDocument} from './ThemePreviewScenes';
-import {previewCssLimit,staticDeclaration} from './ThemePreviewCss';
+import {hasIntroCandidate,previewCssLimit,staticDeclaration} from './ThemePreviewCss';
 
 // Node has no browser CSS parser. Exercise serialization with parsed CSSOM
 // entries, including shorthand var() and nested conditional rules.
@@ -154,9 +154,43 @@ it('recovers pending mask and layered position shorthands from CSSOM',()=>{
 it('skips a full-screen fading intro but keeps persistent artwork and buttons',()=>{
   const props={position:'fixed',width:'100vw',height:'100vh','animation-name':'intro','animation-fill-mode':'forwards'};
   fixture(rule('html::after',props),rule('.decoration',{...props,'animation-iteration-count':'infinite'}),
-    rule('.button',{...props,width:'20px'}),{type:7,name:'intro',cssRules:[{keyText:'100%',style:{opacity:'0'}}]});
+    rule('.button',{...props,width:'20px'}),{type:7,name:'intro',cssRules:[{keyText:'100%',style:rule('',{opacity:'0'}).style}]});
   const source='html::after{position:fixed;animation:intro 1s forwards}@keyframes intro{to{opacity:0}}';
   const {css}=previewStyle({name:'scene',custom_css:source});
   expect(css).toMatch(/html::after[{][^}]*display:none!important/);
   expect(css.match(/display:none!important/g)).toHaveLength(1);
+});
+
+it('opens the sample directly, including a delayed slide-out and separate fade-in',()=>{
+  fixture(rule('html::before',{position:'absolute',transform:'translateY(0)','animation-name':'move','animation-fill-mode':'both'}),
+    rule('#chat',{visibility:'hidden',opacity:'0',filter:'blur(8px)','animation-name':'open','animation-fill-mode':'forwards'}),
+    {type:7,name:'move',cssRules:[{keyText:'100%',style:rule('',{transform:'translateY(-110vh)'}).style}]},
+    {type:7,name:'open',cssRules:[{keyText:'to',style:rule('',{visibility:'visible',opacity:'1',filter:'none','background-image':'url(https://outside.invalid)'}).style}]});
+  const source='#chat{animation:open 10s 20s forwards}@keyframes open{to{opacity:1}}';
+  const {css}=previewStyle({name:'not a theme name',custom_css:source});
+  expect(css).toContain('transform:translateY(-110vh)');
+  expect(css).toContain('visibility:visible;opacity:1;filter:none');
+  expect(css).not.toMatch(/@keyframes|animation:|outside\.invalid/);
+});
+
+it('uses each animation’s own direction and fill, retaining base styles for loops and non-filling clips',()=>{
+  fixture(rule('#chat',{opacity:'0','animation-name':'enter, blur, rotate, glow, vanish','animation-fill-mode':'forwards, both, none, forwards, forwards',
+    'animation-direction':'reverse, alternate, normal','animation-iteration-count':'1, 2, 1, infinite, 1'}),
+    {type:7,name:'enter',cssRules:[{keyText:'0%',style:rule('',{opacity:'1'}).style},{keyText:'100%',style:rule('',{opacity:'0'}).style}]},
+    {type:7,name:'blur',cssRules:[{keyText:'from',style:rule('',{filter:'none'}).style}]},
+    {type:7,name:'rotate',cssRules:[{keyText:'to',style:rule('',{rotate:'45deg'}).style}]},
+    {type:7,name:'glow',cssRules:[{keyText:'to',style:rule('',{opacity:'0'}).style}]},
+    {type:7,name:'vanish',cssRules:[{keyText:'to',style:rule('',{filter:'url(https://outside.invalid)'}).style}]});
+  const {css}=previewStyle({name:'demo',custom_css:'#chat{animation:enter 1s forwards}@keyframes enter{from{opacity:1}}'});
+  expect(css).toContain('#chat{opacity:0;opacity:1;filter:none;');
+  expect(css).not.toMatch(/45deg|outside\.invalid|display:none/);
+});
+
+it('does not expire ordinary themes or looping decorations on their own',()=>{
+  const motion='@keyframes decoration{to{opacity:0}}';
+  expect(hasIntroCandidate('body{color:red}')).toBe(false);
+  expect(hasIntroCandidate(motion+'.badge{clear:both;animation:decoration 2s infinite}')).toBe(false);
+  expect(hasIntroCandidate(motion+'.badge{animation:decoration 2s infinite both}')).toBe(false);
+  expect(hasIntroCandidate(motion+'.badge{animation:decoration 2s both}')).toBe(true);
+  expect(hasIntroCandidate(motion+'.badge{animation-name:decoration;animation-fill-mode:forwards}')).toBe(true);
 });

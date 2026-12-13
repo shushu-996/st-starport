@@ -32,6 +32,21 @@ describe('local preview thumbnail', () => {
     expect(thumbRevision({...theme, main_text_color:'#fff'},undefined)).not.toBe(rev);
     expect(thumbRevision(theme, {chatTint:'#fff'})).not.toBe(rev);
   });
+  it('expires old gallery previews by resolved path, not by theme name or a global version bump',()=>{
+    const item={name:'海边散步',custom_css:'body{background:url(https://i.mji.rip/2024/03/09/'+'a'.repeat(32)+'.jpg)}'};
+    const previousHash=(css:string)=>{
+      let hash=2166136261;
+      for (let i=0;i<css.length;i++) hash=Math.imul(hash^css.charCodeAt(i),16777619);
+      return hash;
+    };
+    const rev=thumbRevision(item,undefined);
+    expect(JSON.parse(rev)[1]).not.toBe(previousHash(item.custom_css));
+    expect(rev).toBe(thumbRevision({...item,custom_css:item.custom_css.replace('i.mji.rip','i.mij.rip')},undefined));
+    expect(item.custom_css).toContain('i.mji.rip');
+    const unrelated=item.custom_css.replace('i.mji.rip','cdn.example.org');
+    expect(JSON.parse(thumbRevision({...item,custom_css:unrelated},undefined)).slice(0,2))
+      .toEqual(['native-chat-150x360-assets-v7',previousHash(unrelated)]);
+  });
   it('invalidates legacy thumbnails and edits beyond the legacy CSS window', () => {
     const css = ' '.repeat(200000) + '#chat{color:';
     const rev = (color:string) => thumbRevision({name:'A',custom_css:css+color+'}'}, undefined);

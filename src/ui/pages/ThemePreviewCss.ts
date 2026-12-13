@@ -61,42 +61,87 @@ export function staticDeclaration(key:string, value:string):boolean {
   }
   return !/repeat\(\s*\d{3}|\b\d{5,}(?:px|em|rem|vh|vw|%)/i.test(value);
 }
-// Only expire snapshots that could contain a full-screen entry layer.
+// No author animation runs. Only invalidate previews whose animation can
+// leave the scene different from its ordinary, non-animated style.
 export function hasIntroCandidate(css:string) {
-  return /@(?:-webkit-)?keyframes\b/i.test(css) && /\b(?:forwards|both)\b/i.test(css) && /position\s*:\s*fixed\b/i.test(css)
-    && /(?:visibility\s*:\s*hidden|display\s*:\s*none|opacity\s*:\s*0(?:\.0+)?\s*[;}!])/i.test(css);
+  if (!/@(?:-webkit-)?keyframes\b/i.test(css)) return false;
+  for (const [,value] of css.matchAll(/\banimation(?:-fill-mode)?\s*:([^;{}]{1,1500})/gi)) {
+    if (/\b(?:forwards|both)\b/i.test(value) && (!/\binfinite\b/i.test(value) || value.includes(','))) return true;
+  }
+  return false;
 }
 
-function exitAnimations(rules:CSSRuleList, names=new Set<string>(), depth=0) {
-  if (depth>5) return names;
+type Pose=Map<string,string>;
+type Still={start:Pose;end:Pose};
+const poseProperties=/^(?:opacity|visibility|display|transform|translate|scale|rotate|filter|backdrop-filter|clip-path|top|left|bottom|right|width|height|z-index|background-color|color)$/;
+// Extract static declarations only, never forward keyframes or URLs. An
+// omitted endpoint means the underlying declaration wins, as in CSS.
+function stillFrames(rules:CSSRuleList, frames=new Map<string,Still>(), depth=0) {
+  if (depth>5) return frames;
   for (const rule of rules) {
     if (rule.type===7) {
-      const frames=rule as CSSKeyframesRule;
-      for (const frame of Array.from(frames.cssRules) as CSSKeyframeRule[]) {
-        if (!/(?:^|,)\s*(?:to|100%)\s*(?:,|$)/.test(frame.keyText)) continue;
-        if (frame.style.visibility==='hidden' || frame.style.opacity==='0' || frame.style.display==='none')
-          names.add(frames.name);
+      const animation=rule as CSSKeyframesRule;
+      const still:Still={start:new Map(),end:new Map()};
+      for (const frame of Array.from(animation.cssRules) as CSSKeyframeRule[]) {
+        const start=/(?:^|,)\s*(?:from|0%)\s*(?:,|$)/.test(frame.keyText);
+        const end=/(?:^|,)\s*(?:to|100%)\s*(?:,|$)/.test(frame.keyText);
+        if (!start && !end) continue;
+        for (const key of Array.from(frame.style).slice(0,192)) {
+          if (!poseProperties.test(key)) continue;
+          const v=frame.style.getPropertyValue(key).trim();
+          if (!staticDeclaration(key,v)) continue;
+          if (start) still.start.set(key,v);
+          if (end) still.end.set(key,v);
+        }
       }
-    } else if ('cssRules' in rule) exitAnimations((rule as CSSGroupingRule).cssRules,names,depth+1);
+      frames.set(animation.name,still);
+    } else if ('cssRules' in rule) stillFrames((rule as CSSGroupingRule).cssRules,frames,depth+1);
   }
-  return names;
+  return frames;
 }
 
-function isIntroOverlay(style:CSSStyleDeclaration,names:Set<string>) {
-  if (!names.size || style.getPropertyValue('position')!=='fixed') return false;
-  const full=['top','left','right','bottom'].every(k=>/^0(?:px|%)?$/.test(style.getPropertyValue(k))) ||
-    (/^100(?:%|[dls]?vw)$/.test(style.getPropertyValue('width')) && /^100(?:%|[dls]?vh)$/.test(style.getPropertyValue('height')));
-  if (!full) return false;
-  const repeat=style.getPropertyValue('animation-iteration-count').split(',').map(x=>x.trim());
-  const fill=style.getPropertyValue('animation-fill-mode').split(',').map(x=>x.trim());
-  return style.getPropertyValue('animation-name').split(',').some((n,i)=>
-    names.has(n.trim()) && repeat[i%repeat.length]!=='infinite' && /^(forwards|both)$/.test(fill[i%fill.length]));
+function finishAnimations(style:CSSStyleDeclaration, frames:Map<string,Still>, sel:string, declarations:string[]) {
+  if (!frames.size) return;
+  let motion=style;
+  // With a variable duration/delay, CSSOM stores the whole shorthand but
+  // exposes empty longhands. Reparse only for metadata, off-document.
+  if (!style.getPropertyValue('animation-name')) {
+    const shorthand=style.getPropertyValue('animation');
+    if (!shorthand || shorthand.length>1500 || !shorthand.includes('var(')) return;
+    const temp=new CSSStyleSheet();
+    temp.replaceSync('.still{}');
+    motion=(temp.cssRules[0] as CSSStyleRule).style;
+    motion.setProperty('animation',shorthand.replace(/var\(\s*--[\w-]+\s*(?:,\s*([^()]+))?\)/g,(_,fallback)=>fallback||'0s'));
+  }
+  const list=(key:string)=>motion.getPropertyValue('animation-'+key).split(',').map(x=>x.trim());
+  const names=list('name'), repeats=list('iteration-count'), fills=list('fill-mode'), dirs=list('direction');
+  const result:Pose=new Map();
+  for (const [i,name] of names.slice(0,32).entries()) {
+    const still=frames.get(name.replace(/^"(.*)"$/,'$1'));
+    if (!still || !/^(forwards|both)$/.test(fills[i%fills.length])) continue;
+    // Keep the base pose of repeating decorations. They never finish.
+    const count=Number(repeats[i%repeats.length]||1);
+    if (!Number.isSafeInteger(count) || count<=0) continue;
+    const dir=dirs[i%dirs.length];
+    const reversed=dir==='reverse' || (dir==='alternate' && count%2===0) || (dir==='alternate-reverse' && count%2===1);
+    for (const [k,v] of reversed ? still.start : still.end) result.set(k,v);
+  }
+  if (!result.size) return;
+  const full=/^(fixed|absolute)$/.test(style.getPropertyValue('position')) && (
+    ['top','left','right','bottom'].every(k=>/^0(?:px|%)?$/.test(style.getPropertyValue(k))) ||
+    (/^100(?:%|[dls]?vw)$/.test(style.getPropertyValue('width')) && /^100(?:%|[dls]?vh)$/.test(style.getPropertyValue('height'))));
+  const hidden=result.get('visibility')==='hidden' || /^0%?$/.test(result.get('opacity')||'') || result.get('display')==='none';
+  // An opaque intro may also be a stationary pseudo-element with its
+  // animation on a separate rule. Never blank a real control to remove it.
+  if (hidden && full) { declarations.push('display:none!important'); return; }
+  if (hidden && !sel.split(',').every(s=>/::?(?:before|after)$/.test(s.trim()))) return;
+  for (const [k,v] of result) declarations.push(k+':'+v);
 }
 
 export function staticThemeCss(source:string) {
   const colors = new Map<string,string>();
   if (!source || typeof CSSStyleSheet === 'undefined' || !CSSStyleSheet.prototype.replaceSync) return {css:'',colors};
-  let exits=new Set<string>();
+  let frames=new Map<string,Still>();
   let remaining=2400, bytes=640*1024, photos=0;
   // Map the legacy background picker icon only in the preview.
   const legacyLogo = !/#backgrounds-(?:button|drawer-toggle)\b/.test(source.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,''));
@@ -146,7 +191,7 @@ export function staticThemeCss(source:string) {
         }
         // The static scene omits animations. Render a one-shot intro in
         // its finished state instead of freezing its opaque first frame.
-        if (isIntroOverlay(style,exits)) declarations.push('display:none!important');
+        finishAnimations(style,frames,sel,declarations);
         const nested = cssRules?.length ? walk(cssRules,depth+1) : '';
         if (declarations.length || nested) {
           const body=declarations.join(';');
@@ -182,7 +227,7 @@ export function staticThemeCss(source:string) {
       (full,key,name)=>gradients.has(name)?key+'url("data:,stn-gradient-'+name+'")':full);
     sheet.replaceSync(normalized.replace(/var\(--stn-preview-(img|art)-(\d{1,3})(,none)?\)/g,
       (_,kind,slot,fallback)=>'url("data:,stn-'+kind+'-'+slot+(fallback?'-fallback':'')+'")'));
-    if (hasIntroCandidate(input)) exits=exitAnimations(sheet.cssRules);
+    if (hasIntroCandidate(input)) frames=stillFrames(sheet.cssRules);
     return {css:walk(sheet.cssRules),colors};
   } catch { return {css:'',colors:new Map<string,string>()}; }
 }

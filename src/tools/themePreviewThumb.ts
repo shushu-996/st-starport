@@ -2,7 +2,7 @@ import type { StTheme } from '../look/look';
 import { readThumbFile, saveThumbFile, type Saved } from './themeThumbFiles';
 import { ctx } from '../st/st';
 import { hasIntroCandidate, previewCssLimit } from '../ui/pages/ThemePreviewCss';
-import { type BatchPictures, previewPictures, previewAssetHosts } from '../ui/pages/nativePreview/assets';
+import { type BatchPictures, previewPictures, previewAssetHosts, previewImagePaths } from '../ui/pages/nativePreview/assets';
 import { themeModsMap } from './studio/themeStudio';
 import { sourceFor } from './sources';
 
@@ -39,10 +39,12 @@ export function thumbOwner(): string {
 // No raw theme code is persisted. Hash only on preview or on a visible cache hit,
 // not while building the list. Include changes inside same-length CSS edits.
 export function thumbRevision(t: StTheme, overrides: unknown): string {
-  const css = typeof t.custom_css === 'string' ? t.custom_css.slice(0, previewCssLimit) : '';
+  // Hash the resolved paths so only galleries affected by a migration
+  // invalidate old snapshots, including server thumbnails and saved HD.
+  const css = typeof t.custom_css === 'string' ? previewImagePaths(t.custom_css.slice(0, previewCssLimit)) : '';
   let hash = 2166136261;
   for (let i = 0; i < css.length; i++) hash = Math.imul(hash ^ css.charCodeAt(i), 16777619);
-  return JSON.stringify([hasIntroCandidate(css) ? scene+'-intro1' : scene, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
+  return JSON.stringify([hasIntroCandidate(css) ? scene+'-intro2' : scene, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
     t.chat_display, t.shadow_width, t.shadow_color, t.bot_mes_blur_tint_color, t.user_mes_blur_tint_color, t.underline_text_color,
     t.main_text_color, t.italics_text_color, t.quote_text_color, t.hideChatAvatars_enabled,
     t.mesIDDisplay_enabled, t.timestamps_enabled, t.compact_input_area, t.noShadows, t.fast_ui_mode,

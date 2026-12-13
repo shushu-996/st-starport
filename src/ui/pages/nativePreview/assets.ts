@@ -55,6 +55,20 @@ export function staticAssetUrl(raw:string): URL | undefined {
   } catch { return; }
 }
 
+// This gallery moved its dated, content-addressed image paths unchanged.
+// Resolve those paths before planning, not by following arbitrary 30x
+// responses: the disclosed host, cache key and isolated viewer must agree.
+// Input is a bounded copy of custom_css; never rewrite the installed theme.
+const galleryImage = /\/\*[\s\S]*?\*\/|url\(\s*(["']?)(https:\/\/i\.mji\.rip\/\d{4}\/\d{2}\/\d{2}\/[a-f0-9]{32}\.(?:png|jpe?g|webp|gif|svg))\1\s*\)/gi;
+export function previewImagePaths(css:string):string {
+  if (!css.includes('i.mji.rip/')) return css;
+  return css.replace(galleryImage,(token, _quote, url:string|undefined)=>{
+    if (!url || !staticAssetUrl(url)) return token;
+    const target=url.replace('i.mji.rip/','i.mij.rip/');
+    return staticAssetUrl(target) ? token.replace(url,target) : token;
+  });
+}
+
 // Recognize only the public Google Fonts family API. The static subset origin
 // is also disclosed before the click. Do not allow arbitrary query strings.
 function googleSheet(url:string) {
@@ -89,7 +103,7 @@ function plan(css:string,sheetLimit=12): Plan {
   return {urls,hosts,skipped,missingFont,missingImage};
 }
 export function previewAssetHosts(css:string):string[] {
-  const {urls,hosts}=plan(css);
+  const {urls,hosts}=plan(previewImagePaths(css.slice(0,previewCssLimit)));
   if ([...urls.keys()].some(googleSheet)) hosts.add('fonts.gstatic.com');
   return [...hosts];
 }
@@ -357,7 +371,7 @@ export function previewPictures(owner:string) {
 
 export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[],
   mode:'viewer'|'thumbnail'|'draft'='thumbnail', batch?:BatchPictures) {
-  const input=raw.slice(0,previewCssLimit);
+  const input=previewImagePaths(raw.slice(0,previewCssLimit));
   const embedded=new Map<string,number>();
   // Extract data URLs before the CSS parser expands shorthands. Local
   // bitmaps and downloads now use the same bounded, static image path.

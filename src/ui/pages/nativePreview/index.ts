@@ -99,6 +99,9 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
     staticAssetUrl(url) && /\.(?:png|jpe?g|webp|gif)$/i.test(url));
   const allowed=direct.map(({url})=>' '+url).join('');
   if (direct.length) css+=':root{'+direct.map(({url,slot})=>'--stn-preview-img-'+slot+':url("'+url+'")').join(';')+'}';
+  // Bundled drawer transitions can still fire during initial layout, even
+  // with all author motion resolved. Freeze only this isolated document.
+  css+='\n*,*::before,*::after{animation:none!important;transition:none!important}';
   const csp = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:"+allowed+"; font-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
   return '<!doctype html><html lang="zh-CN"' + (lens ? ' data-theme-palette="'+lensPalette(t).key+'"' : '') + '><head><meta charset="utf-8">'
     + '<meta http-equiv="Content-Security-Policy" content="' + csp + '"><meta name="referrer" content="no-referrer">'

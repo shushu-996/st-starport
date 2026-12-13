@@ -37,6 +37,7 @@ describe('offline host samples', () => {
         expect(page).toContain('data-theme-palette="night"');
         expect(page).toContain('--lt-radius:');
         expect(page).toContain('bubblechat rounded-avatars');
+        expect(page).toContain('*,*::before,*::after{animation:none!important;transition:none!important}');
         expect(page).toContain("default-src 'none'");
         expect(page).toContain("connect-src 'none'");
         expect(page).toContain("script-src 'none'");

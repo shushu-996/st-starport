@@ -209,7 +209,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
       </div>
       {phase === 'ready' ? <>
         <p id="stm-pb-note">{themes.length
-          ? `将检查${selected ? '选中的' : '全部'} ${themes.length} 套主题，用示例对话生成预览图。不读取真实聊天，不切换主题，也不覆盖上传的图片。`
+          ? `将检查${selected ? '选中的' : '全部'} ${themes.length} 套主题，用示例对话生成预览图。已有预览图会跳过，不覆盖手动上传的图片。`
           : '还没有可处理的第三方主题。'}</p>
         {selected && !!themes.length && (
           <details class="pb-hosts"><summary>查看所选主题（{themes.length} 套）</summary>
@@ -217,7 +217,8 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           </details>
         )}
         {!!themes.length && <>
-          <p>已有预览图会跳过，只生成缺少的。点浮窗可查看进度或停止。刷新后再打开这里，可以继续。</p>
+          <p>预览图会自动保存。生成期间可以继续聊天，点浮窗查看进度或停止。刷新或关闭页面会中断生成。重新打开后可继续剩余任务。</p>
+          <p>预览图跟正式效果会有差别，有些装饰可能无法加载。追求准确的效果一定要亲自换上主题看看。</p>
         </>}
       </> : <>
         <div class="pb-status">
