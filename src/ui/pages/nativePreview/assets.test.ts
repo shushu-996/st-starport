@@ -39,6 +39,7 @@ describe('on-click preview assets',()=>{
     vi.stubGlobal('fetch',request);
     const result=await loadPreviewAssets(input,new AbortController().signal);
     expect(result.loaded).toBe(1);
+    expect(result).toMatchObject({missingFont:true,missingImage:false,imageCount:1});
     expect(result.css).toContain('var(--stn-preview-img-0)');
     expect(result.fonts).toContain('data:image/png;base64,');
     expect(result.fonts+result.css).not.toMatch(/https:|@import|body\{/);

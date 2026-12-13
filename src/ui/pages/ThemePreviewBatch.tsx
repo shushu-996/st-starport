@@ -67,20 +67,24 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
     } else close();
   };
 
+  const scope = useRef(themes);
   async function start() {
     if (active.current || !themes.length || !hosts) return;
     if (!owner || owner !== thumbOwner()) { setPhase('error'); return; }
+    const items = phase === 'done' && progress.problems?.length
+      ? progress.problems.map(({index}) => scope.current[index]) : themes;
+    scope.current = items;
     const controller = new AbortController();
     active.current = controller;
     setPhase('running');
     let count = 0;
     try {
-      await generateThemeThumbnails(themes, paletteFor, controller.signal, next => {
+      await generateThemeThumbnails(items, paletteFor, controller.signal, next => {
         count = next.done;
         if (active.current === controller) update(next);
       }, hosts);
       if (active.current === controller) {
-        setPhase(count === themes.length ? 'done' : controller.signal.aborted ? 'stopped' : 'error');
+        setPhase(count === items.length ? 'done' : controller.signal.aborted ? 'stopped' : 'error');
       }
     } catch {
       if (active.current === controller) setPhase(controller.signal.aborted ? 'stopped' : 'error');
@@ -122,16 +126,20 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
           <progress value={done} max={total || 1} aria-label="已处理主题" />
           <span>{done} / {total}</span>
         </div>
-        <p id="stm-pb-note">已生成 {generated} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
-        {!!partial && <p>另有 {partial} 套素材未加载完整，可稍后重试。</p>}
+        <p id="stm-pb-note">已保留 {generated + partial} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
+        {!!partial && <p>其中 {partial} 套缺少部分素材。</p>}
         {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
         {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
-        {phase === 'done' && !!failed && <p>生成失败的主题可以稍后重试。</p>}
+        {!busy && !!progress.problems?.length &&
+          <details class="pb-hosts"><summary>查看未完成的主题和原因</summary>
+            <div tabIndex={0}>{progress.problems.map(({index,name,reason})=><div key={index}>{name}：{reason}</div>)}</div>
+          </details>}
       </>}
       <div class="pb-actions">
         <button type="button" autoFocus disabled={phase === 'stopping'} onClick={dismiss}>
           {phase === 'ready' && themes.length ? '取消' : busy ? '停止生成' : '知道了'}
         </button>
+        {phase === 'done' && !!progress.problems?.length && <button type="button" onClick={() => void start()}>{hosts?.length ? '联网重试' : '重试'} {progress.problems.length} 套</button>}
         {phase === 'ready' && !!themes.length && <button type="button" disabled={!hosts} onClick={() => void start()}>{hosts?.length ? '联网生成' : '开始生成'}</button>}
       </div>
     </dialog>, document.body);

@@ -14,9 +14,10 @@ export async function preparePreview(theme: StTheme, mods: Partial<PreviewPalett
     const art=await inlineOrnaments(assets.css,signal);
     if (signal.aborted) return;
     const style=previewStyle({...theme,custom_css:art.css},mods);
-    return {...style, custom:!!source.trim() || style.custom, css:art.styles+assets.fonts+style.css,
+    const missing=[assets.missingImage && '图片',assets.missingFont && '字体',art.skipped && '装饰'].filter(Boolean).join('、');
+    return {...style, missing, artwork:assets.imageCount+art.loaded, custom:!!source.trim() || style.custom, css:art.styles+assets.fonts+style.css,
       partial:!!(assets.skipped || art.skipped), remote:assets.loaded>0};
   } catch {
-    if (!signal.aborted) return {...previewStyle(theme,mods),partial:true,remote:false};
+    if (!signal.aborted) return {...previewStyle(theme,mods),partial:true,remote:false,missing:'主题素材',artwork:0};
   }
 }

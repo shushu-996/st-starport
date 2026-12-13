@@ -3,7 +3,7 @@ import type {PreviewPalette} from '../ThemePreviewStyle';
 import {nativeDocument, hasLens} from './index';
 import {preparePreview} from './prepare';
 
-type Ready = {css:string; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
+type Ready = {css:string; missing?:string; artwork?:number; hasPalette?:boolean; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
 const maxBytes=36*1024;
 // Tall portrait crop: at 390 px a photo-style avatar can fill a whole
 // 480 px card. Keep both chrome bars and several messages visible together.
@@ -51,12 +51,16 @@ async function encode(img:HTMLImageElement,signal:AbortSignal) {
 }
 
 export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined,
-  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready):Promise<Blob|'partial'|undefined> {
+  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready):Promise<{image?:Blob; issue?:string; artwork?:number}|undefined> {
   if (signal.aborted) return;
   const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts);
   if (!style || signal.aborted) return;
-  if (style.partial) return 'partial';
-  if ('hasStyle' in style && !hasLens(theme) && (!style.hasStyle || (style.custom && !style.cssApplied))) return 'partial';
+  // A failed font, icon or secondary background must not discard a usable
+  // native scene. Keep the exact same sanitized output as the open viewer.
+  const issue=style.partial ? (style.missing || '部分素材')+'未载入' : undefined;
+  if (!hasLens(theme) && !style.hasStyle) {
+    return {issue:issue || '未识别到可预览的样式'};
+  }
   const trt=Boolean((window as Window & {__TAURITAVERN__?:unknown}).__TAURITAVERN__);
   const markup=await nativeDocument(theme,style.css,0,trt);
   if (signal.aborted) return;
@@ -66,7 +70,10 @@ export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalett
   signal.addEventListener('abort',stop,{once:true});
   try {
     await img.decode();
-    if (!signal.aborted) return await encode(img,signal);
+    if (!signal.aborted) {
+      const image=await encode(img,signal);
+      if (image) return {image,issue,artwork:style.artwork};
+    }
   } catch { return; }
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); stop(); }
 }

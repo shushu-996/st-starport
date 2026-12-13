@@ -10,7 +10,7 @@ import { sourceFor } from './sources';
 // started and scoped to the origins disclosed in the confirmation dialog.
 type Prepared = { css:string; partial:boolean; remote?:boolean };
 type Palette = { blurTint: string; chatTint: string; mainText: string; italicsText: string; quoteText: string };
-type Row = { key: string; revision: string; at: number; image: Blob };
+type Row = { key: string; revision: string; at: number; image: Blob; partial?:boolean; artwork?:number };
 const limit = 1024, maxBytes = 36 * 1024;
 // Bump when the preview renderer changes: stale images must not be shown or
 // counted as complete by the on-demand batch, even for unchanged theme files.
@@ -112,7 +112,7 @@ export function batchPreviewHosts(themes: readonly StTheme[]): string[] {
 }
 
 const listeners = new Set<(key: string, row?: Row) => void>();
-export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob) => void) {
+export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob, partial?:boolean) => void) {
   const key = keyFor(t, owner);
   let seq = 0;
   function refresh(changed: string, live?: Row) {
@@ -121,12 +121,13 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob)
     // A mounted row receives the committed Blob directly. Incrementing seq
     // above also prevents an earlier empty IndexedDB read from covering it.
     if (live) {
-      if (owner === thumbOwner() && usable(live, revision(t))) callback(live.image);
+      if (owner === thumbOwner() && usable(live, revision(t))) callback(live.image, live.partial);
       return;
     }
     void read(key).then(row => {
       if (seq !== request || owner !== thumbOwner()) return;
-      callback(row && usable(row, revision(t)) ? row.image : undefined);
+      if (row && usable(row, revision(t))) callback(row.image, row.partial);
+      else callback();
     }).catch(() => { /* Keep the original swatches. */ });
   }
   listeners.add(refresh);
@@ -135,7 +136,8 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob)
 }
 
 type Latest = {name:string; image:Blob};
-export interface ThumbnailProgress { latest?: Latest; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
+type Problem = {index:number; name:string; reason:string};
+export interface ThumbnailProgress { problems?: Problem[]; latest?: Latest; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
 type Outcome = 'generated' | 'partial' | 'skipped' | 'failed';
 
 function usable(row: Row | undefined, rev: string): boolean {
@@ -145,7 +147,7 @@ function usable(row: Row | undefined, rev: string): boolean {
 
 async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | undefined, owner: string,
                         signal: AbortSignal, hosts: readonly string[], prepared?: Prepared,
-                        publish?: (latest:Latest) => void): Promise<Outcome | undefined> {
+                        publish?: (latest:Latest) => void, explain?: (reason:string)=>void): Promise<Outcome | undefined> {
   const cancelled = () => signal.aborted;
   if (cancelled()) return;
   if (!owner || owner !== thumbOwner()) return 'failed';
@@ -154,27 +156,43 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   const existing = await read(key);
   if (cancelled() || owner !== thumbOwner()) return;
   const rev = revision(t);
-  if (usable(existing, rev)) return 'skipped';
+  if (usable(existing, rev) && !existing?.partial) return 'skipped';
   if (!prepared && !t.custom_css && !t.builtin_stylesheet && !getPalette(t)) return 'skipped';
   const {rasterizePreview} = await import('../ui/pages/nativePreview/raster');
   if (cancelled() || owner !== thumbOwner()) return;
-  const image = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared);
+  const result = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared);
   if (cancelled() || owner !== thumbOwner()) return;
-  if (image === 'partial') return 'partial';
-  if (!image?.size || image.size > maxBytes || !/^image\/(webp|png)$/.test(image.type) || rev !== revision(t)) return 'failed';
+  if (result?.issue) explain?.(result.issue);
+  const image = result?.image;
+  // Never replace a better saved preview with fewer assets on a retry.
+  if (result?.issue && usable(existing, rev) && (existing?.artwork ?? 0) >= (result.artwork ?? 0)) return 'partial';
+  if (!result || !image?.size || image.size > maxBytes || !/^image\/(webp|png)$/.test(image.type) || rev !== revision(t)) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
-  const row = { key, revision: rev, at: Date.now(), image };
-  await write(row);
+  const row = { key, revision: rev, at: Date.now(), image, partial:!!result.issue, artwork:result.artwork };
+  try { await write(row); } catch { explain?.('本地保存失败'); return 'failed'; }
   if (owner !== thumbOwner()) return;
   listeners.forEach(fn => fn(key, row));
   publish?.({name:t.name, image});
-  return 'generated';
+  return result.issue ? 'partial' : 'generated';
 }
 
 // One canvas at a time, including when opening a preview during a batch.
 let pending = Promise.resolve();
-function queue(task: () => Promise<Outcome | undefined>) {
-  const work = pending.then(task).catch((): Outcome => 'failed');
+function queue(parent: AbortSignal, task: (signal:AbortSignal) => Promise<Outcome | undefined>, explain?: (reason:string)=>void) {
+  const work = pending.then(async ():Promise<Outcome|undefined> => {
+    if (parent.aborted) return;
+    // The WebView may not settle decode()/toBlob() even after removing src.
+    // Bound the whole item, and invalidate late work before advancing.
+    const child = new AbortController();
+    const stop = () => child.abort();
+    const end = new Promise<Outcome|undefined>(resolve => {
+      child.signal.addEventListener('abort', () => resolve(parent.aborted ? undefined : 'failed'), {once:true});
+    });
+    const timer = setTimeout(() => { explain?.('生成超时'); stop(); }, 26000);
+    parent.addEventListener('abort', stop, {once:true});
+    try { return await Promise.race([task(child.signal), end]); }
+    finally { clearTimeout(timer); parent.removeEventListener('abort', stop); }
+  }).catch((): Outcome => 'failed');
   pending = work.then(() => {});
   return work;
 }
@@ -187,7 +205,7 @@ export async function cacheThemePreview(t: StTheme, palette: Palette, signal: Ab
   // still aborts network work, but must not discard this purely local render.
   // Empty allowed origins also ensure this path never downloads again.
   const local = new AbortController();
-  await queue(() => generate(t, () => palette, owner, local.signal, [], prepared));
+  await queue(local.signal, child => generate(t, () => palette, owner, child, [], prepared));
 }
 
 // No prefetch: only the item currently being processed may request artwork.
@@ -204,8 +222,14 @@ export async function generateThemeThumbnails(themes: readonly StTheme[], palett
   for (const theme of items) {
     if (signal.aborted || owner !== thumbOwner()) break;
     await new Promise<void>(resolve => setTimeout(resolve, 0));
-    const result = await queue(() => generate(theme, paletteFor, owner, signal, hosts, undefined, latest => { state.latest = latest; }));
+    let reason = '未能生成或保存预览图';
+    const explain = (message:string) => { reason=message; };
+    const result = await queue(signal, child => generate(theme, paletteFor, owner, child, hosts, undefined,
+      latest => { state.latest = latest; }, explain), explain);
     if (!result) break;
+    if (result === 'partial' || result === 'failed') {
+      state.problems = [...(state.problems ?? []), {index:state.done, name:theme.name, reason}];
+    }
     state[result]++;
     state.done++;
     progress({...state});

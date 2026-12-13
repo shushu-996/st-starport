@@ -7,7 +7,7 @@ const maxImages = 20, maxOrigins = 3, fontParts = 6;
 const imageType = /\.(?:png|jpe?g)$/i;
 const cssType = /\.css$/i;
 type Asset = { url:string; font:boolean; slot:number };
-type Plan = { urls:Map<string,Asset>; hosts:Set<string>; skipped:number };
+type Plan = { urls:Map<string,Asset>; hosts:Set<string>; skipped:number; missingFont:boolean; missingImage:boolean };
 const resources = /@import\s+(?:url\(\s*)?["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)?\s*;|url\(\s*["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)/gi;
 
 export function staticAssetUrl(raw:string): URL | undefined {
@@ -26,7 +26,7 @@ export function staticAssetUrl(raw:string): URL | undefined {
 
 function plan(css:string): Plan {
   const urls = new Map<string,Asset>(), hosts = new Set<string>();
-  let images=0, sheet=false, skipped=0;
+  let images=0, sheet=false, skipped=0, missingFont=false, missingImage=false;
   const source = css.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,'');
   for (const m of source.matchAll(resources)) {
     const raw=m[1] || m[2], font=!!m[1];
@@ -35,13 +35,14 @@ function plan(css:string): Plan {
     if (!u || (!hosts.has(u.hostname) && hosts.size>=maxOrigins) ||
         (font ? sheet || !cssType.test(u.pathname) : images>=maxImages || !imageType.test(u.pathname))) {
       skipped++;
+      if (font) missingFont=true; else missingImage=true;
       continue;
     }
     if (font) sheet=true;
     hosts.add(u.hostname);
     urls.set(raw,{url:raw,font,slot:font ? -1 : images++});
   }
-  return {urls,hosts,skipped};
+  return {urls,hosts,skipped,missingFont,missingImage};
 }
 export const previewAssetHosts = (css:string):string[] => [...plan(css).hosts];
 
@@ -169,6 +170,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   }
   try { await Promise.all([worker(),worker(),worker()]); }
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
+  const tasksForPlan=Array.from(p.urls.values());
   const loaded=images.size+Number(!!fonts);
   const vars:string[]=[];
   for (const [url,value] of images) vars.push('--stn-preview-img-'+p.urls.get(url)!.slot+':'+value);
@@ -176,5 +178,8 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     css:css.replace(resources,(_,imported:string,url:string)=>imported?'':images.has(url)?'var(--stn-preview-img-'+p.urls.get(url)!.slot+')':'none'),
     fonts:fonts+(vars.length?':root{'+vars.join(';')+'}':''),
     loaded, skipped:p.skipped+p.urls.size-loaded,
+    missingFont:p.missingFont || (tasksForPlan.some(a=>a.font) && !fonts),
+    missingImage:p.missingImage || tasksForPlan.some(a=>!a.font && !images.has(a.url)),
+    imageCount:images.size,
   };
 }
