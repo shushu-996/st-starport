@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.182.js",
-  "css": "dist/style-3.3.2-test.182.css",
+  "js": "dist/entry-3.3.2-test.183.js",
+  "css": "dist/style-3.3.2-test.183.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.182",
+  "version": "3.3.2-test.183",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 第三方主题支持单套和批量导出，优化美化预览的配色与装饰显示，点缩略图可看高清大图。常规设置新增三栏界面开关。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 优化主题预览的图片加载、排版和图标。已装扩展支持直接查看和修改兼容插件的设置。"
 }

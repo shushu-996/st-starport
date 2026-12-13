@@ -91,3 +91,23 @@ it('maps only the legacy background icon, and defers to modern selectors',()=>{
   const modern=previewStyle({...theme,custom_css:theme.custom_css+'#backgrounds-button .drawer-icon{color:blue}'}).css;
   expect(modern).not.toContain('#backgrounds-button .drawer-icon::before{color:red');
 });
+
+it('keeps container-relative layouts and nested rules inside the local scene',()=>{
+  class Container {conditionText='chat (max-width: 510px)'; cssRules=[rule('.mes',{width:'24cqw'})];}
+  vi.stubGlobal('CSSContainerRule',Container);
+  fixture(rule('#chat',{'container-name':'chat','container-type':'inline-size'}),new Container(),
+    {...new Container(),conditionText:'bad { url(https://external.invalid)'});
+  const r=previewStyle({name:'test',custom_css:'fixture'});
+  expect(r.css).toContain('#chat{container-name:chat;container-type:inline-size;');
+  expect(r.css).toContain('@container chat (max-width: 510px){.mes{width:24cqw;');
+  expect(r.css).not.toContain('external.invalid');
+});
+
+it('restores bundled media glyphs without retaining arbitrary private icons',()=>{
+  fixture(rule('.music::before',{content:'"\uf048"'}),rule('.send::before',{content:'"\uf04b"'}),
+    rule('.unknown::before',{content:'"\ueac4"'}));
+  const r=previewStyle({name:'test',custom_css:'fixture'});
+  expect(r.css).toContain('content:"\uf048";font-family:"StarPort Symbols"!important');
+  expect(r.css).toContain('content:"\uf04b";font-family:"StarPort Symbols"!important');
+  expect(r.css).not.toContain('\ueac4');
+});

@@ -2,6 +2,7 @@
 import type { StTheme } from '../../../look/look';
 import { staticAssetUrl, maxImages } from './assets';
 import { avatars } from './avatars';
+import extraSymbols from './extraSymbols.css.txt?raw';
 import license from './FA-LICENSE.txt?raw';
 
 export const hasLens = (theme: StTheme) => theme.builtin_stylesheet === 'css/themes/lens.css';
@@ -57,6 +58,6 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
   return '<!doctype html><html lang="zh-CN"' + (lens ? ' data-theme-palette="'+lensPalette(t).key+'"' : '') + '><head><meta charset="utf-8">'
     + '<meta http-equiv="Content-Security-Policy" content="' + csp + '"><meta name="referrer" content="no-referrer">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    + '<style>/* ' + license + ' */\n' + host.css + '\n' + vars + '\n' + lens + '</style>'
+    + '<style>/* ' + license + ' */\n' + host.css + extraSymbols + '\n' + vars + '\n' + lens + '</style>'
     + '<style>' + css.replaceAll('<', '\\3c ') + '</style></head>' + body + '</html>';
 }

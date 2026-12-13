@@ -59,7 +59,7 @@ export function previewAssetHosts(css:string):string[] {
 }
 
 type Budget = { left:number };
-async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal, onDenied?:()=>void) {
+async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal, onDenied?:()=>void, onUnavailable?:()=>void) {
   if (signal.aborted || budget.left<=0) return;
   let response: Response;
   try {
@@ -67,7 +67,15 @@ async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:A
   } catch (err) {
     // Only a failed fetch, never a rejected/malformed/oversized response
     // or interrupted body read, is eligible for display-only fallback.
-    if (err instanceof TypeError && !signal.aborted) onDenied?.();
+    if (err instanceof TypeError || signal.aborted) onDenied?.();
+    return;
+  }
+  // Only retry explicit transient gateway failures. Never retry a 4xx,
+  // rejected MIME, oversized payload, a redirect, or a rate-limit response.
+  if (onUnavailable && [502,503,504].includes(response.status) && !response.redirected &&
+      response.type==='cors' && !response.headers.has('retry-after')) {
+    await response.body?.cancel();
+    onUnavailable();
     return;
   }
   const type=(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -196,12 +204,29 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   if (signal.aborted) stop();
   signal.addEventListener('abort',stop,{once:true});
   const timer=setTimeout(stop,10000);
-  const tasks=Array.from(p.urls.values()).sort((a,b)=>a.slot-b.slot);
+  // A font sheet can itself require several sequential subset downloads.
+  // Never let font sheets occupy all three workers while art is waiting.
+  // Round-robin image origins so one slow gallery cannot hide the others.
+  const sheets:Asset[]=[], galleries=new Map<string,Asset[]>(), pictures:Asset[]=[];
+  for (const a of p.urls.values()) {
+    const host=new URL(a.url).hostname;
+    if (displayedHosts && !displayedHosts.includes(host)) continue;
+    if (a.font) { sheets.push(a); continue; }
+    if (!galleries.has(host)) galleries.set(host,[]);
+    galleries.get(host)!.push(a);
+  }
+  for (let i=0;i<maxImages;i++) {
+    for (const gallery of galleries.values()) if (gallery[i]) pictures.push(gallery[i]);
+  }
+  const retry:Asset[]=[];
+  function displayOnly(a:Asset) {
+    if (!signal.aborted) displayImages.push({url:a.url,slot:a.slot});
+  }
   let fonts='';
-  async function worker() {
-    while (tasks.length && !control.signal.aborted) {
-      const a=tasks.shift()!;
-      if (displayedHosts && !displayedHosts.includes(new URL(a.url).hostname)) continue;
+  async function worker(preferFont=false, retrying=false) {
+    while (!control.signal.aborted) {
+      const a=preferFont ? sheets.shift() ?? pictures.shift() : pictures.shift() ?? sheets.shift();
+      if (!a) return;
       try {
         if (a.font) {
           const sheet=await read(a.url,/^text\/css$/,256*1024,fontBudget,control.signal);
@@ -220,9 +245,8 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
             } catch { /* A missing subset leaves system fallback glyphs. */ }
           }
         } else {
-          const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,()=>{
-            displayImages.push({url:a.url,slot:a.slot});
-          });
+          const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,
+            ()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a));
           if (file && staticImage(file.data,file.type)) {
             const image=await previewImage(file,control.signal);
             if (image) images.set(a.url,image);
@@ -231,7 +255,23 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
       } catch { /* Skip an interrupted response. */ }
     }
   }
-  try { await Promise.all([worker(),worker(),worker()]); }
+  try {
+    await Promise.all([worker(),worker(),worker(true)]);
+    if (retry.length && !control.signal.aborted) {
+      await new Promise<void>(resolve=>{
+        const finish=()=>{clearTimeout(wait);control.signal.removeEventListener('abort',finish);resolve();};
+        const wait=setTimeout(finish,400);
+        control.signal.addEventListener('abort',finish,{once:true});
+      });
+      if (!control.signal.aborted) {
+        pictures.push(...retry);
+        await Promise.all([worker(false,true),worker(false,true),worker(false,true)]);
+      }
+    }
+    // The shared fetch deadline may expire before a queued image even gets
+    // a turn. The isolated viewer can still display it, unlike the canvas.
+    if (control.signal.aborted && !signal.aborted) pictures.forEach(displayOnly);
+  }
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
   const tasksForPlan=Array.from(p.urls.values());
   const loaded=images.size+loadedSheets;

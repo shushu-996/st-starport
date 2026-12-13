@@ -113,3 +113,60 @@ it('accepts static 2–3 MiB headers without dropping the size ceiling',async()=
   expect(r.displayImages).toEqual([]);
   expect(r.css).toContain('var(--stn-preview-img-0)');
 });
+
+describe('mixed photo and font queues',()=>{
+  afterEach(()=>vi.useRealTimers());
+  const cards=Array.from({length:6},(_,i)=>image.replace('a.png',i+'.jpg'));
+  const css=cards.map((url,i)=>'--相片'+i+':url('+url+');').join('');
+  const sticker='https://sticker.example.org/other.png';
+  const waiting=(init:RequestInit)=>new Promise<Response>((_,reject)=>
+    init.signal?.addEventListener('abort',()=>reject(new DOMException('timeout','AbortError')),{once:true}));
+  it('starts different galleries before slow font subsets monopolize the queue',async()=>{
+    vi.useFakeTimers();
+    const request=vi.fn(async(url:string,init:RequestInit)=>url.endsWith('.css') ? waiting(init):response(png,'image/png'));
+    vi.stubGlobal('fetch',request);
+    const imports=Array.from({length:4},(_,i)=>'@import "'+sheet.replace('result',String(i))+'";').join('');
+    const pending=loadPreviewAssets(imports+':root{'+css+'--sticker:url('+sticker+');}',new AbortController().signal);
+    expect(request.mock.calls.slice(0,2).map(([url])=>url)).toEqual([cards[0],sticker]);
+    await vi.advanceTimersByTimeAsync(10001);
+    const result=await pending;
+    expect(result.imageCount).toBe(7);
+    expect(result.missingFont).toBe(true);
+    expect(result.css).toContain('--相片0:var(--stn-preview-img-0)');
+  });
+  it('retains only authorized timed-out and still queued images for the isolated viewer',async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>waiting(init));
+    const src=':root{'+css+'--extra:url('+sticker+');}';
+    const pending=loadPreviewAssets(src,new AbortController().signal,['cdn.example.org']);
+    await vi.advanceTimersByTimeAsync(10001);
+    const result=await pending;
+    expect(result.displayImages.map(r=>r.url).sort()).toEqual(cards);
+    expect(result.css+result.fonts).not.toContain('https:');
+    expect(result.imageCount).toBe(0);
+    const controller=new AbortController();
+    const stopped=loadPreviewAssets(src,controller.signal);
+    controller.abort();
+    expect((await stopped).displayImages).toEqual([]);
+  });
+  it('retries transient gateway failures once, not forbidden or rate-limited responses',async()=>{
+    vi.useFakeTimers();
+    const seen=new Map<string,number>();
+    const request=vi.fn(async(url:string)=>{
+      const n=seen.get(url)||0;
+      seen.set(url,n+1);
+      if (url===cards[0] && n===1) return response(png,'image/png');
+      const status=[503,503,403,429,404,502][cards.indexOf(url)];
+      const reply=new Response(null,{status});
+      if (url===cards[5]) reply.headers.set('retry-after','10');
+      return Object.defineProperty(reply,'type',{value:'cors'});
+    });
+    vi.stubGlobal('fetch',request);
+    const pending=loadPreviewAssets(':root{'+css+'}',new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    const result=await pending;
+    expect(cards.map(url=>seen.get(url))).toEqual([2,2,1,1,1,1]);
+    expect(result.imageCount).toBe(1);
+    expect(result.displayImages).toEqual([]);
+  });
+});

@@ -80,18 +80,23 @@ export function RspModal({
   children,
   footer,
   wide = false,
+  pluginHeader,
 }: {
   title: string;
   onClose: () => void;
   children: ComponentChildren;
   footer?: ComponentChildren;
   wide?: boolean;
+  pluginHeader?: ComponentChildren;
 }) {
   const { host, backdrop } = useCardOverlay(onClose);
   useEffect(() => {
     if (host) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      if (document.querySelector('dialog[open]:not(.ugd-main)')) return;
+      const stack = document.querySelectorAll('.stm-rsp-backdrop');
+      if (stack[stack.length - 1] === backdrop.current) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -100,13 +105,16 @@ export function RspModal({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={onClose}>
+    <div ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div
         class={`stm-rsp-modal ${wide ? 'is-wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          // Native extension buttons may use delegated click listeners on document.
+          if (!pluginHeader || !(e.target instanceof Element && e.target.closest('.stm-plugin-slot'))) e.stopPropagation();
+        }}
       >
         <div class="stm-rsp-modal-head">
           <strong>{title}</strong>
@@ -114,6 +122,7 @@ export function RspModal({
             ×
           </button>
         </div>
+        {pluginHeader}
         <div class="stm-rsp-modal-body">{children}</div>
         {footer && <div class="stm-rsp-modal-foot">{footer}</div>}
       </div>

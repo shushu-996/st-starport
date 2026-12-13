@@ -217,8 +217,8 @@ function addSettingsDrawer(): boolean {
   if (document.getElementById('stm_settings')) return true;
   const wrap = document.createElement('div');
   wrap.id = 'stm_settings';
-  const row = (id: string, title: string, desc: string) =>
-    `<label class="stn-check-row stn-set-row"><input type="checkbox" class="stn-cb" id="${id}" /><span class="stn-check-text"><span>${title}</span><small>${desc}</small></span></label>`;
+  const row = (id: string, title: string, desc: string, compact?: string) =>
+    `<label class="stn-check-row stn-set-row"><input type="checkbox" class="stn-cb" id="${id}" /><span class="stn-check-text"><span>${title}</span><small>${desc}</small>${compact ? `<small class="stm-plugin-short">${compact}</small>` : ''}</span></label>`;
   wrap.innerHTML = `
     <div class="inline-drawer">
       <div class="inline-drawer-toggle inline-drawer-header">
@@ -254,10 +254,10 @@ function addSettingsDrawer(): boolean {
         </div>
         <div class="stn-set-group">
           <div class="stn-set-title">界面</div>
-          ${row('stn_shell_switch', '三栏界面', '左栏入口、中间聊天、右边侧栏；左栏底部可以切回原版')}
-          ${row('stn_native_drawers', '左栏入口使用酒馆原版面板', '默认关闭（左栏与顶栏入口直达星航台）；开启后保留三栏界面，点击入口改为弹出酒馆原版抽屉')}
+          ${row('stn_shell_switch', '三栏界面', '左栏入口、中间聊天、右边侧栏；左栏底部可以切回原版', '左栏入口、中间聊天、右边侧栏')}
+          ${row('stn_native_drawers', '左栏入口使用酒馆原版面板', '默认关闭（左栏与顶栏入口直达星航台）；开启后保留三栏界面，点击入口改为弹出酒馆原版抽屉', '关闭时，点击入口直达星航台')}
           ${row('stn_look_switch', LOOK_COPY.lookLabel, LOOK_COPY.lookDesc)}
-          ${row('stn_mes_layout', LOOK_COPY.mesLayoutLabel, LOOK_COPY.mesLayoutDesc)}
+          ${row('stn_mes_layout', LOOK_COPY.mesLayoutLabel, LOOK_COPY.mesLayoutDesc, '内置美化下，头像移到名字旁，正文铺满屏幕')}
         </div>
         <div class="stn-set-group" id="stm_chat_group">
           <div class="stn-set-title">聊天</div>
@@ -449,6 +449,11 @@ function installTauriTavernBackBridge(): void {
     if (paraEditorOpen()) { closeParaEditor(); return true; }
     if (naiInspectorOpen()) { closeNaiInspector(); return true; }
     if (importOpen()) { closeImport(); return true; }
+    if (document.querySelector('.stm-plugin-header')) {
+      if (document.querySelector('dialog[open]:not(.ugd-main)')) return typeof prev === 'function' ? Boolean(prev()) : false;
+      const close = Array.from(document.querySelectorAll<HTMLElement>('.stm-rsp-backdrop .stm-rsp-close')).at(-1);
+      if (close) { close.click(); return true; }
+    }
     if (compass.peek().enabled && dismissCompass()) return true;
     if (detailStack.value.length > 0) { goBack(); return true; }
     if (sheetOpen.value) { closeSheet(); return true; }
@@ -583,7 +588,10 @@ async function init(): Promise<void> {
   // One focus at a time: an ST panel opening closes our overlay.
   openDrawers.subscribe((open) => { if (open.length && sheetOpen.value) closeSheet(); });
   // 窄屏 / 关掉三栏时没有全局星航台 overlay（但独立「星绘」窗口在手机与原版界面都允许保持打开）
-  shellActive.subscribe((on) => { if (!on && sheetOpen.value && !sheetStandaloneIllust.value) closeSheet(); });
+  shellActive.subscribe((on) => {
+    // 详情里开关三栏时留在当前卡片，允许立即切回。
+    if (!on && sheetOpen.value && !sheetStandaloneIllust.value && !document.querySelector('.stm-plugin-slot #stm_settings[data-stm-plugin-path] #stn_shell_switch')) closeSheet();
+  });
 
   // 换卡自动套用配套环境。必须排在所有监听者最前面并等它做完：酒馆按顺序 await 每个监听者，
   // 这样酒馆助手 / MVU 在初始化变量时看到的已经是切换好的世界书和预设。

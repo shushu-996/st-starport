@@ -9,13 +9,13 @@ import { useCardLocal } from './CardLocalNav';
  * - 扩展分类与备注复用 `sourceFor('plugin', id)`（服务端 `ctx().extensionSettings.starmap_tools.pluginInfo` 持久化，跨端同步）
  */
 import { signal, useComputed } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { scanOverlappingPlugins } from '../../core/pluginOverlap';
 import { searchKey } from '../../core/text';
 import { IS_PRIVATE_EDITION } from '../../privateSlot';
-import { openNativeDrawerFromSheet, extButtonHandlers, extDrawers, openDrawer } from '../../shell/drawers';
+import { openNativeDrawerFromSheet, extButtonHandlers, extDrawers } from '../../shell/drawers';
 import { flushSettingsNow, loaded, settings, toast } from '../../st/st';
-import { installedExtensions, loose, type ExtInfo } from '../../tools/cards/cards';
+import { installedExtensions, type ExtInfo } from '../../tools/cards/cards';
 import { installPlugin } from '../../tools/importer';
 import {
   collectInstalledPluginEvidence,
@@ -55,33 +55,17 @@ import {
 type PluginFilter = 'all' | 'enabled' | 'updatable';
 const UNCATEGORIZED_KEY = '__UNCATEGORIZED__';
 
-function findPluginSettingsOpener(name: string, id: string): (() => void) | null {
-  const keys = [loose(name), loose(id)].filter(Boolean);
-  const hit = (text: string | null | undefined): boolean => {
-    const t = loose(text ?? '');
-    return !!t && keys.some((k) => t === k || t.includes(k) || (t.length >= 4 && k.includes(t)));
-  };
-  const head = [
-    ...document.querySelectorAll<HTMLElement>(
-      '#extensions_settings .inline-drawer-header, #extensions_settings2 .inline-drawer-header',
-    ),
-  ].find((h) => hit(h.textContent));
-  const box = head?.closest<HTMLElement>('.inline-drawer');
-  if (box) {
-    return () => {
-      openDrawer('extensions');
-      setTimeout(() => {
-        const content = box.querySelector<HTMLElement>('.inline-drawer-content');
-        if (content && getComputedStyle(content).display === 'none') {
-          box.querySelector<HTMLElement>('.inline-drawer-toggle')?.click();
-        }
-        box.scrollIntoView({ block: 'start' });
-      }, 350);
-    };
-  }
-  const own = extDrawers.value.find((x) => hit(x.label));
-  if (own) return () => extButtonHandlers(own).onClick();
-  return null;
+import { findPluginPanels, mountPluginPanel, uniquePanelOwner, type PluginPanel } from '../../core/pluginPanel';
+import './pluginDetail.css';
+
+function LivePluginSettings({ panel, onUnavailable }: { panel: PluginPanel; onUnavailable: () => void }) {
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const restore = slot.current && mountPluginPanel(slot.current, panel);
+    if (!restore) { onUnavailable(); return; }
+    return restore;
+  }, [panel]);
+  return <div class="stm-plugin-slot" ref={slot} />;
 }
 
 /** Git 链接安装扩展弹窗 */
@@ -150,9 +134,40 @@ function PluginDetailModal({
   const [notes, setNotes] = useState(src.notes);
   const [catPickerOpen, setCatPickerOpen] = useState(false);
   const local = useCardLocal();
-  const openSettings = !local && ext.enabled ? findPluginSettingsOpener(ext.name, ext.id) : null;
+
   const selfId = installedId()?.replace(/^third-party\//, '');
   const isSelf = Boolean(selfId && selfId === ext.id);
+
+  const target = useMemo(() => {
+    if (local || !ext.enabled) return null;
+    const installed = installedExtensions();
+    const matches = findPluginPanels(ext.id, isSelf, installed);
+    if (matches.length) return { panel: matches.length === 1 ? matches[0] : null, native: () => {
+      openNativeDrawerFromSheet('extensions');
+      if (matches.length !== 1) return;
+      const { drawer, body } = matches[0];
+      setTimeout(() => {
+        if (!drawer.isConnected) return;
+        if (getComputedStyle(body).display === 'none') drawer.querySelector<HTMLElement>(':scope > .inline-drawer-toggle')?.click();
+        drawer.scrollIntoView({ block: 'center' });
+      }, 350);
+    } };
+    const own = extDrawers.value.filter(x => x.content && uniquePanelOwner(x.label, installed) === ext.id);
+    return own.length === 1 ? { panel: null, native: () => extButtonHandlers(own[0]).onClick() } : null;
+  }, [ext.id, ext.enabled, isSelf, local]);
+  const [unavailable, setUnavailable] = useState(false);
+  const [notesTab, setNotesTab] = useState(false);
+  const panel = unavailable ? null : target?.panel;
+  const showingSettings = !!panel && !notesTab;
+  const header = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!panel) return;
+    const previous = document.activeElement;
+    header.current?.querySelector<HTMLElement>('button[aria-pressed=true]')?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [panel]);
 
   const save = () => {
     updateSource('plugin', ext.id, { series: category.trim(), notes });
@@ -165,7 +180,21 @@ function PluginDetailModal({
       <RspModal
         title={ext.name}
         onClose={onClose}
-        footer={
+        pluginHeader={panel && (
+          <div class="stm-plugin-header" ref={header}>
+            <small>{[ext.version && 'v' + ext.version, src.author].filter(Boolean).join('　·　')}</small>
+            <div class="stm-plugin-seg" role="group" aria-label="扩展详情">
+              <button type="button" aria-pressed={showingSettings} onClick={() => setNotesTab(false)}>插件设置</button>
+              <button type="button" aria-pressed={notesTab} onClick={() => setNotesTab(true)}>分类与备注</button>
+            </div>
+          </div>
+        )}
+        footer={showingSettings ? (
+          <div class="stm-rsp-ed-foot">
+            <small class="stm-plugin-note">{isSelf ? '开关即时生效' : '按插件自己的方式保存'}</small>
+            <button type="button" class="stm-rsp-btn primary" onClick={onClose}>{isSelf ? '完成' : '关闭'}</button>
+          </div>
+        ) : (
           <div class="stm-rsp-ed-foot">
             <div class="stm-rsp-ed-left">
               {updatable && (
@@ -198,52 +227,54 @@ function PluginDetailModal({
               保存
             </button>
           </div>
-        }
+        )}
       >
-        <div class="stm-rsp-detail-meta">
-          <span>目录：{ext.id}</span>
-          {pluginChecks.value.get(ext.id) === 'failed' && (
-            <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates([ext.id], true)}>未查到更新状态，重试</button>
-          )}
-          {pluginChecks.value.get(ext.id) === 'checking' && <span>正在检查更新…</span>}
-          {pluginChecks.value.get(ext.id) === 'local' && <span>本地安装，不支持在线更新</span>}
-          {ext.version && <span>版本：v{ext.version}</span>}
-          {src.author && <span>作者：{src.author}</span>}
-          {openSettings && (
-            <button
-              type="button"
-              class="stm-rsp-link-btn"
-              onClick={() => {
-                onClose();
-                openSettings();
-              }}
-            >
-              插件设置 ↗
-            </button>
-          )}
-        </div>
-
-        <div class="stm-rsp-field">
-          <span>自定义分类</span>
-          <div class="stm-rsp-inline-row">
-            <RspImeInput value={category} onCommit={setCategory} placeholder="输入分类名称，或右侧选择已有分类" />
-            <button type="button" class="stm-rsp-btn soft stm-inline-chev-btn" onClick={() => setCatPickerOpen(true)}>
-              <span>选分类</span>
-              <RspChevron size={12} />
-            </button>
+        {showingSettings && panel ? <LivePluginSettings panel={panel} onUnavailable={() => setUnavailable(true)} /> : <>
+          <div class="stm-rsp-detail-meta">
+            <span>目录：{ext.id}</span>
+            {pluginChecks.value.get(ext.id) === 'failed' && (
+              <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates([ext.id], true)}>未查到更新状态，重试</button>
+            )}
+            {pluginChecks.value.get(ext.id) === 'checking' && <span>正在检查更新…</span>}
+            {pluginChecks.value.get(ext.id) === 'local' && <span>本地安装，不支持在线更新</span>}
+            {!panel && ext.version && <span>版本：v{ext.version}</span>}
+            {!panel && src.author && <span>作者：{src.author}</span>}
+            {!panel && target && (
+              <button
+                type="button"
+                class="stm-rsp-link-btn"
+                onClick={() => {
+                  onClose();
+                  requestAnimationFrame(target.native);
+                }}
+              >
+                打开原生设置 ↗
+              </button>
+            )}
           </div>
-        </div>
 
-        <label class="stm-rsp-field">
-          <span>个人备注</span>
-          <textarea
-            class="stm-rsp-textarea"
-            rows={3}
-            placeholder="记录用途、快捷键或注意事项（自动同步到服务端）"
-            value={notes}
-            onInput={(e) => setNotes((e.currentTarget as HTMLTextAreaElement).value)}
-          />
-        </label>
+          <div class="stm-rsp-field">
+            <span>自定义分类</span>
+            <div class="stm-rsp-inline-row">
+              <RspImeInput value={category} onCommit={setCategory} placeholder="输入分类名称，或右侧选择已有分类" />
+              <button type="button" class="stm-rsp-btn soft stm-inline-chev-btn" onClick={() => setCatPickerOpen(true)}>
+                <span>选分类</span>
+                <RspChevron size={12} />
+              </button>
+            </div>
+          </div>
+
+          <label class="stm-rsp-field">
+            <span>个人备注</span>
+            <textarea
+              class="stm-rsp-textarea"
+              rows={3}
+              placeholder="记录用途、快捷键或注意事项（自动同步到服务端）"
+              value={notes}
+              onInput={(e) => setNotes((e.currentTarget as HTMLTextAreaElement).value)}
+            />
+          </label>
+        </>}
       </RspModal>
 
       {catPickerOpen && (
@@ -674,6 +705,14 @@ export function PluginsPage() {
                   )}
                   <div
                     class="stm-rsp-row-main"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.currentTarget.click();
+                      }
+                    }}
                     onClick={() => {
                       if (batchMode) togglePick(e.id);
                       else setDetailExt(e);

@@ -2,7 +2,7 @@
 // adopted, attached, or used as HTML. Constructed sheets discard @import.
 // Keep this safe even in the thumbnail path, which does not rely on frame CSP.
 export const previewCssLimit = 524288;
-const properties = /^(?:--[\w\u0080-\uffff-]+|(?:(?:-webkit-)?mask|background|border|margin|padding|outline|font|text|flex|grid|overflow|inset|align|justify|place|list-style|scrollbar|column|row|object|word|transform|box)(?:-[a-z-]+)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|color|opacity|display|visibility|position|top|bottom|right|left|z-index|float|clear|order|gap|line-height|letter-spacing|white-space|white-space-collapse|contain|content-visibility|contain-intrinsic-width|contain-intrinsic-height|backface-visibility|-webkit-box-orient|vertical-align|aspect-ratio|content|quotes|accent-color|caret-color|appearance|resize|isolation|mix-blend-mode|filter|backdrop-filter|clip-path|rotate|scale|translate|fill|stroke|(?:-webkit-)(?:text-fill-color|text-stroke|backdrop-filter|background-clip|line-clamp))$/;
+const properties = /^(?:--[\w\u0080-\uffff-]+|(?:(?:-webkit-)?mask|background|border|margin|padding|outline|font|text|flex|grid|overflow|inset|align|justify|place|list-style|scrollbar|column|row|object|word|transform|box)(?:-[a-z-]+)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|color|opacity|display|visibility|position|top|bottom|right|left|z-index|float|clear|order|gap|line-height|letter-spacing|white-space|white-space-collapse|container(?:-name|-type)?|contain|content-visibility|contain-intrinsic-width|contain-intrinsic-height|backface-visibility|-webkit-box-orient|vertical-align|aspect-ratio|content|quotes|accent-color|caret-color|appearance|resize|isolation|mix-blend-mode|filter|backdrop-filter|clip-path|rotate|scale|translate|fill|stroke|(?:-webkit-)(?:text-fill-color|text-stroke|backdrop-filter|background-clip|line-clamp))$/;
 const functions = /^(?:var|calc|min|max|clamp|round|rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark|(?:repeating-)?(?:linear|radial|conic)-gradient|(?:translate|scale|rotate|skew)(?:x|y|z|3d)?|matrix|inset|polygon|circle|ellipse|minmax|fit-content|repeat|blur|brightness|contrast|drop-shadow|grayscale|hue-rotate|invert|opacity|saturate|sepia)$/i;
 const shorthands = ['background','border','border-top','border-bottom','border-left','border-right','border-radius','border-color','padding','margin','inset','font','flex','flex-flow','grid','gap','outline','text-decoration'];
 // Only a complete, size-limited inline background; never preserve a URL
@@ -31,11 +31,14 @@ function inlinePhoto(value:string) {
   return false;
 }
 
+// Only single icons present in both local preview fonts (including the
+// bundled media subset) may replace a native icon. Never load author fonts
+// for an unknown private glyph or replace a working icon with a tofu box.
+const localIcon = /^"[\ue209\ue494\ue55d\ue561\uf001\uf002\uf004\uf008\uf009\uf00c\uf00d\uf023\uf024\uf02e\uf031\uf03e\uf044\uf048\uf049\uf04a\uf04b\uf04c\uf04d\uf04e\uf050\uf051\uf053\uf054\uf058\uf059\uf05a\uf061\uf062\uf06a\uf06e\uf070\uf071\uf074\uf077\uf078\uf09c\uf0a1\uf0c1\uf0c5\uf0c6\uf0c7\uf0c9\uf0ca\uf0eb\uf0ed\uf118\uf11e\uf126\uf13a\uf141\uf142\uf15c\uf1ab\uf1b3\uf1d8\uf1da\uf1de\uf1f8\uf1fc\uf21b\uf234\uf28d\uf2bb\uf2ed\uf2f6\uf303\uf31e\uf4fe\uf509\uf521\uf558\uf560\uf56e\uf56f\uf58d\uf682\uf6e2\uf78c\uf87c]"$/;
 export function staticDeclaration(key:string, value:string):boolean {
   if (!properties.test(key) || key.length>120 || !value || value.length>1500) return false;
   if (/[{};<>@\\\x00-\x08\x0b\x0e-\x1f]/.test(value) || /\/\*|\*\/|:\/\/|(?:javascript|data|blob):/i.test(value)) return false;
-  // Font Awesome private glyphs require an external font; keep local icons instead.
-  if (key==='content' && /[\ue000-\uf8ff]/.test(value)) return false;
+  if (key==='content' && /[\ue000-\uf8ff]/.test(value)) return localIcon.test(value);
   for (const m of value.matchAll(/([\w\u0080-\uffff-]+)\s*\(/g)) {
     if (!functions.test(m[1])) return false;
   }
@@ -82,17 +85,20 @@ export function staticThemeCss(source:string) {
           if (isRoot && k.startsWith('--SmartTheme')) colors.set(k,v);
           declarations.push(k+':'+v+(style.getPropertyPriority(k)?'!important':''));
         }
+        if (localIcon.test(style.getPropertyValue('content').trim())) {
+          declarations.push('font-family:"StarPort Symbols"!important','font-weight:900!important');
+        }
         const nested = cssRules?.length ? walk(cssRules,depth+1) : '';
         if (declarations.length || nested) {
           const body=declarations.join(';');
           bytes-=body.length+sel.length+3;
           if (bytes>=0) result.push(sel+'{'+body+';'+nested+'}');
         }
-      } else if (rule.type===4 || rule.type===12) {
+      } else if (rule.type===4 || rule.type===12 || (typeof CSSContainerRule!=='undefined' && rule instanceof CSSContainerRule)) {
         const query=(rule as CSSConditionRule).conditionText;
         if (!query || query.length>400 || /[{};<@\\]|url\s*\(|\/\*/i.test(query)) continue;
         const body=walk((rule as CSSConditionRule).cssRules,depth+1);
-        if (body) result.push((rule.type===4?'@media ':'@supports ')+query+'{'+body+'}');
+        if (body) result.push((rule.type===4?'@media ':rule.type===12?'@supports ':'@container ')+query+'{'+body+'}');
       } else if (typeof CSSLayerBlockRule!=='undefined' && rule instanceof CSSLayerBlockRule) {
         result.push(walk(rule.cssRules,depth+1));
       }

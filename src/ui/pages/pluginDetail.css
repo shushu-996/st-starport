@@ -1,0 +1,36 @@
+.stm-rsp-backdrop:has(.stm-plugin-header) { grid-template-columns: minmax(0,1fr); }
+.stm-rsp-modal:has(> .stm-plugin-header) { max-height: min(91dvh,760px); min-width: 0; }
+.stm-rsp-modal:has(> .stm-plugin-header) .stm-rsp-modal-head { border: 0; padding-bottom: 0; }
+.stm-plugin-header { padding: 1px 15px 8px; flex: none; }
+.stm-plugin-header small, .stm-plugin-note { font-size: 12px; color: var(--t2); }
+.stm-plugin-header small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.stm-plugin-seg { display: flex; padding: 3px; border-radius: 10px; background: var(--g3); margin-top: 13px; }
+.stm-plugin-seg button { flex: 1; padding: 7px 2px; font: inherit; font-size: 13px; color: var(--t2); font-weight: 600; border-radius: 8px; border: 0; background: transparent; cursor: pointer; }
+.stm-plugin-seg button[aria-pressed=true] { background: var(--g2); box-shadow: 0 1px 4px #0002; color: var(--stnd-accent); }
+.stm-rsp-modal-body:has(> .stm-plugin-slot) { padding-top: 0; }
+.stm-plugin-slot { min-width: 0; overflow-wrap: anywhere; }
+.stm-plugin-slot :is(#extensions_settings,#extensions_settings2) { margin: 0; padding: 0; min-width: 0; width: 100%; }
+.stm-plugin-slot :is(#extensions_settings,#extensions_settings2,[data-stm-plugin-path="branch"]) > :not([data-stm-plugin-path]),
+.stm-plugin-slot [data-stm-plugin-path="target"] > .inline-drawer-header:not(:has(input,select,button,a,textarea,[role="button"])) { display: none !important; }
+.stm-plugin-slot [data-stm-plugin-path="target"] > .inline-drawer-content { display: block !important; min-width: 0; }
+.stm-plugin-slot [data-stm-plugin-path="target"] :is(input:not([type="checkbox"],[type="radio"]),select,textarea,img) { max-width: 100%; box-sizing: border-box; }
+.stm-plugin-slot #stm_settings .stn-set { display: flex !important; gap: 3px; padding: 0; }
+.stm-plugin-slot #stm_settings :is(.stn-set-group:has(.stn-set-nav),.stn-set-foot,#stn_update_row) { display: none; }
+.stm-plugin-slot #stm_settings .stn-set-group { padding: 0; background: none; border-radius: 0; }
+.stm-plugin-slot #stm_settings .stn-set-title { color: var(--stnd-accent); margin: 10px 0 2px; }
+.stm-plugin-slot #stm_settings .stn-set-row { align-items: center; font-size: 14px; min-height: 44px; }
+.stm-plugin-slot #stm_settings .stn-set-text > small:not(.stn-set-wrap), .stm-plugin-slot #stm_settings .stn-check-text small { white-space: normal; color: var(--t2); }
+.stm-plugin-slot #stm_settings #stm_para_edit_mode { width: 44% !important; min-width: 0 !important; font-size: 12px; }
+.stm-plugin-slot #stm_settings input.stn-cb[type="checkbox"] { order: 1; width: 37px; height: 22px; padding: 2px; margin: 0; border-radius: 14px; border: 0; background: var(--stnd-line); place-content: center start; }
+.stm-plugin-slot #stm_settings input.stn-cb[type="checkbox"]:checked { background: var(--stnd-accent); }
+.stm-plugin-slot #stm_settings input.stn-cb[type="checkbox"]::before { content: ''; width: 18px; height: 18px; clip-path: none; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0002; transform: none; }
+.stm-plugin-slot #stm_settings input.stn-cb[type="checkbox"]:checked::before { transform: translateX(15px); }
+#stm_settings .stm-plugin-short { display: none; }
+.stm-plugin-slot #stm_settings .stn-check-text:has(.stm-plugin-short) > small:first-of-type,
+.stm-plugin-slot #stm_settings :is(.stn-set-row:has(#stn_look_switch), .stn-set-item:has(#stm_para_edit_mode), .stn-set-row:has(#stn_lock_latest_on_del)) small { display: none; }
+.stm-plugin-slot #stm_settings .stn-check-text > small.stm-plugin-short { display: block; }
+.stm-plugin-slot #stm_settings .stn-set-item:has(#stm_para_edit_mode) { flex-wrap: wrap; }
+.stm-plugin-slot #stm_settings #stm_para_edit_mode { flex: 0 1 48%; }
+.stm-plugin-slot :where(.text_pole, select, textarea) { color: var(--t1); }
+.stm-rsp-modal:has(> .stm-plugin-header) .stm-rsp-close { width: 32px; height: 32px; }
+.stm-rsp-modal:has(> .stm-plugin-header) .stm-rsp-modal-foot .stm-rsp-btn { min-height: 35px; padding-inline: 14px; }
