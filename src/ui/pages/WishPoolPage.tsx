@@ -192,18 +192,6 @@ export function WishPoolPage() {
 
   return (
     <div class="stn-page stm-wish-page" onPaste={onPasteCapture}>
-      <div class="stm-wish-hero">
-        <div class="stm-wish-hero-icon" aria-hidden="true">
-          <i class="fa-solid fa-paper-plane" />
-        </div>
-        <div class="stm-wish-hero-body">
-          <b>星港许愿池</b>
-          <small>
-            有想要的新功能、顺手的小改进，或是遇到了报错与手机排版问题？写下来附上截图即可一键投递给作者。草稿会自动暂存在本地，切出去截屏再回来不会丢字。
-          </small>
-        </div>
-      </div>
-
       {lastReceipt && (
         <div class="stm-wish-receipt" role="status">
           <div>
@@ -214,7 +202,7 @@ export function WishPoolPage() {
         </div>
       )}
 
-      <Section title="写下你的愿望或反馈">
+      <div class="stm-wish-compose">
         <div class="stm-wish-cats" role="radiogroup" aria-label="反馈类型">
           {WISH_CATEGORIES.map((c) => {
             const active = category === c.id;
@@ -223,12 +211,12 @@ export function WishPoolPage() {
                 key={c.id}
                 type="button"
                 role="radio"
-                aria-checked={active}
+                aria-checked={active} title={c.label}
                 class={`stm-wish-cat-btn ${active ? 'active' : ''}`}
                 onClick={() => setCategory(c.id)}
               >
                 <i class={`fa-solid ${c.icon}`} aria-hidden="true" />
-                <span>{c.label}</span>
+                <span>{c.shortTag}</span>
               </button>
             );
           })}
@@ -236,8 +224,8 @@ export function WishPoolPage() {
 
         <label class="stn-field">
           <span class="stn-field-head">
-            <span class="stn-field-label">简短标题（选填）</span>
-            <small class="stn-field-hint">不填会自动取正文第一句</small>
+            <span class="stn-field-label">标题</span>
+            <small class="stn-field-hint">选填，留空取正文首句</small>
           </span>
           <input
             class="text_pole"
@@ -250,7 +238,7 @@ export function WishPoolPage() {
 
         <label class="stn-field">
           <span class="stn-field-head">
-            <span class="stn-field-label">详细描述</span>
+            <span class="stn-field-label">正文</span>
             <small class="stn-field-hint">{content.length} / {MAX_WISH_CONTENT_LEN}</small>
           </span>
           <textarea
@@ -280,8 +268,8 @@ export function WishPoolPage() {
         >
           <div class="stm-wish-drop-head">
             <span>
-              <i class="fa-solid fa-images" /> 附带截图（{images.length} / {MAX_WISH_IMAGES}）
-              <small class="stn-muted"> · 支持直接 Ctrl+V 粘贴、拖拽或点右侧选图，自动压缩瘦身</small>
+              <i class="fa-solid fa-images" /> 截图（{images.length} / {MAX_WISH_IMAGES}）
+              <small class="stn-muted">支持粘贴或拖入图片，自动压缩</small>
             </span>
             <button
               type="button"
@@ -337,7 +325,9 @@ export function WishPoolPage() {
           )}
         </div>
 
-        <div class="stm-illust-editor-grid">
+        <details class="stm-wish-contact">
+          <summary>署名与联系方式 <small>{author || contact ? '已填写' : '选填，可匿名'}</small></summary>
+          <div class="stm-illust-editor-grid">
           <label class="stn-field">
             <span class="stn-field-head">
               <span class="stn-field-label">你的称呼（选填）</span>
@@ -366,14 +356,16 @@ export function WishPoolPage() {
           </label>
         </div>
 
+        </details>
         <div class="stn-switch-row">
           <div class="stn-switch-text">
-            <span>附带基础环境信息（便于排查排版与兼容问题）</span>
-            <small>仅包含星港版本号、屏幕宽高与浏览器类型，绝不包含任何聊天记录、角色卡或 API 密钥</small>
+            <span>附带基础环境信息</span>
+            <small>仅发送版本号、屏幕尺寸和浏览器类型</small>
           </div>
           <Toggle checked={includeEnv} onChange={setIncludeEnv} />
         </div>
 
+        <small class="stm-wish-note"><i class="fa-solid fa-pen-to-square" /> 草稿自动保存在本机，投递后作者可见</small>
         <div class="stm-wish-submit-bar">
           <button
             type="button"
@@ -391,10 +383,10 @@ export function WishPoolPage() {
             title="将本次图文打包为本地 .zip 存档（遇到网络受限时可离线留存发给作者）"
             onClick={onExportZip}
           >
-            <i class="fa-solid fa-file-zipper" /> 保存图文包 (.zip)
+            <i class="fa-solid fa-file-zipper" /> 存为 ZIP
           </button>
         </div>
-      </Section>
+      </div>
 
       {history.length > 0 && (
         <Section

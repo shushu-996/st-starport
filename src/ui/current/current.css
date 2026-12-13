@@ -334,7 +334,7 @@
 .stm-current .stm-current-photo img { display: block; max-width: 100%; max-height: 50vh; margin: 10px auto; border-radius: 12px; }
 
 /* 二级控件始终留在正文上部，不能和一级底栏重叠。 */
-.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) {
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock) {
   position: static;
   display: flex;
   flex: none;
@@ -361,7 +361,7 @@
 .stn-panel.stm-current .stm-backend-segbar > button {
   min-width:0; padding:5px 4px; line-height:1.4; white-space:normal; overflow-wrap:anywhere;
 }
-.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) > button[role="tab"] {
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock) > button[role="tab"] {
   position: relative;
   display: flex;
   align-items: center;
@@ -380,8 +380,8 @@
   color: var(--t2);
   box-shadow: none;
 }
-.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) > button[aria-selected="true"] { color: var(--drawer-accent); }
-.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock, .stm-nb-subtabs) > button[aria-selected="true"]::after {
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock) > button[aria-selected="true"] { color: var(--drawer-accent); }
+.stn-panel.stm-current :is(.stm-current-tabs, .stn-page > .stm-studio-segbar, .stn-page > .stm-studio-dock) > button[aria-selected="true"]::after {
   content: "";
   position: absolute;
   bottom: 0;
@@ -390,7 +390,7 @@
   background: var(--accent);
   border-radius: 3px;
 }
-.stn-panel.stm-current :is(.stm-studio-segbar, .stm-nb-subtabs) > button > i { display: none; }
+.stn-panel.stm-current :is(.stm-studio-segbar) > button > i { display: none; }
 /* 桌面配置页带步骤编号与预设数量，按实宽分配，拖窄时整项换行而不是截掉字。 */
 .stn-panel.stm-current .stn-page:is(.stm-illust-studio, .stm-voice-studio) > .stm-studio-segbar { flex-wrap: wrap; }
 .stn-panel.stm-current .stn-page:is(.stm-illust-studio, .stm-voice-studio) > .stm-studio-segbar > button[role="tab"] {
@@ -401,9 +401,6 @@
 @container (max-width: 427px) {
   .stn-panel.stm-current .stn-page.stm-illust-studio > .stm-studio-segbar > button[role="tab"] { min-width: 26%; }
 }
-.stn-panel.stm-current .stm-nb-topbar { flex-direction: column; align-items: stretch; }
-.stn-panel.stm-current .stm-nb-top-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.stn-panel.stm-current .stm-nb-top-acts button { flex: 1 0 auto; }
 @container (max-width: 355px) {
   .stn-panel.stm-current .stn-page.stm-voice-studio > .stm-studio-segbar > button[role="tab"] { min-width: 40%; }
   .stn-panel.stm-current .stn-dock-titlebar { padding-inline: 9px 7px; gap: 3px; }

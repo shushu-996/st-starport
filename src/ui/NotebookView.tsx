@@ -1,3 +1,5 @@
+import { RspGroupPickerModal } from './pages/rspShared';
+import { GroupRail } from './GroupRail';
 import { SearchField } from './SearchField';
 /**
  * 星港手账视图（同时挂载在右侧聊天工具箱「手账」与星航台「手账」）：
@@ -56,6 +58,7 @@ function MemoEditorModal({
   const [content, setContent] = useState(initial?.content ?? '');
   const [group, setGroup] = useState(initial?.group ?? (defaultGroup !== 'all' ? defaultGroup : DEFAULT_MEMO_GROUPS[0]));
   const [customGroup, setCustomGroup] = useState('');
+  const [pickingGroup, setPickingGroup] = useState(false);
   const [useCustomGroup, setUseCustomGroup] = useState(false);
   const [bindCurrentCard, setBindCurrentCard] = useState(() => {
     if (initial) return Boolean(initial.cardAvatar);
@@ -67,12 +70,13 @@ function MemoEditorModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        if (pickingGroup) setPickingGroup(false);
+        else onClose();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  }, [onClose, pickingGroup]);
 
   const boundAvatar = bindCurrentCard
     ? (currentCard?.avatar || initial?.cardAvatar || '')
@@ -141,15 +145,21 @@ function MemoEditorModal({
               <span>分类分组</span>
               {!useCustomGroup ? (
                 <div class="stm-nb-group-select-row">
-                  <select
-                    class="text_pole stn-select"
-                    value={group}
-                    onChange={(e) => setGroup((e.currentTarget as HTMLSelectElement).value)}
-                  >
-                    {groups.map((g) => (
-                      <option key={g} value={g}>{g}</option>
-                    ))}
-                  </select>
+                  {groups.length >= 6 ? (
+                    <button type="button" class="stn-btn stm-nb-pick-group" aria-haspopup="dialog" onClick={() => setPickingGroup(true)}>
+                      <span>{group}</span><i class="fa-solid fa-chevron-down" />
+                    </button>
+                  ) : (
+                    <select
+                      class="text_pole stn-select"
+                      value={group}
+                      onChange={(e) => setGroup((e.currentTarget as HTMLSelectElement).value)}
+                    >
+                      {groups.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  )}
                   <button
                     type="button"
                     class="stn-btn stn-btn-small"
@@ -179,6 +189,9 @@ function MemoEditorModal({
               )}
             </label>
           </div>
+
+          {pickingGroup && <RspGroupPickerModal title="选择备忘分组" selected={group}
+            options={groups.map(g => ({ value:g, label:g }))} onSelect={setGroup} onClose={() => setPickingGroup(false)} />}
 
           <label class="stm-nb-field stm-nb-field-grow">
             <span>正文内容（小剧场提示词、OOC 导演指令或剧情大纲）</span>
@@ -436,7 +449,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
   return (
     <div class={`stm-notebook ${mode === 'global' ? 'is-global' : 'is-chat'}`}>
       <div class="stm-nb-topbar">
-        <div class="stn-tabs stm-nb-subtabs" role="tablist" aria-label="手账分区">
+        <div class="stm-nb-subtabs" role="tablist" aria-label="手账分区">
           <button
             type="button"
             role="tab"
@@ -514,48 +527,22 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
               </div>
             )}
 
-            <div class="stm-nb-chips">
-              <button
-                type="button"
-                class={`stm-nb-chip ${memoGroup === 'all' ? 'active' : ''}`}
-                onClick={() => setMemoGroup('all')}
-              >
-                全部
-              </button>
-              {allGroups.map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  class={`stm-nb-chip ${memoGroup === g ? 'active' : ''}`}
-                  onClick={() => setMemoGroup(memoGroup === g ? 'all' : g)}
-                >
-                  {g}
+            <GroupRail title="备忘分组" allLabel="全部" selected={memoGroup} onSelect={setMemoGroup}
+              options={allGroups.map(g => ({ value: g, label: g }))}
+              actions={<>
+                <button type="button" title="新建分组" aria-label="新建分组" onClick={() => void handleAddGroup()}>
+                  <i class="fa-solid fa-plus" />
                 </button>
-              ))}
-              <button
-                type="button"
-                class="stm-nb-chip is-add"
-                title="新建自定义分类"
-                onClick={() => { void handleAddGroup(); }}
-              >
-                + 分组
-              </button>
-              {memoGroup !== 'all' && !(DEFAULT_MEMO_GROUPS as readonly string[]).includes(memoGroup) && (
-                <button
-                  type="button"
-                  class="stm-nb-chip is-del"
-                  title={`删除分组「${memoGroup}」`}
-                  onClick={() => { void handleDeleteCurrentGroup(); }}
-                >
-                  移除此组
-                </button>
-              )}
-            </div>
+                {memoGroup !== 'all' && !(DEFAULT_MEMO_GROUPS as readonly string[]).includes(memoGroup) &&
+                  <button type="button" title="移除此组" aria-label={'移除分组' + memoGroup} onClick={() => void handleDeleteCurrentGroup()}>
+                    <i class="fa-solid fa-folder-minus" />
+                  </button>}
+              </>} />
 
             <div class="stm-pin-search">
               <SearchField type="search"
               class="text_pole stn-input stm-nb-search"
-              placeholder="搜索小剧场标题、指令内容或角色名…"
+              placeholder="搜索标题、正文或角色…"
               value={memoQuery}
               onSearch={setMemoQuery}
             />
@@ -663,25 +650,8 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
         <div class="stm-nb-pane">
           <div class="stm-nb-filters">
             {quoteChars.length > 0 && (
-              <div class="stm-nb-chips">
-                <button
-                  type="button"
-                  class={`stm-nb-chip ${quoteChar === 'all' ? 'active' : ''}`}
-                  onClick={() => setQuoteChar('all')}
-                >
-                  全部角色 <small>{allQuotes.length}</small>
-                </button>
-                {quoteChars.map(([cName, cnt]) => (
-                  <button
-                    key={cName}
-                    type="button"
-                    class={`stm-nb-chip ${quoteChar === cName ? 'active' : ''}`}
-                    onClick={() => setQuoteChar(quoteChar === cName ? 'all' : cName)}
-                  >
-                    {cName} <small>{cnt}</small>
-                  </button>
-                ))}
-              </div>
+              <GroupRail title="摘录角色" allLabel="全部角色" selected={quoteChar} onSelect={setQuoteChar}
+                options={quoteChars.map(([name, count]) => ({ value: name, label: name, count }))} />
             )}
 
             <div class="stm-pin-search">

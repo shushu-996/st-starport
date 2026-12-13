@@ -87,7 +87,7 @@ const CURATED_TOPBAR_KEYS = [
   { key: 'api', short: 'API' },
   { key: 'worldinfo', short: '世界书' },
   { key: 'persona', short: '人设' },
-  { key: 'scripts', short: '脚本' },
+  { key: 'looks', short: '美化' },
   { key: 'regex', short: '正则' },
   { key: 'extensions', short: '扩展' },
 ] as const;
@@ -388,7 +388,7 @@ function loadVersion(): void {
 
 /**
  * 左栏第一层级 2×4 无框精选总控：
- * 5 个酒馆核心面板与脚本、正则+ 第 8 格「星航台」总控。
+ * 5 个酒馆核心面板与美化、正则+ 第 8 格「星航台」总控。
  * 若装有第三方顶栏插件（如 Novel Inject），在下方以轻量小胶囊紧随显示。
  */
 function openStarPortForTopbarKey(key: RoutableDrawerKey): void {
@@ -421,8 +421,9 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
     (x) => !/st[_-]persona[_-]wardrobe|st[_-]prompt[_-]stitcher/i.test(x.id),
   );
   const beautyActive = hubOpen && curTab === 'looks' && curLooksSub === 'lib';
-  const anyTileMappedActive = beautyActive || CURATED_TOPBAR_KEYS.some(({ key }) =>
-    key === 'scripts' || key === 'regex' ? hubOpen && curTab === key :
+  const scriptsActive = hubOpen && curTab === 'scripts';
+  const anyTileMappedActive = scriptsActive || CURATED_TOPBAR_KEYS.some(({ key }) =>
+    key === 'looks' ? beautyActive : key === 'regex' ? hubOpen && curTab === key :
       !useNative && isStarPortTileActive(key, { hubOpen, globalTab: curTab, looksSubMode: curLooksSub }),
   );
 
@@ -430,11 +431,27 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
     <section class="stm-topbar-dock" aria-label="快捷总控">
       <div class="stm-topbar-bento">
         {CURATED_TOPBAR_KEYS.map(({ key, short }) => {
-          if (key === 'scripts' || key === 'regex') {
+          if (key === 'looks') {
+            return <button key={key} type="button" class={`stm-topbar-tile ${beautyActive ? 'active' : ''}`} title="打开主题美化库"
+              onClick={() => {
+                if (beautyActive) closeSheet();
+                else {
+                  requestedLooksTopTab.value = 'library';
+                  requestedLooksSubMode.value = 'lib';
+                  activeLooksSubMode.value = 'lib';
+                  openGlobal('looks');
+                }
+                onAction?.();
+              }}>
+              <span class="stm-topbar-tile-ico"><i class="fa-solid fa-palette fa-fw" aria-hidden="true" /></span>
+              <span class="stm-topbar-tile-lbl">{short}</span>
+            </button>;
+          }
+          if (key === 'regex') {
             const selected = hubOpen && curTab === key;
             return <button key={key} type="button" class={`stm-topbar-tile ${selected ? 'active' : ''}`}
               title={`打开「${short}」`} onClick={() => { if (selected) closeSheet(); else openGlobal(key); onAction?.(); }}>
-              <span class="stm-topbar-tile-ico"><i class={`fa-solid ${key === 'scripts' ? 'fa-scroll' : 'fa-code'} fa-fw`} aria-hidden="true" /></span>
+              <span class="stm-topbar-tile-ico"><i class="fa-solid fa-code fa-fw" aria-hidden="true" /></span>
               <span class="stm-topbar-tile-lbl">{short}</span>
             </button>;
           }
@@ -520,15 +537,9 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           <i class="fa-solid fa-microphone-lines fa-fw" aria-hidden="true" />
           <span>星声</span>
         </button>
-        <button type="button" class={`stm-ext-mini-pill ${beautyActive ? 'active' : ''}`} title="打开主题美化库"
-          onClick={() => {
-            requestedLooksTopTab.value = 'library';
-            requestedLooksSubMode.value = 'lib';
-            activeLooksSubMode.value = 'lib';
-            openGlobal('looks');
-            onAction?.();
-          }}>
-          <i class="fa-solid fa-palette fa-fw" aria-hidden="true" /><span>美化</span>
+        <button type="button" class={`stm-ext-mini-pill ${scriptsActive ? 'active' : ''}`} title="打开「脚本」"
+          onClick={() => { if (scriptsActive) closeSheet(); else openGlobal('scripts'); onAction?.(); }}>
+          <i class="fa-solid fa-scroll fa-fw" aria-hidden="true" /><span>脚本</span>
         </button>
         {thirdPartyExts.map((x) => {
           const active = openExt.value.includes(x.id);
@@ -718,7 +729,7 @@ function LeftColumn() {
         </div>
       </nav>
 
-      {/* 第一层级精选 2×4 无框总控（5 个核心顶栏面板 + 脚本、正则和星航台） */}
+      {/* 第一层级精选 2×4 无框总控（5 个核心顶栏面板 + 美化、正则和星航台） */}
       <TavernTopBarDock onAction={() => { if (phone) setNavOpen(false); }} />
 
       <div class="stm-left-sec-head" role="tablist" aria-label="列表切换">

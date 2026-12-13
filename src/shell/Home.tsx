@@ -1,3 +1,4 @@
+import { GroupRail } from '../ui/GroupRail';
 import { SearchField } from '../ui/SearchField';
 /**
  * 首页：角色画廊。图片是视觉中心——竖版大卡片，立绘铺满，底部用图片自己的颜色渐变 + 模糊托住名字。
@@ -671,40 +672,12 @@ export function HomeGallery() {
         </div>
 
         {folderInfo.folders.length > 0 && (
-          <div class="stm-home-folder-strip" role="tablist" aria-label="角色分类夹">
-            <button
-              type="button"
-              class={`stm-folder-chip ${filter === 'all' ? 'active' : ''}`}
-              onClick={() => pickFilter('all')}
-            >
-              全部分类
-            </button>
-            {folderInfo.folders.map((f) => {
-              const key: Filter = `folder:${f.name}`;
-              return (
-                <button
-                  key={f.name}
-                  type="button"
-                  class={`stm-folder-chip ${filter === key ? 'active' : ''}`}
-                  onClick={() => pickFilter(filter === key ? 'all' : key)}
-                >
-                  <i class="fa-solid fa-folder" aria-hidden="true" />
-                  <span>{f.name}</span>
-                  <small>{f.count}</small>
-                </button>
-              );
-            })}
-            {folderInfo.uncategorizedCount > 0 && (
-              <button
-                type="button"
-                class={`stm-folder-chip ${filter === 'uncat' ? 'active' : ''}`}
-                onClick={() => pickFilter(filter === 'uncat' ? 'all' : 'uncat')}
-              >
-                <span>未归类</span>
-                <small>{folderInfo.uncategorizedCount}</small>
-              </button>
-            )}
-          </div>
+          <GroupRail title="角色分类" allLabel="全部分类" selected={filter}
+            onSelect={key => pickFilter(key as Filter)}
+            options={[
+              ...folderInfo.folders.map(f => ({ value: 'folder:' + f.name, label: f.name, count: f.count })),
+              ...(folderInfo.uncategorizedCount ? [{ value: 'uncat', label: '未归类', count: folderInfo.uncategorizedCount }] : []),
+            ]} />
         )}
 
         <div class="stm-home-toolbar">

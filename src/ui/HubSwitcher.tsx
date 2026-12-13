@@ -28,25 +28,25 @@ const HUB_ITEMS: ReadonlyArray<{
   {
     id: 'hub',
     label: '星航台',
-    desc: '角色总表 · 预设 · 世界书 · 模型 · 美化总控',
+    desc: '角色、预设、世界书与全局设置',
     icon: 'fa-compass',
   },
   {
     id: 'paint',
     label: ILLUSTRATION_NAME,
-    desc: '独立剧情生图 · 画师串 · 角色锁脸 · 插图画廊',
+    desc: '剧情生图、角色与画廊',
     icon: 'fa-wand-magic-sparkles',
   },
   {
     id: 'voice',
     label: VOICE_NAME,
-    desc: '剧情配音朗读 · 本卡音色 · 群像分角色 · 自动播报',
+    desc: '配音朗读、音色与自动播报',
     icon: 'fa-microphone-lines',
   },
   {
     id: 'chat',
     label: '当前对话',
-    desc: '本卡配套 · 开场白 · 变量状态 · 用量与手账',
+    desc: '本卡配套、手账与用量',
     icon: 'fa-comments',
   },
 ];
@@ -122,7 +122,7 @@ export function HubMastheadSwitcher({
       const rect = btnRef.current?.getBoundingClientRect();
       if (!rect) return;
       const vw = window.innerWidth || 1280;
-      const left = Math.max(8, Math.min(rect.left, vw - 276));
+      const left = Math.max(8, Math.min(rect.left, vw - 284));
       setPos({ top: Math.round(rect.bottom + 6), left: Math.round(left) });
     };
     updatePos();
@@ -219,7 +219,7 @@ export function HubMastheadSwitcher({
                   <span class="stm-hub-switch-text">
                     <span class="stm-hub-switch-row">
                       <b>{item.label}</b>
-                      {isCurrent && <small class="stm-hub-switch-cur">当前</small>}
+                      {isCurrent && <i class="fa-solid fa-check stm-hub-check" aria-label="当前" />}
                     </span>
                     <small>{item.desc}</small>
                   </span>

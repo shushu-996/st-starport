@@ -200,11 +200,11 @@ export function Panel() {
       role="dialog" aria-label={global ? APP_NAME : '当前对话'}>
       <div class="stn-resize-handle" title="拖动调整宽度" onPointerDown={onResizeStart} />
       <TitleBar
-        class="stn-dock-titlebar"
+        class={page ? "stn-dock-titlebar" : "stn-dock-titlebar stm-workspace-head"}
         icon={page ? undefined : 'fa-compass'}
         title={page ? currentTitle(page) :
           <HubMastheadSwitcher current={global ? 'hub' : 'chat'} subLabel={global ? '星航台' : '当前对话'}
-            showCharAvatar={!global} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />}
+            compactLabel showCharAvatar={!global} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />}
         onBack={page ? backCurrent : undefined}
         onClose={page ? () => chooseTab('card') : closePanel}
         closeLabel={page ? '回到本卡' : '关闭右栏'}

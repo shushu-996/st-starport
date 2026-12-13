@@ -4782,51 +4782,6 @@
   gap: 12px;
 }
 
-.stm-wish-hero {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--stnd-accent, #4578f6) 28%, var(--hair, rgba(160, 176, 210, 0.18)));
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--stnd-accent, #4578f6) 12%, transparent),
-    color-mix(in srgb, var(--stnd-accent, #4578f6) 4%, transparent)
-  );
-}
-
-.stm-wish-hero-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--stnd-accent, #4578f6) 18%, transparent);
-  color: var(--stnd-accent, #4578f6);
-  font-size: 15px;
-}
-
-.stm-wish-hero-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.stm-wish-hero-body > b {
-  font-size: 14px;
-  color: var(--t1);
-}
-
-.stm-wish-hero-body > small {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--t2);
-}
-
 .stm-wish-receipt {
   display: flex;
   align-items: center;
@@ -4850,52 +4805,6 @@
 
 .stm-wish-receipt i {
   color: #3eb478;
-}
-
-.stm-wish-cats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
-}
-
-@media (max-width: 560px) {
-  .stm-wish-cats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.stm-wish-cat-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid var(--hair, rgba(160, 176, 210, 0.18));
-  background: var(--g3, rgba(128, 138, 160, 0.06));
-  color: var(--t2);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
-}
-
-.stm-wish-cat-btn:hover {
-  background: var(--g2h, rgba(128, 138, 160, 0.14));
-  color: var(--t1);
-}
-
-.stm-wish-cat-btn.active {
-  border-color: color-mix(in srgb, var(--stnd-accent, #4578f6) 58%, transparent);
-  background: color-mix(in srgb, var(--stnd-accent, #4578f6) 15%, transparent);
-  color: var(--t1);
-  font-weight: 600;
-}
-
-.stm-wish-cat-btn.active > i {
-  color: var(--stnd-accent, #4578f6);
 }
 
 .stm-wish-textarea {
