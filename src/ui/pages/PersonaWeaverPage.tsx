@@ -3,7 +3,7 @@
  * - 极简少按钮规范：顶部仅保留「模式切换 + 模型渠道下拉 + 历史记录抽屉」；
  * - 创作区采用单行按需展开芯片（模版块 / 形象看图 / 聊天推断 / 参考来源），主视觉聚焦 1 个要求框 + 1 个主生成按钮；
  * - 结果区仅露「写入人设 + 同步世界书 + ⋯ 更多」（自动适配桌面浮层与手机底部菜单），润色后原地切换为红绿逐句点选合并；
- * - 「按楼层自动更新与分支快照」及「自定义底层提示词模版」收纳在底部折叠卡内，平时 0 按钮干扰，功能 100% 完整保留。
+ * - 「按楼层自动更新与分支快照」及「自定义底层提示词模版」归入共用的「编织设置」，不改变创作模式。
  */
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -262,6 +262,8 @@ export function PersonaWeaverPage({
   const [openingRefineText, setOpeningRefineText] = useState('');
 
   // 历史记录与高级区状态
+  // 设置只是本页的视图，不写进引擎的三种创作模式，返回时保留编辑中的草稿与逐句对比。
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'user_persona' | 'npc_persona' | 'opening'>('all');
   const [promptEditKey, setPromptEditKey] = useState<WeaverPromptKey>('personaGen');
@@ -280,16 +282,21 @@ export function PersonaWeaverPage({
   }, []);
 
   useEffect(() => {
-    if (initialPersonaId) setTargetPersonaId(initialPersonaId);
+    if (initialPersonaId) {
+      setSettingsOpen(false);
+      setTargetPersonaId(initialPersonaId);
+    }
   }, [initialPersonaId]);
 
   useEffect(() => {
+    if (initialMode) setSettingsOpen(false);
     if (initialMode && initialMode !== cfg.mode) {
       updateWeaverConfig((prev) => ({ ...prev, mode: initialMode }));
     }
   }, [initialMode]);
 
   const mode = cfg.mode;
+  const selectedTab = settingsOpen ? 'settings' : mode;
   const isNpc = mode === 'npc';
   const isOpening = mode === 'opening';
   const draft = isNpc ? cfg.npcDraft : cfg.userDraft;
@@ -332,6 +339,8 @@ export function PersonaWeaverPage({
   ]);
 
   const setMode = (next: WeaverTargetMode) => {
+    setSettingsOpen(false);
+    if (next === mode) return;
     setDiffBlocks(null);
     setEditingTemplate(false);
     updateWeaverConfig((prev) => ({ ...prev, mode: next }));
@@ -636,7 +645,7 @@ export function PersonaWeaverPage({
   const autoSummary = getWeaverNextAutoFloorSummary();
   const autoHeaderSummary = cfg.autoUpdate.enabled
     ? `已开启 · 每 ${cfg.autoUpdate.interval}+${cfg.autoUpdate.delay} 楼${autoSummary.nextFloor !== null ? ` · 下次 #${autoSummary.nextFloor} 楼` : ' · 待设锚点'}${autoSummary.snapshotCount > 0 ? ` · ${autoSummary.snapshotCount} 个快照` : ''}`
-    : '关闭中 · 从对话提炼新特征，保留旧版本';
+    : '可按聊天楼层更新 User 和 NPC，保留旧版本';
 
   const curChatKey = currentWeaverChatKey();
   const curChatSnapshots = cfg.autoUpdate.chatStates[curChatKey]?.snapshots ?? [];
@@ -671,58 +680,71 @@ export function PersonaWeaverPage({
     <div class="stm-pw-root">
       <CompanionTakeoverBanner />
 
-      {/* 顶部单行极简控制条：左 3 格模式切换，右 模型渠道下拉 + 历史记录抽屉 */}
+      {/* 三个创作模式和一个共用设置页；模型渠道和记录只在创作时显示 */}
       <div class="stm-pw-topbar">
         <div class="stm-pw-mode-seg" role="tablist" aria-label="编织类型">
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'user'}
-            class={mode === 'user' ? 'active' : ''}
+            aria-label="User 设定"
+            aria-selected={selectedTab === 'user'}
+            class={selectedTab === 'user' ? 'active' : ''}
             onClick={() => setMode('user')}
           >
-            User 设定
+            User<span class="stm-pw-mode-suffix"> 设定</span>
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'npc'}
-            class={mode === 'npc' ? 'active' : ''}
+            aria-label="NPC 设定"
+            aria-selected={selectedTab === 'npc'}
+            class={selectedTab === 'npc' ? 'active' : ''}
             onClick={() => setMode('npc')}
           >
-            NPC 设定
+            NPC<span class="stm-pw-mode-suffix"> 设定</span>
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'opening'}
-            class={mode === 'opening' ? 'active' : ''}
+            aria-selected={selectedTab === 'opening'}
+            class={selectedTab === 'opening' ? 'active' : ''}
             onClick={() => setMode('opening')}
           >
             定制开场白
           </button>
-        </div>
-
-        <div class="stm-pw-topbar-right">
-          <WeaverChoice title="生成使用的模型渠道" kind="channel" value={cfg.channelId}
-            options={channels.map(ch => ({ value: ch.id, label: ch.shortLabel }))}
-            onPick={channelId => updateWeaverConfig(prev => ({ ...prev, channelId }))} />
-
           <button
             type="button"
-            class="stn-btn stn-btn-small stm-pw-hist-trigger"
-            onClick={() => setHistoryOpen(true)}
-            title="查看历史生成记录并一键回填"
+            role="tab"
+            aria-selected={settingsOpen}
+            class={`stm-pw-settings-trigger${settingsOpen ? ' active' : ''}`}
+            onClick={() => setSettingsOpen(true)}
           >
-            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true" />
-            <span>记录</span>
-            {cfg.history.length > 0 && <small>{cfg.history.length}</small>}
+            编织设置
           </button>
         </div>
+
+        {!settingsOpen && (
+          <div class="stm-pw-topbar-right stm-flat-card stm-pw-channel-card">
+            <WeaverChoice title="生成使用的模型渠道" kind="channel" value={cfg.channelId}
+              options={channels.map(ch => ({ value: ch.id, label: ch.shortLabel }))}
+              onPick={channelId => updateWeaverConfig(prev => ({ ...prev, channelId }))} />
+
+            <button
+              type="button"
+              class="stn-btn stn-btn-small stm-pw-hist-trigger"
+              onClick={() => setHistoryOpen(true)}
+              title="查看历史生成记录并一键回填"
+            >
+              <i class="fa-solid fa-clock-rotate-left" aria-hidden="true" />
+              <span>记录</span>
+              {cfg.history.length > 0 && <small>{cfg.history.length}</small>}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ==================== 模式 A / B：User 设定 & NPC 设定 ==================== */}
-      {!isOpening ? (
+      {settingsOpen ? null : !isOpening ? (
         <section class="stm-flat-card stm-pw-main-card">
           {/* User 模式下：紧凑目标人设选择 + 一键读入现有设定 */}
           {!isNpc ? (
@@ -1592,8 +1614,8 @@ export function PersonaWeaverPage({
         </section>
       )}
 
-      {/* ==================== 底部折叠卡 A：人设自动更新与快照 ==================== */}
-      <CollapsibleSectionCard
+      {/* ==================== User 与 NPC 共享自动更新策略，快照按当前聊天保存 ==================== */}
+      {settingsOpen && <CollapsibleSectionCard
         title="人设自动更新与快照"
         summary={autoHeaderSummary}
         trailing={
@@ -1611,6 +1633,7 @@ export function PersonaWeaverPage({
       >
         {() => (
           <div class="stm-pw-auto-panel">
+            <small class="stn-muted">只更新下方勾选的人设，不改开场白。快照按当前聊天保存。</small>
             <div class="stm-pw-sources-grid">
               <label class="stn-field">
                 <span class="stn-field-label">触发间隔（楼层）</span>
@@ -1897,15 +1920,15 @@ export function PersonaWeaverPage({
             </div>
           </div>
         )}
-      </CollapsibleSectionCard>
+      </CollapsibleSectionCard>}
 
-      {/* ==================== 底部折叠卡 B：自定义底层 Prompt 模版与发送预览 ==================== */}
-      <CollapsibleSectionCard
+      {/* ==================== 三个模式共用的提示词管理与发送预览 ==================== */}
+      {settingsOpen && <CollapsibleSectionCard
         title="自定义提示词模版"
         summary={
           Object.keys(cfg.prompts).length > 0
-            ? `已自定义 ${Object.keys(cfg.prompts).length} 套模版 · 支持查看实际发送报文`
-            : '8 套内置提示词与发送报文'
+            ? `User、NPC 和开场白 · 已自定义 ${Object.keys(cfg.prompts).length} 套`
+            : 'User、NPC 和开场白，共 8 套提示词'
         }
       >
         {() => (
@@ -1988,7 +2011,7 @@ export function PersonaWeaverPage({
             )}
           </div>
         )}
-      </CollapsibleSectionCard>
+      </CollapsibleSectionCard>}
 
       {/* ==================== 历史记录抽屉 ==================== */}
       <BottomSheetDrawer

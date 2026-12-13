@@ -233,10 +233,21 @@
   border-color: var(--stnd-accent-ink, var(--stnd-accent, var(--accent)));
 }
 
-.stm-pw-tpl-pill > code {
-  font-size: 11px;
-  opacity: 0.7;
+/* 酒馆的行内代码皮肤会在变量外叠一层深色底，保留标签自身的主题底。 */
+.stm-pw-root :is(.stm-pw-tpl-pill, .stm-pw-npc-hint) > code {
+  background: transparent !important;
+  color: var(--pw-secondary) !important;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  text-shadow: none;
+  opacity: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+
+.stm-pw-tpl-pill { max-width: 100%; overflow-wrap: anywhere; }
+.stm-pw-tpl-pill > code { font-size: 11px; }
 
 .stm-pw-tpl-editor {
   display: flex;
@@ -794,37 +805,75 @@
 }
 
 /* 编织工作台：同一套选择控件也用于挂到 body 的抽屉。 */
-.stm-pw-root, .stm-pw-choices {
-  --pw-ink: var(--stnd-accent-ink, var(--stnd-accent, var(--accent)));
+.stm-pw-root, .stm-pw-choices, .stm-pw-hist-sheet, .stm-pw-modal-card {
+  /* 直接从正文与次级文字取色：浅色加深、深色提亮，避免再次叠加宿主透明度。 */
+  --pw-secondary: color-mix(in srgb, var(--t1) 58%, var(--t2));
+  --pw-ink: color-mix(in srgb, var(--stnd-accent-ink, var(--stnd-accent, var(--accent))) 64%, var(--t1));
   color: var(--t1);
   min-width: 0;
 }
 
+:is(.stm-pw-root, .stm-pw-choices, .stm-pw-hist-sheet, .stm-pw-modal-card)
+:is(.stn-muted, .stm-acc-sub, .stm-pw-choice-copy > small, .stn-field-label, .stm-pw-npc-hint) {
+  color: var(--pw-secondary);
+  opacity: 1;
+}
+
+:is(.stm-pw-root, .stm-pw-choices, .stm-pw-hist-sheet, .stm-pw-modal-card)
+:is(input, textarea)::placeholder {
+  color: var(--pw-secondary) !important;
+  opacity: 1;
+}
+
+.stm-pw-root .stm-pw-link-btn { color: var(--pw-ink); }
+.stm-pw-root .stm-pw-ctx-chip:is(.is-active, .is-open),
+.stm-pw-choices .stm-pw-option[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--stnd-accent, var(--accent)) 9%, var(--g2));
+  color: var(--pw-ink);
+  font-weight: 600;
+}
+
 .stm-pw-topbar {
-  gap: 7px;
+  gap: 10px;
   container-type: inline-size;
 }
 
 .stm-pw-topbar > .stm-pw-mode-seg {
+  box-sizing: border-box;
   width: 100%;
   background: var(--g1);
   border-radius: 13px;
 }
 
 .stm-pw-topbar .stm-pw-mode-seg > button {
-  flex: 1;
+  flex: 1 1 auto;
+  color: var(--pw-secondary);
   padding: 8px 1px;
   border-radius: 10px;
   font-size: 13px;
 }
 
 .stm-pw-topbar .stm-pw-mode-seg button.active,
-.stm-pw-ctx-chip > svg,
-.stm-pw-option[aria-pressed="true"] {
+.stm-pw-ctx-chip > svg {
   color: var(--pw-ink);
 }
 
-.stm-pw-topbar-right { width: 100%; }
+/* 渠道和记录独占一行，模型名过长时只截断名称。 */
+.stm-pw-topbar-right.stm-pw-channel-card {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 13px;
+  border-radius: 15px;
+}
+
+.stm-pw-channel-card .stm-pw-choice.is-channel {
+  color: var(--t1);
+  min-height: 38px;
+  flex: 1;
+}
+
+.stm-pw-channel-card .stm-pw-hist-trigger { flex: none; }
 .stm-pw-topbar-right .stm-pw-hist-trigger {
   margin-left: auto;
   color: var(--t2);
@@ -833,9 +882,8 @@
   border: 0;
 }
 
-@container (min-width: 610px) {
-  .stm-pw-topbar > .stm-pw-mode-seg { width: 54%; }
-  .stm-pw-topbar-right { width: 44%; }
+@container (max-width: 315px) {
+  .stm-pw-topbar .stm-pw-mode-suffix { display: none; }
 }
 
 .stm-pw-root > .stm-pw-main-card {
@@ -883,7 +931,7 @@
 .stm-pw-choice .fa-chevron-down { color: var(--t2); font-size: 11px; }
 .stm-pw-choice-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .stm-pw-choice-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stm-pw-choice-copy > small { color: var(--t2); font-size: 12px; }
+.stm-pw-choice-copy > small { font-size: 12px; }
 .stm-pw-choice.is-persona .stm-pw-choice-copy > span,
 .stm-pw-option img + .stm-pw-choice-copy > span { font-size: 16px; font-weight: 600; }
 

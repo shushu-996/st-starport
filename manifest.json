@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.4.9-test.200.js",
-  "css": "dist/style-3.4.9-test.200.css",
+  "js": "dist/entry-3.4.9-test.201.js",
+  "css": "dist/style-3.4.9-test.201.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.4.9-test.200",
+  "version": "3.4.9-test.201",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 人设编织换上 A 版布局，选人能搜名字，下拉菜单跟随主题。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 编织的 API 和记录收进主题卡片，改善浅字和模板变量的可读性，并归拢共用设置。"
 }
