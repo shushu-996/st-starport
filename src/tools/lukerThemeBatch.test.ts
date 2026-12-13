@@ -79,6 +79,7 @@ describe('Luker 主题整理：按名备份和批量删除', () => {
     list.options = old;
     const result = await runThemeBatch(['a', 'a', 'b', 'active', 'same', 'builtin'], backup, ['locked']);
     expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][1]).toBe('删除前将自动备份，不影响当前美化。删除后可通过导入备份恢复，但无法一键撤销。删除完成后，请刷新酒馆页面。');
     expect(backup.mock.calls[0][0].map(c => c.name)).toEqual(['a','b']);
     expect(actions).toEqual(['backup', 'user:a', 'user:b']);
     expect(peak).toBe(1);

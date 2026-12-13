@@ -126,7 +126,7 @@ import { trash, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { isBuiltinOnlyTheme } from '../../tools/nativeThemeTrash';
 import { charsTick } from '../../shell/characters';
 import { bindPersona, NotesSection, organizing, personaTick, Section, unbindPersona, useOrganize, watchPersonas } from './parts';
-import { QUOTE_COLORS, type LookKind } from '../../core/quote';
+import { QUOTE_COLORS } from '../../core/quote';
 import { personaStatus } from '../../shell/StatusBar';
 import { CardsTablePage } from './CardsTable';
 import { openStarPortRegex, scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
@@ -152,7 +152,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  ACCENTS, AUTO_ACCENT_ID, accentColor, accentId, builtInAutoAccent, currentStTheme, warmLookShown, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  ACCENTS, AUTO_ACCENT_ID, accentColor, accentId, currentStTheme, quoteLookKind, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1426,16 +1426,29 @@ function LookCard({ l }: { l: (typeof LOOKS)[number] }) {
   const p = l.preview;
   const on = lookOn.value && lookId.value === l.id;
   return (
-    <button type="button" class={`stn-lookcard ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { void useBuiltInLook(l.id); }}>
+    <button
+      type="button"
+      class={`stn-lookcard ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      title={l.desc}
+      onClick={() => { void useBuiltInLook(l.id); }}
+    >
       <span class="stn-lookcard-art" style={{ background: p.canvas }}>
-        <span class="stn-lookcard-panel" style={{ background: p.panel }}>
+        <span class="stn-lookcard-top">
           <i style={{ background: p.text }} />
-          <i style={{ background: p.sub }} />
-          <b style={{ background: accentId.value === AUTO_ACCENT_ID ? builtInAutoAccent(l.id) : 'var(--stnd-accent)' }} />
+          <em style={{ background: p.accent }} />
         </span>
+        <span class="stn-lookcard-panel" style={{ background: p.panel }}>
+          <i style={{ background: p.sub }} />
+          <b style={{ background: p.accent }} />
+        </span>
+        {on && (
+          <span class="stn-lookcard-check" style={{ background: p.accent }} aria-label="正在用">
+            ✓
+          </span>
+        )}
       </span>
-      <span class="stn-lookcard-name">{l.label}{on && <i class="fa-solid fa-check" aria-label="正在用" />}</span>
-      <span class="stn-lookcard-desc">{l.desc}</span>
+      <span class="stn-lookcard-name">{l.label}</span>
     </button>
   );
 }
@@ -1461,7 +1474,7 @@ function ChatWidthRow() {
 
 /** 对白（引号里的话）的颜色：不上色，或者六种颜色之一。圆点画的是现在这套美化上的颜色，选中的名字写在标签里。 */
 function QuoteColorRow() {
-  const look = (lookId.value === 'light' || lookId.value === 'warm' ? lookId.value : 'dark') as LookKind;
+  const look = quoteLookKind();
   const cur = quoteId.value;
   return (
     <div class="stn-look-accents stn-quote-row">
@@ -1613,7 +1626,6 @@ function LooksPage() {
   const savedProfiles = allLookProfiles();
   const cur = currentStTheme();
   const builtIn = lookOn.value;
-  const showAutoAccent = !builtIn || warmLookShown();
   const back = GLOBAL_TAB_LABELS.looks;
   const curLook = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
   const orgCtrl = useOrganize('theme');
@@ -1872,23 +1884,19 @@ function LooksPage() {
                 </div>
                 <div class="stn-look-accents">
                   <small>强调色</small>
-                  {showAutoAccent && (
-                    <button
-                      type="button"
-                      class={`stn-accent-dot stn-accent-auto ${accentId.value === AUTO_ACCENT_ID ? 'on' : ''}`}
-                      title="自动跟随当前主题色调"
-                      aria-label="自动跟随当前主题色调"
-                      aria-pressed={accentId.value === AUTO_ACCENT_ID}
-                      style={{ '--c': accentColor(AUTO_ACCENT_ID) }}
-                      onClick={() => setAccent(AUTO_ACCENT_ID)}
-                    >
-                      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    class={`stn-accent-dot stn-accent-auto ${accentId.value === AUTO_ACCENT_ID ? 'on' : ''}`}
+                    title="自动跟随当前主题色调"
+                    aria-label="自动跟随当前主题色调"
+                    aria-pressed={accentId.value === AUTO_ACCENT_ID}
+                    style={{ '--c': accentColor(AUTO_ACCENT_ID) }}
+                    onClick={() => setAccent(AUTO_ACCENT_ID)}
+                  >
+                    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />
+                  </button>
                   {ACCENTS.map((a) => {
-                    const isOn = !showAutoAccent && accentId.value === AUTO_ACCENT_ID
-                      ? a.id === ACCENTS[0].id
-                      : accentId.value === a.id;
+                    const isOn = accentId.value === a.id;
                     return (
                       <button
                         key={a.id}

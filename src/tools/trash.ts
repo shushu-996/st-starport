@@ -14,6 +14,7 @@ import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
 import { ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
+import { isTrtHost, runTrtThemeBatch } from './trtThemeBatch';
 import { deleteNativeTheme, withThemeDeleteLock, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
 import { showThemeUndo } from '../ui/themeUndoNotice';
 
@@ -39,17 +40,20 @@ function toBase64(text: string): string {
   return btoa(bin);
 }
 
-async function backup(kind: TrashKind, items: Removed[], verify = false): Promise<string> {
+async function backup(kind: TrashKind, items: Removed[], verify: boolean | 'trt' = false): Promise<string> {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
   const suffix = verify ? '-' + crypto.getRandomValues(new Uint32Array(2)).join('-') : '';
   const file = `stn-deleted-${kind}-${stamp}${suffix}.json`;
   const body = JSON.stringify({ stnDeleted: kind, at: new Date().toISOString(), items: items.map(({ name, data, wasGlobal, index }) => ({ name, data, wasGlobal, index })) }, null, 2);
-  const res = await fetch('/api/files/upload', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ name: file, data: toBase64(body) }) });
+  const res = await fetch('/api/files/upload', {
+    method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ name: file, data: toBase64(body) }),
+    ...(verify === 'trt' ? { credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) } as const : {}),
+  });
   if (verify && !res.ok) throw new ThemeBatchError(`备份上传失败（HTTP ${res.status}），请检查酒馆文件上传权限和空间`);
   if (!res.ok) throw new Error(`错误 ${res.status}`);
   if (verify) {
     const path = (await res.json())?.path;
-    if (res.redirected || typeof path !== 'string' || !path.endsWith('/' + file)) throw new ThemeBatchError('无法确认备份路径，请检查酒馆文件上传设置');
+    if (res.redirected || typeof path !== 'string' || !path.endsWith('/' + file) || (verify === 'trt' && path !== '/user/files/' + file)) throw new ThemeBatchError('无法确认备份路径，请检查酒馆文件上传设置');
   }
   return file;
 }
@@ -232,10 +236,12 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
 
 /** Organize mode only. Never fall back to native clicks after a by-name attempt. */
 export async function trashOrganizedThemes(names: string[], onRemoved: (removed: string[]) => void, protectedNames: string[] = []) {
-  if (!supportsNamedThemeQueue()) return trash('theme', names, onRemoved);
+  const trt = isTrtHost();
+  if (!trt && !supportsNamedThemeQueue()) return trash('theme', names, onRemoved);
   const acquired = await withThemeDeleteLock(async () => {
-    const result = await runThemeBatch(names, copies => backup('theme',
-      copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), true,
+    const run = trt ? runTrtThemeBatch : runThemeBatch;
+    const result = await run(names, copies => backup('theme',
+      copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), trt ? 'trt' : true,
     ), protectedNames).catch((error: unknown) => {
       const why = error instanceof ThemeBatchError ? error.message : '整理中断，请刷新酒馆核对列表';
       toast('error', why + (error instanceof ThemeBatchError ? '。本次未删除。' : '。'), '主题整理');

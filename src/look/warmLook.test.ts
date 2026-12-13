@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { CANVAS, contrast } from '../core/quote';
-import { ACCENTS, AUTO_ACCENT_ID, LOOKS, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
+import { ACCENTS, AUTO_ACCENT_ID, LOOKS, WARM_ACCENT_INK, quoteLookKind, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
 
 afterEach(() => {
   accentId.value = AUTO_ACCENT_ID;
@@ -13,14 +13,15 @@ it('uses readable warm ink only for the automatic warm accent', () => {
   lookOn.value = true;
   lookId.value = 'warm';
   expect(LOOKS.find(l => l.id === 'warm')?.preview.canvas).toBe(CANVAS.warm);
-  expect(accentColor()).toBe('#80540a');
-  for (const bg of [CANVAS.warm, '#f2ede2', '#f3ede0', '#ffffff']) {
-    expect(contrast(accentColor(), bg)).toBeGreaterThanOrEqual(4.5);
+  expect(accentColor()).toBe('#8f643e');
+  for (const bg of [CANVAS.warm, '#fdfbf7', '#efeae0', '#f5f0e6', '#ffffff']) {
+    expect(contrast(WARM_ACCENT_INK, bg)).toBeGreaterThanOrEqual(4.5);
   }
+  expect(contrast(accentColor(), CANVAS.warm)).toBeGreaterThanOrEqual(4.5);
   for (const { id, color } of ACCENTS) {
     accentId.value = id;
     expect(accentColor()).toBe(color);
-    expect(accentColor(AUTO_ACCENT_ID)).toBe('#80540a');
+    expect(accentColor(AUTO_ACCENT_ID)).toBe('#8f643e');
   }
 });
 
@@ -29,15 +30,28 @@ it('follows the card override and restores third-party and other built-in accent
   lookId.value = 'warm';
   expect(accentColor()).toBe('#123456');
   lookOverride.value = 'warm';
-  expect(accentColor()).toBe('#80540a');
+  expect(accentColor()).toBe('#8f643e');
   lookSuspended.value = true;
   expect(accentColor()).toBe('#123456');
   lookSuspended.value = false;
   for (const id of ['dark', 'light']) {
     lookOverride.value = id;
-    expect(accentColor()).toBe(ACCENTS[0].color);
+    expect(accentColor()).toBe(LOOKS.find(l => l.id === id)?.accent);
   }
   lookOn.value = true;
   lookOverride.value = null;
-  expect(accentColor()).toBe('#80540a');
+  expect(accentColor()).toBe('#8f643e');
+});
+
+it('uses one quote palette and matching automatic accent for each of the nine looks', () => {
+  expect(LOOKS.map(l => l.id)).toEqual(['light', 'warm', 'peach', 'sage', 'seasalt', 'sakura', 'lilac', 'dark', 'twilight']);
+  lookOn.value = true;
+  for (const l of LOOKS) {
+    lookId.value = l.id;
+    expect(quoteLookKind()).toBe(l.dark ? 'dark' : l.id === 'warm' ? 'warm' : 'light');
+    expect(accentColor()).toBe(l.preview.accent);
+    expect(accentColor(ACCENTS[1].id)).toBe(ACCENTS[1].color);
+  }
+  lookOn.value = false;
+  expect(accentColor()).toBe(ACCENTS[0].color);
 });

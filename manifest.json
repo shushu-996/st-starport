@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.170.js",
-  "css": "dist/style-3.3.2-test.170.css",
+  "js": "dist/entry-3.3.2-test.171.js",
+  "css": "dist/style-3.3.2-test.171.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.170",
+  "version": "3.3.2-test.171",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 修复 Luker 批量删除第三方主题时无法读取目录的问题，删除后请先保存更改，再手动刷新一次酒馆。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 内置主题增至九套，换上九宫格选色，暖纸改为燕麦拿铁。TRT 也能批量备份并删除从星港导入的主题，删完可查看备份或刷新酒馆。"
 }

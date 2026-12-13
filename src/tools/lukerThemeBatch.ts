@@ -6,6 +6,8 @@
 import { confirmText, ctx, toast } from '../st/st';
 import { saveSingleBlob } from '../st/saveFile';
 
+export const THEME_BATCH_CONFIRM = '删除前将自动备份，不影响当前美化。删除后可通过导入备份恢复，但无法一键撤销。删除完成后，请刷新酒馆页面。';
+
 export interface ThemeCopy { name: string; data: Record<string, unknown> }
 interface Directory { user: Set<string>; builtin: Set<string> }
 export interface ThemeResult {
@@ -96,11 +98,7 @@ export async function runThemeBatch(
     else if (!skipped.has(name)) skipped.set(name, '未取得完整备份');
   }
   if (!copies.length) return result;
-  const shown = copies.map(({ name }) => '「' + name + '」').join('、');
-  const note = skipped.size ? '另有 ' + skipped.size + ' 套受保护或读取失败，已跳过。' : '';
-  if (!await confirmText('删除 ' + copies.length + ' 套第三方主题？',
-    shown + '。' + note + '先备份到酒馆 user/files，再逐套删除，不切换美化。结果页可下载单套备份，刷新后可手动导入；此操作不能一键撤销。',
-    '备份并删除')) return null;
+  if (!await confirmText('删除 ' + copies.length + ' 套美化？', THEME_BATCH_CONFIRM, '备份并删除')) return null;
   await currentAccount(account);
   try { result.file = await backup(copies); }
   catch (e) {
@@ -149,8 +147,10 @@ export async function runThemeBatch(
 
 /** Render literal theme names. Backups are regular importable JSON, not a save request. */
 export async function showThemeBatchResult(r: ThemeResult): Promise<void> {
-  const summary = '已删除 ' + r.removed.length + ' 套，跳过 ' + r.skipped.size + ' 套，失败或待核对 ' + r.failed.size + ' 套';
-  const hint = r.file ? '请先保存手头的更改，再手动刷新一次酒馆同步列表。备份：user/files/' + r.file : '没有可安全删除的主题。';
+  const success = r.removed.length > 0 && r.removed.length === r.copies.length && !r.skipped.size && !r.failed.size;
+  const summary = success ? '已自动备份，请刷新页面以同步更改。'
+    : '已删除 ' + r.removed.length + ' 套，跳过 ' + r.skipped.size + ' 套，失败或待核对 ' + r.failed.size + ' 套。'
+      + (r.file ? '请刷新酒馆页面。' : '');
   const box = document.createElement('div');
   box.style.cssText = 'text-align:left;overflow-wrap:anywhere';
   const paragraph = (message: string) => {
@@ -158,12 +158,48 @@ export async function showThemeBatchResult(r: ThemeResult): Promise<void> {
     p.textContent = message;
     box.append(p);
   };
+  if (success) {
+    const title = document.createElement('h3');
+    title.textContent = '删除完成';
+    box.append(title);
+  }
   paragraph(summary);
-  paragraph(hint);
   for (const [name, why] of r.skipped) paragraph('跳过「' + name + '」：' + why);
   for (const [name, why] of r.failed) paragraph('未确认「' + name + '」：' + why);
   if (r.copies.length) {
-    paragraph('可下载单套备份，刷新后手动导入。请勿覆盖新导入的同名美化。');
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
+    const downloads = document.createElement('div');
+    downloads.hidden = true;
+    downloads.style.cssText = 'max-height:40dvh;overflow:auto';
+    const toggle = document.createElement('button');
+    const refresh = document.createElement('button');
+    for (const b of [toggle, refresh]) {
+      b.type = 'button';
+      b.className = 'menu_button';
+      b.style.cssText = 'width:auto;min-height:40px;padding:6px 12px';
+      actions.append(b);
+    }
+    toggle.textContent = '查看备份';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.onclick = (e) => {
+      e.stopPropagation();
+      downloads.hidden = !downloads.hidden;
+      toggle.setAttribute('aria-expanded', String(!downloads.hidden));
+      toggle.textContent = downloads.hidden ? '查看备份' : '收起备份';
+    };
+    refresh.textContent = '立即刷新';
+    refresh.onclick = async (e) => {
+      e.stopPropagation();
+      if (refresh.disabled) return;
+      refresh.disabled = true;
+      try {
+        if (await confirmText('立即刷新', '请先保存未保存的更改。现在刷新酒馆？', '立即刷新')) window.location.reload();
+      } finally {
+        refresh.disabled = false;
+      }
+    };
+    box.append(actions, downloads);
     const removed = new Set(r.removed);
     for (const { name, data } of r.copies) {
       const button = document.createElement('button');
@@ -176,13 +212,13 @@ export async function showThemeBatchResult(r: ThemeResult): Promise<void> {
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         void saveSingleBlob(blob, name + '.json', 'json').catch(() => toast('error', '下载失败，备份仍在酒馆文件夹中。'));
       };
-      box.append(button);
+      downloads.append(button);
     }
   }
   try {
     const c = ctx();
     await new c.Popup(box, c.POPUP_TYPE.TEXT, '', { okButton: '知道了', cancelButton: false }).show();
   } catch {
-    toast('warning', summary + '。' + hint, '主题整理', { timeOut: 0, escapeHtml: true });
+    toast(success ? 'success' : 'warning', summary, success ? '删除完成' : '主题整理', { timeOut: 0, escapeHtml: true });
   }
 }

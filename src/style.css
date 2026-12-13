@@ -1097,26 +1097,119 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
 .stn-theme-color i { flex: none; width: 22px; height: 22px; border-radius: var(--stnd-r-s); box-shadow: inset 0 0 0 1px var(--hair, color-mix(in srgb, var(--stnd-text1) 8%, transparent)); }
 .stn-self-start { align-self: flex-start; }
 
-/* 美化标签：工具箱自带的三套，小样卡片 */
-.stn-lookcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+/* 美化标签：9 套内置主题精缩 3×3 九宫格小窗 */
+.stn-lookcards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
 .stn-lookcard {
-  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: var(--stnd-s-2) var(--stnd-s-2) var(--stnd-s-3);
-  border: 0; border-radius: var(--stnd-r-l); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  box-sizing: border-box;
+  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px;
+  border: 1.5px solid var(--hair);
+  border-radius: 10px;
+  background: var(--g3, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
 }
-.stn-lookcard:hover { background: var(--g2h); }
+.stn-lookcard:hover {
+  border-color: var(--line);
+  transform: translateY(-1px);
+}
+.stn-lookcard.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.stn-lookcard-art, .stn-lookcard-panel { box-sizing: border-box; }
 .stn-lookcard-art {
-  display: flex; align-items: flex-end; aspect-ratio: 4 / 3; padding: 10px; margin-bottom: 4px;
-  border-radius: var(--stnd-r-s); box-shadow: inset 0 0 0 1px var(--hair);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 38px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.18);
+  overflow: hidden;
 }
-.stn-lookcard.on .stn-lookcard-art { box-shadow: 0 0 0 2px var(--accent); }
-.stn-lookcard-panel { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 8px; border-radius: var(--stnd-r-s); }
-.stn-lookcard-panel i { display: block; height: 5px; border-radius: var(--stnd-r-xs); }
-.stn-lookcard-panel i:first-child { width: 80%; }
-.stn-lookcard-panel i:nth-child(2) { width: 55%; opacity: 0.8; }
-.stn-lookcard-panel b { display: block; width: 18px; height: 6px; border-radius: var(--stnd-r-xs); margin-top: 2px; }
-.stn-lookcard-name { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--t1); }
-.stn-lookcard-name i { color: var(--accent); font-size: 12px; }
-.stn-lookcard-desc { font-size: 11.5px; line-height: 1.4; color: var(--t2); }
+.stn-lookcard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.stn-lookcard-top i {
+  display: block;
+  width: 52%;
+  height: 3.5px;
+  border-radius: 99px;
+  opacity: 0.72;
+}
+.stn-lookcard-top em {
+  display: block;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.stn-lookcard-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 15px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.1);
+}
+.stn-lookcard-panel i {
+  display: block;
+  width: 60%;
+  height: 3px;
+  border-radius: 99px;
+  opacity: 0.48;
+}
+.stn-lookcard-panel b {
+  display: block;
+  width: 10px;
+  height: 4.5px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+.stn-lookcard-check {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+}
+.stn-lookcard-name {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 
 /* 行内的 ✎：打开对应的编辑界面（单条正则 → 酒馆的正则编辑窗口；一组 → 正则面板；脚本 → 酒馆助手） */
@@ -2199,7 +2292,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 }
 
 /* 开启内置适配美化 · 午夜深海时，启用精确冷调午夜灰阶 */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
   --stnd-bg1: #0b0f17;
   --stnd-bg2: #151c29;
   --stnd-bg2-hover: #1d2637;
@@ -2221,7 +2314,7 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-panel, .stn-shee
 }
 
 /* 浮动菜单与底部动作面板实底（深色内置美化下略抬亮一层） */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) :is(.stn-float-menu, .stn-asheet, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :is(.stn-float-menu, .stn-asheet, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay) {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --g2: #1c2433;
@@ -2243,7 +2336,7 @@ html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-n
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look.stn-look-warm :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
+html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;
@@ -8524,7 +8617,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   --stn-bgshade-selected-bg: var(--stnd-bg2);
   --stn-bgshade-selected-ink: var(--accent);
 }
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stn-bgshade {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .stn-bgshade {
   --stn-bgshade-track: #111825;
   --stn-bgshade-selected-bg: #28354a;
   --stn-bgshade-selected-ink: #c4d9ff;
@@ -14249,7 +14342,7 @@ html.stn-look .stn-theme-undo-bar {
   --accent: var(--stnd-accent, #5b8def);
 }
 
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stm-navb-search-drop {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .stm-navb-search-drop {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --stnd-bg2-hover: #1d2637;
@@ -14282,7 +14375,7 @@ html.stn-look.stn-look-light .stm-navb-search-drop {
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look.stn-look-warm .stm-navb-search-drop {
+html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-navb-search-drop {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;
@@ -14678,7 +14771,7 @@ html.stn-look.stn-look-warm .stm-navb-search-drop {
   --accent: var(--stnd-accent, #5b8def);
 }
 
-html.stn-look:not(.stn-look-light):not(.stn-look-warm) .stm-rsp-modal {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .stm-rsp-modal {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --stnd-bg2-hover: #1d2637;
@@ -14711,7 +14804,7 @@ html.stn-look.stn-look-light .stm-rsp-modal {
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look.stn-look-warm .stm-rsp-modal {
+html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;

@@ -7,6 +7,7 @@
  * 面板盖满整屏，藏背景图看不出来。聊天、首页这些能看到背景图的页面不动。
  */
 import { effect } from '@preact/signals';
+import { lookId, lookOn, lookOverride, lookSuspended, themeTick } from '../look/look';
 import { openDrawers, openExt } from './drawers';
 import { sheetOpen } from '../ui/views';
 import { panelOpen } from '../ui/Panel';
@@ -36,7 +37,8 @@ function coverColor(): string | null {
 }
 
 export function installTTBackdrop(): void {
-  if (!(window as { __TAURI_RUNNING__?: boolean }).__TAURI_RUNNING__) return;
+  const host = window as { __TAURI_RUNNING__?: boolean; __TAURITAVERN__?: unknown };
+  if (!host.__TAURI_RUNNING__ && !host.__TAURITAVERN__) return;
   // TT 原样提供酒馆的脚本（不打包），这里拿到的就是 TT 自己在用的同一个模块
   const path = '/scripts/window-backdrop.js';
   const tt = import(/* @vite-ignore */ path).catch(() => null) as Promise<{ applyWindowBackdrop?: () => void } | null>;
@@ -53,6 +55,8 @@ export function installTTBackdrop(): void {
     clearTimeout(timer);
     // 关面板：马上换回背景图（面板滑走时露出来的是背景图）
     if (!open) { paint(null); return; }
+    // 面板内换肤也要等颜色生效再取样；关闭时不订阅这些变更。
+    void lookId.value; void lookOn.value; void lookOverride.value; void lookSuspended.value; void themeTick.value;
     // 开面板：等它展开完再看盖没盖满整屏
     timer = setTimeout(() => paint(coverColor()), 400);
   });

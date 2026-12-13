@@ -61,7 +61,7 @@
   --stnd-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans", sans-serif;
 }
 
-/* 工具箱自带的美化，三套：深色（默认）/ 浅色 / 护眼。
+/* 工具箱自带的美化，九套：两款深色（默认午夜深海）和七款浅色。
    深色：底色越往上越亮；浅色和护眼：底色是纸，卡片比纸更白。文字三级，线很淡。
    两级灰字在聊天区、面板、卡片三种底色上都至少 4.5:1（WCAG 小字的标准），所以浅色、护眼的灰比看起来该有的深。 */
 html.stn-look {
@@ -108,29 +108,167 @@ html.stn-look.stn-look-light {
   --white60a: rgba(26, 26, 26, 0.6);
   --white70a: rgba(26, 26, 26, 0.7);
 }
-/* 护眼：暖黄纸色，对比度低一点，久看不累 */
+/* 燕麦拿铁（取代原护眼暖纸） */
 html.stn-look.stn-look-warm {
   color-scheme: light;
-  --stnd-canvas: #faf7f0;
-  --stnd-bg1: #f2ede2;
-  --stnd-bg2: #faf7f0;
-  --stnd-bg2-hover: #f3ede0;
-  --stnd-bg3: #ffffff;
-  --stnd-text1: #2e251c;
-  --stnd-text2: rgba(46, 37, 28, 0.72);
-  --stnd-text3: rgba(46, 37, 28, 0.46);
-  --stnd-hairline: rgba(120, 94, 56, 0.09);
-  --stnd-line: rgba(138, 108, 66, 0.17);
-  --stm-gold: #9b6b18;
-  --stnd-user-tint: rgba(91, 70, 40, 0.04);
-  --stnd-em: #7a6a55;
-  --stnd-quote: var(--stnd-text1);
-  /* 同浅色：酒馆写死的半透明白色换成半透明的正文色 */
-  --white20a: rgba(46, 37, 28, 0.2);
-  --white30a: rgba(46, 37, 28, 0.3);
-  --white50a: rgba(46, 37, 28, 0.5);
-  --white60a: rgba(46, 37, 28, 0.6);
-  --white70a: rgba(46, 37, 28, 0.7);
+  --stnd-canvas: #f8f5ef;
+  --stnd-bg1: #efeae0;
+  --stnd-bg2: #fdfbf7;
+  --stnd-bg2-hover: #f5f0e6;
+  --stnd-bg3: #f3eee4;
+  --stnd-text1: #2e251e;
+  --stnd-text2: rgba(46, 37, 30, 0.74);
+  --stnd-text3: rgba(46, 37, 30, 0.52);
+  --stnd-hairline: rgba(108, 82, 54, 0.09);
+  --stnd-line: rgba(108, 82, 54, 0.16);
+  --stnd-user-tint: rgba(143, 100, 62, 0.045);
+  --stm-gold: #8f643e;
+  --stnd-em: #6e5c4c;
+  --stnd-quote: #2e251e;
+  --white20a: rgba(46, 37, 30, 0.2);
+  --white30a: rgba(46, 37, 30, 0.3);
+  --white50a: rgba(46, 37, 30, 0.5);
+  --white60a: rgba(46, 37, 30, 0.6);
+  --white70a: rgba(46, 37, 30, 0.7);
+}
+
+/* 白桃乌龙 */
+html.stn-look.stn-look-peach {
+  color-scheme: light;
+  --stnd-canvas: #faf5f1;
+  --stnd-bg1: #f3eae3;
+  --stnd-bg2: #fffdfb;
+  --stnd-bg2-hover: #f7efe8;
+  --stnd-bg3: #f7efe8;
+  --stnd-text1: #30241f;
+  --stnd-text2: rgba(48, 36, 31, 0.74);
+  --stnd-text3: rgba(48, 36, 31, 0.50);
+  --stnd-hairline: rgba(120, 74, 56, 0.09);
+  --stnd-line: rgba(120, 74, 56, 0.16);
+  --stnd-user-tint: rgba(192, 104, 77, 0.045);
+  --stm-gold: #b06243;
+  --stnd-em: #755b50;
+  --stnd-quote: #30241f;
+  --white20a: rgba(48, 36, 31, 0.2);
+  --white30a: rgba(48, 36, 31, 0.3);
+  --white50a: rgba(48, 36, 31, 0.5);
+  --white60a: rgba(48, 36, 31, 0.6);
+  --white70a: rgba(48, 36, 31, 0.7);
+}
+
+/* 豆沙浅绿 */
+html.stn-look.stn-look-sage {
+  color-scheme: light;
+  --stnd-canvas: #f2f6ef;
+  --stnd-bg1: #e7efe4;
+  --stnd-bg2: #f9fcf7;
+  --stnd-bg2-hover: #edf4ea;
+  --stnd-bg3: #edf4ea;
+  --stnd-text1: #232f24;
+  --stnd-text2: rgba(35, 47, 36, 0.74);
+  --stnd-text3: rgba(35, 47, 36, 0.50);
+  --stnd-hairline: rgba(54, 82, 56, 0.09);
+  --stnd-line: rgba(54, 82, 56, 0.16);
+  --stnd-user-tint: rgba(74, 124, 82, 0.045);
+  --stm-gold: #5d7a46;
+  --stnd-em: #596c5a;
+  --stnd-quote: #232f24;
+  --white20a: rgba(35, 47, 36, 0.2);
+  --white30a: rgba(35, 47, 36, 0.3);
+  --white50a: rgba(35, 47, 36, 0.5);
+  --white60a: rgba(35, 47, 36, 0.6);
+  --white70a: rgba(35, 47, 36, 0.7);
+}
+
+/* 海盐浅蓝 */
+html.stn-look.stn-look-seasalt {
+  color-scheme: light;
+  --stnd-canvas: #f2f6fa;
+  --stnd-bg1: #e7eef5;
+  --stnd-bg2: #fafcff;
+  --stnd-bg2-hover: #edf3f9;
+  --stnd-bg3: #edf3f9;
+  --stnd-text1: #1e2a38;
+  --stnd-text2: rgba(30, 42, 56, 0.73);
+  --stnd-text3: rgba(30, 42, 56, 0.50);
+  --stnd-hairline: rgba(46, 74, 106, 0.09);
+  --stnd-line: rgba(46, 74, 106, 0.16);
+  --stnd-user-tint: rgba(63, 112, 168, 0.045);
+  --stm-gold: #3f70a8;
+  --stnd-em: #52677e;
+  --stnd-quote: #1e2a38;
+  --white20a: rgba(30, 42, 56, 0.2);
+  --white30a: rgba(30, 42, 56, 0.3);
+  --white50a: rgba(30, 42, 56, 0.5);
+  --white60a: rgba(30, 42, 56, 0.6);
+  --white70a: rgba(30, 42, 56, 0.7);
+}
+
+/* 樱雾淡粉 */
+html.stn-look.stn-look-sakura {
+  color-scheme: light;
+  --stnd-canvas: #faf4f6;
+  --stnd-bg1: #f2e8ec;
+  --stnd-bg2: #fffcfd;
+  --stnd-bg2-hover: #f6edf0;
+  --stnd-bg3: #f6edf0;
+  --stnd-text1: #302227;
+  --stnd-text2: rgba(48, 34, 39, 0.74);
+  --stnd-text3: rgba(48, 34, 39, 0.50);
+  --stnd-hairline: rgba(112, 62, 78, 0.09);
+  --stnd-line: rgba(112, 62, 78, 0.16);
+  --stnd-user-tint: rgba(173, 89, 110, 0.045);
+  --stm-gold: #ad596e;
+  --stnd-em: #735761;
+  --stnd-quote: #302227;
+  --white20a: rgba(48, 34, 39, 0.2);
+  --white30a: rgba(48, 34, 39, 0.3);
+  --white50a: rgba(48, 34, 39, 0.5);
+  --white60a: rgba(48, 34, 39, 0.6);
+  --white70a: rgba(48, 34, 39, 0.7);
+}
+
+/* 丁香紫雾 */
+html.stn-look.stn-look-lilac {
+  color-scheme: light;
+  --stnd-canvas: #f6f3fa;
+  --stnd-bg1: #ede8f4;
+  --stnd-bg2: #fcfbff;
+  --stnd-bg2-hover: #f2eef8;
+  --stnd-bg3: #f2eef8;
+  --stnd-text1: #282236;
+  --stnd-text2: rgba(40, 34, 54, 0.74);
+  --stnd-text3: rgba(40, 34, 54, 0.50);
+  --stnd-hairline: rgba(78, 62, 116, 0.09);
+  --stnd-line: rgba(78, 62, 116, 0.16);
+  --stnd-user-tint: rgba(109, 88, 156, 0.045);
+  --stm-gold: #6d589c;
+  --stnd-em: #615778;
+  --stnd-quote: #282236;
+  --white20a: rgba(40, 34, 54, 0.2);
+  --white30a: rgba(40, 34, 54, 0.3);
+  --white50a: rgba(40, 34, 54, 0.5);
+  --white60a: rgba(40, 34, 54, 0.6);
+  --white70a: rgba(40, 34, 54, 0.7);
+}
+
+/* 星海暮紫（第二套暗色） */
+html.stn-look.stn-look-twilight {
+  color-scheme: dark;
+  --stnd-canvas: #131422;
+  --stnd-bg1: #0d0e18;
+  --stnd-bg2: #1a1c2e;
+  --stnd-bg2-hover: #24273f;
+  --stnd-bg3: rgba(164, 166, 228, 0.12);
+  --stnd-text1: #eeeef8;
+  --stnd-text2: rgba(232, 232, 248, 0.74);
+  --stnd-text3: rgba(206, 208, 236, 0.50);
+  --stnd-hairline: rgba(196, 198, 245, 0.09);
+  --stnd-line: rgba(196, 198, 245, 0.16);
+  --stnd-user-tint: rgba(155, 135, 245, 0.055);
+  --stm-gold: #b8a4ff;
+  --stnd-em: #b8b6d6;
+  --stnd-quote: #f2f1fc;
 }
 /* 浅底上，提醒 / 正常 / 出错这几个状态色要深一点才看得清 */
 html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-scope,

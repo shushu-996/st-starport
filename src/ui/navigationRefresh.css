@@ -238,7 +238,7 @@ html.stn-look.stn-look-light .stn-bgshade {
 
   .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"] {
     background: color-mix(in srgb, var(--stnd-accent, var(--accent)) 12%, transparent);
-    color: var(--stnd-accent, var(--accent));
+    color: var(--stnd-accent-ink, var(--stnd-accent, var(--accent)));
     font-weight: 600;
   }
 }
@@ -417,7 +417,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: var(--accent, var(--stnd-accent, #4578f6)) !important;
+  color: var(--stnd-accent-ink, var(--accent, var(--stnd-accent, #4578f6))) !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   line-height: 1.2 !important;
@@ -455,7 +455,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   height: 30px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 12%, transparent);
-  color: var(--accent, var(--stnd-accent, #4578f6));
+  color: var(--stnd-accent-ink, var(--accent, var(--stnd-accent, #4578f6)));
   font-size: 14px;
   line-height: 1;
   flex: none;
@@ -498,7 +498,7 @@ html.stn-look.stn-look-light .stn-bgshade {
 }
 
 .stm-rsp-ver-status.is-update {
-  color: var(--accent, var(--stnd-accent, #4578f6));
+  color: var(--stnd-accent-ink, var(--accent, var(--stnd-accent, #4578f6)));
   font-weight: 600;
   cursor: pointer;
 }
@@ -553,7 +553,7 @@ html.stn-look.stn-look-light .stn-bgshade {
 .stm-rsp-scope-seg button.on {
   background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 12%, transparent) !important;
   border-color: color-mix(in srgb, var(--accent, var(--stnd-accent, #4578f6)) 32%, transparent) !important;
-  color: var(--accent, var(--stnd-accent, #4578f6)) !important;
+  color: var(--stnd-accent-ink, var(--accent, var(--stnd-accent, #4578f6))) !important;
   font-weight: 600 !important;
 }
 
@@ -573,7 +573,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   .stm-navb-row2 .stm-gtabs-bar .stm-gtab-item.active {
-    color: var(--accent, var(--stnd-accent, #4578f6));
+    color: var(--stnd-accent-ink, var(--accent, var(--stnd-accent, #4578f6)));
     font-weight: 600;
   }
 
@@ -669,9 +669,9 @@ html.stn-look.stn-look-light .stn-bgshade {
     box-shadow: 0 8px 26px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
-  html.stn-look.stn-look-warm
+  html.stn-look:is(.stn-look-warm, .stn-look-peach, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac, .stn-look-twilight)
     :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
-    background: rgba(250, 246, 236, 0.92);
+    background: color-mix(in srgb, var(--stnd-bg2) 92%, transparent);
     box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
   }
 
@@ -860,32 +860,10 @@ html.stn-look.stn-look-light .stn-bgshade {
  *    - 方案 A 顶栏默认收起的「查看我的设定 ▾」抽屉与「快捷微调 / 保存微调」
  *    - 左侧精简筛选 + 右侧紧凑「分组 ⌄」下拉
  * ========================================================================== */
-html.stn-look.stn-look-light .stm-pquick-card {
-  --stnd-bg1: #ffffff;
-  --stnd-bg2: #f6f8fb;
-  --stnd-bg2-hover: #edf1f7;
-  --stnd-bg3: rgba(15, 23, 42, 0.055);
-  --stnd-text1: #1b2230;
-  --stnd-text2: #5b667a;
-  --stnd-text3: #8c96a8;
-  --stnd-hairline: rgba(15, 23, 42, 0.08);
-  --stnd-line: rgba(15, 23, 42, 0.12);
-  --SmartThemeBodyColor: #1b2230;
-  --t1: #1b2230;
-  --t2: #5b667a;
-  --t3: #8c96a8;
-  --g1: #ffffff;
-  --g2: #f6f8fb;
-  --g2h: #edf1f7;
-  --g3: rgba(15, 23, 42, 0.055);
-  --hair: rgba(15, 23, 42, 0.08);
-  --accent: var(--stnd-accent, #4c7ef3);
-  --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
-}
-
+html.stn-look.stn-look-light .stm-pquick-card,
 html.stn-look.stn-look-warm .stm-pquick-card,
-html.stn-look.stn-look-warm .st-ps-wb-help-card {
+html.stn-look.stn-look-twilight .stm-pquick-card,
+html.stn-look:is(.stn-look-light, .stn-look-warm, .stn-look-twilight) .st-ps-wb-help-card {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;
@@ -1503,7 +1481,7 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
   }
 
   /* 仅内置「纯净浅昼」固定冷浅灰与纯白；第三方浅色主题（绿/粉/奶油等）与护眼暖纸自动沿用各自实底与强调色 */
-  html.stn-look.stn-look-light #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
+  html.stn-look.stn-look-light:not(.stn-look-peach, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac) #stm_pw_wardrobe_modal.stm-embedded-wardrobe {
     --pw-mob-canvas: #f2f4f7;
     --pw-mob-card: #ffffff;
     --pw-mob-soft: #f6f8fb;

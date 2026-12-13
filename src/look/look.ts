@@ -25,11 +25,24 @@ export const ACCENTS: { id: string; label: string; color: string }[] = [
   { id: 'graphite', label: '石墨冷灰', color: '#6e7787' },
 ];
 
-/** 工具箱自带的三套美化。preview 只用来在「美化」标签里画小样。 */
-export const LOOKS: { id: string; label: string; desc: string; preview: { canvas: string; panel: string; text: string; sub: string } }[] = [
-  { id: 'dark', label: '午夜深海', desc: '苹果风冷调午夜深色，干净克制不刺眼', preview: { canvas: '#0d1117', panel: '#181f2c', text: '#edf0f6', sub: '#8e9bb2' } },
-  { id: 'light', label: '纯净浅昼', desc: '浅灰衬白，层次清晰', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#1a1a1a', sub: '#606060' } },
-  { id: 'warm', label: '护眼暖纸', desc: '暖黄纸色，长篇久看不累', preview: { canvas: '#faf7f0', panel: '#faf7f0', text: '#2e251c', sub: 'rgba(46, 37, 28, 0.72)' } },
+/** 工具箱自带的 9 套美化（按 3×3 色系排列：暖白 3 → 柔彩 3 → 紫夜 3）。preview 只用来在「美化」标签里画小样。 */
+export const LOOKS: {
+  id: string;
+  label: string;
+  desc: string;
+  dark: boolean;
+  accent: string;
+  preview: { canvas: string; panel: string; text: string; sub: string; accent: string };
+}[] = [
+  { id: 'light',    label: '纯净浅昼', desc: '浅灰衬白，层次清晰',     dark: false, accent: '#4578f6', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#1a1a1a', sub: '#606060', accent: '#4578f6' } },
+  { id: 'warm',     label: '燕麦拿铁', desc: '去黄去灰的现代暖奶茶',   dark: false, accent: '#8f643e', preview: { canvas: '#f8f5ef', panel: '#fdfbf7', text: '#2e251e', sub: '#6e5c4c', accent: '#8f643e' } },
+  { id: 'peach',    label: '白桃乌龙', desc: '柔暖桃杏，轻甜不腻',     dark: false, accent: '#c0684d', preview: { canvas: '#faf5f1', panel: '#fffdfb', text: '#30241f', sub: '#755b50', accent: '#c0684d' } },
+  { id: 'sage',     label: '豆沙浅绿', desc: '低饱和青豆，久看护眼',   dark: false, accent: '#4a7c52', preview: { canvas: '#f2f6ef', panel: '#f9fcf7', text: '#232f24', sub: '#596c5a', accent: '#4a7c52' } },
+  { id: 'seasalt',  label: '海盐浅蓝', desc: '清冷海雾，轻盈通透',     dark: false, accent: '#3f70a8', preview: { canvas: '#f2f6fa', panel: '#fafcff', text: '#1e2a38', sub: '#52677e', accent: '#3f70a8' } },
+  { id: 'sakura',   label: '樱雾淡粉', desc: '柔雾绯樱，细腻温柔',     dark: false, accent: '#ad596e', preview: { canvas: '#faf4f6', panel: '#fffcfd', text: '#302227', sub: '#735761', accent: '#ad596e' } },
+  { id: 'lilac',    label: '丁香紫雾', desc: '淡雅烟紫，轻盈浪漫',     dark: false, accent: '#6d589c', preview: { canvas: '#f6f3fa', panel: '#fcfbff', text: '#282236', sub: '#615778', accent: '#6d589c' } },
+  { id: 'dark',     label: '午夜深海', desc: '冷调午夜深色，干净克制', dark: true,  accent: '#5b8def', preview: { canvas: '#111722', panel: '#161d2b', text: '#edf1f8', sub: '#8e9bb2', accent: '#5b8def' } },
+  { id: 'twilight', label: '星海暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#eeeef8', sub: '#a4a4cc', accent: '#9b87f5' } },
 ];
 export const lookId = signal('dark');
 
@@ -58,14 +71,17 @@ function effectiveLookId(): string {
   return ov && LOOKS.some((l) => l.id === ov) ? ov : lookId.value;
 }
 
-export function warmLookShown(): boolean {
-  return lookShown() && effectiveLookId() === 'warm';
+export function quoteLookKind(id = effectiveLookId()): LookKind {
+  if (id === 'warm') return 'warm';
+  return LOOKS.find(l => l.id === id)?.dark === false ? 'light' : 'dark';
 }
 
-/** 内置主题小样和实际主题共用。点缀金用于图标，自动强调色还用于小字，需要更深一些。 */
 export function builtInAutoAccent(look: string): string {
-  return look === 'warm' ? '#80540a' : ACCENTS[0].color;
+  return LOOKS.find(l => l.id === look)?.accent ?? ACCENTS[0].color;
 }
+
+// 燕麦拿铁的原色保留给图标和色块；较深的分栏背景上，小字另用深一档的墨色。
+export const WARM_ACCENT_INK = '#835936';
 
 export function accentColor(id = accentId.value): string {
   if (id === AUTO_ACCENT_ID && lookShown()) return builtInAutoAccent(effectiveLookId());
@@ -85,10 +101,14 @@ export function applyLook(): void {
   const root = document.documentElement;
   const shown = lookShown();
   root.classList.toggle('stn-look', shown);
-  for (const l of LOOKS) root.classList.toggle(`stn-look-${l.id}`, shown && eff === l.id && l.id !== 'dark');
-  // 对白颜色：同一种颜色在三套美化上各用调好的那个值（写在 <html> 上，盖过 look.css 里的默认）
+  const kind = quoteLookKind(eff);
+  // Keep shared light-mode selectors while letting each palette override the base tokens.
+  for (const l of LOOKS) {
+    const enabled = l.id === 'light' ? kind === 'light' : l.id === eff && l.id !== 'dark';
+    root.classList.toggle(`stn-look-${l.id}`, shown && enabled);
+  }
   quoteId.value = s.quoteColor ?? null;
-  const qc = shown ? quoteColor(quoteId.value, eff as LookKind) : null;
+  const qc = shown ? quoteColor(quoteId.value, kind) : null;
   if (qc) root.style.setProperty('--stnd-quote', qc); else root.style.removeProperty('--stnd-quote');
   // 有背景图时聊天区用深色那套的字，对白也用深色那套调好的值（look.css「有背景图」）
   const qd = quoteColor(quoteId.value, 'dark');
@@ -99,6 +119,8 @@ export function applyLook(): void {
   root.classList.toggle('stn-read-wide', readWidth.value === 'wide');
   root.classList.toggle('stn-read-full', readWidth.value === 'full');
   solidSurface();
+  if (shown && kind === 'warm' && accentId.value === AUTO_ACCENT_ID) root.style.setProperty('--stnd-accent-ink', WARM_ACCENT_INK);
+  else root.style.removeProperty('--stnd-accent-ink');
   root.style.setProperty('--stnd-accent', accentColor());
 }
 
@@ -256,7 +278,7 @@ function solidSurface(): void {
   if (lookShown() || !document.body) {
     derivedAccent.value = null;
     const eff = lookOverride.value && LOOKS.some((l) => l.id === lookOverride.value) ? lookOverride.value : lookId.value;
-    setVars(clearKeys, eff === 'dark' ? 'dark' : 'light');
+    setVars(clearKeys, quoteLookKind(eff) === 'dark' ? 'dark' : 'light');
     ink('');
     return;
   }
