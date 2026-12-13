@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.177.js",
-  "css": "dist/style-3.3.2-test.177.css",
+  "js": "dist/entry-3.3.2-test.178.js",
+  "css": "dist/style-3.3.2-test.178.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.177",
+  "version": "3.3.2-test.178",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 优化第三方主题预览，点开时尝试加载外部图片等静态资源，不影响列表和批量示意图。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 第三方主题支持批量生成聊天预览图，可随时停止，已上传的封面不受影响。调整了 12 套内置主题的文字颜色。"
 }

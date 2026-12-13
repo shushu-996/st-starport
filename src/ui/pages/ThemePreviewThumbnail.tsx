@@ -46,12 +46,8 @@ export function ThemePreviewThumbnail({theme, fallback, manual}: Props) {
   const src = image && image.owner === owner && image.theme === theme && image.mods === mods && image.manual === manual ? image.src : '';
   return <span ref={ref} style={{ display:'inline-flex', flexShrink:0 }}>
     {src ? <span style={{ display:'inline-flex', position:'relative', borderRadius:6, overflow:'hidden' }}>
-      <img alt={manual ? '主题预览图' : '样式示意'} src={src} width={manual ? 39 : 46} height={48} loading="lazy"
-        style={{ width:manual ? 39 : 46, height:48, objectFit:'cover', borderRadius:6 }} onError={() => setImage(undefined)} />
-      {!manual && <span aria-hidden="true" style={{ position:'absolute', inset:'auto 0 0', textAlign:'center',
-        background:'rgba(0,0,0,.76)', color:'#fff', font:'500 10px/15px system-ui,sans-serif', whiteSpace:'nowrap', letterSpacing:0 }}>
-        样式示意
-      </span>}
+      <img alt={manual ? '主题预览图' : '主题预览缩略图'} src={src} width={manual ? 39 : 30} height={manual ? 48 : 72} loading="lazy"
+        style={{ width:manual ? 39 : 30, height:manual ? 48 : 72, objectFit:manual ? 'cover' : 'contain', borderRadius:6 }} onError={() => setImage(undefined)} />
     </span> : fallback}
   </span>;
 }

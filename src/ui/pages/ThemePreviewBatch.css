@@ -41,3 +41,13 @@ html.stn-look #stm-preview-batch {
 }
 #stm-preview-batch button:focus-visible { outline:2px solid var(--pb-fg); outline-offset:1px }
 #stm-preview-batch button:disabled { opacity:.55 }
+
+#stm-preview-batch .pb-hosts { margin-top:10px; font-size:14px; color:var(--pb-muted) }
+#stm-preview-batch .pb-hosts > div {
+  margin-top:5px; max-height:14dvh; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+  background:var(--pb-soft); color:var(--pb-fg); border-radius:10px; padding:6px 10px; font:13px/1.5 system-ui,sans-serif;
+}
+#stm-preview-batch .pb-latest { display:flex; align-items:center; gap:12px; margin-top:14px; color:var(--pb-muted); font-size:13px }
+#stm-preview-batch .pb-latest img { flex:none; width:60px; height:144px; border-radius:9px; object-fit:contain; background:var(--pb-soft) }
+#stm-preview-batch .pb-latest div { min-width:0 }
+#stm-preview-batch .pb-latest strong { display:block; margin-top:3px; color:var(--pb-fg); font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }

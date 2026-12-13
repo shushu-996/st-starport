@@ -35,18 +35,18 @@ export const LOOKS: {
   accent: string;
   preview: { canvas: string; panel: string; text: string; sub: string; accent: string };
 }[] = [
-  { id: 'light',       label: '纯净浅昼', short: '浅昼', desc: '浅灰衬白，层次清晰',     dark: false, accent: '#4578f6', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#1a1a1a', sub: '#606060', accent: '#4578f6' } },
-  { id: 'warm',        label: '燕麦拿铁', short: '拿铁', desc: '去黄去灰的现代暖奶茶',   dark: false, accent: '#8f643e', preview: { canvas: '#f8f5ef', panel: '#fdfbf7', text: '#2e251e', sub: '#6e5c4c', accent: '#8f643e' } },
-  { id: 'peach',       label: '白桃乌龙', short: '白桃', desc: '柔暖桃杏，轻甜不腻',     dark: false, accent: '#c0684d', preview: { canvas: '#faf5f1', panel: '#fffdfb', text: '#30241f', sub: '#755b50', accent: '#c0684d' } },
-  { id: 'pomegranate', label: '石榴冰萃', short: '石榴', desc: '冰透冷白，宝石石榴红',   dark: false, accent: '#be264c', preview: { canvas: '#faf5f7', panel: '#ffffff', text: '#26171d', sub: '#70505d', accent: '#be264c' } },
-  { id: 'sage',        label: '豆沙浅绿', short: '豆沙', desc: '低饱和青豆，久看护眼',   dark: false, accent: '#4a7c52', preview: { canvas: '#f2f6ef', panel: '#f9fcf7', text: '#232f24', sub: '#596c5a', accent: '#4a7c52' } },
-  { id: 'sakura',      label: '樱雾淡粉', short: '樱雾', desc: '柔雾绯樱，细腻温柔',     dark: false, accent: '#ad596e', preview: { canvas: '#faf4f6', panel: '#fffcfd', text: '#302227', sub: '#735761', accent: '#ad596e' } },
-  { id: 'lilac',       label: '丁香紫雾', short: '丁香', desc: '淡雅烟紫，轻盈浪漫',     dark: false, accent: '#6d589c', preview: { canvas: '#f6f3fa', panel: '#fcfbff', text: '#282236', sub: '#615778', accent: '#6d589c' } },
-  { id: 'seasalt',     label: '海盐浅蓝', short: '海盐', desc: '清冷海雾，轻盈通透',     dark: false, accent: '#3f70a8', preview: { canvas: '#f2f6fa', panel: '#fafcff', text: '#1e2a38', sub: '#52677e', accent: '#3f70a8' } },
-  { id: 'frost',       label: '霜雾冷灰', short: '霜雾', desc: '北欧冷银灰，克制高级',   dark: false, accent: '#3d5a80', preview: { canvas: '#eff2f6', panel: '#fafbfd', text: '#1c2430', sub: '#5a6678', accent: '#3d5a80' } },
-  { id: 'moonmist',    label: '月影青岚', short: '月影', desc: '寒月冷靛白，清冷通透',   dark: false, accent: '#4c5fd5', preview: { canvas: '#f0f2fa', panel: '#fafbff', text: '#1d2238', sub: '#565f82', accent: '#4c5fd5' } },
-  { id: 'dark',        label: '午夜深海', short: '深海', desc: '冷调午夜深色，干净克制', dark: true,  accent: '#5b8def', preview: { canvas: '#111722', panel: '#161d2b', text: '#edf1f8', sub: '#8e9bb2', accent: '#5b8def' } },
-  { id: 'twilight',    label: '星海暮紫', short: '暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#eeeef8', sub: '#a4a4cc', accent: '#9b87f5' } },
+  { id: 'light',       label: '纯净浅昼', short: '浅昼', desc: '浅灰衬白，层次清晰',     dark: false, accent: '#4578f6', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#4b5566', sub: '#788496', accent: '#4578f6' } },
+  { id: 'warm',        label: '燕麦拿铁', short: '拿铁', desc: '去黄去灰的现代暖奶茶',   dark: false, accent: '#8f643e', preview: { canvas: '#f8f5ef', panel: '#fdfbf7', text: '#665041', sub: '#917a6b', accent: '#8f643e' } },
+  { id: 'peach',       label: '白桃乌龙', short: '白桃', desc: '柔暖桃杏，轻甜不腻',     dark: false, accent: '#c0684d', preview: { canvas: '#faf5f1', panel: '#fffdfb', text: '#6b4d44', sub: '#96746a', accent: '#c0684d' } },
+  { id: 'pomegranate', label: '石榴冰萃', short: '石榴', desc: '冰透冷白，宝石石榴红',   dark: false, accent: '#be264c', preview: { canvas: '#faf5f7', panel: '#ffffff', text: '#69414f', sub: '#946d7b', accent: '#be264c' } },
+  { id: 'sage',        label: '豆沙浅绿', short: '豆沙', desc: '低饱和青豆，久看护眼',   dark: false, accent: '#4a7c52', preview: { canvas: '#f2f6ef', panel: '#f9fcf7', text: '#4c6151', sub: '#768f7b', accent: '#4a7c52' } },
+  { id: 'sakura',      label: '樱雾淡粉', short: '樱雾', desc: '柔雾绯樱，细腻温柔',     dark: false, accent: '#ad596e', preview: { canvas: '#faf4f6', panel: '#fffcfd', text: '#6b4855', sub: '#967481', accent: '#ad596e' } },
+  { id: 'lilac',       label: '丁香紫雾', short: '丁香', desc: '淡雅烟紫，轻盈浪漫',     dark: false, accent: '#6d589c', preview: { canvas: '#f6f3fa', panel: '#fcfbff', text: '#584b73', sub: '#85789e', accent: '#6d589c' } },
+  { id: 'seasalt',     label: '海盐浅蓝', short: '海盐', desc: '清冷海雾，轻盈通透',     dark: false, accent: '#3f70a8', preview: { canvas: '#f2f6fa', panel: '#fafcff', text: '#465c73', sub: '#7289a1', accent: '#3f70a8' } },
+  { id: 'frost',       label: '霜雾冷灰', short: '霜雾', desc: '北欧冷银灰，克制高级',   dark: false, accent: '#3d5a80', preview: { canvas: '#eff2f6', panel: '#fafbfd', text: '#4c596b', sub: '#788699', accent: '#3d5a80' } },
+  { id: 'moonmist',    label: '月影青岚', short: '月影', desc: '寒月冷靛白，清冷通透',   dark: false, accent: '#4c5fd5', preview: { canvas: '#f0f2fa', panel: '#fafbff', text: '#49537d', sub: '#747fa6', accent: '#4c5fd5' } },
+  { id: 'dark',        label: '午夜深海', short: '深海', desc: '冷调午夜深色，干净克制', dark: true,  accent: '#5b8def', preview: { canvas: '#111722', panel: '#161d2b', text: '#a6b7d4', sub: '#7b90b3', accent: '#5b8def' } },
+  { id: 'twilight',    label: '星海暮紫', short: '暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#b0a9d4', sub: '#847cb0', accent: '#9b87f5' } },
 ];
 export const lookId = signal('dark');
 

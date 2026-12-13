@@ -1,0 +1,72 @@
+import type {StTheme} from '../../../look/look';
+import type {PreviewPalette} from '../ThemePreviewStyle';
+import {nativeDocument, hasLens} from './index';
+import {preparePreview} from './prepare';
+
+type Ready = {css:string; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
+const maxBytes=36*1024;
+// Tall portrait crop: at 390 px a photo-style avatar can fill a whole
+// 480 px card. Keep both chrome bars and several messages visible together.
+const width=390, height=936;
+
+// SVG foreignObject gets a nested HTML viewport rather than a browser root.
+// Keep its dimensions explicit: Luker otherwise paints an empty canvas.
+// Do not mutate the real preview, remove its CSP, or insert a live DOM node.
+function snapshotImage(markup:string) {
+  const doc=new DOMParser().parseFromString(markup,'text/html');
+  const sizing=doc.createElement('style');
+  sizing.textContent=`svg:root{width:${width}px!important;height:${height}px!important;display:block!important;position:static!important;overflow:hidden!important}foreignObject{width:${width}px!important;height:${height}px!important;display:block!important}html{width:${width}px;height:${height}px}`;
+  doc.head.append(sizing);
+  const page=new XMLSerializer().serializeToString(doc.documentElement);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+    <foreignObject width="${width}" height="${height}">${page}</foreignObject></svg>`;
+  const img=new Image();
+  img.referrerPolicy='no-referrer';
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  return img;
+}
+
+async function encode(img:HTMLImageElement,signal:AbortSignal) {
+  const canvas=document.createElement('canvas');
+  canvas.width=150;canvas.height=360;
+  const g=canvas.getContext('2d',{willReadFrequently:true});
+  if (!g) return;
+  g.imageSmoothingQuality='high';
+  g.drawImage(img,0,0,canvas.width,canvas.height);
+  const data=g.getImageData(0,0,canvas.width,canvas.height).data;
+  // Some WebViews don't paint foreignObject content. Never cache a blank
+  // or transparent result or substitute an unrelated illustration.
+  let min=255,max=0,count=0;
+  for (let i=0;i<data.length;i+=4) {
+    if (data[i+3]<16) continue;
+    const value=(data[i]*3+data[i+1]*6+data[i+2])/10;
+    min=Math.min(min,value);max=Math.max(max,value);count++;
+  }
+  if (count<1000 || max-min<8) return;
+  for (const quality of [.84,.68,.5]) {
+    if (signal.aborted) return;
+    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+    if (blob && blob.size>0 && blob.size<=maxBytes) return blob;
+  }
+}
+
+export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined,
+  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready):Promise<Blob|'partial'|undefined> {
+  if (signal.aborted) return;
+  const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts);
+  if (!style || signal.aborted) return;
+  if (style.partial) return 'partial';
+  if ('hasStyle' in style && !hasLens(theme) && (!style.hasStyle || (style.custom && !style.cssApplied))) return 'partial';
+  const trt=Boolean((window as Window & {__TAURITAVERN__?:unknown}).__TAURITAVERN__);
+  const markup=await nativeDocument(theme,style.css,0,trt);
+  if (signal.aborted) return;
+  const img=snapshotImage(markup);
+  const stop=()=>img.removeAttribute('src');
+  const timer=setTimeout(stop,12000);
+  signal.addEventListener('abort',stop,{once:true});
+  try {
+    await img.decode();
+    if (!signal.aborted) return await encode(img,signal);
+  } catch { return; }
+  finally { clearTimeout(timer); signal.removeEventListener('abort',stop); stop(); }
+}

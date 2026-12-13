@@ -1,7 +1,7 @@
 import { createPortal } from 'preact/compat';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { StTheme } from '../../look/look';
-import { generateThemeThumbnails, type ThumbnailProgress } from '../../tools/themePreviewThumb';
+import { batchPreviewHosts, generateThemeThumbnails, thumbOwner, type ThumbnailProgress } from '../../tools/themePreviewThumb';
 import type { PreviewPalette } from './ThemePreviewStyle';
 import './ThemePreviewBatch.css';
 
@@ -11,11 +11,23 @@ interface Props {
   close: () => void;
 }
 
-export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
+export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
+  // Freeze the scope the user sees, including the account and allowed origins.
+  const [{ themes, owner }] = useState(() => ({ themes: [...list], owner: thumbOwner() }));
+  const [hosts, setHosts] = useState<string[]>();
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState<'ready'|'running'|'stopping'|'done'|'stopped'|'error'>('ready');
-  const [progress, update] = useState<ThumbnailProgress>({ total:0, done:0, generated:0, failed:0, skipped:0 });
+  const [progress, update] = useState<ThumbnailProgress>({ total:0, done:0, generated:0, partial:0, failed:0, skipped:0 });
+  const image = useRef<HTMLImageElement>(null);
+  const latest = progress.latest;
+  useLayoutEffect(() => {
+    if (!latest || !image.current) return;
+    const src = URL.createObjectURL(latest.image);
+    image.current.src = src;
+    return () => URL.revokeObjectURL(src);
+  }, [latest?.image]);
+
   const busy = phase === 'running' || phase === 'stopping';
 
   useLayoutEffect(() => {
@@ -29,6 +41,25 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    // This is local CSS inspection, not a request. Yield between large files.
+    const names = new Set<string>();
+    let i = 0;
+    function scan() {
+      try {
+        const until = performance.now() + 8;
+        while (i < themes.length) {
+          for (const host of batchPreviewHosts([themes[i++]!])) names.add(host);
+          if (performance.now() >= until) break;
+        }
+        if (i < themes.length) timer = window.setTimeout(scan, 0);
+        else setHosts([...names]);
+      } catch { setPhase('error'); }
+    }
+    let timer = window.setTimeout(scan, 0);
+    return () => window.clearTimeout(timer);
+  }, [themes]);
+
   const dismiss = () => {
     if (active.current) {
       active.current.abort();
@@ -37,7 +68,8 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
   };
 
   async function start() {
-    if (active.current || !themes.length) return;
+    if (active.current || !themes.length || !hosts) return;
+    if (!owner || owner !== thumbOwner()) { setPhase('error'); return; }
     const controller = new AbortController();
     active.current = controller;
     setPhase('running');
@@ -46,7 +78,7 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
       await generateThemeThumbnails(themes, paletteFor, controller.signal, next => {
         count = next.done;
         if (active.current === controller) update(next);
-      });
+      }, hosts);
       if (active.current === controller) {
         setPhase(count === themes.length ? 'done' : controller.signal.aborted ? 'stopped' : 'error');
       }
@@ -58,11 +90,11 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
   }
 
   const title = {
-    ready:'批量生成样式示意图', running:'正在生成样式示意图', stopping:'正在停止…',
-    done:progress.failed === progress.total ? '未能生成样式示意图' : '处理完成',
+    ready:'批量生成预览图', running:'正在生成预览图', stopping:'正在停止…',
+    done:progress.failed && !progress.generated && !progress.partial ? '未能生成预览图' : '处理完成',
     stopped:'已停止', error:'生成中断',
   }[phase];
-  const { total, done, generated, skipped, failed } = progress;
+  const { total, done, generated, partial, skipped, failed } = progress;
   return createPortal(
     <dialog ref={dialog} data-stn-theme-preview="batch" id="stm-preview-batch" aria-labelledby="stm-pb-title" aria-describedby="stm-pb-note"
       onCancel={e => { e.preventDefault(); dismiss(); }}>
@@ -72,24 +104,35 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
       </div>
       {phase === 'ready' ? <>
         <p id="stm-pb-note">{themes.length
-          ? '示意图只展示部分样式，不是实际截图。不会覆盖上传的图片，也不会切换主题。'
+          ? `将检查全部 ${themes.length} 套主题，用示例对话生成预览图。不读取真实聊天，不切换主题，也不覆盖上传的图片。`
           : '还没有可处理的第三方主题。'}</p>
-        {!!themes.length && <p>主题较多时可能需要一会儿，可随时停止。</p>}
+        {!!themes.length && <>
+          {!hosts ? <p role="status">正在检查主题素材…</p> : !!hosts.length &&
+            <div class="pb-hosts">将联网加载以下网站的图片和字体：
+              <div tabIndex={0} aria-label="素材来源">{hosts.join('、')}</div>
+            </div>}
+          <p>主题多时可能要等一会儿。可随时停止，已生成的图会保留。</p>
+        </>}
       </> : <>
+        {latest && <div class="pb-latest">
+          <img ref={image} width="60" height="144" alt="最新生成的预览图" />
+          <div>刚刚生成<strong>{latest.name}</strong></div>
+        </div>}
         <div class="pb-status">
           <progress value={done} max={total || 1} aria-label="已处理主题" />
           <span>{done} / {total}</span>
         </div>
-        <p id="stm-pb-note">样式示意图 {generated} 张 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
-        {phase === 'stopped' && <p>已保留生成的示意图，还有 {total - done} 套未处理。</p>}
-        {phase === 'error' && <p>请核对当前账号后再试。已生成的示意图会保留。</p>}
-        {phase === 'done' && !!failed && <p>部分示意图未能保存，请检查浏览器存储后重试。</p>}
+        <p id="stm-pb-note">已生成 {generated} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
+        {!!partial && <p>另有 {partial} 套素材未加载完整，可稍后重试。</p>}
+        {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
+        {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
+        {phase === 'done' && !!failed && <p>生成失败的主题可以稍后重试。</p>}
       </>}
       <div class="pb-actions">
         <button type="button" autoFocus disabled={phase === 'stopping'} onClick={dismiss}>
           {phase === 'ready' && themes.length ? '取消' : busy ? '停止生成' : '知道了'}
         </button>
-        {phase === 'ready' && !!themes.length && <button type="button" onClick={() => void start()}>开始生成</button>}
+        {phase === 'ready' && !!themes.length && <button type="button" disabled={!hosts} onClick={() => void start()}>{hosts?.length ? '联网生成' : '开始生成'}</button>}
       </div>
     </dialog>, document.body);
 }

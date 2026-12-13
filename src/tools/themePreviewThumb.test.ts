@@ -32,10 +32,10 @@ describe('local preview thumbnail', () => {
     expect(thumbRevision({...theme, main_text_color:'#fff'},undefined)).not.toBe(rev);
     expect(thumbRevision(theme, {chatTint:'#fff'})).not.toBe(rev);
   });
-  it('invalidates v2 thumbnails and edits beyond the legacy CSS window', () => {
+  it('invalidates legacy thumbnails and edits beyond the legacy CSS window', () => {
     const css = ' '.repeat(200000) + '#chat{color:';
     const rev = (color:string) => thumbRevision({name:'A',custom_css:css+color+'}'}, undefined);
-    expect(JSON.parse(rev('red'))[0]).not.toBe('chat-156x192-v2');
+    expect(['chat-156x192-v2','chat-390x480-css-v3','native-chat-assets-v4']).not.toContain(JSON.parse(rev('red'))[0]);
     expect(rev('red')).not.toBe(rev('tan'));
     const sameLength = '/*' + 'x'.repeat(210000) + '*/';
     expect(thumbRevision({name:'A',custom_css:sameLength+'body{color:red}'}, undefined))
@@ -44,7 +44,7 @@ describe('local preview thumbnail', () => {
   it('tracks host chat layout and avatar flags', () => {
     const rev = thumbRevision({name:'A'}, undefined);
     for (const key of ['hideChatAvatars_enabled','mesIDDisplay_enabled','timestamps_enabled',
-      'compact_input_area','noShadows','fast_ui_mode','builtin_stylesheet']) {
+      'compact_input_area','noShadows','fast_ui_mode','builtin_stylesheet','chat_width','blur_strength','hotswap_enabled','timer_enabled','show_swipe_num_all_messages']) {
       expect(thumbRevision({name:'A',[key]:true}, undefined)).not.toBe(rev);
     }
   });
@@ -55,8 +55,8 @@ describe('local preview thumbnail', () => {
     await generateThemeThumbnails([{name:'A'},{name:'B'}],getPalette,control.signal,state=>{
       states.push(state);
       if (state.done===1) control.abort();
-    });
+    }, []);
     expect(getPalette).not.toHaveBeenCalled();
-    expect(states).toEqual([{done:0,total:2,generated:0,skipped:0,failed:0},{done:1,total:2,generated:0,skipped:1,failed:0}]);
+    expect(states).toEqual([{done:0,total:2,generated:0,partial:0,skipped:0,failed:0},{done:1,total:2,generated:0,partial:0,skipped:1,failed:0}]);
   });
 });

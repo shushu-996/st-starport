@@ -1,17 +1,20 @@
 import type { StTheme } from '../look/look';
 import { ctx } from '../st/st';
 import { previewCssLimit } from '../ui/pages/ThemePreviewCss';
+import { previewAssetHosts } from '../ui/pages/nativePreview/assets';
 import { themeModsMap } from './studio/themeStudio';
 import { sourceFor } from './sources';
 
-// Only a tiny, synthetic chat illustration. Never read pixels from the host,
-// clone the page, load theme assets, apply raw theme CSS, or use screen capture.
+// Only rasterize the isolated native sample, never the user's active page.
+// A single preview reuses its already prepared CSS. A batch is explicitly
+// started and scoped to the origins disclosed in the confirmation dialog.
+type Prepared = { css:string; partial:boolean; remote?:boolean };
 type Palette = { blurTint: string; chatTint: string; mainText: string; italicsText: string; quoteText: string };
 type Row = { key: string; revision: string; at: number; image: Blob };
-const limit = 2048, maxBytes = 12 * 1024;
+const limit = 1024, maxBytes = 36 * 1024;
 // Bump when the preview renderer changes: stale images must not be shown or
 // counted as complete by the on-demand batch, even for unchanged theme files.
-const scene = 'chat-390x480-css-v3';
+const scene = 'native-chat-150x360-assets-v5';
 
 // Exactly the names written by PreviewSection on the authenticated host.
 // Reject absolute, encoded, query-bearing and non-StarPort file paths.
@@ -42,7 +45,11 @@ export function thumbRevision(t: StTheme, overrides: unknown): string {
     t.chat_display, t.shadow_width, t.shadow_color, t.bot_mes_blur_tint_color, t.user_mes_blur_tint_color, t.underline_text_color,
     t.main_text_color, t.italics_text_color, t.quote_text_color, t.hideChatAvatars_enabled,
     t.mesIDDisplay_enabled, t.timestamps_enabled, t.compact_input_area, t.noShadows, t.fast_ui_mode,
-    Boolean(t.builtin_stylesheet), overrides]);
+    t.hotswap_enabled, t.timer_enabled, t.timestamp_model_icon, t.message_token_count_enabled,
+    t.expand_message_actions, t.show_swipe_num_all_messages, t.chat_width, t.blur_strength,
+    t.builtin_stylesheet, (t.palettes as {default?:string})?.default,
+    typeof window !== 'undefined' && Boolean((window as Window & {__TAURITAVERN__?:unknown}).__TAURITAVERN__),
+    typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches, overrides]);
 }
 function revision(t: StTheme) { return thumbRevision(t, themeModsMap.peek()[t.name]?.palette); }
 function keyFor(t: StTheme, owner: string) { return JSON.stringify([owner, t.source, t.name]); }
@@ -69,7 +76,7 @@ async function read(key: string): Promise<Row | undefined> {
   });
 }
 
-// Keep the newest 2048 previews per origin across all accounts (≤24 MiB of images).
+// Keep the newest 1024 previews per origin across all accounts (≤36 MiB of images).
 async function write(row: Row) {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
@@ -93,48 +100,30 @@ async function write(row: Row) {
   });
 }
 
-// Reuse the exact script-free example chat and allow-listed style parser.
-// SVG images have no access to the active document. Do not relax the viewer
-// sandbox or fall back to screen capture on WebViews that cannot export it.
-async function illustrate(t: StTheme): Promise<Blob | null | undefined> {
-  const [{previewDocument}, {previewStyle}] = await Promise.all([
-    import('../ui/pages/ThemePreviewScenes'), import('../ui/pages/ThemePreviewStyle'),
-  ]);
-  // Resolve the same overrides as the viewer. Treating resolved fallback
-  // colors as user overrides would mask colors declared by the theme itself.
-  const { css, hasStyle, custom, cssApplied } = previewStyle(t, themeModsMap.peek()[t.name]?.palette);
-  // A file that only imports external styles is not a color-only theme.
-  // Don't permanently cache a misleading default illustration for it.
-  if (!hasStyle || (custom && !cssApplied)) return undefined;
-  const trt = Boolean((window as Window & {__TAURITAVERN__?: unknown}).__TAURITAVERN__);
-  const doc = new DOMParser().parseFromString(previewDocument(t, css, 0, trt), 'text/html');
-  // Move the sample HTML root under the SVG root. No real host markup or data.
-  const html = new XMLSerializer().serializeToString(doc.documentElement);
-  // Keep the CSS viewport phone-sized (including @media rules) until the
-  // final draw. Only the stored bitmap is 156 × 192.
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="480" viewBox="0 0 390 480">'
-    + '<foreignObject width="390" height="480">' + html + '</foreignObject></svg>';
-  const img = new Image();
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  await img.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = 156; canvas.height = 192;
-  const g = canvas.getContext('2d', {willReadFrequently:true});
-  if (!g) return null;
-  g.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const pixels = g.getImageData(0,0,156,192).data;
-  // Blank or unsupported foreignObject: keep the original swatches.
-  if (!pixels.some((channel, i) => channel !== pixels[i % 4])) return null;
-  return new Promise(resolve => canvas.toBlob(resolve, 'image/webp', .84));
+// Pure preflight: no I/O, no decode and no hidden previews. The dialog may
+// call this in chunks. Manual covers never need a network-generated replacement.
+export function batchPreviewHosts(themes: readonly StTheme[]): string[] {
+  const hosts = new Set<string>();
+  for (const t of themes) {
+    if (typeof t.custom_css !== 'string' || sourceFor('theme', t.name).preview) continue;
+    for (const host of previewAssetHosts(t.custom_css)) hosts.add(host);
+  }
+  return [...hosts];
 }
 
-const listeners = new Set<(key: string) => void>();
+const listeners = new Set<(key: string, row?: Row) => void>();
 export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob) => void) {
   const key = keyFor(t, owner);
   let seq = 0;
-  function refresh(changed: string) {
+  function refresh(changed: string, live?: Row) {
     if (changed !== key || !owner) return;
     const request = ++seq;
+    // A mounted row receives the committed Blob directly. Incrementing seq
+    // above also prevents an earlier empty IndexedDB read from covering it.
+    if (live) {
+      if (owner === thumbOwner() && usable(live, revision(t))) callback(live.image);
+      return;
+    }
     void read(key).then(row => {
       if (seq !== request || owner !== thumbOwner()) return;
       callback(row && usable(row, revision(t)) ? row.image : undefined);
@@ -145,8 +134,9 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob)
   return () => { seq++; listeners.delete(refresh); };
 }
 
-export interface ThumbnailProgress { total: number; done: number; generated: number; skipped: number; failed: number }
-type Outcome = 'generated' | 'skipped' | 'failed';
+type Latest = {name:string; image:Blob};
+export interface ThumbnailProgress { latest?: Latest; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
+type Outcome = 'generated' | 'partial' | 'skipped' | 'failed';
 
 function usable(row: Row | undefined, rev: string): boolean {
   return !!row && row.revision === rev && row.image instanceof Blob && row.image.size > 0 &&
@@ -154,7 +144,9 @@ function usable(row: Row | undefined, rev: string): boolean {
 }
 
 async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | undefined, owner: string,
-                        cancelled: () => boolean): Promise<Outcome | undefined> {
+                        signal: AbortSignal, hosts: readonly string[], prepared?: Prepared,
+                        publish?: (latest:Latest) => void): Promise<Outcome | undefined> {
+  const cancelled = () => signal.aborted;
   if (cancelled()) return;
   if (!owner || owner !== thumbOwner()) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
@@ -163,14 +155,19 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   if (cancelled() || owner !== thumbOwner()) return;
   const rev = revision(t);
   if (usable(existing, rev)) return 'skipped';
-  if (!getPalette(t)) return 'skipped';
-  const image = await illustrate(t);
+  if (!prepared && !t.custom_css && !t.builtin_stylesheet && !getPalette(t)) return 'skipped';
+  const {rasterizePreview} = await import('../ui/pages/nativePreview/raster');
   if (cancelled() || owner !== thumbOwner()) return;
-  if (image === undefined) return 'skipped';
-  if (!image?.size || image.size > maxBytes || rev !== revision(t)) return 'failed';
+  const image = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared);
+  if (cancelled() || owner !== thumbOwner()) return;
+  if (image === 'partial') return 'partial';
+  if (!image?.size || image.size > maxBytes || !/^image\/(webp|png)$/.test(image.type) || rev !== revision(t)) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
-  await write({ key, revision: rev, at: Date.now(), image });
-  listeners.forEach(fn => fn(key));
+  const row = { key, revision: rev, at: Date.now(), image };
+  await write(row);
+  if (owner !== thumbOwner()) return;
+  listeners.forEach(fn => fn(key, row));
+  publish?.({name:t.name, image});
   return 'generated';
 }
 
@@ -182,19 +179,23 @@ function queue(task: () => Promise<Outcome | undefined>) {
   return work;
 }
 
-let latest = 0;
-export async function cacheThemePreview(t: StTheme, palette: Palette): Promise<void> {
-  const ticket = ++latest, owner = thumbOwner();
-  if (!owner) return;
-  await new Promise<void>(resolve => setTimeout(resolve, 180));
-  await queue(() => generate(t, () => palette, owner, () => ticket !== latest));
+export async function cacheThemePreview(t: StTheme, palette: Palette, signal: AbortSignal,
+  _displayedHosts: readonly string[], prepared: Prepared): Promise<void> {
+  const owner = thumbOwner();
+  if (!owner || signal.aborted || !prepared) return;
+  // The loaded scene already has all its artwork. A normal viewer close
+  // still aborts network work, but must not discard this purely local render.
+  // Empty allowed origins also ensure this path never downloads again.
+  const local = new AbortController();
+  await queue(() => generate(t, () => palette, owner, local.signal, [], prepared));
 }
 
-// Called only by the explicit batch action. No polling, network or hidden views.
+// No prefetch: only the item currently being processed may request artwork.
+// Cancellation propagates down to the in-flight fetch and drops unfinished data.
 export async function generateThemeThumbnails(themes: readonly StTheme[], paletteFor: (theme: StTheme) => Palette | undefined,
-  signal: AbortSignal, progress: (state: ThumbnailProgress) => void): Promise<void> {
-  const owner = thumbOwner(), items = [...themes];
-  const state = { total: items.length, done: 0, generated: 0, skipped: 0, failed: 0 };
+  signal: AbortSignal, progress: (state: ThumbnailProgress) => void, displayedHosts: readonly string[]): Promise<void> {
+  const owner = thumbOwner(), items = [...themes], hosts = [...displayedHosts];
+  const state: ThumbnailProgress = { total: items.length, done: 0, generated: 0, partial: 0, skipped: 0, failed: 0 };
   progress({...state});
   if (!owner && !signal.aborted) {
     progress({...state, done: items.length, failed: items.length});
@@ -203,7 +204,7 @@ export async function generateThemeThumbnails(themes: readonly StTheme[], palett
   for (const theme of items) {
     if (signal.aborted || owner !== thumbOwner()) break;
     await new Promise<void>(resolve => setTimeout(resolve, 0));
-    const result = await queue(() => generate(theme, paletteFor, owner, () => signal.aborted));
+    const result = await queue(() => generate(theme, paletteFor, owner, signal, hosts, undefined, latest => { state.latest = latest; }));
     if (!result) break;
     state[result]++;
     state.done++;
