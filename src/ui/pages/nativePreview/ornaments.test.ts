@@ -27,10 +27,10 @@ it('decodes a whole mixed toolbar once per unique SVG and never emits raw XML',a
 
 it('isolates malformed base64 and caps the number of vector decodes',async()=>{
   const xml='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">';
-  const css=Array.from({length:50},(_,i)=>'url("data:image/svg+xml;base64,'+
+  const css=Array.from({length:322},(_,i)=>'url("data:image/svg+xml;base64,'+
     (i===0?'%%%':btoa(xml+'<text>'+i+'</text></svg>'))+'")').join(',');
   const r=await inlineOrnaments(css,new AbortController().signal);
-  expect(r.css).toContain('var(--stn-preview-art-47)');
-  expect(r.css).not.toContain('var(--stn-preview-art-48)');
-  expect(r.skipped).toBe(50);
+  expect(r.css).toContain('var(--stn-preview-art-319)');
+  expect(r.css).not.toContain('var(--stn-preview-art-320)');
+  expect(r.skipped).toBe(322);
 });

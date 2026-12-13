@@ -4,7 +4,7 @@ import {ctx} from '../st/st';
 
 export type Saved = {image:Blob; partial?:boolean; artwork?:number};
 type Session = {owner:string; valid:()=>boolean};
-const prefix='/user/files/', max=36*1024;
+const prefix='/user/files/', max=36*1024, hdMax=1536*1024;
 const options = {mode:'same-origin', credentials:'same-origin', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer'} as const;
 async function digest(text:string) {
   const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
@@ -36,12 +36,13 @@ async function post(path:string,body:object,s:Session,signal:AbortSignal) {
 
 // Only accept the small, static format produced by the sample canvas. This
 // applies to legacy IndexedDB migration as well as reading a Tavern file.
-export function validThumb(bytes:Uint8Array,mime:string) {
-  if (bytes.length<32 || bytes.length>max) return false;
+export function validThumb(bytes:Uint8Array,mime:string,hd=false) {
+  const width=hd?390:150, height=hd?936:360;
+  if (bytes.length<32 || bytes.length>(hd?hdMax:max)) return false;
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   if (mime==='image/png') {
     if (v.getUint32(0)!==0x89504e47 || v.getUint32(4)!==0x0d0a1a0a || v.getUint32(12)!==0x49484452 ||
-        v.getUint32(16)!==150 || v.getUint32(20)!==360) return false;
+        v.getUint32(16)!==width || v.getUint32(20)!==height) return false;
     for (let i=8;i+12<=bytes.length;) {
       const type=v.getUint32(i+4);
       if (type===0x6163544c) return false;
@@ -53,9 +54,9 @@ export function validThumb(bytes:Uint8Array,mime:string) {
   if (mime!=='image/webp' || v.getUint32(0)!==0x52494646 || v.getUint32(4,true)+8!==bytes.length ||
       v.getUint32(8)!==0x57454250) return false;
   const format=v.getUint32(12);
-  if (format===0x56503820) return v.getUint16(26,true)===150 && v.getUint16(28,true)===360;
-  if (format===0x56503858) return !(bytes[20]&2) && (v.getUint32(24,true)&0xffffff)===149 && (v.getUint32(27,true)&0xffffff)===359;
-  if (format===0x5650384c) return (v.getUint32(21,true)&0xfffffff)===(149+(359<<14));
+  if (format===0x56503820) return v.getUint16(26,true)===width && v.getUint16(28,true)===height;
+  if (format===0x56503858) return !(bytes[20]&2) && (v.getUint32(24,true)&0xffffff)===width-1 && (v.getUint32(27,true)&0xffffff)===height-1;
+  if (format===0x5650384c) return (v.getUint32(21,true)&0xfffffff)===(width-1+((height-1)<<14));
   return false;
 }
 
@@ -97,8 +98,8 @@ async function limited<T>(task:()=>Promise<T>) {
   try { return await task(); }
   finally { const next=waiting.shift(); if (next) next(); else active--; }
 }
-async function boundedJson(res:Response) {
-  const limit=52*1024;
+async function boundedJson(res:Response,hd:boolean) {
+  const limit=hd?2100*1024:52*1024;
   if (!res.ok || res.redirected || Number(res.headers.get('content-length'))>limit || !res.body) throw Error();
   const reader=res.body.getReader(), decoder=new TextDecoder();
   let total=0,text='';
@@ -110,35 +111,42 @@ async function boundedJson(res:Response) {
   }
   return JSON.parse(text+decoder.decode());
 }
-export async function readThumbFile(s:Session,source:unknown,name:string,rev:string):Promise<Saved|undefined|null> {
+export async function readThumbFile(s:Session,source:unknown,name:string,rev:string,hd=false):Promise<Saved|undefined|null> {
   try {
     if (!available(s)) return null;
     const ref=await fileRef(s.owner,source,name,rev);
+    if (hd) ref.name=ref.name.replace('.json','-hd.json');
     const found=await exists(ref,s);
-    if (!found) return found===false ? undefined : null;
+    if (found===false) return;
     return await limited(async()=>{
       if (!s.valid()) return null;
-      const data=await boundedJson(await fetch(prefix+ref.name,{...options,signal:AbortSignal.timeout(4500)}));
+      const signal=AbortSignal.timeout(hd?9000:4500);
+      if (found===null) await check(s,signal);
+      const res=await fetch(prefix+ref.name,{...options,signal});
+      if (res.status===404 && s.valid()) return;
+      const data=await boundedJson(res,hd);
       if (!s.valid() || data?.id!==ref.id) return null;
-      if (data.rev!==ref.rev) return;
+      if (data.rev!==ref.rev && (hd || !rev.startsWith('["native-chat-150x360-assets-v6"') ||
+          data.rev!==await digest(rev.replace('assets-v6','assets-v5')))) return;
       if (typeof data.data!=='string' ||
-          data.data.length>max*4/3 || typeof data.partial!=='boolean') return null;
+          data.data.length>(hd?hdMax:max)*4/3 || typeof data.partial!=='boolean') return null;
       const bytes=Uint8Array.from(atob(data.data),c=>c.charCodeAt(0));
-      if (!validThumb(bytes,data.type)) return null;
+      if (!validThumb(bytes,data.type,hd)) return null;
       return {image:new Blob([bytes],{type:data.type}),partial:data.partial,
-        artwork:Number.isInteger(data.artwork) && data.artwork>=0 && data.artwork<=72 ? data.artwork : 0};
+        artwork:Number.isInteger(data.artwork) && data.artwork>=0 && data.artwork<=400 ? data.artwork : 0};
     });
   } catch { return null; }
 }
-export async function saveThumbFile(s:Session,source:unknown,name:string,rev:string,row:Saved,parent:AbortSignal) {
-  if (!available(s) || !row.image.size || row.image.size>max || parent.aborted) return false;
+export async function saveThumbFile(s:Session,source:unknown,name:string,rev:string,row:Saved,parent:AbortSignal,hd=false) {
+  if (!available(s) || !row.image.size || row.image.size>(hd?hdMax:max) || parent.aborted) return false;
   const control=new AbortController(), stop=()=>control.abort();
   parent.addEventListener('abort',stop,{once:true});
-  const timer=setTimeout(stop,5500);
+  const timer=setTimeout(stop,hd?11000:5500);
   try {
     const ref=await fileRef(s.owner,source,name,rev);
+    if (hd) ref.name=ref.name.replace('.json','-hd.json');
     const bytes=new Uint8Array(await row.image.arrayBuffer());
-    if (!validThumb(bytes,row.image.type)) return false;
+    if (!validThumb(bytes,row.image.type,hd)) return false;
     let binary='';
     for (let i=0;i<bytes.length;i+=4096) binary+=String.fromCharCode(...bytes.subarray(i,i+4096));
     const item={id:ref.id,rev:ref.rev,type:row.image.type,partial:!!row.partial,artwork:row.artwork||0,data:btoa(binary)};

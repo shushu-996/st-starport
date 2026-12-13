@@ -15,7 +15,7 @@ function allowed(key:string, v:string, tag:string) {
     case 'transform': {
       const parts=v.trim().split(/(?<=\))\s*/);
       return parts.length<=4 && parts.every(part=>{
-        const op=/^(translate|rotate)\(([^()]{1,48})\)$/.exec(part);
+        const op=/^(translate|rotate|scale)\(([^()]{1,48})\)$/.exec(part);
         if (!op) return false;
         const args=op[2].trim().split(/[ ,]+/);
         return (args.length===1 || args.length===(op[1]==='rotate'?3:2)) &&
@@ -25,10 +25,10 @@ function allowed(key:string, v:string, tag:string) {
     case 'fill': case 'stroke':
       if (/^url\(#[a-zA-Z_][\w-]{0,59}\)$/.test(v)) return true;
       // Fall through to solid colours.
-    case 'stop-color': return /^(?:none|black|white|currentColor|#[\da-f]{3,8})$/i.test(v);
+    case 'stop-color': return /^(?:none|black|white|currentColor|rgba?\([\d.% ,]{3,60}\)|#[\da-f]{3,8})$/i.test(v);
     case 'id': return ['path','linearGradient','radialGradient'].includes(tag) && /^[\w-]{1,60}$/.test(v);
     case 'href': return tag==='textPath' && /^#[\w-]{1,60}$/.test(v);
-    case 'stroke-linecap': case 'stroke-linejoin': case 'font-style':
+    case 'dominant-baseline': case 'fill-rule': case 'clip-rule': case 'stroke-linecap': case 'stroke-linejoin': case 'font-style':
     case 'font-family': case 'font-weight': case 'text-anchor': return /^[a-zA-Z0-9 ,_-]{1,90}$/.test(v);
     case 'stroke-dasharray': case 'points': return /^[0-9., +\s-]{1,768}$/.test(v);
     case 'd': return /^[MmZzLlHhVvCcSsQqTtAa0-9., +\s-]{1,12000}$/.test(v) && !/\d{6}/.test(v);
@@ -36,23 +36,25 @@ function allowed(key:string, v:string, tag:string) {
   }
 }
 
-export function ornamentSource(encoded:string, base64=false) {
+export function ornamentSource(encoded:string, base64=false, side=1024) {
   if (base64) {
     if (encoded.length>43692) return;
     const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
     if (data.length>32768) return;
-    return staticVector(new TextDecoder('utf-8',{fatal:true}).decode(data));
+    return staticVector(new TextDecoder('utf-8',{fatal:true}).decode(data),side);
   }
   if (encoded.length>32768) return;
-  return staticVector(decodeURIComponent(encoded));
+  return staticVector(decodeURIComponent(encoded.replace(/%(?![\da-f]{2})/gi,'%25')),side);
 }
 
 // Resolve only simple editor-generated .class{fill:#hex} paints. Strip the
 // stylesheet before decoding. Never retain arbitrary selectors or CSS.
-function staticVector(xml:string) {
+function staticVector(xml:string,side=1024) {
   xml=xml.trim();
   if (/<[!?]|&(?!amp;)|\\|(?:javascript|data):/i.test(xml) || !xml.startsWith('<svg ')) return;
   const root=new DOMParser().parseFromString(xml,'image/svg+xml').documentElement;
+  // Capture the base pose, never run author animations.
+  for (const motion of root.querySelectorAll('animate,animateTransform')) motion.remove();
   const nodes=[root,...Array.from(root.querySelectorAll('*'))];
   if (root.localName!=='svg' || nodes.length>64 || (root.textContent?.length||0)>500) return;
   const fills=new Map<string,string>();
@@ -87,8 +89,9 @@ function staticVector(xml:string) {
     root.setAttribute('viewBox','0 0 '+w+' '+h);
   }
   const [, ,w,h]=(root.getAttribute('viewBox')||'').split(/\s+/).map(Number);
-  if (!(w>0&&h>0&&w<=512&&h<=512)) return;
-  const width=Math.ceil(w*2),height=Math.ceil(h*2);
+  if (!(w>0&&h>0&&w<=4096&&h<=4096)) return;
+  const scale=Math.min(2,side/Math.max(w,h));
+  const width=Math.ceil(w*scale),height=Math.ceil(h*scale);
   root.setAttribute('width',String(width));root.setAttribute('height',String(height));
   return {src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(root)),w:width,h:height};
 }
@@ -122,16 +125,18 @@ export async function inlineOrnaments(css:string, signal:AbortSignal) {
     (_,quote,base64,encoded:string)=>{
       const key=(base64?'b':'u')+encoded;
       if (!entries.has(key)) {
-        if (entries.size>=48) { skipped++; return 'none'; }
+        if (entries.size>=320) { skipped++; return 'none'; }
         entries.set(key,entries.size);
       }
       return 'var(--stn-preview-art-'+entries.get(key)+')';
     });
   let vars='',loaded=0,pixels=0;
+  // Share pixels across a whole icon set, including 200+ glyph themes.
+  const side=Math.min(1024,Math.floor(Math.sqrt(8*1024*1024/Math.max(1,entries.size))));
   for (const [key,i] of entries) {
     if (signal.aborted) break;
     try {
-      const shape=ornamentSource(key.slice(1),key[0]==='b');
+      const shape=ornamentSource(key.slice(1),key[0]==='b',side);
       if (!shape || pixels+shape.w*shape.h>8*1024*1024) continue;
       pixels+=shape.w*shape.h;
       const png=await raster(shape,signal);

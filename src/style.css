@@ -13436,7 +13436,8 @@ html.stn-look .stn-theme-undo-bar {
 
 .stm-look-hero-box {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -13502,36 +13503,26 @@ html.stn-look .stn-theme-undo-bar {
 }
 
 /* 详情覆盖整张主题卡，两个调整按钮仍各自响应。 */
-.stm-look-hero-detail {
-  position: static;
-  appearance: none;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  color: var(--stnd-accent);
-  cursor: pointer;
-}
+.stm-look-hero-jumps > .stm-look-hero-detail { position: static; }
 .stm-look-hero-detail::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 10px;
 }
-@container (max-width: 250px) {
-  .stm-look-hero-sub:has(.stm-look-hero-detail) > span { display: none; }
-}
 .stm-look-hero-detail:focus-visible { outline: none; }
 .stm-look-hero-detail:focus-visible::after {
   outline: 2px solid var(--stnd-accent);
 }
-.stm-look-hero-jumps > button { position: relative; z-index: 1; }
+.stm-look-hero-jumps > button:not(.stm-look-hero-detail) { position: relative; z-index: 1; }
 .stm-look-hero-jumps {
-  display: flex;
-  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
-  margin-top: 4px;
 }
+.stm-look-hero-jumps > .stn-btn { min-width: 0; padding-inline: 2px; min-height: 32px; }
 
 .stm-accent-soft-btn {
   color: var(--stnd-accent, #5975a8) !important;

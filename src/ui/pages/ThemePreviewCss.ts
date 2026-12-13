@@ -87,7 +87,7 @@ export function staticThemeCss(source:string) {
         for (const k of keys) {
           const v=style.getPropertyValue(k).trim()
             .replace(/url\("data:,stn-gradient-([\w-]{1,100})"\)/g,'var(--$1)')
-            .replace(/url\("data:,stn-(img|art)-(\d{1,2})(-fallback)?"\)/g,
+            .replace(/url\("data:,stn-(img|art)-(\d{1,3})(-fallback)?"\)/g,
             (_,kind,slot,fallback)=>'var(--stn-preview-'+kind+'-'+slot+(fallback?',none':'')+')');
           // CSS masks require CORS even for display. Keep the sample portrait
           // visible when there is only a direct-display background.
@@ -137,10 +137,14 @@ export function staticThemeCss(source:string) {
     // leaving transparent glyphs without their gradient. Preserve the image
     // slot only for simple gradient variables, never for plain color vars.
     const input=source.slice(0,previewCssLimit);
+    // Preserve aliases such as --frame:var(--stn-preview-art-0) in
+    // background and mask shorthands followed by size or position overrides.
+    const aliases=new Set(Array.from(input.matchAll(/--([\w-]{1,100})\s*:\s*var\(--stn-preview-(?:img|art)-\d{1,3}\)\s*(?=[;!}])/gi),m=>m[1]));
     const gradients=new Set(Array.from(input.matchAll(/--([\w-]{1,100})\s*:\s*(?:repeating-)?(?:linear|radial|conic)-gradient\(/gi),m=>m[1]));
-    const normalized=input.replace(/(\bbackground\s*:\s*)var\(\s*--([\w-]{1,100})\s*\)(?=\s*[;!}])/gi,
+    const normalized=input.replace(/(\b(?:background|mask)\s*:[^;{}]{0,800}?)var\(\s*--([\w-]{1,100})\s*\)/gi,
+      (full,key,name)=>aliases.has(name)?key+'url("data:,stn-gradient-'+name+'")':full).replace(/(\bbackground\s*:\s*)var\(\s*--([\w-]{1,100})\s*\)(?=\s*[;!}])/gi,
       (full,key,name)=>gradients.has(name)?key+'url("data:,stn-gradient-'+name+'")':full);
-    sheet.replaceSync(normalized.replace(/var\(--stn-preview-(img|art)-(\d{1,2})(,none)?\)/g,
+    sheet.replaceSync(normalized.replace(/var\(--stn-preview-(img|art)-(\d{1,3})(,none)?\)/g,
       (_,kind,slot,fallback)=>'url("data:,stn-'+kind+'-'+slot+(fallback?'-fallback':'')+'")'));
     return {css:walk(sheet.cssRules),colors};
   } catch { return {css:'',colors:new Map<string,string>()}; }

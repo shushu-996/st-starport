@@ -93,7 +93,7 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
   // Never populated for thumbnails. Only the isolated, credentialless
   // viewer may display these exact HTTPS image paths, not their CSS or JS.
   const direct=displayImages.slice(0,maxImages).filter(({url,slot})=>Number.isInteger(slot) && slot>=0 && slot<maxImages &&
-    staticAssetUrl(url) && /\.(?:png|jpe?g)$/i.test(url));
+    staticAssetUrl(url) && /\.(?:png|jpe?g|webp|gif)$/i.test(url));
   const allowed=direct.map(({url})=>' '+url).join('');
   if (direct.length) css+=':root{'+direct.map(({url,slot})=>'--stn-preview-img-'+slot+':url("'+url+'")').join(';')+'}';
   const csp = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:"+allowed+"; font-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";

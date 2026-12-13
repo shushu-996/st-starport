@@ -4,19 +4,38 @@ import { rasterVector } from './ornaments';
 import { previewCssLimit } from '../ThemePreviewCss';
 
 const MiB = 1024 * 1024;
-export const maxImages = 24;
+export const maxImages = 48;
 const maxOrigins = 3, fontParts = 6, maxSheets = 4;
 const vectorType = /\.svg$/i;
 const frameType = /\.(?:webp|gif)$/i;
 const imageType = /\.(?:png|jpe?g|svg|webp|gif)$/i;
 const cssType = /\.css$/i;
-type Asset = { url:string; font:boolean; slot:number };
+type Asset = { direct?:string[]; url:string; font:boolean; slot:number };
 type Plan = { urls:Map<string,Asset>; hosts:Set<string>; skipped:number; missingFont:boolean; missingImage:boolean };
-const resources = /@import\s+(?:url\(\s*)?["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)?\s*;|url\(\s*["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)/gi;
+const resources = /@import\s+(?:url\(\s*)?["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)?\s*;|url\(\s*(?:"(https:\/\/[^"\r\n]{1,512})"|'(https:\/\/[^'\r\n]{1,512})'|(https:\/\/[^\s"')]{1,512}))\s*\)/gi;
+const fontFile=/\.(?:woff2|ttf|otf)$/i;
+function directFaces(css:string) {
+  const faces=new Map<string,string[]>();
+  for(const m of css.matchAll(/@font-face\s*\{([^{}]{1,16384})\}/gi)){
+    const family=/\bfont-family\s*:\s*["']?([\w \u0080-\uffff-]{1,80})["']?\s*(?:;|$)/i.exec(m[1])?.[1]?.trim();
+    if(!family) continue;
+    const weight=/font-weight\s*:\s*([1-9]00|bold)\b/i.exec(m[1])?.[1]||'400';
+    const style=/font-style\s*:\s*italic\b/i.test(m[1])?'italic':'normal';
+    for(const ref of m[1].matchAll(resources)){
+      const url=staticAssetUrl(ref[2]||ref[3]||ref[4]||'')?.href;
+      if(!url||!fontFile.test(url)) continue;
+      const list=faces.get(url)??[];
+      if(list.length<8) list.push('font-family:"'+family+'";font-weight:'+weight+';font-style:'+style+';');
+      faces.set(url,list);
+    }
+  }
+  return faces;
+}
 
 export function staticAssetUrl(raw:string): URL | undefined {
   // No queries/fragments, auth, custom ports, escaped separators, noncanonical
   // addresses, dot segments, single-label/internal names or local origins.
+  raw=raw.replace(/^https:/i,'https:').replaceAll(' ','%20').replaceAll('(','%28').replaceAll(')','%29');
   const match=raw.length<=512 && /^https:\/\/([a-z0-9.-]+)\/(.+)$/i.exec(raw);
   if (!match) return;
   try {
@@ -24,8 +43,8 @@ export function staticAssetUrl(raw:string): URL | undefined {
     // double escaping and control characters must not change the URL grammar.
     const parts=match[2].split('/');
     for (const part of parts) {
-      if (!/^(?:[\w@+.-]|%20|%[89a-f][\da-f]|[^\x00-\x7f])+$/i.test(part) ||
-          !/^[\w@+. \p{L}\p{M}\p{N}\p{So}\p{Pd}\p{Po}-]+$/u.test(decodeURIComponent(part))) return;
+      if (!/^(?:[\w@+.-]|%2[089]|%[89a-f][\da-f]|[^\x00-\x7f])+$/i.test(part) ||
+          !/^[\w@+. \p{L}\p{M}\p{N}\p{So}\p{Pd}\p{Po}()-]+$/u.test(decodeURIComponent(part))) return;
     }
     const u = new URL(raw), h=u.hostname;
     if (u.href!==raw.replace(/[^\x00-\x7f]+/g,encodeURIComponent) || h.length>253 || !/\.[a-z]{2,24}$/.test(h) ||
@@ -39,23 +58,25 @@ export function staticAssetUrl(raw:string): URL | undefined {
 // Recognize only the public Google Fonts family API. The static subset origin
 // is also disclosed before the click. Do not allow arbitrary query strings.
 function googleSheet(url:string) {
-  return /^https:\/\/fonts\.googleapis\.com\/css2?\?family=[a-z0-9+:,;@.\-]{1,200}(?:&display=(?:auto|block|swap|fallback|optional))?$/i.test(url)
+  return /^https:\/\/fonts\.googleapis\.com\/css2?\?family=[a-z0-9+:,;@.\-]{1,200}(?:&family=[a-z0-9+:,;@.\-]{1,200}){0,3}(?:&display=(?:auto|block|swap|fallback|optional))?$/i.test(url)
     && (typeof location==='undefined'|| !['fonts.googleapis.com','fonts.gstatic.com'].includes(location.hostname));
 }
-function plan(css:string): Plan {
+function plan(css:string,sheetLimit=12): Plan {
   const urls = new Map<string,Asset>(), hosts = new Set<string>();
   // The two fixed Google Fonts endpoints are disclosed together. A font
   // import must not push the final gallery out of the general origin budget.
   const origins=new Set<string>();
   let images=0, sheets=0, skipped=0, missingFont=false, missingImage=false;
   const source = css.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,'');
+  const faces=directFaces(source);
   for (const m of source.matchAll(resources)) {
-    const raw=m[1] || m[2], font=!!m[1];
+    const raw=m[1] || m[2] || m[3] || m[4];
+    const direct=faces.get(staticAssetUrl(raw)?.href??''),font=!!m[1]||!!direct;
     const google=font && googleSheet(raw);
     const u=google ? new URL(raw) : staticAssetUrl(raw);
     if (u && urls.has(u.href)) continue;
     if (!u || (!google && !origins.has(u.hostname) && origins.size>=maxOrigins) ||
-        (font ? sheets>=maxSheets || (!google && !cssType.test(u.pathname)) : images>=maxImages || !imageType.test(u.pathname))) {
+        (font ? sheets>=sheetLimit || (!direct && !google && !cssType.test(u.pathname)) : images>=maxImages || !imageType.test(u.pathname))) {
       skipped++;
       if (font) missingFont=true; else missingImage=true;
       continue;
@@ -63,7 +84,7 @@ function plan(css:string): Plan {
     if (font) sheets++;
     if (!google) origins.add(u.hostname);
     hosts.add(u.hostname);
-    urls.set(u.href,{url:u.href,font,slot:font ? -1 : images++});
+    urls.set(u.href,{url:u.href,direct,font,slot:font ? -1 : images++});
   }
   return {urls,hosts,skipped,missingFont,missingImage};
 }
@@ -74,7 +95,7 @@ export function previewAssetHosts(css:string):string[] {
 }
 
 type Budget = { left:number };
-async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal, onDenied?:()=>void, onUnavailable?:()=>void) {
+async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal, onDenied?:()=>void, onUnavailable?:()=>void, on503?:()=>void) {
   if (signal.aborted || budget.left<=0) return;
   let response: Response;
   try {
@@ -85,6 +106,7 @@ async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:A
     if (err instanceof TypeError || signal.aborted) onDenied?.();
     return;
   }
+  if (response.status===503) on503?.();
   // Only retry explicit transient gateway failures. Never retry a 4xx,
   // rejected MIME, oversized payload, a redirect, or a rate-limit response.
   if (onUnavailable && [502,503,504].includes(response.status) && !response.redirected &&
@@ -257,7 +279,7 @@ const sample='江屿他把装着橘子汽水的纸袋搁在长椅上，抬头看
 const letters=Array.from(new Set(sample+'为什么呀？你不会又把冰汽水往我脸上贴吧。他笑了从背后伸出手掌心躺着一枚小小的白色贝壳这次不捉弄你听听看里面有没有潮声好像真的有晚风吹过轻轻响了一声那就把这片海也带回家吧好呀那你呢远处的灯塔又亮了我的那一枚等你下次来的时候给我聊天角色选择预设发送消息ChTokensTime1234567890:'),
   c=>({cp:c.codePointAt(0)!,weight:sample.includes(c)?3:1}));
 type Face = {url:string;family:string;range:string;score:number;style:string;weight:string;ttf:boolean};
-export function fontCandidates(css:string, sheet:string) {
+export function fontCandidates(css:string, sheet:string,limit=fontParts) {
   const candidates=new Map<string,Face>();
   const google=googleSheet(sheet);
   if (!staticAssetUrl(sheet) && !google) return [];
@@ -281,7 +303,7 @@ export function fontCandidates(css:string, sheet:string) {
     if (prev && Math.abs(parseInt(prev.weight)-400)<=Math.abs(parseInt(weight)-400)) continue;
     candidates.set(key,{url:new URL(name,sheet).href,family,range,score,style,weight,ttf});
   }
-  return [...candidates.values()].sort((a,b)=>b.score-a.score || Number(a.style==='italic')-Number(b.style==='italic')).slice(0,fontParts);
+  return [...candidates.values()].sort((a,b)=>b.score-a.score || Number(a.style==='italic')-Number(b.style==='italic')).slice(0,limit);
 }
 
 // Only for public Google Fonts subsets on the declared static origin.
@@ -307,12 +329,22 @@ export function validWoff2(data:Uint8Array) {
 
 export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[],
   mode:'viewer'|'thumbnail'='thumbnail') {
-  const css=raw.slice(0,previewCssLimit);
-  const p=plan(css), images=new Map<string,string>();
-  const imageBudget={left:8*MiB}, fontBudget={left:2*MiB};
+  const input=raw.slice(0,previewCssLimit);
+  const embedded=new Map<string,number>();
+  // Extract data URLs before the CSS parser expands shorthands. Local
+  // bitmaps and downloads now use the same bounded, static image path.
+  const css=input.replace(/url\(\s*(["']?)data:image\/(png|webp|gif|jpeg);base64,([a-z0-9+/]+=*)\1\s*\)/gi,
+    (_,quote,type,data)=>{
+      const key='image/'+type.toLowerCase()+','+data;
+      if (!embedded.has(key)) embedded.set(key,maxImages+embedded.size);
+      return 'var(--stn-preview-img-'+embedded.get(key)+',none)';
+    });
+  const p=plan(css,mode==='viewer'?12:maxSheets), images=new Map<string,string>();
+  const imageBudget={left:12*MiB}, fontBudget={left:mode==='viewer'?24*MiB:12*MiB};
+  const down=new Set<string>();
   const displayImages: {url:string; slot:number}[]=[];
   const loadedSheets=new Set<Asset>();
-  let remainingParts=12;
+  let remainingParts=mode==='viewer'?48:12;
   const control=new AbortController(), stop=()=>control.abort();
   if (signal.aborted) stop();
   signal.addEventListener('abort',stop,{once:true});
@@ -335,36 +367,68 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   }
   // Reserve a fair share before the workers race. Previously the first
   // two sheets could exhaust all twelve slots, starving later families.
-  const share=Math.min(fontParts,Math.floor(remainingParts/Math.max(1,sheets.length)));
+  const share=Math.min(mode==='viewer'?48:fontParts,Math.floor(remainingParts/Math.max(1,sheets.length)));
   const sheetOrder=sheets.slice(),extra=new Map<Asset,Face[]>();
   const retry:Asset[]=[];
   function displayOnly(a:Asset) {
-    if (!signal.aborted && !vectorType.test(a.url) && !frameType.test(a.url)) displayImages.push({url:a.url,slot:a.slot});
+    if (!signal.aborted && !vectorType.test(a.url) && (!frameType.test(a.url) || mode==='viewer')) displayImages.push({url:a.url,slot:a.slot});
+  }
+  const localVars:string[]=[];
+  async function decodeEmbedded() {
+    for(const [key,slot] of embedded) {
+      if (control.signal.aborted || slot>=maxImages+48) break;
+      try {
+        const [type,base64]=key.split(',');
+        const data=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+        const value=/webp|gif/.test(type) ? await staticFrame({type,data},control.signal)
+          : staticImage(data,type) ? await previewImage({type,data},control.signal) : undefined;
+        if(value) localVars.push('--stn-preview-img-'+slot+':'+value);
+      } catch { /* Keep the other decorations. */ }
+    }
   }
   let fonts='';
   async function loadFaces(a:Asset,faces:Face[]) {
     remainingParts-=faces.length;
-    for (const f of faces) {
-      if (control.signal.aborted) break;
-      try {
-        const w=await read(f.url,f.ttf ? /^font\/ttf$/ : /^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/,256*1024,fontBudget,control.signal);
-        if (!w || !(f.ttf ? validTrueType(w.data) : validWoff2(w.data))) continue;
-        const format=f.ttf?'truetype':'woff2',mime=f.ttf?'ttf':'woff2';
-        loadedSheets.add(a);
-        fonts+='@font-face{font-family:"'+f.family+'";src:url(data:font/'+mime+';base64,'+encode(w.data)+') format("'+format+'");font-style:'+f.style+';font-weight:'+f.weight+';font-display:swap;'
-          +(f.range?'unicode-range:'+f.range+';':'')+'}';
-      } catch { /* A missing subset leaves system fallback glyphs. */ }
+    let cursor=0;
+    async function part() {
+      while(cursor<faces.length) {
+        const f=faces[cursor++];
+        if (control.signal.aborted) break;
+        try {
+          const w=await read(f.url,f.ttf ? /^font\/ttf$/ : /^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/,f.ttf?12*MiB:2*MiB,fontBudget,control.signal);
+          if (!w || !(f.ttf ? validTrueType(w.data) : validWoff2(w.data))) continue;
+          const format=f.ttf?'truetype':'woff2',mime=f.ttf?'ttf':'woff2';
+          loadedSheets.add(a);
+          fonts+='@font-face{font-family:"'+f.family+'";src:url(data:font/'+mime+';base64,'+encode(w.data)+') format("'+format+'");font-style:'+f.style+';font-weight:'+f.weight+';font-display:swap;'
+            +(f.range?'unicode-range:'+f.range+';':'')+'}';
+        } catch { /* A missing subset leaves system fallback glyphs. */ }
+      }
     }
+    await Promise.all(Array.from({length:mode==='viewer'?3:1},part));
   }
   async function worker(preferFont=false, retrying=false) {
     while (!control.signal.aborted) {
       const a=preferFont ? sheets.shift() ?? pictures.shift() : pictures.shift() ?? sheets.shift();
       if (!a) return;
       try {
-        if (a.font) {
+        if (a.direct) {
+          const f=await read(a.url,/^(?:font\/(?:ttf|otf|woff2)|application\/(?:octet-stream|font-woff2|x-font-ttf|x-font-opentype))$/,12*MiB,fontBudget,control.signal);
+          if(!f||control.signal.aborted) continue;
+          const mime=validWoff2(f.data)?'woff2':validTrueType(f.data)?'ttf':f.data.length>12 && new DataView(f.data.buffer).getUint32(0)===0x4f54544f?'otf':'';
+          if(!mime) continue;
+          // Decode in the browser without registering the face on the host.
+          await new FontFace('sample',Uint8Array.from(f.data)).load();
+          const src='url(data:font/'+mime+';base64,'+encode(f.data)+')';
+          // Avoid duplicating large CJK files for repeated declarations.
+          for(const descriptors of new Set(a.direct)) {
+            if (fonts.length+src.length>32*MiB) break;
+            fonts+='@font-face{'+descriptors+'src:'+src+';font-display:swap}';
+          }
+          loadedSheets.add(a);
+        } else if (a.font) {
           const sheet=await read(a.url,/^text\/css$/,384*1024,fontBudget,control.signal);
           if (!sheet) continue;
-          const faces=fontCandidates(new TextDecoder().decode(sheet.data),a.url)
+          const faces=fontCandidates(new TextDecoder().decode(sheet.data),a.url,mode==='viewer'?48:fontParts)
             .filter(f=>!displayedHosts || displayedHosts.includes(new URL(f.url).hostname));
           if (faces.length>share) extra.set(a,faces.slice(share));
           await loadFaces(a,faces.slice(0,share));
@@ -372,19 +436,19 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
           // Vector files require readable bytes, even in the full viewer.
           // Never pass a remote SVG through a direct-display fallback.
           if (vectorType.test(a.url)) {
-            const icon=await read(a.url,/^image\/svg\+xml$/,32768,imageBudget,control.signal);
+            const icon=await read(a.url,/^image\/svg\+xml$/,32768,imageBudget,control.signal,undefined,retrying ? undefined : ()=>retry.push(a),()=>down.add(a.url));
             const png=icon && await rasterVector(icon.data,control.signal);
             if (png) images.set(a.url,'url("'+png+'")');
             continue;
           }
           if (frameType.test(a.url)) {
-            const file=await read(a.url,/^image\/(?:gif|webp)$/,3*MiB,imageBudget,control.signal);
+            const file=await read(a.url,/^image\/(?:gif|webp)$/,3*MiB,imageBudget,control.signal,()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a),()=>down.add(a.url));
             const still=file && await staticFrame(file,control.signal);
             if (still) images.set(a.url,still);
             continue;
           }
           const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,
-            ()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a));
+            ()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a),()=>down.add(a.url));
           if (!file) continue;
           const data=file.type==='image/png' ? pngPoster(file.data) : staticImage(file.data,file.type) ? file.data : undefined;
           if (data) {
@@ -396,7 +460,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     }
   }
   try {
-    const workers=[worker(),worker(),worker(true)];
+    const workers=[worker(),worker(),worker(true),decodeEmbedded()];
     if (mode==='viewer' && pictures.length) workers.push(worker(),worker());
     await Promise.all(workers);
     if (retry.length && !control.signal.aborted) {
@@ -423,21 +487,22 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
   const tasksForPlan=Array.from(p.urls.values());
   const loaded=images.size+loadedSheets.size;
-  const vars:string[]=[];
+  const vars=localVars.slice();
   for (const [url,value] of images) vars.push('--stn-preview-img-'+p.urls.get(url)!.slot+':'+value);
   const fallback=new Set(displayImages.map(({url})=>url));
   return {
-    displayImages,
-    css:css.replace(resources,(_,imported:string,url:string)=>{
+    outage:[...down].some(url=>!images.has(url)),displayImages,
+    css:css.replace(resources,(_,imported:string,a:string,b:string,c:string)=>{
+      const url=a||b||c;
       if (imported) return '';
       const entry=p.urls.get(staticAssetUrl(url)?.href ?? '');
       if (!entry || (!images.has(entry.url) && !fallback.has(entry.url))) return 'none';
       return 'var(--stn-preview-img-'+entry.slot+(fallback.has(entry.url)?',none':'')+')';
     }),
     fonts:fonts+(vars.length?':root{'+vars.join(';')+'}':''),
-    loaded, skipped:p.skipped+p.urls.size-loaded,
+    loaded, skipped:p.skipped+p.urls.size-loaded+embedded.size-localVars.length,
     missingFont:p.missingFont || tasksForPlan.filter(a=>a.font).length>loadedSheets.size,
-    missingImage:p.missingImage || tasksForPlan.some(a=>!a.font && !images.has(a.url)),
-    imageCount:images.size,
+    missingImage:embedded.size>localVars.length || p.missingImage || tasksForPlan.some(a=>!a.font && !images.has(a.url)),
+    imageCount:images.size+localVars.length,
   };
 }

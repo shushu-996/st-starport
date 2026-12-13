@@ -43,7 +43,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const back=root.querySelector('button')!;
   const status=root.querySelector('p')!;
   const lens = hasLens(theme);
-  let closed=false, cached=false, revision=0;
+  let closed=false, cached=false, revision=0, saved='';
   const releaseFrame=()=>{
     const frame=section.querySelector('iframe');
     if (!frame) return;
@@ -108,8 +108,8 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     if (!style || !current()) return;
     clearTimeout(draftTimer);
     paint(style.palette);
-    const detail=style.partial?(style.missing || '部分素材')+'未完全载入':style.remote?'已加载主题素材':'不切换当前主题';
-    footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail;
+    const detail=style.outage?'图床挂了（503）':style.partial?(style.missing || '部分素材')+'未完全载入':style.remote?'已加载主题素材':'不切换当前主题';
+    footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail+saved;
     if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {
       releaseFrame();
       status.style.display='grid';
@@ -136,7 +136,11 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
       cached=true;
       // Queue at first paint, not in a later animation frame. Closing now
       // cancels network work but cannot discard the already prepared CSS.
-      void cacheThemePreview(theme,style.palette,controller.signal,displayedHosts,style).catch(()=>{});
+      void cacheThemePreview(theme,style.palette,controller.signal,displayedHosts,style).catch(()=>'未保存').then(msg=>{
+        if (closed || !msg) return;
+        saved=' · '+msg;
+        footer.textContent+=saved;
+      });
     };
     try {
       frame.srcdoc=html;

@@ -9,7 +9,7 @@ import { sourceFor } from './sources';
 // Only rasterize the isolated native sample, never the user's active page.
 // A single preview reuses its already prepared CSS. A batch is explicitly
 // started and scoped to the origins disclosed in the confirmation dialog.
-type Prepared = { css:string; partial:boolean; remote?:boolean };
+type Prepared = NonNullable<Awaited<ReturnType<typeof import('../ui/pages/nativePreview/prepare').preparePreview>>>;
 type Palette = { blurTint: string; chatTint: string; mainText: string; italicsText: string; quoteText: string };
 type Row = { key: string; revision: string; at: number; image: Blob; partial?:boolean; artwork?:number; synced?:boolean };
 const limit = 1024, maxBytes = 36 * 1024;
@@ -167,7 +167,7 @@ function usable(row: Row | undefined, rev: string): boolean {
 
 async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | undefined, owner: string,
                         signal: AbortSignal, hosts: readonly string[], prepared?: Prepared,
-                        publish?: (latest:Latest) => void, explain?: (reason:string)=>void, sync?: (ok:boolean)=>void): Promise<Outcome | undefined> {
+                        publish?: (latest:Latest) => void, explain?: (reason:string)=>void, sync?: (ok:boolean)=>void, capture?:(image:Blob)=>void): Promise<Outcome | undefined> {
   const cancelled = () => signal.aborted;
   if (cancelled()) return;
   if (!owner || owner !== thumbOwner()) return 'failed';
@@ -177,7 +177,7 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   if (cancelled() || owner !== thumbOwner()) return;
   const rev = revision(t);
   async function syncRow(row:Row) {
-    if (row.synced) return true;
+    if (row.synced && !prepared) return true;
     const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
     const serverRev=remoteRevision(t,rev);
     const ok=await saveThumbFile({owner,valid},t.source,t.name,serverRev,row,signal);
@@ -186,14 +186,15 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
     return ok;
   }
   // Migration is opt-in via a preview or batch action, never on list mount.
-  if (existing && usable(existing, rev) && !existing.partial) {
+  if (!prepared && existing && usable(existing, rev) && !existing.partial) {
     await syncRow(existing);
     return 'skipped';
   }
   if (!prepared && !t.custom_css && !t.builtin_stylesheet && !getPalette(t)) return 'skipped';
   const {rasterizePreview} = await import('../ui/pages/nativePreview/raster');
   if (cancelled() || owner !== thumbOwner()) return;
-  const result = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared);
+  const result = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared, false, !!capture);
+  if (result?.hd) capture?.(result.hd);
   if (cancelled() || owner !== thumbOwner()) return;
   // A second browser may have only part of the artwork, or no local
   // thumbnail yet. Never downgrade a complete account file on that basis.
@@ -211,6 +212,7 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
       if (!valid()) return;
       listeners.forEach(fn=>fn(key,saved));
       publish?.({name:t.name,image:saved.image});
+      sync?.(true);
       if (remote.partial) explain?.('酒馆预览图缺少部分素材');
       return remote.partial ? 'partial' : 'generated';
     }
@@ -218,7 +220,7 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   }
   const image = result?.image;
   // Never replace a better saved preview with fewer assets on a retry.
-  if (result?.issue && existing && usable(existing, rev) && (existing.artwork ?? 0) >= (result.artwork ?? 0)) {
+  if (result?.issue && existing && usable(existing, rev) && (!existing.partial || (existing.artwork ?? 0) >= (result.artwork ?? 0))) {
     if (verified) await syncRow(existing);
     else if (!existing.synced) sync?.(false);
     return 'partial';
@@ -257,8 +259,7 @@ function queue(parent: AbortSignal, task: (signal:AbortSignal) => Promise<Outcom
   return work;
 }
 
-// The high-resolution image is deliberately not uploaded, persisted or
-// generated as part of the list/batch. Reuse the last single-view assets
+// HD is only requested on zoom or a single preview. Reuse the last assets
 // briefly to avoid downloading them again on an immediate zoom.
 type Detail = {image:Blob; issue?:string};
 const details = new Map<string,Detail>();
@@ -274,6 +275,9 @@ export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boo
   const valid=()=>!signal.aborted && owner===thumbOwner() && key===detailKey(t,owner) && !sourceFor('theme',t.name).preview;
   const hit=details.get(key);
   if (hit) return hit;
+  const saved=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,revision(t)),true);
+  if (!valid()) return;
+  if (saved && (!saved.partial || partial)) return {image:saved.image,issue:saved.partial?'部分素材未载入':undefined};
   const {rasterizePreview}=await import('../ui/pages/nativePreview/raster');
   if (!valid()) return;
   const prepared=recent?.key===key ? recent.style : undefined;
@@ -290,9 +294,10 @@ export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boo
 }
 
 export async function cacheThemePreview(t: StTheme, palette: Palette, signal: AbortSignal,
-  _displayedHosts: readonly string[], prepared: Prepared): Promise<void> {
+  _displayedHosts: readonly string[], prepared: Prepared): Promise<string|undefined> {
   const owner = thumbOwner();
-  if (!owner || signal.aborted || !prepared) return;
+  if (!owner || signal.aborted || !prepared) return '未保存';
+  if (sourceFor('theme',t.name).preview) return '保留手动截图';
   if (prepared.css.length<=12*1024*1024) {
     clearTimeout(expiry);
     recent={key:detailKey(t,owner),style:prepared};
@@ -302,7 +307,29 @@ export async function cacheThemePreview(t: StTheme, palette: Palette, signal: Ab
   // still aborts network work, but must not discard this purely local render.
   // Empty allowed origins also ensure this path never downloads again.
   const local = new AbortController();
-  await queue(local.signal, child => generate(t, () => palette, owner, child, [], prepared));
+  const key=detailKey(t,owner), rev=remoteRevision(t,revision(t));
+  details.delete(key);
+  let message='未保存';
+  await queue(local.signal, async child => {
+    const valid=()=>!child.aborted && owner===thumbOwner() && key===detailKey(t,owner) && !sourceFor('theme',t.name).preview;
+    if (!valid()) return;
+    let synced=false, hd:Blob|undefined;
+    const outcome=await generate(t,()=>palette,owner,child,[],prepared,undefined,undefined,ok=>{synced=ok;},image=>{hd=image;});
+    if (!valid() || !outcome || outcome==='failed' || outcome==='skipped') return outcome;
+    message='酒馆保存未确认';
+    const session={owner,valid};
+    if (!synced || !await readThumbFile(session,t.source,t.name,rev)) return outcome;
+    message='缩略图已存酒馆';
+    if (prepared.partial) {
+      const previous=await readThumbFile(session,t.source,t.name,rev,true);
+      if (previous===null || (previous && (!previous.partial || (previous.artwork??0)>=prepared.artwork))) return outcome;
+    }
+    if (hd && valid() && await saveThumbFile(session,t.source,t.name,rev,
+        {image:hd,partial:prepared.partial,artwork:prepared.artwork},child,true) &&
+        await readThumbFile(session,t.source,t.name,rev,true)) message='预览已存酒馆';
+    return outcome;
+  });
+  return message;
 }
 
 // No prefetch: only the item currently being processed may request artwork.

@@ -1785,21 +1785,21 @@ function LooksPage() {
           <div class="stm-look-hero-name">{builtIn ? curLook.label : (cur || '酒馆默认')}</div>
           <div class="stm-look-hero-sub">
             <span>{builtIn ? LOOK_NAME : '第三方界面主题'}</span>
-            {canOpenCurrent && (
-              <button type="button" class="stm-look-hero-detail" aria-label={`查看「${cur}」主题详情`}
-                onClick={() => openThemePick(cur)}>
-                查看详情 <span aria-hidden="true">›</span>
-              </button>
-            )}
           </div>
-          <div class="stm-look-hero-jumps">
-            <button type="button" class="stn-btn stn-btn-small stm-accent-soft-btn" onClick={() => setTopTab('style')}>
-              调整样式 →
+        </div>
+        <div class="stm-look-hero-jumps">
+          {canOpenCurrent && (
+            <button type="button" class="stn-btn stn-btn-small stm-look-hero-detail" aria-label={`查看「${cur}」主题详情`}
+              onClick={() => openThemePick(cur)}>
+              查看详情
             </button>
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => setTopTab('layout')}>
-              调整布局
-            </button>
-          </div>
+          )}
+          <button type="button" class="stn-btn stn-btn-small" onClick={() => setTopTab('style')}>
+            调整样式
+          </button>
+          <button type="button" class="stn-btn stn-btn-small" onClick={() => setTopTab('layout')}>
+            调整布局
+          </button>
         </div>
       </div>
     </section>

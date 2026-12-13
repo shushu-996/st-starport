@@ -72,6 +72,13 @@ describe('Tavern preview files',()=>{
     expect(data).not.toContain('private-');
     expect((await readThumbFile(session,'user','private-name','private-rev'))?.image.size).toBe(40);
     expect(await readThumbFile(session,'user','private-name','other')).toBeUndefined();
+    const bytes=sample(),view=new DataView(bytes.buffer);
+    view.setUint16(26,390,true); view.setUint16(28,936,true);
+    expect(validThumb(bytes,'image/webp')).toBe(false);
+    const hd={image:new Blob([bytes],{type:'image/webp'})};
+    expect(await saveThumbFile(session,'user','private-name','private-rev',hd,control.signal,true)).toBe(true);
+    expect(path).toMatch(/-hd\.json$/);
+    expect((await readThumbFile(session,'user','private-name','private-rev',true))?.image.size).toBe(40);
     for (const [,init] of request.mock.calls) expect(init).toMatchObject({mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error'});
   });
 });

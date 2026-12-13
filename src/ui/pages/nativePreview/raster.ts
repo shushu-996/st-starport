@@ -53,7 +53,7 @@ async function encode(img:HTMLImageElement,signal:AbortSignal,detail:boolean) {
 }
 
 export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined,
-  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false):Promise<{image?:Blob; issue?:string; artwork?:number}|undefined> {
+  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false, includeHD=false):Promise<{image?:Blob; hd?:Blob; issue?:string; artwork?:number}|undefined> {
   if (signal.aborted) return;
   const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts);
   if (!style || signal.aborted) return;
@@ -74,7 +74,11 @@ export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalett
     await img.decode();
     if (!signal.aborted) {
       const image=await encode(img,signal,detail);
-      if (image) return {image,issue,artwork:style.artwork};
+      if (image) {
+        // Use the same decoded scene for both sizes, even with slow fonts.
+        const hd=includeHD && !signal.aborted ? await encode(img,signal,true).catch(()=>undefined) : undefined;
+        return {image,hd,issue,artwork:style.artwork};
+      }
     }
   } catch { return; }
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); stop(); }

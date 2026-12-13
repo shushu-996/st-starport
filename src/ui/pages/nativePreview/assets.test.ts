@@ -165,6 +165,7 @@ describe('mixed photo and font queues',()=>{
     const pending=loadPreviewAssets(':root{'+css+'}',new AbortController().signal);
     await vi.advanceTimersByTimeAsync(1000);
     const result=await pending;
+    expect(result.outage).toBe(true);
     expect(cards.map(url=>seen.get(url))).toEqual([2,2,1,1,1,1]);
     expect(result.imageCount).toBe(1);
     expect(result.displayImages).toEqual([]);
@@ -317,4 +318,9 @@ describe('decorated theme compatibility',()=>{
       expect(await stopped).toMatchObject({imageCount:0,displayImages:[]});
     } finally {vi.useRealTimers();}
   });
+});
+
+it('plans standalone font faces and quoted artwork without splitting the filename',()=>{
+  const source='@font-face{font-family:"示例";src:url("https://cdn.example.org/demo.ttf")} .mes{background:url("https://img.example.org/猫 (1).webp")}';
+  expect(previewAssetHosts(source)).toEqual(['cdn.example.org','img.example.org']);
 });
