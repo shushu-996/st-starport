@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.173.js",
-  "css": "dist/style-3.3.2-test.173.css",
+  "js": "dist/entry-3.3.2-test.174.js",
+  "css": "dist/style-3.3.2-test.174.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.173",
+  "version": "3.3.2-test.174",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 内置主题增至 12 套；第三方主题支持预览、批量生成缩略图和按组勾选，删除后的提示也更清楚了。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 优化第三方主题预览和缩略图，更贴近原主题的配色、气泡和排版。"
 }

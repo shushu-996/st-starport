@@ -36,20 +36,20 @@ const samples = [
   ['远处的灯塔又亮了。','我的那一枚，等你下次来的时候给我。'],
 ];
 function chat(trt:boolean) {
-  return `<div id="sheld"><div id="chat">${samples.map(([a,b],i)=>{
+  return `<div id="sheld"><div id="sheldheader" class="fa-solid fa-grip drag-grabber"></div><div id="chat">${samples.map(([a,b],i)=>{
     const user=i%2===1,name=user?'你':'江屿';
     return `<div class="mes${i===samples.length-1?' last_mes':''}" mesid="${i}" ch_name="${name}" is_user="${user}" is_system="false">
-      <div class="mesAvatarWrapper">${avatar(i%2)}<div class="mesIDDisplay">#${i}</div></div>
+      <div class="for_checkbox" hidden></div><input class="del_checkbox" type="checkbox" hidden disabled><div class="mesAvatarWrapper">${avatar(i%2)}<div class="mesIDDisplay">#${i}</div><div class="mes_timer"></div><div class="tokenCounterDisplay"></div></div><div class="swipe_left fa-solid fa-chevron-left"></div>
       <div class="mes_block"><div class="ch_name flex-container justifySpaceBetween"><div class="${trt?'mes_header_info ':''}flex-container flex1 alignitemscenter"><div class="flex-container alignItemsBaseline"><span class="name_text">${name}</span><small class="timestamp">20:${16+i}</small></div></div>
       <div class="mes_buttons"><span class="mes_button extraMesButtonsHint">···</span><span class="mes_button mes_edit">${icon('edit',15)}</span></div></div>
       <div class="mes_text">${a?'<p><em>'+a+'</em></p>':''}<p>${user?b:'<q>'+b+'</q>'}</p></div></div></div>`;
   }).join('')}</div>
-  <div id="form_sheld"><div id="send_form"><div id="nonQRFormItems"><div id="leftSendForm"><div id="options_button">${icon('menu',22)}</div></div><textarea id="send_textarea" class="mdHotkeys" readonly placeholder="输入消息，或输入 /? 获取帮助" rows="1"></textarea><div id="rightSendForm"><div id="send_but">${icon('send',22)}</div></div></div></div></div></div>`;
+  <div id="form_sheld"><div id="send_form"><div id="nonQRFormItems"><div id="leftSendForm" class="alignContentCenter"><div id="options_button" class="fa-solid fa-bars interactable">${icon('menu',22)}</div></div><textarea id="send_textarea" class="mdHotkeys" readonly placeholder="输入消息，或输入 /? 获取帮助" rows="1"></textarea><div id="rightSendForm" class="alignContentCenter"><div id="send_but" class="fa-solid fa-paper-plane interactable">${icon('send',22)}</div></div></div></div></div></div>`;
 }
 const tool=(id:string,k:string)=>`<div id="${id}" class="menu_button menu_button_icon">${icon(k,16)}</div>`;
 function preset(trt:boolean) {
   const range=(id:string,title:string,value:number,max:number)=>`<div class="range-block"><div class="range-block-title">${title}</div><div class="range-block-range-and-counter"><div class="range-block-range"><input type="range" id="${id}" min="0" max="${max}" value="${value}" step="0.01" disabled></div><div class="range-block-counter"><input type="number" data-for="${id}" value="${value}" readonly></div></div></div>`;
-  return `<div id="ai-config-button" class="drawer"><div id="left-nav-panel" class="drawer-content fillLeft openDrawer">
+  return `<div id="left-nav-panel" class="drawer-content fillLeft openDrawer">
     <div id="left-nav-panelheader" class="drag-grabber">⠿</div><div class="scrollableInner">
     <div id="ai_response_configuration" class="flex-container flexNoGap"><div id="respective-presets-block">
     <div id="openai_api-presets"><div><div class="margin0 title_restorable standoutHeader"><strong><span id="chat_completion_presets_label">聊天补全预设</span></strong><div class="flex-container preset_manager_header_actions">${trt?tool('bind_preset_to_connection','plug'):''}${tool('import_oai_preset','import')}${tool('export_oai_preset','export')}${tool('delete_oai_preset','delete')}</div></div>
@@ -62,7 +62,7 @@ function preset(trt:boolean) {
     <label class="checkbox_label"><input id="stream_toggle" type="checkbox" checked disabled>流式传输</label>
     ${range('temp_openai','温度',0.85,2)}${range('freq_pen_openai','频率惩罚',0,2)}${range('pres_pen_openai','存在惩罚',0,2)}${range('top_p_openai','Top P',0.95,1)}</div></div></div>
     <div id="completion_prompt_manager"><div class="completion_prompt_manager_header"><b>提示词</b></div><ul id="completion_prompt_manager_list">${['主提示词','世界书（前）','角色描述','聊天记录'].map(n=>'<li class="completion_prompt_manager_prompt">⠿　'+n+'</li>').join('')}</ul></div>
-    </div></div></div>`;
+    </div></div>`;
 }
 function characters(trt:boolean) {
   return `<nav id="right-nav-panel" class="drawer-content openDrawer fillRight"><div id="right-nav-panelheader" class="drag-grabber">⠿</div>
@@ -73,15 +73,24 @@ function characters(trt:boolean) {
   <div id="rm_print_characters_block" class="flexFlowColumn">${['江屿','夏禾','南枝','明川','小满','林岚'].map((n,i)=>`<div class="${trt?'tt-control-shell interactable ':''}character_select entity_block flex-container wide100p alignitemsflexstart" chid="${i}">${avatar(i)}<div class="flex-container wide100pLess70px character_select_container"><div class="wide100p character_name_block"><span class="ch_name">${n}</span><small class="ch_additional_info character_version">v1.${i}</small></div><div class="ch_description">${['迟到的夏日来信','雨天的咖啡馆','花店开门之前','山间邮局','阳光下的小镇书屋','最后一班夜航船'][i]}</div><div class="tags tags_inline"><span class="tag">${['海边','旧友','花店','旅行','日常','夜航'][i]}</span></div></div></div>`).join('')}</div></div></div></nav>`;
 }
 export function sampleMarkup(tab:number,trt:boolean) {
-  const bar = ['sliders','plug','font','book','person','image','cube','smile','card'].map((k,i)=>`<div class="drawer"><div class="drawer-toggle"><div class="drawer-icon${i===(tab===1?0:tab===2?8:-1)?' openIcon':''}">${icon(k,19)}</div></div></div>`).join('');
-  return '<div id="top-bar"></div><div id="top-settings-holder">'+bar+'</div>'+(tab===1?preset(trt):tab===2?characters(trt):chat(trt));
+  const ids=['ai-config-button','sys-settings-button','advanced-formatting-button','WI-SP-button','user-settings-button','backgrounds-button','extensions-settings-button','persona-management-button','rightNavHolder'];
+  const classes=['sliders','plug-circle-exclamation','font','book-atlas','user-cog','panorama','cubes','face-smile','address-card'];
+  const iconIds=['leftNavDrawerIcon','API-status-top','','WIDrawerIcon','','','','','rightNavDrawerIcon'];
+  const bar = ['sliders','plug','font','book','person','image','cube','smile','card'].map((k,i)=>{
+    const panel=tab===1&&i===0?preset(trt):tab===2&&i===8?characters(trt):'';
+    return `<div id="${ids[i]}" class="drawer"><div class="drawer-toggle drawer-header"><div ${iconIds[i]?'id="'+iconIds[i]+'"':''} class="drawer-icon fa-solid fa-${classes[i]} fa-fw ${panel?'openIcon':'closedIcon'}">${icon(k,19)}</div></div>${panel}</div>`;
+  }).join('');
+  return '<div id="bg1"></div><div id="top-bar"></div><div id="top-settings-holder">'+bar+'</div>'+(tab===0?chat(trt):'');
 }
 
 // Shared geometry taken from both hosts' style.css. No live DOM, scripts, stylesheets,
 // remote resources, user records or runtime extension controls inside the sample.
 export const base = `
-*{box-sizing:border-box}html,body{height:100%;margin:0}html{background:#707780}body{display:flex;flex-direction:column;overflow:hidden;color:var(--SmartThemeBodyColor);font:var(--mainFontSize)/1.5 system-ui,sans-serif;background:linear-gradient(150deg,#697d8a,#4d595e);--avatar-base-height:50px;--avatar-base-width:50px;--mes-right-spacing:30px}
+*{box-sizing:border-box}html,body{height:100%;margin:0}html{background:#707780}body{isolation:isolate;display:flex;flex-direction:column;overflow:hidden;color:var(--SmartThemeBodyColor);font:var(--mainFontSize)/1.5 system-ui,sans-serif;background:linear-gradient(150deg,#697d8a,#4d595e);--avatar-base-height:50px;--avatar-base-width:50px;--mes-right-spacing:30px}
 #top-settings-holder,.flex-container,#nonQRFormItems,#rm_button_bar,#rm_print_characters_pagination,.title_restorable,.inline-drawer-header,.range-block-range-and-counter,.hotswap,.mes_buttons,.tags{display:flex;align-items:center;gap:6px}
+#bg1,#top-bar{position:absolute;inset:0;z-index:-1}#top-bar{height:41px}
+.no-timestamps .timestamp,.no-mesIDDisplay .mesIDDisplay,.hideChatAvatars .mesAvatarWrapper{display:none}
+.noShadows #chat{text-shadow:none}
 #top-settings-holder{flex:none;justify-content:space-around;min-height:41px;gap:0;border-bottom:1px solid var(--SmartThemeBorderColor);background:var(--SmartThemeBlurTintColor)}
 svg{vertical-align:middle}.drawer-icon{opacity:.8}.openIcon{color:var(--SmartThemeQuoteColor);opacity:1}.flex1,.range-block-range{flex:1;min-width:0}
 #sheld,#chat{display:flex;flex-direction:column;flex:1;min-height:0}
@@ -100,7 +109,7 @@ svg{vertical-align:middle}.drawer-icon{opacity:.8}.openIcon{color:var(--SmartThe
 .documentstyle .mesAvatarWrapper,.documentstyle .mes_block .ch_name{display:none}.documentstyle .mes{border:0}
 #form_sheld{white-space:nowrap;width:100%;margin:1px auto 0}#send_form{display:flex;align-items:center;width:100%;border:1px solid var(--SmartThemeBorderColor);border-radius:0 0 10px 10px;background-color:var(--SmartThemeBlurTintColor)}
 #nonQRFormItems{width:100%;padding:6px 12px;min-height:48px}#send_textarea{flex:1;min-width:0;background:none;border:0;color:inherit;resize:none;font:inherit;padding:5px 8px}
-::placeholder{color:inherit;opacity:.65}#ai-config-button{display:contents}.drawer-content{padding:8px 12px 25px;overflow:auto;height:100%;background-color:var(--SmartThemeBlurTintColor)}
+::placeholder{color:inherit;opacity:.65}.drawer-content{position:absolute;inset:41px 0 0;padding:8px 12px 25px;overflow:auto;background-color:var(--SmartThemeBlurTintColor)}
 .drag-grabber{text-align:center;opacity:.53;line-height:14px}.menu_button,.text_pole,.range-block-counter input,.inline-drawer-header,.tag{background:rgba(0,0,0,.16);border:1px solid var(--SmartThemeBorderColor);border-radius:5px;font:inherit;color:inherit;padding:5px 8px}
 .menu_button{display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0}.text_pole,.range-block-counter input{width:100%;min-width:0;opacity:1;-webkit-text-fill-color:currentColor}
 .title_restorable,.inline-drawer-header{justify-content:space-between;margin:8px 0}.standoutHeader{font-size:1.08em}#respective-presets-block,#openai_api-presets{width:100%}
@@ -114,10 +123,17 @@ svg{vertical-align:middle}.drawer-icon{opacity:.8}.openIcon{color:var(--SmartThe
 `;
 
 export function previewDocument(t: StTheme, css: string, tab:number, trt:boolean) {
-  const mode = t.chat_display===1?'bubblechat':t.chat_display===2?'documentstyle':'';
+  const mode = [
+    t.chat_display===1?'bubblechat':t.chat_display===2?'documentstyle':'',
+    t.avatar_style===1?'big-avatars':t.avatar_style===2?'square-avatars':t.avatar_style===3?'rounded-avatars':'',
+    t.noShadows && 'noShadows',t.hideChatAvatars_enabled && 'hideChatAvatars',
+    t.timestamps_enabled===false && 'no-timestamps',t.mesIDDisplay_enabled===false && 'no-mesIDDisplay',
+    t.fast_ui_mode && 'no-blur',
+  ].filter(Boolean).join(' ');
+  const markup = sampleMarkup(tab,trt).replace('id="send_form"', t.compact_input_area?'id="send_form" class="compact"':'id="send_form"');
   const portrait = t.avatar_style===1?'body{--avatar-base-height:75px}':'';
   const shadow = typeof t.shadow_width==='number' && Number.isFinite(t.shadow_width)?Math.min(6, Math.max(0,t.shadow_width)):0;
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${base}${portrait}body{--preview-shadow:${shadow}px}${css}</style><body class="${mode}">${sampleMarkup(tab,trt)}</body></html>`;
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${base}${portrait}body{--preview-shadow:${shadow}px}${css.replaceAll('<','\\3c ')}</style><body class="${mode}">${markup}</body></html>`;
 }

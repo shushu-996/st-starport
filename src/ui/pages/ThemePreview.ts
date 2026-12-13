@@ -55,7 +55,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     frame.setAttribute('sandbox','');
     frame.referrerPolicy='no-referrer';
     frame.title='酒馆示例 · '+heads[tab];
-    footer.textContent=!style.hasStyle?'未读到可预览的配色，当前仅显示示例。':style.custom?'示例内容 · 仅预览部分样式，不加载外部资源':'示例内容 · 不会切换当前主题';
+    footer.textContent=!style.hasStyle?'未读到可预览的配色，当前仅显示示例。':style.custom?(style.cssApplied?'示例内容 · 不加载外部资源，仅预览静态样式':'仅预览主题配色，未载入额外样式'):'示例内容 · 不会切换当前主题';
     if (!('srcdoc' in frame) || !('sandbox' in frame)) {
       footer.textContent='当前浏览器不支持隔离预览，请用新版浏览器打开。';
       return;

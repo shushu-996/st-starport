@@ -32,6 +32,22 @@ describe('local preview thumbnail', () => {
     expect(thumbRevision({...theme, main_text_color:'#fff'},undefined)).not.toBe(rev);
     expect(thumbRevision(theme, {chatTint:'#fff'})).not.toBe(rev);
   });
+  it('invalidates v2 thumbnails and edits beyond the legacy CSS window', () => {
+    const css = ' '.repeat(200000) + '#chat{color:';
+    const rev = (color:string) => thumbRevision({name:'A',custom_css:css+color+'}'}, undefined);
+    expect(JSON.parse(rev('red'))[0]).not.toBe('chat-156x192-v2');
+    expect(rev('red')).not.toBe(rev('tan'));
+    const sameLength = '/*' + 'x'.repeat(210000) + '*/';
+    expect(thumbRevision({name:'A',custom_css:sameLength+'body{color:red}'}, undefined))
+      .not.toBe(thumbRevision({name:'A',custom_css:sameLength+'body{color:tan}'}, undefined));
+  });
+  it('tracks host chat layout and avatar flags', () => {
+    const rev = thumbRevision({name:'A'}, undefined);
+    for (const key of ['hideChatAvatars_enabled','mesIDDisplay_enabled','timestamps_enabled',
+      'compact_input_area','noShadows','fast_ui_mode','builtin_stylesheet']) {
+      expect(thumbRevision({name:'A',[key]:true}, undefined)).not.toBe(rev);
+    }
+  });
   it('skips a manual cover without opening IndexedDB or rendering, and stops between items', async () => {
     vi.stubGlobal('window',{}); vi.stubGlobal('location',{origin:'https://example.test'});
     host.currentUser={handle:'a'};

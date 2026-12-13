@@ -1,14 +1,17 @@
 import type { StTheme } from '../look/look';
 import { ctx } from '../st/st';
+import { previewCssLimit } from '../ui/pages/ThemePreviewCss';
 import { themeModsMap } from './studio/themeStudio';
 import { sourceFor } from './sources';
 
 // Only a tiny, synthetic chat illustration. Never read pixels from the host,
-// clone the page, load theme assets, execute CSS, or use screen capture.
+// clone the page, load theme assets, apply raw theme CSS, or use screen capture.
 type Palette = { blurTint: string; chatTint: string; mainText: string; italicsText: string; quoteText: string };
 type Row = { key: string; revision: string; at: number; image: Blob };
 const limit = 2048, maxBytes = 12 * 1024;
-const scene = 'chat-156x192-v2';
+// Bump when the preview renderer changes: stale images must not be shown or
+// counted as complete by the on-demand batch, even for unchanged theme files.
+const scene = 'chat-390x480-css-v3';
 
 // Exactly the names written by PreviewSection on the authenticated host.
 // Reject absolute, encoded, query-bearing and non-StarPort file paths.
@@ -32,12 +35,14 @@ export function thumbOwner(): string {
 // No raw theme code is persisted. Hash only on preview or on a visible cache hit,
 // not while building the list. Include changes inside same-length CSS edits.
 export function thumbRevision(t: StTheme, overrides: unknown): string {
-  const css = typeof t.custom_css === 'string' ? t.custom_css.trim() : '';
+  const css = typeof t.custom_css === 'string' ? t.custom_css.slice(0, previewCssLimit) : '';
   let hash = 2166136261;
-  for (let i = 0; i < Math.min(css.length, 196608); i++) hash = Math.imul(hash ^ css.charCodeAt(i), 16777619);
+  for (let i = 0; i < css.length; i++) hash = Math.imul(hash ^ css.charCodeAt(i), 16777619);
   return JSON.stringify([scene, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
     t.chat_display, t.shadow_width, t.shadow_color, t.bot_mes_blur_tint_color, t.user_mes_blur_tint_color, t.underline_text_color,
-    t.main_text_color, t.italics_text_color, t.quote_text_color, overrides]);
+    t.main_text_color, t.italics_text_color, t.quote_text_color, t.hideChatAvatars_enabled,
+    t.mesIDDisplay_enabled, t.timestamps_enabled, t.compact_input_area, t.noShadows, t.fast_ui_mode,
+    Boolean(t.builtin_stylesheet), overrides]);
 }
 function revision(t: StTheme) { return thumbRevision(t, themeModsMap.peek()[t.name]?.palette); }
 function keyFor(t: StTheme, owner: string) { return JSON.stringify([owner, t.source, t.name]); }
@@ -91,16 +96,23 @@ async function write(row: Row) {
 // Reuse the exact script-free example chat and allow-listed style parser.
 // SVG images have no access to the active document. Do not relax the viewer
 // sandbox or fall back to screen capture on WebViews that cannot export it.
-async function illustrate(t: StTheme, palette: Palette): Promise<Blob | null> {
+async function illustrate(t: StTheme): Promise<Blob | null | undefined> {
   const [{previewDocument}, {previewStyle}] = await Promise.all([
     import('../ui/pages/ThemePreviewScenes'), import('../ui/pages/ThemePreviewStyle'),
   ]);
-  const { css } = previewStyle(t, palette);
+  // Resolve the same overrides as the viewer. Treating resolved fallback
+  // colors as user overrides would mask colors declared by the theme itself.
+  const { css, hasStyle, custom, cssApplied } = previewStyle(t, themeModsMap.peek()[t.name]?.palette);
+  // A file that only imports external styles is not a color-only theme.
+  // Don't permanently cache a misleading default illustration for it.
+  if (!hasStyle || (custom && !cssApplied)) return undefined;
   const trt = Boolean((window as Window & {__TAURITAVERN__?: unknown}).__TAURITAVERN__);
   const doc = new DOMParser().parseFromString(previewDocument(t, css, 0, trt), 'text/html');
   // Move the sample HTML root under the SVG root. No real host markup or data.
   const html = new XMLSerializer().serializeToString(doc.documentElement);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="156" height="192" viewBox="0 0 390 480">'
+  // Keep the CSS viewport phone-sized (including @media rules) until the
+  // final draw. Only the stored bitmap is 156 × 192.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="480" viewBox="0 0 390 480">'
     + '<foreignObject width="390" height="480">' + html + '</foreignObject></svg>';
   const img = new Image();
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -109,7 +121,7 @@ async function illustrate(t: StTheme, palette: Palette): Promise<Blob | null> {
   canvas.width = 156; canvas.height = 192;
   const g = canvas.getContext('2d', {willReadFrequently:true});
   if (!g) return null;
-  g.drawImage(img, 0, 0);
+  g.drawImage(img, 0, 0, canvas.width, canvas.height);
   const pixels = g.getImageData(0,0,156,192).data;
   // Blank or unsupported foreignObject: keep the original swatches.
   if (!pixels.some((channel, i) => channel !== pixels[i % 4])) return null;
@@ -151,10 +163,10 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   if (cancelled() || owner !== thumbOwner()) return;
   const rev = revision(t);
   if (usable(existing, rev)) return 'skipped';
-  const palette = getPalette(t);
-  if (!palette) return 'skipped';
-  const image = await illustrate(t, palette);
+  if (!getPalette(t)) return 'skipped';
+  const image = await illustrate(t);
   if (cancelled() || owner !== thumbOwner()) return;
+  if (image === undefined) return 'skipped';
   if (!image?.size || image.size > maxBytes || rev !== revision(t)) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
   await write({ key, revision: rev, at: Date.now(), image });

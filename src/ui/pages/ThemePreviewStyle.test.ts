@@ -1,32 +1,63 @@
-import {describe,it,expect} from 'vitest';
+import {afterEach, describe,it,expect,vi} from 'vitest';
 import {literalColor,previewStyle} from './ThemePreviewStyle';
-describe('isolated theme sample',()=>{
-  it('reads a subset of native fields and CSS, preferring studio overrides',()=>{
-    const r=previewStyle({name:'海',main_text_color:'#333',custom_css:':root{--SmartThemeBodyColor:#eee;--SmartThemeEmColor:rgb(1, 2, 3)}.mes_text q {color:#fed; font-size:16px;}'},{mainText:'#abc'});
-    expect(r.palette.mainText).toBe('#abc'); expect(r.palette.italicsText).toBe('rgb(1, 2, 3)');
-    expect(r.css).toContain('.mes_text q{color:#fed!important;font-size:16px!important}');
-  });
-  it('does not pass through resource references, raw selectors or arbitrary text',()=>{
-    const r=previewStyle({name:'x',main_text_color:'red;other',custom_css:'@import "external"; .mes_text{background:url(external);display:none}.avatar{padding:90px}.unknown{color:#eef}'});
-    expect(r.hasStyle).toBe(false); expect(r.css).not.toMatch(/external|display|unknown|url|@import|90px/);
-    expect(literalColor('var(--x)')).toBeUndefined(); expect(literalColor('rgba(5,6,7,.5)')).toBe('rgba(5,6,7,.5)');
-  });
-  it('limits work and displays missing styles honestly',()=>{
-    expect(previewStyle({name:'x',custom_css:' '.repeat(300000)+'not supported'}).hasStyle).toBe(false);
-    expect(previewStyle({name:'x',custom_css:'x'.repeat(300000)+'}.mes {padding: 2px}'}).hasStyle).toBe(false);
-  });
-});
-
 import {previewDocument} from './ThemePreviewScenes';
-describe('native-only HTML scenes', () => {
-  const theme = {name:'not-a-host-record',chat_display:1,custom_css:'/* colors */ :root{--SmartThemeUserMesBlurTintColor:#def} .mes_text {color:var(--SmartThemeBodyColor)}'};
-  const s = previewStyle(theme);
-  it('uses the same scriptless document for both hosts and no source names',()=>{
+import {previewCssLimit,staticDeclaration} from './ThemePreviewCss';
+
+// Node has no browser CSS parser. Exercise serialization with parsed CSSOM
+// entries, including shorthand var() and nested conditional rules.
+function rule(selectorText:string, entries:Record<string,string>) {
+  const style=Object.assign(Object.keys(entries),{
+    getPropertyValue:(key:string)=>entries[key]??'', getPropertyPriority:(key:string)=>key==='background'?'important':'',
+  });
+  return {type:1,selectorText,style};
+}
+function fixture(...rules:unknown[]) {
+  const parse=vi.fn();
+  vi.stubGlobal('CSSStyleSheet',class {cssRules=rules;replaceSync(css:string){ parse(css); }});
+  return parse;
+}
+afterEach(()=>vi.unstubAllGlobals());
+describe('isolated theme sample',()=>{
+  it('keeps author selectors, variables, media, gradients and studio overrides',()=>{
+    const parse=fixture(rule(':root',{'--paper':'#fdf7ee','--SmartThemeBodyColor':'#eee','--SmartThemeEmColor':'rgb(1, 2, 3)'}),
+      rule('#chat .mes[is_user="false"] > .mes_block',{'background':'var(--paper)','padding':'8px 12px','opacity':'0.9'}),
+      {type:4,conditionText:'(max-width: 640px)',cssRules:[rule('.mes_text::before',{content:'"✦"','background-image':'linear-gradient(red, blue)'})]});
+    const r=previewStyle({name:'海',main_text_color:'#333',custom_css:'fixture'},{mainText:'#abc'});
+    expect(parse).toHaveBeenCalledWith('fixture');
+    expect(r.palette.mainText).toBe('#abc'); expect(r.palette.italicsText).toBe('rgb(1, 2, 3)');
+    expect(r.css).toContain('background:var(--paper)!important;padding:8px 12px;opacity:0.9');
+    expect(r.css).toContain('@media (max-width: 640px){.mes_text::before{content:"✦";background-image:linear-gradient(red, blue)');
+    expect(r.css.endsWith(':root{--SmartThemeBodyColor:#abc!important}')).toBe(true);
+  });
+  it('never forwards imports, fonts, markup or outside resources',()=>{
+    fixture({type:3},{type:5},rule('body',{'background-image':'url(https://example.invalid)','--image':'image-set("outside" 1x)',content:'"</style>"'}));
+    const r=previewStyle({name:'x',main_text_color:'red;other',custom_css:'fixture'});
+    expect(r.hasStyle).toBe(false); expect(r.css).not.toMatch(/outside|invalid|url|@import|<\/style>/);
+    expect(literalColor('var(--x)')).toBeUndefined();
+    expect(literalColor('rgba(5,6,7,.5)')).toBe('rgba(5,6,7,.5)');
+    expect(staticDeclaration('content','attr(title)')).toBe(false);
+  });
+  it('accepts only checked, size-bounded inline photos',()=>{
+    const png='url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")';
+    fixture(rule('#bg1',{'background-image':png}),rule('#chat',{'background-image':'url(data:image/jpeg;base64,AAAA)'}),rule('.mes',{'background-image':'url(data:image/svg+xml;base64,AAAA)'}));
+    const r=previewStyle({name:'x',custom_css:'fixture'});
+    expect(r.css).toContain(png);
+    expect(r.css).not.toMatch(/svg|jpeg/);
+  });
+  it('limits input and reports missing or unsupported styles honestly',()=>{
+    const parse=fixture();
+    const r=previewStyle({name:'x',custom_css:'x'.repeat(700000)});
+    expect(parse.mock.calls[0][0].length).toBe(previewCssLimit);
+    expect(r.cssApplied).toBe(false);
+    expect(previewStyle({name:'x',builtin_stylesheet:'css/themes/lens.css'}).custom).toBe(true);
+  });
+  it('uses a scriptless native document for both hosts and no source names',()=>{
+    const theme={name:'not-a-host-record',chat_display:1,user_mes_blur_tint_color:'#def'};
+    const s=previewStyle(theme);
     for (const trt of [true,false]) {
       const chat=previewDocument(theme,s.css,0,trt);
       expect(chat).toContain('class="bubblechat"');
       expect(chat).toContain('--SmartThemeUserMesBlurTintColor:#def');
-      expect(chat).toContain('color:var(--SmartThemeBodyColor)!important');
       expect(chat).toContain('id="nonQRFormItems"');
       expect(chat).toContain('class="mes_block"');
       expect(chat).not.toContain(theme.name);

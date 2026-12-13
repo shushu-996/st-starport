@@ -1,0 +1,94 @@
+// Build a second, static stylesheet from CSSOM. The source sheet is never
+// adopted, attached, or used as HTML. Constructed sheets discard @import.
+// Keep this safe even in the thumbnail path, which does not rely on frame CSP.
+export const previewCssLimit = 524288;
+const properties = /^(?:--[\w\u0080-\uffff-]+|(?:background|border|margin|padding|outline|font|text|flex|grid|overflow|inset|align|justify|place|list-style|scrollbar|column|row|object|word|transform|box)(?:-[a-z-]+)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|color|opacity|display|visibility|position|top|bottom|right|left|z-index|float|clear|order|gap|line-height|letter-spacing|white-space|vertical-align|aspect-ratio|content|quotes|accent-color|caret-color|appearance|resize|isolation|mix-blend-mode|filter|backdrop-filter|clip-path|rotate|scale|translate|fill|stroke|(?:-webkit-)(?:text-fill-color|text-stroke|backdrop-filter|background-clip|line-clamp))$/;
+const functions = /^(?:var|calc|min|max|clamp|round|rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark|(?:repeating-)?(?:linear|radial|conic)-gradient|(?:translate|scale|rotate|skew)(?:x|y|z|3d)?|matrix|inset|polygon|circle|ellipse|minmax|fit-content|repeat|blur|brightness|contrast|drop-shadow|grayscale|hue-rotate|invert|opacity|saturate|sepia)$/i;
+const shorthands = ['background','border','border-top','border-bottom','border-left','border-right','border-radius','border-color','padding','margin','inset','font','flex','flex-flow','grid','gap','outline','text-decoration'];
+// Only a complete, size-limited inline background; never preserve a URL
+// outside this grammar. Bound both encoded length and decoded dimensions.
+function inlinePhoto(value:string) {
+  if (value.length>131072) return false;
+  const match=/^url\((["']?)data:image\/(png|jpeg);base64,([a-zA-Z0-9+/]+={0,2})\1\)$/.exec(value);
+  if (!match) return false;
+  try {
+    const data=atob(match[3]);
+    const n=(i:number)=>data.charCodeAt(i)*256+data.charCodeAt(i+1);
+    const valid=(w:number,h:number)=>w>0&&h>0&&w<=2048&&h<=2048&&w*h<=2097152;
+    if (match[2]==='png') {
+      return data.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR') && !data.includes('acTL')
+        && data.endsWith('IEND\xaeB\x60\x82') && !n(16)&&!n(20)&&valid(n(18),n(22));
+    }
+    if (!data.startsWith('\xff\xd8') || !data.endsWith('\xff\xd9')) return false;
+    for (let i=2;i<data.length-9 && data.charCodeAt(i)===255;) {
+      const marker=data.charCodeAt(i+1), size=n(i+2);
+      if (size<2 || size+i+2>data.length) return false;
+      if (marker===192 || marker===194) return size>=8&&valid(n(i+7),n(i+5));
+      if (marker===218 || marker===217) return false;
+      i+=size+2;
+    }
+  } catch { /* malformed data */ }
+  return false;
+}
+
+export function staticDeclaration(key:string, value:string):boolean {
+  if (!properties.test(key) || key.length>120 || !value || value.length>1500) return false;
+  if (/[{};<>@\\\x00-\x08\x0b\x0e-\x1f]/.test(value) || /\/\*|\*\/|:\/\/|(?:javascript|data|blob):/i.test(value)) return false;
+  // Font Awesome private glyphs require an external font; keep local icons instead.
+  if (key==='content' && /[\ue000-\uf8ff]/.test(value)) return false;
+  for (const m of value.matchAll(/([\w\u0080-\uffff-]+)\s*\(/g)) {
+    if (!functions.test(m[1])) return false;
+  }
+  return !/repeat\(\s*\d{3}|\b\d{5,}(?:px|em|rem|vh|vw|%)/i.test(value);
+}
+export function staticThemeCss(source:string) {
+  const colors = new Map<string,string>();
+  if (!source || typeof CSSStyleSheet === 'undefined' || !CSSStyleSheet.prototype.replaceSync) return {css:'',colors};
+  let remaining=2400, bytes=640*1024, photos=0;
+  function walk(rules:CSSRuleList, depth=0):string {
+    if (depth>5) return '';
+    const result:string[]=[];
+    for (const rule of rules) {
+      if (--remaining<0 || bytes<0) break;
+      if (rule.type===1) {
+        const {selectorText:sel,style,cssRules} = rule as CSSStyleRule;
+        if (!sel || sel.length>1100 || /[{};<@\\\x00-\x1f]|:\s*(?:visited|host|part|slotted)\b/i.test(sel)) continue;
+        const declarations:string[]=[];
+        const isRoot = depth===0 && /^(?::root|html|body)$/.test(sel);
+        // CSSOM may expose only empty longhands for a shorthand using var().
+        const keys=new Set(Array.from(style).slice(0,192));
+        for (const k of shorthands) {
+          if (style.getPropertyValue(k).includes('var(')) keys.add(k);
+        }
+        for (const k of keys) {
+          const v=style.getPropertyValue(k).trim();
+          if (!staticDeclaration(k,v)) {
+            if (photos>=4 || !(k==='background-image'||k==='background'||/^--[\w-]{1,80}$/.test(k)) || !inlinePhoto(v)) continue;
+            photos++;
+          }
+          if (isRoot && k.startsWith('--SmartTheme')) colors.set(k,v);
+          declarations.push(k+':'+v+(style.getPropertyPriority(k)?'!important':''));
+        }
+        const nested = cssRules?.length ? walk(cssRules,depth+1) : '';
+        if (declarations.length || nested) {
+          const body=declarations.join(';');
+          bytes-=body.length+sel.length+3;
+          if (bytes>=0) result.push(sel+'{'+body+';'+nested+'}');
+        }
+      } else if (rule.type===4 || rule.type===12) {
+        const query=(rule as CSSConditionRule).conditionText;
+        if (!query || query.length>400 || /[{};<@\\]|url\s*\(|\/\*/i.test(query)) continue;
+        const body=walk((rule as CSSConditionRule).cssRules,depth+1);
+        if (body) result.push((rule.type===4?'@media ':'@supports ')+query+'{'+body+'}');
+      } else if (typeof CSSLayerBlockRule!=='undefined' && rule instanceof CSSLayerBlockRule) {
+        result.push(walk(rule.cssRules,depth+1));
+      }
+    }
+    return result.join('');
+  }
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(source.slice(0,previewCssLimit));
+    return {css:walk(sheet.cssRules),colors};
+  } catch { return {css:'',colors:new Map<string,string>()}; }
+}
