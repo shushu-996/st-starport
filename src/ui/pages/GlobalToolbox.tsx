@@ -1,3 +1,4 @@
+import { ThemeBackupManager } from './ThemeBackupManager';
 import { SheetDock } from '../SheetDock';
 import { registerCardLocalGuard } from './CardLocalNav';
 import { BgShadeRow } from './BgShadeRow';
@@ -1581,6 +1582,7 @@ function subModeFromLooksRoute(top: LooksTopTab, style: LooksStyleTab): LooksSub
 }
 
 function LooksPage() {
+  const [backupsOpen, setBackupsOpen] = useState(false);
   useThemes();
   void sourcesTick.value;
   void archiveVersion.value;
@@ -1603,11 +1605,13 @@ function LooksPage() {
   };
   useEffect(() => {
     if (!reqTop) return;
+    setBackupsOpen(false);
     setTopTabState(reqTop);
     requestedLooksTopTab.value = null;
   }, [reqTop]);
   useEffect(() => {
     if (!reqSub) return;
+    setBackupsOpen(false);
     const mapped = looksRouteFromSubMode(reqSub);
     setTopTabState(mapped.top);
     setStyleTabState(mapped.style);
@@ -1796,10 +1800,17 @@ function LooksPage() {
       }}
       locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
       extraOverflowItems={[
+        { key: 'theme-backups', label: '备份管理', onClick: () => setBackupsOpen(true) },
         { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
       ]}
       searchPlaceholder={`搜索 ${list.length} 个主题名称或作者…`}
     />
+  );
+
+  if (backupsOpen) return (
+    <div ref={pageRef} class="stn-page stmb-page">
+      <ThemeBackupManager close={() => setBackupsOpen(false)} />
+    </div>
   );
 
   return (

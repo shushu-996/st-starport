@@ -1,0 +1,21 @@
+.stn-page.stmb-page { display:flex; flex-direction:column; min-height:0; }
+.stmb-page .stm-theme-backups { display:flex; flex-direction:column; gap:0; padding:0; margin:0 auto; width:100%; max-width:760px; max-height:calc(100dvh - 142px - env(safe-area-inset-bottom)); min-height:0; overflow:hidden; color:var(--t1); }
+.stm-theme-backups :is(.stmb-head,.stmb-actions,.stmb-row,label) { display:flex; align-items:center; gap:11px; min-width:0; }
+.stm-theme-backups :is(.stmb-head,.stmb-actions,.stmb-row) { flex:none; padding:5px 14px; min-height:52px; width:100%; }
+.stm-theme-backups :is(button,label) { cursor:pointer; }
+.stm-theme-backups button { color:var(--stnd-accent-ink,var(--accent)); min-height:40px; padding:0; background:transparent; border:none; box-shadow:none; font:inherit; font-size:14px; }
+.stm-theme-backups button:disabled { opacity:.54; cursor:default; }
+.stm-theme-backups .stmb-head button:first-child { width:32px; margin-left:-9px; }
+.stm-theme-backups .stmb-head strong { font-size:15px; }
+.stm-theme-backups :is(.stmb-head,.stmb-actions) button:last-of-type { margin-left:auto; white-space:nowrap; }
+.stm-theme-backups small { display:block; font-size:12.5px; color:var(--t2); line-height:1.5; font-weight:400; overflow-wrap:anywhere; }
+.stm-theme-backups > small { padding:0 14px 11px; max-height:18dvh; overflow:auto; }
+.stm-theme-backups .stmb-list { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.stm-theme-backups .stmb-row { min-height:61px; border-top:1px solid var(--stnd-line,var(--line)); border-radius:0; text-align:left; }
+.stm-theme-backups .stmb-row :is(label,strong) { flex:1; }
+.stm-theme-backups .stmb-row strong { color:var(--t1); font-size:15px; font-weight:600; white-space:normal; overflow-wrap:anywhere; }
+.stm-theme-backups .stmb-row label { min-height:46px; margin:0; }
+.stm-theme-backups .stmb-row input[type=checkbox] { appearance:auto; flex:none; margin:0; width:18px; height:18px; accent-color:var(--accent); }
+.stm-theme-backups .stmb-row button { width:40px; margin-right:-7px; flex:none; }
+.stm-theme-backups .stmb-actions { border-top:1px solid var(--stnd-line,var(--line)); padding-block:9px; font-size:14px; }
+.stm-theme-backups .stmb-actions button.stn-btn { background:var(--accent); color:var(--stnd-on-accent,#fff); padding-inline:19px; border-radius:24px; font-weight:600; }

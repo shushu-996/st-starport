@@ -7,7 +7,7 @@ import { THEME_BATCH_CONFIRM, ThemeBatchError, type ThemeCopy, type ThemeResult 
 type Dict = Record<string, unknown>;
 const host = () => (window as Window & { __TAURITAVERN__?: { abiVersion?: number } }).__TAURITAVERN__;
 export const isTrtHost = () => typeof window !== 'undefined' && Boolean(host());
-const builtins = ['Azure', 'Cappuccino', 'Celestial Macaron', 'Dark Lite', 'Dark V 1.0', 'Default (Dark) 1.7.1', 'Default (Light) 1.7.1'];
+export const builtins = ['Azure', 'Cappuccino', 'Celestial Macaron', 'Dark Lite', 'Dark V 1.0', 'Default (Dark) 1.7.1', 'Default (Light) 1.7.1'];
 const invalid = () => new ThemeBatchError('无法核实 TRT 的主题、绑定或存档，请先保存设置并刷新酒馆');
 const changed = () => new ThemeBatchError('酒馆或主题已变化，请刷新后重新选择');
 function dict(v: unknown): Dict {
@@ -21,11 +21,11 @@ function nameOf(v: unknown): string {
 
 // Reject names rewritten by TRT's sanitize_filename(name + ".json"), and
 // compare all original names using a conservative cross-platform key.
-function fileKey(name: string) {
+export function fileKey(name: string) {
   const file = (name + '.json').replace(/[/?<>\x00-\x1F\x80-\x9F\\:*|"]/g, '');
   return file.normalize('NFKC').toUpperCase().toLowerCase();
 }
-function normalName(name: string) {
+export function normalName(name: string) {
   return name === name.trim() && !/[/?<>\x00-\x1F\x80-\x9F\\:*|"\u202a-\u202e\u2066-\u2069]/.test(name)
     && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)
     && new TextEncoder().encode(name + '.json').length <= 255;
@@ -52,7 +52,7 @@ async function post(path: string, body: object = {}) {
   return dict(await response.json());
 }
 
-function begin() {
+export function begin() {
   const abi = host();
   const { powerUserSettings, accountStorage, chatMetadata, extensionSettings } = ctx();
   const sp = dict(extensionSettings?.starmap_tools);

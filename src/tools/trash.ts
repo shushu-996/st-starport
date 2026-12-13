@@ -14,6 +14,7 @@ import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
 import { ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
+import { prepareThemeBackupIndex } from './themeBackup';
 import { isTrtHost, runTrtThemeBatch } from './trtThemeBatch';
 import { deleteNativeTheme, withThemeDeleteLock, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
 import { showThemeUndo } from '../ui/themeUndoNotice';
@@ -40,11 +41,11 @@ function toBase64(text: string): string {
   return btoa(bin);
 }
 
-async function backup(kind: TrashKind, items: Removed[], verify: boolean | 'trt' = false): Promise<string> {
+async function backup(kind: TrashKind, items: Removed[], verify: boolean | 'trt' = false, at = new Date().toISOString()): Promise<string> {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
   const suffix = verify ? '-' + crypto.getRandomValues(new Uint32Array(2)).join('-') : '';
   const file = `stn-deleted-${kind}-${stamp}${suffix}.json`;
-  const body = JSON.stringify({ stnDeleted: kind, at: new Date().toISOString(), items: items.map(({ name, data, wasGlobal, index }) => ({ name, data, wasGlobal, index })) }, null, 2);
+  const body = JSON.stringify({ stnDeleted: kind, at, items: items.map(({ name, data, wasGlobal, index }) => ({ name, data, wasGlobal, index })) }, null, 2);
   const res = await fetch('/api/files/upload', {
     method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ name: file, data: toBase64(body) }),
     ...(verify === 'trt' ? { credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) } as const : {}),
@@ -240,14 +241,24 @@ export async function trashOrganizedThemes(names: string[], onRemoved: (removed:
   if (!trt && !supportsNamedThemeQueue()) return trash('theme', names, onRemoved);
   const acquired = await withThemeDeleteLock(async () => {
     const run = trt ? runTrtThemeBatch : runThemeBatch;
+    const index = await prepareThemeBackupIndex().catch(() => null);
+    let timestamp = '';
     const result = await run(names, copies => backup('theme',
-      copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), trt ? 'trt' : true,
+      copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), trt ? 'trt' : true, timestamp = new Date().toISOString(),
     ), protectedNames).catch((error: unknown) => {
       const why = error instanceof ThemeBatchError ? error.message : '整理中断，请刷新酒馆核对列表';
       toast('error', why + (error instanceof ThemeBatchError ? '。本次未删除。' : '。'), '主题整理');
       return null;
     });
     if (!result) return;
+    if (result.file) {
+      try {
+        if (!index) throw new Error();
+        await index(result.file, result.copies.length, timestamp);
+      } catch {
+        toast('warning', '备份已保存，但未能加入记录，请在结果页下载留存。', '美化备份');
+      }
+    }
     try {
       if (result.removed.length) {
         const removed = new Set(result.removed);

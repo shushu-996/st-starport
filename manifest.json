@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.171.js",
-  "css": "dist/style-3.3.2-test.171.css",
+  "js": "dist/entry-3.3.2-test.172.js",
+  "css": "dist/style-3.3.2-test.172.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.171",
+  "version": "3.3.2-test.172",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 内置主题增至九套，换上九宫格选色，暖纸改为燕麦拿铁。TRT 也能批量备份并删除从星港导入的主题，删完可查看备份或刷新酒馆。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 第三方主题的「⋯」里新增备份管理，可按日期找回主题，也可导入备份文件，恢复时会跳过同名主题。"
 }

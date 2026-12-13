@@ -53,7 +53,7 @@ async function read(path: string, stage: string) {
 
 // Luker's private resource GETs require the current session handle, even in
 // single-user mode. Keep it local to one run; never guess a default handle.
-async function currentAccount(expected?: string): Promise<string> {
+export async function currentAccount(expected?: string): Promise<string> {
   const { account } = await read('/api/bootstrap/metadata', '读取酒馆账号') ?? {};
   if (typeof account !== 'string' || !account.trim() || (expected !== undefined && account !== expected)) {
     throw new ThemeBatchError('酒馆账号已变化或无法确认，请刷新页面后重试');
@@ -61,14 +61,14 @@ async function currentAccount(expected?: string): Promise<string> {
   return account;
 }
 
-async function directory(account: string): Promise<Directory> {
+export async function directory(account: string): Promise<Directory> {
   const result = await read('/api/themes/list?' + new URLSearchParams({ account }), '读取主题目录');
   const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
   if (!names(result?.user) || !names(result?.builtin)) throw new ThemeBatchError('无法核实主题来源，请检查酒馆版本');
   return { user: new Set(result.user), builtin: new Set(result.builtin) };
 }
 
-async function snapshot(name: string, account: string): Promise<ThemeCopy | undefined> {
+export async function snapshot(name: string, account: string): Promise<ThemeCopy | undefined> {
   const data = await read('/api/themes/get?' + new URLSearchParams({ name, source: 'user', account }), '读取主题内容');
   if (!data || Array.isArray(data) || data.name !== name || data._summary || data.builtin || data.source === 'builtin') return;
   if (Object.keys(data).every(key => ['name', '_summary', 'source', 'builtin', 'builtin_stylesheet'].includes(key))) return;
