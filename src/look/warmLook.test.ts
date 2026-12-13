@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { CANVAS, contrast } from '../core/quote';
-import { ACCENTS, AUTO_ACCENT_ID, LOOKS, WARM_ACCENT_INK, quoteLookKind, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
+import { onAccent, ACCENTS, AUTO_ACCENT_ID, LOOKS, WARM_ACCENT_INK, quoteLookKind, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
 
 afterEach(() => {
   accentId.value = AUTO_ACCENT_ID;
@@ -56,4 +56,13 @@ it('uses one quote palette and matching automatic accent for each of the twelve 
   }
   lookOn.value = false;
   expect(accentColor()).toBe(ACCENTS[0].color);
+});
+
+it('keeps text on all solid accent fills readable, including third-party accent changes', () => {
+  for (const color of [...LOOKS.map(l => l.accent), ...ACCENTS.map(a => a.color),
+    '#f4ead5', '#2d1c32', '#767676', '#777777', '#000000', '#ffffff']) {
+    expect(contrast(onAccent(color), color)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(onAccent('rgb(61, 90, 128)')).toBe('#ffffff');
+  expect(onAccent('rgb(219, 183, 224)')).toBe('#000000');
 });

@@ -6,9 +6,7 @@
   border:0;min-width:0;border-radius:15px;background:var(--studio-card);color:var(--studio-ink);
   font-size:12.5px;line-height:1.5;box-shadow:0 1px 2px #10182809;flex-shrink:0;
 }
-html.stn-look-light .stm-illust-studio .sp-dir-card {
-  --dir-link:#346ae2;--dir-field:#f4f6fa;--dir-sub:#657186;--dir-text:#34445e;--dir-seg:#eff3f8;--dir-red:#a35964;--dir-tint:#eaf1ff;
-}
+html[data-stm-surface="light"] .stm-illust-studio .sp-dir-card { --dir-red:#a35964; }
 .sp-dir-card * {box-sizing:border-box;min-width:0}
 .sp-dir-card .sp-dir-line {display:flex;align-items:center;justify-content:space-between;gap:7px}
 .sp-dir-card > summary {display:flex;align-items:center;gap:6px;min-height:46px;padding:0 12px;font-size:13px;font-weight:700;list-style:none;text-align:left;cursor:pointer}

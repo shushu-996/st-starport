@@ -23,7 +23,7 @@
 }
 
   :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio:where(.is-narrow) {
-    --v-sub:var(--stnd-text2,#9aa4b5);
+    --v-sub:var(--stm-ink-2,var(--stnd-text2));
     --v-link:var(--studio-blue);
     --v-seg:var(--studio-soft);
     --v-green:#80d8b6;
@@ -32,7 +32,7 @@
     gap:10px;
   }
   html.stn-look-light :is(.stn-scope,.stn-panel) .stn-page.stm-voice-studio:where(.is-narrow) {
-    --v-sub:#667085; --v-link:#3264db; --v-seg:#ebeff5; --v-green:#218064; --v-safe:#e9f8f1;
+    --v-green:#218064; --v-safe:#e9f8f1;
   }
   .stm-voice-studio .sp-v-card, .stm-voice-studio .sp-v-card * { box-sizing:border-box; min-width:0 }
   .stm-voice-studio .sp-v-card, :is(.stn-scope,.stn-panel) .stm-voice-studio:where(.is-narrow) > .stn-card-section:not(.stn-subsec) {
@@ -96,7 +96,7 @@
     flex:1; display:flex; align-items:center; justify-content:center; gap:4px; min-height:35px;
     font-size:12.5px; color:var(--v-sub); font-weight:600; border-radius:9px; white-space:normal;
   }
-  .stm-voice-studio .sp-v-seg > button[aria-pressed=true] { background:var(--studio-blue); color:white; box-shadow:0 1px 3px #16366a18 }
+  .stm-voice-studio .sp-v-seg > button[aria-pressed=true] { background:var(--studio-blue); color:var(--stnd-on-accent,#fff); box-shadow:0 1px 3px #16366a18 }
   .sp-v-seg > button[aria-pressed=true]::before { content:"✓"; font-size:12px }
   .stm-voice-studio .sp-v-tip, .stm-voice-studio .sp-v-connection-note {
     color:var(--v-sub); font-size:12px; line-height:1.55; margin:0;
@@ -108,7 +108,7 @@
   .sp-v-tone small { margin-top:2px }
   .stm-voice-studio button.sp-v-listen {
     flex:none; align-self:center; min-width:76px; height:38px; justify-content:center; gap:5px; padding:0 12px; white-space:nowrap;
-    border-radius:10px; font-size:12px; font-weight:600; background:var(--studio-blue); color:white;
+    border-radius:10px; font-size:12px; font-weight:600; background:var(--studio-blue); color:var(--stnd-on-accent,#fff);
   }
   .stm-voice-studio .sp-v-wave {
     display:flex; align-items:center; height:43px; gap:3px; justify-content:space-between; overflow:hidden;

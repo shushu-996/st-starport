@@ -650,7 +650,7 @@ html.stn-look.stn-look-light .stn-bgshade {
     margin: 0;
     border-radius: 999px;
     border: 1px solid var(--hair, rgba(0, 0, 0, 0.08));
-    background: rgba(27, 30, 37, 0.90);
+    background: color-mix(in srgb, var(--stm-surface-2,var(--stnd-bg2)) 92%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     box-shadow: 0 8px 26px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.12);
@@ -665,7 +665,6 @@ html.stn-look.stn-look-light .stn-bgshade {
 
   :is(html[data-stm-surface="light"]:not(.stn-look), html.stn-look.stn-look-light)
     :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
-    background: rgba(255, 255, 255, 0.90);
     box-shadow: 0 8px 26px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
@@ -701,7 +700,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button:is([aria-pressed="true"], [aria-selected="true"]) {
     background: var(--accent, var(--stnd-accent, #4c7ef3));
     border-color: transparent;
-    color: #ffffff;
+    color: var(--stnd-on-accent, #fff);
     font-weight: 600;
     box-shadow: 0 3px 10px color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
   }

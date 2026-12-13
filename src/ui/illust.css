@@ -4182,7 +4182,7 @@
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-bbi-char-card {
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--stnd-bg2);
 }
 
 .stm-bbi-char-card:hover {
@@ -4495,7 +4495,7 @@
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-director-mode-pill {
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--stnd-bg2);
 }
 
 .stm-director-mode-pill:hover {
@@ -4629,7 +4629,7 @@
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-prompt-mod-seg > button.active {
-  background: #ffffff;
+  background: var(--stnd-bg2);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 

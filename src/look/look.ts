@@ -95,6 +95,13 @@ export function accentColor(id = accentId.value): string {
   return (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).color;
 }
 
+/** StarPort resolves built-in, custom and derived accents to opaque RGB.
+ * Keep light ink where it meets 4.5:1, otherwise use dark ink on filled controls. */
+export function onAccent(accent: string): string {
+  const rgb = rgba(accent);
+  return rgb && contrast(rgb, [255, 255, 255]) < 4.5 ? '#000000' : '#ffffff';
+}
+
 export function applyLook(): void {
   const s = settings();
   lookOn.value = !!s.look;
@@ -125,7 +132,9 @@ export function applyLook(): void {
   solidSurface();
   if (shown && kind === 'warm' && accentId.value === AUTO_ACCENT_ID) root.style.setProperty('--stnd-accent-ink', WARM_ACCENT_INK);
   else root.style.removeProperty('--stnd-accent-ink');
-  root.style.setProperty('--stnd-accent', accentColor());
+  const accent = accentColor();
+  root.style.setProperty('--stnd-accent', accent);
+  root.style.setProperty('--stnd-on-accent', onAccent(accent));
 }
 
 /** 正文宽度的三档。只给三档、不给滑块：随手拖到很宽或很窄都不好读。 */
@@ -326,6 +335,7 @@ function solidSurface(): void {
 
   setVars([
     ['--stnd-accent', nextAccent],
+    ['--stnd-on-accent', onAccent(nextAccent)],
     ['--stn-t2', t3 > T3 ? `${Math.round(Math.max(T2, Math.min(1, t3 + 0.14)) * 100)}%` : ''],
     ['--stn-t3', t3 > T3 ? `${Math.round(t3 * 100)}%` : ''],
     ['--stm-surface-1', surface],

@@ -6101,15 +6101,12 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
     background: var(--ps-mob-canvas) !important;
   }
 
-  /* 仅内置「纯净浅昼」固定冷浅灰画布与纯白卡片；第三方浅色主题（绿/粉/暖纸等）直接沿用自身 --stnd-bg1/bg2 实底 */
+  /* 浅色系列共用 stn-look-light。取当前方案，不把其他浅色覆盖成冷灰。 */
   html.stn-look.stn-look-light .st-ps-window .st-ps-flat-manage {
-    --ps-mob-canvas: #f2f4f7;
-    --ps-mob-card: #ffffff;
-    --ps-mob-soft: #f6f8fb;
-    --manage-line: #e8ecf2;
-    --manage-edge: #d8dee8;
-    --manage-surface: #ffffff;
-    --manage-soft: #f6f8fb;
+    --manage-line: var(--stnd-hairline);
+    --manage-edge: var(--stnd-line);
+    --manage-surface: var(--ps-mob-card);
+    --manage-soft: var(--ps-mob-soft);
   }
 
   .st-ps-flat-manage .st-ps-pane-top {
@@ -6246,11 +6243,6 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
     box-sizing:border-box;
     gap:10px;
     min-width:0;
-  }
-  html.stn-look-light #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window.st-ps-flat-stitch-window {
-    background:#f2f4f7 !important;
-    --psf-surface:#fff;
-    --psf-soft:#f2f4f8;
   }
   #stm_ps_workbench_modal.stm-embedded-stitcher .st-ps-window.st-ps-flat-stitch-window > :is(.st-ps-stitch-flow-zone,.st-ps-body.is-flat-stitch) {
     background:var(--psf-surface) !important;

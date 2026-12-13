@@ -2,7 +2,7 @@
 dialog.sp-im-sheet {
   --im-bg:var(--stnd-bg1,#10131a); --im-card:var(--stnd-bg2,#181d27); --im-text:var(--stnd-text1,#eef2f8);
   --im-sub:var(--stnd-text2,#9aa4b5); --im-muted:var(--stnd-text3,#6e788a); --im-blue:var(--stnd-accent,#5e8ff7);
-  --im-soft:color-mix(in srgb,var(--im-text) 6%,var(--im-card)); --im-line:color-mix(in srgb,var(--im-text) 9%,var(--im-card));
+  --im-soft:var(--stnd-bg2-hover, color-mix(in srgb,var(--im-text) 5%,var(--im-card))); --im-line:color-mix(in srgb,var(--im-text) 9%,var(--im-card));
   --im-seg:var(--im-soft); --im-active:color-mix(in srgb,var(--im-text) 10%,var(--im-card));
   --im-shadow:0 1px 2px #0004; --im-danger:#f26b7a; --im-tint:color-mix(in srgb,var(--im-blue) 14%,transparent);
   position:fixed; inset:auto 0 0; width:min(100%,640px); max-width:100%; max-height:92vh; max-height:92dvh;
@@ -10,14 +10,20 @@ dialog.sp-im-sheet {
   background:var(--im-bg); color:var(--im-text); font:12.5px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
   text-align:left; text-shadow:none; overflow:hidden; box-shadow:0 -10px 32px #00000038;
 }
-html.stn-look-light dialog.sp-im-sheet {
-  --im-bg:#f2f4f7; --im-card:#fff; --im-soft:#f2f4f8; --im-line:#eaedf2; --im-text:#1c2230;
-  --im-sub:#667085; --im-muted:#8c95a6; --im-blue:#4c7ef3; --im-danger:#e04f5f;
-  --im-seg:#ebeff5; --im-active:#fff; --im-shadow:0 1px 2px #1018280a; --im-tint:#4c7ef31c;
+/* A sheet can be a body portal, outside .stn-sheet. Use the panel's opaque
+   native surfaces here too; the root --stnd-bg2 is translucent over chat. */
+html:not(.stn-look) dialog.sp-im-sheet {
+  --im-soft:color-mix(in srgb,var(--im-text) 5%,var(--im-card));
+  --stnd-bg1:var(--stm-surface-1, #121720);
+  --stnd-bg2:var(--stm-surface-2, #181f2c);
+  --stnd-bg2-hover:var(--stm-surface-2h, #20293a);
+  --stnd-text1:var(--stm-ink-1, #edf1f8);
+  --stnd-text2:var(--stm-ink-2, rgba(230,236,248,.7));
+  --stnd-text3:var(--stm-ink-3, rgba(202,214,238,.48));
 }
-html.stn-look:not(.stn-look-warm,.stn-look-light) dialog.sp-im-sheet {
-  --im-bg:#10131a; --im-card:#181d27; --im-soft:#222836; --im-line:#272e3d; --im-text:#eef2f8;
-  --im-sub:#9aa4b5; --im-muted:#6e788a; --im-blue:#5e8ff7; --im-seg:#202634; --im-active:#2c3446;
+html[data-stm-surface="light"] dialog.sp-im-sheet {
+  --im-danger:#e04f5f; --im-shadow:0 1px 2px #1018280a;
+  --im-active:var(--im-card);
 }
 dialog.sp-im-sheet[open] {display:flex;flex-direction:column}
 dialog.sp-im-sheet.is-full {height:92vh;height:92dvh}
@@ -44,7 +50,7 @@ dialog.sp-im-sheet::backdrop {background:rgba(10,14,24,.48);backdrop-filter:blur
   font:inherit;font-size:12px;font-weight:600;cursor:pointer;height:30px;white-space:nowrap;flex:none;text-shadow:none;
 }
 .sp-im-sheet button:disabled {opacity:.55;cursor:default}
-.sp-im-sheet .sp-im-btn.primary,.sp-im-sheet .sp-im-chip[aria-pressed=true] {background:var(--im-blue);color:#fff}
+.sp-im-sheet .sp-im-btn.primary,.sp-im-sheet .sp-im-chip[aria-pressed=true] {background:var(--im-blue);color:var(--stnd-on-accent,#fff)}
 .sp-im-sheet .sp-im-btn.danger {background:color-mix(in srgb,var(--im-danger) 12%,transparent);color:var(--im-danger)}
 .sp-im-sheet .sp-im-btn.tint {background:var(--im-tint);color:var(--im-blue)}
 .sp-im-sheet .sp-im-btn.sm {height:26px;padding:0 8px;font-size:11.5px;border-radius:8px}
@@ -68,7 +74,7 @@ dialog.sp-im-sheet select.sp-im-input {height:34px;padding:0 26px 0 10px}
 .sp-im-sheet .sp-im-seg > button {flex:1;height:28px;padding:0 4px;background:none;color:var(--im-sub);font-size:11.5px;border-radius:8px;overflow:hidden;text-overflow:ellipsis}
 .sp-im-sheet .sp-im-seg > button[aria-pressed=true] {background:var(--im-active);box-shadow:0 1px 3px #10182814;color:var(--im-text)}
 .sp-im-sheet .sp-im-seg.blue {background:var(--im-card)}
-.sp-im-sheet .sp-im-seg.blue > button[aria-pressed=true] {background:var(--im-blue);color:#fff;box-shadow:none}
+.sp-im-sheet .sp-im-seg.blue > button[aria-pressed=true] {background:var(--im-blue);color:var(--stnd-on-accent,#fff);box-shadow:none}
 .sp-im-sheet .sp-im-chips {display:flex;flex-wrap:wrap;gap:6px}
 .sp-im-sheet .sp-im-chip {height:28px;border-radius:8px;font-size:11.5px;font-weight:500;max-width:100%;overflow:hidden}
 .sp-im-sheet .sp-im-chip span {max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

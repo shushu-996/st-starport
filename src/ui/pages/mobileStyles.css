@@ -7,9 +7,6 @@
   min-width:0;border-radius:15px;background:var(--studio-card);color:var(--studio-ink);
   font-size:13px;line-height:1.5;box-shadow:0 1px 2px #10182809;
 }
-html.stn-look-light .ms-styles {
-  --ms-sub:#657186;--ms-tools:#f1f5fe;--ms-tools-text:#385894;--ms-accent:#346ae2;
-}
 .ms-styles * {box-sizing:border-box;min-width:0}
 .ms-styles button {
   appearance:none;padding:0;margin:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;
@@ -77,19 +74,16 @@ html.stn-look-light .ms-styles {
 .sp-im-styles-grid .sp-im-btn.icon[aria-pressed=true] {color:#fde047}
 .sp-im-styles-grid .sp-im-link {position:absolute;bottom:8px;right:9px;font-size:11px}
 .sp-im-style-check {flex:none;width:14px;height:14px;border-radius:3px;line-height:14px;font-size:11px;text-align:center;background:var(--im-card);border:1px solid var(--im-muted)}
-.sp-im-style-pick[aria-pressed=true] .sp-im-style-check {background:var(--im-blue);color:#fff;border:none}
+.sp-im-style-pick[aria-pressed=true] .sp-im-style-check {background:var(--im-blue);color:var(--stnd-on-accent,#fff);border:none}
 .sp-im-styles-grid .sp-im-style-check {position:absolute;top:62px;left:8px;z-index:1}
 
 /* 复用原勾选器的同名处理、分组和批量按钮；只在手机画风页使用抽屉外观。 */
 @media (max-width:899px), (pointer: coarse) and (hover: none) {
   .sp-illust-style-transfer.stm-style-editor-backdrop {
-    --tr-bg:var(--stnd-bg1,#10131a);--tr-card:var(--stnd-bg2,#181d27);--tr-text:var(--stnd-text1,#eef2f8);
-    --tr-sub:var(--stnd-text2,#9aa4b5);--tr-blue:var(--stnd-accent,#5e8ff7);
+    --tr-bg:var(--stm-surface-1,var(--stnd-bg1));--tr-card:var(--stm-surface-2,var(--stnd-bg2));--tr-text:var(--stm-ink-1,var(--stnd-text1));
+    --tr-sub:var(--stm-ink-2,var(--stnd-text2));--tr-blue:var(--stnd-accent,#5e8ff7);
     --tr-tint:color-mix(in srgb,var(--tr-blue) 12%,var(--tr-card));
     align-items:flex-end;padding:0;
-  }
-  html.stn-look-light .sp-illust-style-transfer {
-    --tr-bg:#f2f4f7;--tr-card:#fff;--tr-text:#1c2230;--tr-sub:#667085;--tr-blue:#426fdb;
   }
   .sp-illust-style-transfer .stm-lib-backup-modal {
     width:min(100%,640px);height:92dvh;padding:0 10px;gap:9px;border:0;border-radius:20px 20px 0 0;

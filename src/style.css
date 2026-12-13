@@ -2366,7 +2366,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 }
 
 /* 开启内置适配美化 · 午夜深海时，启用精确冷调午夜灰阶 */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost, :where(dialog.sp-im-sheet, .sp-illust-style-transfer)) {
   --stnd-bg1: #0b0f17;
   --stnd-bg2: #151c29;
   --stnd-bg2-hover: #1d2637;
@@ -2634,7 +2634,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stn-header-tabs .stn-tabs.stm-constellation-tabs button.active {
   color: var(--t1);
-  background: #ffffff;
+  background: var(--stm-surface-2, var(--stnd-bg2, #ffffff));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
@@ -4391,6 +4391,20 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
   -webkit-user-select: none;
 }
 
+/* 选中文字后的悬浮操作条直接挂在 body，不经过星港面板。 */
+html.stn-look .stm-sel-pill {
+  background: var(--stnd-bg2);
+  color: var(--stnd-text1);
+  border-color: var(--stnd-line);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+html.stn-look .stm-sel-pill-act { color: inherit; }
+html.stn-look .stm-sel-pill-act:hover { background: var(--stnd-bg2-hover); }
+html.stn-look .stm-sel-pill-sep { background: var(--stnd-line); }
+html.stn-look .stm-sel-pill-act > :is(.stm-sel-pill-star, .stm-sel-pill-pal, .stm-sel-pill-mark, .stm-sel-pill-layers, .stm-sel-pill-voice) {
+  color: var(--stnd-accent);
+}
+
 .stm-sel-pill[hidden] {
   display: none !important;
 }
@@ -4637,7 +4651,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-nb-scope-strip button.active {
-  background: #ffffff;
+  background: var(--stm-surface-2, var(--stnd-bg2, #ffffff));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
@@ -4865,7 +4879,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  background: var(--bg1, #171920);
+  background: var(--stnd-bg1, #171920);
   border: 1px solid var(--hair, rgba(255, 255, 255, 0.1));
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5);
   color: var(--t1, #ececf1);
@@ -6075,7 +6089,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_ps_workbench_modal.stm-embedded-stitcher :is(.st-ps-domain-btn.is-active, .st-ps-picker-tab.is-active, .st-ps-nav-btn.is-active) {
-  background: #ffffff !important;
+  background: var(--g2, #ffffff) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
 }
 
@@ -6560,7 +6574,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stm-pquick-scope-seg button.active {
-  background: #ffffff;
+  background: var(--stm-surface-2, var(--stnd-bg2, #ffffff));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
@@ -7178,7 +7192,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-view-seg-btn.active,
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .stn-header-tabs .stn-tabs.stm-constellation-tabs button.active {
-  background: #ffffff !important;
+  background: var(--stm-surface-2, var(--stnd-bg2, #ffffff)) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10) !important;
 }
 
@@ -9324,30 +9338,34 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .
   --ps-danger-bg: #fbe9e7;
 }
 
-html.stn-look.stn-look-light .st-ps-async-dialog {
+/* 分组、确认、全屏编辑直接挂在 body；不能依赖工作台内的简写变量。 */
+html.stn-look dialog.st-ps-async-dialog[open] {
+  --ps-bg-card: var(--stnd-bg2);
+  --accent: var(--stnd-accent);
+  --ps-ice: var(--stnd-accent);
+  --g2: var(--stnd-bg2);
+  --g2h: var(--stnd-bg2-hover);
+  --g3: var(--stnd-bg3);
+  --hair: var(--stnd-hairline);
+  --t1: var(--stnd-text1);
+  --t2: var(--stnd-text2);
+  --t3: var(--stnd-text2);
   --ps-bg-surface-raised: var(--stnd-bg2);
   --ps-bg-input: var(--stnd-bg1);
   --ps-bg-button: var(--stnd-bg2);
   --ps-bg-button-hover: var(--stnd-bg2-hover);
   --ps-text-main: var(--stnd-text1);
+  --ps-text-button: var(--stnd-text1);
+  --ps-text-bright: var(--stnd-text1);
+  --ps-text-on-bright: var(--stnd-bg2);
   --ps-text-dim: var(--stnd-text2);
   --ps-text-muted: var(--stnd-text2);
-  --ps-overlay-soft: rgb(0 0 0 / .35);
-}
-
-html.stn-look.stn-look-warm .st-ps-async-dialog {
-  --ps-bg-surface-raised: var(--stnd-bg2);
-  --ps-bg-input: var(--stnd-bg1);
-  --ps-bg-button: var(--stnd-bg2);
-  --ps-bg-button-hover: var(--stnd-bg2-hover);
-  --ps-text-main: var(--stnd-text1);
-  --ps-text-dim: var(--stnd-text2);
-  --ps-text-muted: var(--stnd-text2);
+  --ps-border-subtle: var(--stnd-hairline);
   --ps-border-strong: var(--stnd-line);
-  --ps-overlay-soft: rgba(49, 36, 21, 0.36);
+  --ps-border-input: var(--stnd-line);
 }
 
-:is(html[data-stm-surface="dark"]:not(.stn-look), html.stn-look:not(.stn-look-light, .stn-look-warm)) .st-ps-async-dialog {
+html[data-stm-surface="dark"]:not(.stn-look) .st-ps-async-dialog {
   --ps-bg-surface-raised: #161d2b;
   --ps-bg-input: #101620;
   --ps-bg-button: #222b3a;
@@ -9386,7 +9404,7 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   border-color: var(--stnd-line, rgba(40, 38, 34, 0.18));
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-group-picker-dialog .st-ps-grp-option.is-selected {
+:is(html[data-stm-surface="light"], html.stn-look) .st-ps-group-picker-dialog .st-ps-grp-option.is-selected {
   background: color-mix(in srgb, var(--ps-ice) 11%, transparent);
   border-color: color-mix(in srgb, var(--ps-ice) 34%, transparent);
 }
@@ -9403,9 +9421,9 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
   border-color: var(--hair, rgba(40, 38, 34, 0.1));
 }
 
-:is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-group-picker-dialog .st-ps-grp-create-card.is-active {
+:is(html[data-stm-surface="light"], html.stn-look) .st-ps-group-picker-dialog .st-ps-grp-create-card.is-active {
   background: var(--g2, #ffffff);
-  border-color: rgba(61, 104, 184, 0.34);
+  border-color: color-mix(in srgb, var(--accent, #3d68b8) 34%, transparent);
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-group-picker-dialog .st-ps-grp-create-trigger {
@@ -9419,7 +9437,7 @@ html.stn-look.stn-look-warm .st-ps-async-dialog {
 }
 
 :is(html[data-stm-surface="light"], html.stn-look:is(.stn-look-light, .stn-look-warm)) .st-ps-group-picker-dialog :is(.st-ps-grp-search-input, .st-ps-grp-new-input):focus {
-  background: #ffffff !important;
+  background: var(--ps-bg-surface-raised, #ffffff) !important;
   border-color: var(--accent, #3d68b8) !important;
 }
 
