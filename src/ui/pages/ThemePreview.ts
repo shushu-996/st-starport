@@ -1,3 +1,6 @@
+import {previewCssLimit} from './ThemePreviewCss';
+import {inlineOrnaments} from './nativePreview/ornaments';
+import {loadPreviewAssets} from './nativePreview/assets';
 import type {StTheme} from '../../look/look';
 import {isTrtHost} from '../../tools/trtThemeBatch';
 import {cacheThemePreview} from '../../tools/themePreviewThumb';
@@ -5,8 +8,26 @@ import {previewStyle, type PreviewPalette} from './ThemePreviewStyle';
 import {hasLens, lensPalette, nativeDocument} from './nativePreview';
 
 const heads = ['聊天','预设','角色选择'];
-export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined, onClose:()=>void) {
-  const style = previewStyle(theme,mods), trt = isTrtHost();
+export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined, onClose:()=>void, displayedHosts:readonly string[]) {
+  const trt = isTrtHost();
+  const controller = new AbortController();
+  // One bounded load per open, shared by tab switches. Never called by the
+  // list or batch thumbnails. Only local resources survive into srcdoc.
+  async function prepare() {
+    const source=typeof theme.custom_css==='string' ? theme.custom_css.slice(0,previewCssLimit) : '';
+    try {
+      const assets=await loadPreviewAssets(source,controller.signal,displayedHosts);
+      if (controller.signal.aborted) return;
+      const art=await inlineOrnaments(assets.css,controller.signal);
+      if (controller.signal.aborted) return;
+      const style=previewStyle({...theme,custom_css:art.css},mods);
+      return {...style, custom:!!source.trim() || style.custom, css:art.styles+assets.fonts+style.css,
+        partial:!!(assets.skipped || art.skipped), remote:assets.loaded>0};
+    } catch {
+      if (!controller.signal.aborted) return {...previewStyle(theme,mods),partial:true,remote:false};
+    }
+  }
+  let pending:ReturnType<typeof prepare>|undefined;
   const dialog = document.createElement('dialog');
   dialog.dataset.stnThemePreview = '';
   dialog.setAttribute('aria-label','主题预览');
@@ -41,6 +62,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const close=()=>{
     if (closed) return;
     closed=true;
+    controller.abort();
     if (dialog.open && dialog.close) dialog.close();
     dialog.remove();
     onClose();
@@ -57,16 +79,20 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox','');
     status.style.display='grid';
-    status.textContent='正在载入酒馆示例…';
+    status.textContent='正在加载主题素材…';
     frame.referrerPolicy='no-referrer';
     frame.title='酒馆示例 · '+heads[tab];
-    footer.textContent=lens?'静态示例 · Lens '+lensPalette(theme).label+'配色 · 不加载外链':'静态示例 · 不加载外链或扩展，不切换当前主题';
+    footer.textContent='静态示例 · 仅加载主题图片与字体，不切换当前主题';
     if (!('srcdoc' in frame) || !('sandbox' in frame)) {
       status.textContent='当前浏览器不支持隔离预览。';
       return;
     }
+    const style=await (pending ??= prepare());
+    if (!style || closed || pass!==revision || !dialog.isConnected) return;
+    const detail=style.partial?'部分素材未载入':style.remote?'已加载主题素材':'不切换当前主题';
+    footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail;
     if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {
-      status.textContent=style.custom?'无法离线预览这套美化的样式。':'未读到可预览的主题数据。';
+      status.textContent=style.custom?'未能载入这套美化的样式。':'未读到可预览的主题数据。';
       return;
     }
     let html: string;

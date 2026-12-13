@@ -1,3 +1,4 @@
+import { previewAssetHosts } from './nativePreview/assets';
 import { ThemePreviewThumbnail } from './ThemePreviewThumbnail';
 import { ThemePreviewBatch } from './ThemePreviewBatch';
 import { previewStyle } from './ThemePreviewStyle';
@@ -2230,12 +2231,14 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
     try {
       const { openThemePreview } = await import('./ThemePreview');
       if (button.isConnected && previewClose.current === pending) {
-        previewClose.current = openThemePreview(t, palMod, () => { previewClose.current = null; });
+        previewClose.current = openThemePreview(t, palMod, () => { previewClose.current = null; }, assetHosts);
       }
     } catch { toast('error', '预览无法打开，请刷新页面后重试。'); }
     finally { if (previewClose.current === pending) previewClose.current = null; }
   };
   const css = t?.custom_css?.trim() ?? '';
+  const assetHosts = useMemo(() => previewAssetHosts(t?.custom_css ?? ''), [t?.custom_css]);
+  const previewNotice = assetHosts.length ? '预览将联网加载素材：' + assetHosts.join('、') : undefined;
   const palMod = themeModsMap.value[name]?.palette;
   const hasPalMod = Boolean(
     palMod && (palMod.blurTint || palMod.chatTint || palMod.mainText || palMod.italicsText || palMod.quoteText),
@@ -2300,7 +2303,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
         note={lookOn.value && t ? LOOK_COPY.willTurnOff : undefined}
         primaryAction={t && (
           <button type="button" class="stn-btn stn-btn-small stm-accent-soft-btn" disabled={busy}
-            aria-haspopup="dialog" style={{flex:'1 1 0',minWidth:0,minHeight:36,justifyContent:'center',gap:5}}
+            aria-haspopup="dialog" aria-description={previewNotice} style={{flex:'1 1 0',minWidth:0,minHeight:36,justifyContent:'center',gap:5}}
             onClick={e => void preview(e.currentTarget)}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12S5.5 5 12 5 22 12 22 12 18.5 19 12 19 2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
             预览
@@ -2354,6 +2357,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
             )}
           </div>
         )}
+        {previewNotice && <div class="stm-detail-sym-note" style={{overflowWrap:'anywhere'}}>{previewNotice}</div>}
       </SymmetricDetailHead>
       {!t && !themesLoading.value && <div class="stn-warn">找不到这个主题，可能已被删除。</div>}
       <ThemeBindScriptsSection themeName={name} />

@@ -1,0 +1,180 @@
+// Deliberately separate from the theme list, batch renderer and host networking.
+// This is a browser CORS fetch, never a native HTTP bridge or server proxy.
+import { previewCssLimit } from '../ThemePreviewCss';
+
+const MiB = 1024 * 1024;
+const maxImages = 20, maxOrigins = 3, fontParts = 6;
+const imageType = /\.(?:png|jpe?g)$/i;
+const cssType = /\.css$/i;
+type Asset = { url:string; font:boolean; slot:number };
+type Plan = { urls:Map<string,Asset>; hosts:Set<string>; skipped:number };
+const resources = /@import\s+(?:url\(\s*)?["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)?\s*;|url\(\s*["']?(https:\/\/[^\s"')]{1,512})["']?\s*\)/gi;
+
+export function staticAssetUrl(raw:string): URL | undefined {
+  // No queries/fragments, auth, custom ports, escaped separators, noncanonical
+  // addresses, dot segments, single-label/internal names or local origins.
+  if (raw.length>512 || !/^https:\/\/[a-z0-9.-]+\/(?:[a-z0-9_@+.-]+\/)*[a-z0-9_+.-]+$/i.test(raw)) return;
+  try {
+    const u = new URL(raw), h=u.hostname;
+    if (u.href !== raw || h.length>253 || !/\.[a-z]{2,24}$/.test(h) ||
+        h.split('.').some(l=>!l || l.length>63 || l.startsWith('-') || l.endsWith('-') || l.startsWith('xn--')) ||
+        /(?:^|\.)(?:localhost|local|localdomain|home|lan|corp|internal|intranet|arpa|invalid|test|example|onion|private|nip\.io|sslip\.io|localtest\.me|lvh\.me)$/.test(h) ||
+        (typeof location !== 'undefined' && h===location.hostname)) return;
+    return u;
+  } catch { return; }
+}
+
+function plan(css:string): Plan {
+  const urls = new Map<string,Asset>(), hosts = new Set<string>();
+  let images=0, sheet=false, skipped=0;
+  const source = css.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,'');
+  for (const m of source.matchAll(resources)) {
+    const raw=m[1] || m[2], font=!!m[1];
+    if (urls.has(raw)) continue;
+    const u=staticAssetUrl(raw);
+    if (!u || (!hosts.has(u.hostname) && hosts.size>=maxOrigins) ||
+        (font ? sheet || !cssType.test(u.pathname) : images>=maxImages || !imageType.test(u.pathname))) {
+      skipped++;
+      continue;
+    }
+    if (font) sheet=true;
+    hosts.add(u.hostname);
+    urls.set(raw,{url:raw,font,slot:font ? -1 : images++});
+  }
+  return {urls,hosts,skipped};
+}
+export const previewAssetHosts = (css:string):string[] => [...plan(css).hosts];
+
+type Budget = { left:number };
+async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal) {
+  if (signal.aborted || budget.left<=0) return;
+  const response=await fetch(url,{ mode:'cors', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal });
+  const type=(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const length=Number(response.headers.get('content-length'));
+  if (!response.ok || response.redirected || response.type!=='cors' || !mime.test(type) ||
+      length>Math.min(max,budget.left) || !response.body) {
+    await response.body?.cancel();
+    return;
+  }
+  const reader=response.body.getReader();
+  const chunks:Uint8Array[]=[];
+  let bytes=0;
+  try {
+    for (;;) {
+      const {value,done}=await reader.read();
+      if (done) break;
+      bytes+=value.byteLength;
+      budget.left-=value.byteLength;
+      if (signal.aborted || bytes>max || budget.left<0) { await reader.cancel(); return; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  if (!bytes) return;
+  const data=new Uint8Array(bytes);
+  let offset=0;
+  for (const chunk of chunks) { data.set(chunk,offset); offset+=chunk.length; }
+  return {data,type};
+}
+
+function encode(data:Uint8Array) {
+  let bytes='';
+  for (let i=0;i<data.length;i+=8192) bytes+=String.fromCharCode(...data.subarray(i,i+8192));
+  return btoa(bytes);
+}
+function validSize(w:number,h:number) {
+  return w>0 && h>0 && w<=4096 && h<=4096 && w*h<=6*MiB;
+}
+export function staticImage(data:Uint8Array,type:string) {
+  if (data.length<32) return false;
+  const v=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  if (type==='image/png') {
+    if (v.getUint32(0)!==0x89504e47 || v.getUint32(4)!==0x0d0a1a0a || v.getUint32(8)!==13 ||
+      v.getUint32(12)!==0x49484452 || !validSize(v.getUint32(16),v.getUint32(20))) return false;
+    for (let i=8;i+12<=data.length;) {
+      const tag=v.getUint32(i+4);
+      if (tag===0x6163544c) return false; // animated PNG
+      i+=v.getUint32(i)+12;
+      if (tag===0x49454e44) return i===data.length;
+    }
+    return false;
+  }
+  if (type!=='image/jpeg' || v.getUint16(0)!==0xffd8 || v.getUint16(data.length-2)!==0xffd9) return false;
+  for (let i=2;i+9<data.length && data[i]===255;) {
+    const marker=data[i+1], size=v.getUint16(i+2);
+    if (size<2 || i+2+size>data.length || marker===218) return false;
+    if (marker===192 || marker===194) return size>=8 && validSize(v.getUint16(i+7),v.getUint16(i+5));
+    i+=size+2;
+  }
+  return false;
+}
+
+// Imported CSS is never injected. Reconstruct regular WOFF2 faces only, with
+// same-directory filenames. Pick the ranges covering the most sample text.
+const letters=Array.from(new Set('江屿你今天夜里纸袋风吹过为什么海面时间我听见了一个不会聊天角色选择预设发送消息的有是不就在着这来好吗1234567890')).map(c=>c.codePointAt(0)!);
+export function fontCandidates(css:string, sheet:string) {
+  const candidates=new Map<string,{url:string; family:string; range:string; score:number}>();
+  if (!staticAssetUrl(sheet)) return [];
+  for (const m of css.matchAll(/@font-face\s*\{([^{}]{1,16384})\}/gi)) {
+    const block=m[1];
+    const family=/\bfont-family\s*:\s*["']?([\w \u3400-\u9fff-]{1,64})["']?\s*(?:;|$)/i.exec(block)?.[1]?.trim();
+    const name=/url\(\s*["']?(?:\.\/)?([a-z0-9_-]{1,100}\.woff2)["']?\s*\)/i.exec(block)?.[1];
+    if (!family || !name) continue;
+    const range=/\bunicode-range\s*:\s*([^;]+)/i.exec(block)?.[1].trim() || '';
+    const spans=range ? range.split(',').map(s=>/^U\+([a-f\d]{1,6})(?:-([a-f\d]{1,6}))?$/i.exec(s.trim())) : [];
+    if (spans.some(r=>!r)) continue;
+    const score=letters.filter(cp=>!spans.length || spans.some(r=>r && parseInt(r[1],16)<=cp && cp<=parseInt(r[2]||r[1],16))).length;
+    if (score) candidates.set(name,{url:new URL(name,sheet).href,family,range,score});
+  }
+  return [...candidates.values()].sort((a,b)=>b.score-a.score).slice(0,fontParts);
+}
+export function validWoff2(data:Uint8Array) {
+  if (data.length<48) return false;
+  const v=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  return v.getUint32(0)===0x774f4632 && v.getUint32(8)===data.length && v.getUint32(16)>0 && v.getUint32(16)<=4*MiB;
+}
+
+export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[]) {
+  const css=raw.slice(0,previewCssLimit);
+  const p=plan(css), images=new Map<string,string>();
+  const imageBudget={left:8*MiB}, fontBudget={left:MiB};
+  const control=new AbortController(), stop=()=>control.abort();
+  if (signal.aborted) stop();
+  signal.addEventListener('abort',stop,{once:true});
+  const timer=setTimeout(stop,10000);
+  const tasks=Array.from(p.urls.values()).sort((a,b)=>a.slot-b.slot);
+  let fonts='';
+  async function worker() {
+    while (tasks.length && !control.signal.aborted) {
+      const a=tasks.shift()!;
+      if (displayedHosts && !displayedHosts.includes(new URL(a.url).hostname)) continue;
+      try {
+        if (a.font) {
+          const sheet=await read(a.url,/^text\/css$/,192*1024,fontBudget,control.signal);
+          if (!sheet) continue;
+          for (const f of fontCandidates(new TextDecoder().decode(sheet.data),a.url)) {
+            if (control.signal.aborted) break;
+            try {
+              const w=await read(f.url,/^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/,256*1024,fontBudget,control.signal);
+              if (!w || !validWoff2(w.data)) continue;
+              fonts+='@font-face{font-family:"'+f.family+'";src:url(data:font/woff2;base64,'+encode(w.data)+') format("woff2");font-display:swap;'
+                +(f.range?'unicode-range:'+f.range+';':'')+'}';
+            } catch { /* A missing subset leaves system fallback glyphs. */ }
+          }
+        } else {
+          const file=await read(a.url,/^image\/(?:png|jpeg)$/,2*MiB,imageBudget,control.signal);
+          if (file && staticImage(file.data,file.type)) images.set(a.url,'url("data:'+file.type+';base64,'+encode(file.data)+'")');
+        }
+      } catch { /* A blocked or unavailable host must not prevent preview. */ }
+    }
+  }
+  try { await Promise.all([worker(),worker(),worker()]); }
+  finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
+  const loaded=images.size+Number(!!fonts);
+  const vars:string[]=[];
+  for (const [url,value] of images) vars.push('--stn-preview-img-'+p.urls.get(url)!.slot+':'+value);
+  return {
+    css:css.replace(resources,(_,imported:string,url:string)=>imported?'':images.has(url)?'var(--stn-preview-img-'+p.urls.get(url)!.slot+')':'none'),
+    fonts:fonts+(vars.length?':root{'+vars.join(';')+'}':''),
+    loaded, skipped:p.skipped+p.urls.size-loaded,
+  };
+}

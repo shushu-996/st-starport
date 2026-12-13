@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.176.js",
-  "css": "dist/style-3.3.2-test.176.css",
+  "js": "dist/entry-3.3.2-test.177.js",
+  "css": "dist/style-3.3.2-test.177.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.176",
+  "version": "3.3.2-test.177",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 优化第三方主题预览，聊天、预设和角色选择更贴近酒馆原生界面。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 优化第三方主题预览，点开时尝试加载外部图片等静态资源，不影响列表和批量示意图。"
 }

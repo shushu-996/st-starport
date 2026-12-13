@@ -1,0 +1,58 @@
+import { describe,it,expect,vi,afterEach } from 'vitest';
+import { fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
+
+const sheet='https://font.example.org/font/result.css';
+const image='https://cdn.example.org/a.png';
+const input='@import url("'+sheet+'"); :root{--photo:url("'+image+'")}';
+const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aE8AAAAASUVORK5CYII='),x=>x.charCodeAt(0));
+const face='@font-face{font-family:"My Font";src:local("My Font"),url("./abc.woff2")format("woff2");unicode-range:U+4E00-9FFF;}';
+function response(data:Uint8Array,type:string) {
+  const r=new Response(Uint8Array.from(data),{headers:{'Content-Type':type}});
+  return Object.defineProperty(r,'type',{value:'cors'});
+}
+afterEach(()=>vi.unstubAllGlobals());
+describe('on-click preview assets',()=>{
+  it('lists bounded, deduplicated hosts without making any requests',()=>{
+    const request=vi.fn(); vi.stubGlobal('fetch',request);
+    expect(previewAssetHosts(input+input+'a{background:url(https://third.example.org/i.jpg)}b{background:url(https://fourth.example.org/i.jpg)}')).toEqual(['font.example.org','cdn.example.org','third.example.org']);
+    expect(request).not.toHaveBeenCalled();
+  });
+  it('does not admit private, same-host, non-HTTPS or parameterized addresses',()=>{
+    vi.stubGlobal('location',{hostname:'host.example.org'});
+    for(const host of ['127.0.0.1','[::1]','local','a.local','a.localhost','a.home.arpa','x.internal','host.example.org','cdn.example.org:8443','a@cdn.example.org']) {
+      expect(staticAssetUrl('https://'+host+'/a.png')).toBeUndefined();
+    }
+    for(const value of ['http://cdn.example.org/a.png',image+'?q=1',image+'#a',image+'/../b.png','/a.png']) expect(staticAssetUrl(value)).toBeUndefined();
+  });
+  it('imports only same-directory subsets for static sample text',()=>{
+    const extra=face.replace('./abc','../secret')+face.replace('./abc','https://other.example.org/face')+face.replace('4E00-9FFF','370-3FF').replace('abc','greek');
+    expect(fontCandidates(face+extra,sheet).map(v=>v.url)).toEqual(['https://font.example.org/font/abc.woff2']);
+    expect(validWoff2(png)).toBe(false);
+    expect(staticImage(png,'image/png')).toBe(true);
+    const huge=png.slice();huge[16]=10;
+    expect(staticImage(huge,'image/png')).toBe(false);
+    expect(staticImage(new TextEncoder().encode('<svg/>'),'image/png')).toBe(false);
+  });
+  it('rebuilds data-only output and never injects third-party styles or redirects',async()=>{
+    const css=face+'body{color:red}@import url("https://fourth.example.org/font.css");';
+    const request=vi.fn(async(url:string, _init:RequestInit)=>url===sheet ? response(new TextEncoder().encode(css),'text/css') : response(png,'image/png'));
+    vi.stubGlobal('fetch',request);
+    const result=await loadPreviewAssets(input,new AbortController().signal);
+    expect(result.loaded).toBe(1);
+    expect(result.css).toContain('var(--stn-preview-img-0)');
+    expect(result.fonts).toContain('data:image/png;base64,');
+    expect(result.fonts+result.css).not.toMatch(/https:|@import|body\{/);
+    expect(request).toHaveBeenCalledTimes(3);
+    for(const [,init] of request.mock.calls) expect(init).toMatchObject({mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  });
+  it('honors displayed hosts, cancellation and a declined CORS response',async()=>{
+    const request=vi.fn(async()=>{throw new TypeError('blocked')});
+    vi.stubGlobal('fetch',request);
+    const c=new AbortController();
+    expect((await loadPreviewAssets(input,c.signal,['cdn.example.org'])).loaded).toBe(0);
+    expect(request).toHaveBeenCalledTimes(1);
+    c.abort();
+    await loadPreviewAssets(input,c.signal);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
