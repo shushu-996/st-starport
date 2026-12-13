@@ -5,7 +5,7 @@ import {isTrtHost} from '../../tools/trtThemeBatch';
 import {previewPictures} from './nativePreview/assets';
 import {thumbOwner,cacheThemePreview} from '../../tools/themePreviewThumb';
 import {previewStyle,previewSurface,type PreviewPalette} from './ThemePreviewStyle';
-import {hasLens, lensPalette, nativeDocument} from './nativePreview';
+import {hasLens, nativeDocument} from './nativePreview';
 
 const heads = ['聊天','预设','角色选择'];
 export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined, onClose:()=>void, displayedHosts:readonly string[]) {
@@ -31,7 +31,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     header button{text-align:left}header span{text-align:right;font-size:12px;color:var(--quiet,#b7c7d8)}nav{display:flex;padding:3px;border-radius:12px;margin:0 12px 10px;background:var(--track,#0003)}
     nav button{flex:1;border-radius:9px;min-height:34px}button[aria-pressed=true]{font-weight:600;background:var(--surface,#40556e)}
     iframe{display:block;border:0;flex:1;width:100%;min-height:0}
-    section>p{flex:1;display:grid;place-items:center;text-align:center;margin:0 14px}footer{padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;font-size:12px;color:var(--quiet,#c1d2e4)}
+    section>p{flex:1;display:grid;place-items:center;text-align:center;margin:0 14px}footer{height:env(safe-area-inset-bottom)}
   </style><section><header><button type="button" aria-label="返回主题详情">‹ 返回</button><b></b><span>仅预览</span></header><nav aria-label="预览场景"></nav><p role="status"></p><footer></footer></section>`;
   const section=root.querySelector('section')!, footer=root.querySelector('footer')!, nav=root.querySelector('nav')!;
   // The preview belongs to the selected theme, not the user's active one.
@@ -45,7 +45,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const back=root.querySelector('button')!;
   const status=root.querySelector('p')!;
   const lens = hasLens(theme);
-  let closed=false, cached=false, revision=0, saved='';
+  let closed=false, cached=false, revision=0;
   const releaseFrame=()=>{
     const frame=section.querySelector('iframe');
     if (!frame) return;
@@ -77,10 +77,9 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox','');
     status.style.display='grid';
-    status.textContent='正在加载主题素材…';
+    status.textContent='正在加载…';
     frame.referrerPolicy='no-referrer';
     frame.title='酒馆示例 · '+heads[tab];
-    footer.textContent='静态示例 · 仅加载主题图片与字体，不切换当前主题';
     if (!('srcdoc' in frame) || !('sandbox' in frame)) {
       status.textContent='当前浏览器不支持隔离预览。';
       return;
@@ -102,7 +101,6 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
         interim.srcdoc=html;
         section.insertBefore(interim,footer);
         status.style.display='none';
-        footer.textContent='静态示例 · 正在加载外部素材…';
       } catch { /* Continue with the final document. */ }
     },600);
     const style=await (pending ??= preparePreview(theme,mods,controller.signal,displayedHosts,'viewer',pictures));
@@ -110,8 +108,6 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     if (!style || !current()) return;
     clearTimeout(draftTimer);
     paint(style.palette);
-    const detail=style.partial?(style.missing || '部分素材')+'未完全载入'+(style.outage?'（503）':''):style.remote?'已加载主题素材':'不切换当前主题';
-    footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail+saved;
     if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {
       releaseFrame();
       status.style.display='grid';
@@ -131,22 +127,16 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     }
     if (!current()) return;
     releaseFrame();
-    frame.onload=()=>{
-      if (closed || pass!==revision || !frame.isConnected) return;
-      status.style.display='none';
-      if (cached) return;
-      cached=true;
-      // Queue at first paint, not in a later animation frame. Closing now
-      // cancels network work but cannot discard the already prepared CSS.
-      void cacheThemePreview(theme,style.palette,controller.signal,displayedHosts,style).catch(()=>'未保存').then(msg=>{
-        if (closed || !msg) return;
-        saved=' · '+msg;
-        footer.textContent+=saved;
-      });
-    };
     try {
       frame.srcdoc=html;
       section.insertBefore(frame,footer);
+      status.style.display='none';
+      // The static capture only needs the prepared CSS. Waiting for the
+      // viewer load event would let one slow decoration prevent all saving.
+      if (!cached) {
+        cached=true;
+        void cacheThemePreview(theme,style.palette,controller.signal,displayedHosts,style).catch(()=>undefined);
+      }
     } catch { status.style.display='grid'; status.textContent='无法打开隔离预览。'; }
   }
   heads.forEach((label,i)=>{

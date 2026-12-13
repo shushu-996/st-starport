@@ -150,3 +150,13 @@ it('recovers pending mask and layered position shorthands from CSSOM',()=>{
   expect(sample).toContain('mask:var(--ink) center / contain no-repeat');
   expect(sample).toContain('background-position:5px 9px, var(--offset) center');
 });
+
+it('skips a full-screen fading intro but keeps persistent artwork and buttons',()=>{
+  const props={position:'fixed',width:'100vw',height:'100vh','animation-name':'intro','animation-fill-mode':'forwards'};
+  fixture(rule('html::after',props),rule('.decoration',{...props,'animation-iteration-count':'infinite'}),
+    rule('.button',{...props,width:'20px'}),{type:7,name:'intro',cssRules:[{keyText:'100%',style:{opacity:'0'}}]});
+  const source='html::after{position:fixed;animation:intro 1s forwards}@keyframes intro{to{opacity:0}}';
+  const {css}=previewStyle({name:'scene',custom_css:source});
+  expect(css).toMatch(/html::after[{][^}]*display:none!important/);
+  expect(css.match(/display:none!important/g)).toHaveLength(1);
+});

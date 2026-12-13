@@ -13,7 +13,7 @@ import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
-import { ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
+import { currentAccount, snapshot, ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
 import { prepareThemeBackupIndex } from './themeBackup';
 import { isTrtHost, runTrtThemeBatch } from './trtThemeBatch';
 import { deleteNativeTheme, withThemeDeleteLock, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
@@ -64,7 +64,7 @@ const globalWorlds = (): string[] => (loaded.worldInfo?.selected_world_info ?? [
 const REGEX_GLOBAL = 0;
 
 /** 先读出要删的东西（备份和撤销都用它）。读不到的跳过。 */
-async function collect(kind: TrashKind, ids: string[]): Promise<Removed[]> {
+async function collect(kind: TrashKind, ids: string[], account?: string): Promise<Removed[]> {
   const out: Removed[] = [];
   if (kind === 'preset') {
     for (const name of ids) {
@@ -82,6 +82,12 @@ async function collect(kind: TrashKind, ids: string[]): Promise<Removed[]> {
       const t = stThemes.value.find((x: StTheme) => x.name === name && x.source !== 'builtin');
       if (!t) continue;
       let data = t;
+      if (account) {
+        const full = await snapshot(name, account);
+        if (!full) continue;
+        out.push({kind, id:name, name, data:full.data});
+        continue;
+      }
       if (t._summary === true || t.source === 'user') {
         const res = await fetch(`/api/themes/get?name=${encodeURIComponent(name)}&source=user`, { cache: 'no-store' }).catch(() => null);
         if (!res?.ok) continue;
@@ -165,16 +171,36 @@ function after(kind: TrashKind): void {
 /** Theme deletion itself is confirmed by the host. Other callers confirm before calling. */
 export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: string[]) => void): Promise<number> {
   const label = TRASH_LABEL[kind];
-  const items = await collect(kind, ids);
+  // Luker scopes private GETs to its session handle. Keep the native
+  // single-delete confirmation and undo flow after the verified backup.
+  let account: string | undefined;
+  let items: Removed[];
+  try {
+    if (kind === 'theme' && !isTrtHost() && supportsNamedThemeQueue()) account = await currentAccount();
+    items = await collect(kind, ids, account);
+    if (account) await currentAccount(account);
+  } catch (error) {
+    if (kind !== 'theme') throw error;
+    toast('error', (error instanceof ThemeBatchError ? error.message : '主题读取失败') + '，未删除。', '删除');
+    return 0;
+  }
   if (!items.length) {
     if (kind === 'theme') toast('warning', '没有取得可删除主题的完整备份，未删除任何主题。', '删除');
     return 0;
   }
   let file = '';
   try {
-    file = await backup(kind, items);
+    file = await backup(kind, items, !!account);
+    if (account) {
+      for (const item of items) {
+        const latest = await snapshot(item.name, account);
+        if (!latest || JSON.stringify(latest.data) !== JSON.stringify(item.data))
+          throw new ThemeBatchError('主题内容已变化，请刷新后再试');
+      }
+      await currentAccount(account);
+    }
   } catch (e) {
-    toast('error', `没能先备份，所以没有删除。请再试一次。（${(e as Error).message}）`, '删除');
+    toast('error', `备份或核验失败，未删除。请再试一次。（${(e as Error).message}）`, '删除');
     return 0;
   }
   const outcome = { cancelled: false };

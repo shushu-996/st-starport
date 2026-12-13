@@ -50,6 +50,9 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
   const busy = phase === 'running' || phase === 'stopping';
 
   const [mini,minimize]=useState(false);
+  const [dock,setDock]=useState({left:false,y:0.32});
+  const drag=useRef<{id:number; x:number; y:number; offset:number; moved:boolean}>();
+  const suppressClick=useRef(false);
   useLayoutEffect(() => {
     if (mini) return;
     const node = dialog.current!;
@@ -136,11 +139,45 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
   const { total, done, generated, partial, skipped, failed } = progress;
   if (mini) return (
     <button id="stm-preview-progress" type="button" data-finished={String(!busy)}
+      data-edge={dock.left?'left':'right'} style={{top:`clamp(calc(48px + env(safe-area-inset-top)), ${dock.y*100}dvh, calc(100dvh - 108px - env(safe-area-inset-bottom)))`}}
       aria-label={busy ? `查看预览生成进度，已处理 ${done} / ${total}` : '查看预览生成结果'}
-      onClick={()=>owner===thumbOwner() ? minimize(false) : close()}>
-      <span>{busy ? '预览' : phase==='stopped' ? '已停止' : failed || partial || phase==='error' ? '查看结果' : '已完成'}</span>
-      <span>{done}/{total}</span>
-      <i aria-hidden="true" style={{width:100*done/(total||1)+'%'}}/>
+      title="点击查看，拖动贴边"
+      onPointerDown={e=>{
+        if (!e.isPrimary || e.button!==0) return;
+        const button=e.currentTarget;
+        suppressClick.current=false;
+        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,offset:e.clientY-button.getBoundingClientRect().top,moved:false};
+        button.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={e=>{
+        const d=drag.current;
+        if (!d || d.id!==e.pointerId) return;
+        if (!d.moved && Math.hypot(e.clientX-d.x,e.clientY-d.y)<6) return;
+        d.moved=true;
+        const button=e.currentTarget;
+        button.style.transform=`translateX(${e.clientX-d.x}px)`;
+        setDock({left:dock.left,y:Math.max(0,Math.min(1,(e.clientY-d.offset)/window.innerHeight))});
+      }}
+      onPointerUp={e=>{
+        const d=drag.current;
+        if (!d || d.id!==e.pointerId) return;
+        drag.current=undefined;
+        e.currentTarget.style.transform='';
+        suppressClick.current=d.moved;
+        if (d.moved) setDock(prev=>({...prev,left:e.clientX<window.innerWidth/2}));
+      }}
+      onLostPointerCapture={e=>{
+        if (drag.current?.id===e.pointerId) {drag.current=undefined; e.currentTarget.style.transform='';}
+      }}
+      onClick={e=>{
+        if (e.detail && suppressClick.current) return;
+        if (owner===thumbOwner()) minimize(false); else close();
+      }}>
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="13" opacity=".2"/>
+        <circle cx="16" cy="16" r="13" pathLength="100" stroke-dasharray={`${100*done/(total||1)} 100`} transform="rotate(-90 16 16)"/>
+      </svg>
+      <span>{busy ? Math.floor(100*done/(total||1))+'%' : phase==='stopped' ? '停' : failed || partial || phase==='error' ? '!' : '✓'}</span>
     </button>
   );
   return (
@@ -160,11 +197,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           </details>
         )}
         {!!themes.length && <>
-          {!hosts ? <p role="status">正在检查主题素材…</p> : !!hosts.length &&
-            <div class="pb-hosts">将联网加载以下网站的图片和字体：
-              <div tabIndex={0} aria-label="素材来源">{hosts.join('、')}</div>
-            </div>}
-          <p>新生成的缩略图和高清图会自动存到当前酒馆。生成期间可以继续聊天，点浮窗查看进度或停止。刷新或关闭页面会中断生成。</p>
+          <p>预览图会自动保存。生成期间可以继续聊天，点浮窗查看进度或停止。刷新或关闭页面会中断生成。</p>
         </>}
       </> : <>
         <div class="pb-status">
@@ -175,12 +208,12 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
         {busy && <p>收起后可继续聊天。停止后会保留已生成的预览图。</p>}
         {!busy && !!progress.synced && <p>酒馆已保存 {progress.synced} 张缩略图，本次新增 {progress.hdSaved??0} 张高清图。</p>}
         {!busy && !!progress.localOnly && <p>有 {progress.localOnly} 套未同步到酒馆，可再次批量生成补存。</p>}
-        {!busy && !!partial && <p>其中 {partial} 套仍缺少素材，可展开查看原因。</p>}
+        {!busy && !!partial && <p>其中 {partial} 套可重试。</p>}
         {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
         {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
         {!busy && !!progress.problems?.length &&
-          <details class="pb-hosts"><summary>查看未完成的主题和原因</summary>
-            <div tabIndex={0}>{progress.problems.map(({index,name,reason})=><div key={index}>{name}：{reason}</div>)}</div>
+          <details class="pb-hosts"><summary>查看待重试的主题</summary>
+            <div tabIndex={0}>{progress.problems.map(({index,name})=><div key={index}>{name}</div>)}</div>
           </details>}
       </>}
       <div class="pb-actions">
@@ -188,8 +221,8 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           {phase === 'ready' && themes.length ? '取消' : busy ? '停止生成' : '知道了'}
         </button>
         {busy && <button type="button" onClick={()=>minimize(true)}>收起</button>}
-        {phase === 'done' && !!progress.problems?.length && <button type="button" onClick={() => void start()}>{hosts?.length ? '联网重试' : '重试'} {progress.problems.length} 套</button>}
-        {phase === 'ready' && !!themes.length && <button type="button" disabled={!hosts} onClick={() => void start()}>{hosts?.length ? '联网后台生成' : '后台生成'}</button>}
+        {phase === 'done' && !!progress.problems?.length && <button type="button" onClick={() => void start()}>重试 {progress.problems.length} 套</button>}
+        {phase === 'ready' && !!themes.length && <button type="button" disabled={!hosts} onClick={() => void start()}>{hosts ? '后台生成' : '准备中…'}</button>}
       </div>
     </dialog>);
 }

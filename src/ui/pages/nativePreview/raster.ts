@@ -4,7 +4,7 @@ import type {PreviewPalette} from '../ThemePreviewStyle';
 import {nativeDocument, hasLens} from './index';
 import {preparePreview} from './prepare';
 
-type Ready = {noPictures?:boolean; css:string; missing?:string; artwork?:number; hasPalette?:boolean; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
+type Ready = {displayImages?:readonly {url:string;slot:number}[]; noPictures?:boolean; css:string; missing?:string; artwork?:number; hasPalette?:boolean; partial:boolean; remote?:boolean; hasStyle?:boolean; custom?:boolean; cssApplied?:boolean};
 const maxBytes=36*1024;
 // Tall portrait crop: at 390 px a photo-style avatar can fill a whole
 // 480 px card. Keep both chrome bars and several messages visible together.
@@ -54,14 +54,18 @@ async function encode(img:HTMLImageElement,signal:AbortSignal,detail:boolean) {
 }
 
 export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined,
-  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false, includeHD=false,batch?:BatchPictures):Promise<{image?:Blob; hd?:Blob; issue?:string; artwork?:number}|undefined> {
+  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false, includeHD=false,batch?:BatchPictures):Promise<{online?:boolean; image?:Blob; hd?:Blob; issue?:string; artwork?:number}|undefined> {
   if (signal.aborted) return;
   const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts,'thumbnail',batch);
   if (!style || signal.aborted) return;
   // A failed font, icon or secondary background must not discard a usable
   // native scene. Keep the exact same sanitized output as the open viewer.
   const issue=style.partial ? (style.missing || '部分素材')+'未载入' : undefined;
-  if (style.noPictures || (!hasLens(theme) && !style.hasStyle)) {
+  // A display-only source may supply the decorations in an isolated viewer.
+  // Save only a local base thumbnail in that case, never a fake HD capture.
+  const online=!!style.displayImages?.length && !!style.cssApplied &&
+    'credentialless' in document.createElement('iframe');
+  if ((style.noPictures && (!online || detail)) || (!hasLens(theme) && !style.hasStyle)) {
     return {issue:issue || '未识别到可预览的样式'};
   }
   const trt=Boolean((window as Window & {__TAURITAVERN__?:unknown}).__TAURITAVERN__);
@@ -77,8 +81,8 @@ export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalett
       const image=await encode(img,signal,detail);
       if (image) {
         // Use the same decoded scene for both sizes, even with slow fonts.
-        const hd=includeHD && !signal.aborted ? await encode(img,signal,true).catch(()=>undefined) : undefined;
-        return {image,hd,issue,artwork:style.artwork};
+        const hd=includeHD && !online && !signal.aborted ? await encode(img,signal,true).catch(()=>undefined) : undefined;
+        return {image,hd,online,issue,artwork:style.artwork};
       }
     }
   } catch { return; }

@@ -28,3 +28,8 @@ dialog[data-stn-theme-preview="image"] > span {
   position:absolute; background:#101013c7; color:white; text-align:center; white-space:nowrap;
   bottom:calc(12px + env(safe-area-inset-bottom,0px)); border-radius:20px; padding:6px 12px; font:13px/18px system-ui,sans-serif;
 }
+
+dialog[data-stn-theme-preview="image"] > iframe {
+  display:block; border:0; width:min(100%, 1000px); height:100%;
+  min-height:0; min-width:0; cursor:auto;
+}

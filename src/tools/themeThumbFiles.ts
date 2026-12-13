@@ -2,7 +2,7 @@
 // the authenticated account; never list its directory or follow returned URLs.
 import {ctx} from '../st/st';
 
-export type Saved = {image:Blob; partial?:boolean; artwork?:number};
+export type Saved = {image:Blob; online?:boolean; partial?:boolean; artwork?:number};
 type Session = {owner:string; valid:()=>boolean};
 const prefix='/user/files/', max=36*1024, hdMax=1536*1024;
 const options = {mode:'same-origin', credentials:'same-origin', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer'} as const;
@@ -132,7 +132,7 @@ export async function readThumbFile(s:Session,source:unknown,name:string,rev:str
           data.data.length>(hd?hdMax:max)*4/3 || typeof data.partial!=='boolean') return null;
       const bytes=Uint8Array.from(atob(data.data),c=>c.charCodeAt(0));
       if (!validThumb(bytes,data.type,hd)) return null;
-      return {image:new Blob([bytes],{type:data.type}),partial:data.partial,
+      return {image:new Blob([bytes],{type:data.type}),partial:data.partial,online:!hd && data.partial && data.online===true,
         artwork:Number.isInteger(data.artwork) && data.artwork>=0 && data.artwork<=400 ? data.artwork : 0};
     });
   } catch { return null; }
@@ -149,7 +149,7 @@ export async function saveThumbFile(s:Session,source:unknown,name:string,rev:str
     if (!validThumb(bytes,row.image.type,hd)) return false;
     let binary='';
     for (let i=0;i<bytes.length;i+=4096) binary+=String.fromCharCode(...bytes.subarray(i,i+4096));
-    const item={id:ref.id,rev:ref.rev,type:row.image.type,partial:!!row.partial,artwork:row.artwork||0,data:btoa(binary)};
+    const item={id:ref.id,rev:ref.rev,type:row.image.type,partial:!!row.partial,online:!hd && !!row.partial && !!row.online,artwork:row.artwork||0,data:btoa(binary)};
     await check(s,control.signal);
     const response=await post('/api/files/upload',{name:ref.name,data:btoa(JSON.stringify(item))},s,control.signal);
     return s.valid() && (response?.path===prefix+ref.name || response?.path==='user/files/'+ref.name);

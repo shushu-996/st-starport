@@ -45,6 +45,7 @@ describe('offline host samples', () => {
         expect(page).not.toMatch(/url\((?!data:font\/woff2;)/i);
         expect(page).not.toMatch(/__(?:RIGHT|LEFT|MODE|INPUT|AVATAR\d)__/);
         expect(page).toContain('id="sheld"');
+        expect(page.includes('id="sheld" style="display:none!important" inert')).toBe(tab!==0);
         expect(page).toContain('id="settings_preset_openai"');
         expect(page).toContain('id="rm_print_characters_block"');
         expect(page.includes('tt-control-shell interactable character_select')).toBe(trt);

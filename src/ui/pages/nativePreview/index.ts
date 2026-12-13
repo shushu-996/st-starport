@@ -81,6 +81,9 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
     sample=sample.replaceAll('<div class="mesAvatarWrapper"><div class="avatar"><img src="__AVATAR0__">',
       '<div class="mesAvatarWrapper"><div class="avatar"><img src="'+photo+'">');
   }
+  // The chat and composer share #sheld. Keep its structure for :has()
+  // selectors, but never paint it behind a translucent drawer.
+  if (tab===1 || tab===2) sample=sample.replace('<div id="sheld">','<div id="sheld" style="display:none!important" inert>');
   const body = sample.replace('__MODE__', classes(t))
     .replace('__INPUT__', t.compact_input_area ? 'compact' : '')
     .replaceAll('__LEFT__', tab === 1 ? 'open' : 'closed')

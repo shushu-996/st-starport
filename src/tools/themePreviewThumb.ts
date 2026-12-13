@@ -1,7 +1,7 @@
 import type { StTheme } from '../look/look';
 import { readThumbFile, saveThumbFile, type Saved } from './themeThumbFiles';
 import { ctx } from '../st/st';
-import { previewCssLimit } from '../ui/pages/ThemePreviewCss';
+import { hasIntroCandidate, previewCssLimit } from '../ui/pages/ThemePreviewCss';
 import { type BatchPictures, previewPictures, previewAssetHosts } from '../ui/pages/nativePreview/assets';
 import { themeModsMap } from './studio/themeStudio';
 import { sourceFor } from './sources';
@@ -11,7 +11,7 @@ import { sourceFor } from './sources';
 // started and scoped to the origins disclosed in the confirmation dialog.
 type Prepared = NonNullable<Awaited<ReturnType<typeof import('../ui/pages/nativePreview/prepare').preparePreview>>>;
 type Palette = { blurTint: string; chatTint: string; mainText: string; italicsText: string; quoteText: string };
-type Row = { key: string; revision: string; at: number; image: Blob; partial?:boolean; artwork?:number; synced?:boolean; hdSynced?:boolean };
+type Row = { online?:boolean; key: string; revision: string; at: number; image: Blob; partial?:boolean; artwork?:number; synced?:boolean; hdSynced?:boolean };
 const limit = 1024, maxBytes = 36 * 1024;
 // Bump when the preview renderer changes: stale images must not be shown or
 // counted as complete by the on-demand batch, even for unchanged theme files.
@@ -42,7 +42,7 @@ export function thumbRevision(t: StTheme, overrides: unknown): string {
   const css = typeof t.custom_css === 'string' ? t.custom_css.slice(0, previewCssLimit) : '';
   let hash = 2166136261;
   for (let i = 0; i < css.length; i++) hash = Math.imul(hash ^ css.charCodeAt(i), 16777619);
-  return JSON.stringify([scene, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
+  return JSON.stringify([hasIntroCandidate(css) ? scene+'-intro1' : scene, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
     t.chat_display, t.shadow_width, t.shadow_color, t.bot_mes_blur_tint_color, t.user_mes_blur_tint_color, t.underline_text_color,
     t.main_text_color, t.italics_text_color, t.quote_text_color, t.hideChatAvatars_enabled,
     t.mesIDDisplay_enabled, t.timestamps_enabled, t.compact_input_area, t.noShadows, t.fast_ui_mode,
@@ -125,7 +125,7 @@ export function batchPreviewHosts(themes: readonly StTheme[]): string[] {
 }
 
 const listeners = new Set<(key: string, row?: Row) => void>();
-export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob, partial?:boolean) => void) {
+export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob, partial?:boolean, online?:boolean) => void) {
   const key = keyFor(t, owner);
   let seq = 0;
   function refresh(changed: string, live?: Row) {
@@ -134,7 +134,7 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob,
     // A mounted row receives the committed Blob directly. Incrementing seq
     // above also prevents an earlier empty IndexedDB read from covering it.
     if (live) {
-      if (owner === thumbOwner() && usable(live, revision(t))) callback(live.image, live.partial);
+      if (owner === thumbOwner() && usable(live, revision(t))) callback(live.image, live.partial,live.online);
       return;
     }
     const valid = () => seq === request && owner === thumbOwner() && !sourceFor('theme', t.name).preview;
@@ -142,11 +142,11 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob,
       if (!valid()) return;
       const rev = revision(t);
       const local=usable(row,rev) ? row : undefined;
-      callback(local?.image,local?.partial);
+      callback(local?.image,local?.partial,local?.online);
       if (local && !local.partial) return;
       const remote = await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,rev));
       if (!remote || !valid() || revision(t)!==rev || !preferRemote(local,remote)) return;
-      callback(remote.image,remote.partial);
+      callback(remote.image,remote.partial,remote.online);
       await write({key,revision:rev,at:Date.now(),...remote,synced:true});
     }).catch(() => { /* Keep the original swatches. */ });
   }
@@ -226,8 +226,11 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   }
   if (!result || !image?.size || image.size > maxBytes || !/^image\/(webp|png)$/.test(image.type) || rev !== revision(t)) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
-  const row = { key, revision: rev, at: Date.now(), image, partial:!!result.issue, artwork:result.artwork };
-  details.delete(detailKey(t,owner));
+  const row = { key, revision: rev, at: Date.now(), image, online:result.online, partial:!!result.issue, artwork:result.artwork };
+  const zoomKey=detailKey(t,owner);
+  details.delete(zoomKey);
+  // Keep the accepted frame available while uploads are pending or offline.
+  if (result.hd) rememberDetail(zoomKey,{image:result.hd,issue:result.issue});
   const local=await write(row).then(()=>true,()=>false);
   if (owner !== thumbOwner()) return;
   listeners.forEach(fn => fn(key, row));
@@ -274,33 +277,61 @@ function queue(parent: AbortSignal, task: (signal:AbortSignal) => Promise<Outcom
 // briefly to avoid downloading them again on an immediate zoom.
 type Detail = {image:Blob; issue?:string};
 const details = new Map<string,Detail>();
+function rememberDetail(key:string,detail:Detail) {
+  details.set(key,detail);
+  while (details.size>3) details.delete(details.keys().next().value!);
+}
 let recent: {key:string; style:Prepared} | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 function detailKey(t:StTheme,owner:string) {
   return JSON.stringify([keyFor(t,owner),revision(t)]);
 }
-export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boolean) {
+export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boolean,onlineThumb=false) {
   const owner=thumbOwner();
   if (!owner || signal.aborted || sourceFor('theme',t.name).preview) return;
   const key=detailKey(t,owner);
   const valid=()=>!signal.aborted && owner===thumbOwner() && key===detailKey(t,owner) && !sourceFor('theme',t.name).preview;
   const hit=details.get(key);
-  if (hit) return hit;
+  if (hit && !hit.issue) return hit;
   const saved=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,revision(t)),true);
   if (!valid()) return;
-  if (saved && (!saved.partial || partial)) return {image:saved.image,issue:saved.partial?'部分素材未载入':undefined};
+  if (saved && !saved.partial) return {image:saved.image};
+  const fallback=partial ? hit ?? (saved ? {image:saved.image,issue:'部分素材未载入'} : undefined) : undefined;
+  const recentStyle=recent?.key===key ? recent.style : undefined;
+  if (fallback && !onlineThumb && !recentStyle?.displayImages.length) return fallback;
+
+  // Failed downloads cannot be recovered by rasterizing that same CSS.
+  // Reuse display-only URLs in the same isolated viewer as the preview.
+  const online=async (style:Prepared)=>{
+    if (!style.displayImages.length || !style.hasStyle || !valid() ||
+        typeof document==='undefined' || !('credentialless' in document.createElement('iframe'))) return;
+    const {nativeDocument}=await import('../ui/pages/nativePreview');
+    const trt=Boolean((window as Window & {__TAURITAVERN__?:unknown}).__TAURITAVERN__);
+    const html=await nativeDocument(t,style.css,0,trt,style.displayImages);
+    if (valid()) return {html};
+  };
+  if (recentStyle?.displayImages.length) {
+    const live=await online(recentStyle);
+    if (live || fallback) return live ?? fallback;
+  }
+  const {preparePreview}=await import('../ui/pages/nativePreview/prepare');
+  if (!valid()) return;
+  const hosts=typeof t.custom_css==='string' ? previewAssetHosts(t.custom_css) : [];
+  const mods=themeModsMap.peek()[t.name]?.palette;
+  const prepared=recentStyle && !recentStyle.noPictures && (!recentStyle.partial || partial)
+    ? recentStyle : await preparePreview(t,mods,signal,hosts,'thumbnail',previewPictures(owner));
+  if (!prepared || !valid()) return;
+  if (prepared.displayImages.length) {
+    const live=await online(prepared);
+    if (live) return live;
+  }
+  if (prepared.noPictures) return fallback;
   const {rasterizePreview}=await import('../ui/pages/nativePreview/raster');
   if (!valid()) return;
-  const prepared=recent?.key===key ? recent.style : undefined;
-  const hosts=prepared || typeof t.custom_css!=='string' ? [] : previewAssetHosts(t.custom_css);
-  const result=await rasterizePreview(t,themeModsMap.peek()[t.name]?.palette,signal,hosts,prepared,true,false,previewPictures(owner));
-  if (!valid() || !result?.image || (result.issue && !partial)) return;
+  const result=await rasterizePreview(t,mods,signal,[],prepared,true);
+  if (!valid() || !result?.image || (result.issue && !partial)) return fallback;
   const out={image:result.image,issue:result.issue};
-  // Cache at most three complete images in memory (4.5 MiB max).
-  if (!result.issue) {
-    details.set(key,out);
-    while (details.size>3) details.delete(details.keys().next().value!);
-  }
+  rememberDetail(key,out);
   return out;
 }
 
@@ -325,7 +356,7 @@ export async function cacheThemePreview(t: StTheme, palette: Palette, signal: Ab
       ok=>{message=ok?'缩略图已存酒馆':'酒馆保存未确认';},
       ()=>{message='预览已存酒馆';});
     if (outcome==='skipped' && message==='未保存') message='已保留原图';
-    if (outcome==='partial' && message==='未保存') message='保留已有预览';
+    if (outcome==='partial' && message==='未保存') message='保留旧缩略图';
     return outcome;
   });
   return message;

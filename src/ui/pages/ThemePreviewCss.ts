@@ -61,9 +61,42 @@ export function staticDeclaration(key:string, value:string):boolean {
   }
   return !/repeat\(\s*\d{3}|\b\d{5,}(?:px|em|rem|vh|vw|%)/i.test(value);
 }
+// Only expire snapshots that could contain a full-screen entry layer.
+export function hasIntroCandidate(css:string) {
+  return /@(?:-webkit-)?keyframes\b/i.test(css) && /\b(?:forwards|both)\b/i.test(css) && /position\s*:\s*fixed\b/i.test(css)
+    && /(?:visibility\s*:\s*hidden|display\s*:\s*none|opacity\s*:\s*0(?:\.0+)?\s*[;}!])/i.test(css);
+}
+
+function exitAnimations(rules:CSSRuleList, names=new Set<string>(), depth=0) {
+  if (depth>5) return names;
+  for (const rule of rules) {
+    if (rule.type===7) {
+      const frames=rule as CSSKeyframesRule;
+      for (const frame of Array.from(frames.cssRules) as CSSKeyframeRule[]) {
+        if (!/(?:^|,)\s*(?:to|100%)\s*(?:,|$)/.test(frame.keyText)) continue;
+        if (frame.style.visibility==='hidden' || frame.style.opacity==='0' || frame.style.display==='none')
+          names.add(frames.name);
+      }
+    } else if ('cssRules' in rule) exitAnimations((rule as CSSGroupingRule).cssRules,names,depth+1);
+  }
+  return names;
+}
+
+function isIntroOverlay(style:CSSStyleDeclaration,names:Set<string>) {
+  if (!names.size || style.getPropertyValue('position')!=='fixed') return false;
+  const full=['top','left','right','bottom'].every(k=>/^0(?:px|%)?$/.test(style.getPropertyValue(k))) ||
+    (/^100(?:%|[dls]?vw)$/.test(style.getPropertyValue('width')) && /^100(?:%|[dls]?vh)$/.test(style.getPropertyValue('height')));
+  if (!full) return false;
+  const repeat=style.getPropertyValue('animation-iteration-count').split(',').map(x=>x.trim());
+  const fill=style.getPropertyValue('animation-fill-mode').split(',').map(x=>x.trim());
+  return style.getPropertyValue('animation-name').split(',').some((n,i)=>
+    names.has(n.trim()) && repeat[i%repeat.length]!=='infinite' && /^(forwards|both)$/.test(fill[i%fill.length]));
+}
+
 export function staticThemeCss(source:string) {
   const colors = new Map<string,string>();
   if (!source || typeof CSSStyleSheet === 'undefined' || !CSSStyleSheet.prototype.replaceSync) return {css:'',colors};
+  let exits=new Set<string>();
   let remaining=2400, bytes=640*1024, photos=0;
   // Map the legacy background picker icon only in the preview.
   const legacyLogo = !/#backgrounds-(?:button|drawer-toggle)\b/.test(source.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,''));
@@ -111,6 +144,9 @@ export function staticThemeCss(source:string) {
         if (localIcons(style.getPropertyValue('content').trim())) {
           declarations.push('font-family:"StarPort Symbols"!important','font-weight:900!important');
         }
+        // The static scene omits animations. Render a one-shot intro in
+        // its finished state instead of freezing its opaque first frame.
+        if (isIntroOverlay(style,exits)) declarations.push('display:none!important');
         const nested = cssRules?.length ? walk(cssRules,depth+1) : '';
         if (declarations.length || nested) {
           const body=declarations.join(';');
@@ -146,6 +182,7 @@ export function staticThemeCss(source:string) {
       (full,key,name)=>gradients.has(name)?key+'url("data:,stn-gradient-'+name+'")':full);
     sheet.replaceSync(normalized.replace(/var\(--stn-preview-(img|art)-(\d{1,3})(,none)?\)/g,
       (_,kind,slot,fallback)=>'url("data:,stn-'+kind+'-'+slot+(fallback?'-fallback':'')+'")'));
+    if (hasIntroCandidate(input)) exits=exitAnimations(sheet.cssRules);
     return {css:walk(sheet.cssRules),colors};
   } catch { return {css:'',colors:new Map<string,string>()}; }
 }

@@ -72,6 +72,9 @@ describe('Tavern preview files',()=>{
     expect(data).not.toContain('private-');
     expect((await readThumbFile(session,'user','private-name','private-rev'))?.image.size).toBe(40);
     expect(await readThumbFile(session,'user','private-name','other')).toBeUndefined();
+    const basic={image:new Blob([sample()],{type:'image/webp'}),partial:true,online:true};
+    expect(await saveThumbFile(session,'user','private-name','private-rev',basic,control.signal)).toBe(true);
+    expect(await readThumbFile(session,'user','private-name','private-rev')).toMatchObject({partial:true,online:true});
     const bytes=sample(),view=new DataView(bytes.buffer);
     view.setUint16(26,390,true); view.setUint16(28,936,true);
     expect(validThumb(bytes,'image/webp')).toBe(false);
