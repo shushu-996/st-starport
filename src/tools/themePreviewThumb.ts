@@ -2,7 +2,7 @@ import type { StTheme } from '../look/look';
 import { readThumbFile, saveThumbFile, type Saved } from './themeThumbFiles';
 import { ctx } from '../st/st';
 import { previewCssLimit } from '../ui/pages/ThemePreviewCss';
-import { previewAssetHosts } from '../ui/pages/nativePreview/assets';
+import { BatchPictures, previewAssetHosts } from '../ui/pages/nativePreview/assets';
 import { themeModsMap } from './studio/themeStudio';
 import { sourceFor } from './sources';
 
@@ -15,7 +15,7 @@ type Row = { key: string; revision: string; at: number; image: Blob; partial?:bo
 const limit = 1024, maxBytes = 36 * 1024;
 // Bump when the preview renderer changes: stale images must not be shown or
 // counted as complete by the on-demand batch, even for unchanged theme files.
-const scene = 'native-chat-150x360-assets-v6';
+const scene = 'native-chat-150x360-assets-v7';
 
 // Exactly the names written by PreviewSection on the authenticated host.
 // Reject absolute, encoded, query-bearing and non-StarPort file paths.
@@ -155,9 +155,8 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob,
   return () => { seq++; listeners.delete(refresh); };
 }
 
-type Latest = {name:string; image:Blob};
 type Problem = {index:number; name:string; reason:string};
-export interface ThumbnailProgress { synced?:number; localOnly?:number; problems?: Problem[]; latest?: Latest; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
+export interface ThumbnailProgress { synced?:number; localOnly?:number; problems?: Problem[]; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
 type Outcome = 'generated' | 'partial' | 'skipped' | 'failed';
 
 function usable(row: Row | undefined, rev: string): boolean {
@@ -167,7 +166,7 @@ function usable(row: Row | undefined, rev: string): boolean {
 
 async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | undefined, owner: string,
                         signal: AbortSignal, hosts: readonly string[], prepared?: Prepared,
-                        publish?: (latest:Latest) => void, explain?: (reason:string)=>void, sync?: (ok:boolean)=>void, capture?:(image:Blob)=>void): Promise<Outcome | undefined> {
+                        explain?: (reason:string)=>void, sync?: (ok:boolean)=>void, capture?:(image:Blob)=>void, batch?:BatchPictures): Promise<Outcome | undefined> {
   const cancelled = () => signal.aborted;
   if (cancelled()) return;
   if (!owner || owner !== thumbOwner()) return 'failed';
@@ -193,7 +192,7 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   if (!prepared && !t.custom_css && !t.builtin_stylesheet && !getPalette(t)) return 'skipped';
   const {rasterizePreview} = await import('../ui/pages/nativePreview/raster');
   if (cancelled() || owner !== thumbOwner()) return;
-  const result = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared, false, !!capture);
+  const result = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared, false, !!capture, batch);
   if (result?.hd) capture?.(result.hd);
   if (cancelled() || owner !== thumbOwner()) return;
   // A second browser may have only part of the artwork, or no local
@@ -211,7 +210,6 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
       await write(saved).catch(()=>{});
       if (!valid()) return;
       listeners.forEach(fn=>fn(key,saved));
-      publish?.({name:t.name,image:saved.image});
       sync?.(true);
       if (remote.partial) explain?.('酒馆预览图缺少部分素材');
       return remote.partial ? 'partial' : 'generated';
@@ -231,7 +229,6 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   const local=await write(row).then(()=>true,()=>false);
   if (owner !== thumbOwner()) return;
   listeners.forEach(fn => fn(key, row));
-  publish?.({name:t.name, image});
   const synced=verified && await syncRow(row);
   if (!verified) sync?.(false);
   if (!local && !synced) { explain?.('未能保存预览图'); return 'failed'; }
@@ -314,7 +311,7 @@ export async function cacheThemePreview(t: StTheme, palette: Palette, signal: Ab
     const valid=()=>!child.aborted && owner===thumbOwner() && key===detailKey(t,owner) && !sourceFor('theme',t.name).preview;
     if (!valid()) return;
     let synced=false, hd:Blob|undefined;
-    const outcome=await generate(t,()=>palette,owner,child,[],prepared,undefined,undefined,ok=>{synced=ok;},image=>{hd=image;});
+    const outcome=await generate(t,()=>palette,owner,child,[],prepared,undefined,ok=>{synced=ok;},image=>{hd=image;});
     if (!valid() || !outcome || outcome==='failed' || outcome==='skipped') return outcome;
     message='酒馆保存未确认';
     const session={owner,valid};
@@ -337,6 +334,7 @@ export async function cacheThemePreview(t: StTheme, palette: Palette, signal: Ab
 export async function generateThemeThumbnails(themes: readonly StTheme[], paletteFor: (theme: StTheme) => Palette | undefined,
   signal: AbortSignal, progress: (state: ThumbnailProgress) => void, displayedHosts: readonly string[]): Promise<void> {
   const owner = thumbOwner(), items = [...themes], hosts = [...displayedHosts];
+  const pictures = new BatchPictures();
   const state: ThumbnailProgress = { total: items.length, done: 0, generated: 0, partial: 0, skipped: 0, failed: 0 };
   progress({...state});
   if (!owner && !signal.aborted) {
@@ -349,10 +347,10 @@ export async function generateThemeThumbnails(themes: readonly StTheme[], palett
     let reason = '未能生成或保存预览图';
     const explain = (message:string) => { reason=message; };
     const result = await queue(signal, child => generate(theme, paletteFor, owner, child, hosts, undefined,
-      latest => { state.latest = latest; }, explain, ok => {
+      explain, ok => {
         const field=ok ? 'synced' : 'localOnly';
         state[field]=(state[field] ?? 0)+1;
-      }), explain);
+      }, undefined, pictures), explain);
     if (!result) break;
     if (result === 'partial' || result === 'failed') {
       state.problems = [...(state.problems ?? []), {index:state.done, name:theme.name, reason}];

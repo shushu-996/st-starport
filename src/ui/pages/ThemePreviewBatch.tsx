@@ -19,15 +19,6 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
   const active = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState<'ready'|'running'|'stopping'|'done'|'stopped'|'error'>('ready');
   const [progress, update] = useState<ThumbnailProgress>({ total:0, done:0, generated:0, partial:0, failed:0, skipped:0 });
-  const image = useRef<HTMLImageElement>(null);
-  const latest = progress.latest;
-  useLayoutEffect(() => {
-    if (!latest || !image.current) return;
-    const src = URL.createObjectURL(latest.image);
-    image.current.src = src;
-    return () => URL.revokeObjectURL(src);
-  }, [latest?.image]);
-
   const busy = phase === 'running' || phase === 'stopping';
 
   useLayoutEffect(() => {
@@ -100,7 +91,7 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
   }[phase];
   const { total, done, generated, partial, skipped, failed } = progress;
   return createPortal(
-    <dialog ref={dialog} data-stn-theme-preview="batch" id="stm-preview-batch" aria-labelledby="stm-pb-title" aria-describedby="stm-pb-note"
+    <dialog ref={dialog} data-stn-theme-preview="batch" id="stm-preview-batch" data-running={busy ? "true" : "false"} aria-labelledby="stm-pb-title" aria-describedby="stm-pb-note"
       onCancel={e => { e.preventDefault(); dismiss(); }}>
       <div class="pb-title">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>
@@ -118,18 +109,15 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
           <p>新图和本机已有的预览图会存到当前酒馆。主题多时可能要等一会儿，可随时停止。</p>
         </>}
       </> : <>
-        {latest && <div class="pb-latest">
-          <img ref={image} width="60" height="144" alt="最新生成的预览图" />
-          <div>刚刚生成<strong>{latest.name}</strong></div>
-        </div>}
         <div class="pb-status">
           <progress value={done} max={total || 1} aria-label="已处理主题" />
           <span>{done} / {total}</span>
         </div>
         <p id="stm-pb-note">已保留 {generated + partial} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
-        {!!progress.synced && <p>已存到当前酒馆 {progress.synced} 套（含本机已有的图）。</p>}
-        {!!progress.localOnly && <p>有 {progress.localOnly} 套未同步到酒馆，可再次批量生成补存。</p>}
-        {!!partial && <p>其中 {partial} 套缺少部分素材。</p>}
+        {busy && <p>请保持酒馆在前台。停止后会保留已生成的预览图。</p>}
+        {!busy && !!progress.synced && <p>已存到当前酒馆 {progress.synced} 套（含本机已有的图）。</p>}
+        {!busy && !!progress.localOnly && <p>有 {progress.localOnly} 套未同步到酒馆，可再次批量生成补存。</p>}
+        {!busy && !!partial && <p>其中 {partial} 套缺少部分素材。</p>}
         {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
         {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
         {!busy && !!progress.problems?.length &&

@@ -1,8 +1,8 @@
 // Static stationery decorations and small vector icons.
 // Parse inert XML only. Never mount/import nodes into the host or the example;
-// only an independently re-encoded PNG crosses the preview boundary.
+// inline artwork stays a self-contained image. Downloads are still rasterized.
 const svg = 'http://www.w3.org/2000/svg';
-const shapes = new Set(['svg','g','defs','path','circle','ellipse','rect','polygon','line','linearGradient','radialGradient','stop','polyline','text','textPath']);
+const shapes = new Set(['svg','g','use','clipPath','defs','path','circle','ellipse','rect','polygon','line','linearGradient','radialGradient','stop','polyline','text','textPath']);
 const numbers = new Set(['height','width','x','y','x1','x2','y1','y2','offset','stop-opacity','r','cx','cy','rx','ry','fill-opacity','stroke-opacity','stroke-width','opacity','font-size','letter-spacing','startOffset']);
 const scalar = /^[-+]?(?:\d{1,4}(?:\.\d{1,6})?|\.\d{1,6})%?$/;
 function allowed(key:string, v:string, tag:string) {
@@ -26,8 +26,9 @@ function allowed(key:string, v:string, tag:string) {
       if (/^url\(#[a-zA-Z_][\w-]{0,59}\)$/.test(v)) return true;
       // Fall through to solid colours.
     case 'stop-color': return /^(?:none|black|white|currentColor|rgba?\([\d.% ,]{3,60}\)|#[\da-f]{3,8})$/i.test(v);
-    case 'id': return ['path','linearGradient','radialGradient'].includes(tag) && /^[\w-]{1,60}$/.test(v);
-    case 'href': return tag==='textPath' && /^#[\w-]{1,60}$/.test(v);
+    case 'clip-path': return /^url\(#[\w-]{1,60}\)$/.test(v);
+    case 'id': return ['g','clipPath','path','linearGradient','radialGradient'].includes(tag) && /^[\w-]{1,60}$/.test(v);
+    case 'href': return (tag==='textPath' || tag==='use') && /^#[\w-]{1,60}$/.test(v);
     case 'dominant-baseline': case 'fill-rule': case 'clip-rule': case 'stroke-linecap': case 'stroke-linejoin': case 'font-style':
     case 'font-family': case 'font-weight': case 'text-anchor': return /^[a-zA-Z0-9 ,_-]{1,90}$/.test(v);
     case 'stroke-dasharray': case 'points': return /^[0-9., +\s-]{1,768}$/.test(v);
@@ -54,9 +55,9 @@ function staticVector(xml:string,side=1024) {
   if (/<[!?]|&(?!amp;)|\\|(?:javascript|data):/i.test(xml) || !xml.startsWith('<svg ')) return;
   const root=new DOMParser().parseFromString(xml,'image/svg+xml').documentElement;
   // Capture the base pose, never run author animations.
-  for (const motion of root.querySelectorAll('animate,animateTransform')) motion.remove();
+  for (const motion of root.querySelectorAll('animate,animateTransform,animateMotion')) motion.remove();
   const nodes=[root,...Array.from(root.querySelectorAll('*'))];
-  if (root.localName!=='svg' || nodes.length>64 || (root.textContent?.length||0)>500) return;
+  if (root.localName!=='svg' || nodes.length>192 || (root.textContent?.length||0)>500) return;
   const fills=new Map<string,string>();
   for (const style of root.querySelectorAll('style')) {
     if (style.namespaceURI!==svg || style.attributes.length || style.children.length) return;
@@ -82,6 +83,25 @@ function staticVector(xml:string,side=1024) {
     for (const a of Array.from(node.attributes)) {
       if (!allowed(a.name,a.value,node.tagName)) return;
     }
+  }
+  // References never leave this SVG. Bound expansion and exclude cycles
+  // (including indirect ones through a group or clip path).
+  let expanded=nodes.length;
+  for (const node of nodes) {
+    const clip=node.getAttribute('clip-path');
+    if (clip) {
+      const target=root.querySelectorAll('clipPath');
+      const mask=Array.from(target).find(n=>n.id===clip.slice(5,-1));
+      if (!mask || mask.querySelector('use,[clip-path]') || mask.hasAttribute('clip-path')) return;
+      expanded+=mask.querySelectorAll('*').length;
+    }
+    if (node.tagName==='use') {
+      const id=node.getAttribute('href')?.slice(1);
+      const target=id && nodes.find(n=>n.id===id);
+      if (!target || !['g','path'].includes(target.tagName) || target.querySelector('use')) return;
+      expanded+=1+target.querySelectorAll('*').length;
+    }
+    if (expanded>1024) return;
   }
   if (!root.hasAttribute('viewBox')) {
     const w=root.getAttribute('width'),h=root.getAttribute('height');
@@ -139,8 +159,10 @@ export async function inlineOrnaments(css:string, signal:AbortSignal) {
       const shape=ornamentSource(key.slice(1),key[0]==='b',side);
       if (!shape || pixels+shape.w*shape.h>8*1024*1024) continue;
       pixels+=shape.w*shape.h;
-      const png=await raster(shape,signal);
-      if (png) {vars+='--stn-preview-art-'+i+':url("'+png+'");';loaded++;}
+      // Preserve vector edges and local references until the final scene is
+      // painted. No per-icon image, canvas, PNG or asynchronous decode.
+      vars+='--stn-preview-art-'+i+':url("'+shape.src+'");';
+      loaded++;
     } catch { /* A bad ornament must not prevent the remaining sheet from loading. */ }
   }
   return {css:rewritten, styles:vars?':root{'+vars+'}':'',loaded,skipped:skipped+entries.size-loaded};

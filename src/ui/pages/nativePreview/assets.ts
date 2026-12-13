@@ -327,8 +327,26 @@ export function validWoff2(data:Uint8Array) {
   return v.getUint32(0)===0x774f4632 && v.getUint32(8)===data.length && v.getUint32(16)>0 && v.getUint32(16)<=4*MiB;
 }
 
+// One batch, one account. Retain only checked, self-contained images.
+// Re-check the disclosed host before lookup and never cache failures.
+export class BatchPictures {
+  private entries=new Map<string,string>();
+  private size=0;
+  get(url:string) { return this.entries.get(url); }
+  put(url:string,value:string) {
+    if (this.entries.has(url) || value.length>4*MiB) return;
+    while (this.size+value.length>4*MiB || this.entries.size>=128) {
+      const oldest=this.entries.keys().next().value!;
+      this.size-=this.entries.get(oldest)!.length;
+      this.entries.delete(oldest);
+    }
+    this.entries.set(url,value);
+    this.size+=value.length;
+  }
+}
+
 export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[],
-  mode:'viewer'|'thumbnail'='thumbnail') {
+  mode:'viewer'|'thumbnail'='thumbnail', batch?:BatchPictures) {
   const input=raw.slice(0,previewCssLimit);
   const embedded=new Map<string,number>();
   // Extract data URLs before the CSS parser expands shorthands. Local
@@ -359,6 +377,8 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     const host=new URL(a.url).hostname;
     if (displayedHosts && !displayedHosts.includes(host)) continue;
     if (a.font) { sheets.push(a); continue; }
+    const cached=batch?.get(a.url);
+    if (cached && !signal.aborted) { images.set(a.url,cached); continue; }
     if (!galleries.has(host)) galleries.set(host,[]);
     galleries.get(host)!.push(a);
   }
@@ -485,6 +505,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     if (control.signal.aborted && !signal.aborted) pictures.forEach(displayOnly);
   }
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
+  if (batch && !signal.aborted) for (const [url,value] of images) batch.put(url,value);
   const tasksForPlan=Array.from(p.urls.values());
   const loaded=images.size+loadedSheets.size;
   const vars=localVars.slice();

@@ -1,3 +1,4 @@
+import type {BatchPictures} from './assets';
 import type {StTheme} from '../../../look/look';
 import type {PreviewPalette} from '../ThemePreviewStyle';
 import {nativeDocument, hasLens} from './index';
@@ -53,9 +54,9 @@ async function encode(img:HTMLImageElement,signal:AbortSignal,detail:boolean) {
 }
 
 export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined,
-  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false, includeHD=false):Promise<{image?:Blob; hd?:Blob; issue?:string; artwork?:number}|undefined> {
+  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false, includeHD=false,batch?:BatchPictures):Promise<{image?:Blob; hd?:Blob; issue?:string; artwork?:number}|undefined> {
   if (signal.aborted) return;
-  const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts);
+  const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts,'thumbnail',batch);
   if (!style || signal.aborted) return;
   // A failed font, icon or secondary background must not discard a usable
   // native scene. Keep the exact same sanitized output as the open viewer.

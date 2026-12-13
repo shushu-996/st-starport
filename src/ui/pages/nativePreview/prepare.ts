@@ -1,3 +1,4 @@
+import type {BatchPictures} from './assets';
 import type {StTheme} from '../../../look/look';
 import {previewStyle, type PreviewPalette} from '../ThemePreviewStyle';
 import {previewCssLimit} from '../ThemePreviewCss';
@@ -6,10 +7,10 @@ import {loadPreviewAssets} from './assets';
 
 // Only explicit preview actions call this. The iframe and the thumbnail
 // receive the exact same sanitized CSS, local art, and checked fonts.
-export async function preparePreview(theme: StTheme, mods: Partial<PreviewPalette>|undefined, signal: AbortSignal, displayedHosts: readonly string[], mode:'viewer'|'thumbnail'='thumbnail') {
+export async function preparePreview(theme: StTheme, mods: Partial<PreviewPalette>|undefined, signal: AbortSignal, displayedHosts: readonly string[], mode:'viewer'|'thumbnail'='thumbnail', batch?:BatchPictures) {
   const source=typeof theme.custom_css==='string' ? theme.custom_css.slice(0,previewCssLimit) : '';
   try {
-    const assets=await loadPreviewAssets(source,signal,displayedHosts,mode);
+    const assets=await loadPreviewAssets(source,signal,displayedHosts,mode,batch);
     if (signal.aborted) return;
     const art=await inlineOrnaments(assets.css,signal);
     if (signal.aborted) return;

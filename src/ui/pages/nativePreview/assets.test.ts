@@ -1,5 +1,5 @@
 import { describe,it,expect,vi,afterEach } from 'vitest';
-import { pngPoster, boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
+import { BatchPictures, pngPoster, boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
 
 const sheet='https://font.example.org/font/result.css';
 const image='https://cdn.example.org/a.png';
@@ -323,4 +323,19 @@ describe('decorated theme compatibility',()=>{
 it('plans standalone font faces and quoted artwork without splitting the filename',()=>{
   const source='@font-face{font-family:"示例";src:url("https://cdn.example.org/demo.ttf")} .mes{background:url("https://img.example.org/猫 (1).webp")}';
   expect(previewAssetHosts(source)).toEqual(['cdn.example.org','img.example.org']);
+});
+
+it('shares only successful images within an authorized batch',async()=>{
+  const request=vi.fn(async()=>response(png,'image/png')).mockRejectedValueOnce(new TypeError('offline'));
+  vi.stubGlobal('fetch',request);
+  const run=(batch:BatchPictures,hosts=['cdn.example.org'])=>loadPreviewAssets(
+    'a{background:url('+image+')}',new AbortController().signal,hosts,'thumbnail',batch);
+  const batch=new BatchPictures();
+  expect((await run(batch)).imageCount).toBe(0);
+  expect((await run(batch)).imageCount).toBe(1);
+  expect((await run(batch,[])).imageCount).toBe(0);
+  expect((await run(batch)).imageCount).toBe(1);
+  expect(request).toHaveBeenCalledTimes(2);
+  await run(new BatchPictures());
+  expect(request).toHaveBeenCalledTimes(3);
 });
