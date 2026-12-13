@@ -16,7 +16,7 @@ const width=390, height=936;
 function snapshotImage(markup:string) {
   const doc=new DOMParser().parseFromString(markup,'text/html');
   const sizing=doc.createElement('style');
-  sizing.textContent=`svg:root{width:${width}px!important;height:${height}px!important;display:block!important;position:static!important;overflow:hidden!important}foreignObject{width:${width}px!important;height:${height}px!important;display:block!important}html{width:${width}px;height:${height}px}`;
+  sizing.textContent=`svg:root{width:${width}px!important;height:${height}px!important;display:block!important;position:static!important;overflow:hidden!important}foreignObject{width:${width}px!important;height:${height}px!important;display:block!important}html{--stn-snapshot-vw:${width/100}px;width:${width}px;height:${height}px}`;
   doc.head.append(sizing);
   const page=new XMLSerializer().serializeToString(doc.documentElement);
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">

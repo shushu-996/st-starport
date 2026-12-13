@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import './ThemePreviewImage.css';
 import type { StTheme } from '../../look/look';
 import { themeModsMap } from '../../tools/studio/themeStudio';
-import { manualThumbPath, observeThumb, thumbOwner, sharpThemePreview } from '../../tools/themePreviewThumb';
+import { manualThumbPath, observeThumb, thumbOwner, sharpThemePreview, zoomReconciler } from '../../tools/themePreviewThumb';
 
 interface Props { theme: StTheme; fallback?: ComponentChildren; manual?: string }
 export function ThemePreviewThumbnail({theme, fallback, manual}: Props) {
@@ -76,6 +76,7 @@ function PreviewImage({ theme, manual, src, partial, online, children }: { theme
     const fallback=()=>setDetail({message:'高清图暂不可用，正在显示缩略图'});
     const timer=setTimeout(()=>{ controller.abort(); fallback(); },24000);
     setDetail({message:'正在加载…'});
+    const repair=zoomReconciler(theme,signal);
     void sharpThemePreview(theme,signal,!!partial,!!online).then(async result=>{
       if (signal.aborted) return;
       if (!result) { fallback(); return; }
@@ -87,7 +88,10 @@ function PreviewImage({ theme, manual, src, partial, online, children }: { theme
       const img=new Image();
       img.src=url;
       await img.decode();
-      if (!signal.aborted) setDetail({url});
+      if (!signal.aborted) {
+        setDetail({url});
+        void repair(result).catch(()=>{});
+      }
     }).catch(()=>{if (!signal.aborted) fallback();}).finally(()=>clearTimeout(timer));
     return ()=>{
       clearTimeout(timer);
@@ -95,7 +99,8 @@ function PreviewImage({ theme, manual, src, partial, online, children }: { theme
       setDetail(undefined);
       if (url) URL.revokeObjectURL(url);
     };
-  },[open,manual,theme,src,partial,online]);
+  // A repaired list image must not tear down the open zoom and request it again.
+  },[open,manual,theme]);
 
   return <>
     <span class="stm-thumb-zoom" role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`放大查看：${name}` } title="放大查看"

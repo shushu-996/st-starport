@@ -1,7 +1,8 @@
+import {canRepairThumbnail, repairThumbnail, type ZoomPicture} from './themeZoomRepair';
 import type { StTheme } from '../look/look';
 import { readThumbFile, saveThumbFile, type Saved } from './themeThumbFiles';
 import { ctx } from '../st/st';
-import { hasIntroCandidate, previewCssLimit } from '../ui/pages/ThemePreviewCss';
+import { hasIntroCandidate, hasSnapshotPortrait, previewCssLimit } from '../ui/pages/ThemePreviewCss';
 import { type BatchPictures, previewPictures, previewAssetHosts, previewImagePaths } from '../ui/pages/nativePreview/assets';
 import { themeModsMap } from './studio/themeStudio';
 import { sourceFor } from './sources';
@@ -44,7 +45,8 @@ export function thumbRevision(t: StTheme, overrides: unknown): string {
   const css = typeof t.custom_css === 'string' ? previewImagePaths(t.custom_css.slice(0, previewCssLimit)) : '';
   let hash = 2166136261;
   for (let i = 0; i < css.length; i++) hash = Math.imul(hash ^ css.charCodeAt(i), 16777619);
-  return JSON.stringify([hasIntroCandidate(css) ? scene+'-intro2' : scene, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
+  const variant=scene+(hasIntroCandidate(css)?'-intro2':'')+(hasSnapshotPortrait(css)?'-portrait1':'');
+  return JSON.stringify([variant, hash, css.length, t.avatar_style, t.border_color, t.font_scale, t.blur_tint_color, t.chat_tint_color,
     t.chat_display, t.shadow_width, t.shadow_color, t.bot_mes_blur_tint_color, t.user_mes_blur_tint_color, t.underline_text_color,
     t.main_text_color, t.italics_text_color, t.quote_text_color, t.hideChatAvatars_enabled,
     t.mesIDDisplay_enabled, t.timestamps_enabled, t.compact_input_area, t.noShadows, t.fast_ui_mode,
@@ -286,7 +288,7 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   const zoomKey=detailKey(t,owner);
   details.delete(zoomKey);
   // Keep the accepted frame available while uploads are pending or offline.
-  if (result.hd) rememberDetail(zoomKey,{image:result.hd,issue:result.issue});
+  if (result.hd) rememberDetail(zoomKey,{image:result.hd,issue:result.issue,artwork:result.artwork});
   const local=await write(row).then(()=>true,()=>false);
   if (owner !== thumbOwner()) return;
   listeners.forEach(fn => fn(key, row));
@@ -331,7 +333,7 @@ function queue(parent: AbortSignal, task: (signal:AbortSignal) => Promise<Outcom
 
 // Reuse the last assets
 // briefly to avoid downloading them again on an immediate zoom.
-type Detail = {image:Blob; issue?:string};
+type Detail = ZoomPicture;
 const details = new Map<string,Detail>();
 function rememberDetail(key:string,detail:Detail) {
   details.set(key,detail);
@@ -351,8 +353,8 @@ export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boo
   if (hit && !hit.issue) return hit;
   const saved=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,revision(t)),true);
   if (!valid()) return;
-  if (saved && !saved.partial) return {image:saved.image};
-  const fallback=partial ? hit ?? (saved ? {image:saved.image,issue:'部分素材未载入'} : undefined) : undefined;
+  if (saved && !saved.partial) return {image:saved.image,artwork:saved.artwork};
+  const fallback=partial ? hit ?? (saved ? {image:saved.image,issue:'部分素材未载入',artwork:saved.artwork} : undefined) : undefined;
   const recentStyle=recent?.key===key ? recent.style : undefined;
   if (fallback && !onlineThumb && !recentStyle?.displayImages.length) return fallback;
 
@@ -386,9 +388,47 @@ export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boo
   if (!valid()) return;
   const result=await rasterizePreview(t,mods,signal,[],prepared,true);
   if (!valid() || !result?.image || (result.issue && !partial)) return fallback;
-  const out={image:result.image,issue:result.issue};
+  const out={image:result.image,issue:result.issue,artwork:result.artwork};
   rememberDetail(key,out);
   return out;
+}
+
+// Explicit zoom only. Use the decoded sample, never a real chat, iframe,
+// manual cover or external URL. The normal list and batch paths stay lazy.
+export function zoomReconciler(t:StTheme, signal:AbortSignal) {
+  const owner=thumbOwner(),key=keyFor(t,owner),rev=revision(t),serverRev=remoteRevision(t,rev);
+  return async (zoom:ZoomPicture)=>{
+    const valid=()=>!!owner && !signal.aborted && owner===thumbOwner() && rev===revision(t)
+      && key===keyFor(t,owner) && !sourceFor('theme',t.name).preview;
+    if (!valid()) return;
+    const session={owner,valid};
+    const local=await read(key).catch(()=>undefined);
+    const old=local && usable(local,rev) ? local : await readThumbFile(session,t.source,t.name,serverRev);
+    if (!valid() || !old) return;
+    const image=await repairThumbnail(old,zoom);
+    if (!image || !valid()) return;
+    // Serialize the actual replacement with other preview writes. Once a
+    // readable image has been accepted, closing the zoom needn't cancel it.
+    const child=new AbortController();
+    await queue(child.signal, async live=>{
+      const active=()=>!live.aborted && owner===thumbOwner() && rev===revision(t)
+        && key===keyFor(t,owner) && !sourceFor('theme',t.name).preview;
+      if (!active()) return;
+      const current=await read(key).catch(()=>undefined);
+      if (!active() || current?.at!==local?.at) return;
+      const row:Row={key,revision:rev,at:Date.now(),image,partial:!!zoom.issue,artwork:zoom.artwork};
+      await write(row).catch(()=>{});
+      if (!active()) return;
+      listeners.forEach(fn=>fn(key,row));
+      const check={owner,valid:active};
+      const remote=old===local ? await readThumbFile(check,t.source,t.name,serverRev) : old;
+      if (active() && remote!==null && (!remote || canRepairThumbnail(remote,zoom))
+        && await saveThumbFile(check,t.source,t.name,serverRev,row,live) && active()) {
+        await write({...row,synced:true}).catch(()=>{});
+      }
+      return 'generated';
+    });
+  };
 }
 
 export async function cacheThemePreview(t: StTheme, palette: Palette, signal: AbortSignal,

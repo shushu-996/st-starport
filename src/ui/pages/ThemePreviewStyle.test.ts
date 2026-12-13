@@ -1,7 +1,7 @@
 import {afterEach, describe,it,expect,vi} from 'vitest';
 import {literalColor,previewStyle} from './ThemePreviewStyle';
 import {previewDocument} from './ThemePreviewScenes';
-import {hasIntroCandidate,previewCssLimit,staticDeclaration} from './ThemePreviewCss';
+import {hasIntroCandidate,hasSnapshotPortrait,previewCssLimit,staticDeclaration} from './ThemePreviewCss';
 
 // Node has no browser CSS parser. Exercise serialization with parsed CSSOM
 // entries, including shorthand var() and nested conditional rules.
@@ -193,4 +193,20 @@ it('does not expire ordinary themes or looping decorations on their own',()=>{
   expect(hasIntroCandidate(motion+'.badge{animation:decoration 2s infinite both}')).toBe(false);
   expect(hasIntroCandidate(motion+'.badge{animation:decoration 2s both}')).toBe(true);
   expect(hasIntroCandidate(motion+'.badge{animation-name:decoration;animation-fill-mode:forwards}')).toBe(true);
+});
+
+it('pins only ratio-based portrait cards to the SVG snapshot viewport, following the mobile width',()=>{
+  const selector='#chat .mes[is_system="false"] > .mesAvatarWrapper > .avatar';
+  const base=selector+'{width:min(280px, 64vw);height:auto;aspect-ratio:2 / 3;}';
+  const source=base+'@media (max-width:700px){'+selector+'{width:min(210px,48vw)}}';
+  fixture(rule(selector,{width:'min(280px, 64vw)',height:'auto','aspect-ratio':'2 / 3'}),
+    {type:4,conditionText:'(max-width: 700px)',cssRules:[rule(selector,{width:'min(210px, 48vw)'})]});
+  expect(hasSnapshotPortrait(source)).toBe(true);
+  const {css}=previewStyle({name:'demo',custom_css:source});
+  expect(css).toContain(base);
+  expect(css).toContain(':where(svg:root) '+selector+'{width:min(210px, calc(48 * var(--stn-snapshot-vw)));height:calc(min(210px, calc(48 * var(--stn-snapshot-vw))) * 3 / 2)}');
+  for (const other of [base.replace('height:auto','height:120px'),base.replace('64vw','64%'),base.replace('#chat','#gallery'),base.replace('2 / 3','auto')]) {
+    expect(hasSnapshotPortrait(other)).toBe(false);
+    expect(previewStyle({name:'demo',custom_css:other}).css).not.toContain('--stn-snapshot-vw');
+  }
 });

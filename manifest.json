@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.194.js",
-  "css": "dist/style-3.3.2-test.194.css",
+  "js": "dist/entry-3.3.2-test.195.js",
+  "css": "dist/style-3.3.2-test.195.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.194",
+  "version": "3.3.2-test.195",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 批量预览新增效果差异提示。修复部分旧图床跳转，主题预览跳过开场动画，直接显示页面。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 优化主题存图的头像框布局；打开更完整的高清预览后，列表会更新对应的小图。"
 }

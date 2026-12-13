@@ -138,10 +138,40 @@ function finishAnimations(style:CSSStyleDeclaration, frames:Map<string,Still>, s
   for (const [k,v] of result) declarations.push(k+':'+v);
 }
 
+// Only card-style portraits where a collapsed auto-height would erase both
+// the sample image and its percentage-sized decorative pseudo-element.
+export function hasSnapshotPortrait(css:string) {
+  if (!css.includes('.mesAvatarWrapper') || !css.includes('aspect-ratio')) return false;
+  for (const [,body] of css.matchAll(/#chat\s+[^,{}]{0,150}\.mesAvatarWrapper\s*>\s*\.avatar\s*\{([^{}]{1,1200})\}/g)) {
+    if (/(?:^|;)\s*aspect-ratio\s*:\s*[1-9]\d?\s*\/\s*[1-9]\d?\s*(?:;|$)/.test(body)
+      && /(?:^|;)\s*width\s*:\s*min\(\s*\d{1,3}px\s*,\s*(?:100|[1-9]\d?)vw\s*\)\s*(?:;|$)/.test(body)
+      && /(?:^|;)\s*height\s*:\s*auto\s*(?:;|$)/.test(body)) return true;
+  }
+  return false;
+}
+
+// Keep the iframe completely responsive. In SVG foreignObject snapshots,
+// provide definite dimensions instead of depending on a percentage-height
+// child's intrinsic size. Follow the same selector's mobile width override.
+function snapshotPortrait(sel:string,style:CSSStyleDeclaration,ratios:Map<string,string>) {
+  if (!/^#chat\s+[^,{}]{0,150}\.mesAvatarWrapper\s*>\s*\.avatar$/.test(sel)) return '';
+  const width=/^min\((\d{1,3})px,\s*(\d{1,3})vw\)$/.exec(style.getPropertyValue('width'));
+  if (!width || Number(width[2])>100) return '';
+  const ratio=/^([1-9]\d?)\s*\/\s*([1-9]\d?)$/.exec(style.getPropertyValue('aspect-ratio'));
+  const height=style.getPropertyValue('height');
+  if (height==='auto' && ratio) ratios.set(sel,ratio[2]+' / '+ratio[1]);
+  else if (height || style.getPropertyValue('aspect-ratio')) return '';
+  const factor=ratios.get(sel);
+  if (!factor) return '';
+  const size='min('+width[1]+'px, calc('+width[2]+' * var(--stn-snapshot-vw)))';
+  return ':where(svg:root) '+sel+'{width:'+size+';height:calc('+size+' * '+factor+')}';
+}
+
 export function staticThemeCss(source:string) {
   const colors = new Map<string,string>();
   if (!source || typeof CSSStyleSheet === 'undefined' || !CSSStyleSheet.prototype.replaceSync) return {css:'',colors};
   let frames=new Map<string,Still>();
+  const ratios=hasSnapshotPortrait(source.slice(0,previewCssLimit)) ? new Map<string,string>() : undefined;
   let remaining=2400, bytes=640*1024, photos=0;
   // Map the legacy background picker icon only in the preview.
   const legacyLogo = !/#backgrounds-(?:button|drawer-toggle)\b/.test(source.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,''));
@@ -195,8 +225,9 @@ export function staticThemeCss(source:string) {
         const nested = cssRules?.length ? walk(cssRules,depth+1) : '';
         if (declarations.length || nested) {
           const body=declarations.join(';');
-          bytes-=body.length+sel.length+3;
-          if (bytes>=0) result.push(sel+'{'+body+';'+nested+'}');
+          const portrait=ratios ? snapshotPortrait(sel,style,ratios) : '';
+          bytes-=body.length+sel.length+3+portrait.length;
+          if (bytes>=0) result.push(sel+'{'+body+';'+nested+'}'+portrait);
         }
       } else if (rule.type===4 || rule.type===12 || (typeof CSSContainerRule!=='undefined' && rule instanceof CSSContainerRule)) {
         const query=(rule as CSSConditionRule).conditionText;
