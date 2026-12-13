@@ -1881,9 +1881,9 @@ function sameWorldData(a, b) {
   return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameWorldData(a[k], b[k]));
 }
 
-async function saveHostWorldbook(targetName, worldData) {
+async function saveHostWorldbook(targetName, worldData, { prepared = false } = {}) {
   const cleanName = sanitizeFileStem(targetName, '缝合世界书');
-  const normalized = ensureValidWorldbookObject(deepClone(worldData));
+  const normalized = prepared ? deepClone(worldData) : ensureValidWorldbookObject(deepClone(worldData));
   const ctx = getContext();
 
   const savedViaContext = typeof ctx.saveWorldInfo === 'function';
@@ -12278,6 +12278,7 @@ function mergeStitchedDraftOntoLatestBase(latestBase, draft) {
   if (!latestBase) {
     return ensureValidOpenAiPresetStructure(deepClone(draft.data));
   }
+  // merged 已深拷贝，来自这份副本的条目可直接复用。
   const merged = ensureValidOpenAiPresetStructure(deepClone(latestBase));
 
   // 1) 三路合并 prompts：未在缝合台中修改过的原条目一律保留宿主最新正文（含用户在酒馆面板刚改过并保存的人称/文风正文）
@@ -12296,13 +12297,13 @@ function mergeStitchedDraftOntoLatestBase(latestBase, draft) {
     const snapP = snapPromptsMap.get(id);
     const liveP = livePromptsMap.get(id);
     if (snapP && liveP && JSON.stringify(dp) === JSON.stringify(snapP)) {
-      return deepClone(liveP);
+      return liveP;
     }
     return deepClone(dp);
   });
   for (const [id, liveP] of livePromptsMap.entries()) {
     if (id && !draftPromptIds.has(id) && !snapPromptsMap.has(id)) {
-      finalPrompts.push(deepClone(liveP));
+      finalPrompts.push(liveP);
     }
   }
   merged.prompts = finalPrompts;
@@ -12370,17 +12371,17 @@ function mergeStitchedDraftOntoLatestBase(latestBase, draft) {
       const snapR = snapRxMap.get(rxId);
       const liveR = liveRxMap.get(rxId);
       if (snapR && liveR && JSON.stringify(dr) === JSON.stringify(snapR)) {
-        return deepClone(liveR);
+        return liveR;
       }
       return deepClone(dr);
     });
     for (const [rxId, liveR] of liveRxMap.entries()) {
       if (rxId && !seenRxIds.has(rxId) && !snapRxMap.has(rxId)) {
-        finalRxList.push(deepClone(liveR));
+        finalRxList.push(liveR);
       }
     }
   } else {
-    finalRxList = deepClone(merged.extensions?.regex_scripts || []);
+    finalRxList = merged.extensions?.regex_scripts || [];
   }
 
   const nextExtensions = {
@@ -12394,7 +12395,7 @@ function mergeStitchedDraftOntoLatestBase(latestBase, draft) {
     if (draft.baseSnapshot?.extensions && Object.hasOwn(draft.baseSnapshot.extensions, 'tavern_helper')) {
       delete nextExtensions.tavern_helper;
     } else if (merged.extensions?.tavern_helper !== undefined) {
-      nextExtensions.tavern_helper = deepClone(merged.extensions.tavern_helper);
+      nextExtensions.tavern_helper = merged.extensions.tavern_helper;
     } else {
       delete nextExtensions.tavern_helper;
     }
@@ -12677,7 +12678,7 @@ async function performWbDraftSave({
   try {
     const prevBase = state.wbTargetName;
     const revision = JSON.stringify([submitted.data, submitted.uidOrder]);
-    const savedBookName = await saveHostWorldbook(desiredName, finalWorld);
+    const savedBookName = await saveHostWorldbook(desiredName, finalWorld, { prepared: true });
     if (state.wbDraft !== submitted || state.wbTargetName !== prevBase) return;
     if (revision !== JSON.stringify([submitted.data, submitted.uidOrder])) {
       submitted.dirty = true;

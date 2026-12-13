@@ -33,7 +33,7 @@ function localSnapshot(): StoreSnapshot {
     : undefined;
   return {
     data,
-    deleted: (settings().deleted ?? {}) as StoreSnapshot['deleted'],
+    deleted: (s.deleted ?? {}) as StoreSnapshot['deleted'],
     ...(rawIllust ? { illust: rawIllust } : {}),
     ...(rawTts ? { tts: rawTts } : {}),
     ...(rawThemeStudioSync ? { themeStudioSync: rawThemeStudioSync } : {}),
@@ -126,9 +126,10 @@ export async function syncStore(authoritative = false): Promise<boolean> {
         // Bring settings.json up to date too (without re-triggering this sync).
         ctx().saveSettingsDebounced();
       }
+      const syncedSnapshot = JSON.stringify(localSnapshot());
       if (!remote || !sameStore(merged, remote) || JSON.stringify(merged.deleted) !== JSON.stringify(remote.deleted)) await writeFile(merged);
       // 和 scheduleSync 比的是本页的快照，所以这里也记本页的（merged 里的 deleted 总是七类都在，和本页的永远不相等）
-      lastSynced = JSON.stringify(localSnapshot());
+      lastSynced = syncedSnapshot;
     } catch (e) {
       console.warn('[StarMap] could not sync starmap-tools.json', e);
     }
@@ -143,7 +144,15 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSync(): void {
   clearTimeout(timer);
   // 酒馆设置经常保存，但大多数时候我们存的东西没变：没变就不发请求；变了攒 1.2 秒同步，避免切完就关页来不及备份
-  timer = setTimeout(() => { if (JSON.stringify(localSnapshot()) !== lastSynced) void syncStore(); }, 1200);
+  timer = setTimeout(() => {
+    const check = () => {
+      if (timer !== scheduled) return;
+      if (JSON.stringify(localSnapshot()) !== lastSynced) void syncStore();
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(check, { timeout: 300 });
+    else check();
+  }, 1200);
+  const scheduled = timer;
 }
 
 /** Remember that a record was deleted (call right where it is deleted). */

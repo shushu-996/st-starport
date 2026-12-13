@@ -33,6 +33,7 @@ import {
   saveCardRegexes,
   savePresetRegexes,
   saveScopedRegexes,
+  saveRegexBatch,
   setCardRegexAllowed,
   setPresetRegexAllowed,
   setRegexGroupsBatch,
@@ -879,13 +880,13 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
     if (!requireSelection() || batchBusy) return;
     setBatchBusy(true);
     try {
+      const changed = pickedItems.filter((it) => it.enabled !== enabled);
+      if (!changed.length) return;
       const next = items.map((it) => (pickedSet.has(itemKey(it)) ? { ...it, enabled } : it));
+      const scopes = changed.map((it) => it.scope);
+      if (!await saveRegexBatch(scopes, next, (sc) =>
+        changed.some((it) => it.scope === sc && regexAffectsDisplay(it)))) return;
       setItems(next);
-      const scopes = [...new Set(pickedItems.map((t) => t.scope))];
-      for (const sc of scopes) {
-        const affectsDisplay = pickedItems.some((it) => it.scope === sc && regexAffectsDisplay(it));
-        await saveScopedRegexes(sc, next, { redraw: affectsDisplay });
-      }
       toast('success', `已批量${enabled ? '启用' : '关闭'} ${pickedItems.length} 条正则`);
     } finally {
       setBatchBusy(false);
@@ -919,17 +920,18 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
       const otherScopes = [...new Set(pickedItems.map((t) => t.scope))].filter(
         (sc) => !(sc === 'global' && globalHandledByTrash),
       );
-      for (const sc of otherScopes) {
-        await saveScopedRegexes(sc, remaining);
-        if (sc === 'global') pruneGlobalRegexGroups(pickedGlobalItems.map((x) => x.id));
+      if (!await saveRegexBatch(otherScopes, remaining)) {
+        regexHubTick.value++;
+        return;
       }
+      if (otherScopes.includes('global')) pruneGlobalRegexGroups(pickedGlobalItems.map((x) => x.id));
       setItems(remaining);
       setPickedKeys([]);
       setEditingItem(null);
       if (otherScopes.length > 0 || !globalHandledByTrash) {
         toast('success', `已删除 ${pickedItems.length} 条正则`);
       }
-      regexHubTick.value++;
+      if (!otherScopes.length) regexHubTick.value++;
     } finally {
       setBatchBusy(false);
     }

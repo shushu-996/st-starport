@@ -3888,7 +3888,7 @@ async function executeBatchWorldbookAction(rawBook) {
 
   await probeHostModules();
   for (const id of ids) {
-    await updateHostPersonaData(id, { lorebook: nextBook });
+    await updateHostPersonaData(id, { lorebook: nextBook }, { deferCommit: true });
   }
   invalidateRenderedHtmlCache();
   saveSettings();
@@ -4002,7 +4002,7 @@ async function executeBatchDeletePersonas(singleId = null) {
   );
 }
 
-async function switchActivePersona(avatarId, { allowChatAutoLock = false } = {}) {
+async function switchActivePersona(avatarId, { allowChatAutoLock = false, skipRefresh = false } = {}) {
   if (!avatarId) return false;
   await probeHostModules();
   const personas = getHostPersonas();
@@ -4055,7 +4055,7 @@ async function switchActivePersona(avatarId, { allowChatAutoLock = false } = {})
       restoreChatLockGuard();
       markRecentlyUsed();
       globalThis.toastr?.success?.(`已切换：${target?.name || avatarId}`);
-      refreshAllViews();
+      if (!skipRefresh) refreshAllViews();
       return true;
     }
 
@@ -4068,7 +4068,7 @@ async function switchActivePersona(avatarId, { allowChatAutoLock = false } = {})
       restoreChatLockGuard();
       markRecentlyUsed();
       globalThis.toastr?.success?.(`已切换：${target?.name || avatarId}`);
-      refreshAllViews();
+      if (!skipRefresh) refreshAllViews();
       return true;
     }
 
@@ -4078,7 +4078,7 @@ async function switchActivePersona(avatarId, { allowChatAutoLock = false } = {})
         restoreChatLockGuard();
         markRecentlyUsed();
         globalThis.toastr?.success?.(`已切换：${target?.name || avatarId}`);
-        refreshAllViews();
+        if (!skipRefresh) refreshAllViews();
         return true;
       }
     } catch (err) {
@@ -4091,7 +4091,7 @@ async function switchActivePersona(avatarId, { allowChatAutoLock = false } = {})
   return false;
 }
 
-async function updateHostPersonaData(avatarId, { description, lorebook }) {
+async function updateHostPersonaData(avatarId, { description, lorebook }, { deferCommit = false } = {}) {
   try {
     const context = getContext();
     const pu = context.powerUserSettings || globalThis.power_user;
@@ -4176,8 +4176,10 @@ async function updateHostPersonaData(avatarId, { description, lorebook }) {
       state.hostPersonasModule?.setPersonaDescription?.();
     }
 
-    saveSettings();
-    refreshAllViews();
+    if (!deferCommit) {
+      saveSettings();
+      refreshAllViews();
+    }
     return true;
   } catch (err) {
     console.error(`[${MODULE_ID}] 更新 Persona 数据失败:`, err);
@@ -4233,7 +4235,7 @@ async function captureCurrentPersonaSnapshot(persona, presetName, existingId = n
 /**
  * 一键应用/恢复某套状态快照预设
  */
-async function applyPersonaSnapshotPreset(persona, presetId) {
+async function applyPersonaSnapshotPreset(persona, presetId, { skipRefresh = false } = {}) {
   if (!persona) return false;
   const meta = ensureProfileMeta(persona.avatarId);
   const preset = meta.presets.find((p) => p.id === presetId);
@@ -4246,10 +4248,10 @@ async function applyPersonaSnapshotPreset(persona, presetId) {
   const targetBook = preset.lorebook !== undefined ? preset.lorebook : persona.lorebook;
   const targetDesc = preset.description !== undefined ? preset.description : persona.description;
 
-  updateHostPersonaData(persona.avatarId, {
+  await updateHostPersonaData(persona.avatarId, {
     description: targetDesc,
     lorebook: targetBook,
-  });
+  }, { deferCommit: true });
 
   // 如果快照里保存了主世界书各条目的启用/常驻状态，同步还原
   const entryStates = preset.primaryEntryStates;
@@ -4278,7 +4280,7 @@ async function applyPersonaSnapshotPreset(persona, presetId) {
   }
 
   saveSettings();
-  refreshAllViews();
+  if (!skipRefresh) refreshAllViews();
   globalThis.toastr?.success?.(`已切换至状态快照「${preset.name}」`);
   return true;
 }
@@ -6592,7 +6594,7 @@ function renderActivePersonaCard(persona) {
   </button>`;
 }
 
-function renderWardrobeModalContent({ force = false } = {}) {
+function renderWardrobeModalContent({ force = false, snapshot } = {}) {
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (!modal || modal.classList.contains('st-pw-hidden')) return;
 
@@ -6609,7 +6611,7 @@ function renderWardrobeModalContent({ force = false } = {}) {
   }
 
   const settings = getSettings();
-  const personas = getHostPersonas();
+  const personas = snapshot ?? getHostPersonas();
   const availableBooks = getAvailableWorldbooks();
   const hostChars = getHostCharacters();
   const currentChar = getCurrentCharacter();
@@ -8569,7 +8571,6 @@ function bindInlineRows(root) {
       state.selectedAvatarId = id;
       state.expandedTraitIdx = null;
       await switchActivePersona(id);
-      refreshAllViews();
     });
   });
 }
@@ -10615,7 +10616,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
   return sections.length ? sections.join('') : `<div class="st-pw-empty-state">无匹配人设</div>`;
 }
 
-function syncNativePersonaPanelEnhancement({ forceRight = false } = {}) {
+function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}) {
   const settings = getSettings();
   const leftCol = document.querySelector('#PersonaManagement .persona_management_left_column');
   const existingLeftPanel = document.querySelector('#st_pw_inline_left_panel');
@@ -10628,7 +10629,7 @@ function syncNativePersonaPanelEnhancement({ forceRight = false } = {}) {
     return;
   }
 
-  const personas = getHostPersonas();
+  const personas = snapshot ?? getHostPersonas();
   const activePersona = personas.find((p) => p.isActive) || null;
   const availableBooks = getAvailableWorldbooks();
   const hostChars = getHostCharacters();
@@ -11208,9 +11209,9 @@ function refreshAllViews() {
     extraSummaryEl.textContent = `${ebCount} 附加书 · ${trCount} 随身设定`;
   }
 
-  syncNativePersonaPanelEnhancement();
+  syncNativePersonaPanelEnhancement({ snapshot: personas });
   syncQuickEntryButtons();
-  renderWardrobeModalContent();
+  renderWardrobeModalContent({ snapshot: personas });
 }
 
 function renderPickerPersonaItemHtml(
@@ -11882,12 +11883,12 @@ async function applyChosenPersonaForChat({
     await bindPersonaToCharacter(avatarId, charName, { skipRefresh: true });
   }
 
-  await switchActivePersona(avatarId, { allowChatAutoLock: lockToChatIfEnabled });
+  await switchActivePersona(avatarId, { allowChatAutoLock: lockToChatIfEnabled, skipRefresh: true });
 
   if (presetId) {
     const pObj = getHostPersonas().find((p) => p.avatarId === avatarId);
     if (pObj) {
-      await applyPersonaSnapshotPreset(pObj, presetId);
+      await applyPersonaSnapshotPreset(pObj, presetId, { skipRefresh: true });
     }
   }
 
@@ -12005,7 +12006,7 @@ function enhanceAskForPersonaSelectionDialog(dlg) {
           ensureProfileMeta(choice.avatarId).lastUsedAt = Date.now();
           if (choice.presetId && !choice.appliedFallback) {
             const pObj = getHostPersonas().find((p) => p.avatarId === choice.avatarId);
-            if (pObj) await applyPersonaSnapshotPreset(pObj, choice.presetId);
+            if (pObj) await applyPersonaSnapshotPreset(pObj, choice.presetId, { skipRefresh: true });
           }
           saveSettings();
           refreshAllViews();
@@ -12068,7 +12069,7 @@ function enhanceAskForPersonaSelectionDialog(dlg) {
             ensureProfileMeta(avatarId).lastUsedAt = Date.now();
             if (presetId) {
               const pObj = getHostPersonas().find((p) => p.avatarId === avatarId);
-              if (pObj) await applyPersonaSnapshotPreset(pObj, presetId);
+              if (pObj) await applyPersonaSnapshotPreset(pObj, presetId, { skipRefresh: true });
             }
             saveSettings();
             refreshAllViews();

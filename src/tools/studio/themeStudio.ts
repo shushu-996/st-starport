@@ -946,9 +946,21 @@ export async function deleteStudioFont(id: string): Promise<void> {
 }
 
 let typoSaveTimer: number | null = null;
+// 拖动滑块时同一帧只应用最后一次样式，持久化仍使用原来的定时器。
+const pendingPreviews = new Set<() => void>();
+function previewNextFrame(apply: () => void): void {
+  if (typeof requestAnimationFrame !== 'function') return apply();
+  if (pendingPreviews.has(apply)) return;
+  pendingPreviews.add(apply);
+  requestAnimationFrame(() => {
+    pendingPreviews.delete(apply);
+    apply();
+  });
+}
+
 export function updateStudioTypo(patch: Partial<TypographyConfig>): void {
   studioTypo.value = { ...studioTypo.value, ...patch };
-  applyFontsAndTypoToDom();
+  previewNextFrame(applyFontsAndTypoToDom);
   if (typoSaveTimer) window.clearTimeout(typoSaveTimer);
   typoSaveTimer = window.setTimeout(() => { void persistTypoState(); }, 260);
 }
@@ -1003,7 +1015,7 @@ export function resetStudioBigAvatar(): void {
 let labSaveTimer: number | null = null;
 export function updateStudioMaterialLab(patch: Partial<MaterialLabConfig>): void {
   studioMaterialLab.value = normalizeMaterialLabConfig({ ...studioMaterialLab.value, ...patch });
-  applyMaterialLabToDom();
+  previewNextFrame(applyMaterialLabToDom);
   if (labSaveTimer) window.clearTimeout(labSaveTimer);
   labSaveTimer = window.setTimeout(() => { void persistMaterialLabState(); }, 240);
 }
@@ -1029,7 +1041,7 @@ export function updateThemePalette(
   map[themeName] = cur;
   themeModsMap.value = map;
   studioTick.value++;
-  applyActiveThemeModsToDom();
+  previewNextFrame(applyActiveThemeModsToDom);
   if (paletteSaveTimer !== null) window.clearTimeout(paletteSaveTimer);
   paletteSaveTimer = window.setTimeout(() => {
     paletteSaveTimer = null;

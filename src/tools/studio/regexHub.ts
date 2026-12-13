@@ -298,10 +298,9 @@ function notifyNativeRegexChanged(redraw = true): void {
  * 优先走酒馆/Luker 原生持久化接口（regexEngine.saveScriptsByType / writePresetExtensionField / writeExtensionField），
  * 避免仅改内存调 saveSettingsDebounced 导致刷新后角色卡或预设正则丢失。
  */
-export async function saveScopedRegexes(
+async function persistScopedRegexes(
   scope: RegexScope,
   allItems: UnifiedRegexItem[],
-  opts?: { redraw?: boolean },
 ): Promise<boolean> {
   const c = ctx();
   const th = getTH();
@@ -380,8 +379,31 @@ export async function saveScopedRegexes(
     return false;
   }
 
-  notifyNativeRegexChanged(opts?.redraw !== false);
   return true;
+}
+
+export async function saveScopedRegexes(
+  scope: RegexScope, items: UnifiedRegexItem[], opts?: { redraw?: boolean },
+): Promise<boolean> {
+  return saveRegexBatch([scope], items, () => opts?.redraw !== false);
+}
+
+// 原生写入仍逐范围执行。即使后续范围失败，也要刷新已成功的部分。
+export async function saveRegexBatch(
+  scopes: RegexScope[], items: UnifiedRegexItem[], needsRedraw: (scope: RegexScope) => boolean = () => true,
+): Promise<boolean> {
+  let saved = false;
+  let redraw = false;
+  try {
+    for (const scope of new Set(scopes)) {
+      if (!await persistScopedRegexes(scope, items)) return false;
+      saved = true;
+      redraw ||= needsRedraw(scope);
+    }
+    return true;
+  } finally {
+    if (saved) notifyNativeRegexChanged(redraw);
+  }
 }
 
 // -------------------------------------------- 任意预设 / 角色卡正则读写 ---

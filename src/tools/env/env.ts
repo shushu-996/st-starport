@@ -270,16 +270,21 @@ export function worldExists(name: string): boolean {
 
 let envRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
+let chatSettling = false;
+
 /** 合并短时间内的多次环境刷新请求，避免保存预设/世界书时重复同步扫描主线程。 */
-export function scheduleRefreshEnv(delayMs = 120): void {
+export function scheduleRefreshEnv(delayMs = 120, chatChanged = false): void {
+  if (chatSettling && !chatChanged) return;
+  chatSettling = chatChanged;
   if (envRefreshTimer) clearTimeout(envRefreshTimer);
   envRefreshTimer = setTimeout(() => {
     envRefreshTimer = null;
-    if (envReport.value) refreshEnv();
+    if (chatSettling || envReport.value) refreshEnv();
   }, delayMs);
 }
 
 export function refreshEnv(): EnvReport {
+  chatSettling = false;
   if (envRefreshTimer) {
     clearTimeout(envRefreshTimer);
     envRefreshTimer = null;
@@ -294,7 +299,7 @@ export function installEnvWatch(): void {
   const es = c.eventSource;
   const et = c.eventTypes;
   // Give other extensions (and ST's own WI selection) a moment to settle.
-  es.on(et.CHAT_CHANGED, () => { setTimeout(refreshEnv, 600); });
+  es.on(et.CHAT_CHANGED, () => scheduleRefreshEnv(600, true));
   for (const ev of [et.WORLDINFO_SETTINGS_UPDATED, et.OAI_PRESET_CHANGED_AFTER, et.PRESET_CHANGED, et.SETTINGS_UPDATED]) {
     if (ev) es.on(ev, () => { if (envReport.value) scheduleRefreshEnv(); });
   }

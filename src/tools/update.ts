@@ -320,7 +320,7 @@ export async function deletePlugin(id: string, name: string): Promise<void> {
  */
 export async function batchSetPluginsEnabled(ids: string[], enabled: boolean): Promise<boolean> {
   const selfId = installedId()?.replace(/^third-party\//, '');
-  const safeIds = !enabled && selfId ? ids.filter((id) => id !== selfId) : [...ids];
+  const safeIds = [...new Set(ids)].filter((id) => enabled || id !== selfId);
   if (!enabled && selfId && ids.includes(selfId)) {
     toast('info', `已自动跳过${APP_NAME}自身，避免误停用后失去星航台入口。`, APP_NAME);
   }

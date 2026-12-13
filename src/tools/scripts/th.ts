@@ -249,15 +249,12 @@ function bump(): void {
 }
 
 function toggleManyIn(trees: Any[], ids: Set<string>, on: boolean): Any[] {
+  const toggle = (t: Any) => ids.has(String(t?.id ?? '')) && t?.enabled !== on ? { ...t, enabled: on } : t;
   return trees.map((t) => {
-    if (ids.has(String(t?.id ?? ''))) return { ...t, enabled: on };
-    if (t?.type === 'folder') {
-      return {
-        ...t,
-        scripts: (t.scripts ?? []).map((s: Any) => (ids.has(String(s?.id ?? '')) ? { ...s, enabled: on } : s)),
-      };
-    }
-    return t;
+    if (t?.type !== 'folder' || ids.has(String(t.id ?? ''))) return toggle(t);
+    const scripts = t.scripts ?? [];
+    if (!scripts.some((s: Any) => ids.has(String(s?.id ?? '')) && s?.enabled !== on)) return t;
+    return { ...t, scripts: scripts.map(toggle) };
   });
 }
 

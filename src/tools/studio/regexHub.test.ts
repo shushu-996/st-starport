@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadAllScopedRegexes, readGlobalRegexGroups, setRegexGroupsBatch, suggestRegexGroup } from './regexHub';
+import { saveRegexBatch, loadAllScopedRegexes, readGlobalRegexGroups, setRegexGroupsBatch, suggestRegexGroup } from './regexHub';
 
 function host(context: object, getTavernRegexes: ReturnType<typeof vi.fn>) {
   vi.stubGlobal('window', { SillyTavern: { getContext: () => context }, TavernHelper: { getTavernRegexes } });
@@ -71,4 +71,19 @@ describe('reading scoped regexes', () => {
     expect(suggestRegexGroup({ name: 'MVU 流式更新', findRegex: '', replaceString: '' })).toBe('变量脚本');
     expect(suggestRegexGroup({ name: '删除-选项残留', findRegex: '', replaceString: '' })).toBe('排版清理');
   });
+});
+
+it('persists each selected scope once and refreshes the native list only after all writes', async () => {
+  const calls: string[] = [];
+  const context = {
+    extensionSettings: {}, saveSettingsDebounced: vi.fn(),
+    characterId: 0, characters: [{ avatar: 'test.png' }],
+    loadRegexScripts: () => calls.push('refresh'),
+  };
+  vi.stubGlobal('window', {
+    SillyTavern: { getContext: () => context },
+    TavernHelper: { replaceTavernRegexes: async (_: unknown, opts: {type: string}) => calls.push(opts.type) },
+  });
+  expect(await saveRegexBatch(['preset', 'character', 'preset'], [], () => false)).toBe(true);
+  expect(calls).toEqual(['preset', 'character', 'refresh']);
 });
