@@ -71,7 +71,7 @@ html.stn-look {
   --stnd-bg2: #161d2b;        /* 分组卡片与次级块面 */
   --stnd-bg2-hover: #1e2739;
   --stnd-bg3: rgba(148, 170, 212, 0.105); /* 输入框与分段槽：无框轻填充 */
-  --stnd-text1: #a6b7d4;
+  --stnd-text1: #d6e3f7;
   --stnd-text2: rgba(190, 208, 236, 0.78);
   --stnd-text3: rgba(166, 183, 212, 0.56);
   --stnd-hairline: rgba(196, 214, 248, 0.08);
@@ -80,7 +80,7 @@ html.stn-look {
   --stm-gold: #c9a255;
   /* 正文里的斜体（动作、旁白）浅一级，引号里的话（对白）用正文色。
      聊天内容区全是中性色：强调色只用在工具栏、面板这些「可以点」的地方 */
-  --stnd-em: #7b90b3;
+  --stnd-em: #a9bbd7;
   --stnd-quote: #eef5ff;
 }
 /* 浅色：纯净浅昼，中性雪白 */
@@ -332,15 +332,15 @@ html.stn-look.stn-look-twilight {
   --stnd-bg2: #1a1c2e;
   --stnd-bg2-hover: #24273f;
   --stnd-bg3: rgba(164, 166, 228, 0.12);
-  --stnd-text1: #b0a9d4;
+  --stnd-text1: #e2dbf7;
   --stnd-text2: rgba(202, 194, 240, 0.78);
   --stnd-text3: rgba(176, 169, 212, 0.56);
   --stnd-hairline: rgba(196, 198, 245, 0.09);
   --stnd-line: rgba(196, 198, 245, 0.16);
   --stnd-user-tint: rgba(155, 135, 245, 0.055);
   --stm-gold: #b8a4ff;
-  --stnd-em: #847cb0;
-  --stnd-quote: #f4f0ff;
+  --stnd-em: #bab0d7;
+  --stnd-quote: #f6f2ff;
 }
 /* 浅底上，提醒 / 正常 / 出错这几个状态色要深一点才看得清 */
 html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-scope,

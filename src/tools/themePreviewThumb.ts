@@ -1,4 +1,5 @@
 import type { StTheme } from '../look/look';
+import { readThumbFile, saveThumbFile, type Saved } from './themeThumbFiles';
 import { ctx } from '../st/st';
 import { previewCssLimit } from '../ui/pages/ThemePreviewCss';
 import { previewAssetHosts } from '../ui/pages/nativePreview/assets';
@@ -10,7 +11,7 @@ import { sourceFor } from './sources';
 // started and scoped to the origins disclosed in the confirmation dialog.
 type Prepared = { css:string; partial:boolean; remote?:boolean };
 type Palette = { blurTint: string; chatTint: string; mainText: string; italicsText: string; quoteText: string };
-type Row = { key: string; revision: string; at: number; image: Blob; partial?:boolean; artwork?:number };
+type Row = { key: string; revision: string; at: number; image: Blob; partial?:boolean; artwork?:number; synced?:boolean };
 const limit = 1024, maxBytes = 36 * 1024;
 // Bump when the preview renderer changes: stale images must not be shown or
 // counted as complete by the on-demand batch, even for unchanged theme files.
@@ -52,6 +53,18 @@ export function thumbRevision(t: StTheme, overrides: unknown): string {
     typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches, overrides]);
 }
 function revision(t: StTheme) { return thumbRevision(t, themeModsMap.peek()[t.name]?.palette); }
+// Keep IndexedDB keys compatible with already generated images. On the
+// server, only Lens auto actually depends on this device's dark/light mode.
+function remoteRevision(t:StTheme, rev:string) {
+  if (t.builtin_stylesheet==='css/themes/lens.css' && (t.palettes as {default?:string})?.default==='auto') return rev;
+  const values=JSON.parse(rev);
+  values[values.length-2]=false;
+  return JSON.stringify(values);
+}
+export function preferRemote(local:Saved|undefined, remote:Saved) {
+  if (!local) return true;
+  return !!local.partial && (!remote.partial || (remote.artwork??0)>(local.artwork??0));
+}
 function keyFor(t: StTheme, owner: string) { return JSON.stringify([owner, t.source, t.name]); }
 
 let opening: Promise<IDBDatabase> | undefined;
@@ -124,10 +137,17 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob,
       if (owner === thumbOwner() && usable(live, revision(t))) callback(live.image, live.partial);
       return;
     }
-    void read(key).then(row => {
-      if (seq !== request || owner !== thumbOwner()) return;
-      if (row && usable(row, revision(t))) callback(row.image, row.partial);
-      else callback();
+    const valid = () => seq === request && owner === thumbOwner() && !sourceFor('theme', t.name).preview;
+    void read(key).catch(() => undefined).then(async row => {
+      if (!valid()) return;
+      const rev = revision(t);
+      const local=usable(row,rev) ? row : undefined;
+      callback(local?.image,local?.partial);
+      if (local && !local.partial) return;
+      const remote = await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,rev));
+      if (!remote || !valid() || revision(t)!==rev || !preferRemote(local,remote)) return;
+      callback(remote.image,remote.partial);
+      await write({key,revision:rev,at:Date.now(),...remote,synced:true});
     }).catch(() => { /* Keep the original swatches. */ });
   }
   listeners.add(refresh);
@@ -137,7 +157,7 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob,
 
 type Latest = {name:string; image:Blob};
 type Problem = {index:number; name:string; reason:string};
-export interface ThumbnailProgress { problems?: Problem[]; latest?: Latest; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
+export interface ThumbnailProgress { synced?:number; localOnly?:number; problems?: Problem[]; latest?: Latest; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
 type Outcome = 'generated' | 'partial' | 'skipped' | 'failed';
 
 function usable(row: Row | undefined, rev: string): boolean {
@@ -147,32 +167,72 @@ function usable(row: Row | undefined, rev: string): boolean {
 
 async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | undefined, owner: string,
                         signal: AbortSignal, hosts: readonly string[], prepared?: Prepared,
-                        publish?: (latest:Latest) => void, explain?: (reason:string)=>void): Promise<Outcome | undefined> {
+                        publish?: (latest:Latest) => void, explain?: (reason:string)=>void, sync?: (ok:boolean)=>void): Promise<Outcome | undefined> {
   const cancelled = () => signal.aborted;
   if (cancelled()) return;
   if (!owner || owner !== thumbOwner()) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
   const key = keyFor(t, owner);
-  const existing = await read(key);
+  const existing = await read(key).catch(() => undefined);
   if (cancelled() || owner !== thumbOwner()) return;
   const rev = revision(t);
-  if (usable(existing, rev) && !existing?.partial) return 'skipped';
+  async function syncRow(row:Row) {
+    if (row.synced) return true;
+    const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
+    const serverRev=remoteRevision(t,rev);
+    const ok=await saveThumbFile({owner,valid},t.source,t.name,serverRev,row,signal);
+    if (ok && valid()) await write({...row,synced:true}).catch(()=>{});
+    sync?.(ok);
+    return ok;
+  }
+  // Migration is opt-in via a preview or batch action, never on list mount.
+  if (existing && usable(existing, rev) && !existing.partial) {
+    await syncRow(existing);
+    return 'skipped';
+  }
   if (!prepared && !t.custom_css && !t.builtin_stylesheet && !getPalette(t)) return 'skipped';
   const {rasterizePreview} = await import('../ui/pages/nativePreview/raster');
   if (cancelled() || owner !== thumbOwner()) return;
   const result = await rasterizePreview(t, themeModsMap.peek()[t.name]?.palette, signal, hosts, prepared);
   if (cancelled() || owner !== thumbOwner()) return;
-  if (result?.issue) explain?.(result.issue);
+  // A second browser may have only part of the artwork, or no local
+  // thumbnail yet. Never downgrade a complete account file on that basis.
+  let verified=true;
+  if (result?.issue) {
+    const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
+    const remote=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,rev));
+    if (!valid()) return;
+    verified=remote!==null;
+    const local=usable(existing,rev) ? existing : undefined;
+    if (remote && preferRemote(local,remote) &&
+        (!remote.partial || !result.image || (remote.artwork??0)>=(result.artwork??0))) {
+      const saved={key,revision:rev,at:Date.now(),...remote,synced:true};
+      await write(saved).catch(()=>{});
+      if (!valid()) return;
+      listeners.forEach(fn=>fn(key,saved));
+      publish?.({name:t.name,image:saved.image});
+      if (remote.partial) explain?.('酒馆预览图缺少部分素材');
+      return remote.partial ? 'partial' : 'generated';
+    }
+    explain?.(result.issue);
+  }
   const image = result?.image;
   // Never replace a better saved preview with fewer assets on a retry.
-  if (result?.issue && usable(existing, rev) && (existing?.artwork ?? 0) >= (result.artwork ?? 0)) return 'partial';
+  if (result?.issue && existing && usable(existing, rev) && (existing.artwork ?? 0) >= (result.artwork ?? 0)) {
+    if (verified) await syncRow(existing);
+    else if (!existing.synced) sync?.(false);
+    return 'partial';
+  }
   if (!result || !image?.size || image.size > maxBytes || !/^image\/(webp|png)$/.test(image.type) || rev !== revision(t)) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
   const row = { key, revision: rev, at: Date.now(), image, partial:!!result.issue, artwork:result.artwork };
-  try { await write(row); } catch { explain?.('本地保存失败'); return 'failed'; }
+  const local=await write(row).then(()=>true,()=>false);
   if (owner !== thumbOwner()) return;
   listeners.forEach(fn => fn(key, row));
   publish?.({name:t.name, image});
+  const synced=verified && await syncRow(row);
+  if (!verified) sync?.(false);
+  if (!local && !synced) { explain?.('未能保存预览图'); return 'failed'; }
   return result.issue ? 'partial' : 'generated';
 }
 
@@ -225,7 +285,10 @@ export async function generateThemeThumbnails(themes: readonly StTheme[], palett
     let reason = '未能生成或保存预览图';
     const explain = (message:string) => { reason=message; };
     const result = await queue(signal, child => generate(theme, paletteFor, owner, child, hosts, undefined,
-      latest => { state.latest = latest; }, explain), explain);
+      latest => { state.latest = latest; }, explain, ok => {
+        const field=ok ? 'synced' : 'localOnly';
+        state[field]=(state[field] ?? 0)+1;
+      }), explain);
     if (!result) break;
     if (result === 'partial' || result === 'failed') {
       state.problems = [...(state.problems ?? []), {index:state.done, name:theme.name, reason}];

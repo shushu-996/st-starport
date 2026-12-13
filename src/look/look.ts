@@ -45,8 +45,8 @@ export const LOOKS: {
   { id: 'seasalt',     label: '海盐浅蓝', short: '海盐', desc: '清冷海雾，轻盈通透',     dark: false, accent: '#3f70a8', preview: { canvas: '#f2f6fa', panel: '#fafcff', text: '#465c73', sub: '#7289a1', accent: '#3f70a8' } },
   { id: 'frost',       label: '霜雾冷灰', short: '霜雾', desc: '北欧冷银灰，克制高级',   dark: false, accent: '#3d5a80', preview: { canvas: '#eff2f6', panel: '#fafbfd', text: '#4c596b', sub: '#788699', accent: '#3d5a80' } },
   { id: 'moonmist',    label: '月影青岚', short: '月影', desc: '寒月冷靛白，清冷通透',   dark: false, accent: '#4c5fd5', preview: { canvas: '#f0f2fa', panel: '#fafbff', text: '#49537d', sub: '#747fa6', accent: '#4c5fd5' } },
-  { id: 'dark',        label: '午夜深海', short: '深海', desc: '冷调午夜深色，干净克制', dark: true,  accent: '#5b8def', preview: { canvas: '#111722', panel: '#161d2b', text: '#a6b7d4', sub: '#7b90b3', accent: '#5b8def' } },
-  { id: 'twilight',    label: '星海暮紫', short: '暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#b0a9d4', sub: '#847cb0', accent: '#9b87f5' } },
+  { id: 'dark',        label: '午夜深海', short: '深海', desc: '冷调午夜深色，干净克制', dark: true,  accent: '#5b8def', preview: { canvas: '#111722', panel: '#161d2b', text: '#d6e3f7', sub: '#a9bbd7', accent: '#5b8def' } },
+  { id: 'twilight',    label: '星海暮紫', short: '暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#e2dbf7', sub: '#bab0d7', accent: '#9b87f5' } },
 ];
 export const lookId = signal('dark');
 

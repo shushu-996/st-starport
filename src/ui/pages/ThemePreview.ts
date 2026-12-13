@@ -78,7 +78,9 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
       return;
     }
     let html: string;
-    try { html=await nativeDocument(theme,style.css,tab,trt); }
+    const isolated=frame as HTMLIFrameElement & {credentialless?:boolean};
+    if ('credentialless' in frame) isolated.credentialless=true;
+    try { html=await nativeDocument(theme,style.css,tab,trt,isolated.credentialless ? style.displayImages : []); }
     catch {
       if (!closed && pass===revision) status.textContent='未能载入酒馆示例，点上方标签重试。';
       return;

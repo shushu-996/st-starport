@@ -2,7 +2,7 @@
 // adopted, attached, or used as HTML. Constructed sheets discard @import.
 // Keep this safe even in the thumbnail path, which does not rely on frame CSP.
 export const previewCssLimit = 524288;
-const properties = /^(?:--[\w\u0080-\uffff-]+|(?:background|border|margin|padding|outline|font|text|flex|grid|overflow|inset|align|justify|place|list-style|scrollbar|column|row|object|word|transform|box)(?:-[a-z-]+)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|color|opacity|display|visibility|position|top|bottom|right|left|z-index|float|clear|order|gap|line-height|letter-spacing|white-space|white-space-collapse|contain|content-visibility|contain-intrinsic-width|contain-intrinsic-height|backface-visibility|-webkit-box-orient|vertical-align|aspect-ratio|content|quotes|accent-color|caret-color|appearance|resize|isolation|mix-blend-mode|filter|backdrop-filter|clip-path|rotate|scale|translate|fill|stroke|(?:-webkit-)(?:text-fill-color|text-stroke|backdrop-filter|background-clip|line-clamp))$/;
+const properties = /^(?:--[\w\u0080-\uffff-]+|(?:(?:-webkit-)?mask|background|border|margin|padding|outline|font|text|flex|grid|overflow|inset|align|justify|place|list-style|scrollbar|column|row|object|word|transform|box)(?:-[a-z-]+)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|color|opacity|display|visibility|position|top|bottom|right|left|z-index|float|clear|order|gap|line-height|letter-spacing|white-space|white-space-collapse|contain|content-visibility|contain-intrinsic-width|contain-intrinsic-height|backface-visibility|-webkit-box-orient|vertical-align|aspect-ratio|content|quotes|accent-color|caret-color|appearance|resize|isolation|mix-blend-mode|filter|backdrop-filter|clip-path|rotate|scale|translate|fill|stroke|(?:-webkit-)(?:text-fill-color|text-stroke|backdrop-filter|background-clip|line-clamp))$/;
 const functions = /^(?:var|calc|min|max|clamp|round|rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark|(?:repeating-)?(?:linear|radial|conic)-gradient|(?:translate|scale|rotate|skew)(?:x|y|z|3d)?|matrix|inset|polygon|circle|ellipse|minmax|fit-content|repeat|blur|brightness|contrast|drop-shadow|grayscale|hue-rotate|invert|opacity|saturate|sepia)$/i;
 const shorthands = ['background','border','border-top','border-bottom','border-left','border-right','border-radius','border-color','padding','margin','inset','font','flex','flex-flow','grid','gap','outline','text-decoration'];
 // Only a complete, size-limited inline background; never preserve a URL
@@ -61,7 +61,14 @@ export function staticThemeCss(source:string) {
           if (style.getPropertyValue(k).includes('var(')) keys.add(k);
         }
         for (const k of keys) {
-          const v=style.getPropertyValue(k).trim();
+          const v=style.getPropertyValue(k).trim().replace(/url\("data:,stn-(img|art)-(\d{1,2})(-fallback)?"\)/g,
+            (_,kind,slot,fallback)=>'var(--stn-preview-'+kind+'-'+slot+(fallback?',none':'')+')');
+          // CSS masks require CORS even for display. Keep the sample portrait
+          // visible when there is only a direct-display background.
+          if (k.endsWith('mask-image') && v.includes(',none)')) {
+            if (sel.includes('.avatar')) declarations.push('clip-path:ellipse(36% 37% at center)');
+            continue;
+          }
           if (!staticDeclaration(k,v)) {
             if (photos>=4 || !(k==='background-image'||k==='background'||/^--[\w-]{1,80}$/.test(k)) || !inlinePhoto(v)) continue;
             photos++;
@@ -88,7 +95,11 @@ export function staticThemeCss(source:string) {
   }
   try {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(source.slice(0,previewCssLimit));
+    // A var() in a shorthand followed by background-size loses its
+    // background-image during CSSOM serialization. Parse a non-network
+    // sentinel instead and recover only our constrained variables above.
+    sheet.replaceSync(source.slice(0,previewCssLimit).replace(/var\(--stn-preview-(img|art)-(\d{1,2})(,none)?\)/g,
+      (_,kind,slot,fallback)=>'url("data:,stn-'+kind+'-'+slot+(fallback?'-fallback':'')+'")'));
     return {css:walk(sheet.cssRules),colors};
   } catch { return {css:'',colors:new Map<string,string>()}; }
 }

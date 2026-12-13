@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.180.js",
-  "css": "dist/style-3.3.2-test.180.css",
+  "js": "dist/entry-3.3.2-test.181.js",
+  "css": "dist/style-3.3.2-test.181.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.180",
+  "version": "3.3.2-test.181",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 修复了星绘盲盒选了主题却画成当前剧情、多选时主题错配的问题。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 优化了复杂主题预览，同一酒馆账号可跨浏览器查看缩略图。调亮了两套深色主题的界面和聊天文字。"
 }

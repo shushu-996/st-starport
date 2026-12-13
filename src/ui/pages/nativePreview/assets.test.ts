@@ -57,3 +57,38 @@ describe('on-click preview assets',()=>{
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('multi-sheet art in single-theme preview',()=>{
+  it('keeps denied paths out of the shared sheet and never retries a rejected body',async()=>{
+    const wrong=image.replace('a.png','wrong.png');
+    const source=input+'.x{background:url('+wrong+')}';
+    vi.stubGlobal('fetch',async (url:string)=>{
+      if (url===image) throw new TypeError('no cors');
+      return response(png,'text/plain');
+    });
+    const r=await loadPreviewAssets(source,new AbortController().signal,previewAssetHosts(source));
+    expect(r.displayImages).toEqual([{url:image,slot:0}]);
+    expect(r.css+r.fonts).not.toContain('https:');
+    expect(r.css).toContain('var(--stn-preview-img-0,none)');
+    expect(r.imageCount).toBe(0);
+    expect((await loadPreviewAssets(source,new AbortController().signal,[])).displayImages).toEqual([]);
+  });
+  it('discloses the Google static host and restricts query sheets and subsets',()=>{
+    const family='https://fonts.googleapis.com/css2?family=Example+Script&display=swap';
+    const u='https://fonts.gstatic.com/s/example/v42/Sample-01.woff2';
+    const google=face.replace('./abc.woff2',u);
+    expect(previewAssetHosts('@import "'+family+'";'+input)).toEqual(['fonts.googleapis.com','font.example.org','cdn.example.org','fonts.gstatic.com']);
+    expect(fontCandidates(google,family)[0].url).toBe(u);
+    expect(fontCandidates(google,family+'&text=hello')).toEqual([]);
+    expect(fontCandidates(google.replace('fonts.gstatic.com','untrusted.example.org'),family)).toEqual([]);
+  });
+  it('supports up to four independently checked stylesheets',async()=>{
+    const req=vi.fn(async()=>response(png,'text/plain'));
+    vi.stubGlobal('fetch',req);
+    const css=Array.from({length:5},(_,n)=>'@import "'+sheet.replace('result',String(n))+'";').join('');
+    const r=await loadPreviewAssets(css,new AbortController().signal);
+    expect(req).toHaveBeenCalledTimes(4);
+    expect(r.missingFont).toBe(true);
+    expect(r.skipped).toBe(5);
+  });
+});

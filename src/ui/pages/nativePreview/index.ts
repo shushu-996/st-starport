@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import type { StTheme } from '../../../look/look';
+import { staticAssetUrl } from './assets';
 import { avatars } from './avatars';
 import license from './FA-LICENSE.txt?raw';
 
@@ -33,7 +34,7 @@ function classes(t: StTheme) {
 
 // CSS is the output of previewStyle, never theme.custom_css. Only constant
 // import targets: a theme filename must never become a URL or module path.
-export async function nativeDocument(t: StTheme, css: string, tab: number, trt: boolean) {
+export async function nativeDocument(t: StTheme, css: string, tab: number, trt: boolean, displayImages: readonly {url:string;slot:number}[] = []) {
   const [host, lens] = await Promise.all([
     trt ? import('./trt') : import('./luker'),
     hasLens(t) ? import('./lens.css.txt?raw').then(m => m.default) : '',
@@ -46,7 +47,13 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
   const vars = ':root{--sheldWidth:' + bounded(t.chat_width, 50, 25, 100) + 'vw;--fontScale:'
     + bounded(t.font_scale, 1, .75, 1.55) + ';--blurStrength:' + bounded(t.blur_strength, 0, 0, 24)
     + ';--shadowWidth:' + bounded(t.shadow_width, 0, 0, 6) + '}';
-  const csp = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
+  // Never populated for thumbnails. Only the isolated, credentialless
+  // viewer may display these exact HTTPS image paths, not their CSS or JS.
+  const direct=displayImages.slice(0,20).filter(({url,slot})=>Number.isInteger(slot) && slot>=0 && slot<20 &&
+    staticAssetUrl(url) && /\.(?:png|jpe?g)$/i.test(url));
+  const allowed=direct.map(({url})=>' '+url).join('');
+  if (direct.length) css+=':root{'+direct.map(({url,slot})=>'--stn-preview-img-'+slot+':url("'+url+'")').join(';')+'}';
+  const csp = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:"+allowed+"; font-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
   return '<!doctype html><html lang="zh-CN"' + (lens ? ' data-theme-palette="'+lensPalette(t).key+'"' : '') + '><head><meta charset="utf-8">'
     + '<meta http-equiv="Content-Security-Policy" content="' + csp + '"><meta name="referrer" content="no-referrer">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'

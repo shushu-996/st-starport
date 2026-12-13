@@ -43,3 +43,14 @@ describe('offline host samples', () => {
     expect(page).toContain('--sheldWidth:50vw');
   });
 });
+
+it('limits display-only CSP exceptions to exact HTTPS raster paths and keeps snapshots local',async()=>{
+  const t={name:'demo'},url='https://img.example.org/frame.png';
+  const viewer=await nativeDocument(t,'',0,false,[{url,slot:0},{url:url+'?q=1',slot:1},{url:'https://other.example.org/art.svg',slot:2}]);
+  expect(viewer).toContain('img-src data: '+url+';');
+  expect(viewer).toContain('content="no-referrer"');
+  expect(viewer).toContain("script-src 'none'");
+  expect(viewer).toContain("connect-src 'none'");
+  expect(viewer).not.toMatch(/\?q=1|other\.example/);
+  expect(await nativeDocument(t,'',0,false)).not.toContain(url);
+});

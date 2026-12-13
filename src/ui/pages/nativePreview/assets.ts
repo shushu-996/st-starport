@@ -3,7 +3,7 @@
 import { previewCssLimit } from '../ThemePreviewCss';
 
 const MiB = 1024 * 1024;
-const maxImages = 20, maxOrigins = 3, fontParts = 6;
+const maxImages = 20, maxOrigins = 3, fontParts = 6, maxSheets = 4;
 const imageType = /\.(?:png|jpe?g)$/i;
 const cssType = /\.css$/i;
 type Asset = { url:string; font:boolean; slot:number };
@@ -24,32 +24,51 @@ export function staticAssetUrl(raw:string): URL | undefined {
   } catch { return; }
 }
 
+// Recognize only the public Google Fonts family API. The static subset origin
+// is also disclosed before the click. Do not allow arbitrary query strings.
+function googleSheet(url:string) {
+  return /^https:\/\/fonts\.googleapis\.com\/css2?\?family=[a-z0-9+:,;@.\-]{1,200}(?:&display=(?:auto|block|swap|fallback|optional))?$/i.test(url)
+    && (typeof location==='undefined'|| !['fonts.googleapis.com','fonts.gstatic.com'].includes(location.hostname));
+}
 function plan(css:string): Plan {
   const urls = new Map<string,Asset>(), hosts = new Set<string>();
-  let images=0, sheet=false, skipped=0, missingFont=false, missingImage=false;
+  let images=0, sheets=0, skipped=0, missingFont=false, missingImage=false;
   const source = css.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,'');
   for (const m of source.matchAll(resources)) {
     const raw=m[1] || m[2], font=!!m[1];
     if (urls.has(raw)) continue;
-    const u=staticAssetUrl(raw);
+    const google=font && googleSheet(raw);
+    const u=google ? new URL(raw) : staticAssetUrl(raw);
     if (!u || (!hosts.has(u.hostname) && hosts.size>=maxOrigins) ||
-        (font ? sheet || !cssType.test(u.pathname) : images>=maxImages || !imageType.test(u.pathname))) {
+        (font ? sheets>=maxSheets || (!google && !cssType.test(u.pathname)) : images>=maxImages || !imageType.test(u.pathname))) {
       skipped++;
       if (font) missingFont=true; else missingImage=true;
       continue;
     }
-    if (font) sheet=true;
+    if (font) sheets++;
     hosts.add(u.hostname);
     urls.set(raw,{url:raw,font,slot:font ? -1 : images++});
   }
   return {urls,hosts,skipped,missingFont,missingImage};
 }
-export const previewAssetHosts = (css:string):string[] => [...plan(css).hosts];
+export function previewAssetHosts(css:string):string[] {
+  const {urls,hosts}=plan(css);
+  if ([...urls.keys()].some(googleSheet)) hosts.add('fonts.gstatic.com');
+  return [...hosts];
+}
 
 type Budget = { left:number };
-async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal) {
+async function read(url:string, mime:RegExp, max:number, budget:Budget, signal:AbortSignal, onDenied?:()=>void) {
   if (signal.aborted || budget.left<=0) return;
-  const response=await fetch(url,{ mode:'cors', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal });
+  let response: Response;
+  try {
+    response=await fetch(url,{ mode:'cors', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal });
+  } catch (err) {
+    // Only a failed fetch, never a rejected/malformed/oversized response
+    // or interrupted body read, is eligible for display-only fallback.
+    if (err instanceof TypeError && !signal.aborted) onDenied?.();
+    return;
+  }
   const type=(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const length=Number(response.headers.get('content-length'));
   if (!response.ok || response.redirected || response.type!=='cors' || !mime.test(type) ||
@@ -114,12 +133,13 @@ export function staticImage(data:Uint8Array,type:string) {
 const letters=Array.from(new Set('江屿你今天夜里纸袋风吹过为什么海面时间我听见了一个不会聊天角色选择预设发送消息的有是不就在着这来好吗1234567890')).map(c=>c.codePointAt(0)!);
 export function fontCandidates(css:string, sheet:string) {
   const candidates=new Map<string,{url:string; family:string; range:string; score:number}>();
-  if (!staticAssetUrl(sheet)) return [];
+  const google=googleSheet(sheet);
+  if (!staticAssetUrl(sheet) && !google) return [];
   for (const m of css.matchAll(/@font-face\s*\{([^{}]{1,16384})\}/gi)) {
     const block=m[1];
     const family=/\bfont-family\s*:\s*["']?([\w \u3400-\u9fff-]{1,64})["']?\s*(?:;|$)/i.exec(block)?.[1]?.trim();
-    const name=/url\(\s*["']?(?:\.\/)?([a-z0-9_-]{1,100}\.woff2)["']?\s*\)/i.exec(block)?.[1];
-    if (!family || !name) continue;
+    const name=google ? /url\(\s*["']?(https:\/\/fonts\.gstatic\.com\/s\/[a-z0-9]+\/v[0-9]+\/[a-z0-9_-]{1,180}\.woff2)["']?\s*\)/i.exec(block)?.[1] : /url\(\s*["']?(?:\.\/)?([a-z0-9_-]{1,100}\.woff2)["']?\s*\)/i.exec(block)?.[1];
+    if (!family || !name || (google && !staticAssetUrl(name))) continue;
     const range=/\bunicode-range\s*:\s*([^;]+)/i.exec(block)?.[1].trim() || '';
     const spans=range ? range.split(',').map(s=>/^U\+([a-f\d]{1,6})(?:-([a-f\d]{1,6}))?$/i.exec(s.trim())) : [];
     if (spans.some(r=>!r)) continue;
@@ -137,7 +157,9 @@ export function validWoff2(data:Uint8Array) {
 export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[]) {
   const css=raw.slice(0,previewCssLimit);
   const p=plan(css), images=new Map<string,string>();
-  const imageBudget={left:8*MiB}, fontBudget={left:MiB};
+  const imageBudget={left:8*MiB}, fontBudget={left:2*MiB};
+  const displayImages: {url:string; slot:number}[]=[];
+  let loadedSheets=0, remainingParts=12;
   const control=new AbortController(), stop=()=>control.abort();
   if (signal.aborted) stop();
   signal.addEventListener('abort',stop,{once:true});
@@ -150,35 +172,48 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
       if (displayedHosts && !displayedHosts.includes(new URL(a.url).hostname)) continue;
       try {
         if (a.font) {
-          const sheet=await read(a.url,/^text\/css$/,192*1024,fontBudget,control.signal);
+          const sheet=await read(a.url,/^text\/css$/,256*1024,fontBudget,control.signal);
           if (!sheet) continue;
+          let used=false;
           for (const f of fontCandidates(new TextDecoder().decode(sheet.data),a.url)) {
-            if (control.signal.aborted) break;
+            if (control.signal.aborted || remainingParts<=0) break;
+            if (displayedHosts && !displayedHosts.includes(new URL(f.url).hostname)) continue;
+            remainingParts--;
             try {
               const w=await read(f.url,/^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/,256*1024,fontBudget,control.signal);
               if (!w || !validWoff2(w.data)) continue;
+              if (!used) {loadedSheets++;used=true;}
               fonts+='@font-face{font-family:"'+f.family+'";src:url(data:font/woff2;base64,'+encode(w.data)+') format("woff2");font-display:swap;'
                 +(f.range?'unicode-range:'+f.range+';':'')+'}';
             } catch { /* A missing subset leaves system fallback glyphs. */ }
           }
         } else {
-          const file=await read(a.url,/^image\/(?:png|jpeg)$/,2*MiB,imageBudget,control.signal);
+          const file=await read(a.url,/^image\/(?:png|jpeg)$/,2*MiB,imageBudget,control.signal,()=>{
+            displayImages.push({url:a.url,slot:a.slot});
+          });
           if (file && staticImage(file.data,file.type)) images.set(a.url,'url("data:'+file.type+';base64,'+encode(file.data)+'")');
         }
-      } catch { /* A blocked or unavailable host must not prevent preview. */ }
+      } catch { /* Skip an interrupted response. */ }
     }
   }
   try { await Promise.all([worker(),worker(),worker()]); }
   finally { clearTimeout(timer); signal.removeEventListener('abort',stop); }
   const tasksForPlan=Array.from(p.urls.values());
-  const loaded=images.size+Number(!!fonts);
+  const loaded=images.size+loadedSheets;
   const vars:string[]=[];
   for (const [url,value] of images) vars.push('--stn-preview-img-'+p.urls.get(url)!.slot+':'+value);
+  const fallback=new Set(displayImages.map(({url})=>url));
   return {
-    css:css.replace(resources,(_,imported:string,url:string)=>imported?'':images.has(url)?'var(--stn-preview-img-'+p.urls.get(url)!.slot+')':'none'),
+    displayImages,
+    css:css.replace(resources,(_,imported:string,url:string)=>{
+      if (imported) return '';
+      const entry=p.urls.get(url);
+      if (!entry || (!images.has(url) && !fallback.has(url))) return 'none';
+      return 'var(--stn-preview-img-'+entry.slot+(fallback.has(url)?',none':'')+')';
+    }),
     fonts:fonts+(vars.length?':root{'+vars.join(';')+'}':''),
     loaded, skipped:p.skipped+p.urls.size-loaded,
-    missingFont:p.missingFont || (tasksForPlan.some(a=>a.font) && !fonts),
+    missingFont:p.missingFont || tasksForPlan.filter(a=>a.font).length>loadedSheets,
     missingImage:p.missingImage || tasksForPlan.some(a=>!a.font && !images.has(a.url)),
     imageCount:images.size,
   };

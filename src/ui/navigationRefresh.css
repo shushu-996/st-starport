@@ -1620,3 +1620,34 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
     border-radius: 12px;
   }
 }
+
+/* 深色内置主题：阅读区保留各自的旁白、对白与斜体；工作区另用亮一档的字。 */
+html.stn-look:not(.stn-look-light, .stn-look-warm, .stn-look-twilight) {
+  --stm-night-ui-primary: #eef5ff;
+  --stm-night-ui-secondary: #c7d7ee;
+  --stm-night-ui-hint: #9fb4d0;
+}
+html.stn-look.stn-look-twilight {
+  --stm-night-ui-primary: #f6f2ff;
+  --stm-night-ui-secondary: #d9d0ef;
+  --stm-night-ui-hint: #b5a9d0;
+}
+html.stn-look:not(.stn-look-light):not(.stn-look-warm)[data-stm-surface="dark"] body
+:is(.stn-panel, .stn-sheet, .stn-nav, .stn-left, .stm-navb-search-drop,
+    .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay,
+    .stn-float-menu, .stn-asheet, .stm-pquick-card, .st-ps-flat-popover,
+    .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-rsp-modal, dialog.sp-im-sheet) {
+  --stnd-text1: var(--stm-night-ui-primary);
+  --stnd-text2: var(--stm-night-ui-secondary);
+  --stnd-text3: var(--stm-night-ui-hint);
+  --SmartThemeBodyColor: var(--stnd-text1);
+  --t1: var(--stnd-text1);
+  --t2: var(--stnd-text2);
+  --t3: var(--stnd-text3);
+}
+html.stn-look:not(.stn-look-light, .stn-look-warm)[data-stm-surface="dark"]
+:is(.stn-panel, .stn-sheet, .stn-nav, .stn-left, .stm-navb-search-drop, .stm-gtab-drawer, .stm-fsp-overlay)
+input::placeholder {
+  color: var(--stm-night-ui-hint) !important;
+  opacity: 1;
+}

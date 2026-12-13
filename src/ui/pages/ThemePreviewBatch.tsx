@@ -115,7 +115,7 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
             <div class="pb-hosts">将联网加载以下网站的图片和字体：
               <div tabIndex={0} aria-label="素材来源">{hosts.join('、')}</div>
             </div>}
-          <p>主题多时可能要等一会儿。可随时停止，已生成的图会保留。</p>
+          <p>新图和本机已有的预览图会存到当前酒馆。主题多时可能要等一会儿，可随时停止。</p>
         </>}
       </> : <>
         {latest && <div class="pb-latest">
@@ -127,6 +127,8 @@ export function ThemePreviewBatch({ themes: list, paletteFor, close }: Props) {
           <span>{done} / {total}</span>
         </div>
         <p id="stm-pb-note">已保留 {generated + partial} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
+        {!!progress.synced && <p>已存到当前酒馆 {progress.synced} 套（含本机已有的图）。</p>}
+        {!!progress.localOnly && <p>有 {progress.localOnly} 套未同步到酒馆，可再次批量生成补存。</p>}
         {!!partial && <p>其中 {partial} 套缺少部分素材。</p>}
         {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
         {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
