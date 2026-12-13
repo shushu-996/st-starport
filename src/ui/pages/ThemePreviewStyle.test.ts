@@ -70,3 +70,24 @@ describe('isolated theme sample',()=>{
     }
   });
 });
+
+it('retains a gradient variable beneath background-clip text without passing URLs',()=>{
+  const parse=fixture(rule('.drawer-icon::before',{
+    'background-image':'url("data:,stn-gradient-ink")','background-clip':'text',color:'transparent',
+  }));
+  const r=previewStyle({name:'demo',custom_css:':root{--ink:linear-gradient(red,blue)}.drawer-icon::before{background:var(--ink);background-clip:text}'});
+  expect(parse.mock.calls[0][0]).toContain('data:,stn-gradient-ink');
+  expect(r.css).toContain('background-image:var(--ink);background-clip:text');
+  expect(r.css).not.toContain('data:,stn-gradient');
+});
+
+it('maps only the legacy background icon, and defers to modern selectors',()=>{
+  fixture(rule('#logo_block .drawer-icon::before',{color:'red'}),rule('#logo_block .other',{color:'blue'}));
+  const theme={name:'demo',custom_css:'#logo_block .drawer-icon::before{color:red}'};
+  const sample=previewStyle(theme).css;
+  expect(sample).toContain('#backgrounds-button .drawer-icon::before{color:red');
+  expect(sample).toContain('#logo_block .other{color:blue');
+  expect(theme.custom_css).toContain('#logo_block');
+  const modern=previewStyle({...theme,custom_css:theme.custom_css+'#backgrounds-button .drawer-icon{color:blue}'}).css;
+  expect(modern).not.toContain('#backgrounds-button .drawer-icon::before{color:red');
+});

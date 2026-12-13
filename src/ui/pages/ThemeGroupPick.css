@@ -47,3 +47,13 @@
 html[data-stm-surface="dark"] [data-theme-organize] .stm-theme-group-check[aria-checked='true'] > span {
   color: var(--stnd-on-accent, #12151f);
 }
+
+/* The theme toolbar keeps Done in the sticky header. */
+[data-theme-organize] .stm-org-bottombar > button.stn-btn {
+  flex:1 0 auto;
+  min-width:0;
+  min-height:36px;
+  padding-inline:4px;
+  white-space:nowrap;
+}
+[data-theme-organize][data-export-only] .stm-org-row { padding-inline:12px }

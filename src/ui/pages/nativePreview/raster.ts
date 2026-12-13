@@ -26,9 +26,11 @@ function snapshotImage(markup:string) {
   return img;
 }
 
-async function encode(img:HTMLImageElement,signal:AbortSignal) {
+async function encode(img:HTMLImageElement,signal:AbortSignal,detail:boolean) {
   const canvas=document.createElement('canvas');
-  canvas.width=150;canvas.height=360;
+  // Use the exact mobile viewport at native 1:1 size. Enlarging the SVG's
+  // viewport to 2x fires desktop media queries and crops the phone layout.
+  canvas.width=detail ? width : 150;canvas.height=detail ? height : 360;
   const g=canvas.getContext('2d',{willReadFrequently:true});
   if (!g) return;
   g.imageSmoothingQuality='high';
@@ -43,15 +45,15 @@ async function encode(img:HTMLImageElement,signal:AbortSignal) {
     min=Math.min(min,value);max=Math.max(max,value);count++;
   }
   if (count<1000 || max-min<8) return;
-  for (const quality of [.84,.68,.5]) {
+  for (const quality of detail ? [.94,.84,.72] : [.84,.68,.5]) {
     if (signal.aborted) return;
     const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',quality));
-    if (blob && blob.size>0 && blob.size<=maxBytes) return blob;
+    if (blob && blob.size>0 && blob.size<=(detail ? 1536*1024 : maxBytes)) return blob;
   }
 }
 
 export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined,
-  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready):Promise<{image?:Blob; issue?:string; artwork?:number}|undefined> {
+  signal:AbortSignal, displayedHosts:readonly string[], prepared?:Ready, detail=false):Promise<{image?:Blob; issue?:string; artwork?:number}|undefined> {
   if (signal.aborted) return;
   const style=prepared ?? await preparePreview(theme,mods,signal,displayedHosts);
   if (!style || signal.aborted) return;
@@ -71,7 +73,7 @@ export async function rasterizePreview(theme:StTheme, mods:Partial<PreviewPalett
   try {
     await img.decode();
     if (!signal.aborted) {
-      const image=await encode(img,signal);
+      const image=await encode(img,signal,detail);
       if (image) return {image,issue,artwork:style.artwork};
     }
   } catch { return; }

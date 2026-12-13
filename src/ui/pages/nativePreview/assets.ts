@@ -3,7 +3,8 @@
 import { previewCssLimit } from '../ThemePreviewCss';
 
 const MiB = 1024 * 1024;
-const maxImages = 20, maxOrigins = 3, fontParts = 6, maxSheets = 4;
+export const maxImages = 24;
+const maxOrigins = 3, fontParts = 6, maxSheets = 4;
 const imageType = /\.(?:png|jpe?g)$/i;
 const cssType = /\.css$/i;
 type Asset = { url:string; font:boolean; slot:number };
@@ -128,6 +129,37 @@ export function staticImage(data:Uint8Array,type:string) {
   return false;
 }
 
+// Browser CSS variables have a token-size ceiling: an otherwise valid
+// multi-megabyte PNG can disappear when var() substitutes the data URL.
+// Rasterize only already validated, CORS-readable files to a compact local
+// WebP. No third-party HTML, SVG, or remote pixels are drawn by this step.
+async function previewImage(file:{data:Uint8Array;type:string},signal:AbortSignal) {
+  if (file.data.length<=640*1024 || typeof document==='undefined')
+    return 'url("data:'+file.type+';base64,'+encode(file.data)+'")';
+  const img=new Image();
+  const src=URL.createObjectURL(new Blob([Uint8Array.from(file.data)],{type:file.type}));
+  const stop=()=>img.removeAttribute('src');
+  signal.addEventListener('abort',stop,{once:true});
+  const canvas=document.createElement('canvas');
+  try {
+    img.src=src;
+    await img.decode();
+    const ctx=canvas.getContext('2d');
+    if (!ctx || signal.aborted) return;
+    for (const side of [1440,960,640]) {
+      const ratio=Math.min(1,side/Math.max(img.naturalWidth,img.naturalHeight));
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));
+      canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      const uri=canvas.toDataURL('image/webp',.90);
+      if (/^data:image\/(?:webp|png);base64,/.test(uri) && uri.length<950000) return 'url("'+uri+'")';
+    }
+  } finally {
+    canvas.width=canvas.height=1;
+    signal.removeEventListener('abort',stop);stop();URL.revokeObjectURL(src);
+  }
+}
+
 // Imported CSS is never injected. Reconstruct regular WOFF2 faces only, with
 // same-directory filenames. Pick the ranges covering the most sample text.
 const letters=Array.from(new Set('江屿你今天夜里纸袋风吹过为什么海面时间我听见了一个不会聊天角色选择预设发送消息的有是不就在着这来好吗1234567890')).map(c=>c.codePointAt(0)!);
@@ -188,10 +220,13 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
             } catch { /* A missing subset leaves system fallback glyphs. */ }
           }
         } else {
-          const file=await read(a.url,/^image\/(?:png|jpeg)$/,2*MiB,imageBudget,control.signal,()=>{
+          const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,()=>{
             displayImages.push({url:a.url,slot:a.slot});
           });
-          if (file && staticImage(file.data,file.type)) images.set(a.url,'url("data:'+file.type+';base64,'+encode(file.data)+'")');
+          if (file && staticImage(file.data,file.type)) {
+            const image=await previewImage(file,control.signal);
+            if (image) images.set(a.url,image);
+          }
         }
       } catch { /* Skip an interrupted response. */ }
     }

@@ -2,7 +2,7 @@ import {preparePreview} from './nativePreview/prepare';
 import type {StTheme} from '../../look/look';
 import {isTrtHost} from '../../tools/trtThemeBatch';
 import {cacheThemePreview} from '../../tools/themePreviewThumb';
-import type {PreviewPalette} from './ThemePreviewStyle';
+import {previewStyle,previewSurface,type PreviewPalette} from './ThemePreviewStyle';
 import {hasLens, lensPalette, nativeDocument} from './nativePreview';
 
 const heads = ['聊天','预设','角色选择'];
@@ -29,13 +29,13 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     section>p{flex:1;display:grid;place-items:center;text-align:center;margin:0 14px}footer{padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;font-size:12px;color:var(--quiet,#c1d2e4)}
   </style><section><header><button type="button" aria-label="返回主题详情">‹ 返回</button><b></b><span>仅预览</span></header><nav aria-label="预览场景"></nav><p role="status"></p><footer></footer></section>`;
   const section=root.querySelector('section')!, footer=root.querySelector('footer')!, nav=root.querySelector('nav')!;
-  // The native sample may include low-contrast / transparent colors. Keep navigation
-  // independent of it, inheriting the user's active StarPort palette when available.
-  const active = getComputedStyle(document.documentElement);
-  for (const [token, source] of [['--paper','--stnd-bg2'],['--ink','--stnd-text1'],['--quiet','--stnd-text2'],['--surface','--stnd-bg3'],['--track','--stnd-bg1']]) {
-    const value = active.getPropertyValue(source).trim();
-    if (value && CSS.supports('color', value)) section.style.setProperty(token, value);
+  // The preview belongs to the selected theme, not the user's active one.
+  function paint(palette:PreviewPalette) {
+    const surface=previewSurface(palette);
+    for (const [key,value] of Object.entries(surface)) section.style.setProperty('--'+key,value);
+    dialog.style.setProperty('background',surface.paper,'important');
   }
+  paint(previewStyle({...theme,custom_css:''},mods).palette);
   root.querySelector('b')!.textContent=theme.name+' · 预览';
   const back=root.querySelector('button')!;
   const status=root.querySelector('p')!;
@@ -71,6 +71,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     }
     const style=await (pending ??= preparePreview(theme,mods,controller.signal,displayedHosts));
     if (!style || closed || pass!==revision || !dialog.isConnected) return;
+    paint(style.palette);
     const detail=style.partial?'部分素材未载入':style.remote?'已加载主题素材':'不切换当前主题';
     footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail;
     if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import './ThemePreviewImage.css';
 import type { StTheme } from '../../look/look';
 import { themeModsMap } from '../../tools/studio/themeStudio';
-import { manualThumbPath, observeThumb, thumbOwner } from '../../tools/themePreviewThumb';
+import { manualThumbPath, observeThumb, thumbOwner, sharpThemePreview } from '../../tools/themePreviewThumb';
 
 interface Props { theme: StTheme; fallback?: ComponentChildren; manual?: string }
 export function ThemePreviewThumbnail({theme, fallback, manual}: Props) {
@@ -47,7 +47,7 @@ export function ThemePreviewThumbnail({theme, fallback, manual}: Props) {
   }, [theme, owner, mods, manual]);
   const src = image && image.owner === owner && image.theme === theme && image.mods === mods && image.manual === manual ? image.src : '';
   return <span ref={ref} style={{ display:'inline-flex', flexShrink:0 }}>
-    {src ? <PreviewImage name={theme.name} src={src} partial={image?.partial}>
+    {src ? <PreviewImage theme={theme} manual={!!manual} src={src} partial={image?.partial}>
       <img alt={manual ? '主题预览图' : '主题预览缩略图'} src={src} width={manual ? 39 : 30} height={manual ? 48 : 72} loading="lazy"
         style={{ width:manual ? 39 : 30, height:manual ? 48 : 72, objectFit:manual ? 'cover' : 'contain', borderRadius:6 }} onError={() => setImage(undefined)} />
     </PreviewImage> : fallback}
@@ -56,7 +56,8 @@ export function ThemePreviewThumbnail({theme, fallback, manual}: Props) {
 
 // NavRow is itself a button. Handle only the thumbnail, not the title or Apply.
 // Reuse its existing local object URL, whose lifetime belongs to the row.
-function PreviewImage({ name, src, partial, children }: { name:string; src:string; partial?:boolean; children:ComponentChildren }) {
+function PreviewImage({ theme, manual, src, partial, children }: { theme:StTheme; manual:boolean; src:string; partial?:boolean; children:ComponentChildren }) {
+  const name=theme.name;
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -66,8 +67,33 @@ function PreviewImage({ name, src, partial, children }: { name:string; src:strin
     return () => { if (node.open) node.close(); };
   }, [open]);
 
+  const [detail,setDetail]=useState<{url?:string; message?:string}>();
+  useLayoutEffect(()=>{
+    if (!open || manual) return;
+    const controller=new AbortController();
+    const signal=controller.signal;
+    let url='';
+    const fallback=()=>setDetail({message:'高清图暂不可用，正在显示缩略图'});
+    const timer=setTimeout(()=>{ controller.abort(); fallback(); },24000);
+    setDetail({message:'正在加载高清预览素材…'});
+    void sharpThemePreview(theme,signal,!!partial).then(async result=>{
+      if (signal.aborted) return;
+      if (!result) { fallback(); return; }
+      url=URL.createObjectURL(result.image);
+      const img=new Image();
+      img.src=url;
+      await img.decode();
+      if (!signal.aborted) setDetail({url,message:result.issue ? '部分素材未载入' : undefined});
+    }).catch(()=>{if (!signal.aborted) fallback();}).finally(()=>clearTimeout(timer));
+    return ()=>{
+      clearTimeout(timer);
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  },[open,manual,theme,src,partial]);
+
   return <>
-    <span class="stm-thumb-zoom" role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`放大查看：${name}`}
+    <span class="stm-thumb-zoom" role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`放大查看：${name}`} title={manual ? undefined : "点击加载本主题高清预览素材"}
       onClick={e => { e.stopPropagation(); setOpen(true); }}
       onKeyDown={e => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -80,8 +106,8 @@ function PreviewImage({ name, src, partial, children }: { name:string; src:strin
       <dialog ref={dialog} data-stn-theme-preview="image" aria-label={`${name}的预览图`}
         onCancel={e => { e.preventDefault(); setOpen(false); }}
         onClick={e => { e.stopPropagation(); setOpen(false); }}>
-        <img src={src} alt={`${name}的预览图`} draggable={false} />
-        {partial && <span>部分素材未载入</span>}
+        <img src={(!manual && detail?.url) || src} alt={`${name}的预览图`} draggable={false} />
+        {!manual && detail?.message && <span role="status">{detail.message}</span>}
         <button type="button" aria-label="关闭预览图" autoFocus>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type { StTheme } from '../../../look/look';
-import { staticAssetUrl } from './assets';
+import { staticAssetUrl, maxImages } from './assets';
 import { avatars } from './avatars';
 import license from './FA-LICENSE.txt?raw';
 
@@ -49,7 +49,7 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
     + ';--shadowWidth:' + bounded(t.shadow_width, 0, 0, 6) + '}';
   // Never populated for thumbnails. Only the isolated, credentialless
   // viewer may display these exact HTTPS image paths, not their CSS or JS.
-  const direct=displayImages.slice(0,20).filter(({url,slot})=>Number.isInteger(slot) && slot>=0 && slot<20 &&
+  const direct=displayImages.slice(0,maxImages).filter(({url,slot})=>Number.isInteger(slot) && slot>=0 && slot<maxImages &&
     staticAssetUrl(url) && /\.(?:png|jpe?g)$/i.test(url));
   const allowed=direct.map(({url})=>' '+url).join('');
   if (direct.length) css+=':root{'+direct.map(({url,slot})=>'--stn-preview-img-'+slot+':url("'+url+'")').join(';')+'}';

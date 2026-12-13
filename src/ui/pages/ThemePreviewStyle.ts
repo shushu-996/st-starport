@@ -48,6 +48,34 @@ export function previewStyle(theme:StTheme, mod?:Partial<PreviewPalette>) {
   }).join(';');
   const vars = keys.map(k=>fields[k][1]+':'+palette[k]).join(';');
   const scale = typeof theme.font_scale === 'number' && Number.isFinite(theme.font_scale) ? Math.max(.75,Math.min(1.55,theme.font_scale)) : 1;
-  const css = ':root{'+vars+';'+extra+';--mainFontSize:'+15*scale+'px;--avatar-base-border-radius-round:'+(theme.avatar_style === 1 ? '5px' : theme.avatar_style === 2 ? '0px' : theme.avatar_style === 3 ? '10px' : '50%')+'}'+rules+(overrides.length?':root{'+overrides.join(';')+'}':'');
+  const css = ':where(html){background-color:'+previewSurface(palette).paper+'}:root{'+vars+';'+extra+';--mainFontSize:'+15*scale+'px;--avatar-base-border-radius-round:'+(theme.avatar_style === 1 ? '5px' : theme.avatar_style === 2 ? '0px' : theme.avatar_style === 3 ? '10px' : '50%')+'}'+rules+(overrides.length?':root{'+overrides.join(';')+'}':'');
   return {palette,css,hasPalette,hasStyle:matched||rules.length>0,custom:!!custom||!!theme.builtin_stylesheet, cssApplied:!!rules};
+}
+
+// An opaque backing for transparent Tavern themes. No host CSS/DOM samples,
+// wallpapers or account data: resolve only the selected theme's literal tints.
+export function previewSurface(p:PreviewPalette) {
+  const ctx=typeof document==='undefined' ? null : document.createElement('canvas').getContext('2d');
+  const pixel=(s:string, fallback:number[])=>{
+    if (!ctx || !literalColor(s)) return fallback;
+    ctx.clearRect(0,0,1,1);ctx.fillStyle=s;ctx.fillRect(0,0,1,1);
+    return Array.from(ctx.getImageData(0,0,1,1).data);
+  };
+  const mix=(base:number[],tint:number[],a:number)=>base.slice(0,3).map((c,i)=>Math.round(c*(1-a)+tint[i]*a));
+  const color=(v:number[])=>'rgb('+v.slice(0,3).join(',')+')';
+  const lum=(v:number[])=>v.slice(0,3).reduce((sum,c,i)=>{
+    const n=c/255;
+    return sum+[.2126,.7152,.0722][i]*(n<=.04045?n/12.92:Math.pow((n+.055)/1.055,2.4));
+  },0);
+  const white=[255,255,255],black=[20,22,26];
+  const ink=pixel(p.mainText,[235,235,235,255]);
+  const blur=pixel(p.blurTint,[0,0,0,0]),chat=pixel(p.chatTint,[0,0,0,0]);
+  const backing=lum(ink)<.18?white:black;
+  const paper=mix(mix(backing,chat,chat[3]/255),blur,blur[3]/255);
+  const dark=lum(paper)<.18;
+  const contrast=(v:number[])=> (Math.max(lum(paper),lum(v))+.05)/(Math.min(lum(paper),lum(v))+.05);
+  const text=ink[3]>0 && contrast(ink)>=4.5 ? ink : dark?white:[0,0,0];
+  const quiet=mix(paper,text,.83);
+  return {paper:color(paper),ink:color(text),quiet:color(contrast(quiet)>=4.5?quiet:text),
+    track:color(mix(paper,text,.13)),surface:color(mix(paper,dark?black:white,.6))};
 }

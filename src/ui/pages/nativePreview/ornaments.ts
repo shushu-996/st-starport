@@ -59,7 +59,7 @@ async function raster(encoded:string, signal:AbortSignal) {
 
 export async function inlineOrnaments(css:string, signal:AbortSignal) {
   const entries:string[]=[];
-  const rewritten=css.replace(/url\(\s*(["'])data:image\/svg\+xml,([^\r\n]{1,32768}?)\1\s*\)/gi,(_s, _quote, encoded:string)=>{
+  const rewritten=css.replace(/url\(\s*(["'])data:image\/svg\+xml(?:;charset=utf-8|;utf8)?,([^\r\n]{1,32768}?)\1\s*\)/gi,(_s, _quote, encoded:string)=>{
     if (entries.length>=8) return 'none';
     const i=entries.push(encoded)-1;
     return 'var(--stn-preview-art-'+i+')';

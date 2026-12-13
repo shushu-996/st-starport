@@ -257,10 +257,47 @@ function queue(parent: AbortSignal, task: (signal:AbortSignal) => Promise<Outcom
   return work;
 }
 
+// The high-resolution image is deliberately not uploaded, persisted or
+// generated as part of the list/batch. Reuse the last single-view assets
+// briefly to avoid downloading them again on an immediate zoom.
+type Detail = {image:Blob; issue?:string};
+const details = new Map<string,Detail>();
+let recent: {key:string; style:Prepared} | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+function detailKey(t:StTheme,owner:string) {
+  return JSON.stringify([keyFor(t,owner),revision(t)]);
+}
+export async function sharpThemePreview(t:StTheme,signal:AbortSignal,partial:boolean) {
+  const owner=thumbOwner();
+  if (!owner || signal.aborted || sourceFor('theme',t.name).preview) return;
+  const key=detailKey(t,owner);
+  const valid=()=>!signal.aborted && owner===thumbOwner() && key===detailKey(t,owner) && !sourceFor('theme',t.name).preview;
+  const hit=details.get(key);
+  if (hit) return hit;
+  const {rasterizePreview}=await import('../ui/pages/nativePreview/raster');
+  if (!valid()) return;
+  const prepared=recent?.key===key ? recent.style : undefined;
+  const hosts=prepared || typeof t.custom_css!=='string' ? [] : previewAssetHosts(t.custom_css);
+  const result=await rasterizePreview(t,themeModsMap.peek()[t.name]?.palette,signal,hosts,prepared,true);
+  if (!valid() || !result?.image || (result.issue && !partial)) return;
+  const out={image:result.image,issue:result.issue};
+  // Cache at most three complete images in memory (4.5 MiB max).
+  if (!result.issue) {
+    details.set(key,out);
+    while (details.size>3) details.delete(details.keys().next().value!);
+  }
+  return out;
+}
+
 export async function cacheThemePreview(t: StTheme, palette: Palette, signal: AbortSignal,
   _displayedHosts: readonly string[], prepared: Prepared): Promise<void> {
   const owner = thumbOwner();
   if (!owner || signal.aborted || !prepared) return;
+  if (prepared.css.length<=12*1024*1024) {
+    clearTimeout(expiry);
+    recent={key:detailKey(t,owner),style:prepared};
+    expiry=setTimeout(()=>{ recent=undefined; },60000);
+  }
   // The loaded scene already has all its artwork. A normal viewer close
   // still aborts network work, but must not discard this purely local render.
   // Empty allowed origins also ensure this path never downloads again.

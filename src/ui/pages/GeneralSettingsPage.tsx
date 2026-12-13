@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from '../../core/think';
+import { shellOn, setShellEnabled } from '../../shell/Shell';
 import { nativeDrawersOn, setNativeDrawersEnabled } from '../../shell/nativeMode';
 import { compass, setCompassEnabled } from '../../shell/compassSettings';
 import { ctx, scheduleReloadChatSafe, saveSettings, settings, toast, type Any } from '../../st/st';
@@ -167,7 +168,13 @@ export function GeneralSettingsPage({
     <div class="stn-page">
       <div class="stn-page-cols">
         <div class="stn-page-group">
-          <Section title="快捷入口设置" hint="选择点击左栏或顶栏快捷图标时打开的页面">
+          <Section title="快捷入口设置" hint="管理星港布局、左栏和顶栏的快捷入口">
+            <CheckRow
+              label="三栏界面"
+              detail="开启星港三栏布局，关闭后切回酒馆原版界面。"
+              checked={shellOn.value}
+              onChange={setShellEnabled}
+            />
             <label class="stn-field">
               <span class="stn-field-label">快捷入口打开方式</span>
               <select

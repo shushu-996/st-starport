@@ -92,3 +92,24 @@ describe('multi-sheet art in single-theme preview',()=>{
     expect(r.skipped).toBe(5);
   });
 });
+
+it('accepts static 2–3 MiB headers without dropping the size ceiling',async()=>{
+  // Synthetically extend the existing test image with a padding chunk before IEND.
+  const padded=(length:number)=>{
+    const data=new Uint8Array(length);
+    const at=png.length-12;
+    data.set(png.slice(0,at));
+    const v=new DataView(data.buffer);
+    v.setUint32(at,length-png.length-12);
+    v.setUint32(at+4,0x6e704144);
+    data.set(png.slice(at),length-12);
+    return data;
+  };
+  const fetch=vi.fn(async(url:string)=>response(padded(url===image?2410000:3200000),'image/png'));
+  vi.stubGlobal('fetch',fetch);
+  const r=await loadPreviewAssets('a{background:url('+image+')}b{background:url('+image.replace('a.png','b.png')+')}',new AbortController().signal);
+  expect(r.imageCount).toBe(1);
+  expect(r.missingImage).toBe(true);
+  expect(r.displayImages).toEqual([]);
+  expect(r.css).toContain('var(--stn-preview-img-0)');
+});

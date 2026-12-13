@@ -45,13 +45,17 @@ export function staticThemeCss(source:string) {
   const colors = new Map<string,string>();
   if (!source || typeof CSSStyleSheet === 'undefined' || !CSSStyleSheet.prototype.replaceSync) return {css:'',colors};
   let remaining=2400, bytes=640*1024, photos=0;
+  // Map the legacy background picker icon only in the preview.
+  const legacyLogo = !/#backgrounds-(?:button|drawer-toggle)\b/.test(source.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,''));
   function walk(rules:CSSRuleList, depth=0):string {
     if (depth>5) return '';
     const result:string[]=[];
     for (const rule of rules) {
       if (--remaining<0 || bytes<0) break;
       if (rule.type===1) {
-        const {selectorText:sel,style,cssRules} = rule as CSSStyleRule;
+        const {selectorText,style,cssRules} = rule as CSSStyleRule;
+        const sel=legacyLogo && /^#logo_block \.drawer-icon(?:::?before)?$/.test(selectorText)
+          ? selectorText.replace('#logo_block','#backgrounds-button') : selectorText;
         if (!sel || sel.length>1100 || /[{};<@\\\x00-\x1f]|:\s*(?:visited|host|part|slotted)\b/i.test(sel)) continue;
         const declarations:string[]=[];
         const isRoot = depth===0 && /^(?::root|html|body)$/.test(sel);
@@ -61,7 +65,9 @@ export function staticThemeCss(source:string) {
           if (style.getPropertyValue(k).includes('var(')) keys.add(k);
         }
         for (const k of keys) {
-          const v=style.getPropertyValue(k).trim().replace(/url\("data:,stn-(img|art)-(\d{1,2})(-fallback)?"\)/g,
+          const v=style.getPropertyValue(k).trim()
+            .replace(/url\("data:,stn-gradient-([\w-]{1,100})"\)/g,'var(--$1)')
+            .replace(/url\("data:,stn-(img|art)-(\d{1,2})(-fallback)?"\)/g,
             (_,kind,slot,fallback)=>'var(--stn-preview-'+kind+'-'+slot+(fallback?',none':'')+')');
           // CSS masks require CORS even for display. Keep the sample portrait
           // visible when there is only a direct-display background.
@@ -98,7 +104,14 @@ export function staticThemeCss(source:string) {
     // A var() in a shorthand followed by background-size loses its
     // background-image during CSSOM serialization. Parse a non-network
     // sentinel instead and recover only our constrained variables above.
-    sheet.replaceSync(source.slice(0,previewCssLimit).replace(/var\(--stn-preview-(img|art)-(\d{1,2})(,none)?\)/g,
+    // A later background-clip:text resets CSSOM's pending shorthand,
+    // leaving transparent glyphs without their gradient. Preserve the image
+    // slot only for simple gradient variables, never for plain color vars.
+    const input=source.slice(0,previewCssLimit);
+    const gradients=new Set(Array.from(input.matchAll(/--([\w-]{1,100})\s*:\s*(?:repeating-)?(?:linear|radial|conic)-gradient\(/gi),m=>m[1]));
+    const normalized=input.replace(/(\bbackground\s*:\s*)var\(\s*--([\w-]{1,100})\s*\)(?=\s*[;!}])/gi,
+      (full,key,name)=>gradients.has(name)?key+'url("data:,stn-gradient-'+name+'")':full);
+    sheet.replaceSync(normalized.replace(/var\(--stn-preview-(img|art)-(\d{1,2})(,none)?\)/g,
       (_,kind,slot,fallback)=>'url("data:,stn-'+kind+'-'+slot+(fallback?'-fallback':'')+'")'));
     return {css:walk(sheet.cssRules),colors};
   } catch { return {css:'',colors:new Map<string,string>()}; }

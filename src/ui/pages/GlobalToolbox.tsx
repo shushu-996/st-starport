@@ -1,4 +1,5 @@
 import { previewAssetHosts } from './nativePreview/assets';
+import { exportThemes } from '../../tools/themeExport';
 import { ThemePreviewThumbnail } from './ThemePreviewThumbnail';
 import { ThemePreviewBatch } from './ThemePreviewBatch';
 import { previewStyle } from './ThemePreviewStyle';
@@ -1688,6 +1689,7 @@ function LooksPage() {
   const builtIn = lookOn.value;
   const back = GLOBAL_TAB_LABELS.looks;
   const curLook = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
+  const [exportOnly, setExportOnly] = useState(false);
   const orgCtrl = useOrganize('theme');
   const org = orgCtrl.on;
 
@@ -1813,10 +1815,19 @@ function LooksPage() {
       title="第三方主题"
       unit="套"
       back={back}
-      organize={orgCtrl}
+      organize={{ ...orgCtrl, start: () => { setExportOnly(false); orgCtrl.start(); } }}
       showOverflowMenu
       selectedName={desktopSplit ? selectedTheme : null}
       onSelectItem={openThemePick}
+      exportOnly={exportOnly}
+      onExportSelected={async names => {
+        const themes = names.map(n => themeByName.get(n)).filter(t => t !== undefined);
+        if (themes.length !== names.length) {
+          toast('warning', '主题列表有变化，请重新选择。');
+          return;
+        }
+        await exportThemes(themes);
+      }}
       sub={(n) => {
         const t = themeByName.get(n);
         const v = sourceFor('theme', n);
@@ -1854,6 +1865,7 @@ function LooksPage() {
       }}
       locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
       extraOverflowItems={[
+        { key: 'export-themes', label: '导出主题…', disabled: !list.length, onClick: () => { setExportOnly(true); orgCtrl.start(); } },
         { key: 'batch-preview', label: '批量生成预览图', onClick: () => setBatchPreviewOpen(true) },
         { key: 'theme-backups', label: '备份管理', onClick: () => setBackupsOpen(true) },
         { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
@@ -2301,17 +2313,27 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
           </>
         }
         note={lookOn.value && t ? LOOK_COPY.willTurnOff : undefined}
-        primaryAction={t && (
+        primaryAction={t && (<>
           <button type="button" class="stn-btn stn-btn-small stm-accent-soft-btn" disabled={busy}
-            aria-haspopup="dialog" aria-description={previewNotice} style={{flex:'1 1 0',minWidth:0,minHeight:36,justifyContent:'center',gap:5}}
+            aria-haspopup="dialog" aria-description={previewNotice} style={{flex:'1 1 0',minWidth:0,minHeight:36,paddingInline:4,justifyContent:'center',gap:5}}
             onClick={e => void preview(e.currentTarget)}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12S5.5 5 12 5 22 12 22 12 18.5 19 12 19 2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
             预览
           </button>
-        )}
+          <button type="button" class="stn-btn stn-btn-small stm-theme-export" disabled={busy}
+            style={{flex:'1 1 0',minWidth:0,minHeight:36,paddingInline:4,justifyContent:'center',gap:5}}
+            onClick={async () => {
+              if (busy) return;
+              setBusy(true);
+              try { await exportThemes([t]); } finally { setBusy(false); }
+            }}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+            导出
+          </button>
+        </>)}
         secondaryAction={t && !inUse && (
           <button type="button" class="stn-btn stn-btn-primary stn-btn-small stm-detail-primary-btn"
-            style={{flex:'1 1 0',minWidth:0,minHeight:36,justifyContent:'center'}} disabled={busy}
+            style={{flex:'1.35 1 0',minWidth:0,minHeight:36,paddingInline:4,justifyContent:'center'}} disabled={busy}
             onClick={async () => {
               setBusy(true);
               try { await useStTheme(name); } finally { setBusy(false); }
