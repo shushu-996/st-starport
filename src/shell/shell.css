@@ -722,6 +722,9 @@ html[data-claude-mode] .stn-sheet:not(.stn-imp):not(.stm-nai-sheet) { z-index: 2
 .stn-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); }
 /* 电脑：左边竖排标签，右边内容。内容区自己当宽度容器，里面按宽度换布局的地方量的是内容区的宽 */
 .stn-sheet-main { flex: 1 1 auto; min-height: 0; display: flex; }
+.stn-sheet-main:has(> .stm-sheet-dock-host:not(:empty)) { position: relative; }
+.stm-sheet-dock-host { position: absolute; inset: 0; pointer-events: none; --stm-dock-position: absolute; }
+.stm-sheet-dock-host > * { pointer-events: auto; }
 .stn-sheet-main > .stn-sheet-body { flex: 1 1 auto; min-width: 0; container-type: inline-size; }
 .stn-sheet-rail {
   flex: none; width: 152px; display: flex; flex-direction: column; gap: 2px;

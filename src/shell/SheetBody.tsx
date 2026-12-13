@@ -1,3 +1,4 @@
+import { SheetDockHost } from '../ui/SheetDock';
 import { SearchField } from '../ui/SearchField';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -391,6 +392,7 @@ export default function SheetBody({
   const [allDrawerOpen, setAllDrawerOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [dockHost, setDockHost] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const closeSearch = () => {
@@ -588,8 +590,11 @@ export default function SheetBody({
           ref={bodyRef}
           class={`stn-sheet-body ${mobileHub && (searchOpen || allDrawerOpen) ? 'stm-l2-suppressed' : ''}`.trim()}
         >
-          <GlobalToolbox />
+          <SheetDockHost.Provider value={dockHost}>
+            <GlobalToolbox />
+          </SheetDockHost.Provider>
         </div>
+        <div class="stm-sheet-dock-host" ref={setDockHost} />
       </div>
     </>
   );

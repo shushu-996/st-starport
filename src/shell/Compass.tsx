@@ -285,7 +285,7 @@ function Editor({ selected, available, done }: {
             </svg>
           </button>
         </div>)}
-        <div class="sp-section sp-more"><b>可添加</b>不必填满所有位置</div>
+        <div class="sp-section sp-compass-add-section"><b>可添加</b>不必填满所有位置</div>
         <label class="sp-filter"><Icon id="search"/><SearchField type="search" aria-label="搜索其他入口" placeholder="搜索其他入口" value={q}
           onSearch={setQ}/></label>
         <div class="sp-options">

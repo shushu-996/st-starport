@@ -116,7 +116,7 @@ body.stn-shell:not(.stn-compact) .sp-compass { --sp-l: max(var(--sp-left, 0px), 
   display: grid; place-items: center; font-size: 16px; line-height: 1;
   width: 18px; height: 18px; border-radius: 50%; color: var(--sp-accent); background: var(--stnd-accent-soft);
 }
-.sp-more { border-top: 8px solid var(--stnd-bg3); margin-top: 8px; padding-top: 8px !important; }
+.sp-compass-add-section { border-top: 8px solid var(--stnd-bg3); margin-top: 8px; padding-top: 8px !important; }
 .sp-filter { display: flex; align-items: center; gap: 8px; margin: 6px 16px; padding: 0 10px; background: var(--stnd-bg3); border-radius: 10px; color: var(--sp-quiet); }
 .sp-compass .sp-filter input[type="search"] {
   background: transparent; color: var(--sp-ink); border: none; box-shadow: none; padding: 0; margin: 0;

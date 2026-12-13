@@ -1,3 +1,4 @@
+import { SheetDock } from '../SheetDock';
 import { registerCardLocalGuard } from './CardLocalNav';
 import { BgShadeRow } from './BgShadeRow';
 import { WorldScanEngineCard } from './WorldScanEngineCard';
@@ -494,12 +495,12 @@ function PresetsPage() {
     <div ref={pageRef} class={`stn-page${isWorkbench ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && (
-        <div class="stm-resource-tabs" role="group" aria-label="预设工作台">
+        <SheetDock class="stm-resource-tabs" role="group" aria-label="预设工作台">
           <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
           <button type="button" aria-pressed={tabMode === 'stitch' || tabMode === 'convert'} onClick={() => setTabMode('stitch')}>预设缝合</button>
           <button type="button" aria-pressed={tabMode === 'params'} onClick={() => setTabMode('params')}>生成参数</button>
           <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与预设库</button>
-        </div>
+        </SheetDock>
       )}
       {isWorkbench ? (
         <EmbeddedStitcherView domain="preset" view={tabMode} targetRequest={focusReq} />
@@ -1043,11 +1044,11 @@ function WorldsPage() {
     <div ref={pageRef} class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && (
-        <div class="stm-resource-tabs" role="group" aria-label="世界书工作台">
+        <SheetDock class="stm-resource-tabs" role="group" aria-label="世界书工作台">
           <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
           <button type="button" aria-pressed={tabMode === 'stitch'} onClick={() => setTabMode('stitch')}>世界书缝合</button>
           <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与书库</button>
-        </div>
+        </SheetDock>
       )}
       {!org && missing.length > 0 && (
         <div class="stn-warn stn-row-between stm-missing-world-banner">
@@ -1329,10 +1330,10 @@ function PluginsPage() {
 
   return (
     <div class="stn-page">
-      <div class="stm-resource-tabs" role="group" aria-label="扩展管理与功能设置">
+      <SheetDock class="stm-resource-tabs" role="group" aria-label="扩展管理与功能设置">
         <button type="button" aria-pressed={subTab === 'manage'} onClick={() => setSubTab('manage')}>已装扩展管理</button>
         <button type="button" aria-pressed={subTab === 'ext-settings'} onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
-      </div>
+      </SheetDock>
 
       {subTab === 'ext-settings' ? (
         <ExtensionSettingsHost focusTarget={focusTarget} onFocusHandled={() => setFocusTarget(null)} />
@@ -1782,11 +1783,11 @@ function LooksPage() {
   return (
     <div ref={pageRef} class={`stn-page${org ? ' stm-org-page' : ''}`}>
       {!org && (
-        <div class="stm-resource-tabs" role="tablist" aria-label="主题美化导航">
+        <SheetDock class="stm-resource-tabs" role="tablist" aria-label="主题美化导航">
           <button type="button" role="tab" aria-selected={topTab === 'library'} onClick={() => setTopTab('library')}>主题库</button>
           <button type="button" role="tab" aria-selected={topTab === 'style'} onClick={() => setTopTab('style')}>样式调整</button>
           <button type="button" role="tab" aria-selected={topTab === 'layout'} onClick={() => setTopTab('layout')}>布局设置</button>
-        </div>
+        </SheetDock>
       )}
 
       {/* 1. 主题库 */}

@@ -634,9 +634,9 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   /* 底部毛玻璃悬浮 L2 胶囊：仅作用于 7 个页面级 L2（绝不碰星绘/星声 .stm-studio-segbar 与背景画廊卡内切换） */
-  .stn-sheet-body .stn-page > .stm-resource-tabs,
-  .stn-sheet-body .stn-page > .stm-scope-tabs.stn-vseg {
-    position: fixed;
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs,
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-scope-tabs.stn-vseg {
+    position: var(--stm-dock-position, fixed);
     left: 50%;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
@@ -659,23 +659,23 @@ html.stn-look.stn-look-light .stn-bgshade {
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
   }
 
-  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg)::-webkit-scrollbar {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg)::-webkit-scrollbar {
     display: none;
   }
 
   :is(html[data-stm-surface="light"]:not(.stn-look), html.stn-look.stn-look-light)
-    .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
     background: rgba(255, 255, 255, 0.90);
     box-shadow: 0 8px 26px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
   html.stn-look.stn-look-warm
-    .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
     background: rgba(250, 246, 236, 0.92);
     box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
   }
 
-  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button {
     flex: 0 0 auto;
     min-width: 0;
     min-height: 34px;
@@ -692,13 +692,13 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   /* 4 项及以上（预设 4 / 主题美化 4）紧凑字号与内边距，防止换行 */
-  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg):has(> button:nth-child(4)) > button {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg):has(> button:nth-child(4)) > button {
     min-height: 33px;
     padding: 0 11px;
     font-size: 12px;
   }
 
-  .stn-sheet-body .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button:is([aria-pressed="true"], [aria-selected="true"]) {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button:is([aria-pressed="true"], [aria-selected="true"]) {
     background: var(--accent, var(--stnd-accent, #4c7ef3));
     border-color: transparent;
     color: #ffffff;
@@ -707,6 +707,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   /* 滑动让位（>12px 隐藏，停手 320ms 自动浮回）与展开搜索/全部宫格时让位 */
+  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) + .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg),
   .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
     transform: translateX(-50%) translateY(72px) scale(0.92);
     opacity: 0;
@@ -714,6 +715,9 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   /* 整理/多选/待刷新/详情页时自动隐藏悬浮二级胶囊，交由底部操作栏独占 */
+  .stn-sheet-body:has(.stm-org-page, .stm-rsp-batch-dock, .stm-rsp-apply-bar,
+    .st-ps-flat-dock, .stm-api-v5-selection, [data-stn-detail])
+    + .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg),
   .stn-sheet-body .stn-page:is(
     .stm-org-page,
     :has(.stm-rsp-batch-dock),

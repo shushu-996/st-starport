@@ -1,3 +1,4 @@
+import { SheetDock } from '../SheetDock';
 /**
  * 正则、脚本、模型标签的三个分段「全局 N / 预设自带 N / 角色卡自带 N」：一次只看一段，一栏从上到下。
  * 电脑和手机一样。选了哪段按标签记住：点进详情再返回还是原来那段。
@@ -81,12 +82,12 @@ export function ScopePage({ id, lead, nowCount, presetCount, cardCount, labels, 
     <div class="stn-page">
       {lead && <p class="stn-page-lead">{lead}</p>}
       {!focus && (
-        <div class="stn-vseg stn-scope-seg stm-scope-tabs" role="tablist">
+        <SheetDock class="stn-vseg stn-scope-seg stm-scope-tabs" role="tablist">
           {all.map((it) => (
             <button key={it.id} type="button" role="tab" aria-selected={seg === it.id} class={seg === it.id ? 'active' : ''}
               onClick={() => showSeg(id, it.id)}>{it.label}</button>
           ))}
-        </div>
+        </SheetDock>
       )}
       <div class="stn-page-group">{seg === 'now' ? now : seg === 'presets' ? presets : cards}</div>
     </div>

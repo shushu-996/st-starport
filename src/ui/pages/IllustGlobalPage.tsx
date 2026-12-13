@@ -1,3 +1,4 @@
+import { SheetDock } from '../SheetDock';
 import { SearchField } from '../SearchField';
 import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
@@ -1553,11 +1554,11 @@ export function IllustGlobalPage() {
   return (
     <div ref={studio} class="stn-page stm-illust-studio">
       {mobile ? <>
-        <div class="stm-studio-dock" role="tablist" aria-label="星绘">
+        <SheetDock class="stm-studio-dock" role="tablist" aria-label="星绘">
           {([['styles','画风与日常'],['conn','接口与出图'],['director','导演模型'],['roster','角色与画廊']] as const).map(([id,label]) =>
             <button type="button" key={id} role="tab" aria-selected={illustTab === id || (id === 'roster' && illustTab === 'gallery')}
               onClick={() => setIllustTab(id)}>{label}</button>)}
-        </div>
+        </SheetDock>
       </> : (
       <div class="stm-studio-segbar" role="tablist" aria-label="星绘配置步骤">
         <button type="button" role="tab" aria-selected={illustTab === 'conn'} class={illustTab === 'conn' ? 'active' : ''} onClick={() => setIllustTab('conn')}>

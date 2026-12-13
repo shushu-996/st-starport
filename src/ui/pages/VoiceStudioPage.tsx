@@ -1,3 +1,4 @@
+import { SheetDock } from '../SheetDock';
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { useTouchStudio } from '../useStudioMobile';
@@ -703,13 +704,13 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
 
   return (
     <div class={`stn-page stm-voice-studio ${mobile ? 'is-narrow' : ''} ${compact ? 'is-compact' : ''}`}>
-      <div class={mobile ? "stm-studio-dock" : "stm-studio-segbar"} role="tablist" aria-label="星声配置步骤">
+      <SheetDock class={mobile ? "stm-studio-dock" : "stm-studio-segbar"} role="tablist" aria-label="星声配置步骤">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} class={tab === t.id ? 'active' : ''} onClick={() => { voiceStudioTab.value = t.id; }}>
             {mobile ? t.label.slice(2) : <><i class={`fa-solid ${t.icon}`} aria-hidden="true" /> {t.label}</>}
           </button>
         ))}
-      </div>
+      </SheetDock>
 
       {mobile ? <MobileVoiceControls key={tab} cfg={cfg} /> : (
       <div class="stm-illust-top-bar">

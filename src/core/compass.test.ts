@@ -40,3 +40,13 @@ describe('floating compass preferences', () => {
     expect(moveItem(input, 6, 7)).toBe(input);
   });
 });
+
+it('keeps the compass add-section divider off the StarPaint overflow button', async () => {
+  const mod = 'node:fs';
+  const fs = (await import(/* @vite-ignore */ mod)) as { readFileSync: (p: URL, enc: string) => string };
+  const css = fs.readFileSync(new URL('../shell/compass.css', import.meta.url), 'utf8');
+  const ui = fs.readFileSync(new URL('../shell/Compass.tsx', import.meta.url), 'utf8');
+  expect(ui).toContain('sp-compass-add-section');
+  expect(css).toMatch(/\.sp-compass-add-section\s*\{[^}]*border-top:/);
+  expect(css).not.toMatch(/\.sp-more\b/);
+});

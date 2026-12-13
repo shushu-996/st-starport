@@ -1,3 +1,4 @@
+import { SheetDock } from '../SheetDock';
 import { useCardLocal } from './CardLocalNav';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, settings, toast, type Any } from '../../st/st';
@@ -189,10 +190,10 @@ export function ApiModelsPage() {
   }
 
   return <div class="stn-page stm-api-v5-page">
-    <div class="stm-resource-tabs" role="tablist" aria-label="模型与 API">
+    <SheetDock class="stm-resource-tabs" role="tablist" aria-label="模型与 API">
       {TABS.map(({ key, label }) => <button type="button" role="tab" key={key}
         aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}
-    </div>
+    </SheetDock>
     {tab === 'connections' && <ApiVaultSection globalModel={globalModel} onModelPick={globalTarget} onMvuApplied={() => setTab('mvu')} onCardBinding={(avatar) => {
       const card = cards.find((item) => item.avatar === avatar);
       if (card) { setTab('bindings'); setScope('card'); setTarget(card); }
