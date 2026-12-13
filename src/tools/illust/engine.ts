@@ -1,3 +1,4 @@
+import { bonusPlanMatches, bonusOutputMatches } from '../../core/bonusScene';
 import { snapshotNaiRequest, type NaiGenerationRecord } from '../../core/naiHistory';
 import { profileEmpty } from '../env/profile';
 import { directorAddressChanged, missingShared, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../studio/sharedApi';
@@ -3449,6 +3450,8 @@ export async function callDirectorModel(
   messagesOverride?: Array<{ role: 'system' | 'user'; content: string }>,
   opts?: {
     worldInfoScanText?: string;
+    /** 独立脱离剧情的番外禁止回退到会自动挂载当前对话的 quiet 模式。 */
+    isolateStory?: boolean;
     bypassPreset?: boolean;
     /** 显式指定渠道（如 'auto-sub' / 某条副 API 渠道 ID / 'vault:xxx' / 'st-main'）；未传时按星绘全局 directorSource 走 */
     channelChoiceId?: string;
@@ -3468,7 +3471,7 @@ export async function callDirectorModel(
         { role: 'user' as const, content: user },
       ];
   const presetMode = cfg.directorPresetMode;
-  const usePreset = !opts?.bypassPreset && (presetMode === 'current-preset' || presetMode === 'named-preset');
+  const usePreset = !opts?.isolateStory && !opts?.bypassPreset && (presetMode === 'current-preset' || presetMode === 'named-preset');
 
   // 明确指定的划线/番外等渠道 > 本卡的配置 > 全局导演。单独选择不改变主聊天和其它卡。
   const card = cardDirectorChoice(String(currentCharacter()?.avatar || ''));
@@ -3551,6 +3554,7 @@ export async function callDirectorModel(
     );
     if (typeof out === 'string' && out.trim()) return out;
   }
+  if (opts?.isolateStory) throw new Error('当前渠道不支持脱离剧情的独立番外，请选择支持独立请求的导演 API。');
   if (typeof c.generateQuietPrompt === 'function') {
     const out = await raceWithAbort(
       c.generateQuietPrompt({ quietPrompt: `${system}\n\n${user}` }),
@@ -5810,6 +5814,12 @@ export async function generateIllustrationForMessage(
     const dp = normalizeDirectorPresets(cfg.directorPresets);
     const bonusThemes = opts.bonusDraw?.themes ?? [];
     const isBonusDraw = bonusThemes.length > 0;
+    const bonusById = new Map(bonusThemes.map(t => [t.id,t]));
+    const skippedThemes = new Set<string>();
+    const reportSkipped = () => {
+      if (!skippedThemes.size) return;
+      toast('warning', '「' + [...skippedThemes].join('、') + '」与返回的画面不符，已跳过，未提交绘图。可在盲盒中指定主题重试。');
+    };
     const sameRoundThemes = !isBonusDraw && Array.isArray(opts.sameRoundBonusThemes) ? opts.sameRoundBonusThemes : [];
     const reqMode = normalizeLegacyBuiltinModeId(opts.directorModeId || (isBonusDraw ? 'default' : dp.activeModeId));
     const effectiveDirectorModeId = isValidDirectorModeId(dp, reqMode) ? reqMode : 'default';
@@ -5853,7 +5863,7 @@ export async function generateIllustrationForMessage(
       );
       const extraThinkTags = settings().thinkTags;
       const useBonusStoryMood = !isBonusDraw || opts.bonusDraw?.useStoryMood !== false;
-      const prevMsgs = !useBonusStoryMood
+      const prevMsgs = isBonusDraw
         ? ''
         : (c.chat as Any[])
             .slice(Math.max(0, messageId - 2), messageId)
@@ -5870,25 +5880,21 @@ export async function generateIllustrationForMessage(
         : undefined;
       const effectiveExplicitChannel = opts.channelChoiceId !== undefined ? opts.channelChoiceId : effectiveBonusChannel;
 
-      const bypassPresetNow = effectiveExplicitChannel !== undefined || Boolean(focusPassage) || isMultiFocus;
+      const bypassPresetNow = !useBonusStoryMood || effectiveExplicitChannel !== undefined || Boolean(focusPassage) || isMultiFocus;
       const usingStPreset =
         !bypassPresetNow && (cfg.directorPresetMode === 'current-preset' || cfg.directorPresetMode === 'named-preset');
       const hasThPresetEngine = typeof (globalThis as { TavernHelper?: { generate?: unknown } }).TavernHelper?.generate === 'function';
       // 使用酒馆对话预设（且由 TavernHelper 原生挂载预设）时，预设自身已注入破限、角色卡、人设与世界书，不再重复拼接双份设定
       const skipRedundantPresetContext = usingStPreset && hasThPresetEngine;
 
-      const liveMemoryContext = cfg.useBaiBaiBook !== false
+      const liveMemoryContext = !isBonusDraw && cfg.useBaiBaiBook !== false
         ? readLiveMemoryBookContext(messageId, charName, user.name)
         : '';
       const cardDesc = skipRedundantPresetContext ? '' : readCurrentCardDescForDirector();
-      const worldInfoContext = skipRedundantPresetContext ? '' : await readFloorActivatedWorldInfo(messageId);
+      const worldInfoContext = isBonusDraw || skipRedundantPresetContext ? '' : await readFloorActivatedWorldInfo(messageId);
 
       // 优先使用页面已渲染后的可见正文段落（已由酒馆和预设正则去掉了思考块、水印、状态栏与选项），与 DOM 挂载段落 100% 对齐
-      const renderedStory = readRenderedStoryTextForFloor(messageId);
-      const effectiveStoryText = renderedStory || message.mes;
-      const directorStoryInput = useBonusStoryMood
-        ? effectiveStoryText
-        : '（本次为独立平行番外特典拍摄，无需受当前楼层紧张或沉重剧情束缚，完全按下方特典企划自由演绎参演角色的神态与鲜活互动）';
+      const effectiveStoryText = useBonusStoryMood ? (readRenderedStoryTextForFloor(messageId) || message.mes) : '';
 
       const wantNlNow = cfg.backend === 'novelai' && cfg.naiNaturalLanguage && isNaiV4Family(cfg.naiModel);
       const bonusInstruction = isBonusDraw
@@ -5909,13 +5915,9 @@ export async function generateIllustrationForMessage(
               comicDirectorActive: effectiveDirectorModeId === 'comic',
             })
           : '';
-      const combinedCustomPrompt = [cfg.directorCustomPrompt?.trim(), bonusInstruction]
-        .filter(Boolean)
-        .join('\n\n') || undefined;
-
-      const recentPromptCorpus = collectRecentFloorPromptCorpus(messageId);
+      const recentPromptCorpus = isBonusDraw ? [] : collectRecentFloorPromptCorpus(messageId);
       const { system, user: userPrompt, messages: directorMessages } = buildDirectorPrompt({
-        messageText: directorStoryInput,
+        messageText: effectiveStoryText,
         recentContext: prevMsgs,
         liveMemoryContext,
         cardDesc: cardDesc || undefined,
@@ -5936,7 +5938,11 @@ export async function generateIllustrationForMessage(
         maxImages: effectiveRange.maxImages,
         focusPassage: focusPassage || undefined,
         focusPassages: isMultiFocus ? multiFocusList.map((p) => p.text) : undefined,
-        directorCustomPrompt: combinedCustomPrompt,
+        directorCustomPrompt: cfg.directorCustomPrompt,
+        bonusTask: isBonusDraw
+          ? { kind: 'standalone', instruction: bonusInstruction, useStoryMood: useBonusStoryMood,
+              restyleOnly: bonusThemes.every(t => t.restyleOutfit) }
+          : sameRoundThemes.length ? { kind: 'sameRound', instruction: bonusInstruction } : undefined,
         backend: cfg.backend,
         enableJailbreak: usingStPreset ? false : cfg.enableJailbreak !== false,
         jailbreakPrompt: cfg.jailbreakPrompt || undefined,
@@ -5946,10 +5952,11 @@ export async function generateIllustrationForMessage(
         naiThinkingPrompt: cfg.naiThinkingPrompt || undefined,
         directorPresets: dp,
         directorModeId: effectiveDirectorModeId,
-        recentPromptCorpus: isBonusDraw ? [] : recentPromptCorpus,
+        recentPromptCorpus,
       });
       const rawDirector = await callDirectorModel(system, userPrompt, directorMessages, {
-        worldInfoScanText: effectiveStoryText,
+        worldInfoScanText: isBonusDraw ? '' : effectiveStoryText,
+        isolateStory: !useBonusStoryMood,
         signal,
         ...(effectiveExplicitChannel !== undefined
           ? { channelChoiceId: effectiveExplicitChannel, bypassPreset: true }
@@ -5988,6 +5995,7 @@ export async function generateIllustrationForMessage(
       }
 
       plans = parseDirectorPlans(rawDirector, effectiveStoryText, {
+        ...(isBonusDraw ? {bonusThemeIds:bonusThemes.map(t=>t.id)} : {}),
         minImages: effectiveRange.minImages,
         maxImages: effectiveRange.maxImages,
         extraThinkTags,
@@ -5999,7 +6007,8 @@ export async function generateIllustrationForMessage(
           : undefined,
         defaultModeId: effectiveDirectorModeId,
       }).map((p, idx) => {
-        const bTheme = isBonusDraw ? bonusThemes[Math.min(idx, bonusThemes.length - 1)] : null;
+        const bTheme = isBonusDraw ? bonusById.get(p.bonusPresetId!)! : null;
+        planBonusThemes.push(bTheme);
         const shouldStripComicLeak = Boolean(isBonusDraw && bTheme && !isMultiPanelBonusTheme(bTheme));
         const cleanedInteraction = shouldStripComicLeak
           ? stripLeakedDirectorComicTags(p.interactionTags) || 'medium shot'
@@ -6034,9 +6043,10 @@ export async function generateIllustrationForMessage(
           ...(bTheme && isFullAnimalBonusTheme(bTheme) ? { defaultActorForm: 'full_animal' as const } : {}),
         });
       });
-      planBonusThemes = plans.map((_, idx) =>
-        isBonusDraw ? bonusThemes[Math.min(idx, bonusThemes.length - 1)] : null,
-      );
+      if (isBonusDraw) {
+        const assigned = new Set(planBonusThemes.map(t=>t?.id));
+        for (const theme of bonusThemes) if (!assigned.has(theme.id)) skippedThemes.add(theme.name);
+      }
 
       // 自动记录本楼发生的人物穿搭演进增量快照（特典盲盒平行企划换装与临时变身不污染主线穿搭时间线，全局锁定角色自动保护！）
       if (!isBonusDraw) {
@@ -6077,7 +6087,25 @@ export async function generateIllustrationForMessage(
       }
     }
 
+    // Filter before loading any paid Vibe encodings. Keep valid cards and
+    // ordinary story scenes independent, with their own matched theme.
+    if (!opts.overridePlan && !opts.overridePlans?.length) {
+      const kept: DirectorScenePlan[] = [];
+      const themes: Array<BonusThemePreset | null> = [];
+      for (const [index, plan] of plans.entries()) {
+        const theme = planBonusThemes[index] ?? null;
+        if (theme && !bonusPlanMatches(theme, plan)) {
+          skippedThemes.add(theme.name);
+          continue;
+        }
+        kept.push(plan);
+        themes.push(theme);
+      }
+      plans = kept;
+      planBonusThemes = themes;
+    }
     if (!plans.length) {
+      reportSkipped();
       return null;
     }
 
@@ -6215,6 +6243,11 @@ export async function generateIllustrationForMessage(
         ...(isFullAnimalBonus ? { defaultActorForm: 'full_animal' as const } : {}),
       });
 
+      if (bTheme && !opts.overridePlan && !opts.overridePlans?.length &&
+          !bonusOutputMatches(bTheme,plan,assembled,cfg.backend==='novelai')) {
+        skippedThemes.add(bTheme.name);
+        return;
+      }
       const oaiResolved = cfg.backend === 'openai' ? resolveOpenAiImageSize(cfg, plan) : null;
       const genSize = oaiResolved
         ? { width: oaiResolved.width, height: oaiResolved.height }
@@ -6377,6 +6410,7 @@ export async function generateIllustrationForMessage(
       return lastRecord;
     }
 
+    reportSkipped();
     if (completedCount === 0 && firstError) {
       throw firstError;
     }

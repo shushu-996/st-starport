@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.179.js",
-  "css": "dist/style-3.3.2-test.179.css",
+  "js": "dist/entry-3.3.2-test.180.js",
+  "css": "dist/style-3.3.2-test.180.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.179",
+  "version": "3.3.2-test.180",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 点第三方主题的缩略图就能放大查看。优化了批量生成预览图时部分素材加载失败的处理。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 修复了星绘盲盒选了主题却画成当前剧情、多选时主题错配的问题。"
 }

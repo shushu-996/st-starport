@@ -1,3 +1,4 @@
+import { bindBonusItems } from './bonusBinding';
 /**
  * 剧情文生图核心纯逻辑（零 DOM 依赖，可独立单测）：
  * 1. 默认画师串风格预设与全局配置回退；
@@ -69,6 +70,10 @@ export type { CharacterFormMode, SceneCharacterAppearance };
 export type CastKind = 'char' | 'user' | 'both' | 'scenery';
 
 export interface DirectorScenePlan {
+  /** Assigned only for validated, independent bonus scenes, never from ordinary art JSON. */
+  bonusPresetId?: string;
+  /** Manual prompt edits take priority over the stock theme during later rerolls. */
+  bonusPromptEdited?: boolean;
   cast: CastKind;
   orientation?: 'portrait' | 'landscape';
   anchorText: string;
@@ -2436,6 +2441,10 @@ export function buildDirectorPrompt(opts: {
   existingDraftPlans?: DirectorScenePlan[];
   /** 玩家自定义的导演分镜指令与画面风格偏好（最高优先级补充要求） */
   directorCustomPrompt?: string;
+  /** 企划不是个人偏好，不能与 1500 字的自定义导演词共用预算。 */
+  bonusTask?:
+    | { kind: 'standalone'; instruction: string; useStoryMood: boolean; restyleOnly: boolean }
+    | { kind: 'sameRound'; instruction: string };
   /** 当前生图后端（NovelAI 下默认挂载 NAI 规范与 NAI 思维链模块） */
   backend?: IllustBackendId;
   enableJailbreak?: boolean;
@@ -2468,13 +2477,15 @@ export function buildDirectorPrompt(opts: {
       ? { minImages: clampedSelCount, maxImages: clampedSelCount }
       : normalizeImageCountRange(opts.minImages ?? 1, opts.maxImages ?? 1);
   const multiMode = isMultiPassageFocus || (focus ? clampedSelCount > 1 : (range.maxImages > 1 || range.minImages === 0));
-  const enableAutoProfile = opts.autoLockCharacters !== false;
+  const standalone = opts.bonusTask?.kind === 'standalone' ? opts.bonusTask : undefined;
+  const sameRound = opts.bonusTask?.kind === 'sameRound' ? opts.bonusTask : undefined;
+  const enableAutoProfile = !standalone && opts.autoLockCharacters !== false;
 
   const isNaiBackend = (opts.backend ?? 'novelai') === 'novelai' && !opts.wantFullNaturalPrompt;
   const wantNl = Boolean(opts.wantNaturalLanguage || opts.wantFullNaturalPrompt);
 
   const nlLine = opts.wantFullNaturalPrompt
-    ? '  "nlSummary": "用2~4句细腻、具象的英文自然语言完整描绘画面（重要锁脸铁律：生图模型不认识自设人名！凡是有角色出镜，必须在句子里直接写出该角色在【角色固定外貌锁脸库】中的精确发色发型、瞳色眼型与标志物，连同本楼当前衣服、神态动作与具体环境光影一起写清；切勿只写裸人名让模型随机捏脸，切勿堆砌 1girl/absurdres 等零散 Tag，画中不要出现文字气泡）",'
+    ? `  "nlSummary": "用2~4句细腻、具象的英文自然语言完整描绘画面（重要锁脸铁律：生图模型不认识自设人名！凡是有角色出镜，必须在句子里直接写出该角色在【角色固定外貌锁脸库】中的精确发色发型、瞳色眼型与标志物，连同${standalone ? '本图所需衣服' : '本楼当前衣服'}、神态动作与具体环境光影一起写清；切勿只写裸人名让模型随机捏脸，切勿堆砌 1girl/absurdres 等零散 Tag，画中不要出现文字气泡）",`
     : opts.wantNaturalLanguage
       ? '  "nlSummary": "用一句简练英文自然语言只概括全局空间构图、光影氛围与共享关系（12~26词，严禁在此写入单人发色、瞳色或衣服颜色防全局串色）",'
       : '';
@@ -2493,7 +2504,7 @@ export function buildDirectorPrompt(opts: {
     '  "cast": "char" | "user" | "both" | "scenery", // 画面登场人物：仅角色(char)、仅玩家(user)、双人或含局部触碰入镜(both)、纯环境空镜(scenery)',
     presentCharItemLine,
     orientationSchemaLine,
-    isMultiPassageFocus
+    standalone ? '  "presetId": "对应特典的原始 ID", "anchorText": "",' : isMultiPassageFocus
       ? '  "anchorText": "原样摘抄本张画面所对应的那一段[片段 k]中的核心原句（10~40个字）",'
       : focus
         ? '  "anchorText": "原样摘抄<玩家划线指定生图片段>中的核心原句（10~40个字）",'
@@ -2507,6 +2518,7 @@ export function buildDirectorPrompt(opts: {
         ? '  "interactionTags": "立体机位、近中景别、焦点锁定/性别专属POV与浅景深（英文 Danbooru Tag，如 upper body, from above, depth of field, blurry background, bokeh）",'
         : '  "interactionTags": "画面景别、机位角度与人物共担互动关系（英文 Danbooru Tag，如 upper body, medium shot, from above, holding hands）",',
     nlLine,
+    standalone ? '  "sceneTags": "本张特典要求的具体环境、标志道具与光影英文 Tag"' :
     '  "sceneTags": "具体场景、时间、天气、道具与光影氛围（英文 Danbooru Tag，如 night, rain, window, warm indoor lighting, moonlight）"',
     '}',
   ].filter(Boolean).join('\n');
@@ -2520,7 +2532,9 @@ export function buildDirectorPrompt(opts: {
       ].join('\n')
     : '';
 
-  const countGuide = isMultiPassageFocus
+  const countGuide = standalone
+    ? '按企划顺序逐张输出独立分镜，严格匹配 presetId；不要截取正剧情节或添加计划外画面。'
+    : isMultiPassageFocus
     ? [
         `玩家已在同一楼正文中分别框选了 ${rawPassages.length} 段不同的指定生图片段（下方编号为 [片段 1] ～ [片段 ${rawPassages.length}]）！请在一次回复中按顺序【一对一】为每一段各自拆解 1 个画面，严格输出包含恰好 ${rawPassages.length} 个元素的 {"scenes": [ ... ]${enableAutoProfile ? ', "newCharacters": [ ... ]' : ''}} JSON 对象（不要输出任何额外解释）：`,
         `- 严格按编号顺序一对一输出：scenes[0] 必须专门描绘 [片段 1]，scenes[1] 必须专门描绘 [片段 2]……scenes[${rawPassages.length - 1}] 必须专门描绘 [片段 ${rawPassages.length}]，每段对应 1 张独立出图方案，严禁漏画、合并或打乱顺序；`,
@@ -2556,28 +2570,32 @@ export function buildDirectorPrompt(opts: {
   const legacyExplicitThinking = !opts.directorPresets && !opts.directorModeId
     ? String(opts.naiThinkingPrompt ?? '').trim()
     : '';
-  const resolvedSpecRaw = isNaiBackend
-    ? (legacyExplicitSpec || resolveDirectorModeSpec(dp, activeModeId))
-    : activeModeId !== 'default'
-      ? (isBuiltinDirectorModeId(activeModeId) ? STYLE_MODE_INJECTORS[activeModeId] : resolveDirectorModeSpec(dp, activeModeId))
-      : '';
+  // 默认正文骨架与思考模板要求还原当楼地点、服装和锚点。独立拍摄只保留用户显式设置的规范。
+  const resolvedSpecRaw = standalone && activeModeId === 'default'
+    ? (isNaiBackend ? [dp.baseSkeleton, legacyExplicitSpec || dp.builtinOverrides.default].filter(Boolean).join('\n') : '')
+    : isNaiBackend
+      ? (legacyExplicitSpec || resolveDirectorModeSpec(dp, activeModeId))
+      : activeModeId !== 'default'
+        ? (isBuiltinDirectorModeId(activeModeId) ? STYLE_MODE_INJECTORS[activeModeId] : resolveDirectorModeSpec(dp, activeModeId))
+        : '';
   const naiSpecBlock = opts.enableNaiSpec !== false && resolvedSpecRaw
     ? expandNlTemplateSections(resolvedSpecRaw, wantNl)
     : '';
   const useThinking = opts.enableNaiThinking !== false;
   const nonNaiThinkingBase =
     '在输出最终 JSON 之前，请先在 <thinking>...</thinking> 标签内简明核对在场人物、当前服装与取景构图，闭合 </thinking> 后紧接输出唯一合法 JSON 对象（不要使用代码块）。';
-  const naiThinkingBlock = useThinking
-    ? isNaiBackend
+  const naiThinkingBlock = standalone && activeModeId === 'default'
+    ? (useThinking && isNaiBackend ? expandNlTemplateSections(legacyExplicitThinking || dp.builtinThinkingOverrides.default || '', wantNl) : '')
+    : !useThinking ? ''
+    : isNaiBackend
       ? expandNlTemplateSections(
           legacyExplicitThinking || resolveDirectorThinkingForMode(dp, DEFAULT_NAI_THINKING_COT, activeModeId),
           wantNl,
         )
-      : expandNlTemplateSections(`${nonNaiThinkingBase}${directorThinkingSupplement(activeModeId)}`, wantNl)
-    : '';
+      : expandNlTemplateSections(`${nonNaiThinkingBase}${directorThinkingSupplement(activeModeId)}`, wantNl);
 
   const modeSampleBlock =
-    isNaiBackend && !legacyExplicitSpec
+    !standalone && isNaiBackend && !legacyExplicitSpec
       ? `结构与分区边界同构示例（仅示范当前模式 JSON 键名、分区归属与无脸隔离块写法，严禁照抄示例词条内容）：\n${JSON.stringify(
           buildDirectorSampleScene({
             modeId: activeModeId,
@@ -2590,14 +2608,17 @@ export function buildDirectorPrompt(opts: {
       : '';
 
   const contractBlock = [
+    standalone ? '你是番外特典画面设计师。每张主题是本图的真实设定，优先于主线、常服、当前地点和通用偏好。' :
     '你是严谨的剧情画面规划与生图提示词编写员，只对提供的已完结虚构剧情材料做客观分镜拆解，不续写小说正文、不回答故事内问题。',
     countGuide.replace('（不要输出任何额外解释）', useThinking ? '（先输出 <thinking>...</thinking> 思维链，闭合后紧接输出纯 JSON，不要使用 Markdown 代码块）' : '（不要输出任何额外解释）'),
     newCharSpec,
-    customRule ? `玩家自定义导演分镜与画面要求（请在不破坏 JSON 输出格式的前提下优先遵循）：\n${customRule.slice(0, 1500)}` : '',
+    customRule ? `玩家自定义导演分镜与画面要求（${opts.bonusTask ? '不得覆盖特典主题、身份和输出格式' : '请在不破坏 JSON 输出格式的前提下优先遵循'}）：\n${customRule.slice(0, 1500)}` : '',
     multiMode
       ? `输出 JSON 格式：\n{\n  "scenes": [\n${sceneItemSchema.split('\n').map((l) => `    ${l}`).join('\n')}\n  ]${enableAutoProfile ? ',\n  "newCharacters": []' : ''}\n}`
+      : standalone ? `仅输出本张特典 JSON 对象：\n${sceneItemSchema}`
       : `输出 JSON 字段规范（可在同级附带可选的 "newCharacters": []）：\n${sceneItemSchema}`,
     modeSampleBlock,
+    standalone ? '所有 Tags 用英文逗号分隔；全局只写人数、构图、环境和互动。每人外貌、服装与变身特征分开写入本人槽位，按主题保留发色、瞳色等身份特征。主题指定的变身即为真实形态，无需剧情中变身。' :
     `硬性要求：1) 所有 *Tags 字段必须只写英文逗号分隔的绘画 Tag，严禁夹杂中文句子，严禁在双人或多人场景写 solo；${
       !wantNl ? '当前未开启自然语言，输出 JSON 中严禁出现任何 nl 或 nlSummary 键；' : ''
     }2) 固定事实保真与在场名单边界：常态人形下严格照抄角色锁脸库、角色卡设定与玩家人设里的性别（1boy/1girl）、发长发色（long hair / short hair）与既有体征，不擅改发长、不颠倒男女、不脑补未提及特征（修辞比喻始终按常态人形处理；仅正文真实发生物理形态变化时才按需填 form 并只写当前真实形态特征，full_animal 直接写动物物种词、不写 girl/boy 与人类衣服）；表情与视线严格从规范词表按正文当下真实神态选取，场外仅被对话提及的人物不写入 presentCharacters！`,
@@ -2683,8 +2704,30 @@ export function buildDirectorPrompt(opts: {
           })
         : '';
 
+  // 保留固定外貌。混抽中仅未换装的卡可参考衣服，纯换装不带入服装槽。
+  const castEntries = standalone?.restyleOnly
+    ? mergedRoster.entries.map(e => ({ ...e, fields: { ...e.fields, outfit: '' } }))
+    : mergedRoster.entries;
+  const castInfo = standalone
+    ? [
+        '<身份参考（仅供核对角色身份与外貌，服饰只供保留原穿搭的卡参考）>',
+        castEntries.length ? formatRosterForDirectorPrompt(castEntries, effectiveLocked) : '',
+        `- 当前卡标识(char): ${opts.charName}`,
+        `- 当前玩家(user): ${opts.userName}${inferredUserSex ? '，主体性别参考: ' + inferredUserSex : ''}`,
+        cleanCardDesc, cleanUserDesc,
+        '</身份参考>',
+      ].filter(Boolean).join('\n')
+    : '';
+
   // user 消息仅放当楼锁脸库、实时状态与待分析正文（角色卡/人设/世界书全部移入 system 层，避免在 user 层触发中转风控）
-  const user = [
+  const user = standalone ? [
+    castInfo,
+    standalone.useStoryMood && cleanStory
+      ? `<仅作情绪和关系参考，不还原地点、道具或情节>\n${cleanStory.slice(-1600)}\n</仅作情绪和关系参考>`
+      : '',
+    '只按上方企划逐卡作画；锁脸不锁场景。核对每张的主体形态、环境与专属道具，不要把这些信息仅留在题记。',
+    closingInstruction,
+  ].filter(Boolean).join('\n\n') : [
     `<可用角色与外貌锁脸库>`,
     formatRosterForDirectorPrompt(mergedRoster.entries, effectiveLocked),
     `- 当前卡标识(char): ${charInfo}`,
@@ -2715,17 +2758,19 @@ export function buildDirectorPrompt(opts: {
       ? `<玩家本次画面调整与指定要求（最高优先级，必须严格落实到输出的各槽位 Tag 与画面描述中）>\n${selInstruction.slice(0, 800)}\n</玩家本次画面调整与指定要求>`
       : '',
     closingInstruction,
+    sameRound ? '同一 JSON 顶层还要返回 bonus 数组。正文规则只约束正文；番外按各自 presetId 的主题另行取景、换装与变身。' : '',
   ].filter(Boolean).join('\n\n');
 
   // 对齐柏宝绘独立多段 system 分层，且严格将整档不变的静态块排在最前面（同聊天跨楼层 100% 命中 DeepSeek 1 折前缀缓存）
   const messages: DirectorChatMessage[] = [];
   if (jailbreakBlock) messages.push({ role: 'system', content: jailbreakBlock });
-  if (cardSystemBlock) messages.push({ role: 'system', content: cardSystemBlock });
-  if (userSystemBlock) messages.push({ role: 'system', content: userSystemBlock });
+  if (opts.bonusTask) messages.push({ role: 'system', content: opts.bonusTask.instruction });
+  if (!standalone && cardSystemBlock) messages.push({ role: 'system', content: cardSystemBlock });
+  if (!standalone && userSystemBlock) messages.push({ role: 'system', content: userSystemBlock });
   if (naiSpecBlock) messages.push({ role: 'system', content: naiSpecBlock });
   messages.push({ role: 'system', content: contractBlock });
   if (naiThinkingBlock) messages.push({ role: 'system', content: naiThinkingBlock });
-  if (wiSystemBlock) messages.push({ role: 'system', content: wiSystemBlock });
+  if (!standalone && wiSystemBlock) messages.push({ role: 'system', content: wiSystemBlock });
   messages.push({ role: 'user', content: user });
 
   const system = messages
@@ -2844,6 +2889,7 @@ export function parseDirectorPlans(
   rawText: string,
   fallbackSourceText = '',
   opts?: {
+    bonusThemeIds?: readonly string[];
     minImages?: number;
     maxImages?: number;
     extraThinkTags?: string[];
@@ -2894,7 +2940,9 @@ export function parseDirectorPlans(
     rawItems = root.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
   } else if (root && typeof root === 'object') {
     const obj = root as Record<string, unknown>;
-    if (Array.isArray(obj.scenes)) {
+    if (opts?.bonusThemeIds?.length && Array.isArray(obj.bonus) && !Array.isArray(obj.scenes) && !Array.isArray(obj.images)) {
+      rawItems = obj.bonus.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && !Array.isArray(x)));
+    } else if (Array.isArray(obj.scenes)) {
       rawItems = obj.scenes.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
     } else if (Array.isArray(obj.images)) {
       rawItems = obj.images.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
@@ -2910,7 +2958,8 @@ export function parseDirectorPlans(
     throw new Error('导演模型未返回任何可绘制的画面方案');
   }
 
-  const capped = rawItems.slice(0, range.maxImages);
+  const pairs = opts?.bonusThemeIds?.length ? bindBonusItems(rawItems,opts.bonusThemeIds) : undefined;
+  const capped = (pairs ? pairs.map(pair => pair.item) : rawItems).slice(0, range.maxImages);
   const storyParas = fallbackSourceText
     ? extractStoryBodyForDirector(fallbackSourceText, opts?.extraThinkTags)
         .split(/\n+/)
@@ -2921,7 +2970,8 @@ export function parseDirectorPlans(
 
   return capped.map((item, idx) => {
     const itemAnchor = opts?.focusAnchors?.[idx]?.trim() || opts?.focusAnchor;
-    return normalizeSinglePlanObject(item, storyParas, usedParaIndices, idx, capped.length, itemAnchor, opts?.defaultModeId);
+    const plan = normalizeSinglePlanObject(item, storyParas, usedParaIndices, idx, capped.length, itemAnchor, opts?.defaultModeId);
+    return pairs ? {...plan, bonusPresetId:pairs[idx].id} : plan;
   });
 }
 

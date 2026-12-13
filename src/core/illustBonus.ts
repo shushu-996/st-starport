@@ -1,3 +1,4 @@
+import { bindBonusItems } from './bonusBinding';
 /**
  * 星绘 · 番外特典盲盒（StarPaint Bonus Gacha）核心纯逻辑（零 DOM 依赖，可独立单测）：
  * 1. 四大基础分类（画报媒介 / 趣味日常 / AU 变身 / 私密限定）+ 最多 8 个用户自定义子分类（总分类上限 12 个）；
@@ -1348,6 +1349,7 @@ export function buildBonusDirectorInstruction(params: {
     useStoryMood
       ? '你现在处于「星绘 · 番外特典企划模式」：请借用当楼角色关系与情感余韵，严格按下方每个特典主题设计高审美画集典藏插画。'
       : '你现在处于「星绘 · 独立平行番外拍摄模式」：本次完全脱离正剧当楼紧张或沉重氛围，纯按下方每个特典主题自由演绎参演角色的鲜活互动与高审美大片！',
+    '- 每张只执行自己的主题，不可将多张主题揉成一幅。每项必须原样返回对应的 presetId。主题地点、标志道具与形态分别写入 sceneTags 和人物 dynamicTags，不能只写在标题。',
     '- 【挂载与画册题记】：所有特典卡的 `anchorText` 统一输出空字符串 `""`；`captionZh` 请写一句 10～22 字优雅有温度的中文画册短题记（如实体特典明信片底部的一句题词）。',
     '- 【独立单帧画幅隔离】：除非下方某个特典主题本身要求「四连拍 / 拍贴机 / 多格连拍 / 剪贴簿 / 贴纸陈列」，否则**严禁**套用漫画分格词（禁用 `comic, multiple panels, diagonal split, overlapping panels, split screen, white border`），严禁宽泛 `warm colors`（防发黄），严禁真实商业品牌商标。',
     '- 【高精权重写法】：英文 Tag 请采用精细短语结合适度 NAI 权重语法（如 `((...))`、`1.3::...::`），细腻刻画景别、互动细节、服装剪裁材质、层次配饰与通透光影。',
@@ -1390,6 +1392,7 @@ export function buildBonusDirectorInstruction(params: {
 
     lines.push(
       `\n【第 ${idx + 1} 张特典主题 · [${catLabel}] ${t.name}】（${orientRule}）`,
+      `- presetId=${JSON.stringify(t.id)}`,
       `- 穿搭铁律：${outfitRule}`,
       `- 视觉企划要求：${t.prompt}`,
       ...(fluffyLine ? [fluffyLine] : []),
@@ -1546,24 +1549,10 @@ export function parseSameRoundBonusEntries(
   if (!obj || !Array.isArray(obj.bonus) || obj.bonus.length === 0) return [];
 
   const themeMap = new Map(rolledThemes.map((t) => [t.id, t]));
-  const usedIds = new Set<string>();
   const out: ParsedSameRoundBonusEntry[] = [];
 
-  for (let i = 0; i < obj.bonus.length && out.length < rolledThemes.length; i++) {
-    const rawItem = obj.bonus[i];
-    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
-    const item = rawItem as Record<string, unknown>;
-
-    const reqId = typeof item.presetId === 'string' ? item.presetId.trim() : '';
-    let theme = reqId && !usedIds.has(reqId) ? themeMap.get(reqId) : undefined;
-    if (!theme) {
-      theme =
-        (rolledThemes[i] && !usedIds.has(rolledThemes[i].id) ? rolledThemes[i] : undefined) ??
-        rolledThemes.find((t) => !usedIds.has(t.id)) ??
-        rolledThemes[0];
-    }
-    usedIds.add(theme.id);
-
+  for (const {id,item} of bindBonusItems(obj.bonus,rolledThemes.map(t=>t.id))) {
+    const theme = themeMap.get(id)!;
     const rawInter = typeof item.interactionTags === 'string' ? item.interactionTags.trim() : '';
     const rawScene = typeof item.sceneTags === 'string'
       ? item.sceneTags.trim()
