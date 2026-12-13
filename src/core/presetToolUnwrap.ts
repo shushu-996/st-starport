@@ -99,6 +99,9 @@ export function extractPayloadFromToolArguments(
     try {
       parsed = JSON.parse(trimmed);
     } catch {
+      // Preserve director envelopes for the relaxed JSON parser. Extracting
+      // nested string fields here would collapse multiple cards into one.
+      if (/^\[|^\{\s*"(?:scenes|images|bonus|scene|presetId|preset_id)"\s*:/.test(trimmed)) return trimmed;
       const recovered = recoverPartialJsonStringFields(trimmed);
       if (Object.keys(recovered).length > 0) {
         parsed = recovered;
@@ -111,7 +114,7 @@ export function extractPayloadFromToolArguments(
   if (typeof parsed === 'string') {
     return closeUnbalancedThinkTags(parsed.replace(/<\/?context\b[^>]*>/gi, '').trim());
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
+  if (!parsed || typeof parsed !== 'object') return '';
 
   return unpackDirectorToolCallArguments(parsed, toolCfg).trim();
 }
@@ -563,6 +566,7 @@ export function rewriteToolCallSseResponse(
               const fn = tc?.function as Record<string, unknown> | undefined;
               if (typeof fn?.name === 'string' && fn.name) slot.name = fn.name;
               if (typeof fn?.arguments === 'string') slot.args += fn.arguments;
+              else if (fn?.arguments && typeof fn.arguments === 'object') slot.args = valueToText(fn.arguments);
               if (!slot.name || isEligibleToolName(slot.name)) hitEligible = true;
             }
             if (hitEligible) {

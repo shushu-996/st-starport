@@ -1210,55 +1210,51 @@ export function formatFloorStoryTimeSpan(st: StarMemFloorStoryTime): string {
   return only ? [only.date, only.weekday, only.time].filter(Boolean).join(' ') : '';
 }
 
-export interface VisibleStoryClockMidSpan {
+export interface VisibleStoryClockInlineSpan {
   start: number;
   end: number;
+  kind: 'start' | 'mid' | 'end';
   label: string;
 }
 
+/** 格式化单条可见故事时间戳（如 `2029年1月6日 · 周六 · 22:50`）。 */
+export function formatVisibleStoryClockPoint(pt: StarMemClockPoint): string {
+  return [pt.date, pt.weekday, pt.time].filter(Boolean).join(' · ');
+}
+
 /**
- * 从消息文本中提取供前端气泡渲染的「顶部起止时间条 + 正文中途跳时标签（SJC-mid）」位置。
+ * 从消息文本中提取供前端气泡原位渲染的「四芒星故事时间分隔签（SJC-start / SJC-mid / SJC-end）」位置。
+ * 若 `SJC-start` 位于 `<think>` 思考块之前（已被切入 `lead`），自动通过 `headerLabel` 补在思考折叠框正下方。
  */
 export function extractVisibleStoryClockSpans(
   fullMes: string,
   bodyAfterThink?: string,
-): { headerLabel: string; midSpans: VisibleStoryClockMidSpan[] } | null {
+): { headerLabel: string; inlineSpans: VisibleStoryClockInlineSpan[] } | null {
   const parsed = parseSjcTimeMarkers(fullMes);
   if (!parsed) return null;
 
-  // 顶部条仅展示本楼首尾起止时间（中途跳时由正文原位 SJC-mid 分隔签展示，避免上下重复堆叠）
-  const headerStoryTime: StarMemFloorStoryTime = {
-    namespace: parsed.namespace,
-    ...(parsed.start ? { start: parsed.start } : {}),
-    ...(parsed.end ? { end: parsed.end } : {}),
-  };
-  const headerLabel = formatFloorStoryTimeSpan(headerStoryTime);
-
   const targetBody = typeof bodyAfterThink === 'string' ? bodyAfterThink : fullMes;
-  const midSpans: VisibleStoryClockMidSpan[] = [];
+  const inlineSpans: VisibleStoryClockInlineSpan[] = [];
   if (targetBody.includes('<!--')) {
-    const midRe = new RegExp(`<!--\\s*${parsed.namespace}-mid(?:\\s*[|｜,，;；:]|\\s+)([\\s\\S]*?)-->`, 'gi');
-    let prevDate = parsed.start?.date || '';
-    for (const m of targetBody.matchAll(midRe)) {
-      const pt = parseSjcClockPoint(m[1] ?? '');
+    const markerRe = new RegExp(`<!--\\s*${parsed.namespace}-(start|mid|end)(?:\\s*[|｜,，;；:]|\\s+)([\\s\\S]*?)-->`, 'gi');
+    for (const m of targetBody.matchAll(markerRe)) {
+      const rawKind = m[1]!.toLowerCase();
+      const kind: 'start' | 'mid' | 'end' = rawKind === 'start' ? 'start' : rawKind === 'mid' ? 'mid' : 'end';
+      const pt = parseSjcClockPoint(m[2] ?? '');
       if (!pt) continue;
-      const label = [
-        pt.date && pt.date !== prevDate ? pt.date : '',
-        pt.date && pt.date !== prevDate && pt.weekday ? pt.weekday : '',
-        pt.time,
-      ]
-        .filter(Boolean)
-        .join(' ') || [pt.date, pt.weekday, pt.time].filter(Boolean).join(' ');
-      if (pt.date) prevDate = pt.date;
+      const label = formatVisibleStoryClockPoint(pt);
       if (label) {
         const start = m.index ?? 0;
-        midSpans.push({ start, end: start + m[0]!.length, label });
+        inlineSpans.push({ start, end: start + m[0]!.length, kind, label });
       }
     }
   }
 
-  if (!headerLabel && midSpans.length === 0) return null;
-  return { headerLabel, midSpans };
+  const hasInlineStart = inlineSpans.some((s) => s.kind === 'start');
+  const headerLabel = !hasInlineStart && parsed.start ? formatVisibleStoryClockPoint(parsed.start) : '';
+
+  if (!headerLabel && inlineSpans.length === 0) return null;
+  return { headerLabel, inlineSpans };
 }
 
 /** 格式化写入时间树节点 `ev.time` 的标准时间戳（如 `2025-10-04 周二 15:30~16:00`）。 */

@@ -424,6 +424,7 @@ export async function createVibeFromImageFile(
     encodings,
   };
   const saved = await saveVibePayload(id, data);
+  const now = new Date().toISOString();
   const item: VibeItem = {
     id,
     name: rawName,
@@ -436,7 +437,8 @@ export async function createVibeFromImageFile(
     infoExtracted,
     group: opts.group?.trim() || '',
     source: 'upload',
-    updatedAt: new Date().toISOString(),
+    createdAt: now,
+    updatedAt: now,
   };
 
   const s = settings();
@@ -451,38 +453,44 @@ export async function createVibeFromImageFile(
   return item;
 }
 
-/** 当某条含原图的 Vibe 切换到尚未编码的其他 NAI V4 子模型时，按需为其补齐目标模型编码并落盘缓存 */
+/** 当某条含原图的 Vibe 切换到尚未编码的其他 NAI V4 子模型，或修改信息提取度需重编码时，为其编码并落盘缓存 */
 export async function ensureVibeEncodedForActiveModel(
   vibe: VibeItem,
   cfg: IllustConfig,
   onTick?: () => void,
+  opts?: { forceReencode?: boolean; infoExtracted?: number },
 ): Promise<NaiVibeData> {
   const data = await loadVibePayload(vibe);
   const model = cfg.naiModel || 'nai-diffusion-4-5-full';
+  const targetInfo = clampInfoExtracted(opts?.infoExtracted ?? vibe.infoExtracted, 1);
   if (!naiSupportsVibes(model) || isNaiV3Model(model)) return data;
 
   const targetKey = vibeModelKey(model);
-  if (data.encodings?.[targetKey]?.encoding) return data;
+  if (!opts?.forceReencode && data.encodings?.[targetKey]?.encoding) return data;
   if (!data.image) return data;
 
-  const enc = await encodeVibeViaNovelAI(cfg, data.image, model, vibe.infoExtracted ?? 1);
+  const enc = await encodeVibeViaNovelAI(cfg, data.image, model, targetInfo);
   const nextData: NaiVibeData = {
     ...data,
     encodings: {
       ...(data.encodings ?? {}),
-      [targetKey]: { encoding: enc, infoExtracted: clampInfoExtracted(vibe.infoExtracted, 1) },
+      [targetKey]: { encoding: enc, infoExtracted: targetInfo },
     },
   };
   const saved = await saveVibePayload(vibe.id, nextData, vibe.dataPath);
   const nextKeys = Object.keys(nextData.encodings);
   const s = settings();
   if (s.vibes[vibe.id]) {
+    const cur = s.vibes[vibe.id];
+    const now = new Date().toISOString();
     s.vibes[vibe.id] = {
-      ...s.vibes[vibe.id],
+      ...cur,
       dataPath: saved.dataPath,
-      thumbnailPath: saved.thumbnailPath || s.vibes[vibe.id].thumbnailPath,
+      thumbnailPath: saved.thumbnailPath || cur.thumbnailPath,
       modelKeys: nextKeys,
-      updatedAt: new Date().toISOString(),
+      infoExtracted: targetInfo,
+      createdAt: cur.createdAt || cur.updatedAt || now,
+      updatedAt: now,
     };
     saveSettings();
     onTick?.();
@@ -517,6 +525,7 @@ export async function importNaiv4vibeFiles(
         thumbnail: p.thumbnail,
         encodings: p.encodings,
       });
+      const now = new Date().toISOString();
       s.vibes[id] = {
         id,
         name: p.name,
@@ -529,7 +538,8 @@ export async function importNaiv4vibeFiles(
         infoExtracted: p.infoExtracted,
         group: '',
         source: 'naiv4vibe',
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       };
       delete s.deleted?.vibes?.[id];
       existingFps.add(fp);
@@ -641,7 +651,9 @@ export async function syncBaiBaiVibesToStore(
       skipped++;
       continue;
     }
-    const saved = await saveVibePayload(cand.id, data, s.vibes[cand.id]?.dataPath);
+    const prev = s.vibes[cand.id];
+    const saved = await saveVibePayload(cand.id, data, prev?.dataPath);
+    const now = new Date().toISOString();
     s.vibes[cand.id] = {
       id: cand.id,
       name: cand.name,
@@ -654,7 +666,8 @@ export async function syncBaiBaiVibesToStore(
       infoExtracted: 1,
       group: cand.group,
       source: 'baibai',
-      updatedAt: new Date().toISOString(),
+      createdAt: prev?.createdAt || prev?.updatedAt || now,
+      updatedAt: now,
     };
     delete deletedVibes[cand.id];
     existingFps.add(fp);
@@ -755,11 +768,13 @@ export async function syncChatu8VibesToStore(
         continue;
       }
       const id = `c8v_${safeSlug(ref.vibeDataId) || `${Date.now()}_${i}`}`;
+      const prev = s.vibes[id];
       const saved = await saveVibePayload(id, {
         image: p.image,
         thumbnail: p.thumbnail,
         encodings: p.encodings,
-      }, s.vibes[id]?.dataPath);
+      }, prev?.dataPath);
+      const now = new Date().toISOString();
 
       s.vibes[id] = {
         id,
@@ -773,7 +788,8 @@ export async function syncChatu8VibesToStore(
         infoExtracted: ref.infoExtracted,
         group: ref.group,
         source: 'chatu8',
-        updatedAt: new Date().toISOString(),
+        createdAt: prev?.createdAt || prev?.updatedAt || now,
+        updatedAt: now,
       };
       delete s.deleted?.vibes?.[id];
       existingFps.add(fp);

@@ -69,6 +69,23 @@ export function clampInfoExtracted(raw: unknown, def = 1): number {
   return def;
 }
 
+/** 提取 Vibe 稳定排序时间戳（优先使用创建/导入时间 `createdAt`，兼容旧存档回退 `updatedAt`） */
+export function vibeOrderStamp(vibe: Pick<VibeItem, 'createdAt' | 'updatedAt'>): string {
+  const created = typeof vibe.createdAt === 'string' ? vibe.createdAt.trim() : '';
+  if (created) return created;
+  return typeof vibe.updatedAt === 'string' ? vibe.updatedAt.trim() : '';
+}
+
+/**
+ * 按固定创建/导入顺序排列 Vibe 列表（新导入排前，同时间戳按 ID 稳定决胜）。
+ * 修改强度、提取度、名称、分组或补编码只刷新 `updatedAt` 用于跨页同步，不改变卡片排列位置。
+ */
+export function sortVibeItems<T extends Pick<VibeItem, 'id' | 'createdAt' | 'updatedAt'>>(items: Iterable<T>): T[] {
+  return Array.from(items).sort(
+    (a, b) => vibeOrderStamp(b).localeCompare(vibeOrderStamp(a)) || String(a.id).localeCompare(String(b.id)),
+  );
+}
+
 /** 映射 NovelAI 模型 ID 到 `.naiv4vibe` 的 `encodings` 分组键 */
 export function vibeModelKey(model: string): string {
   const m = String(model || '').toLowerCase();

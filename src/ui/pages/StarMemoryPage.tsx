@@ -2214,6 +2214,107 @@ function ThreadEditForm(props: {
   );
 }
 
+const STARMEM_GUIDE_DISMISSED_KEY = 'starmap_starmem_guide_dismissed_v1';
+
+function readStarMemGuideDismissed(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(STARMEM_GUIDE_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStarMemGuideDismissed(dismissed: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (dismissed) localStorage.setItem(STARMEM_GUIDE_DISMISSED_KEY, '1');
+    else localStorage.removeItem(STARMEM_GUIDE_DISMISSED_KEY);
+  } catch { /* ignore */ }
+}
+
+function StarMemBeginnerGuideCard(props: {
+  effectiveOn: boolean;
+  onEnableNow?: () => void;
+  onGoSettings?: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <section class="stm-mem-card is-compact-box stm-mem-guide-card" aria-label="星忆新手快速上手指南">
+      <div class="stm-mem-card-head">
+        <h3 class="stm-mem-card-title">
+          <span>星忆 · 新手 30 秒上手</span>
+          <Tag tone="accent">免改预设</Tag>
+        </h3>
+        <button type="button" class="stm-mem-link-btn" onClick={props.onClose}>
+          知道了，收起
+        </button>
+      </div>
+
+      <div class="stm-mem-guide-list">
+        <div class="stm-mem-guide-step">
+          <span class="stm-mem-guide-num" aria-hidden="true">1</span>
+          <div class="stm-mem-guide-body">
+            <b>选一种记录方式并打开开关</b>
+            <small>
+              <b>五维档案（推荐）</b>：后台自动记舞台、人物、时间树、伏笔与「谁知情/谁不知情」（防未在场角色开天眼）；在设置里选一条便宜快的副模型即可（不配也会借用主模型），默认攒满 10 楼后等下一轮发言才打包记一次，重刷不扣额度。
+              <br />
+              <b>古法同楼 &lt;summary&gt;</b>：零副 API，主模型每楼结尾顺手写一段摘要并自动折叠，发给 AI 时旧楼自动去长正文只留摘要省上下文。
+            </small>
+          </div>
+        </div>
+
+        <div class="stm-mem-guide-step">
+          <span class="stm-mem-guide-num" aria-hidden="true">2</span>
+          <div class="stm-mem-guide-body">
+            <b>新开卡直接聊，半路老存档点「重修」</b>
+            <small>
+              新开对话不用点任何按钮，满楼自动记；已经聊了几十楼的老存档，点顶部「重修 → 从头重修」分段补齐（或点右上角「⋯ → 接管旧插件记忆」一键导入小白X、柏宝书、龙血数据库旧档）。
+            </small>
+          </div>
+        </div>
+
+        <div class="stm-mem-guide-step">
+          <span class="stm-mem-guide-num" aria-hidden="true">3</span>
+          <div class="stm-mem-guide-body">
+            <b>剔除状态栏标签 + 免配跨百楼召回</b>
+            <small>
+              卡片带状态栏 / 选项框 / 水印时，去「记忆与注入设置 → 正文清洗与过滤」点一下自动扫出的 &lt;标签&gt; 即可排除。默认已开启<b>免配置本地五通道混合召回</b>，不填向量密钥也能找回旧事与原话（填硅基流动免费 bge-m3 密钥可再叠加向量双擎）。
+            </small>
+          </div>
+        </div>
+
+        <div class="stm-mem-guide-step">
+          <span class="stm-mem-guide-num" aria-hidden="true">4</span>
+          <div class="stm-mem-guide-body">
+            <b>长对话省流与气泡小星星时间条</b>
+            <small>
+              聊上百楼可在「省流与注入设置」开启「自动隐藏已记录旧楼层」（默认留最近 20 楼原文，最高可改至 2000 楼，关闭随时恢复）。不想在气泡内看到「&#10022; 日期 · 星期 · 时间 &#10022;」时间签，在「故事时间戳」里关掉气泡显示即可。
+            </small>
+          </div>
+        </div>
+      </div>
+
+      {(!props.effectiveOn || props.onGoSettings) && (
+        <div class="stm-mem-form-acts">
+          <small class="stn-muted is-left">收起后可随时从右上角「⋯」或设置页「新手 30 秒指南」重开</small>
+          <span class="stm-mem-form-btn-pair">
+            {props.onGoSettings && (
+              <button type="button" class="stn-btn stn-btn-small" onClick={props.onGoSettings}>
+                记忆与注入设置
+              </button>
+            )}
+            {!props.effectiveOn && props.onEnableNow && (
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={props.onEnableNow}>
+                一键开启星忆
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ------------------------------------------------ 5. 记忆与注入设置分页（喵喵大王风格收纳卡 + 胶囊代替下拉框，一屏看完） ---
 
 function StarMemNumInput(props: {
@@ -2345,6 +2446,7 @@ function StarMemSettingsSection() {
   const [classicTagDraft, setClassicTagDraft] = useState(cfg.classicSummaryTag);
   const [classicPromptDraft, setClassicPromptDraft] = useState(cfg.classicCustomPrompt);
   const [sjcPromptDraft, setSjcPromptDraft] = useState(cfg.storyClockCustomPrompt);
+  const [settingsGuideOpen, setSettingsGuideOpen] = useState(false);
   const [vecUrlDraft, setVecUrlDraft] = useState(cfg.vectorCustomUrl);
   const [siliconKeyDraft, setSiliconKeyDraft] = useState(cfg.vectorSiliconKey);
   const [vecKeyDraft, setVecKeyDraft] = useState(cfg.vectorCustomKey);
@@ -2558,6 +2660,20 @@ function StarMemSettingsSection() {
 
   return (
     <>
+      {settingsGuideOpen && (
+        <StarMemBeginnerGuideCard
+          effectiveOn={effectiveOn}
+          onEnableNow={() => {
+            if (cardTarget.key) setCardStarMemPolicy(cardTarget.key, 'on');
+            else updateStarMemConfig((p) => ({ ...p, enabled: true }), { flush: true });
+          }}
+          onClose={() => {
+            writeStarMemGuideDismissed(true);
+            setSettingsGuideOpen(false);
+          }}
+        />
+      )}
+
       {/* 首屏常驻核心卡：开关 + 提取模型 + 频率与详略胶囊（仅保留 1 个 API 渠道下拉框） */}
       <section class="stm-mem-card is-grouped-card">
         <div class="stm-mem-line">
@@ -2595,7 +2711,16 @@ function StarMemSettingsSection() {
         )}
 
         <div class="stm-mem-line-block">
-          <span class="stm-mem-field-title">记录方式</span>
+          <div class="stm-mem-card-head">
+            <span class="stm-mem-field-title">记录方式</span>
+            <button
+              type="button"
+              class="stm-mem-link-btn"
+              onClick={() => setSettingsGuideOpen((v) => !v)}
+            >
+              {settingsGuideOpen ? '收起新手指南' : '新手 30 秒指南'}
+            </button>
+          </div>
           <div class="stm-mem-mseg" role="group" aria-label="记忆记录方式">
             {(
               [
@@ -3053,7 +3178,7 @@ function StarMemSettingsSection() {
             <div class="stm-mem-set-row">
               <div class="stm-mem-set-text">
                 <span>在聊天气泡中显示故事时间条</span>
-                <small>将原本隐形的 SJC / SDC / QQJ 时间戳注释渲染为楼层顶部起止时间胶囊与正文中途跳时分隔签；关闭后恢复纯隐形注释</small>
+                <small>将原本隐形的 SJC / SDC / QQJ 时间戳原位渲染为「&#10022; 日期 · 星期 · 时间 &#10022;」四芒星书签分隔线（已有正则美化时自动避让；关闭后恢复纯隐形注释）</small>
               </div>
               <Toggle
                 checked={cfg.storyClockShowInChat}
@@ -3820,6 +3945,8 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const [repairFullRebuild, setRepairFullRebuild] = useState(false);
   const [repairIncludeHidden, setRepairIncludeHidden] = useState(true);
   const [repairHint, setRepairHint] = useState('');
+  const [guideDismissed, setGuideDismissed] = useState(() => readStarMemGuideDismissed());
+  const [guideManualOpen, setGuideManualOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const chatKey = currentStarMemChatKey();
@@ -3992,6 +4119,11 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   };
 
   const moreItems: MoreItem[] = [
+    {
+      icon: 'fa-circle-question',
+      text: guideManualOpen ? '收起新手 30 秒上手指南' : '新手 30 秒上手指南',
+      onClick: () => setGuideManualOpen((v) => !v),
+    },
     ...(!isClassicMode
       ? [
           {
@@ -4066,17 +4198,43 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     !isClassicMode && archive && (hasContent || archive.lastRecordedFloor > 0 || missingLeadEnd !== null || maxChatFloor > 0),
   );
 
+  const showGuideCard = guideManualOpen || (!effectiveOn && !hasContent && !guideDismissed);
+  const closeGuideCard = () => {
+    writeStarMemGuideDismissed(true);
+    setGuideDismissed(true);
+    setGuideManualOpen(false);
+  };
+  const goToSettingsTab = () => {
+    if (mode === 'chat') openStarMemory('settings');
+    else memoryStudioTab.value = 'settings';
+  };
+
   const archiveWorkspace = !chatKey ? (
-    <Empty>
-      请先打开一段角色或群聊对话以查看对应的五维记忆档案。
-      {mode === 'chat' && (
-        <div style={{ marginTop: '10px' }}>
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarMemory('settings')}>
-            前往记忆与注入设置
-          </button>
-        </div>
+    <>
+      {showGuideCard && (
+        <StarMemBeginnerGuideCard
+          effectiveOn={effectiveOn}
+          onEnableNow={() => handleToggleCurrentEffective(true)}
+          onGoSettings={goToSettingsTab}
+          onClose={closeGuideCard}
+        />
       )}
-    </Empty>
+      <Empty>
+        请先打开一段角色或群聊对话以查看对应的五维记忆档案。
+        <div style={{ marginTop: '10px', display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          {!showGuideCard && (
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => setGuideManualOpen(true)}>
+              新手 30 秒指南
+            </button>
+          )}
+          {mode === 'chat' && (
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarMemory('settings')}>
+              前往记忆与注入设置
+            </button>
+          )}
+        </div>
+      </Empty>
+    </>
   ) : !archive ? (
     <Empty>正在读取本存档的星忆数据…</Empty>
   ) : (
@@ -4196,6 +4354,15 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           </div>
         )}
       </div>
+
+      {showGuideCard && (
+        <StarMemBeginnerGuideCard
+          effectiveOn={effectiveOn}
+          onEnableNow={() => handleToggleCurrentEffective(true)}
+          onGoSettings={goToSettingsTab}
+          onClose={closeGuideCard}
+        />
+      )}
 
       {(searchOpen || Boolean(filterText)) && hasContent && (
         <div class="stm-mem-searchbar">

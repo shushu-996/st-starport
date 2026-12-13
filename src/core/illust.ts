@@ -1,4 +1,5 @@
-import { bindBonusItems } from './bonusBinding';
+import { partitionDirectorScenes } from './bonusBinding';
+import { extractDirectorJsonValue } from './directorTransport';
 /**
  * 剧情文生图核心纯逻辑（零 DOM 依赖，可独立单测）：
  * 1. 默认画师串风格预设与全局配置回退；
@@ -35,6 +36,7 @@ export * from './naiQuota';
 export * from './illustBonus';
 import {
   defaultBonusSettings,
+  resolveBuiltinBonusId,
   normalizeBonusSettings,
   parseBonusLibraryBackup,
   type ParsedBonusLibraryBackup,
@@ -2443,7 +2445,7 @@ export function buildDirectorPrompt(opts: {
   directorCustomPrompt?: string;
   /** 企划不是个人偏好，不能与 1500 字的自定义导演词共用预算。 */
   bonusTask?:
-    | { kind: 'standalone'; instruction: string; useStoryMood: boolean; restyleOnly: boolean }
+    | { kind: 'standalone'; instruction: string; useStoryMood: boolean; restyleOnly: boolean; explicitEmptyCast?: boolean }
     | { kind: 'sameRound'; instruction: string };
   /** 当前生图后端（NovelAI 下默认挂载 NAI 规范与 NAI 思维链模块） */
   backend?: IllustBackendId;
@@ -2499,7 +2501,15 @@ export function buildDirectorPrompt(opts: {
     ? '  "orientation": "portrait" | "landscape", // 画幅构图：凝视近中景与局部触碰 POV 优先选 portrait（竖图）；仅平躺床榻/横卧沙发等横向舒展姿态或纯空镜选 landscape（横图）'
     : '  "orientation": "portrait" | "landscape", // 画幅构图：单人近景/半身立绘或纵向漫画页选 portrait（竖图）；双人横向互动、大场景或空镜选 landscape（横图）';
 
-  const sceneItemSchema = [
+  const sceneItemSchema = standalone?.explicitEmptyCast ? [
+    '{',
+    '  "presetId": "对应特典的原始 ID", "anchorText": "", "cast": "scenery", "presentCharacters": [],',
+    '  "captionZh": "中文空镜题记", "interactionTags": "",',
+    '  "orientation": "portrait" | "landscape", // 按环境和主题构图',
+    wantNl ? '  "nlSummary": "用英文描述无人场景，不写人物、服饰与动作。",' : '',
+    '  "sceneTags": "no humans, scenery, 本主题环境、标志道具与光影英文 Tag"',
+    '}',
+  ].filter(Boolean).join('\n') : [
     '{',
     '  "cast": "char" | "user" | "both" | "scenery", // 画面登场人物：仅角色(char)、仅玩家(user)、双人或含局部触碰入镜(both)、纯环境空镜(scenery)',
     presentCharItemLine,
@@ -2613,11 +2623,12 @@ export function buildDirectorPrompt(opts: {
     countGuide.replace('（不要输出任何额外解释）', useThinking ? '（先输出 <thinking>...</thinking> 思维链，闭合后紧接输出纯 JSON，不要使用 Markdown 代码块）' : '（不要输出任何额外解释）'),
     newCharSpec,
     customRule ? `玩家自定义导演分镜与画面要求（${opts.bonusTask ? '不得覆盖特典主题、身份和输出格式' : '请在不破坏 JSON 输出格式的前提下优先遵循'}）：\n${customRule.slice(0, 1500)}` : '',
-    multiMode
+    standalone ? `仅输出特典 JSON：\n{\n  "bonus": [\n${sceneItemSchema}\n  ]\n}`
+    : multiMode
       ? `输出 JSON 格式：\n{\n  "scenes": [\n${sceneItemSchema.split('\n').map((l) => `    ${l}`).join('\n')}\n  ]${enableAutoProfile ? ',\n  "newCharacters": []' : ''}\n}`
-      : standalone ? `仅输出本张特典 JSON 对象：\n${sceneItemSchema}`
       : `输出 JSON 字段规范（可在同级附带可选的 "newCharacters": []）：\n${sceneItemSchema}`,
     modeSampleBlock,
+    standalone?.explicitEmptyCast ? '仅描绘无人空镜，不添加人物或人物景别。所有 Tags 用英文逗号分隔。' :
     standalone ? '所有 Tags 用英文逗号分隔；全局只写人数、构图、环境和互动。每人外貌、服装与变身特征分开写入本人槽位，按主题保留发色、瞳色等身份特征。主题指定的变身即为真实形态，无需剧情中变身。' :
     `硬性要求：1) 所有 *Tags 字段必须只写英文逗号分隔的绘画 Tag，严禁夹杂中文句子，严禁在双人或多人场景写 solo；${
       !wantNl ? '当前未开启自然语言，输出 JSON 中严禁出现任何 nl 或 nlSummary 键；' : ''
@@ -2663,7 +2674,9 @@ export function buildDirectorPrompt(opts: {
     ? `【本楼激活世界书人物与场景设定】\n${cleanWi}`
     : '';
 
-  const closingInstruction = useThinking
+  const closingInstruction = standalone
+    ? `${useThinking ? '请在 </thinking> 后紧接' : '请直接'}输出 {"bonus": [...]}，每项原样保留 presetId，不要输出正文分镜。`
+    : useThinking
     ? multiMode
       ? `请先以 <thinking> 开头简明核对人物、服装与构图，闭合 </thinking> 后紧接输出符合规范的 {"scenes": [...]} JSON 对象（数量范围 ${range.minImages}~${range.maxImages}，不使用代码块）：`
       : `请先以 <thinking> 开头简明核对人物、服装与构图，闭合 </thinking> 后紧接输出唯一合法 JSON 对象（不使用代码块）：`
@@ -2708,7 +2721,7 @@ export function buildDirectorPrompt(opts: {
   const castEntries = standalone?.restyleOnly
     ? mergedRoster.entries.map(e => ({ ...e, fields: { ...e.fields, outfit: '' } }))
     : mergedRoster.entries;
-  const castInfo = standalone
+  const castInfo = standalone && !standalone.explicitEmptyCast
     ? [
         '<身份参考（仅供核对角色身份与外貌，服饰只供保留原穿搭的卡参考）>',
         castEntries.length ? formatRosterForDirectorPrompt(castEntries, effectiveLocked) : '',
@@ -2725,6 +2738,7 @@ export function buildDirectorPrompt(opts: {
     standalone.useStoryMood && cleanStory
       ? `<仅作情绪和关系参考，不还原地点、道具或情节>\n${cleanStory.slice(-1600)}\n</仅作情绪和关系参考>`
       : '',
+    standalone.explicitEmptyCast ? '只按企划逐卡绘制空镜，cast 必须为 scenery。' :
     '只按上方企划逐卡作画；锁脸不锁场景。核对每张的主体形态、环境与专属道具，不要把这些信息仅留在题记。',
     closingInstruction,
   ].filter(Boolean).join('\n\n') : [
@@ -2874,7 +2888,7 @@ function normalizeSinglePlanObject(
     captionZh,
     charDynamicTags: String(parsed.charDynamicTags ?? parsed.char_tags ?? presentCharacters[0]?.dynamicTags ?? '').trim(),
     userDynamicTags: String(parsed.userDynamicTags ?? parsed.user_tags ?? presentCharacters[1]?.dynamicTags ?? '').trim(),
-    interactionTags: String(parsed.interactionTags ?? parsed.composition_tags ?? (baseTagFromBbi ? '' : 'upper body')).trim(),
+    interactionTags: String(parsed.interactionTags ?? parsed.composition_tags ?? (baseTagFromBbi || cast === 'scenery' ? '' : 'upper body')).trim(),
     sceneTags: String(parsed.sceneTags ?? parsed.scene_tags ?? (baseTagFromBbi || 'detailed background')).trim(),
     ...(nlSummary ? { nlSummary } : {}),
     ...(rawModeId ? { directorModeId: rawModeId } : {}),
@@ -2885,11 +2899,32 @@ function normalizeSinglePlanObject(
 /**
  * 解析导演模型返回的单个或多个分镜方案（兼容 `{"scenes":[...]}`、`{"images":[...]}`、纯数组 `[...]` 与单对象 `{...}`，并支持 `minImages=0` 空数组跳过）。
  */
+// A player's explicit empty cast outranks inferred defaults, returned actors
+// and any contradictory English caption that would otherwise reach the backend.
+function enforceBonusScenery(plan: DirectorScenePlan, item: Record<string, unknown>) {
+  const actorWords = /\b(?:\d*(?:girls?|boys?)|women|woman|man|men|people|persons?|couple|solo|hugging|kissing|holding hands|upper body|lower body|full body|medium shot|cowboy shot)\b/i;
+  const hasActors = Boolean(
+    (item.cast && plan.cast !== 'scenery') || plan.presentCharacters?.length || plan.charDynamicTags || plan.userDynamicTags,
+  );
+  const sceneryTags = (raw: string) => splitCleanTags(raw).filter(tag => {
+    const plain = tag.replace(/_/g, ' ').toLowerCase();
+    return !COUNT_CONFLICT_TAGS.has(plain) && !actorWords.test(plain);
+  }).join(', ');
+  plan.cast = 'scenery';
+  delete plan.presentCharacters;
+  if (hasActors || actorWords.test(plan.nlSummary ?? '')) delete plan.nlSummary;
+  plan.charDynamicTags = plan.userDynamicTags = '';
+  plan.interactionTags = hasActors ? '' : sceneryTags(plan.interactionTags);
+  plan.sceneTags = sceneryTags(plan.sceneTags);
+}
+
 export function parseDirectorPlans(
   rawText: string,
   fallbackSourceText = '',
   opts?: {
     bonusThemeIds?: readonly string[];
+    sameRoundBonusThemeIds?: readonly string[];
+    explicitEmptyCast?: boolean;
     minImages?: number;
     maxImages?: number;
     extraThinkTags?: string[];
@@ -2900,67 +2935,40 @@ export function parseDirectorPlans(
   },
 ): DirectorScenePlan[] {
   const range = normalizeImageCountRange(opts?.minImages ?? 1, opts?.maxImages ?? 1);
-  const stripped = String(rawText ?? '')
-    .replace(/<(?:think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought|reasoning)>/gi, '')
-    .trim();
-
-  const codeMatch = stripped.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = codeMatch ? codeMatch[1].trim() : stripped;
-
-  const firstBrace = candidate.indexOf('{');
-  const firstBracket = candidate.indexOf('[');
-  let jsonSlice = '';
-  if (firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)) {
-    const lastBracket = candidate.lastIndexOf(']');
-    if (lastBracket > firstBracket) jsonSlice = candidate.slice(firstBracket, lastBracket + 1);
-  }
-  if (!jsonSlice && firstBrace !== -1) {
-    const lastBrace = candidate.lastIndexOf('}');
-    if (lastBrace > firstBrace) jsonSlice = candidate.slice(firstBrace, lastBrace + 1);
-  }
-  if (!jsonSlice) {
-    const cleanReply = candidate.replace(/\s+/g, ' ').trim();
+  const extracted = extractDirectorJsonValue(rawText);
+  if (!extracted.found) {
+    const cleanReply = extracted.cleanedReply;
     const preview = cleanReply.length > 64 ? `${cleanReply.slice(0, 64)}…` : cleanReply;
     const isRefusal = /(?:抱歉.*无法|无法回答|不能回答|无法协助|不能协助|无法满足|不能满足|无法处理|内容安全|敏感内容|违反.*(?:政策|规定|准则)|作为.*(?:AI|人工智能)|I'?m sorry|I cannot|I can't|content policy|safety guidelines)/i.test(cleanReply);
     if (isRefusal) {
       throw new Error(`导演模型触发审查拒答（「${preview}」）——可在星绘切换无审查导演模型，或点下方直接出图`);
     }
+    if (extracted.truncatedInThinking) {
+      throw new Error(
+        '导演模型仅输出了思维链、未写完最终生图 Tag JSON（多为回复长度上限不足被截断；可在「星绘 › 配图」点一下「思维链」胶囊关闭 NAI 思维链，或调高预设最大回复长度后重试）',
+      );
+    }
+    if (extracted.truncatedInJson) {
+      throw new Error('导演模型输出生图 Tag JSON 途中被截断（请调高单次最大回复长度或减少单楼出图张数后重试）');
+    }
+    if (extracted.syntaxError) {
+      throw new Error(`导演返回的 JSON 格式有误：${extracted.syntaxError}`);
+    }
     throw new Error(preview ? `导演模型未返回 JSON 画面方案（模型回复：「${preview}」）` : '导演模型没有返回可识别的 JSON 画面方案');
   }
 
-  let root: unknown;
-  try {
-    root = JSON.parse(jsonSlice);
-  } catch (e) {
-    throw new Error(`导演返回的 JSON 格式有误：${(e as Error).message}`);
-  }
-
-  let rawItems: Record<string, unknown>[] = [];
-  if (Array.isArray(root)) {
-    rawItems = root.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
-  } else if (root && typeof root === 'object') {
-    const obj = root as Record<string, unknown>;
-    if (opts?.bonusThemeIds?.length && Array.isArray(obj.bonus) && !Array.isArray(obj.scenes) && !Array.isArray(obj.images)) {
-      rawItems = obj.bonus.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && !Array.isArray(x)));
-    } else if (Array.isArray(obj.scenes)) {
-      rawItems = obj.scenes.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
-    } else if (Array.isArray(obj.images)) {
-      rawItems = obj.images.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
-    } else if (obj.scene && typeof obj.scene === 'object' && !Array.isArray(obj.scene)) {
-      rawItems = [obj.scene as Record<string, unknown>];
-    } else {
-      rawItems = [obj];
-    }
-  }
-
-  if (rawItems.length === 0) {
-    if (range.minImages === 0 && !opts?.focusAnchor && !opts?.focusAnchors?.length) return [];
+  const solo = opts?.bonusThemeIds?.length ? opts.bonusThemeIds : undefined;
+  const themeIds = solo ?? opts?.sameRoundBonusThemeIds ?? [];
+  const { story, bonus } = partitionDirectorScenes(extracted, themeIds, resolveBuiltinBonusId);
+  const rawItems = solo ? bonus.map(pair => pair.item) : story;
+  if (!rawItems.length) {
+    // Let the caller count skipped cards and still run a valid bonus-only round.
+    if (solo || bonus.length || (range.minImages === 0 && !opts?.focusAnchor && !opts?.focusAnchors?.length)) return [];
     throw new Error('导演模型未返回任何可绘制的画面方案');
   }
 
-  const pairs = opts?.bonusThemeIds?.length ? bindBonusItems(rawItems,opts.bonusThemeIds) : undefined;
-  const capped = (pairs ? pairs.map(pair => pair.item) : rawItems).slice(0, range.maxImages);
-  const storyParas = fallbackSourceText
+  const capped = rawItems.slice(0, range.maxImages);
+  const storyParas = !solo && fallbackSourceText
     ? extractStoryBodyForDirector(fallbackSourceText, opts?.extraThinkTags)
         .split(/\n+/)
         .map((s) => s.trim())
@@ -2971,7 +2979,11 @@ export function parseDirectorPlans(
   return capped.map((item, idx) => {
     const itemAnchor = opts?.focusAnchors?.[idx]?.trim() || opts?.focusAnchor;
     const plan = normalizeSinglePlanObject(item, storyParas, usedParaIndices, idx, capped.length, itemAnchor, opts?.defaultModeId);
-    return pairs ? {...plan, bonusPresetId:pairs[idx].id} : plan;
+    if (!solo) return plan;
+    plan.bonusPresetId = bonus[idx].id;
+    plan.anchorText = '';
+    if (opts?.explicitEmptyCast) enforceBonusScenery(plan, item);
+    return plan;
   });
 }
 
@@ -2997,15 +3009,11 @@ export function buildAppearanceExtractPrompt(name: string, rawDescription: strin
 }
 
 export function parseAppearanceExtractResponse(rawText: string): { subjectTag: string; tags: string; outfitTags: string } {
-  const stripped = String(rawText ?? '')
-    .replace(/<(?:think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought|reasoning)>/gi, '')
-    .trim();
-  const codeMatch = stripped.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = codeMatch ? codeMatch[1].trim() : stripped;
-  const i = candidate.indexOf('{');
-  const j = candidate.lastIndexOf('}');
-  if (i === -1 || j <= i) throw new Error('未能从返回结果中解析出外貌 JSON');
-  const obj = JSON.parse(candidate.slice(i, j + 1)) as Record<string, unknown>;
+  const extracted = extractDirectorJsonValue(rawText);
+  if (!extracted.found || !extracted.value || typeof extracted.value !== 'object' || Array.isArray(extracted.value)) {
+    throw new Error('未能从返回结果中解析出外貌 JSON');
+  }
+  const obj = extracted.value as Record<string, unknown>;
   return {
     subjectTag: normalizeSubjectTag(String(obj.subjectTag ?? '1girl')),
     tags: splitCleanTags(String(obj.tags ?? '')).join(', '),

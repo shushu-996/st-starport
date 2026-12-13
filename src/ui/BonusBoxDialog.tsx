@@ -51,7 +51,6 @@ import {
   getIllustConfig,
   illustTick,
   listSubApiChannelOptions,
-  readMessageIllustrations,
   updateBonusSettings,
 } from '../tools/illust/engine';
 import { LibraryBackupModal, type LibraryBackupModalRequest } from './LibraryBackupModal';
@@ -65,6 +64,7 @@ type MobileResult = {
   cast: string;
   requested: number;
   cards: BonusIllustrationMeta[] | null;
+  summary?: string;
 };
 
 // 独立移动端抽屉：与桌面共用工坊状态、抽取和词库操作，但不再套用旧版弹窗类。
@@ -464,9 +464,7 @@ export default function BonusBoxDialog() {
     updateBonusSettings({ useStoryMood });
     const explicitEmpty = selectedCast.length === 0 && guests.length === 0;
 
-    // 引擎自己写入画廊。记录本次新增的卡，不再抽第二次，也不把排队当作成功。
-    const message = mobile ? ctx()?.chat?.[targetFloor] : null;
-    const prior = new Set(message ? readMessageIllustrations(message).map(item => item.id) : []);
+    // 使用本次任务独立的结果，避免切换聊天、并发和中途取消时混入其他卡片。
     const pending: MobileResult = {
       floor: storyFloors.find(f => f.id === targetFloor)?.label ?? `#${targetFloor}`,
       cast: [...selectedCast, ...guests.map(g => g.name)].join(' / ') || '空镜',
@@ -486,19 +484,18 @@ export default function BonusBoxDialog() {
       useStoryMood,
       customNote,
       channelId: bonus.channelId || undefined,
+      onBonusResult: mobile ? result => {
+        if (bonusBoxDialogState.value !== dialog) return;
+        setMobileResult(prev => prev === pending ? { ...pending, ...result } : prev);
+      } : undefined,
     });
     if (mobile) {
-      void job.then(last => {
+      // Handle early exits before any batch was started (e.g. an empty pool).
+      const finishIfPending = () => {
         if (bonusBoxDialogState.value !== dialog) return;
-        const cards = last && message && ctx()?.chat?.[targetFloor] === message
-          ? readMessageIllustrations(message).flatMap(item =>
-              !prior.has(item.id) && item.bonusMeta ? [item.bonusMeta] : [])
-          : [];
-        if (!cards.length && last?.bonusMeta) cards.push(last.bonusMeta);
-        setMobileResult(prev => prev === pending ? { ...pending, cards } : prev);
-      }).catch(() => {
         setMobileResult(prev => prev === pending ? { ...pending, cards: [] } : prev);
-      });
+      };
+      void job.then(finishIfPending, finishIfPending);
     }
   };
 
@@ -1104,7 +1101,7 @@ export default function BonusBoxDialog() {
       </BonusSheet>}
 
       {mobileResult && <BonusSheet title={mobileResult.cards
-        ? `番外盲盒开盒结果 (${mobileResult.cards.length} 张)`
+        ? `番外盲盒开盒结果 (${mobileResult.cards.length}/${mobileResult.requested} 张)`
         : `正在绘制番外盲盒 (${mobileResult.requested} 张)`} onClose={() => setMobileResult(null)}
         footer={mobileResult.cards?.length === 0
           ? <button class="bb-primary bb-fill" onClick={() => setMobileResult(null)}>返回工坊</button>
@@ -1113,8 +1110,10 @@ export default function BonusBoxDialog() {
           </button>}>
         <div class="bb-card" aria-live="polite">
           <small>挂载目标：{mobileResult.floor} · 出镜：{mobileResult.cast}</small>
+          {mobileResult.summary && mobileResult.cards && mobileResult.cards.length < mobileResult.requested &&
+            <small>{mobileResult.summary}</small>}
           {!mobileResult.cards ? <small>正在处理，关闭工坊不会中止绘制。</small>
-            : !mobileResult.cards.length ? <small>本次没有生成新卡，请检查生图提示。</small>
+            : !mobileResult.cards.length ? (mobileResult.summary ? null : <small>本次没有生成新卡，请检查生图提示。</small>)
             : <div class="bb-list">
               {mobileResult.cards.map((card, index) =>
                 <div class="bb-item" key={index}>

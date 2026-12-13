@@ -1,3 +1,4 @@
+import { bonusPromptChanged, captureIllustrationTarget, stillOnIllustrationTarget } from './bonusRun';
 import { staleBonusRedraw } from '../../core/bonusScene';
 /**
  * 聊天消息楼层插图挂载器：
@@ -69,7 +70,11 @@ import {
   setIllustrationAsCurrentUserAvatar,
   setMessageIllustrationCollapsed,
   switchIllustrationVersion,
-  updateBonusSettings,
+  detachMovedIllustrationJobs,
+  dismissFloorError,
+  pendingBonusCount,
+  floorGenerationSignal,
+  retryFloorIllustration,
   updateIllustConfig,
 } from './engine';
 import { BonusDeckStage } from './BonusDeckStage';
@@ -268,7 +273,8 @@ function IllustCard({
       interactionTags: interTags,
       sceneTags: sceneTags,
       ...(item.plan.directorModeId ? { directorModeId: item.plan.directorModeId } : {}),
-      ...(item.plan.bonusPromptEdited ? {bonusPromptEdited:true} : {}),
+      ...(item.bonusMeta ? { bonusPresetId: item.bonusMeta.themeId } : {}),
+      ...(item.plan.bonusPromptEdited ? { bonusPromptEdited: true } : {}),
       ...(trimmedNl ? { nlSummary: trimmedNl } : {}),
       ...(cleanedPresent.length > 0 ? { presentCharacters: cleanedPresent } : {}),
     };
@@ -300,9 +306,21 @@ function IllustCard({
 
   const onRedraw = () => {
     const nextPlan = buildCurrentPlan();
+    if (item.bonusMeta) {
+      // Compare the unsynchronised inputs. Automatic alias/slot filling in
+      // buildCurrentPlan is not evidence that the user edited a drawing tag.
+      const edited = bonusPromptChanged(item.plan, {
+        ...nextPlan, charDynamicTags: charTags, userDynamicTags: userTags, presentCharacters: presentChars,
+      });
+      if (!edited && staleBonusRedraw(item, cfg.bonus)) {
+        toast('warning', '旧图的提示词与盲盒主题不符，请先修改画面内容或重新抽取该主题。');
+        return;
+      }
+      if (edited) nextPlan.bonusPromptEdited = true;
+    }
     setEditing(false);
     void generateIllustrationForMessage(messageId, {
-      overridePlan: item.bonusMeta ? {...nextPlan,bonusPromptEdited:true} : nextPlan,
+      overridePlan: nextPlan,
       replaceIllustId: item.id,
       forceRandomSeed: true,
     });
@@ -315,7 +333,7 @@ function IllustCard({
       return;
     }
     void generateIllustrationForMessage(messageId, {
-      overridePlan: buildCurrentPlan(),
+      overridePlan: item.bonusMeta ? { ...item.plan, bonusPresetId: item.bonusMeta.themeId } : buildCurrentPlan(),
       replaceIllustId: item.id,
       forceRandomSeed: true,
     });
@@ -880,6 +898,7 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
   const cfg = getIllustConfig();
   const busy = generatingFloors.value[messageId];
   const err = floorErrors.value[messageId];
+  const retryCount = pendingBonusCount(messageId);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualScene, setManualScene] = useState('upper body, looking at viewer, detailed background');
   const [manualCast, setManualCast] = useState<CastKind>('char');
@@ -923,35 +942,36 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
             <span>生图未完成：{err}</span>
           </div>
           <div class="stm-floor-err-btns">
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => { void generateIllustrationForMessage(messageId); }}>重试生图</button>
-            <button
-              type="button"
-              class="stn-btn stn-btn-small"
-              title="跳过导演模型，直接按本卡角色锁脸与通用构图调用生图接口"
-              onClick={() => {
-                void generateIllustrationForMessage(messageId, {
-                  overridePlan: {
-                    cast: 'char',
-                    anchorText: '',
-                    captionZh: '角色插图',
-                    charDynamicTags: '',
-                    userDynamicTags: '',
-                    interactionTags: 'upper body, looking at viewer',
-                    sceneTags: 'detailed background, atmospheric lighting',
-                  },
-                });
-              }}
-            >
-              免导演直接出图
+            <button type="button" class="stn-btn stn-btn-small stn-btn-primary"
+              onClick={() => { void retryFloorIllustration(messageId, retryCount > 0); }}>
+              {retryCount ? `重试未完成的盲盒（${retryCount} 张）` : '重试生图'}
             </button>
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => setManualOpen(!manualOpen)}>{manualOpen ? '收起手写框' : '手写 Tag 出图'}</button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" onClick={() => {
-              const next = { ...floorErrors.value };
-              delete next[messageId];
-              floorErrors.value = next;
-            }}>关闭提示</button>
+            {!retryCount && <>
+              <button
+                type="button"
+                class="stn-btn stn-btn-small"
+                title="跳过导演模型，直接按本卡角色锁脸与通用构图调用生图接口"
+                onClick={() => {
+                  void generateIllustrationForMessage(messageId, {
+                    overridePlan: {
+                      cast: 'char',
+                      anchorText: '',
+                      captionZh: '角色插图',
+                      charDynamicTags: '',
+                      userDynamicTags: '',
+                      interactionTags: 'upper body, looking at viewer',
+                      sceneTags: 'detailed background, atmospheric lighting',
+                    },
+                  });
+                }}
+              >
+                免导演直接出图
+              </button>
+              <button type="button" class="stn-btn stn-btn-small" onClick={() => setManualOpen(!manualOpen)}>{manualOpen ? '收起手写框' : '手写 Tag 出图'}</button>
+            </>}
+            <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" onClick={() => dismissFloorError(messageId)}>关闭提示</button>
           </div>
-          {manualOpen && (
+          {!retryCount && manualOpen && (
             <div class="stm-floor-manual">
               <div class="stm-illust-editor-grid">
                 <select class="text_pole" value={manualCast} onChange={(e) => setManualCast((e.currentTarget as HTMLSelectElement).value as CastKind)}>
@@ -1356,6 +1376,7 @@ export function installIllustChatIntegration(): void {
   for (const k of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED']) {
     if (et[k]) {
       es?.on(et[k], (arg1?: unknown, arg2?: unknown) => {
+        if (k === 'CHAT_CHANGED' || k === 'MESSAGE_UPDATED') detachMovedIllustrationJobs();
         if (k === 'CHAT_CHANGED') {
           pendingLiveGeneration = false;
           autoTriggeredSwipeKeys.clear();
@@ -1374,6 +1395,7 @@ export function installIllustChatIntegration(): void {
 
   if (et.MESSAGE_DELETED) {
     es?.on(et.MESSAGE_DELETED, () => {
+      detachMovedIllustrationJobs();
       pruneChatTimelineForCurrentFloors();
       syncAllChatIllustrationsSoon(30);
     });
@@ -1504,10 +1526,12 @@ export function installIllustChatIntegration(): void {
     const swipeId = typeof m?.swipe_id === 'number' ? m.swipe_id : 0;
     const runKey = `${currentAutoChatScopeKey(liveCtx)}::${id}::${swipeId}`;
     if (autoTriggeredSwipeKeys.has(runKey)) return;
+    const target = captureIllustrationTarget(liveCtx, id);
 
     setTimeout(() => {
       if (Date.now() - lastGenerationStoppedAt < 1200) return;
       const nowCtx = ctx();
+      if (!stillOnIllustrationTarget(nowCtx, target)) return;
       const nowSp = nowCtx?.streamingProcessor;
       if (nowSp && !nowSp.isFinished && !nowSp.isStopped) return;
 
@@ -1552,11 +1576,6 @@ export function installIllustChatIntegration(): void {
 
         if (canSameRound) {
           const rolled = drawRandomBonusThemes(bonusCfg, { count: bonusCfg.drawCount });
-          if (rolled.length > 0) {
-            updateBonusSettings({
-              recentThemeIds: [...bonusCfg.recentThemeIds, ...rolled.map((t) => t.id)].slice(-12),
-            });
-          }
           await generateIllustrationForMessage(id, {
             isAutoTrigger: true,
             sameRoundBonusThemes: rolled.length > 0 ? rolled : undefined,
@@ -1565,11 +1584,16 @@ export function installIllustChatIntegration(): void {
         }
 
         if (nowCfg.autoGenerate && existingStoryIllusts.length === 0) {
-          await generateIllustrationForMessage(id, { isAutoTrigger: true });
+          if (floorGenerationSignal(id)) return;
+          const job = generateIllustrationForMessage(id, { isAutoTrigger: true });
+          const storySignal = floorGenerationSignal(id);
+          await job;
+          if (storySignal?.aborted) return;
         }
         const afterCfg = getIllustConfig();
         if (
-          afterCfg.enabled &&
+          stillOnIllustrationTarget(ctx(), target) &&
+          afterCfg.enabled && afterCfg.bonus?.triggerMode !== 'off' &&
           !afterCfg.autoGeneratePaused &&
           Date.now() - lastGenerationStoppedAt >= 1200 &&
           triggerBonusNow

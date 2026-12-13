@@ -3,15 +3,18 @@ import { SearchField } from '../SearchField';
  * NovelAI Vibe 氛围参考库面板（嵌在「全局 › 生图」NovelAI 模式下）：
  * - 支持上传本地参考图自动调 `/ai/encode-vibe` 编码、导入 `.naiv4vibe` / `.naiv4vibebundle`、导出 `.naiv4vibe`；
  * - 支持一键同步「柏宝绘」与「智绘姬 (st-chatu8)」已存 Vibe 库（自动保留智绘姬 `vibeGroups` 分组与各自强度，内容指纹去重）；
- * - 支持按分组筛选、点选叠加多张 Vibe、逐张调节参考强度（0.05~1.00）以及总强度 > 1 自动归一化。
+ * - 支持按分组筛选、点选叠加多张 Vibe、逐张调节参考强度与提取度（0.01~1.00，支持滑块微调与数值直输）以及总强度 > 1 自动归一化。
  */
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   checkVibeCompatibility,
+  clampInfoExtracted,
+  clampVibeStrength,
+  isNaiV3Model,
   naiSupportsVibes,
   vibeModelKey,
 } from '../../core/vibe';
-import { askText, confirmText, settings, saveSettings, toast, type VibeItem } from '../../st/st';
+import { confirmText, settings, saveSettings, toast, type VibeItem } from '../../st/st';
 import {
   activeVibeItems,
   allVibeItems,
@@ -44,6 +47,139 @@ function resolveThumbSrc(path?: string): string {
   if (!path) return '';
   if (path.startsWith('data:') || path.startsWith('http') || path.startsWith('/')) return path;
   return `/${path}`;
+}
+
+function clampTwoDecimals(raw: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(raw * 100) / 100));
+}
+
+function VibeDecimalInput({
+  value,
+  min = 0.01,
+  max = 1,
+  ariaLabel,
+  className = 'stm-vibe-str-input',
+  disabled = false,
+  onCommit,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  ariaLabel: string;
+  className?: string;
+  disabled?: boolean;
+  onCommit: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState(() => value.toFixed(2));
+  const focusedRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestDraftRef = useRef(draft);
+  const latestCommitRef = useRef(onCommit);
+  const latestValueRef = useRef(value);
+  latestDraftRef.current = draft;
+  latestCommitRef.current = onCommit;
+  latestValueRef.current = value;
+
+  useEffect(() => {
+    if (!focusedRef.current) {
+      setDraft(value.toFixed(2));
+    }
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+        const parsed = Number.parseFloat(latestDraftRef.current.trim());
+        if (Number.isFinite(parsed)) {
+          const clamped = clampTwoDecimals(parsed, min, max);
+          if (clamped !== latestValueRef.current) latestCommitRef.current(clamped);
+        }
+      }
+    };
+  }, [min, max]);
+
+  const flushCommit = (rawText: string) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setDraft(value.toFixed(2));
+      return;
+    }
+    const parsed = Number.parseFloat(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(value.toFixed(2));
+      return;
+    }
+    const clamped = clampTwoDecimals(parsed, min, max);
+    setDraft(clamped.toFixed(2));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      class={className}
+      disabled={disabled}
+      value={draft}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={(e) => {
+        focusedRef.current = true;
+        setDraft(value.toFixed(2));
+        e.currentTarget.select();
+      }}
+      onInput={(e) => {
+        const nextText = e.currentTarget.value.replace(/[^\d.]/g, '');
+        setDraft(nextText);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        const parsed = Number.parseFloat(nextText.trim());
+        if (Number.isFinite(parsed) && parsed >= min && parsed <= max && !nextText.trim().endsWith('.')) {
+          const rounded = clampTwoDecimals(parsed, min, max);
+          timerRef.current = setTimeout(() => {
+            timerRef.current = null;
+            if (rounded !== latestValueRef.current) latestCommitRef.current(rounded);
+          }, 280);
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          if (timerRef.current) {
+            clearTimeout(timerRef.current);
+            timerRef.current = null;
+          }
+          setDraft(value.toFixed(2));
+          focusedRef.current = false;
+          e.currentTarget.blur();
+          return;
+        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const delta = (e.shiftKey ? 0.05 : 0.01) * (e.key === 'ArrowUp' ? 1 : -1);
+          const base = Number.parseFloat(draft.trim());
+          const cur = Number.isFinite(base) ? base : value;
+          const stepped = clampTwoDecimals(cur + delta, min, max);
+          setDraft(stepped.toFixed(2));
+          if (stepped !== value) onCommit(stepped);
+        }
+      }}
+      onBlur={(e) => {
+        focusedRef.current = false;
+        flushCommit(e.currentTarget.value);
+      }}
+    />
+  );
 }
 
 export function VibeSection() {
@@ -88,6 +224,7 @@ export function VibeSection() {
   }
   const [preview, setPreview] = useState<VibeItem>();
   const [editing, setEditing] = useState<VibeItem>();
+  const [savingEdit, setSavingEdit] = useState(false);
   const [groupEditor, setGroupEditor] = useState<{old?: string; name: string}>();
   const prefs = settings().vibeGroupPrefs ?? {names:[],pinned:[],recent:[]};
   const groups = [...new Set([...prefs.names, ...vibes.map(v => (v.group || '').trim()).filter(Boolean)])];
@@ -205,17 +342,47 @@ export function VibeSection() {
     }
   };
 
-  const onRenameVibe = async (v: VibeItem) => {
-    const nextName = await askText('重命名 Vibe', v.name, '保存');
-    if (!nextName) return;
-    updateVibeMeta(v.id, { name: nextName });
-  };
-
   const onDeleteVibe = async (v: VibeItem, confirmed = false) => {
     if (!confirmed && !(await confirmText('删除 Vibe', `确定从星绘移除 Vibe「${v.name}」吗？（不会影响柏宝绘或智绘姬内的原数据）`, '移除'))) return;
     await deleteVibeById(v.id, bumpIllust);
     setEditing(current=>current?.id===v.id?undefined:current);
     toast('success', `已移除 Vibe「${v.name}」`);
+  };
+
+  const onSaveEditingVibe = async () => {
+    if (!editing || savingEdit || !editing.name.trim()) return;
+    const orig = settings().vibes?.[editing.id];
+    const nextStrength = clampTwoDecimals(clampVibeStrength(editing.strength, orig?.strength ?? 0.6), 0.01, 1);
+    const nextInfo = clampInfoExtracted(editing.infoExtracted, orig?.infoExtracted ?? 1);
+    const prevInfo = clampInfoExtracted(orig?.infoExtracted, 1);
+    const needV4Reencode = Boolean(editing.hasImage && nextInfo !== prevInfo && modelSupported && !isNaiV3Model(model));
+
+    updateVibeMeta(editing.id, {
+      name: editing.name.trim(),
+      group: editing.group?.trim() || '',
+      infoExtracted: nextInfo,
+    });
+    setVibeStrength(editing.id, nextStrength);
+
+    if (!needV4Reencode) {
+      setEditing(undefined);
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const updatedItem = settings().vibes?.[editing.id] ?? { ...editing, strength: nextStrength, infoExtracted: nextInfo };
+      await ensureVibeEncodedForActiveModel(updatedItem, cfg, bumpIllust, {
+        forceReencode: true,
+        infoExtracted: nextInfo,
+      });
+      toast('success', `已按提取度 ${nextInfo.toFixed(2)} 重新编码「${editing.name.trim()}」`);
+      setEditing(undefined);
+    } catch (err) {
+      toast('error', (err as Error).message);
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const onSyncChatu8Vibes = async () => {
@@ -406,20 +573,27 @@ export function VibeSection() {
                   </div>
 
                   <div class="stm-vibe-card-foot">
-                    <label class="stm-vibe-slider-wrap" title="Vibe 参考强度（0.05 ~ 1.00）">
+                    <div class="stm-vibe-slider-wrap" title="Vibe 参考强度（0.01 ~ 1.00，支持拖动滑块或点击右侧数字直输）">
                       <span>强度</span>
                       <input
                         type="range"
-                        min={0.05}
+                        aria-label={`${v.name} 参考强度滑块`}
+                        min={0.01}
                         max={1}
-                        step={0.05}
+                        step={0.01}
                         value={v.strength}
                         onInput={(e) => setVibeStrength(v.id, (e.currentTarget as HTMLInputElement).value)}
                       />
-                      <b class="stm-vibe-str-val">{v.strength.toFixed(2)}</b>
-                    </label>
+                      <VibeDecimalInput
+                        ariaLabel={`${v.name} 参考强度数值`}
+                        value={v.strength}
+                        min={0.01}
+                        max={1}
+                        onCommit={(val) => setVibeStrength(v.id, val)}
+                      />
+                    </div>
                     <div class="stm-vibe-card-acts">
-                      <button type="button" class="stn-iconbtn" title="编辑" onClick={() => { if (mobile) setEditing({...v}); else void onRenameVibe(v); }}>
+                      <button type="button" class="stn-iconbtn" title="编辑名称、分组与提取度" onClick={() => setEditing({ ...v })}>
                         <i class="fa-solid fa-pen" />
                       </button>
                       <button type="button" class="stn-iconbtn" title="导出 .naiv4vibe 文件" onClick={() => { void exportVibeToFile(v.id); }}>
@@ -439,33 +613,129 @@ export function VibeSection() {
       {preview && <ApiDialog title={preview.name} onClose={()=>setPreview(undefined)}>
         <img class="sp-vibe-preview" src={resolveThumbSrc(preview.thumbnailPath)} alt={preview.name}/>
       </ApiDialog>}
-      {editing && <IllustMobileSheet title="编辑 Vibe 与分组" onClose={()=>setEditing(undefined)}
-        footer={<>
-          <button type="button" class="sp-im-btn danger" onClick={()=>setRemovingVibe(true)}>移除</button>
-          <button type="button" class="sp-im-btn primary" disabled={!editing.name.trim()} onClick={()=>{
-            updateVibeMeta(editing.id,{name:editing.name.trim(),group:editing.group?.trim() || ''});
-            setVibeStrength(editing.id,editing.strength);
-            setEditing(undefined);
-          }}>保存设置</button>
-        </>}>
-        <div class="sp-im-card">
-          <label class="sp-im-field">Vibe 名称
-            <input class="sp-im-input" placeholder="输入名称" value={editing.name} onInput={e=>setEditing({...editing,name:e.currentTarget.value})}/>
-          </label>
-          <label class="sp-im-field">
-            <span class="sp-im-between">所属分组 <small class="sp-im-hint">留空则归入未分组</small></span>
-            <input class="sp-im-input" placeholder="输入或选择分组" value={editing.group || ''} onInput={e=>setEditing({...editing,group:e.currentTarget.value})}/>
-          </label>
-          <div class="sp-im-chips">{[...groups,''].map(group=>
-            <button key={group} type="button" class="sp-im-chip" aria-pressed={(editing.group || '')===group}
-              onClick={()=>setEditing({...editing,group})}><span>{group||'未分组'}</span></button>)}</div>
-          <label class="sp-im-field">
-            <span class="sp-im-between">默认参考强度 <b style={{color:'var(--im-blue)'}}>{editing.strength.toFixed(2)}</b></span>
-            <input type="range" min={0.05} max={1} step={0.05} style={{width:'100%',accentColor:'var(--im-blue)'}} value={editing.strength}
-              onInput={e=>setEditing({...editing,strength:e.currentTarget.valueAsNumber})}/>
-          </label>
-        </div>
-      </IllustMobileSheet>}
+      {editing && (() => {
+        const origVibe = settings().vibes?.[editing.id];
+        const editInfo = clampInfoExtracted(editing.infoExtracted, origVibe?.infoExtracted ?? 1);
+        const origInfo = clampInfoExtracted(origVibe?.infoExtracted, 1);
+        const willReencodeV4 = Boolean(editing.hasImage && editInfo !== origInfo && modelSupported && !isNaiV3Model(model));
+        return (
+          <IllustMobileSheet
+            className="sp-vibe-editor"
+            busy={savingEdit}
+            title="编辑 Vibe 参数与分组"
+            onClose={() => { if (!savingEdit) setEditing(undefined); }}
+            footer={
+              <>
+                <button type="button" class="sp-im-btn danger" disabled={savingEdit} onClick={() => setRemovingVibe(true)}>移除</button>
+                <button
+                  type="button"
+                  class="sp-im-btn primary"
+                  disabled={savingEdit || !editing.name.trim()}
+                  onClick={() => { void onSaveEditingVibe(); }}
+                >
+                  {savingEdit ? '重编码保存中…' : willReencodeV4 ? '重编码并保存' : '保存设置'}
+                </button>
+              </>
+            }
+          >
+            <div class="sp-im-card">
+              <label class="sp-im-field">Vibe 名称
+                <input
+                  class="sp-im-input"
+                  placeholder="输入名称"
+                  disabled={savingEdit}
+                  value={editing.name}
+                  onInput={e => setEditing({ ...editing, name: e.currentTarget.value })}
+                />
+              </label>
+              <label class="sp-im-field">
+                <span class="sp-im-between">所属分组 <small class="sp-im-hint">留空则归入未分组</small></span>
+                <input
+                  class="sp-im-input"
+                  placeholder="输入或选择分组"
+                  disabled={savingEdit}
+                  value={editing.group || ''}
+                  onInput={e => setEditing({ ...editing, group: e.currentTarget.value })}
+                />
+              </label>
+              <div class="sp-im-chips">{[...groups, ''].map(group =>
+                <button
+                  key={group}
+                  type="button"
+                  class="sp-im-chip"
+                  disabled={savingEdit}
+                  aria-pressed={(editing.group || '') === group}
+                  onClick={() => setEditing({ ...editing, group })}
+                >
+                  <span>{group || '未分组'}</span>
+                </button>)}
+              </div>
+              <div class="sp-im-field">
+                <span class="sp-im-between">
+                  <span>参考强度 <small class="sp-im-hint">0.01 ~ 1.00</small></span>
+                  <VibeDecimalInput
+                    ariaLabel="参考强度数值"
+                    className="stm-vibe-str-input is-sheet"
+                    disabled={savingEdit}
+                    value={editing.strength}
+                    min={0.01}
+                    max={1}
+                    onCommit={(val) => setEditing((cur) => cur ? { ...cur, strength: val } : cur)}
+                  />
+                </span>
+                <input
+                  type="range"
+                  aria-label="参考强度滑块"
+                  min={0.01}
+                  max={1}
+                  step={0.01}
+                  disabled={savingEdit}
+                  style={{ width: '100%', accentColor: 'var(--im-blue)' }}
+                  value={editing.strength}
+                  onInput={e => setEditing({ ...editing, strength: clampTwoDecimals(e.currentTarget.valueAsNumber, 0.01, 1) })}
+                />
+              </div>
+              {editing.hasImage ? (
+                <div class="sp-im-field">
+                  <span class="sp-im-between">
+                    <span>信息提取度 <small class="sp-im-hint">0.01 ~ 1.00</small></span>
+                    <VibeDecimalInput
+                      ariaLabel="信息提取度数值"
+                      className="stm-vibe-str-input is-sheet"
+                      disabled={savingEdit}
+                      value={editInfo}
+                      min={0.01}
+                      max={1}
+                      onCommit={(val) => setEditing((cur) => cur ? { ...cur, infoExtracted: val } : cur)}
+                    />
+                  </span>
+                  <input
+                    type="range"
+                    aria-label="信息提取度滑块"
+                    min={0.01}
+                    max={1}
+                    step={0.01}
+                    disabled={savingEdit}
+                    style={{ width: '100%', accentColor: 'var(--im-blue)' }}
+                    value={editInfo}
+                    onInput={e => setEditing({ ...editing, infoExtracted: clampInfoExtracted(e.currentTarget.valueAsNumber, editInfo) })}
+                  />
+                  <small class="sp-im-hint">
+                    {willReencodeV4
+                      ? `NAI V4 / V4.5 的提取度在编码时写入；保存时将自动为 ${curModelKey} 重新编码（官方接口每次约耗 2 Anlas）。`
+                      : '越低越只取色调与笔触氛围、减少构图和五官粘连。'}
+                  </small>
+                </div>
+              ) : (
+                <div class="sp-im-between">
+                  <span class="sp-im-sub">信息提取度：{editInfo.toFixed(2)}</span>
+                  <small class="sp-im-hint">此文件不含原图，提取度已固化在预编码中</small>
+                </div>
+              )}
+            </div>
+          </IllustMobileSheet>
+        );
+      })()}
       {groupsOpen && <IllustMobileSheet full title={`全部 Vibe 分组 (${groups.length})`} onClose={()=>setGroupsOpen(false)}
         footer={<button type="button" class="sp-im-btn primary" onClick={()=>setGroupsOpen(false)}>完成</button>}>
         <div class="sp-im-card" style={{gap:8}}>

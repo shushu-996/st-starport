@@ -23,8 +23,9 @@ describe('bonus illustration association',()=>{
     expect(result.map(p=>p.sceneTags)).toEqual([one.sceneTags,two.sceneTags]);
     expect(parseSameRoundBonusEntries(JSON.stringify({bonus:[{...two,presetId:'unknown'}]}),[sea])).toEqual([]);
   });
-  it('supports an unambiguous single legacy item but not guesses for anonymous multi-card output',()=>{
-    expect(parse([{sceneTags:'ocean'}],[sea.id])[0].bonusPresetId).toBe(sea.id);
+  it('supports anonymous single cards only inside an explicit bonus container',()=>{
+    expect(parse([{sceneTags:'ocean'}],[sea.id])).toEqual([]);
+    expect(parseDirectorPlans(JSON.stringify({bonus:[{sceneTags:'ocean'}]}),'',{bonusThemeIds:[sea.id]})[0].bonusPresetId).toBe(sea.id);
     expect(parse([{sceneTags:'ocean'}])).toEqual([]);
     expect(parse([{presetId:'missing'}],[sea.id])).toEqual([]);
     expect(parseDirectorPlans(JSON.stringify({scenes:[two]}))[0]).not.toHaveProperty('bonusPresetId');

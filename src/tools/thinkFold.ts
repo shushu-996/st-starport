@@ -25,11 +25,11 @@ import { interceptGenerationForStarMem, isStarMemActiveNow } from './starmem/eng
 const MARK = 'STNTHINKFOLDMARK';
 const CLASSIC_SUM_MARK = 'STNCLASSICSUMMARYMARK';
 const SJC_HEADER_MARK = 'STNSJCHEADERMARKEND';
-const SJC_MID_MARK = 'STNSJCMIDMARK';
+const SJC_INLINE_MARK = 'STNSJCINLINEMARK';
 /** 同一次格式化里，正则之后切下来的思考块，等 Markdown 之后拼回去（酒馆的格式化是同步的） */
 let pending: { think: string; closed: boolean } | null = null;
 let pendingClassicSummaries: string[] | null = null;
-let pendingSjcClock: { headerLabel: string; midLabels: string[] } | null = null;
+let pendingSjcClock: { headerLabel: string; inlineItems: Array<{ kind: 'start' | 'mid' | 'end'; label: string }> } | null = null;
 /** 玩家展开过的（按消息序号）：生成中每次刷新都会重画，不记着就会自己收回去 */
 const opened = new Set<number>();
 const openedClassic = new Set<string>();
@@ -88,6 +88,18 @@ function openThinkSettings(): void {
     if (content && getComputedStyle(content).display === 'none') box?.querySelector<HTMLElement>('.inline-drawer-toggle')?.click();
     setTimeout(() => document.getElementById('stm_chat_group')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200);
   }, 300);
+}
+
+function sjcClockDividerHtml(label: string, kind: 'start' | 'mid' | 'end' = 'start'): string {
+  const cls = kind === 'mid' ? 'stn-sjc-clock-mid' : 'stn-sjc-clock-bar';
+  return (
+    `<div class="${cls}">` +
+    `<span class="stn-sjc-clock-inner">` +
+    `<span class="stn-sjc-clock-star" aria-hidden="true">\u2726</span>` +
+    `<span class="stn-sjc-clock-text">${escHtml(label)}</span>` +
+    `<span class="stn-sjc-clock-star" aria-hidden="true">\u2726</span>` +
+    `</span></div>`
+  );
 }
 
 function classicSummaryFoldHtml(summaryText: string, id: number, idx: number): string {
@@ -212,18 +224,18 @@ export function installThinkFold(): void {
       const vis = extractVisibleStoryClockSpans(mes, bodyPart);
       if (!vis) return bodyPart;
       let nextBody = bodyPart;
-      const midLabels: string[] = [];
-      if (vis.midSpans.length > 0) {
-        for (let i = vis.midSpans.length - 1; i >= 0; i--) {
-          const sp = vis.midSpans[i]!;
-          midLabels[i] = sp.label;
-          nextBody = `${nextBody.slice(0, sp.start)}\n\n${SJC_MID_MARK}${i}END\n\n${nextBody.slice(sp.end)}`;
+      const inlineItems: Array<{ kind: 'start' | 'mid' | 'end'; label: string }> = [];
+      if (vis.inlineSpans.length > 0) {
+        for (let i = vis.inlineSpans.length - 1; i >= 0; i--) {
+          const sp = vis.inlineSpans[i]!;
+          inlineItems[i] = { kind: sp.kind, label: sp.label };
+          nextBody = `${nextBody.slice(0, sp.start)}\n\n${SJC_INLINE_MARK}${i}END\n\n${nextBody.slice(sp.end)}`;
         }
       }
       if (vis.headerLabel) {
         nextBody = `${SJC_HEADER_MARK}\n\n${nextBody.replace(/^\s+/, '')}`;
       }
-      pendingSjcClock = { headerLabel: vis.headerLabel, midLabels };
+      pendingSjcClock = { headerLabel: vis.headerLabel, inlineItems };
       return nextBody;
     };
 
@@ -251,18 +263,17 @@ export function installThinkFold(): void {
     }
     if (sjc) {
       if (sjc.headerLabel && out.includes(SJC_HEADER_MARK)) {
-        const barHtml = `<div class="stn-sjc-clock-bar"><span class="stn-sjc-clock-dot"></span><span class="stn-sjc-clock-text">${escHtml(sjc.headerLabel)}</span></div>`;
-        out = out.replace(new RegExp(`<p>\\s*${SJC_HEADER_MARK}\\s*</p>|${SJC_HEADER_MARK}`), () => barHtml);
+        out = out.replace(new RegExp(`<p>\\s*${SJC_HEADER_MARK}\\s*</p>|${SJC_HEADER_MARK}`), () =>
+          sjcClockDividerHtml(sjc.headerLabel, 'start'),
+        );
       }
-      if (sjc.midLabels.length > 0 && out.includes(SJC_MID_MARK)) {
+      if (sjc.inlineItems.length > 0 && out.includes(SJC_INLINE_MARK)) {
         out = out.replace(
-          new RegExp(`<p>\\s*${SJC_MID_MARK}(\\d+)END\\s*</p>|${SJC_MID_MARK}(\\d+)END`, 'g'),
+          new RegExp(`<p>\\s*${SJC_INLINE_MARK}(\\d+)END\\s*</p>|${SJC_INLINE_MARK}(\\d+)END`, 'g'),
           (_m, g1, g2) => {
             const idx = Number(g1 ?? g2);
-            const lbl = sjc.midLabels[idx];
-            return typeof lbl === 'string'
-              ? `<div class="stn-sjc-clock-mid"><span class="stn-sjc-clock-mid-pill">${escHtml(lbl)}</span></div>`
-              : _m;
+            const item = sjc.inlineItems[idx];
+            return item ? sjcClockDividerHtml(item.label, item.kind) : _m;
           },
         );
       }

@@ -313,6 +313,8 @@ export interface VibeItem {
   /** 可选分组名（保留智绘姬 `vibeGroups` 与柏宝绘分组） */
   group?: string;
   source?: 'upload' | 'naiv4vibe' | 'baibai' | 'chatu8';
+  /** 首次创建或导入时间（ISO 字符串，用于固定卡片展示顺序，避免调参更新 `updatedAt` 时卡片跳到首位） */
+  createdAt?: string;
   updatedAt: string;
 }
 

@@ -2681,9 +2681,24 @@ K4 | 删除 | 过时
 
     const spans = extractVisibleStoryClockSpans(rawMes, bodyAfterThink);
     expect(spans).not.toBeNull();
-    expect(spans!.headerLabel).toBe('2025年12月14日 周日 22:10 → 2025年12月15日 周一 08:40');
-    expect(spans!.midSpans).toHaveLength(1);
-    expect(spans!.midSpans[0]?.label).toBe('2025年12月15日 周一 08:15');
+    // SJC-start 位于 <think> 之前，自动补在 headerLabel；SJC-mid 与 SJC-end 原位渲染为四芒星分隔签
+    expect(spans!.headerLabel).toBe('2025年12月14日 · 周日 · 22:10');
+    expect(spans!.inlineSpans).toHaveLength(2);
+    expect(spans!.inlineSpans[0]).toMatchObject({ kind: 'mid', label: '2025年12月15日 · 周一 · 08:15' });
+    expect(spans!.inlineSpans[1]).toMatchObject({ kind: 'end', label: '2025年12月15日 · 周一 · 08:40' });
+
+    // 当 SJC-start 位于 </think> 之后的正文开头时，三个标记全部原位渲染（headerLabel 为空，不重复叠加）
+    const inlineStartBody = [
+      '<!-- SJC-start | date=2029年1月6日 | weekday=周六 | time=22:30 -->',
+      '正文段落',
+      '<!-- SJC-end | date=2029年1月6日 | weekday=周六 | time=22:50 -->',
+    ].join('\n');
+    const inlineOnly = extractVisibleStoryClockSpans(inlineStartBody, inlineStartBody);
+    expect(inlineOnly!.headerLabel).toBe('');
+    expect(inlineOnly!.inlineSpans.map((s) => s.label)).toEqual([
+      '2029年1月6日 · 周六 · 22:30',
+      '2029年1月6日 · 周六 · 22:50',
+    ]);
 
     // 验证放宽后的召回条数（最高 64）与保留可见原文楼层数（最高 2000）
     const hiCfg = normalizeStarMemConfig({

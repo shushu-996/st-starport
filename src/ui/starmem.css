@@ -1616,32 +1616,55 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
   word-break: break-word;
 }
 
-/* SJC / SDC / QQJ 故事时间戳气泡内可见时间条与中途跳时分隔签（支持酒馆 DOMPurify 的 custom- 前缀） */
-#chat .mes :is(.stn-sjc-clock-bar, .custom-stn-sjc-clock-bar) {
-  display: inline-flex;
+/* SJC / SDC / QQJ 故事时间戳：居中四芒星书签分隔线样式（支持酒馆 DOMPurify 的 custom- 前缀） */
+#chat .mes :is(.stn-sjc-clock-bar, .custom-stn-sjc-clock-bar, .stn-sjc-clock-mid, .custom-stn-sjc-clock-mid) {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 2px 9px;
-  max-width: 100%;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, currentColor 13%, transparent);
-  background: color-mix(in srgb, currentColor 4%, transparent);
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin: 10px 0 8px;
   color: inherit;
-  opacity: 0.78;
-  font-size: 11.5px;
+  opacity: 0.62;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
   user-select: text;
 }
 
-#chat .mes :is(.stn-sjc-clock-dot, .custom-stn-sjc-clock-dot) {
+#chat .mes :is(.stn-sjc-clock-bar, .custom-stn-sjc-clock-bar, .stn-sjc-clock-mid, .custom-stn-sjc-clock-mid)::before,
+#chat .mes :is(.stn-sjc-clock-bar, .custom-stn-sjc-clock-bar, .stn-sjc-clock-mid, .custom-stn-sjc-clock-mid)::after {
+  content: '';
+  flex: 1 1 24px;
+  max-width: 116px;
+  height: 1px;
+}
+
+#chat .mes :is(.stn-sjc-clock-bar, .custom-stn-sjc-clock-bar, .stn-sjc-clock-mid, .custom-stn-sjc-clock-mid)::before {
+  background: linear-gradient(to left, color-mix(in srgb, currentColor 34%, transparent), transparent);
+}
+
+#chat .mes :is(.stn-sjc-clock-bar, .custom-stn-sjc-clock-bar, .stn-sjc-clock-mid, .custom-stn-sjc-clock-mid)::after {
+  background: linear-gradient(to right, color-mix(in srgb, currentColor 34%, transparent), transparent);
+}
+
+#chat .mes :is(.stn-sjc-clock-inner, .custom-stn-sjc-clock-inner) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 86%;
+  text-align: center;
+}
+
+#chat .mes :is(.stn-sjc-clock-star, .custom-stn-sjc-clock-star) {
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--stnd-accent, #5e8ff7);
-  opacity: 0.88;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.9;
+  user-select: none;
 }
 
 #chat .mes :is(.stn-sjc-clock-text, .custom-stn-sjc-clock-text) {
@@ -1649,33 +1672,61 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
   overflow-wrap: anywhere;
 }
 
-#chat .mes :is(.stn-sjc-clock-mid, .custom-stn-sjc-clock-mid) {
+/* 新手 30 秒快速上手引导卡片 */
+.stm-mem-guide-card {
+  border: 1px solid color-mix(in srgb, var(--mem-blue) 22%, var(--mem-rule));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mem-blue) 6%, var(--mem-card)), var(--mem-card));
+}
+
+.stm-mem-guide-list {
   display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.stm-mem-guide-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+
+.stm-mem-guide-num {
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin: 10px 0;
-  color: inherit;
-  opacity: 0.68;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--mem-tint);
+  color: var(--mem-blue);
   font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stm-mem-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.stm-mem-guide-body > b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mem-ink);
   line-height: 1.4;
 }
 
-#chat .mes :is(.stn-sjc-clock-mid, .custom-stn-sjc-clock-mid)::before,
-#chat .mes :is(.stn-sjc-clock-mid, .custom-stn-sjc-clock-mid)::after {
-  content: '';
-  flex: 1 1 0%;
-  height: 1px;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
-
-#chat .mes :is(.stn-sjc-clock-mid-pill, .custom-stn-sjc-clock-mid-pill) {
-  flex-shrink: 0;
-  max-width: 82%;
-  padding: 1px 9px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, currentColor 13%, transparent);
-  background: color-mix(in srgb, currentColor 3.5%, transparent);
+.stm-mem-guide-body > small {
+  font-size: 11.5px;
+  color: var(--mem-sub);
+  line-height: 1.5;
+  word-break: break-word;
   overflow-wrap: anywhere;
 }
 

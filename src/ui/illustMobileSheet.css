@@ -80,6 +80,7 @@ dialog.sp-im-sheet select.sp-im-input {height:34px;padding:0 26px 0 10px}
 .sp-im-sheet .sp-im-chip span {max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-im-sheet .sp-im-check {display:flex;gap:7px;align-items:center;cursor:pointer;font-size:12px}
 .sp-im-sheet input[type=checkbox] {accent-color:var(--im-blue);width:14px;height:14px;margin:0;flex:none}
+.sp-im-sheet input[type=range] {accent-color:var(--im-blue);width:100%;margin:0;padding:0;border:0;background:transparent !important;box-shadow:none !important;cursor:pointer}
 .sp-im-sheet .sp-im-extra > summary {font-size:12px;font-weight:600;cursor:pointer;color:var(--im-sub)}
 .sp-im-sheet .sp-im-extra[open] > summary {margin-bottom:8px}
 .sp-im-sheet .sp-im-extra > div {display:flex;flex-direction:column;gap:9px}
@@ -114,9 +115,12 @@ dialog.sp-im-sheet select.sp-im-input {height:34px;padding:0 26px 0 10px}
 
 /* Only standalone sheets get tablet geometry; local right-column sheets keep their own bounds. */
 @media (min-width:680px) and (min-height:520px) {
-  body > dialog.sp-im-sheet:is(.sp-im-style-library,.sp-im-style-editor,.sp-rg-editor,.sp-v-editor) {
+  body > dialog.sp-im-sheet:is(.sp-im-style-library,.sp-im-style-editor,.sp-rg-editor,.sp-v-editor,.sp-vibe-editor) {
     inset:0; margin:auto; width:min(700px,calc(100% - 40px));
     height:fit-content; max-height:min(90dvh,920px); border-radius:20px;
+  }
+  body > dialog.sp-im-sheet.sp-vibe-editor {
+    width:min(480px,calc(100% - 40px));
   }
   body > dialog.sp-im-sheet.sp-im-style-library {
     width:min(880px,calc(100% - 40px)); height:min(88dvh,900px);

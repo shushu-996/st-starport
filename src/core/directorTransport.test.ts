@@ -5,7 +5,9 @@ import {
   createDefaultDirectorTransport,
   createDirectorTransportPreset,
   detectDirectorTransportPresetTier,
+  ensureAssistantReasoningContentForWire,
   generateRuntimeToolName,
+  isDirectorThinkingTruncatedError,
   isToolTransportUpstreamErrorMessage,
   parseCustomBodyInput,
   parseCustomHeadersInput,
@@ -13,6 +15,8 @@ import {
   prepareDirectorTransportMessages,
   replaceToolNamePlaceholders,
   resolveCompatibleDirectorToolChoice,
+  resolveSafeDirectorMaxTokens,
+  shouldOmitToolChoiceField,
   unpackDirectorToolCallArguments,
 } from './directorTransport';
 import { parseDirectorPlans } from './illust';
@@ -253,6 +257,61 @@ describe('directorTransport (ToolCall & Tail Messages sandbox protocol)', () => 
     expect(
       isToolTransportUpstreamErrorMessage('Thinking may not be enabled when tool_choice forces tool use'),
     ).toBe(true);
+    expect(
+      isToolTransportUpstreamErrorMessage('HTTP 400：Missing reasoning_content field in the assistant message'),
+    ).toBe(true);
     expect(isToolTransportUpstreamErrorMessage('API Key 无效或账户余额不足')).toBe(false);
+  });
+
+  it('handles DeepSeek & Doubao orphan </thinking>, unclosed <thinking> with [NAI 三层输出前思维链协议], trailing commas, and thinking truncation', () => {
+    // 1. Orphan closing </thinking> (prefill consumed opening tag) starting with `[NAI 三层输出前思维链协议]`
+    const orphanCloseReply = `[NAI 三层输出前思维链协议]
+【第一层｜五步全局事实台账】
+- 步骤 [1]：在场角色清点完毕
+</thinking>
+{"scenes":[{"cast":"char","orientation":"portrait","anchorText":"窗边凝视","captionZh":"窗边侧影","interactionTags":"upper body","sceneTags":"window, rain",},]}`;
+    const orphanPlans = parseDirectorPlans(orphanCloseReply, '他站在窗边凝视着外面的夜雨。');
+    expect(orphanPlans).toHaveLength(1);
+    expect(orphanPlans[0].captionZh).toBe('窗边侧影');
+
+    // 2. Unclosed <thinking> jumping straight to JSON
+    const unclosedReply = `<thinking>
+[NAI 三层输出前思维链协议]
+[1] 槽位定死：单人半身
+{"scenes":[{"cast":"scenery","orientation":"landscape","anchorText":"夜雨街灯","captionZh":"街灯倒影","interactionTags":"wide shot","sceneTags":"streetlamp, wet pavement"}]}`;
+    const unclosedPlans = parseDirectorPlans(unclosedReply, '夜雨街灯在路面上投下倒影。');
+    expect(unclosedPlans).toHaveLength(1);
+    expect(unclosedPlans[0].captionZh).toBe('街灯倒影');
+
+    // 3. Truncated mid-thinking chain (max_tokens exhausted before JSON started)
+    let caughtErr: unknown;
+    try {
+      parseDirectorPlans('<thinking>\n[NAI 三层输出前思维链协议]\n【第一层】A. 在场角色：陆承宥、楚曜...');
+    } catch (e) {
+      caughtErr = e;
+    }
+    expect(caughtErr).toBeInstanceOf(Error);
+    expect(isDirectorThinkingTruncatedError(caughtErr)).toBe(true);
+
+    // 4. DeepSeek & Doubao max_tokens ceiling + tool_choice omission + assistant reasoning_content
+    expect(resolveSafeDirectorMaxTokens({ model: 'deepseek-chat', requested: 32768 })).toBe(8192);
+    expect(resolveSafeDirectorMaxTokens({ model: 'deepseek-reasoner', requested: 32768 })).toBe(8192);
+    expect(resolveSafeDirectorMaxTokens({ model: 'doubao-1-5-pro-32k', requested: 16384 })).toBe(4096);
+    expect(resolveSafeDirectorMaxTokens({ model: 'doubao-seed-1-6-250615', requested: 32768 })).toBe(8192);
+    expect(resolveSafeDirectorMaxTokens({ model: 'gemini-4-hydrogen' })).toBe(16384);
+
+    expect(shouldOmitToolChoiceField({ model: 'deepseek-reasoner' })).toBe(true);
+    expect(shouldOmitToolChoiceField({ model: 'deepseek-r1' })).toBe(true);
+    expect(shouldOmitToolChoiceField({ model: 'doubao-seed-1-6-250615' })).toBe(true);
+    expect(shouldOmitToolChoiceField({ model: 'gpt-4o-mini' })).toBe(false);
+
+    const wiredMsgs = ensureAssistantReasoningContentForWire(
+      [
+        { role: 'user', content: 'hi' },
+        { role: 'assistant', content: '<thought>prefill</thought>' },
+      ],
+      { model: 'deepseek-chat' },
+    );
+    expect(wiredMsgs[1].reasoning_content).toBe(' ');
   });
 });

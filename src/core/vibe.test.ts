@@ -3,24 +3,109 @@ import {
   applyVibesToNaiParameters,
   buildNaiv4vibeJson,
   checkVibeCompatibility,
+  clampInfoExtracted,
   clampVibeStrength,
   extractChatu8MigrationData,
   naiSupportsVibes,
   parseNaiv4vibePayload,
+  sortVibeItems,
   vibeFingerprint,
   vibeModelKey,
+  vibeOrderStamp,
   type NaiVibeData,
   type VibeItem,
 } from './vibe';
 
 describe('vibe protocol & st-chatu8 (智绘姬) migration', () => {
-  it('clamps vibe strength safely without turning empty string or null into 0', () => {
+  it('clamps vibe strength and infoExtracted at 0.01 fine precision without forcing 0.05 multiples', () => {
     expect(clampVibeStrength(null)).toBe(0.6);
     expect(clampVibeStrength('')).toBe(0.6);
     expect(clampVibeStrength('  ')).toBe(0.6);
     expect(clampVibeStrength('0.75')).toBe(0.75);
+    expect(clampVibeStrength('0.08')).toBe(0.08);
+    expect(clampVibeStrength(0.12)).toBe(0.12);
+    expect(clampVibeStrength(0.234)).toBe(0.23);
+    expect(clampVibeStrength(0.01)).toBe(0.01);
     expect(clampVibeStrength(0)).toBe(0);
     expect(clampVibeStrength(1.8)).toBe(1);
+
+    expect(clampInfoExtracted(0.01)).toBe(0.01);
+    expect(clampInfoExtracted('0.17')).toBe(0.17);
+    expect(clampInfoExtracted(0.386)).toBe(0.39);
+    expect(clampInfoExtracted(0)).toBe(0.01);
+  });
+
+  it('keeps Vibe display order stable when editing parameters while still bumping updatedAt for sync', () => {
+    const legacyFirst: VibeItem = {
+      id: 'vibe_1003',
+      name: '胶片颗粒',
+      dataPath: 'idb:1',
+      modelKeys: ['v4-5full'],
+      hasImage: true,
+      fingerprint: 'fp_1',
+      strength: 0.6,
+      updatedAt: '2026-12-10T10:00:00.000Z',
+    };
+    const legacyMiddle: VibeItem = {
+      id: 'vibe_1002',
+      name: '冷调逆光',
+      dataPath: 'idb:2',
+      modelKeys: ['v4-5full'],
+      hasImage: true,
+      fingerprint: 'fp_2',
+      strength: 0.4,
+      updatedAt: '2026-12-09T10:00:00.000Z',
+    };
+    const legacyLast: VibeItem = {
+      id: 'vibe_1001',
+      name: '厚涂肌理',
+      dataPath: 'idb:3',
+      modelKeys: ['v4-5full'],
+      hasImage: true,
+      fingerprint: 'fp_3',
+      strength: 0.3,
+      updatedAt: '2026-12-08T10:00:00.000Z',
+    };
+
+    expect(sortVibeItems([legacyLast, legacyFirst, legacyMiddle]).map((v) => v.id)).toEqual([
+      'vibe_1003',
+      'vibe_1002',
+      'vibe_1001',
+    ]);
+
+    // Simulate editing strength/meta on the 3rd Vibe: createdAt freezes its pre-edit stamp while updatedAt advances
+    const editedLast: VibeItem = {
+      ...legacyLast,
+      strength: 0.13,
+      infoExtracted: 0.42,
+      createdAt: legacyLast.createdAt || legacyLast.updatedAt,
+      updatedAt: '2026-12-14T00:30:00.000Z',
+    };
+
+    expect(vibeOrderStamp(editedLast)).toBe('2026-12-08T10:00:00.000Z');
+    const afterEdit = sortVibeItems([legacyFirst, legacyMiddle, editedLast]);
+    expect(afterEdit.map((v) => v.id)).toEqual(['vibe_1003', 'vibe_1002', 'vibe_1001']);
+    expect(afterEdit[2].strength).toBe(0.13);
+    expect(afterEdit[2].updatedAt).toBe('2026-12-14T00:30:00.000Z');
+
+    // A newly imported Vibe still lands at the top
+    const newlyAdded: VibeItem = {
+      id: 'vibe_2000',
+      name: '新导入水彩',
+      dataPath: 'idb:4',
+      modelKeys: ['v4-5full'],
+      hasImage: true,
+      fingerprint: 'fp_4',
+      strength: 0.27,
+      createdAt: '2026-12-14T00:35:00.000Z',
+      updatedAt: '2026-12-14T00:35:00.000Z',
+    };
+    expect(sortVibeItems([legacyFirst, legacyMiddle, editedLast, newlyAdded]).map((v) => v.id)).toEqual([
+      'vibe_2000',
+      'vibe_1003',
+      'vibe_1002',
+      'vibe_1001',
+    ]);
   });
 
   it('round-trips official .naiv4vibe and parses .naiv4vibebundle multi-vibe bundles', () => {

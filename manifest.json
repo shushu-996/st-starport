@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.4.3-test.198.js",
-  "css": "dist/style-3.4.3-test.198.css",
+  "js": "dist/entry-3.4.8-test.199.js",
+  "css": "dist/style-3.4.8-test.199.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.4.3-test.198",
+  "version": "3.4.8-test.199",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 同步上游星绘自动生图、导演模型兼容和星忆设置，保留个人测试版的主题预览与管理功能。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 修复盲盒串图、重复发单、重试误画正文，补好多图解析、空镜、微调和批量进度。"
 }

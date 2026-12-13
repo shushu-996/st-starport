@@ -7,6 +7,7 @@
  * 5. 多信号在场角色识别（导演指认 `presentCharacters` + 原文/锚点/摘要姓名与别名硬匹配）+ GPT 高权重自然语言锁脸肖像合成。
  */
 import type { AppearanceAnchor } from '../st/st';
+import { extractDirectorJsonValue } from './directorTransport';
 
 export type CharRosterField = 'fandom' | 'sex' | 'hair' | 'eyes' | 'skin' | 'body' | 'extra' | 'outfit';
 
@@ -1109,22 +1110,9 @@ export function parseDirectorNewCharacters(
 ): RosterCharacterEntry[] {
   let rootObj: Record<string, unknown> | null = null;
   if (typeof rawTextOrObj === 'string') {
-    const stripped = rawTextOrObj
-      .replace(/<(?:think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought|reasoning)>/gi, '')
-      .trim();
-    const codeMatch = stripped.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    const candidate = codeMatch ? codeMatch[1].trim() : stripped;
-    const i = candidate.indexOf('{');
-    const j = candidate.lastIndexOf('}');
-    if (i !== -1 && j > i) {
-      try {
-        const parsed = JSON.parse(candidate.slice(i, j + 1));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          rootObj = parsed as Record<string, unknown>;
-        }
-      } catch {
-        return [];
-      }
+    const extracted = extractDirectorJsonValue(rawTextOrObj);
+    if (extracted.found && extracted.value && typeof extracted.value === 'object' && !Array.isArray(extracted.value)) {
+      rootObj = extracted.value as Record<string, unknown>;
     }
   } else if (rawTextOrObj && typeof rawTextOrObj === 'object' && !Array.isArray(rawTextOrObj)) {
     rootObj = rawTextOrObj as Record<string, unknown>;
@@ -1415,26 +1403,11 @@ export function buildRosterAutoExtractPrompt(opts: {
 }
 
 export function parseRosterAutoExtractResponse(rawText: string, cardTitleToIgnore?: string): RosterCharacterEntry[] {
-  const stripped = String(rawText ?? '')
-    .replace(/<(?:think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought|reasoning)>/gi, '')
-    .trim();
-  const codeMatch = stripped.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = codeMatch ? codeMatch[1].trim() : stripped;
-  const firstBrace = candidate.indexOf('{');
-  const firstBracket = candidate.indexOf('[');
-
-  let parsed: unknown;
-  if (firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)) {
-    const lastBracket = candidate.lastIndexOf(']');
-    if (lastBracket <= firstBracket) throw new Error('未能解析出人物建档 JSON 数组');
-    parsed = JSON.parse(candidate.slice(firstBracket, lastBracket + 1));
-  } else if (firstBrace !== -1) {
-    const lastBrace = candidate.lastIndexOf('}');
-    if (lastBrace <= firstBrace) throw new Error('未能解析出人物建档 JSON 对象');
-    parsed = JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
-  } else {
+  const extracted = extractDirectorJsonValue(rawText);
+  if (!extracted.found) {
     throw new Error('模型未返回可识别的人物建档 JSON');
   }
+  const parsed: unknown = extracted.value;
 
   const rawItems: unknown[] = Array.isArray(parsed)
     ? parsed

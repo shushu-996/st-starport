@@ -2,8 +2,11 @@ import { signal } from '@preact/signals';
 import {
   buildDirectorTransportRequest,
   createDefaultDirectorTransport,
+  ensureAssistantReasoningContentForWire,
   normalizeOpenAiBaseUrl,
   resolveCompatibleDirectorToolChoice,
+  resolveSafeDirectorMaxTokens,
+  shouldOmitToolChoiceField,
   unpackDirectorToolCallArguments,
   type DirectorToolCallConfig,
   type DirectorTransportConfig,
@@ -1279,7 +1282,7 @@ function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConf
     textOfChoiceField(effective?.content) ||
     geminiParts;
   if (content.trim()) return content;
-  return reasoning;
+  return reasoning.trim() ? `<thinking>\n${reasoning.trim()}\n</thinking>` : '';
 }
 
 async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorToolCallConfig): Promise<string> {
@@ -1372,7 +1375,8 @@ async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorTool
       return joined;
     }
   }
-  return contentOut.trim() ? contentOut : reasoningOut;
+  if (contentOut.trim()) return contentOut;
+  return reasoningOut.trim() ? `<thinking>\n${reasoningOut.trim()}\n</thinking>` : '';
 }
 
 /**
@@ -1408,11 +1412,21 @@ export async function requestChatViaStProxy(opts: {
   const effort = String(opts.reasoningEffort ?? '').trim();
   const useStream = Boolean(opts.stream);
   const temp = opts.temperature ?? 1.0;
-  const maxTokens = opts.maxTokens ?? 16384;
+  const maxTokens = resolveSafeDirectorMaxTokens({
+    model,
+    rawUrl: base,
+    requested: opts.maxTokens,
+  });
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
+  const omitToolChoice =
+    hasTools && shouldOmitToolChoiceField({ model, rawUrl: base, reasoningEffort: effort });
   const compatibleToolChoice = hasTools
     ? resolveCompatibleDirectorToolChoice(opts.toolChoice ?? 'auto', { model, reasoningEffort: effort })
-    : 'none';
+    : undefined;
+  const wireMessages = ensureAssistantReasoningContentForWire(opts.messages, {
+    model,
+    rawUrl: base,
+  });
   const extraHeaders = opts.customHeaders && Object.keys(opts.customHeaders).length > 0 ? opts.customHeaders : null;
   const extraBody = opts.customBody && Object.keys(opts.customBody).length > 0 ? opts.customBody : null;
   const isNonOfficialOpenAiBase = Boolean(base && !/^https:\/\/api\.openai\.com(?:\/|$)/i.test(base));
@@ -1420,21 +1434,25 @@ export async function requestChatViaStProxy(opts: {
     !cleanKey || Boolean(effort || hasTools || extraHeaders || extraBody || opts.customSecretId || isNonOfficialOpenAiBase);
   const c = ctx();
 
+  const shouldRetryParamRange = (errMsg: string) =>
+    (maxTokens > 4096 || Boolean(effort)) &&
+    /HTTP (?:400|422)\b[\s\S]*(?:max_tokens|max_completion_tokens|reasoning_effort|thinking|range|invalid_request|InvalidParameter)/i.test(
+      errMsg,
+    );
+
   if (typeof c?.getRequestHeaders === 'function') {
     const commonBody: Record<string, unknown> = {
       model,
-      messages: opts.messages,
+      messages: wireMessages,
       temperature: temp,
       max_tokens: maxTokens,
       stream: useStream,
       ...(hasTools
         ? {
             tools: opts.tools,
-            tool_choice: compatibleToolChoice,
+            ...(omitToolChoice ? {} : { tool_choice: compatibleToolChoice }),
           }
-        : {
-            tool_choice: 'none',
-          }),
+        : {}),
       presence_penalty: 0,
       frequency_penalty: 0,
     };
@@ -1475,7 +1493,15 @@ export async function requestChatViaStProxy(opts: {
     if (resp.status !== 404 || opts.nativePayload) {
       if (!resp.ok) {
         const detail = (await resp.text().catch(() => '')).slice(0, 180);
-        throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ''}`);
+        const httpErr = `HTTP ${resp.status}${detail ? `：${detail}` : ''}`;
+        if (shouldRetryParamRange(httpErr)) {
+          return requestChatViaStProxy({
+            ...opts,
+            maxTokens: Math.min(maxTokens, 4096),
+            reasoningEffort: '',
+          });
+        }
+        throw new Error(httpErr);
       }
       if (useStream) {
         const streamed = await readChatSseResponse(resp, opts.toolCallConfig);
@@ -1519,16 +1545,24 @@ export async function requestChatViaStProxy(opts: {
       ...(hasTools
         ? {
             tools: opts.tools,
-            tool_choice: compatibleToolChoice,
+            ...(omitToolChoice ? {} : { tool_choice: compatibleToolChoice }),
           }
         : {}),
       ...(extraBody ?? {}),
-      messages: opts.messages,
+      messages: wireMessages,
     }),
   });
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 180);
-    throw new Error(`HTTP ${res.status}${detail ? `：${detail}` : ''}`);
+    const httpErr = `HTTP ${res.status}${detail ? `：${detail}` : ''}`;
+    if (shouldRetryParamRange(httpErr)) {
+      return requestChatViaStProxy({
+        ...opts,
+        maxTokens: Math.min(maxTokens, 4096),
+        reasoningEffort: '',
+      });
+    }
+    throw new Error(httpErr);
   }
   if (useStream) {
     const streamed = await readChatSseResponse(res, opts.toolCallConfig);
@@ -1639,21 +1673,6 @@ function maskLastUserMessageMacro(c: Any, overrideText: string): () => void {
     restored = true;
     if (entry.handler === wrapped) entry.handler = orig;
   };
-}
-
-function readPresetEffortFallback(th: TavernHelperPresetBridge, presetName: string, c: Any): string {
-  let raw = '';
-  try {
-    const pe = th.getPreset?.(presetName)?.settings?.reasoning_effort;
-    if (typeof pe === 'string') raw = pe.trim();
-  } catch { /* ignore */ }
-  if (!raw && presetName === 'in_use') {
-    const cur = c?.chatCompletionSettings?.reasoning_effort;
-    if (typeof cur === 'string') raw = cur.trim();
-  }
-  if (!raw || raw.toLowerCase() === 'auto') return '';
-  if (raw.toLowerCase() === 'min') return 'minimal';
-  return raw;
 }
 
 const PRESET_DIRECTOR_REMINDER =
@@ -1924,16 +1943,22 @@ export async function requestChatViaStPreset(opts: {
     const wiMarker = `[STM_DIR_WI:${genId}]`;
     const wiEndMarker = `[STM_DIR_WI_END:${genId}]`;
 
+    const initialSafeMaxTokens = resolveSafeDirectorMaxTokens({
+      model: opts.customChannel?.model ?? String(c?.chatCompletionSettings?.openai_model ?? ''),
+      rawUrl:
+        opts.customChannel?.rawUrl ??
+        String(c?.chatCompletionSettings?.reverse_proxy || c?.chatCompletionSettings?.custom_url || ''),
+      requested: opts.customChannel?.maxTokens,
+    });
     const customApi: Record<string, unknown> = {
-      max_tokens: opts.customChannel?.maxTokens ?? 32768,
+      max_tokens: initialSafeMaxTokens,
     };
     if (opts.customChannel) {
       const base = normalizeOpenAiBaseUrl(opts.customChannel.rawUrl);
       if (!base) throw new Error('尚未填写独立导演 API 地址');
       const explicitEffort = String(opts.customChannel.reasoningEffort ?? '').trim();
-      const effectiveEffort =
-        explicitEffort ||
-        (opts.directorTransport?.toolCall.enabled ? '' : readPresetEffortFallback(th, selectedPreset, c));
+      // 独立导演副 API 渠道只透传该渠道自身显式设置的思考强度，绝不误把主聊天预设（如 Claude/Gemini 的 max/high）塞给 DeepSeek/豆包副 API
+      const effectiveEffort = explicitEffort;
       customApi.apiurl = base;
       customApi.key = opts.customChannel.apiKey.trim();
       if (opts.customChannel.customSecretId) {
@@ -2012,6 +2037,20 @@ export async function requestChatViaStPreset(opts: {
         payload.assistant_prefill = '';
       }
 
+      const activeModelForCap = String(payload.model ?? opts.customChannel?.model ?? '');
+      const activeUrlForCap = String(
+        opts.customChannel?.rawUrl ?? payload.custom_url ?? payload.reverse_proxy ?? '',
+      );
+      const safeCap = resolveSafeDirectorMaxTokens({
+        model: activeModelForCap,
+        rawUrl: activeUrlForCap,
+        requested: opts.customChannel?.maxTokens,
+      });
+      const curPayloadMax = Number(payload.max_tokens);
+      if (!Number.isFinite(curPayloadMax) || curPayloadMax < Math.min(4096, safeCap) || curPayloadMax > safeCap) {
+        payload.max_tokens = safeCap;
+      }
+
       const presetAlreadyHasTools = Array.isArray(payload.tools) && payload.tools.length > 0;
       const hasEmbeddedGuide = payload.messages.some(isToolGuide);
       // A preset's own tools take precedence. Never move the task into a
@@ -2025,7 +2064,7 @@ export async function requestChatViaStPreset(opts: {
           role: m?.role === 'system' || m?.role === 'assistant' ? m.role : 'user',
           content: textOfChoiceField(m?.content),
         }));
-        const activeModel = String(payload.model ?? opts.customChannel?.model ?? '');
+        const activeModel = activeModelForCap;
         const activeEffort = String(payload.reasoning_effort ?? opts.customChannel?.reasoningEffort ?? '');
         const built = buildDirectorTransportRequest(
           plainMsgs,
@@ -2036,23 +2075,25 @@ export async function requestChatViaStPreset(opts: {
             reasoningEffort: activeEffort,
           },
         );
-        payload.messages = built.messages;
+        payload.messages = ensureAssistantReasoningContentForWire(built.messages, {
+          model: activeModel,
+          rawUrl: activeUrlForCap,
+        });
         const nextProbes = buildMessageProbes(built.messages);
         if (nextProbes.length > 0) unwrapScope.probes = nextProbes;
         if (built.tools && built.tools.length > 0 && !presetAlreadyHasTools) {
           payload.tools = built.tools;
-          payload.tool_choice = resolveCompatibleDirectorToolChoice(built.toolChoice ?? 'auto', {
-            model: activeModel,
-            reasoningEffort: activeEffort,
-          });
+          if (shouldOmitToolChoiceField({ model: activeModel, rawUrl: activeUrlForCap, reasoningEffort: activeEffort })) {
+            delete payload.tool_choice;
+          } else {
+            payload.tool_choice = resolveCompatibleDirectorToolChoice(built.toolChoice ?? 'auto', {
+              model: activeModel,
+              reasoningEffort: activeEffort,
+            });
+          }
           unwrapScope.toolName = built.resolvedToolName;
           unwrapScope.toolCfg = built.toolCallConfig;
         }
-      }
-
-      const hasTools = Array.isArray(payload.tools) && payload.tools.length > 0;
-      if (!hasTools && payload.tool_choice === undefined) {
-        payload.tool_choice = 'none';
       }
     };
 
@@ -2074,11 +2115,13 @@ export async function requestChatViaStPreset(opts: {
         ...(opts.customChannel ? { custom_api: customApi } : {}),
       });
 
+      const rawContent = textOfChoiceField(rawRes?.content).trim();
+      const rawReasoning = textOfChoiceField(rawRes?.reasoning).trim();
       const out = typeof rawRes === 'string'
         ? rawRes.trim()
         : (
-            textOfChoiceField(rawRes?.content).trim() ||
-            textOfChoiceField(rawRes?.reasoning).trim() ||
+            rawContent ||
+            (rawReasoning ? `<thinking>\n${rawReasoning}\n</thinking>` : '') ||
             extractChatPayloadText(rawRes, unwrapScope.toolCfg)
           );
       if (!out) throw new Error('酒馆预设模式下导演模型返回内容为空');

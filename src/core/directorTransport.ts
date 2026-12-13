@@ -637,10 +637,11 @@ const PRESET_TOOL_GUIDE_MARKER = '【ToolCall引导】';
  * 识别预设消息流中内嵌的 `【ToolCall引导】` 词条（与智绘姬 `st-chatu8` 预设规范兼容），
  * 或按星绘 `contextMode === 'tool_desc'`（沙盒挂载档）把完整提示词与剧情归档迁入 `tools[0].function.description`。
  */
-const REASONING_OR_HYBRID_MODEL_RE = /gemini|claude|reasoner|\bo[134](?:-|$)|qwq|thinking/i;
+const REASONING_OR_HYBRID_MODEL_RE =
+  /gemini|claude|reasoner|deepseek-r1|deepseek-v3\.[12]|doubao|kimi-k[23]|glm-4\.[567]|glm-z1|qwen3|qwq|minimax-m[123]|\bo[134](?:-|$)|thinking/i;
 
 /**
- * Gemini 混合推理、Claude Extended Thinking 以及开启了 `reasoning_effort` 的推理模型在多数 OpenAI 反代（如 CLIProxyAPI / New-API）下
+ * Gemini 混合推理、Claude Extended Thinking、DeepSeek R1 / V3.2、豆包 Thinking / Seed 等混合推理模型在多数 OpenAI 反代下
  * 若强制携带 `tool_choice: "required"` 或 `{ type: "function" }`，上游会在模型输出普通文本或原生思考时直接抛出
  * `500 Upstream did not return required tool call` 或 `400 Thinking may not be enabled when tool_choice forces tool use`。
  * 对此类模型自动将强制调用策略平滑降级为 `"auto"`（保留完整 `tools` 定义与末尾预填引导，既可解包工具参数，也兼容模型直出 JSON）。
@@ -660,12 +661,97 @@ export function resolveCompatibleDirectorToolChoice<T>(
 }
 
 /**
- * 识别因上游网关/模型不兼容 `tools` 或强制 `tool_choice` 导致的请求报错，供导演调用层自动降级重试。
+ * DeepSeek 官方及火山方舟等思考模式接口在开启思考时禁止携带任何 `tool_choice` 字段（连 `"auto"` / `"none"` 也会触发 HTTP 400）；
+ * 当 `tools` 非空且省略 `tool_choice` 时，OpenAI 协议默认即为自动工具选择，省略该字段可做到双向兼容。
+ */
+export function shouldOmitToolChoiceField(opts?: {
+  model?: string;
+  rawUrl?: string;
+  reasoningEffort?: string;
+}): boolean {
+  const model = String(opts?.model ?? '').trim().toLowerCase();
+  const url = String(opts?.rawUrl ?? '').trim().toLowerCase();
+  const effort = String(opts?.reasoningEffort ?? '').trim().toLowerCase();
+  const hasActiveEffort = Boolean(effort && effort !== 'none' && effort !== 'off' && effort !== '0');
+  if (/deepseek-reasoner|deepseek-r1/i.test(model)) return true;
+  if ((model.includes('deepseek') || url.includes('deepseek.com')) && hasActiveEffort) return true;
+  if (
+    (model.includes('doubao') || url.includes('volces.com') || url.includes('volcengine')) &&
+    (hasActiveEffort || /thinking|seed/i.test(model))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * DeepSeek V3.2 / R1 与 Kimi K2.6+ 在多轮消息含 `role: "assistant"` 预填时要求携带 `reasoning_content` 字符串字段，
+ * 否则直连或经 `custom` 源透传时会返回 HTTP 400 `Missing reasoning_content field in the assistant message`。
+ */
+export function ensureAssistantReasoningContentForWire<T extends { role: string; content: unknown }>(
+  messages: readonly T[],
+  opts?: { model?: string; rawUrl?: string },
+): Array<T & { reasoning_content?: string }> {
+  const model = String(opts?.model ?? '').trim().toLowerCase();
+  const url = String(opts?.rawUrl ?? '').trim().toLowerCase();
+  const needsField =
+    model.includes('deepseek') ||
+    url.includes('deepseek.com') ||
+    /kimi-k2\.[67]|kimi-k3/i.test(model);
+  if (!needsField) return [...messages];
+  return messages.map((msg) => {
+    if (!msg || msg.role !== 'assistant' || 'reasoning_content' in msg) return msg;
+    return { ...msg, reasoning_content: ' ' };
+  });
+}
+
+/**
+ * 按目标模型与接口网关官方文档上限计算安全的导演请求 `max_tokens`：
+ * - DeepSeek `deepseek-chat` / `deepseek-v3` 官方硬上限为 `[1, 8192]`（传 16384/32768 会直接报 HTTP 400）；
+ * - 火山方舟豆包 `doubao-pro` / `ep-*` 推理接入点常见硬上限为 `4096`～`12288`（`thinking` / `seed` 系列支持 `16384+`，取 `8192` 兼顾原生思考与零越界）；
+ * - MiniMax `m2-her` 上限为 `2048`；
+ * - Gemini / Claude / OpenAI o 系列混合推理模型保留 `16384`；其余通用 OpenAI 兼容网关默认 `8192`，既足够容纳思维链 + 分镜 JSON，又避免国内网关 8k 越界报错。
+ */
+export function resolveSafeDirectorMaxTokens(opts?: {
+  model?: string;
+  rawUrl?: string;
+  requested?: number;
+}): number {
+  const model = String(opts?.model ?? '').trim().toLowerCase();
+  const url = String(opts?.rawUrl ?? '').trim().toLowerCase();
+  let ceiling = 8192;
+  if (/(?:^|\/|-)m2-her$/i.test(model)) {
+    ceiling = 2048;
+  } else if (
+    url.includes('volces.com') ||
+    url.includes('volcengine') ||
+    model.includes('doubao') ||
+    /^ep-\d{6,}/i.test(model)
+  ) {
+    ceiling = /thinking|seed/i.test(model) ? 8192 : 4096;
+  } else if (url.includes('deepseek.com') || model.includes('deepseek')) {
+    ceiling = 8192;
+  } else if (/gemini|claude|\bo[134](?:-|$)|gpt-5/i.test(model)) {
+    ceiling = 16384;
+  }
+
+  const req = opts?.requested;
+  if (typeof req === 'number' && Number.isFinite(req) && req > 0) {
+    return Math.max(16, Math.min(Math.floor(req), ceiling));
+  }
+  return ceiling;
+}
+
+/**
+ * 识别因上游网关/模型不兼容 `tools`、强制 `tool_choice`、`assistant` 预填或 `reasoning_content` 导致的请求报错，供导演调用层自动降级重试。
  */
 export function isToolTransportUpstreamErrorMessage(rawMessage: string): boolean {
   const msg = String(rawMessage ?? '');
   if (!msg) return false;
-  return /required tool call|tool_choice|tool_calls|tool call|tool use|function[_\s-]?call|tools?\b.*not support|unsupported.*tools?|thinking may not be enabled|HTTP (?:400|422|500|502)\b|upstream_error/i.test(
+  if (/api[\s_-]?key|unauthorized|authentication|insufficient|quota|余额|欠费|密钥无效|未授权|HTTP (?:401|402|403|429)\b/i.test(msg)) {
+    return false;
+  }
+  return /required tool call|tool_choice|tool_calls|tool call|tool use|function[_\s-]?call|tools?\b.*not support|unsupported.*tools?|thinking may not be enabled|reasoning_content|reasoning_effort|assistant message|prefill|思维链|思考模式|HTTP (?:400|422|500|502)\b|upstream_error/i.test(
     msg,
   );
 }
@@ -958,13 +1044,15 @@ export function unpackDirectorToolCallArguments(
   rawArgs: unknown,
   toolCfg?: DirectorToolCallConfig,
 ): string {
+  if (Array.isArray(rawArgs)) return stringifyFieldValue(rawArgs);
   const argsObj = tryParseToolArgsObject(rawArgs);
   if (!argsObj) {
     return typeof rawArgs === 'string' ? stripContextWrapper(rawArgs) : '';
   }
 
   // 若模型误把分镜数组/对象直接作为顶层 arguments 返回（如 {"scenes":[...]}），直接序列化返回
-  if ('scenes' in argsObj || 'images' in argsObj || 'subjectTag' in argsObj || 'characters' in argsObj) {
+  if (['scenes', 'images', 'scene', 'bonus', 'subjectTag', 'characters', 'presetId', 'preset_id',
+    'sceneTags', 'scene_tags', 'interactionTags', 'composition_tags', 'tag', 'cast'].some(k => k in argsObj)) {
     return JSON.stringify(argsObj);
   }
 
@@ -1095,4 +1183,309 @@ export function parseCustomBodyInput(
     }
     return {};
   }
+}
+
+export const DIRECTOR_THINKING_TRUNCATED_MARKER = '[STM_THINKING_TRUNCATED]';
+
+export function isDirectorThinkingTruncatedError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return msg.includes('仅输出了思维链') || msg.includes(DIRECTOR_THINKING_TRUNCATED_MARKER);
+}
+
+const PAIRED_THINK_BLOCK_RE =
+  /<(?:think|thinking|thought|reasoning|cot|prethink|思考)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought|reasoning|cot|prethink|思考)>|◁think▷[\s\S]*?◁\/think▷/gi;
+const CLOSING_THINK_TAG_RE = /<\/(?:think|thinking|thought|reasoning|cot|prethink|思考)>|◁\/think▷/gi;
+const OPENING_THINK_TAG_RE = /<(?:think|thinking|thought|reasoning|cot|prethink|思考)\b[^>]*>|◁think▷/i;
+const THINKING_HEADER_LEAK_RE = /\[NAI\s*三层输出前思维链|【第一层｜|思维链行文铁律|【当前导演模式思维链补充/;
+
+const DIRECTOR_ROOT_OBJECT_KEYS = new Set([
+  'presetId',
+  'preset_id',
+  'tag',
+  'scenes',
+  'images',
+  'bonus',
+  'scene',
+  'characters',
+  'newCharacters',
+  'new_characters',
+  'subjectTag',
+  'cast',
+  'orientation',
+  'anchorText',
+  'captionZh',
+  'interactionTags',
+  'sceneTags',
+  'presentCharacters',
+  'charDynamicTags',
+  'userDynamicTags',
+  'composition_tags',
+  'scene_tags',
+  'nlSummary',
+  'tags',
+  'outfitTags',
+]);
+
+function removeJsonTrailingCommasOutsideStrings(src: string): string {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < src.length && /\s/.test(src[j])) j++;
+      if (src[j] === '}' || src[j] === ']') {
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function tryParseRelaxedJsonValue(rawSlice: string): { ok: true; value: unknown } | { ok: false; error: string } {
+  const trimmed = rawSlice.trim();
+  if (!trimmed) return { ok: false, error: 'empty' };
+  try {
+    return { ok: true, value: JSON.parse(trimmed) };
+  } catch (firstErr) {
+    try {
+      const repaired = removeJsonTrailingCommasOutsideStrings(trimmed);
+      if (repaired !== trimmed) {
+        return { ok: true, value: JSON.parse(repaired) };
+      }
+    } catch {
+      /* ignore repair error, report original */
+    }
+    return { ok: false, error: (firstErr as Error)?.message || 'invalid json' };
+  }
+}
+
+function scoreParsedDirectorCandidate(val: unknown): number {
+  if (!val || typeof val !== 'object') return 0;
+  if (Array.isArray(val)) {
+    if (val.length === 0) return 30;
+    const items = val.filter(item => item && typeof item === 'object' && !Array.isArray(item));
+    if (!items.length) return 0; // 排除思维链编号如 [1, 2]
+    const hasKnownItemKey = items.some((item) =>
+      Object.keys(item as Record<string, unknown>).some(
+        (k) => DIRECTOR_ROOT_OBJECT_KEYS.has(k) || k === 'name' || k === 'hair' || k === 'eyes',
+      ),
+    );
+    return hasKnownItemKey ? 95 : items.length === val.length ? 35 : 0;
+  }
+  const keys = Object.keys(val as Record<string, unknown>);
+  if (keys.length === 0) return 10;
+  if (keys.some((k) => DIRECTOR_ROOT_OBJECT_KEYS.has(k))) return 100;
+  return 40;
+}
+
+function findBalancedEndIndex(text: string, startIdx: number): number {
+  const openChar = text[startIdx];
+  const closeChar = openChar === '{' ? '}' : ']';
+  const stack: string[] = [closeChar];
+  let inStr = false;
+  let esc = false;
+  for (let i = startIdx + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      continue;
+    }
+    if (ch === '{') stack.push('}');
+    else if (ch === '[') stack.push(']');
+    else if (ch === '}' || ch === ']') {
+      if (stack[stack.length - 1] !== ch) return -1;
+      stack.pop();
+      if (stack.length === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function scanTextForBestJson(text: string): {
+  found: boolean;
+  value?: unknown;
+  score: number;
+  unclosedJsonLike: boolean;
+  syntaxError?: string;
+} {
+  let bestVal: unknown = undefined;
+  let bestScore = 0;
+  let unclosedJsonLike = false;
+  let lastSyntaxError: string | undefined;
+
+  // 1) 优先扫描所有 Markdown 代码块（从后往前或按最高得分选取，避免思维链里的示例围栏抢占）
+  const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let fenceMatch: RegExpExecArray | null;
+  while ((fenceMatch = fenceRe.exec(text)) !== null) {
+    const inner = fenceMatch[1].trim();
+    if (!inner || (inner[0] !== '{' && inner[0] !== '[')) continue;
+    const parsed = tryParseRelaxedJsonValue(inner);
+    if (parsed.ok) {
+      const sc = scoreParsedDirectorCandidate(parsed.value);
+      if (sc > 0 && sc >= bestScore) {
+        bestScore = sc;
+        bestVal = parsed.value;
+      }
+    } else if (/^\{[\s\S]*"(?:scenes|images|characters|subjectTag|cast)"/.test(inner)) {
+      lastSyntaxError = parsed.error;
+    }
+  }
+  if (bestScore >= 95) {
+    return { found: true, value: bestVal, score: bestScore, unclosedJsonLike: false };
+  }
+
+  // 2) 平衡括号逐个扫描 `{...}` 与 `[...]`，彻底免疫 `[NAI 三层输出前思维链协议]` 或 `[1]` 劫持下标
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch !== '{' && ch !== '[') continue;
+    const endIdx = findBalancedEndIndex(text, i);
+    if (endIdx === -1) {
+      const tailSlice = text.slice(i, i + 160);
+      if (/^\{\s*"(?:scenes|images|bonus|characters|subjectTag|cast)"/.test(tailSlice)) {
+        unclosedJsonLike = true;
+      }
+      continue;
+    }
+    const slice = text.slice(i, endIdx + 1);
+    const parsed = tryParseRelaxedJsonValue(slice);
+    if (parsed.ok) {
+      const sc = scoreParsedDirectorCandidate(parsed.value);
+      if (sc > 0 && sc >= bestScore) {
+        bestScore = sc;
+        bestVal = parsed.value;
+      }
+      // A recognized array is a complete result, not a list of competing
+      // candidates: walking into it would replace it with just its last card.
+      if (sc >= 95) i = endIdx;
+    } else if (ch === '{' && /"(?:scenes|images|bonus|characters|subjectTag|cast)"\s*:/.test(slice)) {
+      lastSyntaxError = parsed.error;
+    }
+  }
+
+  return {
+    found: bestScore > 0,
+    value: bestVal,
+    score: bestScore,
+    unclosedJsonLike,
+    syntaxError: lastSyntaxError,
+  };
+}
+
+export interface ExtractedDirectorJsonResult {
+  found: boolean;
+  value?: unknown;
+  cleanedReply: string;
+  truncatedInThinking: boolean;
+  truncatedInJson: boolean;
+  syntaxError?: string;
+}
+
+/**
+ * 从导演或建档模型的原始回复中稳健剥离各类思维链并提取目标 JSON：
+ * 1. 兼容标准配对 `<thinking>...</thinking>` / `<think>...</think>` / `<思考>...</思考>` / `◁think▷...◁/think▷`；
+ * 2. 兼容 DeepSeek / 豆包 / 反代预填吞掉开标签导致的「无开标签孤立闭合 `...思维链正文...</thinking>{...}`」；
+ * 3. 兼容模型忘记写 `</thinking>` 直接输出 `{"scenes":[...]}`（平衡括号扫描器跳过 `[NAI 三层输出前思维链协议]` 等方括号直接定位真实 JSON）；
+ * 4. 自动修复末尾多余逗号，并在模型于思维链中途被 `max_tokens` 截断时精准标记 `truncatedInThinking`。
+ */
+export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJsonResult {
+  const raw = String(rawText ?? '');
+  const hadPairedThink = PAIRED_THINK_BLOCK_RE.test(raw);
+  PAIRED_THINK_BLOCK_RE.lastIndex = 0;
+
+  let stripped = raw
+    .replace(PAIRED_THINK_BLOCK_RE, '')
+    .replace(/<\/?context\b[^>]*>/gi, '')
+    .trim();
+
+  // 处理缺开头 `<thinking>`、仅残留末尾 `</thinking>` / `</think>` 的情况
+  CLOSING_THINK_TAG_RE.lastIndex = 0;
+  let closeMatch: RegExpExecArray | null;
+  let lastCloseEnd = -1;
+  while ((closeMatch = CLOSING_THINK_TAG_RE.exec(stripped)) !== null) {
+    lastCloseEnd = closeMatch.index + closeMatch[0].length;
+  }
+
+  if (lastCloseEnd !== -1) {
+    const afterClose = stripped.slice(lastCloseEnd).trim();
+    const afterScan = scanTextForBestJson(afterClose);
+    if (afterScan.found) {
+      return {
+        found: true,
+        value: afterScan.value,
+        cleanedReply: afterClose,
+        truncatedInThinking: false,
+        truncatedInJson: false,
+      };
+    }
+    stripped = afterClose;
+  }
+
+  const fullScan = scanTextForBestJson(stripped);
+  if (fullScan.found) {
+    return {
+      found: true,
+      value: fullScan.value,
+      cleanedReply: stripped,
+      truncatedInThinking: false,
+      truncatedInJson: false,
+    };
+  }
+
+  // 若 stripped 为空但原文含 `<thinking>...</thinking>`，说明模型可能把 JSON 误写进了思考块内，或只输出了思考块就被截断
+  if (hadPairedThink) {
+    const rawWithoutTags = raw
+      .replace(/<\/?(?:think|thinking|thought|reasoning|cot|prethink|思考|context)\b[^>]*>|◁\/?think▷/gi, '\n')
+      .trim();
+    const rescueScan = scanTextForBestJson(rawWithoutTags);
+    if (rescueScan.found && rescueScan.score >= 95) {
+      return {
+        found: true,
+        value: rescueScan.value,
+        cleanedReply: rawWithoutTags,
+        truncatedInThinking: false,
+        truncatedInJson: false,
+      };
+    }
+  }
+
+  const hasUnclosedOpenThink = OPENING_THINK_TAG_RE.test(stripped);
+  const looksLikeThinkingOnly =
+    hasUnclosedOpenThink ||
+    THINKING_HEADER_LEAK_RE.test(raw) ||
+    (hadPairedThink && stripped.length === 0) ||
+    (lastCloseEnd !== -1 && stripped.length === 0);
+
+  const cleanedForPreview = stripped
+    .replace(/<\/?(?:think|thinking|thought|reasoning|cot|prethink|思考)\b[^>]*>|◁\/?think▷/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    found: false,
+    cleanedReply: cleanedForPreview,
+    truncatedInThinking: looksLikeThinkingOnly && !fullScan.unclosedJsonLike,
+    truncatedInJson: fullScan.unclosedJsonLike,
+    syntaxError: fullScan.syntaxError,
+  };
 }

@@ -1,4 +1,5 @@
-import { bindBonusItems } from './bonusBinding';
+import { partitionDirectorScenes } from './bonusBinding';
+import { extractDirectorJsonValue } from './directorTransport';
 /**
  * 星绘 · 番外特典盲盒（StarPaint Bonus Gacha）核心纯逻辑（零 DOM 依赖，可独立单测）：
  * 1. 四大基础分类（画报媒介 / 趣味日常 / AU 变身 / 私密限定）+ 最多 8 个用户自定义子分类（总分类上限 12 个）；
@@ -1376,7 +1377,7 @@ export function buildBonusDirectorInstruction(params: {
 
   themes.forEach((t, idx) => {
     const catLabel = getBonusCategoryLabel(cfg, t.category);
-    const fluffyLine = buildFluffyAssignmentLine(t, actorNames, rng);
+    const fluffyLine = explicitEmptyCast ? '' : buildFluffyAssignmentLine(t, actorNames, rng);
     const fullAnimal = isFullAnimalBonusTheme(t);
     const outfitRule = fullAnimal
       ? '【完全小动物化形态重写（form: "full_animal"）】：必须在 `presentCharacters` 每项标注 `"form": "full_animal"`！**严禁写入 `girl / boy` 人类性别词、人类长短发型或成人高矮胸围肌肉词**，直接将角色重写为指定毛绒小动物物种 + 由原发色转化的蓬松毛色 + 原瞳色 + 迷你小领结/小眼镜/丝带等标志小配饰！'
@@ -1393,7 +1394,7 @@ export function buildBonusDirectorInstruction(params: {
     lines.push(
       `\n【第 ${idx + 1} 张特典主题 · [${catLabel}] ${t.name}】（${orientRule}）`,
       `- presetId=${JSON.stringify(t.id)}`,
-      `- 穿搭铁律：${outfitRule}`,
+      ...(explicitEmptyCast ? [] : [`- 穿搭铁律：${outfitRule}`]),
       `- 视觉企划要求：${t.prompt}`,
       ...(fluffyLine ? [fluffyLine] : []),
     );
@@ -1402,6 +1403,7 @@ export function buildBonusDirectorInstruction(params: {
   if (customNote.trim()) {
     lines.push(`\n- 【玩家附加微调许愿】：${customNote.trim()}`);
   }
+  if (explicitEmptyCast) lines.push('- 纯空镜优先于主题中的人物要求：只取环境、氛围与标志物，禁止添加人物、人物动作或人物景别。');
   lines.push('</番外特典盲盒企划指令>');
   return lines.join('\n');
 }
@@ -1494,79 +1496,25 @@ export interface ParsedSameRoundBonusEntry {
   presentCharacters?: Array<{ name: string; dynamicTags: string; nl?: string; form?: CharacterFormMode }>;
 }
 
-function extractLooseJsonObject(raw: string): Record<string, unknown> | null {
-  const cleaned = String(raw ?? '')
-    .replace(/<think(?:ing)?\b[\s\S]*?<\/think(?:ing)?>/gi, '')
-    .trim();
-  const candidates: string[] = [];
-  for (const m of cleaned.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
-    candidates.push(m[1].trim());
-  }
-  candidates.push(cleaned);
-  for (let start = 0; start < cleaned.length; start++) {
-    if (cleaned[start] !== '{') continue;
-    let depth = 0;
-    let quoted = false;
-    let escaped = false;
-    for (let i = start; i < cleaned.length; i++) {
-      const ch = cleaned[i];
-      if (quoted) {
-        if (escaped) escaped = false;
-        else if (ch === '\\') escaped = true;
-        else if (ch === '"') quoted = false;
-        continue;
-      }
-      if (ch === '"') quoted = true;
-      else if (ch === '{') depth++;
-      else if (ch === '}' && --depth === 0) {
-        candidates.push(cleaned.slice(start, i + 1));
-        break;
-      }
-    }
-  }
-  for (const c of candidates) {
-    try {
-      const v: unknown = JSON.parse(c);
-      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
-    } catch {
-      /* try next */
-    }
-  }
-  return null;
-}
-
-/**
- * 宽容解析同轮副 API 返回 JSON 中的顶层 `"bonus"` 数组：
- * - 即使副 API 漏写 `"bonus"` 或格式残缺，也静默返回 `[]`，100% 不影响正文 `"scenes"` 出图。
- */
+/** 同轮番外和正文使用同一个 JSON 判定和分流规则，漏卡不影响正文。 */
 export function parseSameRoundBonusEntries(
   rawDirector: string,
   rolledThemes: readonly BonusThemePreset[],
   opts?: { wantNaturalLanguage?: boolean },
 ): ParsedSameRoundBonusEntry[] {
   if (!rolledThemes.length) return [];
-  const obj = extractLooseJsonObject(rawDirector);
-  if (!obj || !Array.isArray(obj.bonus) || obj.bonus.length === 0) return [];
-
+  const extracted = extractDirectorJsonValue(rawDirector);
+  const { bonus } = partitionDirectorScenes(extracted, rolledThemes.map(t => t.id), resolveBuiltinBonusId);
   const themeMap = new Map(rolledThemes.map((t) => [t.id, t]));
   const out: ParsedSameRoundBonusEntry[] = [];
 
-  for (const {id,item} of bindBonusItems(obj.bonus,rolledThemes.map(t=>t.id))) {
+  for (const { id, item } of bonus) {
     const theme = themeMap.get(id)!;
-    const rawInter = typeof item.interactionTags === 'string' ? item.interactionTags.trim() : '';
-    const rawScene = typeof item.sceneTags === 'string'
-      ? item.sceneTags.trim()
-      : typeof item.tag === 'string'
-        ? item.tag.trim()
-        : typeof item.prompt === 'string'
-          ? item.prompt.trim()
-          : '';
-    if (!rawInter && !rawScene) continue;
+    const { interactionTags: rawInter, sceneTags: rawScene } = item;
 
     const singleFrame = !isMultiPanelBonusTheme(theme);
-    const interactionTags = singleFrame
-      ? stripLeakedDirectorComicTags(rawInter || 'medium shot')
-      : rawInter || 'medium shot';
+    const framing = rawInter || (String(item.cast).trim().toLowerCase() === 'scenery' ? '' : 'medium shot');
+    const interactionTags = singleFrame ? stripLeakedDirectorComicTags(framing) : framing;
     const sceneTags = singleFrame ? stripLeakedDirectorComicTags(rawScene) : rawScene;
 
     const rawCast = String(item.cast ?? '').trim().toLowerCase();
