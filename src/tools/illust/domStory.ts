@@ -27,6 +27,10 @@ export function shouldSkipStoryElement(el: Element): boolean {
     el.classList.contains(MOUNT_CLS) ||
     el.classList.contains(STATUS_MOUNT_CLS) ||
     el.classList.contains('custom-stn-think') ||
+    el.classList.contains('stn-sjc-clock-bar') ||
+    el.classList.contains('custom-stn-sjc-clock-bar') ||
+    el.classList.contains('stn-sjc-clock-mid') ||
+    el.classList.contains('custom-stn-sjc-clock-mid') ||
     el.classList.contains('mes_reasoning')
   ) {
     return true;

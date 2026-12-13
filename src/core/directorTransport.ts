@@ -637,6 +637,39 @@ const PRESET_TOOL_GUIDE_MARKER = '【ToolCall引导】';
  * 识别预设消息流中内嵌的 `【ToolCall引导】` 词条（与智绘姬 `st-chatu8` 预设规范兼容），
  * 或按星绘 `contextMode === 'tool_desc'`（沙盒挂载档）把完整提示词与剧情归档迁入 `tools[0].function.description`。
  */
+const REASONING_OR_HYBRID_MODEL_RE = /gemini|claude|reasoner|\bo[134](?:-|$)|qwq|thinking/i;
+
+/**
+ * Gemini 混合推理、Claude Extended Thinking 以及开启了 `reasoning_effort` 的推理模型在多数 OpenAI 反代（如 CLIProxyAPI / New-API）下
+ * 若强制携带 `tool_choice: "required"` 或 `{ type: "function" }`，上游会在模型输出普通文本或原生思考时直接抛出
+ * `500 Upstream did not return required tool call` 或 `400 Thinking may not be enabled when tool_choice forces tool use`。
+ * 对此类模型自动将强制调用策略平滑降级为 `"auto"`（保留完整 `tools` 定义与末尾预填引导，既可解包工具参数，也兼容模型直出 JSON）。
+ */
+export function resolveCompatibleDirectorToolChoice<T>(
+  toolChoice: T,
+  opts?: { model?: string; reasoningEffort?: string },
+): T | 'auto' {
+  if (!toolChoice || toolChoice === 'auto' || toolChoice === 'none') return toolChoice;
+  const effort = String(opts?.reasoningEffort ?? '').trim().toLowerCase();
+  const hasActiveReasoningEffort = Boolean(effort && effort !== 'none' && effort !== 'off' && effort !== '0');
+  const model = String(opts?.model ?? '').trim();
+  if (hasActiveReasoningEffort || REASONING_OR_HYBRID_MODEL_RE.test(model)) {
+    return 'auto';
+  }
+  return toolChoice;
+}
+
+/**
+ * 识别因上游网关/模型不兼容 `tools` 或强制 `tool_choice` 导致的请求报错，供导演调用层自动降级重试。
+ */
+export function isToolTransportUpstreamErrorMessage(rawMessage: string): boolean {
+  const msg = String(rawMessage ?? '');
+  if (!msg) return false;
+  return /required tool call|tool_choice|tool_calls|tool call|tool use|function[_\s-]?call|tools?\b.*not support|unsupported.*tools?|thinking may not be enabled|HTTP (?:400|422|500|502)\b|upstream_error/i.test(
+    msg,
+  );
+}
+
 export function buildDirectorTransportRequest(
   baseMessages: Array<{ role: string; content: string }>,
   transport: DirectorTransportConfig,
@@ -644,6 +677,8 @@ export function buildDirectorTransportRequest(
     disableToolTransport?: boolean;
     mergeSystemUser?: boolean;
     explicitRand?: string;
+    model?: string;
+    reasoningEffort?: string;
   },
 ): {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
@@ -711,7 +746,7 @@ export function buildDirectorTransportRequest(
     return {
       messages: controllerMsgs,
       tools: spec.tools,
-      toolChoice: spec.toolChoice,
+      toolChoice: resolveCompatibleDirectorToolChoice(spec.toolChoice, opts),
       toolCallConfig: guideCfg,
       resolvedToolName,
       usedPresetGuide: true,
@@ -747,7 +782,7 @@ export function buildDirectorTransportRequest(
     return {
       messages: controllerMsgs,
       tools: spec.tools,
-      toolChoice: spec.toolChoice,
+      toolChoice: resolveCompatibleDirectorToolChoice(spec.toolChoice, opts),
       toolCallConfig: transport.toolCall,
       resolvedToolName,
       usedPresetGuide: false,
@@ -772,7 +807,7 @@ export function buildDirectorTransportRequest(
   return {
     messages: preparedMessages,
     tools: spec.tools,
-    toolChoice: spec.toolChoice,
+    toolChoice: resolveCompatibleDirectorToolChoice(spec.toolChoice, opts),
     toolCallConfig: transport.toolCall,
     resolvedToolName,
     usedPresetGuide: false,

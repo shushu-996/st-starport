@@ -6,11 +6,13 @@ import {
   createDirectorTransportPreset,
   detectDirectorTransportPresetTier,
   generateRuntimeToolName,
+  isToolTransportUpstreamErrorMessage,
   parseCustomBodyInput,
   parseCustomHeadersInput,
   parseImportedDirectorTransportJson,
   prepareDirectorTransportMessages,
   replaceToolNamePlaceholders,
+  resolveCompatibleDirectorToolChoice,
   unpackDirectorToolCallArguments,
 } from './directorTransport';
 import { parseDirectorPlans } from './illust';
@@ -209,5 +211,48 @@ describe('directorTransport (ToolCall & Tail Messages sandbox protocol)', () => 
     });
     expect(parseCustomHeadersInput('{"X-Title":"StarPort"}')).toEqual({ 'X-Title': 'StarPort' });
     expect(parseCustomBodyInput('{"route":"go","safety":false}')).toEqual({ route: 'go', safety: false });
+  });
+
+  it('auto-downgrades forced tool_choice to auto on Gemini / Claude / active reasoning_effort to prevent upstream 500 errors', () => {
+    const transport = createDirectorTransportPreset('heavy', true);
+    transport.toolCall.choiceMode = 'function';
+
+    // Standard non-reasoning model without reasoning_effort keeps explicit function tool_choice
+    const gptReq = buildDirectorTransportRequest(
+      [{ role: 'user', content: '提取分镜' }],
+      transport,
+      { model: 'gpt-4o-mini' },
+    );
+    expect(gptReq.toolChoice).toEqual({
+      type: 'function',
+      function: { name: gptReq.resolvedToolName },
+    });
+
+    // Gemini hybrid reasoning model (e.g. gemini-4-hydrogen) or active reasoning_effort downgrades to 'auto'
+    const geminiReq = buildDirectorTransportRequest(
+      [{ role: 'user', content: '提取分镜' }],
+      transport,
+      { model: 'gemini-4-hydrogen', reasoningEffort: 'high' },
+    );
+    expect(geminiReq.tools).toHaveLength(1);
+    expect(geminiReq.toolChoice).toBe('auto');
+
+    expect(
+      resolveCompatibleDirectorToolChoice('required', { model: 'claude-3-7-sonnet' }),
+    ).toBe('auto');
+    expect(
+      resolveCompatibleDirectorToolChoice(
+        { type: 'function', function: { name: 'agw_emit_123' } },
+        { model: 'gpt-4.1', reasoningEffort: 'medium' },
+      ),
+    ).toBe('auto');
+
+    expect(
+      isToolTransportUpstreamErrorMessage('Internal server error: Upstream did not return required tool call'),
+    ).toBe(true);
+    expect(
+      isToolTransportUpstreamErrorMessage('Thinking may not be enabled when tool_choice forces tool use'),
+    ).toBe(true);
+    expect(isToolTransportUpstreamErrorMessage('API Key 无效或账户余额不足')).toBe(false);
   });
 });

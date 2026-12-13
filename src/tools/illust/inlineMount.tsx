@@ -1338,19 +1338,35 @@ export function installIllustChatIntegration(): void {
   generatingIllusts.subscribe(() => syncAllChatIllustrationsSoon(10));
   illustErrors.subscribe(() => syncAllChatIllustrationsSoon(10));
 
-  const c = ctx();
-  const es = c.eventSource;
-  const et = c.eventTypes ?? {};
+  const bootCtx = ctx();
+  const es = bootCtx.eventSource;
+  const et = bootCtx.eventTypes ?? {};
+
+  // 记录本轮真实对话生成生命周期与已触发过自动生图的 (chatId, mesId, swipeId)，
+  // 杜绝开机缓存陈旧 ctx().chat 导致自动生图静默失效，同时兼容流式与非流式且绝不在打开历史聊天时误触发
+  let pendingLiveGeneration = false;
+  let lastGenerationStoppedAt = 0;
+  const autoTriggeredSwipeKeys = new Set<string>();
+
+  const currentAutoChatScopeKey = (liveCtx: Any): string => {
+    const cid = typeof liveCtx?.getCurrentChatId === 'function' ? String(liveCtx.getCurrentChatId() || '') : '';
+    return cid || String(liveCtx?.chatId || liveCtx?.characterId || liveCtx?.groupId || 'chat');
+  };
 
   for (const k of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED']) {
     if (et[k]) {
-      es?.on(et[k], () => {
+      es?.on(et[k], (arg1?: unknown, arg2?: unknown) => {
         if (k === 'CHAT_CHANGED') {
+          pendingLiveGeneration = false;
+          autoTriggeredSwipeKeys.clear();
           backfillChatGalleryArchiveFromCurrentChat();
           illustTick.value++;
           setTimeout(() => { void reconcileMissingChatIllustrations(); }, 700);
         }
         syncAllChatIllustrationsSoon(30);
+        if (k === 'CHARACTER_MESSAGE_RENDERED' && pendingLiveGeneration) {
+          scheduleAutoIllustForReply(arg1, arg2, 'rendered');
+        }
       });
     }
   }
@@ -1375,6 +1391,9 @@ export function installIllustChatIntegration(): void {
     es?.on(et.MESSAGE_SWIPED, (mesId: unknown, meta?: { pendingGeneration?: boolean; previousSwipeId?: number }) => {
       const id = Number(mesId);
       if (Number.isFinite(id) && id >= 0) {
+        if (meta?.pendingGeneration) {
+          pendingLiveGeneration = true;
+        }
         handleMessageSwipedOrRegenerated(id, {
           previousSwipeId: typeof meta?.previousSwipeId === 'number' ? meta.previousSwipeId : undefined,
           pendingGeneration: Boolean(meta?.pendingGeneration),
@@ -1388,17 +1407,29 @@ export function installIllustChatIntegration(): void {
   if (et.GENERATION_STARTED) {
     es?.on(et.GENERATION_STARTED, (type: unknown, _opts: unknown, dryRun: unknown) => {
       if (dryRun) return;
-      if (type === 'regenerate' || type === 'swipe') {
+      const genType = typeof type === 'string' ? type : '';
+      if (genType !== 'quiet' && genType !== 'impersonate') {
+        pendingLiveGeneration = true;
+      }
+      if (genType === 'regenerate' || genType === 'swipe') {
         backfillChatGalleryArchiveFromCurrentChat();
-        const lastIdx = Array.isArray(c.chat) ? c.chat.length - 1 : -1;
-        const lastMsg = lastIdx >= 0 ? c.chat[lastIdx] : null;
+        const liveCtx = ctx();
+        const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
+        const lastIdx = liveChat.length - 1;
+        const scopeKey = currentAutoChatScopeKey(liveCtx);
+        for (const k of [...autoTriggeredSwipeKeys]) {
+          if (k.startsWith(`${scopeKey}::${Math.max(0, lastIdx)}::`)) {
+            autoTriggeredSwipeKeys.delete(k);
+          }
+        }
+        const lastMsg = lastIdx >= 0 ? liveChat[lastIdx] : null;
         if (lastMsg && !lastMsg.is_user) {
           const rawMes = typeof lastMsg.mes === 'string' ? lastMsg.mes.trim() : '';
           // 酒馆点击 Regenerate 时常在 GENERATION_STARTED 前先 pop 掉最后一条 AI 消息；此时 lastIdx 指向的是上一条已完结消息，绝不能误清上一楼的正文插图
           const isInPlacePlaceholder = !rawMes || rawMes === '...';
-          if (type === 'swipe' || isInPlacePlaceholder) {
+          if (genType === 'swipe' || isInPlacePlaceholder) {
             handleMessageSwipedOrRegenerated(lastIdx, {
-              isRegenerate: type === 'regenerate',
+              isRegenerate: genType === 'regenerate',
               pendingGeneration: true,
             });
           }
@@ -1408,76 +1439,157 @@ export function installIllustChatIntegration(): void {
     });
   }
 
-  let lastGenerationStoppedAt = 0;
   if (et.GENERATION_STOPPED) {
     es?.on(et.GENERATION_STOPPED, () => {
+      pendingLiveGeneration = false;
       lastGenerationStoppedAt = Date.now();
     });
   }
 
-  // 开启「AI 回复自动配图」或「番外特典盲盒自动掉落」时，在收到角色新回复后自动触发导演拆解与生图（遇到手动暂停、玩家中途点停止、主楼 429 或报错时静默跳过）
-  if (et.MESSAGE_RECEIVED) {
-    es?.on(et.MESSAGE_RECEIVED, (mesId: unknown, type: unknown) => {
-      if (type === 'first_message' || type === 'impersonate') return;
+  function resolveIncomingFloorIndex(liveChat: Any[], rawMesId: unknown, source: 'received' | 'rendered' | 'ended'): number {
+    if (source === 'ended') {
+      return liveChat.length - 1;
+    }
+    const direct =
+      typeof rawMesId === 'number'
+        ? rawMesId
+        : typeof rawMesId === 'string' && rawMesId.trim() !== ''
+          ? Number(rawMesId)
+          : Number((rawMesId as Any)?.mesId ?? (rawMesId as Any)?.messageId ?? (rawMesId as Any)?.id ?? NaN);
+    if (Number.isFinite(direct) && direct >= 0 && direct < liveChat.length) {
+      return Math.floor(direct);
+    }
+    return liveChat.length - 1;
+  }
+
+  // 开启「AI 回复自动配图」或「番外特典盲盒自动掉落」时，每次回调实时读取最新 ctx().chat（禁止使用启动期快照），
+  // 并等待流式输出完全落地后按 (chat, floor, swipe) 唯一去重触发一次导演拆解与生图
+  function scheduleAutoIllustForReply(
+    rawMesId: unknown,
+    rawType: unknown,
+    source: 'received' | 'rendered' | 'ended',
+  ): void {
+    const evtType = typeof rawType === 'string' ? rawType : '';
+    if (evtType === 'first_message' || evtType === 'impersonate' || evtType === 'quiet') return;
+    if (Date.now() - lastGenerationStoppedAt < 1200) return;
+
+    const cfg = getIllustConfig();
+    const wantAutoStory = Boolean(cfg.autoGenerate);
+    const wantAutoBonus = Boolean(cfg.bonus && cfg.bonus.triggerMode !== 'off');
+    if (!cfg.enabled || cfg.autoGeneratePaused || (!wantAutoStory && !wantAutoBonus)) {
+      if (source === 'ended') pendingLiveGeneration = false;
+      return;
+    }
+
+    const liveCtx = ctx();
+    const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
+    const id = resolveIncomingFloorIndex(liveChat, rawMesId, source);
+    if (!Number.isFinite(id) || id <= 0 || id >= liveChat.length) return;
+    // 兜底渲染/结束事件只处理最新尾楼，防止历史楼层局部刷新误触发
+    if (source !== 'received' && id !== liveChat.length - 1) return;
+
+    const m: Any = liveChat[id];
+    if (!isAiStoryChatMessage(m)) return;
+
+    const sp = liveCtx?.streamingProcessor;
+    const isStillStreaming = Boolean(sp && !sp.isFinished && !sp.isStopped);
+    if (isStillStreaming) {
+      // 流式传输尚未结束，留给流式完成后的 CHARACTER_MESSAGE_RENDERED / GENERATION_ENDED 触发
+      return;
+    }
+
+    const rawText = typeof m?.mes === 'string' ? m.mes.trim() : '';
+    if (!rawText || rawText === '...') return;
+
+    const swipeId = typeof m?.swipe_id === 'number' ? m.swipe_id : 0;
+    const runKey = `${currentAutoChatScopeKey(liveCtx)}::${id}::${swipeId}`;
+    if (autoTriggeredSwipeKeys.has(runKey)) return;
+
+    setTimeout(() => {
       if (Date.now() - lastGenerationStoppedAt < 1200) return;
-      const cfg = getIllustConfig();
-      const wantAutoStory = Boolean(cfg.autoGenerate);
-      const wantAutoBonus = Boolean(cfg.bonus && cfg.bonus.triggerMode !== 'off');
-      if (!cfg.enabled || cfg.autoGeneratePaused || (!wantAutoStory && !wantAutoBonus)) return;
-      const id = Number(mesId);
-      const m: Any = c.chat?.[id];
-      if (!Number.isFinite(id) || id < 0 || !isAiStoryChatMessage(m)) return;
-      const errGuard = isErroredOrRateLimitedFloorMessage(m, settings().thinkTags);
-      if (errGuard.blocked) {
-        console.info(`[StarPort] 主楼 #${id} 检测到 429 或报错输出（${errGuard.reason ?? 'error'}），跳过自动生图`);
+      const nowCtx = ctx();
+      const nowSp = nowCtx?.streamingProcessor;
+      if (nowSp && !nowSp.isFinished && !nowSp.isStopped) return;
+
+      const nowCfg = getIllustConfig();
+      const nowWantStory = Boolean(nowCfg.autoGenerate);
+      const nowWantBonus = Boolean(nowCfg.bonus && nowCfg.bonus.triggerMode !== 'off');
+      if (!nowCfg.enabled || nowCfg.autoGeneratePaused || (!nowWantStory && !nowWantBonus)) return;
+
+      const nowChat: Any[] = Array.isArray(nowCtx?.chat) ? nowCtx.chat : [];
+      const liveMsg: Any = nowChat[id];
+      if (!isAiStoryChatMessage(liveMsg)) return;
+      const nowSwipeId = typeof liveMsg?.swipe_id === 'number' ? liveMsg.swipe_id : 0;
+      const nowKey = `${currentAutoChatScopeKey(nowCtx)}::${id}::${nowSwipeId}`;
+      if (autoTriggeredSwipeKeys.has(nowKey)) return;
+
+      const existingStoryIllusts = readMessageIllustrations(liveMsg).filter((it) => !it.bonusMeta);
+      if (existingStoryIllusts.length > 0 && nowWantStory && !nowWantBonus) {
+        autoTriggeredSwipeKeys.add(nowKey);
+        pendingLiveGeneration = false;
         return;
       }
-      setTimeout(() => {
-        if (Date.now() - lastGenerationStoppedAt < 1200) return;
-        const liveCfg = getIllustConfig();
-        if (!liveCfg.enabled || liveCfg.autoGeneratePaused) return;
-        const liveMsg: Any = c.chat?.[id];
-        if (!isAiStoryChatMessage(liveMsg)) return;
-        if (isErroredOrRateLimitedFloorMessage(liveMsg, settings().thinkTags).blocked) return;
 
-        void (async () => {
-          const bonusCfg = normalizeBonusSettings(liveCfg.bonus);
-          const triggerBonusNow = shouldTriggerAutoBonusOnFloor(bonusCfg);
-          const activeMode = normalizeDirectorPresets(liveCfg.directorPresets).activeModeId;
-          const canSameRound =
-            Boolean(liveCfg.autoGenerate) &&
-            triggerBonusNow &&
-            bonusCfg.apiMode === 'same_round' &&
-            activeMode !== 'comic';
+      const errGuard = isErroredOrRateLimitedFloorMessage(liveMsg, settings().thinkTags);
+      if (errGuard.blocked) {
+        console.info(`[StarPort] 主楼 #${id} 检测到 429 或报错输出（${errGuard.reason ?? 'error'}），跳过自动生图`);
+        pendingLiveGeneration = false;
+        return;
+      }
 
-          if (canSameRound) {
-            const rolled = drawRandomBonusThemes(bonusCfg, { count: bonusCfg.drawCount });
-            if (rolled.length > 0) {
-              updateBonusSettings({
-                recentThemeIds: [...bonusCfg.recentThemeIds, ...rolled.map((t) => t.id)].slice(-12),
-              });
-            }
-            await generateIllustrationForMessage(id, {
-              isAutoTrigger: true,
-              sameRoundBonusThemes: rolled.length > 0 ? rolled : undefined,
+      autoTriggeredSwipeKeys.add(nowKey);
+      pendingLiveGeneration = false;
+
+      void (async () => {
+        const bonusCfg = normalizeBonusSettings(nowCfg.bonus);
+        const triggerBonusNow = shouldTriggerAutoBonusOnFloor(bonusCfg);
+        const activeMode = normalizeDirectorPresets(nowCfg.directorPresets).activeModeId;
+        const canSameRound =
+          Boolean(nowCfg.autoGenerate) &&
+          triggerBonusNow &&
+          bonusCfg.apiMode === 'same_round' &&
+          activeMode !== 'comic';
+
+        if (canSameRound) {
+          const rolled = drawRandomBonusThemes(bonusCfg, { count: bonusCfg.drawCount });
+          if (rolled.length > 0) {
+            updateBonusSettings({
+              recentThemeIds: [...bonusCfg.recentThemeIds, ...rolled.map((t) => t.id)].slice(-12),
             });
-            return;
           }
+          await generateIllustrationForMessage(id, {
+            isAutoTrigger: true,
+            sameRoundBonusThemes: rolled.length > 0 ? rolled : undefined,
+          });
+          return;
+        }
 
-          if (liveCfg.autoGenerate) {
-            await generateIllustrationForMessage(id, { isAutoTrigger: true });
-          }
-          const afterCfg = getIllustConfig();
-          if (
-            afterCfg.enabled &&
-            !afterCfg.autoGeneratePaused &&
-            Date.now() - lastGenerationStoppedAt >= 1200 &&
-            triggerBonusNow
-          ) {
-            await generateBonusBlindBoxForMessage(id, { isAutoBonus: true });
-          }
-        })();
-      }, 220);
+        if (nowCfg.autoGenerate && existingStoryIllusts.length === 0) {
+          await generateIllustrationForMessage(id, { isAutoTrigger: true });
+        }
+        const afterCfg = getIllustConfig();
+        if (
+          afterCfg.enabled &&
+          !afterCfg.autoGeneratePaused &&
+          Date.now() - lastGenerationStoppedAt >= 1200 &&
+          triggerBonusNow
+        ) {
+          await generateBonusBlindBoxForMessage(id, { isAutoBonus: true });
+        }
+      })();
+    }, 260);
+  }
+
+  if (et.MESSAGE_RECEIVED) {
+    es?.on(et.MESSAGE_RECEIVED, (mesId: unknown, type: unknown) => {
+      scheduleAutoIllustForReply(mesId, type, 'received');
+    });
+  }
+
+  if (et.GENERATION_ENDED) {
+    es?.on(et.GENERATION_ENDED, (chatLen?: unknown) => {
+      if (!pendingLiveGeneration) return;
+      scheduleAutoIllustForReply(chatLen, undefined, 'ended');
     });
   }
 

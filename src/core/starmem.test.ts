@@ -26,11 +26,13 @@ import {
   createStarMemSerialQueue,
   createDefaultStarMemConfig,
   createEmptyStarMemArchive,
+  DEFAULT_SJC_STORY_CLOCK_PROMPT,
   detectCustomTagsInMessages,
   diffStarMemVectorHashes,
   extractClassicSummaryBlocks,
   extractClassicSummaryText,
   extractTimelineClockLabel,
+  extractVisibleStoryClockSpans,
   filterBranchVectorStoreItems,
   filterKnowingForPresent,
   findMissingLeadingStarMemEndFloor,
@@ -41,6 +43,7 @@ import {
   formatProtagonistWardrobeSyncBlock,
   formatRelativeDayDelta,
   formatStarMemReadableMarkdown,
+  fuseAlgoAndVectorScores,
   groupStarMemTimelineTree,
   hasAnyStarMemContent,
   hasDistinctMemorySummary,
@@ -68,6 +71,7 @@ import {
   resetUnlockedStarMemForFullRebuild,
   resolveStarMemRecallScope,
   rollbackStarMemToSnapshot,
+  runStarMemHybridAlgoRecall,
   sanitizeStarMemProse,
   shouldAutoTriggerStarMemDream,
   shouldSkipExternalVectorRecall,
@@ -1441,15 +1445,25 @@ K4 | 删除 | 过时
     const cfg = createDefaultStarMemConfig();
     cfg.maxMemoriesPerChar = 3; // 保底最近 2 条 (m4, m5) + 检索 1 条
 
-    // 1) 纯 BM25 下：“别逼我像童年那样彻底失控动手” 与 m1 无任何双字词面重合，捞不到 m1
+    // 1) 关闭五通道混合算法的纯字面 BM25 下：“别逼我像童年那样彻底失控动手” 与 m1 无任何双字词面重合，捞不到 m1；开启五通道混合算法则零 LLM 即可靠叙事概念槽命中
     const bm25Only = buildStarMemInjectionPrompts(archive, {
-      config: cfg,
+      config: { ...cfg, algoRecallEnabled: false },
       userName: '陆承宥',
       mainCharName: '陆承月',
       latestUserInput: '别逼我像童年那样彻底失控动手',
       latestChatFloor: 81,
     });
     expect(bm25Only.dynamicPrompt).not.toContain('消防斧');
+
+    const zeroLlmAlgo = buildStarMemInjectionPrompts(archive, {
+      config: cfg,
+      userName: '陆承宥',
+      mainCharName: '陆承月',
+      latestUserInput: '别逼我像童年那样彻底失控动手',
+      latestChatFloor: 81,
+    });
+    expect(zeroLlmAlgo.dynamicPrompt).toContain('消防斧');
+    expect(zeroLlmAlgo.dynamicPrompt).not.toContain('半枚铜扣');
 
     // 2) 传入向量/Rerank 语义分（同时故意给不在场的楚曜秘密 0.99 满分）：m1 被精准捞回，而不在场的楚曜秘密依然被防天眼锁死拦截！
     const semanticScores = new Map<string, number>([
@@ -2469,5 +2483,252 @@ K4 | 删除 | 过时
     ).toBeGreaterThan(
       starMemCss.indexOf('.stm-mem-root :is(.stm-mem-field, .stm-mem-line-block, .stm-mem-repair-drawer)'),
     );
+  });
+
+  it('strictly preserves pre-85 nodes, overlapping dream chapters, and pre-repair snapshots when repairing from floor #85', () => {
+    const archive = createEmptyStarMemArchive('chat:repair-85', '林雾');
+    archive.lastRecordedFloor = 120;
+    archive.lastDreamFloor = 86;
+    archive.frozenThroughFloor = 86;
+    archive.chapters = [
+      {
+        id: 'ch_1_86',
+        fromFloor: 1,
+        toFloor: 86,
+        title: '雾港迷局前卷',
+        timeSpan: '12月1日~12月14日',
+        summary: '林雾与陆巡追查港口失踪案并锁定旧仓库线索。',
+      },
+    ];
+    archive.timeline = [
+      { id: 'tl_40', floor: 40, time: '12-10 14:00', location: '港口', present: ['林雾'], summary: '港口暗访记录', cause: '', effect: '' },
+      { id: 'tl_84', floor: 84, time: '12-14 21:00', location: '书房', present: ['林雾'], summary: '核对账本底稿', cause: '', effect: '' },
+      { id: 'tl_90', floor: 90, time: '12-15 09:00', location: '医院', present: ['林雾'], summary: '旧重修区间节点90', cause: '', effect: '' },
+      { id: 'tl_115', floor: 115, time: '12-16 18:00', location: '天台', present: ['林雾'], summary: '旧重修区间节点115', cause: '', effect: '' },
+    ];
+    archive.knowing = [
+      { id: 'kn_30', holder: '林雾', fact: '账本暗格密码为0419', source: '亲手拆封', certainty: '确知', floor: 30 },
+      { id: 'kn_92', holder: '林雾', fact: '待重修旧知情92', source: '听说', certainty: '推测', floor: 92 },
+    ];
+    archive.characters['林雾'] = {
+      name: '林雾',
+      identity: '调查员',
+      currentMood: '警觉',
+      attitudeToUser: '信任',
+      unresolvedMind: '内鬼身份',
+      recentAnswered: [],
+      relations: {},
+      memories: [
+        { id: 'm_20', floor: 20, summary: '拆封怀表', detail: '第20楼拆封银色怀表取出胶卷。' },
+        { id: 'm_88', floor: 88, summary: '旧记忆88', detail: '第88楼待重修记录。' },
+      ],
+      updatedFloor: 115,
+    };
+
+    // 1) 重修前拍 repair 类型完整快照，即使同楼层 #120 后续再打 record 快照也绝不覆盖 repair 快照
+    takeStarMemSnapshot(archive, 120, '第 #85~#120 楼重修前快照', 'repair');
+    takeStarMemSnapshot(archive, 120, '第 #115~#120 楼记录前快照', 'record');
+    expect(archive.snapshots.filter((s) => s.floor === 120)).toHaveLength(2);
+    expect(archive.snapshots.some((s) => s.kind === 'repair' && s.label.includes('#85~#120'))).toBe(true);
+
+    // 2) 即使误传 fullRebuild 并调用 resetUnlockedStarMemForFullRebuild(archive, 85)，也绝不清空 #0~#84 的前序节点与合卷章节
+    resetUnlockedStarMemForFullRebuild(archive, 85);
+    expect(archive.timeline.map((t) => t.floor)).toEqual([40, 84]);
+    expect(archive.chapters).toHaveLength(1);
+    expect(archive.chapters[0]?.fromFloor).toBe(1);
+    expect(archive.chapters[0]?.toFloor).toBe(84);
+    expect(archive.knowing.map((k) => k.floor)).toEqual([30]);
+    expect(archive.characters['林雾']?.memories.map((m) => m.floor)).toEqual([20]);
+    expect(archive.lastRecordedFloor).toBe(84);
+
+    // 3) 一键退回 repair 快照可 100% 还原全部 #1~#120 原始状态
+    const repairSnap = archive.snapshots.find((s) => s.kind === 'repair')!;
+    expect(rollbackStarMemToSnapshot(archive, repairSnap.id!)).toBe(true);
+    expect(archive.timeline.map((t) => t.floor)).toEqual([40, 84, 90, 115]);
+    expect(archive.chapters[0]?.toFloor).toBe(86);
+    expect(archive.lastRecordedFloor).toBe(120);
+  });
+
+  it('recalls zero-literal-overlap concepts, 2-turn coreference, PMI co-occurrence, and retrospective events with zero LLM', () => {
+    const archive = createEmptyStarMemArchive('chat:algo-recall', '陆承宥');
+    archive.lastRecordedFloor = 96;
+    archive.frozenThroughFloor = 30;
+    archive.stage.location = '东郊Loft公寓';
+    archive.stage.present = ['陆承宥', '陆承月'];
+    archive.characters['陆承宥'] = {
+      name: '陆承宥',
+      aliases: ['三哥'],
+      identity: '木雕师',
+      currentMood: '平静',
+      attitudeToUser: '试探',
+      unresolvedMind: '',
+      recentAnswered: [],
+      relations: {},
+      memories: [
+        { id: 'm4', floor: 4, summary: '初次街头照面', detail: '陆承宥在新邦德街机车旁接过热肉桂卷揣进大衣口袋。' },
+        { id: 'm12', floor: 12, summary: '诊所缝合枪伤', detail: '私人医生在地下诊所为陆承宥清创包扎左肩伤口并注射抗生素止血。' },
+      ],
+      updatedFloor: 90,
+    };
+    archive.timeline = [
+      { id: 't4', floor: 4, time: '12-01 16:20', location: '新邦德街', present: ['陆承宥', '楚曜'], summary: '新邦德街初次照面收下肉桂卷', cause: '', effect: '' },
+      { id: 't16', floor: 16, time: '12-03 09:00', location: '东郊公寓', present: ['陆承宥', '陆承月', '林半仙'], summary: '林半仙携老宅命书上门欲合八字被拦下', cause: '', effect: '' },
+      { id: 't22', floor: 22, time: '12-04 20:00', location: '梅费尔酒店', present: ['陆承月', '林半仙'], summary: '陆承月扣留林半仙追问老爷子合八字召回计划', cause: '', effect: '' },
+      ...Array.from({ length: 16 }, (_, idx) => ({
+        id: `t_hot_${idx}`,
+        floor: 40 + idx * 3,
+        time: '12-10 12:00',
+        location: '工坊',
+        present: ['陆承宥', '陆承月'],
+        summary: `日常木工雕刻记录第 ${idx + 1} 段`,
+        cause: '',
+        effect: '',
+      })),
+    ];
+
+    const docs = filterStarMemVectorDocsForScene(archive, collectStarMemVectorDocs(archive), {
+      userName: '楚曜',
+      mainCharName: '陆承宥',
+      latestUserInput: '三哥，你胳膊还疼吗？',
+    });
+
+    // 1) 零字面重合叙事概念槽 + 角色别称归并：「三哥，你胳膊还疼吗？」 -> 陆承宥 + concept:伤病救治 -> 命中 #12 诊所包扎伤口
+    const conceptRes = runStarMemHybridAlgoRecall({
+      archive,
+      docs,
+      currentInput: '三哥，你胳膊还疼吗？',
+      excludeNames: ['楚曜'],
+    });
+    expect(conceptRes.matchedEntities).toContain('陆承宥');
+    expect(conceptRes.matchedConcepts).toContain('伤病救治');
+    expect(conceptRes.hits[0]?.docKey).toBe('mem:陆承宥:m12');
+    expect(conceptRes.hits[0]?.finalScore).toBeGreaterThanOrEqual(0.42);
+
+    // 2) 近 2 轮指代消解门控：本轮仅说「那件事后来查出眉目了吗？」，自动继承上一轮「合八字」并经 1-hop PMI 共现唤醒林半仙节点
+    const corefRes = runStarMemHybridAlgoRecall({
+      archive,
+      docs,
+      currentInput: '那件事后来查出眉目了吗？',
+      recentTurns: [
+        { role: 'user', text: '老宅那边最近还有动静吗？' },
+        { role: 'assistant', text: '陆承月放下茶杯，提起老宅派人来合八字的风声。' },
+      ],
+      excludeNames: ['楚曜'],
+    });
+    expect(corefRes.isChitchat).toBe(false);
+    expect(corefRes.hits.some((h) => h.docKey === 'tl:t16' || h.docKey === 'tl:t22')).toBe(true);
+
+    // 3) 低信息闲聊硬闸门：「嗯嗯，早安」绝不误触发旧记忆召回
+    const chatRes = runStarMemHybridAlgoRecall({
+      archive,
+      docs,
+      currentInput: '嗯嗯，早安',
+      recentTurns: [{ role: 'assistant', text: '林半仙在酒店提到了合八字与诊所包扎。' }],
+      excludeNames: ['楚曜'],
+    });
+    expect(chatRes.isChitchat).toBe(true);
+    expect(chatRes.scores.size).toBe(0);
+
+    // 4) 开箱即用注入：在未开启外部向量（vectorEnabled=false）时，buildStarMemInjectionPrompts 自动凭借五通道算法跨百楼召回 <相关往事·语义召回>
+    const cfg = createDefaultStarMemConfig();
+    expect(cfg.algoRecallEnabled).toBe(true);
+    expect(cfg.vectorEnabled).toBe(false);
+    const built = buildStarMemInjectionPrompts(archive, {
+      config: cfg,
+      userName: '楚曜',
+      mainCharName: '陆承宥',
+      latestUserInput: '上次合八字那位算命先生后来怎么处置了？',
+      latestChatFloor: 96,
+    });
+    expect(built.dynamicPrompt).toContain('<相关往事·语义召回>');
+    expect(built.dynamicPrompt).toContain('林半仙');
+
+    // 5) 双擎分数校准融合：算法与向量同时命中时获得协同抬升
+    const fused = fuseAlgoAndVectorScores(
+      new Map([['tl:t16', 0.68], ['tl:t4', 0.55]]),
+      new Map([['tl:t16', 0.72], ['tl:t22', 0.64]]),
+    );
+    expect(fused.get('tl:t16')!).toBeGreaterThan(0.72);
+    expect(fused.get('tl:t22')).toBe(0.64);
+  });
+
+  it('supports <time-tracking> SJC-start / SJC-mid / SJC-end markers, visible chat spans, and raised recall & keepVisibleFloors limits', () => {
+    expect(DEFAULT_SJC_STORY_CLOCK_PROMPT).toContain('<time-tracking>');
+    expect(DEFAULT_SJC_STORY_CLOCK_PROMPT).toContain('SJC-mid');
+
+    const rawMes = [
+      '<!-- SJC-start | date=2025年12月14日 | weekday=周日 | time=22:10 -->',
+      '<think>推演时间推进</think>',
+      '陆承宥在公寓削完了最后一只木兔。',
+      '<!-- SJC-mid | date=2025年12月15日 | weekday=周一 | time=08:15 -->',
+      '天亮后院门外传来敲门声。',
+      '<!-- SJC-end | date=2025年12月15日 | weekday=周一 | time=08:40 -->',
+    ].join('\n');
+    const bodyAfterThink = [
+      '陆承宥在公寓削完了最后一只木兔。',
+      '<!-- SJC-mid | date=2025年12月15日 | weekday=周一 | time=08:15 -->',
+      '天亮后院门外传来敲门声。',
+      '<!-- SJC-end | date=2025年12月15日 | weekday=周一 | time=08:40 -->',
+    ].join('\n');
+
+    const parsed = parseSjcTimeMarkers(rawMes);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.mids).toHaveLength(1);
+    expect(parsed!.mids![0]?.date).toBe('2025年12月15日');
+    expect(formatFloorStoryTimeSpan(parsed!)).toBe(
+      '2025年12月14日 周日 22:10 → 2025年12月15日 周一 08:15 → 08:40',
+    );
+
+    const spans = extractVisibleStoryClockSpans(rawMes, bodyAfterThink);
+    expect(spans).not.toBeNull();
+    expect(spans!.headerLabel).toBe('2025年12月14日 周日 22:10 → 2025年12月15日 周一 08:40');
+    expect(spans!.midSpans).toHaveLength(1);
+    expect(spans!.midSpans[0]?.label).toBe('2025年12月15日 周一 08:15');
+
+    // 验证放宽后的召回条数（最高 64）与保留可见原文楼层数（最高 2000）
+    const hiCfg = normalizeStarMemConfig({
+      vectorRecallTopK: 48,
+      maxMemoriesPerChar: 20,
+      keepVisibleFloors: 360,
+      classicKeepFullFloors: 300,
+      maxDynamicTokens: 12000,
+      storyClockShowInChat: false,
+      storyClockCustomPrompt: '<time-tracking>custom</time-tracking>',
+    });
+    expect(hiCfg.vectorRecallTopK).toBe(48);
+    expect(hiCfg.maxMemoriesPerChar).toBe(20);
+    expect(hiCfg.keepVisibleFloors).toBe(360);
+    expect(hiCfg.classicKeepFullFloors).toBe(300);
+    expect(hiCfg.maxDynamicTokens).toBe(12000);
+    expect(hiCfg.storyClockShowInChat).toBe(false);
+    expect(hiCfg.storyClockCustomPrompt).toBe('<time-tracking>custom</time-tracking>');
+
+    // 当注入超过 16 条候选（如 25 条）且不限动态预算时，全量保留不被旧 16 条硬上限截断
+    const bigArchive = createEmptyStarMemArchive('char:big::c1', '陆承宥');
+    bigArchive.lastRecordedFloor = 100;
+    const semanticDocs = Array.from({ length: 25 }, (_, i) => {
+      const uniqueCjk = Array.from({ length: 10 }, (__, k) => String.fromCharCode(0x4e00 + i * 13 + k)).join('');
+      return {
+        docKey: `raw:${i + 1}:0`,
+        hash: i + 101,
+        kind: 'raw' as const,
+        owner: '陆承宥',
+        floor: i + 1,
+        text: `线索${i + 1}：${uniqueCjk}`,
+        presentAtTime: ['陆承宥', '楚曜'],
+      };
+    });
+    const semanticScores = new Map(semanticDocs.map((d, i) => [d.docKey, 0.92 - i * 0.01]));
+    const injected = buildStarMemInjectionPrompts(bigArchive, {
+      config: { ...hiCfg, vectorRecallTopK: 25, maxDynamicTokens: 0 },
+      userName: '楚曜',
+      mainCharName: '陆承宥',
+      latestUserInput: '回顾过往全部二十五段独立线索',
+      latestChatFloor: 110,
+      semanticDocs,
+      semanticScores,
+      semanticComplete: true,
+    });
+    expect(injected.semanticInjectedKeys).toHaveLength(25);
   });
 });

@@ -6,7 +6,13 @@
  * 钩子是 2026-05 加进酒馆的（1.19 起）；更老的酒馆没有，整个功能不启用。
  */
 import { DEFAULT_THINK_TAGS, partialThinkOpen, prefixTag, splitThink } from '../core/think';
-import { extractClassicSummaryBlocks, normalizeClassicSummaryTag, normalizeStarMemConfig } from '../core/starmem';
+import {
+  extractClassicSummaryBlocks,
+  extractVisibleStoryClockSpans,
+  normalizeClassicSummaryTag,
+  normalizeStarMemConfig,
+  parseSjcTimeMarkers,
+} from '../core/starmem';
 import { ctx, escHtml, settings, type Any } from '../st/st';
 import { thoughtHeader } from '../look/thoughtHeader';
 import { TaggedThoughtClock } from '../look/thoughtTiming';
@@ -18,9 +24,12 @@ import { interceptGenerationForStarMem, isStarMemActiveNow } from './starmem/eng
 /** 正则之后到 Markdown 之后，思考块与古法摘要块先换成纯字母数字记号（零下划线，防止双占位符被 Markdown 误解析为 <em> 斜体） */
 const MARK = 'STNTHINKFOLDMARK';
 const CLASSIC_SUM_MARK = 'STNCLASSICSUMMARYMARK';
+const SJC_HEADER_MARK = 'STNSJCHEADERMARKEND';
+const SJC_MID_MARK = 'STNSJCMIDMARK';
 /** 同一次格式化里，正则之后切下来的思考块，等 Markdown 之后拼回去（酒馆的格式化是同步的） */
 let pending: { think: string; closed: boolean } | null = null;
 let pendingClassicSummaries: string[] | null = null;
+let pendingSjcClock: { headerLabel: string; midLabels: string[] } | null = null;
 /** 玩家展开过的（按消息序号）：生成中每次刷新都会重画，不记着就会自己收回去 */
 const opened = new Set<number>();
 const openedClassic = new Set<string>();
@@ -95,6 +104,19 @@ function classicSummaryFoldHtml(summaryText: string, id: number, idx: number): s
   );
 }
 
+/** 故事时间戳（SJC / SDC / QQJ）气泡显示开关变更时：仅局部重绘含故事时间戳注释的消息。 */
+export function refreshStoryClockDisplay(): void {
+  if (!thinkFoldSupported()) return;
+  const c = ctx();
+  (c.chat as Any[] ?? []).forEach((m, id) => {
+    if (m?.is_user || m?.is_system) return;
+    const text = String(m?.extra?.display_text ?? m?.mes ?? '');
+    if (parseSjcTimeMarkers(text)) {
+      c.updateMessageBlock?.(id, m);
+    }
+  });
+}
+
 /** 古法 <summary> 折叠开关或标签名变更时：仅局部重绘含该独立摘要标签的消息。 */
 export function refreshClassicSummaryFold(prevTag?: string): void {
   if (!thinkFoldSupported()) return;
@@ -166,11 +188,13 @@ export function installThinkFold(): void {
   mf.addHook((mes: string, f: Any) => {
     pending = null;
     pendingClassicSummaries = null;
+    pendingSjcClock = null;
     if (f.isUser || f.isSystem || f.isReasoning) return mes;
 
     let working = mes;
     const smCfg = normalizeStarMemConfig(settings().starMem);
-    if (smCfg.recordEngine === 'classic-summary' && smCfg.classicFoldInChat && isStarMemActiveNow()) {
+    const activeStarMem = isStarMemActiveNow();
+    if (smCfg.recordEngine === 'classic-summary' && smCfg.classicFoldInChat && activeStarMem) {
       const spans = extractClassicSummaryBlocks(working, smCfg.classicSummaryTag).filter((s) => Boolean(s.content));
       if (spans.length > 0) {
         pendingClassicSummaries = spans.map((s) => s.content);
@@ -183,24 +207,65 @@ export function installThinkFold(): void {
       }
     }
 
-    if (!settings().thinkFold) return working;
+    const injectVisibleSjc = (bodyPart: string): string => {
+      if (!smCfg.storyClockShowInChat) return bodyPart;
+      const vis = extractVisibleStoryClockSpans(mes, bodyPart);
+      if (!vis) return bodyPart;
+      let nextBody = bodyPart;
+      const midLabels: string[] = [];
+      if (vis.midSpans.length > 0) {
+        for (let i = vis.midSpans.length - 1; i >= 0; i--) {
+          const sp = vis.midSpans[i]!;
+          midLabels[i] = sp.label;
+          nextBody = `${nextBody.slice(0, sp.start)}\n\n${SJC_MID_MARK}${i}END\n\n${nextBody.slice(sp.end)}`;
+        }
+      }
+      if (vis.headerLabel) {
+        nextBody = `${SJC_HEADER_MARK}\n\n${nextBody.replace(/^\s+/, '')}`;
+      }
+      pendingSjcClock = { headerLabel: vis.headerLabel, midLabels };
+      return nextBody;
+    };
+
+    if (!settings().thinkFold) return injectVisibleSjc(working);
     const tags = thinkTags();
     const s = splitThink(working, tags);
-    if (!s) return partialThinkOpen(working, tags) ? '' : working;
+    if (!s) return partialThinkOpen(working, tags) ? '' : injectVisibleSjc(working);
     pending = { think: s.think, closed: s.closed };
-    return `${s.lead}${MARK}\n\n${s.rest.replace(/^\s+/, '')}`;
+    const decoratedRest = s.closed ? injectVisibleSjc(s.rest.replace(/^\s+/, '')) : s.rest.replace(/^\s+/, '');
+    return `${s.lead}${MARK}\n\n${decoratedRest}`;
   }, { stage: mf.stage.AFTER_REGEX });
   mf.addHook((html: string, f: Any) => {
     const p = pending;
     const cSums = pendingClassicSummaries;
+    const sjc = pendingSjcClock;
     pending = null;
     pendingClassicSummaries = null;
+    pendingSjcClock = null;
     const id = Number(f.messageId);
     let out = html;
     if (p && out.includes(MARK)) {
-      const message = c.chat?.[id];
+      const message = ctx().chat?.[id];
       if (message) clock.observe(message, p.closed, generating(id), performance.now());
       out = out.replace(new RegExp(`<p>\\s*${MARK}\\s*</p>|${MARK}`), () => foldHtml(p.think, p.closed, id));
+    }
+    if (sjc) {
+      if (sjc.headerLabel && out.includes(SJC_HEADER_MARK)) {
+        const barHtml = `<div class="stn-sjc-clock-bar"><span class="stn-sjc-clock-dot"></span><span class="stn-sjc-clock-text">${escHtml(sjc.headerLabel)}</span></div>`;
+        out = out.replace(new RegExp(`<p>\\s*${SJC_HEADER_MARK}\\s*</p>|${SJC_HEADER_MARK}`), () => barHtml);
+      }
+      if (sjc.midLabels.length > 0 && out.includes(SJC_MID_MARK)) {
+        out = out.replace(
+          new RegExp(`<p>\\s*${SJC_MID_MARK}(\\d+)END\\s*</p>|${SJC_MID_MARK}(\\d+)END`, 'g'),
+          (_m, g1, g2) => {
+            const idx = Number(g1 ?? g2);
+            const lbl = sjc.midLabels[idx];
+            return typeof lbl === 'string'
+              ? `<div class="stn-sjc-clock-mid"><span class="stn-sjc-clock-mid-pill">${escHtml(lbl)}</span></div>`
+              : _m;
+          },
+        );
+      }
     }
     if (cSums && cSums.length > 0 && out.includes(CLASSIC_SUM_MARK)) {
       out = out.replace(
@@ -242,11 +307,12 @@ export function installThinkFold(): void {
 
   // 生成停了（点停止、出错）：酒馆不一定重画最后一条，「思考中…」会一直留着。停了以后重画一次。
   const redrawLast = () => setTimeout(() => {
-    const id = (c.chat?.length ?? 0) - 1;
-    const m = c.chat?.[id];
+    const live = ctx();
+    const id = (live.chat?.length ?? 0) - 1;
+    const m = live.chat?.[id];
     if (!m || m.is_user || m.is_system || !settings().thinkFold) return;
     const s = splitThink(String(m.extra?.display_text ?? m.mes ?? ''), thinkTags());
-    if (s && !s.closed) c.updateMessageBlock?.(id, m);
+    if (s && !s.closed) live.updateMessageBlock?.(id, m);
   }, 300);
   for (const k of ['GENERATION_STARTED', 'CHAT_CHANGED']) {
     const ev = c.eventTypes?.[k];
@@ -264,9 +330,10 @@ export function installThinkFold(): void {
     const ev = c.eventTypes?.[k];
     if (!ev) continue;
     c.eventSource?.on(ev, (value: unknown) => {
-      const id = k === 'MESSAGE_RECEIVED' ? Number(value) : (c.chat?.length ?? 0) - 1;
-      if (id >= 0 && clock.finish(c.chat?.[id], performance.now())) {
-        if (k !== 'MESSAGE_RECEIVED') c.saveChatDebounced?.();
+      const live = ctx();
+      const id = k === 'MESSAGE_RECEIVED' ? Number(value) : (live.chat?.length ?? 0) - 1;
+      if (id >= 0 && clock.finish(live.chat?.[id], performance.now())) {
+        if (k !== 'MESSAGE_RECEIVED') live.saveChatDebounced?.();
         document.getElementById('chat')?.dispatchEvent(new CustomEvent('stn-thought-timing', { detail: id }));
       }
       if (k !== 'MESSAGE_RECEIVED') redrawLast();
@@ -275,4 +342,5 @@ export function installThinkFold(): void {
   // 工具箱加载前已经画好的消息
   refreshThinkFold();
   refreshClassicSummaryFold();
+  refreshStoryClockDisplay();
 }

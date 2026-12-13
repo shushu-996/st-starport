@@ -3,6 +3,7 @@ import {
   buildDirectorTransportRequest,
   createDefaultDirectorTransport,
   normalizeOpenAiBaseUrl,
+  resolveCompatibleDirectorToolChoice,
   unpackDirectorToolCallArguments,
   type DirectorToolCallConfig,
   type DirectorTransportConfig,
@@ -1409,6 +1410,9 @@ export async function requestChatViaStProxy(opts: {
   const temp = opts.temperature ?? 1.0;
   const maxTokens = opts.maxTokens ?? 16384;
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
+  const compatibleToolChoice = hasTools
+    ? resolveCompatibleDirectorToolChoice(opts.toolChoice ?? 'auto', { model, reasoningEffort: effort })
+    : 'none';
   const extraHeaders = opts.customHeaders && Object.keys(opts.customHeaders).length > 0 ? opts.customHeaders : null;
   const extraBody = opts.customBody && Object.keys(opts.customBody).length > 0 ? opts.customBody : null;
   const isNonOfficialOpenAiBase = Boolean(base && !/^https:\/\/api\.openai\.com(?:\/|$)/i.test(base));
@@ -1426,7 +1430,7 @@ export async function requestChatViaStProxy(opts: {
       ...(hasTools
         ? {
             tools: opts.tools,
-            tool_choice: opts.toolChoice ?? 'auto',
+            tool_choice: compatibleToolChoice,
           }
         : {
             tool_choice: 'none',
@@ -1515,7 +1519,7 @@ export async function requestChatViaStProxy(opts: {
       ...(hasTools
         ? {
             tools: opts.tools,
-            tool_choice: opts.toolChoice ?? 'auto',
+            tool_choice: compatibleToolChoice,
           }
         : {}),
       ...(extraBody ?? {}),
@@ -1926,9 +1930,10 @@ export async function requestChatViaStPreset(opts: {
     if (opts.customChannel) {
       const base = normalizeOpenAiBaseUrl(opts.customChannel.rawUrl);
       if (!base) throw new Error('尚未填写独立导演 API 地址');
+      const explicitEffort = String(opts.customChannel.reasoningEffort ?? '').trim();
       const effectiveEffort =
-        String(opts.customChannel.reasoningEffort ?? '').trim() ||
-        readPresetEffortFallback(th, selectedPreset, c);
+        explicitEffort ||
+        (opts.directorTransport?.toolCall.enabled ? '' : readPresetEffortFallback(th, selectedPreset, c));
       customApi.apiurl = base;
       customApi.key = opts.customChannel.apiKey.trim();
       if (opts.customChannel.customSecretId) {
@@ -2020,17 +2025,26 @@ export async function requestChatViaStPreset(opts: {
           role: m?.role === 'system' || m?.role === 'assistant' ? m.role : 'user',
           content: textOfChoiceField(m?.content),
         }));
+        const activeModel = String(payload.model ?? opts.customChannel?.model ?? '');
+        const activeEffort = String(payload.reasoning_effort ?? opts.customChannel?.reasoningEffort ?? '');
         const built = buildDirectorTransportRequest(
           plainMsgs,
           opts.directorTransport ?? createDefaultDirectorTransport(),
-          { mergeSystemUser: mergeSU },
+          {
+            mergeSystemUser: mergeSU,
+            model: activeModel,
+            reasoningEffort: activeEffort,
+          },
         );
         payload.messages = built.messages;
         const nextProbes = buildMessageProbes(built.messages);
         if (nextProbes.length > 0) unwrapScope.probes = nextProbes;
         if (built.tools && built.tools.length > 0 && !presetAlreadyHasTools) {
           payload.tools = built.tools;
-          payload.tool_choice = built.toolChoice ?? 'auto';
+          payload.tool_choice = resolveCompatibleDirectorToolChoice(built.toolChoice ?? 'auto', {
+            model: activeModel,
+            reasoningEffort: activeEffort,
+          });
           unwrapScope.toolName = built.resolvedToolName;
           unwrapScope.toolCfg = built.toolCallConfig;
         }
@@ -2095,6 +2109,8 @@ export async function requestChatViaStPreset(opts: {
     {
       disableToolTransport: plain || (!opts.directorTransport && !hasGuide),
       mergeSystemUser: mergeSU,
+      model: opts.customChannel?.model ?? String(c?.chatCompletionSettings?.openai_model ?? ''),
+      reasoningEffort: opts.customChannel?.reasoningEffort,
     },
   );
   if (opts.customChannel) {

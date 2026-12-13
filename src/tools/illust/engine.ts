@@ -89,6 +89,7 @@ import {
   isNaiV5Medium,
   resolveNaiSampler,
   isStoryChatMessage,
+  isToolTransportUpstreamErrorMessage,
   isValidDirectorModeId,
   MAX_MULTI_SELECTION_PASSAGES,
   mergeDirectorPresetsImport,
@@ -3592,35 +3593,68 @@ export async function callDirectorModel(
       };
     }
 
-    return raceWithAbort(
-      requestChatViaStPreset({
-        presetMode,
-        presetName: cfg.directorPresetName,
-        messages: msgList,
-        worldInfoScanText: opts?.worldInfoScanText,
-        directorTransport: applyTransport ? transport : undefined,
-        customChannel: presetCustomChannel,
-      }),
-      opts?.signal,
-    );
+    const runPresetOnce = (activeTransport: DirectorTransportConfig | undefined) =>
+      raceWithAbort(
+        requestChatViaStPreset({
+          presetMode,
+          presetName: cfg.directorPresetName,
+          messages: msgList,
+          worldInfoScanText: opts?.worldInfoScanText,
+          directorTransport: activeTransport,
+          customChannel: presetCustomChannel,
+        }),
+        opts?.signal,
+      );
+
+    try {
+      return await runPresetOnce(applyTransport ? transport : undefined);
+    } catch (err) {
+      if (opts?.signal?.aborted || (err as { name?: string })?.name === 'AbortError') {
+        throw makeUserAbortError();
+      }
+      const errMsg = (err as Error)?.message || String(err);
+      if (applyTransport && transport.toolCall.enabled && isToolTransportUpstreamErrorMessage(errMsg)) {
+        if (transport.toolCall.choiceMode !== 'auto') {
+          try {
+            return await runPresetOnce({
+              ...transport,
+              toolCall: { ...transport.toolCall, choiceMode: 'auto' },
+            });
+          } catch (retryErr) {
+            if (opts?.signal?.aborted || (retryErr as { name?: string })?.name === 'AbortError') {
+              throw makeUserAbortError();
+            }
+            const retryMsg = (retryErr as Error)?.message || String(retryErr);
+            if (!isToolTransportUpstreamErrorMessage(retryMsg)) throw retryErr;
+          }
+        }
+        return await runPresetOnce({
+          ...transport,
+          toolCall: { ...transport.toolCall, enabled: false },
+        });
+      }
+      throw err;
+    }
   }
 
   if (subEndpoint) {
-    try {
-      const built = buildDirectorTransportRequest(msgList, transport, {
-        disableToolTransport: !applyTransport,
-        mergeSystemUser: Boolean(subEndpoint.mergeSystemUser ?? transport.mergeSystemUser),
-      });
-      const customHeaders = parseCustomHeadersInput(subEndpoint.customHeaders);
-      const customBody = parseCustomBodyInput(subEndpoint.customBody);
+    const customHeaders = parseCustomHeadersInput(subEndpoint.customHeaders);
+    const customBody = parseCustomBodyInput(subEndpoint.customBody);
+    const vault = subEndpoint.vaultEntry;
+    const customSecretId = !subEndpoint.apiKey && vault?.source === 'custom' ? vault.secretId : undefined;
+    if (!subEndpoint.apiKey && vault?.secretId && !customSecretId) {
+      throw new Error('此连接的密钥无法读取，请在星绘副 API 配置中填写密钥');
+    }
+    if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
 
-      const vault = subEndpoint.vaultEntry;
-      const customSecretId = !subEndpoint.apiKey && vault?.source === 'custom' ? vault.secretId : undefined;
-      if (!subEndpoint.apiKey && vault?.secretId && !customSecretId) {
-        throw new Error('此连接的密钥无法读取，请在星绘副 API 配置中填写密钥');
-      }
-      if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
-      return await requestChatViaStProxy({
+    const runProxyOnce = async (activeTransport: DirectorTransportConfig, disableTools: boolean) => {
+      const built = buildDirectorTransportRequest(msgList, activeTransport, {
+        disableToolTransport: disableTools,
+        mergeSystemUser: Boolean(subEndpoint.mergeSystemUser ?? activeTransport.mergeSystemUser),
+        model: subEndpoint.model,
+        reasoningEffort: subEndpoint.reasoningEffort,
+      });
+      return requestChatViaStProxy({
         rawUrl: subEndpoint.rawUrl,
         apiKey: subEndpoint.apiKey,
         customSecretId,
@@ -3640,11 +3674,45 @@ export async function callDirectorModel(
         ...(Object.keys(customBody).length > 0 ? { customBody } : {}),
         signal: opts?.signal,
       });
+    };
+
+    try {
+      return await runProxyOnce(transport, !applyTransport);
     } catch (err) {
       if (opts?.signal?.aborted || (err as { name?: string })?.name === 'AbortError') {
         throw makeUserAbortError();
       }
-      throw new Error(`副 API（${subEndpoint.label}）返回错误：${(err as Error)?.message || String(err)}`);
+      const errMsg = (err as Error)?.message || String(err);
+      if (applyTransport && transport.toolCall.enabled && isToolTransportUpstreamErrorMessage(errMsg)) {
+        if (transport.toolCall.choiceMode !== 'auto') {
+          try {
+            return await runProxyOnce(
+              { ...transport, toolCall: { ...transport.toolCall, choiceMode: 'auto' } },
+              false,
+            );
+          } catch (retryErr) {
+            if (opts?.signal?.aborted || (retryErr as { name?: string })?.name === 'AbortError') {
+              throw makeUserAbortError();
+            }
+            const retryMsg = (retryErr as Error)?.message || String(retryErr);
+            if (!isToolTransportUpstreamErrorMessage(retryMsg)) {
+              throw new Error(`副 API（${subEndpoint.label}）返回错误：${retryMsg}`);
+            }
+          }
+        }
+        try {
+          return await runProxyOnce(
+            { ...transport, toolCall: { ...transport.toolCall, enabled: false } },
+            false,
+          );
+        } catch (plainErr) {
+          if (opts?.signal?.aborted || (plainErr as { name?: string })?.name === 'AbortError') {
+            throw makeUserAbortError();
+          }
+          throw new Error(`副 API（${subEndpoint.label}）返回错误：${(plainErr as Error)?.message || String(plainErr)}`);
+        }
+      }
+      throw new Error(`副 API（${subEndpoint.label}）返回错误：${errMsg}`);
     }
   }
 
@@ -4430,7 +4498,7 @@ export async function testDirectorConnection(override?: {
       customSecretId,
       model,
       temperature: 0.2,
-      maxTokens: 32,
+      maxTokens: 512,
       ...(Object.keys(customHeaders).length > 0 ? { customHeaders } : {}),
       ...(Object.keys(customBody).length > 0 ? { customBody } : {}),
       messages: [
@@ -4601,7 +4669,7 @@ export async function testDirectorToolTransport(override?: {
   const built = buildDirectorTransportRequest(
     baseMsgs,
     { ...transport, toolCall: effectiveTool },
-    { mergeSystemUser },
+    { mergeSystemUser, model, reasoningEffort: effort },
   );
 
   const reply = await requestChatViaStProxy({
