@@ -1744,6 +1744,7 @@ function LooksPage() {
     if (!desktopSplit) setMobileDetailName(name);
   };
 
+  const canOpenCurrent = !builtIn && !!cur && themeByName.has(cur);
   const currentHeroCard = (
     <section class="stm-flat-card stm-look-hero-card">
       <div class="stm-lib-card-head">
@@ -1782,7 +1783,15 @@ function LooksPage() {
         </span>
         <div class="stm-look-hero-main">
           <div class="stm-look-hero-name">{builtIn ? curLook.label : (cur || '酒馆默认')}</div>
-          <div class="stm-look-hero-sub">{builtIn ? LOOK_NAME : '第三方界面主题'}</div>
+          <div class="stm-look-hero-sub">
+            <span>{builtIn ? LOOK_NAME : '第三方界面主题'}</span>
+            {canOpenCurrent && (
+              <button type="button" class="stm-look-hero-detail" aria-label={`查看「${cur}」主题详情`}
+                onClick={() => openThemePick(cur)}>
+                查看详情 <span aria-hidden="true">›</span>
+              </button>
+            )}
+          </div>
           <div class="stm-look-hero-jumps">
             <button type="button" class="stn-btn stn-btn-small stm-accent-soft-btn" onClick={() => setTopTab('style')}>
               调整样式 →

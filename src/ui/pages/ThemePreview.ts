@@ -11,6 +11,8 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const trt = isTrtHost();
   const controller = new AbortController();
   let pending:ReturnType<typeof preparePreview>|undefined;
+  let local:ReturnType<typeof preparePreview>|undefined;
+  let draftTimer:ReturnType<typeof setTimeout>|undefined;
   const dialog = document.createElement('dialog');
   dialog.dataset.stnThemePreview = '';
   dialog.setAttribute('aria-label','主题预览');
@@ -52,6 +54,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const close=()=>{
     if (closed) return;
     closed=true;
+    clearTimeout(draftTimer);
     controller.abort();
     releaseFrame();
     if (dialog.open && dialog.close) dialog.close();
@@ -65,6 +68,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}e.stopPropagation()});
   dialog.addEventListener('click',e=>{e.stopPropagation(); if(e.target===dialog)close()});
   async function show(tab:number) {
+    clearTimeout(draftTimer);
     const pass = ++revision;
     for (const [i,b] of Array.from(nav.querySelectorAll('button')).entries()) b.setAttribute('aria-pressed',String(i===tab));
     releaseFrame();
@@ -79,25 +83,52 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
       status.textContent='当前浏览器不支持隔离预览。';
       return;
     }
-    const style=await (pending ??= preparePreview(theme,mods,controller.signal,displayedHosts));
-    if (!style || closed || pass!==revision || !dialog.isConnected) return;
+    // Never leave the screen blank for a slow gallery. Only the final
+    // document is eligible for caching. A tab switch or close retires both.
+    let finished=false;
+    const current=()=>!closed && pass===revision && dialog.isConnected;
+    const isolated=frame as HTMLIFrameElement & {credentialless?:boolean};
+    if ('credentialless' in frame) isolated.credentialless=true;
+    if (displayedHosts.length) draftTimer=setTimeout(async()=>{
+      if (finished || !current()) return;
+      try {
+        const draft=await (local ??= preparePreview(theme,mods,controller.signal,[]));
+        if (!draft || finished || !current() || !draft.hasStyle) return;
+        const html=await nativeDocument(theme,draft.css,tab,trt);
+        if (finished || !current()) return;
+        const interim=frame.cloneNode(false) as HTMLIFrameElement;
+        interim.srcdoc=html;
+        section.insertBefore(interim,footer);
+        status.style.display='none';
+        footer.textContent='静态示例 · 正在加载外部素材…';
+      } catch { /* Continue with the final document. */ }
+    },600);
+    const style=await (pending ??= preparePreview(theme,mods,controller.signal,displayedHosts,'viewer'));
+    finished=true;
+    if (!style || !current()) return;
+    clearTimeout(draftTimer);
     paint(style.palette);
-    const detail=style.partial?'部分素材未载入':style.remote?'已加载主题素材':'不切换当前主题';
+    const detail=style.partial?(style.missing || '部分素材')+'未完全载入':style.remote?'已加载主题素材':'不切换当前主题';
     footer.textContent='静态示例 · '+(lens?'Lens '+lensPalette(theme).label+'配色 · ':'')+detail;
     if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {
+      releaseFrame();
+      status.style.display='grid';
       status.textContent=style.custom?'未能载入这套美化的样式。':'未读到可预览的主题数据。';
       return;
     }
     let html: string;
-    const isolated=frame as HTMLIFrameElement & {credentialless?:boolean};
-    if ('credentialless' in frame) isolated.credentialless=true;
     try { html=await nativeDocument(theme,style.css,tab,trt,isolated.credentialless ? style.displayImages : [],
       ()=>closed || pass!==revision || !dialog.isConnected ? undefined : visiblePortrait()); }
     catch {
-      if (!closed && pass===revision) status.textContent='未能载入酒馆示例，点上方标签重试。';
+      if (current()) {
+        releaseFrame();
+        status.style.display='grid';
+        status.textContent='未能载入酒馆示例，点上方标签重试。';
+      }
       return;
     }
-    if (closed || pass!==revision || !dialog.isConnected) return;
+    if (!current()) return;
+    releaseFrame();
     frame.onload=()=>{
       if (closed || pass!==revision || !frame.isConnected) return;
       status.style.display='none';
@@ -110,7 +141,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     try {
       frame.srcdoc=html;
       section.insertBefore(frame,footer);
-    } catch { status.textContent='无法打开隔离预览。'; }
+    } catch { status.style.display='grid'; status.textContent='无法打开隔离预览。'; }
   }
   heads.forEach((label,i)=>{
     const b=document.createElement('button'); b.type='button'; b.textContent=label;

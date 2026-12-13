@@ -138,3 +138,15 @@ it('resolves author icon families against the local subset, including grouped ru
   expect(r.css).toContain('font-family:"StarPort Symbols", sans-serif');
   for (const glyph of ['\uf025','\uf518','\uf56b']) expect(r.css).toContain('content:"'+glyph+'"');
 });
+
+it('recovers pending mask and layered position shorthands from CSSOM',()=>{
+  const style=Object.assign(['mask-image','background-position-x'],{
+    getPropertyValue:(key:string)=>key==='mask'?'var(--ink) center / contain no-repeat':
+      key==='background-position'?'5px 9px, var(--offset) center':'',
+    getPropertyPriority:()=>'',
+  });
+  fixture({type:1,selectorText:'.tool::before',style});
+  const sample=previewStyle({name:'demo',custom_css:'test'}).css;
+  expect(sample).toContain('mask:var(--ink) center / contain no-repeat');
+  expect(sample).toContain('background-position:5px 9px, var(--offset) center');
+});

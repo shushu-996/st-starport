@@ -116,7 +116,7 @@ const e=`<body class="__MODE__">
 <div id="file_form" class="wide100p displayNone"><div class="file_attached"><i class="fa-solid fa-file-alt"></i><span class="file_name">File Name</span><span class="file_size">File Size</span><button id="file_form_reset" type="reset" class="menu_button" inert=""><i class="fa fa-times"></i></button></div></div>
 <div id="nonQRFormItems">
 <div id="leftSendForm" class="alignContentCenter">
-<div id="options_button" class="fa-solid fa-bars interactable"></div></div><textarea id="send_textarea" class="mdHotkeys" placeholder="输入消息，或输入 /? 获取帮助" inert="" autocomplete="off"></textarea>
+<div id="options_button" class="fa-solid fa-bars interactable"></div><div id="extensionsMenuButton" class="fa-solid fa-wand-magic-sparkles interactable"></div></div><textarea id="send_textarea" class="mdHotkeys" placeholder="输入想发送的消息，或输入 /? 获取帮助" inert="" autocomplete="off"></textarea>
 <div id="rightSendForm" class="alignContentCenter">
 <div id="stscript_continue" class="stscript_btn stscript_continue"><i class="fa-solid fa-play"></i></div>
 <div id="stscript_pause" class="stscript_btn stscript_pause"><i class="fa-solid fa-pause"></i></div>

@@ -4,7 +4,7 @@
 export const previewCssLimit = 524288;
 const properties = /^(?:--[\w\u0080-\uffff-]+|(?:(?:-webkit-)?mask|background|border|margin|padding|outline|font|text|flex|grid|overflow|inset|align|justify|place|list-style|scrollbar|column|row|object|word|transform|box)(?:-[a-z-]+)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|color|opacity|display|visibility|position|top|bottom|right|left|z-index|float|clear|order|gap|line-height|letter-spacing|white-space|white-space-collapse|container(?:-name|-type)?|contain|content-visibility|contain-intrinsic-width|contain-intrinsic-height|backface-visibility|-webkit-box-orient|vertical-align|aspect-ratio|content|quotes|accent-color|caret-color|appearance|resize|isolation|mix-blend-mode|filter|backdrop-filter|clip-path|rotate|scale|translate|fill|stroke|(?:-webkit-)(?:text-fill-color|text-stroke|backdrop-filter|background-clip|line-clamp))$/;
 const functions = /^(?:var|calc|min|max|clamp|round|rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark|(?:repeating-)?(?:linear|radial|conic)-gradient|(?:translate|scale|rotate|skew)(?:x|y|z|3d)?|matrix|inset|polygon|circle|ellipse|minmax|fit-content|repeat|blur|brightness|contrast|drop-shadow|grayscale|hue-rotate|invert|opacity|saturate|sepia)$/i;
-const shorthands = ['background','border','border-top','border-bottom','border-left','border-right','border-radius','border-color','padding','margin','inset','font','flex','flex-flow','grid','gap','outline','text-decoration'];
+const shorthands = ['background','background-position','mask','mask-position','-webkit-mask','border','border-top','border-bottom','border-left','border-right','border-radius','border-color','padding','margin','inset','font','flex','flex-flow','grid','gap','outline','text-decoration'];
 // Only a complete, size-limited inline background; never preserve a URL
 // outside this grammar. Bound both encoded length and decoded dimensions.
 function inlinePhoto(value:string) {
@@ -53,6 +53,8 @@ export function staticDeclaration(key:string, value:string):boolean {
   }
   if (/[{};<>@\\\x00-\x08\x0b\x0e-\x1f]/.test(value) || /\/\*|\*\/|:\/\/|(?:javascript|data|blob):/i.test(value)) return false;
   for (const m of value.matchAll(/([\w\u0080-\uffff-]+)\s*\(/g)) {
+    // Only synthetic message numbers, never arbitrary attributes or URLs.
+    if (key==='content' && m[1]==='attr' && /^attr\(\s*mesid\s*\)/i.test(value.slice(m.index))) continue;
     // Keep mobile safe-area calculations, not arbitrary env() fallbacks.
     if (m[1]==='env' && /^env\(\s*safe-area-inset-(?:top|right|bottom|left)\s*(?:,\s*(?:0|\d{1,3}px)\s*)?\)/.test(value.slice(m.index))) continue;
     if (!functions.test(m[1])) return false;

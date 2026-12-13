@@ -86,7 +86,8 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
     .replaceAll('__LEFT__', tab === 1 ? 'open' : 'closed')
     .replaceAll('__RIGHT__', tab === 2 ? 'open' : 'closed')
     .replaceAll('__AVATAR0__', avatars[0]).replaceAll('__AVATAR1__', avatars[1]);
-  const vars = ':root{--sheldWidth:' + bounded(t.chat_width, 50, 25, 100) + 'vw;--fontScale:'
+  // The bundled font subset lacks the native wand. Themes can replace it.
+  const vars = ':where(#extensionsMenuButton)::before{content:"✧"}:root{--sheldWidth:' + bounded(t.chat_width, 50, 25, 100) + 'vw;--fontScale:'
     + bounded(t.font_scale, 1, .75, 1.55) + ';--blurStrength:' + bounded(t.blur_strength, 0, 0, 24)
     + ';--shadowWidth:' + bounded(t.shadow_width, 0, 0, 6) + '}';
   // Never populated for thumbnails. Only the isolated, credentialless

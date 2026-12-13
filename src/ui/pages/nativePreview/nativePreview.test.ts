@@ -89,3 +89,16 @@ it('limits display-only CSP exceptions to exact HTTPS raster paths and keeps sna
   expect(viewer).not.toMatch(/\?q=1|other\.example/);
   expect(await nativeDocument(t,'',0,false)).not.toContain(url);
 });
+
+it('uses host composer selectors and only synthetic floor attributes for captions',async()=>{
+  for (const trt of [false,true]) {
+    const html=await nativeDocument({name:'test'},'',0,trt);
+    expect(html).toContain('placeholder="输入想发送的消息，或输入 /? 获取帮助"');
+    expect(html.match(/id="extensionsMenuButton"/g)).toHaveLength(1);
+  }
+  expect(staticDeclaration('content','var(--prefix) attr(mesid) var(--suffix)')).toBe(true);
+  for (const v of ['attr(src)','attr(mesid url)','attr(mesid) attr(title)','attr(mesid, url(x))']) {
+    expect(staticDeclaration('content',v)).toBe(false);
+  }
+  expect(staticDeclaration('--caption','attr(mesid)')).toBe(false);
+});

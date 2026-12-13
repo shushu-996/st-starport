@@ -17,10 +17,18 @@ const resources = /@import\s+(?:url\(\s*)?["']?(https:\/\/[^\s"')]{1,512})["']?\
 export function staticAssetUrl(raw:string): URL | undefined {
   // No queries/fragments, auth, custom ports, escaped separators, noncanonical
   // addresses, dot segments, single-label/internal names or local origins.
-  if (raw.length>512 || !/^https:\/\/[a-z0-9.-]+\/(?:[a-z0-9_@+.-]+\/)*[a-z0-9_+.-]+$/i.test(raw)) return;
+  const match=raw.length<=512 && /^https:\/\/([a-z0-9.-]+)\/(.+)$/i.exec(raw);
+  if (!match) return;
   try {
+    // Validate each UTF-8 path segment separately. Encoded separators, dots,
+    // double escaping and control characters must not change the URL grammar.
+    const parts=match[2].split('/');
+    for (const part of parts) {
+      if (!/^(?:[\w@+.-]|%20|%[89a-f][\da-f]|[^\x00-\x7f])+$/i.test(part) ||
+          !/^[\w@+. \p{L}\p{M}\p{N}\p{So}\p{Pd}\p{Po}-]+$/u.test(decodeURIComponent(part))) return;
+    }
     const u = new URL(raw), h=u.hostname;
-    if (u.href !== raw || h.length>253 || !/\.[a-z]{2,24}$/.test(h) ||
+    if (u.href!==raw.replace(/[^\x00-\x7f]+/g,encodeURIComponent) || h.length>253 || !/\.[a-z]{2,24}$/.test(h) ||
         h.split('.').some(l=>!l || l.length>63 || l.startsWith('-') || l.endsWith('-') || l.startsWith('xn--')) ||
         /(?:^|\.)(?:localhost|local|localdomain|home|lan|corp|internal|intranet|arpa|invalid|test|example|onion|private|nip\.io|sslip\.io|localtest\.me|lvh\.me)$/.test(h) ||
         (typeof location !== 'undefined' && h===location.hostname)) return;
@@ -36,22 +44,26 @@ function googleSheet(url:string) {
 }
 function plan(css:string): Plan {
   const urls = new Map<string,Asset>(), hosts = new Set<string>();
+  // The two fixed Google Fonts endpoints are disclosed together. A font
+  // import must not push the final gallery out of the general origin budget.
+  const origins=new Set<string>();
   let images=0, sheets=0, skipped=0, missingFont=false, missingImage=false;
   const source = css.slice(0,previewCssLimit).replace(/\/\*[\s\S]*?\*\//g,'');
   for (const m of source.matchAll(resources)) {
     const raw=m[1] || m[2], font=!!m[1];
-    if (urls.has(raw)) continue;
     const google=font && googleSheet(raw);
     const u=google ? new URL(raw) : staticAssetUrl(raw);
-    if (!u || (!hosts.has(u.hostname) && hosts.size>=maxOrigins) ||
+    if (u && urls.has(u.href)) continue;
+    if (!u || (!google && !origins.has(u.hostname) && origins.size>=maxOrigins) ||
         (font ? sheets>=maxSheets || (!google && !cssType.test(u.pathname)) : images>=maxImages || !imageType.test(u.pathname))) {
       skipped++;
       if (font) missingFont=true; else missingImage=true;
       continue;
     }
     if (font) sheets++;
+    if (!google) origins.add(u.hostname);
     hosts.add(u.hostname);
-    urls.set(raw,{url:raw,font,slot:font ? -1 : images++});
+    urls.set(u.href,{url:u.href,font,slot:font ? -1 : images++});
   }
   return {urls,hosts,skipped,missingFont,missingImage};
 }
@@ -116,20 +128,39 @@ function encode(data:Uint8Array) {
 function validSize(w:number,h:number) {
   return w>0 && h>0 && w<=4096 && h<=4096 && w*h<=6*MiB;
 }
+// APNG retains a normal default image in its IDAT chunks. Drop only the
+// animation controls and extra frames, leaving the original chunk CRCs intact.
+export function pngPoster(data:Uint8Array) {
+  if (data.length<32) return;
+  const v=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  if (v.getUint32(0)!==0x89504e47 || v.getUint32(4)!==0x0d0a1a0a || v.getUint32(8)!==13 ||
+      v.getUint32(12)!==0x49484452 || !validSize(v.getUint32(16),v.getUint32(20))) return;
+  let poster:Uint8Array|undefined,offset=0,hasImage=false;
+  for (let i=8;i+12<=data.length;) {
+    const tag=v.getUint32(i+4),end=i+v.getUint32(i)+12;
+    if (end>data.length) return;
+    if (tag===0x6163544c || tag===0x6663544c || tag===0x66644154) { // acTL, fcTL, fdAT
+      if (!poster) {
+        poster=new Uint8Array(data.length);
+        poster.set(data.subarray(0,i));
+        offset=i;
+      }
+    } else if (poster) {
+      poster.set(data.subarray(i,end),offset);
+      offset+=end-i;
+    }
+    if (tag===0x49444154) hasImage=true;
+    if (tag===0x49454e44) {
+      if (end!==data.length || !hasImage) return;
+      return poster ? poster.subarray(0,offset) : data;
+    }
+    i=end;
+  }
+}
 export function staticImage(data:Uint8Array,type:string) {
   if (data.length<32) return false;
+  if (type==='image/png') return pngPoster(data)===data;
   const v=new DataView(data.buffer,data.byteOffset,data.byteLength);
-  if (type==='image/png') {
-    if (v.getUint32(0)!==0x89504e47 || v.getUint32(4)!==0x0d0a1a0a || v.getUint32(8)!==13 ||
-      v.getUint32(12)!==0x49484452 || !validSize(v.getUint32(16),v.getUint32(20))) return false;
-    for (let i=8;i+12<=data.length;) {
-      const tag=v.getUint32(i+4);
-      if (tag===0x6163544c) return false; // animated PNG
-      i+=v.getUint32(i)+12;
-      if (tag===0x49454e44) return i===data.length;
-    }
-    return false;
-  }
   if (type!=='image/jpeg' || v.getUint16(0)!==0xffd8 || v.getUint16(data.length-2)!==0xffd9) return false;
   for (let i=2;i+9<data.length && data[i]===255;) {
     const marker=data[i+1], size=v.getUint16(i+2);
@@ -274,7 +305,8 @@ export function validWoff2(data:Uint8Array) {
   return v.getUint32(0)===0x774f4632 && v.getUint32(8)===data.length && v.getUint32(16)>0 && v.getUint32(16)<=4*MiB;
 }
 
-export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[]) {
+export async function loadPreviewAssets(raw:string, signal:AbortSignal, displayedHosts?: readonly string[],
+  mode:'viewer'|'thumbnail'='thumbnail') {
   const css=raw.slice(0,previewCssLimit);
   const p=plan(css), images=new Map<string,string>();
   const imageBudget={left:8*MiB}, fontBudget={left:2*MiB};
@@ -284,7 +316,9 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   const control=new AbortController(), stop=()=>control.abort();
   if (signal.aborted) stop();
   signal.addEventListener('abort',stop,{once:true});
-  const timer=setTimeout(stop,10000);
+  // The viewer can already show the local sheet while a cold image host
+  // connects. Keep batch timeouts and concurrency independent of that UI.
+  const timer=setTimeout(stop,mode==='viewer' ? 35000 : 10000);
   // A font sheet can itself require several sequential subset downloads.
   // Never let font sheets occupy all three workers while art is waiting.
   // Round-robin image origins so one slow gallery cannot hide the others.
@@ -351,8 +385,10 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
           }
           const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,
             ()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a));
-          if (file && staticImage(file.data,file.type)) {
-            const image=await previewImage(file,control.signal);
+          if (!file) continue;
+          const data=file.type==='image/png' ? pngPoster(file.data) : staticImage(file.data,file.type) ? file.data : undefined;
+          if (data) {
+            const image=await previewImage({data,type:file.type},control.signal);
             if (image) images.set(a.url,image);
           }
         }
@@ -360,7 +396,9 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     }
   }
   try {
-    await Promise.all([worker(),worker(),worker(true)]);
+    const workers=[worker(),worker(),worker(true)];
+    if (mode==='viewer' && pictures.length) workers.push(worker(),worker());
+    await Promise.all(workers);
     if (retry.length && !control.signal.aborted) {
       await new Promise<void>(resolve=>{
         const finish=()=>{clearTimeout(wait);control.signal.removeEventListener('abort',finish);resolve();};
@@ -392,9 +430,9 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
     displayImages,
     css:css.replace(resources,(_,imported:string,url:string)=>{
       if (imported) return '';
-      const entry=p.urls.get(url);
-      if (!entry || (!images.has(url) && !fallback.has(url))) return 'none';
-      return 'var(--stn-preview-img-'+entry.slot+(fallback.has(url)?',none':'')+')';
+      const entry=p.urls.get(staticAssetUrl(url)?.href ?? '');
+      if (!entry || (!images.has(entry.url) && !fallback.has(entry.url))) return 'none';
+      return 'var(--stn-preview-img-'+entry.slot+(fallback.has(entry.url)?',none':'')+')';
     }),
     fonts:fonts+(vars.length?':root{'+vars.join(';')+'}':''),
     loaded, skipped:p.skipped+p.urls.size-loaded,

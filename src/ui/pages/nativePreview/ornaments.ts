@@ -2,17 +2,31 @@
 // Parse inert XML only. Never mount/import nodes into the host or the example;
 // only an independently re-encoded PNG crosses the preview boundary.
 const svg = 'http://www.w3.org/2000/svg';
-const shapes = new Set(['svg','g','defs','path','circle','polyline','text','textPath']);
-const numbers = new Set(['height','width','x','y','r','cx','cy','stroke-width','opacity','font-size','letter-spacing','startOffset']);
+const shapes = new Set(['svg','g','defs','path','circle','ellipse','rect','polygon','line','linearGradient','radialGradient','stop','polyline','text','textPath']);
+const numbers = new Set(['height','width','x','y','x1','x2','y1','y2','offset','stop-opacity','r','cx','cy','rx','ry','fill-opacity','stroke-opacity','stroke-width','opacity','font-size','letter-spacing','startOffset']);
 const scalar = /^[-+]?(?:\d{1,4}(?:\.\d{1,6})?|\.\d{1,6})%?$/;
 function allowed(key:string, v:string, tag:string) {
   if (numbers.has(key)) return scalar.test(v);
   switch (key) {
     case 'xmlns': return tag==='svg' && v===svg;
     case 'viewBox': return tag==='svg' && /^0\s+0\s+\d{1,4}(?:\.\d{1,6})?\s+\d{1,4}(?:\.\d{1,6})?$/.test(v);
-    case 'transform': return /^translate\(\s*[-+]?\d{1,4}(?:\.\d{1,6})?(?:[ ,]+[-+]?\d{1,4}(?:\.\d{1,6})?)?\s*\)$/.test(v);
-    case 'fill': case 'stroke': return /^(?:none|#[\da-f]{3,8})$/i.test(v);
-    case 'id': return tag==='path' && /^[\w-]{1,60}$/.test(v);
+    case 'preserveAspectRatio': return tag==='svg' && v==='none';
+    case 'vector-effect': return v==='non-scaling-stroke';
+    case 'transform': {
+      const parts=v.trim().split(/(?<=\))\s*/);
+      return parts.length<=4 && parts.every(part=>{
+        const op=/^(translate|rotate)\(([^()]{1,48})\)$/.exec(part);
+        if (!op) return false;
+        const args=op[2].trim().split(/[ ,]+/);
+        return (args.length===1 || args.length===(op[1]==='rotate'?3:2)) &&
+          args.every(n=>scalar.test(n) && !n.endsWith('%'));
+      });
+    }
+    case 'fill': case 'stroke':
+      if (/^url\(#[a-zA-Z_][\w-]{0,59}\)$/.test(v)) return true;
+      // Fall through to solid colours.
+    case 'stop-color': return /^(?:none|black|white|currentColor|#[\da-f]{3,8})$/i.test(v);
+    case 'id': return ['path','linearGradient','radialGradient'].includes(tag) && /^[\w-]{1,60}$/.test(v);
     case 'href': return tag==='textPath' && /^#[\w-]{1,60}$/.test(v);
     case 'stroke-linecap': case 'stroke-linejoin': case 'font-style':
     case 'font-family': case 'font-weight': case 'text-anchor': return /^[a-zA-Z0-9 ,_-]{1,90}$/.test(v);
@@ -22,7 +36,13 @@ function allowed(key:string, v:string, tag:string) {
   }
 }
 
-export function ornamentSource(encoded:string) {
+export function ornamentSource(encoded:string, base64=false) {
+  if (base64) {
+    if (encoded.length>43692) return;
+    const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+    if (data.length>32768) return;
+    return staticVector(new TextDecoder('utf-8',{fatal:true}).decode(data));
+  }
   if (encoded.length>32768) return;
   return staticVector(decodeURIComponent(encoded));
 }
@@ -43,6 +63,9 @@ function staticVector(xml:string) {
     if (unknown.trim()) return;
     style.remove();
   }
+  // Purely descriptive editor metadata has no effect on a raster image.
+  for (const key of ['role','aria-label','aria-hidden']) root.removeAttribute(key);
+  if (!fills.size) root.removeAttribute('class');
   root.removeAttribute('id');
   root.removeAttribute('data-name');
   for (const node of nodes) {
@@ -57,6 +80,11 @@ function staticVector(xml:string) {
     for (const a of Array.from(node.attributes)) {
       if (!allowed(a.name,a.value,node.tagName)) return;
     }
+  }
+  if (!root.hasAttribute('viewBox')) {
+    const w=root.getAttribute('width'),h=root.getAttribute('height');
+    if (!w || !h || !/^\d{1,3}$/.test(w) || !/^\d{1,3}$/.test(h)) return;
+    root.setAttribute('viewBox','0 0 '+w+' '+h);
   }
   const [, ,w,h]=(root.getAttribute('viewBox')||'').split(/\s+/).map(Number);
   if (!(w>0&&h>0&&w<=512&&h<=512)) return;
@@ -86,19 +114,29 @@ async function raster(shape:ReturnType<typeof ornamentSource>, signal:AbortSigna
 }
 
 export async function inlineOrnaments(css:string, signal:AbortSignal) {
-  const entries:string[]=[];
-  const rewritten=css.replace(/url\(\s*(["'])data:image\/svg\+xml(?:;charset=utf-8|;utf8)?,([^\r\n]{1,32768}?)\1\s*\)/gi,(_s, _quote, encoded:string)=>{
-    if (entries.length>=8) return 'none';
-    const i=entries.push(encoded)-1;
-    return 'var(--stn-preview-art-'+i+')';
-  });
-  let vars='',loaded=0;
-  for (const [i,encoded] of entries.entries()) {
+  // A complete toolbar, message controls and borders can use dozens of
+  // different icons. Share duplicates and bound both count and raster cost.
+  const entries=new Map<string,number>();
+  let skipped=0;
+  const rewritten=css.replace(/url\(\s*(["']?)data:image\/svg\+xml(?:;charset=utf-8|;utf8)?(;base64)?,([^\r\n]{1,43692}?)\1\s*\)/gi,
+    (_,quote,base64,encoded:string)=>{
+      const key=(base64?'b':'u')+encoded;
+      if (!entries.has(key)) {
+        if (entries.size>=48) { skipped++; return 'none'; }
+        entries.set(key,entries.size);
+      }
+      return 'var(--stn-preview-art-'+entries.get(key)+')';
+    });
+  let vars='',loaded=0,pixels=0;
+  for (const [key,i] of entries) {
     if (signal.aborted) break;
     try {
-      const png=await raster(ornamentSource(encoded),signal);
+      const shape=ornamentSource(key.slice(1),key[0]==='b');
+      if (!shape || pixels+shape.w*shape.h>8*1024*1024) continue;
+      pixels+=shape.w*shape.h;
+      const png=await raster(shape,signal);
       if (png) {vars+='--stn-preview-art-'+i+':url("'+png+'");';loaded++;}
     } catch { /* A bad ornament must not prevent the remaining sheet from loading. */ }
   }
-  return {css:rewritten, styles:vars?':root{'+vars+'}':'',loaded,skipped:entries.length-loaded};
+  return {css:rewritten, styles:vars?':root{'+vars+'}':'',loaded,skipped:skipped+entries.size-loaded};
 }

@@ -126,7 +126,7 @@ export async function readThumbFile(s:Session,source:unknown,name:string,rev:str
       const bytes=Uint8Array.from(atob(data.data),c=>c.charCodeAt(0));
       if (!validThumb(bytes,data.type)) return null;
       return {image:new Blob([bytes],{type:data.type}),partial:data.partial,
-        artwork:Number.isInteger(data.artwork) && data.artwork>=0 && data.artwork<=32 ? data.artwork : 0};
+        artwork:Number.isInteger(data.artwork) && data.artwork>=0 && data.artwork<=72 ? data.artwork : 0};
     });
   } catch { return null; }
 }

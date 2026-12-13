@@ -15,7 +15,7 @@ type Row = { key: string; revision: string; at: number; image: Blob; partial?:bo
 const limit = 1024, maxBytes = 36 * 1024;
 // Bump when the preview renderer changes: stale images must not be shown or
 // counted as complete by the on-demand batch, even for unchanged theme files.
-const scene = 'native-chat-150x360-assets-v5';
+const scene = 'native-chat-150x360-assets-v6';
 
 // Exactly the names written by PreviewSection on the authenticated host.
 // Reject absolute, encoded, query-bearing and non-StarPort file paths.

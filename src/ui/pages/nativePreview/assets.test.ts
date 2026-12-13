@@ -1,5 +1,5 @@
 import { describe,it,expect,vi,afterEach } from 'vitest';
-import { boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
+import { pngPoster, boundedFrame, validTrueType, fontCandidates, loadPreviewAssets, previewAssetHosts, staticAssetUrl, staticImage, validWoff2 } from './assets';
 
 const sheet='https://font.example.org/font/result.css';
 const image='https://cdn.example.org/a.png';
@@ -264,5 +264,57 @@ describe('static frame formats',()=>{
     const result=await loadPreviewAssets(['webp','gif'].map(ext=>'a{background:url('+image.replace('png',ext)+')}').join(''),new AbortController().signal);
     expect(result.displayImages).toEqual([]);
     expect(result.skipped).toBe(2);
+  });
+});
+
+describe('decorated theme compatibility',()=>{
+  it('canonicalizes Chinese paths, deduplicates raw and encoded aliases and keeps the origin opt-in',async()=>{
+    const path='https://img.example.org/绘本/01-小猫%20🌙.webp';
+    const url=new URL(path).href;
+    const css=':root{--a:url("'+path+'");--b:url('+url+')}';
+    const request=vi.fn(async(_url:string)=>response(png,'image/png'));
+    vi.stubGlobal('fetch',request);
+    expect(previewAssetHosts(css)).toEqual(['img.example.org']);
+    await loadPreviewAssets(css,new AbortController().signal,[]);
+    expect(request).not.toHaveBeenCalled();
+    await loadPreviewAssets(css,new AbortController().signal,previewAssetHosts(css));
+    expect(request.mock.calls.map(([u])=>u)).toEqual([url]);
+    const r=await loadPreviewAssets(css.replaceAll('.webp','.png'),new AbortController().signal);
+    expect(r.css.match(/var\(--stn-preview-img-0\)/g)).toHaveLength(2);
+    expect(r.imageCount).toBe(1);
+    for (const bad of ['a%2Fb','%2e%2E','%252f','a%3Fb','a%23b','%00','%5c','%ef%bf','a%0ab','..','a%22b','%C0%AF']) {
+      expect(staticAssetUrl('https://img.example.org/'+bad+'/cat.webp')).toBeUndefined();
+    }
+  });
+  it('discloses the fixed Google pair separately from other sheet and gallery hosts',()=>{
+    const css='@import "https://fonts.googleapis.com/css2?family=Lora";'+input+
+      'b{mask:url(https://icons.example.org/star.svg)}a{background:url(https://extra.example.org/bg.png)}';
+    expect(previewAssetHosts(css)).toEqual(['fonts.googleapis.com','font.example.org','cdn.example.org','icons.example.org','fonts.gstatic.com']);
+  });
+  it('extracts a static PNG from animation chunks without rewriting the source',()=>{
+    const chunks=['acTL','fcTL','fdAT'].map(tag=>[0,0,0,0,...new TextEncoder().encode(tag),0,0,0,0]);
+    const animated=new Uint8Array([...png.slice(0,33),...chunks.flat(),...png.slice(33)]);
+    expect(staticImage(animated,'image/png')).toBe(false);
+    expect(pngPoster(animated)).toEqual(png);
+    expect(pngPoster(animated.slice(0,-1))).toBeUndefined();
+    expect(pngPoster(png)).toBe(png);
+  });
+  it('lets an interactive cold start finish beyond the batch deadline and still respects close',async()=>{
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{
+        await new Promise<void>((resolve,reject)=>{
+          const timer=setTimeout(resolve,14000);
+          init.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('closed','AbortError'));});
+        });
+        return response(png,'image/png');
+      });
+      const run=(c:AbortController)=>loadPreviewAssets('a{background:url('+image+')}',c.signal,['cdn.example.org'],'viewer');
+      const c=new AbortController(), pending=run(c);
+      await vi.advanceTimersByTimeAsync(14010);
+      expect((await pending).imageCount).toBe(1);
+      const stopped=run(c);c.abort();
+      expect(await stopped).toMatchObject({imageCount:0,displayImages:[]});
+    } finally {vi.useRealTimers();}
   });
 });

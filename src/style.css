@@ -13427,7 +13427,15 @@ html.stn-look .stn-theme-undo-bar {
 }
 
 /* 主题美化 V2：当前使用 Hero + 内置 3 列 + 可点击色块 + 全屏背景图库 */
+.stm-look-hero-card { container-type: inline-size; }
+.stm-look-hero-card .stm-lib-card-head { flex-wrap: wrap; }
+.stm-look-hero-card .stm-lib-card-title { white-space: nowrap; }
+@container (max-width: 330px) {
+  .stm-look-hero-card .stm-lib-card-title-wrap > :not(h3) { display: none; }
+}
+
 .stm-look-hero-box {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -13484,10 +13492,40 @@ html.stn-look .stn-theme-undo-bar {
 }
 
 .stm-look-hero-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
   font-size: 12px;
   color: var(--t2);
 }
 
+/* 详情覆盖整张主题卡，两个调整按钮仍各自响应。 */
+.stm-look-hero-detail {
+  position: static;
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--stnd-accent);
+  cursor: pointer;
+}
+.stm-look-hero-detail::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+@container (max-width: 250px) {
+  .stm-look-hero-sub:has(.stm-look-hero-detail) > span { display: none; }
+}
+.stm-look-hero-detail:focus-visible { outline: none; }
+.stm-look-hero-detail:focus-visible::after {
+  outline: 2px solid var(--stnd-accent);
+}
+.stm-look-hero-jumps > button { position: relative; z-index: 1; }
 .stm-look-hero-jumps {
   display: flex;
   flex-wrap: wrap;
