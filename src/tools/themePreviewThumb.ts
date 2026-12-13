@@ -67,6 +67,18 @@ export function preferRemote(local:Saved|undefined, remote:Saved) {
 }
 function keyFor(t: StTheme, owner: string) { return JSON.stringify([owner, t.source, t.name]); }
 
+// An opaque, ordered-batch fingerprint only. It never authorizes a file
+// read; image lookups still require the full owner, source and revision.
+export function batchItemId(t:StTheme) {
+  const text=JSON.stringify([t.source,t.name,remoteRevision(t,revision(t)),!!sourceFor('theme',t.name).preview]);
+  let a=2166136261,b=5381;
+  for (let i=0;i<text.length;i++) {
+    a=Math.imul(a^text.charCodeAt(i),16777619);
+    b=Math.imul(b,33)^text.charCodeAt(i);
+  }
+  return (a>>>0).toString(36)+'-'+(b>>>0).toString(36);
+}
+
 let opening: Promise<IDBDatabase> | undefined;
 function open() {
   return opening ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -157,32 +169,74 @@ export function observeThumb(t: StTheme, owner: string, callback: (image?: Blob,
 
 type Problem = {index:number; name:string; reason:string};
 export interface ThumbnailProgress { synced?:number; hdSaved?:number; localOnly?:number; problems?: Problem[]; total: number; done: number; generated: number; partial: number; skipped: number; failed: number }
-type Outcome = 'generated' | 'partial' | 'skipped' | 'failed';
+type Outcome = 'generated' | 'partial' | 'skipped' | 'failed' | 'keptPartial';
+type BatchOptions = {retry?:boolean; resume?:ThumbnailProgress};
+type Lookup = {key:string; rev:string; remote:Saved|undefined|null};
 
 function usable(row: Row | undefined, rev: string): boolean {
   return !!row && row.revision === rev && row.image instanceof Blob && row.image.size > 0 &&
     row.image.size <= maxBytes && /^image\/(webp|png)$/.test(row.image.type);
 }
 
+// Only same-account thumbnails, never artwork or HD. Short windows let
+// readThumbFile coalesce /verify calls on a fresh browser. Re-read the
+// live local row inside the queue: a single preview may have saved it.
+async function lookupThumb(t:StTheme,owner:string,signal:AbortSignal):Promise<Lookup|undefined> {
+  if (signal.aborted || owner!==thumbOwner() || sourceFor('theme',t.name).preview) return;
+  const key=keyFor(t,owner), rev=revision(t);
+  const local=await read(key).catch(()=>undefined);
+  const valid=()=>!signal.aborted && owner===thumbOwner() && !sourceFor('theme',t.name).preview;
+  if (!valid()) return;
+  if (local?.synced && !local.partial && usable(local,rev)) return {key,rev,remote:undefined};
+  const remote=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,rev));
+  return {key,rev,remote};
+}
+
 async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | undefined, owner: string,
                         signal: AbortSignal, hosts: readonly string[], prepared?: Prepared,
-                        explain?: (reason:string)=>void, sync?: (ok:boolean)=>void, savedHD?:()=>void, batch?:BatchPictures): Promise<Outcome | undefined> {
+                        explain?: (reason:string)=>void, sync?: (ok:boolean)=>void, savedHD?:()=>void, batch?:BatchPictures,
+                        prior?: Promise<Lookup|undefined>, retry=false): Promise<Outcome | undefined> {
   const cancelled = () => signal.aborted;
   if (cancelled()) return;
   if (!owner || owner !== thumbOwner()) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
   const key = keyFor(t, owner);
-  const existing = await read(key).catch(() => undefined);
+  const lookup=await prior;
+  if (cancelled() || owner!==thumbOwner()) return;
+  let existing = await read(key).catch(() => undefined);
   if (cancelled() || owner !== thumbOwner()) return;
   const rev = revision(t);
-  async function syncRow(row:Row) {
+  if (sourceFor('theme',t.name).preview) return 'skipped';
+  if (lookup && (lookup.key!==key || lookup.rev!==rev)) return 'failed';
+  async function syncRow(row:Row, local=true) {
     if (row.synced) return true;
     const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
     const serverRev=remoteRevision(t,rev);
     const ok=await saveThumbFile({owner,valid},t.source,t.name,serverRev,row,signal);
     if (ok && valid()) await write({...row,synced:true}).catch(()=>{});
-    sync?.(ok);
+    if (ok || local) sync?.(ok);
     return ok;
+  }
+  if (prior) {
+    const local=existing && usable(existing,rev) ? existing : undefined;
+    const remote=lookup?.remote;
+    if (remote && preferRemote(local,remote)) {
+      existing={key,revision:rev,at:Date.now(),...remote,synced:true};
+      await write(existing).catch(()=>{});
+      if (cancelled() || owner!==thumbOwner() || sourceFor('theme',t.name).preview || revision(t)!==rev) return;
+      listeners.forEach(fn=>fn(key,existing));
+    } else existing=local;
+    // A usable thumbnail is sufficient. Leave missing HD to single
+    // preview and incomplete artwork to the explicit Retry action.
+    if (existing && (!existing.partial || !retry)) {
+      if (!existing.synced) {
+        if (remote===null || !lookup) sync?.(false);
+        else if (remote && !preferRemote(remote,existing)) await write({...existing,synced:true}).catch(()=>{});
+        else await syncRow(existing);
+      }
+      if (existing.partial) { explain?.('已保留原图，可重试缺少的素材'); return 'keptPartial'; }
+      return 'skipped';
+    }
   }
   // Migration is opt-in via a preview or batch action, never on list mount.
   if (existing && usable(existing, rev) && !existing.partial && existing.hdSynced) {
@@ -198,7 +252,7 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   if (cancelled() || owner !== thumbOwner()) return;
   // A second browser may have only part of the artwork, or no local
   // thumbnail yet. Never downgrade a complete account file on that basis.
-  let verified=true;
+  let verified=!prior || (!!lookup && lookup.remote!==null);
   if (result?.issue) {
     const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
     const remote=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,rev));
@@ -234,8 +288,8 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   const local=await write(row).then(()=>true,()=>false);
   if (owner !== thumbOwner()) return;
   listeners.forEach(fn => fn(key, row));
-  const synced=verified && await syncRow(row);
-  if (!verified) sync?.(false);
+  const synced=verified && await syncRow(row,local);
+  if (!verified && local) sync?.(false);
   // Both entry points save the same decoded frame. Only promote HD after
   // accepting this thumbnail, never a rejected or superseded partial.
   if (synced && result.hd && !cancelled()) {
@@ -362,37 +416,44 @@ export async function cacheThemePreview(t: StTheme, palette: Palette, signal: Ab
   return message;
 }
 
-// No prefetch: only the item currently being processed may request artwork.
+// Only the item currently being processed may request third-party artwork.
 // Cancellation propagates down to the in-flight fetch and drops unfinished data.
 export async function generateThemeThumbnails(themes: readonly StTheme[], paletteFor: (theme: StTheme) => Palette | undefined,
-  signal: AbortSignal, progress: (state: ThumbnailProgress) => void, displayedHosts: readonly string[]): Promise<void> {
+  signal: AbortSignal, progress: (state: ThumbnailProgress) => void, displayedHosts: readonly string[],
+  options: BatchOptions = {}): Promise<void> {
   const owner = thumbOwner(), items = [...themes], hosts = [...displayedHosts];
   const pictures = previewPictures(owner);
-  const state: ThumbnailProgress = { total: items.length, done: 0, generated: 0, partial: 0, skipped: 0, failed: 0 };
+  const state: ThumbnailProgress = options.resume?.total===items.length ? {...options.resume}
+    : { total: items.length, done: 0, generated: 0, partial: 0, skipped: 0, failed: 0 };
   progress({...state});
   if (!owner && !signal.aborted) {
     progress({...state, done: items.length, failed: items.length});
     return;
   }
-  for (const theme of items) {
+  let probes:Promise<Lookup|undefined>[]=[];
+  while (state.done<items.length) {
     if (signal.aborted || owner !== thumbOwner()) break;
-    // Give keystrokes and chat updates a frame before starting another theme.
-    await new Promise<void>(resolve => {
-      if (typeof requestIdleCallback==='function') requestIdleCallback(()=>resolve(),{timeout:160});
-      else setTimeout(resolve,16);
-    });
+    const theme=items[state.done];
+    if (!probes.length) {
+      // Don't charge an idle frame per cached image. Limit speculative
+      // reads to a small block and keep rendering strictly sequential.
+      await new Promise<void>(resolve=>setTimeout(resolve,0));
+      if (signal.aborted || owner!==thumbOwner()) break;
+      probes=items.slice(state.done,state.done+12).map(t=>lookupThumb(t,owner,signal).catch(()=>undefined));
+    }
+    const prior=probes.shift()!;
     let reason = '未能生成或保存预览图';
     const explain = (message:string) => { reason=message; };
     const result = await queue(signal, child => generate(theme, paletteFor, owner, child, hosts, undefined,
       explain, ok => {
         const field=ok ? 'synced' : 'localOnly';
         state[field]=(state[field] ?? 0)+1;
-      }, ()=>{state.hdSaved=(state.hdSaved??0)+1;}, pictures), explain);
+      }, ()=>{state.hdSaved=(state.hdSaved??0)+1;}, pictures, prior, options.retry), explain);
     if (!result) break;
-    if (result === 'partial' || result === 'failed') {
+    if (result === 'partial' || result === 'failed' || result==='keptPartial') {
       state.problems = [...(state.problems ?? []), {index:state.done, name:theme.name, reason}];
     }
-    state[result]++;
+    state[result==='keptPartial' ? 'skipped' : result]++;
     state.done++;
     progress({...state});
   }

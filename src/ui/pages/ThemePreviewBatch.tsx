@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { StTheme } from '../../look/look';
-import { batchPreviewHosts, generateThemeThumbnails, thumbOwner, type ThumbnailProgress } from '../../tools/themePreviewThumb';
+import { batchItemId, batchPreviewHosts, generateThemeThumbnails, thumbOwner, type ThumbnailProgress } from '../../tools/themePreviewThumb';
+import { batchJournal } from '../../tools/themeBatchProgress';
 import { previewStyle } from './ThemePreviewStyle';
 import { themeModsMap } from '../../tools/studio/themeStudio';
 import './ThemePreviewBatch.css';
@@ -45,6 +46,8 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
   const [hosts, setHosts] = useState<string[]>();
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
+  const journal = useRef<ReturnType<typeof batchJournal>>();
+  const retry = useRef<number[]>();
   const [phase, setPhase] = useState<'ready'|'running'|'stopping'|'done'|'stopped'|'error'>('ready');
   const [progress, update] = useState<ThumbnailProgress>({ total:0, done:0, generated:0, partial:0, failed:0, skipped:0 });
   const busy = phase === 'running' || phase === 'stopping';
@@ -81,16 +84,28 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
   useEffect(() => {
     // This is local CSS inspection, not a request. Yield between large files.
     const names = new Set<string>();
+    const ids:string[]=[];
     let i = 0;
     function scan() {
       try {
         const until = performance.now() + 8;
         while (i < themes.length) {
-          for (const host of batchPreviewHosts([themes[i++]!])) names.add(host);
+          const theme=themes[i++]!;
+          for (const host of batchPreviewHosts([theme])) names.add(host);
+          ids.push(batchItemId(theme));
           if (performance.now() >= until) break;
         }
         if (i < themes.length) timer = window.setTimeout(scan, 0);
-        else setHosts([...names]);
+        else {
+          journal.current=batchJournal(owner,selected,ids);
+          const saved=journal.current.restore(themes);
+          if (saved && owner===thumbOwner()) {
+            retry.current=saved.retry;
+            update(saved.progress);
+            setPhase('stopped');
+          }
+          setHosts([...names]);
+        }
       } catch { setPhase('error'); }
     }
     let timer = window.setTimeout(scan, 0);
@@ -104,23 +119,28 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
     } else close();
   };
 
-  const scope = useRef(themes);
   async function start() {
     if (active.current || !themes.length || !hosts) return;
     if (!owner || owner !== thumbOwner()) { setPhase('error'); return; }
-    const items = phase === 'done' && progress.problems?.length
-      ? progress.problems.map(({index}) => scope.current[index]) : themes;
-    scope.current = items;
+    if (phase==='done' && progress.problems?.length) {
+      const prior=retry.current;
+      retry.current=progress.problems.map(({index})=>prior?.[index]??index);
+    }
+    const items=retry.current?.map(index=>themes[index])??themes;
+    const resume=phase==='stopped' ? progress : undefined;
     const controller = new AbortController();
     active.current = controller;
     setPhase('running');
     minimize(true);
-    let count = 0;
+    let count = resume?.done??0;
     try {
       await generateThemeThumbnails(items, paletteFor, controller.signal, next => {
         count = next.done;
-        if (active.current === controller) update(next);
-      }, hosts);
+        if (active.current === controller && owner===thumbOwner()) {
+          journal.current?.save(next,retry.current);
+          update(next);
+        }
+      }, hosts, {resume,retry:!!retry.current});
       if (active.current === controller) {
         setPhase(count === items.length ? 'done' : controller.signal.aborted ? 'stopped' : 'error');
       }
@@ -197,7 +217,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           </details>
         )}
         {!!themes.length && <>
-          <p>预览图会自动保存。生成期间可以继续聊天，点浮窗查看进度或停止。刷新或关闭页面会中断生成。</p>
+          <p>已有预览图会跳过，只生成缺少的。点浮窗可查看进度或停止。刷新后再打开这里，可以继续。</p>
         </>}
       </> : <>
         <div class="pb-status">
@@ -208,8 +228,8 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
         {busy && <p>收起后可继续聊天。停止后会保留已生成的预览图。</p>}
         {!busy && !!progress.synced && <p>酒馆已保存 {progress.synced} 张缩略图，本次新增 {progress.hdSaved??0} 张高清图。</p>}
         {!busy && !!progress.localOnly && <p>有 {progress.localOnly} 套未同步到酒馆，可再次批量生成补存。</p>}
-        {!busy && !!partial && <p>其中 {partial} 套可重试。</p>}
-        {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
+        {!busy && !!progress.problems?.length && <p>缺少素材或生成失败的主题可单独重试。</p>}
+        {phase === 'stopped' && <p>已保留上次进度，还有 {total - done} 套未处理。</p>}
         {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
         {!busy && !!progress.problems?.length &&
           <details class="pb-hosts"><summary>查看待重试的主题</summary>
@@ -221,6 +241,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           {phase === 'ready' && themes.length ? '取消' : busy ? '停止生成' : '知道了'}
         </button>
         {busy && <button type="button" onClick={()=>minimize(true)}>收起</button>}
+        {phase === 'stopped' && done<total && <button type="button" onClick={() => void start()}>继续剩余</button>}
         {phase === 'done' && !!progress.problems?.length && <button type="button" onClick={() => void start()}>重试 {progress.problems.length} 套</button>}
         {phase === 'ready' && !!themes.length && <button type="button" disabled={!hosts} onClick={() => void start()}>{hosts ? '后台生成' : '准备中…'}</button>}
       </div>
