@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 /**
  * NovelAI Vibe 氛围参考库面板（嵌在「全局 › 生图」NovelAI 模式下）：
  * - 支持上传本地参考图自动调 `/ai/encode-vibe` 编码、导入 `.naiv4vibe` / `.naiv4vibebundle`、导出 `.naiv4vibe`；
@@ -478,7 +479,7 @@ export function VibeSection() {
           </div>
         </div>
         <div class="sp-im-row" style={{gap:6}}>
-          <input class="sp-im-input" style={{background:'var(--im-card)'}} value={groupQuery} onInput={e=>setGroupQuery(e.currentTarget.value)}
+          <SearchField class="sp-im-input" style={{background:'var(--im-card)'}} value={groupQuery} onSearch={setGroupQuery}
             placeholder={`搜索 ${groups.length} 个分组名称…`}/>
           <div class="sp-im-seg blue" style={{width:104,flexShrink:0}} role="group" aria-label="筛选分组">
             <button type="button" aria-pressed={!pinnedOnly} onClick={()=>setPinnedOnly(false)}>全部</button>
@@ -517,7 +518,7 @@ export function VibeSection() {
       {assignGroup && <IllustMobileSheet title={`归类到「${assignGroup}」`} onClose={()=>setAssignGroup(undefined)}
         footer={<button type="button" class="sp-im-btn primary" onClick={()=>setAssignGroup(undefined)}>完成归类</button>}>
         <div class="sp-im-card" style={{gap:7}}>
-          <input class="sp-im-input" value={assignQuery} onInput={e=>setAssignQuery(e.currentTarget.value)} placeholder="搜索要归类的 Vibe 名称…"/>
+          <SearchField class="sp-im-input" value={assignQuery} onSearch={setAssignQuery} placeholder="搜索要归类的 Vibe 名称…"/>
           <div class="sp-im-sub">勾选即归入「{assignGroup}」，取消勾选则退回未分组：</div>
           {assignable.map(v=>
             <label key={v.id} class="sp-im-item">

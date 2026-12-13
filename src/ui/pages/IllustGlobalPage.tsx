@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
 import { directorAddressChanged, missingShared, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../../tools/studio/sharedApi';
@@ -4387,12 +4388,11 @@ export function IllustGlobalPage() {
                 )}
 
                 <div class="stm-style-toolbar">
-                  <input
-                    type="search"
+                  <SearchField type="search"
                     class="text_pole stn-input stm-style-search"
                     placeholder={`搜索 ${presets.length} 条画师串、标签、正面词或名称…`}
                     value={styleQuery}
-                    onInput={(e) => setStyleQuery((e.currentTarget as HTMLInputElement).value)}
+                    onSearch={setStyleQuery}
                   />
                   <div class="stm-style-view-seg" role="group" aria-label="画风库显示样式">
                     <button

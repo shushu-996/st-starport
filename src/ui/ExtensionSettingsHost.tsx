@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { mountNativeExtensionSettings, type ExtSettingsMountSession } from '../core/extSettingsMount';
 
@@ -51,12 +52,11 @@ export function ExtensionSettingsHost({
   return (
     <div class="stm-ext-settings-host">
       <div class="stm-ext-settings-toolbar">
-        <input
-          type="search"
+        <SearchField type="search"
           class="text_pole stn-input"
           placeholder="搜索扩展功能设置（如：酒馆助手、总结、向量、正则、快速回复）…"
           value={query}
-          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+          onSearch={setQuery}
         />
         {query.trim() && matchCount !== null && (
           <small class="stn-muted">匹配 {matchCount} 项</small>

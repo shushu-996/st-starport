@@ -1,3 +1,4 @@
+import { bindSearchInput } from '../core/searchInput';
 import { activateChatPreset } from '../st/presetSwitch';
 import './stitcher.css';
 import { detectDynamicMemoryWorldEntry } from '../core/ecosystem';
@@ -582,12 +583,12 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
 
     let creating = groups.length === 0;
     let selectedIndex = creating ? -1 : 0;
-    const indexedGroups = groups.map((group, index) => ({ ...group, index }));
+    const indexedGroups = groups.map((group, index) => ({ ...group, index, searchName: group.name.toLowerCase() }));
 
     const renderList = () => {
       const searchQuery = searchEl?.value.trim() ?? '';
       const q = searchQuery.toLowerCase();
-      const filtered = indexedGroups.filter((group) => group.name.toLowerCase().includes(q));
+      const filtered = indexedGroups.filter((group) => group.searchName.includes(q));
       if (!filtered.some((group) => group.index === selectedIndex)) selectedIndex = -1;
 
       if (groups.length === 0) {
@@ -658,7 +659,7 @@ function promptBaibaiGroupPicker({ selectedItems, groups }) {
     });
     dialog.addEventListener('close', () => finish(null), { once: true });
 
-    searchEl?.addEventListener('input', () => {
+    bindSearchInput(searchEl, () => {
       renderList();
       syncSelection();
     });

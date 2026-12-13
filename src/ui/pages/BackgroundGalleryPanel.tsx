@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { useCardLocal } from './CardLocalNav';
 /**
  * 星航台 › 主题美化 › 背景画廊：
@@ -204,12 +205,11 @@ export function BackgroundGalleryPanel() {
         )}
 
         <div class="stm-bg-toolbar">
-          <input
-            type="search"
+          <SearchField type="search"
             class="text_pole stn-input"
             placeholder={`搜索 ${files.length} 张背景图名称…`}
             value={query}
-            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+            onSearch={setQuery}
           />
           <select
             class="text_pole stn-select stm-bg-fit-select"

@@ -1,3 +1,4 @@
+import { bindSearchInput } from '../core/searchInput';
 /**
  * 酒馆原生 7 大顶栏抽屉（预设 / 扩展 / API / 人设 / 世界书 / 设置 / 背景）的非破坏式交互增强：
  * 1. 保留酒馆全部原生 DOM 节点、事件监听与第三方插件注入块，绝不搬移受酒馆 jQuery 显隐控制的表单节点；
@@ -211,23 +212,25 @@ function installExtensionsSearch(): void {
     countEl.textContent = q ? `${shown} / ${total} 项` : `共 ${total} 项`;
   };
 
-  input.addEventListener('input', applyFilter);
+  bindSearchInput(input, applyFilter);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && input.value) {
+    if (e.key === 'Escape' && !e.isComposing && input.value) {
       e.stopPropagation();
       input.value = '';
-      applyFilter();
+      input.dispatchEvent(new Event('input'));
     }
   });
   clearBtn.addEventListener('click', () => {
     input.value = '';
-    applyFilter();
+    input.dispatchEvent(new Event('input'));
     input.focus();
   });
 
   resetExtSearch = () => {
-    if (input.value) input.value = '';
-    applyFilter();
+    if (input.value) {
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+    } else applyFilter();
   };
 
   applyFilter();

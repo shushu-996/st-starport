@@ -18,8 +18,10 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     // Single dynamic expand/collapse all toggle
     expect(libTsx).toContain("{allFoldersExpanded ? '全部收起' : '全部展开'}");
     // IME composition protection in unified search component
-    expect(libTsx).toContain('onCompositionStart=');
-    expect(libTsx).toContain('onCompositionEnd=');
+    const field = await loadText('../ui/SearchField.tsx');
+    expect(libTsx).toContain('<SearchField type="search"');
+    expect(field).toContain('onCompositionStart=');
+    expect(field).toContain('onCompositionEnd=');
     expect(libTsx).not.toContain('autoFocus');
     // Preset list must NOT call presetRegexCount() or presetPromptGroupCount() per row
     expect(toolboxTsx).not.toContain('presetRegexCount(');

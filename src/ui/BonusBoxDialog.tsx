@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 import type { ComponentChildren, Ref } from 'preact';
 import './bonusBoxMobile.css';
 import { MoreMenu } from './Menu';
@@ -829,7 +830,7 @@ export default function BonusBoxDialog() {
                     <option value="">全部已启用分类（惊喜混抽）</option>
                     {categories.map(c => <option key={c.id} value={c.id}>{c.name}{c.isNsfw ? '（私密）' : ''}</option>)}
                   </select> : <>
-                    <input type="search" placeholder="搜索特典名称或提示词…" value={manualSearch} onInput={e => setManualSearch(e.currentTarget.value)} />
+                    <SearchField type="search" placeholder="搜索特典名称或提示词…" value={manualSearch} onSearch={setManualSearch} />
                     {manualThemeIds.length > 0 && <div class="bb-wrap">{manualThemeIds.map((id, index) => {
                       const hit = resolvedThemes.find(t => t.id === id);
                       return hit && <button class="bb-chip" key={id} onClick={() => toggleManualTheme(id)}>#{index+1} {hit.name} ×</button>;
@@ -899,8 +900,8 @@ export default function BonusBoxDialog() {
           </div>
         </> : <>
           <div class="bb-card bb-tools">
-            <input type="search" placeholder="搜索特典名称或提示词…" value={libQuery}
-              onInput={e => changeLibQuery(e.currentTarget.value)} />
+            <SearchField type="search" placeholder="搜索特典名称或提示词…" value={libQuery}
+              onSearch={changeLibQuery} />
             <div class="bb-seg bb-filter">
               {([['all','全部'], ['enabled','已启用'], ['disabled','已停用'], ['custom','自建']] as const).map(([id, label]) =>
                 <button key={id} aria-pressed={libFilter === id} title={id === 'custom' ? '自建或已修改的词条' : label}
@@ -1534,12 +1535,11 @@ export default function BonusBoxDialog() {
                   </div>
                 ) : (
                   <div class="stm-bonus-manual-picker">
-                    <input
-                      type="search"
+                    <SearchField type="search"
                       class="text_pole stn-input"
                       placeholder={`搜索 ${resolvedThemes.length} 套特典名称或提示词（点选 1～3 套直接开拍）…`}
                       value={manualSearch}
-                      onInput={(e) => setManualSearch((e.currentTarget as HTMLInputElement).value)}
+                      onSearch={setManualSearch}
                     />
                     {manualThemeIds.length > 0 && (
                       <div class="stm-bonus-cast-chips">
@@ -1624,12 +1624,11 @@ export default function BonusBoxDialog() {
             /* ==================== Tab 2: 特典词库管理（块级单层滚动 + 分类吸顶 + 批量操作） ==================== */
             <>
               <div class="stm-lib-toolbar stm-bonus-lib-toolbar">
-                <input
-                  type="search"
+                <SearchField type="search"
                   class="text_pole stn-input"
                   placeholder={`搜索 ${resolvedThemes.length} 套特典名称或提示词…`}
                   value={libQuery}
-                  onInput={e => changeLibQuery(e.currentTarget.value)}
+                  onSearch={changeLibQuery}
                 />
                 <div class="stm-style-view-seg">
                   {(

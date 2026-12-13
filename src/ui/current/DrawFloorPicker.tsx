@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DrawSheet } from './DrawSheet';
 import { drawFloorExcerpt, drawFloors, searchDrawFloors } from './drawFloors';
@@ -56,8 +57,8 @@ function FloorList({ chat, extraTags, picked, latest, onPick }: Props) {
   }}>
     <div class="stm-current-search">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-      <input type="search" value={query} placeholder="搜索楼层号、名字或正文" aria-label="搜索配图楼层"
-        onInput={e => setQuery(e.currentTarget.value)} />
+      <SearchField type="search" value={query} placeholder="搜索楼层号、名字或正文" aria-label="搜索配图楼层"
+        onSearch={setQuery} />
       {query && <button type="button" aria-label="清空搜索" class="stm-current-icon"
         onClick={() => setQuery('')}><i class="fa-solid fa-xmark" /></button>}
     </div>

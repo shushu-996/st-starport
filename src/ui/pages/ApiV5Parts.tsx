@@ -1,32 +1,19 @@
+import { SearchField } from '../SearchField';
 import { useCardOverlay } from './CardLocalNav';
 import { type ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 
 export function ApiSearch({ value, onChange, placeholder, disabled = false }: {
   value: string; onChange: (value: string) => void; placeholder: string; disabled?: boolean;
 }) {
-  const [draft, setDraft] = useState(value);
-  const composing = useRef(false);
-  useEffect(() => { if (!composing.current) setDraft(value); }, [value]);
   return (
     <label class="stm-api-v5-search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4.5 4.5" />
       </svg>
-      <input type="search" aria-label={placeholder} placeholder={placeholder} value={draft} disabled={disabled}
-        onCompositionStart={() => { composing.current = true; }}
-        onCompositionEnd={(event) => {
-          composing.current = false;
-          const next = event.currentTarget.value;
-          setDraft(next);
-          onChange(next);
-        }}
-        onInput={(event) => {
-          const next = event.currentTarget.value;
-          setDraft(next);
-          if (!composing.current) onChange(next);
-        }} />
+      <SearchField type="search" aria-label={placeholder} placeholder={placeholder} value={value}
+        disabled={disabled} onSearch={onChange} />
     </label>
   );
 }

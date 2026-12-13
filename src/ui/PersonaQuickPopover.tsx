@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 /**
  * 顶栏右上角人设头像「轻量快切浮层」：
  * - 只展示最核心的人设秒切列表、分组筛选与当前人设衣柜状态快照，绝不一股脑堆砌大段描述与世界书详情；
@@ -502,11 +503,10 @@ export function PersonaQuickPopover() {
         {allIds.length > 6 && (
           <div class="stm-pquick-search">
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-            <input
-              type="search"
+            <SearchField type="search"
               placeholder="搜人设名称或分组…"
               value={q}
-              onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
+              onSearch={setQ}
             />
           </div>
         )}

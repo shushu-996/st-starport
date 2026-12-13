@@ -1,3 +1,4 @@
+import { SearchField } from '../ui/SearchField';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { allItems, compassDrop, compassItems, defaultItems, moveItem, type CompassKey, type CompassPrefs } from '../core/compass';
 import { isTextEntryTarget } from '../core/mobileViewportGuard';
@@ -285,8 +286,8 @@ function Editor({ selected, available, done }: {
           </button>
         </div>)}
         <div class="sp-section sp-more"><b>可添加</b>不必填满所有位置</div>
-        <label class="sp-filter"><Icon id="search"/><input type="search" aria-label="搜索其他入口" placeholder="搜索其他入口" value={q}
-          onInput={e => setQ(e.currentTarget.value)}/></label>
+        <label class="sp-filter"><Icon id="search"/><SearchField type="search" aria-label="搜索其他入口" placeholder="搜索其他入口" value={q}
+          onSearch={setQ}/></label>
         <div class="sp-options">
           {choices.map(id => <button key={id} type="button" aria-label={'添加' + compassItems[id]}
             onClick={() => setDraft([...draft, id])}><Icon id={id}/>{compassItems[id]}<span>+</span></button>)}

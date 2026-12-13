@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { getIllustConfig } from '../../tools/illust/engine';
 import { useEffect, useState, useMemo } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
@@ -183,8 +184,8 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
             try { await onImport(); } catch (e) {setError((e as Error).message);} finally {setBusy(false);}
           }}>导入柏宝绘</button>}
         </div>
-        <input class="sp-im-input" aria-label="搜索连接" placeholder={`搜索 ${entries.length + sources.reduce((n,g)=>n+g.items.length,0)} 条连接（名称 / 分组 / 模型 / 地址）…`}
-          value={directorSearch} onInput={e=>setDirectorSearch(e.currentTarget.value)} />
+        <SearchField class="sp-im-input" aria-label="搜索连接" placeholder={`搜索 ${entries.length + sources.reduce((n,g)=>n+g.items.length,0)} 条连接（名称 / 分组 / 模型 / 地址）…`}
+          value={directorSearch} onSearch={setDirectorSearch} />
         <div class="sp-im-chips sp-im-api-filters">
           {['',...filters].map(group=><button key={group} type="button" class="sp-im-chip" aria-pressed={activeGroup===group}
             onClick={()=>setActiveGroup(group)}><span>{group || '全部'}</span></button>)}

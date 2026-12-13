@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildGreetingPreviewText, serializeGreetingMetaAndBody } from '../../core/greetings';
@@ -208,11 +209,10 @@ function GreetingEditor({ avatar }: { avatar: string }) {
         </div>
         <label class="stn-search stm-studio-search">
           <i class="fa-solid fa-magnifying-glass" />
-          <input
-            type="search"
+          <SearchField type="search"
             placeholder="搜索开场白标题、分组、简介或正文…"
             value={q}
-            onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
+            onSearch={setQ}
           />
         </label>
         {groups.list.length > 0 && (

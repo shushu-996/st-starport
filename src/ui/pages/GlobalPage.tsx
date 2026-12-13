@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 /**
  * 全局工具箱各标签共用的零件：一行开关、全局正则列表、加全局世界书、切预设、插件开关。
  */
@@ -438,13 +439,12 @@ export function PluginList() {
   return (
     <>
       {list.length > 8 && (
-        <input
-          type="search"
+        <SearchField type="search"
           class="text_pole stn-input"
           style={{ marginBottom: '8px' }}
           placeholder={`搜索 ${list.length} 个已安装扩展插件…`}
           value={pluginQuery}
-          onInput={(e) => setPluginQuery((e.currentTarget as HTMLInputElement).value)}
+          onSearch={setPluginQuery}
         />
       )}
       {fresh.length > 1 && (

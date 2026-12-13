@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -668,12 +669,11 @@ export function LibraryBackupModal({
         )}
 
         <div class="stm-lib-toolbar">
-          <input
-            type="search"
+          <SearchField type="search"
             class="text_pole stn-input"
             placeholder={`搜索 ${rows.length} 个词条名称、标签或描述…`}
             value={query}
-            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+            onSearch={setQuery}
           />
           <div class="stm-lib-bulk-btns">
             <button

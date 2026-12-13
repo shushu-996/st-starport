@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 /**
  * 星港共享库工作台基础设施：
  * - ImeSearchInput：全站统一的 IME 安全搜索栏（拼音组词不打断、不自动聚焦、不触发移动端面板回缩）
@@ -119,55 +120,13 @@ export function ImeSearchInput({
   className?: string;
   ariaLabel?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  const composingRef = useRef(false);
-
-  useEffect(() => {
-    if (!composingRef.current && value !== draft) {
-      setDraft(value);
-    }
-  }, [value]);
-
-  const commit = (next: string) => {
-    setDraft(next);
-    if (!composingRef.current) onSearch(next);
-  };
-
   return (
     <div class={`stm-ime-search-wrap ${className}`.trim()}>
       {SEARCH_SVG}
-      <input
-        type="search"
-        class="text_pole stn-input stm-folder-search stm-lib-search"
-        placeholder={placeholder}
-        aria-label={ariaLabel ?? placeholder}
-        value={draft}
-        onCompositionStart={() => {
-          composingRef.current = true;
-        }}
-        onCompositionEnd={(e) => {
-          composingRef.current = false;
-          const v = (e.currentTarget as HTMLInputElement).value;
-          setDraft(v);
-          onSearch(v);
-        }}
-        onInput={(e) => {
-          const v = (e.currentTarget as HTMLInputElement).value;
-          const isComp = Boolean((e as unknown as { isComposing?: boolean }).isComposing) || composingRef.current;
-          setDraft(v);
-          if (!isComp) onSearch(v);
-        }}
-      />
-      {draft && (
-        <button
-          type="button"
-          class="stm-ime-search-clear"
-          aria-label="清空搜索"
-          onClick={() => {
-            composingRef.current = false;
-            commit('');
-          }}
-        >
+      <SearchField type="search" class="text_pole stn-input stm-folder-search stm-lib-search"
+        placeholder={placeholder} aria-label={ariaLabel ?? placeholder} value={value} onSearch={onSearch} />
+      {value && (
+        <button type="button" class="stm-ime-search-clear" aria-label="清空搜索" onClick={() => onSearch('')}>
           {CLEAR_SVG}
         </button>
       )}
@@ -176,6 +135,26 @@ export function ImeSearchInput({
 }
 
 // ---------------------------------------------- BottomSheet / Picker ---
+
+function MoveDestinations({ folders, move }: { folders: string[]; move: (folder: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(40);
+  const key = query.trim().toLowerCase();
+  const matches = key ? folders.filter(folder => folder.toLowerCase().includes(key)) : folders;
+  return <>
+    {folders.length >= 6 && <ImeSearchInput value={query} placeholder="搜索目标分组…"
+      onSearch={text => { setQuery(text); setLimit(40); }} />}
+    {matches.slice(0, limit).map(folder => (
+      <button key={folder} type="button" class="stm-move-sheet-row" onClick={() => move(folder)}>
+        <span>{folder}</span>
+      </button>
+    ))}
+    {key && !matches.length && <div class="stm-lib-empty-inline">未找到该分组</div>}
+    {matches.length > limit && <button type="button" class="stm-move-sheet-row" onClick={() => setLimit(n => n + 40)}>
+      加载更多（{limit} / {matches.length}）
+    </button>}
+  </>;
+}
 
 export function BottomSheetDrawer({
   open,
@@ -191,7 +170,7 @@ export function BottomSheetDrawer({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
         e.stopPropagation();
         onClose();
       }
@@ -246,7 +225,7 @@ export function FullScreenPicker({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
         e.stopPropagation();
         onClose();
       }
@@ -790,17 +769,14 @@ export function LazyFolderList({
     () => (filters ? allNames.filter(filters[fi]?.test ?? (() => true)) : allNames),
     [allNames, filters, fi],
   );
-  const names = useMemo(() => {
-    if (!q) return baseNames;
-    return baseNames.filter((n) => {
-      if (n.toLowerCase().includes(q)) return true;
-      const v = sourceFor(kind, n);
-      if (v.author && v.author.toLowerCase().includes(q)) return true;
-      if (v.series && v.series.toLowerCase().includes(q)) return true;
-      if (v.notes && v.notes.toLowerCase().includes(q)) return true;
-      return false;
-    });
-  }, [baseNames, q, kind, sourceVersion]);
+  // 第三方主题、预设、世界书等共用。名称或来源变更才重建搜索字段。
+  const index = useMemo(() => new Map(allNames.map(name => {
+    const { author, series, notes, version } = sourceFor(kind, name);
+    return [name, { series, version, fields: [name, author, series, notes].map(v => (v || '').toLowerCase()) }] as const;
+  })), [kind, allNames, sourceVersion]);
+  const names = useMemo(() => q
+    ? baseNames.filter(name => index.get(name)?.fields.some(field => field.includes(q)))
+    : baseNames, [baseNames, q, index]);
 
   // 按系列分组 + 应用自定义文件夹/组内顺序 + 空文件夹占位（整理态也可见）
   const { manualFolders, autoGroups, singleLoose } = useMemo(() => {
@@ -811,7 +787,7 @@ export function LazyFolderList({
     );
     const by = new Map<string, string[]>();
     for (const n of names) {
-      const s = sourceFor(kind, n).series;
+      const s = index.get(n)?.series ?? '';
       const arr = by.get(s);
       if (arr) arr.push(n);
       else by.set(s, [n]);
@@ -826,7 +802,7 @@ export function LazyFolderList({
     );
     const mf = sortedSeries.map((series) => {
       const rawItems = (by.get(series) ?? []).sort(
-        (x, y) => compareVersions(sourceFor(kind, x).version, sourceFor(kind, y).version) || zhCompare(x, y),
+        (x, y) => compareVersions(index.get(x)?.version ?? '', index.get(y)?.version ?? '') || zhCompare(x, y),
       );
       return {
         series,
@@ -862,7 +838,7 @@ export function LazyFolderList({
       autoGroups: ag,
       singleLoose: sortItems(rawLoose.filter((x) => !groupedSet.has(x))),
     };
-  }, [names, kind, orderState, q, managing, viewOrder, sourceVersion, themeTimes]);
+  }, [names, index, orderState, q, managing, viewOrder, themeTimes]);
 
   const allFolderKeys = useMemo(
     () => [
@@ -893,11 +869,11 @@ export function LazyFolderList({
   const allManualFolderNames = useMemo(() => {
     const s = new Set<string>(orderState.emptyFolders);
     for (const n of allNames) {
-      const ser = sourceFor(kind, n).series;
+      const ser = index.get(n)?.series;
       if (ser) s.add(ser);
     }
     return applyCustomOrder([...s].sort((a, b) => zhCompare(a, b)), orderState.folders);
-  }, [allNames, kind, orderState]);
+  }, [allNames, index, orderState]);
 
   const createEmptyFolder = async (andMovePicked = false) => {
     const name = (await askText('新建分组', '', andMovePicked ? '新建并移入' : '创建'))?.trim();
@@ -1217,6 +1193,19 @@ export function LazyFolderList({
   const capLoose = !q && !managing && !showAllLoose && singleLoose.length > LOOSE_CAP;
   const renderedLoose = isLooseExpanded ? (capLoose ? singleLoose.slice(0, LOOSE_CAP) : singleLoose) : [];
 
+  // 按最终排序截取，保持分组内顺序和总数。整理模式保留完整拖动和多选范围。
+  const [page, setPage] = useState({ query: '', limit: 0 });
+  const limit = q && !managing ? (page.query === q ? page.limit : 40) : Infinity;
+  const shownFolders = [];
+  let remaining = limit;
+  for (const folder of manualFolders) {
+    if (remaining <= 0) break;
+    shownFolders.push({ folder, rows: remaining >= folder.items.length ? folder.items : folder.items.slice(0, remaining) });
+    remaining -= folder.items.length;
+  }
+  const shownLoose = remaining >= renderedLoose.length ? renderedLoose : renderedLoose.slice(0, Math.max(0, remaining));
+  const searchMore = limit < names.length;
+
   const listContent = (
     <div ref={(el) => { listHostRef.current = el; (org.ref as { current: HTMLDivElement | null }).current = el; }} class="stm-lib-list-flow">
       {hasAnyFolder && (
@@ -1228,7 +1217,7 @@ export function LazyFolderList({
         </div>
       )}
 
-      {manualFolders.map((f, fIdx) => {
+      {shownFolders.map(({ folder: f, rows }, fIdx) => {
         const key = `s:${f.series}`;
         const isOpen = Boolean(q) || expandedKeys.has(key);
         return (
@@ -1278,7 +1267,7 @@ export function LazyFolderList({
                 {f.items.length === 0 ? (
                   <div class="stm-folder-empty">空分组 · 整理时可勾选条目移入或直接拖入此处</div>
                 ) : (
-                  f.items.map((n, idx) => renderItemRow(n, idx, f.items.length, f.series))
+                  rows.map((n, idx) => renderItemRow(n, idx, f.items.length, f.series))
                 )}
               </div>
             )}
@@ -1308,7 +1297,7 @@ export function LazyFolderList({
         );
       })}
 
-      {(singleLoose.length > 0 || (managing && hasAnyFolder)) && (
+      {((singleLoose.length > 0 && remaining > 0) || (managing && hasAnyFolder)) && (
         <>
           {hasAnyFolder && (
             <div
@@ -1340,7 +1329,7 @@ export function LazyFolderList({
           {isLooseExpanded && (
             <>
               <div class="stm-loose-items">
-                {renderedLoose.map((n, idx) => renderItemRow(n, idx, renderedLoose.length, ''))}
+                {shownLoose.map((n, idx) => renderItemRow(n, idx, renderedLoose.length, ''))}
               </div>
               {capLoose && (
                 <button type="button" class="stn-btn stn-btn-small stm-load-more-btn" onClick={() => setShowAllLoose(true)}>
@@ -1352,6 +1341,8 @@ export function LazyFolderList({
         </>
       )}
 
+      {searchMore && <button type="button" class="stn-btn stn-btn-small stm-load-more-btn"
+        onClick={() => setPage({ query: q, limit: limit + 40 })}>加载更多（{limit} / {names.length}）</button>}
       {!names.length && (
         <div class="stm-lib-empty-inline">
           {q ? `没有匹配「${query}」的${label}` : `暂无${label}`}
@@ -1422,11 +1413,7 @@ export function LazyFolderList({
             <button type="button" class="stm-move-sheet-row" onClick={() => movePickedTo('')}>
               <span>移至未分组</span>
             </button>
-            {allManualFolderNames.map((fn) => (
-              <button key={fn} type="button" class="stm-move-sheet-row" onClick={() => movePickedTo(fn)}>
-                <span>{fn}</span>
-              </button>
-            ))}
+            <MoveDestinations folders={allManualFolderNames} move={movePickedTo} />
           </div>
         </BottomSheetDrawer>
       </div>

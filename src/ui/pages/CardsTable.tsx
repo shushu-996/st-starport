@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { createPortal, memo } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cardAddedAt, orderCardRows, type CardTableSort as Sort } from '../../core/cardTableOrder';
@@ -300,7 +301,7 @@ const SORT_KEY = 'stn-ct-sort';
 function Toolbar({ q, setQ, sort, setSort, count }: { q: string; setQ: (v: string) => void; sort: Sort; setSort: (v: Sort) => void; count: number }) {
   return (
     <div class="stn-ct-bar">
-      <input class="text_pole stn-ct-search" type="search" placeholder="搜索角色" value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} />
+      <SearchField class="text_pole stn-ct-search" type="search" placeholder="搜索角色" value={q} onSearch={setQ} />
       <IconPicker icon="fa-arrow-down-wide-short" name="排序" label={`排序：${SORT_TEXT[sort]}`} title="排序方式" value={sort} onChange={(v) => setSort(v as Sort)}
         options={(Object.keys(SORT_TEXT) as Sort[]).map((k) => ({ value: k, text: SORT_TEXT[k] }))} />
       <small class="stn-muted stn-ct-count">{count} 张卡</small>
@@ -506,7 +507,7 @@ function SearchBox({ label, value, onInput, placeholder, icon = true }: {
 }) {
   return <label class="stn-ct-quick-search">
     {icon && <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />}
-    <input type="search" aria-label={label} placeholder={placeholder ?? `${label}…`} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+    <SearchField type="search" aria-label={label} placeholder={placeholder ?? `${label}…`} value={value} onSearch={onInput} />
   </label>;
 }
 

@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { buildZipArchive, normalizeLocalUserImageKey } from '../../core/illust';
 import { sanitizeDownloadFileName } from '../../core/downloadName';
@@ -201,8 +202,8 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
     </div>
     {(shots.length > 0 || query) && <div class="stm-current-search">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-      <input type="search" placeholder={album.active ? '搜索图片文件名' : '搜索标题、角色或 #楼号'} aria-label="搜索画廊图片"
-        value={query} disabled={locked} onInput={e => { setQuery(e.currentTarget.value); pick(new Set()); }} />
+      <SearchField type="search" placeholder={album.active ? '搜索图片文件名' : '搜索标题、角色或 #楼号'} aria-label="搜索画廊图片"
+        value={query} disabled={locked} onSearch={text => { setQuery(text); pick(new Set()); }} />
     </div>}
     {batch && <div class="stm-dg-actions">
       <button type="button" disabled={!visible.length || locked} onClick={() => pick(
@@ -228,7 +229,7 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
       <div class="stm-current-sheet-body">
         {sheet === 'folder' ? <>
           <div class="stm-current-search">
-            <input type="search" value={input} placeholder="搜索相册文件夹" aria-label="搜索相册文件夹" onInput={e => setInput(e.currentTarget.value)} />
+            <SearchField type="search" value={input} placeholder="搜索相册文件夹" aria-label="搜索相册文件夹" onSearch={setInput} />
           </div>
           {album.folders.filter(f => f.toLowerCase().includes(input.trim().toLowerCase())).map(f =>
             <button class="stm-draw-option" type="button" key={f} aria-pressed={f === album.folder}

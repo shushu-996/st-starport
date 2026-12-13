@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { normalizeFolderName } from '../core/charFolders';
@@ -155,7 +156,7 @@ export default function CharFolderModal() {
   };
   const search = (label: string, value: string, change: (v: string) => void) => <label class="stm-catmgr-search">
     <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-    <input type="search" aria-label={label} placeholder={label} value={value} onInput={(e) => change(e.currentTarget.value)} />
+    <SearchField type="search" aria-label={label} placeholder={label} value={value} onSearch={change} />
   </label>;
 
   return <>

@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 import { useTouchStudio } from './useStudioMobile';
 import { useCardLocalHost } from './pages/CardLocalNav';
 import { DrawSheet } from './current/DrawSheet';
@@ -1669,8 +1670,8 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       {fileInputs}
       <div class="stm-current-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-        <input type="search" value={searchQuery} placeholder="搜索角色名、别名或外貌" aria-label="搜索绘图角色"
-          onInput={e => changeQuery(e.currentTarget.value)} />
+        <SearchField type="search" value={searchQuery} placeholder="搜索角色名、别名或外貌" aria-label="搜索绘图角色"
+          onSearch={changeQuery} />
         {searchQuery && <button type="button" class="stm-current-icon" aria-label="清空搜索"
           onClick={() => changeQuery('')}><i class="fa-solid fa-xmark" /></button>}
       </div>
@@ -1797,8 +1798,8 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
           </>}>
           {(!isCard || hasCard) && <div class="sp-rg-line">
             {total > 0 || query ? (
-              <input class="sp-rg-query" type="search" value={query} placeholder="搜索姓名、别名或外貌…"
-                aria-label={isCard ? '搜索本卡角色' : '搜索全局角色'} onInput={e => writeQuery(e.currentTarget.value)} />
+              <SearchField class="sp-rg-query" type="search" value={query} placeholder="搜索姓名、别名或外貌…"
+                aria-label={isCard ? '搜索本卡角色' : '搜索全局角色'} onSearch={writeQuery} />
             ) : <small class="sp-rg-note">{isCard ? '暂无本卡角色，可提取外貌或新建。' : '暂无全局角色，可导入 User 或新建。'}</small>}
             <MoreMenu title={isCard ? '本卡角色库' : '全局角色库'} items={options}>···</MoreMenu>
           </div>}
@@ -1984,11 +1985,10 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       )}
 
       {showSearchBar && (
-        <input
-          class="text_pole"
+        <SearchField class="text_pole"
           value={searchQuery}
           placeholder="搜索角色姓名、常用称呼或发色/瞳色特征…"
-          onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
+          onSearch={setSearchQuery}
         />
       )}
       <div class="stm-bbi-sections">

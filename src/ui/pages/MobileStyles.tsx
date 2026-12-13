@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createStyleThumbnail } from '../../tools/illust/naiInspect';
@@ -227,8 +228,8 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
         </button>
       </div>}
       <div class="sp-im-row" style={{gap:6}}>
-        <input class="sp-im-input" style={{background:'var(--im-card)'}} type="search" aria-label="搜索画风" placeholder="搜索画师串、标签、正面词…"
-          value={query} onInput={e => setQuery(e.currentTarget.value)} />
+        <SearchField class="sp-im-input" style={{background:'var(--im-card)'}} type="search" aria-label="搜索画风" placeholder="搜索画师串、标签、正面词…"
+          value={query} onSearch={setQuery} />
         <div class="sp-im-seg blue" style={{width:94,flexShrink:0}}>
           <button type="button" aria-pressed={list} onClick={() => setList(true)}>列表</button>
           <button type="button" aria-pressed={!list} onClick={() => setList(false)}>画廊</button>

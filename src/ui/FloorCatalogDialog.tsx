@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享全屏阅读控制器
  */
@@ -526,12 +527,11 @@ function FloorCatalogModal() {
             点任意一行直接跳回该楼；点右侧 ☆ 收藏关键剧情并可写备注（不耗 Token）。
           </small>
 
-          <input
-            type="search"
+          <SearchField type="search"
             class="text_pole"
             placeholder="搜索楼层号 (#12)、多关键词（如 钟楼 怀表）或全文台词…"
             value={query}
-            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+            onSearch={setQuery}
           />
 
           <div class="stm-folder-pills">

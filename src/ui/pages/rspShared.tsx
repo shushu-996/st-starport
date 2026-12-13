@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { useCardOverlay } from './CardLocalNav';
 /**
  * 正则 / 脚本 / 扩展三页共享轻量化 UI 组件：
@@ -136,16 +137,7 @@ export function RspImeInput({
   ariaLabel?: string;
   autoFocus?: boolean;
 }) {
-  const [draft, setDraft] = useState(value);
-  const composingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!composingRef.current && value !== draft) {
-      setDraft(value);
-    }
-  }, [value]);
-
   useEffect(() => {
     if (autoFocus) {
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -153,29 +145,8 @@ export function RspImeInput({
   }, [autoFocus]);
 
   return (
-    <input
-      ref={inputRef}
-      type="text"
-      class={className}
-      placeholder={placeholder}
-      aria-label={ariaLabel ?? placeholder}
-      value={draft}
-      onCompositionStart={() => {
-        composingRef.current = true;
-      }}
-      onCompositionEnd={(e) => {
-        composingRef.current = false;
-        const v = (e.currentTarget as HTMLInputElement).value;
-        setDraft(v);
-        onCommit(v);
-      }}
-      onInput={(e) => {
-        const v = (e.currentTarget as HTMLInputElement).value;
-        const isComp = Boolean((e as unknown as { isComposing?: boolean }).isComposing) || composingRef.current;
-        setDraft(v);
-        if (!isComp) onCommit(v);
-      }}
-    />
+    <SearchField inputRef={inputRef} type="text" class={className} placeholder={placeholder}
+      aria-label={ariaLabel ?? placeholder} value={value} onSearch={onCommit} />
   );
 }
 
@@ -340,10 +311,11 @@ export function RspGroupPickerModal({
   const showSearch = allowCreate || options.length >= 6;
   const qKey = searchKey(query);
 
-  const filtered = useMemo(() => {
-    if (!qKey) return options;
-    return options.filter((o) => searchKey(o.label).includes(qKey));
-  }, [options, qKey]);
+  const indexed = useMemo(() => options.map(option => ({ option, key: searchKey(option.label) })), [options]);
+  const filtered = useMemo(() => qKey
+    ? indexed.filter(row => row.key.includes(qKey)).map(row => row.option)
+    : options, [indexed, options, qKey]);
+  const [limit, setLimit] = useState(40);
 
   const cleanNew = query.trim();
   const exactExists = cleanNew
@@ -356,7 +328,7 @@ export function RspGroupPickerModal({
         <div class="stm-rsp-picker-search">
           <RspImeInput
             value={query}
-            onCommit={setQuery}
+            onCommit={text => { setLimit(40); setQuery(text); }}
             placeholder={allowCreate ? createPlaceholder : searchPlaceholder}
             autoFocus
           />
@@ -401,7 +373,7 @@ export function RspGroupPickerModal({
             {emptyOption.count !== undefined && <span class="stm-rsp-picker-cnt">{emptyOption.count}</span>}
           </button>
         )}
-        {filtered.map((opt) => (
+        {filtered.slice(0, limit).map((opt) => (
           <button
             key={opt.value}
             type="button"
@@ -415,6 +387,8 @@ export function RspGroupPickerModal({
             {opt.count !== undefined && <span class="stm-rsp-picker-cnt">{opt.count}</span>}
           </button>
         ))}
+        {filtered.length > limit && <button type="button" class="stm-rsp-picker-item"
+          onClick={() => setLimit(n => n + 40)}>加载更多（{limit} / {filtered.length}）</button>}
         {!filtered.length && !(allowCreate && cleanNew && !exactExists) && (
           <div class="stm-rsp-empty">没有匹配的分组</div>
         )}

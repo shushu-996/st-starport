@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField';
 /**
  * 星港手账视图（同时挂载在右侧聊天工具箱「手账」与星航台「手账」）：
  * - 📝 小剧场备忘：分组管理小剧场剧本、常用指令、剧情灵感；可选绑定当前角色卡；一键填入聊天输入框、全屏舒适编辑；
@@ -552,12 +553,11 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
             </div>
 
             <div class="stm-pin-search">
-              <input
-              type="search"
+              <SearchField type="search"
               class="text_pole stn-input stm-nb-search"
               placeholder="搜索小剧场标题、指令内容或角色名…"
               value={memoQuery}
-              onInput={(e) => setMemoQuery((e.currentTarget as HTMLInputElement).value)}
+              onSearch={setMemoQuery}
             />
               <button type="button" aria-pressed={memoPins} onClick={() => setMemoPins(!memoPins)}>
                 <i class="fa-solid fa-thumbtack" aria-hidden="true" /> 只看置顶
@@ -685,12 +685,11 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
             )}
 
             <div class="stm-pin-search">
-              <input
-              type="search"
+              <SearchField type="search"
               class="text_pole stn-input stm-nb-search"
               placeholder="搜索摘录原句、批注或角色名…"
               value={quoteQuery}
-              onInput={(e) => setQuoteQuery((e.currentTarget as HTMLInputElement).value)}
+              onSearch={setQuoteQuery}
             />
               <button type="button" aria-pressed={quotePins} onClick={() => setQuotePins(!quotePins)}>
                 <i class="fa-solid fa-thumbtack" aria-hidden="true" /> 只看置顶

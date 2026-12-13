@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { ApiSearch } from './ApiV5Parts';
 /**
  * 角色档案：每一项写现在用的是什么、谁在用（全局 / 本卡专用 / …），点框在原地改。
@@ -755,7 +756,7 @@ export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openSc
   return (
     <FoldSection title="正则" summary={count ? `${total} 条启用` : '没有'} tone={count ? undefined : 'dim'} action={<PanelBtn label="正则面板" onClick={openScoped} />}>
       {count > 0 && <>
-        {count > 8 && <input class="text_pole stn-input stn-search" placeholder="搜正则名字" value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} />}
+        {count > 8 && <SearchField class="text_pole stn-input stn-search" placeholder="搜正则名字" value={q} onSearch={setQ} />}
         {cardRows.length > 0 && <div class="stn-use-group">
           <GroupHead title="角色卡里的" count={cardRows.length} />
           {!allowed && <GroupIssue text="酒馆还没允许这张卡的正则运行" button={live ? '允许运行' : undefined} onClick={() => { void cardItem?.toggle?.(true); }} />}

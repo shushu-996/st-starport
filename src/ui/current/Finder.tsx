@@ -1,3 +1,4 @@
+import { SearchField } from '../SearchField';
 import { useRef, useState } from 'preact/hooks';
 import { exportDiagnostics } from '../../tools/diag';
 import { openBonusBoxDialog } from '../../tools/illust/engine';
@@ -44,8 +45,8 @@ export function Finder({ page }: { page: CurrentPage }) {
     <div class="stm-current-find">
       <div class="stm-current-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-        <input ref={input} type="search" value={filter.text} placeholder="搜索功能，如画风、头像、变量" aria-label="搜索功能"
-          onInput={(e) => update({ text: e.currentTarget.value, limit: 6 })} />
+        <SearchField inputRef={input} type="search" value={filter.text} placeholder="搜索功能，如画风、头像、变量" aria-label="搜索功能"
+          onSearch={text => update({ text, limit: 6 })} />
         {filter.text && <button type="button" class="stm-current-icon" aria-label="清空搜索" onClick={() => {
           update({ text: '', limit: 6 }); input.current?.focus();
         }}><i class="fa-solid fa-xmark" /></button>}

@@ -1,3 +1,4 @@
+import { SearchField } from '../ui/SearchField';
 /**
  * 首页：角色画廊。图片是视觉中心——竖版大卡片，立绘铺满，底部用图片自己的颜色渐变 + 模糊托住名字。
  * 左栏只放最近的聊天；挑角色、新建 / 导入都在这里。
@@ -709,7 +710,7 @@ export function HomeGallery() {
         <div class="stm-home-toolbar">
           <label class="stn-search stn-home-search stm-home-search">
             <i class="fa-solid fa-magnifying-glass" />
-            <input type="search" placeholder="搜索角色、备注或标签…" value={q} onInput={(e) => { setQ((e.currentTarget as HTMLInputElement).value); setLimit(HOME_PAGE); }} />
+            <SearchField type="search" placeholder="搜索角色、备注或标签…" value={q} onSearch={text => { setQ(text); setLimit(HOME_PAGE); }} />
           </label>
           <div class="stn-home-tools">
             <div class="stm-home-filter-tools">

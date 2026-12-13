@@ -1,3 +1,4 @@
+import { SearchField } from '../ui/SearchField';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -386,19 +387,15 @@ export default function SheetBody({
   const cur = globalTab.value;
   const mobileHub = phone && !standalone;
   const [searchOpen, setSearchOpen] = useState(false);
-  const [draftQuery, setDraftQuery] = useState('');
   const [query, setQuery] = useState('');
   const [allDrawerOpen, setAllDrawerOpen] = useState(false);
-  const composingRef = useRef(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const closeSearch = () => {
     setSearchOpen(false);
-    setDraftQuery('');
     setQuery('');
-    composingRef.current = false;
   };
 
   useEffect(() => {
@@ -480,45 +477,29 @@ export default function SheetBody({
           <header class="stn-titlebar stn-sheet-bar stm-navb-bar is-searching">
             <div class="stm-navb-search-pill">
               <SearchGlassIcon />
-              <input
-                ref={inputRef}
+              <SearchField
+                inputRef={inputRef}
                 type="text"
                 class="stm-lib-search"
                 placeholder="搜模块、角色、预设、世界书、人设…"
                 aria-label="全局快搜模块、角色、预设或世界书"
                 autocomplete="off"
-                value={draftQuery}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={(e) => {
-                  composingRef.current = false;
-                  const v = (e.currentTarget as HTMLInputElement).value;
-                  setDraftQuery(v);
-                  setQuery(v);
-                }}
-                onInput={(e) => {
-                  const v = (e.currentTarget as HTMLInputElement).value;
-                  const isComp = Boolean((e as unknown as { isComposing?: boolean }).isComposing) || composingRef.current;
-                  setDraftQuery(v);
-                  if (!isComp) setQuery(v);
-                }}
+                value={query}
+                onSearch={setQuery}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !composingRef.current && searchGroups[0]?.items[0]) {
+                  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && searchGroups[0]?.items[0]) {
                     e.preventDefault();
                     executeGlobalSearchResult(searchGroups[0].items[0]);
                     closeSearch();
                   }
                 }}
               />
-              {draftQuery && (
+              {query && (
                 <button
                   type="button"
                   class="stm-navb-search-clear"
                   aria-label="清空搜索"
                   onClick={() => {
-                    composingRef.current = false;
-                    setDraftQuery('');
                     setQuery('');
                     inputRef.current?.focus();
                   }}
