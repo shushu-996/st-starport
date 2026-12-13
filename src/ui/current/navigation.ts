@@ -4,7 +4,7 @@ import type { ViewId, VoiceStudioTab } from '../views';
 
 /** 只在当前对话右栏里走的路径。不要写入星航台的 detailStack，也不要顺便打开全局浮层。 */
 export const dockTabs = [
-  ['card', '本卡'], ['illust', '星绘'], ['voice', '星声'], ['notebook', '手账'], ['flow', '数据'],
+  ['card', '本卡'], ['illust', '星绘'], ['voice', '星声'], ['memory', '星忆'], ['notebook', '手账'], ['flow', '数据'],
 ] as const satisfies readonly (readonly [ViewId, string])[];
 
 const labels = {
@@ -14,7 +14,7 @@ const labels = {
   noteIO: '手账备份与导入', display: '楼层与底栏统计', preview: '下一轮输入预览',
   ledger: '剧情台账', aid: '变量急救与快照', usage: '聊天用量', vars: '变量状态',
   notes: '小剧场备忘', quotes: '金句摘录', draw: '配图与角色库', roster: '绘图角色库', gallery: '角色画廊',
-  original: '原卡资料', vibe: 'Vibe 参考图',
+  original: '原卡资料', vibe: 'Vibe 参考图', memory: '星忆记忆档案',
 };
 const usageLabels = {
   cost: '花费明细', input: '输入明细', order: '实际发送顺序', item: '输入来源',

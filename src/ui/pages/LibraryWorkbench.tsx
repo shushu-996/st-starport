@@ -1764,8 +1764,11 @@ export function FullScreenGlobalWorldPicker({
   }, [open]);
 
   const allBooks = useMemo(() => (open ? worldNames().sort((a, b) => zhCompare(a, b)) : []), [open, archiveVersion.value]);
-  const globalSet = new Set(trueGlobalWorlds());
+  const globalList = trueGlobalWorlds();
+  const globalSet = new Set(globalList);
+  const globalListKey = globalList.join('\0');
   const scopes = currentBookScopes();
+  const scopesKey = `${[...scopes.character].join('\0')}|${[...scopes.chat].join('\0')}`;
   const q = query.trim().toLowerCase();
 
   const filtered = useMemo(() => {
@@ -1775,7 +1778,7 @@ export function FullScreenGlobalWorldPicker({
       if (!q) return true;
       return w.toLowerCase().includes(q);
     });
-  }, [allBooks, filter, q, globalSet.size]);
+  }, [allBooks, filter, q, globalListKey, scopesKey]);
 
   return (
     <FullScreenPicker

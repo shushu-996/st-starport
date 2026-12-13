@@ -31,12 +31,20 @@ function localSnapshot(): StoreSnapshot {
   const rawThemeStudioSync = s.themeStudioSync && typeof s.themeStudioSync === 'object' && Object.keys(s.themeStudioSync as object).length > 0
     ? { ...(s.themeStudioSync as Record<string, unknown>) }
     : undefined;
+  const rawPersonaWeaver = s.personaWeaver && typeof s.personaWeaver === 'object' && Object.keys(s.personaWeaver as object).length > 0
+    ? { ...(s.personaWeaver as Record<string, unknown>) }
+    : undefined;
+  const rawStarMem = s.starMem && typeof s.starMem === 'object' && Object.keys(s.starMem as object).length > 0
+    ? { ...(s.starMem as Record<string, unknown>) }
+    : undefined;
   return {
     data,
     deleted: (s.deleted ?? {}) as StoreSnapshot['deleted'],
     ...(rawIllust ? { illust: rawIllust } : {}),
     ...(rawTts ? { tts: rawTts } : {}),
     ...(rawThemeStudioSync ? { themeStudioSync: rawThemeStudioSync } : {}),
+    ...(rawPersonaWeaver ? { personaWeaver: rawPersonaWeaver } : {}),
+    ...(rawStarMem ? { starMem: rawStarMem } : {}),
   };
 }
 
@@ -71,6 +79,22 @@ function applySnapshot(snap: StoreSnapshot): void {
       s.themeStudioSync = { ...snap.themeStudioSync };
     }
   }
+  if (snap.personaWeaver && typeof snap.personaWeaver === 'object' && Object.keys(snap.personaWeaver).length > 0) {
+    const curPw = s.personaWeaver as Record<string, unknown> | undefined;
+    const curStamp = typeof curPw?.updatedAt === 'string' ? curPw.updatedAt : '';
+    const snapStamp = typeof snap.personaWeaver.updatedAt === 'string' ? snap.personaWeaver.updatedAt : '';
+    if (!curPw || Object.keys(curPw).length === 0 || snapStamp >= curStamp) {
+      s.personaWeaver = { ...snap.personaWeaver };
+    }
+  }
+  if (snap.starMem && typeof snap.starMem === 'object' && Object.keys(snap.starMem).length > 0) {
+    const curSm = s.starMem as Record<string, unknown> | undefined;
+    const curStamp = typeof curSm?.updatedAt === 'string' ? curSm.updatedAt : '';
+    const snapStamp = typeof snap.starMem.updatedAt === 'string' ? snap.starMem.updatedAt : '';
+    if (!curSm || Object.keys(curSm).length === 0 || snapStamp >= curStamp) {
+      s.starMem = { ...snap.starMem };
+    }
+  }
   settings().deleted = snap.deleted as Record<string, Record<string, string>>;
 }
 
@@ -85,12 +109,20 @@ async function readFile(): Promise<StoreSnapshot | null> {
     const themeStudioSync = j.themeStudioSync && typeof j.themeStudioSync === 'object' && Object.keys(j.themeStudioSync).length > 0
       ? j.themeStudioSync
       : undefined;
+    const personaWeaver = j.personaWeaver && typeof j.personaWeaver === 'object' && Object.keys(j.personaWeaver).length > 0
+      ? j.personaWeaver
+      : undefined;
+    const starMem = j.starMem && typeof j.starMem === 'object' && Object.keys(j.starMem).length > 0
+      ? j.starMem
+      : undefined;
     return {
       data: j.data ?? {},
       deleted: j.deleted ?? {},
       ...(illust ? { illust } : {}),
       ...(tts ? { tts } : {}),
       ...(themeStudioSync ? { themeStudioSync } : {}),
+      ...(personaWeaver ? { personaWeaver } : {}),
+      ...(starMem ? { starMem } : {}),
     };
   } catch {
     return null;

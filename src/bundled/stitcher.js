@@ -1936,6 +1936,7 @@ async function saveHostWorldbook(targetName, worldData, { prepared = false } = {
     } else if (typeof state.hostWorldInfoModule?.updateWorldInfoList === 'function') {
       await state.hostWorldInfoModule.updateWorldInfoList();
     }
+    syncHostWorldInfoSelectDom();
     // 若酒馆原生世界书面板当前正打开着同一本书，主动触发 reloadEditor 原地热重绘条目 DOM（无需 F5 刷新网页）
     if (typeof state.hostWorldInfoModule?.reloadEditor === 'function') {
       state.hostWorldInfoModule.reloadEditor(cleanName, false);
@@ -2037,6 +2038,7 @@ async function deleteHostWorldbook(targetName) {
     if (deleted) {
       try {
         await (ctx?.updateWorldInfoList?.() ?? state.hostWorldInfoModule?.updateWorldInfoList?.());
+        syncHostWorldInfoSelectDom();
       } catch (_e) {}
     }
   }
@@ -2055,6 +2057,33 @@ async function deleteHostWorldbook(targetName) {
   );
   notifyHostResourcesMutated();
   return true;
+}
+
+function syncHostWorldInfoSelectDom() {
+  try {
+    const selEl = document.getElementById('world_info');
+    if (!selEl || !selEl.options) return;
+    const active = Array.isArray(state.hostWorldInfoModule?.selected_world_info)
+      ? state.hostWorldInfoModule.selected_world_info
+      : Array.isArray(state.hostWorldInfoModule?.world_info?.globalSelect)
+        ? state.hostWorldInfoModule.world_info.globalSelect
+        : null;
+    if (!active) return;
+    const exact = new Set(active.map((n) => String(n ?? '').trim()).filter(Boolean));
+    const lower = new Set(Array.from(exact).map((n) => n.toLowerCase()));
+    const vals = [];
+    for (const opt of Array.from(selEl.options)) {
+      const label = String(opt.textContent ?? '').trim();
+      const matched = Boolean(label) && (exact.has(label) || lower.has(label.toLowerCase()));
+      opt.selected = matched;
+      if (matched) vals.push(opt.value);
+    }
+    if (typeof window.$ === 'function') {
+      const $sel = window.$(selEl);
+      $sel?.val?.(vals);
+      $sel?.trigger?.('change.select2');
+    }
+  } catch (_e) {}
 }
 
 function retargetWorldbookReferencesAfterRename(oldName, newName) {

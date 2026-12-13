@@ -11,7 +11,7 @@ import { presetModel } from '../tools/env/setup';
 import { sourcesTick } from '../tools/sources';
 import { working } from '../st/busy';
 import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
-import { activeLooksSubMode, closeSheet, globalTab, openGlobal, sheetOpen, sheetStandaloneIllust, sheetStandaloneVoice } from '../ui/views';
+import { activeLooksSubMode, closeSheet, globalTab, openGlobal, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneVoice } from '../ui/views';
 import { openDrawer, openDrawers, type DrawerKey } from './drawers';
 import { nativeDrawersOn } from './nativeMode';
 import { planForView, statusTick } from './EnvStatus';
@@ -37,7 +37,7 @@ interface ItemProps {
 
 function Item({ kind, icon, personaAvatar, text, title, warn, badge, drawer, busy, onOpen }: ItemProps) {
   const useNative = nativeDrawersOn.value;
-  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value;
+  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value && !sheetStandaloneMemory.value;
   const active = onOpen
     ? false
     : useNative

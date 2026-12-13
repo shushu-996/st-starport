@@ -55,7 +55,8 @@ export const taskGroups: Group[] = [
     task('群像配音', { id: 'voice', tab: 'cast' }, '多角色 语音'),
     task('朗读设置', { id: 'voice', tab: 'read' }, '语速 音量 自动播报'),
   ] },
-  { name: '剧情与手账', desc: '楼层书签、备忘、金句', icon: 'fa-book-bookmark', entries: [
+  { name: '剧情与手账', desc: '星忆总结、书签、备忘、金句', icon: 'fa-book-bookmark', entries: [
+    task('星忆记忆档案', { id: 'memory' }, '总结 记忆 归档 重修 伏笔 知情 时间线 星忆'),
     task('剧情目录与书签', 'catalog', '楼层 定位 阅读'),
     task('小剧场备忘', { id: 'notes' }, '手账 笔记 记录'),
     task('金句摘录', { id: 'quotes' }, '手账 语录'),

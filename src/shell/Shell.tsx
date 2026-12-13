@@ -11,7 +11,7 @@ import { matchSearch } from '../core/text';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Menu } from '../ui/Menu';
 import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../tools/update';
-import { APP_NAME, ILLUSTRATION_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME } from '../core/name';
 import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
@@ -35,12 +35,14 @@ import {
   globalTab,
   openGacha,
   openGlobal,
+  openStarMemory,
   openStarPaint,
   openStarPortBackgrounds,
   openStarPortSettings,
   openStarVoice,
   sheetOpen,
   sheetStandaloneIllust,
+  sheetStandaloneMemory,
   sheetStandaloneVoice,
   shellActive,
 } from '../ui/views';
@@ -55,6 +57,7 @@ import {
   isCurrentChat,
   openRecentChat,
   refreshRecentSoon,
+  rehydrateRecentChatsIfReady,
   prettyChatName,
   shortSaveName,
   recentChats,
@@ -262,8 +265,13 @@ const RECENT_PAGE = 40;
 function ChatList({ q }: { q: string }) {
   void chatTick.value; // re-render current-chat highlight
   void chatNotesTick.value;
+  void charsTick.value;
   const [limit, setLimit] = useState(RECENT_PAGE);
-  useEffect(() => { if (!recentChats.value.length) refreshRecentSoon(200); }, []);
+  useEffect(() => {
+    if (recentChats.value.length) return;
+    if (rehydrateRecentChatsIfReady()) return;
+    if (!recentLoading.value) refreshRecentSoon(200);
+  }, [charsTick.value]);
   const query = q.trim().toLowerCase();
   const matched = useMemo(
     () =>
@@ -412,9 +420,10 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
   const apiWarn = !apiOnline.value;
   const w = worldStatus();
   const useNative = nativeDrawersOn.value;
-  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value;
+  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value && !sheetStandaloneMemory.value;
   const paintSoloOpen = sheetOpen.value && sheetStandaloneIllust.value;
   const voiceSoloOpen = sheetOpen.value && sheetStandaloneVoice.value;
+  const memorySoloOpen = sheetOpen.value && sheetStandaloneMemory.value;
   const curTab = globalTab.value;
   const curLooksSub = activeLooksSubMode.value;
   const thirdPartyExts = extDrawers.value.filter(
@@ -521,21 +530,21 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
         </button>
         <button
           type="button"
-          class="stm-ext-mini-pill"
-          title="一键打开星绘插图画廊（浏览当前对话插图、全角色历史相册与批量删图）"
-          onClick={() => { openStarPaint('gallery'); onAction?.(); }}
-        >
-          <i class="fa-solid fa-images fa-fw" aria-hidden="true" />
-          <span>画廊</span>
-        </button>
-        <button
-          type="button"
           class={`stm-ext-mini-pill ${voiceSoloOpen ? 'active' : ''}`}
           title="独立打开「星声」剧情配音工坊（语音接口、音色库、群像分角色与自动播报）"
           onClick={() => { openStarVoice(); onAction?.(); }}
         >
           <i class="fa-solid fa-microphone-lines fa-fw" aria-hidden="true" />
           <span>星声</span>
+        </button>
+        <button
+          type="button"
+          class={`stm-ext-mini-pill ${memorySoloOpen ? 'active' : ''}`}
+          title={`独立打开「${MEMORY_NAME}」五维防天眼记忆档案与保缓存召回设置`}
+          onClick={() => { openStarMemory(); onAction?.(); }}
+        >
+          <i class="fa-solid fa-diagram-project fa-fw" aria-hidden="true" />
+          <span>{MEMORY_NAME}</span>
         </button>
         <button type="button" class={`stm-ext-mini-pill ${scriptsActive ? 'active' : ''}`} title="打开「脚本」"
           onClick={() => { if (scriptsActive) closeSheet(); else openGlobal('scripts'); onAction?.(); }}>

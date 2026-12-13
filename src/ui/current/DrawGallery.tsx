@@ -43,7 +43,9 @@ async function downloadBatch(shots: Shot[]) {
   let size = 0;
   for (const shot of shots) {
     const url = new URL(shot.url, location.href);
-    if (url.origin !== location.origin && url.protocol !== 'data:') throw Error('选区含外部图片，请单独下载。');
+    if (url.origin !== location.origin && url.protocol !== 'data:' && url.protocol !== 'blob:') {
+      throw Error('选区含外部图片，请单独下载。');
+    }
     const response = await fetch(url, { redirect: 'error' });
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) throw Error('有图片无法读取，请刷新后再试。');
     const data = new Uint8Array(await response.arrayBuffer());

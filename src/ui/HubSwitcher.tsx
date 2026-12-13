@@ -1,6 +1,6 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { APP_NAME, ILLUSTRATION_NAME, VOICE_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, VOICE_NAME } from '../core/name';
 import { charsTick } from '../shell/characters';
 import { ctx, currentCharacter } from '../st/st';
 import { activeTab, panelOpen } from './Panel';
@@ -8,16 +8,18 @@ import {
   closeSheet,
   detailStack,
   openGlobal,
+  openStarMemory,
   openStarPaint,
   openStarVoice,
   openView,
   sheetOpen,
   sheetStandaloneIllust,
+  sheetStandaloneMemory,
   sheetStandaloneVoice,
   shellActive,
 } from './views';
 
-export type HubTargetId = 'hub' | 'paint' | 'voice' | 'chat';
+export type HubTargetId = 'hub' | 'paint' | 'voice' | 'memory' | 'chat';
 
 const HUB_ITEMS: ReadonlyArray<{
   id: HubTargetId;
@@ -44,9 +46,15 @@ const HUB_ITEMS: ReadonlyArray<{
     icon: 'fa-microphone-lines',
   },
   {
+    id: 'memory',
+    label: MEMORY_NAME,
+    desc: '五维防天眼活档案 · 后台自动记录 · 保缓存召回',
+    icon: 'fa-diagram-project',
+  },
+  {
     id: 'chat',
     label: '当前对话',
-    desc: '本卡配套、手账与用量',
+    desc: '本卡配套、星忆档案、手账与用量',
     icon: 'fa-comments',
   },
 ];
@@ -57,6 +65,7 @@ export function switchStarPortHub(target: HubTargetId): void {
       // 已在大面板中（如独立星绘或单卡详情）时原地无缝切至完整星航台
       sheetStandaloneIllust.value = false;
       sheetStandaloneVoice.value = false;
+      sheetStandaloneMemory.value = false;
       detailStack.value = [];
       return;
     }
@@ -80,6 +89,14 @@ export function switchStarPortHub(target: HubTargetId): void {
       panelOpen.value = false;
     }
     openStarVoice();
+    return;
+  }
+
+  if (target === 'memory') {
+    if ((window.innerWidth || 1280) <= 1000) {
+      panelOpen.value = false;
+    }
+    openStarMemory();
     return;
   }
 
@@ -114,7 +131,15 @@ export function HubMastheadSwitcher({
   const char = showCharAvatar ? currentCharacter() : null;
   const displaySub =
     subLabel ??
-    (current === 'paint' ? ILLUSTRATION_NAME : current === 'voice' ? VOICE_NAME : current === 'hub' ? '星航台' : '当前对话');
+    (current === 'paint'
+      ? ILLUSTRATION_NAME
+      : current === 'voice'
+        ? VOICE_NAME
+        : current === 'memory'
+          ? MEMORY_NAME
+          : current === 'hub'
+            ? '星航台'
+            : '当前对话');
 
   useEffect(() => {
     if (!open) return;
@@ -154,7 +179,7 @@ export function HubMastheadSwitcher({
         ref={btnRef}
         type="button"
         class={`stm-masthead stm-masthead-btn ${compactLabel ? 'is-compact' : ''} ${open ? 'is-open' : ''}`}
-        title="点击快速切换：星航台 / 星绘 / 星声 / 当前对话"
+        title="点击快速切换：星航台 / 星绘 / 星声 / 星忆 / 当前对话"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={(e) => {

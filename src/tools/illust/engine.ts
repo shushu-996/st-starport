@@ -11,6 +11,17 @@ import { rememberStyle } from '../../core/styleShortcuts';
  * - 支持一键将任意插图设为当前穿戴的 User 人设头像，或新建为独立 User 人设。
  */
 import { avatarRotation, updateAvatarRotation, uploadRotationImage } from '../../st/avatarRotation';
+import {
+  CHATU8_LOCAL_ALBUM_FOLDER,
+  collectChatu8ChatIllustrations,
+  deleteChatu8LocalImageByRelPath,
+  hasChatu8LocalAlbumImages,
+  isChatu8InternalFolder,
+  isChatu8LocalRelPath,
+  isChatu8ThumbnailFile,
+  listChatu8LocalAlbumImages,
+  removeChatu8IllustrationFromMessage,
+} from './chatu8GalleryBridge';
 import { signal } from '@preact/signals';
 import {
   applyComfyAiPlaceholderMapping,
@@ -48,6 +59,7 @@ import {
   type NaiQuotaSnapshot,
   buildAppearanceExtractPrompt,
   buildDirectorPrompt,
+  buildDirectorTransportRequest,
   buildFallbackMinimalImagesBody,
   buildNaiEndpointUrl,
   buildNaiRootUrl,
@@ -2735,11 +2747,30 @@ export function listCurrentChatGalleryIllustrations(): Array<{
   const c = ctx();
   const chat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
-  return mergeChatGalleryIllustrations(
+  const baseRows = mergeChatGalleryIllustrations(
     chat,
     c?.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY],
     { extraThinkTags: settings().thinkTags, sameOrigin: origin },
   );
+  const chatu8Rows = collectChatu8ChatIllustrations(chat, () => {
+    illustTick.value++;
+  });
+  if (!chatu8Rows.length) return baseRows;
+
+  const seenUrls = new Set<string>();
+  for (const r of baseRows) {
+    const key = normalizeLocalUserImageKey(r.item.imageUrl, origin) || r.item.imageUrl;
+    if (key) seenUrls.add(key);
+  }
+  const merged = [...baseRows];
+  for (const row of chatu8Rows) {
+    const key = normalizeLocalUserImageKey(row.item.imageUrl, origin) || row.item.imageUrl;
+    if (key && seenUrls.has(key)) continue;
+    if (key) seenUrls.add(key);
+    merged.push(row);
+  }
+  merged.sort((a, b) => a.floor - b.floor || Number(a.isHistory) - Number(b.isHistory));
+  return merged;
 }
 
 export function writeMessageIllustrations(messageId: number, list: MessageIllustration[]): void {
@@ -2832,39 +2863,54 @@ export interface ServerAlbumImageItem {
   url: string;
 }
 
-/** 列出酒馆服务端 `user/images/` 下的角色/画廊相册文件夹（自动置顶当前角色） */
+/** 列出酒馆服务端 `user/images/` 下的角色/画廊相册文件夹（自动置顶当前角色，并附带智绘姬本地 IndexedDB 图库） */
 export async function listServerImageFolders(): Promise<string[]> {
   const c = ctx();
-  if (typeof c?.getRequestHeaders !== 'function') return [];
-  try {
-    const res = await fetch('/api/images/folders', {
-      method: 'POST',
-      headers: c.getRequestHeaders(),
-      body: JSON.stringify({}),
-    });
-    if (!res.ok) return [];
-    const arr = await res.json();
-    if (!Array.isArray(arr)) return [];
-    const curOwner = c.groupId ? String(c.groupId) : String(currentCharacter()?.name ?? '').trim();
-    const cleaned = arr
-      .map((x) => String(x ?? '').trim())
-      .filter((name) => name && name !== 'starmap_styles' && !name.startsWith('_'));
-    cleaned.sort((a, b) => {
-      if (curOwner && a === curOwner) return -1;
-      if (curOwner && b === curOwner) return 1;
-      return a.localeCompare(b, 'zh-Hans-CN');
-    });
-    return cleaned;
-  } catch {
-    return [];
+  const curOwner = c?.groupId ? String(c.groupId) : String(currentCharacter()?.name ?? '').trim();
+  const cleaned: string[] = [];
+  if (typeof c?.getRequestHeaders === 'function') {
+    try {
+      const res = await fetch('/api/images/folders', {
+        method: 'POST',
+        headers: c.getRequestHeaders(),
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        const arr = await res.json();
+        if (Array.isArray(arr)) {
+          for (const raw of arr) {
+            const name = String(raw ?? '').trim();
+            if (!name || name === 'starmap_styles' || name.startsWith('_') || isChatu8InternalFolder(name)) continue;
+            if (!cleaned.includes(name)) cleaned.push(name);
+          }
+        }
+      }
+    } catch {
+      // ignore server folder error and still probe local chatu8 gallery
+    }
   }
+  cleaned.sort((a, b) => {
+    if (curOwner && a === curOwner) return -1;
+    if (curOwner && b === curOwner) return 1;
+    return a.localeCompare(b, 'zh-Hans-CN');
+  });
+  if (await hasChatu8LocalAlbumImages().catch(() => false)) {
+    if (!cleaned.includes(CHATU8_LOCAL_ALBUM_FOLDER)) {
+      cleaned.push(CHATU8_LOCAL_ALBUM_FOLDER);
+    }
+  }
+  return cleaned;
 }
 
-/** 列出指定角色相册文件夹中的全部图片（按最新修改时间倒序） */
+/** 列出指定角色相册文件夹中的全部图片（按最新修改时间倒序；支持智绘姬本地 IndexedDB 图库并过滤缩略图副本） */
 export async function listServerFolderImages(folder: string): Promise<ServerAlbumImageItem[]> {
   const cleanFolder = String(folder ?? '').trim();
+  if (!cleanFolder) return [];
+  if (cleanFolder === CHATU8_LOCAL_ALBUM_FOLDER) {
+    return listChatu8LocalAlbumImages();
+  }
   const c = ctx();
-  if (!cleanFolder || typeof c?.getRequestHeaders !== 'function') return [];
+  if (typeof c?.getRequestHeaders !== 'function') return [];
   try {
     const res = await fetch('/api/images/list', {
       method: 'POST',
@@ -2880,7 +2926,7 @@ export async function listServerFolderImages(folder: string): Promise<ServerAlbu
     if (!Array.isArray(files)) return [];
     return files
       .map((f) => String(f ?? '').trim())
-      .filter(Boolean)
+      .filter((fileName) => Boolean(fileName) && !isChatu8ThumbnailFile(fileName))
       .map((fileName) => ({
         folder: cleanFolder,
         fileName,
@@ -2892,8 +2938,13 @@ export async function listServerFolderImages(folder: string): Promise<ServerAlbu
   }
 }
 
-/** 删除酒馆服务端 `user/images/` 下的单张图片原文件，并同步清理当前聊天楼层中的失效引用 */
+/** 删除酒馆服务端 `user/images/`（或智绘姬本地 IndexedDB）下的单张图片原文件，并同步清理当前聊天楼层中的失效引用 */
 export async function deleteServerImageByPath(rawPathOrUrl: string): Promise<boolean> {
+  if (isChatu8LocalRelPath(rawPathOrUrl)) {
+    const ok = await deleteChatu8LocalImageByRelPath(rawPathOrUrl);
+    if (ok) illustTick.value++;
+    return ok;
+  }
   const c = ctx();
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const ref = parseLocalUserImageRef(rawPathOrUrl, origin);
@@ -2937,8 +2988,9 @@ export async function removeIllustrationAndFile(
       { illustId, imageUrl: opts?.imageUrl },
       origin,
     );
+    const chatu8Removed = removeChatu8IllustrationFromMessage(message, illustId);
     for (const u of res.removedUrls) candidateUrls.add(u);
-    if (res.changed) {
+    if (res.changed || chatu8Removed) {
       if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
       else void c.saveChat?.();
     }
@@ -3062,7 +3114,10 @@ export function pruneChatIllustrationsByImagePaths(paths: string[]): number {
   const deletedKeys = new Set<string>();
   for (const p of paths) {
     const k = normalizeLocalUserImageKey(p, origin);
-    if (k) deletedKeys.add(k);
+    if (k) {
+      deletedKeys.add(k);
+      verifiedExistingUserImageAt.delete(k);
+    }
   }
   if (!deletedKeys.size) return 0;
 
@@ -3096,11 +3151,14 @@ export function pruneChatIllustrationsByImagePaths(paths: string[]): number {
 
 let reconcileRunning: Promise<number> | null = null;
 let lastFullReconcileAt = 0;
+const verifiedExistingUserImageAt = new Map<string, number>();
+const VERIFIED_IMAGE_TTL_MS = 5 * 60_000;
 
 /**
  * 静默核对当前聊天引用的本地 `/user/images/...` 文件是否仍在服务端磁盘上：
  * - 仅在明确返回 HTTP `404` 时判定原图已被删除，自动从星港画廊与楼层记录中一并移除；
- * - 网络超时、`5xx`、`data:` 或外链图片一律保留不动，绝不误删。
+ * - 网络超时、`5xx`、`data:` 或外链图片一律保留不动，绝不误删；
+ * - 已核验存在的路径缓存 5 分钟（外部删图事件或单图 onError 立即穿透缓存），且全屏面板打开期间让出移动网络带宽。
  */
 export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Promise<number> {
   const c = ctx();
@@ -3109,15 +3167,19 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
   if ((!chat.length && !hasArchive) || typeof fetch !== 'function') return 0;
 
   if (!onlyUrls?.length) {
+    if (typeof document !== 'undefined' && document.body?.classList.contains('stn-sheet-open')) {
+      return 0;
+    }
     const now = Date.now();
     if (reconcileRunning) return reconcileRunning;
-    if (now - lastFullReconcileAt < 1800) return 0;
+    if (now - lastFullReconcileAt < 3000) return 0;
     lastFullReconcileAt = now;
   }
 
   const run = async (): Promise<number> => {
     const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
     const candidates = new Map<string, string>();
+    const checkTs = Date.now();
 
     if (onlyUrls?.length) {
       for (const u of onlyUrls) {
@@ -3125,17 +3187,22 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
         if (ref) candidates.set(ref.key, ref.src);
       }
     } else {
+      const addIfUnverified = (rawUrl: string) => {
+        const ref = parseLocalUserImageRef(rawUrl, origin);
+        if (!ref) return;
+        const verifiedAt = verifiedExistingUserImageAt.get(ref.key);
+        if (verifiedAt !== undefined && checkTs - verifiedAt < VERIFIED_IMAGE_TTL_MS) return;
+        candidates.set(ref.key, ref.src);
+      };
       const collectFromArr = (arr: unknown) => {
         if (!Array.isArray(arr)) return;
         for (const rawIt of arr) {
           if (!rawIt || typeof rawIt !== 'object') continue;
           const it = rawIt as MessageIllustration;
-          const ref = parseLocalUserImageRef(it.imageUrl, origin);
-          if (ref) candidates.set(ref.key, ref.src);
+          addIfUnverified(it.imageUrl);
           if (Array.isArray(it.versions)) {
             for (const v of it.versions) {
-              const vr = parseLocalUserImageRef(v?.imageUrl ?? '', origin);
-              if (vr) candidates.set(vr.key, vr.src);
+              addIfUnverified(v?.imageUrl ?? '');
             }
           }
         }
@@ -3151,8 +3218,7 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
       const rawArch = c?.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY];
       if (Array.isArray(rawArch)) {
         for (const entry of rawArch) {
-          const ref = parseLocalUserImageRef(entry?.item?.imageUrl ?? '', origin);
-          if (ref) candidates.set(ref.key, ref.src);
+          addIfUnverified(entry?.item?.imageUrl ?? '');
         }
       }
     }
@@ -3160,9 +3226,10 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
     if (!candidates.size) return 0;
     const entries = [...candidates.entries()];
     const missingPaths: string[] = [];
+    const batchSize = onlyUrls?.length ? 4 : 2;
 
-    for (let i = 0; i < entries.length; i += 4) {
-      const batch = entries.slice(i, i + 4);
+    for (let i = 0; i < entries.length; i += batchSize) {
+      const batch = entries.slice(i, i + batchSize);
       const results = await Promise.allSettled(
         batch.map(async ([key, src]) => {
           const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(6000) : undefined;
@@ -3172,7 +3239,12 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
             credentials: 'same-origin',
             signal,
           });
-          if (resp.status === 404) missingPaths.push(key);
+          if (resp.status === 404) {
+            verifiedExistingUserImageAt.delete(key);
+            missingPaths.push(key);
+          } else if (resp.ok) {
+            verifiedExistingUserImageAt.set(key, Date.now());
+          }
         }),
       );
       void results;
@@ -3478,15 +3550,56 @@ export async function callDirectorModel(
   const choice = opts?.channelChoiceId !== undefined ? opts.channelChoiceId || 'auto-sub'
     : card || (cfg.directorSource === 'custom' ? 'illust-custom' : 'st-main');
   const subEndpoint = await directorEndpoint(choice, !usePreset, opts?.signal);
+  const transport = normalizeDirectorTransport(cfg.directorTransport);
+  const applyTransport = !opts?.disableToolTransport;
 
   if (usePreset) {
+    let presetCustomChannel:
+      | {
+          rawUrl: string;
+          apiKey: string;
+          customSecretId?: string;
+          model: string;
+          temperature?: number;
+          reasoningEffort?: string;
+          stream?: boolean;
+          customHeaders?: Record<string, string>;
+          customBody?: Record<string, unknown>;
+          mergeSystemUser?: boolean;
+        }
+      | undefined;
+
+    if (subEndpoint) {
+      const vault = subEndpoint.vaultEntry;
+      const customSecretId = !subEndpoint.apiKey && vault?.source === 'custom' ? vault.secretId : undefined;
+      if (!subEndpoint.apiKey && vault?.secretId && !customSecretId) {
+        throw new Error('此连接的密钥无法读取，请在星绘副 API 配置中填写密钥');
+      }
+      if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
+      const customHeaders = parseCustomHeadersInput(subEndpoint.customHeaders);
+      const customBody = parseCustomBodyInput(subEndpoint.customBody);
+      presetCustomChannel = {
+        rawUrl: subEndpoint.rawUrl,
+        apiKey: subEndpoint.apiKey,
+        customSecretId,
+        model: subEndpoint.model,
+        temperature: subEndpoint.temperature,
+        reasoningEffort: subEndpoint.reasoningEffort,
+        stream: subEndpoint.stream,
+        ...(Object.keys(customHeaders).length > 0 ? { customHeaders } : {}),
+        ...(Object.keys(customBody).length > 0 ? { customBody } : {}),
+        mergeSystemUser: Boolean(subEndpoint.mergeSystemUser ?? transport.mergeSystemUser),
+      };
+    }
+
     return raceWithAbort(
       requestChatViaStPreset({
         presetMode,
         presetName: cfg.directorPresetName,
         messages: msgList,
         worldInfoScanText: opts?.worldInfoScanText,
-        customChannel: subEndpoint ?? undefined,
+        directorTransport: applyTransport ? transport : undefined,
+        customChannel: presetCustomChannel,
       }),
       opts?.signal,
     );
@@ -3494,19 +3607,10 @@ export async function callDirectorModel(
 
   if (subEndpoint) {
     try {
-      const transport = normalizeDirectorTransport(cfg.directorTransport);
-      const applyTransport = !opts?.disableToolTransport;
-      const useToolCall = applyTransport && transport.toolCall.enabled;
-      const resolvedToolName = useToolCall ? generateRuntimeToolName(transport.toolCall) : '';
-      const preparedMessages = applyTransport
-        ? prepareDirectorTransportMessages(msgList, {
-            tailMessages: transport.tailMessages,
-            toolCallEnabled: useToolCall,
-            resolvedToolName,
-            mergeSystemUser: Boolean(subEndpoint.mergeSystemUser ?? transport.mergeSystemUser),
-          })
-        : msgList;
-      const toolSpec = useToolCall ? buildOpenAiToolDefinition(transport.toolCall, resolvedToolName) : null;
+      const built = buildDirectorTransportRequest(msgList, transport, {
+        disableToolTransport: !applyTransport,
+        mergeSystemUser: Boolean(subEndpoint.mergeSystemUser ?? transport.mergeSystemUser),
+      });
       const customHeaders = parseCustomHeadersInput(subEndpoint.customHeaders);
       const customBody = parseCustomBodyInput(subEndpoint.customBody);
 
@@ -3524,12 +3628,12 @@ export async function callDirectorModel(
         temperature: subEndpoint.temperature,
         reasoningEffort: subEndpoint.reasoningEffort,
         stream: subEndpoint.stream,
-        messages: preparedMessages,
-        ...(toolSpec
+        messages: built.messages,
+        ...(built.tools
           ? {
-              tools: toolSpec.tools,
-              toolChoice: toolSpec.toolChoice,
-              toolCallConfig: transport.toolCall,
+              tools: built.tools,
+              toolChoice: built.toolChoice,
+              toolCallConfig: built.toolCallConfig,
             }
           : {}),
         ...(Object.keys(customHeaders).length > 0 ? { customHeaders } : {}),
@@ -4483,8 +4587,6 @@ export async function testDirectorToolTransport(override?: {
   );
 
   const effectiveTool = { ...transport.toolCall, enabled: true };
-  const resolvedToolName = generateRuntimeToolName(effectiveTool);
-  const toolSpec = buildOpenAiToolDefinition(effectiveTool, resolvedToolName);
   const baseMsgs = [
     {
       role: 'system',
@@ -4496,12 +4598,11 @@ export async function testDirectorToolTransport(override?: {
       content: '待归档段落：窗外雨夜街灯在湿漉漉的石板路上映出暖黄光晕。',
     },
   ];
-  const preparedMessages = prepareDirectorTransportMessages(baseMsgs, {
-    tailMessages: transport.tailMessages,
-    toolCallEnabled: true,
-    resolvedToolName,
-    mergeSystemUser,
-  });
+  const built = buildDirectorTransportRequest(
+    baseMsgs,
+    { ...transport, toolCall: effectiveTool },
+    { mergeSystemUser },
+  );
 
   const reply = await requestChatViaStProxy({
     rawUrl: url,
@@ -4512,10 +4613,10 @@ export async function testDirectorToolTransport(override?: {
     maxTokens: 2048,
     reasoningEffort: effort,
     stream: useStream,
-    messages: preparedMessages,
-    tools: toolSpec.tools,
-    toolChoice: toolSpec.toolChoice,
-    toolCallConfig: effectiveTool,
+    messages: built.messages,
+    tools: built.tools,
+    toolChoice: built.toolChoice,
+    toolCallConfig: built.toolCallConfig ?? effectiveTool,
     ...(Object.keys(customHeaders).length > 0 ? { customHeaders } : {}),
     ...(Object.keys(customBody).length > 0 ? { customBody } : {}),
   });
@@ -4525,7 +4626,7 @@ export async function testDirectorToolTransport(override?: {
     maxImages: 1,
   });
   const ms = Date.now() - started;
-  return `工具 ${resolvedToolName} 解包成功（生成「${plans[0]?.captionZh || '分镜'}」）· ${ms}ms`;
+  return `工具 ${built.resolvedToolName || 'tool'} 解包成功（生成「${plans[0]?.captionZh || '分镜'}」）· ${ms}ms`;
 }
 
 export async function fetchOpenAiImageModels(rawUrl: string, apiKey: string): Promise<string[]> {

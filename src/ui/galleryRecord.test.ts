@@ -37,4 +37,19 @@ describe('星绘 · 只读生成记录', () => {
     await pending;
     expect(parse).toHaveBeenCalledTimes(1);
   });
+  it('智绘姬本地图片沿用生成记录：接受内嵌 PNG/WebP 和同源 blob，拒绝非图片及跨站地址', async () => {
+    vi.stubGlobal('location', new URL('https://app.invalid/chat'));
+    const parse = vi.fn(async () => null);
+    const get = vi.fn(async () => new Response(new Blob(['test'], { type: 'image/png' })));
+    vi.stubGlobal('fetch', get);
+    const { signal } = new AbortController();
+    for (const url of ['data:image/png;base64,AA==', 'data:image/webp;base64,AA==', 'blob:https://app.invalid/123']) {
+      await readGalleryOriginal(url, signal, parse);
+    }
+    for (const url of ['data:text/html,test', 'data:image/svg+xml,test', 'blob:https://other.invalid/id', 'https://other.invalid/a.png']) {
+      await readGalleryOriginal(url, signal, parse);
+    }
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(parse).toHaveBeenCalledTimes(3);
+  });
 });

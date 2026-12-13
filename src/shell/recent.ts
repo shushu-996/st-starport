@@ -76,9 +76,97 @@ function parseTime(v: unknown): number {
   return 0;
 }
 
+let lastRawRecentItems: Any[] | null = null;
+let pendingCatalogHydration = false;
+let pendingCatalogTimer: ReturnType<typeof setInterval> | undefined;
+let pendingCatalogDeadline = 0;
+
+export interface BuildRecentChatsDeps {
+  characters?: Any[];
+  groups?: Any[];
+  pins?: Record<string, Any>;
+  getThumbnailUrl?: (type: string, file: string) => string;
+}
+
+export function buildRecentChatsFromRaw(raw: Any[], deps?: BuildRecentChatsDeps): RecentChat[] {
+  const c = deps ? null : ctx();
+  const characters = deps?.characters ?? c?.characters ?? [];
+  const groups = deps?.groups ?? c?.groups ?? [];
+  const pins = deps?.pins ?? pinnedState();
+  const getThumb = deps?.getThumbnailUrl ?? ((type: string, file: string) => c?.getThumbnailUrl?.(type, file) ?? '');
+
+  const out: RecentChat[] = [];
+  const byAvatar = new Map<string, Any>(characters.map((x: Any) => [x.avatar, x]));
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const character = r.avatar ? byAvatar.get(r.avatar) : null;
+    const group = r.group ? groups.find((x: Any) => x.id === r.group) : null;
+    if (!character && !group) continue;
+    const fileName = String(r.file_name ?? '');
+    out.push({
+      key: pinKey(r),
+      avatar: r.avatar ?? '',
+      group: r.group ?? '',
+      fileName,
+      chatId: fileName.replace(/\.jsonl$/, ''),
+      name: character?.name ?? group?.name ?? '',
+      thumb: character ? getThumb('avatar', character.avatar) : 'img/five.png',
+      preview: cleanPreview(r.mes ?? ''),
+      time: parseTime(r.last_mes),
+      pinned: pinKey(r) in pins,
+      messages: Number(r.chat_items ?? 0),
+    });
+  }
+  out.sort(byPinThenTime);
+  return out;
+}
+
+function stopPendingCatalogPoll(): void {
+  if (pendingCatalogTimer !== undefined) {
+    clearInterval(pendingCatalogTimer);
+    pendingCatalogTimer = undefined;
+  }
+}
+
+function startPendingCatalogPoll(): void {
+  if (pendingCatalogTimer !== undefined) return;
+  pendingCatalogDeadline = Date.now() + 8000;
+  pendingCatalogTimer = setInterval(() => {
+    const c = ctx();
+    const catalogCount = (c.characters?.length ?? 0) + (c.groups?.length ?? 0);
+    if (catalogCount > 0) {
+      rehydrateRecentChatsIfReady();
+      return;
+    }
+    if (Date.now() >= pendingCatalogDeadline) {
+      pendingCatalogHydration = false;
+      stopPendingCatalogPoll();
+      recentLoading.value = false;
+    }
+  }, 220);
+}
+
+/**
+ * 刚进酒馆时 `/api/chats/recent` 往往比 `ctx().characters` 更早返回；
+ * 若角色表尚未到齐，先保留原始响应并维持「读取中…」，待角色表就绪后零请求瞬间回填。
+ */
+export function rehydrateRecentChatsIfReady(): boolean {
+  const c = ctx();
+  const catalogCount = (c.characters?.length ?? 0) + (c.groups?.length ?? 0);
+  if (catalogCount <= 0) return false;
+  if (lastRawRecentItems && (pendingCatalogHydration || recentChats.value.length === 0)) {
+    pendingCatalogHydration = false;
+    stopPendingCatalogPoll();
+    recentChats.value = buildRecentChatsFromRaw(lastRawRecentItems);
+    recentLoading.value = false;
+    return recentChats.value.length > 0;
+  }
+  return false;
+}
+
 export async function loadRecentChats(): Promise<void> {
   const c = ctx();
   recentLoading.value = true;
+  let deferredToCatalog = false;
   try {
     const pins = pinnedState();
     const res = await fetch('/api/chats/recent', {
@@ -89,33 +177,27 @@ export async function loadRecentChats(): Promise<void> {
     });
     if (!res.ok) throw new Error(String(res.status));
     const data: Any[] = await res.json();
-    const out: RecentChat[] = [];
-    const byAvatar = new Map<string, Any>((c.characters ?? []).map((x: Any) => [x.avatar, x]));
-    for (const r of Array.isArray(data) ? data : []) {
-      const character = r.avatar ? byAvatar.get(r.avatar) : null;
-      const group = r.group ? c.groups?.find((x: Any) => x.id === r.group) : null;
-      if (!character && !group) continue;
-      const fileName = String(r.file_name ?? '');
-      out.push({
-        key: pinKey(r),
-        avatar: r.avatar ?? '',
-        group: r.group ?? '',
-        fileName,
-        chatId: fileName.replace(/\.jsonl$/, ''),
-        name: character?.name ?? group?.name ?? '',
-        thumb: character ? c.getThumbnailUrl('avatar', character.avatar) : 'img/five.png',
-        preview: cleanPreview(r.mes ?? ''),
-        time: parseTime(r.last_mes),
-        pinned: pinKey(r) in pins,
-        messages: Number(r.chat_items ?? 0),
-      });
+    lastRawRecentItems = Array.isArray(data) ? data : [];
+    const catalogCount = (c.characters?.length ?? 0) + (c.groups?.length ?? 0);
+    const out = buildRecentChatsFromRaw(lastRawRecentItems, {
+      characters: c.characters ?? [],
+      groups: c.groups ?? [],
+      pins,
+      getThumbnailUrl: (type, file) => c.getThumbnailUrl(type, file),
+    });
+    if (lastRawRecentItems.length > 0 && out.length === 0 && catalogCount === 0) {
+      pendingCatalogHydration = true;
+      deferredToCatalog = true;
+      startPendingCatalogPoll();
+      return;
     }
-    out.sort(byPinThenTime);
+    pendingCatalogHydration = false;
+    stopPendingCatalogPoll();
     recentChats.value = out;
   } catch (e) {
     console.warn('[StarMap] loading recent chats failed', e);
   } finally {
-    recentLoading.value = false;
+    if (!deferredToCatalog) recentLoading.value = false;
   }
 }
 
@@ -265,20 +347,25 @@ export function installRecentWatch(): void {
   const c = ctx();
   const es = c.eventSource;
   const et = c.eventTypes;
-  // The character list loads after extensions; chats of unknown characters are dropped, so load again then.
-  // (Both events and the list's first mount go through the same debounce: one request at startup.)
-  // 启动时两个事件常常隔着一两秒先后到：角色数没变、刚拉过的就不再拉
+  // 角色列表在插件挂载后才异步拉完；之前先到的 /api/chats/recent 原件缓存在 lastRawRecentItems 里，角色一到立刻原地回填
   let lastStartup = { at: 0, chars: -1 };
   const startupLoad = () => {
-    const chars = ctx().characters?.length ?? 0;
-    if (Date.now() - lastStartup.at < 5000 && chars === lastStartup.chars) return;
+    if (rehydrateRecentChatsIfReady()) return;
+    const chars = (ctx().characters?.length ?? 0) + (ctx().groups?.length ?? 0);
+    if (Date.now() - lastStartup.at < 5000 && chars === lastStartup.chars && recentChats.value.length > 0) return;
     lastStartup = { at: Date.now(), chars };
-    refreshRecentSoon(400);
+    refreshRecentSoon(300);
   };
-  for (const ev of [et.APP_READY, et.CHARACTER_PAGE_LOADED]) {
+  for (const ev of [et.APP_READY, et.CHARACTER_PAGE_LOADED, et.GROUP_UPDATED]) {
     if (ev) es.on(ev, startupLoad);
   }
-  // 打开一个聊天不会改变列表内容（当前高亮由界面自己算），所以换聊天不再重新下载；新建、删除、改名才拉
+  if (et.CHAT_CHANGED) {
+    es.on(et.CHAT_CHANGED, () => {
+      if (rehydrateRecentChatsIfReady()) return;
+      if (!recentChats.value.length && !recentLoading.value) refreshRecentSoon(250);
+    });
+  }
+  // 打开一个聊天不会改变列表内容（当前高亮由界面自己算），所以列表已有内容时换聊天不再重新下载；新建、删除、改名才拉
   for (const ev of [et.CHAT_CREATED, et.CHAT_RENAMED, et.CHAT_DELETED, et.GROUP_CHAT_DELETED, et.CHARACTER_RENAMED, et.CHARACTER_DELETED]) {
     if (ev) es.on(ev, () => refreshRecentSoon(300));
   }

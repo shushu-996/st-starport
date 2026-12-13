@@ -13,7 +13,8 @@ import { LOOK_COPY } from './copy';
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { normalizeUrl } from '../core/cards';
-import { charaFileName, ctx, loaded, runSlash, settings, slashQuote, stModule, toast } from '../st/st';
+import { charaFileName, ctx, loaded, settings, stModule, toast } from '../st/st';
+import { setStGlobalWorldBook } from '../st/worldInfoGlobal';
 import { presetNames, skipWorldPrompt, setCardTheme, setRecommendedPreset, switchPreset, updateRecord, worldNames, archiveVersion } from '../tools/cards/cards';
 import { KIND_LABEL, KIND_TAB, markSameName, prepareImport, runImport, type ImportItem } from '../tools/importer';
 import { updateSource } from '../tools/sources';
@@ -404,7 +405,7 @@ export function ImportDialog() {
         presetNames, worldNames,
         characterAvatars: () => (ctx().characters ?? []).map((c: { avatar: string }) => c.avatar),
         switchPreset,
-        setWorldGlobal: async (n) => { await runSlash(`/world state=on silent=true ${slashQuote(n)}`); },
+        setWorldGlobal: async (n) => { await setStGlobalWorldBook(n, true); },
         openCharacter: async (avatar) => { const i = (ctx().characters ?? []).findIndex((c: { avatar: string }) => c.avatar === avatar); if (i >= 0) await ctx().selectCharacterById(i); },
         onThemeImported: (name, importedAt) => updateSource('theme', name, { importedAt }),
         saveSource: (kind, name, rec) => updateSource(kind, name, { author: rec.author, links: rec.links, notes: rec.notes }),

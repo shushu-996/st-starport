@@ -1,7 +1,7 @@
 import { ctx } from '../st/st';
 import { bonusBoxDialogState, openBonusBoxDialog } from '../tools/illust/engine';
 import { panelOpen, openPanel } from '../ui/Panel';
-import { openGlobal, openStarPaint, openStarVoice, sheetOpen, gachaOpen } from '../ui/views';
+import { openGlobal, openStarMemory, openStarPaint, openStarVoice, sheetOpen, gachaOpen } from '../ui/views';
 import { floorCatalogOpen, openFloorCatalog, pureReadingActive } from '../ui/FloorCatalogDialog';
 import { importModalActive } from '../ui/quickImport';
 import { personaPopoverOpen } from '../ui/PersonaQuickPopover';
@@ -20,6 +20,8 @@ function navigate(key: CompassKey) {
     case 'card': return ctx().groupId ? openDrawer('characters') : openPanel('card');
     case 'voice': return openStarVoice();
     case 'paint': return openStarPaint();
+    case 'gallery': return openStarPaint('gallery');
+    case 'memory': return openStarMemory();
     case 'bonus': return openBonusBoxDialog();
     case 'catalog': return openFloorCatalog();
     case 'notebook': case 'vars': case 'flow': return openPanel(key);

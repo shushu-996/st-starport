@@ -21,10 +21,10 @@
   .stm-sheet-dock-host > .stm-studio-dock,
   .stn-page > .stm-studio-dock {
     position:var(--stm-dock-position,fixed); bottom:calc(14px + env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%);
-    z-index:2147483620; width:min(92%,390px); box-sizing:border-box;
+    z-index:30; width:min(92%,390px); box-sizing:border-box;
     display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px;
-    background:color-mix(in srgb,var(--studio-card) 92%,transparent);
-    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); padding:4px;
+    background:color-mix(in srgb,var(--studio-card) 96%,transparent);
+    backdrop-filter:none; -webkit-backdrop-filter:none; padding:4px;
     border:1px solid var(--studio-rule); border-radius:999px; box-shadow:0 6px 25px #0e214126;
   }
   .stn-sheet-body:is(.stm-l2-hidden,.stm-l2-suppressed) + .stm-sheet-dock-host > .stm-studio-dock,

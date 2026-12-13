@@ -85,7 +85,13 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
 
     expect(styleCss).not.toContain('--g0');
     expect(styleCss).not.toContain('--stnd-bg0');
-    expect(styleCss).toContain('html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost)');
+    const lightSurfaces = styleCss.match(/html\.stn-look\.stn-look-light :is\((\.stn-panel,[^{}]+?)\)\s*\{\s*(?:\/\*[^*]*\*\/\s*)?--stnd-bg1:\s*inherit;/);
+    expect(lightSurfaces?.[1].split(/,\s*/)).toEqual(expect.arrayContaining([
+      '.stn-panel', '.stn-sheet', '.stm-modal-card', '.stm-nai-sheet', '.stm-para-sheet',
+      '.stn-float-menu', '.stn-asheet', '.st-ps-flat-popover', '.stm-gtab-drawer', '.stm-gtab-cust-dialog',
+      '.stm-drawer-sheet', '.stm-fsp-overlay', '.stm-org-drag-ghost', '.stm-hub-switch-popover',
+      '.stm-pw-modal-card', '.stm-nb-modal', '.stn-menu-portal',
+    ]));
     expect(styleCss).toContain(':is(.stn-sheet-body, .stn-body):has(> .stn-page > .stm-resource-tabs)');
     expect(toolboxTsx).toContain("const orgCtrl = useOrganize('preset');");
     expect(toolboxTsx).toContain("const orgCtrl = useOrganize('world');");

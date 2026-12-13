@@ -1,5 +1,5 @@
 export const compassItems = {
-  card: '本卡', paint: '星绘', bonus: '番外', voice: '朗读', catalog: '目录', notebook: '手账', hub: '星航台',
+  card: '本卡', paint: '星绘', gallery: '画廊', bonus: '番外', voice: '朗读', memory: '星忆', catalog: '目录', notebook: '手账', hub: '星航台',
   search: '搜索', shelf: '角色书架', worlds: '世界书', presets: '预设', scripts: '脚本', regex: '正则',
   plugins: '扩展', looks: '美化', personas: '人设', models: 'API', vars: '变量', flow: '用量明细',
 } as const;

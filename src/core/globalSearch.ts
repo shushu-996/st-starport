@@ -35,6 +35,10 @@ export type ShortcutActionId =
   | 'voice:voices'
   | 'voice:cast'
   | 'voice:read'
+  | 'memory:archive'
+  | 'memory:settings'
+  | 'personas:wardrobe'
+  | 'personas:weaver'
   | 'models:connections'
   | 'models:bindings'
   | 'models:mvu'
@@ -86,6 +90,14 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'voice:voices', title: '音色库管理', parent: '星声', desc: '管理与试听配音音色声线', icon: 'fa-wave-square', keywords: '音色 声线 声音 试听 克隆 clone' },
   { id: 'voice:cast', title: '群像分角色配音', parent: '星声', desc: '为不同角色卡和 NPC 分配专属音色', icon: 'fa-users', keywords: '分角色 群像 角色音色 分配声音 配音表' },
   { id: 'voice:read', title: '自动朗读与播报设置', parent: '星声', desc: '控制消息自动播报、朗读范围与过滤规则', icon: 'fa-volume-high', keywords: '自动朗读 播报 朗读开关 读消息 语音播放' },
+
+  // 星忆
+  { id: 'memory:archive', title: '星忆五维记忆档案（舞台 / 知情防天眼 / 角色 / 时间线 / 伏笔）', parent: '星忆', desc: '查看与手改锁定当前存档的五维叙事记忆、立即记录与逐楼快照回退', icon: 'fa-diagram-project', keywords: '星忆 记忆 总结 记录 档案 防天眼 知情 时间线 伏笔 快照 回退 starmem memory' },
+  { id: 'memory:settings', title: '星忆记忆与注入设置', parent: '星忆', desc: '配置分卡记忆开关、提取副 API、自动记录楼层间隔与 Prompt Cache 浅层召回预览', icon: 'fa-sliders', keywords: '星忆设置 记忆与注入设置 记忆模型 自动记录间隔 定稿晚一拍 缓存 prompt cache 召回深度' },
+
+  // 人设衣柜与 AI 编织
+  { id: 'personas:wardrobe', title: 'User 人设衣柜与状态快照', parent: '人设衣柜', desc: '分组管理 User 人设、绑定专属角色与秒切时期状态快照', icon: 'fa-face-smile', keywords: '人设衣柜 状态快照 分组 专属人设 wardrobe' },
+  { id: 'personas:weaver', title: 'AI 人设编织（User / NPC / 定制开场白）', parent: '人设衣柜', desc: 'AI 辅助撰写与润色 User/NPC 设定、看头像写外貌、读聊天推断与生成开场白', icon: 'fa-wand-magic-sparkles', keywords: 'ai人设编织 人设生成器 用户设定编织者 persona weaver npc生成 定制开场白 聊天推断 自动更新人设' },
 
   // 模型与 API
   { id: 'models:connections', title: 'API 连接库（对话 / 嵌入 / 重排序）', parent: '模型与API', desc: '管理多站点反代、对话连接、Embedding 与 Reranker', icon: 'fa-plug', keywords: 'api 连接库 反代 站点 密钥 对话 嵌入 重排序 embedding rerank 公益站' },

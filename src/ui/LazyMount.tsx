@@ -110,6 +110,7 @@ export function LazyErrorFallback({
 interface BoundaryProps {
   resetKey?: string | number;
   onClose?: () => void;
+  fallbackHeader?: ComponentChildren;
   children: ComponentChildren;
 }
 
@@ -139,7 +140,7 @@ export class ViewErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   render() {
     if (this.state.err) {
-      return (
+      const card = (
         <LazyErrorFallback
           title="当前页面渲染遇到异常数据"
           detail={this.state.err}
@@ -147,6 +148,15 @@ export class ViewErrorBoundary extends Component<BoundaryProps, BoundaryState> {
           onClose={this.props.onClose}
         />
       );
+      if (this.props.fallbackHeader) {
+        return (
+          <>
+            {this.props.fallbackHeader}
+            <div class="stn-sheet-body">{card}</div>
+          </>
+        );
+      }
+      return card;
     }
     return this.props.children;
   }

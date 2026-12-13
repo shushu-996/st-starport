@@ -1,15 +1,17 @@
 /**
  * 全局工具箱与单卡独立配套面板的大 overlay（三栏外壳里）。首次打开时按需加载并带错误兜底，杜绝静默白页。
  */
-import { useEffect, useRef } from 'preact/hooks';
-import { APP_NAME, ILLUSTRATION_NAME, VOICE_NAME } from '../core/name';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, VOICE_NAME } from '../core/name';
 import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../ui/LazyMount';
+import { SheetDockHost } from '../ui/SheetDock';
 import { TitleBar } from '../ui/TitleBar';
-import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneVoice } from '../ui/views';
+import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneVoice } from '../ui/views';
 import { compact } from './Shell';
 
 const loadSheetBody = () => import('./SheetBody');
+const loadStarMemoryPage = () => import('../ui/pages/StarMemoryPage');
 
 /** Resize from the actual sheet edge, keeping the opposite edge in place. */
 function resizeWardrobeSheet(sheet: HTMLElement, axis: 'width' | 'height', delta: number, start?: DOMRect): void {
@@ -62,19 +64,32 @@ function WardrobeResizeEdge({ axis, sheet }: { axis: 'width' | 'height'; sheet: 
 export function SheetHost() {
   const open = sheetOpen.value;
   const sheetRef = useRef<HTMLElement>(null);
+  const [soloDockHost, setSoloDockHost] = useState<HTMLDivElement | null>(null);
   const stack = detailStack.value;
   const isPaintSolo = sheetStandaloneIllust.value && stack.length === 0;
   const isVoiceSolo = sheetStandaloneVoice.value && stack.length === 0;
-  const standalone = isPaintSolo || isVoiceSolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
+  const isMemorySolo = sheetStandaloneMemory.value && stack.length === 0;
+  const standalone = isPaintSolo || isVoiceSolo || isMemorySolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
   const subLabel = isPaintSolo
     ? ILLUSTRATION_NAME
     : isVoiceSolo
       ? VOICE_NAME
-      : standalone
-        ? (stack[0]?.d.kind === 'card' ? '本卡配套' : '详情设置')
-        : '星航台';
-  const headIcon = isPaintSolo ? 'fa-wand-magic-sparkles' : isVoiceSolo ? 'fa-microphone-lines' : standalone ? 'fa-sliders' : 'fa-compass';
-  const { Comp: Body, error, retry } = useLazyState(open, loadSheetBody);
+      : isMemorySolo
+        ? MEMORY_NAME
+        : standalone
+          ? (stack[0]?.d.kind === 'card' ? '本卡配套' : '详情设置')
+          : '星航台';
+  const headIcon = isPaintSolo
+    ? 'fa-wand-magic-sparkles'
+    : isVoiceSolo
+      ? 'fa-microphone-lines'
+      : isMemorySolo
+        ? 'fa-diagram-project'
+        : standalone
+          ? 'fa-sliders'
+          : 'fa-compass';
+  const { Comp: SoloMemory, error: soloMemError, retry: retrySoloMem } = useLazyState(open && isMemorySolo, loadStarMemoryPage);
+  const { Comp: Body, error, retry } = useLazyState(open && !isMemorySolo, loadSheetBody);
 
   useEffect(() => {
     document.body.classList.toggle('stn-sheet-open', open);
@@ -118,12 +133,16 @@ export function SheetHost() {
   const ariaTitle = `${APP_NAME} · ${subLabel}`;
   const headTitle = (
     <HubMastheadSwitcher
-      current={isPaintSolo ? 'paint' : isVoiceSolo ? 'voice' : 'hub'}
+      current={isPaintSolo ? 'paint' : isVoiceSolo ? 'voice' : isMemorySolo ? 'memory' : 'hub'}
       subLabel={subLabel}
       compactLabel={phone || (!isPaintSolo && !isVoiceSolo)}
     />
   );
   const resetKey = `${globalTab.value}:${stack.length}:${stack[stack.length - 1]?.back ?? ''}`;
+
+  const fallbackTitleBar = (
+    <TitleBar class="stn-sheet-bar" icon={headIcon} title={headTitle} onClose={() => closeSheet()} />
+  );
 
   return (
     <>
@@ -133,13 +152,33 @@ export function SheetHost() {
           <WardrobeResizeEdge axis="width" sheet={sheetRef} />
           <WardrobeResizeEdge axis="height" sheet={sheetRef} />
         </>}
-        {Body ? (
-          <ViewErrorBoundary resetKey={resetKey} onClose={() => closeSheet()}>
+        {isMemorySolo ? (
+          <>
+            {fallbackTitleBar}
+            <div class="stn-sheet-main">
+              <div class="stn-sheet-body">
+                <SheetDockHost.Provider value={soloDockHost}>
+                  {SoloMemory ? (
+                    <ViewErrorBoundary resetKey={`solo-memory:${resetKey}`} onClose={() => closeSheet()}>
+                      <SoloMemory mode="global" />
+                    </ViewErrorBoundary>
+                  ) : soloMemError ? (
+                    <LazyErrorFallback detail={soloMemError} onRetry={retrySoloMem} onClose={() => closeSheet()} />
+                  ) : (
+                    <div class="stn-empty">正在载入{subLabel}…</div>
+                  )}
+                </SheetDockHost.Provider>
+              </div>
+              <div class="stm-sheet-dock-host" ref={setSoloDockHost} />
+            </div>
+          </>
+        ) : Body ? (
+          <ViewErrorBoundary resetKey={resetKey} fallbackHeader={fallbackTitleBar} onClose={() => closeSheet()}>
             <Body title={headTitle} icon={headIcon} phone={phone} standalone={standalone} />
           </ViewErrorBoundary>
         ) : (
           <>
-            <TitleBar class="stn-sheet-bar" icon={headIcon} title={headTitle} onClose={() => closeSheet()} />
+            {fallbackTitleBar}
             <div class="stn-sheet-body">
               {error
                 ? <LazyErrorFallback detail={error} onRetry={retry} onClose={() => closeSheet()} />

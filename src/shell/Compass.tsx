@@ -7,8 +7,10 @@ import './compass.css';
 const paths = {
   card: 'M2 5h20v14H2z M6 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M5 16q3-5 6 0 M14 10h5 M14 14h3',
   paint: 'M3 3h18v18H3z M3 18l5-5 3 3 5-6 5 5 M8 7a1 1 0 1 0 .1 0',
+  gallery: 'M5 3h16v14H5z M2 7v14h16 M5 14l4-4 3 3 4-5 5 5 M9 7a1 1 0 1 0 .1 0',
   bonus: 'M11 2Q10 10 2 11Q10 12 11 20Q12 12 20 11Q12 10 11 2Z M19 16v6 M16 19h6',
   voice: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3 M9 22h6',
+  memory: 'M5 5h4v4H5z M15 5h4v4h-4z M10 15h4v4h-4z M9 7h6 M7 9l4 6 M17 9l-4 6',
   catalog: 'M3 5h18 M3 12h14 M3 19h10',
   notebook: 'M5 2h15v20H5z M9 8h7 M9 12h5',
   search: 'M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0 M16 16l6 6',

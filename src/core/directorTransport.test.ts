@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDirectorTransportRequest,
   buildOpenAiToolDefinition,
   createDefaultDirectorTransport,
   createDirectorTransportPreset,
@@ -9,37 +10,47 @@ import {
   parseCustomHeadersInput,
   parseImportedDirectorTransportJson,
   prepareDirectorTransportMessages,
+  replaceToolNamePlaceholders,
   unpackDirectorToolCallArguments,
 } from './directorTransport';
 import { parseDirectorPlans } from './illust';
+import { rewriteToolCallJsonPayload } from './presetToolUnwrap';
 
 describe('directorTransport (ToolCall & Tail Messages sandbox protocol)', () => {
-  it('generates valid dynamic and fixed OpenAI tool names and schema definitions across heavy & light presets', () => {
+  it('generates valid dynamic and fixed OpenAI tool names and schema definitions across heavy, sandbox & light presets', () => {
     const def = createDefaultDirectorTransport();
     expect(detectDirectorTransportPresetTier(def)).toBe('heavy');
     def.toolCall.enabled = true;
 
     const dyn1 = generateRuntimeToolName(def.toolCall);
     const dyn2 = generateRuntimeToolName(def.toolCall);
-    expect(dyn1).toMatch(/^std_matrix_op_[a-z0-9]+$/);
+    expect(dyn1).toMatch(/^agw_emit_[a-f0-9]{16}$/);
     expect(dyn1).not.toBe(dyn2);
 
     const spec = buildOpenAiToolDefinition(def.toolCall, dyn1);
     expect(spec.tools).toHaveLength(1);
     expect(spec.tools[0].function.name).toBe(dyn1);
     expect(spec.tools[0].function.parameters.required).toEqual([
-      'trace_buffer',
-      'structured_payload',
-      'schema_tag',
+      'thought_and_context',
+      'task_record',
     ]);
-    expect(spec.toolChoice).toEqual({ type: 'function', function: { name: dyn1 } });
+    expect(spec.toolChoice).toBe('auto');
+
+    const sandbox = createDirectorTransportPreset('sandbox', true);
+    expect(detectDirectorTransportPresetTier(sandbox)).toBe('sandbox');
+    expect(sandbox.toolCall.contextMode).toBe('tool_desc');
 
     const light = createDirectorTransportPreset('light', true);
     expect(detectDirectorTransportPresetTier(light)).toBe('light');
-    expect(generateRuntimeToolName(light.toolCall)).toMatch(/^sp_archive_frame_[a-z0-9]+$/);
+    expect(generateRuntimeToolName(light.toolCall)).toMatch(/^sp_archive_frame_[a-f0-9]{16}$/);
+    expect(light.toolCall.choiceMode).toBe('auto');
   });
 
-  it('expands %TOOL_NAME% in tail messages and optionally merges system+user into alternating turns', () => {
+  it('expands %TOOL_NAME%, TOOL_NAME%, {{tool_name}}, and %s placeholders and guarantees final role is not assistant when toolCallEnabled', () => {
+    expect(replaceToolNamePlaceholders('call %TOOL_NAME% / TOOL_NAME% / {{tool_name}} / %s now', 'agw_emit_1234')).toBe(
+      'call agw_emit_1234 / agw_emit_1234 / agw_emit_1234 / agw_emit_1234 now',
+    );
+
     const def = createDefaultDirectorTransport();
     def.toolCall.enabled = true;
     def.tailMessages.enabled = true;
@@ -53,56 +64,127 @@ describe('directorTransport (ToolCall & Tail Messages sandbox protocol)', () => 
     const unmerged = prepareDirectorTransportMessages(base, {
       tailMessages: def.tailMessages,
       toolCallEnabled: true,
-      resolvedToolName: 'sp_emit_abc123',
+      resolvedToolName: 'agw_emit_abc123',
       mergeSystemUser: false,
     });
     expect(unmerged).toHaveLength(6);
     expect(unmerged[2].content).toContain('STORY_BODY');
-    expect(unmerged[2].content).toContain('[结构化参数约束]');
+    expect(unmerged[2].content).toContain('[结构化参数格式对齐]');
     expect(unmerged[3].role).toBe('user');
-    expect(unmerged[3].content).toContain('sp_emit_abc123');
+    expect(unmerged[3].content).toContain('agw_emit_abc123');
     expect(unmerged[4].role).toBe('assistant');
+    expect(unmerged[4].content).toContain('THINKING_MODE: false');
     expect(unmerged[5].role).toBe('user');
 
     const merged = prepareDirectorTransportMessages(base, {
       tailMessages: def.tailMessages,
       toolCallEnabled: true,
-      resolvedToolName: 'sp_emit_abc123',
+      resolvedToolName: 'agw_emit_abc123',
       mergeSystemUser: true,
     });
     expect(merged.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(merged[0].content).toContain('SANDBOX_HEADER');
     expect(merged[0].content).toContain('DIRECTOR_RULES');
     expect(merged[0].content).toContain('STORY_BODY');
+
+    // 若外部导入的 tail 以 assistant 结尾，启用 ToolCall 时自动补一条 user 调度轮次防止网关当作文本续写
+    const assistantEnding = prepareDirectorTransportMessages(base, {
+      tailMessages: {
+        enabled: true,
+        messages: [{ role: 'assistant', content: '<thought>ready for %TOOL_NAME%</thought>' }],
+      },
+      toolCallEnabled: true,
+      resolvedToolName: 'agw_emit_999',
+    });
+    expect(assistantEnding[assistantEnding.length - 1].role).toBe('user');
   });
 
-  it('unpacks heavy 3-field, light 2-field, and external <context>+auxiliary-field tool calls into valid DirectorScenePlan[]', () => {
+  it('supports sandbox tool_desc mode and preset-embedded 【ToolCall引导】 extraction', () => {
+    const sandbox = createDirectorTransportPreset('sandbox', true);
+    const baseMsgs = [
+      { role: 'system', content: 'DIRECTOR_SPEC_PROTOCOL' },
+      { role: 'user', content: 'ARCHIVE_STORY_TEXT' },
+    ];
+    const builtSandbox = buildDirectorTransportRequest(baseMsgs, sandbox, { explicitRand: 'a1b2c3d4' });
+    expect(builtSandbox.tools).toHaveLength(1);
+    expect(builtSandbox.toolChoice).toBe('auto');
+    expect(builtSandbox.tools![0].function.description).toContain('DIRECTOR_SPEC_PROTOCOL');
+    expect(builtSandbox.tools![0].function.description).toContain('ARCHIVE_STORY_TEXT');
+    expect(builtSandbox.messages.some((m) => m.content.includes('ARCHIVE_STORY_TEXT'))).toBe(false);
+    expect(builtSandbox.messages[builtSandbox.messages.length - 1].role).toBe('user');
+
+    // 预设内嵌【ToolCall引导】词条自动提取
+    const defaultCfg = createDefaultDirectorTransport();
+    const presetMsgs = [
+      { role: 'system', content: '【ToolCall引导】请调用工具 %TOOL_NAME% 把完整结果写入 display_stream。' },
+      { role: 'system', content: 'PRESET_MAIN_RULES' },
+      { role: 'user', content: 'STORY_SEGMENT_FOR_PRESET' },
+    ];
+    const builtGuide = buildDirectorTransportRequest(presetMsgs, defaultCfg, { explicitRand: 'f0e1d2c3' });
+    expect(builtGuide.usedPresetGuide).toBe(true);
+    expect(builtGuide.tools).toHaveLength(1);
+    expect(builtGuide.tools![0].function.description).toContain('agw_emit_f0e1d2c3');
+    expect(builtGuide.tools![0].function.description).toContain('PRESET_MAIN_RULES');
+    expect(builtGuide.tools![0].function.description).toContain('STORY_SEGMENT_FOR_PRESET');
+  });
+
+  it('unpacks heavy single-stream, unclosed <thinking> before <context>, and legacy 3-field payloads without greedy JSON wipeout', () => {
     const heavy = createDefaultDirectorTransport();
-    const rawHeavy = JSON.stringify({
-      trace_buffer: '1. 在场角色：林夕；服装：white sundress',
-      structured_payload: JSON.stringify({
-        scenes: [
-          {
-            cast: 'char',
-            orientation: 'portrait',
-            anchorText: '木梯旁的午后阳光',
-            captionZh: '木梯午后',
-            presentCharacters: [{ name: '林夕', dynamicTags: 'white sundress, smile, looking at viewer' }],
-            interactionTags: 'medium shot',
-            sceneTags: 'wooden ladder, afternoon sunlight',
-          },
-        ],
-      }),
-      schema_tag: 'storyboard_json_v4 {verified}',
+    const rawSingleStreamUnclosed = JSON.stringify({
+      thought_and_context:
+        '<thinking>1. 在场角色：林夕；服装：white sundress\n<context>\n{"scenes":[{"cast":"char","orientation":"portrait","anchorText":"木梯旁的午后阳光","captionZh":"木梯午后","presentCharacters":[{"name":"林夕","dynamicTags":"white sundress, smile"}],"interactionTags":"medium shot","sceneTags":"wooden ladder, afternoon sunlight"}]}\n</context>',
+      task_record: '生成生图提示词 {storyboard_json_index}',
     });
 
-    const unpacked1 = unpackDirectorToolCallArguments(rawHeavy, heavy.toolCall);
-    expect(unpacked1).toContain('<thinking>');
-    const plans1 = parseDirectorPlans(unpacked1);
-    expect(plans1).toHaveLength(1);
-    expect(plans1[0].captionZh).toBe('木梯午后');
+    const unpackedUnclosed = unpackDirectorToolCallArguments(rawSingleStreamUnclosed, heavy.toolCall);
+    const plansUnclosed = parseDirectorPlans(unpackedUnclosed);
+    expect(plansUnclosed).toHaveLength(1);
+    expect(plansUnclosed[0].captionZh).toBe('木梯午后');
 
-    // 兼容外部单字段含 <thinking>+<context> 以及带花括号的辅助字段 user_requirements
+    // 验证预设模式 fetch 解包器同样能处理未闭合 <thinking> + <context> + 辅助字段
+    const rewritten = rewriteToolCallJsonPayload(
+      {
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_1',
+                  type: 'function',
+                  function: {
+                    name: 'agw_emit_deadbeef',
+                    arguments: rawSingleStreamUnclosed,
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      undefined,
+      heavy.toolCall,
+    );
+    const msgContent = String(((rewritten?.choices as Array<{ message: { content: string } }>)[0]).message.content);
+    const plansFromPreset = parseDirectorPlans(msgContent);
+    expect(plansFromPreset).toHaveLength(1);
+    expect(plansFromPreset[0].captionZh).toBe('木梯午后');
+
+    // 兼容旧版 3 字段配置
+    const rawLegacy3Field = JSON.stringify({
+      trace_buffer: '1. 在场角色：林夕',
+      structured_payload:
+        '{"scenes":[{"cast":"scenery","anchorText":"空镜","captionZh":"雨夜街角","interactionTags":"wide shot","sceneTags":"rain, streetlamp"}]}',
+      schema_tag: 'storyboard_json_v4 {verified}',
+    });
+    const unpackedLegacy = unpackDirectorToolCallArguments(rawLegacy3Field);
+    const plansLegacy = parseDirectorPlans(unpackedLegacy);
+    expect(plansLegacy).toHaveLength(1);
+    expect(plansLegacy[0].captionZh).toBe('雨夜街角');
+
+    // 外部导入省略 choiceMode 时默认保持 auto（对齐智绘姬）
     const extTool = parseImportedDirectorTransportJson(
       JSON.stringify({
         enabled: true,
@@ -115,17 +197,7 @@ describe('directorTransport (ToolCall & Tail Messages sandbox protocol)', () => 
         ],
       }),
     ).toolCall!;
-
-    const rawExternal = JSON.stringify({
-      thought_and_context:
-        '<thinking>核对完毕</thinking>\n<context>\n{"scenes":[{"cast":"scenery","anchorText":"空镜","captionZh":"雨夜街角","interactionTags":"wide shot","sceneTags":"rain, streetlamp"}]}\n</context>',
-      user_requirements: '输出 {scenes} 分镜 JSON',
-    });
-
-    const unpacked2 = unpackDirectorToolCallArguments(rawExternal, extTool);
-    const plans2 = parseDirectorPlans(unpacked2);
-    expect(plans2).toHaveLength(1);
-    expect(plans2[0].captionZh).toBe('雨夜街角');
+    expect(extTool.choiceMode).toBe('auto');
   });
 
   it('parses custom headers (Key: Value or JSON) and extra body JSON safely', () => {

@@ -7,10 +7,11 @@
  */
 import { batch, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
+import { MEMORY_NAME } from '../core/name';
 import type { RegexScope } from '../tools/studio/regexHub';
 
-export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'voice' | 'notebook' | 'global';
-export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'voice' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'settings' | 'notebook' | 'backup' | 'wishes';
+export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'voice' | 'memory' | 'notebook' | 'global';
+export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'voice' | 'memory' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'settings' | 'notebook' | 'backup' | 'wishes';
 export type LooksSubMode = 'lib' | 'backgrounds' | 'fonts' | 'lab' | 'palette' | 'assets';
 
 export const VIEW_LABELS: Record<ViewId, string> = {
@@ -18,6 +19,7 @@ export const VIEW_LABELS: Record<ViewId, string> = {
   greetings: '开场白',
   illust: '星绘',
   voice: '星声',
+  memory: MEMORY_NAME,
   notebook: '手账',
   flow: '用量明细',
   vars: '变量状态',
@@ -29,6 +31,7 @@ export const VIEW_ICONS: Record<ViewId, string> = {
   greetings: 'fa-comments',
   illust: 'fa-wand-magic-sparkles',
   voice: 'fa-microphone-lines',
+  memory: 'fa-diagram-project',
   notebook: 'fa-book-open',
   flow: 'fa-coins',
   vars: 'fa-compass-drafting',
@@ -47,10 +50,10 @@ export const GLOBAL_TAB_GROUPS: GlobalTabGroup[] = [
   { id: 'create', label: '角色与视听', shortLabel: '角色与视听', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust', 'voice'] },
   { id: 'prompt', label: '核心配置', shortLabel: '核心配置', icon: 'fa-book-atlas', tabs: ['presets', 'worlds', 'models', 'regex'] },
   { id: 'ext', label: '外观与扩展', shortLabel: '外观与扩展', icon: 'fa-compass', tabs: ['looks', 'plugins', 'scripts'] },
-  { id: 'data', label: '记录与工具', shortLabel: '记录与工具', icon: 'fa-box-archive', tabs: ['settings', 'notebook', 'backup', 'wishes'] },
+  { id: 'data', label: '记录与工具', shortLabel: '记录与工具', icon: 'fa-box-archive', tabs: ['memory', 'settings', 'notebook', 'backup', 'wishes'] },
 ];
 
-export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'voice', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'settings', 'notebook', 'backup', 'wishes'];
+export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'voice', 'memory', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'settings', 'notebook', 'backup', 'wishes'];
 export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   cards: '角色总表',
   presets: '预设',
@@ -58,6 +61,7 @@ export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   personas: '人设衣柜',
   illust: '星绘',
   voice: '星声',
+  memory: MEMORY_NAME,
   worlds: '世界书',
   regex: '正则',
   scripts: '脚本',
@@ -76,6 +80,7 @@ export const GLOBAL_TAB_ICONS: Record<GlobalTab, string> = {
   personas: 'fa-face-smile',
   illust: 'fa-image',
   voice: 'fa-microphone-lines',
+  memory: 'fa-diagram-project',
   worlds: 'fa-book-atlas',
   regex: 'fa-code',
   scripts: 'fa-scroll',
@@ -101,6 +106,12 @@ export type VoiceStudioTab = 'conn' | 'voices' | 'cast' | 'read';
 export const sheetStandaloneVoice = signal(false);
 /** 「星声」当前激活的子分页。 */
 export const voiceStudioTab = signal<VoiceStudioTab>('conn');
+
+export type MemoryStudioTab = 'archive' | 'settings';
+/** 为 true 时以无侧栏独立大面板打开「星忆」五维记忆档案与设置。 */
+export const sheetStandaloneMemory = signal(false);
+/** 「星忆」当前激活的子分页。 */
+export const memoryStudioTab = signal<MemoryStudioTab>('archive');
 export const globalTab = signal<GlobalTab>('personas');
 /** True when the three-column shell is active (desktop and switched on). Kept in sync by Shell. */
 export const shellActive = signal(false);
@@ -145,6 +156,7 @@ const LEGACY: Record<string, { view: ViewId; tab?: GlobalTab }> = {
   looks: { view: 'global', tab: 'looks' }, themes: { view: 'global', tab: 'looks' }, backgrounds: { view: 'global', tab: 'looks' },
   settings: { view: 'global', tab: 'settings' },
   memo: { view: 'notebook' }, memos: { view: 'notebook' }, quotes: { view: 'notebook' }, scrapbook: { view: 'notebook' },
+  starmem: { view: 'global', tab: 'memory' }, xingyi: { view: 'global', tab: 'memory' },
   wish: { view: 'global', tab: 'wishes' }, wishes: { view: 'global', tab: 'wishes' }, feedback: { view: 'global', tab: 'wishes' },
 };
 
@@ -168,11 +180,34 @@ export const requestedPluginFocus = signal<{ target: string | HTMLElement; seq: 
 export const requestedSettingsFocus = signal<'formatting' | null>(null);
 let pluginFocusSeq = 0;
 
-export const requestedWardrobeTarget = signal<{ avatarId: string } | null>(null);
-interface GlobalOpenOptions { asSheet?: boolean; wardrobeAvatarId?: string }
+export type PersonaSubTab = 'wardrobe' | 'weaver';
+export const requestedWardrobeTarget = signal<{
+  avatarId?: string;
+  tab?: PersonaSubTab;
+  weaverMode?: 'user' | 'npc' | 'opening';
+} | null>(null);
+interface GlobalOpenOptions {
+  asSheet?: boolean;
+  wardrobeAvatarId?: string;
+  personaTab?: PersonaSubTab;
+  weaverMode?: 'user' | 'npc' | 'opening';
+}
 
-export function openStarPortWardrobe(avatarId: string): void {
-  openGlobal('personas', { asSheet: true, wardrobeAvatarId: avatarId });
+export function openStarPortWardrobe(avatarId?: string): void {
+  openGlobal('personas', { asSheet: true, wardrobeAvatarId: avatarId, personaTab: 'wardrobe' });
+}
+
+export function openStarPortPersonaWeaver(
+  avatarId?: string,
+  weaverMode?: 'user' | 'npc' | 'opening',
+  options?: { asSheet?: boolean },
+): void {
+  openGlobal('personas', {
+    asSheet: options?.asSheet ?? true,
+    wardrobeAvatarId: avatarId,
+    personaTab: 'weaver',
+    weaverMode,
+  });
 }
 
 export function openStarPortWorldbook(bookName?: string, options?: GlobalOpenOptions & { tab?: WorldbookTab; entryId?: string }): void {
@@ -218,12 +253,19 @@ function clearWorkbenchRequests(): void {
   requestedWorldBook.value = null;
 }
 
-export function openGlobal(tab?: GlobalTab, { asSheet = false, wardrobeAvatarId }: GlobalOpenOptions = {}): void {
+export function openGlobal(
+  tab?: GlobalTab,
+  { asSheet = false, wardrobeAvatarId, personaTab, weaverMode }: GlobalOpenOptions = {},
+): void {
   clearWorkbenchRequests();
-  requestedWardrobeTarget.value = wardrobeAvatarId ? { avatarId: wardrobeAvatarId } : null;
+  requestedWardrobeTarget.value =
+    wardrobeAvatarId || personaTab || weaverMode
+      ? { avatarId: wardrobeAvatarId, tab: personaTab, weaverMode }
+      : null;
   if (tab) globalTab.value = tab;
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
   detailStack.value = [];
   if (asSheet || shellActive.value || sheetOpen.value) {
     beforeSheet();
@@ -240,6 +282,7 @@ export function openStarPaint(subTab?: IllustStudioTab): void {
   if (subTab) illustStudioTab.value = subTab;
   globalTab.value = 'illust';
   sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
   sheetStandaloneIllust.value = true;
   sheetOpen.value = true;
 }
@@ -251,7 +294,20 @@ export function openStarVoice(subTab?: VoiceStudioTab): void {
   if (subTab) voiceStudioTab.value = subTab;
   globalTab.value = 'voice';
   sheetStandaloneIllust.value = false;
+  sheetStandaloneMemory.value = false;
   sheetStandaloneVoice.value = true;
+  sheetOpen.value = true;
+}
+
+/** 一键直达独立「星忆」五维记忆面板大界面（电脑居中大窗、手机全屏页） */
+export function openStarMemory(subTab?: MemoryStudioTab): void {
+  beforeSheet();
+  detailStack.value = [];
+  if (subTab) memoryStudioTab.value = subTab;
+  globalTab.value = 'memory';
+  sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = true;
   sheetOpen.value = true;
 }
 
@@ -262,6 +318,7 @@ export function openView(view: ViewId): void {
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
   detailStack.value = [];
   openInDock(view);
 }
@@ -279,6 +336,7 @@ export function closeSheet(): void {
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
   detailStack.value = [];
 }
 
@@ -287,6 +345,7 @@ export function setGlobalTab(tab: GlobalTab): void {
   requestedWardrobeTarget.value = null;
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
   globalTab.value = tab;
   detailStack.value = [];
 }

@@ -6,3 +6,6 @@ export const ILLUSTRATION_NAME = '星绘';
 
 /** 剧情配音朗读模块名称：独立配音工坊、侧栏分页、本卡配套与迷你播报条用它。 */
 export const VOICE_NAME = '星声';
+
+/** 叙事长期记忆与防天眼现场档案模块名称：独立记忆工坊、右栏分页与提示词归因显示用它。 */
+export const MEMORY_NAME = '星忆';

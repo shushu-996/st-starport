@@ -9,7 +9,8 @@
  * 项的键：preset（预设名）/ model / w:书名（开 / 关）/ r:正则 id（开 / 关）。
  * 美化（cardLook.ts 自己换、自己换回）和人设（酒馆自己的「连接到角色」）不走这里。
  */
-import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, runSlash, saveSettings, settings, slashQuote, toast, type Any, type Baseline, type EnvProfile } from '../../st/st';
+import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, saveSettings, settings, toast, type Any, type Baseline, type EnvProfile } from '../../st/st';
+import { readGlobalWorldNames, setStGlobalWorldBook } from '../../st/worldInfoGlobal';
 import { markDeleted } from '../../st/store';
 import { profileEmpty } from './profile';
 export { profileEmpty } from './profile';
@@ -36,7 +37,7 @@ import { archiveVersion, currentPresetName, presetApi, presetNames, switchPreset
 const GLOBAL = 0; // ST regex SCRIPT_TYPES.GLOBAL
 
 export function globalWorlds(): string[] {
-  return [...(loaded.worldInfo?.selected_world_info ?? [])];
+  return readGlobalWorldNames();
 }
 export function globalRegex(): Any[] {
   return loaded.regexEngine?.getScriptsByType?.(GLOBAL) ?? [];
@@ -214,7 +215,7 @@ export async function applyLive(changes: Record<string, unknown>, { inChatLoad =
   }
   for (const [key, v] of Object.entries(changes)) {
     if (!key.startsWith('w:') || liveValue(key) === !!v) continue;
-    await runSlash(`/world state=${v ? 'on' : 'off'} silent=true ${slashQuote(key.slice(2))}`);
+    await setStGlobalWorldBook(key.slice(2), !!v);
     if (liveValue(key) === !!v) done.push(key);
   }
   const rx = Object.entries(changes).filter(([k, v]) => k.startsWith('r:') && liveValue(k) !== undefined && liveValue(k) !== !!v);

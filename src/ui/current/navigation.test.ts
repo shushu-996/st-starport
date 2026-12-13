@@ -6,12 +6,13 @@ import { backCurrent, currentStack, currentTitle, dockTabs, openCardLocal, openC
 describe('当前对话抽屉', () => {
   afterEach(() => { currentStack.value = []; });
 
-  it('首页只放五个工作区；找功能按任务分组，不在空搜索时罗列全部入口', () => {
-    expect(dockTabs.map(([, label]) => label)).toEqual(['本卡', '星绘', '星声', '手账', '数据']);
+  it('首页只放六个工作区；找功能按任务分组，不在空搜索时罗列全部入口', () => {
+    expect(dockTabs.map(([, label]) => label)).toEqual(['本卡', '星绘', '星声', '星忆', '手账', '数据']);
     expect(taskGroups.map((group) => group.name)).toEqual(['角色与开场', '对话设置', '画图与配音', '剧情与手账', '用量与变量']);
     expect(taskGroups.every((group) => group.entries.length <= 6)).toBe(true);
     expect(findTasks('  ')).toEqual([]);
     expect(findTasks('原卡资料')[0].entry.route).toEqual({ id: 'original' });
+    expect(findTasks('星忆')[0].entry.route).toEqual({ id: 'memory' });
     expect(findTasks('UU').map((r) => r.entry.label)).toContain('我的人设');
     expect(findTasks('N A I')[0].entry.label).toBe('NAI 原图解析台');
     expect(findTasks('Mvu').map((r) => r.entry.label)).toContain('变量状态');

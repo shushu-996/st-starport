@@ -13,6 +13,7 @@ import { lockChatPersona, markManualChatPersonaChoice, personaDesc, personaIds, 
 import { APP_NAME, ctx, currentCharacter, loaded, toast } from '../st/st';
 import { applyWardrobeSnapshot, ecosystemTick, openPersonaWardrobe, readLukerDedicatedPersonas, wardrobeFolders, wardrobeMetaOf } from '../tools/ecosystem';
 import { bindPersona, boundPersonas, personaTick as partsPersonaTick, unbindPersona } from './pages/parts';
+import { openStarPortPersonaWeaver } from './views';
 
 interface QuickPopoverState {
   open: boolean;
@@ -365,9 +366,21 @@ export function PersonaQuickPopover() {
                     </button>
                   </div>
                 ) : (
-                  <button type="button" class="stm-pquick-desc-action" onClick={handleStartEditDesc}>
-                    快捷微调
-                  </button>
+                  <div class="stm-pquick-desc-acts">
+                    <button
+                      type="button"
+                      class="stm-pquick-desc-action"
+                      onClick={() => {
+                        closePersonaPopover();
+                        openStarPortPersonaWeaver(curId || undefined, 'user');
+                      }}
+                    >
+                      AI 编织
+                    </button>
+                    <button type="button" class="stm-pquick-desc-action" onClick={handleStartEditDesc}>
+                      快捷微调
+                    </button>
+                  </div>
                 )}
               </div>
               {descEditing ? (

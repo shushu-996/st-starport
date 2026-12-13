@@ -21,8 +21,8 @@ export function CompanionTakeoverBanner() {
   return (
     <div class="stm-companion-banner">
       <div class="stm-companion-banner-text">
-        <b>星港已完整内置「人设衣柜」与「预设/世界书缝合管理」</b>
-        <small>检测到独立旧插件（{names}）仍在同时运行；一键停用旧插件后原数据 100% 共用，进酒馆还能少加载近 1MB。</small>
+        <b>星港已完整内置「人设衣柜」、「AI 人设编织」与「预设/世界书缝合管理」</b>
+        <small>检测到独立旧插件（{names}）仍在同时运行；一键停用旧插件后原有分组、历史记录与模版 100% 自动继承共用，还能减少重复加载。</small>
       </div>
       <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => { void takeoverStandaloneCompanions(); }}>
         一键停用旧独立插件
@@ -31,11 +31,12 @@ export function CompanionTakeoverBanner() {
   );
 }
 
-export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation, openRequest }: {
+export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation, openWeaver, openRequest }: {
   initialAvatarId?: string;
   openRequest?: object | null;
   renderDetail?: (persona: WardrobeSelection) => ComponentChildren;
   openAvatarRotation?: (avatarId: string) => void;
+  openWeaver?: (avatarId?: string) => void;
 } = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
@@ -62,6 +63,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
         detail: detailPortal ? { element: detailPortal, select: setSelected } : undefined,
         openAvatarRotation,
         openWorldbook: openStarPortWorldbook,
+        openWeaver,
       });
       if (alive) setLoading(false);
     }).catch((err) => {
@@ -72,7 +74,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [detailPortal, initialAvatarId, openAvatarRotation, openRequest]);
+  }, [detailPortal, initialAvatarId, openAvatarRotation, openWeaver, openRequest]);
 
   return (
     <div class="stm-embedded-host">

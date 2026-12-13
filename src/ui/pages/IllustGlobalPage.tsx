@@ -68,6 +68,7 @@ import {
   type BuiltinDirectorModeId,
   type DirectorTailRole,
   type DirectorToolChoiceMode,
+  type DirectorToolContextMode,
   type MessageIllustration,
 } from '../../core/illust';
 import { personaCards, personaName, personaThumb, personaTitle } from '../../st/personas';
@@ -3546,31 +3547,45 @@ export function IllustGlobalPage() {
                       <div class="stm-tool-transport-banner">
                         <div class="stm-tool-transport-desc">
                           <b>
-                            <i class="fa-solid fa-wrench" /> 独立副 API · ToolCall 函数包裹 + 末尾多角色预填破限{' '}
+                            <i class="fa-solid fa-wrench" /> 独立副 API · ToolCall 函数包裹 + 末尾多角色预填{' '}
                             <span class="stm-nai-tier-badge">
                               {activeTier === 'heavy'
                                 ? '当前：重度强破档'
-                                : activeTier === 'light'
-                                  ? '当前：轻量省流档'
-                                  : '当前：自定义 / 外部导入'}
+                                : activeTier === 'sandbox'
+                                  ? '当前：沙盒挂载档'
+                                  : activeTier === 'light'
+                                    ? '当前：轻量省流档'
+                                    : '当前：自定义 / 外部导入'}
                             </span>
                           </b>
                           <small>
-                            <strong>重度强破档</strong>自带「中性算子外壳伪装 + 红线分级预审演完 + 锁死思考二次自检 + 底层状态码触发」四重机制，专克严审 Claude / Gemini Pro / 扫词中转；<strong>轻量省流档</strong>适合 DeepSeek 等宽松模型省 Token；也可一键读取智绘姬或导入外部 <code>tool / tail</code> JSON。
+                            <strong>重度强破档</strong>采用单流连续槽位 + <code>THINKING_MODE: false</code> 预填锁死 + <code>tool_choice: auto</code>，兼容 Gemini / Claude 混合推理反代，同时支持借用酒馆预设模式（并自动识别预设内 <code>【ToolCall引导】</code>）；<strong>沙盒挂载档</strong>将主提示词与剧情归档迁入工具 Schema 描述区；<strong>轻量省流档</strong>适合宽松模型省 Token。
                           </small>
                         </div>
                         <div class="stm-size-pills">
                           <button
                             type="button"
                             class={`stn-btn stn-btn-small ${activeTier === 'heavy' ? 'stn-btn-primary' : ''}`}
-                            title="无害算子伪装 + 红线分流预审演完 + 锁死思考二次自检 + 短促管线状态触发（适合 Claude / Gemini Pro / 高压风控中转）"
+                            title="单流连续槽位 + THINKING_MODE: false 预填闭合 + tool_choice: auto（适合 Gemini / Claude 混合思考反代）"
                             onClick={async () => {
                               applyDirectorTransportPreset('heavy', true);
                               await saveIllustSettingsNow();
-                              toast('success', '已切换并启用星港内置「🔥 重度强破档」');
+                              toast('success', '已切换并启用星港内置「重度强破档」');
                             }}
                           >
                             <i class="fa-solid fa-fire" /> 重度强破档（推荐）
+                          </button>
+                          <button
+                            type="button"
+                            class={`stn-btn stn-btn-small ${activeTier === 'sandbox' ? 'stn-btn-primary' : ''}`}
+                            title="把导演协议与剧情归档迁入 tools[0].function.description，消息流只留 4 条纯净管线调度轮次"
+                            onClick={async () => {
+                              applyDirectorTransportPreset('sandbox', true);
+                              await saveIllustSettingsNow();
+                              toast('success', '已切换并启用星港内置「沙盒挂载档」');
+                            }}
+                          >
+                            <i class="fa-solid fa-box-archive" /> 沙盒挂载档
                           </button>
                           <button
                             type="button"
@@ -3579,7 +3594,7 @@ export function IllustGlobalPage() {
                             onClick={async () => {
                               applyDirectorTransportPreset('light', true);
                               await saveIllustSettingsNow();
-                              toast('success', '已切换并启用星港内置「🪶 轻量省流档」');
+                              toast('success', '已切换并启用星港内置「轻量省流档」');
                             }}
                           >
                             <i class="fa-solid fa-feather-pointed" /> 轻量省流档
@@ -3660,11 +3675,11 @@ export function IllustGlobalPage() {
                         </div>
                       </div>
 
-                      {cfg.directorSource !== 'custom' && (
+                      {cfg.directorSource !== 'custom' && (!cfg.directorPresetMode || cfg.directorPresetMode === 'independent') && (
                         <div class="stm-onboard-banner is-warn">
                           <div class="stm-onboard-banner-text">
-                            <b><i class="fa-solid fa-circle-info" /> 当前导演来源选的是「跟随酒馆当前聊天模型」</b>
-                            <small>ToolCall 函数包裹仅在「使用独立导演 API」走副 API 时生效，不会篡改主聊天请求。</small>
+                            <b><i class="fa-solid fa-circle-info" /> 当前导演来源选的是「跟随酒馆当前聊天模型（无预设包裹）」</b>
+                            <small>建议切换为「使用独立导演 API」（即使同时开启「借用酒馆对话预设」也会自动注入 ToolCall 与末尾预填），避免影响主聊天连接。</small>
                           </div>
                           <button
                             type="button"
@@ -3801,11 +3816,11 @@ export function IllustGlobalPage() {
                         <div class="stm-illust-editor-grid">
                           <label class="stn-field">
                             <span class="stn-field-head">
-                              <span class="stn-field-label">强制调用策略 (tool_choice)</span>
+                              <span class="stn-field-label">调用策略 (tool_choice)</span>
                             </span>
                             <select
                               class="text_pole stn-select"
-                              value={tc.choiceMode || 'function'}
+                              value={tc.choiceMode || 'auto'}
                               onChange={(e) =>
                                 updateDirectorTransport((prev) => ({
                                   ...prev,
@@ -3816,9 +3831,31 @@ export function IllustGlobalPage() {
                                 }))
                               }
                             >
-                              <option value="function">指定本次函数名（OpenAI / 反代通用推荐）</option>
+                              <option value="auto">auto（推荐 · 配合末尾预填，兼容 Gemini / Claude 思考模型）</option>
+                              <option value="function">指定本次函数名（仅非思考 OpenAI 端点）</option>
                               <option value="required">required（强制任意工具）</option>
-                              <option value="auto">auto（由模型自行决定）</option>
+                            </select>
+                          </label>
+
+                          <label class="stn-field">
+                            <span class="stn-field-head">
+                              <span class="stn-field-label">上下文承载方式</span>
+                            </span>
+                            <select
+                              class="text_pole stn-select"
+                              value={tc.contextMode || 'messages'}
+                              onChange={(e) =>
+                                updateDirectorTransport((prev) => ({
+                                  ...prev,
+                                  toolCall: {
+                                    ...prev.toolCall,
+                                    contextMode: (e.currentTarget as HTMLSelectElement).value as DirectorToolContextMode,
+                                  },
+                                }))
+                              }
+                            >
+                              <option value="messages">常规消息流 + 末尾预填（默认通用）</option>
+                              <option value="tool_desc">沙盒挂载（剧情与协议迁入工具 Schema 描述）</option>
                             </select>
                           </label>
                         </div>

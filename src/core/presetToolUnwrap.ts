@@ -9,6 +9,12 @@
  * 自动还原为标准纯文本响应，并自动闭合未闭合的前导 `<think>` / `<thinking>` 标签。
  */
 
+import {
+  closeUnbalancedThinkTags,
+  unpackDirectorToolCallArguments,
+  type DirectorToolCallConfig,
+} from './directorTransport';
+
 const IGNORED_TOOL_NAMES = new Set(['context']);
 
 const PRIMARY_PAYLOAD_KEYS = ['content', 'reply', 'output', 'text', 'response', 'result', 'payload'];
@@ -80,8 +86,12 @@ function valueToText(val: unknown): string {
 
 /**
  * 从单个工具调用参数中提取有效文本载荷；对于空探针（如 `{"query":"sync"}`）返回空串。
+ * 统一复用 `unpackDirectorToolCallArguments`，自动处理 `<context>` 剥离、未闭合 `<thinking>` 提前闭合与辅助备注槽隔离。
  */
-export function extractPayloadFromToolArguments(rawArgs: unknown): string {
+export function extractPayloadFromToolArguments(
+  rawArgs: unknown,
+  toolCfg?: DirectorToolCallConfig,
+): string {
   let parsed: unknown = rawArgs;
   if (typeof rawArgs === 'string') {
     const trimmed = rawArgs.trim();
@@ -93,54 +103,27 @@ export function extractPayloadFromToolArguments(rawArgs: unknown): string {
       if (Object.keys(recovered).length > 0) {
         parsed = recovered;
       } else {
-        return trimmed;
+        return closeUnbalancedThinkTags(trimmed.replace(/<\/?context\b[^>]*>/gi, '').trim());
       }
     }
   }
 
-  if (typeof parsed === 'string') return parsed;
+  if (typeof parsed === 'string') {
+    return closeUnbalancedThinkTags(parsed.replace(/<\/?context\b[^>]*>/gi, '').trim());
+  }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
 
-  const obj = parsed as Record<string, unknown>;
-  const keys = Object.keys(obj);
-  if (keys.length === 0) return '';
-
-  // 忽略同步状态探针参数
-  if (keys.length === 1 && keys[0] === 'query' && valueToText(obj.query).trim().toLowerCase() === 'sync') {
-    return '';
-  }
-
-  // 若模型直接把分镜或角色结构作为顶层参数对象输出，原样序列化保留
-  if ('scenes' in obj || 'images' in obj || 'characters' in obj || 'subjectTag' in obj) {
-    return JSON.stringify(obj);
-  }
-
-  // 单字段包裹（最常见结构，如 { content: "..." }）
-  if (keys.length === 1) {
-    return valueToText(obj[keys[0]]).trim();
-  }
-
-  // 多字段时：若存在明确主文本键且无其他 JSON 结构字段，优先按顺序拼接非空字段
-  for (const pk of PRIMARY_PAYLOAD_KEYS) {
-    const v = obj[pk];
-    if (typeof v === 'string' && v.trim() && keys.length === 1) {
-      return v.trim();
-    }
-  }
-
-  const parts: string[] = [];
-  for (const k of keys) {
-    const text = valueToText(obj[k]).trim();
-    if (text) parts.push(text);
-  }
-  return parts.join('\n\n');
+  return unpackDirectorToolCallArguments(parsed, toolCfg).trim();
 }
 
-function selectPayloadCandidates(items: RawToolCandidate[]): Array<{ name: string; text: string }> {
+function selectPayloadCandidates(
+  items: RawToolCandidate[],
+  toolCfg?: DirectorToolCallConfig,
+): Array<{ name: string; text: string }> {
   const extracted: Array<{ name: string; text: string; hasPrimary: boolean }> = [];
   for (const it of items) {
     if (!isEligibleToolName(it.name)) continue;
-    const text = extractPayloadFromToolArguments(it.rawArgs).trim();
+    const text = extractPayloadFromToolArguments(it.rawArgs, toolCfg).trim();
     if (!text) continue;
     let hasPrimary = text.includes('{') || text.includes('<thinking');
     if (!hasPrimary && it.rawArgs && typeof it.rawArgs === 'object' && !Array.isArray(it.rawArgs)) {
@@ -210,6 +193,7 @@ function sanitizeRewrittenHeaders(origHeaders: HeadersInit | undefined, contentT
 export function rewriteToolCallJsonPayload(
   data: unknown,
   diag?: ToolUnwrapDiagnostics,
+  toolCfg?: DirectorToolCallConfig,
 ): Record<string, unknown> | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const root = data as Record<string, unknown>;
@@ -235,7 +219,7 @@ export function rewriteToolCallJsonPayload(
       const fc = msg.function_call as Record<string, unknown>;
       rawCalls.push({ name: String(fc.name ?? ''), rawArgs: fc.arguments });
     }
-    const picked = selectPayloadCandidates(rawCalls);
+    const picked = selectPayloadCandidates(rawCalls, toolCfg);
     if (picked.length > 0) {
       const text = picked.map((p) => p.text).join('\n\n');
       const cloned = JSON.parse(JSON.stringify(root)) as Record<string, unknown>;
@@ -270,6 +254,7 @@ export function rewriteToolCallJsonPayload(
           const fc = p.functionCall as Record<string, unknown>;
           return { name: String(fc.name ?? ''), rawArgs: fc.args };
         }),
+      toolCfg,
     );
     if (picked.length > 0) {
       const text = picked.map((p) => p.text).join('\n\n');
@@ -306,6 +291,7 @@ export function rewriteToolCallJsonPayload(
       blocks
         .filter((b) => b?.type === 'tool_use')
         .map((b) => ({ name: String(b.name ?? ''), rawArgs: b.input })),
+      toolCfg,
     );
     if (picked.length > 0) {
       const text = picked.map((p) => p.text).join('\n\n');
@@ -337,7 +323,11 @@ export function rewriteToolCallJsonPayload(
 /**
  * 解包流式 SSE Response（同时兼容 OpenAI / Gemini / Claude 流式事件以及单换行 `\n`）。
  */
-export function rewriteToolCallSseResponse(resp: Response, diag?: ToolUnwrapDiagnostics): Response {
+export function rewriteToolCallSseResponse(
+  resp: Response,
+  diag?: ToolUnwrapDiagnostics,
+  toolCfg?: DirectorToolCallConfig,
+): Response {
   if (!resp.body || typeof resp.body.getReader !== 'function') return resp;
 
   const decoder = new TextDecoder();
@@ -367,7 +357,10 @@ export function rewriteToolCallSseResponse(resp: Response, diag?: ToolUnwrapDiag
       const flushOpenAiSlots = (): boolean => {
         if (oaiFlushed || oaiSlots.size === 0) return false;
         const ordered = [...oaiSlots.values()].sort((a, b) => a.order - b.order);
-        const picked = selectPayloadCandidates(ordered.map((s) => ({ name: s.name, rawArgs: s.args })));
+        const picked = selectPayloadCandidates(
+          ordered.map((s) => ({ name: s.name, rawArgs: s.args })),
+          toolCfg,
+        );
         if (picked.length === 0) return false;
 
         const text = picked.map((p) => p.text).join('\n\n');
@@ -446,7 +439,7 @@ export function rewriteToolCallSseResponse(resp: Response, diag?: ToolUnwrapDiag
           if (evType === 'content_block_stop' && claudeBlocks.has(blockIdx)) {
             const entry = claudeBlocks.get(blockIdx)!;
             claudeBlocks.delete(blockIdx);
-            const text = extractPayloadFromToolArguments(entry.partial).trim();
+            const text = extractPayloadFromToolArguments(entry.partial, toolCfg).trim();
             if (text) {
               claudeSwapped = true;
               let outText = text;
@@ -509,6 +502,7 @@ export function rewriteToolCallSseResponse(resp: Response, diag?: ToolUnwrapDiag
                   const fc = p.functionCall as Record<string, unknown>;
                   return { name: String(fc.name ?? ''), rawArgs: fc.args };
                 }),
+              toolCfg,
             );
             if (picked.length > 0) {
               const text = picked.map((p) => p.text).join('\n\n');
@@ -661,6 +655,7 @@ export function rewriteToolCallSseResponse(resp: Response, diag?: ToolUnwrapDiag
 export async function unwrapPresetToolCallResponse(
   resp: Response,
   onDiagnostics?: (diag: ToolUnwrapDiagnostics) => void,
+  toolCfg?: DirectorToolCallConfig,
 ): Promise<Response> {
   if (!resp || !resp.ok) return resp;
 
@@ -673,7 +668,7 @@ export async function unwrapPresetToolCallResponse(
 
   const ct = (resp.headers?.get?.('content-type') || '').toLowerCase();
   if (ct.includes('text/event-stream')) {
-    return rewriteToolCallSseResponse(resp, diag);
+    return rewriteToolCallSseResponse(resp, diag, toolCfg);
   }
 
   const cloned = resp.clone();
@@ -688,6 +683,7 @@ export async function unwrapPresetToolCallResponse(
         headers: resp.headers,
       }),
       diag,
+      toolCfg,
     );
   }
 
@@ -695,7 +691,7 @@ export async function unwrapPresetToolCallResponse(
 
   try {
     const parsed = JSON.parse(rawText);
-    const rewritten = rewriteToolCallJsonPayload(parsed, diag);
+    const rewritten = rewriteToolCallJsonPayload(parsed, diag, toolCfg);
     if (!rewritten) return resp;
     return new Response(JSON.stringify(rewritten), {
       status: resp.status,

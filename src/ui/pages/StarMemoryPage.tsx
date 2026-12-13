@@ -1,0 +1,4168 @@
+/**
+ * 星港 · 星忆（StarMem）五维活档案与注入设置工作台：
+ * - 全面对齐喵喵大王收纳规范：无框感圆角分组卡、44px 细线行、右侧蓝字状态摘要折叠抽屉、分段胶囊替代冗余下拉框；
+ * - 横向可滑动时间树（Time Tree）：顶部可触控滑动 / 鼠标拖拽的日期与章节主干轨 + 下方单轴时间节点树，点击节点原地展开起因、结果、在场与重修操作；
+ * - 一屏紧凑架构：横向角色切换胶囊、按知情人胶囊筛选与单行折叠列表、伏笔与快照分段隔离、设置页五大进阶折叠抽屉，彻底告别长滚屏；
+ * - 视觉规范：100% 零 Emoji，低按钮密度。
+ */
+
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { MEMORY_NAME } from '../../core/name';
+import {
+  buildDefaultClassicSummaryPrompt,
+  cleanCharacterName,
+  computeStoryDayIndex,
+  extractTimelineClockLabel,
+  filterKnowingForPresent,
+  findMissingLeadingStarMemEndFloor,
+  formatRelativeDayDelta,
+  groupStarMemTimelineTree,
+  hasAnyStarMemContent,
+  hasDistinctMemorySummary,
+  isStarMemEffectiveForCard,
+  normalizeClassicSummaryTag,
+  parseIsoDateFromText,
+  parseStarMemTagList,
+  rebuildStarMemFrozenBlock,
+  splitNameList,
+  validateStarMemExcludeRegex,
+  type StarMemArchive,
+  type StarMemCardPolicy,
+  type StarMemCertainty,
+  type StarMemChapterDigest,
+  type StarMemCharacterMemory,
+  type StarMemCharacterRecord,
+  type StarMemDetailLevel,
+  type StarMemInjectionMode,
+  type StarMemInjectionRole,
+  type StarMemKnowingItem,
+  type StarMemMilestone,
+  type StarMemRecordEngine,
+  type StarMemSnapshot,
+  type StarMemThread,
+  type StarMemThreadStatus,
+  type StarMemTimelineEvent,
+  type StarMemTriggerMode,
+} from '../../core/starmem';
+import { charsTick } from '../../shell/characters';
+import { chatTick } from '../../shell/Shell';
+import { askText, confirmText, ctx, currentCharacter, toast } from '../../st/st';
+import {
+  abortStarMemAccounting,
+  abortStarMemVectorSync,
+  collectCleanChatFloors,
+  computeCurrentStarMemPreview,
+  copyCurrentStarMemMarkdown,
+  countCurrentChatClassicSummaryFloors,
+  countStarMemHiddenFloors,
+  currentStarMemChatKey,
+  detectCurrentChatCustomTags,
+  exportCurrentStarMemJson,
+  getStarMemConfig,
+  importCurrentStarMemJsonText,
+  importLegacyPluginMemoriesNow,
+  isPresetProvidingClassicSummaryTag,
+  listOmittedStarMemFloors,
+  listStarMemChannelOptions,
+  listStarMemRerankChannelOptions,
+  listStarMemVectorChannelOptions,
+  loadCurrentChatStarMemArchive,
+  mergeCurrentStarMemCharacters,
+  mutateActiveStarMemArchive,
+  prepareCurrentProtagonistForWeaver,
+  previewCurrentProtagonistWardrobeSync,
+  previewLatestAiFloorCleaned,
+  previewLegacyPluginMemories,
+  rebuildCurrentStarMemVectorsNow,
+  repairStarMemSummary,
+  resetCurrentStarMemArchive,
+  rollbackCurrentStarMemFloor,
+  runStarMemDreamConsolidation,
+  setCardStarMemPolicy,
+  setOmittedStarMemFloors,
+  SILICONFLOW_EMBED_MODELS,
+  SILICONFLOW_RERANK_MODELS,
+  starMemActiveArchive,
+  starMemBusy,
+  starMemLastError,
+  starMemRecallDebug,
+  starMemStaleFromFloor,
+  starMemStatusText,
+  starMemTick,
+  starMemUsesMainModel,
+  starMemVectorBusy,
+  starMemVectorHealth,
+  starMemVectorProgress,
+  starMemVectorStatus,
+  syncCurrentProtagonistToWardrobeSnapshot,
+  testStarMemVectorConnectionNow,
+  triggerManualStarMemAccountLatest,
+  updateStarMemConfig,
+} from '../../tools/starmem/engine';
+import { apiLiveTick, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
+import { Empty, Tag, Toggle } from '../common';
+import { MoreMenu, type MoreItem } from '../Menu';
+import { SearchField } from '../SearchField';
+import { SheetDock } from '../SheetDock';
+import {
+  memoryStudioTab,
+  openGlobal,
+  openStarMemory,
+  openStarPortPersonaWeaver,
+  requestedModelsTab,
+  type MemoryStudioTab,
+} from '../views';
+
+type DimensionTab = 'stage' | 'chars' | 'timeline' | 'threads';
+type ThreadSubTab = 'active' | 'closed' | 'snapshots';
+
+const RECALL_KIND_LABELS: Record<string, string> = {
+  raw: '原话',
+  'char-mem': '亲历',
+  knowing: '知情',
+  timeline: '事件',
+  chapter: '章节',
+};
+
+const STAGE_FIELD_LABELS: Record<string, string> = {
+  date: '日期',
+  time: '时间',
+  location: '地点',
+  present: '在场人物',
+  situation: '当前态势',
+};
+
+function makeLocalId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function parseFloorInput(raw: string): number[] {
+  const out = new Set<number>();
+  for (const part of String(raw || '').split(/[,，、\s]+/)) {
+    const t = part.trim().replace(/^#/, '');
+    if (!t) continue;
+    const range = /^(\d+)\s*[-~至到]\s*(\d+)$/.exec(t);
+    if (range) {
+      const a = Number(range[1]);
+      const b = Number(range[2]);
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      for (let f = lo; f <= hi && out.size < 120; f++) out.add(f);
+      continue;
+    }
+    const n = Number(t);
+    if (Number.isInteger(n) && n >= 0 && out.size < 120) out.add(n);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+function formatRelationsLines(relations: Record<string, string>): string {
+  return Object.entries(relations)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n');
+}
+
+function parseRelationsLines(raw: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of String(raw || '').split(/[\r\n；;]+/)) {
+    const m = /^([^=＝:：]+)[=＝:：](.+)$/.exec(line.trim());
+    if (!m) continue;
+    const target = cleanCharacterName(m[1]);
+    const desc = m[2].trim();
+    if (target && desc) out[target] = desc;
+  }
+  return out;
+}
+
+function formatMilestonesLines(list: readonly StarMemMilestone[]): string {
+  return list.map((m) => (m.date ? `${m.event}｜${m.date}` : m.event)).join('\n');
+}
+
+function parseMilestonesLines(raw: string, startDate: string): StarMemMilestone[] {
+  const startYear = Number(startDate.slice(0, 4)) || 0;
+  const items: StarMemMilestone[] = [];
+  for (const line of String(raw || '').split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t) continue;
+    const parts = t.split(/[|｜]/);
+    const event = (parts[0] ?? '').trim();
+    if (!event) continue;
+    const dateRaw = (parts[1] ?? '').trim();
+    const iso = parseIsoDateFromText(dateRaw, startYear);
+    const dayIdx = iso && startDate ? computeStoryDayIndex(iso, startDate) : null;
+    items.push({
+      id: makeLocalId('ms'),
+      event,
+      date: iso || dateRaw,
+      ...(dayIdx !== null ? { dayIndex: dayIdx } : {}),
+      locked: true,
+    });
+  }
+  return items;
+}
+
+function currentCardPolicyKey(): { key: string; name: string } {
+  const c = ctx();
+  const char = currentCharacter();
+  if (char?.avatar) return { key: char.avatar, name: char.name || char.avatar };
+  if (c?.groupId) {
+    const g = (c.groups ?? []).find((x: { id?: unknown; name?: unknown }) => String(x.id) === String(c.groupId));
+    return { key: `group:${c.groupId}`, name: String(g?.name || '当前群聊') };
+  }
+  return { key: '', name: '' };
+}
+
+function matchesKeyword(queryNorm: string, ...fields: Array<string | undefined | null>): boolean {
+  if (!queryNorm) return true;
+  for (const f of fields) {
+    if (f && f.toLowerCase().includes(queryNorm)) return true;
+  }
+  return false;
+}
+
+/** 喵喵大王风格收纳折叠行：44px 单行标题 + 右侧蓝色实时摘要 + 旋转 › 箭头 */
+function MemFold({
+  title,
+  meta,
+  defaultOpen = false,
+  tone,
+  children,
+}: {
+  title: string;
+  meta?: string;
+  defaultOpen?: boolean;
+  tone?: 'warn' | 'dim';
+  children: ComponentChildren;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div class={`stm-mem-fold ${open ? 'is-open' : ''}`}>
+      <button
+        type="button"
+        class="stm-mem-fold-head"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span class="stm-mem-fold-chev" aria-hidden="true">›</span>
+        <b>{title}</b>
+        {meta && <small class={tone ? `is-${tone}` : ''}>{meta}</small>}
+      </button>
+      {open && <div class="stm-mem-fold-body">{children}</div>}
+    </div>
+  );
+}
+
+/** 支持触屏滑动 + 电脑端鼠标滚轮横滚与按住拖拽的横向滑轨包装器 */
+function SwipeRail({
+  className = '',
+  ariaLabel,
+  children,
+}: {
+  className?: string;
+  ariaLabel?: string;
+  children: ComponentChildren;
+}) {
+  const railRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false,
+  });
+
+  const onWheel = (e: WheelEvent) => {
+    const el = railRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const el = railRef.current;
+    if (!el) return;
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    const st = dragRef.current;
+    const el = railRef.current;
+    if (!st.active || !el) return;
+    const dx = e.clientX - st.startX;
+    if (Math.abs(dx) > 5) st.moved = true;
+    if (st.moved) {
+      el.scrollLeft = st.scrollLeft - dx;
+    }
+  };
+
+  const endDrag = () => {
+    dragRef.current.active = false;
+    setTimeout(() => {
+      dragRef.current.moved = false;
+    }, 0);
+  };
+
+  const onClickCapture = (e: MouseEvent) => {
+    if (dragRef.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragRef.current.moved = false;
+    }
+  };
+
+  return (
+    <div
+      ref={railRef}
+      class={`stm-mem-rail ${className}`.trim()}
+      role={ariaLabel ? 'region' : undefined}
+      aria-label={ariaLabel}
+      onWheel={onWheel}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onPointerLeave={endDrag}
+      onClickCapture={onClickCapture}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ------------------------------------------------ 1. 现场与知情分页（紧凑舞台条 + 按人名胶囊筛选折叠知情行） ---
+
+function StageAndKnowingSection({ archive, filterNorm = '' }: { archive: StarMemArchive; filterNorm?: string }) {
+  const st = archive.stage;
+  const [editingStage, setEditingStage] = useState(false);
+  const [dateDraft, setDateDraft] = useState('');
+  const [weekdayDraft, setWeekdayDraft] = useState('');
+  const [timeDraft, setTimeDraft] = useState('');
+  const [locDraft, setLocDraft] = useState('');
+  const [presentDraft, setPresentDraft] = useState('');
+  const [sitDraft, setSitDraft] = useState('');
+  const [msDraft, setMsDraft] = useState('');
+
+  const [holderFilter, setHolderFilter] = useState<string>('__all__');
+  const [expandedKnowId, setExpandedKnowId] = useState<string | null>(null);
+  const [showAllKnowing, setShowAllKnowing] = useState(false);
+  const [editingKnowId, setEditingKnowId] = useState<string | null>(null);
+  const [knHolder, setKnHolder] = useState('');
+  const [knCert, setKnCert] = useState<StarMemCertainty>('确知');
+  const [knFact, setKnFact] = useState('');
+  const [knSource, setKnSource] = useState('');
+  const [knFloor, setKnFloor] = useState('0');
+
+  const beginEditStage = () => {
+    setDateDraft(st.date);
+    setWeekdayDraft(st.weekday);
+    setTimeDraft(st.time);
+    setLocDraft(st.location);
+    setPresentDraft(st.present.join('、'));
+    setSitDraft(st.situation);
+    setMsDraft(formatMilestonesLines(st.milestones));
+    setEditingStage(true);
+  };
+
+  const saveStage = () => {
+    mutateActiveStarMemArchive((draft) => {
+      const s = draft.stage;
+      const locked = new Set(s.lockedFields);
+      const nextDateRaw = dateDraft.trim();
+      const startYear = Number(s.startDate.slice(0, 4)) || 0;
+      const parsedIso = parseIsoDateFromText(nextDateRaw, startYear);
+      const finalDate = parsedIso || nextDateRaw;
+      if (finalDate !== s.date) {
+        s.date = finalDate;
+        if (finalDate) locked.add('date');
+      }
+      if (parsedIso && !s.startDate) s.startDate = parsedIso;
+      if (parsedIso && s.startDate) {
+        s.dayIndex = computeStoryDayIndex(parsedIso, s.startDate);
+      } else if (!finalDate) {
+        s.dayIndex = null;
+      }
+
+      const nextWeek = weekdayDraft.trim();
+      if (nextWeek !== s.weekday) s.weekday = nextWeek;
+
+      const nextTime = timeDraft.trim();
+      if (nextTime !== s.time) {
+        s.time = nextTime;
+        if (nextTime) locked.add('time');
+      }
+
+      const nextLoc = locDraft.trim();
+      if (nextLoc !== s.location) {
+        s.location = nextLoc;
+        if (nextLoc) locked.add('location');
+      }
+
+      const nextPresent = splitNameList(presentDraft);
+      if (nextPresent.join('|') !== s.present.join('|')) {
+        s.present = nextPresent;
+        if (nextPresent.length > 0) locked.add('present');
+      }
+
+      const nextSit = sitDraft.trim();
+      if (nextSit !== s.situation) {
+        s.situation = nextSit;
+        if (nextSit) locked.add('situation');
+      }
+
+      s.milestones = parseMilestonesLines(msDraft, s.startDate);
+      s.lockedFields = [...locked];
+    });
+    setEditingStage(false);
+    toast('success', '已更新当前舞台（手改字段已自动加锁防覆写）', MEMORY_NAME);
+  };
+
+  const unlockStageField = (field: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      draft.stage.lockedFields = draft.stage.lockedFields.filter((f) => f !== field);
+    });
+  };
+
+  const beginAddKnowing = () => {
+    setEditingKnowId('__new__');
+    setKnHolder(st.present[0] || currentCharacter()?.name || '');
+    setKnCert('确知');
+    setKnFact('');
+    setKnSource('亲眼目睹');
+    setKnFloor(String(archive.lastRecordedFloor || 0));
+  };
+
+  const beginEditKnowing = (item: StarMemKnowingItem) => {
+    setEditingKnowId(item.id);
+    setKnHolder(item.holder);
+    setKnCert(item.certainty);
+    setKnFact(item.fact);
+    setKnSource(item.source);
+    setKnFloor(String(item.floor));
+  };
+
+  const saveKnowing = () => {
+    const holder = cleanCharacterName(knHolder) || '众人';
+    const fact = knFact.trim();
+    if (!fact) {
+      toast('warning', '请填写知晓的具体事实', MEMORY_NAME);
+      return;
+    }
+    const fl = Math.max(0, Math.floor(Number(knFloor) || 0));
+    mutateActiveStarMemArchive((draft) => {
+      if (editingKnowId === '__new__') {
+        draft.knowing.push({
+          id: makeLocalId('kn'),
+          holder,
+          certainty: knCert,
+          fact,
+          source: knSource.trim(),
+          floor: fl,
+          locked: true,
+        });
+      } else {
+        const hit = draft.knowing.find((x) => x.id === editingKnowId);
+        if (hit) {
+          hit.holder = holder;
+          hit.certainty = knCert;
+          hit.fact = fact;
+          hit.source = knSource.trim();
+          hit.floor = fl;
+          hit.locked = true;
+        }
+      }
+    });
+    setEditingKnowId(null);
+  };
+
+  const deleteKnowing = (id: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      draft.knowing = draft.knowing.filter((x) => x.id !== id);
+    });
+    if (editingKnowId === id) setEditingKnowId(null);
+  };
+
+  const toggleKnowingLock = (id: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const hit = draft.knowing.find((x) => x.id === id);
+      if (hit) hit.locked = !hit.locked;
+    });
+  };
+
+  const holderGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const k of archive.knowing) {
+      for (const name of splitNameList(k.holder)) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [archive.knowing]);
+
+  const visibleKnowing = useMemo(() => {
+    let base = archive.knowing;
+    if (holderFilter === '__present__') {
+      const userName = String(ctx().name1 || '玩家');
+      const present = st.present.length > 0 ? st.present : [currentCharacter()?.name || ''].filter(Boolean);
+      base = filterKnowingForPresent(archive.knowing, [...present, userName], '', undefined, { archive });
+    } else if (holderFilter !== '__all__') {
+      base = archive.knowing.filter((k) => splitNameList(k.holder).includes(holderFilter) || k.holder === holderFilter);
+    }
+    const ordered = [...base].reverse();
+    if (!filterNorm) return ordered;
+    return ordered.filter((k) => matchesKeyword(filterNorm, k.holder, k.fact, k.source, k.certainty, `#${k.floor}`));
+  }, [archive.knowing, holderFilter, st.present, filterNorm]);
+
+  const hasStageData = Boolean(st.date || st.time || st.location || st.present.length || st.situation || st.milestones.length);
+  const baseYear = st.startDate ? Number.parseInt(st.startDate.slice(0, 4), 10) : 0;
+  const displayedKnowing = showAllKnowing || filterNorm ? visibleKnowing : visibleKnowing.slice(0, 6);
+
+  return (
+    <>
+      <section class="stm-mem-card is-compact-box">
+        <div class="stm-mem-card-head">
+          <h3 class="stm-mem-card-title">
+            <span>当前舞台时空</span>
+            {st.dayIndex !== null && <Tag tone="accent">第 {st.dayIndex} 天</Tag>}
+          </h3>
+          <button type="button" class="stm-mem-link-btn" onClick={() => (editingStage ? setEditingStage(false) : beginEditStage())}>
+            {editingStage ? '收起' : '编辑'}
+          </button>
+        </div>
+
+        {editingStage ? (
+          <div class="stm-mem-form">
+            <div class="stm-mem-form-row">
+              <label class="stm-mem-field">
+                <span>故事日期</span>
+                <input class="text_pole" value={dateDraft} placeholder="如 2026-10-14" onInput={(e) => setDateDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+              <label class="stm-mem-field">
+                <span>星期</span>
+                <input class="text_pole" value={weekdayDraft} placeholder="如 星期三" onInput={(e) => setWeekdayDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+              <label class="stm-mem-field">
+                <span>时刻 / 时段</span>
+                <input class="text_pole" value={timeDraft} placeholder="如 傍晚 18:20" onInput={(e) => setTimeDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+            </div>
+            <div class="stm-mem-form-row">
+              <label class="stm-mem-field">
+                <span>当前地点</span>
+                <input class="text_pole" value={locDraft} placeholder="如 东郊Loft公寓" onInput={(e) => setLocDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+              <label class="stm-mem-field">
+                <span>在场人物（顿号分隔）</span>
+                <input class="text_pole" value={presentDraft} placeholder="如 陆承宥、楚曜" onInput={(e) => setPresentDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+            </div>
+            <label class="stm-mem-field">
+              <span>当前态势</span>
+              <input class="text_pole" value={sitDraft} placeholder="一句话概括眼下处境与气氛" onInput={(e) => setSitDraft((e.currentTarget as HTMLInputElement).value)} />
+            </label>
+            <label class="stm-mem-field">
+              <span>重要约定与日程（每行一条：事件｜日期）</span>
+              <textarea class="text_pole" rows={2} value={msDraft} placeholder="桥头咖啡馆兜风｜12月15日 14:00" onInput={(e) => setMsDraft((e.currentTarget as HTMLTextAreaElement).value)} />
+            </label>
+            <div class="stm-mem-form-acts">
+              <button type="button" class="stn-btn stn-btn-small" onClick={() => setEditingStage(false)}>取消</button>
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={saveStage}>保存舞台</button>
+            </div>
+          </div>
+        ) : hasStageData ? (
+          <div class="stm-mem-stage-compact">
+            <div class="stm-mem-stage-headline">
+              <span class="stm-mem-stage-time">
+                {[st.date, st.weekday, st.time].filter(Boolean).join(' · ') || '时间未记'}
+              </span>
+              {st.location && <span class="stm-mem-stage-loc">{st.location}</span>}
+            </div>
+            {st.present.length > 0 && (
+              <div class="stm-mem-pills">
+                <span class="stm-mem-kv-label">在场：</span>
+                {st.present.map((p) => (
+                  <span key={p} class="stm-mem-pill">{p}</span>
+                ))}
+              </div>
+            )}
+            {st.situation && <div class="stm-mem-stage-sit">{st.situation}</div>}
+
+            {st.milestones.length > 0 && (
+              <MemFold title="重要约定与日程" meta={`${st.milestones.length} 项`}>
+                <div class="stm-mem-pills">
+                  {st.milestones.map((m) => {
+                    const rel = st.date && m.date ? formatRelativeDayDelta(m.date, st.date, baseYear) : '';
+                    const suffix = [m.date, rel].filter(Boolean).join(' · ');
+                    return (
+                      <span key={m.id} class="stm-mem-pill">
+                        {m.event}{suffix ? `（${suffix}）` : ''}
+                      </span>
+                    );
+                  })}
+                </div>
+              </MemFold>
+            )}
+
+            {st.lockedFields.length > 0 && (
+              <div class="stm-mem-pills">
+                {st.lockedFields.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    class="stm-mem-pill is-lock-chip"
+                    title="点击解除锁定，恢复由 AI 自动更新"
+                    onClick={() => unlockStageField(f)}
+                  >
+                    <i class="fa-solid fa-lock" aria-hidden="true" />
+                    <span>{STAGE_FIELD_LABELS[f] || f}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <small class="stn-muted">尚未记录舞台现场。点击右上角「立即记录」从对话自动提取，或点击「编辑」手动设定。</small>
+        )}
+      </section>
+
+      <section class="stm-mem-card is-compact-box">
+        <div class="stm-mem-card-head">
+          <h3 class="stm-mem-card-title">
+            <span>信息知情边界</span>
+            <Tag>{archive.knowing.length}</Tag>
+          </h3>
+          <button type="button" class="stm-mem-link-btn" onClick={beginAddKnowing}>
+            + 新增
+          </button>
+        </div>
+
+        {archive.knowing.length > 0 && (
+          <SwipeRail ariaLabel="按知情人筛选">
+            <button
+              type="button"
+              class={`stm-mem-chip ${holderFilter === '__all__' ? 'is-active' : ''}`}
+              onClick={() => { setHolderFilter('__all__'); setShowAllKnowing(false); }}
+            >
+              全部 <em>{archive.knowing.length}</em>
+            </button>
+            {st.present.length > 0 && (
+              <button
+                type="button"
+                class={`stm-mem-chip ${holderFilter === '__present__' ? 'is-active' : ''}`}
+                onClick={() => { setHolderFilter('__present__'); setShowAllKnowing(false); }}
+              >
+                当前在场
+              </button>
+            )}
+            {holderGroups.map(([name, cnt]) => (
+              <button
+                key={name}
+                type="button"
+                class={`stm-mem-chip ${holderFilter === name ? 'is-active' : ''}`}
+                onClick={() => { setHolderFilter(name); setShowAllKnowing(false); }}
+              >
+                {name} <em>{cnt}</em>
+              </button>
+            ))}
+          </SwipeRail>
+        )}
+
+        {editingKnowId === '__new__' && (
+          <KnowingEditForm
+            holder={knHolder}
+            certainty={knCert}
+            fact={knFact}
+            source={knSource}
+            floor={knFloor}
+            onHolder={setKnHolder}
+            onCertainty={setKnCert}
+            onFact={setKnFact}
+            onSource={setKnSource}
+            onFloor={setKnFloor}
+            onCancel={() => setEditingKnowId(null)}
+            onSave={saveKnowing}
+          />
+        )}
+
+        {displayedKnowing.length > 0 ? (
+          <div class="stm-mem-lines">
+            {displayedKnowing.map((item) => {
+              if (editingKnowId === item.id) {
+                return (
+                  <KnowingEditForm
+                    key={item.id}
+                    holder={knHolder}
+                    certainty={knCert}
+                    fact={knFact}
+                    source={knSource}
+                    floor={knFloor}
+                    onHolder={setKnHolder}
+                    onCertainty={setKnCert}
+                    onFact={setKnFact}
+                    onSource={setKnSource}
+                    onFloor={setKnFloor}
+                    onCancel={() => setEditingKnowId(null)}
+                    onSave={saveKnowing}
+                    onDelete={() => deleteKnowing(item.id)}
+                  />
+                );
+              }
+              const open = expandedKnowId === item.id;
+              return (
+                <div key={item.id} class={`stm-mem-row ${open ? 'is-open' : ''}`}>
+                  <button
+                    type="button"
+                    class="stm-mem-row-main"
+                    aria-expanded={open}
+                    onClick={() => setExpandedKnowId(open ? null : item.id)}
+                  >
+                    <span class="stm-mem-floor-tag">#{item.floor}</span>
+                    <b class="stm-mem-row-who">{item.holder}</b>
+                    {item.certainty !== '确知' && (
+                      <Tag tone={item.certainty === '误解' ? 'warn' : undefined}>{item.certainty}</Tag>
+                    )}
+                    <span class={`stm-mem-row-preview ${open ? 'is-full' : ''}`}>{item.fact}</span>
+                    {item.locked && <i class="fa-solid fa-lock stm-mem-lock-dot" aria-hidden="true" />}
+                    <span class="stm-mem-fold-chev" aria-hidden="true">›</span>
+                  </button>
+                  {open && (
+                    <div class="stm-mem-row-detail">
+                      <div class="stm-mem-row-sub">
+                        <span>认知程度：{item.certainty}</span>
+                        {item.source && <span>获知途径：{item.source}</span>}
+                      </div>
+                      <div class="stm-mem-row-acts">
+                        <button
+                          type="button"
+                          class={`stm-mem-ghost-btn ${item.locked ? 'is-locked' : ''}`}
+                          onClick={() => toggleKnowingLock(item.id)}
+                        >
+                          <i class={`fa-solid ${item.locked ? 'fa-lock' : 'fa-lock-open'}`} aria-hidden="true" />
+                          <span>{item.locked ? '已锁' : '锁定'}</span>
+                        </button>
+                        <button type="button" class="stm-mem-ghost-btn" onClick={() => beginEditKnowing(item)}>
+                          <i class="fa-solid fa-pen" aria-hidden="true" />
+                          <span>编辑</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!filterNorm && visibleKnowing.length > 6 && (
+              <button
+                type="button"
+                class="stm-mem-more-row"
+                onClick={() => setShowAllKnowing((v) => !v)}
+              >
+                {showAllKnowing ? '收起较早知情记录' : `展开其余 ${visibleKnowing.length - 6} 条知情记录`}
+              </button>
+            )}
+          </div>
+        ) : (
+          <small class="stn-muted">暂无知情隔离记录。记录时将自动追踪各角色已知与未知的信息边界，避免未在场角色越界知情。</small>
+        )}
+      </section>
+    </>
+  );
+}
+
+function KnowingEditForm(props: {
+  holder: string;
+  certainty: StarMemCertainty;
+  fact: string;
+  source: string;
+  floor: string;
+  onHolder: (v: string) => void;
+  onCertainty: (v: StarMemCertainty) => void;
+  onFact: (v: string) => void;
+  onSource: (v: string) => void;
+  onFloor: (v: string) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <div class="stm-mem-form">
+      <div class="stm-mem-form-row">
+        <label class="stm-mem-field">
+          <span>知情人</span>
+          <input class="text_pole" value={props.holder} placeholder="如 陆承月 / 众人" onInput={(e) => props.onHolder((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label class="stm-mem-field">
+          <span>认知状态</span>
+          <div class="stm-mem-mseg">
+            {(['确知', '推测', '误解'] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={props.certainty === c}
+                onClick={() => props.onCertainty(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </label>
+        <label class="stm-mem-field">
+          <span>获知楼层</span>
+          <input class="text_pole" type="number" min={0} value={props.floor} onInput={(e) => props.onFloor((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+      </div>
+      <label class="stm-mem-field">
+        <span>具体事实</span>
+        <input class="text_pole" value={props.fact} placeholder="例如：知道玩家右肩旧伤，但误以为是车祸所致" onInput={(e) => props.onFact((e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="stm-mem-field">
+        <span>获知途径</span>
+        <input class="text_pole" value={props.source} placeholder="例如：亲眼目睹 / 听他人转述" onInput={(e) => props.onSource((e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <div class="stm-mem-form-acts">
+        {props.onDelete && (
+          <button type="button" class="stn-btn stn-btn-small stn-btn-danger is-left" onClick={props.onDelete}>删除</button>
+        )}
+        <button type="button" class="stn-btn stn-btn-small" onClick={props.onCancel}>取消</button>
+        <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={props.onSave}>保存</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------ 2. 在场与角色分页（横向角色胶囊切换 + 喵喵收纳行，零叠塔） ---
+
+function CharactersSection({ archive, filterNorm = '' }: { archive: StarMemArchive; filterNorm?: string }) {
+  const userClean = cleanCharacterName(String(ctx()?.name1 || ''));
+  const presentSet = useMemo(() => new Set(archive.stage.present.map((n) => cleanCharacterName(n))), [archive.stage.present]);
+  const sortedChars = useMemo(() => {
+    const list = Object.values(archive.characters).filter((rec) => {
+      if (!filterNorm) return true;
+      const relStr = Object.entries(rec.relations).map(([k, v]) => `${k} ${v}`).join(' ');
+      const memStr = rec.memories.map((m) => `${m.summary} ${m.detail} #${m.floor}`).join(' ');
+      return matchesKeyword(
+        filterNorm,
+        rec.name,
+        rec.identity,
+        rec.currentMood,
+        rec.attitudeToUser,
+        rec.unresolvedMind,
+        rec.recentAnswered.join(' '),
+        relStr,
+        memStr,
+      );
+    });
+    return list.sort((a, b) => {
+      const aUser = Boolean(userClean && a.name === userClean);
+      const bUser = Boolean(userClean && b.name === userClean);
+      if (aUser !== bUser) return aUser ? -1 : 1;
+      const aOn = presentSet.has(a.name) ? 0 : 1;
+      const bOn = presentSet.has(b.name) ? 0 : 1;
+      if (aOn !== bOn) return aOn - bOn;
+      return b.updatedFloor - a.updatedFloor;
+    });
+  }, [archive.characters, presentSet, userClean, filterNorm]);
+
+  const [selectedName, setSelectedName] = useState<string>(() => sortedChars[0]?.name ?? '');
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [expandedStateFull, setExpandedStateFull] = useState(false);
+  const [expandedMemId, setExpandedMemId] = useState<string | null>(null);
+
+  const [idDraft, setIdDraft] = useState('');
+  const [aliasDraft, setAliasDraft] = useState('');
+  const [mergeTarget, setMergeTarget] = useState('');
+  const [moodDraft, setMoodDraft] = useState('');
+  const [attDraft, setAttDraft] = useState('');
+  const [mindDraft, setMindDraft] = useState('');
+  const [relDraft, setRelDraft] = useState('');
+  const [ansDraft, setAnsDraft] = useState('');
+
+  const [editingMemId, setEditingMemId] = useState<string | null>(null);
+  const [memFloor, setMemFloor] = useState('0');
+  const [memSum, setMemSum] = useState('');
+  const [memDetail, setMemDetail] = useState('');
+  const [wardrobeSnapName, setWardrobeSnapName] = useState('');
+  const [wardrobeApplyLive, setWardrobeApplyLive] = useState(true);
+
+  const activeChar: StarMemCharacterRecord | undefined = useMemo(() => {
+    return sortedChars.find((c) => c.name === selectedName) ?? sortedChars[0];
+  }, [sortedChars, selectedName]);
+
+  const wardrobeSyncPreview = useMemo(() => {
+    if (!activeChar || !userClean || activeChar.name !== userClean) return null;
+    return previewCurrentProtagonistWardrobeSync();
+  }, [activeChar, userClean, archive]);
+
+  useEffect(() => {
+    setEditingProfile(false);
+    setEditingMemId(null);
+    setExpandedStateFull(false);
+    if (wardrobeSyncPreview) {
+      setWardrobeSnapName(wardrobeSyncPreview.defaultSnapshotName);
+    }
+  }, [activeChar?.name, wardrobeSyncPreview?.defaultSnapshotName]);
+
+  const handleAddCharacter = async () => {
+    const raw = await askText('新增角色档案', '', '创建');
+    const name = cleanCharacterName(raw ?? '');
+    if (!name) return;
+    mutateActiveStarMemArchive((draft) => {
+      if (!draft.characters[name]) {
+        draft.characters[name] = {
+          name,
+          identity: '',
+          currentMood: '',
+          attitudeToUser: '',
+          unresolvedMind: '',
+          recentAnswered: [],
+          relations: {},
+          memories: [],
+          updatedFloor: draft.lastRecordedFloor,
+        };
+      }
+    });
+    setSelectedName(name);
+  };
+
+  const beginEditProfile = (rec: StarMemCharacterRecord) => {
+    setIdDraft(rec.identity);
+    setAliasDraft((rec.aliases ?? []).join('、'));
+    const firstOther = sortedChars.find((c) => c.name !== rec.name)?.name ?? '';
+    setMergeTarget(firstOther);
+    setMoodDraft(rec.currentMood);
+    setAttDraft(rec.attitudeToUser);
+    setMindDraft(rec.unresolvedMind);
+    setRelDraft(formatRelationsLines(rec.relations));
+    setAnsDraft(rec.recentAnswered.join('；'));
+    setEditingProfile(true);
+  };
+
+  const saveProfile = (charName: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const rec = draft.characters[charName];
+      if (!rec) return;
+      rec.identity = idDraft.trim();
+      const parsedAliases = splitNameList(aliasDraft).filter((a) => a && a !== charName);
+      if (parsedAliases.length > 0) rec.aliases = [...new Set(parsedAliases)];
+      else delete rec.aliases;
+      rec.currentMood = moodDraft.trim();
+      rec.attitudeToUser = attDraft.trim();
+      rec.unresolvedMind = mindDraft.trim();
+      rec.relations = parseRelationsLines(relDraft);
+      rec.recentAnswered = ansDraft
+        .split(/[;；\r\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(-6);
+      rec.locked = true;
+    });
+    setEditingProfile(false);
+  };
+
+  const handleMergeCharacter = async (sourceName: string) => {
+    const target = cleanCharacterName(mergeTarget);
+    if (!target || target === sourceName) return;
+    const ok = await confirmText(
+      `将「${sourceName}」合并入「${target}」？`,
+      `「${sourceName}」的亲历记事、关系网、知情边界与在场记录将一并归入「${target}」，同时将「${sourceName}」登记为别称，后续提取自动归并。`,
+      '确认合并',
+    );
+    if (!ok) return;
+    if (mergeCurrentStarMemCharacters(sourceName, target)) {
+      setEditingProfile(false);
+      setSelectedName(target);
+      toast('success', `已将「${sourceName}」合并入「${target}」并记为别称`, MEMORY_NAME);
+    }
+  };
+
+  const deleteCharacter = async (charName: string) => {
+    const ok = await confirmText(`删除角色「${charName}」的星忆档案？`, '该角色的状态与客观亲历记事将从本存档移除。', '删除');
+    if (!ok) return;
+    mutateActiveStarMemArchive((draft) => {
+      delete draft.characters[charName];
+    });
+    setEditingProfile(false);
+  };
+
+  const toggleCharLock = (charName: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const rec = draft.characters[charName];
+      if (rec) rec.locked = !rec.locked;
+    });
+  };
+
+  const beginAddMemory = () => {
+    setEditingMemId('__new__');
+    setMemFloor(String(archive.lastRecordedFloor || 0));
+    setMemSum('');
+    setMemDetail('');
+  };
+
+  const beginEditMemory = (m: StarMemCharacterMemory) => {
+    setEditingMemId(m.id);
+    setMemFloor(String(m.floor));
+    setMemSum(hasDistinctMemorySummary(m.summary, m.detail) ? m.summary : '');
+    setMemDetail(m.detail);
+  };
+
+  const saveMemory = (charName: string, memId: string) => {
+    const detail = memDetail.trim();
+    if (!detail) {
+      toast('warning', '请填写角色记忆内容', MEMORY_NAME);
+      return;
+    }
+    const fl = Math.max(0, Math.floor(Number(memFloor) || 0));
+    const summary = memSum.trim() || detail.slice(0, 28);
+    mutateActiveStarMemArchive((draft) => {
+      const rec = draft.characters[charName];
+      if (!rec) return;
+      if (memId === '__new__') {
+        rec.memories.push({
+          id: makeLocalId('mem'),
+          floor: fl,
+          summary,
+          detail,
+          locked: true,
+        });
+      } else {
+        const hit = rec.memories.find((x) => x.id === memId);
+        if (hit) {
+          hit.floor = fl;
+          hit.summary = summary;
+          hit.detail = detail;
+          hit.locked = true;
+        }
+      }
+      rec.memories.sort((a, b) => a.floor - b.floor);
+    });
+    setEditingMemId(null);
+  };
+
+  const deleteMemory = (charName: string, memId: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const rec = draft.characters[charName];
+      if (rec) rec.memories = rec.memories.filter((x) => x.id !== memId);
+    });
+    setEditingMemId(null);
+  };
+
+  const togglePinMemory = (charName: string, memId: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const rec = draft.characters[charName];
+      const hit = rec?.memories.find((x) => x.id === memId);
+      if (hit) hit.pinned = !hit.pinned;
+    });
+  };
+
+  if (sortedChars.length === 0) {
+    return (
+      <section class="stm-mem-card is-compact-box">
+        <div class="stm-mem-card-head">
+          <span class="stm-mem-item-sub">暂无匹配的角色档案</span>
+          <button type="button" class="stm-mem-link-btn" onClick={() => void handleAddCharacter()}>+ 新增人物</button>
+        </div>
+        <small class="stn-muted">点击上方「立即记录」即可从对话中为主控与登场人物自动建档。</small>
+      </section>
+    );
+  }
+
+  const rec = activeChar!;
+  const isUserChar = Boolean(userClean && rec.name === userClean);
+  const isOnStage =
+    isUserChar || (presentSet.size === 0 ? rec.name === cleanCharacterName(currentCharacter()?.name || '') : presentSet.has(rec.name));
+  const relEntries = Object.entries(rec.relations);
+  const filteredMems = filterNorm
+    ? rec.memories.filter((m) => matchesKeyword(filterNorm, rec.name, m.summary, m.detail, `#${m.floor}`))
+    : rec.memories;
+  const relAndAnsMeta = [
+    relEntries.length > 0 ? `${relEntries.length} 段关系` : '',
+    rec.recentAnswered.length > 0 ? `${rec.recentAnswered.length} 条${isUserChar ? '已表态' : '已回应'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ') || '暂无';
+
+  return (
+    <>
+      <SwipeRail ariaLabel="选择查看人物">
+        {sortedChars.map((c) => {
+          const cIsUser = Boolean(userClean && c.name === userClean);
+          const cOnStage =
+            cIsUser || (presentSet.size === 0 ? c.name === cleanCharacterName(currentCharacter()?.name || '') : presentSet.has(c.name));
+          const active = c.name === rec.name;
+          return (
+            <button
+              key={c.name}
+              type="button"
+              class={`stm-mem-chip is-char ${active ? 'is-active' : ''} ${!cOnStage ? 'is-off' : ''}`}
+              onClick={() => setSelectedName(c.name)}
+            >
+              <span>{c.name}</span>
+              {cIsUser ? <em>主控</em> : cOnStage ? <em>在场</em> : <em>离场</em>}
+            </button>
+          );
+        })}
+        <button type="button" class="stm-mem-chip is-add" onClick={() => void handleAddCharacter()}>
+          + 新增
+        </button>
+      </SwipeRail>
+
+      <section class="stm-mem-card is-compact-box">
+        <div class="stm-mem-card-head">
+          <div class="stm-mem-char-name-row">
+            <b>{rec.name}</b>
+            {isUserChar && <Tag tone="accent">主控</Tag>}
+            {isOnStage ? <Tag tone="ok">在场</Tag> : <Tag>离场静默</Tag>}
+            {rec.aliases && rec.aliases.length > 0 && <Tag>别称：{rec.aliases.join('、')}</Tag>}
+            {rec.locked && <Tag tone="accent">已锁</Tag>}
+          </div>
+          <div class="stm-mem-card-acts">
+            <button
+              type="button"
+              class={`stm-mem-ghost-btn ${rec.locked ? 'is-locked' : ''}`}
+              title={rec.locked ? '已锁定状态防覆写' : '锁定当前人物状态'}
+              onClick={() => toggleCharLock(rec.name)}
+            >
+              <i class={`fa-solid ${rec.locked ? 'fa-lock' : 'fa-lock-open'}`} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="stm-mem-link-btn"
+              onClick={() => (editingProfile ? setEditingProfile(false) : beginEditProfile(rec))}
+            >
+              {editingProfile ? '收起' : '编辑'}
+            </button>
+          </div>
+        </div>
+
+        {editingProfile ? (
+          <div class="stm-mem-form">
+            <div class="stm-mem-form-row">
+              <label class="stm-mem-field">
+                <span>{isUserChar ? '身份与生活设定' : '身份定位'}</span>
+                <input class="text_pole" value={idDraft} onInput={(e) => setIdDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+              <label class="stm-mem-field">
+                <span>{isUserChar ? '此刻客观处境' : '此刻动作与状态'}</span>
+                <input class="text_pole" value={moodDraft} onInput={(e) => setMoodDraft((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+            </div>
+            <label class="stm-mem-field">
+              <span>常用别称 / 曾用称呼（顿号分隔）</span>
+              <input
+                class="text_pole"
+                value={aliasDraft}
+                placeholder="如：三哥、陆总（提取与召回自动归并）"
+                onInput={(e) => setAliasDraft((e.currentTarget as HTMLInputElement).value)}
+              />
+            </label>
+            <label class="stm-mem-field">
+              <span>{isUserChar ? '当前公开立场与边界' : '对玩家当前态度'}</span>
+              <input class="text_pole" value={attDraft} onInput={(e) => setAttDraft((e.currentTarget as HTMLInputElement).value)} />
+            </label>
+            <label class="stm-mem-field">
+              <span>{isUserChar ? '已明示关注事项' : '当前顾虑与未解心事'}</span>
+              <input class="text_pole" value={mindDraft} onInput={(e) => setMindDraft((e.currentTarget as HTMLInputElement).value)} />
+            </label>
+            <label class="stm-mem-field">
+              <span>人物关系网（每行一条：名字=关系看法）</span>
+              <textarea class="text_pole" rows={2} value={relDraft} placeholder="陆承月=三哥，暂许入屋但保持距离" onInput={(e) => setRelDraft((e.currentTarget as HTMLTextAreaElement).value)} />
+            </label>
+            <label class="stm-mem-field">
+              <span>{isUserChar ? '已表态事项（分号分隔）' : '近期已回应话题（避免重复追问，分号分隔）'}</span>
+              <input class="text_pole" value={ansDraft} onInput={(e) => setAnsDraft((e.currentTarget as HTMLInputElement).value)} />
+            </label>
+            {sortedChars.length > 1 && (
+              <div class="stm-mem-field">
+                <span>合并重复档案（将「{rec.name}」并入目标角色并登记为别称）</span>
+                <div class="stm-mem-keyrow">
+                  <select
+                    class="text_pole"
+                    value={mergeTarget}
+                    onChange={(e) => setMergeTarget((e.currentTarget as HTMLSelectElement).value)}
+                  >
+                    {sortedChars
+                      .filter((c) => c.name !== rec.name)
+                      .map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name}{c.identity ? `（${c.identity.slice(0, 16)}）` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    class="stn-btn stn-btn-small"
+                    disabled={!mergeTarget || mergeTarget === rec.name}
+                    onClick={() => void handleMergeCharacter(rec.name)}
+                  >
+                    合并归入
+                  </button>
+                </div>
+              </div>
+            )}
+            <div class="stm-mem-form-acts">
+              <button type="button" class="stn-btn stn-btn-small stn-btn-danger is-left" onClick={() => void deleteCharacter(rec.name)}>删除人物</button>
+              <button type="button" class="stn-btn stn-btn-small" onClick={() => setEditingProfile(false)}>取消</button>
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => saveProfile(rec.name)}>保存并锁定</button>
+            </div>
+          </div>
+        ) : (
+          <div
+            class={`stm-mem-char-grid ${expandedStateFull ? 'is-expanded' : ''}`}
+            onClick={() => setExpandedStateFull((v) => !v)}
+            title={expandedStateFull ? '点击收起长文' : '点击展开完整文字'}
+          >
+            <div class="stm-mem-kv">
+              <span class="stm-mem-kv-label">身份</span>
+              <span class="stm-mem-kv-val">{rec.identity || '—'}</span>
+            </div>
+            <div class="stm-mem-kv">
+              <span class="stm-mem-kv-label">此刻</span>
+              <span class="stm-mem-kv-val">{rec.currentMood || '—'}</span>
+            </div>
+            <div class="stm-mem-kv" style={{ gridColumn: '1 / -1' }}>
+              <span class="stm-mem-kv-label">{isUserChar ? '当前立场' : '对主控态度'}</span>
+              <span class="stm-mem-kv-val">{rec.attitudeToUser || '—'}</span>
+            </div>
+            {rec.unresolvedMind && (
+              <div class="stm-mem-kv" style={{ gridColumn: '1 / -1' }}>
+                <span class="stm-mem-kv-label">{isUserChar ? '关注事项' : '挂念心事'}</span>
+                <span class="stm-mem-kv-val">{rec.unresolvedMind}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(relEntries.length > 0 || rec.recentAnswered.length > 0) && (
+          <MemFold title={isUserChar ? '关系网与已表态事项' : '关系网与近期已回应'} meta={relAndAnsMeta}>
+            <div class="stm-mem-rel-box">
+              {relEntries.length > 0 && (
+                <div class="stm-mem-rel-list">
+                  {relEntries.map(([target, desc]) => (
+                    <div key={target} class="stm-mem-rel-item">
+                      <b>{target}</b>
+                      <span>{desc}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {rec.recentAnswered.length > 0 && (
+                <div class="stm-mem-ans-list">
+                  <span class="stm-mem-kv-label">{isUserChar ? '已明确表态事项（避免重复追问）：' : '近期已回应话题（避免重复追问）：'}</span>
+                  <div class="stm-mem-pills">
+                    {rec.recentAnswered.map((ans, idx) => (
+                      <span key={idx} class="stm-mem-pill">{ans}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </MemFold>
+        )}
+
+        {isUserChar && wardrobeSyncPreview && (
+          <MemFold
+            title="同步近况至人设衣柜"
+            meta={wardrobeSyncPreview.personaId ? `目标：${wardrobeSyncPreview.personaDisplayName}` : '未选生效人设'}
+          >
+            <div class="stm-mem-fold-stack">
+              <label class="stm-mem-field">
+                <span>衣柜状态快照名称（保留原基础人设随时可切回）</span>
+                <input
+                  class="text_pole"
+                  value={wardrobeSnapName}
+                  placeholder={wardrobeSyncPreview.defaultSnapshotName}
+                  onInput={(e) => setWardrobeSnapName((e.currentTarget as HTMLInputElement).value)}
+                />
+              </label>
+
+              <div class="stm-mem-set-row">
+                <div class="stm-mem-set-text">
+                  <span>存入快照后立即设为当前生效描述</span>
+                  <small>若原描述末尾已有旧的「本局近况补充」，会自动原地替换不重复堆叠</small>
+                </div>
+                <Toggle checked={wardrobeApplyLive} onChange={setWardrobeApplyLive} />
+              </div>
+
+              <MemFold title="预览即将同步的近况补充块" meta={`${wardrobeSyncPreview.syncBlock.length} 字`}>
+                <pre class="stm-mem-preview-box">{wardrobeSyncPreview.syncBlock}</pre>
+              </MemFold>
+
+              <div class="stm-mem-form-acts">
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small"
+                  onClick={() => {
+                    const prep = prepareCurrentProtagonistForWeaver();
+                    if (prep) openStarPortPersonaWeaver(prep.personaId || undefined, 'user');
+                  }}
+                >
+                  送入 AI 编织融合 ↗
+                </button>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small stn-btn-primary"
+                  onClick={() => {
+                    syncCurrentProtagonistToWardrobeSnapshot({
+                      snapshotName: wardrobeSnapName,
+                      applyLive: wardrobeApplyLive,
+                    });
+                  }}
+                >
+                  存为衣柜状态快照
+                </button>
+              </div>
+            </div>
+          </MemFold>
+        )}
+
+        <div class="stm-mem-subblock">
+          <div class="stm-mem-card-head">
+            <span class="stm-mem-subhead-title">
+              亲历记事 <em>{filteredMems.length}</em>
+            </span>
+            <button type="button" class="stm-mem-link-btn" onClick={beginAddMemory}>+ 补记</button>
+          </div>
+
+          {editingMemId === '__new__' && (
+            <CharacterMemForm
+              floor={memFloor}
+              summary={memSum}
+              detail={memDetail}
+              onFloor={setMemFloor}
+              onSummary={setMemSum}
+              onDetail={setMemDetail}
+              onCancel={() => setEditingMemId(null)}
+              onSave={() => saveMemory(rec.name, '__new__')}
+            />
+          )}
+
+          {filteredMems.length > 0 ? (
+            <div class="stm-mem-lines">
+              {[...filteredMems].reverse().map((m) => {
+                if (editingMemId === m.id) {
+                  return (
+                    <CharacterMemForm
+                      key={m.id}
+                      floor={memFloor}
+                      summary={memSum}
+                      detail={memDetail}
+                      onFloor={setMemFloor}
+                      onSummary={setMemSum}
+                      onDetail={setMemDetail}
+                      onCancel={() => setEditingMemId(null)}
+                      onSave={() => saveMemory(rec.name, m.id)}
+                      onDelete={() => deleteMemory(rec.name, m.id)}
+                    />
+                  );
+                }
+                const open = expandedMemId === m.id || filteredMems.length === 1;
+                const distinctTitle = hasDistinctMemorySummary(m.summary, m.detail);
+                return (
+                  <div key={m.id} class={`stm-mem-row ${open ? 'is-open' : ''}`}>
+                    <button
+                      type="button"
+                      class="stm-mem-row-main"
+                      aria-expanded={open}
+                      onClick={() => setExpandedMemId(expandedMemId === m.id ? '__none__' : m.id)}
+                    >
+                      <span class="stm-mem-floor-tag">#{m.floor}</span>
+                      {m.pinned && <Tag tone="accent">置顶</Tag>}
+                      {distinctTitle && <b class="stm-mem-row-who">{m.summary}</b>}
+                      <span class={`stm-mem-row-preview ${open ? 'is-full' : ''}`}>{m.detail}</span>
+                      <span class="stm-mem-fold-chev" aria-hidden="true">›</span>
+                    </button>
+                    {open && (
+                      <div class="stm-mem-row-detail">
+                        <div class="stm-mem-row-acts">
+                          <button
+                            type="button"
+                            class={`stm-mem-ghost-btn ${m.pinned ? 'is-locked' : ''}`}
+                            onClick={() => togglePinMemory(rec.name, m.id)}
+                          >
+                            <i class="fa-solid fa-thumbtack" aria-hidden="true" />
+                            <span>{m.pinned ? '已置顶常驻' : '置顶常驻'}</span>
+                          </button>
+                          <button type="button" class="stm-mem-ghost-btn" onClick={() => beginEditMemory(m)}>
+                            <i class="fa-solid fa-pen" aria-hidden="true" />
+                            <span>编辑</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <small class="stn-muted">暂无该人物的客观亲历记事。</small>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function CharacterMemForm(props: {
+  floor: string;
+  summary: string;
+  detail: string;
+  onFloor: (v: string) => void;
+  onSummary: (v: string) => void;
+  onDetail: (v: string) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <div class="stm-mem-form">
+      <div class="stm-mem-form-row">
+        <label class="stm-mem-field">
+          <span>简短标题（选填）</span>
+          <input class="text_pole" value={props.summary} placeholder="选填，留空直接展示记事首句" onInput={(e) => props.onSummary((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label class="stm-mem-field">
+          <span>楼层号</span>
+          <input class="text_pole" type="number" min={0} value={props.floor} onInput={(e) => props.onFloor((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+      </div>
+      <label class="stm-mem-field">
+        <span>客观亲历记事（第三人称白描）</span>
+        <textarea class="text_pole" rows={3} value={props.detail} placeholder="雨夜竹舍，替受伤的同伴包扎左臂；表面未追问来历，暗中留心了染血袖口。" onInput={(e) => props.onDetail((e.currentTarget as HTMLTextAreaElement).value)} />
+      </label>
+      <div class="stm-mem-form-acts">
+        {props.onDelete && (
+          <button type="button" class="stn-btn stn-btn-small stn-btn-danger is-left" onClick={props.onDelete}>删除</button>
+        )}
+        <button type="button" class="stn-btn stn-btn-small" onClick={props.onCancel}>取消</button>
+        <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={props.onSave}>保存</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------ 3. 时间线分页：横向可滑动时间树（Swipeable Time Tree） ---
+
+function TimelineSection({
+  archive,
+  filterNorm = '',
+  onRequestRepair,
+}: {
+  archive: StarMemArchive;
+  filterNorm?: string;
+  onRequestRepair?: (fromFloor: number, toFloor: number) => void;
+}) {
+  const [selectedTrunkId, setSelectedTrunkId] = useState<string>('');
+  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [tlFloor, setTlFloor] = useState('0');
+  const [tlTime, setTlTime] = useState('');
+  const [tlLoc, setTlLoc] = useState('');
+  const [tlPresent, setTlPresent] = useState('');
+  const [tlSummary, setTlSummary] = useState('');
+  const [tlCause, setTlCause] = useState('');
+  const [tlEffect, setTlEffect] = useState('');
+
+  const [editingChId, setEditingChId] = useState<string | null>(null);
+  const [chTitle, setChTitle] = useState('');
+  const [chTimeSpan, setChTimeSpan] = useState('');
+  const [chSummary, setChSummary] = useState('');
+
+  const filteredEvents = useMemo(() => {
+    if (!filterNorm) return archive.timeline;
+    return archive.timeline.filter((ev) =>
+      matchesKeyword(filterNorm, ev.summary, ev.cause, ev.effect, ev.location, ev.time, ev.present.join(' '), `#${ev.floor}`),
+    );
+  }, [archive.timeline, filterNorm]);
+
+  const filteredChapters = useMemo(() => {
+    if (!filterNorm) return archive.chapters;
+    return archive.chapters.filter((ch) =>
+      matchesKeyword(filterNorm, ch.title, ch.summary, ch.timeSpan, `#${ch.fromFloor}`, `#${ch.toFloor}`),
+    );
+  }, [archive.chapters, filterNorm]);
+
+  const trunks = useMemo(
+    () => groupStarMemTimelineTree(filteredEvents, filteredChapters),
+    [filteredEvents, filteredChapters],
+  );
+
+  const activeTrunk = useMemo(() => {
+    if (selectedTrunkId === '__all__') return null;
+    const hit = trunks.find((t) => t.id === selectedTrunkId);
+    return hit ?? (trunks.length > 0 ? trunks[trunks.length - 1]! : null);
+  }, [trunks, selectedTrunkId]);
+
+  useEffect(() => {
+    if (filterNorm && trunks.length > 1) {
+      setSelectedTrunkId('__all__');
+      return;
+    }
+    if (!activeTrunk && trunks.length > 0 && selectedTrunkId !== '__all__') {
+      setSelectedTrunkId(trunks[trunks.length - 1]!.id);
+    }
+  }, [trunks.length, filterNorm]);
+
+  // 切换时间树主干时，默认展开该主干下的最新一个时间节点，其余节点保持单行收纳
+  useEffect(() => {
+    const evs = selectedTrunkId === '__all__' ? filteredEvents : (activeTrunk?.events ?? []);
+    if (evs.length > 0) {
+      setExpandedNodeId(evs[evs.length - 1]!.id);
+    } else {
+      setExpandedNodeId(null);
+    }
+  }, [activeTrunk?.id, selectedTrunkId]);
+
+  const beginEditChapter = (ch: StarMemChapterDigest) => {
+    setEditingChId(ch.id);
+    setChTitle(ch.title);
+    setChTimeSpan(ch.timeSpan);
+    setChSummary(ch.summary);
+  };
+
+  const saveChapter = (chId: string) => {
+    const summary = chSummary.trim();
+    if (!summary) {
+      toast('warning', '请填写章节纪要正文', MEMORY_NAME);
+      return;
+    }
+    mutateActiveStarMemArchive((draft) => {
+      const hit = draft.chapters.find((c) => c.id === chId);
+      if (hit) {
+        hit.title = chTitle.trim() || hit.title;
+        hit.timeSpan = chTimeSpan.trim();
+        hit.summary = summary;
+        hit.locked = true;
+      }
+      rebuildStarMemFrozenBlock(draft);
+    });
+    setEditingChId(null);
+  };
+
+  const deleteChapter = (chId: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      draft.chapters = draft.chapters.filter((c) => c.id !== chId);
+      rebuildStarMemFrozenBlock(draft);
+    });
+    if (editingChId === chId) setEditingChId(null);
+  };
+
+  const beginAdd = () => {
+    setEditingId('__new__');
+    setTlFloor(String(archive.lastRecordedFloor || 0));
+    setTlTime([archive.stage.date, archive.stage.time].filter(Boolean).join(' ') || '');
+    setTlLoc(archive.stage.location || '');
+    setTlPresent(archive.stage.present.join('、'));
+    setTlSummary('');
+    setTlCause('');
+    setTlEffect('');
+  };
+
+  const beginEdit = (ev: StarMemTimelineEvent) => {
+    setEditingId(ev.id);
+    setTlFloor(String(ev.floor));
+    setTlTime(ev.time);
+    setTlLoc(ev.location);
+    setTlPresent(ev.present.join('、'));
+    setTlSummary(ev.summary);
+    setTlCause(ev.cause);
+    setTlEffect(ev.effect);
+  };
+
+  const saveEvent = () => {
+    const summary = tlSummary.trim();
+    if (!summary) {
+      toast('warning', '请填写事件经过摘要', MEMORY_NAME);
+      return;
+    }
+    const fl = Math.max(0, Math.floor(Number(tlFloor) || 0));
+    mutateActiveStarMemArchive((draft) => {
+      if (editingId === '__new__') {
+        draft.timeline.push({
+          id: makeLocalId('tl'),
+          floor: fl,
+          time: tlTime.trim(),
+          location: tlLoc.trim(),
+          present: splitNameList(tlPresent),
+          summary,
+          cause: tlCause.trim(),
+          effect: tlEffect.trim(),
+          locked: true,
+        });
+      } else {
+        const hit = draft.timeline.find((x) => x.id === editingId);
+        if (hit) {
+          hit.floor = fl;
+          hit.time = tlTime.trim();
+          hit.location = tlLoc.trim();
+          hit.present = splitNameList(tlPresent);
+          hit.summary = summary;
+          hit.cause = tlCause.trim();
+          hit.effect = tlEffect.trim();
+          hit.locked = true;
+        }
+      }
+      draft.timeline.sort((a, b) => a.floor - b.floor);
+      rebuildStarMemFrozenBlock(draft);
+    });
+    setEditingId(null);
+  };
+
+  const deleteEvent = (id: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      draft.timeline = draft.timeline.filter((x) => x.id !== id);
+      rebuildStarMemFrozenBlock(draft);
+    });
+    if (editingId === id) setEditingId(null);
+  };
+
+  const toggleLock = (id: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const hit = draft.timeline.find((x) => x.id === id);
+      if (hit) hit.locked = !hit.locked;
+    });
+  };
+
+  const branchEvents = selectedTrunkId === '__all__' ? filteredEvents : (activeTrunk?.events ?? []);
+  const trunkDateLabel = selectedTrunkId === '__all__' ? '' : (activeTrunk?.label ?? '');
+
+  return (
+    <section class="stm-mem-card is-compact-box">
+      <div class="stm-mem-card-head">
+        <h3 class="stm-mem-card-title">
+          <span>剧情时间树</span>
+          <Tag>{archive.timeline.length + archive.chapters.length} 节点</Tag>
+          {archive.frozenThroughFloor > 0 && <Tag tone="accent">前 #{archive.frozenThroughFloor} 楼已冻结</Tag>}
+        </h3>
+        <button type="button" class="stm-mem-link-btn" onClick={beginAdd}>
+          + 补记节点
+        </button>
+      </div>
+
+      {editingId === '__new__' && (
+        <TimelineEditForm
+          floor={tlFloor}
+          time={tlTime}
+          location={tlLoc}
+          present={tlPresent}
+          summary={tlSummary}
+          cause={tlCause}
+          effect={tlEffect}
+          onFloor={setTlFloor}
+          onTime={setTlTime}
+          onLocation={setTlLoc}
+          onPresent={setTlPresent}
+          onSummary={setTlSummary}
+          onCause={setTlCause}
+          onEffect={setTlEffect}
+          onCancel={() => setEditingId(null)}
+          onSave={saveEvent}
+        />
+      )}
+
+      {trunks.length > 0 ? (
+        <>
+          {/* 顶部横向可滑动时间树主干（手指左右滑动 / 鼠标滚轮或拖拽切换日期与卷宗） */}
+          <SwipeRail className="stm-mem-tree-trunk-rail" ariaLabel="左右滑动切换故事日期或章节主干">
+            {trunks.map((tr) => {
+              const isSelected = selectedTrunkId !== '__all__' && activeTrunk?.id === tr.id;
+              return (
+                <button
+                  key={tr.id}
+                  type="button"
+                  class={`stm-mem-trunk-node ${isSelected ? 'is-active' : ''} ${tr.kind === 'chapter' ? 'is-chapter' : ''}`}
+                  onClick={() => setSelectedTrunkId(tr.id)}
+                >
+                  <span class="stm-mem-trunk-dot" aria-hidden="true" />
+                  <b class="stm-mem-trunk-label">{tr.label}</b>
+                  <small class="stm-mem-trunk-sub">
+                    {tr.kind === 'chapter'
+                      ? `卷宗 · #${tr.fromFloor}~#${tr.toFloor}`
+                      : `${tr.subLabel ? `${tr.subLabel} · ` : ''}${tr.events.length} 节点`}
+                  </small>
+                </button>
+              );
+            })}
+            {trunks.length > 1 && (
+              <button
+                type="button"
+                class={`stm-mem-trunk-node is-all ${selectedTrunkId === '__all__' ? 'is-active' : ''}`}
+                onClick={() => setSelectedTrunkId('__all__')}
+              >
+                <span class="stm-mem-trunk-dot" aria-hidden="true" />
+                <b class="stm-mem-trunk-label">全部脉络</b>
+                <small class="stm-mem-trunk-sub">{filteredEvents.length} 条事件</small>
+              </button>
+            )}
+          </SwipeRail>
+
+          {/* 选中项为「睡眠合卷章节」主干节点时展开章节纪要 */}
+          {activeTrunk?.kind === 'chapter' && activeTrunk.chapter && (
+            <div class="stm-mem-chapter-stage">
+              {editingChId === activeTrunk.chapter.id ? (
+                <div class="stm-mem-form">
+                  <div class="stm-mem-form-row">
+                    <label class="stm-mem-field">
+                      <span>章节标题</span>
+                      <input class="text_pole" value={chTitle} onInput={(e) => setChTitle((e.currentTarget as HTMLInputElement).value)} />
+                    </label>
+                    <label class="stm-mem-field">
+                      <span>时间跨度</span>
+                      <input class="text_pole" value={chTimeSpan} placeholder="如 第1~4天" onInput={(e) => setChTimeSpan((e.currentTarget as HTMLInputElement).value)} />
+                    </label>
+                  </div>
+                  <label class="stm-mem-field">
+                    <span>章节纪要正文</span>
+                    <textarea class="text_pole" rows={3} value={chSummary} onInput={(e) => setChSummary((e.currentTarget as HTMLTextAreaElement).value)} />
+                  </label>
+                  <div class="stm-mem-form-acts">
+                    <button type="button" class="stn-btn stn-btn-small stn-btn-danger is-left" onClick={() => deleteChapter(activeTrunk.chapter!.id)}>删除</button>
+                    <button type="button" class="stn-btn stn-btn-small" onClick={() => setEditingChId(null)}>取消</button>
+                    <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => saveChapter(activeTrunk.chapter!.id)}>保存</button>
+                  </div>
+                </div>
+              ) : (
+                <div class="stm-mem-tree-leaf is-open">
+                  <div class="stm-mem-leaf-detail">
+                    <div class="stm-mem-item-badges">
+                      <span class="stm-mem-floor-tag">#{activeTrunk.chapter.fromFloor}~#{activeTrunk.chapter.toFloor}</span>
+                      <b>{activeTrunk.chapter.title}</b>
+                      <Tag tone="accent">睡眠合卷 · 缓存冻结</Tag>
+                    </div>
+                    <div class="stm-mem-item-body">{activeTrunk.chapter.summary}</div>
+                    <div class="stm-mem-row-acts">
+                      {onRequestRepair && (
+                        <button
+                          type="button"
+                          class="stm-mem-ghost-btn"
+                          onClick={() => onRequestRepair(activeTrunk.chapter!.fromFloor, activeTrunk.chapter!.toFloor)}
+                        >
+                          <i class="fa-solid fa-rotate-right" aria-hidden="true" />
+                          <span>重修此卷区间</span>
+                        </button>
+                      )}
+                      <button type="button" class="stm-mem-ghost-btn" onClick={() => beginEditChapter(activeTrunk.chapter!)}>
+                        <i class="fa-solid fa-pen" aria-hidden="true" />
+                        <span>编辑卷宗</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 纵向紧凑时间树枝干：每条节点默认单行显示时刻与主干，点击展开该时间节点的起因、结果与操作 */}
+          {branchEvents.length > 0 && (
+            <div class="stm-mem-tree-branches" role="list">
+              {branchEvents.map((ev) => {
+                if (editingId === ev.id) {
+                  return (
+                    <div key={ev.id} class="stm-mem-tree-edit-wrap">
+                      <TimelineEditForm
+                        floor={tlFloor}
+                        time={tlTime}
+                        location={tlLoc}
+                        present={tlPresent}
+                        summary={tlSummary}
+                        cause={tlCause}
+                        effect={tlEffect}
+                        onFloor={setTlFloor}
+                        onTime={setTlTime}
+                        onLocation={setTlLoc}
+                        onPresent={setTlPresent}
+                        onSummary={setTlSummary}
+                        onCause={setTlCause}
+                        onEffect={setTlEffect}
+                        onCancel={() => setEditingId(null)}
+                        onSave={saveEvent}
+                        onDelete={() => deleteEvent(ev.id)}
+                      />
+                    </div>
+                  );
+                }
+
+                const open = expandedNodeId === ev.id;
+                const clock = extractTimelineClockLabel(ev.time, trunkDateLabel);
+                const isFrozen = archive.frozenThroughFloor > 0 && ev.floor <= archive.frozenThroughFloor;
+
+                return (
+                  <div key={ev.id} class={`stm-mem-tree-leaf ${open ? 'is-open' : ''}`} role="listitem">
+                    <button
+                      type="button"
+                      class="stm-mem-leaf-head"
+                      aria-expanded={open}
+                      onClick={() => setExpandedNodeId(open ? null : ev.id)}
+                    >
+                      <span class="stm-mem-leaf-dot" aria-hidden="true" />
+                      <span class="stm-mem-leaf-meta">
+                        <span class="stm-mem-floor-tag">#{ev.floor}</span>
+                        {clock && <b class="stm-mem-leaf-clock">{clock}</b>}
+                        {ev.location && <small class="stm-mem-leaf-loc">{ev.location}</small>}
+                      </span>
+                      <span class="stm-mem-fold-chev" aria-hidden="true">›</span>
+                      <span class={`stm-mem-leaf-summary ${open ? 'is-full' : ''}`}>{ev.summary}</span>
+                    </button>
+
+                    {open && (
+                      <div class="stm-mem-leaf-detail">
+                        {(ev.cause || ev.effect) && (
+                          <div class="stm-mem-cause-tree">
+                            {ev.cause && (
+                              <div class="stm-mem-cause-line">
+                                <span class="stm-mem-cause-tag">起因</span>
+                                <span>{ev.cause}</span>
+                              </div>
+                            )}
+                            {ev.effect && (
+                              <div class="stm-mem-cause-line is-effect">
+                                <span class="stm-mem-cause-tag">后果</span>
+                                <span>{ev.effect}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {ev.present.length > 0 && (
+                          <div class="stm-mem-pills">
+                            <span class="stm-mem-kv-label">在场：</span>
+                            {ev.present.map((p, pIdx) => (
+                              <span key={`${p}_${pIdx}`} class="stm-mem-pill">{p}</span>
+                            ))}
+                            {isFrozen && <Tag tone="accent">缓存冻结</Tag>}
+                          </div>
+                        )}
+                        <div class="stm-mem-row-acts">
+                          {onRequestRepair && (
+                            <button
+                              type="button"
+                              class="stm-mem-ghost-btn"
+                              onClick={() => onRequestRepair(Math.max(0, ev.floor - 1), ev.floor)}
+                            >
+                              <i class="fa-solid fa-rotate-right" aria-hidden="true" />
+                              <span>重修此段</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            class={`stm-mem-ghost-btn ${ev.locked ? 'is-locked' : ''}`}
+                            onClick={() => toggleLock(ev.id)}
+                          >
+                            <i class={`fa-solid ${ev.locked ? 'fa-lock' : 'fa-lock-open'}`} aria-hidden="true" />
+                            <span>{ev.locked ? '已锁' : '锁定'}</span>
+                          </button>
+                          <button type="button" class="stm-mem-ghost-btn" onClick={() => beginEdit(ev)}>
+                            <i class="fa-solid fa-pen" aria-hidden="true" />
+                            <span>编辑</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        <small class="stn-muted">暂无时间树节点。记录后可左右滑动故事日期主干，点击任意时间点展开因果脉络。</small>
+      )}
+    </section>
+  );
+}
+
+function TimelineEditForm(props: {
+  floor: string;
+  time: string;
+  location: string;
+  present: string;
+  summary: string;
+  cause: string;
+  effect: string;
+  onFloor: (v: string) => void;
+  onTime: (v: string) => void;
+  onLocation: (v: string) => void;
+  onPresent: (v: string) => void;
+  onSummary: (v: string) => void;
+  onCause: (v: string) => void;
+  onEffect: (v: string) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <div class="stm-mem-form">
+      <div class="stm-mem-form-row">
+        <label class="stm-mem-field">
+          <span>楼层号</span>
+          <input class="text_pole" type="number" min={0} value={props.floor} onInput={(e) => props.onFloor((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label class="stm-mem-field">
+          <span>日期与时间</span>
+          <input class="text_pole" value={props.time} placeholder="如 12月14日 16:20" onInput={(e) => props.onTime((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label class="stm-mem-field">
+          <span>地点</span>
+          <input class="text_pole" value={props.location} placeholder="如 新邦德街街角" onInput={(e) => props.onLocation((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+      </div>
+      <label class="stm-mem-field">
+        <span>在场人物</span>
+        <input class="text_pole" value={props.present} placeholder="顿号分隔" onInput={(e) => props.onPresent((e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="stm-mem-field">
+        <span>事件经过</span>
+        <textarea class="text_pole" rows={2} value={props.summary} onInput={(e) => props.onSummary((e.currentTarget as HTMLTextAreaElement).value)} />
+      </label>
+      <div class="stm-mem-form-row">
+        <label class="stm-mem-field">
+          <span>直接起因（选填）</span>
+          <input class="text_pole" value={props.cause} onInput={(e) => props.onCause((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label class="stm-mem-field">
+          <span>造成后果（选填）</span>
+          <input class="text_pole" value={props.effect} onInput={(e) => props.onEffect((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+      </div>
+      <div class="stm-mem-form-acts">
+        {props.onDelete && (
+          <button type="button" class="stn-btn stn-btn-small stn-btn-danger is-left" onClick={props.onDelete}>删除</button>
+        )}
+        <button type="button" class="stn-btn stn-btn-small" onClick={props.onCancel}>取消</button>
+        <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={props.onSave}>保存</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------ 4. 伏笔与快照回退分页（三段分区切换，不再把历史快照挂在伏笔底下） ---
+
+function ThreadsAndSnapshotsSection({ archive, filterNorm = '' }: { archive: StarMemArchive; filterNorm?: string }) {
+  const [subView, setSubView] = useState<ThreadSubTab>('active');
+  const [expandedThId, setExpandedThId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [thTitle, setThTitle] = useState('');
+  const [thProgress, setThProgress] = useState('');
+  const [thStatus, setThStatus] = useState<StarMemThreadStatus>('active');
+
+  const beginAdd = () => {
+    setSubView('active');
+    setEditingId('__new__');
+    setThTitle('');
+    setThProgress('');
+    setThStatus('active');
+  };
+
+  const beginEdit = (th: StarMemThread) => {
+    setEditingId(th.id);
+    setThTitle(th.title);
+    setThProgress(th.progress);
+    setThStatus(th.status);
+  };
+
+  const saveThread = () => {
+    const title = thTitle.trim();
+    if (!title) {
+      toast('warning', '请填写伏笔或事件链名称', MEMORY_NAME);
+      return;
+    }
+    mutateActiveStarMemArchive((draft) => {
+      if (editingId === '__new__') {
+        draft.threads.push({
+          id: makeLocalId('th'),
+          title,
+          status: thStatus,
+          progress: thProgress.trim(),
+          startedFloor: draft.lastRecordedFloor,
+          updatedFloor: draft.lastRecordedFloor,
+          locked: true,
+        });
+      } else {
+        const hit = draft.threads.find((x) => x.id === editingId);
+        if (hit) {
+          hit.title = title;
+          hit.status = thStatus;
+          hit.progress = thProgress.trim();
+          hit.updatedFloor = draft.lastRecordedFloor;
+          hit.locked = true;
+        }
+      }
+    });
+    setEditingId(null);
+  };
+
+  const toggleThreadStatus = (id: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      const hit = draft.threads.find((x) => x.id === id);
+      if (hit) {
+        hit.status = hit.status === 'active' ? 'resolved' : 'active';
+        hit.updatedFloor = draft.lastRecordedFloor;
+      }
+    });
+  };
+
+  const deleteThread = (id: string) => {
+    mutateActiveStarMemArchive((draft) => {
+      draft.threads = draft.threads.filter((x) => x.id !== id);
+    });
+    if (editingId === id) setEditingId(null);
+  };
+
+  const { activeThreads, closedThreads } = useMemo(() => {
+    const filtered = filterNorm
+      ? archive.threads.filter((th) => matchesKeyword(filterNorm, th.title, th.progress, `#${th.startedFloor}`, `#${th.updatedFloor}`))
+      : archive.threads;
+    const act = filtered.filter((t) => t.status === 'active').sort((a, b) => b.updatedFloor - a.updatedFloor);
+    const cls = filtered.filter((t) => t.status !== 'active').sort((a, b) => b.updatedFloor - a.updatedFloor);
+    return { activeThreads: act, closedThreads: cls };
+  }, [archive.threads, filterNorm]);
+
+  const handleRollback = async (snap: StarMemSnapshot) => {
+    const ok = await confirmText(
+      `退回至「${snap.label}」？`,
+      snap.kind === 'dream'
+        ? '将撤销该次睡眠整理，恢复合卷前的原始时间线与旧条目（不影响酒馆聊天消息正文）。'
+        : `星忆五维档案将恢复到该快照保存前的干净状态（不影响酒馆聊天消息正文）。`,
+      '确认回退',
+    );
+    if (!ok) return;
+    await rollbackCurrentStarMemFloor(snap.id ?? snap.floor, snap.label);
+  };
+
+  const shownThreads = subView === 'active' ? activeThreads : closedThreads;
+
+  return (
+    <section class="stm-mem-card is-compact-box">
+      <div class="stm-mem-card-head">
+        <div class="stm-mem-mseg is-inline" role="tablist" aria-label="伏笔与快照分区">
+          <button type="button" aria-pressed={subView === 'active'} onClick={() => setSubView('active')}>
+            进行中 {activeThreads.length > 0 ? `(${activeThreads.length})` : ''}
+          </button>
+          <button type="button" aria-pressed={subView === 'closed'} onClick={() => setSubView('closed')}>
+            已完结 {closedThreads.length > 0 ? `(${closedThreads.length})` : ''}
+          </button>
+          <button type="button" aria-pressed={subView === 'snapshots'} onClick={() => setSubView('snapshots')}>
+            快照 {archive.snapshots.length > 0 ? `(${archive.snapshots.length})` : ''}
+          </button>
+        </div>
+        {subView !== 'snapshots' && (
+          <button type="button" class="stm-mem-link-btn" onClick={beginAdd}>+ 新增</button>
+        )}
+      </div>
+
+      {subView !== 'snapshots' ? (
+        <>
+          {editingId === '__new__' && (
+            <ThreadEditForm
+              title={thTitle}
+              progress={thProgress}
+              status={thStatus}
+              onTitle={setThTitle}
+              onProgress={setThProgress}
+              onStatus={setThStatus}
+              onCancel={() => setEditingId(null)}
+              onSave={saveThread}
+            />
+          )}
+
+          {shownThreads.length > 0 ? (
+            <div class="stm-mem-lines">
+              {shownThreads.map((th) => {
+                if (editingId === th.id) {
+                  return (
+                    <ThreadEditForm
+                      key={th.id}
+                      title={thTitle}
+                      progress={thProgress}
+                      status={thStatus}
+                      onTitle={setThTitle}
+                      onProgress={setThProgress}
+                      onStatus={setThStatus}
+                      onCancel={() => setEditingId(null)}
+                      onSave={saveThread}
+                      onDelete={() => deleteThread(th.id)}
+                    />
+                  );
+                }
+                const open = expandedThId === th.id;
+                return (
+                  <div key={th.id} class={`stm-mem-row ${open ? 'is-open' : ''}`}>
+                    <button
+                      type="button"
+                      class="stm-mem-row-main"
+                      aria-expanded={open}
+                      onClick={() => setExpandedThId(open ? null : th.id)}
+                    >
+                      {th.startedFloor > 0 && <span class="stm-mem-floor-tag">#{th.startedFloor}</span>}
+                      {th.status !== 'active' && (
+                        <Tag tone={th.status === 'cancelled' ? 'warn' : undefined}>
+                          {th.status === 'cancelled' ? '已取消' : '已完结'}
+                        </Tag>
+                      )}
+                      <b class="stm-mem-row-who">{th.title}</b>
+                      {th.progress && <span class={`stm-mem-row-preview ${open ? 'is-full' : ''}`}>{th.progress}</span>}
+                      <span class="stm-mem-fold-chev" aria-hidden="true">›</span>
+                    </button>
+                    {open && (
+                      <div class="stm-mem-row-detail">
+                        <div class="stm-mem-row-acts">
+                          <button type="button" class="stm-mem-ghost-btn" onClick={() => toggleThreadStatus(th.id)}>
+                            <span>{th.status === 'active' ? '标记完结' : '重新开启'}</span>
+                          </button>
+                          <button type="button" class="stm-mem-ghost-btn" onClick={() => beginEdit(th)}>
+                            <i class="fa-solid fa-pen" aria-hidden="true" />
+                            <span>编辑</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <small class="stn-muted">
+              {subView === 'active'
+                ? '暂无进行中的伏笔或未兑现承诺。'
+                : '暂无已完结或已取消的历史伏笔。'}
+            </small>
+          )}
+        </>
+      ) : archive.snapshots.length > 0 ? (
+        <div class="stm-mem-lines is-bounded">
+          {[...archive.snapshots].reverse().map((snap) => (
+            <div key={snap.id ?? `${snap.floor}_${snap.createdAt}`} class="stm-mem-snap-line">
+              <span class="stm-mem-floor-tag">#{snap.floor}</span>
+              {snap.kind === 'dream' && <Tag tone="accent">睡眠前</Tag>}
+              <span class="stm-mem-snap-label">{snap.label}</span>
+              {snap.createdAt && (
+                <small class="stm-mem-item-sub">{snap.createdAt.slice(5, 16).replace('T', ' ')}</small>
+              )}
+              <button type="button" class="stm-mem-link-btn" onClick={() => void handleRollback(snap)}>
+                退回
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <small class="stn-muted">每次记录、重修与睡眠整理前都会在此自动存一份干净快照（最多保留最近 40 层）。</small>
+      )}
+    </section>
+  );
+}
+
+function ThreadEditForm(props: {
+  title: string;
+  progress: string;
+  status: StarMemThreadStatus;
+  onTitle: (v: string) => void;
+  onProgress: (v: string) => void;
+  onStatus: (v: StarMemThreadStatus) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <div class="stm-mem-form">
+      <div class="stm-mem-form-row">
+        <label class="stm-mem-field">
+          <span>伏笔 / 承诺名称</span>
+          <input class="text_pole" value={props.title} placeholder="如 十四岁伤人案隐情" onInput={(e) => props.onTitle((e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label class="stm-mem-field">
+          <span>当前状态</span>
+          <div class="stm-mem-mseg">
+            {(
+              [
+                ['active', '进行中'],
+                ['resolved', '已完结'],
+                ['cancelled', '已取消'],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={props.status === val}
+                onClick={() => props.onStatus(val)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </label>
+      </div>
+      <label class="stm-mem-field">
+        <span>最新进展备注</span>
+        <textarea class="text_pole" rows={2} value={props.progress} onInput={(e) => props.onProgress((e.currentTarget as HTMLTextAreaElement).value)} />
+      </label>
+      <div class="stm-mem-form-acts">
+        {props.onDelete && (
+          <button type="button" class="stn-btn stn-btn-small stn-btn-danger is-left" onClick={props.onDelete}>删除</button>
+        )}
+        <button type="button" class="stn-btn stn-btn-small" onClick={props.onCancel}>取消</button>
+        <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={props.onSave}>保存</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------ 5. 记忆与注入设置分页（喵喵大王风格收纳卡 + 胶囊代替下拉框，一屏看完） ---
+
+function StarMemSettingsSection() {
+  void starMemTick.value;
+  void apiLiveTick.value;
+  void charsTick.value;
+  void chatTick.value;
+
+  useEffect(() => {
+    void ensureApiVaultLoaded();
+  }, []);
+
+  const cfg = getStarMemConfig();
+  const channels = listStarMemChannelOptions();
+  const vecChannels = listStarMemVectorChannelOptions();
+  const rerankChannels = listStarMemRerankChannelOptions();
+  const vecBusy = starMemVectorBusy.value;
+  const vecStatus = starMemVectorStatus.value;
+  const vecHealth = starMemVectorHealth.value;
+  const cardTarget = currentCardPolicyKey();
+  const curPolicy: StarMemCardPolicy = cardTarget.key ? (cfg.cardPolicies[cardTarget.key] ?? 'inherit') : 'inherit';
+  const effectiveOn = isStarMemEffectiveForCard(cfg, cardTarget.key || null);
+  const preview = computeCurrentStarMemPreview();
+  const hiddenCount = countStarMemHiddenFloors();
+
+  const [excludeTagsDraft, setExcludeTagsDraft] = useState(cfg.excludeTags);
+  const [extractTagsDraft, setExtractTagsDraft] = useState(cfg.extractTags);
+  const [excludeRegexDraft, setExcludeRegexDraft] = useState(cfg.excludeRegex);
+  const [customScribeDraft, setCustomScribeDraft] = useState(cfg.customScribePrompt);
+  const [classicTagDraft, setClassicTagDraft] = useState(cfg.classicSummaryTag);
+  const [classicPromptDraft, setClassicPromptDraft] = useState(cfg.classicCustomPrompt);
+  const [vecUrlDraft, setVecUrlDraft] = useState(cfg.vectorCustomUrl);
+  const [siliconKeyDraft, setSiliconKeyDraft] = useState(cfg.vectorSiliconKey);
+  const [vecKeyDraft, setVecKeyDraft] = useState(cfg.vectorCustomKey);
+  const [vecModelDraft, setVecModelDraft] = useState(cfg.vectorCustomModel);
+  const [rerankUrlDraft, setRerankUrlDraft] = useState(cfg.rerankCustomUrl);
+  const [rerankKeyDraft, setRerankKeyDraft] = useState(cfg.rerankCustomKey);
+  const [rerankModelDraft, setRerankModelDraft] = useState(cfg.rerankCustomModel);
+  const filterSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setExcludeTagsDraft(cfg.excludeTags);
+    setExtractTagsDraft(cfg.extractTags);
+    setExcludeRegexDraft(cfg.excludeRegex);
+    setCustomScribeDraft(cfg.customScribePrompt);
+    setClassicTagDraft(cfg.classicSummaryTag);
+    setClassicPromptDraft(cfg.classicCustomPrompt);
+  }, [cfg.excludeTags, cfg.extractTags, cfg.excludeRegex, cfg.customScribePrompt, cfg.classicSummaryTag, cfg.classicCustomPrompt]);
+
+  useEffect(() => {
+    setVecUrlDraft(cfg.vectorCustomUrl);
+    setSiliconKeyDraft(cfg.vectorSiliconKey);
+    setVecKeyDraft(cfg.vectorCustomKey);
+    setVecModelDraft(cfg.vectorCustomModel);
+    setRerankUrlDraft(cfg.rerankCustomUrl);
+    setRerankKeyDraft(cfg.rerankCustomKey);
+    setRerankModelDraft(cfg.rerankCustomModel);
+  }, [
+    cfg.vectorCustomUrl,
+    cfg.vectorSiliconKey,
+    cfg.vectorCustomKey,
+    cfg.vectorCustomModel,
+    cfg.rerankCustomUrl,
+    cfg.rerankCustomKey,
+    cfg.rerankCustomModel,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (filterSaveTimer.current) clearTimeout(filterSaveTimer.current);
+    };
+  }, []);
+
+  const scheduleFilterCommit = (
+    next: {
+      excludeTags?: string;
+      extractTags?: string;
+      excludeRegex?: string;
+      customScribePrompt?: string;
+      classicSummaryTag?: string;
+      classicCustomPrompt?: string;
+    },
+    immediate = false,
+  ) => {
+    if (filterSaveTimer.current) {
+      clearTimeout(filterSaveTimer.current);
+      filterSaveTimer.current = null;
+    }
+    const commit = () => {
+      updateStarMemConfig(
+        (p) => ({
+          ...p,
+          ...(next.excludeTags !== undefined ? { excludeTags: next.excludeTags } : {}),
+          ...(next.extractTags !== undefined ? { extractTags: next.extractTags } : {}),
+          ...(next.excludeRegex !== undefined ? { excludeRegex: next.excludeRegex } : {}),
+          ...(next.customScribePrompt !== undefined ? { customScribePrompt: next.customScribePrompt } : {}),
+          ...(next.classicSummaryTag !== undefined ? { classicSummaryTag: next.classicSummaryTag } : {}),
+          ...(next.classicCustomPrompt !== undefined ? { classicCustomPrompt: next.classicCustomPrompt } : {}),
+        }),
+        { flush: true },
+      );
+    };
+    if (immediate) commit();
+    else filterSaveTimer.current = setTimeout(commit, 420);
+  };
+
+  const detectedTags = useMemo(() => detectCurrentChatCustomTags(), [chatTick.value, starMemTick.value]);
+  const excludeList = useMemo(() => parseStarMemTagList(excludeTagsDraft), [excludeTagsDraft]);
+  const extractList = useMemo(() => parseStarMemTagList(extractTagsDraft), [extractTagsDraft]);
+  const excludeTagSet = useMemo(() => new Set(excludeList.map((t) => t.toLowerCase())), [excludeList]);
+  const extractTagSet = useMemo(() => new Set(extractList.map((t) => t.toLowerCase())), [extractList]);
+  const regexErrors = useMemo(() => validateStarMemExcludeRegex(excludeRegexDraft), [excludeRegexDraft]);
+  const cleanPreview = useMemo(() => previewLatestAiFloorCleaned(), [chatTick.value, starMemTick.value, cfg.excludeTags, cfg.extractTags, cfg.excludeRegex]);
+
+  const toggleTagInDraft = (kind: 'exclude' | 'extract', tagName: string) => {
+    const curRaw = kind === 'exclude' ? excludeTagsDraft : extractTagsDraft;
+    const curList = parseStarMemTagList(curRaw);
+    const lower = tagName.toLowerCase();
+    const exists = curList.some((t) => t.toLowerCase() === lower);
+    const nextList = exists ? curList.filter((t) => t.toLowerCase() !== lower) : [...curList, tagName];
+    const nextStr = nextList.join(', ');
+    if (kind === 'exclude') {
+      setExcludeTagsDraft(nextStr);
+      scheduleFilterCommit({ excludeTags: nextStr }, true);
+    } else {
+      setExtractTagsDraft(nextStr);
+      scheduleFilterCommit({ extractTags: nextStr }, true);
+    }
+  };
+
+  const cleanMetaParts = [
+    excludeList.length > 0 ? `排除 ${excludeList.length} 项` : '',
+    extractList.length > 0 ? `仅提 ${extractList.length} 项` : '',
+    excludeRegexDraft.trim() ? '含正则' : '',
+  ].filter(Boolean);
+  const cleanFoldMeta = regexErrors.length > 0 ? '正则有误' : cleanMetaParts.length > 0 ? cleanMetaParts.join(' · ') : '默认规则';
+
+  const advExtractMeta = [
+    `${cfg.maxConcurrency} 路`,
+    cfg.lowReasoningEffort ? '低思考' : '',
+    cfg.customScribePrompt ? '含叮嘱' : '',
+    cfg.includeHiddenFloors ? '读隐藏' : '跳隐藏',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const isClassicMode = cfg.recordEngine === 'classic-summary';
+  const classicTag = normalizeClassicSummaryTag(cfg.classicSummaryTag);
+  const presetHasClassicTag = useMemo(
+    () => isPresetProvidingClassicSummaryTag(classicTag),
+    [classicTag, starMemTick.value, chatTick.value, charsTick.value],
+  );
+  const classicFoldMeta = [
+    `<${classicTag}>`,
+    cfg.classicCustomPrompt ? '自定义指令' : presetHasClassicTag ? '预设自带' : '内置指令',
+  ].join(' · ');
+
+  const dreamMeta = cfg.autoDream
+    ? `每 ${cfg.dreamFloorInterval} 楼 · 闲置 ${cfg.dreamIdleMinutes} 分`
+    : '仅手动';
+
+  const customVecShortName = (cfg.vectorCustomModel || 'bge-m3').split('/').pop() || 'bge-m3';
+  const vectorSourceShort =
+    cfg.vectorChannelId === 'siliconflow'
+      ? cfg.vectorSiliconKey
+        ? `硅基 ${SILICONFLOW_EMBED_MODELS.find((m) => m.id === cfg.vectorSiliconModel)?.label.replace(' · 推荐', '') ?? cfg.vectorSiliconModel}`
+        : '硅基流动 · 待填密钥'
+      : cfg.vectorChannelId === 'st-transformers'
+        ? '本地英文模型'
+        : cfg.vectorChannelId === 'st-native'
+          ? '酒馆原生'
+          : cfg.vectorChannelId === 'custom-openai'
+            ? `自定义 ${customVecShortName}`
+            : '连接库向量';
+  const vectorFoldMeta = !cfg.vectorEnabled
+    ? '未启用'
+    : [
+        `${vectorSourceShort}${cfg.rerankEnabled ? '+重排' : ''}`,
+        vecHealth === 'ok' ? '已连通' : vecHealth === 'error' ? '连接异常' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+  const recallDebug = starMemRecallDebug.value;
+  const recallDebugMeta = !recallDebug
+    ? '暂无记录'
+    : recallDebug.mode === 'skipped'
+      ? '窗口内免调'
+      : recallDebug.mode === 'fallback'
+        ? '已回退字面检索'
+        : recallDebug.mode === 'cache'
+          ? `复用缓存 · ${recallDebug.hits.length} 条`
+          : `${recallDebug.hits.length} 条 · ${recallDebug.ms}ms`;
+  const injectedKeySet = new Set(preview.semanticInjectedKeys ?? []);
+
+  const injectMeta = [
+    cfg.injectionMode === 'macro-only'
+      ? '仅用宏'
+      : `深度 ${cfg.dynamicDepth}${cfg.injectionRole === 'user' ? '·User' : ''}`,
+    cfg.maxDynamicTokens > 0 ? `上限 ${cfg.maxDynamicTokens}` : '不限',
+    cfg.autoHideOldFloors ? '藏旧楼' : '',
+    cfg.summaryOnlyMode ? '仅剧情' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <>
+      {/* 首屏常驻核心卡：开关 + 提取模型 + 频率与详略胶囊（仅保留 1 个 API 渠道下拉框） */}
+      <section class="stm-mem-card is-grouped-card">
+        <div class="stm-mem-line">
+          <div class="stm-mem-line-title">
+            <b>全局默认开启星忆</b>
+            <small>未单独停用的角色卡自动启用记忆与召回</small>
+          </div>
+          <Toggle
+            checked={cfg.enabled}
+            onChange={(v) => updateStarMemConfig((p) => ({ ...p, enabled: v }), { flush: true })}
+          />
+        </div>
+
+        {cardTarget.key && (
+          <div class="stm-mem-line is-stack-mobile">
+            <div class="stm-mem-line-title">
+              <b>
+                当前卡「{cardTarget.name}」{' '}
+                {effectiveOn ? <Tag tone="ok">生效中</Tag> : <Tag>未启用</Tag>}
+              </b>
+            </div>
+            <div class="stm-mem-mseg" role="group" aria-label="当前角色卡策略">
+              {(['inherit', 'on', 'off'] as const).map((pol) => (
+                <button
+                  key={pol}
+                  type="button"
+                  aria-pressed={curPolicy === pol}
+                  onClick={() => setCardStarMemPolicy(cardTarget.key, pol)}
+                >
+                  {pol === 'inherit' ? '跟随全局' : pol === 'on' ? '开启' : '停用'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div class="stm-mem-line-block">
+          <span class="stm-mem-field-title">记录方式</span>
+          <div class="stm-mem-mseg" role="group" aria-label="记忆记录方式">
+            {(
+              [
+                ['scribe', '五维档案 · 推荐'],
+                ['classic-summary', '古法同楼 <summary>'],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={cfg.recordEngine === val}
+                onClick={() =>
+                  updateStarMemConfig((p) => ({ ...p, recordEngine: val as StarMemRecordEngine }), { flush: true })
+                }
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isClassicMode ? (
+          <>
+            <div class="stm-mem-line-block">
+              <div class="stm-mem-inline-bar">
+                <span class="stm-mem-field-title">旧楼去正文留摘要</span>
+                <label class="stm-mem-step-inline">
+                  <span>保留最近</span>
+                  <input
+                    class="text_pole"
+                    type="number"
+                    min={2}
+                    max={80}
+                    value={String(cfg.classicKeepFullFloors)}
+                    onChange={(e) =>
+                      updateStarMemConfig(
+                        (p) => ({ ...p, classicKeepFullFloors: Number((e.currentTarget as HTMLInputElement).value) || 12 }),
+                        { flush: true },
+                      )
+                    }
+                  />
+                  <span>楼全文</span>
+                </label>
+              </div>
+              <small class="stn-muted">
+                最近 {cfg.classicKeepFullFloors} 楼发送完整原文以保持文风；更早楼层在发给 AI 时自动裁掉长篇正文、仅发 &lt;{classicTag}&gt; 摘要省上下文（聊天原文毫发无损，无需手配深度正则）
+              </small>
+            </div>
+
+            <div class="stm-mem-line">
+              <div class="stm-mem-line-title">
+                <b>聊天气泡内自动折叠 &lt;{classicTag}&gt;</b>
+                <small>将回复末尾的摘要收为「本楼摘要」紧凑折叠栏；预设已有显示正则折叠时自动避让</small>
+              </div>
+              <Toggle
+                checked={cfg.classicFoldInChat}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, classicFoldInChat: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-line-block">
+              <small class="stn-muted">
+                {presetHasClassicTag
+                  ? `已检测到当前预设自带 <${classicTag}> 指令，星忆已自动避让尾随提示词，直接接管气泡折叠、旧楼省流与时间树同步。`
+                  : `无需配置副 API：主模型每次回复末尾会自动附带 <${classicTag}> 摘要，并零消耗同步进星忆时间树。`}
+              </small>
+            </div>
+          </>
+        ) : (
+          <>
+        <div class="stm-mem-line-block">
+          <div class="stm-mem-card-head">
+            <span class="stm-mem-field-title">记忆提取 API 渠道</span>
+            <button
+              type="button"
+              class="stm-mem-link-btn"
+              onClick={() => {
+                requestedModelsTab.value = 'connections';
+                openGlobal('models', { asSheet: true });
+              }}
+            >
+              管理连接库 ↗
+            </button>
+          </div>
+          <select
+            class="text_pole stm-mem-channel-select"
+            value={cfg.channelId}
+            onChange={(e) =>
+              updateStarMemConfig((p) => ({ ...p, channelId: (e.currentTarget as HTMLSelectElement).value }), { flush: true })
+            }
+          >
+            {channels.map((ch) => (
+              <option key={ch.id} value={ch.id}>
+                {ch.label}
+              </option>
+            ))}
+          </select>
+          {starMemUsesMainModel(cfg.channelId) && (
+            <small class="stn-muted">
+              当前未配独立副 API，将在正文结束后借用主模型提取；也可配置轻量副模型以加速并节省额度。
+            </small>
+          )}
+        </div>
+
+        <div class="stm-mem-line-block">
+          <div class="stm-mem-inline-bar">
+            <span class="stm-mem-field-title">记录频率与时机</span>
+            <label class="stm-mem-step-inline">
+              <span>每满</span>
+              <input
+                class="text_pole"
+                type="number"
+                min={1}
+                max={200}
+                disabled={cfg.triggerMode === 'manual'}
+                value={String(cfg.floorInterval)}
+                onChange={(e) =>
+                  updateStarMemConfig(
+                    (p) => ({ ...p, floorInterval: Number((e.currentTarget as HTMLInputElement).value) || 10 }),
+                    { flush: true },
+                  )
+                }
+              />
+              <span>楼记录</span>
+            </label>
+          </div>
+          <div class="stm-mem-mseg" role="group" aria-label="定稿确认方式">
+            {(
+              [
+                ['after-next-user', '下轮定稿'],
+                ['immediate', '即时记录'],
+                ['manual', '手动记录'],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={cfg.triggerMode === val}
+                onClick={() => updateStarMemConfig((p) => ({ ...p, triggerMode: val as StarMemTriggerMode }), { flush: true })}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+          <small class="stn-muted">推荐使用「下轮定稿」：待下一轮发言确认后再提取，重刷当前回复不消耗额度</small>
+        </div>
+
+        <div class="stm-mem-line-block">
+          <span class="stm-mem-field-title">总结详略</span>
+          <div class="stm-mem-mseg" role="group" aria-label="总结详略档位">
+            {(
+              [
+                ['concise', '精简'],
+                ['standard', '标准 · 推荐'],
+                ['detailed', '详细'],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={cfg.detailLevel === val}
+                onClick={() => updateStarMemConfig((p) => ({ ...p, detailLevel: val as StarMemDetailLevel }), { flush: true })}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+          </>
+        )}
+      </section>
+
+      {/* 次级进阶项收纳组：五条 44px 单行抽屉，右侧实时显示当前配置，点哪项开哪项 */}
+      <section class="stm-mem-card is-grouped-card">
+        {isClassicMode ? (
+          <MemFold title="古法标签与尾随指令" meta={classicFoldMeta}>
+            <div class="stm-mem-fold-stack">
+              <label class="stm-mem-field">
+                <span>摘要闭合标签名（默认 summary，无需填尖括号）</span>
+                <input
+                  class="text_pole"
+                  value={classicTagDraft}
+                  placeholder="summary（也支持 plot_summary、摘录 等）"
+                  onInput={(e) => {
+                    const v = (e.currentTarget as HTMLInputElement).value;
+                    setClassicTagDraft(v);
+                    scheduleFilterCommit({ classicSummaryTag: v });
+                  }}
+                  onBlur={(e) => scheduleFilterCommit({ classicSummaryTag: (e.currentTarget as HTMLInputElement).value }, true)}
+                />
+              </label>
+
+              <label class="stm-mem-field">
+                <span>自定义尾随摘要指令（选填 · 留空使用内置规范）</span>
+                <textarea
+                  class="text_pole"
+                  rows={3}
+                  value={classicPromptDraft}
+                  placeholder={buildDefaultClassicSummaryPrompt(classicTag)}
+                  onInput={(e) => {
+                    const v = (e.currentTarget as HTMLTextAreaElement).value;
+                    setClassicPromptDraft(v);
+                    scheduleFilterCommit({ classicCustomPrompt: v });
+                  }}
+                  onBlur={(e) => scheduleFilterCommit({ classicCustomPrompt: (e.currentTarget as HTMLTextAreaElement).value }, true)}
+                />
+                <small class="stn-muted">
+                  注：留空时若检测到当前激活预设已包含 &lt;{classicTag}&gt; 指令将自动避让；填写自定义指令后则始终按自定义内容在 @Depth 0 注入。
+                </small>
+              </label>
+            </div>
+          </MemFold>
+        ) : (
+          <>
+        <MemFold
+          title="正文清洗与过滤"
+          meta={cleanFoldMeta}
+          tone={regexErrors.length > 0 ? 'warn' : undefined}
+        >
+          <div class="stm-mem-fold-stack">
+            <div class="stm-mem-field">
+              <span>自定义排除标签（整块剔除 &lt;标签&gt;…&lt;/标签&gt;，逗号分隔）</span>
+              <input
+                class="text_pole"
+                value={excludeTagsDraft}
+                placeholder="如：水印, gw_status, 小剧场, options"
+                onInput={(e) => {
+                  const v = (e.currentTarget as HTMLInputElement).value;
+                  setExcludeTagsDraft(v);
+                  scheduleFilterCommit({ excludeTags: v });
+                }}
+                onBlur={(e) => scheduleFilterCommit({ excludeTags: (e.currentTarget as HTMLInputElement).value }, true)}
+              />
+              {detectedTags.length > 0 && (
+                <div class="stm-mem-pills">
+                  {detectedTags.map((tag) => {
+                    const active = excludeTagSet.has(tag.toLowerCase());
+                    return (
+                      <button
+                        key={`ex-${tag}`}
+                        type="button"
+                        class={`stm-mem-pill is-pick${active ? ' is-active' : ''}`}
+                        onClick={() => toggleTagInDraft('exclude', tag)}
+                      >
+                        <span>{active ? `已排除 <${tag}>` : `<${tag}>`}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div class="stm-mem-field">
+              <span>仅提取正文标签（可选白名单 · 留空读整楼）</span>
+              <input
+                class="text_pole"
+                value={extractTagsDraft}
+                placeholder="如：正文, content"
+                onInput={(e) => {
+                  const v = (e.currentTarget as HTMLInputElement).value;
+                  setExtractTagsDraft(v);
+                  scheduleFilterCommit({ extractTags: v });
+                }}
+                onBlur={(e) => scheduleFilterCommit({ extractTags: (e.currentTarget as HTMLInputElement).value }, true)}
+              />
+              {detectedTags.length > 0 && (
+                <div class="stm-mem-pills">
+                  {detectedTags.map((tag) => {
+                    const active = extractTagSet.has(tag.toLowerCase());
+                    return (
+                      <button
+                        key={`in-${tag}`}
+                        type="button"
+                        class={`stm-mem-pill is-pick${active ? ' is-active' : ''}`}
+                        onClick={() => toggleTagInDraft('extract', tag)}
+                      >
+                        <span>{active ? `仅提 <${tag}>` : `<${tag}>`}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div class="stm-mem-field">
+              <span>自定义排除正则（可选 · 每行一条）</span>
+              <textarea
+                class="text_pole"
+                rows={2}
+                value={excludeRegexDraft}
+                placeholder={'如：^请选择.*下一步行动[\\s\\S]*$'}
+                onInput={(e) => {
+                  const v = (e.currentTarget as HTMLTextAreaElement).value;
+                  setExcludeRegexDraft(v);
+                  scheduleFilterCommit({ excludeRegex: v });
+                }}
+                onBlur={(e) => scheduleFilterCommit({ excludeRegex: (e.currentTarget as HTMLTextAreaElement).value }, true)}
+              />
+              {regexErrors.length > 0 && (
+                <small class="stm-mem-ctrl-sub is-err">
+                  {regexErrors.map((er) => `第 ${er.line} 行正则有误：${er.error}`).join('；')}
+                </small>
+              )}
+            </div>
+
+            {cleanPreview && (
+              <MemFold
+                title="最新一楼清洗结果预览"
+                meta={`#${cleanPreview.floor} 楼：${cleanPreview.rawLength}→${cleanPreview.cleanedLength} 字`}
+              >
+                <pre class="stm-mem-preview-box">
+                  {cleanPreview.cleanedText || '（清洗后为空，请检查是否误排除了正文标签）'}
+                </pre>
+              </MemFold>
+            )}
+          </div>
+        </MemFold>
+
+        <MemFold title="提取叮嘱与并发" meta={advExtractMeta}>
+          <div class="stm-mem-fold-stack">
+            <label class="stm-mem-field">
+              <span>常驻额外记录叮嘱（选填）</span>
+              <input
+                class="text_pole"
+                value={customScribeDraft}
+                placeholder="如：重点记录家族暗线与主控规矩，忽略菜名"
+                onInput={(e) => {
+                  const v = (e.currentTarget as HTMLInputElement).value;
+                  setCustomScribeDraft(v);
+                  scheduleFilterCommit({ customScribePrompt: v });
+                }}
+                onBlur={(e) => scheduleFilterCommit({ customScribePrompt: (e.currentTarget as HTMLInputElement).value }, true)}
+              />
+            </label>
+
+            <div class="stm-mem-field">
+              <span>四人以上同场并发数（推荐 2 路）</span>
+              <div class="stm-mem-mseg" role="group" aria-label="并发分片上限">
+                {([1, 2, 3, 4] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={cfg.maxConcurrency === n}
+                    onClick={() => updateStarMemConfig((p) => ({ ...p, maxConcurrency: n }), { flush: true })}
+                  >
+                    {n} 路
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>压低副模型思考开销（推荐）</span>
+                <small>向提取接口附加低推理强度参数（reasoning_effort: low），加快推理模型总结速度并节省额度；不支持该参数的接口自动无感回退</small>
+              </div>
+              <Toggle
+                checked={cfg.lowReasoningEffort}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, lowReasoningEffort: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>读取已被其他插件隐藏的历史对话楼层</span>
+                <small>自动包含曾被小白X、柏宝书隐藏过的早期楼层（番外忽略楼仍跳过）</small>
+              </div>
+              <Toggle
+                checked={cfg.includeHiddenFloors}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, includeHiddenFloors: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>自动过滤高频套话</span>
+                <small>入档前自动剔除「空气仿佛凝固」等常见模板套话，避免干扰正文文风</small>
+              </div>
+              <Toggle
+                checked={cfg.sanitizeCliches}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, sanitizeCliches: v }), { flush: true })}
+              />
+            </div>
+          </div>
+        </MemFold>
+          </>
+        )}
+
+        <MemFold title="睡眠记忆整理" meta={dreamMeta}>
+          <div class="stm-mem-fold-stack">
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>启用闲置期自动睡眠整理</span>
+                <small>暂停聊天时自动消解旧误解、锚定具体日期并将早期时间线合卷成章</small>
+              </div>
+              <Toggle
+                checked={cfg.autoDream}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, autoDream: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-form-row is-num-grid">
+              <label class="stm-mem-field">
+                <span>触发楼层跨度（15~300）</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={15}
+                  max={300}
+                  disabled={!cfg.autoDream}
+                  value={String(cfg.dreamFloorInterval)}
+                  onChange={(e) =>
+                    updateStarMemConfig(
+                      (p) => ({ ...p, dreamFloorInterval: Number((e.currentTarget as HTMLInputElement).value) || 40 }),
+                      { flush: true },
+                    )
+                  }
+                />
+              </label>
+              <label class="stm-mem-field">
+                <span>闲置等待分钟（1~30）</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={1}
+                  max={30}
+                  disabled={!cfg.autoDream}
+                  value={String(cfg.dreamIdleMinutes)}
+                  onChange={(e) =>
+                    updateStarMemConfig(
+                      (p) => ({ ...p, dreamIdleMinutes: Number((e.currentTarget as HTMLInputElement).value) || 3 }),
+                      { flush: true },
+                    )
+                  }
+                />
+              </label>
+            </div>
+
+            <div class="stm-mem-form-acts">
+              {starMemActiveArchive.value && starMemActiveArchive.value.lastDreamFloor > 0 && (
+                <small class="stn-muted is-left">上次整理于 #{starMemActiveArchive.value.lastDreamFloor} 楼</small>
+              )}
+              <button
+                type="button"
+                class="stn-btn stn-btn-small"
+                disabled={starMemBusy.value || !currentStarMemChatKey()}
+                onClick={() => void runStarMemDreamConsolidation({ manual: true })}
+              >
+                立即睡眠整理
+              </button>
+            </div>
+          </div>
+        </MemFold>
+
+        <MemFold title="语义向量与重排" meta={vectorFoldMeta}>
+          <div class="stm-mem-fold-stack">
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>启用语义召回（向量 + 字面混合检索）</span>
+                <small>检索字面未提及但语义关联的往事与历史原话；接口超时或异常时自动回退为字面检索，不阻塞消息发送</small>
+              </div>
+              <Toggle
+                checked={cfg.vectorEnabled}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, vectorEnabled: v }), { flush: true })}
+              />
+            </div>
+
+            {cfg.vectorEnabled && (
+              <>
+                <div class="stm-mem-field">
+                  <div class="stm-mem-card-head">
+                    <span>向量来源</span>
+                    <button
+                      type="button"
+                      class="stm-mem-link-btn"
+                      onClick={() => {
+                        requestedModelsTab.value = 'connections';
+                        openGlobal('models', { asSheet: true });
+                      }}
+                    >
+                      管理连接库 ↗
+                    </button>
+                  </div>
+                  <select
+                    class="text_pole stm-mem-channel-select"
+                    value={cfg.vectorChannelId}
+                    onChange={(e) =>
+                      updateStarMemConfig(
+                        (p) => ({ ...p, vectorChannelId: (e.currentTarget as HTMLSelectElement).value }),
+                        { flush: true },
+                      )
+                    }
+                  >
+                    {vecChannels.map((vc) => (
+                      <option key={vc.id} value={vc.id}>
+                        {vc.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {cfg.vectorChannelId === 'siliconflow' && (
+                  <div class="stm-mem-fold-stack">
+                    <div class="stm-mem-field">
+                      <span>硅基流动 API Key</span>
+                      <div class="stm-mem-keyrow">
+                        <input
+                          class="text_pole"
+                          type="password"
+                          value={siliconKeyDraft}
+                          placeholder="sk-...（硅基流动密钥，bge-m3 免费）"
+                          onInput={(e) => setSiliconKeyDraft((e.currentTarget as HTMLInputElement).value)}
+                          onBlur={(e) => {
+                            const v = (e.currentTarget as HTMLInputElement).value.trim();
+                            if (v !== cfg.vectorSiliconKey) updateStarMemConfig((p) => ({ ...p, vectorSiliconKey: v }), { flush: true });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          class="stn-btn stn-btn-small stn-btn-primary"
+                          disabled={vecBusy || !siliconKeyDraft.trim()}
+                          onClick={() => {
+                            const v = siliconKeyDraft.trim();
+                            if (v !== getStarMemConfig().vectorSiliconKey) {
+                              updateStarMemConfig((p) => ({ ...p, vectorSiliconKey: v }), { flush: true });
+                            }
+                            void testStarMemVectorConnectionNow();
+                          }}
+                        >
+                          {vecBusy ? '测试中…' : '测试'}
+                        </button>
+                      </div>
+                      <small class="stn-muted">自动识别国内站与国际站密钥，向量与重排共用同一密钥</small>
+                    </div>
+                    <div class="stm-mem-field">
+                      <span>向量模型</span>
+                      <div class="stm-mem-mseg is-grid" role="group" aria-label="硅基流动向量模型">
+                        {SILICONFLOW_EMBED_MODELS.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            aria-pressed={cfg.vectorSiliconModel === m.id}
+                            onClick={() => updateStarMemConfig((p) => ({ ...p, vectorSiliconModel: m.id }), { flush: true })}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {cfg.vectorChannelId === 'custom-openai' && (
+                  <div class="stm-mem-fold-stack">
+                    <label class="stm-mem-field">
+                      <span>接口地址 Base URL（自动拼接 /embeddings）</span>
+                      <input
+                        class="text_pole"
+                        value={vecUrlDraft}
+                        placeholder="如：https://api.siliconflow.cn/v1"
+                        onInput={(e) => setVecUrlDraft((e.currentTarget as HTMLInputElement).value)}
+                        onBlur={(e) =>
+                          updateStarMemConfig((p) => ({ ...p, vectorCustomUrl: (e.currentTarget as HTMLInputElement).value }), {
+                            flush: true,
+                          })
+                        }
+                      />
+                    </label>
+                    <div class="stm-mem-form-row">
+                      <label class="stm-mem-field">
+                        <span>API Key</span>
+                        <input
+                          class="text_pole"
+                          type="password"
+                          value={vecKeyDraft}
+                          placeholder="sk-..."
+                          onInput={(e) => setVecKeyDraft((e.currentTarget as HTMLInputElement).value)}
+                          onBlur={(e) =>
+                            updateStarMemConfig(
+                              (p) => ({ ...p, vectorCustomKey: (e.currentTarget as HTMLInputElement).value }),
+                              { flush: true },
+                            )
+                          }
+                        />
+                      </label>
+                      <label class="stm-mem-field">
+                        <span>向量模型名</span>
+                        <input
+                          class="text_pole"
+                          value={vecModelDraft}
+                          placeholder="BAAI/bge-m3"
+                          onInput={(e) => setVecModelDraft((e.currentTarget as HTMLInputElement).value)}
+                          onBlur={(e) =>
+                            updateStarMemConfig(
+                              (p) => ({ ...p, vectorCustomModel: (e.currentTarget as HTMLInputElement).value }),
+                              { flush: true },
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <div class={`stm-mem-vstatus is-${vecBusy ? 'busy' : vecHealth}`} role="status">
+                  <span class="stm-mem-vstatus-dot" aria-hidden="true" />
+                  <span class="stm-mem-vstatus-text">
+                    {vecStatus ||
+                      (cfg.vectorChannelId === 'siliconflow' && !cfg.vectorSiliconKey
+                        ? '请填写 API Key 后点击「测试」'
+                        : '尚未测试连接')}
+                  </span>
+                  <span class="stm-mem-vstatus-acts">
+                    {vecBusy ? (
+                      <button type="button" class="stm-mem-link-btn" onClick={abortStarMemVectorSync}>
+                        暂停
+                      </button>
+                    ) : (
+                      <>
+                        {cfg.vectorChannelId !== 'siliconflow' && (
+                          <button
+                            type="button"
+                            class="stm-mem-link-btn"
+                            onClick={() => void testStarMemVectorConnectionNow()}
+                          >
+                            测试
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          class="stm-mem-link-btn"
+                          disabled={!currentStarMemChatKey()}
+                          onClick={() => void rebuildCurrentStarMemVectorsNow()}
+                        >
+                          重建索引
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <div class="stm-mem-set-row">
+                  <div class="stm-mem-set-text">
+                    <span>启用重排精筛（Rerank · 推荐）</span>
+                    <small>结合当前对话语境对初筛候选二次排序，过滤字面相似但语境无关的条目</small>
+                  </div>
+                  <Toggle
+                    checked={cfg.rerankEnabled}
+                    onChange={(v) => updateStarMemConfig((p) => ({ ...p, rerankEnabled: v }), { flush: true })}
+                  />
+                </div>
+
+                {cfg.rerankEnabled && (
+                  <div class="stm-mem-fold-stack">
+                    <label class="stm-mem-field">
+                      <span>重排来源</span>
+                      <select
+                        class="text_pole stm-mem-channel-select"
+                        value={cfg.rerankChannelId}
+                        onChange={(e) =>
+                          updateStarMemConfig(
+                            (p) => ({ ...p, rerankChannelId: (e.currentTarget as HTMLSelectElement).value }),
+                            { flush: true },
+                          )
+                        }
+                      >
+                        {rerankChannels.map((rc) => (
+                          <option key={rc.id} value={rc.id}>
+                            {rc.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {cfg.rerankChannelId === 'siliconflow' && (
+                      <div class="stm-mem-field">
+                        <span>重排模型</span>
+                        <div class="stm-mem-mseg is-grid" role="group" aria-label="硅基流动重排模型">
+                          {SILICONFLOW_RERANK_MODELS.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              aria-pressed={cfg.rerankSiliconModel === m.id}
+                              onClick={() => updateStarMemConfig((p) => ({ ...p, rerankSiliconModel: m.id }), { flush: true })}
+                            >
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {cfg.rerankChannelId === 'custom-rerank' && (
+                      <>
+                        <label class="stm-mem-field">
+                          <span>重排接口地址（留空则共用自定义向量地址）</span>
+                          <input
+                            class="text_pole"
+                            value={rerankUrlDraft}
+                            placeholder={vecUrlDraft || '如：https://api.siliconflow.cn/v1'}
+                            onInput={(e) => setRerankUrlDraft((e.currentTarget as HTMLInputElement).value)}
+                            onBlur={(e) =>
+                              updateStarMemConfig(
+                                (p) => ({ ...p, rerankCustomUrl: (e.currentTarget as HTMLInputElement).value }),
+                                { flush: true },
+                              )
+                            }
+                          />
+                        </label>
+                        <div class="stm-mem-form-row">
+                          <label class="stm-mem-field">
+                            <span>重排 API Key（留空共用）</span>
+                            <input
+                              class="text_pole"
+                              type="password"
+                              value={rerankKeyDraft}
+                              placeholder={vecKeyDraft ? '默认共用自定义向量 Key' : 'sk-...'}
+                              onInput={(e) => setRerankKeyDraft((e.currentTarget as HTMLInputElement).value)}
+                              onBlur={(e) =>
+                                updateStarMemConfig(
+                                  (p) => ({ ...p, rerankCustomKey: (e.currentTarget as HTMLInputElement).value }),
+                                  { flush: true },
+                                )
+                              }
+                            />
+                          </label>
+                          <label class="stm-mem-field">
+                            <span>重排模型名</span>
+                            <input
+                              class="text_pole"
+                              value={rerankModelDraft}
+                              placeholder="BAAI/bge-reranker-v2-m3"
+                              onInput={(e) => setRerankModelDraft((e.currentTarget as HTMLInputElement).value)}
+                              onBlur={(e) =>
+                                updateStarMemConfig(
+                                  (p) => ({ ...p, rerankCustomModel: (e.currentTarget as HTMLInputElement).value }),
+                                  { flush: true },
+                                )
+                              }
+                            />
+                          </label>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <MemFold
+                  title="召回细节"
+                  meta={`门槛 ${cfg.vectorMinScore} · ${cfg.vectorRecallTopK} 条 · ${cfg.vectorTimeoutMs / 1000} 秒`}
+                >
+                  <div class="stm-mem-fold-stack">
+                    <div class="stm-mem-set-row">
+                      <div class="stm-mem-set-text">
+                        <span>将已记录楼层原文纳入索引</span>
+                        <small>支持召回历史原话片段，并按当时在场人物过滤，避免未在场角色越界知情</small>
+                      </div>
+                      <Toggle
+                        checked={cfg.vectorIndexRawText}
+                        onChange={(v) => updateStarMemConfig((p) => ({ ...p, vectorIndexRawText: v }), { flush: true })}
+                      />
+                    </div>
+                    <div class="stm-mem-set-row">
+                      <div class="stm-mem-set-text">
+                        <span>发送前由副模型扩展检索词</span>
+                        <small>提升隐含线索召回率，但每次发送会增加一次副模型请求与数秒等待；需配置独立副 API</small>
+                      </div>
+                      <Toggle
+                        checked={cfg.vectorQueryRewrite}
+                        onChange={(v) => updateStarMemConfig((p) => ({ ...p, vectorQueryRewrite: v }), { flush: true })}
+                      />
+                    </div>
+                    <div class="stm-mem-form-row">
+                      <label class="stm-mem-field">
+                        <span>相似度门槛（0.1~0.9）</span>
+                        <input
+                          class="text_pole"
+                          type="number"
+                          min={0.1}
+                          max={0.9}
+                          step={0.02}
+                          value={String(cfg.vectorMinScore)}
+                          onChange={(e) =>
+                            updateStarMemConfig(
+                              (p) => ({ ...p, vectorMinScore: Number((e.currentTarget as HTMLInputElement).value) || 0.42 }),
+                              { flush: true },
+                            )
+                          }
+                        />
+                      </label>
+                      <label class="stm-mem-field">
+                        <span>最多召回条数</span>
+                        <input
+                          class="text_pole"
+                          type="number"
+                          min={0}
+                          max={16}
+                          value={String(cfg.vectorRecallTopK)}
+                          onChange={(e) =>
+                            updateStarMemConfig(
+                              (p) => ({ ...p, vectorRecallTopK: Number((e.currentTarget as HTMLInputElement).value) }),
+                              { flush: true },
+                            )
+                          }
+                        />
+                      </label>
+                      <label class="stm-mem-field">
+                        <span>最长等待（秒）</span>
+                        <input
+                          class="text_pole"
+                          type="number"
+                          min={1}
+                          max={15}
+                          step={0.5}
+                          value={String(cfg.vectorTimeoutMs / 1000)}
+                          onChange={(e) =>
+                            updateStarMemConfig(
+                              (p) => ({
+                                ...p,
+                                vectorTimeoutMs: Math.round((Number((e.currentTarget as HTMLInputElement).value) || 3) * 1000),
+                              }),
+                              { flush: true },
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </MemFold>
+
+                <MemFold title="本轮召回明细" meta={recallDebugMeta} tone={recallDebug?.mode === 'fallback' ? 'warn' : undefined}>
+                  <div class="stm-mem-fold-stack">
+                    {!recallDebug ? (
+                      <small class="stn-muted">发送消息触发召回后，此处将展示本轮命中的候选条目与评分明细。</small>
+                    ) : (
+                      <>
+                        <small class="stn-muted">
+                          {recallDebug.mode === 'fallback' || recallDebug.mode === 'skipped'
+                            ? recallDebug.reason
+                            : `${recallDebug.mode === 'cache' ? '复用上次结果' : `耗时 ${recallDebug.ms}ms`} · 查询分 ${recallDebug.segments} 段${
+                                recallDebug.keywords.length > 0 ? ` · 关键词：${recallDebug.keywords.join('、')}` : ''
+                              }${recallDebug.rerankApplied ? ' · 已重排' : ''}`}
+                        </small>
+                        {recallDebug.hits.length > 0 && (
+                          <div class="stm-mem-lines">
+                            {recallDebug.hits.map((h) => {
+                              const injected = injectedKeySet.has(h.docKey);
+                              return (
+                                <div key={h.docKey} class="stm-mem-row">
+                                  <div class="stm-mem-row-main is-static">
+                                    <span class="stm-mem-floor-tag">#{h.floor}</span>
+                                    <Tag tone={injected ? 'accent' : undefined}>
+                                      {RECALL_KIND_LABELS[h.kind] ?? h.kind}
+                                      {injected ? ' · 已注入' : ''}
+                                    </Tag>
+                                    <span class="stm-mem-row-preview">{h.preview}</span>
+                                    <small class="stn-muted">
+                                      向量 {h.vec.toFixed(2)}
+                                      {typeof h.rerank === 'number' ? ` · 重排 ${h.rerank.toFixed(2)}` : ''} → {h.final.toFixed(2)}
+                                    </small>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </MemFold>
+              </>
+            )}
+          </div>
+        </MemFold>
+
+        <MemFold title="省流与注入设置" meta={injectMeta}>
+          <div class="stm-mem-fold-stack">
+            <div class="stm-mem-field">
+              <span>提示词放置方式（可用宏：{'{{starmem}}'} / {'{{starmem_static}}'} / {'{{starmem_dynamic}}'}）</span>
+              <div class="stm-mem-mseg" role="group" aria-label="提示词放置方式">
+                {(
+                  [
+                    ['auto', '自动注入 · 推荐'],
+                    ['macro-only', '仅用 {{starmem}} 宏'],
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={cfg.injectionMode === val}
+                    onClick={() => updateStarMemConfig((p) => ({ ...p, injectionMode: val as StarMemInjectionMode }), { flush: true })}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {cfg.injectionMode !== 'macro-only' && (
+              <div class="stm-mem-field">
+                <span>自动注入消息角色</span>
+                <div class="stm-mem-mseg" role="group" aria-label="自动注入角色">
+                  {(
+                    [
+                      ['system', 'System · 默认'],
+                      ['user', 'User · 兼容中转'],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={cfg.injectionRole === val}
+                      onClick={() => updateStarMemConfig((p) => ({ ...p, injectionRole: val as StarMemInjectionRole }), { flush: true })}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div class="stm-mem-form-row is-num-grid">
+              <label class="stm-mem-field">
+                <span>动态注入深度</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={0}
+                  max={8}
+                  value={String(cfg.dynamicDepth)}
+                  onChange={(e) =>
+                    updateStarMemConfig(
+                      (p) => ({ ...p, dynamicDepth: Number((e.currentTarget as HTMLInputElement).value) }),
+                      { flush: true },
+                    )
+                  }
+                />
+              </label>
+              <label class="stm-mem-field">
+                <span>每人召回条数</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={2}
+                  max={12}
+                  value={String(cfg.maxMemoriesPerChar)}
+                  onChange={(e) =>
+                    updateStarMemConfig(
+                      (p) => ({ ...p, maxMemoriesPerChar: Number((e.currentTarget as HTMLInputElement).value) || 5 }),
+                      { flush: true },
+                    )
+                  }
+                />
+              </label>
+              <label class="stm-mem-field">
+                <span>冻结滚动周期</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={6}
+                  max={40}
+                  disabled={!cfg.enableStaticEpoch}
+                  value={String(cfg.epochSize)}
+                  onChange={(e) =>
+                    updateStarMemConfig(
+                      (p) => ({ ...p, epochSize: Number((e.currentTarget as HTMLInputElement).value) || 12 }),
+                      { flush: true },
+                    )
+                  }
+                />
+              </label>
+              <label class="stm-mem-field">
+                <span>动态块上限（0 不限）</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={0}
+                  max={6000}
+                  step={100}
+                  value={String(cfg.maxDynamicTokens)}
+                  onChange={(e) => {
+                    const rawVal = Number((e.currentTarget as HTMLInputElement).value);
+                    updateStarMemConfig(
+                      (p) => ({ ...p, maxDynamicTokens: rawVal === 0 ? 0 : rawVal || 1500 }),
+                      { flush: true },
+                    );
+                  }}
+                />
+              </label>
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>
+                  自动隐藏已记录旧楼层（节省上下文）{' '}
+                  {hiddenCount > 0 && <Tag tone="accent">已隐藏 {hiddenCount} 楼</Tag>}
+                </span>
+                <small>
+                  {isClassicMode
+                    ? '古法模式已自带「旧楼去正文留摘要」省流，一般无需再开此项；仅在百楼以上长对话想把极早期摘要楼层也隐藏时开启'
+                    : '按记录间隔整步隐藏已归档旧楼层以保护前缀缓存，不影响手动隐藏楼层，关闭后自动恢复'}
+                </small>
+              </div>
+              <Toggle
+                checked={cfg.autoHideOldFloors}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, autoHideOldFloors: v }), { flush: true })}
+              />
+            </div>
+
+            {cfg.autoHideOldFloors && (
+              <label class="stm-mem-field">
+                <span>末尾保留可见原文楼层数（4~120，默认 20）</span>
+                <input
+                  class="text_pole"
+                  type="number"
+                  min={4}
+                  max={120}
+                  value={String(cfg.keepVisibleFloors)}
+                  onChange={(e) =>
+                    updateStarMemConfig(
+                      (p) => ({ ...p, keepVisibleFloors: Number((e.currentTarget as HTMLInputElement).value) || 20 }),
+                      { flush: true },
+                    )
+                  }
+                />
+              </label>
+            )}
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>仅剧情与伏笔模式（兼容 MVU / 自带状态栏卡）</span>
+                <small>不注入舞台与人物状态面板，仅注入时间线、知情边界、伏笔与往事召回</small>
+              </div>
+              <Toggle
+                checked={cfg.summaryOnlyMode}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, summaryOnlyMode: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>启用顶部周期冻结归档块</span>
+                <small>早期时间线满周期才滚动更新一次顶部块，保护 Claude / DeepSeek 前缀缓存</small>
+              </div>
+              <Toggle
+                checked={cfg.enableStaticEpoch}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, enableStaticEpoch: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>注入隐形故事时间戳（SJC）</span>
+                <small>在正文首尾附加对读者不可见的 HTML 时间注释以驱动时间树与舞台日期；检测到七日历或千千结同类标记时自动避让</small>
+              </div>
+              <Toggle
+                checked={cfg.storyClockEnabled}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, storyClockEnabled: v }), { flush: true })}
+              />
+            </div>
+          </div>
+        </MemFold>
+
+        <MemFold
+          title="当前注入预览"
+          meta={
+            isClassicMode
+              ? `古法 <${classicTag}>${preview.dynamicTokens > 0 ? ` · +${preview.dynamicTokens} Token` : ' · 原位省流'}`
+              : `约 ${preview.staticTokens + preview.dynamicTokens} Token${preview.trimmedByBudget ? ' · 已裁剪' : ''}`
+          }
+        >
+          <div class="stm-mem-fold-stack">
+            {isClassicMode && (
+              <div class="stm-mem-field">
+                <span>古法尾随指令（starmem_classic_summary · @Depth 0）：</span>
+                <pre class="stm-mem-preview-box">
+                  {cfg.injectionMode === 'macro-only'
+                    ? '（当前为仅用宏模式，未自动注入尾随指令）'
+                    : cfg.classicCustomPrompt.trim()
+                      ? cfg.classicCustomPrompt.trim()
+                      : presetHasClassicTag
+                        ? `（检测到当前预设已自带 <${classicTag}> 指令，已自动避让，0 额外指令开销）`
+                        : buildDefaultClassicSummaryPrompt(classicTag)}
+                </pre>
+              </div>
+            )}
+            {!isClassicMode && (
+              <div class="stm-mem-field">
+                <span>顶部长期冻结块（starmem_static · {preview.staticTokens} Token）：</span>
+                <pre class="stm-mem-preview-box">
+                  {preview.staticPrompt || '（尚未达到首个周期冻结水位，当前为 0 Token）'}
+                </pre>
+              </div>
+            )}
+            <div class="stm-mem-field">
+              <span>
+                聊天末尾动态块（starmem_dynamic · @Depth {cfg.dynamicDepth} · {preview.dynamicTokens} Token
+                {preview.trimmedByBudget ? ` · 已按 ${cfg.maxDynamicTokens} Token 预算分级精简` : ''}
+                {preview.semanticInjectedKeys?.length ? ` · 语义召回 ${preview.semanticInjectedKeys.length} 条` : ''}）：
+              </span>
+              <pre class="stm-mem-preview-box">
+                {preview.dynamicPrompt ||
+                  (isClassicMode
+                    ? `（古法模式下历史楼层已在原消息位直接替换为 <${classicTag}> 摘要，无需重复注入时间线，当前额外开销 0 Token）`
+                    : '（当前存档尚无记忆内容，为 0 Token）')}
+              </pre>
+            </div>
+          </div>
+        </MemFold>
+      </section>
+    </>
+  );
+}
+
+// ------------------------------------------------ 6. 主入口组件 ---
+
+export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }) {
+  void starMemTick.value;
+  void chatTick.value;
+  void charsTick.value;
+
+  const cfg = getStarMemConfig();
+  const isClassicMode = cfg.recordEngine === 'classic-summary';
+  const classicTag = normalizeClassicSummaryTag(cfg.classicSummaryTag);
+  const [dimTab, setDimTab] = useState<DimensionTab>(() => (cfg.recordEngine === 'classic-summary' ? 'timeline' : 'stage'));
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [repairOpen, setRepairOpen] = useState(false);
+  const [repairStart, setRepairStart] = useState('0');
+  const [repairEnd, setRepairEnd] = useState('0');
+  const [repairFullRebuild, setRepairFullRebuild] = useState(false);
+  const [repairIncludeHidden, setRepairIncludeHidden] = useState(true);
+  const [repairHint, setRepairHint] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const chatKey = currentStarMemChatKey();
+  const archive = starMemActiveArchive.value;
+
+  useEffect(() => {
+    if (chatKey && (!archive || archive.chatKey !== chatKey)) {
+      void loadCurrentChatStarMemArchive();
+    }
+    setRepairOpen(false);
+    setSearchOpen(false);
+    setFilterText('');
+  }, [chatKey]);
+
+  useEffect(() => {
+    if (isClassicMode && dimTab === 'stage' && archive && archive.knowing.length === 0 && !archive.stage.situation) {
+      setDimTab('timeline');
+    }
+  }, [isClassicMode, archive?.chatKey]);
+  const cardTarget = currentCardPolicyKey();
+  const effectiveOn = isStarMemEffectiveForCard(cfg, cardTarget.key || null);
+  const busy = starMemBusy.value;
+  const statusText = starMemStatusText.value;
+  const lastErr = starMemLastError.value;
+  const vecBusy = starMemVectorBusy.value;
+  const vecProgress = starMemVectorProgress.value;
+  const staleFrom = starMemStaleFromFloor.value;
+  const hasContent = Boolean(archive && hasAnyStarMemContent(archive));
+
+  const maxChatFloor = useMemo(() => {
+    const chat = Array.isArray(ctx()?.chat) ? ctx().chat : [];
+    return Math.max(0, chat.length - 1);
+  }, [chatKey, starMemTick.value, chatTick.value]);
+
+  const unrecordedSpan = useMemo(() => {
+    if (!chatKey || !archive) return 0;
+    const floors = collectCleanChatFloors();
+    const effectiveRecorded = hasAnyStarMemContent(archive) ? archive.lastRecordedFloor : 0;
+    const contentFloors = floors.filter(
+      (f) => f.floor >= 1 && !f.isSystem && !f.omitted && f.text.trim() && f.floor > effectiveRecorded,
+    );
+    if (contentFloors.length === 0) return 0;
+    const maxFl = contentFloors[contentFloors.length - 1]!.floor;
+    return Math.max(0, maxFl - effectiveRecorded);
+  }, [chatKey, archive, starMemTick.value, chatTick.value]);
+
+  const missingLeadEnd = useMemo(() => {
+    if (!chatKey || !archive || !hasAnyStarMemContent(archive)) return null;
+    return findMissingLeadingStarMemEndFloor(collectCleanChatFloors({ includeHiddenFloors: true }), archive, cfg.floorInterval);
+  }, [chatKey, archive, cfg.floorInterval, starMemTick.value, chatTick.value]);
+
+  const hiddenFloorCount = useMemo(() => countStarMemHiddenFloors(), [chatKey, starMemTick.value, chatTick.value]);
+  const classicFloorCount = useMemo(
+    () => (isClassicMode ? countCurrentChatClassicSummaryFloors() : 0),
+    [isClassicMode, classicTag, chatKey, starMemTick.value, chatTick.value],
+  );
+  const omittedFloors = useMemo(() => listOmittedStarMemFloors(), [chatKey, starMemTick.value, chatTick.value]);
+
+  const preview = useMemo(() => computeCurrentStarMemPreview(), [archive, starMemTick.value, chatTick.value]);
+  const filterNorm = filterText.trim().toLowerCase();
+
+  const openRepairDrawer = (preset: 'recent' | 'lead' | 'stale' | 'full' | { from: number; to: number } = 'recent') => {
+    const curMax = Math.max(0, maxChatFloor);
+    const recMax = archive && archive.lastRecordedFloor > 0 ? Math.min(curMax, archive.lastRecordedFloor) : curMax;
+    if (typeof preset === 'object') {
+      setRepairStart(String(Math.max(0, preset.from)));
+      setRepairEnd(String(Math.max(preset.from, Math.min(curMax, preset.to))));
+      setRepairFullRebuild(false);
+    } else if (preset === 'lead' && missingLeadEnd !== null) {
+      setRepairStart('0');
+      setRepairEnd(String(missingLeadEnd));
+      setRepairFullRebuild(false);
+    } else if (preset === 'stale' && staleFrom !== null) {
+      setRepairStart(String(Math.max(0, staleFrom - 1)));
+      setRepairEnd(String(Math.max(staleFrom, recMax)));
+      setRepairFullRebuild(false);
+    } else if (preset === 'full') {
+      setRepairStart('0');
+      setRepairEnd(String(curMax));
+      setRepairFullRebuild(true);
+    } else {
+      const span = Math.max(2, cfg.floorInterval);
+      const start = Math.max(0, recMax - span + 1);
+      setRepairStart(String(start));
+      setRepairEnd(String(recMax));
+      setRepairFullRebuild(false);
+    }
+    setRepairIncludeHidden(true);
+    setRepairOpen(true);
+  };
+
+  const handleRunRepair = async () => {
+    const s = Math.max(0, Math.floor(Number(repairStart) || 0));
+    const e = Math.max(s, Math.floor(Number(repairEnd) || 0));
+    setRepairOpen(false);
+    await repairStarMemSummary({
+      startFloor: s,
+      endFloor: e,
+      fullRebuild: repairFullRebuild,
+      repairHint,
+      includeHiddenFloors: repairIncludeHidden,
+    });
+  };
+
+  const handleToggleCurrentEffective = (wantOn: boolean) => {
+    if (cardTarget.key) {
+      if (wantOn && cfg.enabled) setCardStarMemPolicy(cardTarget.key, 'inherit');
+      else setCardStarMemPolicy(cardTarget.key, wantOn ? 'on' : 'off');
+    } else {
+      updateStarMemConfig((p) => ({ ...p, enabled: wantOn }), { flush: true });
+    }
+  };
+
+  const handleManageOmittedFloors = async () => {
+    const curList = listOmittedStarMemFloors();
+    const currentStr = curList.join(', ');
+    const raw = await askText(
+      '设置忽略楼层（支持填 5, 8-12，也可在聊天消息菜单「⋯」单楼切换；留空确认可清空全部标记）',
+      currentStr,
+      '保存忽略楼层',
+    );
+    if (raw === null || raw === undefined) return;
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setOmittedStarMemFloors([]);
+      toast('info', '已清空本聊天的全部番外忽略标记', MEMORY_NAME);
+      return;
+    }
+    const parsed = parseFloorInput(trimmed);
+    const total = setOmittedStarMemFloors(parsed);
+    toast('success', `已将 ${total} 个楼层标记为番外 / 忽略不记`, MEMORY_NAME);
+  };
+
+  const handleImportLegacyPlugins = async () => {
+    if (!chatKey) {
+      toast('warning', '请先打开一段聊天存档再执行接管', MEMORY_NAME);
+      return;
+    }
+    const probe = previewLegacyPluginMemories();
+    if (probe.detectedPlugins.length === 0) {
+      toast('info', '当前聊天中未检测到小白X、柏宝书或龙血数据库的现成记忆数据', MEMORY_NAME);
+      return;
+    }
+    const parts: string[] = [];
+    if (probe.chaptersAdded > 0) parts.push(`${probe.chaptersAdded} 卷章节纪要`);
+    if (probe.timelineAdded > 0) parts.push(`${probe.timelineAdded} 条事件时间线`);
+    if (probe.charactersAdded > 0) parts.push(`${probe.charactersAdded} 位人物档案`);
+    if (probe.knowingAdded > 0) parts.push(`${probe.knowingAdded} 条设定与知情`);
+    if (probe.threadsAdded > 0) parts.push(`${probe.threadsAdded} 条伏笔任务`);
+    const ok = await confirmText(
+      `接管「${probe.detectedPlugins.join(' / ')}」旧存档记忆？`,
+      `检测到当前聊天包含历史总结数据（最高至 #${probe.lastRecordedFloor} 楼${parts.length ? `，可导入 ${parts.join('、')}` : ''}）。导入前会自动创建快照，随时可一键回退。`,
+      '确认接管并续接',
+    );
+    if (!ok) return;
+    await importLegacyPluginMemoriesNow();
+  };
+
+  const handleResetArchive = async () => {
+    const ok = await confirmText(
+      '清空当前聊天存档的星忆记录？',
+      '将清空本存档的舞台、知情表、角色记忆、时间线与快照（不会改动聊天消息，建议清空前先导出 JSON 备份）。',
+      '清空记忆',
+    );
+    if (!ok) return;
+    await resetCurrentStarMemArchive();
+  };
+
+  const moreItems: MoreItem[] = [
+    ...(!isClassicMode
+      ? [
+          {
+            icon: 'fa-rotate-right',
+            text: '重修总结（选楼层区间 / 全量从头重修）…',
+            onClick: () => openRepairDrawer(missingLeadEnd !== null ? 'lead' : 'recent'),
+          },
+        ]
+      : []),
+    {
+      icon: 'fa-copy',
+      text: '复制全文前情纪要 (Markdown)',
+      onClick: () => { void copyCurrentStarMemMarkdown(); },
+    },
+    ...(previewCurrentProtagonistWardrobeSync()?.personaId
+      ? [
+          {
+            icon: 'fa-user-check',
+            text: '同步主控近况至人设衣柜快照',
+            onClick: () => {
+              syncCurrentProtagonistToWardrobeSnapshot();
+            },
+          },
+        ]
+      : []),
+    {
+      icon: 'fa-moon',
+      text: '睡眠整理（去重纠偏与章节合卷）',
+      onClick: () => { void runStarMemDreamConsolidation({ manual: true }); },
+    },
+    {
+      icon: 'fa-eye-slash',
+      text: omittedFloors.length > 0 ? `番外 / 忽略楼层标记（已标 ${omittedFloors.length} 楼）…` : '番外 / 忽略楼层标记…',
+      onClick: () => { void handleManageOmittedFloors(); },
+    },
+    {
+      icon: 'fa-arrows-rotate',
+      text: '接管旧插件记忆（小白X / 柏宝书 / 数据库）',
+      onClick: () => { void handleImportLegacyPlugins(); },
+    },
+    {
+      icon: 'fa-file-export',
+      text: '导出存档记忆 (.json)',
+      onClick: () => exportCurrentStarMemJson(),
+    },
+    {
+      icon: 'fa-file-import',
+      text: '导入存档记忆…',
+      onClick: () => fileInputRef.current?.click(),
+    },
+    ...(mode === 'chat'
+      ? [
+          {
+            icon: 'fa-sliders',
+            text: '记忆与注入设置',
+            onClick: () => openStarMemory('settings'),
+          },
+        ]
+      : []),
+    {
+      icon: 'fa-trash-can',
+      text: '清空本档记忆',
+      danger: true,
+      onClick: () => { void handleResetArchive(); },
+    },
+  ];
+
+  const subTab: MemoryStudioTab = mode === 'chat' ? 'archive' : memoryStudioTab.value;
+  const activeThreadsCount = archive ? archive.threads.filter((t) => t.status === 'active').length : 0;
+  const charCount = archive ? Object.keys(archive.characters).length : 0;
+  const showRepairBtn = Boolean(
+    !isClassicMode && archive && (hasContent || archive.lastRecordedFloor > 0 || missingLeadEnd !== null || maxChatFloor > 0),
+  );
+
+  const archiveWorkspace = !chatKey ? (
+    <Empty>
+      请先打开一段角色或群聊对话以查看对应的五维记忆档案。
+      {mode === 'chat' && (
+        <div style={{ marginTop: '10px' }}>
+          <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarMemory('settings')}>
+            前往记忆与注入设置
+          </button>
+        </div>
+      )}
+    </Empty>
+  ) : !archive ? (
+    <Empty>正在读取本存档的星忆数据…</Empty>
+  ) : (
+    <>
+      <div class="stm-mem-ctrlbar">
+        <div class="stm-mem-ctrl-top">
+          <div class="stm-mem-ctrl-left">
+            <Toggle
+              checked={effectiveOn}
+              onChange={handleToggleCurrentEffective}
+              title={effectiveOn ? '本卡星忆已启用（点击停用本卡）' : '点击为本卡开启星忆'}
+            />
+            <div class="stm-mem-ctrl-title">
+              <span>{effectiveOn ? '星忆运行中' : '星忆未启用'}</span>
+              {isClassicMode && <Tag tone="accent">古法 &lt;{classicTag}&gt;</Tag>}
+              <Tag>#{hasContent ? archive.lastRecordedFloor : 0} 楼</Tag>
+              {!isClassicMode && missingLeadEnd !== null && (
+                <button
+                  type="button"
+                  class="stm-mem-pill is-warn-chip"
+                  title="点击打开重修面板补齐前段楼层"
+                  onClick={() => openRepairDrawer('lead')}
+                >
+                  <span>缺 #0~#{missingLeadEnd} 楼</span>
+                </button>
+              )}
+              {!isClassicMode && staleFrom !== null && (
+                <button
+                  type="button"
+                  class="stm-mem-pill is-warn-chip"
+                  title="已入档楼层曾切换回复或修改正文，点击重修同步"
+                  onClick={() => openRepairDrawer('stale')}
+                >
+                  <span>#{staleFrom} 楼待同步</span>
+                </button>
+              )}
+              {!isClassicMode && unrecordedSpan > 0 && (
+                <Tag tone={unrecordedSpan >= cfg.floorInterval || cfg.triggerMode === 'manual' ? 'warn' : undefined}>
+                  {cfg.triggerMode === 'manual'
+                    ? `未记 ${unrecordedSpan} 楼`
+                    : cfg.floorInterval <= 2
+                      ? `待定稿 ${unrecordedSpan}`
+                      : `+${unrecordedSpan}/${cfg.floorInterval}`}
+                </Tag>
+              )}
+            </div>
+          </div>
+
+          <div class="stm-mem-ctrl-right">
+            {hasContent && !busy && (
+              <button
+                type="button"
+                class={`stm-mem-icon-btn ${searchOpen || filterText ? 'is-active' : ''}`}
+                title="搜索当前档案"
+                aria-label="搜索当前档案"
+                onClick={() => {
+                  if (searchOpen && filterText) setFilterText('');
+                  setSearchOpen((v) => !v);
+                }}
+              >
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
+              </button>
+            )}
+            {busy ? (
+              <button type="button" class="stn-btn stn-btn-small stn-btn-danger" onClick={abortStarMemAccounting}>
+                <i class="fa-solid fa-stop" aria-hidden="true" /> 停止
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  class="stn-btn stn-btn-small stn-btn-primary"
+                  title={isClassicMode ? `扫描当前对话各楼层的 <${classicTag}> 并同步至时间树（零 API 消耗）` : undefined}
+                  onClick={() => void triggerManualStarMemAccountLatest()}
+                >
+                  {isClassicMode ? '同步摘要' : '立即记录'}
+                </button>
+                {showRepairBtn && (
+                  <button
+                    type="button"
+                    class={`stn-btn stn-btn-small ${repairOpen ? 'is-active' : ''}`}
+                    title="重新总结指定楼层区间或从头全量重修"
+                    onClick={() => (repairOpen ? setRepairOpen(false) : openRepairDrawer(missingLeadEnd !== null ? 'lead' : 'recent'))}
+                  >
+                    重修
+                  </button>
+                )}
+              </>
+            )}
+            <MoreMenu title="星忆档案操作" items={moreItems} />
+          </div>
+        </div>
+
+        {busy ? (
+          <div class="stm-mem-ctrl-sub">{statusText || '后台正在整理记忆…'}</div>
+        ) : lastErr ? (
+          <div class="stm-mem-ctrl-sub is-err">{lastErr}</div>
+        ) : vecBusy && vecProgress && vecProgress.total > 0 ? (
+          <div class="stm-mem-ctrl-sub">
+            <span>正在同步向量索引（{vecProgress.done}/{vecProgress.total}）</span>
+            <button type="button" class="stm-mem-link-btn is-inline-sub" onClick={abortStarMemVectorSync}>
+              暂停
+            </button>
+          </div>
+        ) : isClassicMode ? (
+          <div class="stm-mem-ctrl-sub">
+            已收 {classicFloorCount} 层摘要 · 末尾 {cfg.classicKeepFullFloors} 楼发全文，旧楼仅发 &lt;{classicTag}&gt;
+            {preview.dynamicTokens > 0 ? ` · 附加 ${preview.dynamicTokens} Token` : ''}
+          </div>
+        ) : (
+          <div class="stm-mem-ctrl-sub">
+            约 {preview.staticTokens + preview.dynamicTokens} Token
+            {hiddenFloorCount > 0 ? ` · 已隐藏 ${hiddenFloorCount} 层` : ''}
+            {cfg.triggerMode === 'manual'
+              ? ' · 手动记录'
+              : ` · 每 ${cfg.floorInterval} 楼（${cfg.triggerMode === 'after-next-user' ? '下轮定稿' : '即时记录'}）`}
+          </div>
+        )}
+      </div>
+
+      {(searchOpen || Boolean(filterText)) && hasContent && (
+        <div class="stm-mem-searchbar">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
+          <SearchField
+            class="text_pole"
+            value={filterText}
+            placeholder="搜人名 / 事件 / 秘密 / 伏笔 / #楼层…"
+            onSearch={setFilterText}
+          />
+          <button
+            type="button"
+            class="stm-mem-ghost-btn"
+            aria-label="关闭搜索"
+            onClick={() => {
+              setFilterText('');
+              setSearchOpen(false);
+            }}
+          >
+            <i class="fa-solid fa-xmark" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {repairOpen && !busy && (
+        <section class="stm-mem-card is-compact-box stm-mem-repair-drawer">
+          <div class="stm-mem-card-head">
+            <h3 class="stm-mem-card-title">
+              <span>重修总结</span>
+              <Tag tone="accent">共 #{maxChatFloor} 楼</Tag>
+            </h3>
+            <button type="button" class="stm-mem-link-btn" onClick={() => setRepairOpen(false)}>收起</button>
+          </div>
+
+          <div class="stm-mem-mseg" role="group" aria-label="快捷重修范围">
+            {missingLeadEnd !== null && (
+              <button
+                type="button"
+                aria-pressed={!repairFullRebuild && repairStart === '0' && repairEnd === String(missingLeadEnd)}
+                onClick={() => openRepairDrawer('lead')}
+              >
+                补 #0~#{missingLeadEnd}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={!repairFullRebuild && !(missingLeadEnd !== null && repairStart === '0' && repairEnd === String(missingLeadEnd))}
+              onClick={() => openRepairDrawer('recent')}
+            >
+              最近一段
+            </button>
+            <button
+              type="button"
+              aria-pressed={repairFullRebuild}
+              onClick={() => openRepairDrawer('full')}
+            >
+              从头重修
+            </button>
+          </div>
+
+          <div class="stm-mem-repair-range">
+            <label class="stm-mem-step-inline">
+              <span>起始 #</span>
+              <input
+                class="text_pole"
+                type="number"
+                min={0}
+                max={maxChatFloor}
+                value={repairStart}
+                onInput={(e) => setRepairStart((e.currentTarget as HTMLInputElement).value)}
+              />
+            </label>
+            <span class="stn-muted">至</span>
+            <label class="stm-mem-step-inline">
+              <span>结束 #</span>
+              <input
+                class="text_pole"
+                type="number"
+                min={0}
+                max={maxChatFloor}
+                value={repairEnd}
+                onInput={(e) => setRepairEnd((e.currentTarget as HTMLInputElement).value)}
+              />
+            </label>
+          </div>
+
+          <input
+            class="text_pole"
+            value={repairHint}
+            placeholder="重修叮嘱（选填，如：补齐主控行动与前段细节）"
+            onInput={(e) => setRepairHint((e.currentTarget as HTMLInputElement).value)}
+          />
+
+          <MemFold
+            title="重修范围选项"
+            meta={`${repairFullRebuild ? '清空重建' : '覆盖区间'} · ${repairIncludeHidden ? '含隐藏楼' : '跳过隐藏'}`}
+          >
+            <div class="stm-mem-fold-stack">
+              <div class="stm-mem-set-row">
+                <div class="stm-mem-set-text">
+                  <span>全量干净重建（清空未锁旧摘要后从头提取）</span>
+                  <small>手改加锁或置顶的条目完整保留</small>
+                </div>
+                <Toggle checked={repairFullRebuild} onChange={setRepairFullRebuild} />
+              </div>
+              <div class="stm-mem-set-row">
+                <div class="stm-mem-set-text">
+                  <span>一并读取已隐藏的历史对话楼层</span>
+                  <small>包含曾被小白X、柏宝书隐藏的早期楼层</small>
+                </div>
+                <Toggle checked={repairIncludeHidden} onChange={setRepairIncludeHidden} />
+              </div>
+            </div>
+          </MemFold>
+
+          <div class="stm-mem-form-acts">
+            <small class="stn-muted is-left">重修前自动保存快照，可随时一键退回</small>
+            <span class="stm-mem-form-btn-pair">
+              <button type="button" class="stn-btn stn-btn-small" onClick={() => setRepairOpen(false)}>取消</button>
+              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => void handleRunRepair()}>
+                开始重修
+              </button>
+            </span>
+          </div>
+        </section>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          const file = (e.currentTarget as HTMLInputElement).files?.[0];
+          (e.currentTarget as HTMLInputElement).value = '';
+          if (!file) return;
+          void file.text().then((txt) => importCurrentStarMemJsonText(txt));
+        }}
+      />
+
+      <div class="stm-mem-seg" role="tablist" aria-label="星忆五维档案分区">
+        <button type="button" role="tab" aria-selected={dimTab === 'stage'} class={dimTab === 'stage' ? 'active' : ''} onClick={() => setDimTab('stage')}>
+          现场与知情
+          {archive.knowing.length > 0 && <span class="stm-mem-seg-cnt">{archive.knowing.length}</span>}
+        </button>
+        <button type="button" role="tab" aria-selected={dimTab === 'chars'} class={dimTab === 'chars' ? 'active' : ''} onClick={() => setDimTab('chars')}>
+          在场与角色
+          {charCount > 0 && <span class="stm-mem-seg-cnt">{charCount}</span>}
+        </button>
+        <button type="button" role="tab" aria-selected={dimTab === 'timeline'} class={dimTab === 'timeline' ? 'active' : ''} onClick={() => setDimTab('timeline')}>
+          时间树
+          {archive.timeline.length + archive.chapters.length > 0 && (
+            <span class="stm-mem-seg-cnt">{archive.timeline.length + archive.chapters.length}</span>
+          )}
+        </button>
+        <button type="button" role="tab" aria-selected={dimTab === 'threads'} class={dimTab === 'threads' ? 'active' : ''} onClick={() => setDimTab('threads')}>
+          伏笔与快照
+          {activeThreadsCount > 0 && <span class="stm-mem-seg-cnt">{activeThreadsCount}</span>}
+        </button>
+      </div>
+
+      {dimTab === 'stage' && <StageAndKnowingSection key={archive.chatKey} archive={archive} filterNorm={filterNorm} />}
+      {dimTab === 'chars' && <CharactersSection key={archive.chatKey} archive={archive} filterNorm={filterNorm} />}
+      {dimTab === 'timeline' && (
+        <TimelineSection
+          key={archive.chatKey}
+          archive={archive}
+          filterNorm={filterNorm}
+          onRequestRepair={(fromFl, toFl) => openRepairDrawer({ from: fromFl, to: toFl })}
+        />
+      )}
+      {dimTab === 'threads' && <ThreadsAndSnapshotsSection key={archive.chatKey} archive={archive} filterNorm={filterNorm} />}
+    </>
+  );
+
+  if (mode === 'chat') {
+    return <div class="stm-mem-root is-chat-dock">{archiveWorkspace}</div>;
+  }
+
+  return (
+    <div class="stn-page">
+      <SheetDock class="stm-resource-tabs" role="group" aria-label="星忆工作台">
+        <button
+          type="button"
+          aria-pressed={subTab === 'archive'}
+          onClick={() => { memoryStudioTab.value = 'archive'; }}
+        >
+          当前存档档案
+        </button>
+        <button
+          type="button"
+          aria-pressed={subTab === 'settings'}
+          onClick={() => { memoryStudioTab.value = 'settings'; }}
+        >
+          记忆与注入设置
+        </button>
+      </SheetDock>
+      <div class="stm-mem-root">
+        {subTab === 'settings' ? <StarMemSettingsSection /> : archiveWorkspace}
+      </div>
+    </div>
+  );
+}
+
+export default StarMemoryPage;

@@ -21,6 +21,10 @@ export interface StoreSnapshot {
   tts?: Rec;
   /** 主题美化实时排版、云字体与实验室参数轻量快照（按 `updatedAt` 保留最新修改，跨链接/换域名自动恢复） */
   themeStudioSync?: Rec;
+  /** AI 人设编织模版、自定义提示词、历史记录与自动更新快照（按 `updatedAt` 保留最新修改） */
+  personaWeaver?: Rec;
+  /** 星忆叙事记忆全局渠道与记账策略快照（按 `updatedAt` 保留最新修改） */
+  starMem?: Rec;
 }
 
 /** When a record was last changed (ISO string; '' = unknown, which loses to anything dated). */
@@ -78,12 +82,20 @@ export function mergeStores(local: StoreSnapshot, remote: StoreSnapshot): StoreS
   const ta = hasIllustKeys(local.themeStudioSync) ? local.themeStudioSync : undefined;
   const tb = hasIllustKeys(remote.themeStudioSync) ? remote.themeStudioSync : undefined;
   const themeStudioSync = !ta ? tb : !tb ? ta : illustStampOf(tb) > illustStampOf(ta) ? tb : ta;
+  const pa = hasIllustKeys(local.personaWeaver) ? local.personaWeaver : undefined;
+  const pb = hasIllustKeys(remote.personaWeaver) ? remote.personaWeaver : undefined;
+  const personaWeaver = !pa ? pb : !pb ? pa : illustStampOf(pb) > illustStampOf(pa) ? pb : pa;
+  const ma = hasIllustKeys(local.starMem) ? local.starMem : undefined;
+  const mb = hasIllustKeys(remote.starMem) ? remote.starMem : undefined;
+  const starMem = !ma ? mb : !mb ? ma : illustStampOf(mb) > illustStampOf(ma) ? mb : ma;
   return {
     data,
     deleted,
     ...(illust ? { illust } : {}),
     ...(tts ? { tts } : {}),
     ...(themeStudioSync ? { themeStudioSync } : {}),
+    ...(personaWeaver ? { personaWeaver } : {}),
+    ...(starMem ? { starMem } : {}),
   };
 }
 
@@ -93,6 +105,8 @@ export function sameStore(a: StoreSnapshot, b: StoreSnapshot): boolean {
     JSON.stringify(a.data) === JSON.stringify(b.data) &&
     JSON.stringify(a.illust ?? null) === JSON.stringify(b.illust ?? null) &&
     JSON.stringify(a.tts ?? null) === JSON.stringify(b.tts ?? null) &&
-    JSON.stringify(a.themeStudioSync ?? null) === JSON.stringify(b.themeStudioSync ?? null)
+    JSON.stringify(a.themeStudioSync ?? null) === JSON.stringify(b.themeStudioSync ?? null) &&
+    JSON.stringify(a.personaWeaver ?? null) === JSON.stringify(b.personaWeaver ?? null) &&
+    JSON.stringify(a.starMem ?? null) === JSON.stringify(b.starMem ?? null)
   );
 }

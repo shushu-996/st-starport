@@ -5,7 +5,23 @@ import { CardPage } from './pages/CardPage';
 import { GlobalTabs, GlobalToolbox } from './pages/GlobalToolbox';
 import { VibeSection } from './pages/VibeSection';
 import { GreetingsView } from './pages/GreetingsView';
+import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { DropHint, ImportButton, useDropImport } from './quickImport';
+
+const loadStarMemoryPage = () => import('./pages/StarMemoryPage');
+
+function LazyChatStarMemoryPage() {
+  const { Comp, error, retry } = useLazyState(true, loadStarMemoryPage);
+  if (Comp) {
+    return (
+      <ViewErrorBoundary resetKey="chat-starmem">
+        <Comp mode="chat" />
+      </ViewErrorBoundary>
+    );
+  }
+  if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
+  return <div class="stn-empty">正在载入星忆…</div>;
+}
 import { VarsView } from './VarsView';
 import { VoiceStudioPage } from './pages/VoiceStudioPage';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -54,6 +70,7 @@ function CurrentContent({ tab, page, session }: Route & { session: DrawSession }
     case 'vibe': return <VibeSection />;
     case 'gallery': return <IllustChatView key={session.key} draft={session.draft} initialTab="gallery" />;
     case 'voice': return <VoiceStudioPage compact />;
+    case 'memory': return <LazyChatStarMemoryPage />;
     default: return <CardPage page={page} />;
   }
 }

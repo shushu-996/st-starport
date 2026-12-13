@@ -147,6 +147,8 @@ const ID_INFO: Record<string, { category: Category; label: string; kind: Message
 };
 
 export function extensionPromptLabel(key: string): { category: Category; label: string } {
+  if (key === 'starmem_static') return { category: 'extension', label: '星忆 · 长期归档' };
+  if (key === 'starmem_dynamic') return { category: 'extension', label: '星忆 · 当前现场与召回' };
   if (key === '2_floating_prompt') return { category: 'extension', label: '作者注释' };
   if (key === '1_memory') return { category: 'extension', label: '总结（Summarize）' };
   if (key === 'DEPTH_PROMPT') return { category: 'character', label: '角色卡深度提示词' };

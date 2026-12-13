@@ -31,12 +31,18 @@ function findActiveHostExtensionId(suffix: string): string | null {
   return null;
 }
 
+export function findActiveStandaloneExtension(suffix: string): string | null {
+  return findActiveHostExtensionId(suffix);
+}
+
 export function activeStandaloneCompanionExts(): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   const pw = findActiveHostExtensionId('st-persona-wardrobe');
   if (pw) out.push({ id: pw, label: '人设衣柜' });
   const ps = findActiveHostExtensionId('st-prompt-stitcher');
   if (ps) out.push({ id: ps, label: '预设/世界书缝合管理' });
+  const weaver = findActiveHostExtensionId('st-persona-weaver');
+  if (weaver) out.push({ id: weaver, label: 'Persona Weaver (AI人设编织)' });
   return out;
 }
 

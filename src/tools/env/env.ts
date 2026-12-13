@@ -8,14 +8,13 @@ import {
   currentCharacter,
   loaded,
   reloadChatSafe,
-  runSlash,
   saveSettings,
   settings,
-  slashQuote,
   thCharacterScriptsEnabled,
   toast,
   type Any,
 } from '../../st/st';
+import { setStGlobalWorldBook } from '../../st/worldInfoGlobal';
 import { currentBookScopes } from '../flow/capture';
 
 export type Scope = 'global' | 'preset' | 'character' | 'chat' | 'persona';
@@ -182,7 +181,7 @@ export function buildEnvReport(): EnvReport {
       id: `wb:g:${name}`, scope: 'global', kind: 'worldbook', name, enabled: true,
       leaks: !scopes.character.has(name) && !scopes.chat.has(name),
       detail: scopes.character.has(name) ? '也绑在当前卡上' : '对所有卡生效',
-      toggle: async (on) => runSlash(`/world state=${on ? 'on' : 'off'} silent=true ${slashQuote(name)}`),
+      toggle: async (on) => { await setStGlobalWorldBook(name, on); },
     });
   }
   // --- global regex

@@ -22,6 +22,7 @@ import { openFloatMenu, type FloatMenuItem } from '../ui/floatMenu';
 import { lookShown, useBuiltInLook } from '../look/look';
 import { LOOK_COPY } from '../ui/copy';
 import { slow } from '../st/perf';
+import { isFloorManuallyOmittedForStarMem, isStarMemActiveNow, toggleOmitStarMemFloor } from '../tools/starmem/engine';
 
 /** 设置里的「手机消息用工具箱排版」。关掉时手机消息按酒馆原样排（给按原版界面做的美化用）。 */
 export const mesLayoutOn = signal(true);
@@ -176,6 +177,16 @@ function makeBar(mes: Element): HTMLElement {
       const st = stButton(mes, cls);
       if (!st || st.classList.contains('disabled') || st.style.display === 'none') continue;
       items.push({ label, icon, danger, run: () => { st.click(); syncSoon(); } });
+    }
+    const rawMesId = mes.getAttribute('mesid');
+    const mesId = rawMesId !== null ? Number(rawMesId) : NaN;
+    if (isStarMemActiveNow() && Number.isInteger(mesId) && mesId >= 0) {
+      const omitted = isFloorManuallyOmittedForStarMem(mesId);
+      items.push({
+        label: omitted ? '恢复计入星忆' : '星忆忽略此楼',
+        icon: omitted ? 'fa-eye' : 'fa-eye-slash',
+        run: () => { toggleOmitStarMemFloor(mesId); },
+      });
     }
     openFloatMenu(b, '这条消息', items);
   });

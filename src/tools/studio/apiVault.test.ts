@@ -517,3 +517,112 @@ describe('shared studio API references', () => {
     await expect(shared.resolveSharedApi('vault:main', 'voice')).rejects.toThrow('变更');
   });
 });
+
+describe('director preset tool transport boundaries', () => {
+  const messages = [
+    { role: 'system' as const, content: '分镜任务 presetId="bn_deepsea_mermaid"' },
+    { role: 'user' as const, content: '正文：灯塔旁的海浪。最后一张加海螺。' },
+  ];
+  const guide = '【ToolCall引导】测试工具说明';
+  const transport = {
+    mergeSystemUser: true,
+    toolCall: {
+      enabled: true, nameMode: 'fixed' as const, fixedName: 'fixture_scene',
+      choiceMode: 'auto' as const, contextMode: 'tool_desc' as const, desc: '测试工具',
+      fields: [{ name: 'data_json', description: '分镜 JSON', required: true, wrapTag: '' }],
+    },
+    tailMessages: { enabled: true, messages: [{role: 'user' as const, content: '调用 %TOOL_NAME%'}] },
+  };
+  const checkTask = (text: string) => {
+    for (const m of messages) expect(text.split(m.content)).toHaveLength(2);
+  };
+
+  it.each(['tool_desc', 'preset guide'])('keeps the whole task in generateRaw without tools (%s)', async mode => {
+    const { requestChatViaStPreset } = await import('./apiVault');
+    const host = dependency.context;
+    host.generateRaw = vi.fn(async () => '{"scenes":[]}');
+    host.chatCompletionSettings = {
+      prompts: [{ identifier: 'before', content: '预设前文' }, { identifier: 'guide', content: guide }],
+      prompt_order: [{ order: [{ identifier: 'before' }, { identifier: 'guide', enabled: mode === 'preset guide' }] }],
+    };
+    await requestChatViaStPreset({
+      presetMode: 'current-preset', messages, directorTransport: mode === 'tool_desc' ? transport : undefined,
+    });
+    const {prompt} = host.generateRaw.mock.calls[0][0];
+    const text = prompt.map((m: {content: string}) => m.content).join('\n');
+    checkTask(text);
+    expect(text).toContain('预设前文');
+    expect(text).not.toMatch(/fixture_scene|【ToolCall引导】/);
+    if (mode === 'tool_desc') expect(prompt).toEqual([{role: 'user', content: expect.any(String)}]);
+  });
+
+  it('keeps non-tool tails on the text-only fallback', async () => {
+    const { requestChatViaStPreset } = await import('./apiVault');
+    dependency.context.generateRaw = vi.fn(async () => '{"scenes":[]}');
+    await requestChatViaStPreset({
+      presetMode: 'current-preset', messages,
+      directorTransport: {
+        ...transport, toolCall: {...transport.toolCall, enabled: false},
+        tailMessages: {enabled: true, messages: [{role: 'user', content: '保留文本尾注'}]},
+      },
+    });
+    expect(dependency.context.generateRaw.mock.calls[0][0].prompt.at(-1).content).toContain('保留文本尾注');
+  });
+
+  it.each(['occupied', 'occupied with guide', 'free'])('preserves the task with TavernHelper tools: %s', async mode => {
+    const { requestChatViaStPreset } = await import('./apiVault');
+    const events = new Map<string,(arg: unknown) => void>();
+    dependency.context.eventSource = {
+      on: (name: string, fn: (arg: unknown) => void) => events.set(name,fn),
+      off: (name: string) => events.delete(name),
+    };
+    vi.stubGlobal('fetch', vi.fn());
+    const occupied = mode !== 'free';
+    const native = [{type: 'function', function: {name: 'native_lookup', description: '预设工具'}}];
+    const choice = {type: 'function', function: {name: 'native_lookup'}};
+    vi.stubGlobal('TavernHelper', {generate: async ({user_input}: {user_input: string}) => {
+      const chat = [
+        {role: 'system', content: '预设前文'},
+        ...(mode === 'occupied with guide' ? [{role: 'system', content: guide}] : []),
+        {role: 'user', content: user_input},
+      ];
+      events.get('chat_completion_prompt_ready')!({chat});
+      const payload = {messages: chat, tools: occupied ? native : [], tool_choice: occupied ? choice : undefined};
+      events.get('chat_completion_settings_ready')!(payload);
+      const text = payload.messages.map(m => m.content).join('\n');
+      expect(text).not.toContain('STM_DIR_REQ:');
+      if (occupied) {
+        expect(payload.tools).toBe(native);
+        expect(payload.tool_choice).toBe(choice);
+        checkTask(text);
+        expect(text).not.toMatch(/fixture_scene|【ToolCall引导】/);
+      } else {
+        checkTask(payload.tools[0].function.description);
+        expect(payload.tools[0].function.name).toBe('fixture_scene');
+        expect(text).toContain('调用 fixture_scene');
+      }
+      return '{"scenes":[]}';
+    }});
+    await requestChatViaStPreset({presetMode: 'current-preset', messages, directorTransport: transport});
+    expect(events.size).toBe(0);
+  });
+
+  it('still sends the task in the supplied tool for a custom channel without TavernHelper', async () => {
+    const { requestChatViaStPreset } = await import('./apiVault');
+    const reply = '{"scenes":[]}';
+    const post = vi.fn(async (_url: string, init: RequestInit) => {
+      const request = JSON.parse(String(init.body));
+      checkTask(request.tools[0].function.description);
+      expect(request.messages.at(-1).content).toBe('调用 fixture_scene');
+      return Response.json({choices:[{message:{tool_calls:[{function:{
+        name:'fixture_scene', arguments:JSON.stringify({data_json:reply}),
+      }}]}}]});
+    });
+    vi.stubGlobal('fetch', post);
+    await expect(requestChatViaStPreset({
+      presetMode: 'current-preset', messages, directorTransport: transport,
+      customChannel: { rawUrl: 'https://fixture.invalid/v1', apiKey: '', model: 'mock' },
+    })).resolves.toBe(reply);
+    expect(post).toHaveBeenCalledOnce();
+  });
+});

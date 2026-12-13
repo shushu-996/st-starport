@@ -17,6 +17,8 @@ import type { ChatSaveNote } from '../core/chatNotes';
 import type { LookProfile, ThemeStudioSyncSnapshot } from '../core/lookProfile';
 import type { MvuSnapshotRecord } from '../core/mvu';
 import type { MemoItem, QuoteMarkItem } from '../core/notebook';
+import type { PersonaWeaverConfig } from '../core/personaWeaver';
+import type { StarMemConfig } from '../core/starmem';
 import type { GlobalTabPrefs } from '../core/tabPrefs';
 import type { AvatarRotation } from '../core/avatarRotation';
 import { APP_NAME } from '../core/name';
@@ -683,6 +685,10 @@ export interface StnSettings {
   regexGroups?: Record<string, string>;
   /** 按聊天存档保存的 MVU 变量 SL 快照点（键：`char:<avatar>::<chatId>` 或 `group:<id>::<chatId>`） */
   mvuSnapshots?: Record<string, MvuSnapshotRecord[]>;
+  /** AI 人设编织（Persona Weaver 内置版）模版、提示词、历史与按楼层自动更新配置 */
+  personaWeaver?: Partial<PersonaWeaverConfig>;
+  /** 星忆（StarMem）叙事记忆全局渠道、记账策略与分卡开关配置 */
+  starMem?: Partial<StarMemConfig>;
 }
 
 /**

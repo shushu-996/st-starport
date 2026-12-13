@@ -35,7 +35,9 @@ export async function readGalleryOriginal(
   url: string, signal: AbortSignal, inspect: (blob: Blob) => Promise<ParsedAiImageMeta | null>,
 ): Promise<ParsedAiImageMeta | null> {
   const src = new URL(url, location.href);
-  if (!url.trim() || src.origin !== location.origin || src.username || src.password || signal.aborted) return null;
+  // 智绘姬的本地缓存可能是同源 blob: 或内嵌图片，不必把图片上传到酒馆再读取。
+  const inlineImage = src.protocol === 'data:' && /^data:image\/(?:png|webp)[;,]/i.test(src.href);
+  if (!url.trim() || (!inlineImage && src.origin !== location.origin) || src.username || src.password || signal.aborted) return null;
   const response = await fetch(src, { signal, redirect: 'error', mode: 'same-origin' });
   if (!response.ok || signal.aborted) return null;
   const blob = await response.blob();

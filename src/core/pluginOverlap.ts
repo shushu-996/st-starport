@@ -63,7 +63,7 @@ export interface KnownOverlapRule {
 /**
  * 经核验的底层底座与互补创作扩展（按 ID 或仓库指纹双重保护）：
  */
-const PROTECTED_ID_RE = /^(?:JS-Slash-Runner|TavernHelper|ST-Prompt-Template|LittleWhiteBox|QR|QuickReply|novel-injector|ST-BaiBai-Book|ST-BaiBai-Tools|ST-BaiBai-Image-Proxy|st-image-proxy|acu-star-database-iii|AutoCardUpdater|shujuku|st-persona-weaver|st-input-helper|auto-wrap-fix|chat-companion-stats|vertex-anti-truncation|claude-web|html2canvas-pro|TypingIndicator)$/i;
+const PROTECTED_ID_RE = /^(?:JS-Slash-Runner|TavernHelper|ST-Prompt-Template|LittleWhiteBox|QR|QuickReply|novel-injector|ST-BaiBai-Book|ST-BaiBai-Tools|ST-BaiBai-Image-Proxy|st-image-proxy|acu-star-database-iii|AutoCardUpdater|shujuku|st-input-helper|auto-wrap-fix|chat-companion-stats|vertex-anti-truncation|claude-web|html2canvas-pro|TypingIndicator)$/i;
 
 const PROTECTED_REPO_RE = /(?:n0vi028\/js-slash-runner|zonde306\/st-prompt-template|rt15548\/littlewhitebox|baibai-git\/st-baibai-book|minecraft-zb\/st-baibai-image-proxy|albusken\/shujuku|zzza-o\/novel-injector|junejulyz\/chat-companion-stats|mooooooon\/st-input-helper|claudenoshujin\/claude-web|ken050210\/vertex-streaming-anti-truncation|sillytavern\/extension-typingindicator)/i;
 
@@ -84,7 +84,15 @@ const KNOWN_RULES: KnownOverlapRule[] = [
     tier: 'built-in',
     category: '人设分组与快照管理',
     reason: '星港已完整内置同源「人设衣柜」，关闭或卸载独立版后原有分组、备注与状态快照 100% 保留共用，且少加载一份重复脚本。',
-    starportEntry: '星航台 › 人设',
+    starportEntry: '星航台 › 人设衣柜',
+  },
+  {
+    matchIds: /^st-persona-weaver$/i,
+    matchRepos: /(?:sssilvia27|wellilam)\/st-persona-weaver$/i,
+    tier: 'built-in',
+    category: 'AI 人设与开场白编织',
+    reason: '星港已完整内置同源「Persona Weaver（AI 人设编织）」，支持 User/NPC 设定生成与对比合并、定制开场白及按楼层自动更新；停用独立版后本地历史记录、模版与快照均自动无损继承。',
+    starportEntry: '星航台 › 人设衣柜 › AI 编织',
   },
   {
     matchIds: /^st-prompt-stitcher$/i,

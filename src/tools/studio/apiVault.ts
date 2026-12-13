@@ -1,8 +1,11 @@
 import { signal } from '@preact/signals';
 import {
+  buildDirectorTransportRequest,
+  createDefaultDirectorTransport,
   normalizeOpenAiBaseUrl,
   unpackDirectorToolCallArguments,
   type DirectorToolCallConfig,
+  type DirectorTransportConfig,
 } from '../../core/illust';
 import {
   rewriteToolCallJsonPayload,
@@ -1408,7 +1411,9 @@ export async function requestChatViaStProxy(opts: {
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
   const extraHeaders = opts.customHeaders && Object.keys(opts.customHeaders).length > 0 ? opts.customHeaders : null;
   const extraBody = opts.customBody && Object.keys(opts.customBody).length > 0 ? opts.customBody : null;
-  const useCustomSource = !cleanKey || Boolean(effort || hasTools || extraHeaders || extraBody || opts.customSecretId);
+  const isNonOfficialOpenAiBase = Boolean(base && !/^https:\/\/api\.openai\.com(?:\/|$)/i.test(base));
+  const useCustomSource =
+    !cleanKey || Boolean(effort || hasTools || extraHeaders || extraBody || opts.customSecretId || isNonOfficialOpenAiBase);
   const c = ctx();
 
   if (typeof c?.getRequestHeaders === 'function') {
@@ -1421,7 +1426,7 @@ export async function requestChatViaStProxy(opts: {
       ...(hasTools
         ? {
             tools: opts.tools,
-            tool_choice: opts.toolChoice ?? 'required',
+            tool_choice: opts.toolChoice ?? 'auto',
           }
         : {
             tool_choice: 'none',
@@ -1510,7 +1515,7 @@ export async function requestChatViaStProxy(opts: {
       ...(hasTools
         ? {
             tools: opts.tools,
-            tool_choice: opts.toolChoice ?? 'required',
+            tool_choice: opts.toolChoice ?? 'auto',
           }
         : {}),
       ...(extraBody ?? {}),
@@ -1652,7 +1657,13 @@ const PRESET_DIRECTOR_REMINDER =
 
 // 仅在星绘发起「酒馆预设模式」后台导演请求的活跃生命周期内启用响应解包；
 // 平时计数为 0 直接原样透传，主聊天与其他扩展 100% 零干扰。
-const activePresetDirectorFingerprints = new Set<string[]>();
+interface ActivePresetUnwrapScope {
+  probes: string[];
+  toolName: string;
+  toolCfg?: DirectorToolCallConfig;
+}
+
+const activePresetDirectorScopes = new Set<ActivePresetUnwrapScope>();
 let presetUnwrapShimInstalled = false;
 
 function extractFetchUrlString(input: RequestInfo | URL): string {
@@ -1669,45 +1680,60 @@ function ensureScopedPresetFetchUnwrapperInstalled(): void {
   presetUnwrapShimInstalled = true;
   const baseFetch = globalThis.fetch;
   const wrappedFetch: typeof fetch = async function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    if (activePresetDirectorFingerprints.size === 0) {
+    if (activePresetDirectorScopes.size === 0) {
       return baseFetch.call(globalThis, input, init);
     }
     const url = extractFetchUrlString(input);
     const body = typeof init?.body === 'string' ? init.body : '';
-    let matchedOwnDirectorRequest = false;
+    let matchedScope: ActivePresetUnwrapScope | null = null;
     if (url.includes('/api/backends/chat-completions/generate') && body) {
-      if (body.includes('Follow the illustration director protocol')) {
-        matchedOwnDirectorRequest = true;
-      } else {
-        for (const probes of activePresetDirectorFingerprints) {
-          if (probes.length > 0 && probes.every((p) => body.includes(p))) {
-            matchedOwnDirectorRequest = true;
-            break;
-          }
+      for (const scope of activePresetDirectorScopes) {
+        if (scope.toolName && body.includes(scope.toolName)) {
+          matchedScope = scope;
+          break;
         }
+        if (scope.probes.length > 0 && scope.probes.every((p) => body.includes(p))) {
+          matchedScope = scope;
+          break;
+        }
+      }
+      if (!matchedScope && body.includes('Follow the illustration director protocol')) {
+        matchedScope = [...activePresetDirectorScopes][0] ?? null;
       }
     }
     const resp = await baseFetch.call(globalThis, input, init);
-    if (!matchedOwnDirectorRequest) return resp;
-    return unwrapPresetToolCallResponse(resp);
+    if (!matchedScope) return resp;
+    return unwrapPresetToolCallResponse(resp, undefined, matchedScope.toolCfg);
   };
   globalThis.fetch = wrappedFetch;
 }
 
-function acquireScopedPresetDirectorUnwrap(
-  messages: Array<{ role: string; content: string }>,
-): () => void {
-  ensureScopedPresetFetchUnwrapperInstalled();
-  const probes = messages
-    .map((m) => JSON.stringify(m.content.trim().slice(0, 48)).slice(1, -1))
+function buildMessageProbes(messages: Array<{ role: string; content: string }>): string[] {
+  return messages
+    .map((m) => JSON.stringify(String(m.content ?? '').trim().slice(0, 48)).slice(1, -1))
     .filter((s) => s.length >= 10)
     .slice(0, 2);
-  activePresetDirectorFingerprints.add(probes);
+}
+
+function acquireScopedPresetDirectorUnwrap(
+  messages: Array<{ role: string; content: string }>,
+  initialToolCfg?: DirectorToolCallConfig,
+): { scope: ActivePresetUnwrapScope; release: () => void } {
+  ensureScopedPresetFetchUnwrapperInstalled();
+  const scope: ActivePresetUnwrapScope = {
+    probes: buildMessageProbes(messages),
+    toolName: '',
+    toolCfg: initialToolCfg,
+  };
+  activePresetDirectorScopes.add(scope);
   let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    activePresetDirectorFingerprints.delete(probes);
+  return {
+    scope,
+    release: () => {
+      if (released) return;
+      released = true;
+      activePresetDirectorScopes.delete(scope);
+    },
   };
 }
 
@@ -1859,14 +1885,19 @@ export async function requestChatViaStPreset(opts: {
   presetName?: string;
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   worldInfoScanText?: string;
+  directorTransport?: DirectorTransportConfig;
   customChannel?: {
     rawUrl: string;
     apiKey: string;
+    customSecretId?: string;
     model: string;
     temperature?: number;
     maxTokens?: number;
     reasoningEffort?: string;
     stream?: boolean;
+    customHeaders?: Record<string, string>;
+    customBody?: Record<string, unknown>;
+    mergeSystemUser?: boolean;
   };
 }): Promise<string> {
   const c = ctx();
@@ -1879,6 +1910,9 @@ export async function requestChatViaStPreset(opts: {
   if (opts.presetMode === 'named-preset' && !selectedPreset) {
     throw new Error('已选「使用指定酒馆预设」，请先在下拉框中选择一个具体的酒馆对话预设');
   }
+
+  const mergeSU = Boolean(opts.customChannel?.mergeSystemUser ?? opts.directorTransport?.mergeSystemUser);
+  const isToolGuide = (m: Any) => textOfChoiceField(m?.content).trim().startsWith('【ToolCall引导】');
 
   if (typeof th?.generate === 'function') {
     const genId = `stm-dir-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1897,11 +1931,22 @@ export async function requestChatViaStPreset(opts: {
         readPresetEffortFallback(th, selectedPreset, c);
       customApi.apiurl = base;
       customApi.key = opts.customChannel.apiKey.trim();
+      if (opts.customChannel.customSecretId) {
+        customApi.secret_id = opts.customChannel.customSecretId;
+      }
       customApi.model = opts.customChannel.model.trim() || 'gpt-4o-mini';
       customApi.temperature = opts.customChannel.temperature ?? 1.0;
-      customApi.source = effectiveEffort ? 'custom' : 'openai';
-      if (customApi.source === 'custom' && effectiveEffort) {
-        customApi.custom_include_body = { reasoning_effort: effectiveEffort };
+      // 统一走 custom 源透传，避免 Luker 对非官方 OpenAI 模型（如 gemini / claude 反代）+ tools 触发白名单拦截
+      customApi.source = 'custom';
+      const mergedBody: Record<string, unknown> = {
+        ...(effectiveEffort ? { reasoning_effort: effectiveEffort } : {}),
+        ...(opts.customChannel.customBody ?? {}),
+      };
+      if (Object.keys(mergedBody).length > 0) {
+        customApi.custom_include_body = mergedBody;
+      }
+      if (opts.customChannel.customHeaders && Object.keys(opts.customChannel.customHeaders).length > 0) {
+        customApi.custom_include_headers = opts.customChannel.customHeaders;
       }
     }
 
@@ -1919,7 +1964,10 @@ export async function requestChatViaStPreset(opts: {
       c,
       '为上方已完结的剧情正文提取插画分镜并输出 <thinking>...</thinking> 与唯一合法 JSON 对象（不要续写小说正文）。',
     );
-    const releaseToolUnwrap = acquireScopedPresetDirectorUnwrap(tailMessages);
+    const { scope: unwrapScope, release: releaseToolUnwrap } = acquireScopedPresetDirectorUnwrap(
+      tailMessages,
+      opts.directorTransport?.toolCall.enabled ? opts.directorTransport.toolCall : undefined,
+    );
     const restoreGuards = () => {
       releaseExtShield?.();
       releaseExtShield = null;
@@ -1958,6 +2006,36 @@ export async function requestChatViaStPreset(opts: {
       if (typeof payload.assistant_prefill === 'string' && payload.assistant_prefill.length > 0) {
         payload.assistant_prefill = '';
       }
+
+      const presetAlreadyHasTools = Array.isArray(payload.tools) && payload.tools.length > 0;
+      const hasEmbeddedGuide = payload.messages.some(isToolGuide);
+      // A preset's own tools take precedence. Never move the task into a
+      // director tool we can't attach, or flatten the preset's tool history.
+      if (presetAlreadyHasTools && (hasEmbeddedGuide || opts.directorTransport?.toolCall.enabled)) {
+        if (hasEmbeddedGuide) payload.messages = payload.messages.filter((m: Any) => !isToolGuide(m));
+        return;
+      }
+      if (hasEmbeddedGuide || opts.directorTransport) {
+        const plainMsgs = (payload.messages as Any[]).map((m) => ({
+          role: m?.role === 'system' || m?.role === 'assistant' ? m.role : 'user',
+          content: textOfChoiceField(m?.content),
+        }));
+        const built = buildDirectorTransportRequest(
+          plainMsgs,
+          opts.directorTransport ?? createDefaultDirectorTransport(),
+          { mergeSystemUser: mergeSU },
+        );
+        payload.messages = built.messages;
+        const nextProbes = buildMessageProbes(built.messages);
+        if (nextProbes.length > 0) unwrapScope.probes = nextProbes;
+        if (built.tools && built.tools.length > 0 && !presetAlreadyHasTools) {
+          payload.tools = built.tools;
+          payload.tool_choice = built.toolChoice ?? 'auto';
+          unwrapScope.toolName = built.resolvedToolName;
+          unwrapScope.toolCfg = built.toolCallConfig;
+        }
+      }
+
       const hasTools = Array.isArray(payload.tools) && payload.tools.length > 0;
       if (!hasTools && payload.tool_choice === undefined) {
         payload.tool_choice = 'none';
@@ -1987,7 +2065,7 @@ export async function requestChatViaStPreset(opts: {
         : (
             textOfChoiceField(rawRes?.content).trim() ||
             textOfChoiceField(rawRes?.reasoning).trim() ||
-            extractChatPayloadText(rawRes)
+            extractChatPayloadText(rawRes, unwrapScope.toolCfg)
           );
       if (!out) throw new Error('酒馆预设模式下导演模型返回内容为空');
       return out;
@@ -2005,22 +2083,44 @@ export async function requestChatViaStPreset(opts: {
     throw new Error('「使用指定酒馆预设」需安装并启用「酒馆助手 (Tavern Helper)」，或请改选「使用酒馆当前预设 / 独立组装」');
   }
 
-  // 无酒馆助手时的原生当前预设兜底：读取 chatCompletionSettings.prompts 前后置词条包裹发送
+  // 无酒馆助手时的原生当前预设兜底：读取 chatCompletionSettings.prompts 前后置词条包裹发送，并同步叠加 ToolCall / Tail
   const wrapped = buildNativeActivePresetMessagesFallback(c, tailMessages);
+  // generateRaw accepts messages only. Keep the task in those messages,
+  // not in a discarded tool description. Standalone tails still work.
+  const hasGuide = wrapped.some(isToolGuide);
+  const plain = !opts.customChannel && (hasGuide || opts.directorTransport?.toolCall.enabled);
+  const builtFallback = buildDirectorTransportRequest(
+    plain && hasGuide ? wrapped.filter(m => !isToolGuide(m)) : wrapped,
+    opts.directorTransport ?? createDefaultDirectorTransport(),
+    {
+      disableToolTransport: plain || (!opts.directorTransport && !hasGuide),
+      mergeSystemUser: mergeSU,
+    },
+  );
   if (opts.customChannel) {
     return requestChatViaStProxy({
       rawUrl: opts.customChannel.rawUrl,
       apiKey: opts.customChannel.apiKey,
+      customSecretId: opts.customChannel.customSecretId,
       model: opts.customChannel.model,
       temperature: opts.customChannel.temperature,
       maxTokens: opts.customChannel.maxTokens,
       reasoningEffort: opts.customChannel.reasoningEffort,
       stream: opts.customChannel.stream,
-      messages: wrapped,
+      messages: builtFallback.messages,
+      ...(builtFallback.tools
+        ? {
+            tools: builtFallback.tools,
+            toolChoice: builtFallback.toolChoice,
+            toolCallConfig: builtFallback.toolCallConfig,
+          }
+        : {}),
+      customHeaders: opts.customChannel.customHeaders,
+      customBody: opts.customChannel.customBody,
     });
   }
   if (typeof c?.generateRaw === 'function') {
-    const out = await c.generateRaw({ prompt: wrapped });
+    const out = await c.generateRaw({ prompt: builtFallback.messages });
     if (typeof out === 'string' && out.trim()) return out.trim();
   }
   throw new Error('当前酒馆环境无法执行预设导演请求，请切换为独立组装模式或配置独立导演 API');

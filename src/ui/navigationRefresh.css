@@ -633,14 +633,15 @@ html.stn-look.stn-look-light .stn-bgshade {
     display: none !important;
   }
 
-  /* 底部毛玻璃悬浮 L2 胶囊：仅作用于 7 个页面级 L2（绝不碰星绘/星声 .stm-studio-segbar 与背景画廊卡内切换） */
+  /* 底部悬浮 L2 胶囊：仅作用于 7 个页面级 L2（绝不碰星绘/星声 .stm-studio-segbar 与背景画廊卡内切换）；
+     手机端禁用嵌套 backdrop-filter 与近 INT32_MAX 的超大局部 z-index，避免宿主 html 3D 变换下 Android Blink 合成层整页丢帧变空白 */
   :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs,
   :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-scope-tabs.stn-vseg {
     position: var(--stm-dock-position, fixed);
     left: 50%;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
-    z-index: 2147483620;
+    z-index: 30;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -650,10 +651,10 @@ html.stn-look.stn-look-light .stn-bgshade {
     margin: 0;
     border-radius: 999px;
     border: 1px solid var(--hair, rgba(0, 0, 0, 0.08));
-    background: color-mix(in srgb, var(--stm-surface-2,var(--stnd-bg2)) 92%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.12);
+    background: color-mix(in srgb, var(--stm-surface-2,var(--stnd-bg2)) 96%, transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.24), 0 1px 3px rgba(15, 23, 42, 0.14);
     overflow-x: auto;
     scrollbar-width: none;
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
@@ -670,7 +671,7 @@ html.stn-look.stn-look-light .stn-bgshade {
 
   html.stn-look:is(.stn-look-warm, .stn-look-peach, .stn-look-pomegranate, .stn-look-frost, .stn-look-moonmist, .stn-look-sage, .stn-look-seasalt, .stn-look-sakura, .stn-look-lilac, .stn-look-twilight)
     :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
-    background: color-mix(in srgb, var(--stnd-bg2) 92%, transparent);
+    background: color-mix(in srgb, var(--stnd-bg2) 96%, transparent);
     box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
   }
 

@@ -5,6 +5,7 @@ export function mountInlineWardrobe(hostEl: HTMLElement, options?: {
   detail?: { element: HTMLElement; select: (persona: WardrobeSelection | null) => void };
   openAvatarRotation?: (avatarId: string) => void;
   openWorldbook?: (name: string) => void;
+  openWeaver?: (avatarId?: string) => void;
 }): Promise<void>;
 export function hasInlineWardrobeDraft(): boolean;
 export function unmountInlineWardrobe(): void;

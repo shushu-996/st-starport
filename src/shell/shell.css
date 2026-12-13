@@ -35,7 +35,23 @@ body.stn-shell.stn-docked { --stn-R: var(--stn-dock-w, 440px); }
    卡的前端或别的插件也会挂出伸到屏幕外的东西。最外层能滚的话，聊天滚到头后滚轮 / 手指接着推整个页面：
    左栏顶部被切、底下一大段空白，固定在屏幕上的工具箱、顶栏也跟着错位。
    最外层横竖都不让滚（和原版酒馆一样）。用代码推动的（scrollIntoView）由 Shell.tsx 的 keepPageInPlace 拉回去。 */
-html:has(> body.stn-shell) { overflow: hidden !important; overscroll-behavior: none !important; }
+html:has(> body.stn-shell) {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  -webkit-perspective: none !important;
+  perspective: none !important;
+  -webkit-backface-visibility: visible !important;
+  backface-visibility: visible !important;
+}
+/* 全屏工具箱或星忆打开期间彻底解除宿主 html 的 translateZ(0)，确保 fixed 面板直连浏览器视口且不触发 Android Blink 3D 合成层丢帧 */
+html:has(> body.stn-sheet-open) {
+  -webkit-transform: none !important;
+  transform: none !important;
+  -webkit-perspective: none !important;
+  perspective: none !important;
+  -webkit-backface-visibility: visible !important;
+  backface-visibility: visible !important;
+}
 body.stn-shell { overflow-x: clip !important; overscroll-behavior: none !important; }
 
 /* ---- 背景图层永远纯展示：以角色卡为背景（#bg1 指向 characters/...）或叠加滤镜子图时，绝不拦截鼠标或显示手型光标 ---- */
@@ -710,7 +726,6 @@ body.stn-shell.stn-shell-ready .stn-nav { transition: left 0.18s ease, width 0.1
   border-radius: var(--stnd-r-m);
   overflow: hidden;
   font-family: var(--stnd-font, inherit);
-  container-type: inline-size;
 }
 html[data-cw-v4] .stn-sheet-backdrop,
 html[data-claude-mode] .stn-sheet-backdrop { z-index: 2147483612; }
@@ -725,13 +740,12 @@ html[data-claude-mode] .stn-sheet:not(.stn-imp):not(.stm-nai-sheet) { z-index: 2
   border-bottom: 1px solid var(--stnd-hairline, color-mix(in srgb, var(--stnd-text1) 6%, transparent));
   flex-shrink: 0;
 }
-.stn-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); }
+.stn-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); container-type: inline-size; }
 /* 电脑：左边竖排标签，右边内容。内容区自己当宽度容器，里面按宽度换布局的地方量的是内容区的宽 */
-.stn-sheet-main { flex: 1 1 auto; min-height: 0; display: flex; }
-.stn-sheet-main:has(> .stm-sheet-dock-host:not(:empty)) { position: relative; }
-.stm-sheet-dock-host { position: absolute; inset: 0; pointer-events: none; --stm-dock-position: absolute; }
+.stn-sheet-main { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.stm-sheet-dock-host { position: absolute; left: 0; right: 0; bottom: 0; height: 0; overflow: visible; z-index: 30; pointer-events: none; --stm-dock-position: absolute; }
 .stm-sheet-dock-host > * { pointer-events: auto; }
-.stn-sheet-main > .stn-sheet-body { flex: 1 1 auto; min-width: 0; container-type: inline-size; }
+.stn-sheet-main > .stn-sheet-body { flex: 1 1 auto; min-width: 0; }
 .stn-sheet-rail {
   flex: none; width: 152px; display: flex; flex-direction: column; gap: 2px;
   padding: var(--stnd-s-3) var(--stnd-s-2); overflow-y: auto;
@@ -1372,27 +1386,19 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
   html:not(.stm-slider-peeking) .stn-sheet-backdrop:has(+ .stn-sheet:not(.stn-imp):not(.stm-nai-sheet)) { display: none; }
   .stn-sheet {
     top: 0; left: 0; transform: none;
-    width: 100dvw; height: 100dvh; max-height: none;
+    width: 100vw; width: 100dvw; height: 100vh; height: 100dvh; max-height: none;
     border: 0; border-radius: 0; box-shadow: none;
-    contain: layout style;
   }
   /* 失焦收键盘瞬间一步恢复静止全屏高度，避免 Android 软键盘下滑 ~250ms 逐帧触发 100dvh 全面板重排；输入聚焦期仍用 100dvh 保证键盘上方自由滚动 */
   .stn-sheet:not(.stn-kb-editing):not(.stn-imp):not(.stm-nai-sheet) {
     height: var(--stn-full-vh, 100dvh);
   }
-  /* 手机全屏打开星航台或工具箱时，先固定背后聊天、画廊和侧栏的高度。 */
+  /* 手机全屏打开星航台或工具箱时，先固定背后聊天、画廊和侧栏的高度（不对 #sheld 设 content-visibility: hidden，避免 Blink DisplayLock 切换与合成层异常时退化为空白底板）。 */
   html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) #sheld {
     height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h)) !important;
     max-height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h)) !important;
     contain: layout style;
     pointer-events: none !important;
-  }
-  /* Only the fullscreen sheet is opaque over the entire chat. Lock rendering
-     on its underlying container, not on #chat itself: the nested scroller
-     keeps its position and the composer/message DOM remain mounted. The
-     slider's live preview deliberately removes this optimization. */
-  html:not(.stm-slider-peeking) body.stn-shell.stn-sheet-open #sheld {
-    content-visibility: hidden;
   }
   html:not(.stm-slider-peeking) body.stn-shell:is(.stn-sheet-open, .stn-docked) .stn-home-gallery {
     height: calc(var(--stn-full-vh, 100dvh) - var(--stn-nav-h));

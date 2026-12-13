@@ -6,19 +6,24 @@
  * 钩子是 2026-05 加进酒馆的（1.19 起）；更老的酒馆没有，整个功能不启用。
  */
 import { DEFAULT_THINK_TAGS, partialThinkOpen, prefixTag, splitThink } from '../core/think';
+import { extractClassicSummaryBlocks, normalizeClassicSummaryTag, normalizeStarMemConfig } from '../core/starmem';
 import { ctx, escHtml, settings, type Any } from '../st/st';
 import { thoughtHeader } from '../look/thoughtHeader';
 import { TaggedThoughtClock } from '../look/thoughtTiming';
 import { openDrawer } from '../shell/drawers';
 import { nativeDrawersOn } from '../shell/nativeMode';
 import { openGlobal } from '../ui/views';
+import { interceptGenerationForStarMem, isStarMemActiveNow } from './starmem/engine';
 
-/** 正则之后到 Markdown 之后，思考块先换成这个记号，Markdown 不会改动它 */
+/** 正则之后到 Markdown 之后，思考块与古法摘要块先换成纯字母数字记号（零下划线，防止双占位符被 Markdown 误解析为 <em> 斜体） */
 const MARK = 'STNTHINKFOLDMARK';
+const CLASSIC_SUM_MARK = 'STNCLASSICSUMMARYMARK';
 /** 同一次格式化里，正则之后切下来的思考块，等 Markdown 之后拼回去（酒馆的格式化是同步的） */
 let pending: { think: string; closed: boolean } | null = null;
+let pendingClassicSummaries: string[] | null = null;
 /** 玩家展开过的（按消息序号）：生成中每次刷新都会重画，不记着就会自己收回去 */
 const opened = new Set<number>();
+const openedClassic = new Set<string>();
 
 /** 现在当作思考的标签：设置里的名单，加上酒馆「推理」里填的前缀。 */
 export function thinkTags(): string[] {
@@ -76,6 +81,37 @@ function openThinkSettings(): void {
   }, 300);
 }
 
+function classicSummaryFoldHtml(summaryText: string, id: number, idx: number): string {
+  const key = `${id}:${idx}`;
+  const open = id >= 0 && openedClassic.has(key) ? ' open' : '';
+  const oneLine = summaryText.replace(/\s+/g, ' ').trim();
+  const preview = oneLine.length > 46 ? `${oneLine.slice(0, 46)}…` : oneLine;
+  const bodyHtml = escHtml(summaryText.trim()).replace(/\n/g, '<br>');
+  return (
+    `<details class="stn-classic-summary"${open} data-stn-mesid="${id}" data-stn-sumidx="${idx}">` +
+    `<summary><span class="stn-classic-summary-badge">本楼摘要</span>` +
+    `<span class="stn-classic-summary-preview">${escHtml(preview)}</span></summary>` +
+    `<div class="stn-classic-summary-body">${bodyHtml}</div></details>`
+  );
+}
+
+/** 古法 <summary> 折叠开关或标签名变更时：仅局部重绘含该独立摘要标签的消息。 */
+export function refreshClassicSummaryFold(prevTag?: string): void {
+  if (!thinkFoldSupported()) return;
+  const c = ctx();
+  const curTag = normalizeClassicSummaryTag(normalizeStarMemConfig(settings().starMem).classicSummaryTag);
+  const oldTag = prevTag ? normalizeClassicSummaryTag(prevTag) : curTag;
+  (c.chat as Any[] ?? []).forEach((m, id) => {
+    if (m?.is_user || m?.is_system) return;
+    const text = String(m?.extra?.display_text ?? m?.mes ?? '');
+    if (
+      extractClassicSummaryBlocks(text, curTag).length > 0 ||
+      (oldTag !== curTag && extractClassicSummaryBlocks(text, oldTag).length > 0)
+    ) {
+      c.updateMessageBlock?.(id, m);
+    }
+  });
+}
 /** 设置改了：重画开头是思考块的消息（只重画这些，别的消息里有前端界面，重画会重新加载）。 */
 export function refreshThinkFold(oldTags: readonly string[] = thinkTags()): void {
   const c = ctx();
@@ -105,6 +141,11 @@ export function installThinkFold(): void {
         console.warn('[StarNav] bundled wardrobe interceptor failed:', e);
       }
     }
+    try {
+      await interceptGenerationForStarMem(chat, type);
+    } catch (e) {
+      console.warn('[StarNav] StarMem interceptor failed:', e);
+    }
     if (!thinkFoldSupported() || !settings().thinkFold) return;
     const tags = thinkTags();
     chat.forEach((m, i) => {
@@ -124,21 +165,54 @@ export function installThinkFold(): void {
   }
   mf.addHook((mes: string, f: Any) => {
     pending = null;
-    if (!settings().thinkFold || f.isUser || f.isSystem || f.isReasoning) return mes;
+    pendingClassicSummaries = null;
+    if (f.isUser || f.isSystem || f.isReasoning) return mes;
+
+    let working = mes;
+    const smCfg = normalizeStarMemConfig(settings().starMem);
+    if (smCfg.recordEngine === 'classic-summary' && smCfg.classicFoldInChat && isStarMemActiveNow()) {
+      const spans = extractClassicSummaryBlocks(working, smCfg.classicSummaryTag).filter((s) => Boolean(s.content));
+      if (spans.length > 0) {
+        pendingClassicSummaries = spans.map((s) => s.content);
+        let rebuilt = working;
+        for (let i = spans.length - 1; i >= 0; i--) {
+          const sp = spans[i]!;
+          rebuilt = `${rebuilt.slice(0, sp.blockStart)}\n\n${CLASSIC_SUM_MARK}${i}END\n\n${rebuilt.slice(sp.blockEnd)}`;
+        }
+        working = rebuilt;
+      }
+    }
+
+    if (!settings().thinkFold) return working;
     const tags = thinkTags();
-    const s = splitThink(mes, tags);
-    if (!s) return partialThinkOpen(mes, tags) ? '' : mes;
+    const s = splitThink(working, tags);
+    if (!s) return partialThinkOpen(working, tags) ? '' : working;
     pending = { think: s.think, closed: s.closed };
     return `${s.lead}${MARK}\n\n${s.rest.replace(/^\s+/, '')}`;
   }, { stage: mf.stage.AFTER_REGEX });
   mf.addHook((html: string, f: Any) => {
     const p = pending;
+    const cSums = pendingClassicSummaries;
     pending = null;
-    if (!p || !html.includes(MARK)) return html;
+    pendingClassicSummaries = null;
     const id = Number(f.messageId);
-    const message = c.chat?.[id];
-    if (message) clock.observe(message, p.closed, generating(id), performance.now());
-    return html.replace(new RegExp(`<p>\\s*${MARK}\\s*</p>|${MARK}`), () => foldHtml(p.think, p.closed, id));
+    let out = html;
+    if (p && out.includes(MARK)) {
+      const message = c.chat?.[id];
+      if (message) clock.observe(message, p.closed, generating(id), performance.now());
+      out = out.replace(new RegExp(`<p>\\s*${MARK}\\s*</p>|${MARK}`), () => foldHtml(p.think, p.closed, id));
+    }
+    if (cSums && cSums.length > 0 && out.includes(CLASSIC_SUM_MARK)) {
+      out = out.replace(
+        new RegExp(`<p>\\s*${CLASSIC_SUM_MARK}(\\d+)END\\s*</p>|${CLASSIC_SUM_MARK}(\\d+)END`, 'g'),
+        (_m, g1, g2) => {
+          const idx = Number(g1 ?? g2);
+          const text = cSums[idx];
+          return typeof text === 'string' ? classicSummaryFoldHtml(text, id, idx) : _m;
+        },
+      );
+    }
+    return out;
   }, { stage: mf.stage.AFTER_MARKDOWN });
 
   // 酒馆会给消息里的 class 加上 custom- 前缀（见 CSS）
@@ -146,6 +220,18 @@ export function installThinkFold(): void {
     const t = e.target as HTMLElement | null;
     if (t?.closest('.custom-stn-think-set')) { e.preventDefault(); openThinkSettings(); return; }
     if (t?.closest('.custom-stn-think-go')) { e.preventDefault(); void ctx().executeSlashCommandsWithOptions?.('/continue'); return; }
+    const classicSum = t?.closest(':is(.stn-classic-summary, .custom-stn-classic-summary) > summary');
+    if (classicSum) {
+      const box = classicSum.parentElement as HTMLDetailsElement;
+      const id = Number(box.dataset.stnMesid);
+      const idx = Number(box.dataset.stnSumidx ?? 0);
+      if (id >= 0) {
+        const key = `${id}:${idx}`;
+        if (box.open) openedClassic.delete(key);
+        else openedClassic.add(key);
+      }
+      return;
+    }
     const sum = t?.closest('.custom-stn-think > summary');
     if (!sum) return;
     const box = sum.parentElement as HTMLDetailsElement;
@@ -164,7 +250,15 @@ export function installThinkFold(): void {
   }, 300);
   for (const k of ['GENERATION_STARTED', 'CHAT_CHANGED']) {
     const ev = c.eventTypes?.[k];
-    if (ev) c.eventSource?.on(ev, () => clock.reset());
+    if (ev) {
+      c.eventSource?.on(ev, () => {
+        clock.reset();
+        if (k === 'CHAT_CHANGED') {
+          opened.clear();
+          openedClassic.clear();
+        }
+      });
+    }
   }
   for (const k of ['GENERATION_STOPPED', 'GENERATION_ENDED', 'MESSAGE_RECEIVED']) {
     const ev = c.eventTypes?.[k];
@@ -180,4 +274,5 @@ export function installThinkFold(): void {
   }
   // 工具箱加载前已经画好的消息
   refreshThinkFold();
+  refreshClassicSummaryFold();
 }

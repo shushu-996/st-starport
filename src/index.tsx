@@ -7,7 +7,7 @@
 import { installChatGuard } from './st/chatGuard';
 import { installUploadProgress } from './st/upload';
 import { installSlowLoadNotice } from './tools/diag';
-import { render } from 'preact';
+import { Component, render, type ComponentChildren } from 'preact';
 import './style.css';
 import './shell/shell.css';
 import './look/look.css';
@@ -16,6 +16,8 @@ import { installThoughtLook } from './look/thoughtLook';
 import './shell/drawerPolish.css';
 import './ui/illust.css';
 import './ui/navigationRefresh.css';
+import './ui/personaWeaver.css';
+import './ui/starmem.css';
 import './ui/studioMobile.css';
 import { LOOK_COPY } from './ui/copy';
 import { installLongTaskLog, slow, withTimeout } from './st/perf';
@@ -23,7 +25,7 @@ import { applyLook, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSu
 import { watchBackground } from './look/bgShade';
 import { installCardLook } from './look/cardLook';
 import { APP_NAME, ctx, preloadModules, reloadChatSafe, saveSettings, settings, toast } from './st/st';
-import { ILLUSTRATION_NAME } from './core/name';
+import { ILLUSTRATION_NAME, MEMORY_NAME } from './core/name';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from './core/think';
 import { installThinkFold, refreshThinkFold, thinkFoldSupported, thinkTags } from './tools/thinkFold';
 import { installStore } from './st/store';
@@ -46,7 +48,8 @@ import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { Shell, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
-import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
+import { archiveVersion, installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
+import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
 import { afterSwitches, autoApplyOnSwitch } from './tools/env/autoapply';
 import { installEnvWatch, refreshEnv, scheduleRefreshEnv } from './tools/env/env';
 import { migrateAll, migrateGlobalModel, migratePresetModels } from './tools/env/setup';
@@ -84,13 +87,16 @@ import { LazyErrorFallback, useLazyComponent, useLazyState, ViewErrorBoundary } 
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
 import { Panel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
-import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarPaint, openView, resolveView, sheetOpen, sheetStandaloneIllust, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
+import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openView, resolveView, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneVoice, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
 import { installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
 import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
 import { closeFloorCatalog, exitPureReading, floorCatalogOpen, installReadingExperience, openFloorCatalog, PureReadingHost, pureReadingActive } from './ui/FloorCatalogDialog';
+import { installPersonaWeaverAutoWatch } from './tools/studio/personaWeaver';
+import { PersonaWeaverAutoConfirmHost } from './ui/pages/PersonaWeaverPage';
+import { installStarMemRuntime } from './tools/starmem/engine';
 
 const loadImportDialog = () => import('./ui/ImportDialog');
 const loadNaiInspector = () => import('./ui/NaiInspectorDialog');
@@ -99,6 +105,27 @@ const loadSelectionIllust = () => import('./ui/SelectionIllustDialog');
 const loadGachaDialog = () => import('./ui/GachaDialog');
 const loadCharFolderModal = () => import('./ui/CharFolderModal');
 const loadBonusBoxDialog = () => import('./ui/BonusBoxDialog');
+
+class HostIsolationBoundary extends Component<
+  { name: string; onFault?: () => void; children: ComponentChildren },
+  { faulted: boolean }
+> {
+  state = { faulted: false };
+  static getDerivedStateFromError(): { faulted: boolean } {
+    return { faulted: true };
+  }
+  componentDidCatch(error: unknown): void {
+    console.error(`[StarPort] host boundary (${this.props.name}) isolated error`, error);
+    try {
+      this.props.onFault?.();
+    } catch {
+      /* ignore */
+    }
+  }
+  render() {
+    return this.state.faulted ? null : this.props.children;
+  }
+}
 
 function LazyGachaHost() {
   const open = gachaOpen.value;
@@ -469,6 +496,7 @@ function addSlashCommand(): void {
     if (arg === 'shell') { setShellEnabled(!shellOn.value); return ''; }
     if (arg === 'nai') { void openNaiInspector(); return ''; }
     if (arg === 'paint' || arg === 'draw' || arg === 'starpaint' || arg === 'xinghui') { openStarPaint(); return ''; }
+    if (arg === 'memory' || arg === 'starmem' || arg === 'xingyi') { openStarMemory(); return ''; }
     if (arg === 'catalog' || arg === 'toc' || arg === '目录') { openFloorCatalog(); return ''; }
     const r = arg ? resolveView(arg) : null;
     if (r?.view === 'global') openGlobal(r.tab);
@@ -476,7 +504,7 @@ function addSlashCommand(): void {
     else panelOpen.value = !panelOpen.value;
     return '';
   };
-  const helpString = `打开/关闭${APP_NAME}。参数：card（角色档案）/ illust（当前聊天星绘与角色库）/ paint（独立打开${ILLUSTRATION_NAME}）/ flow（花费明细）/ vars（变量）/ table（角色配套总表）/ personas、presets、worlds、regex、scripts、plugins、backup（星航台各分页）；/stp shell 开关三栏界面。`;
+  const helpString = `打开/关闭${APP_NAME}。参数：card（角色档案）/ memory（${MEMORY_NAME}五维记忆）/ illust（当前聊天星绘与角色库）/ paint（独立打开${ILLUSTRATION_NAME}）/ flow（花费明细）/ vars（变量）/ table（角色配套总表）/ personas、presets、worlds、regex、scripts、plugins、backup（星航台各分页）；/stp shell 开关三栏界面。`;
   try {
     c.SlashCommandParser.addCommandObject(c.SlashCommand.fromProps({ name: 'stp', callback: handle, helpString }));
     if (!c.SlashCommandParser.commands?.stn) {
@@ -545,10 +573,38 @@ async function init(): Promise<void> {
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';
   document.body.appendChild(shellRoot);
-  render(<><Shell /><CompassHost /><SheetHost /><PersonaQuickPopover /><LazyGachaHost /><LazyCharFolderHost /><LazyImportHost /><LazyNaiInspectorHost /><LazyParagraphEditorHost /><LazySelectionIllustHost /><LazyBonusBoxHost /><IllustLightbox /><TtsMiniPlayer floating /><PureReadingHost /></>, shellRoot);
+  render(
+    <>
+      <HostIsolationBoundary name="Shell"><Shell /></HostIsolationBoundary>
+      <HostIsolationBoundary name="CompassHost"><CompassHost /></HostIsolationBoundary>
+      <HostIsolationBoundary
+        name="SheetHost"
+        onFault={() => {
+          document.body.classList.remove('stn-sheet-open');
+          document.documentElement.classList.remove('stn-trt-sheet-open');
+          closeSheet();
+        }}
+      >
+        <SheetHost />
+      </HostIsolationBoundary>
+      <HostIsolationBoundary name="PersonaQuickPopover"><PersonaQuickPopover /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazyGachaHost"><LazyGachaHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazyCharFolderHost"><LazyCharFolderHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazyImportHost"><LazyImportHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazyNaiInspectorHost"><LazyNaiInspectorHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazyParagraphEditorHost"><LazyParagraphEditorHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazySelectionIllustHost"><LazySelectionIllustHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="LazyBonusBoxHost"><LazyBonusBoxHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="IllustLightbox"><IllustLightbox /></HostIsolationBoundary>
+      <HostIsolationBoundary name="TtsMiniPlayer"><TtsMiniPlayer floating /></HostIsolationBoundary>
+      <HostIsolationBoundary name="PureReadingHost"><PureReadingHost /></HostIsolationBoundary>
+      <HostIsolationBoundary name="PersonaWeaverAutoConfirmHost"><PersonaWeaverAutoConfirmHost /></HostIsolationBoundary>
+    </>,
+    shellRoot,
+  );
 
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
-  const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openFloorCatalog, setShellEnabled, reloadChatSafe };
+  const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openStarMemory, openFloorCatalog, setShellEnabled, reloadChatSafe };
   const starMapBridge = {
     get version() {
       return installedVersion() || '3.0.2';
@@ -587,10 +643,12 @@ async function init(): Promise<void> {
 
   // One focus at a time: an ST panel opening closes our overlay.
   openDrawers.subscribe((open) => { if (open.length && sheetOpen.value) closeSheet(); });
-  // 窄屏 / 关掉三栏时没有全局星航台 overlay（但独立「星绘」窗口在手机与原版界面都允许保持打开）
   shellActive.subscribe((on) => {
-    // 详情里开关三栏时留在当前卡片，允许立即切回。
-    if (!on && sheetOpen.value && !sheetStandaloneIllust.value && !document.querySelector('.stm-plugin-slot #stm_settings[data-stm-plugin-path] #stn_shell_switch')) closeSheet();
+    // 关闭三栏时保留独立工作台和正在操作三栏开关的插件详情，允许立即切回。
+    if (!on && sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value && !sheetStandaloneMemory.value
+      && !document.querySelector('.stm-plugin-slot #stm_settings[data-stm-plugin-path] #stn_shell_switch')) {
+      closeSheet();
+    }
   });
 
   // 换卡自动套用配套环境。必须排在所有监听者最前面并等它做完：酒馆按顺序 await 每个监听者，
@@ -610,10 +668,25 @@ async function init(): Promise<void> {
   // 刷新页面不算离卡：上次换上的本卡专用先留着，打开别的聊天时再换回全局（autoApplyOnSwitch）。
   // 以前一打开页面就换回全局，回到同一张卡又换一次：带脚本的预设每次都要重新加载脚本，卡好几秒
 
-  // 模型 / API / 预设在酒馆里改了：刷新「需要注意」和工具箱按钮上的小点
+  // 模型 / API / 预设 / 世界书在酒馆里改了：刷新「需要注意」和工具箱按钮上的小点，并同步全局世界书视图与 Select2 下标
   for (const ev of ['CHATCOMPLETION_MODEL_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED', 'OAI_PRESET_CHANGED_AFTER', 'WORLDINFO_SETTINGS_UPDATED']) {
     const name = ctx().eventTypes[ev];
-    if (name) es.on(name, () => { refreshStatus(); scheduleRefreshEnv(); });
+    if (name) es.on(name, () => {
+      if (ev === 'WORLDINFO_SETTINGS_UPDATED') archiveVersion.value++;
+      refreshStatus();
+      scheduleRefreshEnv();
+    });
+  }
+  const wiUpdatedName = ctx().eventTypes.WORLDINFO_UPDATED;
+  if (wiUpdatedName) {
+    es.on(wiUpdatedName, () => {
+      syncWorldInfoSelectElement(
+        document.getElementById('world_info') as HTMLSelectElement | null,
+        readGlobalWorldNames(),
+        { triggerChange: false },
+      );
+      archiveVersion.value++;
+    });
   }
 
   // 世界书面板：标题栏列出实际加载的书（可点），换卡后第一次打开时自动打开这张卡的书
@@ -636,6 +709,15 @@ async function init(): Promise<void> {
   safeInstall('baiBaiAutoTakeover', installBaiBaiAutoTakeover);
   safeInstall('illustChatIntegration', installIllustChatIntegration);
   safeInstall('ttsChatIntegration', installTtsChatIntegration);
+  safeInstall('personaWeaverAutoWatch', installPersonaWeaverAutoWatch);
+  safeInstall('starMemRuntime', installStarMemRuntime);
+  window.addEventListener('stm:open-persona-weaver', ((ev: CustomEvent<{ avatarId?: string }>) => {
+    openStarPortPersonaWeaver(ev.detail?.avatarId, 'user', { asSheet: true });
+  }) as EventListener);
+  window.addEventListener('stm:open-starport-wardrobe', ((ev: CustomEvent<{ avatarId?: string }>) => {
+    ev.preventDefault();
+    openStarPortWardrobe(ev.detail?.avatarId);
+  }) as EventListener);
   safeInstall('thWatch', installThWatch);
   safeInstall('themeScriptBindWatch', installThemeScriptBindWatch);
   void installThemeStudioRuntime().catch((e) => console.warn('[StarNav] theme studio boot failed', e));

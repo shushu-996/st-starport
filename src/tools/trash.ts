@@ -8,7 +8,8 @@
  *
  * 正在用的预设和美化不能删（界面上也不让选）。
  */
-import { ctx, loaded, reloadChatSafe, runSlash, saveSettings, slashQuote, toast, type Any } from '../st/st';
+import { ctx, loaded, reloadChatSafe, saveSettings, toast, type Any } from '../st/st';
+import { setStGlobalWorldBook } from '../st/worldInfoGlobal';
 import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
@@ -151,7 +152,7 @@ async function restore(items: Removed[]): Promise<string[]> {
     else if (kind === 'world') {
       await loaded.worldInfo?.saveWorldInfo?.(it.name, it.data, true);
       await loaded.worldInfo?.updateWorldInfoList?.();
-      if (it.wasGlobal) await runSlash(`/world state=on silent=true ${slashQuote(it.name)}`);
+      if (it.wasGlobal) await setStGlobalWorldBook(it.name, true);
     } else if (kind === 'theme') {
       if (!await importNativeThemeBackup(it.name, it.data)) continue;
     }

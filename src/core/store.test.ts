@@ -83,4 +83,56 @@ describe('mergeStores', () => {
     expect((mergeStores(freshLinkEdit, legacyBackfill).themeStudioSync as { activeFontId: string }).activeFontId).toBe('zs_lxgw_wenkai');
     expect(sameStore(legacyBackfill, freshLinkEdit)).toBe(false);
   });
+
+  it('merges personaWeaver by updatedAt so stale tabs never overwrite newer AI weaver drafts or snapshots', () => {
+    const staleWeaver: StoreSnapshot = {
+      data: {},
+      deleted: {},
+      personaWeaver: {
+        updatedAt: T1,
+        mode: 'user',
+        userDraft: { template: '基本信息:\n  姓名: A', request: '旧草稿', result: '姓名: 旧' },
+      },
+    };
+    const freshWeaver: StoreSnapshot = {
+      data: {},
+      deleted: {},
+      personaWeaver: {
+        updatedAt: T3,
+        mode: 'npc',
+        userDraft: { template: '基本信息:\n  姓名: B', request: '新草稿', result: '姓名: 新' },
+      },
+    };
+    expect((mergeStores(staleWeaver, freshWeaver).personaWeaver as { mode: string }).mode).toBe('npc');
+    expect((mergeStores(freshWeaver, staleWeaver).personaWeaver as { mode: string }).mode).toBe('npc');
+    expect(sameStore(staleWeaver, freshWeaver)).toBe(false);
+  });
+
+  it('merges starMem config by updatedAt so per-card memory switches and sub-API choices stay consistent across devices', () => {
+    const staleMem: StoreSnapshot = {
+      data: {},
+      deleted: {},
+      starMem: {
+        updatedAt: T1,
+        enabled: false,
+        channelId: 'auto-sub',
+        cardPolicies: { 'linwu.png': 'on' },
+      },
+    };
+    const freshMem: StoreSnapshot = {
+      data: {},
+      deleted: {},
+      starMem: {
+        updatedAt: T3,
+        enabled: true,
+        channelId: 'vault:deepseek-chat',
+        dynamicDepth: 2,
+        cardPolicies: { 'linwu.png': 'on', 'test.png': 'off' },
+      },
+    };
+    expect(mergeStores(staleMem, freshMem).starMem?.channelId).toBe('vault:deepseek-chat');
+    expect(mergeStores(freshMem, staleMem).starMem?.channelId).toBe('vault:deepseek-chat');
+    expect((mergeStores(staleMem, freshMem).starMem?.cardPolicies as Record<string, string> | undefined)?.['test.png']).toBe('off');
+    expect(sameStore(staleMem, freshMem)).toBe(false);
+  });
 });

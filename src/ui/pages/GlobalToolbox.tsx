@@ -78,6 +78,7 @@ import {
   globalTab,
   goBack,
   openDetail,
+  openStarPortPersonaWeaver,
   openStarPortPreset,
   openStarPortWardrobe,
   openStarPortWorldbook,
@@ -93,6 +94,7 @@ import {
   VIEW_LABELS,
   type GlobalTab,
   type LooksSubMode,
+  type PersonaSubTab,
   type PresetTab,
   type WorldbookTab,
 } from '../views';
@@ -149,7 +151,24 @@ import { mesLayoutOn, setMesLayout } from '../../shell/mesActions';
 import { compact, shellOn } from '../../shell/Shell';
 import { PresetScriptsSection, ScriptsPage } from './ScriptsPage';
 import { IllustGlobalPage } from './IllustGlobalPage';
+import { PersonaWeaverPage } from './PersonaWeaverPage';
 import { VoiceStudioPage } from './VoiceStudioPage';
+import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../LazyMount';
+
+const loadStarMemoryPage = () => import('./StarMemoryPage');
+
+function LazyGlobalStarMemoryPage() {
+  const { Comp, error, retry } = useLazyState(true, loadStarMemoryPage);
+  if (Comp) {
+    return (
+      <ViewErrorBoundary resetKey="global-starmem">
+        <Comp mode="global" />
+      </ViewErrorBoundary>
+    );
+  }
+  if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
+  return <div class="stn-empty">正在载入星忆…</div>;
+}
 import { WishPoolPage } from './WishPoolPage';
 import { NotebookView } from '../NotebookView';
 import { AvatarRotationPage, AvatarRotationWorkspace } from './AvatarRotationPage';
@@ -573,9 +592,40 @@ function openWardrobeAvatarRotation(id: string): void {
 
 function PersonasPage() {
   const target = requestedWardrobeTarget.value;
+  const [subTab, setSubTab] = useState<PersonaSubTab>(() => target?.tab ?? 'wardrobe');
+  const [focusAvatarId, setFocusAvatarId] = useState<string | undefined>(() => target?.avatarId);
+  const [focusWeaverMode, setFocusWeaverMode] = useState<'user' | 'npc' | 'opening' | undefined>(() => target?.weaverMode);
+
+  useLayoutEffect(() => {
+    if (!target || requestedWardrobeTarget.peek() !== target) return;
+    if (target.tab) setSubTab(target.tab);
+    if (target.avatarId !== undefined) setFocusAvatarId(target.avatarId);
+    if (target.weaverMode !== undefined) setFocusWeaverMode(target.weaverMode);
+  }, [target]);
+
   return (
     <div class="stn-page">
-      <EmbeddedWardrobeView openRequest={target} initialAvatarId={target?.avatarId} openAvatarRotation={openWardrobeAvatarRotation} />
+      <div class="stm-resource-tabs" role="group" aria-label="人设衣柜与AI编织">
+        <button type="button" aria-pressed={subTab === 'wardrobe'} onClick={() => setSubTab('wardrobe')}>
+          衣柜管理
+        </button>
+        <button type="button" aria-pressed={subTab === 'weaver'} onClick={() => setSubTab('weaver')}>
+          AI 编织
+        </button>
+      </div>
+      {subTab === 'weaver' ? (
+        <PersonaWeaverPage initialPersonaId={focusAvatarId} initialMode={focusWeaverMode} />
+      ) : (
+        <EmbeddedWardrobeView
+          openRequest={target}
+          initialAvatarId={focusAvatarId ?? target?.avatarId}
+          openAvatarRotation={openWardrobeAvatarRotation}
+          openWeaver={(avatarId) => {
+            if (avatarId) setFocusAvatarId(avatarId);
+            setSubTab('weaver');
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -693,7 +743,19 @@ function PersonaDetail({ id }: { id: string }) {
             onBlur={(e) => { const v = (e.currentTarget as HTMLInputElement).value.trim(); setTitle(v); void run(() => setPersonaTitle(id, v)); }} />
         </label>
         <label class="stn-field">
-          <span class="stn-field-head"><span class="stn-field-label">描述</span><small class="stn-field-hint">{tokens === null ? '发给 AI。' : `发给 AI · 约 ${tokens} Token`}</small></span>
+          <span class="stn-field-head">
+            <span class="stn-field-label">描述</span>
+            <small class="stn-field-hint">
+              {tokens === null ? '发给 AI · ' : `发给 AI · 约 ${tokens} Token · `}
+              <button
+                type="button"
+                class="stm-pw-link-btn"
+                onClick={() => openStarPortPersonaWeaver(id, 'user')}
+              >
+                AI 编织 ↗
+              </button>
+            </small>
+          </span>
           <textarea class="text_pole" rows={6} placeholder="简述人设的身份或背景。" value={desc} onInput={(e) => { const v = (e.currentTarget as HTMLTextAreaElement).value; setDesc(v); setPersonaDesc(id, v); }} />
         </label>
       </Section>
@@ -761,7 +823,16 @@ export function PersonaNew({ forCard, forChat, onCancel = goBack, onCreated }: {
               <input class="text_pole" placeholder="比如：旅人" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
             </label>
             <label class="stn-field">
-              <span class="stn-field-label">描述</span>
+              <span class="stn-field-head">
+                <span class="stn-field-label">描述</span>
+                <button
+                  type="button"
+                  class="stm-pw-link-btn"
+                  onClick={() => openStarPortPersonaWeaver(undefined, 'user')}
+                >
+                  AI 编织生成 ↗
+                </button>
+              </span>
               <textarea class="text_pole" rows={6} placeholder="简述人设的身份或背景。" value={desc} onInput={(e) => setDesc((e.currentTarget as HTMLTextAreaElement).value)} />
               <small class="stn-muted">这段会发给 AI。可以先空着，以后再写。</small>
             </label>
@@ -2457,6 +2528,7 @@ const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
   'illust',
   'looks',
   'cards',
+  'memory',
   'voice',
   'regex',
   'plugins',
@@ -2484,9 +2556,10 @@ const GLOBAL_TAB_CATEGORY_LABEL: Record<GlobalTab, string> = (() => {
 
 const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
   cards: '角色 卡片 书架 列表 分组 角色总表 cards',
-  personas: '人设 衣柜 快照 user persona wardrobe',
+  personas: '人设 衣柜 快照 编织 生成器 npc 开场白 user persona wardrobe weaver',
   illust: '星绘 生图 画图 插图 锁脸 画师串 nai illust',
   voice: '星声 配音 语音 音色 tts voice',
+  memory: '星忆 记忆 总结 记账 防天眼 知情 时间线 伏笔 快照 召回 memory starmem',
   presets: '预设 提示词 缝合 生成参数 prompt preset',
   worlds: '世界书 设定 词条 lorebook wi world',
   models: '模型 api 接口 连接 副api 副 api mvu 嵌入 重排序 配置 model',
@@ -2502,9 +2575,10 @@ const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
 
 const GLOBAL_TAB_DESCRIPTIONS: Record<GlobalTab, string> = {
   cards: '角色卡总览、分类文件夹与配套管理',
-  personas: 'User 人设、状态快照与常用预设衣柜',
+  personas: 'User 人设衣柜、状态快照与 AI 人设/NPC/开场白编织',
   illust: '剧情配图、画师串、Vibe 与角色锁脸',
   voice: '角色音色配置、群像分角色与剧情朗读',
+  memory: '五维防天眼叙事活档案、后台自动记录与保缓存混合召回',
   presets: '提示词排序管理、双栏缝合与生成参数',
   worlds: '世界书条目管理、双栏缝合与全局世界书',
   models: '对话/嵌入/重排序连接库、模型绑定与 MVU 副 API',
@@ -3263,6 +3337,7 @@ export function GlobalToolbox() {
   if (t === 'personas') return <PersonasPage />;
   if (t === 'illust') return <IllustGlobalPage />;
   if (t === 'voice') return <VoiceStudioPage />;
+  if (t === 'memory') return <LazyGlobalStarMemoryPage />;
   if (t === 'worlds') return <WorldsPage />;
   if (t === 'regex') return <RegexPage />;
   if (t === 'scripts') return <ScriptsPage />;

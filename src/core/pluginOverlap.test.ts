@@ -54,6 +54,24 @@ SillyTavern 扩展插件。AI 辅助生成用户设定，支持历史记录、�
     expect(res[0].evidence).toContain('仓库指纹核验');
   });
 
+  it('recognizes standalone st-persona-weaver / Persona Weaver as built-in under Wardrobe AI Weaver', () => {
+    const res = scanOverlappingPlugins(
+      [
+        { id: 'st-starmap-tools', name: '星港', enabled: true },
+        {
+          id: 'st-persona-weaver',
+          name: 'Persona Weaver (用户设定编织者)',
+          enabled: true,
+          manifest: { homePage: 'https://github.com/sssilvia27/st-persona-weaver' },
+        },
+      ],
+      { selfId: 'st-starmap-tools' },
+    );
+    expect(res).toHaveLength(1);
+    expect(res[0].tier).toBe('built-in');
+    expect(res[0].starportEntry).toContain('人设衣柜 › AI 编织');
+  });
+
   it('catches duplicate installs (original + CN/modded fork) for completely unknown plugins', () => {
     const friendList = [
       { id: 'st-starmap-tools', name: '星港', enabled: true },

@@ -41,10 +41,12 @@ import {
   GLOBAL_TAB_LABELS,
   globalTab,
   illustStudioTab,
+  memoryStudioTab,
   openDetail,
   openGlobal,
   openStarPortBackgrounds,
   openStarPortExtensionSettings,
+  openStarPortPersonaWeaver,
   openStarPortPreset,
   openStarPortSettings,
   openStarPortWardrobe,
@@ -134,6 +136,16 @@ export function executeShortcutAction(id: ShortcutActionId): void {
       voiceStudioTab.value = sub as typeof voiceStudioTab.value;
       recordRecentModule('voice');
       setGlobalTab('voice');
+      return;
+    case 'memory':
+      memoryStudioTab.value = sub as typeof memoryStudioTab.value;
+      recordRecentModule('memory');
+      setGlobalTab('memory');
+      return;
+    case 'personas':
+      recordRecentModule('personas');
+      if (sub === 'weaver') openStarPortPersonaWeaver(undefined, 'user', { asSheet: true });
+      else openStarPortWardrobe();
       return;
     case 'models':
       requestedModelsTab.value = sub as 'connections' | 'bindings' | 'mvu';

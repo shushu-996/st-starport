@@ -6547,7 +6547,7 @@ function renderLeftHeaderControlsHtml({
   const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i> `;
   return markup.slice(0, start) + `<div class="st-pw-compact-search">
       ${icon('magnifying-glass')}${from('.st-pw-sidebar-search')}
-      ${renderWardrobeMenu('新建菜单', from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建')}
+      ${renderWardrobeMenu('新建菜单', `<button type="button" class="st-pw-open-weaver-btn"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>AI 编织人设 / NPC / 开场白</span></button>` + from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建')}
     </div>
     <div class="st-pw-home-quick-actions">
       ${from('.st-pw-import-share-pack-btn')}
@@ -8188,7 +8188,10 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         <button type="button" data-st-pw-editor-tab="description" aria-pressed="${!noteTab}">人设描述</button>
         <button type="button" data-st-pw-editor-tab="note" aria-pressed="${noteTab}">私密备注</button>
       </div>
-      <button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存</button>
+      <div class="st-pw-editor-actions-inline">
+        <button type="button" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="使用 AI 生成或润色此人设描述">AI 编织</button>
+        <button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存</button>
+      </div>
     </div>
     <textarea id="st_pw_base_description" class="text_pole" rows="6" aria-label="人设描述" placeholder="发送给 AI 的基础人设描述…" ${noteTab ? 'hidden' : ''}>${sanitizeHtml(descText)}</textarea>
     <textarea id="st_pw_private_note" class="text_pole" rows="6" aria-label="私密备注" placeholder="仅自己可见，不发给 AI…" ${noteTab ? '' : 'hidden'}>${sanitizeHtml(noteText)}</textarea>
@@ -8425,7 +8428,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         ${
           descCollapsed
             ? ''
-            : `<button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存描述</button>`
+            : `<div class="st-pw-inline-header-btns"><button type="button" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="使用 AI 生成或润色此人设描述">AI 编织</button><button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存描述</button></div>`
         }
       </div>
       ${
@@ -8996,6 +8999,24 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas, root = mod
       if (targetId) {
         await triggerPersonaAvatarUpload({ targetAvatarId: targetId });
       }
+    });
+  });
+
+  root.querySelectorAll('.st-pw-open-weaver-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = btn.closest('details');
+      if (menu) menu.open = false;
+      const targetId = btn.getAttribute('data-avatar-id') || selectedPersona?.avatarId || '';
+      if (typeof state.inlineOptions?.openWeaver === 'function') {
+        state.inlineOptions.openWeaver(targetId || undefined);
+        return;
+      }
+      const standaloneModal = document.querySelector('#stm_pw_wardrobe_modal');
+      if (standaloneModal && !standaloneModal.classList.contains('stm-embedded-wardrobe')) {
+        standaloneModal.classList.add('st-pw-hidden');
+      }
+      window.dispatchEvent(new CustomEvent('stm:open-persona-weaver', { detail: { avatarId: targetId || undefined } }));
     });
   });
 
@@ -10899,8 +10920,9 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
               ? `<button type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
               : ''
           }
+          <button type="button" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(targetPersona.avatarId)}" title="打开 AI 人设编织">AI 编织</button>
           <button type="button" class="menu_button st-pw-mini-btn st-pw-preview-active-prompt-btn">生效预览</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-native-wardrobe-btn" title="打开独立双栏大窗口">独立窗口</button>
+          <button type="button" class="menu_button st-pw-mini-btn st-pw-native-wardrobe-btn" title="在星港人设衣柜大工作台中打开">星港衣柜</button>
         </div>
       </div>
 
@@ -11080,6 +11102,11 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
   bindAvatarErrorFallback(rightPanel);
 
   rightPanel.querySelector('.st-pw-native-wardrobe-btn')?.addEventListener('click', () => {
+    const ev = new CustomEvent('stm:open-starport-wardrobe', {
+      cancelable: true,
+      detail: { avatarId: targetPersona.avatarId },
+    });
+    if (!window.dispatchEvent(ev)) return;
     openWardrobeModal(targetPersona.avatarId);
   });
 
