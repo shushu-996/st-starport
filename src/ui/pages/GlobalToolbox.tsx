@@ -1328,18 +1328,27 @@ function PluginsPage() {
     requestedPluginFocus.value = null;
   }, [focusReq, reveal]);
 
+  // Native extension drawers own the whole scroll area. Do not mount a floating dock over them.
+  if (subTab === 'ext-settings') {
+    return (
+      <div class="stn-page">
+        <div class="stn-row">
+          <button type="button" class="stn-btn" onClick={() => setSubTab('manage')}>
+            <i class="fa-solid fa-chevron-left" aria-hidden="true" /> 返回已装扩展管理
+          </button>
+        </div>
+        <ExtensionSettingsHost focusTarget={focusTarget} onFocusHandled={() => setFocusTarget(null)} />
+      </div>
+    );
+  }
+
   return (
     <div class="stn-page">
       <SheetDock class="stm-resource-tabs" role="group" aria-label="扩展管理与功能设置">
-        <button type="button" aria-pressed={subTab === 'manage'} onClick={() => setSubTab('manage')}>已装扩展管理</button>
-        <button type="button" aria-pressed={subTab === 'ext-settings'} onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
+        <button type="button" aria-pressed="true" onClick={() => setSubTab('manage')}>已装扩展管理</button>
+        <button type="button" aria-pressed="false" onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
       </SheetDock>
-
-      {subTab === 'ext-settings' ? (
-        <ExtensionSettingsHost focusTarget={focusTarget} onFocusHandled={() => setFocusTarget(null)} />
-      ) : (
-        <PluginsManageView />
-      )}
+      <PluginsManageView />
     </div>
   );
 }
