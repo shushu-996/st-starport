@@ -33,25 +33,44 @@ function eligible(name: string, dir: Directory): string {
   return '';
 }
 
-async function read(path: string) {
-  const res = await fetch(path, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
-  if (!res.ok) throw new Error('无法读取美化');
-  return res.json();
+// Only display messages generated here. Never surface a server body, URL or account.
+export class ThemeBatchError extends Error {}
+function detail(error: unknown, fallback: string) {
+  return error instanceof ThemeBatchError ? error.message : fallback;
 }
-async function directory(): Promise<Directory> {
-  const result = await read('/api/themes/list');
+async function read(path: string, stage: string) {
+  try {
+    const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new ThemeBatchError(stage + '失败（HTTP ' + res.status + '），请刷新酒馆并确认登录状态');
+    return await res.json();
+  } catch (e) {
+    if (e instanceof ThemeBatchError) throw e;
+    throw new ThemeBatchError(stage + '失败，请检查网络和酒馆版本');
+  }
+}
+
+// Luker's private resource GETs require the current session handle, even in
+// single-user mode. Keep it local to one run; never guess a default handle.
+async function currentAccount(expected?: string): Promise<string> {
+  const { account } = await read('/api/bootstrap/metadata', '读取酒馆账号') ?? {};
+  if (typeof account !== 'string' || !account.trim() || (expected !== undefined && account !== expected)) {
+    throw new ThemeBatchError('酒馆账号已变化或无法确认，请刷新页面后重试');
+  }
+  return account;
+}
+
+async function directory(account: string): Promise<Directory> {
+  const result = await read('/api/themes/list?' + new URLSearchParams({ account }), '读取主题目录');
   const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
-  if (!names(result?.user) || !names(result?.builtin)) throw new Error('无法核实主题来源');
+  if (!names(result?.user) || !names(result?.builtin)) throw new ThemeBatchError('无法核实主题来源，请检查酒馆版本');
   return { user: new Set(result.user), builtin: new Set(result.builtin) };
 }
 
-async function snapshot(name: string): Promise<ThemeCopy | undefined> {
-  try {
-    const data = await read('/api/themes/get?name=' + encodeURIComponent(name) + '&source=user');
-    if (!data || Array.isArray(data) || data.name !== name || data._summary || data.builtin || data.source === 'builtin') return;
-    if (Object.keys(data).every(key => ['name', '_summary', 'source', 'builtin', 'builtin_stylesheet'].includes(key))) return;
-    return { name, data };
-  } catch { return; }
+async function snapshot(name: string, account: string): Promise<ThemeCopy | undefined> {
+  const data = await read('/api/themes/get?' + new URLSearchParams({ name, source: 'user', account }), '读取主题内容');
+  if (!data || Array.isArray(data) || data.name !== name || data._summary || data.builtin || data.source === 'builtin') return;
+  if (Object.keys(data).every(key => ['name', '_summary', 'source', 'builtin', 'builtin_stylesheet'].includes(key))) return;
+  return { name, data };
 }
 
 /** Only 200s verified absent in a fresh directory can be removed from the selection. */
@@ -63,14 +82,18 @@ export async function runThemeBatch(
   const copies: ThemeCopy[] = [];
   for (const name of protectedNames) skipped.set(name, '正在使用或酒馆内置');
   const result: ThemeResult = { skipped, failed, removed: [], copies, file: '' };
-  const dir = await directory();
+  const account = await currentAccount();
+  const dir = await directory(account);
   for (const name of new Set(names)) {
     if (skipped.has(name)) continue;
     const reason = eligible(name, dir);
     if (reason) { skipped.set(name, reason); continue; }
-    const copy = await snapshot(name);
+    const copy = await snapshot(name, account).catch(e => {
+      skipped.set(name, detail(e, '读取主题失败'));
+      return undefined;
+    });
     if (copy) copies.push(copy);
-    else skipped.set(name, '未取得完整备份');
+    else if (!skipped.has(name)) skipped.set(name, '未取得完整备份');
   }
   if (!copies.length) return result;
   const shown = copies.map(({ name }) => '「' + name + '」').join('、');
@@ -78,14 +101,26 @@ export async function runThemeBatch(
   if (!await confirmText('删除 ' + copies.length + ' 套第三方主题？',
     shown + '。' + note + '先备份到酒馆 user/files，再逐套删除，不切换美化。结果页可下载单套备份，刷新后可手动导入；此操作不能一键撤销。',
     '备份并删除')) return null;
-  result.file = await backup(copies);
-  if (!result.file) throw new Error('未能确认备份');
-  const live = await directory();
+  await currentAccount(account);
+  try { result.file = await backup(copies); }
+  catch (e) {
+    if (e instanceof ThemeBatchError) throw e;
+    throw new ThemeBatchError('备份上传失败，请检查酒馆文件上传权限和空间');
+  }
+  if (!result.file) throw new ThemeBatchError('未能确认备份，请检查酒馆文件上传权限');
+  const live = await directory(account);
   const successes: string[] = [];
   for (const { name, data } of copies) {
     // Detect changes made during the confirmation or queue. Luker has no
     // atomic compare-and-delete; never retry an ambiguous write.
-    const latest = await snapshot(name);
+    let latest: ThemeCopy | undefined;
+    try {
+      latest = await snapshot(name, account);
+      await currentAccount(account);
+    } catch (e) {
+      skipped.set(name, detail(e, '未能复核主题或账号'));
+      continue;
+    }
     let reason: string;
     try { reason = eligible(name, live); }
     catch { reason = '无法确认当前主题'; }
@@ -103,7 +138,7 @@ export async function runThemeBatch(
       else failed.set(name, '请求失败 ' + response.status);
     } catch { failed.set(name, '结果未知，请刷新核对'); }
   }
-  const final = await directory().catch(() => null);
+  const final = await directory(account).catch(() => null);
   for (const name of successes) {
     if (!final) failed.set(name, '无法复核，请刷新核对');
     else if (final.user.has(name)) failed.set(name, '同名主题仍在，已保留');

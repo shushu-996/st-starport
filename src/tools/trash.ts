@@ -13,7 +13,7 @@ import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
-import { runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
+import { ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
 import { deleteNativeTheme, withThemeDeleteLock, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
 import { showThemeUndo } from '../ui/themeUndoNotice';
 
@@ -45,10 +45,11 @@ async function backup(kind: TrashKind, items: Removed[], verify = false): Promis
   const file = `stn-deleted-${kind}-${stamp}${suffix}.json`;
   const body = JSON.stringify({ stnDeleted: kind, at: new Date().toISOString(), items: items.map(({ name, data, wasGlobal, index }) => ({ name, data, wasGlobal, index })) }, null, 2);
   const res = await fetch('/api/files/upload', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ name: file, data: toBase64(body) }) });
+  if (verify && !res.ok) throw new ThemeBatchError(`备份上传失败（HTTP ${res.status}），请检查酒馆文件上传权限和空间`);
   if (!res.ok) throw new Error(`错误 ${res.status}`);
   if (verify) {
     const path = (await res.json())?.path;
-    if (res.redirected || typeof path !== 'string' || !path.endsWith('/' + file)) throw new Error('无法确认备份路径');
+    if (res.redirected || typeof path !== 'string' || !path.endsWith('/' + file)) throw new ThemeBatchError('无法确认备份路径，请检查酒馆文件上传设置');
   }
   return file;
 }
@@ -235,8 +236,9 @@ export async function trashOrganizedThemes(names: string[], onRemoved: (removed:
   const acquired = await withThemeDeleteLock(async () => {
     const result = await runThemeBatch(names, copies => backup('theme',
       copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), true,
-    ), protectedNames).catch(() => {
-      toast('error', '无法确认主题目录或完整备份，本次未删除。请检查连接后再试。', '主题整理');
+    ), protectedNames).catch((error: unknown) => {
+      const why = error instanceof ThemeBatchError ? error.message : '整理中断，请刷新酒馆核对列表';
+      toast('error', why + (error instanceof ThemeBatchError ? '。本次未删除。' : '。'), '主题整理');
       return null;
     });
     if (!result) return;

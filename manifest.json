@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.169.js",
-  "css": "dist/style-3.3.2-test.169.css",
+  "js": "dist/entry-3.3.2-test.170.js",
+  "css": "dist/style-3.3.2-test.170.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.169",
+  "version": "3.3.2-test.170",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 调整了护眼暖纸配色，Luker 可批量备份删除第三方主题，星绘可按版本查看 NAI 生成参数和 Vibe，修复 TRT 部分页面点不动的问题。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 修复 Luker 批量删除第三方主题时无法读取目录的问题，删除后请先保存更改，再手动刷新一次酒馆。"
 }
