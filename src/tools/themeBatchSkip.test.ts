@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { batchItemId, generateThemeThumbnails, type ThumbnailProgress } from './themePreviewThumb';
+import { cacheThemePreview, batchItemId, generateThemeThumbnails, type ThumbnailProgress } from './themePreviewThumb';
 
 const io=vi.hoisted(()=>({read:vi.fn(),save:vi.fn(),render:vi.fn()}));
 vi.mock('../st/st',()=>({ctx:()=>({accountsEnabled:false})}));
@@ -58,4 +58,38 @@ describe('preview batches with only Tavern storage',()=>{
     expect(batchItemId(item)).not.toBe(batchItemId({...item,custom_css:'body{color:tan}'}));
     expect(batchItemId(item)).not.toBe(batchItemId({...item,source:'other'}));
   });
+});
+
+
+it('refreshes an explicit preview at the same CSS revision, deduplicates both files and protects covers',async()=>{
+  vi.stubGlobal('window',{});
+  vi.stubGlobal('location',{origin:'https://example.test'});
+  vi.stubGlobal('indexedDB',undefined);
+  const old=new Blob(['other'],{type:'image/webp'});
+  const hd=new Blob(['large'],{type:'image/webp'});
+  const ready:Parameters<typeof cacheThemePreview>[4]={
+    css:'a{}'.repeat(1024),artwork:2,partial:false,displayImages:[],noPictures:false,
+    outage:false,missing:'',custom:true,remote:true,hasPalette:true,hasStyle:true,cssApplied:true,
+    palette:{blurTint:'#1b3147',chatTint:'#15283a',mainText:'#e7edef',italicsText:'#a9c1cf',quoteText:'#f4ce90'},
+  };
+  const run=(item=items[1])=>cacheThemePreview(item,ready.palette,new AbortController().signal,[],ready);
+  const server=new Map<boolean,{image:Blob;partial?:boolean;artwork?:number}>([[false,{image:old,artwork:2}],[true,{image:old,artwork:2}]]);
+  io.read.mockReset().mockImplementation(async(_s,_src,_name,_rev,large=false)=>server.get(large));
+  io.render.mockReset().mockResolvedValue({image,hd,artwork:2});
+  io.save.mockReset().mockImplementation(async(_s,_src,_name,_rev,row,_signal,large=false)=>{server.set(large,row);return true;});
+  try {
+    expect(await run()).toBe('预览已存酒馆');
+    expect(io.save).toHaveBeenCalledTimes(2);
+    expect(server.get(false)?.image).toBe(image);
+    expect(server.get(true)?.image).toBe(hd);
+    await run();
+    expect(io.render).toHaveBeenCalledTimes(2);
+    expect(io.save).toHaveBeenCalledTimes(2);
+    io.render.mockResolvedValue({image:old,issue:'missing',artwork:1,online:true});
+    await run();
+    expect(io.save).toHaveBeenCalledTimes(2);
+    expect(await run(items[0])).toBe('保留手动截图');
+    expect(io.render).toHaveBeenCalledTimes(3);
+    expect(io.save).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
 });

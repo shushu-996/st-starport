@@ -1763,7 +1763,8 @@ export function FullScreenGlobalWorldPicker({
     }
   }, [open]);
 
-  const allBooks = useMemo(() => (open ? worldNames().sort((a, b) => zhCompare(a, b)) : []), [open, archiveVersion.value]);
+  // 宿主按原数组下标读取 #world_info 选项，界面只能排序副本。
+  const allBooks = useMemo(() => (open ? [...worldNames()].sort(zhCompare) : []), [open, archiveVersion.value]);
   const globalList = trueGlobalWorlds();
   const globalSet = new Set(globalList);
   const globalListKey = globalList.join('\0');

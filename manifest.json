@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.196.js",
-  "css": "dist/style-3.3.2-test.196.css",
+  "js": "dist/entry-3.3.2-test.197.js",
+  "css": "dist/style-3.3.2-test.197.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.196",
+  "version": "3.3.2-test.197",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 同步上游 3.4.1，新增星忆和 AI 人设编织，优化星绘与画廊兼容，修复菜单透底和全局世界书开关。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 手动预览会更新可保存的小图和高清图，保留上传封面。修复全局世界书点错书、相近书名开关串联，以及 TRT 返回键同时关闭菜单和工作台的问题。"
 }

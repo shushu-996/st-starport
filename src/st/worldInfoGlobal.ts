@@ -18,7 +18,6 @@ export function syncWorldInfoSelectElement(
 ): string[] {
   if (!selectEl || !selectEl.options) return [];
   const exactSet = new Set(activeNames.map((n) => String(n ?? '').trim()).filter(Boolean));
-  const lowerSet = new Set([...exactSet].map((n) => n.toLowerCase()));
   const selectedValues: string[] = [];
 
   for (const opt of Array.from(selectEl.options)) {
@@ -27,7 +26,8 @@ export function syncWorldInfoSelectElement(
       opt.selected = false;
       continue;
     }
-    const matched = exactSet.has(label) || lowerSet.has(label.toLowerCase());
+    // 原生 change 会把所有选项写回。AbC 和 abc 可同时存在，不能在已选集合上做模糊匹配。
+    const matched = exactSet.has(label);
     opt.selected = matched;
     if (matched) selectedValues.push(opt.value);
   }
@@ -57,11 +57,6 @@ export interface GlobalWorldToggleDeps {
   fallbackSlash?: (bookName: string, on: boolean) => Promise<void>;
 }
 
-function hasBookInList(list: string[], bookName: string): boolean {
-  const lower = bookName.toLowerCase();
-  return list.some((n) => n === bookName || String(n).toLowerCase() === lower);
-}
-
 /**
  * 原子切换单本全局世界书，绕过 `/world` 斜杠命令的竖线 `|` / 逗号 `,` 截断与 Select2 旧下标污染。
  * - Luker 宿主优先走原生 `setGlobalWorldInfoSelection`；
@@ -86,34 +81,34 @@ export async function applyGlobalWorldBookChange(
 
   if (wi && typeof wi.setGlobalWorldInfoSelection === 'function') {
     await wi.setGlobalWorldInfoSelection(target, on, { save: true, refreshList: on });
-    syncWorldInfoSelectElement(getSelectEl(), readGlobalWorldNames(wi), { jq: deps.jq, triggerChange: false });
-    return hasBookInList(readGlobalWorldNames(wi), target) === on;
+    const current = readGlobalWorldNames(wi);
+    syncWorldInfoSelectElement(getSelectEl(), current, { jq: deps.jq, triggerChange: false });
+    return current.includes(target) === on;
   }
 
   if (wi) {
     if (
       on
       && Array.isArray(wi.world_names)
-      && !hasBookInList(wi.world_names, target)
+      && !wi.world_names.includes(target)
       && typeof wi.updateWorldInfoList === 'function'
     ) {
       await wi.updateWorldInfoList();
     }
 
-    const knownNames: string[] = Array.isArray(wi.world_names) ? wi.world_names : [];
-    const lower = target.toLowerCase();
-    const canonical = knownNames.find((n) => n === target)
-      ?? knownNames.find((n) => String(n).toLowerCase() === lower)
-      ?? target;
-
-    if (on && knownNames.length > 0 && !knownNames.includes(canonical)) {
-      return false;
-    }
-
     const current = readGlobalWorldNames(wi);
+    const knownNames: string[] = Array.isArray(wi.world_names) ? wi.world_names : [];
+    let canonical = target;
+    if (knownNames.length && !knownNames.includes(target) && (on || !current.includes(target))) {
+      // 旧档书名大小写不一致时，只允许在刷新后的完整目录里唯一命中。
+      const lower = target.toLowerCase();
+      const matches = knownNames.filter(n => n.toLowerCase() === lower);
+      if (matches.length !== 1) return false;
+      canonical = matches[0];
+    }
     const nextNames = on
-      ? (hasBookInList(current, canonical) ? [...current] : [...current, canonical])
-      : current.filter((n) => n !== canonical && String(n).toLowerCase() !== lower);
+      ? (current.includes(canonical) ? current : [...current, canonical])
+      : current.filter(n => n !== canonical);
 
     if (Array.isArray(wi.selected_world_info)) {
       wi.selected_world_info.splice(0, wi.selected_world_info.length, ...nextNames);
@@ -130,7 +125,7 @@ export async function applyGlobalWorldBookChange(
       await emitSettingsUpdated();
     }
 
-    return hasBookInList(readGlobalWorldNames(wi), canonical) === on;
+    return readGlobalWorldNames(wi).includes(canonical) === on;
   }
 
   const fallback = deps.fallbackSlash ?? (async (name: string, state: boolean) => {

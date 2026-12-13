@@ -182,6 +182,16 @@ function usable(row: Row | undefined, rev: string): boolean {
     row.image.size <= maxBytes && /^image\/(webp|png)$/.test(row.image.type);
 }
 
+// The theme revision names the CSS, not the pixels on its image host.
+// Reuse identical renders without uploading both files on every preview.
+async function sameFrame(old:Saved|undefined, next:Saved) {
+  if (!old || !!old.partial!==!!next.partial || !!old.online!==!!next.online ||
+      (old.artwork??0)!==(next.artwork??0) || old.image.size!==next.image.size ||
+      old.image.type!==next.image.type) return false;
+  const a=new Uint8Array(await old.image.arrayBuffer()), b=new Uint8Array(await next.image.arrayBuffer());
+  return a.every((v,i)=>v===b[i]);
+}
+
 // Only same-account thumbnails, never artwork or HD. Short windows let
 // readThumbFile coalesce /verify calls on a fresh browser. Re-read the
 // live local row inside the queue: a single preview may have saved it.
@@ -242,13 +252,8 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
       return 'skipped';
     }
   }
-  // Migration is opt-in via a preview or batch action, never on list mount.
-  if (existing && usable(existing, rev) && !existing.partial && existing.hdSynced) {
-    await syncRow(existing);
-    return 'skipped';
-  }
-  if (prepared && existing && usable(existing,rev) && existing.partial && prepared.partial &&
-      (existing.artwork??0)>=prepared.artwork && existing.hdSynced) return 'skipped';
+  // The batch skip above is intentional. Opening an individual preview,
+  // however, must capture this render even for an already synced revision.
   if (!prepared && !t.custom_css && !t.builtin_stylesheet && !getPalette(t)) return 'skipped';
   const {rasterizePreview} = await import('../ui/pages/nativePreview/raster');
   if (cancelled() || owner !== thumbOwner()) return;
@@ -257,7 +262,41 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   // A second browser may have only part of the artwork, or no local
   // thumbnail yet. Never downgrade a complete account file on that basis.
   let verified=!prior || (!!lookup && lookup.remote!==null);
-  if (result?.issue) {
+  const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev && key===keyFor(t,owner);
+  const session={owner,valid}, serverRev=remoteRevision(t,rev);
+  let sameSmall=false, sameHD=false;
+  if (prepared && result?.image) {
+    const local=existing && usable(existing,rev) ? existing : undefined;
+    const next={image:result.image,partial:!!result.issue,online:result.online,artwork:result.artwork};
+    const better=(old:Saved)=> (old.artwork??0)>(next.artwork??0) ||
+      (!old.partial && next.partial) ||
+      (!!next.online && !old.online && (old.artwork??0)>=(next.artwork??0));
+    if (!valid() || (local && better(local))) return 'skipped';
+    if (local?.synced && (local.hdSynced || !result.hd) && await sameFrame(local,next)) return 'skipped';
+    if (!valid()) return;
+    const remote=await readThumbFile(session,t.source,t.name,serverRev);
+    if (!valid()) return;
+    if (remote && better(remote)) {
+      if (preferRemote(local,remote)) {
+        const saved={key,revision:rev,at:Date.now(),...remote,synced:true};
+        await write(saved).catch(()=>{});
+        if (valid()) listeners.forEach(fn=>fn(key,saved));
+      }
+      return 'skipped';
+    }
+    verified=remote!==null;
+    sameSmall=await sameFrame(remote??undefined,next);
+    // Check remote HD only when the small file already matches (e.g. an
+    // IDB-less browser), or a partial render could replace a better file.
+    if (verified && result.hd && (sameSmall || next.partial)) {
+      const hd=await readThumbFile(session,t.source,t.name,serverRev,true);
+      if (!valid()) return;
+      if (hd && better(hd)) return 'skipped';
+      verified=hd!==null;
+      sameHD=await sameFrame(hd??undefined,{...next,image:result.hd});
+    }
+    if (!valid()) return;
+  } else if (result?.issue) {
     const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
     const remote=await readThumbFile({owner,valid},t.source,t.name,remoteRevision(t,rev));
     if (!valid()) return;
@@ -277,29 +316,31 @@ async function generate(t: StTheme, getPalette: (theme: StTheme) => Palette | un
   }
   const image = result?.image;
   // Never replace a better saved preview with fewer assets on a retry.
-  if (result?.issue && existing && usable(existing, rev) && (!existing.partial || (existing.artwork ?? 0) >= (result.artwork ?? 0))) {
+  if (!prepared && result?.issue && existing && usable(existing, rev) && (!existing.partial || (existing.artwork ?? 0) >= (result.artwork ?? 0))) {
     if (verified) await syncRow(existing);
     else if (!existing.synced) sync?.(false);
     return existing.partial ? 'partial' : 'skipped';
   }
   if (!result || !image?.size || image.size > maxBytes || !/^image\/(webp|png)$/.test(image.type) || rev !== revision(t)) return 'failed';
   if (sourceFor('theme', t.name).preview) return 'skipped';
-  const row = { key, revision: rev, at: Date.now(), image, online:result.online, partial:!!result.issue, artwork:result.artwork };
+  const row = { key, revision: rev, at: Date.now(), image, synced:sameSmall, hdSynced:sameHD, online:result.online, partial:!!result.issue, artwork:result.artwork };
   const zoomKey=detailKey(t,owner);
   details.delete(zoomKey);
   // Keep the accepted frame available while uploads are pending or offline.
   if (result.hd) rememberDetail(zoomKey,{image:result.hd,issue:result.issue,artwork:result.artwork});
   const local=await write(row).then(()=>true,()=>false);
-  if (owner !== thumbOwner()) return;
+  if (!valid()) return;
   listeners.forEach(fn => fn(key, row));
+  if (sameSmall) sync?.(true);
   const synced=verified && await syncRow(row,local);
   if (!verified && local) sync?.(false);
   // Both entry points save the same decoded frame. Only promote HD after
   // accepting this thumbnail, never a rejected or superseded partial.
-  if (synced && result.hd && !cancelled()) {
+  if (sameHD) savedHD?.();
+  if (synced && !sameHD && result.hd && !cancelled()) {
     const valid=()=>!cancelled() && owner===thumbOwner() && !sourceFor('theme',t.name).preview && revision(t)===rev;
     const session={owner,valid}, serverRev=remoteRevision(t,rev);
-    const previous=row.partial ? await readThumbFile(session,t.source,t.name,serverRev,true) : undefined;
+    const previous=!prepared && row.partial ? await readThumbFile(session,t.source,t.name,serverRev,true) : undefined;
     if (valid() && previous!==null && (!previous || (previous.partial && (previous.artwork??0)<(row.artwork??0))) &&
         await saveThumbFile(session,t.source,t.name,serverRev,{image:result.hd,partial:row.partial,artwork:row.artwork},signal,true) && valid()) {
       await write({...row,synced:true,hdSynced:true}).catch(()=>{});

@@ -521,7 +521,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
             if (still) keep(a.url,still);
             continue;
           }
-          const file=await picture(a,/^image\/(?:png|jpeg)$/,3*MiB,retrying);
+          const file=await picture(a,/^image\/(?:png|jpeg)$/,4*MiB,retrying);
           if (!file) continue;
           const data=file.type==='image/png' ? pngPoster(file.data) : staticImage(file.data,file.type) ? file.data : undefined;
           if (data) {

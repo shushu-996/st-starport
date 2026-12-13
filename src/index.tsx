@@ -43,6 +43,7 @@ import { installScriptNotice } from './tools/scripts/notice';
 import { installChatSaves } from './shell/chatSaves';
 import { installRecentWatch } from './shell/recent';
 import { SheetHost } from './shell/Sheet';
+import { handleHubMenuBack } from './ui/hubBack';
 import { closeImport, importModalActive, importOpen } from './ui/quickImport';
 import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
@@ -482,6 +483,8 @@ function installTauriTavernBackBridge(): void {
       if (close) { close.click(); return true; }
     }
     if (compass.peek().enabled && dismissCompass()) return true;
+    const menuBack = handleHubMenuBack(prev);
+    if (menuBack !== undefined) return menuBack;
     if (detailStack.value.length > 0) { goBack(); return true; }
     if (sheetOpen.value) { closeSheet(); return true; }
     if (!shellActive.value && panelOpen.value) { panelOpen.value = false; return true; }

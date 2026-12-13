@@ -1,5 +1,6 @@
 import { bindSearchInput } from '../core/searchInput';
 import { activateChatPreset } from '../st/presetSwitch';
+import { syncWorldInfoSelectElement } from '../st/worldInfoGlobal';
 import './stitcher.css';
 import { detectDynamicMemoryWorldEntry } from '../core/ecosystem';
 import { matchHybridQuery } from '../core/hybridSearch';
@@ -2069,20 +2070,7 @@ function syncHostWorldInfoSelectDom() {
         ? state.hostWorldInfoModule.world_info.globalSelect
         : null;
     if (!active) return;
-    const exact = new Set(active.map((n) => String(n ?? '').trim()).filter(Boolean));
-    const lower = new Set(Array.from(exact).map((n) => n.toLowerCase()));
-    const vals = [];
-    for (const opt of Array.from(selEl.options)) {
-      const label = String(opt.textContent ?? '').trim();
-      const matched = Boolean(label) && (exact.has(label) || lower.has(label.toLowerCase()));
-      opt.selected = matched;
-      if (matched) vals.push(opt.value);
-    }
-    if (typeof window.$ === 'function') {
-      const $sel = window.$(selEl);
-      $sel?.val?.(vals);
-      $sel?.trigger?.('change.select2');
-    }
+    syncWorldInfoSelectElement(selEl, active);
   } catch (_e) {}
 }
 
