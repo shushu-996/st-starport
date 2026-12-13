@@ -1,0 +1,55 @@
+/// <reference types="vite/client" />
+import type { StTheme } from '../../../look/look';
+import { avatars } from './avatars';
+import license from './FA-LICENSE.txt?raw';
+
+export const hasLens = (theme: StTheme) => theme.builtin_stylesheet === 'css/themes/lens.css';
+
+const lensPalettes = {night:'夜空', mist:'晨雾', ink:'墨玉', paper:'素笺'} as const;
+// Only metadata bundled with the selected theme; never read the user's saved mode.
+export function lensPalette(t: StTheme) {
+  const meta = t.palettes as {default?: unknown; auto?: {dark?: unknown; light?: unknown}} | undefined;
+  const dark = typeof matchMedia !== 'function' || matchMedia('(prefers-color-scheme: dark)').matches;
+  const value = meta?.default === 'auto' ? (dark ? meta.auto?.dark : meta.auto?.light) : meta?.default;
+  const key = typeof value === 'string' && Object.hasOwn(lensPalettes,value) ? value as keyof typeof lensPalettes : 'night';
+  return {key, label:lensPalettes[key]};
+}
+
+function bounded(value: unknown, fallback: number, min: number, max: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+function classes(t: StTheme) {
+  return [
+    t.chat_display === 1 ? 'bubblechat' : t.chat_display === 2 ? 'documentstyle' : '',
+    t.avatar_style === 1 ? 'big-avatars' : t.avatar_style === 2 ? 'square-avatars' : t.avatar_style === 3 ? 'rounded-avatars' : '',
+    t.fast_ui_mode && 'no-blur', t.noShadows && 'noShadows', t.hideChatAvatars_enabled && 'hideChatAvatars',
+    t.timestamps_enabled === false && 'no-timestamps', t.mesIDDisplay_enabled === false && 'no-mesIDDisplay',
+    t.hotswap_enabled === false && 'no-hotswap', !t.timer_enabled && 'no-timer', !t.timestamp_model_icon && 'no-modelIcons',
+    !t.message_token_count_enabled && 'no-tokenCount', t.expand_message_actions && 'expandMessageActions',
+    t.show_swipe_num_all_messages && 'swipeAllMessages',
+  ].filter(Boolean).join(' ');
+}
+
+// CSS is the output of previewStyle, never theme.custom_css. Only constant
+// import targets: a theme filename must never become a URL or module path.
+export async function nativeDocument(t: StTheme, css: string, tab: number, trt: boolean) {
+  const [host, lens] = await Promise.all([
+    trt ? import('./trt') : import('./luker'),
+    hasLens(t) ? import('./lens.css.txt?raw').then(m => m.default) : '',
+  ]);
+  const body = host.body.replace('__MODE__', classes(t))
+    .replace('__INPUT__', t.compact_input_area ? 'compact' : '')
+    .replaceAll('__LEFT__', tab === 1 ? 'open' : 'closed')
+    .replaceAll('__RIGHT__', tab === 2 ? 'open' : 'closed')
+    .replaceAll('__AVATAR0__', avatars[0]).replaceAll('__AVATAR1__', avatars[1]);
+  const vars = ':root{--sheldWidth:' + bounded(t.chat_width, 50, 25, 100) + 'vw;--fontScale:'
+    + bounded(t.font_scale, 1, .75, 1.55) + ';--blurStrength:' + bounded(t.blur_strength, 0, 0, 24)
+    + ';--shadowWidth:' + bounded(t.shadow_width, 0, 0, 6) + '}';
+  const csp = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
+  return '<!doctype html><html lang="zh-CN"' + (lens ? ' data-theme-palette="'+lensPalette(t).key+'"' : '') + '><head><meta charset="utf-8">'
+    + '<meta http-equiv="Content-Security-Policy" content="' + csp + '"><meta name="referrer" content="no-referrer">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<style>/* ' + license + ' */\n' + host.css + '\n' + vars + '\n' + lens + '</style>'
+    + '<style>' + css.replaceAll('<', '\\3c ') + '</style></head>' + body + '</html>';
+}

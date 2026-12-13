@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.175.js",
-  "css": "dist/style-3.3.2-test.175.css",
+  "js": "dist/entry-3.3.2-test.176.js",
+  "css": "dist/style-3.3.2-test.176.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.175",
+  "version": "3.3.2-test.176",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 统一星绘、星声、番外、手账和预设等界面的主题配色，改善按钮文字的可读性。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 优化第三方主题预览，聊天、预设和角色选择更贴近酒馆原生界面。"
 }

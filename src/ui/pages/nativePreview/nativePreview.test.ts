@@ -1,0 +1,45 @@
+import {describe,expect,it} from 'vitest';
+import {nativeDocument} from './index';
+import {previewStyle} from '../ThemePreviewStyle';
+
+describe('offline host samples', () => {
+  for (const trt of [false,true]) {
+    it('keeps authentic ' + (trt?'TRT':'Luker') + ' controls and isolates the fixtures',async()=>{
+      const theme={name:'private-title',custom_css:'@import "https://excluded.invalid";',chat_display:1, avatar_style:3,
+        builtin_stylesheet:'css/themes/lens.css',main_text_color:'#d3d3d3',secret:'private-value'};
+      const {css}=previewStyle(theme);
+      for (const tab of [0,1,2]) {
+        const page=await nativeDocument(theme,css,tab,trt);
+        expect(page).toContain('data-theme-palette="night"');
+        expect(page).toContain('--lt-radius:');
+        expect(page).toContain('bubblechat rounded-avatars');
+        expect(page).toContain("default-src 'none'");
+        expect(page).toContain("connect-src 'none'");
+        expect(page).toContain("script-src 'none'");
+        expect(page).toContain('data:font/woff2;base64,');
+        expect(page).not.toMatch(/<(?:script|iframe|link|form|object|embed|base)\b|\son\w+=|\shref=|@import|private-title|private-value|excluded\.invalid/i);
+        expect(page).not.toMatch(/url\((?!data:font\/woff2;)/i);
+        expect(page).not.toMatch(/__(?:RIGHT|LEFT|MODE|INPUT|AVATAR\d)__/);
+        expect(page).toContain('id="sheld"');
+        expect(page).toContain('id="settings_preset_openai"');
+        expect(page).toContain('id="rm_print_characters_block"');
+        expect(page.includes('tt-control-shell interactable character_select')).toBe(trt);
+        expect(page).toMatch(new RegExp('id="left-nav-panel" class="[^"]*'+(tab===1?'open':'closed')+'Drawer'));
+        expect(page).toMatch(new RegExp('id="right-nav-panel" class="[^"]*'+(tab===2?'open':'closed')+'Drawer'));
+      }
+    });
+  }
+  it('only writes known palette IDs from the bundled Lens metadata',async()=>{
+    const t={name:'sample',builtin_stylesheet:'css/themes/lens.css'};
+    expect(await nativeDocument({...t,palettes:{default:'paper'}},'',0,false)).toContain('data-theme-palette="paper"');
+    expect(await nativeDocument({...t,palettes:{default:'auto',auto:{dark:'ink'}}},'',0,false)).toContain('data-theme-palette="ink"');
+    expect(await nativeDocument({...t,palettes:{default:'invalid-value'}},'',0,false)).not.toContain('invalid-value');
+  });
+  it('does not resolve an unrecognized author URL or inject runtime options',async()=>{
+    const page=await nativeDocument({name:'x',builtin_stylesheet:'https://excluded.invalid/lens.css',chat_width:'private-value'},'',0,false);
+    expect(page).not.toContain('excluded.invalid');
+    expect(page).not.toContain('private-value');
+    expect(page).not.toContain('--lt-radius:');
+    expect(page).toContain('--sheldWidth:50vw');
+  });
+});

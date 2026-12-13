@@ -1853,7 +1853,7 @@ function LooksPage() {
       }}
       locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
       extraOverflowItems={[
-        { key: 'batch-preview', label: '批量生成预览图', onClick: () => setBatchPreviewOpen(true) },
+        { key: 'batch-preview', label: '批量生成样式示意图', onClick: () => setBatchPreviewOpen(true) },
         { key: 'theme-backups', label: '备份管理', onClick: () => setBackupsOpen(true) },
         { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
       ]}

@@ -58,8 +58,8 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
   }
 
   const title = {
-    ready:'批量生成预览图', running:'正在生成预览图', stopping:'正在停止…',
-    done:progress.failed === progress.total ? '未能生成预览图' : '处理完成',
+    ready:'批量生成样式示意图', running:'正在生成样式示意图', stopping:'正在停止…',
+    done:progress.failed === progress.total ? '未能生成样式示意图' : '处理完成',
     stopped:'已停止', error:'生成中断',
   }[phase];
   const { total, done, generated, skipped, failed } = progress;
@@ -72,18 +72,18 @@ export function ThemePreviewBatch({ themes, paletteFor, close }: Props) {
       </div>
       {phase === 'ready' ? <>
         <p id="stm-pb-note">{themes.length
-          ? '只给还没有预览图的主题生成聊天配色示意图，不会切换当前主题。'
+          ? '示意图只展示部分样式，不是实际截图。不会覆盖上传的图片，也不会切换主题。'
           : '还没有可处理的第三方主题。'}</p>
-        {!!themes.length && <p>主题多时可能要等一会儿。可随时停止，已生成的图会保留。</p>}
+        {!!themes.length && <p>主题较多时可能需要一会儿，可随时停止。</p>}
       </> : <>
         <div class="pb-status">
           <progress value={done} max={total || 1} aria-label="已处理主题" />
           <span>{done} / {total}</span>
         </div>
-        <p id="stm-pb-note">已生成 {generated} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
-        {phase === 'stopped' && <p>已保留生成的预览图，还有 {total - done} 套未处理。</p>}
-        {phase === 'error' && <p>请核对当前账号后再试。已生成的图会保留。</p>}
-        {phase === 'done' && !!failed && <p>部分预览图未能保存，请检查浏览器存储后重试。</p>}
+        <p id="stm-pb-note">样式示意图 {generated} 张 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
+        {phase === 'stopped' && <p>已保留生成的示意图，还有 {total - done} 套未处理。</p>}
+        {phase === 'error' && <p>请核对当前账号后再试。已生成的示意图会保留。</p>}
+        {phase === 'done' && !!failed && <p>部分示意图未能保存，请检查浏览器存储后重试。</p>}
       </>}
       <div class="pb-actions">
         <button type="button" autoFocus disabled={phase === 'stopping'} onClick={dismiss}>

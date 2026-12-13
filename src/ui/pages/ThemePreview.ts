@@ -2,7 +2,7 @@ import type {StTheme} from '../../look/look';
 import {isTrtHost} from '../../tools/trtThemeBatch';
 import {cacheThemePreview} from '../../tools/themePreviewThumb';
 import {previewStyle, type PreviewPalette} from './ThemePreviewStyle';
-import {previewDocument} from './ThemePreviewScenes';
+import {hasLens, lensPalette, nativeDocument} from './nativePreview';
 
 const heads = ['聊天','预设','角色选择'];
 export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|undefined, onClose:()=>void) {
@@ -10,7 +10,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   const dialog = document.createElement('dialog');
   dialog.dataset.stnThemePreview = '';
   dialog.setAttribute('aria-label','主题预览');
-  dialog.style.cssText = 'position:fixed!important;inset:0!important;margin:auto!important;padding:0!important;border:0!important;width:min(100vw,720px)!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;overflow:hidden!important;z-index:2147483647!important;background:#182535!important;transform:none!important';
+  dialog.style.cssText = 'position:fixed!important;inset:0!important;margin:auto!important;padding:0!important;border:0!important;width:min(100vw,1000px)!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;overflow:hidden!important;z-index:2147483647!important;background:#182535!important;transform:none!important';
   const host=document.createElement('div');
   host.style.cssText='all:initial!important;display:block!important;height:100%!important';
   dialog.append(host);
@@ -23,8 +23,8 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
     header button{text-align:left}header span{text-align:right;font-size:12px;color:var(--quiet,#b7c7d8)}nav{display:flex;padding:3px;border-radius:12px;margin:0 12px 10px;background:var(--track,#0003)}
     nav button{flex:1;border-radius:9px;min-height:34px}button[aria-pressed=true]{font-weight:600;background:var(--surface,#40556e)}
     iframe{display:block;border:0;flex:1;width:100%;min-height:0}
-    footer{padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;font-size:12px;color:var(--quiet,#c1d2e4)}
-  </style><section><header><button type="button" aria-label="返回主题详情">‹ 返回</button><b></b><span>仅预览</span></header><nav aria-label="预览场景"></nav><footer></footer></section>`;
+    section>p{flex:1;display:grid;place-items:center;text-align:center;margin:0 14px}footer{padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;font-size:12px;color:var(--quiet,#c1d2e4)}
+  </style><section><header><button type="button" aria-label="返回主题详情">‹ 返回</button><b></b><span>仅预览</span></header><nav aria-label="预览场景"></nav><p role="status"></p><footer></footer></section>`;
   const section=root.querySelector('section')!, footer=root.querySelector('footer')!, nav=root.querySelector('nav')!;
   // The native sample may include low-contrast / transparent colors. Keep navigation
   // independent of it, inheriting the user's active StarPort palette when available.
@@ -35,7 +35,9 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   }
   root.querySelector('b')!.textContent=theme.name+' · 预览';
   const back=root.querySelector('button')!;
-  let closed=false, cached=false;
+  const status=root.querySelector('p')!;
+  const lens = hasLens(theme);
+  let closed=false, cached=false, revision=0;
   const close=()=>{
     if (closed) return;
     closed=true;
@@ -48,25 +50,43 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   dialog.addEventListener('close',close);
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}e.stopPropagation()});
   dialog.addEventListener('click',e=>{e.stopPropagation(); if(e.target===dialog)close()});
-  function show(tab:number) {
+  async function show(tab:number) {
+    const pass = ++revision;
     for (const [i,b] of Array.from(nav.querySelectorAll('button')).entries()) b.setAttribute('aria-pressed',String(i===tab));
     section.querySelector('iframe')?.remove();
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox','');
+    status.style.display='grid';
+    status.textContent='正在载入酒馆示例…';
     frame.referrerPolicy='no-referrer';
     frame.title='酒馆示例 · '+heads[tab];
-    footer.textContent=!style.hasStyle?'未读到可预览的配色，当前仅显示示例。':style.custom?(style.cssApplied?'示例内容 · 不加载外部资源，仅预览静态样式':'仅预览主题配色，未载入额外样式'):'示例内容 · 不会切换当前主题';
+    footer.textContent=lens?'静态示例 · Lens '+lensPalette(theme).label+'配色 · 不加载外链':'静态示例 · 不加载外链或扩展，不切换当前主题';
     if (!('srcdoc' in frame) || !('sandbox' in frame)) {
-      footer.textContent='当前浏览器不支持隔离预览，请用新版浏览器打开。';
+      status.textContent='当前浏览器不支持隔离预览。';
       return;
     }
+    if (!lens && (!style.hasStyle || (style.custom && !style.cssApplied))) {
+      status.textContent=style.custom?'无法离线预览这套美化的样式。':'未读到可预览的主题数据。';
+      return;
+    }
+    let html: string;
+    try { html=await nativeDocument(theme,style.css,tab,trt); }
+    catch {
+      if (!closed && pass===revision) status.textContent='未能载入酒馆示例，点上方标签重试。';
+      return;
+    }
+    if (closed || pass!==revision || !dialog.isConnected) return;
     frame.onload=()=>{
-      if (closed || !frame.isConnected || cached || !style.hasStyle) return;
+      if (closed || pass!==revision || !frame.isConnected) return;
+      status.style.display='none';
+      if (cached || !style.hasStyle) return;
       cached=true;
       requestAnimationFrame(()=>{if (!closed) void cacheThemePreview(theme,style.palette).catch(()=>{});});
     };
-    frame.srcdoc=previewDocument(theme,style.css,tab,trt);
-    section.insertBefore(frame,footer);
+    try {
+      frame.srcdoc=html;
+      section.insertBefore(frame,footer);
+    } catch { status.textContent='无法打开隔离预览。'; }
   }
   heads.forEach((label,i)=>{
     const b=document.createElement('button'); b.type='button'; b.textContent=label;
