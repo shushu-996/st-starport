@@ -245,5 +245,5 @@ export function installCardLook(): void {
     toast('info', `全局美化已改好。这张卡用的是自己的美化「${lookLabel(name)}」，回首页才看得到。`, '美化');
   });
   // 在酒馆里保存了美化：重新读一遍，卡的美化用的也是新的
-  window.jQuery?.(document).on('click', '#ui-preset-save-button, #ui-preset-update-button', () => { setTimeout(() => { void loadThemes(); }, 1500); });
+  window.jQuery?.(document).on('click', '#ui-preset-save-button, #ui-preset-update-button', () => { setTimeout(() => { void loadThemes(true); }, 1500); });
 }

@@ -781,8 +781,8 @@ export function FontsTypoPanel() {
 
 export function PaletteRemapPanel() {
   void studioTick.value;
-  void loadThemes();
   const tName = !lookOn.value ? currentStTheme() : '';
+  useEffect(() => { if (tName && !stThemes.value.length) void loadThemes(); }, [tName]);
   const baseTheme = stThemes.value.find((x) => x.name === tName);
   const [seedHex, setSeedHex] = useState('#5b8def');
 
@@ -1368,7 +1368,7 @@ export function CoversAndTextsPanel() {
   const [pickingSlot, setPickingSlot] = useState<ScannedCssImage | null>(null);
   const tName = !lookOn.value ? currentStTheme() : '';
   // loadThemes 会写回 stThemes，不能在渲染时重复触发请求。
-  useEffect(() => { if (tName) void loadThemes(); }, [tName]);
+  useEffect(() => { if (tName && !stThemes.value.length) void loadThemes(); }, [tName]);
   const baseTheme = stThemes.value.find((x) => x.name === tName);
 
   if (!tName || !baseTheme) {

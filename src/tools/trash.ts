@@ -139,7 +139,7 @@ async function restore(items: Removed[]): Promise<string[]> {
     }
     restored.push(it.id);
   }
-  if (kind === 'theme') await loadThemes();
+  if (kind === 'theme') await loadThemes(true);
   return restored;
 }
 
@@ -200,7 +200,7 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
     // Native deletion has already succeeded. Neither a slow settings response
     // nor refreshing auxiliary views should hold up the undo bar or the button.
     stThemes.value = stThemes.value.filter((theme) => theme.source === 'builtin' || !removed.has(theme.name));
-    void loadThemes();
+    void loadThemes(true);
     try { after(kind); } catch (error) { console.warn('[StarMap] post-delete view refresh', error); }
     onRemoved?.(done.map((item) => item.id));
     return done.length;

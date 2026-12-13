@@ -485,7 +485,7 @@ export function ImportDialog() {
       const tabs = [...new Set(usable.map((i) => KIND_TAB[i.kind]).filter(Boolean))];
       if (tabs.length === 1 && sheetOpen.value) setGlobalTab(tabs[0]!);
       archiveVersion.value++;
-      if (usable.some((i) => i.kind === 'theme')) void loadThemes();
+      if (usable.some((i) => i.kind === 'theme')) void loadThemes(true);
       refreshStatus();
       closeImport();
     } finally {

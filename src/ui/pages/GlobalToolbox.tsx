@@ -1773,7 +1773,7 @@ function LooksPage() {
       }}
       locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
       extraOverflowItems={[
-        { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(); } },
+        { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
       ]}
       searchPlaceholder={`搜索 ${list.length} 个主题名称或作者…`}
     />

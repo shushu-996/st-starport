@@ -408,11 +408,14 @@ async function warnThirdParty(name: string): Promise<boolean> {
   return true;
 }
 
+let themeSelection = 0;
+
 /** Switch ST's UI theme (美化) by name; two looks at once fight, so the toolbox's own goes off. */
 export async function useStTheme(name: string): Promise<void> {
   const $ = window.jQuery;
   if (!$) return;
-  if (!(await warnThirdParty(name))) return;
+  const selection = ++themeSelection;
+  if (!(await warnThirdParty(name)) || selection !== themeSelection) return;
   switching = true;
   try { $('#themes').val(name).trigger('change'); } finally { switching = false; }
   if (lookOn.value) setLook(false);
@@ -445,8 +448,19 @@ export const themesLoading = signal(false);
 /** All theme files, read the same way ST reads them on start-up (no side effects). */
 let themeListRequest = 0;
 
-export async function loadThemes(): Promise<void> {
+let pendingThemes: Promise<void> | undefined;
+
+// 普通读取共享请求。导入、删除、保存后的刷新需要跳过改动前的在途请求。
+export function loadThemes(force = false): Promise<void> {
+  if (!force && pendingThemes) return pendingThemes;
   const request = ++themeListRequest;
+  pendingThemes = readThemes(request).finally(() => {
+    if (request === themeListRequest) pendingThemes = undefined;
+  });
+  return pendingThemes;
+}
+
+async function readThemes(request: number): Promise<void> {
   themesLoading.value = true;
   try {
     const res = await fetch('/api/settings/get', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' });
@@ -480,15 +494,31 @@ function plainTheme(): string | null {
   return (list.find((t) => t.name === 'Dark V 1.0' && !themeHasCss(t)) ?? list.find((t) => !themeHasCss(t)))?.name ?? null;
 }
 
-/** Turn the toolbox's own look on (optionally a given one of the three); if the ST theme in use carries its own CSS, switch to a plain one. */
+// Luker 的内置底版不可覆盖。同名用户主题的 value 不同，不能仅按名称选择。
+export function nativePlainTheme(options: ArrayLike<Pick<HTMLOptionElement, 'dataset' | 'disabled' | 'value'>>): string | null {
+  let fallback: string | null = null;
+  for (const option of Array.from(options)) {
+    if (option.disabled || option.dataset.themeSource !== 'builtin') continue;
+    const name = option.dataset.themeName || option.value;
+    if (name === 'Dark V 1.0') return option.value;
+    if (name === 'Dark Lite') fallback = option.value;
+  }
+  return fallback;
+}
+
 export async function useBuiltInLook(id?: string): Promise<void> {
-  if (id) settings().lookId = id;
+  const selection = ++themeSelection;
   if (stThemeHasCss()) {
-    if (!stThemes.value.length) await loadThemes();
-    const plain = plainTheme();
+    const native = nativePlainTheme(document.querySelector<HTMLSelectElement>('#themes')?.options ?? []);
+    if (!native && !stThemes.value.length) {
+      await loadThemes();
+      if (selection !== themeSelection) return;
+    }
+    const plain = native ?? plainTheme();
     const $ = window.jQuery;
     if (plain && $) { switching = true; try { $('#themes').val(plain).trigger('change'); } finally { switching = false; } }
   }
+  if (id) settings().lookId = id;
   setLook(true);
   themeTick.value++;
 }
@@ -502,6 +532,7 @@ export function watchStThemeSwitch(): void {
   if (!$) return;
   $(document).on('change', '#themes', () => {
     if (switching) return;
+    themeSelection++;
     themeTick.value++;
     // A preset can change the stylesheet without touching inline colors.
     queueSurfaceRefresh();
