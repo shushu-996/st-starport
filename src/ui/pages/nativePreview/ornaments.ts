@@ -1,4 +1,4 @@
-// A narrow subset of embedded, percent-encoded stationery decorations.
+// Static stationery decorations and small vector icons.
 // Parse inert XML only. Never mount/import nodes into the host or the example;
 // only an independently re-encoded PNG crosses the preview boundary.
 const svg = 'http://www.w3.org/2000/svg';
@@ -9,7 +9,8 @@ function allowed(key:string, v:string, tag:string) {
   if (numbers.has(key)) return scalar.test(v);
   switch (key) {
     case 'xmlns': return tag==='svg' && v===svg;
-    case 'viewBox': return tag==='svg' && /^0\s+0\s+\d{1,4}\s+\d{1,4}$/.test(v);
+    case 'viewBox': return tag==='svg' && /^0\s+0\s+\d{1,4}(?:\.\d{1,6})?\s+\d{1,4}(?:\.\d{1,6})?$/.test(v);
+    case 'transform': return /^translate\(\s*[-+]?\d{1,4}(?:\.\d{1,6})?(?:[ ,]+[-+]?\d{1,4}(?:\.\d{1,6})?)?\s*\)$/.test(v);
     case 'fill': case 'stroke': return /^(?:none|#[\da-f]{3,8})$/i.test(v);
     case 'id': return tag==='path' && /^[\w-]{1,60}$/.test(v);
     case 'href': return tag==='textPath' && /^#[\w-]{1,60}$/.test(v);
@@ -23,12 +24,35 @@ function allowed(key:string, v:string, tag:string) {
 
 export function ornamentSource(encoded:string) {
   if (encoded.length>32768) return;
-  const xml=decodeURIComponent(encoded);
-  if (/<[!?]|&(?!amp;)|[()\\]|(?:javascript|data):/i.test(xml) || !xml.startsWith('<svg ')) return;
+  return staticVector(decodeURIComponent(encoded));
+}
+
+// Resolve only simple editor-generated .class{fill:#hex} paints. Strip the
+// stylesheet before decoding. Never retain arbitrary selectors or CSS.
+function staticVector(xml:string) {
+  xml=xml.trim();
+  if (/<[!?]|&(?!amp;)|\\|(?:javascript|data):/i.test(xml) || !xml.startsWith('<svg ')) return;
   const root=new DOMParser().parseFromString(xml,'image/svg+xml').documentElement;
   const nodes=[root,...Array.from(root.querySelectorAll('*'))];
   if (root.localName!=='svg' || nodes.length>64 || (root.textContent?.length||0)>500) return;
+  const fills=new Map<string,string>();
+  for (const style of root.querySelectorAll('style')) {
+    if (style.namespaceURI!==svg || style.attributes.length || style.children.length) return;
+    const unknown=(style.textContent||'').replace(/\.([\w-]{1,64})\s*\{\s*fill\s*:\s*(#[\da-f]{3,8})\s*;?\s*\}/gi,
+      (_,name,paint)=>{fills.set(name,paint);return '';});
+    if (unknown.trim()) return;
+    style.remove();
+  }
+  root.removeAttribute('id');
+  root.removeAttribute('data-name');
   for (const node of nodes) {
+    if (node.tagName==='style') continue;
+    if (node.hasAttribute('class')) {
+      const paint=fills.get(node.getAttribute('class')!);
+      if (!paint) return;
+      node.removeAttribute('class');
+      node.setAttribute('fill',paint);
+    }
     if (node.namespaceURI!==svg || !shapes.has(node.tagName) || (node!==root && node.tagName==='svg')) return;
     for (const a of Array.from(node.attributes)) {
       if (!allowed(a.name,a.value,node.tagName)) return;
@@ -36,12 +60,16 @@ export function ornamentSource(encoded:string) {
   }
   const [, ,w,h]=(root.getAttribute('viewBox')||'').split(/\s+/).map(Number);
   if (!(w>0&&h>0&&w<=512&&h<=512)) return;
-  root.setAttribute('width',String(2*w));root.setAttribute('height',String(2*h));
-  return {src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(root)),w:2*w,h:2*h};
+  const width=Math.ceil(w*2),height=Math.ceil(h*2);
+  root.setAttribute('width',String(width));root.setAttribute('height',String(height));
+  return {src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(root)),w:width,h:height};
 }
 
-async function raster(encoded:string, signal:AbortSignal) {
-  const shape=ornamentSource(encoded);
+export async function rasterVector(data:Uint8Array,signal:AbortSignal) {
+  if (data.length>32768 || signal.aborted) return;
+  return raster(staticVector(new TextDecoder('utf-8',{fatal:true}).decode(data)),signal);
+}
+async function raster(shape:ReturnType<typeof ornamentSource>, signal:AbortSignal) {
   if (!shape || signal.aborted) return;
   const image=new Image();
   image.referrerPolicy='no-referrer';
@@ -68,7 +96,7 @@ export async function inlineOrnaments(css:string, signal:AbortSignal) {
   for (const [i,encoded] of entries.entries()) {
     if (signal.aborted) break;
     try {
-      const png=await raster(encoded,signal);
+      const png=await raster(ornamentSource(encoded),signal);
       if (png) {vars+='--stn-preview-art-'+i+':url("'+png+'");';loaded++;}
     } catch { /* A bad ornament must not prevent the remaining sheet from loading. */ }
   }

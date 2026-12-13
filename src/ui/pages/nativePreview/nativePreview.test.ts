@@ -1,9 +1,18 @@
 import {describe,expect,it} from 'vitest';
 import {nativeDocument} from './index';
 import {previewStyle} from '../ThemePreviewStyle';
+import {staticDeclaration} from '../ThemePreviewCss';
 
 describe('offline host samples', () => {
   for (const trt of [false,true]) {
+    it('shows just one closed synthetic header for decorated themes on '+(trt?'TRT':'Luker'),async()=>{
+      const t={name:'sample'};
+      const page=await nativeDocument(t,'.mes_reasoning_header::after{content:var(--caption)}',0,trt);
+      expect(page.match(/class="mes reasoning"/g)).toHaveLength(1);
+      expect(page).toMatch(/class="mes reasoning"[^>]*mesid="0" is_user="false"/);
+      expect(page.match(/<details class="mes_reasoning_details" data-state="done" data-has-content="true" inert>/g)).toHaveLength(1);
+      expect(await nativeDocument(t,'.mes_reasoning_header{color:red}',0,trt)).not.toContain('class="mes reasoning"');
+    });
     it('keeps authentic ' + (trt?'TRT':'Luker') + ' controls and isolates the fixtures',async()=>{
       const theme={name:'private-title',custom_css:'@import "https://excluded.invalid";',chat_display:1, avatar_style:3,
         builtin_stylesheet:'css/themes/lens.css',main_text_color:'#d3d3d3',secret:'private-value'};
@@ -42,6 +51,17 @@ describe('offline host samples', () => {
     expect(page).not.toContain('--lt-radius:');
     expect(page).toContain('--sheldWidth:50vw');
   });
+});
+
+it('accepts only LF escapes in whole quoted captions, never other escapes or resources',()=>{
+  for (const key of ['content','--caption']) {
+    for (const s of ['"昼\\a夜"',"'one\\A two'",'"A\\00000AB"']) expect(staticDeclaration(key,s)).toBe(true);
+    for (const s of ['"a\\ab"','"\\61"','"\\a \\00"','"\\a" "b"','"\\a \\22"','"\\a </style>"','"\\a url(x)"',
+      '"\\a https://test.invalid"','"\\a /*comment*/"','\\a unquoted','"\\a '+'a'.repeat(512)+'"']) {
+      expect(staticDeclaration(key,s)).toBe(false);
+    }
+  }
+  expect(staticDeclaration('background','"a\\a b"')).toBe(false);
 });
 
 it('limits display-only CSP exceptions to exact HTTPS raster paths and keeps snapshots local',async()=>{

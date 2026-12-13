@@ -111,3 +111,12 @@ it('restores bundled media glyphs without retaining arbitrary private icons',()=
   expect(r.css).toContain('content:"\uf04b";font-family:"StarPort Symbols"!important');
   expect(r.css).not.toContain('\ueac4');
 });
+
+it('resolves author icon families against the local subset, including grouped rules',()=>{
+  fixture(rule('.controls::before, .tool::before',{'font-family':'"Font Awesome 6 Free", sans-serif'}),
+    rule('.tool::before',{content:'"\uf025"'}),rule('.book::before',{content:'"\uf518"'}),
+    rule('.ink::before',{content:'"\uf56b"'}));
+  const r=previewStyle({name:'test',custom_css:'fixture'});
+  expect(r.css).toContain('font-family:"StarPort Symbols", sans-serif');
+  for (const glyph of ['\uf025','\uf518','\uf56b']) expect(r.css).toContain('content:"'+glyph+'"');
+});

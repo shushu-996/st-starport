@@ -170,3 +170,40 @@ describe('mixed photo and font queues',()=>{
     expect(result.displayImages).toEqual([]);
   });
 });
+
+describe('static vector masks',()=>{
+  const icon=image.replace('a.png','icon.svg');
+  const mask=':root{--icon:url('+icon+')}';
+  it('never exposes a rejected SVG to the direct viewer, even when a photo can fall back',async()=>{
+    const photo=image.replace('a.png','cover.jpg');
+    vi.stubGlobal('fetch',async()=>{throw new TypeError('denied')});
+    const r=await loadPreviewAssets(mask+'p{background:url('+photo+')}',new AbortController().signal);
+    expect(r.displayImages).toEqual([{url:photo,slot:1}]);
+    expect(r.css).toContain('--icon:none');
+    expect(r.css+r.fonts).not.toContain('https:');
+  });
+  it('rejects mismatched, oversized and non-static XML before it reaches a decoder',async()=>{
+    const parse=vi.fn();
+    vi.stubGlobal('DOMParser',parse);
+    for (const [type,body] of [
+      ['image/png','<svg viewBox="0 0 10 10"/>'],
+      ['image/svg+xml','<svg '+ ' '.repeat(32768)+'/>'],
+      ['image/svg+xml','<!DOCTYPE svg><svg viewBox="0 0 10 10"/>'],
+    ]) {
+      vi.stubGlobal('fetch',async()=>response(new TextEncoder().encode(body),type));
+      const r=await loadPreviewAssets(mask,new AbortController().signal);
+      expect(r.imageCount).toBe(0);
+      expect(r.displayImages).toEqual([]);
+    }
+    expect(parse).not.toHaveBeenCalled();
+  });
+  it('admits a larger CJK font sheet while retaining a per-sheet limit',async()=>{
+    for (const size of [290000,400000]) {
+      const request=vi.fn(async(url:string)=>url===sheet ?
+        response(new TextEncoder().encode(face.padEnd(size)),'text/css') : response(png,'image/png'));
+      vi.stubGlobal('fetch',request);
+      await loadPreviewAssets('@import "'+sheet+'";',new AbortController().signal);
+      expect(request).toHaveBeenCalledTimes(size===290000?2:1);
+    }
+  });
+});

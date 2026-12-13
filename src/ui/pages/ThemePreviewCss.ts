@@ -34,9 +34,14 @@ function inlinePhoto(value:string) {
 // Only single icons present in both local preview fonts (including the
 // bundled media subset) may replace a native icon. Never load author fonts
 // for an unknown private glyph or replace a working icon with a tofu box.
-const localIcon = /^"[\ue209\ue494\ue55d\ue561\uf001\uf002\uf004\uf008\uf009\uf00c\uf00d\uf023\uf024\uf02e\uf031\uf03e\uf044\uf048\uf049\uf04a\uf04b\uf04c\uf04d\uf04e\uf050\uf051\uf053\uf054\uf058\uf059\uf05a\uf061\uf062\uf06a\uf06e\uf070\uf071\uf074\uf077\uf078\uf09c\uf0a1\uf0c1\uf0c5\uf0c6\uf0c7\uf0c9\uf0ca\uf0eb\uf0ed\uf118\uf11e\uf126\uf13a\uf141\uf142\uf15c\uf1ab\uf1b3\uf1d8\uf1da\uf1de\uf1f8\uf1fc\uf21b\uf234\uf28d\uf2bb\uf2ed\uf2f6\uf303\uf31e\uf4fe\uf509\uf521\uf558\uf560\uf56e\uf56f\uf58d\uf682\uf6e2\uf78c\uf87c]"$/;
+const localIcon = /^"[\ue209\ue494\ue55d\ue561\uf001\uf002\uf004\uf008\uf009\uf00c\uf00d\uf023\uf024\uf025\uf02e\uf031\uf03e\uf044\uf048\uf049\uf04a\uf04b\uf04c\uf04d\uf04e\uf050\uf051\uf053\uf054\uf058\uf059\uf05a\uf061\uf062\uf06a\uf06e\uf070\uf071\uf074\uf077\uf078\uf09c\uf0a1\uf0c1\uf0c5\uf0c6\uf0c7\uf0c9\uf0ca\uf0eb\uf0ed\uf118\uf11e\uf126\uf13a\uf141\uf142\uf15c\uf1ab\uf1b3\uf1d8\uf1da\uf1de\uf1f8\uf1fc\uf21b\uf234\uf28d\uf2bb\uf2ed\uf2f6\uf303\uf31e\uf4fe\uf509\uf518\uf521\uf558\uf560\uf56b\uf56e\uf56f\uf58d\uf682\uf6e2\uf78c\uf87c]"$/;
 export function staticDeclaration(key:string, value:string):boolean {
   if (!properties.test(key) || key.length>120 || !value || value.length>1500) return false;
+  // CSSOM serializes line breaks in captions as \a. Ignore only LF escapes
+  // inside a single quoted string for validation; the original is emitted.
+  if ((key==='content'||key.startsWith('--')) && value.length<=512 && /^(?:"[^"\r\n\f]*"|'[^'\r\n\f]*')$/.test(value)) {
+    value=value.replace(/\\(?:00000a|0{0,4}a(?![a-f0-9]))/gi,' ');
+  }
   if (/[{};<>@\\\x00-\x08\x0b\x0e-\x1f]/.test(value) || /\/\*|\*\/|:\/\/|(?:javascript|data|blob):/i.test(value)) return false;
   if (key==='content' && /[\ue000-\uf8ff]/.test(value)) return localIcon.test(value);
   for (const m of value.matchAll(/([\w\u0080-\uffff-]+)\s*\(/g)) {
@@ -81,6 +86,12 @@ export function staticThemeCss(source:string) {
           if (!staticDeclaration(k,v)) {
             if (photos>=4 || !(k==='background-image'||k==='background'||/^--[\w-]{1,80}$/.test(k)) || !inlinePhoto(v)) continue;
             photos++;
+          }
+          // In the isolated example, author icon rules cannot find the host's
+          // Font Awesome face. Point its solid family at our bundled subset.
+          if (k==='font-family' && /::?before|::?after/.test(sel) && /"Font Awesome [56] Free"/i.test(v)) {
+            declarations.push(k+':'+v.replace(/"Font Awesome [56] Free"/gi,'"StarPort Symbols"')+(style.getPropertyPriority(k)?'!important':''));
+            continue;
           }
           if (isRoot && k.startsWith('--SmartTheme')) colors.set(k,v);
           declarations.push(k+':'+v+(style.getPropertyPriority(k)?'!important':''));

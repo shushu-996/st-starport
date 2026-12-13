@@ -14,7 +14,7 @@ bundled.
 * Font Awesome Free 6.5.2 / 6.7.2, © 2024 Fonticons, Inc. [License](FA-LICENSE.txt):
   CSS code MIT; solid icon webfont SIL OFL 1.1. Reduced to the glyphs used
   by these fixtures, renamed StarPort Symbols. extraSymbols.css.txt adds
-  ten media and decoration symbols from the same TauriTavern 2.5.1 solid
+  thirteen media and decoration symbols from the same TauriTavern 2.5.1 solid
   font, renamed StarPort Symbols Extras. No installed fonts are read.
 
 Each .html.txt is a non-executable fragment, not an application page.

@@ -1,11 +1,13 @@
 // Deliberately separate from the theme list, batch renderer and host networking.
 // This is a browser CORS fetch, never a native HTTP bridge or server proxy.
+import { rasterVector } from './ornaments';
 import { previewCssLimit } from '../ThemePreviewCss';
 
 const MiB = 1024 * 1024;
 export const maxImages = 24;
 const maxOrigins = 3, fontParts = 6, maxSheets = 4;
-const imageType = /\.(?:png|jpe?g)$/i;
+const vectorType = /\.svg$/i;
+const imageType = /\.(?:png|jpe?g|svg)$/i;
 const cssType = /\.css$/i;
 type Asset = { url:string; font:boolean; slot:number };
 type Plan = { urls:Map<string,Asset>; hosts:Set<string>; skipped:number; missingFont:boolean; missingImage:boolean };
@@ -220,7 +222,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
   }
   const retry:Asset[]=[];
   function displayOnly(a:Asset) {
-    if (!signal.aborted) displayImages.push({url:a.url,slot:a.slot});
+    if (!signal.aborted && !vectorType.test(a.url)) displayImages.push({url:a.url,slot:a.slot});
   }
   let fonts='';
   async function worker(preferFont=false, retrying=false) {
@@ -229,7 +231,7 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
       if (!a) return;
       try {
         if (a.font) {
-          const sheet=await read(a.url,/^text\/css$/,256*1024,fontBudget,control.signal);
+          const sheet=await read(a.url,/^text\/css$/,384*1024,fontBudget,control.signal);
           if (!sheet) continue;
           let used=false;
           for (const f of fontCandidates(new TextDecoder().decode(sheet.data),a.url)) {
@@ -245,6 +247,14 @@ export async function loadPreviewAssets(raw:string, signal:AbortSignal, displaye
             } catch { /* A missing subset leaves system fallback glyphs. */ }
           }
         } else {
+          // Vector files require readable bytes, even in the full viewer.
+          // Never pass a remote SVG through a direct-display fallback.
+          if (vectorType.test(a.url)) {
+            const icon=await read(a.url,/^image\/svg\+xml$/,32768,imageBudget,control.signal);
+            const png=icon && await rasterVector(icon.data,control.signal);
+            if (png) images.set(a.url,'url("'+png+'")');
+            continue;
+          }
           const file=await read(a.url,/^image\/(?:png|jpeg)$/,3*MiB,imageBudget,control.signal,
             ()=>displayOnly(a),retrying ? undefined : ()=>retry.push(a));
           if (file && staticImage(file.data,file.type)) {

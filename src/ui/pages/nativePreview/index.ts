@@ -40,7 +40,14 @@ export async function nativeDocument(t: StTheme, css: string, tab: number, trt: 
     trt ? import('./trt') : import('./luker'),
     hasLens(t) ? import('./lens.css.txt?raw').then(m => m.default) : '',
   ]);
-  const body = host.body.replace('__MODE__', classes(t))
+  // Some themes put artwork or captions on the collapsed reasoning header.
+  // Give only the first synthetic assistant row that state. No chat data.
+  let sample = host.body;
+  if (/\.mes_reasoning_(?:header(?:_block|_title)?|summary|details)::?(?:before|after)\b/.test(css)) {
+    sample = sample.replace('<div class="mes"', '<div class="mes reasoning" data-reasoning-state="done"')
+      .replace('<details class="mes_reasoning_details">', '<details class="mes_reasoning_details" data-state="done" data-has-content="true" inert>');
+  }
+  const body = sample.replace('__MODE__', classes(t))
     .replace('__INPUT__', t.compact_input_area ? 'compact' : '')
     .replaceAll('__LEFT__', tab === 1 ? 'open' : 'closed')
     .replaceAll('__RIGHT__', tab === 2 ? 'open' : 'closed')
