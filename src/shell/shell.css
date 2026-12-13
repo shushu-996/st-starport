@@ -6,6 +6,12 @@
    这样能稳定压过主题里 `#top-settings-holder #…` 一类的规则。
    ===================================================================== */
 
+/* TauriTavern already fixes the mobile body. Avoid a second fixed layer
+   that can cause taps on the gallery to miss the sheet. */
+@media screen and (max-width: 1000px) {
+  html.stn-trt-sheet-open #stn-shell-root > .stn-sheet { position: absolute; }
+}
+
 .stn-left, .stn-nav { display: none; }
 .stn-sheet-head { display: none; }
 /* 魔法棒菜单：原版界面里显示「打开星航三栏界面」，三栏界面里显示「关闭星航三栏界面」 */

@@ -7,6 +7,7 @@
  * 5. 纯前端 PKZIP 解包器（兼容中央目录与流式 Data Descriptor，支持 Store 与 Deflate-raw）；
  * 6. ComfyUI 工作流占位符安全注入。
  */
+import type { NaiGenerationRecord } from './naiHistory';
 import type { AppearanceAnchor, IllustBackendId, IllustConfig, NaiUcPresetId, StyleBoundRecipe, StylePreset } from '../st/st';
 import {
   buildComicRandomDirectorNote,
@@ -113,6 +114,7 @@ export interface IllustrationVersion {
   assembled: AssembledPrompt;
   /** NovelAI 生图本次实际消耗的 Anlas 与 V5 电量快照 */
   naiSpend?: NaiGenerationSpend;
+  naiHistory?: NaiGenerationRecord;
 }
 
 export interface BonusIllustrationMeta {
@@ -143,6 +145,7 @@ export interface MessageIllustration {
   assembled: AssembledPrompt;
   /** NovelAI 生图本次实际消耗的 Anlas 与 V5 电量快照 */
   naiSpend?: NaiGenerationSpend;
+  naiHistory?: NaiGenerationRecord;
   /** 生成该插图时绑定的消息 Swipe 序号（防止向右滑 Roll 新回复时旧图串到新 Swipe） */
   swipeId?: number;
   /** 生成该插图时所在楼层正文的轻量指纹（防止原地重新生成整楼正文后残留旧图） */
@@ -3276,6 +3279,8 @@ function expandIllustrationGalleryEntries(
         item: {
           ...item,
           ...v,
+          naiHistory: v.naiHistory,
+          naiSpend: v.naiSpend,
           id: `${item.id}::v${vIdx}`,
           versions: undefined,
           activeVersionIndex: undefined,
@@ -3308,6 +3313,7 @@ function stripHeavyFieldsForGalleryArchive(item: MessageIllustration): MessageIl
       refImages: undefined,
     },
     ...(item.naiSpend ? { naiSpend: item.naiSpend } : {}),
+    ...(item.naiHistory ? { naiHistory: item.naiHistory } : {}),
     ...(item.bonusMeta ? { bonusMeta: item.bonusMeta } : {}),
   };
 }

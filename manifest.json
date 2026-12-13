@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.3.2-test.168.js",
-  "css": "dist/style-3.3.2-test.168.css",
+  "js": "dist/entry-3.3.2-test.169.js",
+  "css": "dist/style-3.3.2-test.169.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.3.2-test.168",
+  "version": "3.3.2-test.169",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星港的扩展功能设置不再悬浮显示切换栏，原生扩展抽屉保持不变。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 调整了护眼暖纸配色，Luker 可批量备份删除第三方主题，星绘可按版本查看 NAI 生成参数和 Vibe，修复 TRT 部分页面点不动的问题。"
 }

@@ -17,7 +17,7 @@ import { setGlobal, trueGlobalWorlds } from '../../tools/env/setup';
 import { refreshEnv } from '../../tools/env/env';
 import { currentBookScopes } from '../../tools/flow/capture';
 import { compareVersions, renameSeries, setSeries, setSeriesBatch, sourceFor, sourcesTick, suggestSeries, updateSource, type SourceKind } from '../../tools/sources';
-import { trash, TRASH_LABEL, type TrashKind } from '../../tools/trash';
+import { trash, trashOrganizedThemes, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { openImport } from '../quickImport';
 import { NavRow, Tag } from '../common';
 import { MoreMenu } from '../Menu';
@@ -1124,10 +1124,12 @@ export function LazyFolderList({
     if (!ok) return;
     setBusy(true);
     try {
-      await trash(kind, deletable, (removed) => {
-        for (const n of removed) updateSource(kind, n, { author: '', links: [], series: '', version: '', notes: '' });
+      const finish = (removed: string[]) => {
+        for (const n of removed) updateSource(kind, n, { author: '', links: [], series: '', version: '', notes: '', ...(kind === 'theme' ? { importedAt: undefined } : {}) });
         setPicked((cur) => cur.filter((n) => !removed.includes(n)));
-      });
+      };
+      if (kind === 'theme') await trashOrganizedThemes(deletable, finish, kept);
+      else await trash(kind, deletable, finish);
     } finally {
       setBusy(false);
     }

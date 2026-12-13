@@ -29,7 +29,7 @@ export const ACCENTS: { id: string; label: string; color: string }[] = [
 export const LOOKS: { id: string; label: string; desc: string; preview: { canvas: string; panel: string; text: string; sub: string } }[] = [
   { id: 'dark', label: '午夜深海', desc: '苹果风冷调午夜深色，干净克制不刺眼', preview: { canvas: '#0d1117', panel: '#181f2c', text: '#edf0f6', sub: '#8e9bb2' } },
   { id: 'light', label: '纯净浅昼', desc: '浅灰衬白，层次清晰', preview: { canvas: '#f5f5f5', panel: '#ffffff', text: '#1a1a1a', sub: '#606060' } },
-  { id: 'warm', label: '护眼暖纸', desc: '暖黄纸色，长篇久看不累', preview: { canvas: '#f4ecd8', panel: '#faf4e4', text: '#3b2f22', sub: '#8d7c63' } },
+  { id: 'warm', label: '护眼暖纸', desc: '暖黄纸色，长篇久看不累', preview: { canvas: '#faf7f0', panel: '#faf7f0', text: '#2e251c', sub: 'rgba(46, 37, 28, 0.72)' } },
 ];
 export const lookId = signal('dark');
 
@@ -53,8 +53,23 @@ export const derivedAccent = signal<string | null>(null);
 /** 对白颜色（core/quote.ts 的 id），null = 不上色。 */
 export const quoteId = signal<string | null>(null);
 
+function effectiveLookId(): string {
+  const ov = lookOverride.value;
+  return ov && LOOKS.some((l) => l.id === ov) ? ov : lookId.value;
+}
+
+export function warmLookShown(): boolean {
+  return lookShown() && effectiveLookId() === 'warm';
+}
+
+/** 内置主题小样和实际主题共用。点缀金用于图标，自动强调色还用于小字，需要更深一些。 */
+export function builtInAutoAccent(look: string): string {
+  return look === 'warm' ? '#80540a' : ACCENTS[0].color;
+}
+
 export function accentColor(id = accentId.value): string {
-  if (id === AUTO_ACCENT_ID && !lookShown() && derivedAccent.value) {
+  if (id === AUTO_ACCENT_ID && lookShown()) return builtInAutoAccent(effectiveLookId());
+  if (id === AUTO_ACCENT_ID && derivedAccent.value) {
     return derivedAccent.value;
   }
   return (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).color;
@@ -66,8 +81,7 @@ export function applyLook(): void {
   accentId.value = s.accent ?? AUTO_ACCENT_ID;
   lookId.value = LOOKS.some((l) => l.id === s.lookId) ? s.lookId! : 'dark';
   // 这张卡专用星航自带美化的某一套：页面上用它，设置里的 lookId 不动
-  const ov = lookOverride.value;
-  const eff = ov && LOOKS.some((l) => l.id === ov) ? ov : lookId.value;
+  const eff = effectiveLookId();
   const root = document.documentElement;
   const shown = lookShown();
   root.classList.toggle('stn-look', shown);

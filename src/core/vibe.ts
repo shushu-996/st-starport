@@ -29,6 +29,8 @@ export const CHATU8_SETTINGS_KEY = 'st-chatu8';
 export interface NaiVibeEncodingEntry {
   encoding: string;
   infoExtracted: number;
+  /** A missing imported value is defaulted for compatibility, not a known encoding setting. */
+  extractionUnknown?: boolean;
 }
 
 export type NaiVibeEncodings = Record<string, NaiVibeEncodingEntry>;
@@ -144,9 +146,12 @@ function parseSingleVibeObject(obj: Record<string, unknown>, fallbackName = '导
       const encoding = typeof first?.encoding === 'string' ? first.encoding.trim() : '';
       if (encoding) {
         const params = (first?.params && typeof first.params === 'object' ? first.params : {}) as Record<string, unknown>;
+        const raw = params.information_extracted;
+        const info = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
         encodings[modelKey] = {
           encoding,
-          infoExtracted: clampInfoExtracted(params.information_extracted, 1),
+          infoExtracted: clampInfoExtracted(raw, 1),
+          ...(!(info >= 0.01 && info <= 1) && { extractionUnknown: true }),
         };
       }
     }
@@ -220,7 +225,7 @@ export function buildNaiv4vibeJson(vibe: Pick<VibeItem, 'id' | 'name' | 'strengt
     encodings[modelKey] = {
       [VIBE_ENCODING_KEY]: {
         encoding: enc.encoding,
-        params: { information_extracted: clampInfoExtracted(enc.infoExtracted, 1) },
+        params: enc.extractionUnknown ? {} : { information_extracted: clampInfoExtracted(enc.infoExtracted, 1) },
       },
     };
   }

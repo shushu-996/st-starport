@@ -78,6 +78,7 @@ import { openNaiInspector } from './naiInspect';
 import { downloadCleanImage, downloadOriginalImage } from './cleanDownload';
 import { Tag } from '../../ui/common';
 import { MoreMenu, type MoreItem } from '../../ui/Menu';
+import { GenerationRecord } from '../../ui/GenerationRecord';
 import { NaiQuotaBar } from '../../ui/NaiQuotaBar';
 
 const BTN_CLS = 'stm-mes-illust-btn';
@@ -1041,6 +1042,7 @@ export function IllustLightbox() {
             </small>
           </div>
           <div class="stm-lightbox-btns">
+            <GenerationRecord key={liveItem.imageUrl} url={liveItem.imageUrl} item={liveItem} />
             <button
               type="button"
               class="stn-btn stn-btn-small"

@@ -54,6 +54,14 @@ function muteThemeSuccess(key: string, field: 'toast-message' | 'toast-title', n
 
 let deleting = false;
 
+/** Serialize native actions with StarPort's by-name organizer. */
+export async function withThemeDeleteLock(run: () => Promise<void>): Promise<boolean> {
+  if (deleting) return false;
+  deleting = true;
+  try { await run(); return true; }
+  finally { deleting = false; }
+}
+
 /** Let the host remove both the file and its private runtime registry entry.
  * Native confirmation is intentionally not bypassed, and we never fall back
  * to deleting the file ourselves if the native action cannot be verified. */

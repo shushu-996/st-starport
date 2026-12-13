@@ -79,6 +79,8 @@ export function SheetHost() {
   useEffect(() => {
     document.body.classList.toggle('stn-sheet-open', open);
     if (!open) return;
+    const trt = Boolean((window as { __TAURITAVERN__?: unknown }).__TAURITAVERN__);
+    if (trt) document.documentElement.classList.add('stn-trt-sheet-open');
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const sheet = sheetRef.current;
@@ -90,6 +92,7 @@ export function SheetHost() {
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.classList.remove('stn-sheet-open');
+      if (trt) document.documentElement.classList.remove('stn-trt-sheet-open');
     };
   }, [open]);
 

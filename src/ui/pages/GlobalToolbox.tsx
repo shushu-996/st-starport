@@ -152,7 +152,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  ACCENTS, AUTO_ACCENT_ID, accentId, currentStTheme, derivedAccent, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  ACCENTS, AUTO_ACCENT_ID, accentColor, accentId, builtInAutoAccent, currentStTheme, warmLookShown, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1431,7 +1431,7 @@ function LookCard({ l }: { l: (typeof LOOKS)[number] }) {
         <span class="stn-lookcard-panel" style={{ background: p.panel }}>
           <i style={{ background: p.text }} />
           <i style={{ background: p.sub }} />
-          <b style={{ background: 'var(--stnd-accent)' }} />
+          <b style={{ background: accentId.value === AUTO_ACCENT_ID ? builtInAutoAccent(l.id) : 'var(--stnd-accent)' }} />
         </span>
       </span>
       <span class="stn-lookcard-name">{l.label}{on && <i class="fa-solid fa-check" aria-label="正在用" />}</span>
@@ -1613,6 +1613,7 @@ function LooksPage() {
   const savedProfiles = allLookProfiles();
   const cur = currentStTheme();
   const builtIn = lookOn.value;
+  const showAutoAccent = !builtIn || warmLookShown();
   const back = GLOBAL_TAB_LABELS.looks;
   const curLook = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
   const orgCtrl = useOrganize('theme');
@@ -1871,21 +1872,21 @@ function LooksPage() {
                 </div>
                 <div class="stn-look-accents">
                   <small>强调色</small>
-                  {!builtIn && (
+                  {showAutoAccent && (
                     <button
                       type="button"
                       class={`stn-accent-dot stn-accent-auto ${accentId.value === AUTO_ACCENT_ID ? 'on' : ''}`}
                       title="自动跟随当前主题色调"
                       aria-label="自动跟随当前主题色调"
                       aria-pressed={accentId.value === AUTO_ACCENT_ID}
-                      style={{ '--c': derivedAccent.value ?? ACCENTS[0].color }}
+                      style={{ '--c': accentColor(AUTO_ACCENT_ID) }}
                       onClick={() => setAccent(AUTO_ACCENT_ID)}
                     >
                       <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />
                     </button>
                   )}
                   {ACCENTS.map((a) => {
-                    const isOn = builtIn && accentId.value === AUTO_ACCENT_ID
+                    const isOn = !showAutoAccent && accentId.value === AUTO_ACCENT_ID
                       ? a.id === ACCENTS[0].id
                       : accentId.value === a.id;
                     return (

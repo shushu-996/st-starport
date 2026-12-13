@@ -1,0 +1,43 @@
+/* Record details use the active StarPaint sheet tokens, including third-party themes. */
+dialog.sp-im-sheet.sp-rg-lightbox .sp-lb-dock .sp-im-link.sp-gr-entry {
+  height:36px; padding:0 12px; gap:6px; border-radius:22px; background:var(--im-tint); font-size:13px;
+}
+dialog.sp-im-sheet.sp-gr {
+  max-height:78vh; max-height:78dvh; max-width:540px; border-radius:23px 23px 0 0;
+  background:var(--im-card); font-size:14px; line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.sp-gr .sp-gr-head { padding:9px 10px 11px 18px; flex:none; touch-action:pan-x; }
+.sp-gr .sp-gr-head::before { content:""; display:block; width:38px; height:4px; margin:0 auto 8px; border-radius:8px; background:var(--im-sub); opacity:.35; }
+.sp-gr .sp-gr-head strong { font-size:18px; }
+.sp-gr .sp-gr-head .sp-im-link { color:var(--im-sub); width:38px; height:40px; font-size:16px; }
+.sp-gr .sp-gr-versions { display:flex; align-items:center; white-space:nowrap; font-size:12px; flex:none; }
+.sp-gr .sp-gr-versions .sp-im-link { color:var(--im-blue); font-size:22px; }
+.sp-gr small { display:block; color:var(--im-sub); font-size:12px; font-weight:400; }
+.sp-gr .sp-im-seg { flex:none; margin:0 17px; }
+.sp-gr.sp-im-sheet .sp-im-seg > button { height:34px; font-size:14px; }
+.sp-gr.sp-im-sheet .sp-im-seg > button[aria-pressed=true] { color:var(--im-blue); }
+.sp-gr .sp-gr-body {
+  min-height:0; height:min(50vh,415px); height:min(50dvh,415px);
+  overflow:auto; overscroll-behavior:contain; padding:0 18px calc(20px + env(safe-area-inset-bottom,0px)); scrollbar-width:thin;
+}
+.sp-gr .sp-gr-body .sp-im-between { margin:17px 0 10px; font-size:15px; }
+.sp-gr .sp-gr-body .sp-im-link { min-height:32px; padding-inline:6px; font-size:14px; }
+.sp-gr .sp-gr-body p { margin:12px 0; white-space:pre-wrap; line-height:1.7; user-select:text; }
+.sp-gr .sp-gr-note { background:var(--im-soft); border-radius:10px; padding:11px 13px; }
+.sp-gr .sp-gr-body table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; background:none; }
+.sp-gr .sp-gr-body th { color:var(--im-sub); font-size:12px; font-weight:400; padding:0 0 7px; text-align:left; }
+.sp-gr .sp-gr-body td { padding:12px 0; font-size:14px; border-top:1px solid var(--im-line); }
+.sp-gr .sp-gr-body :is(th,td):not(:first-child) { text-align:right; width:25%; }
+.sp-gr .sp-gr-body td span { color:var(--im-sub); font-size:12px; margin-right:8px; }
+.sp-gr .sp-gr-body td b { color:var(--im-blue); }
+.sp-gr dl { display:grid; gap:11px; padding:13px 0; margin:0; border-top:1px solid var(--im-line); }
+.sp-gr dl div { display:flex; justify-content:space-between; gap:18px; }
+.sp-gr dt { color:var(--im-sub); flex:none; }
+.sp-gr dd { text-align:right; margin:0; user-select:text; }
+@media (max-width:359px) {
+  .sp-gr .sp-gr-head .sp-im-between { gap:2px; }
+  .sp-gr .sp-gr-head .sp-im-link { width:32px; }
+  .sp-gr .sp-gr-head small { font-size:11px; }
+}
+@media (max-height:480px) { dialog.sp-im-sheet.sp-gr { max-height:94dvh; } }
+@media (min-width:700px) { dialog.sp-im-sheet.sp-gr { margin:auto; inset:0; border-radius:22px; } }

@@ -13,7 +13,8 @@ import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
-import { deleteNativeTheme, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
+import { runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
+import { deleteNativeTheme, withThemeDeleteLock, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
 import { showThemeUndo } from '../ui/themeUndoNotice';
 
 export type TrashKind = 'preset' | 'world' | 'theme' | 'regex';
@@ -38,12 +39,17 @@ function toBase64(text: string): string {
   return btoa(bin);
 }
 
-async function backup(kind: TrashKind, items: Removed[]): Promise<string> {
+async function backup(kind: TrashKind, items: Removed[], verify = false): Promise<string> {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
-  const file = `stn-deleted-${kind}-${stamp}.json`;
+  const suffix = verify ? '-' + crypto.getRandomValues(new Uint32Array(2)).join('-') : '';
+  const file = `stn-deleted-${kind}-${stamp}${suffix}.json`;
   const body = JSON.stringify({ stnDeleted: kind, at: new Date().toISOString(), items: items.map(({ name, data, wasGlobal, index }) => ({ name, data, wasGlobal, index })) }, null, 2);
   const res = await fetch('/api/files/upload', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ name: file, data: toBase64(body) }) });
   if (!res.ok) throw new Error(`错误 ${res.status}`);
+  if (verify) {
+    const path = (await res.json())?.path;
+    if (res.redirected || typeof path !== 'string' || !path.endsWith('/' + file)) throw new Error('无法确认备份路径');
+  }
   return file;
 }
 
@@ -221,4 +227,27 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
     },
   });
   return done.length;
+}
+
+/** Organize mode only. Never fall back to native clicks after a by-name attempt. */
+export async function trashOrganizedThemes(names: string[], onRemoved: (removed: string[]) => void, protectedNames: string[] = []) {
+  if (!supportsNamedThemeQueue()) return trash('theme', names, onRemoved);
+  const acquired = await withThemeDeleteLock(async () => {
+    const result = await runThemeBatch(names, copies => backup('theme',
+      copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), true,
+    ), protectedNames).catch(() => {
+      toast('error', '无法确认主题目录或完整备份，本次未删除。请检查连接后再试。', '主题整理');
+      return null;
+    });
+    if (!result) return;
+    try {
+      if (result.removed.length) {
+        const removed = new Set(result.removed);
+        stThemes.value = stThemes.value.filter(t => t.source === 'builtin' || !removed.has(t.name));
+        onRemoved(result.removed);
+        void loadThemes(true);
+      }
+    } finally { await showThemeBatchResult(result); }
+  });
+  if (!acquired) toast('info', '已有主题正在删除，请稍候。');
 }

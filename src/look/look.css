@@ -111,29 +111,30 @@ html.stn-look.stn-look-light {
 /* 护眼：暖黄纸色，对比度低一点，久看不累 */
 html.stn-look.stn-look-warm {
   color-scheme: light;
-  --stnd-canvas: #f4ecd8;
-  --stnd-bg1: #ece2ca;
-  --stnd-bg2: #faf4e4;
-  --stnd-bg2-hover: #f3ebd6;
-  --stnd-bg3: rgba(91, 70, 40, 0.1);
-  --stnd-text1: #3b2f22;
-  --stnd-text2: rgba(59, 47, 34, 0.86);
-  --stnd-text3: rgba(59, 47, 34, 0.72);
-  --stnd-hairline: rgba(59, 47, 34, 0.1);
-  --stnd-line: rgba(59, 47, 34, 0.16);
+  --stnd-canvas: #faf7f0;
+  --stnd-bg1: #f2ede2;
+  --stnd-bg2: #faf7f0;
+  --stnd-bg2-hover: #f3ede0;
+  --stnd-bg3: #ffffff;
+  --stnd-text1: #2e251c;
+  --stnd-text2: rgba(46, 37, 28, 0.72);
+  --stnd-text3: rgba(46, 37, 28, 0.46);
+  --stnd-hairline: rgba(120, 94, 56, 0.09);
+  --stnd-line: rgba(138, 108, 66, 0.17);
+  --stm-gold: #9b6b18;
   --stnd-user-tint: rgba(91, 70, 40, 0.04);
   --stnd-em: #7a6a55;
-  --stnd-quote: #3b2f22;
+  --stnd-quote: var(--stnd-text1);
   /* 同浅色：酒馆写死的半透明白色换成半透明的正文色 */
-  --white20a: rgba(59, 47, 34, 0.2);
-  --white30a: rgba(59, 47, 34, 0.3);
-  --white50a: rgba(59, 47, 34, 0.5);
-  --white60a: rgba(59, 47, 34, 0.6);
-  --white70a: rgba(59, 47, 34, 0.7);
+  --white20a: rgba(46, 37, 28, 0.2);
+  --white30a: rgba(46, 37, 28, 0.3);
+  --white50a: rgba(46, 37, 28, 0.5);
+  --white60a: rgba(46, 37, 28, 0.6);
+  --white70a: rgba(46, 37, 28, 0.7);
 }
 /* 浅底上，提醒 / 正常 / 出错这几个状态色要深一点才看得清 */
 html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-scope,
-html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-panel { --ok: #248a3d; --warnc: #b25000; --bad: #d70015; --stm-gold: #9b6d17; }
+html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-panel { --ok: #248a3d; --warnc: #b25000; --bad: #d70015; --stm-gold: inherit; }
 
 /* ---------- 2. 把酒馆的主题变量换成这一套 ----------
    酒馆把主题颜色直接写在 <html style="…"> 上，所以这里要 !important 才压得过。

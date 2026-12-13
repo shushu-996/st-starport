@@ -886,25 +886,26 @@ html.stn-look.stn-look-light .stm-pquick-card {
 
 html.stn-look.stn-look-warm .stm-pquick-card,
 html.stn-look.stn-look-warm .st-ps-wb-help-card {
-  --stnd-bg1: #faf6ec;
-  --stnd-bg2: #f3ecdd;
-  --stnd-bg2-hover: #ebe2ce;
-  --stnd-bg3: rgba(82, 60, 30, 0.075);
-  --stnd-text1: #2c241b;
-  --stnd-text2: #5c4f3e;
-  --stnd-text3: #847461;
-  --stnd-hairline: rgba(82, 60, 30, 0.10);
-  --stnd-line: rgba(82, 60, 30, 0.16);
-  --SmartThemeBodyColor: #2c241b;
-  --t1: #2c241b;
-  --t2: #5c4f3e;
-  --t3: #847461;
-  --g1: #faf6ec;
-  --g2: #f3ecdd;
-  --g2h: #ebe2ce;
-  --g3: rgba(82, 60, 30, 0.075);
-  --hair: rgba(82, 60, 30, 0.10);
-  --accent: var(--stnd-accent, #3d68b8);
+  --stnd-bg1: inherit;
+  --stnd-bg2: inherit;
+  --stnd-bg2-hover: inherit;
+  --stnd-bg3: inherit;
+  --stnd-text1: inherit;
+  --stnd-text2: inherit;
+  --stnd-text3: inherit;
+  --stnd-hairline: inherit;
+  --stnd-line: inherit;
+  --SmartThemeBodyColor: var(--stnd-text1);
+  --t1: var(--stnd-text1);
+  --t2: var(--stnd-text2);
+  --t3: var(--stnd-text3);
+  --g1: var(--stnd-bg1);
+  --g2: var(--stnd-bg2);
+  --g2h: var(--stnd-bg2-hover);
+  --g3: var(--stnd-bg3);
+  --hair: var(--stnd-hairline);
+  --accent: var(--stnd-accent);
+  --stm-gold: inherit;
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   box-shadow: 0 16px 40px rgba(60, 42, 20, 0.18), 0 2px 6px rgba(60, 42, 20, 0.07);
 }

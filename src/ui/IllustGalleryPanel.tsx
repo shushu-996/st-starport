@@ -4,6 +4,7 @@
  * - 支持单张一键删除（同步从楼层移除并清理服务端磁盘图片文件，不留垃圾占空间）以及多选「批量删除」；
  * - 支持放大灯箱预览、解析 NAI 原图画师串、存为角色参考图、设为当前 User 头像与原图下载。
  */
+import { GenerationRecord } from './GenerationRecord';
 import { MobileGalleryLightbox, galleryFileName } from './MobileGalleryLightbox';
 import { useTouchStudio } from './useStudioMobile';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -12,7 +13,7 @@ import { jumpToChatFloor } from '../tools/perfEngine';
 import { resetCurrent } from './current/navigation';
 import { useCardLocal } from './pages/CardLocalNav';
 import { panelOpen } from './Panel';
-import type { MessageIllustration } from '../core/illust';
+import { normalizeLocalUserImageKey, type MessageIllustration } from '../core/illust';
 import { privateGalleryAddon } from '../privateSlot';
 import { charsTick } from '../shell/characters';
 import { confirmText, ctx, currentCharacter, toast, type Any } from '../st/st';
@@ -249,17 +250,19 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
   const allPicked = totalCurrentKeys.length > 0 && totalCurrentKeys.every((k) => pickedKeys.has(k));
 
   const previewChat = (floor: number, item: MessageIllustration, isHistory: boolean) => {
-    if (!mobile) return openIllustrationLightbox(item, floor);
+    if (!mobile) return openIllustrationLightbox(item, isHistory ? undefined : floor);
     setPreviewChatKey({ floor, id: item.id, historyUrl: isHistory ? item.imageUrl : undefined });
   };
   const closePreview = () => { setPreviewChatKey(null); setPreviewAlbumUrl(null); };
+  const albumKey = previewAlbumUrl && normalizeLocalUserImageKey(previewAlbumUrl.url, location.origin);
+  const linked = previewAlbumUrl && reversedChatItems.find(row => row.item.imageUrl === previewAlbumUrl.url ||
+    (albumKey && normalizeLocalUserImageKey(row.item.imageUrl, location.origin) === albumKey));
   const mobilePreview = (() => {
     if (!mobile) return null;
     if (previewAlbumUrl && sourceTab === 'album') {
       const index = albumItems.findIndex(x => x.relPath === previewAlbumUrl.relPath);
       if (index < 0) return null;
       const { fileName, folder, url } = previewAlbumUrl;
-      const linked = reversedChatItems.find(row => row.item.imageUrl === url);
       return <MobileGalleryLightbox url={url} fileName={fileName} folder={folder} title={fileName}
         suggestedName={folder} index={index} count={albumItems.length} item={linked?.item} floor={linked?.floor}
         onStep={i => setPreviewAlbumUrl(albumItems[i])} onClose={closePreview}
@@ -310,6 +313,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                 <small>{previewAlbumUrl.fileName}</small>
               </div>
               <div class="stm-lightbox-btns">
+                <GenerationRecord key={previewAlbumUrl.url} url={previewAlbumUrl.url} item={linked?.item} />
                 <button
                   type="button"
                   class="stn-btn stn-btn-small"
