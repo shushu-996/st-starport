@@ -65,6 +65,8 @@ describe('searchGlobalResources', () => {
       ['世界书缝合', 'worlds:stitch'],
       ['聊天背景', 'looks:backgrounds'],
       ['楼层号', 'looks:layout'],
+      ['地址栏', 'looks:layout'],
+      ['沉浸模式', 'looks:layout'],
       ['防卡', 'settings:perf'],
       ['扩展设置', 'plugins:ext-settings'],
     ];

@@ -5908,6 +5908,8 @@ export async function generateSelectionPlanDrafts(opts: {
   count?: number;
   instruction?: string;
   existingDrafts?: DirectorScenePlan[];
+  /** A redraw preview must not create persistent character records. */
+  refineOnly?: boolean;
   channelChoiceId?: string;
   directorModeId?: string;
   signal?: AbortSignal;
@@ -5986,7 +5988,7 @@ export async function generateSelectionPlanDrafts(opts: {
       userSexHint,
       rosterEntries: rosterState.entries,
       lockedGlobalNames: rosterState.lockedGlobalNames,
-      autoLockCharacters: cfg.autoLockCharacters !== false,
+      autoLockCharacters: !opts.refineOnly && cfg.autoLockCharacters !== false,
       extraThinkTags,
       focusPassage: isMultiPassage ? undefined : focusPassage,
       focusPassages: isMultiPassage ? multiPassages.map((p) => p.text) : undefined,
@@ -6048,7 +6050,7 @@ export async function generateSelectionPlanDrafts(opts: {
     }
   }
 
-  if (cfg.autoLockCharacters !== false) {
+  if (!opts.refineOnly && cfg.autoLockCharacters !== false) {
     const userNorm = normalizeRosterKeyName(user.name);
     const storyCorpus = String(effectiveStoryText ?? '').trim();
     const hornEvidenceCorpus = [storyCorpus, cardDesc, worldInfoContext].filter(Boolean).join('\n');

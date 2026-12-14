@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.218.js",
-  "css": "dist/style-3.5.5-test.218.css",
+  "js": "dist/entry-3.5.5-test.219.js",
+  "css": "dist/style-3.5.5-test.219.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.218",
+  "version": "3.5.5-test.219",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复原生导入美化后星港搜不到的问题。主题名称先显示，Luker 按需加载配色和 CSS，大量主题下也能先搜索。"
+  "stn_whats_new": "新增浏览器全屏沉浸模式，可保留顶栏和输入框。楼层插图微调支持填写 AI 修改要求，先重写提示词或直接重写并重绘。"
 }

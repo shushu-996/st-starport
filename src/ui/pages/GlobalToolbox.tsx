@@ -126,6 +126,7 @@ import {
 } from './LibraryWorkbench';
 import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWindowEnabled } from '../../tools/perfEngine';
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
+import { browserFullscreen, toggleFullscreen } from '../browserFullscreen';
 import { openFloorCatalog, tapPureReadingOn, setTapPureReadingEnabled } from '../FloorCatalogDialog';
 import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
 import { DropHint, ImportButton, installWindowDrop, openImport, useDropImport, windowDrag } from '../quickImport';
@@ -2146,10 +2147,18 @@ function LooksPage() {
                 <small class="stn-muted">当前为外部主题模式，聊天宽度由当前主题样式控制。</small>
               )
             )}
+            <div class="stn-frow stn-look-frow">
+              <span class="stn-frow-k">沉浸模式</span>
+              <button type="button" class="stn-btn stn-btn-small" onClick={toggleFullscreen}>
+                <i class={`fa-solid ${browserFullscreen.value ? 'fa-compress' : 'fa-expand'}`} aria-hidden="true" />
+                {browserFullscreen.value ? '退出浏览器全屏' : '进入浏览器全屏'}
+              </button>
+            </div>
+            <small class="stn-muted">收起浏览器地址栏，保留星港顶栏和输入框。按返回键或 Esc 退出。</small>
             {shellOn.value && <CheckRow label={LOOK_COPY.mesLayoutLabel} detail={LOOK_COPY.mesLayoutDesc} checked={mesLayoutOn.value} onChange={setMesLayout} />}
             <CheckRow
               label="轻触正文进入纯享全屏阅读"
-              detail="在聊天正文空白或普通段落处轻点一下即可平滑收起顶栏与输入栏，再点或按 Esc 恢复"
+              detail="轻点正文进入全屏，同时收起星港顶栏与输入栏，再点恢复。"
               checked={tapPureReadingOn.value}
               onChange={setTapPureReadingEnabled}
             />

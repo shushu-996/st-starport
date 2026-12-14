@@ -1,3 +1,4 @@
+import { enterFullscreen, installFullscreenSync, leaveReadingFullscreen } from './browserFullscreen';
 import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享全屏阅读控制器
@@ -38,11 +39,14 @@ export function setTapPureReadingEnabled(on: boolean): void {
 }
 
 export function exitPureReading(): void {
+  leaveReadingFullscreen();
   pureReadingActive.value = false;
   document.body.classList.remove('stn-pure-reading');
 }
 
 function setPureReading(next: boolean): void {
+  if (!next) return exitPureReading();
+  void enterFullscreen(true);
   pureReadingActive.value = next;
   document.body.classList.toggle('stn-pure-reading', next);
 }
@@ -369,6 +373,7 @@ let tapInstalled = false;
 export function installReadingExperience(): void {
   if (tapInstalled) return;
   tapInstalled = true;
+  installFullscreenSync(exitPureReading);
   tapPureReadingOn.value = Boolean(settings().tapPureReading);
   ensurePureReadingCss();
 
@@ -512,7 +517,7 @@ function FloorCatalogModal() {
               <button
                 type="button"
                 class={`stm-pill ${tapPureReadingOn.value ? 'active' : ''}`}
-                title="开启后，轻点聊天正文空白处即可平滑隐去顶栏和输入栏纯享看文"
+                title="轻点正文进入浏览器全屏，同时收起顶栏和输入栏"
                 onClick={() => setTapPureReadingEnabled(!tapPureReadingOn.value)}
               >
                 轻触纯享：{tapPureReadingOn.value ? '开' : '关'}

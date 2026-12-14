@@ -6647,3 +6647,22 @@
     min-height: 224px;
   }
 }
+
+.stm-illust-editor .stm-floor-slots {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stm-floor-refine {
+  padding: 10px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.stm-floor-refine textarea.text_pole { width: 100%; box-sizing: border-box; resize: vertical; margin: 6px 0; }
+.stm-floor-refine > div { display: flex; align-items: center; gap: 8px; }
+.stm-floor-refine small { flex: 1; min-width: 0; line-height: 1.5; }

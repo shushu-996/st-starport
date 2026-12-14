@@ -14,6 +14,7 @@ import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion
 import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME } from '../core/name';
 import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
+import { browserFullscreen, toggleFullscreen } from '../ui/browserFullscreen';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
 import { useLazyComponent, useLazyState } from '../ui/LazyMount';
 import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
@@ -595,6 +596,14 @@ function FootMore({ version }: { version: string }) {
       </button>
       {open && (
         <Menu title="更多选项" cls="stn-foot-menu" menuRef={menuRef} onClose={() => setOpen(false)}>
+          <button type="button" role="menuitem" onClick={() => {
+            toggleFullscreen();
+            setOpen(false);
+            if (compact.value) setNavOpen(false);
+          }}>
+            <i class={`fa-solid ${browserFullscreen.value ? 'fa-compress' : 'fa-expand'} fa-fw`} aria-hidden="true" />
+            {browserFullscreen.value ? '退出沉浸模式' : '沉浸模式（全屏）'}
+          </button>
           {(['settings', 'backgrounds'] as const).map(key => (
             <button key={key} type="button" role="menuitem" onClick={() => {
               setOpen(false);

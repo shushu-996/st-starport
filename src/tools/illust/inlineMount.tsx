@@ -9,6 +9,7 @@ import { staleBonusRedraw } from '../../core/bonusScene';
  * 4. 插图卡支持：点击大图灯箱预览、展开分槽 Tag 微调重绘、一键设为当前 User 头像、用此图新建人设、下载与删除。
  */
 import { render } from 'preact';
+import { readRenderedStoryTextForFloor } from './domStory';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import {
@@ -16,6 +17,7 @@ import {
   createLiveAutoIllustSession,
   DISPLAY_SIZE_HEIGHTS,
   drawRandomBonusThemes,
+  extractStoryBodyForDirector,
   findBestParagraphIndex,
   fmtPct1,
   formatNaiSpendCompact,
@@ -52,6 +54,7 @@ import {
   floorErrors,
   generateBonusBlindBoxForMessage,
   generateIllustrationForMessage,
+  generateSelectionPlanDrafts,
   generatingFloorAnchors,
   generatingFloors,
   generatingIllusts,
@@ -153,19 +156,35 @@ function IllustCard({
   const [sceneTags, setSceneTags] = useState(item.plan.sceneTags);
   const [busyAvatar, setBusyAvatar] = useState(false);
 
-  // 切换历史版本或外部折叠状态变更时同步
+  const [instruction, setInstruction] = useState('');
+  const [rewriting, setRewriting] = useState(false);
+  const rewrite = useRef<AbortController | null>(null);
+  const stopRewrite = () => {
+    rewrite.current?.abort();
+    rewrite.current = null;
+    setRewriting(false);
+  };
+  const loadFields = (plan: DirectorScenePlan) => {
+    setCast(plan.cast);
+    setOrientation(plan.orientation ?? (item.width > item.height ? 'landscape' : 'portrait'));
+    setCaptionZh(plan.captionZh);
+    setAnchorText(plan.anchorText);
+    setCharTags(plan.charDynamicTags || plan.presentCharacters?.[0]?.dynamicTags || '');
+    setUserTags(plan.userDynamicTags || plan.presentCharacters?.[1]?.dynamicTags || '');
+    setPresentChars(plan.presentCharacters?.map((c) => ({ ...c })) ?? []);
+    setNlSummary(plan.nlSummary ?? '');
+    setInterTags(plan.interactionTags);
+    setSceneTags(plan.sceneTags);
+  };
   useEffect(() => {
-    setCast(item.plan.cast);
-    setOrientation(item.plan.orientation ?? (item.width > item.height ? 'landscape' : 'portrait'));
-    setCaptionZh(item.plan.captionZh);
-    setAnchorText(item.plan.anchorText);
-    setCharTags(item.plan.charDynamicTags || item.plan.presentCharacters?.[0]?.dynamicTags || '');
-    setUserTags(item.plan.userDynamicTags || item.plan.presentCharacters?.[1]?.dynamicTags || '');
-    setPresentChars(item.plan.presentCharacters?.map((c) => ({ ...c })) ?? []);
-    setNlSummary(item.plan.nlSummary ?? '');
-    setInterTags(item.plan.interactionTags);
-    setSceneTags(item.plan.sceneTags);
-  }, [item.activeVersionIndex, item.imageUrl]);
+    loadFields(item.plan);
+    setInstruction('');
+    setRewriting(false);
+    return () => {
+      rewrite.current?.abort();
+      rewrite.current = null;
+    };
+  }, [messageId, item.id, item.activeVersionIndex, item.imageUrl]);
 
   useEffect(() => {
     if (typeof item.collapsed === 'boolean') {
@@ -201,6 +220,7 @@ function IllustCard({
   const curFitMeta = ILLUST_WIDE_FIT_OPTIONS.find((o) => o.id === wideFit) ?? ILLUST_WIDE_FIT_OPTIONS[0];
 
   const toggleCollapse = (next: boolean) => {
+    if (next) stopRewrite();
     manualCollapseMap.set(item.id, next);
     setCollapsed(next);
     setMessageIllustrationCollapsed(messageId, item.id, next);
@@ -308,8 +328,49 @@ function IllustCard({
     illustTick.value,
   ]);
 
-  const onRedraw = () => {
-    const nextPlan = buildCurrentPlan();
+  const refine = async (redraw: boolean) => {
+    const note = instruction.trim();
+    if (!note || item.bonusMeta || rewrite.current || cardBusy) return;
+    const plan = buildCurrentPlan();
+    const target = captureIllustrationTarget(ctx(), messageId);
+    const controller = new AbortController();
+    rewrite.current = controller;
+    setRewriting(true);
+    const version = item.activeVersionIndex;
+    const url = item.imageUrl;
+    const valid = () => {
+      if (controller.signal.aborted || !stillOnIllustrationTarget(ctx(), target) || generatingIllusts.peek()[item.id]) return false;
+      const live = readMessageIllustrations(ctx().chat[messageId]).find(t => t.id === item.id);
+      return live && live.activeVersionIndex === version && live.imageUrl === url;
+    };
+    try {
+      const selectedText = plan.anchorText?.trim() || readRenderedStoryTextForFloor(messageId) ||
+        extractStoryBodyForDirector(String(target.text ?? ''), settings().thinkTags);
+      const [draft] = await generateSelectionPlanDrafts({
+        messageId, selectedText, anchorText: plan.anchorText, instruction: note,
+        existingDrafts: [plan], directorModeId: plan.directorModeId, count: 1,
+        refineOnly: true, signal: controller.signal,
+      });
+      if (!valid()) return;
+      if (!draft) throw Error('没有收到可用的生图词');
+      const next = { ...draft, anchorText: plan.anchorText, orientation: draft.orientation ?? plan.orientation };
+      if (next.presentCharacters?.length) {
+        const slots = syncPlanSlotsFromPresentCharacters(next, next.presentCharacters, { charName: cardCharName, userName: cardUserName });
+        next.charDynamicTags = slots.charDynamicTags;
+        next.userDynamicTags = slots.userDynamicTags;
+      }
+      loadFields(next);
+      setInstruction('');
+      if (redraw) submitRedraw(next);
+      else toast('success', '已更新本图提示词，可继续微调或重绘。');
+    } catch (e) {
+      if (valid()) toast('warning', '改词失败，原稿已保留。' + (e instanceof Error ? e.message : '请检查划线生图渠道。'), '星绘', { escapeHtml: true });
+    } finally {
+      if (rewrite.current === controller) stopRewrite();
+    }
+  };
+
+  const submitRedraw = (nextPlan: DirectorScenePlan) => {
     if (item.bonusMeta) {
       // Compare the unsynchronised inputs. Automatic alias/slot filling in
       // buildCurrentPlan is not evidence that the user edited a drawing tag.
@@ -330,7 +391,14 @@ function IllustCard({
     });
   };
 
+  const onRedraw = () => {
+    if (rewrite.current) return;
+    if (!item.bonusMeta && instruction.trim()) void refine(true);
+    else submitRedraw(buildCurrentPlan());
+  };
+
   const onQuickRegenerate = () => {
+    if (rewrite.current) return;
     if (staleBonusRedraw(item,cfg.bonus)) {
       setEditing(true);
       toast('warning', '这张旧图的提示词和盲盒主题不符。请先修改画面再重绘，或在盲盒中重新选择该主题。');
@@ -566,7 +634,7 @@ function IllustCard({
             type="button"
             class={`stn-btn stn-btn-small ${editing ? 'stn-btn-primary' : ''}`}
             disabled={!!cardBusy}
-            onClick={() => setEditing(!editing)}
+            onClick={() => { if (editing) stopRewrite(); setEditing(!editing); }}
             title="查看分槽提示词、切换模型并微调重绘（自动保留旧图版本）"
           >
             <i class="fa-solid fa-sliders" /> {editing ? '收起' : <>微调<span class="stm-illust-edit-tail">重绘</span></>}
@@ -695,6 +763,24 @@ function IllustCard({
       {editing && (
         <div class="stm-illust-editor" onClick={(e) => e.stopPropagation()}>
           <NaiQuotaBar compact />
+          {!item.bonusMeta && (
+            <div class="stm-floor-refine">
+              <label class="stn-field">
+                <span class="stn-field-label">AI 修改要求（可选）</span>
+                <textarea class="text_pole" rows={2} value={instruction} disabled={rewriting}
+                  placeholder="例如，换成俯视特写，保留人物服装和背景"
+                  onInput={e => setInstruction(e.currentTarget.value)} />
+              </label>
+              <div>
+                <small class="stn-muted">沿用划线生图渠道，重写后可先检查提示词。</small>
+                {rewriting
+                  ? <button type="button" class="stn-btn stn-btn-small" onClick={stopRewrite}>停止改词</button>
+                  : <button type="button" class="stn-btn stn-btn-small" disabled={!!cardBusy || !instruction.trim()}
+                      onClick={() => void refine(false)}><i class="fa-solid fa-wand-magic-sparkles" /> AI 重写</button>}
+              </div>
+            </div>
+          )}
+          <fieldset class="stm-floor-slots" disabled={rewriting}>
           <div class="stm-illust-editor-grid">
             <label class="stn-field">
               <span class="stn-field-head"><span class="stn-field-label">生图通道</span></span>
@@ -858,6 +944,7 @@ function IllustCard({
             <span class="stn-field-head"><span class="stn-field-label">锚定正文原句</span><small class="stn-field-hint">用于定位内嵌段落</small></span>
             <input class="text_pole" value={anchorText} onInput={(e) => setAnchorText((e.currentTarget as HTMLInputElement).value)} />
           </label>
+          </fieldset>
           {liveAssembledPreview && (
             <details class="stm-illust-raw-preview">
               <summary>查看重绘将发送给 {cfg.backend} 的实时合成提示词</summary>
@@ -886,9 +973,9 @@ function IllustCard({
             <code>{item.assembled.fullPrompt}</code>
           </details>
           <div class="stm-illust-editor-foot">
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => setEditing(false)}>取消</button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={!!cardBusy} onClick={onRedraw}>
-              <i class="fa-solid fa-rotate" /> 按修改后的槽位重绘
+            <button type="button" class="stn-btn stn-btn-small" onClick={() => { stopRewrite(); setInstruction(''); setEditing(false); }}>取消</button>
+            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={!!cardBusy || rewriting} onClick={onRedraw}>
+              <i class="fa-solid fa-rotate" /> {rewriting ? '正在改词…' : instruction.trim() ? 'AI 重写并重绘' : '按修改后的槽位重绘'}
             </button>
           </div>
         </div>
