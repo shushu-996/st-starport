@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.220.js",
-  "css": "dist/style-3.5.5-test.220.css",
+  "js": "dist/entry-3.5.5-test.222.js",
+  "css": "dist/style-3.5.5-test.222.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.220",
+  "version": "3.5.5-test.222",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "纯享阅读与浏览器全屏分开控制。先开启沉浸模式隐藏地址栏，再反复轻点正文收起或恢复顶栏和输入框，不再反复进出浏览器全屏。"
+  "stn_whats_new": "全屏功能统一到纯享阅读。轻点正文收起浏览器地址栏、顶栏和输入框，再点全部恢复。合并快速连点产生的重复全屏请求。"
 }

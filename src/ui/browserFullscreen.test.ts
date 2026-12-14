@@ -1,34 +1,45 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { browserFullscreen, enterFullscreen, installFullscreenSync, toggleFullscreen } from './browserFullscreen';
+import { enterFullscreen, installFullscreenSync, leaveReadingFullscreen } from './browserFullscreen';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('tracks explicit fullscreen toggles, native exits and denied requests', async () => {
+it('pairs reading taps, coalesces pending requests and respects native fullscreen ownership', async () => {
   const root = { requestFullscreen: vi.fn(async () => { doc.fullscreenElement = root; }) };
   const doc = Object.assign(new EventTarget(), {
-    documentElement: root, fullscreenElement: null as object | null,
+    documentElement: root, fullscreenElement: root as object | null,
     exitFullscreen: vi.fn(async () => {
       doc.fullscreenElement = null;
       doc.dispatchEvent(new Event('fullscreenchange'));
     }),
   });
   vi.stubGlobal('document', doc);
-  installFullscreenSync();
+  const exit = vi.fn();
+  installFullscreenSync(exit);
   await enterFullscreen();
-  expect(root.requestFullscreen).toHaveBeenCalledWith({navigationUI:'hide'});
-  expect(browserFullscreen.peek()).toBe(true);
+  leaveReadingFullscreen();
+  expect(doc.exitFullscreen).not.toHaveBeenCalled();
+  await doc.exitFullscreen();
+  expect(exit).not.toHaveBeenCalled();
+  const pending = enterFullscreen();
+  leaveReadingFullscreen();
   await enterFullscreen();
+  await pending;
   expect(root.requestFullscreen).toHaveBeenCalledTimes(1);
-  toggleFullscreen();
-  expect(doc.exitFullscreen).toHaveBeenCalledTimes(1);
-  expect(browserFullscreen.peek()).toBe(false);
+  expect(doc.fullscreenElement).toBe(root);
+  leaveReadingFullscreen();
+  expect(doc.fullscreenElement).toBeNull();
+  expect(exit).not.toHaveBeenCalled();
   await enterFullscreen();
   await doc.exitFullscreen();
-  expect(browserFullscreen.peek()).toBe(false);
+  doc.dispatchEvent(new Event('webkitfullscreenchange'));
+  expect(exit).toHaveBeenCalledTimes(1);
+  const cancelled = enterFullscreen();
+  leaveReadingFullscreen();
+  await cancelled;
+  expect(doc.fullscreenElement).toBeNull();
   const info = vi.fn();
   vi.stubGlobal('window', { toastr: { info } });
   root.requestFullscreen.mockRejectedValueOnce(new Error('denied'));
   await enterFullscreen();
-  expect(browserFullscreen.peek()).toBe(false);
   expect(info).toHaveBeenCalledTimes(1);
 });

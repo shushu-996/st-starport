@@ -701,7 +701,7 @@ async function init(): Promise<void> {
   // 百楼防卡防烫加速 + 首楼 <style> 驻留守护 + 楼层剧情目录与纯享阅读
   safeInstall('perfEngine', installPerfEngine);
   safeInstall('deleteScrollGuard', installDeleteScrollGuard);
-  safeInstall('fullscreenSync', installFullscreenSync);
+  safeInstall('fullscreenSync', () => installFullscreenSync(exitPureReading));
   safeInstall('readingExperience', installReadingExperience);
   safeInstall('chatVision', installChatVision);
   // 回复开头的思考过程收进框里，也不再发给 AI（只改显示和发出去的那份）

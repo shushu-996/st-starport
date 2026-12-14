@@ -1,3 +1,4 @@
+import { enterFullscreen, leaveReadingFullscreen } from './browserFullscreen';
 import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享阅读控制器
@@ -42,7 +43,8 @@ export function exitPureReading(): void {
 }
 
 function setPureReading(next: boolean): void {
-  // Keep reading taps inside the page so they never restart browser fullscreen.
+  if (next) void enterFullscreen();
+  else leaveReadingFullscreen();
   pureReadingActive.value = next;
   document.body.classList.toggle('stn-pure-reading', next);
 }
@@ -512,7 +514,7 @@ function FloorCatalogModal() {
               <button
                 type="button"
                 class={`stm-pill ${tapPureReadingOn.value ? 'active' : ''}`}
-                title="轻点正文收起或恢复顶栏和输入栏，保持浏览器当前状态"
+                title="轻点正文进入纯享全屏阅读，再点全部恢复"
                 onClick={() => setTapPureReadingEnabled(!tapPureReadingOn.value)}
               >
                 轻触纯享：{tapPureReadingOn.value ? '开' : '关'}

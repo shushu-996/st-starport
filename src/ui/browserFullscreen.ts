@@ -1,50 +1,63 @@
-import { signal } from '@preact/signals';
 import { toast } from '../st/st';
 
 type WebKitDocument = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
 type WebKitRoot = HTMLElement & { webkitRequestFullscreen?: () => void };
-export const browserFullscreen = signal(false);
-let entering = false;
-let installed = false;
 const current = () => document.fullscreenElement ?? (document as WebKitDocument).webkitFullscreenElement;
+let installed = false;
+let phase: 'idle' | 'entering' | 'reading' | 'leaving' = 'idle';
+let wanted = false;
 
-export function installFullscreenSync() {
+export function installFullscreenSync(onExit: () => void) {
   if (installed) return;
   installed = true;
   const sync = () => {
-    browserFullscreen.value = current() === document.documentElement;
+    if (current() === document.documentElement && phase === 'entering') {
+      phase = 'reading';
+      if (!wanted) leaveReadingFullscreen();
+    } else if (!current() && (phase === 'reading' || phase === 'leaving')) {
+      const nativeExit = phase === 'reading';
+      phase = 'idle';
+      wanted = false;
+      if (nativeExit) onExit();
+    }
   };
   document.addEventListener('fullscreenchange', sync);
   document.addEventListener('webkitfullscreenchange', sync);
-  sync();
+  document.addEventListener('webkitfullscreenerror', () => {
+    if (phase === 'entering') phase = 'idle';
+  });
 }
 
-// Call directly within the tap handler, while the browser still has user activation.
+// Request only on a user gesture. Never re-enter from resize/fullscreenchange.
 export async function enterFullscreen() {
-  if (current() || entering) return;
+  wanted = true;
+  if (phase !== 'idle' || current()) return;
   const root = document.documentElement as WebKitRoot;
-  entering = true;
+  phase = 'entering';
   try {
     if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
     else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
     else throw Error();
-    browserFullscreen.value = current() === root;
+    if (phase === 'entering' && current() === root) {
+      phase = 'reading';
+      if (!wanted) leaveReadingFullscreen();
+    }
   } catch {
-    toast('info', '浏览器未允许全屏，请在独立标签页中打开酒馆后重试。');
-  } finally {
-    entering = false;
+    phase = 'idle';
+    if (wanted) toast('info', '浏览器未允许全屏，已收起星港顶栏和输入框。');
   }
 }
 
-export async function exitFullscreen() {
-  if (current() !== document.documentElement) return;
+export function leaveReadingFullscreen() {
+  wanted = false;
+  if (phase !== 'reading' || current() !== document.documentElement) return;
+  phase = 'leaving';
+  const failed = () => {
+    phase = 'idle';
+    toast('info', '请用浏览器返回键或 Esc 退出全屏。');
+  };
   try {
-    if (document.exitFullscreen) await document.exitFullscreen();
+    if (document.exitFullscreen) void document.exitFullscreen().catch(failed);
     else (document as WebKitDocument).webkitExitFullscreen?.();
-  } catch { toast('info', '请用浏览器返回键或 Esc 退出全屏。'); }
-}
-
-export function toggleFullscreen() {
-  if (current()) void exitFullscreen();
-  else void enterFullscreen();
+  } catch { failed(); }
 }
