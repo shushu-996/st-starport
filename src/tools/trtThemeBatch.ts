@@ -1,8 +1,9 @@
 // TauriTavern 2.5.1: a single local user, plain #themes options and full
 // documents in /settings/get. The native theme array is private: never fake
 // a switch, rewrite settings, remove options or silently reload the page.
-import { confirmText, ctx } from '../st/st';
-import { THEME_BATCH_CONFIRM, ThemeBatchError, type ThemeCopy, type ThemeResult } from './lukerThemeBatch';
+import { ctx } from '../st/st';
+import { confirmThemeDelete } from './themeDeleteConfirm';
+import { ThemeBatchError, type ThemeCopy, type ThemeResult } from './lukerThemeBatch';
 
 type Dict = Record<string, unknown>;
 const host = () => (window as Window & { __TAURITAVERN__?: { abiVersion?: number } }).__TAURITAVERN__;
@@ -143,7 +144,7 @@ export async function runTrtThemeBatch(
     else copies.push({ name, data: start.docs.get(fileKey(name))! });
   }
   if (!copies.length) return out;
-  if (!await confirmText('删除 ' + copies.length + ' 套美化？', THEME_BATCH_CONFIRM, '备份并删除')) return null;
+  if (!await confirmThemeDelete(copies.map(c => c.name), 'legacy', skipped.size)) return null;
 
   const verify = async (items: ThemeCopy[]) => {
     const fresh = await session.read();

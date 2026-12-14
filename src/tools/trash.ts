@@ -1,7 +1,7 @@
 /**
  * 全局工具箱里的删除（单个和批量）：预设、世界书、美化、全局正则。
  *
- * 每次删除前：
+ * 新版 Luker 可按名称直接删除美化。其他资源和旧版宿主沿用备份流程：
  * 1. 把要删的东西整份备份成一个文件，放在 data/<用户>/user/files（备份失败就不删）；
  * 2. 再用酒馆自己的功能删除（和在酒馆面板里删一样，列表、下拉框都会跟着更新）。
  * 删除完成后，可点通知撤销。
@@ -14,7 +14,7 @@ import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
 import { sourceFor, updateSource } from './sources';
-import { currentAccount, snapshot, ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue } from './lukerThemeBatch';
+import { currentAccount, snapshot, ThemeBatchError, runThemeBatch, showThemeBatchResult, supportsLiveThemeDelete, supportsNamedThemeQueue } from './lukerThemeBatch';
 import { prepareThemeBackupIndex } from './themeBackup';
 import { isTrtHost, runTrtThemeBatch } from './trtThemeBatch';
 import { deleteNativeTheme, withThemeDeleteLock, importNativeThemeBackup, isBuiltinOnlyTheme } from './nativeThemeTrash';
@@ -169,8 +169,32 @@ function after(kind: TrashKind): void {
   if (kind === 'regex') void reloadChatSafe();
 }
 
-/** Theme deletion itself is confirmed by the host. Other callers confirm before calling. */
+function offerThemeUndo(done: Removed[], what: string, failed: number) {
+  const previousSources = new Map(done.map((item) => [item.id, sourceFor('theme', item.id)]));
+  for (const [id, v] of previousSources) {
+    if (v.importedAt) updateSource('theme', id, { importedAt: undefined });
+  }
+  showThemeUndo(what, failed, async () => {
+    try {
+      const restored = await restore(done);
+      for (const id of restored) {
+        const v = previousSources.get(id);
+        if (v) updateSource('theme', id, { importedAt: v.importedAt, author: v.author, links: v.links, series: v.series, version: v.versionIsAuto ? '' : v.version, notes: v.notes });
+      }
+      after('theme');
+      if (restored.length === done.length) toast('success', `已恢复${what}。`, '撤销删除');
+      else toast('warning', `恢复了 ${restored.length} 项；其余未恢复，不会覆盖已有同名主题。备份仍在文件里。`, '撤销删除');
+    } catch (error) {
+      toast('error', `没能撤销删除，备份仍在文件里。（${(error as Error).message}）`, '撤销删除');
+    }
+  });
+}
+
+/** New Luker owns live removal. Other hosts still use their native single-delete confirmation. */
 export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: string[]) => void): Promise<number> {
+  if (kind === 'theme' && !isTrtHost() && supportsLiveThemeDelete()) {
+    return deleteNamedThemes(ids, onRemoved, [], false, ids.length === 1);
+  }
   const label = TRASH_LABEL[kind];
   // Luker scopes private GETs to its session handle. Keep the native
   // single-delete confirmation and undo flow after the verified backup.
@@ -217,24 +241,7 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
   const failed = (kind === 'theme' ? ids.length : items.length) - done.length;
   const what = done.length === 1 ? `「${done[0].name}」` : `${done.length} 个${label}`;
   if (kind === 'theme') {
-    const previousSources = new Map(done.map((item) => [item.id, sourceFor('theme', item.id)]));
-    for (const [id, v] of previousSources) {
-      if (v.importedAt) updateSource('theme', id, { importedAt: undefined });
-    }
-    showThemeUndo(what, failed, async () => {
-      try {
-        const restored = await restore(done);
-        for (const id of restored) {
-          const v = previousSources.get(id);
-          if (v) updateSource('theme', id, { importedAt: v.importedAt, author: v.author, links: v.links, series: v.series, version: v.versionIsAuto ? '' : v.version, notes: v.notes });
-        }
-        after(kind);
-        if (restored.length === done.length) toast('success', `已恢复${what}。`, '撤销删除');
-        else toast('warning', `恢复了 ${restored.length} 项；其余未恢复，不会覆盖已有同名主题。备份仍在文件里。`, '撤销删除');
-      } catch (error) {
-        toast('error', `没能撤销删除，备份仍在文件里。（${(error as Error).message}）`, '撤销删除');
-      }
-    });
+    offerThemeUndo(done, what, failed);
     const removed = new Set(done.map((item) => item.id));
     // Native deletion has already succeeded. Neither a slow settings response
     // nor refreshing auxiliary views should hold up the undo bar or the button.
@@ -271,36 +278,66 @@ export async function trashOrganizedThemes(names: string[], onRemoved: (removed:
     if (count) toast('info', '请刷新酒馆页面。', '主题整理');
     return count;
   }
+  return deleteNamedThemes(names, onRemoved, protectedNames, trt, false);
+}
+
+async function deleteNamedThemes(names: string[], onRemoved: ((ids: string[]) => void) | undefined,
+  protectedNames: string[], trt: boolean, single: boolean): Promise<number> {
+  let count = 0;
   const acquired = await withThemeDeleteLock(async () => {
     const run = trt ? runTrtThemeBatch : runThemeBatch;
-    const index = await prepareThemeBackupIndex().catch(() => null);
+    let pendingIndex: Promise<Awaited<ReturnType<typeof prepareThemeBackupIndex>> | null> = Promise.resolve(null);
     let timestamp = '';
-    const result = await run(names, copies => backup('theme',
-      copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), trt ? 'trt' : true, timestamp = new Date().toISOString(),
-    ), protectedNames).catch((error: unknown) => {
+    const result = await run(names, async copies => {
+      pendingIndex = prepareThemeBackupIndex().catch(() => null);
+      timestamp = new Date().toISOString();
+      return backup('theme', copies.map(item => ({ ...item, id: item.name, kind: 'theme' })), trt ? 'trt' : true, timestamp);
+    }, protectedNames, single).catch((error: unknown) => {
       const why = error instanceof ThemeBatchError ? error.message : '整理中断，请刷新酒馆核对列表';
       toast('error', why + (error instanceof ThemeBatchError ? '。本次未删除。' : '。'), '主题整理');
       return null;
     });
     if (!result) return;
+    count = result.removed.length;
     let indexWarning = '';
     if (result.file) {
-      try {
+      const record = pendingIndex.then(index => {
         if (!index) throw new Error();
-        await index(result.file, result.copies.length, timestamp);
-      } catch {
-        indexWarning = '备份已保存，但未能加入记录，请在结果页下载留存。';
-        toast('warning', indexWarning, '美化备份');
+        return index(result.file, result.copies.length, timestamp);
+      });
+      // Single-delete undo uses the in-memory copy. Don't hold up the UI
+      // for the host's full settings flush and read-back.
+      if (single && count) {
+        void record.catch(() => toast('warning', '未能加入备份记录，文件已保存到酒馆 user/files/' + result.file, '美化备份'));
+      } else {
+        try { await record; }
+        catch {
+          indexWarning = '备份已保存，但未能加入记录，请在结果页下载留存。';
+          toast('warning', indexWarning, '美化备份');
+        }
       }
     }
     try {
       if (result.removed.length) {
         const removed = new Set(result.removed);
         stThemes.value = stThemes.value.filter(t => t.source === 'builtin' || !removed.has(t.name));
-        onRemoved(result.removed);
+        if (single && result.file) {
+          const done = result.copies.map(item => ({ ...item, id: item.name, kind: 'theme' as const }));
+          offerThemeUndo(done, '「' + result.removed[0] + '」', 0);
+        }
+        onRemoved?.(result.removed);
         void loadThemes(true);
       }
-    } finally { await showThemeBatchResult(result, indexWarning); }
+      if (single && count) {
+        if (!result.file) updateSource('theme', result.removed[0], { importedAt: undefined });
+        try { after('theme'); } catch (error) { console.warn('[StarMap] post-delete view refresh', error); }
+      }
+    } finally {
+      const complete = result.liveDelete && count > 0 && !result.failed.size && !result.skipped.size;
+      if (!complete || indexWarning || (!single && result.file)) await showThemeBatchResult(result, indexWarning);
+      else if (!result.file) toast('success', '已删除 ' + count + ' 套美化，未保存备份。');
+    }
   });
   if (!acquired) toast('info', '已有主题正在删除，请稍候。');
+  return count;
 }

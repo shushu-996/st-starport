@@ -3,6 +3,7 @@ import { runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue, type Them
 import { withThemeDeleteLock } from './nativeThemeTrash';
 
 const { confirm, user, live } = vi.hoisted(() => ({ confirm: vi.fn(), user: { theme: 'active' }, live: { themes: undefined as unknown } }));
+vi.mock('./themeDeleteConfirm', () => ({ confirmThemeDelete: confirm, rememberDeleteChoice: vi.fn() }));
 vi.mock('../st/st', () => ({
   ctx: () => ({ powerUserSettings: user, ...live, getRequestHeaders: () => ({}) }),
   confirmText: confirm, toast: vi.fn(),
@@ -19,6 +20,7 @@ let status: Map<string, number>;
 let recreated = '';
 const handle = 'user + & 测试';
 let account = handle;
+let snapshots = 0;
 let reads = 0;
 let failRead = 0;
 let peak = 0;
@@ -34,8 +36,8 @@ beforeEach(() => {
   status = new Map();
   actions = [];
   recreated = '';
-  reads = failRead = writes = peak = 0;
-  confirm.mockReset().mockResolvedValue(true);
+  snapshots = reads = failRead = writes = peak = 0;
+  confirm.mockReset().mockResolvedValue({ backup:true, remember:false });
   backup = vi.fn(async () => { actions.push('backup'); return 'backup.json'; });
   vi.stubGlobal('document', { querySelector: (key: string) => key === '#themes' ? list : null });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -51,6 +53,7 @@ beforeEach(() => {
       return Response.json({ user: [...docs.keys()], builtin: ['builtin', 'same'] });
     }
     if (url.startsWith('/api/themes/get?')) {
+      snapshots++;
       const q = new URL(url, 'https://fixture.invalid').searchParams;
       expect(q.get('source')).toBe('user');
       const name = q.get('name')!;
@@ -80,7 +83,7 @@ describe('Luker 主题整理：按名备份和批量删除', () => {
     list.options = old;
     const result = await runThemeBatch(['a', 'a', 'b', 'active', 'same', 'builtin'], backup, ['locked']);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0][1]).toBe('删除前将自动备份，不影响当前美化。删除后可通过导入备份恢复，但无法一键撤销。删除完成后，请刷新酒馆页面。');
+    expect(confirm.mock.calls[0][1]).toBe('legacy');
     expect(backup.mock.calls[0][0].map(c => c.name)).toEqual(['a','b']);
     expect(actions).toEqual(['backup', 'user:a', 'user:b']);
     expect(peak).toBe(1);
@@ -189,7 +192,7 @@ describe('Luker 宿主主题接口', () => {
   it('新版先备份，调用宿主同步接口，跳过当前／内置／同名主题', async () => {
     const api = useLiveApi();
     const r = await runThemeBatch(['a','b','active','same','builtin'], backup);
-    expect(confirm.mock.calls[0][1]).not.toContain('刷新');
+    expect(confirm).toHaveBeenCalledWith(['a', 'b'], 'batch', 3);
     expect(r?.liveDelete).toBe(true);
     expect(r?.removed).toEqual(['a','b']);
     expect(r?.skipped.size).toBe(3);
@@ -236,5 +239,67 @@ describe('Luker 宿主主题接口', () => {
     expect(nodes.get('#stm-td-summary')?.textContent).toBe(modern ? '已经删除成功了' : '已自动备份，请刷新页面以同步更改。');
     expect(nodes.get('.td-actions button:first-child')?.textContent).toBe('查看备份');
     expect(nodes.get('.td-actions button:last-child')?.textContent).toBe(modern ? '知道了' : '立即刷新');
+  });
+});
+
+describe('新版 Luker 可选备份', () => {
+  it('确认前不下载主题，取消不会读取内容或删除', async () => {
+    const api = useLiveApi();
+    confirm.mockImplementationOnce(() => {
+      expect(snapshots).toBe(0);
+      return null;
+    });
+    expect(await runThemeBatch(['a'], backup, [], true)).toBeNull();
+    expect(confirm).toHaveBeenCalledWith(['a'], 'single', 0);
+    expect(snapshots).toBe(0);
+    expect(backup).not.toHaveBeenCalled();
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+  it('直接删除不读主题内容，不备份，不切换，不删除同名或受保护项', async () => {
+    const api = useLiveApi();
+    list.options = [];
+    expect(supportsNamedThemeQueue()).toBe(true);
+    confirm.mockResolvedValueOnce({ backup:false, remember:true });
+    const r = await runThemeBatch(['a','a','b','active','same','builtin','c'], backup, ['c']);
+    expect(confirm).toHaveBeenCalledWith(['a','b'], 'batch', 4);
+    expect(r?.removed).toEqual(['a','b']);
+    expect(r?.file).toBe('');
+    expect(r?.copies).toEqual([]);
+    expect(snapshots).toBe(0);
+    expect(backup).not.toHaveBeenCalled();
+    expect(api.delete.mock.calls).toEqual([['a'],['b']]);
+    expect(user.theme).toBe('active');
+  });
+  it('确认后若换了账号或正在使用的主题，不能直接删除', async () => {
+    const api = useLiveApi();
+    confirm.mockImplementationOnce(() => { account = 'new'; return {backup:false}; });
+    await expect(runThemeBatch(['a'], backup)).rejects.toThrow('账号');
+    account = handle;
+    confirm.mockImplementationOnce(() => { user.theme = 'a'; return {backup:false}; });
+    const r = await runThemeBatch(['a'], backup);
+    expect(r?.skipped.get('a')).toBe('正在使用');
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+  it('直接删除仍须复核回执和最终目录，失败不重试', async () => {
+    const api = useLiveApi();
+    confirm.mockResolvedValueOnce({backup:false});
+    api.delete.mockRejectedValueOnce(new Error('timeout'));
+    failRead = 2;
+    const r = await runThemeBatch(['a','b'], backup);
+    expect(r?.removed).toEqual([]);
+    expect(r?.failed.size).toBe(2);
+    expect(api.delete).toHaveBeenCalledTimes(2);
+    expect(snapshots).toBe(0);
+  });
+  it('有备份时仍然阻止内容已变化的删除，上传失败不降级', async () => {
+    const api = useLiveApi();
+    backup.mockImplementationOnce(async () => {
+      docs.set('a', { name:'a', custom_css:'new' });
+      return 'backup.json';
+    });
+    expect((await runThemeBatch(['a'], backup))?.skipped.get('a')).toContain('变化');
+    backup.mockRejectedValueOnce(new Error());
+    await expect(runThemeBatch(['b'], backup)).rejects.toThrow('备份上传失败');
+    expect(api.delete).not.toHaveBeenCalled();
   });
 });

@@ -2,25 +2,28 @@ import {it,expect,vi,afterEach,beforeEach} from 'vitest';
 import {trash,trashOrganizedThemes} from './trash';
 import {toast} from '../st/st';
 
-const m=vi.hoisted(()=>({name:'夏日酷儿',native:vi.fn(),notice:vi.fn(),themes:{value:[] as object[]}}));
-vi.mock('../st/st',()=>({ctx:()=>({powerUserSettings:{theme:'当前'},getRequestHeaders:()=>({})}),toast:vi.fn()}));
+const m=vi.hoisted(()=>({live:undefined as unknown,choice:vi.fn(),prepare:vi.fn(),name:'夏日酷儿',native:vi.fn(),notice:vi.fn(),themes:{value:[] as object[]}}));
+vi.mock('../st/st',()=>({ctx:()=>({themes:m.live,powerUserSettings:{theme:'当前'},getRequestHeaders:()=>({})}),toast:vi.fn()}));
 vi.mock('../look/look',()=>({stThemes:m.themes,loadThemes:vi.fn()}));
 vi.mock('./cards/cards',()=>({archiveVersion:{value:1}}));
 vi.mock('./env/env',()=>({refreshEnv:vi.fn()}));
 vi.mock('./sources',()=>({sourceFor:()=>({}),updateSource:vi.fn()}));
-vi.mock('./themeBackup',()=>({prepareThemeBackupIndex:vi.fn()}));
+vi.mock('./themeBackup',()=>({prepareThemeBackupIndex:m.prepare}));
+vi.mock('./themeDeleteConfirm',()=>({confirmThemeDelete:m.choice,rememberDeleteChoice:vi.fn()}));
 vi.mock('./trtThemeBatch',()=>({isTrtHost:()=>false}));
-vi.mock('./nativeThemeTrash',()=>({isBuiltinOnlyTheme:()=>false,deleteNativeTheme:m.native}));
+vi.mock('./nativeThemeTrash',()=>({isBuiltinOnlyTheme:()=>false,deleteNativeTheme:m.native,withThemeDeleteLock:async(run:()=>Promise<void>)=>{await run();return true}}));
 vi.mock('../ui/themeUndoNotice',()=>({showThemeUndo:m.notice}));
 const events:string[]=[];
 let changed=false, fail=false;
 beforeEach(()=>{
+  m.live=undefined;
   m.themes.value=[{name:m.name,source:'user',_summary:true}];
   events.length=0;changed=fail=false;
   m.native.mockImplementation(async()=>{events.push('native');return 'deleted'});
   vi.stubGlobal('document',{querySelector:()=>({options:[{dataset:{themeSource:'user'}}]})});
   vi.stubGlobal('fetch',async(path:string,init:RequestInit)=>{
     if (path==='/api/bootstrap/metadata') return Response.json({account:'a + 中文'});
+    if (path.startsWith('/api/themes/list?')) return Response.json({user:events.includes('named')?['当前']:['当前',m.name],builtin:[]});
     if (path.startsWith('/api/themes/get?')) {
       const q=new URL(path,'https://example.test').searchParams;
       if (q.get('account')!=='a + 中文'||q.get('source')!=='user'||q.get('name')!==m.name) return new Response(null,{status:403});
@@ -66,4 +69,26 @@ it('保留旧 ST 的原生确认和备份，并只在整理流程成功后提示
   expect(removed).toHaveBeenCalledWith([m.name]);
   expect(m.notice).toHaveBeenCalledOnce();
   expect(toast).toHaveBeenCalledWith('info','请刷新酒馆页面。','主题整理');
+});
+
+it.each([true, false])('新版 Luker 详情按名称删除，备份与撤销开关 %s', async backup => {
+  const index = vi.fn();
+  m.prepare.mockResolvedValue(index);
+  m.choice.mockResolvedValue({backup, remember:false});
+  m.live = {
+    getActive: () => ({name:'当前', source:'user'}),
+    list: () => (events.includes('named') ? ['当前'] : ['当前',m.name]).map(name => ({name, source:'user'})),
+    delete: async (name:string) => {
+      events.push('named');
+      return {deleted:true, name, wasActive:false, fallbackError:null};
+    },
+  };
+  expect(await trash('theme', [m.name])).toBe(1);
+  expect(m.choice).toHaveBeenCalledWith([m.name], 'single', 0);
+  expect(events).toEqual(backup ? ['read','backup','read','named'] : ['named']);
+  expect(m.native).not.toHaveBeenCalled();
+  expect(m.prepare).toHaveBeenCalledTimes(Number(backup));
+  expect(index).toHaveBeenCalledTimes(Number(backup));
+  expect(m.notice).toHaveBeenCalledTimes(Number(backup));
+  expect(m.themes.value).toHaveLength(0);
 });

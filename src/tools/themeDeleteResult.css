@@ -1,5 +1,5 @@
-/* Only this native top-layer dialog. Keep host Popups, buttons and backdrop intact. */
-dialog#stm-theme-delete-result {
+/* Scope these rules to theme deletion. Keep unrelated host dialogs untouched. */
+dialog:is(#stm-theme-delete-result, #stm-theme-delete-confirm, .stm-native-theme-delete) {
   --td-bg: var(--stm-surface-2, var(--stnd-bg2));
   --td-ink: var(--stm-ink-1, var(--stnd-text1));
   --td-muted: var(--stm-ink-2, var(--stnd-text2));
@@ -12,34 +12,97 @@ dialog#stm-theme-delete-result {
   overflow: auto; overscroll-behavior: contain; padding: 23px 20px 20px;
   background: var(--td-bg) !important; color: var(--td-ink) !important; border-radius: 22px !important;
   border: 1px solid var(--td-line); box-shadow: 0 14px 46px #100c0929;
-  font: 15px/1.5 system-ui, sans-serif; text-align: left; text-shadow: none;
+  font: 15px/1.5 var(--stnd-font, system-ui); text-align: left; text-shadow: none;
 }
-html.stn-look dialog#stm-theme-delete-result {
+html.stn-look dialog:is(#stm-theme-delete-result, #stm-theme-delete-confirm, .stm-native-theme-delete) {
   --td-bg: var(--stnd-bg2); --td-ink: var(--stnd-text1); --td-muted: var(--stnd-text2);
   --td-soft: var(--stnd-bg3); --td-line: var(--stnd-line);
 }
-#stm-theme-delete-result[open] { display:flex; flex-direction:column }
-#stm-theme-delete-result::backdrop { background:rgb(22 16 14 / 33%); backdrop-filter:blur(2.5px) }
-#stm-theme-delete-result, #stm-theme-delete-result * { box-sizing:border-box }
-#stm-theme-delete-result [hidden] { display:none !important }
-#stm-theme-delete-result :is(.td-head,.td-actions,button), #stm-theme-delete-result #stm-td-files > div { display:flex; align-items:center; flex:none }
-#stm-theme-delete-result .td-head { gap:11px; font-size:19px; font-weight:700; letter-spacing:.4px }
-#stm-theme-delete-result svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-#stm-theme-delete-result .td-mark { width:33px; height:33px; padding:6px; border-radius:50%; color:var(--td-accent); background:color-mix(in srgb,var(--td-accent) 13%,var(--td-bg)); stroke-width:2.5 }
-#stm-theme-delete-result button {
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm)[open] { display:flex; flex-direction:column }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm)::backdrop { background:rgb(22 16 14 / 33%); backdrop-filter:blur(2.5px) }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm), :is(#stm-theme-delete-result, #stm-theme-delete-confirm) * { box-sizing:border-box }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) [hidden] { display:none !important }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) :is(.td-head,.td-actions,button), :is(#stm-theme-delete-result, #stm-theme-delete-confirm) #stm-td-files > div { display:flex; align-items:center; flex:none }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-head { gap:11px; font-size:19px; font-weight:700; letter-spacing:.4px }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-mark { width:33px; height:33px; padding:6px; border-radius:50%; color:var(--td-accent); background:color-mix(in srgb,var(--td-accent) 13%,var(--td-bg)); stroke-width:2.5 }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) button {
   all:unset; display:flex; align-items:center; justify-content:center; box-sizing:border-box;
   gap:6px; cursor:pointer; padding:0 11px; min-height:43px; border-radius:14px !important; border:none !important; box-shadow:none !important; text-shadow:none !important;
-  font:570 14px/1.45 system-ui,sans-serif; color:var(--td-ink) !important; background:var(--td-soft) !important;
+  font:570 14px/1.45 var(--stnd-font,system-ui); color:var(--td-ink) !important; background:var(--td-soft) !important;
   touch-action:manipulation; white-space:nowrap;
 }
-#stm-theme-delete-result button:focus-visible { outline:2px solid var(--td-ink); outline-offset:1px }
-#stm-theme-delete-result button:active { opacity:.7 }
-#stm-theme-delete-result .td-close { margin-left:auto; min-height:38px; width:38px; background:none !important; margin-right:-10px; color:var(--td-muted) !important }
-#stm-theme-delete-result .td-body { overflow:auto; min-height:48px; overscroll-behavior:contain; overflow-wrap:anywhere; margin:0 0 14px }
-#stm-theme-delete-result p { margin:12px 0 7px; color:var(--td-muted); font-size:14px; line-height:1.65; text-align:left }
-#stm-theme-delete-result .td-actions { gap:10px }
-#stm-theme-delete-result .td-actions button { flex:1; min-width:0 }
-#stm-theme-delete-result .td-actions button:last-child { background:var(--td-accent) !important; color:var(--td-on,Canvas) !important }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) button:focus-visible {
+  outline:2px solid var(--td-accent); outline-offset:2px;
+}
+#stm-theme-delete-confirm .td-actions .td-cancel {
+  color:var(--stnd-accent-ink, color-mix(in srgb, var(--td-accent) 48%, var(--td-ink))) !important;
+  background:color-mix(in srgb, var(--td-accent) 12%, var(--td-bg)) !important;
+}
+#stm-theme-delete-confirm .td-actions .td-cancel:is(:hover,:focus-visible) {
+  background:color-mix(in srgb, var(--td-accent) 19%, var(--td-bg)) !important;
+}
+/* Initial focus stays on Cancel. Tab navigation restores the accent outline. */
+@media (forced-colors: none) {
+  #stm-theme-delete-confirm .td-cancel[autofocus]:focus-visible { outline:none }
+}
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) button:active { opacity:.7 }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-close { margin-left:auto; min-height:38px; width:38px; background:none !important; margin-right:-10px; color:var(--td-muted) !important }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-body { overflow:auto; min-height:48px; overscroll-behavior:contain; overflow-wrap:anywhere; margin:0 0 14px }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) p { margin:12px 0 7px; color:var(--td-muted); font-size:14px; line-height:1.65; text-align:left }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions { gap:10px }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions button { flex:1; min-width:0 }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions button:last-child { background:var(--td-accent) !important; color:var(--td-on,Canvas) !important }
 #stm-theme-delete-result #stm-td-files > div { min-height:45px; border-top:1px solid var(--td-line); font-size:14px; gap:9px }
 #stm-theme-delete-result #stm-td-files button { margin-left:auto; color:var(--stnd-accent-ink,var(--td-accent)) !important; background:none !important; font-size:13px }
 #stm-theme-delete-result #stm-td-files > div > svg { color:var(--td-muted) !important }
+
+dialog#stm-theme-delete-confirm {
+  width:min(360px,calc(100vw - 28px)); padding:18px 20px 20px;
+  --td-red:color-mix(in srgb,#e34656 76%,var(--td-ink));
+}
+#stm-theme-delete-confirm .td-head { gap:10px; font-size:18px; letter-spacing:0 }
+#stm-theme-delete-confirm .td-mark {
+  background:color-mix(in srgb,#e34656 11%,var(--td-bg));
+  color:var(--td-red); border-radius:12px; width:36px; height:36px; padding:8px; stroke-width:1.9;
+}
+#stm-theme-delete-confirm .td-body { margin:0 0 11px }
+#stm-theme-delete-confirm .td-names {
+  margin:16px 0 0; padding:0 13px; background:var(--td-soft); border-radius:12px;
+  list-style:none; max-height:min(146px,26dvh); overflow:auto; overscroll-behavior:contain;
+}
+#stm-theme-delete-confirm .td-names li { margin:0; padding:10px 0; font-size:14px; font-weight:550; line-height:1.5; overflow-wrap:anywhere }
+#stm-theme-delete-confirm .td-names li+li { border-top:1px solid var(--td-line) }
+#stm-theme-delete-confirm small { display:block; font-size:12.5px; color:var(--td-muted); line-height:1.6 }
+#stm-theme-delete-confirm .td-skip { margin-top:8px }
+#stm-theme-delete-confirm .td-backup { margin:12px 0 0 }
+#stm-theme-delete-confirm :is(.td-switch,.td-remember) {
+  padding:0; width:100%; background:transparent !important; border-radius:6px !important; justify-content:flex-start;
+}
+#stm-theme-delete-confirm .td-switch { justify-content:space-between; font-weight:600; min-height:38px }
+#stm-theme-delete-confirm .td-switch i {
+  width:38px; height:23px; border-radius:20px; padding:3px; box-sizing:border-box;
+  background:color-mix(in srgb,var(--td-muted) 38%,var(--td-bg));
+}
+#stm-theme-delete-confirm .td-switch i::after {
+  content:''; display:block; width:17px; height:17px; border-radius:50%;
+  background:white; box-shadow:0 1px 3px #0003;
+}
+#stm-theme-delete-confirm .td-switch[aria-checked=true] i { background:var(--td-accent) }
+#stm-theme-delete-confirm .td-switch[aria-checked=true] i::after { transform:translateX(15px) }
+#stm-theme-delete-confirm .td-remember { gap:8px; margin-top:4px; font-size:13px; font-weight:450; color:var(--td-muted) !important }
+#stm-theme-delete-confirm .td-remember svg { width:17px; height:17px; border-radius:5px; border:1.5px solid var(--td-muted); stroke:transparent }
+#stm-theme-delete-confirm .td-remember[aria-checked=true] svg { background:var(--td-accent); border-color:var(--td-accent); stroke:white; stroke-width:2.5 }
+#stm-theme-delete-confirm.td-no-backup #stm-td-consequence { color:var(--td-red); font-weight:550 }
+#stm-theme-delete-confirm .td-actions button.td-remove, dialog.popup.stm-native-theme-delete .popup-controls .popup-button-ok {
+  background:#c93546 !important; color:white !important;
+}
+#stm-theme-delete-confirm .td-actions button { border-radius:12px !important; min-height:44px; font-weight:600 }
+dialog.popup.stm-native-theme-delete .popup-content { text-align:left; overflow-wrap:anywhere; padding:0 0 14px }
+dialog.popup.stm-native-theme-delete .popup-content [data-i18n] { font-size:17px; font-weight:650; padding-right:20px }
+dialog.popup.stm-native-theme-delete .popup-content b { display:block; padding:10px 12px; margin-top:12px; background:var(--td-soft); border-radius:12px }
+dialog.popup.stm-native-theme-delete .popup-controls { display:flex; gap:10px; flex-direction:row-reverse }
+dialog.popup.stm-native-theme-delete .popup-controls .menu_button {
+  flex:1; min-height:44px; border-radius:12px !important; border:0 !important; margin:0;
+  background:var(--td-soft); color:var(--td-ink); box-shadow:none; font-size:14px; font-weight:600;
+}

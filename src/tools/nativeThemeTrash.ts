@@ -99,6 +99,7 @@ export async function deleteNativeTheme(name: string): Promise<'deleted' | 'canc
       popupSeen ??= (popupUtil.popups ?? []).find(
         (p: ThemePopup) => !existing.has(p) && p.dlg?.querySelector(DELETE_MARK),
       );
+      popupSeen?.dlg.classList.add('stm-native-theme-delete');
       return popupSeen;
     };
     const dialogs = new MutationObserver(findPopup);

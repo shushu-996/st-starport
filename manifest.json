@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.215.js",
-  "css": "dist/style-3.5.5-test.215.css",
+  "js": "dist/entry-3.5.5-test.217.js",
+  "css": "dist/style-3.5.5-test.217.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.215",
+  "version": "3.5.5-test.217",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "预设和世界书的排序管理页新增逐条 Token、启用合计、用量排序和下轮预览。世界书区分常驻与条件条目。修复保存世界书时可能遗漏角色过滤、编辑含逗号的正则关键词时错误拆分的问题。若旧版已覆盖保存过带角色限制的书，请对照备份检查。修复星绘与柏宝绘 R3 在同一楼层生图和盲盒回写时的冲突。"
+  "stn_whats_new": "新版 Luker 单删和批量删除美化时可选择是否备份、记住偏好，无需切换当前主题。确认框显示待删名单，「取消」按钮随主题换色。关闭备份后无法撤销。"
 }

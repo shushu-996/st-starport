@@ -3,6 +3,7 @@ import { runTrtThemeBatch, isTrtHost } from './trtThemeBatch';
 import type { ThemeCopy } from './lukerThemeBatch';
 
 const { confirm, context } = vi.hoisted(() => ({ confirm: vi.fn(), context: vi.fn() }));
+vi.mock('./themeDeleteConfirm', () => ({ confirmThemeDelete: confirm, rememberDeleteChoice: vi.fn() }));
 vi.mock('../st/st', () => ({ ctx: context, confirmText: confirm, toast: vi.fn() }));
 const all = ['当前', '备用', '角色', '群组', '聊天', '星港卡', '脚本', '方案', 'Azure', '原生导入', 'a', 'A', 'x:y', 'xy', '悬疑', '夏夜', '只读'];
 const setup = () => ({
@@ -63,7 +64,7 @@ describe('TauriTavern 2.5.1 private settings and by-name queue', () => {
     expect(r?.removed).toEqual(['悬疑', '夏夜']);
     expect(r?.skipped.size).toBe(all.length - 2);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0][1]).toBe('删除前将自动备份，不影响当前美化。删除后可通过导入备份恢复，但无法一键撤销。删除完成后，请刷新酒馆页面。');
+    expect(confirm.mock.calls[0][1]).toBe('legacy');
     expect(save).toHaveBeenCalledTimes(1);
     expect(file).toEqual(['悬疑', '夏夜'].map(name => ({ name, data: { name, custom_css: '/* ' + name + ' */' } })));
     expect(calls.indexOf('/user/files/backup.json')).toBeLessThan(calls.indexOf('/api/themes/delete'));
