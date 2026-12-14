@@ -2157,8 +2157,8 @@ function LooksPage() {
             <small class="stn-muted">收起浏览器地址栏，保留星港顶栏和输入框。按返回键或 Esc 退出。</small>
             {shellOn.value && <CheckRow label={LOOK_COPY.mesLayoutLabel} detail={LOOK_COPY.mesLayoutDesc} checked={mesLayoutOn.value} onChange={setMesLayout} />}
             <CheckRow
-              label="轻触正文进入纯享全屏阅读"
-              detail="轻点正文进入全屏，同时收起星港顶栏与输入栏，再点恢复。"
+              label="轻触正文进入纯享阅读"
+              detail="轻点正文收起顶栏和输入框，再点恢复。想隐藏地址栏，可先开启上方的沉浸模式。"
               checked={tapPureReadingOn.value}
               onChange={setTapPureReadingEnabled}
             />

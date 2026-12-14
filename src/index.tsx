@@ -94,6 +94,7 @@ import { installThemeStudioRuntime, reconcileThemeStudioFromServer } from './too
 import { installPerfEngine } from './tools/perfEngine';
 import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
+import { installFullscreenSync } from './ui/browserFullscreen';
 import { closeFloorCatalog, exitPureReading, floorCatalogOpen, installReadingExperience, openFloorCatalog, PureReadingHost, pureReadingActive } from './ui/FloorCatalogDialog';
 import { installPersonaWeaverAutoWatch } from './tools/studio/personaWeaver';
 import { PersonaWeaverAutoConfirmHost } from './ui/pages/PersonaWeaverPage';
@@ -697,9 +698,10 @@ async function init(): Promise<void> {
   safeInstall('worldEntries', installWorldEntries);
   // 手机上每条消息的「‹ 2/5 › ✎ ⋯」挪到消息最下面一行
   safeInstall('mesActions', installMesActions);
-  // 百楼防卡防烫加速 + 首楼 <style> 驻留守护 + 楼层剧情目录与纯享全屏阅读
+  // 百楼防卡防烫加速 + 首楼 <style> 驻留守护 + 楼层剧情目录与纯享阅读
   safeInstall('perfEngine', installPerfEngine);
   safeInstall('deleteScrollGuard', installDeleteScrollGuard);
+  safeInstall('fullscreenSync', installFullscreenSync);
   safeInstall('readingExperience', installReadingExperience);
   safeInstall('chatVision', installChatVision);
   // 回复开头的思考过程收进框里，也不再发给 AI（只改显示和发出去的那份）

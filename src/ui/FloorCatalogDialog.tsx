@@ -1,7 +1,6 @@
-import { enterFullscreen, installFullscreenSync, leaveReadingFullscreen } from './browserFullscreen';
 import { SearchField } from './SearchField';
 /**
- * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享全屏阅读控制器
+ * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享阅读控制器
  */
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -39,14 +38,11 @@ export function setTapPureReadingEnabled(on: boolean): void {
 }
 
 export function exitPureReading(): void {
-  leaveReadingFullscreen();
-  pureReadingActive.value = false;
-  document.body.classList.remove('stn-pure-reading');
+  setPureReading(false);
 }
 
 function setPureReading(next: boolean): void {
-  if (!next) return exitPureReading();
-  void enterFullscreen(true);
+  // Keep reading taps inside the page so they never restart browser fullscreen.
   pureReadingActive.value = next;
   document.body.classList.toggle('stn-pure-reading', next);
 }
@@ -373,7 +369,6 @@ let tapInstalled = false;
 export function installReadingExperience(): void {
   if (tapInstalled) return;
   tapInstalled = true;
-  installFullscreenSync(exitPureReading);
   tapPureReadingOn.value = Boolean(settings().tapPureReading);
   ensurePureReadingCss();
 
@@ -418,7 +413,7 @@ export function PureReadingHost() {
         <button
           type="button"
           class="stm-pure-exit-pill"
-          title="退出纯享全屏阅读（也可轻点正文空白处或按 Esc）"
+          title="退出纯享阅读（也可轻点正文空白处或按 Esc）"
           onClick={exitPureReading}
         >
           ✦ 退出纯享
@@ -517,7 +512,7 @@ function FloorCatalogModal() {
               <button
                 type="button"
                 class={`stm-pill ${tapPureReadingOn.value ? 'active' : ''}`}
-                title="轻点正文进入浏览器全屏，同时收起顶栏和输入栏"
+                title="轻点正文收起或恢复顶栏和输入栏，保持浏览器当前状态"
                 onClick={() => setTapPureReadingEnabled(!tapPureReadingOn.value)}
               >
                 轻触纯享：{tapPureReadingOn.value ? '开' : '关'}

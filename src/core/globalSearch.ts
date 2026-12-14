@@ -121,7 +121,7 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'looks:fonts', title: '云端字体与排版', parent: '主题美化', desc: '更换阅读字体、字号、行距与字重', icon: 'fa-font', keywords: '字体 排版 字号 行距 云端字体 font' },
   { id: 'looks:lab', title: '材质与实验室', parent: '主题美化', desc: '调节毛玻璃、卡片质感与视觉实验室参数', icon: 'fa-flask', keywords: '材质 磨砂 玻璃 阴影 实验室' },
   { id: 'looks:backgrounds', title: '聊天背景与壁纸图库', parent: '主题美化', desc: '更换全局/本卡聊天背景图与暗化遮罩', icon: 'fa-image', keywords: '聊天背景 背景图 壁纸 暗化 遮罩 封面' },
-  { id: 'looks:layout', title: '界面布局、楼层显示与纯享阅读', parent: '主题美化', desc: '大头立绘、阅读宽度、纯享全屏阅读与楼层号/时间/耗时/Token显示', icon: 'fa-table-columns', keywords: '沉浸模式 浏览器全屏 地址栏 布局 三栏 阅读宽度 宽屏 铺满 界面 楼层号 时间 耗时 token 纯享阅读 立绘' },
+  { id: 'looks:layout', title: '界面布局、楼层显示与纯享阅读', parent: '主题美化', desc: '大头立绘、阅读宽度、纯享阅读与楼层号/时间/耗时/Token显示', icon: 'fa-table-columns', keywords: '沉浸模式 浏览器全屏 地址栏 布局 三栏 阅读宽度 宽屏 铺满 界面 楼层号 时间 耗时 token 纯享阅读 立绘' },
 
   // 正则
   { id: 'regex:now', title: '当前生效正则与一键分组', parent: '正则', desc: '管理全局/预设/本卡正则、分组、排序、迁移与一键自动分组', icon: 'fa-code', keywords: '正则 隐藏思考 think 状态栏 清理 一键分组 迁移 regex' },

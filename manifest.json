@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.219.js",
-  "css": "dist/style-3.5.5-test.219.css",
+  "js": "dist/entry-3.5.5-test.220.js",
+  "css": "dist/style-3.5.5-test.220.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.219",
+  "version": "3.5.5-test.220",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "新增浏览器全屏沉浸模式，可保留顶栏和输入框。楼层插图微调支持填写 AI 修改要求，先重写提示词或直接重写并重绘。"
+  "stn_whats_new": "纯享阅读与浏览器全屏分开控制。先开启沉浸模式隐藏地址栏，再反复轻点正文收起或恢复顶栏和输入框，不再反复进出浏览器全屏。"
 }

@@ -677,7 +677,7 @@ export interface StnSettings {
   perfEngineEnabled?: boolean;
   /** 动态楼层渲染窗口（默认开启：手机保留 28 楼 / 电脑保留 64 楼，上翻按需展开） */
   perfFloorWindowEnabled?: boolean;
-  /** 轻触聊天正文空白处进入纯享全屏阅读（默认关闭，按需开启） */
+  /** 轻触聊天正文空白处进入纯享阅读（默认关闭，按需开启） */
   tapPureReading?: boolean;
   /** 删除聊天消息后自动锁定在最新楼层底部（修复 TT iOS 等移动端删楼跳回第 1 楼的问题，默认开启） */
   lockLatestOnDelete?: boolean;
