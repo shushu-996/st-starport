@@ -1,3 +1,6 @@
+import { isSeries, series, type Series } from '../../core/portraitSeries';
+import { PortraitPicker } from './PortraitPicker';
+import { DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
 import { SearchField } from '../SearchField';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -34,14 +37,13 @@ import {
   recheckExternalAvatarFit,
   replaceThemeCoverSlot,
   replaceThemeCoverWithStBg,
-  resetStudioBigAvatar,
   resetStudioMaterialLab,
   resetStudioTypo,
   resetThemeCoverSlot,
   selectStudioFont,
   setCompressCoversDefault,
   setNativeStAvatarStyle,
-  setStudioBigAvatarMode,
+  switchAvatarDraft,
   setThemeCoverFollowStBg,
   startSliderPeek,
   studioBigAvatar,
@@ -65,6 +67,7 @@ export type StudioSubMode = 'fonts' | 'palette' | 'assets' | 'lab';
 
 const BIG_AVATAR_MODES: { id: BigAvatarMode; label: string; desc: string }[] = [
   { id: 'off', label: '跟随当前主题', desc: '保留当前主题自带头像排版（导入第三方大头美化包时请选此项）' },
+  ...(Object.keys(series) as Series[]).map(id => ({id,label:series[id][0],desc:`角色 · ${series[id][1]}　／　我 · ${series[id][2]}`})),
   { id: 'banner', label: '全画幅大卡头', desc: '竖幅插画卡头风：可拉高至 620px 全画幅立绘，底部奶油渐隐配居中衬线角色名与月相饰线' },
   { id: 'polaroid', label: '拍立得手账贴', desc: '手账拼贴风：左侧微倾白边胶带拍立得相片 + 右侧叠压花体眉题便签卡，下方全宽正文' },
   { id: 'poster', label: '杂志三联海报', desc: '海报封面风：三联错落竖条切割立绘 + 避开五官的半透明杂志大标题（如 Tavern.），正文铺满下方' },
@@ -82,7 +85,11 @@ const ST_AVATAR_STYLES: { code: number; label: string }[] = [
 
 export function BigAvatarStudioCard() {
   void studioTick.value;
-  const cfg = studioBigAvatar.value;
+  const applied = studioBigAvatar.value;
+  const [cfg, setDraft] = useState(applied);
+  useEffect(() => setDraft(applied), [applied]);
+  const change = (patch: Partial<BigAvatarConfig>) => setDraft(old => normalizeBigAvatarConfig({...old,...patch}));
+  const changed = JSON.stringify(applied) !== JSON.stringify(cfg);
   const activeMeta = BIG_AVATAR_MODES.find((m) => m.id === cfg.mode) ?? BIG_AVATAR_MODES[0];
   const isBanner = cfg.mode === 'banner';
   const isPoster = cfg.mode === 'poster';
@@ -94,36 +101,21 @@ export function BigAvatarStudioCard() {
 
   return (
     <Section
-      title="大头美化模式"
-      hint="既可一键开启内置五种高清大头/海报版式，也可在导入第三方大头美化包时一键激活酒馆大头档位并开启原图防糊。"
-      actions={cfg.mode !== 'off' ? (
-        <button type="button" class="stm-ghost-pill" onClick={resetStudioBigAvatar} title="恢复当前版式的默认尺寸、对焦与圆角">
-          <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 恢复默认参数
-        </button>
-      ) : undefined}
+      title="大头像"
+      hint="最新两楼显示大头像，更早的楼层自动收成小头像。跟随主题时沿用原布局。"
+      actions={<button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft(DEFAULT_BIG_AVATAR,cfg.mode))}>恢复默认</button>}
     >
-      <div class="stm-folder-pills" role="radiogroup" aria-label="大头美化版式">
-        {BIG_AVATAR_MODES.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            class={`stm-pill ${cfg.mode === m.id ? 'active' : ''}`}
-            title={m.desc}
-            onClick={() => setStudioBigAvatarMode(m.id)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-      <small class="stn-muted" style={{ display: 'block', marginTop: '4px' }}>{activeMeta.desc}</small>
-
+      <PortraitPicker cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
+        choose={mode => setDraft(switchAvatarDraft(cfg,mode))} description={activeMeta.desc}
+        applied={BIG_AVATAR_MODES.find(m => m.id===applied.mode)?.label ?? ''} changed={changed}
+        apply={()=>updateStudioBigAvatar(cfg)} cancel={()=>setDraft(applied)} />
       {cfg.mode === 'off' && externalThemeOn && (
         <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div class="stm-folder-pills">
             <button
               type="button"
               class={`stm-pill ${cfg.autoFitExternal ? 'active' : ''}`}
-              onClick={() => updateStudioBigAvatar({ autoFitExternal: !cfg.autoFitExternal })}
+              onClick={() => change({ autoFitExternal: !cfg.autoFitExternal })}
               title="自动识别拍立得/大相框内头像缩成 50px 小方块的情况，自动开启长方形档位并 100% 铺满相框"
             >
               <i class="fa-solid fa-expand" aria-hidden="true" /> 自动铺满大头相框：{cfg.autoFitExternal ? '开' : '关'}
@@ -131,7 +123,7 @@ export function BigAvatarStudioCard() {
             <button
               type="button"
               class={`stm-pill ${cfg.hiResExternal ? 'active' : ''}`}
-              onClick={() => updateStudioBigAvatar({ hiResExternal: !cfg.hiResExternal })}
+              onClick={() => change({ hiResExternal: !cfg.hiResExternal })}
               title="无需改服务器 config.yaml，自动将聊天中的 96×144 压缩缩略图替换为无损角色原图"
             >
               <i class="fa-solid fa-image" aria-hidden="true" /> 高清原图防糊：{cfg.hiResExternal ? '开' : '关'}
@@ -171,9 +163,7 @@ export function BigAvatarStudioCard() {
                 max="220"
                 step="2"
                 value={cfg.externalScale}
-                onPointerDown={startSliderPeek}
-                onTouchStart={startSliderPeek}
-                onInput={(e) => updateStudioBigAvatar({ externalScale: Number((e.currentTarget as HTMLInputElement).value) })}
+                onInput={(e) => change({ externalScale: Number((e.currentTarget as HTMLInputElement).value) })}
               />
             </label>
 
@@ -188,9 +178,7 @@ export function BigAvatarStudioCard() {
                 max="100"
                 step="2"
                 value={cfg.focusY}
-                onPointerDown={startSliderPeek}
-                onTouchStart={startSliderPeek}
-                onInput={(e) => updateStudioBigAvatar({ focusY: Number((e.currentTarget as HTMLInputElement).value) })}
+                onInput={(e) => change({ focusY: Number((e.currentTarget as HTMLInputElement).value) })}
               />
             </label>
           </div>
@@ -199,7 +187,7 @@ export function BigAvatarStudioCard() {
         </div>
       )}
 
-      {cfg.mode !== 'off' && (
+      {cfg.mode !== 'off' && !isSeries(cfg.mode) && (
         <>
           <div class="stm-slider-grid" style={{ marginTop: '10px' }}>
             {isPoster ? (
@@ -214,9 +202,7 @@ export function BigAvatarStudioCard() {
                   max="520"
                   step="4"
                   value={cfg.posterHeight}
-                  onPointerDown={startSliderPeek}
-                  onTouchStart={startSliderPeek}
-                  onInput={(e) => updateStudioBigAvatar({ posterHeight: Number((e.currentTarget as HTMLInputElement).value) })}
+                  onInput={(e) => change({ posterHeight: Number((e.currentTarget as HTMLInputElement).value) })}
                 />
               </label>
             ) : isBanner ? (
@@ -231,9 +217,7 @@ export function BigAvatarStudioCard() {
                   max="620"
                   step="4"
                   value={cfg.bannerHeight}
-                  onPointerDown={startSliderPeek}
-                  onTouchStart={startSliderPeek}
-                  onInput={(e) => updateStudioBigAvatar({ bannerHeight: Number((e.currentTarget as HTMLInputElement).value) })}
+                  onInput={(e) => change({ bannerHeight: Number((e.currentTarget as HTMLInputElement).value) })}
                 />
               </label>
             ) : (
@@ -248,9 +232,7 @@ export function BigAvatarStudioCard() {
                   max="180"
                   step="2"
                   value={cfg.size}
-                  onPointerDown={startSliderPeek}
-                  onTouchStart={startSliderPeek}
-                  onInput={(e) => updateStudioBigAvatar({ size: Number((e.currentTarget as HTMLInputElement).value) })}
+                  onInput={(e) => change({ size: Number((e.currentTarget as HTMLInputElement).value) })}
                 />
               </label>
             )}
@@ -266,9 +248,7 @@ export function BigAvatarStudioCard() {
                 max="100"
                 step="1"
                 value={cfg.focusY}
-                onPointerDown={startSliderPeek}
-                onTouchStart={startSliderPeek}
-                onInput={(e) => updateStudioBigAvatar({ focusY: Number((e.currentTarget as HTMLInputElement).value) })}
+                onInput={(e) => change({ focusY: Number((e.currentTarget as HTMLInputElement).value) })}
               />
             </label>
 
@@ -284,9 +264,7 @@ export function BigAvatarStudioCard() {
                   max="95"
                   step="1"
                   value={cfg.posterTitleOpacity}
-                  onPointerDown={startSliderPeek}
-                  onTouchStart={startSliderPeek}
-                  onInput={(e) => updateStudioBigAvatar({ posterTitleOpacity: Number((e.currentTarget as HTMLInputElement).value) })}
+                  onInput={(e) => change({ posterTitleOpacity: Number((e.currentTarget as HTMLInputElement).value) })}
                 />
               </label>
             ) : isBanner ? (
@@ -301,9 +279,7 @@ export function BigAvatarStudioCard() {
                   max="28"
                   step="1"
                   value={cfg.bannerRadius}
-                  onPointerDown={startSliderPeek}
-                  onTouchStart={startSliderPeek}
-                  onInput={(e) => updateStudioBigAvatar({ bannerRadius: Number((e.currentTarget as HTMLInputElement).value) })}
+                  onInput={(e) => change({ bannerRadius: Number((e.currentTarget as HTMLInputElement).value) })}
                 />
               </label>
             ) : cfg.mode !== 'side-portrait' ? (
@@ -318,9 +294,7 @@ export function BigAvatarStudioCard() {
                   max="50"
                   step="1"
                   value={cfg.radius}
-                  onPointerDown={startSliderPeek}
-                  onTouchStart={startSliderPeek}
-                  onInput={(e) => updateStudioBigAvatar({ radius: Number((e.currentTarget as HTMLInputElement).value) })}
+                  onInput={(e) => change({ radius: Number((e.currentTarget as HTMLInputElement).value) })}
                 />
               </label>
             ) : null}
@@ -336,23 +310,21 @@ export function BigAvatarStudioCard() {
                 max="28"
                 step="1"
                 value={cfg.watermarkOpacity}
-                onPointerDown={startSliderPeek}
-                onTouchStart={startSliderPeek}
-                onInput={(e) => updateStudioBigAvatar({ watermarkOpacity: Number((e.currentTarget as HTMLInputElement).value) })}
+                onInput={(e) => change({ watermarkOpacity: Number((e.currentTarget as HTMLInputElement).value) })}
               />
             </label>
           </div>
 
-          {(isPoster || cfg.mode === 'polaroid') && (
+          {(isPoster) && (
             <label class="stn-field" style={{ marginTop: '8px', marginBottom: 0 }}>
-              <span class="stn-field-label">{isPoster ? '海报杂志标题（留空可隐藏）' : '便签花体眉题（默认 LOVE · Archive）'}</span>
+              <span class="stn-field-label">{'海报杂志标题（留空可隐藏）'}</span>
               <input
                 class="text_pole"
                 type="text"
                 maxLength={40}
-                placeholder={isPoster ? 'Tavern.' : 'LOVE · Archive'}
+                placeholder={'Tavern.'}
                 value={cfg.posterTitle}
-                onInput={(e) => updateStudioBigAvatar({ posterTitle: (e.currentTarget as HTMLInputElement).value })}
+                onInput={(e) => change({ posterTitle: (e.currentTarget as HTMLInputElement).value })}
               />
             </label>
           )}
@@ -362,7 +334,7 @@ export function BigAvatarStudioCard() {
               <button
                 type="button"
                 class={`stm-pill ${cfg.cardFrame ? 'active' : ''}`}
-                onClick={() => updateStudioBigAvatar({ cardFrame: !cfg.cardFrame })}
+                onClick={() => change({ cardFrame: !cfg.cardFrame })}
                 title="为每条消息加上微光高光圆角卡片边框与底面，让立绘与底层暗纹收束在精致卡片内"
               >
                 {cfg.cardFrame ? (
@@ -377,10 +349,10 @@ export function BigAvatarStudioCard() {
               </button>
               {!isPoster && cfg.mode !== 'polaroid' && (
                 <>
-                  <button type="button" class={`stm-pill ${cfg.radius === 50 ? 'active' : ''}`} onClick={() => updateStudioBigAvatar({ radius: 50 })}>正圆 50%</button>
-                  <button type="button" class={`stm-pill ${cfg.radius === 22 ? 'active' : ''}`} onClick={() => updateStudioBigAvatar({ radius: 22 })}>方圆 22%</button>
-                  <button type="button" class={`stm-pill ${cfg.radius === 12 ? 'active' : ''}`} onClick={() => updateStudioBigAvatar({ radius: 12 })}>圆角卡 12%</button>
-                  <button type="button" class={`stm-pill ${cfg.frameGlow ? 'active' : ''}`} onClick={() => updateStudioBigAvatar({ frameGlow: !cfg.frameGlow })}>
+                  <button type="button" class={`stm-pill ${cfg.radius === 50 ? 'active' : ''}`} onClick={() => change({ radius: 50 })}>正圆 50%</button>
+                  <button type="button" class={`stm-pill ${cfg.radius === 22 ? 'active' : ''}`} onClick={() => change({ radius: 22 })}>方圆 22%</button>
+                  <button type="button" class={`stm-pill ${cfg.radius === 12 ? 'active' : ''}`} onClick={() => change({ radius: 12 })}>圆角卡 12%</button>
+                  <button type="button" class={`stm-pill ${cfg.frameGlow ? 'active' : ''}`} onClick={() => change({ frameGlow: !cfg.frameGlow })}>
                     <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true" /> 头像边框光晕：{cfg.frameGlow ? '开' : '关'}
                   </button>
                 </>

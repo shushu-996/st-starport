@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.222.js",
-  "css": "dist/style-3.5.5-test.222.css",
+  "js": "dist/entry-3.5.5-test.223.js",
+  "css": "dist/style-3.5.5-test.223.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.222",
+  "version": "3.5.5-test.223",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "全屏功能统一到纯享阅读。轻点正文收起浏览器地址栏、顶栏和输入框，再点全部恢复。合并快速连点产生的重复全屏请求。"
+  "stn_whats_new": "主题美化 → 布局设置新增大头像款式库。星月同港、港口来信、人物特刊、黑胶夜曲和首映票根按角色与用户成对切换，支持构图、装饰文字和跟色预览。内置版式最新两楼显示大头像，早期楼层自动缩小。"
 }

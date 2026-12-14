@@ -1732,6 +1732,7 @@ function LooksPage() {
   const reqTop = requestedLooksTopTab.value;
   const initRoute = looksRouteFromSubMode(reqSub ?? activeLooksSubMode.value);
   const [topTab, setTopTabState] = useState<LooksTopTab>(() => reqTop ?? initRoute.top);
+  const [layoutTab, setLayoutTab] = useState('大头像');
   const [styleTab, setStyleTabState] = useState<LooksStyleTab>(initRoute.style);
   const setTopTab = (next: LooksTopTab) => {
     setTopTabState(next);
@@ -2123,9 +2124,15 @@ function LooksPage() {
 
       {/* 3. 布局设置（立绘模式 + 阅读宽度与纯享阅读 + 楼层外观信息） */}
       {!org && topTab === 'layout' && (
-        <div class="stm-looks-section-stack">
-          <BigAvatarStudioCard />
-          <section class="stm-flat-card stm-reading-card">
+        <div class="stm-looks-subpage">
+          <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="布局设置分类">
+            {['大头像','正文阅读','楼层信息'].map(item => (
+              <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
+                class={`stm-chip-btn ${layoutTab === item ? 'is-active' : ''}`} onClick={() => setLayoutTab(item)}>{item}</button>
+            ))}
+          </div>
+          {layoutTab === '大头像' && <BigAvatarStudioCard />}
+          {layoutTab === '正文阅读' && <section class="stm-flat-card stm-reading-card">
             <div class="stm-lib-card-head">
               <h3 class="stm-lib-card-title">正文排版与纯享阅读</h3>
               <button type="button" class="stn-btn stn-btn-small" onClick={openFloorCatalog}>
@@ -2153,8 +2160,8 @@ function LooksPage() {
               checked={tapPureReadingOn.value}
               onChange={setTapPureReadingEnabled}
             />
-          </section>
-          <FloorMetaDisplayCard />
+          </section>}
+          {layoutTab === '楼层信息' && <FloorMetaDisplayCard />}
         </div>
       )}
 

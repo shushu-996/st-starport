@@ -1,0 +1,140 @@
+import { useEffect, useState, useRef } from 'preact/hooks';
+import { series, fields, lettering, isSeries, crop, type Labels } from '../../core/portraitSeries';
+import type { BigAvatarConfig, BigAvatarMode } from '../../core/themeCssScan';
+import { currentCharacter } from '../../st/st';
+import { currentPersona } from '../../st/personas';
+import './portraitPicker.css';
+
+const pairs: Partial<Record<BigAvatarMode,number[]>> = {
+  celestial:[1], letter:[2], issue:[3], vinyl:[4,5], premiere:[6,7],
+  'top-left':[8], 'top-center':[9], 'side-portrait':[10], banner:[11], polaroid:[12], poster:[13],
+};
+const classicFields: Partial<Record<BigAvatarMode,(keyof Labels)[]>> = {
+  poster:['subtitle'],polaroid:['note'],banner:['ornament'],
+};
+function source(user:boolean) {
+  const person = user?currentPersona():currentCharacter()?.avatar;
+  const fallback=person?(user?'/User Avatars/':'/characters/')+encodeURIComponent(person):(user?'img/user-default.png':'img/ai4.png');
+  const nodes=document.querySelectorAll<HTMLElement>(`#chat > .mes[is_user="${user}"]:not(.smallSysMes)`);
+  const mes=nodes[nodes.length-1];
+  return {
+    name:mes?.querySelector('.name_text')?.textContent?.trim() || (user?'你':currentCharacter()?.name || '角色'),
+    src:mes?.querySelector<HTMLImageElement>('.avatar img')?.src||fallback,
+  };
+}
+
+interface Props {
+  cfg:BigAvatarConfig;
+  modes: {id:BigAvatarMode;label:string;desc:string}[];
+  description:string;
+  applied:string;
+  changed:boolean;
+  choose:(mode:BigAvatarMode)=>void;
+  change:(patch:Partial<BigAvatarConfig>)=>void;
+  cancel:()=>void;
+  apply:()=>void;
+}
+export function PortraitPicker({cfg,modes,description,applied,changed,choose,change,cancel,apply}:Props) {
+  const {mode,labels}=cfg;
+  const [user,setUser]=useState(false);
+  const [small,setSmall]=useState(false);
+  const [thumbs,setThumbs]=useState<Record<number,string>>({});
+  const [files,setFiles]=useState(['','']);
+  const photos=useRef(['','']);
+  const host=useRef<HTMLDivElement>(null);
+  const preview=useRef<HTMLDivElement>(null);
+  const [tab,setTab]=useState(mode==='off'||isSeries(mode)?0:1);
+  const [people]=useState(()=>[source(false),source(true)]);
+  useEffect(()=>{
+    let alive=true;
+    void import('../../tools/studio/portraits/thumbs').then(m=>{if(alive)setThumbs(m.thumbs)});
+    return ()=>{alive=false;photos.current.forEach(url=>{if(url)URL.revokeObjectURL(url)})};
+  },[]);
+  useEffect(()=>{
+    const target=host.current;
+    if(!target)return;
+    let cleanup:(()=>void)|undefined;
+    let active=true;
+    const frame=requestAnimationFrame(async()=>{
+      const {paint,release}=await import('../../tools/studio/portraits/render');
+      if(!active)return;
+      const face=people[+user];
+      paint(target,cfg,{user,small,src:files[+user]||face.src,name:face.name,no:user?'43':'42',clock:user?'19:27':'19:26',count:user?'24':'386'});
+      cleanup=()=>release(target);
+    });
+    return ()=>{active=false;cancelAnimationFrame(frame);cleanup?.()};
+  },[cfg,user,small,files]);
+  const key=user?'userCrop':'characterCrop';
+  const values=cfg[key];
+  const words=isSeries(mode)?fields[mode]:classicFields[mode]||[];
+  const items=modes.filter(m=>m.id!=='off' && isSeries(m.id)===(tab===0)).sort((a,b)=>pairs[a.id]![0]-pairs[b.id]![0]);
+  const switches = [
+    {value:user,set:setUser,titles:['角色','我']},
+    {value:small,set:setSmall,titles:['最新两楼','连续对话']},
+  ];
+  const select=(id:BigAvatarMode)=>{
+    choose(id);
+    if(preview.current && getComputedStyle(preview.current.parentElement!).gridTemplateColumns.split(' ').length===1)
+      preview.current.scrollIntoView({block:'nearest'});
+  };
+  return <div class="stm-portraits">
+    <div class="stm-portrait-grid">
+      <div class="stm-portrait-library">
+        <button type="button" class={`stm-pill ${mode==='off'?'active':''}`} onClick={()=>select('off')}>跟随当前主题</button>
+        <div class="stm-folder-pills">
+          {['星港系列','经典版式'].map((v,i)=><button type="button" key={v} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
+        </div>
+        <div class="stm-portrait-tiles">
+          {items.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} title={m.desc} onClick={()=>select(m.id)}>
+            <span>{pairs[m.id]?.map(i=><img key={i} loading="lazy" src={thumbs[i]} alt="" />)}</span>
+            {m.label}
+          </button>)}
+        </div>
+      </div>
+      <div class="stm-portrait-inspect" ref={preview}>
+        <div class="stm-portrait-switch">
+          {switches.map(({value,set,titles})=><div key={titles[0]} class="stm-folder-pills">
+            {titles.map((title,i)=><button type="button" key={title} aria-pressed={value===!!i}
+              class={`stm-pill ${value===!!i?'active':''}`} onClick={()=>set(!!i)}>{title}</button>)}
+          </div>)}
+        </div>
+        <div class="stm-portrait-sample"><div ref={host}/><div>{user?'我接过咖啡，放慢了脚步。':'渡轮靠岸时，他已经在灯下等了很久。'}</div></div>
+        <div class="stm-portrait-row">
+          <small>{isSeries(mode)?series[mode][user?2:1]:mode==='off'?'主题示意':modes.find(m=>m.id===mode)?.label}</small>
+          <label class="stm-ghost-pill">换预览图<input type="file" accept="image/*" hidden onChange={e=>{
+            const file=e.currentTarget.files?.[0];if(!file)return;
+            const i=+user;
+            if(photos.current[i])URL.revokeObjectURL(photos.current[i]);
+            photos.current[i]=URL.createObjectURL(file);
+            setFiles([...photos.current]);e.currentTarget.value='';
+          }}/></label>
+        </div>
+      </div>
+    </div>
+    <small class="stn-muted">{description}</small>
+    {isSeries(mode) && <>
+      <div class="stm-portrait-row"><strong>{user?'我':'角色'}的构图</strong>
+        <button type="button" class="stm-ghost-pill" onClick={()=>change({[key]:crop()})}>还原构图</button>
+      </div>
+      <div class="stm-slider-grid">
+        {(['zoom','x','y'] as const).map((k,i)=><label class="stm-slider-item" key={k}>
+          <div class="stm-slider-head"><span>{['缩放','左右','上下'][i]}</span><b>{values[k]}%</b></div>
+          <input type="range" min={i?0:100} max={i?100:200} value={values[k]} onInput={e=>change({[key]:{...values,[k]:Number(e.currentTarget.value)}})} />
+        </label>)}
+      </div>
+      {mode==='premiere' && <label><input type="checkbox" checked={cfg.ticketTheme} onChange={e=>change({ticketTheme:e.currentTarget.checked})}/> 票面跟随主题配色</label>}
+    </>}
+    {!!words.length && <details key={mode}><summary>编辑装饰文字</summary>
+      <div class="stm-portrait-fields">{words.map(k=><label class="stn-field" key={k}>
+        <span class="stn-field-label">{lettering[k][0]}</span>
+        <input type="text" class="text_pole" maxLength={lettering[k][2]} value={labels[k]}
+          onInput={e=>change({labels:{...labels,[k]:e.currentTarget.value}})} />
+      </label>)}</div>
+    </details>}
+    <div class="stm-portrait-row">
+      <small class="stn-muted">使用中 · {applied}</small>
+      {changed && <button type="button" class="stm-ghost-pill" onClick={cancel}>撤销试调</button>}
+      <button type="button" class="stn-btn stn-btn-primary" disabled={!changed} onClick={apply}>{changed?'应用款式':'已应用'}</button>
+    </div>
+  </div>;
+}

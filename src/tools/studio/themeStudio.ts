@@ -1,3 +1,4 @@
+import { isSeries } from '../../core/portraitSeries';
 import { effect, signal } from '@preact/signals';
 import {
   buildMaterialLabCss,
@@ -536,9 +537,27 @@ function estimateBigAvatarFloorHeight(cfg: BigAvatarConfig): number {
   return 260;
 }
 
+let disposePortraits: (()=>void) | undefined;
+let portraitRevision = 0;
+function syncPortraits(cfg: BigAvatarConfig) {
+  const revision = ++portraitRevision;
+  disposePortraits?.();
+  disposePortraits = undefined;
+  if (!isSeries(cfg.mode)) return;
+  const start = async () => {
+    if (revision !== portraitRevision) return;
+    const chat = document.getElementById('chat');
+    if (!chat) { window.setTimeout(start, 800); return; }
+    const { mount } = await import('./portraits/chat');
+    if (revision === portraitRevision) disposePortraits = mount(chat,cfg);
+  };
+  void start();
+}
+
 export function applyBigAvatarToDom(): void {
   const cfg = normalizeBigAvatarConfig(studioBigAvatar.value);
   bigAvatarLayoutMode.value = cfg.mode;
+  syncPortraits(cfg);
   ensureStyleTag('stm-studio-big-avatar-style').textContent = buildBigAvatarCss(cfg);
   ensureStyleTag('stm-studio-ext-avatar-style').textContent = buildExternalAvatarAssistCss(cfg, !lookOn.value);
   const perfKey = `${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
@@ -988,7 +1007,10 @@ export function updateStudioBigAvatar(patch: Partial<BigAvatarConfig>): void {
 }
 
 export function setStudioBigAvatarMode(nextMode: BigAvatarMode): void {
-  const cur = studioBigAvatar.value;
+  updateStudioBigAvatar(switchAvatarDraft(studioBigAvatar.value, nextMode));
+}
+
+export function switchAvatarDraft(cur: BigAvatarConfig, nextMode: BigAvatarMode): BigAvatarConfig {
   let nextRadius = cur.radius;
   const presetR = MODE_DEFAULT_RADIUS[nextMode];
   if (presetR !== undefined && (cur.mode === 'off' || cur.mode === 'banner' || NATURAL_PRESET_RADII.has(cur.radius))) {
@@ -997,7 +1019,7 @@ export function setStudioBigAvatarMode(nextMode: BigAvatarMode): void {
   const nextCardFrame = nextMode === 'banner'
     ? true
     : (nextMode === 'side-portrait' || cur.mode === 'banner' ? false : cur.cardFrame);
-  updateStudioBigAvatar({ mode: nextMode, radius: nextRadius, cardFrame: nextCardFrame });
+  return {...cur, mode: nextMode, radius: nextRadius, cardFrame: nextCardFrame };
 }
 
 export function resetStudioBigAvatar(): void {

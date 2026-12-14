@@ -1,3 +1,4 @@
+import { series, isSeries, crop, normalizeLabels, type Series, type Crop, type Labels } from './portraitSeries';
 export interface ScannedCssImage {
   url: string;
   selector: string;
@@ -154,10 +155,14 @@ export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
   customEmColor: '',
 };
 
-export type BigAvatarMode = 'off' | 'poster' | 'polaroid' | 'side-portrait' | 'banner' | 'top-center' | 'top-left';
+export type BigAvatarMode = Series | 'off' | 'poster' | 'polaroid' | 'side-portrait' | 'banner' | 'top-center' | 'top-left';
 
 export interface BigAvatarConfig {
   mode: BigAvatarMode;
+  labels: Labels;
+  characterCrop: Crop;
+  userCrop: Crop;
+  ticketTheme: boolean;
   /** 头像尺寸（px，52..180，用于 top-center / top-left / side-portrait / polaroid） */
   size: number;
   /** 横幅/全画幅卡头高度（px，80..620，用于 banner） */
@@ -190,6 +195,10 @@ export interface BigAvatarConfig {
 
 export const DEFAULT_BIG_AVATAR: BigAvatarConfig = {
   mode: 'off',
+  labels: normalizeLabels(),
+  characterCrop: crop(),
+  userCrop: crop(),
+  ticketTheme: true,
   size: 96,
   bannerHeight: 320,
   posterHeight: 360,
@@ -206,7 +215,7 @@ export const DEFAULT_BIG_AVATAR: BigAvatarConfig = {
   externalScale: 100,
 };
 
-const VALID_BIG_AVATAR_MODES = new Set<BigAvatarMode>(['off', 'poster', 'polaroid', 'side-portrait', 'banner', 'top-center', 'top-left']);
+const VALID_BIG_AVATAR_MODES = new Set<BigAvatarMode>([...Object.keys(series) as Series[], 'off', 'poster', 'polaroid', 'side-portrait', 'banner', 'top-center', 'top-left']);
 
 function clampNum(v: unknown, min: number, max: number, fallback: number): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -218,6 +227,10 @@ export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null):
   const mode = VALID_BIG_AVATAR_MODES.has(raw.mode as BigAvatarMode) ? (raw.mode as BigAvatarMode) : 'off';
   return {
     mode,
+    labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
+    characterCrop: crop(raw.characterCrop),
+    userCrop: crop(raw.userCrop),
+    ticketTheme: raw.ticketTheme !== false,
     size: Math.round(clampNum(raw.size, 52, 180, DEFAULT_BIG_AVATAR.size)),
     bannerHeight: Math.round(clampNum(raw.bannerHeight, 80, 620, DEFAULT_BIG_AVATAR.bannerHeight)),
     posterHeight: Math.round(clampNum(raw.posterHeight, 220, 520, DEFAULT_BIG_AVATAR.posterHeight)),
@@ -632,14 +645,28 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   return rules.join('\n');
 }
 
-export function buildBigAvatarCss(rawCfg: BigAvatarConfig): string {
+export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): string {
   const cfg = normalizeBigAvatarConfig(rawCfg);
   if (cfg.mode === 'off') return '';
 
   /* 仅排除真正的系统小字条（.smallSysMes）或带明确系统类型（narrator/comment 等）的节点；
      酒馆 /hide 隐藏的历史剧情与 User 楼层（is_system="true" type=""）照常享有大头排版与悬浮菜单 */
   const S = ':not(.smallSysMes):not([type]:not([type=""]))';
-  const M = `html body #chat .mes${S}:not([hidden]):not([style*="display: none"]):not([style*="display:none"])`;
+  const scope = isSeries(cfg.mode) ? '' : compact ? '[data-stm-small-avatar]' : ':not([data-stm-small-avatar])';
+  const M = `html body #chat .mes${scope}${S}:not([hidden]):not([style*="display: none"]):not([style*="display:none"])`;
+  if (isSeries(cfg.mode)) {
+    const card = `${M}:has(> .stm-portrait)`;
+    return `
+      ${card} { display:flex!important;flex-direction:column!important;align-items:stretch!important;position:relative;flex-shrink:0!important;
+        background:var(--stm-portrait-paper,var(--stnd-bg2,var(--SmartThemeBlurTintColor)))!important;
+        border-radius:14px!important;padding:0 0 12px!important;margin-bottom:14px!important; }
+      ${card} > .mesAvatarWrapper, ${card} .ch_name .name_text, ${card} .ch_name :is(.timestamp,.mesIDDisplay,.tokenCounterDisplay) {display:none!important}
+      ${card} > .mes_block {width:100%!important;min-width:0!important;padding:0 5%!important;box-sizing:border-box}
+      ${card} .ch_name {min-height:0!important;margin:0!important;display:flex;justify-content:space-between}
+      ${card} .ch_name .mes_buttons {margin-inline-start:auto}
+      ${card} > .stm-portrait {display:block;width:100%;min-width:0;touch-action:pan-y;cursor:pointer;user-select:none}
+    `;
+  }
   const glowDecl = cfg.frameGlow
     ? 'border: 2px solid color-mix(in srgb, var(--stnd-accent, var(--SmartThemeQuoteColor, #7aa2f7)) 42%, rgba(255, 255, 255, 0.55)) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), 0 0 0 3px color-mix(in srgb, var(--stnd-accent, var(--SmartThemeQuoteColor, #7aa2f7)) 12%, transparent) !important;'
     : 'border: 1px solid var(--stnd-hairline, var(--SmartThemeBorderColor, rgba(128, 128, 140, 0.22))) !important; box-shadow: none !important;';
@@ -710,7 +737,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig): string {
       ...(title
         ? [
             /* 下移至三联画幅中下部 74% 处避开立绘五官，并采用半透明微描边玻璃质感 */
-            `${M} .mesAvatarWrapper::before { content: "EDITORIAL · ARCHIVE" !important; position: absolute !important; left: 50% !important; top: 65% !important; transform: translateX(-50%) !important; font-size: 9px !important; font-weight: 600 !important; letter-spacing: 0.18em !important; color: rgba(255, 255, 255, ${subAlpha}) !important; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important; pointer-events: none !important; white-space: nowrap !important; z-index: 3 !important; }`,
+            `${M} .mesAvatarWrapper::before { content: "${escapeCssString(cfg.labels.subtitle)}" !important; position: absolute !important; left: 50% !important; top: 65% !important; transform: translateX(-50%) !important; font-size: 9px !important; font-weight: 600 !important; letter-spacing: 0.18em !important; color: rgba(255, 255, 255, ${subAlpha}) !important; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important; pointer-events: none !important; white-space: nowrap !important; z-index: 3 !important; }`,
             `${M} .mesAvatarWrapper::after { content: "${escapeCssString(title)}" !important; position: absolute !important; left: 50% !important; top: 74% !important; transform: translate(-50%, -50%) !important; font-family: Georgia, "Times New Roman", "Songti SC", serif !important; font-weight: 800 !important; font-size: clamp(30px, 8vw, 46px) !important; line-height: 1 !important; letter-spacing: -0.02em !important; color: rgba(255, 255, 255, ${titleAlpha}) !important; -webkit-text-stroke: 0.8px rgba(255, 255, 255, ${strokeAlpha}); text-shadow: 0 4px 18px rgba(0, 0, 0, 0.28) !important; pointer-events: none !important; white-space: nowrap !important; z-index: 3 !important; }`,
           ]
         : []),
@@ -727,7 +754,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig): string {
     const pw = Math.max(92, Math.round(cfg.size * 1.18));
     const ph = Math.round(pw * 1.32);
     const noteOverlap = Math.max(68, pw - 14);
-    const decoTitle = cfg.posterTitle.trim() || 'LOVE · Archive';
+    const decoTitle = cfg.labels.note;
     rules.push(
       `${M} { display: flow-root !important; padding-top: 18px !important; }`,
       `html body:not(.stn-compact) #chat .mes.last_mes${S}, html body:not(.stn-mes-layout) #chat .mes.last_mes${S} { padding-bottom: 30px !important; }`,
@@ -791,7 +818,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig): string {
       `${M} > .mes_block > .ch_name .alignItemsBaseline, ${M} > .mes_block > .ch_name .stn-mes-meta { justify-content: center !important; }`,
       `${M} > .mes_block > .ch_name .name_text { font-family: "Songti SC", "Noto Serif SC", Georgia, serif !important; font-size: 18px !important; font-weight: 600 !important; letter-spacing: 0.12em !important; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.2); }`,
       `${M} > .mes_block > .ch_name .stn-mes-meta { letter-spacing: 0.1em !important; margin-top: 4px !important; }`,
-      `${M} > .mes_block > .ch_name::after { content: "▾  ·  ☾  ·  ▾" !important; display: block !important; width: 100% !important; text-align: center !important; font-size: 10px !important; letter-spacing: 0.22em !important; opacity: 0.42 !important; margin-top: 5px !important; pointer-events: none !important; }`,
+      `${M} > .mes_block > .ch_name::after { content: "${escapeCssString(cfg.labels.ornament)}" !important; display: block !important; width: 100% !important; text-align: center !important; font-size: 10px !important; letter-spacing: 0.22em !important; opacity: 0.42 !important; margin-top: 5px !important; pointer-events: none !important; }`,
       `${M} > .mes_block > .ch_name > .mes_buttons { position: absolute !important; right: 0 !important; top: 0 !important; ${absHeaderBtnsBase} }`,
       `@media (max-width: 700px) { ${M} { padding: 0 12px 10px 12px !important; } ${M} > .mesAvatarWrapper, ${M} .ch_name > .mesAvatarWrapper { width: calc(100% + 24px) !important; margin: 0 -12px !important; } }`,
     );
@@ -823,5 +850,8 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig): string {
     );
   }
 
+  if (!compact) {
+    rules.push(buildBigAvatarCss({ ...cfg, mode: 'top-left', size: 52, cardFrame: false, watermarkOpacity: 0 }, true));
+  }
   return rules.join('\n');
 }

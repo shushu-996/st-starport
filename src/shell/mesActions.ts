@@ -1,3 +1,4 @@
+import { isSeries, latestTwo, portraitSelector } from '../core/portraitSeries';
 /**
  * 手机上消息的排法（电脑上不动）：
  *
@@ -215,7 +216,7 @@ function syncSoon(): void {
 
 // ------------------------------------------------------------- 应用 ---
 
-function layout(mes: Element): void {
+function layout(mes: Element, compactAvatar: boolean): void {
   const phone = phoneOn.value;
   // 酒馆 /hide 隐藏的历史剧情楼层只打 is_system="true" 且 type=""，不应被当成系统小字条剥夺大头排版
   const isSys = mes.classList.contains('smallSysMes') || Boolean(mes.getAttribute('type'));
@@ -225,12 +226,18 @@ function layout(mes: Element): void {
   editInMenu(mes, phone && !last);
   lastRow(mes, phone && last);
   metaLine(mes, phone || bigMode !== 'off');
-  avatarToHeader(mes, bigMode === 'off' ? phone : bigMode === 'top-left');
+  mes.toggleAttribute('data-stm-small-avatar', compactAvatar);
+  avatarToHeader(mes, bigMode === 'off' ? phone : compactAvatar || bigMode === 'top-left');
 }
 
 function layoutAll(): void {
   const t0 = performance.now();
-  for (const mes of document.querySelectorAll('#chat > .mes')) layout(mes);
+  const mode = bigAvatarLayoutMode.value;
+  const classic = mode !== 'off' && !isSeries(mode);
+  const recent = classic ? latestTwo(Array.from(document.querySelectorAll('#chat > ' + portraitSelector))) : null;
+  for (const mes of document.querySelectorAll('#chat > .mes')) {
+    layout(mes, !!recent && !recent.has(mes) && mes.matches(portraitSelector));
+  }
   syncEditBars();
   slow('排消息', t0);
 }

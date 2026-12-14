@@ -127,6 +127,7 @@ describe('look profile packing', () => {
       {
         ...source,
         bigAvatar: {
+          ...DEFAULT_BIG_AVATAR,
           mode: 'poster',
           size: 94,
           bannerHeight: 140,

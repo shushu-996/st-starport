@@ -1,0 +1,83 @@
+/* SVG paper and ink use the selected chat palette. Without this class, original print colors are retained. */
+.ticket-theme .press{
+ --stock-base:color-mix(in srgb,var(--a) 15%,var(--panel));
+ --stock-ink:color-mix(in srgb,var(--text) 58%,var(--a));
+ --stock-high:color-mix(in srgb,white 45%,var(--stock-base));
+ --stock-low:color-mix(in srgb,var(--stock-base) 94%,var(--stock-ink));
+ --punch:color-mix(in srgb,var(--stock-ink) 86%,var(--stock-base))
+}
+.ticket-theme .press[data-red="1"]{
+ --stock-base:color-mix(in srgb,var(--a) 6%,var(--panel));
+ --stock-ink:color-mix(in srgb,var(--text) 43%,var(--a))
+}
+.ticket-theme.night .press{--stock-high:color-mix(in srgb,var(--stock-base) 93%,var(--text));--stock-low:color-mix(in srgb,var(--stock-base) 76%,var(--canvas));--stock-ink:color-mix(in srgb,var(--text) 80%,var(--a))}
+.ticket-theme.night .press[data-red="1"]{--stock-ink:color-mix(in srgb,var(--text) 69%,var(--a))}
+.ticket-theme .press [id$="paper"] stop{stop-color:var(--stock-base)}
+.ticket-theme .press [id$="paper"] stop:first-child{stop-color:var(--stock-high)}
+.ticket-theme .press [id$="paper"] stop:last-child{stop-color:var(--stock-low)}
+.ticket-theme .press .letterpress{color:var(--stock-ink);fill:var(--stock-ink)}
+.ticket-theme .press .emboss use:first-child{color:var(--stock-high);fill:currentColor}
+.ticket-theme .press .emboss use:nth-child(2){color:var(--stock-ink);fill:currentColor}
+.ticket-theme .press .emboss use:last-child{color:var(--stock-base);fill:currentColor}
+.ticket-theme .press [stroke-dasharray]:not([transform]){stroke:var(--punch)}
+.ticket-theme.night .press [stroke-dasharray][transform]{stroke:var(--canvas)}
+.ticket-theme.night .press .letterpress{filter:drop-shadow(0 1px 0 #010514aa)}
+.ticket-theme.night .press .fibre{mix-blend-mode:soft-light}
+.ticket-theme.night .press .emboss use:first-child{color:var(--stock-ink);opacity:.44}
+.ticket-theme.night .press .emboss use:nth-child(2){color:var(--canvas);opacity:.95}
+.ticket-theme.night .press [id$="lip"] stop:first-child,.ticket-theme.night .press [id$="rim"] stop:first-child{stop-color:var(--stock-ink);stop-opacity:.5}
+
+.sheet .card .copy{display:none!important}
+.sheet .card .meta,.sheet .mini .meta,.sheet .compact .meta{font-size:3cqw}
+.sheet .card{border-radius:8px}.sheet .miniCard{margin-top:10px}
+.sheet .card .compact small{font-size:2.7cqw}
+.sheet .record .s2 .bigCard .folio{margin-top:9cqw;margin-bottom:6cqw}
+.sheet .card .mini{font-size:2.7cqw}
+
+:host{display:block;min-width:0}
+main{max-width:none!important;padding:0!important;margin:0!important}
+main .collection{display:block;max-width:none;margin:0}
+article{margin:0!important}
+.card{box-shadow:0 1px 2px #201b1610,0 6px 18px #33271708}
+.card .copy{font-size:clamp(14px,3.6cqw,17px);line-height:1.85;letter-spacing:.015em;padding:4.4cqw 6.6cqw 5.4cqw}
+.card .copy p{margin-bottom:.55em}.card .copy p:last-child{margin-bottom:0}
+.full .miniCard,.short .bigCard,.miniCard .copy{display:none}
+.short .miniCard{margin:0}.short .miniCard .copy{display:block;padding-top:2cqw}
+.miniCard{margin-top:13px}
+.astro .miniCard .compact{display:flex}
+.astro .miniCard .copy{display:none}
+.short .astro .miniCard .copy{display:block}
+.astro .miniCard .compact>div:last-child{flex:1;display:flex;align-items:center;gap:3.1cqw}
+.astro .user .miniCard .compact>div:last-child{flex-direction:row-reverse}
+.astro .compact .name{margin:0;font-size:5.2cqw;white-space:nowrap}
+.astro .compact .meta{flex-direction:column;align-items:flex-end;gap:1.5cqw;font:3.05cqw var(--roman);letter-spacing:.06em;color:var(--text);order:2}
+.astro .compact .meta small{font-size:2.85cqw;color:var(--muted)}
+.astro .user .compact .meta{align-items:flex-start}
+.astro .compact>div:last-child:after{content:"";order:1;flex:1;height:1px;background:linear-gradient(90deg,var(--rule),var(--a),var(--rule));opacity:.51}
+.astro .compact:after{opacity:.28}
+.astro .compact .echo{mask-image:linear-gradient(90deg,#000 0%,#0009 30%,#0002 53%,#0009 100%)}
+.astro .compact .echo:after{background:linear-gradient(transparent 10%,var(--panel) 103%)}
+.astro .compact.mini{background:radial-gradient(ellipse 36% 86% at 18% 50%,var(--shade),transparent)}
+.astro .user .compact{background:radial-gradient(ellipse 36% 86% at 84% 50%,var(--shade),transparent)}
+.astro .copy{padding-top:2.4cqw}
+.astro .starfield .name{font-size:5.4cqw}
+.publication .stamp img,.publication .issue img,.publication .arch img,.publication .pic img,.publication .s2 .mini img{object-position:var(--x) var(--y)}
+.publication .stamp img,.publication .issue img,.publication .arch img,.publication .pic img,.publication .s2 .mini img{width:100%;height:100%;left:0;top:0;transform:scale(var(--z));transform-origin:var(--x) var(--y)}
+.publication .clip{position:absolute;overflow:hidden}
+.publication .stamp .clip{left:2.6cqw;top:2.6cqw;width:39.8cqw;height:44.6cqw}
+.publication .issue .clip{inset:0;clip-path:polygon(40% 0,100% 0,100% 68%,39% 100%,0 100%,0 84%)}
+.publication .issue img{clip-path:none}
+.publication .s2 .mini .clip{width:26%;left:4%;top:3.8cqw;height:24.4cqw}
+.publication .arch .clip,.publication .pic .clip{inset:0;border-radius:50% 50% 1% 1% / 43% 43% 1% 1%}
+.publication .arch img,.publication .pic img{border-radius:0}
+:host{--serif:"Noto Serif SC","Songti SC",SimSun,serif;--roman:Georgia,serif;--code:Consolas,"Courier New",monospace;--print:Garamond,"Times New Roman",serif;line-height:1.55;text-shadow:none;letter-spacing:normal;text-align:left;direction:ltr;font-size:14px}
+.card{box-shadow:none;border-radius:13px 13px 0 0}
+.miniCard{margin:0}
+.name,.eyebrow,.stamp small,.imprint,.miniInfo:before{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
+.mail .name,.publication .s1 .mini .name{max-width:35%}
+.issue .name,.publication .s2 .mini .name{max-width:19%}
+.starfield .name{overflow:visible}
+.compact .name,.miniInfo .name{max-width:26cqw}
+.caption .name{max-width:42cqw}
+.stamp small{left:0}
+img{pointer-events:none}
