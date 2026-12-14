@@ -1,3 +1,4 @@
+import { stripStarMemDetailsByTitle } from './starmemDetailFilter';
 /**
  * 星港 · 星忆（StarMem）核心纯逻辑引擎（零 DOM 依赖，前后端通用）：
  * 1. 五维结构化活档案：实时舞台时空（含自动第几天与相对天数换算）、人物知情防天眼隔离表、
@@ -8,6 +9,7 @@
  * 5. 逐楼快照、手动编辑自动加锁保护、安全步进旧楼层隐藏边界计算与三家旧记忆插件（小白X / 柏宝书 / 龙血数据库）无损接管转换。
  */
 
+import { rewriteFloor } from './messageReplay';
 import { normalizeStarMemFilterSettings, type StarMemFilterSettings } from './starmemFilters';
 import { parseHybridQuery, type HybridSearchDoc } from './hybridSearch';
 import {
@@ -45,6 +47,8 @@ export type StarMemThreadStatus = 'active' | 'resolved' | 'cancelled';
 export type StarMemDetailLevel = 'concise' | 'standard' | 'detailed';
 export type StarMemInjectionMode = 'auto' | 'macro-only';
 export type StarMemInjectionRole = 'system' | 'user';
+export type StarMemDynamicSplitMode = 'auto-seam' | 'merged-tail';
+export type StarMemStatePlacement = 'auto-seam' | 'before-chat' | 'fixed-depth';
 export type StarMemRawUnknownPresencePolicy = 'strict' | 'permissive';
 export type StarMemDimensionKey = 'stage' | 'timeline' | 'characters' | 'knowing' | 'threads';
 export type StarMemDimensionExtractStatus =
@@ -253,8 +257,12 @@ export interface StarMemConfig extends StarMemFilterSettings {
   /** 自动记录楼层间隔：每攒满多少层新楼才合并打包调 1 次副 API（支持 1~200 自定义，默认 10 楼 ≈ 5 轮对话；填 1~2 为逐轮实时记录） */
   floorInterval: number;
   maxConcurrency: number;
-  /** 动态现场与召回注入在聊天末尾的浅深度（默认 1，位于最新用户输入前，最大化保留前缀缓存） */
+  /** 动态块分层策略：'auto-seam'（推荐 · 四层交界分置：归档状态快照自动钉在已归档与未归档楼层交界处保缓存，本轮实时召回留在浅深度）| 'merged-tail'（旧版合并单块置底） */
+  dynamicSplitMode: StarMemDynamicSplitMode;
+  /** 本轮实时往事召回（或合并动态块）在聊天历史中的注入深度（支持 0~9999，默认 1，位于最新用户输入前） */
   dynamicDepth: number;
+  statePlacement: StarMemStatePlacement;
+  stateDepth: number;
   /** 是否注入冻结的长期时间线归档块（置于顶部提示词区，每满 epochSize 条才滚动更新一次） */
   enableStaticEpoch: boolean;
   epochSize: number;
@@ -280,6 +288,7 @@ export interface StarMemConfig extends StarMemFilterSettings {
   extractTags: string;
   /** 可选「自定义排除正则」（每行一条正则表达式，用于清洗未包标签的固定小剧场/行动选项尾巴） */
   excludeRegex: string;
+  excludeDetailTitles: string;
   /** 总结详略档位：精简 / 标准 / 详细 */
   detailLevel: StarMemDetailLevel;
   /** 常驻额外提取叮嘱（如“重点记录豪门暗线，忽略菜名描写”） */
@@ -375,7 +384,10 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     triggerMode: 'after-next-user',
     floorInterval: 10,
     maxConcurrency: 2,
+    dynamicSplitMode: 'auto-seam',
     dynamicDepth: 1,
+    statePlacement: 'auto-seam',
+    stateDepth: 1,
     enableStaticEpoch: true,
     epochSize: 12,
     maxMemoriesPerChar: 5,
@@ -389,6 +401,7 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     excludeTags: '',
     extractTags: '',
     excludeRegex: '',
+    excludeDetailTitles: '',
   filterProfiles: [],
   filterBindings: [],
   filterSelection: null,
@@ -475,7 +488,11 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     triggerMode: mode === 'immediate' || mode === 'manual' ? mode : 'after-next-user',
     floorInterval: Math.max(1, Math.min(500, Number.isFinite(Number(raw.floorInterval)) && Number(raw.floorInterval) >= 1 ? Math.round(Number(raw.floorInterval)) : 10)),
     maxConcurrency: Math.max(1, Math.min(4, Math.round(Number(raw.maxConcurrency) || 2))),
-    dynamicDepth: Math.max(0, Math.min(8, Number.isFinite(Number(raw.dynamicDepth)) ? Math.round(Number(raw.dynamicDepth)) : 1)),
+    dynamicSplitMode: raw.dynamicSplitMode === 'merged-tail' ? 'merged-tail' : 'auto-seam',
+    dynamicDepth: Math.max(0, Math.min(9999, Number.isFinite(Number(raw.dynamicDepth)) ? Math.round(Number(raw.dynamicDepth)) : 1)),
+    statePlacement: raw.statePlacement === 'before-chat' || raw.statePlacement === 'fixed-depth' ? raw.statePlacement : 'auto-seam',
+    stateDepth: typeof raw.stateDepth === 'number' && Number.isFinite(raw.stateDepth)
+      ? Math.max(0, Math.min(9999, Math.round(raw.stateDepth))) : 1,
     enableStaticEpoch: raw.enableStaticEpoch !== false,
     epochSize: Math.max(6, Math.min(40, Math.round(Number(raw.epochSize) || 12))),
     maxMemoriesPerChar: Math.max(2, Math.min(24, Math.round(Number(raw.maxMemoriesPerChar) || 5))),
@@ -1931,7 +1948,7 @@ export function pruneChatMessagesForClassicSummary<
     if (replacement.length < m.mes.length) {
       savedChars += m.mes.length - replacement.length;
       prunedCount++;
-      out[i] = { ...m, mes: replacement };
+      out[i] = rewriteFloor(m, replacement, true);
     }
   }
 
@@ -2153,6 +2170,7 @@ export interface CleanFloorProseOptions {
   extractTags?: string | readonly string[];
   /** 用户自定义排除正则（多行，每行一条正则） */
   excludeRegex?: string;
+  excludeDetailTitles?: string;
   stripHtmlShell?: boolean;
 }
 
@@ -2187,6 +2205,7 @@ export function cleanFloorProseForScribe(
   // 先剥除思考链，防止思考链里复述了 <正文> 标签导致误提取草稿
   const thinkAndBuiltinTags = [...new Set([...MACHINE_BLOCK_TAGS, ...extraThink.map((t) => t.toLowerCase())])];
   s = stripNestedMachineBlocks(s, thinkAndBuiltinTags);
+  s = stripStarMemDetailsByTitle(s, opts.excludeDetailTitles);
 
   if (effectiveExtract.length > 0) {
     s = extractNestedTagBlocks(s, effectiveExtract);
@@ -4142,9 +4161,15 @@ export function filterKnowingForPresent(
 export interface AssembledStarMemInjection {
   /** 置于顶部 System 提示词区、连续多轮字节级恒定不动的长期纪要块（保护前缀缓存） */
   staticPrompt: string;
-  /** 置于聊天近端浅深度（如 @Depth 1）的本轮在场现场、知情边界与召回记忆 */
+  /** 置于「已归档与未归档可见聊天楼层交界处」的归档状态快照（在两次后台记录之间与本轮输入/最新楼层完全解耦，字节级恒定保前缀缓存且顺叙不穿越） */
+  statePrompt: string;
+  /** 置于聊天生成近端浅深度（默认 @Depth 1）的本轮按需实时往事召回与提及离场人物唤醒（无命中时为空字符串 0 Token） */
+  recallPrompt: string;
+  /** 合并版动态现场与召回块（兼容单宏 {{starmem_dynamic}} 与旧版合并置底模式） */
   dynamicPrompt: string;
   staticTokens: number;
+  stateTokens: number;
+  recallTokens: number;
   dynamicTokens: number;
   activeCharacterNames: string[];
   /** 是否因超出 `maxDynamicTokens` 预算上限而触发了自动分级裁剪 */
@@ -4153,8 +4178,116 @@ export interface AssembledStarMemInjection {
   semanticHitCount?: number;
   /** 「语义召回」小节实际放进提示词的条目（docKey） */
   semanticInjectedKeys?: string[];
-  /** 本轮提示词（含静态块、在场角色记忆、知情表、近期脉络与语义召回）实际已发送给主模型的全部条目 docKey */
+  /** 本轮提示词（含静态块、归档状态快照与本轮实时召回）实际已发送给主模型的全部条目 docKey */
   allInjectedDocKeys?: string[];
+}
+
+export interface StarMemSeamMessageLite {
+  is_system?: boolean;
+}
+
+/** Extension position 0 is the host's prompt prefix, not an artificially deep chat insertion. */
+export function resolveStarMemStateExtensionPlacement(
+  cfg: Pick<StarMemConfig, 'statePlacement' | 'stateDepth'>,
+  seam: Pick<StarMemSeamPlacement, 'totalVisibleCount' | 'effectiveExtensionDepth' | 'positionSummary'>,
+): { position: 0 | 1; depth: number; label: string } {
+  if (cfg.statePlacement === 'before-chat') return { position: 0, depth: 0, label: '聊天记录前' };
+  if (cfg.statePlacement === 'fixed-depth') {
+    const depth = seam.totalVisibleCount > 0 ? Math.min(cfg.stateDepth, seam.totalVisibleCount) : Math.min(cfg.stateDepth, 32);
+    return { position: 1, depth, label: depth === cfg.stateDepth
+      ? `固定 @Depth ${depth}` : `固定 @Depth ${cfg.stateDepth}（当前对话较短，实际 @Depth ${depth}）` };
+  }
+  return { position: 1, depth: seam.effectiveExtensionDepth, label: seam.positionSummary };
+}
+
+export interface StarMemSeamPlacement {
+  /** 逻辑交界深度：当前对 AI 可见（!is_system）且楼层号 > lastRecordedFloor 的未归档对话楼层数 */
+  seamDepth: number;
+  /** 传给酒馆 setExtensionPrompt / 预设条目的安全深度（封顶在 totalVisibleCount，避免酒馆 openai.js 空跑多余深度循环） */
+  effectiveExtensionDepth: number;
+  /** 当前对 AI 可见（!is_system）且楼层号 > lastRecordedFloor 的未归档对话楼层数 */
+  unarchivedVisibleCount: number;
+  /** 当前对 AI 可见（!is_system）且楼层号 <= lastRecordedFloor 的已归档对话楼层数 */
+  archivedVisibleCount: number;
+  /** 当前对 AI 可见（!is_system）的总对话楼层数 */
+  totalVisibleCount: number;
+  /** 交界处上方的最后一楼已归档可见楼层号（若已归档楼层全被隐藏则为 null，此时快照自动落于可见聊天最顶部） */
+  seamAfterFloor: number | null;
+  /** 交界处下方的第一楼未归档可见楼层号（若尚无未归档可见楼层则为 null） */
+  seamBeforeFloor: number | null;
+  /** 面向普通用户的交界位置说明文案 */
+  positionSummary: string;
+}
+
+/**
+ * 根据当前实际归档水位（`lastRecordedFloor`）与实际发送给酒馆主模型的可见聊天楼层（`!is_system`），
+ * 自动计算「归档状态快照」在 `IN_CHAT` 中的交界注入深度：
+ * - 每新增 1 层未归档可见消息，`seamDepth` 自动 +1，使其在最终消息序列中的物理位置始终钉在 `#lastRecordedFloor` 之后、`#(lastRecordedFloor + 1)` 之前；
+ * - 既彻底消除「把几楼前的旧地点舞台塞在最新发言前一楼」的时空倒挂，又让归档快照在两次总结之间与前序聊天一起保持 100% 前缀缓存命中；
+ * - 当所有已归档楼层都已被隐藏时，`seamDepth === totalVisibleCount`，快照自动落于可见聊天历史最顶部。
+ */
+export function computeStarMemArchiveSeamDepth(opts: {
+  messages: readonly StarMemSeamMessageLite[];
+  lastRecordedFloor: number;
+  fallbackDepth?: number;
+}): StarMemSeamPlacement {
+  let totalVisibleCount = 0;
+  let archivedVisibleCount = 0;
+  let unarchivedVisibleCount = 0;
+  let seamAfterFloor: number | null = null;
+  let seamBeforeFloor: number | null = null;
+  const watermark = Math.max(0, Math.floor(opts.lastRecordedFloor || 0));
+
+  for (let fl = 0; fl < opts.messages.length; fl++) {
+    if (Boolean(opts.messages[fl]?.is_system)) continue;
+    totalVisibleCount++;
+    if (watermark > 0 && fl <= watermark) {
+      archivedVisibleCount++;
+      seamAfterFloor = fl;
+    } else if (watermark > 0) {
+      unarchivedVisibleCount++;
+      if (seamBeforeFloor === null) seamBeforeFloor = fl;
+    }
+  }
+
+  if (watermark <= 0) {
+    const fb = Math.max(0, Math.round(opts.fallbackDepth ?? 1));
+    const effectiveExtensionDepth = Math.min(fb, Math.max(0, totalVisibleCount));
+    return {
+      seamDepth: fb,
+      effectiveExtensionDepth,
+      unarchivedVisibleCount: 0,
+      archivedVisibleCount: 0,
+      totalVisibleCount,
+      seamAfterFloor: null,
+      seamBeforeFloor: null,
+      positionSummary: '待生成首份记录后自动定位到归档交界处',
+    };
+  }
+
+  const seamDepth = unarchivedVisibleCount;
+  const effectiveExtensionDepth = Math.min(seamDepth, Math.max(0, totalVisibleCount));
+  let positionSummary = '';
+  if (seamAfterFloor !== null && seamBeforeFloor !== null) {
+    positionSummary = `已归档与未归档交界处：#${seamAfterFloor} 与 #${seamBeforeFloor} 楼之间（自动 @Depth ${effectiveExtensionDepth}，随新楼层同步移动保缓存）`;
+  } else if (seamAfterFloor === null && seamBeforeFloor !== null) {
+    positionSummary = `可见聊天历史最顶部：紧接未归档 #${seamBeforeFloor} 楼之前（自动 @Depth ${effectiveExtensionDepth}，已归档 ≤#${watermark} 楼已隐藏）`;
+  } else if (seamAfterFloor !== null) {
+    positionSummary = `已归档末尾交界处：紧接 #${seamAfterFloor} 楼之后（发送新消息时自动处于交界深度并随新楼层移动保缓存）`;
+  } else {
+    positionSummary = `归档交界处（截至 #${watermark} 楼）`;
+  }
+
+  return {
+    seamDepth,
+    effectiveExtensionDepth,
+    unarchivedVisibleCount,
+    archivedVisibleCount,
+    totalVisibleCount,
+    seamAfterFloor,
+    seamBeforeFloor,
+    positionSummary,
+  };
 }
 
 /** 将向量/召回文档的内部带标签前缀（如 `[林雾 · #32]`）剥离为面向普通用户的清爽摘要短句 */
@@ -4194,12 +4327,14 @@ export function buildStarMemInjectionPrompts(
         Pick<
           StarMemConfig,
           | 'recordEngine'
+          | 'dynamicSplitMode'
           | 'summaryOnlyMode'
           | 'floorInterval'
           | 'maxDynamicTokens'
           | 'algoRecallEnabled'
           | 'vectorRecallTopK'
           | 'vectorMinScore'
+          | 'vectorIndexRawText'
           | 'rawUnknownPresencePolicy'
         >
       >;
@@ -4240,12 +4375,16 @@ export function buildStarMemInjectionPrompts(
 
   // 若调用方尚未提供外部语义分数且开启了零 LLM 混合算法召回，则在通过防天眼过滤的安全池上即时计算五通道混合分
   const sceneFilterOpts = { rawUnknownPresencePolicy: opts.config.rawUnknownPresencePolicy };
+  const recallDocs = () => {
+    const docs = opts.semanticDocs ?? collectStarMemVectorDocs(archive);
+    return opts.config.vectorIndexRawText === false ? docs.filter(d=>d.kind!=='raw') : docs;
+  };
   let effectiveSemanticScores = opts.semanticScores;
   let prefilteredSemanticPool: StarMemVectorDoc[] | null = null;
   if (!effectiveSemanticScores && opts.config.algoRecallEnabled && opts.latestUserInput.trim()) {
     prefilteredSemanticPool = filterStarMemVectorDocsForScene(
       archive,
-      opts.semanticDocs ?? collectStarMemVectorDocs(archive),
+      recallDocs(),
       {
         userName: opts.userName,
         mainCharName: opts.mainCharName,
@@ -4289,19 +4428,33 @@ export function buildStarMemInjectionPrompts(
   const activeChars = [...new Set(rawPresent.map((n) => resolveCanonicalCharacterName(archive, n)).filter((n) => n && n !== userClean))];
   const activeSet = new Set(activeChars);
 
-  // 检测离场人物：若玩家最新发言明确提及某位离场角色名字或别称，本轮自动唤醒其背景与相关记忆（标明不在场防瞬移）
+  // 检测离场人物：
+  // - 归档状态快照中的 `<离场人物速查>` 始终基于静态 `allOffStage` 生成，不因本轮提及某人而改变字节，确保 100% 前缀缓存不变性；
+  // - 若玩家最新发言明确提及某位离场角色名字或别称，本轮实时召回块（`@Depth 1`）单独唤醒其详细背景与亲历记忆（标明不在场防瞬移）。
   const normUserInput = String(opts.latestUserInput ?? '').normalize('NFKC').toLowerCase();
   const mentionedOffStage: StarMemCharacterRecord[] = [];
-  const silentOffStage: StarMemCharacterRecord[] = [];
+  const allOffStage: StarMemCharacterRecord[] = [];
   for (const rec of Object.values(archive.characters)) {
     if (activeSet.has(rec.name) || rec.name === userClean) continue;
+    allOffStage.push(rec);
     if (characterMatchesNormalizedText(rec, normUserInput)) {
       mentionedOffStage.push(rec);
-    } else {
-      silentOffStage.push(rec);
     }
   }
-  silentOffStage.sort((a, b) => b.updatedFloor - a.updatedFloor);
+  allOffStage.sort((a, b) => b.updatedFloor - a.updatedFloor);
+
+  // 归档状态快照专用静态上下文（严禁混入 latestUserInput / latestChatFloor / semanticScores，保证两次总结之间字节级恒定）
+  const stateQueryContext = [summaryOnly ? '' : st.situation, summaryOnly ? '' : st.location]
+    .filter(Boolean)
+    .join(' ');
+  const stateRecallOpts: ConversationalRecallOptions = {
+    archive,
+    excludeNames: userClean ? [userClean] : [],
+    protectedEntities: allKnownEntities,
+    semanticScores: undefined,
+    semanticComplete: false,
+    denseGate: 0.35,
+  };
 
   const queryContext = [opts.latestUserInput, summaryOnly ? '' : st.situation, summaryOnly ? '' : st.location]
     .filter(Boolean)
@@ -4312,7 +4465,7 @@ export function buildStarMemInjectionPrompts(
     ? (prefilteredSemanticPool ??
       filterStarMemVectorDocsForScene(
         archive,
-        opts.semanticDocs ?? collectStarMemVectorDocs(archive),
+        recallDocs(),
         {
           userName: opts.userName,
           mainCharName: opts.mainCharName,
@@ -4321,8 +4474,6 @@ export function buildStarMemInjectionPrompts(
         sceneFilterOpts,
       ))
     : [];
-  let lastSemanticKeys: string[] = [];
-  let lastAllInjectedKeys: string[] = [];
   const rawBudget = opts.config.maxDynamicTokens;
   const maxDynamicTokens =
     rawBudget === 0
@@ -4331,27 +4482,46 @@ export function buildStarMemInjectionPrompts(
         ? Math.max(400, Math.round(rawBudget))
         : 0; // 未显式传入 maxDynamicTokens 时保持不裁剪（运行时 config 默认传入 1500）
 
-  const assembleWithTier = (q: DynamicInjectionTierQuotas): string => {
-    const sections: string[] = [];
+  const isClassicFloorHidden = (floor: number): boolean => Boolean(opts.hiddenFloors?.has(floor));
+  const hasClassicHiddenInRange = (fromFl: number, toFl: number): boolean => {
+    if (!opts.hiddenFloors || opts.hiddenFloors.size === 0) return false;
+    for (const fl of opts.hiddenFloors) {
+      if (fl >= fromFl && fl <= toFl) return true;
+    }
+    return false;
+  };
+
+  interface AssembledStateSnapshot {
+    sealText: string;
+    bodySections: string[];
+    usedKeys: Set<string>;
+    prompt: string;
+    tokens: number;
+  }
+
+  interface AssembledLiveRecall {
+    bodySections: string[];
+    usedKeys: Set<string>;
+    semanticKeys: string[];
+    fullCandidateSemCount: number;
+    prompt: string;
+    tokens: number;
+  }
+
+  // 第一部分：拼装「归档状态快照」（置于已归档与未归档楼层交界处，与本轮输入和最新楼层完全无关，100% 稳定命中前缀缓存）
+  const assembleStateWithTier = (q: DynamicInjectionTierQuotas): AssembledStateSnapshot => {
+    const bodySections: string[] = [];
     const usedKeys = new Set<string>();
     const markMems = (owner: string, mems: readonly StarMemCharacterMemory[]) => {
       for (const m of mems) usedKeys.add(`mem:${cleanCharacterName(owner)}:${m.id}`);
     };
 
-    // 0. 晚一拍防时序倒挂水位声明 + 私密简报防关系焊死封口（古法模式下若无额外注入项则不单独塞空声明）
-    const pendingSealText = (() => {
+    const sealText = (() => {
       if (isClassicMode || archive.lastRecordedFloor <= 0) return '';
-      const tailGap =
-        typeof opts.latestChatFloor === 'number' && opts.latestChatFloor > archive.lastRecordedFloor
-          ? `（#${archive.lastRecordedFloor + 1}~#${opts.latestChatFloor} 楼最新对话尚未入档，近期地点转移与突发变化一律以最新对话原文为准）`
-          : '';
       return summaryOnly
-        ? `基准说明：以下剧情纪要截至第 #${archive.lastRecordedFloor} 楼${tailGap}；实时人物状态与数值以卡片原生状态栏及最新对话为准。`
-        : `基准说明：以下档案截至第 #${archive.lastRecordedFloor} 楼${tailGap}；过往态度与状态仅作背景快照参考，绝非本轮关系上限或行动禁令，当前明确剧情推进优先。`;
+        ? `基准说明：以下剧情纪要截至第 #${archive.lastRecordedFloor} 楼（此后尚未入档的最新对话紧接在本快照下方，近期地点转移与突发变化一律以下方最新对话原文为准）；实时人物状态与数值以卡片原生状态栏及最新对话为准。`
+        : `基准说明：以下档案截至第 #${archive.lastRecordedFloor} 楼（此后尚未入档的最新对话紧接在本快照下方，近期地点转移与突发变化一律以下方最新对话原文为准）；过往态度与状态仅作背景快照参考，绝非本轮关系上限或行动禁令，当前明确剧情推进优先。`;
     })();
-    if (pendingSealText) {
-      sections.push(pendingSealText);
-    }
 
     // 1. 当前舞台与约定日程（最高优先级）
     if (!summaryOnly) {
@@ -4381,18 +4551,18 @@ export function buildStarMemInjectionPrompts(
         stageLines.push(`重要约定：${msText}`);
       }
       if (stageLines.length > 0) {
-        sections.push(`<当前舞台>\n${stageLines.join('\n')}\n</当前舞台>`);
+        bodySections.push(`<当前舞台>\n${stageLines.join('\n')}\n</当前舞台>`);
       }
     }
 
-    // 2. 在场知情隔离表（高优先级 · 防开天眼）
+    // 2. 在场角色与主控的基准知情隔离表（防开天眼）
     if (q.knowingRows > 0) {
       const relevantKnowing = filterKnowingForPresent(
         archive.knowing,
-        [...activeChars, ...mentionedOffStage.slice(0, q.wokeCharsCap).map((r) => r.name), ...(userClean ? [userClean] : [])],
-        queryContext,
+        [...activeChars, ...(userClean ? [userClean] : [])],
+        stateQueryContext,
         q.knowingRows,
-        recallBaseOpts,
+        stateRecallOpts,
       );
       if (relevantKnowing.length > 0) {
         for (const k of relevantKnowing) usedKeys.add(`know:${k.id}`);
@@ -4400,13 +4570,13 @@ export function buildStarMemInjectionPrompts(
           (k) =>
             `- ${k.holder} [${k.certainty}]：${clipFieldIfNeeded(k.fact, q.maxFieldChars)}${!q.compactFields && k.source ? `（途径：${k.source}）` : ''}`,
         );
-        sections.push(
+        bodySections.push(
           `<信息知情边界>\n规则：各角色仅知晓本人名下或公开常识事项，严禁让未获知角色开天眼读心。\n${knLines.join('\n')}\n</信息知情边界>`,
         );
       }
     }
 
-    // 3. 人物档案与客观亲历记忆召回
+    // 3. 在场人物与主控基准状态档案 + 静态离场名录
     if (!summaryOnly) {
       const userRec = userClean ? archive.characters[userClean] : undefined;
       if (userRec) {
@@ -4423,9 +4593,8 @@ export function buildStarMemInjectionPrompts(
           uLines.push(`已表态勿重复追问：${userRec.recentAnswered.join('；')}`);
         }
         if (q.memPerChar > 0) {
-          const uMems = pickCharacterMemories(userRec.memories, queryContext, q.memPerChar, q.keepRecentMems, {
-            ...recallBaseOpts,
-            recentVisibleAfterFloor,
+          const uMems = pickCharacterMemories(userRec.memories, stateQueryContext, q.memPerChar, q.keepRecentMems, {
+            ...stateRecallOpts,
             ownerName: userRec.name,
           });
           if (uMems.length > 0) {
@@ -4436,7 +4605,7 @@ export function buildStarMemInjectionPrompts(
           }
         }
         if (uLines.length > 0) {
-          sections.push(
+          bodySections.push(
             `<主控角色既定状态与行动>\n注意：以下为玩家主控角色 [${userRec.name}] 过往已发生的客观事实与公开表态，仅作连贯性参考，严禁代写玩家本轮新发言、新选择或未表露的心理独白。\n${uLines.join('\n')}\n</主控角色既定状态与行动>`,
           );
         }
@@ -4459,9 +4628,8 @@ export function buildStarMemInjectionPrompts(
           lines.push(`已回应勿重复：${rec.recentAnswered.join('；')}`);
         }
         if (q.memPerChar > 0) {
-          const pickedMems = pickCharacterMemories(rec.memories, queryContext, q.memPerChar, q.keepRecentMems, {
-            ...recallBaseOpts,
-            recentVisibleAfterFloor,
+          const pickedMems = pickCharacterMemories(rec.memories, stateQueryContext, q.memPerChar, q.keepRecentMems, {
+            ...stateRecallOpts,
             ownerName: rec.name,
           });
           if (pickedMems.length > 0) {
@@ -4476,40 +4644,11 @@ export function buildStarMemInjectionPrompts(
         }
       }
       if (charBlocks.length > 0) {
-        sections.push(`<在场人物状态与记忆>\n${charBlocks.join('\n\n')}\n</在场人物状态与记忆>`);
-      }
-
-      if (q.wokeCharsCap > 0 && mentionedOffStage.length > 0) {
-        const wokeBlocks = mentionedOffStage.slice(0, q.wokeCharsCap).map((rec) => {
-          const lines: string[] = [];
-          if (rec.identity) lines.push(`身份：${clipFieldIfNeeded(rec.identity, q.maxFieldChars)}`);
-          if (rec.attitudeToUser) lines.push(`对${opts.userName || '玩家'}：${clipFieldIfNeeded(rec.attitudeToUser, q.maxFieldChars)}`);
-          const relEntries = Object.entries(rec.relations);
-          if (!q.compactFields && relEntries.length > 0) {
-            lines.push(`关系：${relEntries.map(([k, v]) => `${k}（${v}）`).join('；')}`);
-          }
-          if (q.memPerChar > 0) {
-            const wokeMems = pickCharacterMemories(
-              rec.memories,
-              queryContext,
-              Math.min(3, q.memPerChar),
-              1,
-              { ...recallBaseOpts, recentVisibleAfterFloor, ownerName: rec.name },
-            );
-            if (wokeMems.length > 0) {
-              markMems(rec.name, wokeMems);
-              lines.push(`亲历记忆：\n${wokeMems.map((m) => `  - [#${m.floor}] ${clipFieldIfNeeded(m.detail, q.maxFieldChars)}`).join('\n')}`);
-            }
-          }
-          return `[${rec.name}（当前不在场）]\n${lines.join('\n')}`;
-        });
-        sections.push(
-          `<提及的离场人物参考>\n注意：以下人物当前不在现场，仅作对话提及时的背景依据，严禁凭空瞬移入场。\n${wokeBlocks.join('\n\n')}\n</提及的离场人物参考>`,
-        );
+        bodySections.push(`<在场人物状态与记忆>\n${charBlocks.join('\n\n')}\n</在场人物状态与记忆>`);
       }
 
       if (q.offStageRosterCap > 0) {
-        const rosterCandidates = silentOffStage.filter((r) => r.identity || r.attitudeToUser).slice(0, q.offStageRosterCap);
+        const rosterCandidates = allOffStage.filter((r) => r.identity || r.attitudeToUser).slice(0, q.offStageRosterCap);
         if (rosterCandidates.length > 0) {
           const rosterLines = rosterCandidates.map((r) => {
             const brief = [r.identity, r.attitudeToUser ? `对${opts.userName || '玩家'}：${r.attitudeToUser}` : '']
@@ -4517,43 +4656,12 @@ export function buildStarMemInjectionPrompts(
               .join(' · ');
             return `- ${r.name}：${brief}（离场）`;
           });
-          sections.push(`<离场人物速查>\n${rosterLines.join('\n')}\n</离场人物速查>`);
+          bodySections.push(`<离场人物速查>\n${rosterLines.join('\n')}\n</离场人物速查>`);
         }
-      }
-    } else if (queryContext.trim() && q.memPerChar > 0) {
-      const recallTargets = [
-        ...(userClean ? [userClean] : []),
-        ...activeChars,
-        ...mentionedOffStage.slice(0, q.wokeCharsCap).map((r) => r.name),
-      ];
-      const recallLines: string[] = [];
-      for (const cname of recallTargets) {
-        const rec = archive.characters[cname];
-        if (!rec || rec.memories.length === 0) continue;
-        const pickedMems = pickCharacterMemories(rec.memories, queryContext, q.memPerChar, 1, {
-          ...recallBaseOpts,
-          recentVisibleAfterFloor,
-          ownerName: rec.name,
-        });
-        for (const m of pickedMems) {
-          usedKeys.add(`mem:${cleanCharacterName(rec.name)}:${m.id}`);
-          recallLines.push(`- [#${m.floor} · ${cname}亲历] ${clipFieldIfNeeded(m.detail, q.maxFieldChars)}`);
-        }
-      }
-      if (recallLines.length > 0) {
-        sections.push(`<相关往事召回>\n${recallLines.join('\n')}\n</相关往事召回>`);
       }
     }
 
-    // 4. 近期热时间线 + 关闭静态块时的章节卷宗兜底 + 跨百楼语义召回（古法模式下可见楼层已在原位置携带 <summary>，仅对已隐藏旧楼开放章节兜底、热时间线与跨百楼向量召回）
-    const isClassicFloorHidden = (floor: number): boolean => Boolean(opts.hiddenFloors?.has(floor));
-    const hasClassicHiddenInRange = (fromFl: number, toFl: number): boolean => {
-      if (!opts.hiddenFloors || opts.hiddenFloors.size === 0) return false;
-      for (const fl of opts.hiddenFloors) {
-        if (fl >= fromFl && fl <= toFl) return true;
-      }
-      return false;
-    };
+    // 4. 关闭静态块时的章节卷宗兜底 + 近期热时间线（截至归档水位）
     if (isClassicMode) {
       for (const ev of archive.timeline) {
         if (!isClassicFloorHidden(ev.floor)) {
@@ -4570,7 +4678,7 @@ export function buildStarMemInjectionPrompts(
             const span = [`#${ch.fromFloor}~#${ch.toFloor}`, ch.timeSpan].filter(Boolean).join(' · ');
             return `- [${span}] 《${ch.title}》：${clipFieldIfNeeded(ch.summary, q.maxFieldChars ? q.maxFieldChars + 40 : 0)}`;
           });
-          sections.push(`<早期章节卷宗>\n${chLines.join('\n')}\n</早期章节卷宗>`);
+          bodySections.push(`<早期章节卷宗>\n${chLines.join('\n')}\n</早期章节卷宗>`);
         }
       }
     } else if (staticPrompt) {
@@ -4586,7 +4694,7 @@ export function buildStarMemInjectionPrompts(
         const span = [`#${ch.fromFloor}~#${ch.toFloor}`, ch.timeSpan].filter(Boolean).join(' · ');
         return `- [${span}] 《${ch.title}》：${clipFieldIfNeeded(ch.summary, q.maxFieldChars ? q.maxFieldChars + 40 : 0)}`;
       });
-      sections.push(`<早期章节卷宗>\n${chLines.join('\n')}\n</早期章节卷宗>`);
+      bodySections.push(`<早期章节卷宗>\n${chLines.join('\n')}\n</早期章节卷宗>`);
     }
 
     const unfrozenTimeline = isClassicMode
@@ -4596,51 +4704,6 @@ export function buildStarMemInjectionPrompts(
         : archive.timeline;
     const hotTimeline = q.hotTimelineCap > 0 ? unfrozenTimeline.slice(-q.hotTimelineCap) : [];
     for (const ev of hotTimeline) usedKeys.add(`tl:${ev.id}`);
-
-    lastSemanticKeys = [];
-    const semTopK = Math.min(q.semanticTopK, baseSemanticTopK);
-    if (semTopK > 0 && hasSemantic && semanticPool.length > 0) {
-      const scores = effectiveSemanticScores!;
-      const visibleAfter = typeof recentVisibleAfterFloor === 'number' ? recentVisibleAfterFloor : Number.POSITIVE_INFINITY;
-      const ranked = semanticPool
-        .filter((d) => !usedKeys.has(d.docKey))
-        .filter((d) => d.kind !== 'raw' || d.floor <= visibleAfter)
-        .map((d) => ({ d, s: scores.get(d.docKey) ?? 0 }))
-        .filter((x) => x.s >= semanticMinScore)
-        .sort((a, b) => b.s - a.s);
-      const picked: Array<{ d: StarMemVectorDoc; s: number; grams: Set<string> }> = [];
-      for (const x of ranked) {
-        if (picked.length >= semTopK) break;
-        const grams = buildCharBigrams(x.d.text);
-        if (picked.some((p) => bigramJaccard(p.grams, grams) > 0.6)) continue;
-        picked.push({ ...x, grams });
-      }
-      if (picked.length > 0) {
-        lastSemanticKeys = picked.map((p) => p.d.docKey);
-        const semLines = picked
-          .sort((a, b) => a.d.floor - b.d.floor)
-          .map(({ d }) => {
-            const kindTag =
-              d.kind === 'raw'
-                ? `当时原话${d.presentAtTime && d.presentAtTime.length > 0 ? ` · 当时在场：${d.presentAtTime.join('、')}` : ''}`
-                : d.kind === 'rel-change'
-                  ? `关系演变${d.relCertainty && d.relCertainty !== '客观事实' ? ` · 仅${d.owner}视角` : ''}`
-                  : d.kind === 'char-mem'
-                    ? `${d.owner}亲历`
-                    : d.kind === 'knowing'
-                      ? `${d.owner}知情`
-                      : d.kind === 'chapter'
-                        ? '章节卷宗'
-                        : '事件';
-            const limit = q.maxFieldChars > 0 ? q.maxFieldChars + 40 : 320;
-            return `- （${kindTag}）${clipFieldIfNeeded(d.text, limit)}`;
-          });
-        sections.push(
-          `<相关往事·语义召回>\n说明：以下是与本轮对话语义相关的旧记录与当时原话，仅供连贯参考；未在场的角色不知道其中内容。\n${semLines.join('\n')}\n</相关往事·语义召回>`,
-        );
-      }
-    }
-
     if (hotTimeline.length > 0) {
       const baseYear = st.startDate ? Number.parseInt(st.startDate.slice(0, 4), 10) : 0;
       const tlLines = hotTimeline.map((ev) => {
@@ -4652,10 +4715,10 @@ export function buildStarMemInjectionPrompts(
           : [ev.cause ? `因：${ev.cause}` : '', ev.effect ? `果：${ev.effect}` : ''].filter(Boolean).join('；');
         return `- [${head}] ${clipFieldIfNeeded(ev.summary, q.maxFieldChars)}${tail ? `（${tail}）` : ''}`;
       });
-      sections.push(`<近期事件脉络>\n${tlLines.join('\n')}\n</近期事件脉络>`);
+      bodySections.push(`<近期事件脉络>\n${tlLines.join('\n')}\n</近期事件脉络>`);
     }
 
-    // 5. 未完结伏笔（中高优先级）+ 刚完结/取消事项短期回注
+    // 5. 未完结伏笔 + 刚完结/取消事项短期回注
     if (q.activeThreadsCap > 0) {
       const activeThreads = archive.threads
         .filter((t) => t.status === 'active')
@@ -4667,7 +4730,7 @@ export function buildStarMemInjectionPrompts(
         .sort((a, b) => a.startedFloor - b.startedFloor);
 
       if (activeThreads.length > 0) {
-        sections.push(
+        bodySections.push(
           `<未完结伏笔>\n${activeThreads.map((t) => `- ${t.title}：${clipFieldIfNeeded(t.progress, q.maxFieldChars)}`).join('\n')}\n</未完结伏笔>`,
         );
       }
@@ -4690,14 +4753,210 @@ export function buildStarMemInjectionPrompts(
           const tag = t.status === 'cancelled' ? '[已取消/作废]' : '[已完结]';
           return `- ${tag} ${t.title}${!q.compactFields && t.progress ? `：${t.progress}` : ''}`;
         });
-        sections.push(
+        bodySections.push(
           `<近期已了结事项>\n提示：以下约定或事件近期已明确完结或取消，切勿当成未完成事项重新触发。\n${closedLines.join('\n')}\n</近期已了结事项>`,
         );
       }
     }
 
-    lastAllInjectedKeys = [...new Set([...usedKeys, ...lastSemanticKeys])];
-    return sections.length > 0 ? `<星忆·本局现场档案>\n${sections.join('\n\n')}\n</星忆·本局现场档案>` : '';
+    const stateAll = bodySections.length > 0 ? [sealText, ...bodySections].filter(Boolean) : [];
+    const prompt = stateAll.length > 0 ? `<星忆·归档状态快照>\n${stateAll.join('\n\n')}\n</星忆·归档状态快照>` : '';
+    return {
+      sealText,
+      bodySections,
+      usedKeys,
+      prompt,
+      tokens: prompt ? estimateTokens(prompt) : 0,
+    };
+  };
+
+  // 第二部分：拼装「本轮实时往事召回」（置于生成近端浅深度 @Depth 1，仅承载本轮发言新触发的离场角色唤醒、增量知情与跨楼层召回；无命中时 0 Token）
+  const assembleRecallWithTier = (
+    rq: DynamicInjectionTierQuotas,
+    stateUsedKeys: ReadonlySet<string>,
+    semCapOverride?: number,
+  ): AssembledLiveRecall => {
+    const bodySections: string[] = [];
+    const usedKeys = new Set<string>();
+    const markMems = (owner: string, mems: readonly StarMemCharacterMemory[]) => {
+      for (const m of mems) usedKeys.add(`mem:${cleanCharacterName(owner)}:${m.id}`);
+    };
+
+    const hasLiveTurnSignal = Boolean(
+      opts.latestUserInput.trim() || mentionedOffStage.length > 0 || hasSemantic,
+    );
+
+    // 1. 本轮提及离场角色或关键词额外唤醒的增量知情边界（已包含在归档状态快照中的条目绝不重复发送）
+    if (rq.knowingRows > 0 && hasLiveTurnSignal) {
+      const relevantKnowing = filterKnowingForPresent(
+        archive.knowing,
+        [
+          ...activeChars,
+          ...mentionedOffStage.slice(0, rq.wokeCharsCap).map((r) => r.name),
+          ...(userClean ? [userClean] : []),
+        ],
+        queryContext,
+        rq.knowingRows,
+        recallBaseOpts,
+      ).filter((k) => !stateUsedKeys.has(`know:${k.id}`));
+      if (relevantKnowing.length > 0) {
+        for (const k of relevantKnowing) usedKeys.add(`know:${k.id}`);
+        const knLines = relevantKnowing.map(
+          (k) =>
+            `- ${k.holder} [${k.certainty}]：${clipFieldIfNeeded(k.fact, rq.maxFieldChars)}${!rq.compactFields && k.source ? `（途径：${k.source}）` : ''}`,
+        );
+        bodySections.push(
+          `<信息知情边界·本轮补充>\n规则：各角色仅知晓本人名下或公开常识事项，严禁让未获知角色开天眼读心。\n${knLines.join('\n')}\n</信息知情边界·本轮补充>`,
+        );
+      }
+    }
+
+    // 2. 本轮发言明确提及的离场人物详细档案与亲历记事
+    if (!summaryOnly && rq.wokeCharsCap > 0 && mentionedOffStage.length > 0) {
+      const wokeBlocks = mentionedOffStage.slice(0, rq.wokeCharsCap).map((rec) => {
+        const lines: string[] = [];
+        if (rec.identity) lines.push(`身份：${clipFieldIfNeeded(rec.identity, rq.maxFieldChars)}`);
+        if (rec.attitudeToUser) lines.push(`对${opts.userName || '玩家'}：${clipFieldIfNeeded(rec.attitudeToUser, rq.maxFieldChars)}`);
+        const relEntries = Object.entries(rec.relations);
+        if (!rq.compactFields && relEntries.length > 0) {
+          lines.push(`关系：${relEntries.map(([k, v]) => `${k}（${v}）`).join('；')}`);
+        }
+        if (rq.memPerChar > 0) {
+          const wokeMems = pickCharacterMemories(
+            rec.memories,
+            queryContext,
+            Math.min(3, rq.memPerChar),
+            1,
+            { ...recallBaseOpts, recentVisibleAfterFloor, ownerName: rec.name },
+          );
+          if (wokeMems.length > 0) {
+            markMems(rec.name, wokeMems);
+            lines.push(`亲历记忆：\n${wokeMems.map((m) => `  - [#${m.floor}] ${clipFieldIfNeeded(m.detail, rq.maxFieldChars)}`).join('\n')}`);
+          }
+        }
+        return `[${rec.name}（当前不在场）]\n${lines.join('\n')}`;
+      });
+      bodySections.push(
+        `<提及的离场人物参考>\n注意：以下人物当前不在现场，仅作对话提及时的背景依据，严禁凭空瞬移入场。\n${wokeBlocks.join('\n\n')}\n</提及的离场人物参考>`,
+      );
+    }
+
+    // 3. 角色亲历记忆按需增量召回（summaryOnlyMode 下承载全部命中亲历；常规模式下补充本轮查询新唤醒但未在基准快照中的早期亲历）
+    if (rq.memPerChar > 0 && (summaryOnly ? queryContext.trim().length > 0 : hasLiveTurnSignal)) {
+      const recallTargets = summaryOnly
+        ? [
+            ...(userClean ? [userClean] : []),
+            ...activeChars,
+            ...mentionedOffStage.slice(0, rq.wokeCharsCap).map((r) => r.name),
+          ]
+        : [...(userClean ? [userClean] : []), ...activeChars];
+      const recallLines: string[] = [];
+      for (const cname of recallTargets) {
+        const rec = archive.characters[cname];
+        if (!rec || rec.memories.length === 0) continue;
+        const pickedMems = pickCharacterMemories(
+          rec.memories,
+          queryContext,
+          rq.memPerChar,
+          summaryOnly ? 1 : rq.keepRecentMems,
+          {
+            ...recallBaseOpts,
+            recentVisibleAfterFloor,
+            ownerName: rec.name,
+          },
+        );
+        for (const m of pickedMems) {
+          const mKey = `mem:${cleanCharacterName(rec.name)}:${m.id}`;
+          if (stateUsedKeys.has(mKey) || usedKeys.has(mKey)) continue;
+          usedKeys.add(mKey);
+          recallLines.push(
+            summaryOnly
+              ? `- [#${m.floor} · ${cname}亲历] ${clipFieldIfNeeded(m.detail, rq.maxFieldChars)}`
+              : `- [${cname}亲历] [#${m.floor}] ${clipFieldIfNeeded(m.detail, rq.maxFieldChars)}`,
+          );
+        }
+      }
+      if (recallLines.length > 0) {
+        bodySections.push(`<相关往事召回>\n${recallLines.join('\n')}\n</相关往事召回>`);
+      }
+    }
+
+    // 4. 跨百楼混合算法 / 语义向量 / LLM 往事召回（自动剔除已在归档状态快照与上方亲历召回中涵盖的条目）
+    const baseSemTopK = Math.min(rq.semanticTopK, baseSemanticTopK);
+    let semanticKeys: string[] = [];
+    let fullCandidateSemCount = 0;
+    if (baseSemTopK > 0 && hasSemantic && semanticPool.length > 0) {
+      const scores = effectiveSemanticScores!;
+      const visibleAfter = typeof recentVisibleAfterFloor === 'number' ? recentVisibleAfterFloor : Number.POSITIVE_INFINITY;
+      const ranked = semanticPool
+        .filter((d) => !stateUsedKeys.has(d.docKey) && !usedKeys.has(d.docKey))
+        .filter((d) => d.kind !== 'raw' || d.floor <= visibleAfter)
+        .map((d) => ({ d, s: scores.get(d.docKey) ?? 0 }))
+        .filter((x) => x.s >= semanticMinScore)
+        .sort((a, b) => b.s - a.s);
+      const fullPicked: Array<{ d: StarMemVectorDoc; s: number; grams: Set<string> }> = [];
+      for (const x of ranked) {
+        if (fullPicked.length >= baseSemTopK) break;
+        const grams = buildCharBigrams(x.d.text);
+        if (fullPicked.some((p) => bigramJaccard(p.grams, grams) > 0.6)) continue;
+        fullPicked.push({ ...x, grams });
+      }
+      fullCandidateSemCount = fullPicked.length;
+      const allowedCap =
+        typeof semCapOverride === 'number' ? Math.max(0, Math.min(fullPicked.length, semCapOverride)) : fullPicked.length;
+      const picked = fullPicked.slice(0, allowedCap);
+      if (picked.length > 0) {
+        semanticKeys = picked.map((p) => p.d.docKey);
+        const semLines = [...picked]
+          .sort((a, b) => a.d.floor - b.d.floor)
+          .map(({ d }) => {
+            const kindTag =
+              d.kind === 'raw'
+                ? `当时原话${d.presentAtTime && d.presentAtTime.length > 0 ? ` · 当时在场：${d.presentAtTime.join('、')}` : ''}`
+                : d.kind === 'rel-change'
+                  ? `关系演变${d.relCertainty && d.relCertainty !== '客观事实' ? ` · 仅${d.owner}视角` : ''}`
+                  : d.kind === 'char-mem'
+                    ? `${d.owner}亲历`
+                    : d.kind === 'knowing'
+                      ? `${d.owner}知情`
+                      : d.kind === 'chapter'
+                        ? '章节卷宗'
+                        : '事件';
+            const limit = rq.maxFieldChars > 0 ? rq.maxFieldChars + 40 : 320;
+            return `- （${kindTag}）${clipFieldIfNeeded(d.text, limit)}`;
+          });
+        bodySections.push(
+          `<相关往事·语义召回>\n说明：以下是与本轮对话语义相关的旧记录与当时原话，仅供连贯参考；未在场的角色不知道其中内容。\n${semLines.join('\n')}\n</相关往事·语义召回>`,
+        );
+      }
+    }
+
+    const prompt = bodySections.length > 0 ? `<星忆·本轮往事召回>\n${bodySections.join('\n\n')}\n</星忆·本轮往事召回>` : '';
+    return {
+      bodySections,
+      usedKeys,
+      semanticKeys,
+      fullCandidateSemCount,
+      prompt,
+      tokens: prompt ? estimateTokens(prompt) : 0,
+    };
+  };
+
+  const buildCombinedDynamicPrompt = (stateRes: AssembledStateSnapshot, recallRes: AssembledLiveRecall): string => {
+    const totalBodies = stateRes.bodySections.length + recallRes.bodySections.length;
+    if (totalBodies === 0) return '';
+    const combinedSealText = (() => {
+      if (isClassicMode || archive.lastRecordedFloor <= 0) return '';
+      const tailGap =
+        typeof opts.latestChatFloor === 'number' && opts.latestChatFloor > archive.lastRecordedFloor
+          ? `（#${archive.lastRecordedFloor + 1}~#${opts.latestChatFloor} 楼最新对话尚未入档，近期地点转移与突发变化一律以最新对话原文为准）`
+          : '';
+      return summaryOnly
+        ? `基准说明：以下剧情纪要截至第 #${archive.lastRecordedFloor} 楼${tailGap}；实时人物状态与数值以卡片原生状态栏及最新对话为准。`
+        : `基准说明：以下档案截至第 #${archive.lastRecordedFloor} 楼${tailGap}；过往态度与状态仅作背景快照参考，绝非本轮关系上限或行动禁令，当前明确剧情推进优先。`;
+    })();
+    const merged = [combinedSealText, ...stateRes.bodySections, ...recallRes.bodySections].filter(Boolean);
+    return `<星忆·本局现场档案>\n${merged.join('\n\n')}\n</星忆·本局现场档案>`;
   };
 
   const tiers: DynamicInjectionTierQuotas[] = [
@@ -4768,23 +5027,85 @@ export function buildStarMemInjectionPrompts(
     },
   ];
 
-  let dynamicPrompt = assembleWithTier(tiers[0]!);
-  let dynamicTokens = dynamicPrompt ? estimateTokens(dynamicPrompt) : 0;
+  // 1) 先用纯静态参数单独选定「归档状态快照」档位（预留至少 ~20% 空间给 @Depth 1 实时往事召回，且档位选择与本轮输入完全无关，保 100% 缓存命中）
+  const stateBudgetCap =
+    maxDynamicTokens > 0
+      ? maxDynamicTokens >= 700
+        ? Math.max(Math.floor(maxDynamicTokens * 0.8), maxDynamicTokens - 260)
+        : Math.floor(maxDynamicTokens * 0.78)
+      : 0;
+
+  let stateTierIdx = 0;
+  let stateRes = assembleStateWithTier(tiers[0]!);
   let trimmedByBudget = false;
 
-  if (maxDynamicTokens > 0 && dynamicTokens > maxDynamicTokens) {
+  if (stateBudgetCap > 0 && stateRes.tokens > stateBudgetCap) {
     trimmedByBudget = true;
     for (let i = 1; i < tiers.length; i++) {
-      dynamicPrompt = assembleWithTier(tiers[i]!);
-      dynamicTokens = dynamicPrompt ? estimateTokens(dynamicPrompt) : 0;
-      if (dynamicTokens <= maxDynamicTokens) break;
+      stateTierIdx = i;
+      stateRes = assembleStateWithTier(tiers[i]!);
+      if (stateRes.tokens <= stateBudgetCap) break;
     }
   }
 
+  // 2) 在剩余预算内独立拼装「本轮实时往事召回」，必要时逐级收紧并按条精裁语义召回，绝不反过来扰动上方归档状态快照
+  let recallRes = assembleRecallWithTier(tiers[0]!, stateRes.usedKeys);
+  let dynamicPrompt = buildCombinedDynamicPrompt(stateRes, recallRes);
+  let dynamicTokens = dynamicPrompt ? estimateTokens(dynamicPrompt) : 0;
+
+  const exceedsTotalBudget = (rec: AssembledLiveRecall, dynTok: number): boolean =>
+    maxDynamicTokens > 0 && (stateRes.tokens + rec.tokens > maxDynamicTokens || dynTok > maxDynamicTokens);
+
+  if (exceedsTotalBudget(recallRes, dynamicTokens)) {
+    trimmedByBudget = true;
+    // 先尝试在不降级文本字段长度的前提下逐条缩减语义召回条数，尽可能保留高分条目
+    if (recallRes.fullCandidateSemCount > 1) {
+      for (let cap = recallRes.fullCandidateSemCount - 1; cap >= 1; cap--) {
+        const candidate = assembleRecallWithTier(tiers[0]!, stateRes.usedKeys, cap);
+        const candDyn = buildCombinedDynamicPrompt(stateRes, candidate);
+        const candDynTok = candDyn ? estimateTokens(candDyn) : 0;
+        recallRes = candidate;
+        dynamicPrompt = candDyn;
+        dynamicTokens = candDynTok;
+        if (!exceedsTotalBudget(recallRes, dynamicTokens)) break;
+      }
+    }
+    // 若仍超出预算，继续向下切换紧凑召回档位并按条兜底裁剪
+    if (exceedsTotalBudget(recallRes, dynamicTokens)) {
+      for (let i = Math.max(1, stateTierIdx); i < tiers.length; i++) {
+        recallRes = assembleRecallWithTier(tiers[i]!, stateRes.usedKeys);
+        dynamicPrompt = buildCombinedDynamicPrompt(stateRes, recallRes);
+        dynamicTokens = dynamicPrompt ? estimateTokens(dynamicPrompt) : 0;
+        if (!exceedsTotalBudget(recallRes, dynamicTokens)) break;
+        if (recallRes.fullCandidateSemCount > 0) {
+          for (let cap = recallRes.fullCandidateSemCount - 1; cap >= 0; cap--) {
+            const candidate = assembleRecallWithTier(tiers[i]!, stateRes.usedKeys, cap);
+            const candDyn = buildCombinedDynamicPrompt(stateRes, candidate);
+            const candDynTok = candDyn ? estimateTokens(candDyn) : 0;
+            recallRes = candidate;
+            dynamicPrompt = candDyn;
+            dynamicTokens = candDynTok;
+            if (!exceedsTotalBudget(recallRes, dynamicTokens)) break;
+          }
+          if (!exceedsTotalBudget(recallRes, dynamicTokens)) break;
+        }
+      }
+    }
+  }
+
+  const lastSemanticKeys = recallRes.semanticKeys;
+  const lastAllInjectedKeys = [
+    ...new Set([...stateRes.usedKeys, ...recallRes.usedKeys, ...lastSemanticKeys]),
+  ];
+
   return {
     staticPrompt,
+    statePrompt: stateRes.prompt,
+    recallPrompt: recallRes.prompt,
     dynamicPrompt,
     staticTokens: staticPrompt ? estimateTokens(staticPrompt) : 0,
+    stateTokens: stateRes.tokens,
+    recallTokens: recallRes.tokens,
     dynamicTokens,
     activeCharacterNames: activeChars,
     ...(trimmedByBudget ? { trimmedByBudget: true } : {}),
@@ -7372,8 +7693,9 @@ export function filterStarMemVectorDocsForScene(
       return allowedOwners.has(d.owner) || Boolean(d.relTarget && allowedOwners.has(d.relTarget));
     }
     if (d.kind === 'knowing') {
-      if (PUBLIC_KNOWING_HOLDERS.has(d.owner.trim())) return true;
-      const holders = parseKnowingHolders(d.owner, archive);
+      const ownerStr = String(d.owner ?? '').trim();
+      if (PUBLIC_KNOWING_HOLDERS.has(ownerStr)) return true;
+      const holders = parseKnowingHolders(ownerStr, archive);
       return holders.some((h) => PUBLIC_KNOWING_HOLDERS.has(h) || allowedOwners.has(h));
     }
     if (d.kind === 'raw') {
@@ -7976,4 +8298,667 @@ export function fuseStarMemMultiEngineScores(opts: {
   }
 
   return { scores: out, llmRankByDocKey };
+}
+
+// ------------------------------------------------ 15. 可见原文楼层透明化、注入板块清单与预设注入点管理 ---
+
+export interface StarMemFloorVisibilitySummary {
+  totalFloors: number;
+  maxFloor: number;
+  cutoffFloor: number;
+  starMemHiddenCount: number;
+  otherHiddenCount: number;
+  visibleCount: number;
+  firstVisibleFloor: number | null;
+  lastVisibleFloor: number | null;
+  headline: string;
+  note: string;
+}
+
+/**
+ * 统计当前聊天中哪些楼层被星忆自动隐藏、哪些对 AI 保持可见原文，并生成普通玩家一眼能看懂的解释文本。
+ */
+export function describeStarMemVisibleFloorWindow(opts: {
+  messages: ReadonlyArray<{ is_system?: boolean; stn_mem_hidden?: boolean; isOmittedSystem?: boolean }>;
+  autoHideEnabled: boolean;
+  lastRecordedFloor: number;
+  keepVisibleFloors: number;
+  floorInterval: number;
+}): StarMemFloorVisibilitySummary {
+  const totalFloors = opts.messages.length;
+  const maxFloor = Math.max(0, totalFloors - 1);
+  const keep = Math.max(2, Math.round(opts.keepVisibleFloors || 20));
+  const step = Math.max(1, Math.round(opts.floorInterval || 10));
+  const cutoffFloor = computeStarMemHideCutoffFloor({
+    enabled: opts.autoHideEnabled,
+    lastRecordedFloor: opts.lastRecordedFloor,
+    totalFloors,
+    keepVisibleFloors: keep,
+    floorInterval: step,
+  });
+
+  let starMemHiddenCount = 0;
+  let otherHiddenCount = 0;
+  let visibleCount = 0;
+  let firstVisibleFloor: number | null = null;
+  let lastVisibleFloor: number | null = null;
+
+  for (let i = 0; i < totalFloors; i++) {
+    const m = opts.messages[i];
+    if (!m) continue;
+    if (m.is_system) {
+      if (m.stn_mem_hidden === true) starMemHiddenCount++;
+      else if (!m.isOmittedSystem) otherHiddenCount++;
+    } else {
+      visibleCount++;
+      if (firstVisibleFloor === null) firstVisibleFloor = i;
+      lastVisibleFloor = i;
+    }
+  }
+
+  if (totalFloors === 0) {
+    return {
+      totalFloors: 0,
+      maxFloor: 0,
+      cutoffFloor: -1,
+      starMemHiddenCount: 0,
+      otherHiddenCount: 0,
+      visibleCount: 0,
+      firstVisibleFloor: null,
+      lastVisibleFloor: null,
+      headline: '当前尚无对话消息',
+      note: '',
+    };
+  }
+
+  const visibleRangeText =
+    firstVisibleFloor !== null && lastVisibleFloor !== null
+      ? firstVisibleFloor === lastVisibleFloor
+        ? `#${firstVisibleFloor}（共 1 楼）`
+        : `#${firstVisibleFloor}~#${lastVisibleFloor}（共 ${visibleCount} 楼）`
+      : '0 楼';
+  const otherSuffix = otherHiddenCount > 0 ? `，另有手动或其他插件隐藏 ${otherHiddenCount} 楼` : '';
+
+  let headline = '';
+  if (starMemHiddenCount > 0 || cutoffFloor >= 0) {
+    const endHidden = cutoffFloor >= 0 ? cutoffFloor : Math.max(0, (firstVisibleFloor ?? 1) - 1);
+    const hiddenSpanText = endHidden === 0 ? '#0' : `#0~#${endHidden}`;
+    headline = `当前星忆已隐藏 ${hiddenSpanText}（${starMemHiddenCount} 楼），对 AI 可见原文：${visibleRangeText}${otherSuffix}`;
+  } else {
+    headline = `当前尚未触发旧楼隐藏，对 AI 可见原文：${visibleRangeText}${otherSuffix}`;
+  }
+
+  let note = '';
+  if (!opts.autoHideEnabled) {
+    note = '未开启自动隐藏旧楼层，所有未手动隐藏的楼层均会进入聊天上下文。';
+  } else if (opts.lastRecordedFloor <= 0) {
+    note = '待星忆完成首次记忆整理后，才会安全隐藏早期已入档楼层（未记入档案的新楼层绝不提前隐藏）。';
+  } else if (step >= 4) {
+    note = `防失忆与缓存保护：未记入档案的新楼层绝不提前隐藏，且按记录频率（每 ${step} 楼）整批隐藏以保护前缀缓存，实际可见原文会在 ${keep}~${keep + step} 楼之间按批滚动。`;
+  } else {
+    note = `仅隐藏已记入星忆档案（≤ #${opts.lastRecordedFloor} 楼）的早期楼层，未记录的新楼层绝不提前隐藏。`;
+  }
+
+  return {
+    totalFloors,
+    maxFloor,
+    cutoffFloor,
+    starMemHiddenCount,
+    otherHiddenCount,
+    visibleCount,
+    firstVisibleFloor,
+    lastVisibleFloor,
+    headline,
+    note,
+  };
+}
+
+export interface StarMemInjectedSectionChip {
+  id: string;
+  label: string;
+  count?: number;
+  block: 'static' | 'dynamic';
+}
+
+function extractXmlInnerBlock(source: string, tagName: string): string {
+  if (!source) return '';
+  const re = new RegExp(`<${tagName}>([\\s\\S]*?)</${tagName}>`);
+  const m = re.exec(source);
+  return m ? m[1].trim() : '';
+}
+
+function countDashBulletLines(block: string): number {
+  if (!block) return 0;
+  let n = 0;
+  for (const rawLine of block.split('\n')) {
+    if (/^\s*-\s+\S/.test(rawLine)) n++;
+  }
+  return n;
+}
+
+function countBracketEntityBlocks(block: string): number {
+  if (!block) return 0;
+  let n = 0;
+  for (const rawLine of block.split('\n')) {
+    if (/^\s*\[[^\]\n]+\]/.test(rawLine)) n++;
+  }
+  return n;
+}
+
+/**
+ * 从当前实际拼装出的 `staticPrompt` 与 `dynamicPrompt` 提取普通玩家能读懂的结构化注入清单，
+ * 确保界面展示的条目数量与实际发送给主模型的提示词完全一致。
+ */
+export function summarizeStarMemInjectedSections(
+  staticPrompt: string,
+  dynamicPrompt: string,
+): StarMemInjectedSectionChip[] {
+  const chips: StarMemInjectedSectionChip[] = [];
+
+  if (staticPrompt.trim()) {
+    const staticBullets = countDashBulletLines(staticPrompt);
+    chips.push({
+      id: 'static-archive',
+      label: staticBullets > 0 ? `早期归档纪要 ${staticBullets} 条` : '早期归档纪要',
+      ...(staticBullets > 0 ? { count: staticBullets } : {}),
+      block: 'static',
+    });
+  }
+
+  if (dynamicPrompt.trim()) {
+    const stageBody = extractXmlInnerBlock(dynamicPrompt, '当前舞台');
+    if (stageBody) {
+      chips.push({ id: 'stage', label: '当前舞台时空', block: 'dynamic' });
+    }
+
+    const knowingCount =
+      countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '信息知情边界')) +
+      countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '信息知情边界·本轮补充'));
+    if (knowingCount > 0) {
+      chips.push({ id: 'knowing', label: `知情边界 ${knowingCount} 条`, count: knowingCount, block: 'dynamic' });
+    }
+
+    const userStateBody = extractXmlInnerBlock(dynamicPrompt, '主控角色既定状态与行动');
+    const presentCharsCount = countBracketEntityBlocks(extractXmlInnerBlock(dynamicPrompt, '在场人物状态与记忆'));
+    const wokeCharsCount = countBracketEntityBlocks(extractXmlInnerBlock(dynamicPrompt, '提及的离场人物参考'));
+    const totalDetailedChars = (userStateBody ? 1 : 0) + presentCharsCount + wokeCharsCount;
+    if (totalDetailedChars > 0) {
+      chips.push({
+        id: 'characters',
+        label: `人物状态与档案 ${totalDetailedChars} 人`,
+        count: totalDetailedChars,
+        block: 'dynamic',
+      });
+    }
+
+    const offstageRosterCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '离场人物速查'));
+    if (offstageRosterCount > 0) {
+      chips.push({
+        id: 'roster',
+        label: `离场角色速查 ${offstageRosterCount} 人`,
+        count: offstageRosterCount,
+        block: 'dynamic',
+      });
+    }
+
+    const chapterCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '早期章节卷宗'));
+    if (chapterCount > 0) {
+      chips.push({ id: 'chapters', label: `章节卷宗 ${chapterCount} 卷`, count: chapterCount, block: 'dynamic' });
+    }
+
+    const hotTimelineCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '近期事件脉络'));
+    if (hotTimelineCount > 0) {
+      chips.push({ id: 'timeline', label: `近期事件 ${hotTimelineCount} 条`, count: hotTimelineCount, block: 'dynamic' });
+    }
+
+    const literalRecallCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '相关往事召回'));
+    const semanticRecallCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '相关往事·语义召回'));
+    const totalRecallCount = literalRecallCount + semanticRecallCount;
+    if (totalRecallCount > 0) {
+      chips.push({ id: 'recall', label: `找回相关往事 ${totalRecallCount} 段`, count: totalRecallCount, block: 'dynamic' });
+    }
+
+    const activeThreadsCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '未完结伏笔'));
+    if (activeThreadsCount > 0) {
+      chips.push({ id: 'threads', label: `未完结伏笔 ${activeThreadsCount} 条`, count: activeThreadsCount, block: 'dynamic' });
+    }
+
+    const closedThreadsCount = countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '近期已了结事项'));
+    if (closedThreadsCount > 0) {
+      chips.push({ id: 'closed-threads', label: `近期已了结 ${closedThreadsCount} 条`, count: closedThreadsCount, block: 'dynamic' });
+    }
+  }
+
+  return chips;
+}
+
+export const STARMEM_PRESET_ID_STATIC = 'starmem_preset_static';
+export const STARMEM_PRESET_ID_STATE = 'starmem_preset_state';
+export const STARMEM_PRESET_ID_RECALL = 'starmem_preset_recall';
+export const STARMEM_PRESET_ID_DYNAMIC = 'starmem_preset_dynamic';
+export const STARMEM_PRESET_ID_COMBINED = 'starmem_preset_all';
+
+const STARMEM_MANAGED_PRESET_IDS: ReadonlySet<string> = new Set([
+  STARMEM_PRESET_ID_STATIC,
+  STARMEM_PRESET_ID_STATE,
+  STARMEM_PRESET_ID_RECALL,
+  STARMEM_PRESET_ID_DYNAMIC,
+  STARMEM_PRESET_ID_COMBINED,
+]);
+
+export type StarMemPresetLayoutKind = 'seam' | 'split' | 'combined';
+export type StarMemPresetMacroName =
+  | 'starmem'
+  | 'starmem_static'
+  | 'starmem_state'
+  | 'starmem_recall'
+  | 'starmem_dynamic';
+
+export interface StarMemPresetDetectedEntry {
+  identifier: string;
+  name: string;
+  enabled: boolean;
+  role: string;
+  isManagedByStarMem: boolean;
+  macros: StarMemPresetMacroName[];
+  injectionPosition: 'relative' | 'in-chat';
+  injectionDepth: number;
+  orderIndex: number;
+  positionLabel: string;
+}
+
+export interface StarMemPresetInspection {
+  entries: StarMemPresetDetectedEntry[];
+  enabledEntries: StarMemPresetDetectedEntry[];
+  /** 当前预设中已有启用的条目承接了静态归档块（`{{starmem}}` 或 `{{starmem_static}}`） */
+  coversStatic: boolean;
+  /** 当前预设中已有启用的条目承接了归档状态快照块（`{{starmem}}`、`{{starmem_dynamic}}` 或 `{{starmem_state}}`） */
+  coversState: boolean;
+  /** 当前预设中已有启用的条目承接了本轮实时召回块（`{{starmem}}`、`{{starmem_dynamic}}` 或 `{{starmem_recall}}`） */
+  coversRecall: boolean;
+  /** 当前预设中已有启用的条目完整承接了动态现场与实时召回 */
+  coversDynamic: boolean;
+  /** 是否存在由星忆一键创建的预设注入点条目（无论开关） */
+  hasManagedEntries: boolean;
+  managedLayout: 'seam' | 'split' | 'combined' | 'custom' | 'none';
+}
+
+function detectMacrosInPromptContent(content: string): StarMemPresetMacroName[] {
+  if (!content) return [];
+  const out: StarMemPresetMacroName[] = [];
+  if (/\{\{\s*starmem\s*\}\}/i.test(content)) out.push('starmem');
+  if (/\{\{\s*starmem_static\s*\}\}/i.test(content)) out.push('starmem_static');
+  if (/\{\{\s*starmem_state\s*\}\}/i.test(content)) out.push('starmem_state');
+  if (/\{\{\s*starmem_recall\s*\}\}/i.test(content)) out.push('starmem_recall');
+  if (/\{\{\s*starmem_dynamic\s*\}\}/i.test(content)) out.push('starmem_dynamic');
+  return out;
+}
+
+function resolvePrimaryOrderBucket(
+  promptOrder: unknown,
+  activeCharacterId?: number | string | null,
+): Array<{ identifier: string; enabled: boolean }> | null {
+  if (!Array.isArray(promptOrder) || promptOrder.length === 0) return null;
+  if (activeCharacterId !== undefined && activeCharacterId !== null && activeCharacterId !== '') {
+    const byChar = promptOrder.find(
+      (g) => g && typeof g === 'object' && Array.isArray((g as Record<string, unknown>).order) && Number((g as Record<string, unknown>).character_id) === Number(activeCharacterId),
+    ) as { order: Array<{ identifier: string; enabled: boolean }> } | undefined;
+    if (byChar) return byChar.order;
+  }
+  const byGlobalDummy = promptOrder.find(
+    (g) => g && typeof g === 'object' && Array.isArray((g as Record<string, unknown>).order) && Number((g as Record<string, unknown>).character_id) === 100001,
+  ) as { order: Array<{ identifier: string; enabled: boolean }> } | undefined;
+  if (byGlobalDummy) return byGlobalDummy.order;
+  const firstValid = promptOrder.find(
+    (g) => g && typeof g === 'object' && Array.isArray((g as Record<string, unknown>).order),
+  ) as { order: Array<{ identifier: string; enabled: boolean }> } | undefined;
+  return firstValid ? firstValid.order : null;
+}
+
+/**
+ * 扫描当前预设中的星忆宏注入点条目（含星忆一键创建的注入点及玩家手写的自定义宏条目）：
+ * - 用于界面直观展示「星忆在预设列表里的哪个条目、聊天记录前还是后、按深度几注入」；
+ * - 用于自动注入模式下智能避让预设中已启用的宏条目，杜绝双倍重复注入。
+ */
+export function inspectPresetStarMemEntries(
+  oaiSettings: Record<string, unknown> | null | undefined,
+  opts?: { activeCharacterId?: number | string | null },
+): StarMemPresetInspection {
+  const empty: StarMemPresetInspection = {
+    entries: [],
+    enabledEntries: [],
+    coversStatic: false,
+    coversState: false,
+    coversRecall: false,
+    coversDynamic: false,
+    hasManagedEntries: false,
+    managedLayout: 'none',
+  };
+  if (!oaiSettings || typeof oaiSettings !== 'object') return empty;
+  const rawPrompts = Array.isArray(oaiSettings.prompts) ? (oaiSettings.prompts as Array<Record<string, unknown>>) : [];
+  if (rawPrompts.length === 0) return empty;
+
+  const promptById = new Map<string, Record<string, unknown>>();
+  for (const p of rawPrompts) {
+    if (!p || typeof p !== 'object') continue;
+    const id = String(p.identifier ?? '').trim();
+    if (id) promptById.set(id, p);
+  }
+
+  const orderList = resolvePrimaryOrderBucket(oaiSettings.prompt_order, opts?.activeCharacterId);
+  const chatHistoryOrderIdx = orderList ? orderList.findIndex((o) => o?.identifier === 'chatHistory') : -1;
+
+  const entries: StarMemPresetDetectedEntry[] = [];
+  const seenIds = new Set<string>();
+
+  const collectEntry = (id: string, enabledInOrder: boolean, orderIdx: number) => {
+    const p = promptById.get(id);
+    if (!p || Boolean(p.marker)) return;
+    const content = typeof p.content === 'string' ? p.content : '';
+    const macros = detectMacrosInPromptContent(content);
+    const isManaged = STARMEM_MANAGED_PRESET_IDS.has(id);
+    if (macros.length === 0 && !isManaged) return;
+    seenIds.add(id);
+
+    const injPosNum = Number(p.injection_position);
+    const injectionPosition: 'relative' | 'in-chat' = injPosNum === 1 ? 'in-chat' : 'relative';
+    const injectionDepth = Number.isFinite(Number(p.injection_depth)) ? Math.max(0, Math.round(Number(p.injection_depth))) : 2;
+    let positionLabel = '';
+    if (orderIdx < 0) {
+      positionLabel = '预设词库中（未放入当前顺序列表）';
+    } else if (id === STARMEM_PRESET_ID_STATE && injectionPosition === 'in-chat') {
+      positionLabel = `预设列表可见 · 自动随归档交界移动（当前 @Depth ${injectionDepth}）`;
+    } else if (injectionPosition === 'in-chat') {
+      positionLabel =
+        injectionDepth === 0
+          ? '预设列表可见 · 注入聊天最末尾 (@Depth 0)'
+          : `预设列表可见 · 注入聊天倒数第 ${injectionDepth} 楼 (@Depth ${injectionDepth})`;
+    } else if (chatHistoryOrderIdx >= 0) {
+      positionLabel =
+        orderIdx < chatHistoryOrderIdx
+          ? `预设列表第 ${orderIdx + 1} 项（聊天记录上方）`
+          : `预设列表第 ${orderIdx + 1} 项（聊天记录下方）`;
+    } else {
+      positionLabel = `预设列表第 ${orderIdx + 1} 项`;
+    }
+
+    entries.push({
+      identifier: id,
+      name: String(p.name ?? id).trim() || id,
+      enabled: enabledInOrder && p.enabled !== false && orderIdx >= 0,
+      role: String(p.role ?? 'system').trim() || 'system',
+      isManagedByStarMem: isManaged,
+      macros,
+      injectionPosition,
+      injectionDepth,
+      orderIndex: orderIdx,
+      positionLabel,
+    });
+  };
+
+  if (orderList) {
+    for (let i = 0; i < orderList.length; i++) {
+      const row = orderList[i];
+      if (!row || typeof row.identifier !== 'string') continue;
+      collectEntry(row.identifier, row.enabled !== false, i);
+    }
+  } else {
+    for (let i = 0; i < rawPrompts.length; i++) {
+      const id = String(rawPrompts[i]?.identifier ?? '').trim();
+      if (!id) continue;
+      collectEntry(id, rawPrompts[i]?.enabled !== false, i);
+    }
+  }
+
+  // 补充在 prompts 池里但未挂载进当前 orderList 的受管条目
+  for (const id of STARMEM_MANAGED_PRESET_IDS) {
+    if (!seenIds.has(id) && promptById.has(id)) {
+      collectEntry(id, false, -1);
+    }
+  }
+
+  const enabledEntries = entries.filter((e) => e.enabled);
+  const coversStatic = enabledEntries.some((e) => e.macros.includes('starmem') || e.macros.includes('starmem_static'));
+  const coversState = enabledEntries.some(
+    (e) => e.macros.includes('starmem') || e.macros.includes('starmem_dynamic') || e.macros.includes('starmem_state'),
+  );
+  const coversRecall = enabledEntries.some(
+    (e) => e.macros.includes('starmem') || e.macros.includes('starmem_dynamic') || e.macros.includes('starmem_recall'),
+  );
+  const coversDynamic = coversState && coversRecall;
+  const hasManagedEntries = entries.some((e) => e.isManagedByStarMem);
+
+  const hasSeamEnabled =
+    enabledEntries.some((e) => e.identifier === STARMEM_PRESET_ID_STATIC) &&
+    enabledEntries.some((e) => e.identifier === STARMEM_PRESET_ID_STATE) &&
+    enabledEntries.some((e) => e.identifier === STARMEM_PRESET_ID_RECALL);
+  const hasSplitEnabled =
+    enabledEntries.some((e) => e.identifier === STARMEM_PRESET_ID_STATIC) &&
+    enabledEntries.some((e) => e.identifier === STARMEM_PRESET_ID_DYNAMIC);
+  const hasCombinedEnabled = enabledEntries.some((e) => e.identifier === STARMEM_PRESET_ID_COMBINED);
+  const managedLayout: StarMemPresetInspection['managedLayout'] = hasSeamEnabled
+    ? 'seam'
+    : hasSplitEnabled
+      ? 'split'
+      : hasCombinedEnabled
+        ? 'combined'
+        : enabledEntries.length > 0
+          ? 'custom'
+          : 'none';
+
+  return {
+    entries,
+    enabledEntries,
+    coversStatic,
+    coversState,
+    coversRecall,
+    coversDynamic,
+    hasManagedEntries,
+    managedLayout,
+  };
+}
+
+/**
+ * 在预设对象上原地创建或更新星忆预设注入点条目：
+ * - `seam`（推荐 · 三点四层交界保缓存）：在 `chatHistory` 上方放入 `【星忆】长期记忆归档`（`{{starmem_static}}`），
+ *   同时创建自动跟随归档交界深度的 `【星忆】归档状态快照`（`{{starmem_state}}`）与浅深度的 `【星忆】本轮实时召回`（`{{starmem_recall}}`）；
+ * - `split`（双点合并动态块）：在 `chatHistory` 上方放入 `【星忆】长期记忆归档`（`{{starmem_static}}`），以及按 `@Depth` 注入的 `【星忆】本局现场与召回`（`{{starmem_dynamic}}`）；
+ * - `combined`（单条目相对位置）：在 `chatHistory` 上方放入单条 `【星忆】记忆档案`（`{{starmem}}`），方便玩家拖入 `<content>` 等包裹块内；
+ * - 若对应条目此前已被玩家拖拽调整过顺序，保留玩家排好的位置，不强行重置顺序。
+ */
+export function upsertStarMemPresetEntries(
+  oaiSettings: Record<string, unknown>,
+  layout: StarMemPresetLayoutKind,
+  opts: { role: StarMemInjectionRole; dynamicDepth: number; seamDepth?: number },
+): void {
+  const role = opts.role === 'user' ? 'user' : 'system';
+  const depth = Math.max(0, Math.min(9999, Math.round(opts.dynamicDepth ?? 1)));
+  const seamDepth = Math.max(0, Math.min(9999, Math.round(opts.seamDepth ?? depth)));
+
+  if (!Array.isArray(oaiSettings.prompts)) {
+    oaiSettings.prompts = [];
+  }
+  const prompts = oaiSettings.prompts as Array<Record<string, unknown>>;
+
+  const makeEntry = (spec: {
+    identifier: string;
+    name: string;
+    content: string;
+    injection_position: 0 | 1;
+    injection_depth: number;
+    injection_order?: number;
+  }): Record<string, unknown> => ({
+    identifier: spec.identifier,
+    name: spec.name,
+    role,
+    content: spec.content,
+    system_prompt: false,
+    marker: false,
+    injection_position: spec.injection_position,
+    injection_depth: spec.injection_depth,
+    injection_order: spec.injection_order ?? 100,
+    injection_trigger: [],
+    forbid_overrides: false,
+    plugin_extra: false,
+    extension: false,
+  });
+
+  const desiredSpecs =
+    layout === 'seam'
+      ? [
+          makeEntry({
+            identifier: STARMEM_PRESET_ID_STATIC,
+            name: '【星忆】长期记忆归档',
+            content: '{{starmem_static}}',
+            injection_position: 0,
+            injection_depth: 4,
+          }),
+          makeEntry({
+            identifier: STARMEM_PRESET_ID_STATE,
+            name: '【星忆】归档状态快照',
+            content: '{{starmem_state}}',
+            injection_position: 1,
+            injection_depth: seamDepth,
+            // 酒馆 populationInjectionPrompts 在反转消息数组上先插入高 order 再 reverse：order 99 确保同深度时状态快照始终排在实时召回上方且独立成条保缓存
+            injection_order: 99,
+          }),
+          makeEntry({
+            identifier: STARMEM_PRESET_ID_RECALL,
+            name: '【星忆】本轮实时召回',
+            content: '{{starmem_recall}}',
+            injection_position: 1,
+            injection_depth: depth,
+            injection_order: 100,
+          }),
+        ]
+      : layout === 'split'
+        ? [
+            makeEntry({
+              identifier: STARMEM_PRESET_ID_STATIC,
+              name: '【星忆】长期记忆归档',
+              content: '{{starmem_static}}',
+              injection_position: 0,
+              injection_depth: 4,
+            }),
+            makeEntry({
+              identifier: STARMEM_PRESET_ID_DYNAMIC,
+              name: '【星忆】本局现场与召回',
+              content: '{{starmem_dynamic}}',
+              injection_position: 1,
+              injection_depth: depth,
+            }),
+          ]
+        : [
+            makeEntry({
+              identifier: STARMEM_PRESET_ID_COMBINED,
+              name: '【星忆】记忆档案',
+              content: '{{starmem}}',
+              injection_position: 0,
+              injection_depth: 4,
+            }),
+          ];
+
+  const desiredIdSet = new Set(desiredSpecs.map((s) => String(s.identifier)));
+  const obsoleteIds = new Set<string>();
+  for (const id of STARMEM_MANAGED_PRESET_IDS) {
+    if (!desiredIdSet.has(id)) obsoleteIds.add(id);
+  }
+
+  for (let i = prompts.length - 1; i >= 0; i--) {
+    const id = String(prompts[i]?.identifier ?? '');
+    if (obsoleteIds.has(id)) prompts.splice(i, 1);
+  }
+
+  for (const spec of desiredSpecs) {
+    const id = String(spec.identifier);
+    const existing = prompts.find((p) => p && String(p.identifier ?? '') === id);
+    if (existing) {
+      existing.name = spec.name;
+      existing.role = spec.role;
+      existing.content = spec.content;
+      existing.system_prompt = false;
+      existing.marker = false;
+      existing.injection_position = spec.injection_position;
+      existing.injection_depth = spec.injection_depth;
+      existing.injection_order = spec.injection_order ?? 100;
+      delete existing.enabled;
+    } else {
+      prompts.push(spec);
+    }
+  }
+
+  if (!Array.isArray(oaiSettings.prompt_order) || oaiSettings.prompt_order.length === 0) {
+    oaiSettings.prompt_order = [{ character_id: 100001, order: [] }];
+  }
+
+  for (const bucket of oaiSettings.prompt_order as Array<Record<string, unknown>>) {
+    if (!bucket || typeof bucket !== 'object' || !Array.isArray(bucket.order)) continue;
+    const order = bucket.order as Array<{ identifier: string; enabled: boolean }>;
+
+    for (let i = order.length - 1; i >= 0; i--) {
+      if (obsoleteIds.has(String(order[i]?.identifier ?? ''))) {
+        order.splice(i, 1);
+      }
+    }
+
+    for (const spec of desiredSpecs) {
+      const id = String(spec.identifier);
+      const found = order.find((o) => o && o.identifier === id);
+      if (found) {
+        found.enabled = true;
+      } else {
+        const chatIdx = order.findIndex((o) => o && o.identifier === 'chatHistory');
+        const insertAt = chatIdx >= 0 ? chatIdx : order.length;
+        order.splice(insertAt, 0, { identifier: id, enabled: true });
+      }
+    }
+  }
+}
+
+/**
+ * 从预设对象中安全移除星忆一键创建的受管注入点条目（绝不误删玩家手写的其他预设条目）。
+ */
+export function removeStarMemPresetEntries(oaiSettings: Record<string, unknown>): number {
+  let removed = 0;
+  if (Array.isArray(oaiSettings.prompts)) {
+    const prompts = oaiSettings.prompts as Array<Record<string, unknown>>;
+    for (let i = prompts.length - 1; i >= 0; i--) {
+      const id = String(prompts[i]?.identifier ?? '');
+      if (STARMEM_MANAGED_PRESET_IDS.has(id)) {
+        prompts.splice(i, 1);
+        removed++;
+      }
+    }
+  }
+  if (Array.isArray(oaiSettings.prompt_order)) {
+    for (const bucket of oaiSettings.prompt_order as Array<Record<string, unknown>>) {
+      if (!bucket || typeof bucket !== 'object' || !Array.isArray(bucket.order)) continue;
+      const order = bucket.order as Array<{ identifier: string; enabled: boolean }>;
+      for (let i = order.length - 1; i >= 0; i--) {
+        if (STARMEM_MANAGED_PRESET_IDS.has(String(order[i]?.identifier ?? ''))) {
+          order.splice(i, 1);
+          removed++;
+        }
+      }
+    }
+  }
+  return removed;
+}
+
+/**
+ * 若当前预设启用了星忆一键创建的 `starmem_preset_state`（三点交界布局），
+ * 在每轮生成前将其 `injection_depth` 原地同步为当前归档交界深度，使预设条目同样自动紧钉归档交界。
+ */
+export function syncManagedPresetSeamDepth(
+  oaiSettings: Record<string, unknown> | null | undefined,
+  seamDepth: number,
+): boolean {
+  if (!oaiSettings || typeof oaiSettings !== 'object' || !Array.isArray(oaiSettings.prompts)) return false;
+  const safeDepth = Math.max(0, Math.min(9999, Math.round(seamDepth || 0)));
+  const hit = (oaiSettings.prompts as Array<Record<string, unknown>>).find(
+    (p) => p && String(p.identifier ?? '') === STARMEM_PRESET_ID_STATE,
+  );
+  if (!hit || hit.injection_position !== 1 || Number(hit.injection_depth) === safeDepth) return false;
+  hit.injection_depth = safeDepth;
+  return true;
 }

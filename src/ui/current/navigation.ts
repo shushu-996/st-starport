@@ -55,6 +55,13 @@ export function openCurrent(page: CurrentPage) {
   const finder = page.id === 'find' ? stack.findLastIndex((p) => p.id === 'find') : -1;
   currentStack.value = finder < 0 ? [...stack, page] : stack.slice(0, finder + 1);
 }
+/** Browse a sibling in place, keeping the opening list as the back target. */
+export function replaceCurrent(expected: CurrentPage, page: CurrentPage): boolean {
+  const stack=currentStack.peek();
+  if (stack.at(-1)!==expected || !canLeaveCardLocalView()) return false;
+  currentStack.value=[...stack.slice(0,-1),page];
+  return true;
+}
 export function backCurrent() {
   if (canLeaveCardLocalView()) currentStack.value = currentStack.peek().slice(0, -1);
 }

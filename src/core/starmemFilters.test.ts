@@ -6,9 +6,9 @@ import {
 } from './starmemFilters';
 import { collectCleanChatFloors, getActiveStarMemFilter, previewLatestAiFloorCleaned } from '../tools/starmem/engine';
 
-const oldRules = { excludeTags: 'old', extractTags: '', excludeRegex: '' };
-const profileA = { id: 'a', name: '古风', excludeTags: 'foo', extractTags: '', excludeRegex: '^不过滤我$' };
-const profileB = { id: 'b', name: '对话', excludeTags: '', extractTags: 'bar', excludeRegex: '' };
+const oldRules = { excludeTags: 'old', extractTags: '', excludeRegex: '', excludeDetailTitles: '' };
+const profileA = { id: 'a', name: '古风', excludeTags: 'foo', extractTags: '', excludeRegex: '^不过滤我$', excludeDetailTitles: '' };
+const profileB = { id: 'b', name: '对话', excludeTags: '', extractTags: 'bar', excludeRegex: '', excludeDetailTitles: '' };
 const openAi = starMemFilterPresetKey('openai', '同名预设');
 const other = starMemFilterPresetKey('textgenerationwebui', '同名预设');
 const make = () => normalizeStarMemConfig({
@@ -48,7 +48,7 @@ describe('正文清洗方案', () => {
     expect(resolveStarMemFilter(removed, openAi)).toMatchObject(oldRules);
     expect(resolveStarMemFilter(removed, other)).toEqual(profileB);
   });
-  it('缓存指纹随生效三项一起变；改名不令等价规则失效', () => {
+  it('缓存指纹随生效规则一起变；改名不令等价规则失效', () => {
     const cfg = make();
     const initial = starMemFilterFingerprint(resolveStarMemFilter(cfg, openAi));
     const edited = saveStarMemFilterProfile(cfg, {...profileA, excludeTags:'bar'});

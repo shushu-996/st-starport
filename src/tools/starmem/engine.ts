@@ -1,3 +1,4 @@
+import { detectStarMemDetailTitles } from '../../core/starmemDetailFilter';
 /**
  * 星港 · 星忆（StarMem）运行时引擎：
  * - 双写持久化：本地 IndexedDB 秒级读写 + 自动同步酒馆服务端 `/user/files/stn-mem-<hash>.json`（跨链接、换设备不丢记忆）；
@@ -37,6 +38,8 @@ import {
   collectStarMemVectorDocs,
   combineWeightedQueryVectors,
   computeQuerySegmentWeights,
+  computeStarMemArchiveSeamDepth,
+  resolveStarMemStateExtensionPlacement,
   computeStarMemHideCutoffFloor,
   computeStarMemVectorHash,
   containsStandaloneClassicSummaryDirective,
@@ -44,6 +47,7 @@ import {
   createEmptyStarMemArchive,
   createStarMemSerialQueue,
   decodeInt8VectorToUnit,
+  describeStarMemVisibleFloorWindow,
   detectCustomTagsInMessages,
   diffStarMemVectorHashes,
   filterBranchVectorStoreItems,
@@ -57,6 +61,7 @@ import {
   fuseStarMemMultiEngineScores,
   hasAnyStarMemContent,
   hasPeerStoryClockInFloors,
+  inspectPresetStarMemEntries,
   inspectStarMemDreamCandidates,
   isStarMemEffectiveForCard,
   keepOnlyStarMemBlocks,
@@ -74,6 +79,7 @@ import {
   pruneChatMessagesForClassicSummary,
   quantizeFloatVectorToInt8,
   reconcileStarMemWithChatFloor,
+  removeStarMemPresetEntries,
   repairConcatenatedTimelineEvents,
   repairGhostStarMemWatermark,
   resetUnlockedStarMemForFullRebuild,
@@ -84,8 +90,11 @@ import {
   shouldAutoTriggerStarMemDream,
   shouldSkipExternalVectorRecall,
   summarizeStarMemDocPlainText,
+  summarizeStarMemInjectedSections,
   syncClassicSummariesIntoArchive,
+  syncManagedPresetSeamDepth,
   takeStarMemSnapshot,
+  upsertStarMemPresetEntries,
   type AssembledStarMemInjection,
   type ChatFloorLite,
   type LegacyMemoryImportResult,
@@ -99,13 +108,21 @@ import {
   type StarMemConfig,
   type StarMemDimensionExtractStatus,
   type StarMemDimensionKey,
+  type StarMemDynamicSplitMode,
   type StarMemFloorBatch,
+  type StarMemFloorVisibilitySummary,
+  type StarMemInjectedSectionChip,
   type StarMemLastExtractSummary,
+  type StarMemPresetInspection,
+  type StarMemPresetLayoutKind,
   type StarMemScribeSlice,
+  type StarMemSeamPlacement,
   type StarMemVectorDoc,
 } from '../../core/starmem';
 import { currentPersona, personaDesc, personaName } from '../../st/personas';
-import { ctx, currentCharacter, flushSettingsNow, saveSettings, settings, toast, type Any } from '../../st/st';
+import { effectiveThinkTags } from '../../core/messageReplay';
+import { installPromptReplay } from './promptReplay';
+import { ctx, currentCharacter, peekSettings, flushSettingsNow, loaded, saveSettings, settings, toast, type Any } from '../../st/st';
 import { currentChatOwnerTarget } from '../chatNotes';
 import { toBase64Utf8 } from '../diag';
 import { listSubApiChannelOptions, resolveSubApiEndpoint, type SubApiChannelOption } from '../illust/engine';
@@ -124,6 +141,8 @@ import { refreshClassicSummaryFold, thinkTags } from '../thinkFold';
 const IDB_PREFIX = 'stm_starmem_v1:';
 const IDB_VEC_PREFIX = 'stm_starmem_vec_v1:';
 const EXT_KEY_STATIC = 'starmem_static';
+const EXT_KEY_STATE = 'starmem_state';
+const EXT_KEY_RECALL = 'starmem_recall';
 const EXT_KEY_DYNAMIC = 'starmem_dynamic';
 const EXT_KEY_CLOCK = 'starmem_story_clock';
 const EXT_KEY_CLASSIC = 'starmem_classic_summary';
@@ -215,7 +234,9 @@ export function updateStarMemConfig(
     updatedAt: new Date().toISOString(),
   });
   settings().starMem = next;
-  if (activeFilterFingerprint(prev) !== activeFilterFingerprint(next)) invalidateStarMemFilterRecall(next);
+  if (activeFilterFingerprint(prev) !== activeFilterFingerprint(next) || prev.vectorIndexRawText !== next.vectorIndexRawText) {
+    invalidateStarMemFilterRecall(next);
+  }
   if (opts.flush) void flushSettingsNow();
   else saveSettings();
   if (
@@ -254,6 +275,48 @@ export function updateStarMemConfig(
     }
     if (starMemActiveArchive.value) {
       scheduleStarMemVectorSync(starMemActiveArchive.value);
+    }
+  }
+  if (
+    prev.injectionRole !== next.injectionRole ||
+    prev.dynamicDepth !== next.dynamicDepth ||
+    prev.dynamicSplitMode !== next.dynamicSplitMode
+  ) {
+    const placement = inspectActivePresetStarMem();
+    if (
+      placement.managedLayout === 'seam' ||
+      placement.managedLayout === 'split' ||
+      placement.managedLayout === 'combined'
+    ) {
+      const targetLayout: StarMemPresetLayoutKind =
+        placement.managedLayout === 'combined'
+          ? 'combined'
+          : prev.dynamicSplitMode !== next.dynamicSplitMode
+            ? next.dynamicSplitMode === 'merged-tail'
+              ? 'split'
+              : 'seam'
+            : placement.managedLayout;
+      const seamNow = getCurrentStarMemSeamPlacement();
+      try {
+        const c = ctx();
+        const oai = c?.chatCompletionSettings as Record<string, unknown> | undefined;
+        if (oai) {
+          upsertStarMemPresetEntries(oai, targetLayout, {
+            role: next.injectionRole,
+            dynamicDepth: next.dynamicDepth,
+            seamDepth: seamNow.effectiveExtensionDepth,
+          });
+          const pm = loaded.openai?.promptManager ?? (c as Any)?.promptManager;
+          if (pm?.serviceSettings && typeof pm.serviceSettings === 'object' && pm.serviceSettings !== oai) {
+            upsertStarMemPresetEntries(pm.serviceSettings as Record<string, unknown>, targetLayout, {
+              role: next.injectionRole,
+              dynamicDepth: next.dynamicDepth,
+              seamDepth: seamNow.effectiveExtensionDepth,
+            });
+          }
+          flushPresetPromptManagerChanges(false);
+        }
+      } catch { /* ignore */ }
     }
   }
   syncStarMemExtensionPrompts();
@@ -804,6 +867,39 @@ export function countStarMemHiddenFloors(): number {
   return count;
 }
 
+export function getCurrentStarMemSeamPlacement(): StarMemSeamPlacement {
+  const c = ctx();
+  const chat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
+  const cfg = getStarMemConfig();
+  const archive = starMemActiveArchive.value;
+  const archiveMatches = Boolean(archive && archive.chatKey === currentStarMemChatKey());
+  return computeStarMemArchiveSeamDepth({
+    messages: chat.map((m) => ({ is_system: Boolean(m?.is_system) })),
+    lastRecordedFloor: archiveMatches ? archive!.lastRecordedFloor : 0,
+    fallbackDepth: cfg.dynamicDepth,
+  });
+}
+
+export function getCurrentStarMemFloorVisibility(): StarMemFloorVisibilitySummary {
+  const c = ctx();
+  const chat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
+  const cfg = getStarMemConfig();
+  const active = isStarMemActiveNow();
+  const archive = starMemActiveArchive.value;
+  const archiveMatches = Boolean(archive && archive.chatKey === currentStarMemChatKey());
+  return describeStarMemVisibleFloorWindow({
+    messages: chat.map((m) => ({
+      is_system: Boolean(m?.is_system),
+      stn_mem_hidden: m?.[STN_MEM_HIDDEN_KEY] === true,
+      isOmittedSystem: isMessageOmittedForStarMem(m),
+    })),
+    autoHideEnabled: active && archiveMatches && cfg.autoHideOldFloors,
+    lastRecordedFloor: archiveMatches ? archive!.lastRecordedFloor : 0,
+    keepVisibleFloors: cfg.keepVisibleFloors,
+    floorInterval: cfg.floorInterval,
+  });
+}
+
 /**
  * 安全同步旧楼层自动隐藏状态：
  * - 仅对 `<= cutoff` 且原本未隐藏的已记录楼层打上 `is_system = true` + `stn_mem_hidden = true`；
@@ -865,6 +961,7 @@ function cleanChatMessageBody(rawMes: unknown, isUser: boolean, cfg = getStarMem
     excludeTags,
     extractTags: isUser ? undefined : rules.extractTags,
     excludeRegex: rules.excludeRegex,
+    excludeDetailTitles: isUser ? undefined : rules.excludeDetailTitles,
     stripHtmlShell: true,
   });
 }
@@ -900,30 +997,33 @@ export function detectCurrentChatCustomTags(): string[] {
 /**
  * 预览当前聊天最新一层 AI 回复经星忆正文清洗规则（内置剥壳 + 自定义仅提取标签 / 排除标签 / 排除正则）处理后的实际送检文本。
  */
+function latestRawAiFloor(): {floor:number;raw:string} | null {
+  const chat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
+  const includeHidden = getStarMemConfig().includeHiddenFloors;
+  for (let i=chat.length-1; i>=0; i--) {
+    const m=chat[i];
+    if (!m || m.is_user || isNonDialogueSystemFloor(m,i,includeHidden) || isMessageOmittedForStarMem(m)) continue;
+    const raw=String(m.mes ?? '');
+    if (raw.trim()) return {floor:i,raw};
+  }
+  return null;
+}
+
+export function detectLatestAiFloorDetailTitles(): {floor:number;titles:string[]} | null {
+  const hit=latestRawAiFloor();
+  return hit ? {floor:hit.floor,titles:detectStarMemDetailTitles(hit.raw)} : null;
+}
+
 export function previewLatestAiFloorCleaned(): {
   floor: number;
   rawLength: number;
   cleanedLength: number;
   cleanedText: string;
 } | null {
-  const chat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
-  const cfg = getStarMemConfig();
-  const rules = getActiveStarMemFilter(cfg);
-  const includeHidden = cfg.includeHiddenFloors;
-  for (let i = chat.length - 1; i >= 0; i--) {
-    const m = chat[i];
-    if (!m || m.is_user || isNonDialogueSystemFloor(m, i, includeHidden) || isMessageOmittedForStarMem(m)) continue;
-    const raw = String(m.mes ?? '');
-    if (!raw.trim()) continue;
-    const cleaned = cleanChatMessageBody(raw, false, cfg, rules);
-    return {
-      floor: i,
-      rawLength: raw.length,
-      cleanedLength: cleaned.length,
-      cleanedText: cleaned,
-    };
-  }
-  return null;
+  const hit=latestRawAiFloor();
+  if (!hit) return null;
+  const cleaned=cleanChatMessageBody(hit.raw,false);
+  return {floor:hit.floor,rawLength:hit.raw.length,cleanedLength:cleaned.length,cleanedText:cleaned};
 }
 
 export function collectCleanChatFloors(opts: { includeHiddenFloors?: boolean } = {}): ChatFloorLite[] {
@@ -1032,6 +1132,8 @@ export function clearStarMemExtensionPrompts(): void {
     const c = ctx();
     if (typeof c?.setExtensionPrompt === 'function') {
       c.setExtensionPrompt(EXT_KEY_STATIC, '', ST_POS_IN_PROMPT, 0, false, ST_ROLE_SYSTEM);
+      c.setExtensionPrompt(EXT_KEY_STATE, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
+      c.setExtensionPrompt(EXT_KEY_RECALL, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
       c.setExtensionPrompt(EXT_KEY_DYNAMIC, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
       c.setExtensionPrompt(EXT_KEY_CLOCK, '', ST_POS_IN_CHAT, 0, false, ST_ROLE_SYSTEM);
       c.setExtensionPrompt(EXT_KEY_CLASSIC, '', ST_POS_IN_CHAT, 0, false, ST_ROLE_SYSTEM);
@@ -1149,7 +1251,17 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
   const cfg = getStarMemConfig();
   const c = ctx();
   if (!archive) {
-    return { staticPrompt: '', dynamicPrompt: '', staticTokens: 0, dynamicTokens: 0, activeCharacterNames: [] };
+    return {
+      staticPrompt: '',
+      statePrompt: '',
+      recallPrompt: '',
+      dynamicPrompt: '',
+      staticTokens: 0,
+      stateTokens: 0,
+      recallTokens: 0,
+      dynamicTokens: 0,
+      activeCharacterNames: [],
+    };
   }
   const latestUserInput = latestUserOverride ?? latestUserInputFromChat();
   const sem =
@@ -1188,6 +1300,195 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
   });
 }
 
+export interface ActiveStarMemPresetPlacement extends StarMemPresetInspection {
+  isChatCompletion: boolean;
+  presetName: string;
+  cardCoversStatic: boolean;
+  cardCoversState: boolean;
+  cardCoversRecall: boolean;
+  cardCoversDynamic: boolean;
+}
+
+export function inspectActivePresetStarMem(): ActiveStarMemPresetPlacement {
+  try {
+    const c = ctx();
+    const isChatCompletion = (c?.mainApi ?? 'openai') === 'openai';
+    const oai = c?.chatCompletionSettings as Record<string, unknown> | undefined;
+    const presetSel = document.getElementById('settings_preset_openai') as HTMLSelectElement | null;
+    const selectedOpt = presetSel?.selectedOptions?.[0];
+    const presetName = String(
+      selectedOpt?.textContent?.trim() ||
+        (oai?.preset_settings_openai as string | undefined) ||
+        '',
+    ).trim();
+    const base = isChatCompletion
+      ? inspectPresetStarMemEntries(oai, { activeCharacterId: c?.characterId })
+      : {
+          entries: [],
+          enabledEntries: [],
+          coversStatic: false,
+          coversState: false,
+          coversRecall: false,
+          coversDynamic: false,
+          hasManagedEntries: false,
+          managedLayout: 'none' as const,
+        };
+
+    let cardCoversStatic = false;
+    let cardCoversState = false;
+    let cardCoversRecall = false;
+    const ch = currentCharacter();
+    for (const rawField of [ch?.data?.system_prompt, ch?.data?.post_history_instructions]) {
+      if (typeof rawField !== 'string' || !rawField) continue;
+      if (/\{\{\s*starmem\s*\}\}/i.test(rawField)) {
+        cardCoversStatic = true;
+        cardCoversState = true;
+        cardCoversRecall = true;
+      }
+      if (/\{\{\s*starmem_static\s*\}\}/i.test(rawField)) cardCoversStatic = true;
+      if (/\{\{\s*starmem_state\s*\}\}/i.test(rawField)) cardCoversState = true;
+      if (/\{\{\s*starmem_recall\s*\}\}/i.test(rawField)) cardCoversRecall = true;
+      if (/\{\{\s*starmem_dynamic\s*\}\}/i.test(rawField)) {
+        cardCoversState = true;
+        cardCoversRecall = true;
+      }
+    }
+    const cardCoversDynamic = cardCoversState && cardCoversRecall;
+    const coversState = base.coversState || cardCoversState;
+    const coversRecall = base.coversRecall || cardCoversRecall;
+
+    return {
+      ...base,
+      coversStatic: base.coversStatic || cardCoversStatic,
+      coversState,
+      coversRecall,
+      coversDynamic: coversState && coversRecall,
+      isChatCompletion,
+      presetName,
+      cardCoversStatic,
+      cardCoversState,
+      cardCoversRecall,
+      cardCoversDynamic,
+    };
+  } catch {
+    return {
+      entries: [],
+      enabledEntries: [],
+      coversStatic: false,
+      coversState: false,
+      coversRecall: false,
+      coversDynamic: false,
+      hasManagedEntries: false,
+      managedLayout: 'none',
+      isChatCompletion: true,
+      presetName: '',
+      cardCoversStatic: false,
+      cardCoversState: false,
+      cardCoversRecall: false,
+      cardCoversDynamic: false,
+    };
+  }
+}
+
+function flushPresetPromptManagerChanges(saveToPresetFile: boolean): void {
+  const c = ctx();
+  const pm = loaded.openai?.promptManager ?? (c as Any)?.promptManager;
+  try {
+    pm?.render?.();
+  } catch { /* ignore */ }
+  try {
+    if (typeof pm?.saveServiceSettings === 'function') {
+      void pm.saveServiceSettings();
+    } else {
+      c?.saveSettingsDebounced?.();
+    }
+  } catch {
+    c?.saveSettingsDebounced?.();
+  }
+  if (saveToPresetFile && typeof document !== 'undefined') {
+    const saveBtn = document.getElementById('update_oai_preset');
+    if (saveBtn && !saveBtn.matches(':disabled, [aria-disabled="true"]')) {
+      try {
+        saveBtn.click();
+      } catch { /* ignore */ }
+    }
+  }
+}
+
+/**
+ * 一键在当前激活的 Chat Completion 预设中创建或更新星忆可见注入点条目，并同步写回当前预设：
+ * - 写入后玩家可在原生预设列表中直观看到星忆条目、实时 Token 数并自由拖拽位置；
+ * - 自动注入引擎检测到启用中的预设注入点后会自动避让，绝不双倍重复注入。
+ */
+export function applyStarMemPresetInjectionPoints(layout: StarMemPresetLayoutKind): boolean {
+  const c = ctx();
+  if ((c?.mainApi ?? 'openai') !== 'openai' || !c?.chatCompletionSettings) {
+    toast('warning', '当前主接口不是 Chat Completion 模式，预设条目注入点仅适用于对话补全预设', MEMORY_NAME);
+    return false;
+  }
+  const cfg = getStarMemConfig();
+  const seamNow = getCurrentStarMemSeamPlacement();
+  const oai = c.chatCompletionSettings as Record<string, unknown>;
+  upsertStarMemPresetEntries(oai, layout, {
+    role: cfg.injectionRole,
+    dynamicDepth: cfg.dynamicDepth,
+    seamDepth: seamNow.effectiveExtensionDepth,
+  });
+  const pm = loaded.openai?.promptManager ?? (c as Any)?.promptManager;
+  if (pm?.serviceSettings && typeof pm.serviceSettings === 'object' && pm.serviceSettings !== oai) {
+    upsertStarMemPresetEntries(pm.serviceSettings as Record<string, unknown>, layout, {
+      role: cfg.injectionRole,
+      dynamicDepth: cfg.dynamicDepth,
+      seamDepth: seamNow.effectiveExtensionDepth,
+    });
+  }
+  flushPresetPromptManagerChanges(true);
+  syncStarMemExtensionPrompts();
+  bumpStarMem();
+  toast(
+    'success',
+    layout === 'seam'
+      ? '已在当前预设写入「【星忆】长期记忆归档」「【星忆】归档状态快照」与「【星忆】本轮实时召回」三个可见注入点（状态快照深度会自动跟随归档交界移动）'
+      : layout === 'split'
+        ? '已在当前预设写入「【星忆】长期记忆归档」与「【星忆】本局现场与召回」两个可见注入点（打开预设列表即可查看与拖拽）'
+        : '已在当前预设聊天记录上方写入「【星忆】记忆档案」可见注入点（打开预设列表即可查看与拖拽）',
+    MEMORY_NAME,
+  );
+  return true;
+}
+
+export function clearStarMemPresetInjectionPoints(): boolean {
+  const c = ctx();
+  if (!c?.chatCompletionSettings) return false;
+  const oai = c.chatCompletionSettings as Record<string, unknown>;
+  let removed = removeStarMemPresetEntries(oai);
+  const pm = loaded.openai?.promptManager ?? (c as Any)?.promptManager;
+  if (pm?.serviceSettings && typeof pm.serviceSettings === 'object' && pm.serviceSettings !== oai) {
+    removed += removeStarMemPresetEntries(pm.serviceSettings as Record<string, unknown>);
+  }
+  if (removed === 0) {
+    toast('info', '当前预设中没有星忆一键创建的注入点条目', MEMORY_NAME);
+    return false;
+  }
+  if (getStarMemConfig().injectionMode === 'macro-only') {
+    const after = inspectActivePresetStarMem();
+    if (!after.coversStatic && !after.coversState && !after.coversRecall) {
+      updateStarMemConfig((p) => ({ ...p, injectionMode: 'auto' }), { flush: true });
+    }
+  }
+  flushPresetPromptManagerChanges(true);
+  syncStarMemExtensionPrompts();
+  bumpStarMem();
+  toast('success', '已从当前预设移除星忆注入点条目，已自动切回免配深度注入', MEMORY_NAME);
+  return true;
+}
+
+export function getCurrentStarMemInjectedSectionChips(
+  preview: Pick<AssembledStarMemInjection, 'staticPrompt' | 'dynamicPrompt'>,
+): StarMemInjectedSectionChip[] {
+  return summarizeStarMemInjectedSections(preview.staticPrompt, preview.dynamicPrompt);
+}
+
 export function syncStarMemExtensionPrompts(latestUserOverride?: string): void {
   const c = ctx();
   if (typeof c?.setExtensionPrompt !== 'function') return;
@@ -1196,14 +1497,74 @@ export function syncStarMemExtensionPrompts(latestUserOverride?: string): void {
     return;
   }
   const cfg = getStarMemConfig();
+  const seam = getCurrentStarMemSeamPlacement();
+
+  // 若当前预设启用了三点交界受管条目（starmem_preset_state），无论自动模式还是仅宏模式均同步其交界深度
+  try {
+    const oai = c?.chatCompletionSettings as Record<string, unknown> | undefined;
+    let seamSynced = syncManagedPresetSeamDepth(oai, seam.effectiveExtensionDepth);
+    const pm = loaded.openai?.promptManager ?? (c as Any)?.promptManager;
+    if (pm?.serviceSettings && typeof pm.serviceSettings === 'object' && pm.serviceSettings !== oai) {
+      seamSynced = syncManagedPresetSeamDepth(pm.serviceSettings as Record<string, unknown>, seam.effectiveExtensionDepth) || seamSynced;
+    }
+    if (seamSynced) {
+      try {
+        pm?.render?.();
+      } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+
   if (cfg.injectionMode === 'macro-only') {
     clearStarMemExtensionPrompts();
     return;
   }
+  const presetPlacement = inspectActivePresetStarMem();
   const role = cfg.injectionRole === 'user' ? ST_ROLE_USER : ST_ROLE_SYSTEM;
   const built = computeCurrentStarMemPreview(latestUserOverride);
-  c.setExtensionPrompt(EXT_KEY_STATIC, built.staticPrompt, ST_POS_IN_PROMPT, 0, false, role);
-  c.setExtensionPrompt(EXT_KEY_DYNAMIC, built.dynamicPrompt, ST_POS_IN_CHAT, cfg.dynamicDepth, false, role);
+  const safeRecallDepth =
+    seam.totalVisibleCount > 0 ? Math.min(cfg.dynamicDepth, seam.totalVisibleCount) : Math.min(cfg.dynamicDepth, 32);
+
+  c.setExtensionPrompt(
+    EXT_KEY_STATIC,
+    presetPlacement.coversStatic ? '' : built.staticPrompt,
+    ST_POS_IN_PROMPT,
+    0,
+    false,
+    role,
+  );
+  if (cfg.dynamicSplitMode === 'merged-tail') {
+    c.setExtensionPrompt(EXT_KEY_STATE, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
+    c.setExtensionPrompt(EXT_KEY_RECALL, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
+    c.setExtensionPrompt(
+      EXT_KEY_DYNAMIC,
+      presetPlacement.coversDynamic ? '' : built.dynamicPrompt,
+      ST_POS_IN_CHAT,
+      safeRecallDepth,
+      false,
+      role,
+    );
+  } else {
+    c.setExtensionPrompt(EXT_KEY_DYNAMIC, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
+    // A preset/card macro remains authoritative; the extension must not send its own copy.
+    const statePlacement = resolveStarMemStateExtensionPlacement(cfg, seam);
+    // 先注册归档状态快照、再注册本轮实时召回：即使刚记录完首轮二者同在 @Depth 1，状态快照也必排在实时召回上方
+    c.setExtensionPrompt(
+      EXT_KEY_STATE,
+      presetPlacement.coversState ? '' : built.statePrompt,
+      statePlacement.position,
+      statePlacement.depth,
+      false,
+      role,
+    );
+    c.setExtensionPrompt(
+      EXT_KEY_RECALL,
+      presetPlacement.coversRecall ? '' : built.recallPrompt,
+      ST_POS_IN_CHAT,
+      safeRecallDepth,
+      false,
+      role,
+    );
+  }
   c.setExtensionPrompt(
     EXT_KEY_CLOCK,
     shouldInjectHostStoryClock(cfg) ? resolveStoryClockPromptText(cfg) : '',
@@ -3978,9 +4339,19 @@ function registerStarMemMacros(c: Any): void {
       '星港·星忆：顶部长期周期冻结记忆块',
     );
     c.registerMacro(
+      'starmem_state',
+      () => (isStarMemActiveNow() ? computeCurrentStarMemPreview().statePrompt : ''),
+      '星港·星忆：已归档与未归档楼层交界处的舞台、知情与人物状态快照块（连续多轮恒定保缓存）',
+    );
+    c.registerMacro(
+      'starmem_recall',
+      () => (isStarMemActiveNow() ? computeCurrentStarMemPreview().recallPrompt : ''),
+      '星港·星忆：本轮发言按需触发的实时往事召回与提及离场人物块（无命中时为空）',
+    );
+    c.registerMacro(
       'starmem_dynamic',
       () => (isStarMemActiveNow() ? computeCurrentStarMemPreview().dynamicPrompt : ''),
-      '星港·星忆：本轮现场、知情隔离与按需召回记忆块',
+      '星港·星忆：合并版现场、知情隔离与按需召回记忆块',
     );
     c.registerMacro(
       'starmem',
@@ -4013,6 +4384,24 @@ export function installStarMemRuntime(): void {
   if (!es || !et) return;
   watchInstalled = true;
 
+  installPromptReplay(es, et, () => {
+    const host = ctx();
+    const prefs = peekSettings();
+    const cfg = normalizeStarMemConfig(prefs.starMem);
+    const active = cfg.recordEngine === 'classic-summary' && host.getCurrentChatId?.()
+      && isStarMemEffectiveForCard(cfg, currentCharacter()?.avatar ?? (host.groupId ? `group:${host.groupId}` : null));
+    return {
+      history: Array.isArray(host.chat) ? host.chat : undefined,
+      classic: active ? {
+        tagName: cfg.classicSummaryTag,
+        keepFullFloors: cfg.classicKeepFullFloors,
+        isOmitted: isMessageOmittedForStarMem,
+      } : undefined,
+      thinkTags: (prefs.thinkFold ?? true) && typeof host.messageFormatter?.addHook === 'function'
+        ? effectiveThinkTags(prefs.thinkTags, host.powerUserSettings?.reasoning?.prefix) : undefined,
+    };
+  });
+
   registerStarMemMacros(c);
 
   // 暴露轻量只读公共桥接 API，方便卡片状态栏或其他脚本按需读取星忆舞台与纪要（不对外暴露无鉴权写接口）
@@ -4032,17 +4421,17 @@ export function installStarMemRuntime(): void {
   }
 
   let observedFilterPreset = currentStarMemFilterPreset().key;
+  const seamEvents = new Set([et.OAI_PRESET_CHANGED_AFTER, et.MAIN_API_CHANGED].filter(Boolean));
   for (const event of new Set(['OAI_PRESET_CHANGED_AFTER', 'PRESET_CHANGED', 'MAIN_API_CHANGED', 'SETTINGS_UPDATED'].map(k => et[k]).filter(Boolean))) {
     es.on(event, () => {
       const key = currentStarMemFilterPreset().key;
-      if (key === observedFilterPreset) return;
+      if (key === observedFilterPreset && !seamEvents.has(event)) return;
       const cfg = getStarMemConfig();
       const oldFilter = resolveStarMemFilter(cfg, observedFilterPreset);
       observedFilterPreset = key;
-      if (starMemFilterFingerprint(oldFilter) !== activeFilterFingerprint(cfg)) {
-        invalidateStarMemFilterRecall(cfg);
-        syncStarMemExtensionPrompts();
-      }
+      const filterChanged = starMemFilterFingerprint(oldFilter) !== activeFilterFingerprint(cfg);
+      if (filterChanged) invalidateStarMemFilterRecall(cfg);
+      if (filterChanged || seamEvents.has(event)) syncStarMemExtensionPrompts();
       bumpStarMem();
     });
   }

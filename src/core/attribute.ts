@@ -147,8 +147,12 @@ const ID_INFO: Record<string, { category: Category; label: string; kind: Message
 };
 
 export function extensionPromptLabel(key: string): { category: Category; label: string } {
-  if (key === 'starmem_static') return { category: 'extension', label: '星忆 · 长期归档' };
+  if (key === 'starmem_static') return { category: 'extension', label: '星忆 · 长期静态档案' };
+  if (key === 'starmem_state') return { category: 'extension', label: '星忆 · 归档状态快照' };
+  if (key === 'starmem_recall') return { category: 'extension', label: '星忆 · 本轮实时召回' };
   if (key === 'starmem_dynamic') return { category: 'extension', label: '星忆 · 当前现场与召回' };
+  if (key === 'starmem_story_clock') return { category: 'extension', label: '星忆 · 故事时间戳指令' };
+  if (key === 'starmem_classic_summary') return { category: 'extension', label: '星忆 · 每楼摘要指令' };
   if (key === '2_floating_prompt') return { category: 'extension', label: '作者注释' };
   if (key === '1_memory') return { category: 'extension', label: '总结（Summarize）' };
   if (key === 'DEPTH_PROMPT') return { category: 'character', label: '角色卡深度提示词' };

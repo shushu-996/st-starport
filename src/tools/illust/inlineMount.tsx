@@ -12,6 +12,8 @@ import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import {
+  advanceAutoIllustSessionForChat,
+  createLiveAutoIllustSession,
   DISPLAY_SIZE_HEIGHTS,
   drawRandomBonusThemes,
   findBestParagraphIndex,
@@ -28,10 +30,12 @@ import {
   normalizeBonusSettings,
   normalizeDirectorPresets,
   OAI_IMAGE_MODELS,
+  resolveAutoIllustTargetFloor,
   shouldTriggerAutoBonusOnFloor,
   syncPlanSlotsFromPresentCharacters,
   type CastKind,
   type DirectorScenePlan,
+  type LiveAutoIllustSession,
   type MessageIllustration,
   type SceneCharacterAppearance,
 } from '../../core/illust';
@@ -1362,9 +1366,9 @@ export function installIllustChatIntegration(): void {
   const es = bootCtx.eventSource;
   const et = bootCtx.eventTypes ?? {};
 
-  // 记录本轮真实对话生成生命周期与已触发过自动生图的 (chatId, mesId, swipeId)，
-  // 杜绝开机缓存陈旧 ctx().chat 导致自动生图静默失效，同时兼容流式与非流式且绝不在打开历史聊天时误触发
-  let pendingLiveGeneration = false;
+  // 记录本轮真实对话生成生命周期（含开局基准楼层与快照）与已触发过自动生图的 (chatId, mesId, swipeId)，
+  // 杜绝开局玩家消息尚未推入 chat[] 时渲染钩子误把上一轮旧 AI 楼层（如 #988）抢跑生图，同时兼容 TRT / Luker / 原版酒馆流式与非流式
+  let activeAutoSession: LiveAutoIllustSession | null = null;
   let lastGenerationStoppedAt = 0;
   const autoTriggeredSwipeKeys = new Set<string>();
 
@@ -1373,23 +1377,49 @@ export function installIllustChatIntegration(): void {
     return cid || String(liveCtx?.chatId || liveCtx?.characterId || liveCtx?.groupId || 'chat');
   };
 
+  const isHostStillGeneratingNow = (liveCtx: Any): boolean => {
+    const sp = liveCtx?.streamingProcessor;
+    if (sp && !sp.isFinished && !sp.isStopped) return true;
+    if (typeof document !== 'undefined') {
+      const stopEl = document.getElementById('mes_stop');
+      if (stopEl && getComputedStyle(stopEl).display !== 'none') return true;
+    }
+    return false;
+  };
+
+  const syncSessionForIncomingUserTurn = () => {
+    if (!activeAutoSession) return;
+    const liveCtx = ctx();
+    if (activeAutoSession.chatScopeKey !== currentAutoChatScopeKey(liveCtx)) return;
+    const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
+    advanceAutoIllustSessionForChat(activeAutoSession, liveChat);
+  };
+
   for (const k of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED']) {
     if (et[k]) {
       es?.on(et[k], (arg1?: unknown, arg2?: unknown) => {
         if (k === 'CHAT_CHANGED' || k === 'MESSAGE_UPDATED') detachMovedIllustrationJobs();
         if (k === 'CHAT_CHANGED') {
-          pendingLiveGeneration = false;
+          activeAutoSession = null;
           autoTriggeredSwipeKeys.clear();
           backfillChatGalleryArchiveFromCurrentChat();
           illustTick.value++;
           setTimeout(() => { void reconcileMissingChatIllustrations(); }, 700);
         }
+        if (k === 'USER_MESSAGE_RENDERED') {
+          syncSessionForIncomingUserTurn();
+        }
         syncAllChatIllustrationsSoon(30);
-        if (k === 'CHARACTER_MESSAGE_RENDERED' && pendingLiveGeneration) {
+        if (k === 'CHARACTER_MESSAGE_RENDERED' && activeAutoSession !== null) {
           scheduleAutoIllustForReply(arg1, arg2, 'rendered');
         }
       });
     }
+  }
+  if (et.MESSAGE_SENT) {
+    es?.on(et.MESSAGE_SENT, () => {
+      syncSessionForIncomingUserTurn();
+    });
   }
   backfillChatGalleryArchiveFromCurrentChat();
 
@@ -1414,7 +1444,13 @@ export function installIllustChatIntegration(): void {
       const id = Number(mesId);
       if (Number.isFinite(id) && id >= 0) {
         if (meta?.pendingGeneration) {
-          pendingLiveGeneration = true;
+          const liveCtx = ctx();
+          const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
+          activeAutoSession = createLiveAutoIllustSession({
+            chatScopeKey: currentAutoChatScopeKey(liveCtx),
+            genType: 'swipe',
+            chat: liveChat,
+          });
         }
         handleMessageSwipedOrRegenerated(id, {
           previousSwipeId: typeof meta?.previousSwipeId === 'number' ? meta.previousSwipeId : undefined,
@@ -1430,15 +1466,19 @@ export function installIllustChatIntegration(): void {
     es?.on(et.GENERATION_STARTED, (type: unknown, _opts: unknown, dryRun: unknown) => {
       if (dryRun) return;
       const genType = typeof type === 'string' ? type : '';
+      const liveCtx = ctx();
+      const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
+      const scopeKey = currentAutoChatScopeKey(liveCtx);
       if (genType !== 'quiet' && genType !== 'impersonate') {
-        pendingLiveGeneration = true;
+        activeAutoSession = createLiveAutoIllustSession({
+          chatScopeKey: scopeKey,
+          genType,
+          chat: liveChat,
+        });
       }
       if (genType === 'regenerate' || genType === 'swipe') {
         backfillChatGalleryArchiveFromCurrentChat();
-        const liveCtx = ctx();
-        const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
         const lastIdx = liveChat.length - 1;
-        const scopeKey = currentAutoChatScopeKey(liveCtx);
         for (const k of [...autoTriggeredSwipeKeys]) {
           if (k.startsWith(`${scopeKey}::${Math.max(0, lastIdx)}::`)) {
             autoTriggeredSwipeKeys.delete(k);
@@ -1463,33 +1503,18 @@ export function installIllustChatIntegration(): void {
 
   if (et.GENERATION_STOPPED) {
     es?.on(et.GENERATION_STOPPED, () => {
-      pendingLiveGeneration = false;
+      activeAutoSession = null;
       lastGenerationStoppedAt = Date.now();
     });
   }
 
-  function resolveIncomingFloorIndex(liveChat: Any[], rawMesId: unknown, source: 'received' | 'rendered' | 'ended'): number {
-    if (source === 'ended') {
-      return liveChat.length - 1;
-    }
-    const direct =
-      typeof rawMesId === 'number'
-        ? rawMesId
-        : typeof rawMesId === 'string' && rawMesId.trim() !== ''
-          ? Number(rawMesId)
-          : Number((rawMesId as Any)?.mesId ?? (rawMesId as Any)?.messageId ?? (rawMesId as Any)?.id ?? NaN);
-    if (Number.isFinite(direct) && direct >= 0 && direct < liveChat.length) {
-      return Math.floor(direct);
-    }
-    return liveChat.length - 1;
-  }
-
   // 开启「AI 回复自动配图」或「番外特典盲盒自动掉落」时，每次回调实时读取最新 ctx().chat（禁止使用启动期快照），
-  // 并等待流式输出完全落地后按 (chat, floor, swipe) 唯一去重触发一次导演拆解与生图
+  // 严格校验候选楼层属于本轮新落地的最新对话尾楼，等待流式输出完全结束后按 (chat, floor, swipe) 唯一去重触发一次生图
   function scheduleAutoIllustForReply(
     rawMesId: unknown,
     rawType: unknown,
     source: 'received' | 'rendered' | 'ended',
+    retryDepth = 0,
   ): void {
     const evtType = typeof rawType === 'string' ? rawType : '';
     if (evtType === 'first_message' || evtType === 'impersonate' || evtType === 'quiet') return;
@@ -1499,20 +1524,13 @@ export function installIllustChatIntegration(): void {
     const wantAutoStory = Boolean(cfg.autoGenerate);
     const wantAutoBonus = Boolean(cfg.bonus && cfg.bonus.triggerMode !== 'off');
     if (!cfg.enabled || cfg.autoGeneratePaused || (!wantAutoStory && !wantAutoBonus)) {
-      if (source === 'ended') pendingLiveGeneration = false;
+      if (source === 'ended') activeAutoSession = null;
       return;
     }
 
     const liveCtx = ctx();
     const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
-    const id = resolveIncomingFloorIndex(liveChat, rawMesId, source);
-    if (!Number.isFinite(id) || id <= 0 || id >= liveChat.length) return;
-    // 兜底渲染/结束事件只处理最新尾楼，防止历史楼层局部刷新误触发
-    if (source !== 'received' && id !== liveChat.length - 1) return;
-
-    const m: Any = liveChat[id];
-    if (!isAiStoryChatMessage(m)) return;
-
+    const scopeKey = currentAutoChatScopeKey(liveCtx);
     const sp = liveCtx?.streamingProcessor;
     const isStillStreaming = Boolean(sp && !sp.isFinished && !sp.isStopped);
     if (isStillStreaming) {
@@ -1520,20 +1538,31 @@ export function installIllustChatIntegration(): void {
       return;
     }
 
-    const rawText = typeof m?.mes === 'string' ? m.mes.trim() : '';
-    if (!rawText || rawText === '...') return;
+    const id = resolveAutoIllustTargetFloor({
+      chat: liveChat,
+      rawMesId,
+      source,
+      session: activeAutoSession,
+      currentChatScopeKey: scopeKey,
+    });
+    if (id === null) return;
 
+    const m: Any = liveChat[id];
     const swipeId = typeof m?.swipe_id === 'number' ? m.swipe_id : 0;
-    const runKey = `${currentAutoChatScopeKey(liveCtx)}::${id}::${swipeId}`;
+    const runKey = `${scopeKey}::${id}::${swipeId}`;
     if (autoTriggeredSwipeKeys.has(runKey)) return;
     const target = captureIllustrationTarget(liveCtx, id);
 
     setTimeout(() => {
       if (Date.now() - lastGenerationStoppedAt < 1200) return;
       const nowCtx = ctx();
+      if (isHostStillGeneratingNow(nowCtx)) {
+        if (retryDepth < 40 && activeAutoSession !== null) {
+          setTimeout(() => scheduleAutoIllustForReply(undefined, rawType, 'ended', retryDepth + 1), 320);
+        }
+        return;
+      }
       if (!stillOnIllustrationTarget(nowCtx, target)) return;
-      const nowSp = nowCtx?.streamingProcessor;
-      if (nowSp && !nowSp.isFinished && !nowSp.isStopped) return;
 
       const nowCfg = getIllustConfig();
       const nowWantStory = Boolean(nowCfg.autoGenerate);
@@ -1541,28 +1570,38 @@ export function installIllustChatIntegration(): void {
       if (!nowCfg.enabled || nowCfg.autoGeneratePaused || (!nowWantStory && !nowWantBonus)) return;
 
       const nowChat: Any[] = Array.isArray(nowCtx?.chat) ? nowCtx.chat : [];
+      const nowScopeKey = currentAutoChatScopeKey(nowCtx);
+      const verifiedId = resolveAutoIllustTargetFloor({
+        chat: nowChat,
+        rawMesId: id,
+        source,
+        session: activeAutoSession,
+        currentChatScopeKey: nowScopeKey,
+      });
+      if (verifiedId === null || verifiedId !== id) return;
+
       const liveMsg: Any = nowChat[id];
       if (!isAiStoryChatMessage(liveMsg)) return;
       const nowSwipeId = typeof liveMsg?.swipe_id === 'number' ? liveMsg.swipe_id : 0;
-      const nowKey = `${currentAutoChatScopeKey(nowCtx)}::${id}::${nowSwipeId}`;
+      const nowKey = `${nowScopeKey}::${id}::${nowSwipeId}`;
       if (autoTriggeredSwipeKeys.has(nowKey)) return;
 
       const existingStoryIllusts = readMessageIllustrations(liveMsg).filter((it) => !it.bonusMeta);
       if (existingStoryIllusts.length > 0 && nowWantStory && !nowWantBonus) {
         autoTriggeredSwipeKeys.add(nowKey);
-        pendingLiveGeneration = false;
+        activeAutoSession = null;
         return;
       }
 
       const errGuard = isErroredOrRateLimitedFloorMessage(liveMsg, settings().thinkTags);
       if (errGuard.blocked) {
         console.info(`[StarPort] 主楼 #${id} 检测到 429 或报错输出（${errGuard.reason ?? 'error'}），跳过自动生图`);
-        pendingLiveGeneration = false;
+        activeAutoSession = null;
         return;
       }
 
       autoTriggeredSwipeKeys.add(nowKey);
-      pendingLiveGeneration = false;
+      activeAutoSession = null;
 
       void (async () => {
         const bonusCfg = normalizeBonusSettings(nowCfg.bonus);
@@ -1612,7 +1651,7 @@ export function installIllustChatIntegration(): void {
 
   if (et.GENERATION_ENDED) {
     es?.on(et.GENERATION_ENDED, (chatLen?: unknown) => {
-      if (!pendingLiveGeneration) return;
+      if (!activeAutoSession) return;
       scheduleAutoIllustForReply(chatLen, undefined, 'ended');
     });
   }

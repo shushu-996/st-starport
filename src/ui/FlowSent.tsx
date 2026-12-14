@@ -90,9 +90,9 @@ function Tags({ tags }: { tags: string[] }) {
 /** 每一行右边的数：Token（带小 t）或占本轮输入的百分比，由「输入内容」标题右边的切换决定 */
 type Val = (tokens: number) => preact.ComponentChildren;
 
-function ItemRow({ it, onOpen, sub, val }: { it: SentItem; onOpen: (it: SentItem) => void; sub?: boolean; val: Val }) {
+function ItemRow({ it, onOpen, sub, val }: { it: SentItem; onOpen: (it: SentItem, anchor: HTMLButtonElement) => void; sub?: boolean; val: Val }) {
   return (
-    <button type="button" class={`stn-sent-row ${sub ? 'sub' : ''}`} onClick={() => onOpen(it)}>
+    <button type="button" class={`stn-sent-row ${sub ? 'sub' : ''}`} data-flow-item={it.key} onClick={e => onOpen(it,e.currentTarget)}>
       {!sub && <span class="stn-sent-line" style={{ background: PART_COLOR[it.part] }} />}
       <span class="stn-sent-name">{sub ? it.label : fullName(it)}<Tags tags={tagsOf([it])} /></span>
       <span class="stn-sent-tok">{val(it.tokens)}</span>
@@ -101,12 +101,14 @@ function ItemRow({ it, onOpen, sub, val }: { it: SentItem; onOpen: (it: SentItem
   );
 }
 
-function GroupRow({ g, note, onOpen, val }: { g: SentGroup; note: string; onOpen: (it: SentItem) => void; val: Val }) {
-  const [open, setOpen] = useState(false);
+function GroupRow({ g, note, onOpen, val, expanded }: { g: SentGroup; note: string; onOpen: (it: SentItem, anchor: HTMLButtonElement) => void; val: Val; expanded?: Set<string> }) {
+  const groupKey=g.items[0].key;
+  const [open, setOpen] = useState(expanded?.has(groupKey) ?? false);
+  const toggle=()=>{if (open) expanded?.delete(groupKey);else expanded?.add(groupKey);setOpen(!open)};
   if (g.items.length === 1 && g.part !== 'chat' && !note) return <ItemRow it={g.items[0]} onOpen={onOpen} val={val} />;
   return (
     <div class="stn-sent-group">
-      <button type="button" class="stn-sent-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" class="stn-sent-row" aria-expanded={open} onClick={toggle}>
         <span class="stn-sent-line" style={{ background: PART_COLOR[g.part] }} />
         <span class="stn-sent-name">{groupTitle(g)}<Tags tags={tagsOf(g.items)} />{note && <small>{note}</small>}</span>
         <span class="stn-sent-tok">{val(g.tokens)}</span>
@@ -117,7 +119,7 @@ function GroupRow({ g, note, onOpen, val }: { g: SentGroup; note: string; onOpen
   );
 }
 
-export function SentList({ v, onOpen, pct }: { v: SentView; onOpen: (it: SentItem) => void; pct: boolean }) {
+export function SentList({ v, onOpen, pct, expanded }: { v: SentView; onOpen: (it: SentItem, anchor: HTMLButtonElement) => void; pct: boolean; expanded?: Set<string> }) {
   const val: Val = (n) => {
     if (!pct) return <>{fmt(n)}<small>t</small></>;
     const p = v.total ? (n / v.total) * 100 : 0;
@@ -137,7 +139,7 @@ export function SentList({ v, onOpen, pct }: { v: SentView; onOpen: (it: SentIte
         <div key={`${i}:${g.items[0].key}`}>
           {/* 第一组就和上一轮不同：上面没有可走缓存的部分 */}
           {i === v.cutGroup && <div class="stn-sent-cut">{i === 0 ? '与上一轮开头不同，全部按全价' : '以上可走缓存，以下按全价'}</div>}
-          <GroupRow g={g} note={groupNote(g, next[i])} onOpen={onOpen} val={val} />
+          <GroupRow g={g} note={groupNote(g, next[i])} onOpen={onOpen} val={val} expanded={expanded} />
         </div>
       ))}
     </div>

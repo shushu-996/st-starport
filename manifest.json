@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.1-test.205.js",
-  "css": "dist/style-3.5.1-test.205.css",
+  "js": "dist/entry-3.5.2-test.206.js",
+  "css": "dist/style-3.5.2-test.206.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.1-test.205",
+  "version": "3.5.2-test.206",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆时间树更好找，动画和确认框做了调整。清洗规则可以保存为方案，主题批量删除兼容新版 Luker。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 同步上游星忆和星绘更新；修复旧楼摘要夹带全文、状态栏过滤和输入明细翻页。"
 }

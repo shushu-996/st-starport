@@ -1,4 +1,6 @@
-export type StarMemFilterRules = { excludeTags: string; extractTags: string; excludeRegex: string };
+import { parseStarMemDetailTitles } from './starmemDetailFilter';
+
+export type StarMemFilterRules = { excludeTags: string; extractTags: string; excludeRegex: string; excludeDetailTitles: string };
 export type StarMemFilterProfile = StarMemFilterRules & { id: string; name: string };
 export type StarMemFilterBinding = { key: string; profileId: string };
 export const DEFAULT_FILTER_ID = 'default';
@@ -18,6 +20,7 @@ export function starMemFilterPresetKey(api: unknown, preset: unknown): string {
 
 export function normalizeStarMemFilterRules(raw: Partial<StarMemFilterRules> = {}): StarMemFilterRules {
   return {
+    excludeDetailTitles: parseStarMemDetailTitles(raw.excludeDetailTitles).join("\n"),
     excludeTags: typeof raw.excludeTags === 'string' ? raw.excludeTags.trim() : '',
     extractTags: typeof raw.extractTags === 'string' ? raw.extractTags.trim() : '',
     excludeRegex: typeof raw.excludeRegex === 'string' ? raw.excludeRegex.replace(/\r\n/g, '\n').trim() : '',
@@ -63,7 +66,7 @@ export function resolveStarMemFilter(cfg: StarMemFilterSettings, presetKey: stri
 }
 
 export function starMemFilterFingerprint(profile: StarMemFilterRules): string {
-  return JSON.stringify([profile.excludeTags, profile.extractTags, profile.excludeRegex]);
+  return JSON.stringify([profile.excludeTags, profile.extractTags, profile.excludeRegex, profile.excludeDetailTitles]);
 }
 
 export function saveStarMemFilterProfile<T extends StarMemFilterSettings>(cfg: T, profile: StarMemFilterProfile): T {

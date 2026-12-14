@@ -1,9 +1,9 @@
-import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { buildSent, type SentView } from '../core/sentItems';
+import { buildSent, type SentItem, type SentView } from '../core/sentItems';
 import { captures, currentChat, flowFocus, previewBusy, previewNextPrompt, type Capture } from '../tools/flow/capture';
 import { fmtMoney, sideCost } from '../core/usage';
-import { currentStack, resetCurrent, openCurrent, backCurrent, openCardLocal, type UsageDetail } from './current/navigation';
+import { currentStack, resetCurrent, openCurrent, backCurrent, openCardLocal, replaceCurrent, type UsageDetail } from './current/navigation';
 import { CurrentLine } from './current/Line';
 import { useFloors } from './FlowChat';
 import './current/dataViews.css';
@@ -128,7 +128,46 @@ export function ShowInChat({ expanded }: { expanded?: boolean }) {
 }
 
 const numberText = (value: number) => Math.round(value).toLocaleString('en-US');
-type OpenUsage = (view: UsageDetail['view'], item?: string) => void;
+type OpenUsage = (view: UsageDetail['view'], item?: string, anchor?: HTMLElement) => void;
+
+type InputSession = {
+  source: string | null;
+  expanded: Set<string>;
+  returnKey?: string;
+  listScroll?: number;
+};
+const inputSessions = new WeakMap<UsageDetail, InputSession>();
+function inputSession(page?: UsageDetail): InputSession | undefined {
+  if (!page || (page.view!=='input' && page.view!=='order')) return;
+  let found=inputSessions.get(page);
+  if (!found) inputSessions.set(page,found={source:null,expanded:new Set()});
+  return found;
+}
+
+function restoreInputRow(root: HTMLElement | null, state?: InputSession) {
+  if (!root || state?.returnKey===undefined) return;
+  const row=Array.from(root.querySelectorAll<HTMLElement>('[data-flow-item]')).find(el=>el.dataset.flowItem===state.returnKey);
+  const scroll=root.closest<HTMLElement>('.stn-body');
+  if (row && scroll && state.listScroll!==undefined) {
+    scroll.scrollTop=state.listScroll;
+    const box=row.getBoundingClientRect(), view=scroll.getBoundingClientRect();
+    if (box.top<view.top) scroll.scrollTop+=box.top-view.top-6;
+    else if (box.bottom>view.bottom) scroll.scrollTop+=box.bottom-view.bottom+6;
+  }
+  if (row) row.focus({preventScroll:true});
+  state.returnKey=undefined;
+  state.listScroll=undefined;
+}
+
+function ItemPager({rows, item, go}:{rows:SentItem[];item:SentItem;go:(key:string)=>void}) {
+  const i=rows.findIndex(row=>row.key===item.key);
+  if (i<0) return null;
+  return <nav class="stm-data-item-pager" aria-label="浏览此组输入">
+    <button type="button" class="stn-btn stn-btn-small" disabled={i===0} onClick={()=>go(rows[i-1]!.key)}>↑ 上一条</button>
+    <small aria-live="polite">{i+1} / {rows.length}</small>
+    <button type="button" class="stn-btn stn-btn-small" disabled={i===rows.length-1} onClick={()=>go(rows[i+1]!.key)}>↓ 下一条</button>
+  </nav>;
+}
 
 /** 首屏只放这一次模型请求。插件后台用量仍在花费明细中单独列出。 */
 function RoundSummary({ cap, rounds, select, open }: {
@@ -207,8 +246,9 @@ function ChatUsage() {
   </div>;
 }
 
-function InputUsage({ cap, sent, open }: { cap: Capture; sent: SentView; open: OpenUsage }) {
-  const [source, setSource] = useState<string | null>(null);
+function InputUsage({ cap, sent, open, session }: { cap: Capture; sent: SentView; open: OpenUsage; session: InputSession }) {
+  const [source, setSource] = useState<string | null>(session.source);
+  const changeSource=(part:string|null)=>{session.source=part;setSource(part)};
   const sources = new Map<keyof typeof PART_NAME, number>();
   for (const item of sent.items) sources.set(item.part, (sources.get(item.part) ?? 0) + item.tokens);
   return <div class="stm-data stn-flow">
@@ -220,15 +260,16 @@ function InputUsage({ cap, sent, open }: { cap: Capture; sent: SentView; open: O
         const active = source === part;
         const rows = sent.items.filter(item => item.part === part);
         return <div key={part} class="stm-data-source">
-          <button type="button" class="stm-current-line" aria-expanded={active}
-            onClick={() => rows.length === 1 ? open('item', rows[0].key) : setSource(active ? null : part)}>
+          <button type="button" class="stm-current-line" aria-expanded={rows.length>1?active:undefined}
+            data-flow-item={rows.length===1?rows[0]?.key:undefined}
+            onClick={e => rows.length === 1 ? open('item', rows[0].key,e.currentTarget) : changeSource(active ? null : part)}>
             <span class="stm-data-dot" style={{ background: PART_COLOR[part] }} />
             <span class="stm-current-label">{PART_NAME[part]}</span>
             <span class="stm-current-value">{showPct.value ? pctText(tokens, sent.total) : numberText(tokens) + ' tokens'}</span>
             <i class={'fa-solid fa-chevron-' + (active ? 'down' : 'right')} aria-hidden="true" />
           </button>
           {active && rows.map(row => <button key={row.key} type="button" class="stm-current-line stm-data-sub"
-            onClick={() => open('item', row.key)}><span class="stm-current-label">{row.label}</span>
+            data-flow-item={row.key} onClick={e => open('item', row.key,e.currentTarget)}><span class="stm-current-label">{row.label}</span>
             <span class="stm-current-value">{showPct.value ? pctText(row.tokens, sent.total) : numberText(row.tokens) + ' t'}</span>
             <i class="fa-solid fa-chevron-right" aria-hidden="true" /></button>)}
         </div>;
@@ -265,7 +306,21 @@ export function FlowView({ detail }: { detail?: UsageDetail } = {}) {
     { messages: cap.result.messages, wi: wiInfo(cap.wi), total: inputOf(cap) },
     prev ? { messages: prev.result.messages, wi: wiInfo(prev.wi), total: inputOf(prev) } : null,
   ) : null, [needSent, cap, prev, cap && inputOf(cap), prev && inputOf(prev)]);
-  const open: OpenUsage = (next, item) => openCurrent({ id: 'usageDetail', view: next, chat: chatId, round: cap?.id, item });
+  const session = inputSession(detail);
+  const listRoot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (session?.returnKey===undefined) return;
+    // Panel restores its saved scroll before locating a sibling selected in detail.
+    const frame=requestAnimationFrame(()=>restoreInputRow(listRoot.current,session));
+    return ()=>cancelAnimationFrame(frame);
+  }, [session]);
+  const open: OpenUsage = (next, item, anchor) => {
+    if (next==='item' && session && anchor) {
+      session.returnKey=item;
+      session.listScroll=anchor.closest<HTMLElement>('.stn-body')?.scrollTop;
+    }
+    openCurrent({ id: 'usageDetail', view: next, chat: chatId, round: cap?.id, item });
+  };
   if (view === 'chat') return <ChatUsage />;
   if (view === 'display') return <div class="stm-data"><ShowInChat expanded /></div>;
   if (detail && (detail.chat !== chatId || !cap || cap.id !== detail.round)) {
@@ -273,15 +328,24 @@ export function FlowView({ detail }: { detail?: UsageDetail } = {}) {
   }
   if (view === 'item' && sent) {
     const item = sent.items.find(it => it.key === detail?.item);
+    const parent=currentStack.peek().at(-2);
+    const opener=parent?.id==='usageDetail' && parent.chat===chatId && parent.round===cap.id ? parent:undefined;
+    const from=inputSession(opener);
+    const siblings=item && opener?.view==='order' ? sent.groups.find(g=>g.items.some(it=>it.key===item.key))?.items
+      : item ? sent.items.filter(it=>it.part===item.part) : undefined;
+    const go=(key:string)=>{
+      if (detail && replaceCurrent(detail,{...detail,item:key}) && from) from.returnKey=key;
+    };
     return <div class="stm-data stn-flow"><section class="stn-sec">{item
-      ? <SentItemPage it={item} presetName={cap.presetName} />
+      ? <>{siblings && <ItemPager rows={siblings} item={item} go={go}/>}
+        <SentItemPage it={item} presetName={cap.presetName} /></>
       : '这段内容已不可用，请返回重新选择。'}</section>
       {item?.floor != null && <div class="stm-current-box"><ReadFloor floor={item.floor} /></div>}
     </div>;
   }
-  if (view === 'input' && sent) return <InputUsage cap={cap} sent={sent} open={open} />;
-  if (view === 'order' && sent) {
-    return <div class="stm-data stn-flow">
+  if (view === 'input' && sent && session) return <div ref={listRoot}><InputUsage cap={cap} sent={sent} open={open} session={session}/></div>;
+  if (view === 'order' && sent && session) {
+    return <div class="stm-data stn-flow" ref={listRoot}>
       <section class="stn-sec" data-lint-spacing="ok">
         <div class="stn-sec-h">
           <b>本轮输入</b>
@@ -302,7 +366,7 @@ export function FlowView({ detail }: { detail?: UsageDetail } = {}) {
       </section>
       <section class="stn-sec" data-lint-spacing="ok">
         <p class="stn-sec-note stn-sent-order">轻点一段查看内容和来源。</p>
-        <SentList v={sent} onOpen={it => open('item', it.key)} pct={showPct.value} />
+        <SentList v={sent} onOpen={(it,anchor) => open('item', it.key,anchor)} pct={showPct.value} expanded={session.expanded} />
       </section>
     </div>;
   }

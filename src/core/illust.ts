@@ -5863,3 +5863,199 @@ export function applyStylePresetsImportPlan(
 
   return { nextMap, idRemap, added, overwritten, skipped };
 }
+
+// ------------------------------------------------ 自动配图世代门禁与尾楼锁定（防抢跑配回上一条 AI 楼层） ---
+
+export interface LiveAutoIllustSession {
+  chatScopeKey: string;
+  genType: string;
+  startedAtChatLen: number;
+  preExistingTailIndex: number;
+  preExistingTailMsgRef: unknown;
+  preExistingTailText: string;
+  preExistingTailSwipeId: number;
+  preExistingTailIsPlaceholder: boolean;
+  /** 本轮生成允许自动配图的最低目标楼层索引（随玩家新消息入列动态上推，绝不退回旧 AI 楼层） */
+  minExpectedFloor: number;
+}
+
+function isNonDialogueSystemNotice(message: unknown): boolean {
+  if (!message || typeof message !== 'object') return true;
+  const m = message as Record<string, unknown>;
+  const extra = m.extra && typeof m.extra === 'object' ? (m.extra as Record<string, unknown>) : null;
+  if (extra?.isSmallSys === true) return true;
+  if (m.is_system && typeof extra?.type === 'string' && extra.type.trim().length > 0) return true;
+  return false;
+}
+
+/**
+ * 找到聊天数组末尾最后一个「对话槽位」（包含流式占位中的空 AI 气泡与 `/hide` 剧情楼层，仅跳过真正的系统小字通知）。
+ */
+export function findLatestConversationalFloorIndex(chat: readonly unknown[]): number {
+  for (let i = chat.length - 1; i >= 0; i--) {
+    if (!isNonDialogueSystemNotice(chat[i])) return i;
+  }
+  return -1;
+}
+
+/**
+ * 在宿主触发 `GENERATION_STARTED` 瞬间建立本轮自动配图门禁快照：
+ * - 普通发送（`normal`）在 `GENERATION_STARTED` 时玩家新消息尚未推入 `chat[]`，此时末尾仍是上一轮的 AI 楼层（如 `#988`），
+ *   `minExpectedFloor` 直接锁定为 `chat.length`（`>= 989`），从根源阻断任何渲染钩子误把上一轮 `#988` 当成新回复抢跑生图；
+ * - 右滑（`swipe`）、续写（`continue`）与重生成（`regenerate`）记录开局尾楼引用与原文本快照，仅在新回复真正落地替换后放行。
+ */
+export function createLiveAutoIllustSession(opts: {
+  chatScopeKey: string;
+  genType: string;
+  chat: readonly unknown[];
+}): LiveAutoIllustSession {
+  const L0 = opts.chat.length;
+  const tailIdx = findLatestConversationalFloorIndex(opts.chat);
+  const tailMsg = tailIdx >= 0 ? (opts.chat[tailIdx] as Record<string, unknown> | undefined) : undefined;
+  const tailRawText = typeof tailMsg?.mes === 'string' ? tailMsg.mes.trim() : '';
+  const tailIsUser = Boolean(tailMsg?.is_user);
+  const tailSwipeId = typeof tailMsg?.swipe_id === 'number' ? tailMsg.swipe_id : 0;
+  const tailIsPlaceholder = Boolean(tailMsg && !tailIsUser && (!tailRawText || tailRawText === '...'));
+  const gt = String(opts.genType || 'normal').trim().toLowerCase();
+
+  let minExpectedFloor = 0;
+  if (gt === 'swipe' || gt === 'continue' || gt === 'append' || gt === 'appendfinal') {
+    minExpectedFloor = Math.max(0, tailIdx);
+  } else if (gt === 'regenerate') {
+    if (tailIdx < 0) minExpectedFloor = 0;
+    else if (tailIsUser) minExpectedFloor = L0;
+    else minExpectedFloor = tailIdx;
+  } else {
+    minExpectedFloor = tailIdx >= 0 && tailIsPlaceholder ? tailIdx : L0;
+  }
+
+  return {
+    chatScopeKey: opts.chatScopeKey,
+    genType: gt,
+    startedAtChatLen: L0,
+    preExistingTailIndex: tailIdx,
+    preExistingTailMsgRef: tailMsg,
+    preExistingTailText: tailRawText,
+    preExistingTailSwipeId: tailSwipeId,
+    preExistingTailIsPlaceholder: tailIsPlaceholder,
+    minExpectedFloor,
+  };
+}
+
+/**
+ * 当玩家本轮新消息（如 `#989`）推入 `chat[]` 后，将普通生成轮次的最低目标楼层上推至 `userFloor + 1`（`>= 990`）。
+ */
+export function advanceAutoIllustSessionForChat(
+  session: LiveAutoIllustSession,
+  chat: readonly unknown[],
+): void {
+  const gt = session.genType;
+  if (gt === 'swipe' || gt === 'continue' || gt === 'append' || gt === 'appendfinal') return;
+  const scanStart = Math.max(0, session.startedAtChatLen - 1);
+  for (let i = scanStart; i < chat.length; i++) {
+    const m = chat[i] as Record<string, unknown> | undefined;
+    if (m && !isNonDialogueSystemNotice(m) && Boolean(m.is_user)) {
+      if (i + 1 > session.minExpectedFloor) {
+        session.minExpectedFloor = i + 1;
+      }
+    }
+  }
+}
+
+/**
+ * 严格判定当前事件指向的候选楼层是否属于「本轮刚生成完毕的最新尾楼 AI 回复」：
+ * - 任何落后于当前最新对话尾楼的历史楼层（如最新 `#990` 时传来 `#988`）一律拦截；
+ * - 若处于本轮生成会话中且宿主 `MESSAGE_RECEIVED` 传入了偏移后的可见序号（小于 `minExpectedFloor`），
+ *   而真实尾楼已落位在本轮新 AI 回复上（`tailFloor >= minExpectedFloor`），自动对齐到真实新尾楼，绝不误配旧楼；
+ * - 对 `swipe` / `regenerate` / `continue`，额外校验尾楼内容或对象引用已相对开局快照发生真实更新。
+ */
+export function resolveAutoIllustTargetFloor(opts: {
+  chat: readonly unknown[];
+  rawMesId: unknown;
+  source: 'received' | 'rendered' | 'ended';
+  session: LiveAutoIllustSession | null;
+  currentChatScopeKey: string;
+}): number | null {
+  const { chat, rawMesId, source, currentChatScopeKey } = opts;
+  const activeSession =
+    opts.session && opts.session.chatScopeKey === currentChatScopeKey ? opts.session : null;
+  if (activeSession) {
+    advanceAutoIllustSessionForChat(activeSession, chat);
+  }
+
+  const tailFloor = findLatestConversationalFloorIndex(chat);
+  if (tailFloor <= 0 || tailFloor >= chat.length) return null;
+
+  const rawObj = rawMesId && typeof rawMesId === 'object' ? (rawMesId as Record<string, unknown>) : null;
+  const directNum =
+    typeof rawMesId === 'number'
+      ? rawMesId
+      : typeof rawMesId === 'string' && rawMesId.trim() !== ''
+        ? Number(rawMesId)
+        : Number(rawObj?.mesId ?? rawObj?.messageId ?? rawObj?.id ?? NaN);
+  const hasDirect = Number.isFinite(directNum) && directNum >= 0 && directNum < chat.length;
+  const parsedDirect = hasDirect ? Math.floor(directNum) : -1;
+
+  let candidateFloor: number;
+  if (source === 'ended') {
+    candidateFloor = tailFloor;
+  } else if (hasDirect) {
+    if (parsedDirect === tailFloor) {
+      candidateFloor = tailFloor;
+    } else if (
+      source === 'received' &&
+      activeSession !== null &&
+      tailFloor >= activeSession.minExpectedFloor &&
+      parsedDirect < activeSession.minExpectedFloor &&
+      isAiStoryChatMessage(chat[tailFloor])
+    ) {
+      // 兼容部分宿主/分支在含系统消息时向 MESSAGE_RECEIVED 传入偏小的可见序号：此时真实新回复已在 tailFloor，对齐新尾楼而非误配旧楼
+      candidateFloor = tailFloor;
+    } else {
+      return null;
+    }
+  } else {
+    candidateFloor = tailFloor;
+  }
+
+  if (candidateFloor !== tailFloor) return null;
+  const candidateMsg = chat[candidateFloor] as Record<string, unknown> | undefined;
+  if (!isAiStoryChatMessage(candidateMsg)) return null;
+  const rawText = typeof candidateMsg?.mes === 'string' ? candidateMsg.mes.trim() : '';
+  if (!rawText || rawText === '...') return null;
+
+  if (activeSession) {
+    if (candidateFloor < activeSession.minExpectedFloor) return null;
+    if (
+      candidateFloor === activeSession.preExistingTailIndex &&
+      !activeSession.preExistingTailIsPlaceholder
+    ) {
+      const curSwipe = typeof candidateMsg?.swipe_id === 'number' ? candidateMsg.swipe_id : 0;
+      const gt = activeSession.genType;
+      if (gt === 'swipe') {
+        if (curSwipe === activeSession.preExistingTailSwipeId && rawText === activeSession.preExistingTailText) {
+          return null;
+        }
+      } else if (gt === 'continue' || gt === 'append' || gt === 'appendfinal') {
+        if (rawText === activeSession.preExistingTailText) {
+          return null;
+        }
+      } else {
+        if (
+          candidateMsg === activeSession.preExistingTailMsgRef &&
+          curSwipe === activeSession.preExistingTailSwipeId &&
+          rawText === activeSession.preExistingTailText
+        ) {
+          return null;
+        }
+      }
+    }
+    return candidateFloor;
+  }
+
+  // 无前置 GENERATION_STARTED 会话时（例如断线重连后服务端补推），仅允许 MESSAGE_RECEIVED 且必须严格是当前最新尾楼
+  if (source === 'received') {
+    return candidateFloor;
+  }
+  return null;
+}

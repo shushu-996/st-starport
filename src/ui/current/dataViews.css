@@ -171,3 +171,10 @@
 .stm-current .stm-data .stm-data-table .stm-data-link { width: 100%; min-height: 44px; border-top: 1px solid var(--hair); }
 .stm-current .stm-data .stm-current-search input[type="search"]:focus { outline: 0; }
 .stm-current .stm-data .stm-current-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+
+.stm-data .stm-data-item-pager {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-bottom:9px;margin-bottom:12px;border-bottom:1px solid var(--stnd-line,var(--line));
+}
+.stm-data .stm-data-item-pager small {font-variant-numeric:tabular-nums;color:var(--stnd-text2,var(--t2))}
+.stm-data .stm-data-item-pager button {white-space:nowrap}

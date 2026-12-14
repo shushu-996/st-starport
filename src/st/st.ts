@@ -776,6 +776,11 @@ export interface Baseline {
   items: Record<string, { before: unknown; after: unknown }>;
 }
 
+/** Read without materializing defaults, e.g. during prompt-counter dry runs. */
+export function peekSettings(): Readonly<Partial<StnSettings>> {
+  return ctx().extensionSettings?.[SETTINGS_KEY] ?? {};
+}
+
 export function settings(): StnSettings {
   const es = ctx().extensionSettings;
   const s = (es[SETTINGS_KEY] ??= {});

@@ -5,7 +5,8 @@
  * - 发给 AI 前：generate_interceptor 拿到的是聊天记录的副本（酒馆已经跑完只发送正则），去掉旧回复开头的思考块。
  * 钩子是 2026-05 加进酒馆的（1.19 起）；更老的酒馆没有，整个功能不启用。
  */
-import { DEFAULT_THINK_TAGS, partialThinkOpen, prefixTag, splitThink } from '../core/think';
+import { effectiveThinkTags, foldOutgoingThoughts } from '../core/messageReplay';
+import { partialThinkOpen, splitThink } from '../core/think';
 import {
   extractClassicSummaryBlocks,
   extractVisibleStoryClockSpans,
@@ -36,10 +37,7 @@ const openedClassic = new Set<string>();
 
 /** 现在当作思考的标签：设置里的名单，加上酒馆「推理」里填的前缀。 */
 export function thinkTags(): string[] {
-  const tags = [...(settings().thinkTags ?? DEFAULT_THINK_TAGS)];
-  const own = prefixTag(String(ctx().powerUserSettings?.reasoning?.prefix ?? ''));
-  if (own && !tags.includes(own)) tags.push(own);
-  return tags;
+  return effectiveThinkTags(settings().thinkTags, ctx().powerUserSettings?.reasoning?.prefix);
 }
 
 export function thinkFoldSupported(): boolean {
@@ -162,6 +160,7 @@ export function installThinkFold(): void {
   // 发给 AI 的那份：去掉旧回复开头已经写完的思考块；若独立版人设衣柜已停用，同步串联内置人设衣柜的随身设定/附加世界书注入。
   // 无论宿主是否支持 1.19 消息格式化钩子，都必须先挂载此拦截器，确保内置人设衣柜不漏注入。
   const interceptor = async (chat: Any[], _size: number, _abort: unknown, type: string) => {
+    if (chat === ctx().chat) return;
     const disabled: string[] = ctx().extensionSettings?.disabledExtensions ?? [];
     const standalonePwActive = Array.from(document.querySelectorAll('script[src], link[href]')).some((el) => {
       const u = el.getAttribute('src') || el.getAttribute('href') || '';
@@ -181,13 +180,7 @@ export function installThinkFold(): void {
       console.warn('[StarNav] StarMem interceptor failed:', e);
     }
     if (!thinkFoldSupported() || !settings().thinkFold) return;
-    const tags = thinkTags();
-    chat.forEach((m, i) => {
-      if (!m || m.is_user || m.is_system || typeof m.mes !== 'string') return;
-      if (type === 'continue' && i === chat.length - 1) return;
-      const s = splitThink(m.mes, tags);
-      if (s?.closed) m.mes = (s.lead + s.rest).replace(/^\s+/, '');
-    });
+    foldOutgoingThoughts(chat, thinkTags(), type === 'continue');
   };
   (globalThis as Any).stmThinkInterceptor = interceptor;
 

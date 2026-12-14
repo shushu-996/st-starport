@@ -10,6 +10,7 @@ import {
   buildOpenAiImagesRequestBody,
   buildOpenAiModelsEndpointUrl,
   buildStylePresetsJsonExport,
+  createLiveAutoIllustSession,
   defaultIllustConfig,
   expandNlTemplateSections,
   extractBaiBaiMigrationData,
@@ -18,6 +19,7 @@ import {
   extractStoryBodyForDirector,
   findBestParagraphIndex,
   findDuplicatePersonaAnchorKeys,
+  findLatestConversationalFloorIndex,
   injectComfyWorkflowPlaceholders,
   isAiStoryChatMessage,
   isStoryChatMessage,
@@ -31,6 +33,7 @@ import {
   parseLocalUserImageRef,
   parseStylePresetsJsonImport,
   pruneDeletedImageKeysFromMessage,
+  resolveAutoIllustTargetFloor,
   resolveGenerationSize,
   resolveIllustConfig,
   resolveOpenAiImageSize,
@@ -1377,5 +1380,77 @@ describe('GPT / Image-2 image generation protocol & prompt assembly', () => {
     );
     expect(syncedFromLegacy?.[0].dynamicTags).toBe('red kimono, smiling');
     expect(syncedFromLegacy?.[0].nl).toBeUndefined();
+  });
+
+  it('prevents auto-illustration from attaching to previous AI floor (#988) during #988 -> #989 -> #990 turn, while supporting swipe/regenerate/continue', () => {
+    const scope = 'chat-990';
+    // 构造 #0..#988 共 989 条消息，#988 为上一轮已完结的 AI 回复（中间混入 2 条小字系统提示）
+    const chat: Array<Record<string, unknown>> = Array.from({ length: 989 }, (_, i) => {
+      if (i === 10 || i === 20) {
+        return { is_user: false, is_system: true, extra: { isSmallSys: true }, mes: '系统小提示' };
+      }
+      return i % 2 === 0
+        ? { is_user: false, mes: `第 #${i} 楼 AI 剧情正文`, swipe_id: 0 }
+        : { is_user: true, mes: `第 #${i} 楼 玩家发言` };
+    });
+
+    // 1) 玩家点发送瞬间：GENERATION_STARTED('normal') 先于 sendMessageAsUser 触发，此时尾楼仍是 #988 (char)
+    const session = createLiveAutoIllustSession({
+      chatScopeKey: scope,
+      genType: 'normal',
+      chat,
+    });
+    expect(session.minExpectedFloor).toBe(989);
+
+    // 开局钩子或深度正则重绘 #988（触发 CHARACTER_MESSAGE_RENDERED(988) / MESSAGE_RECEIVED(988) / GENERATION_ENDED）：严禁误配到 #988！
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'rendered', session, currentChatScopeKey: scope })).toBeNull();
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'received', session, currentChatScopeKey: scope })).toBeNull();
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: undefined, source: 'ended', session, currentChatScopeKey: scope })).toBeNull();
+
+    // 2) 玩家消息 #989 推入 chat[]，此时仍等待 #990 首字返回：最低目标楼层自动上推至 990，任何指向 #988 的事件一律拦截
+    chat.push({ is_user: true, mes: '玩家在 #989 楼的新发言' });
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'received', session, currentChatScopeKey: scope })).toBeNull();
+    expect(session.minExpectedFloor).toBe(990);
+
+    // 3) #990 流式占位 '...' 刚创建但正文未落地：暂不触发，且绝不回退配给 #988
+    chat.push({ is_user: false, mes: '...', swipe_id: 0 });
+    expect(findLatestConversationalFloorIndex(chat)).toBe(990);
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'rendered', session, currentChatScopeKey: scope })).toBeNull();
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'received', session, currentChatScopeKey: scope })).toBeNull();
+
+    // 4) #990 正文落地（后面即使跟了一条 smallSys 小字提示也不影响）：
+    chat[990] = { is_user: false, mes: '第 #990 楼全新 AI 剧情正文', swipe_id: 0 };
+    chat.push({ is_user: false, is_system: true, extra: { isSmallSys: true }, mes: '自动保存提示' });
+    expect(findLatestConversationalFloorIndex(chat)).toBe(990);
+    // 即使某宿主因 2 条系统消息向 MESSAGE_RECEIVED 传了偏小的可见序号 988，也自动对齐真实新尾楼 990，绝不配给 #988！
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'received', session, currentChatScopeKey: scope })).toBe(990);
+    // 而对旧楼层的局部 DOM 重绘 CHARACTER_MESSAGE_RENDERED(988) 直接丢弃，只放行 CHARACTER_MESSAGE_RENDERED(990) 与 GENERATION_ENDED
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'rendered', session, currentChatScopeKey: scope })).toBeNull();
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'rendered', session, currentChatScopeKey: scope })).toBe(990);
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: chat.length, source: 'ended', session, currentChatScopeKey: scope })).toBe(990);
+
+    // 移除尾部小字继续测试 swipe / regenerate / continue
+    chat.pop();
+
+    // 5) 右滑 Swipe #990：新回复未改写前不误触发旧文本，swipe_id 更新后精准命中 #990
+    const swipeSession = createLiveAutoIllustSession({ chatScopeKey: scope, genType: 'swipe', chat });
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'rendered', session: swipeSession, currentChatScopeKey: scope })).toBeNull();
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'received', session: swipeSession, currentChatScopeKey: scope })).toBeNull();
+    chat[990] = { ...chat[990]!, swipe_id: 1, mes: '第 #990 楼右滑后的新分支剧情' };
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'received', session: swipeSession, currentChatScopeKey: scope })).toBe(990);
+
+    // 6) 重新生成 Regenerate #990（宿主在 GENERATION_STARTED 后才 pop #990 的情况）：未 pop 前绝不重配旧 #990，pop 期间绝不退配 #988，新 #990 落地后精准命中 990
+    const regenSession = createLiveAutoIllustSession({ chatScopeKey: scope, genType: 'regenerate', chat });
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'rendered', session: regenSession, currentChatScopeKey: scope })).toBeNull();
+    chat.pop(); // 此时末尾暂时回到 #989 (user)
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 988, source: 'received', session: regenSession, currentChatScopeKey: scope })).toBeNull();
+    chat.push({ is_user: false, mes: '第 #990 楼重生成后的全新剧情', swipe_id: 0 });
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'ended', session: regenSession, currentChatScopeKey: scope })).toBe(990);
+
+    // 7) 续写 Continue #990：未追加新文字前不触发，追加后命中 #990
+    const contSession = createLiveAutoIllustSession({ chatScopeKey: scope, genType: 'continue', chat });
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'rendered', session: contSession, currentChatScopeKey: scope })).toBeNull();
+    chat[990]!.mes = '第 #990 楼重生成后的全新剧情，并继续展开了月下庭院的后半段。';
+    expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'received', session: contSession, currentChatScopeKey: scope })).toBe(990);
   });
 });

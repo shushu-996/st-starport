@@ -9,29 +9,43 @@ import {
   buildStarMemVectorCollectionId,
   clearStarMemWindowForRerun,
   collectStarMemVectorDocs,
+  computeStarMemArchiveSeamDepth,
   cosineSimilarityWithInt8,
   createDefaultStarMemConfig,
   createEmptyStarMemArchive,
   decodeBytesBase64,
   decodeInt8VectorToUnit,
+  describeStarMemVisibleFloorWindow,
   encodeBytesBase64,
   filterStarMemVectorDocsForScene,
   forkStarMemArchiveForBranch,
   fuseStarMemMultiEngineScores,
+  inspectPresetStarMemEntries,
   inspectStarMemDreamCandidates,
   keepOnlyStarMemBlocks,
   mergeStarMemCharacterInto,
   normalizeStarMemArchive,
+  normalizeStarMemConfig,
   parseStarMemLlmRecallResponse,
   parseTimelineRecordsFromBlock,
   planStarMemScribeSlices,
   planTargetedStarMemRetrySlice,
   quantizeFloatVectorToInt8,
+  rebuildStarMemFrozenBlock,
+  removeStarMemPresetEntries,
   resetUnlockedStarMemForFullRebuild,
   rollbackStarMemToSnapshot,
   runStarMemHybridAlgoRecall,
+  STARMEM_PRESET_ID_COMBINED,
+  STARMEM_PRESET_ID_DYNAMIC,
+  STARMEM_PRESET_ID_RECALL,
+  STARMEM_PRESET_ID_STATE,
+  STARMEM_PRESET_ID_STATIC,
   summarizeStarMemDocPlainText,
+  summarizeStarMemInjectedSections,
+  syncManagedPresetSeamDepth,
   takeStarMemSnapshot,
+  upsertStarMemPresetEntries,
   type StarMemDimensionKey,
 } from './starmem';
 
@@ -1203,6 +1217,350 @@ describe('StarMem reliability, directional relationship evolution, and UX contra
       minScore: 0.42,
     });
     expect(noneFused.scores.get('tl:tl_rain_noise')!).toBeLessThan(0.42);
+  });
+
+  it('17) reports live visible floor window, summarizes injected sections, and manages preset injection points without touching user entries', () => {
+    // 1) 真实复现 #0~#241（242 楼）+ keepVisibleFloors=20 + floorInterval=10 + lastRecordedFloor=230：
+    //    步进隐藏 #0~#219（220 楼），对 AI 可见 #220~#241（共 22 楼）
+    const msgs = Array.from({ length: 242 }, (_, idx) => ({
+      is_system: idx <= 219,
+      stn_mem_hidden: idx <= 219,
+      isOmittedSystem: false,
+    }));
+    const vis = describeStarMemVisibleFloorWindow({
+      messages: msgs,
+      autoHideEnabled: true,
+      lastRecordedFloor: 230,
+      keepVisibleFloors: 20,
+      floorInterval: 10,
+    });
+    expect(vis.cutoffFloor).toBe(219);
+    expect(vis.starMemHiddenCount).toBe(220);
+    expect(vis.firstVisibleFloor).toBe(220);
+    expect(vis.lastVisibleFloor).toBe(241);
+    expect(vis.visibleCount).toBe(22);
+    expect(vis.headline).toContain('#0~#219（220 楼）');
+    expect(vis.headline).toContain('#220~#241（共 22 楼）');
+    expect(vis.note).toContain('20~30 楼');
+
+    // 2) 结构化注入板块清单与实际拼装提示词严格一致
+    const archive = createEmptyStarMemArchive('char:linwu.png::inj_overview', '林雾');
+    archive.lastRecordedFloor = 30;
+    archive.frozenThroughFloor = 10;
+    archive.stage.location = '档案室';
+    archive.stage.present = ['林雾', '陆泽'];
+    archive.knowing.push({
+      id: 'k1',
+      holder: '林雾、陆泽',
+      fact: '三楼铁柜钥匙由陆泽保管',
+      source: '#16 楼约定',
+      certainty: '确知',
+      floor: 16,
+    });
+    archive.characters['林雾'] = {
+      name: '林雾',
+      identity: '搭档',
+      currentMood: '沉静',
+      attitudeToUser: '信赖',
+      unresolvedMind: '',
+      recentAnswered: [],
+      relations: {},
+      memories: [{ id: 'm1', floor: 16, summary: '交出铜钥匙', detail: '约定三声钟响开柜' }],
+      updatedFloor: 16,
+    };
+    archive.timeline.push(
+      { id: 't_early', floor: 6, time: '第1天', location: '天台', present: ['林雾'], summary: '初次会面', cause: '', effect: '' },
+      { id: 't_recent', floor: 28, time: '第3天', location: '档案室', present: ['林雾', '陆泽'], summary: '核对旧卷宗', cause: '', effect: '' },
+    );
+    archive.threads.push({
+      id: 'th1',
+      title: '开启三楼铁柜',
+      status: 'active',
+      progress: '等待钟声信号',
+      startedFloor: 16,
+      updatedFloor: 28,
+    });
+    rebuildStarMemFrozenBlock(archive);
+
+    const cfg = createDefaultStarMemConfig();
+    cfg.enabled = true;
+    const built = buildStarMemInjectionPrompts(archive, {
+      config: cfg,
+      userName: '陆泽',
+      mainCharName: '林雾',
+      latestUserInput: '我们看看卷宗吧',
+      latestChatFloor: 30,
+    });
+    const chips = summarizeStarMemInjectedSections(built.staticPrompt, built.dynamicPrompt);
+    expect(chips.map((c) => c.id)).toEqual(
+      expect.arrayContaining(['static-archive', 'stage', 'knowing', 'characters', 'timeline', 'threads']),
+    );
+
+    // 3) 预设注入点一键写入（双点保缓存 -> 拖拽保留 -> 切换单条目 -> 移除且保留玩家自定义条目）
+    const mockPreset: Record<string, unknown> = {
+      prompts: [
+        { identifier: 'main', name: 'Main Prompt', role: 'system', content: 'Write story.', system_prompt: true, marker: false },
+        { identifier: 'content_open', name: '3', role: 'assistant', content: '<content>', system_prompt: false, marker: false },
+        { identifier: 'chatHistory', name: 'Chat History', marker: true },
+        { identifier: 'content_close', name: '4', role: 'assistant', content: '</content>', system_prompt: false, marker: false },
+      ],
+      prompt_order: [
+        {
+          character_id: 100001,
+          order: [
+            { identifier: 'main', enabled: true },
+            { identifier: 'content_open', enabled: true },
+            { identifier: 'chatHistory', enabled: true },
+            { identifier: 'content_close', enabled: true },
+          ],
+        },
+      ],
+    };
+
+    upsertStarMemPresetEntries(mockPreset, 'split', { role: 'user', dynamicDepth: 3 });
+    const splitInsp = inspectPresetStarMemEntries(mockPreset);
+    expect(splitInsp.managedLayout).toBe('split');
+    expect(splitInsp.coversStatic).toBe(true);
+    expect(splitInsp.coversDynamic).toBe(true);
+    expect(splitInsp.enabledEntries.map((e) => e.identifier)).toEqual([
+      STARMEM_PRESET_ID_STATIC,
+      STARMEM_PRESET_ID_DYNAMIC,
+    ]);
+    expect(splitInsp.enabledEntries[0]!.positionLabel).toContain('聊天记录上方');
+    expect(splitInsp.enabledEntries[1]!.positionLabel).toContain('@Depth 3');
+
+    // 模拟玩家把静态归档条目拖到了第一位（main 前面），再次同步深度/角色时不得打乱玩家拖好的顺序
+    const orderArr = (mockPreset.prompt_order as Array<{ order: Array<{ identifier: string; enabled: boolean }> }>)[0]!.order;
+    const staticIdx = orderArr.findIndex((o) => o.identifier === STARMEM_PRESET_ID_STATIC);
+    const [moved] = orderArr.splice(staticIdx, 1);
+    orderArr.unshift(moved!);
+    upsertStarMemPresetEntries(mockPreset, 'split', { role: 'system', dynamicDepth: 1 });
+    expect(orderArr[0]!.identifier).toBe(STARMEM_PRESET_ID_STATIC);
+    expect(inspectPresetStarMemEntries(mockPreset).enabledEntries.find((e) => e.identifier === STARMEM_PRESET_ID_DYNAMIC)?.injectionDepth).toBe(1);
+
+    // 切换为单条目合并注入点时，自动清理旧的双点受管条目
+    upsertStarMemPresetEntries(mockPreset, 'combined', { role: 'user', dynamicDepth: 2 });
+    const combInsp = inspectPresetStarMemEntries(mockPreset);
+    expect(combInsp.managedLayout).toBe('combined');
+    expect(combInsp.entries.map((e) => e.identifier)).toEqual([STARMEM_PRESET_ID_COMBINED]);
+
+    // 若玩家预设里还有自己手写的自定义宏条目（如 user 星忆 {{starmem}}），移除受管注入点时绝不误删玩家条目，且依然自动识别避让
+    (mockPreset.prompts as Array<Record<string, unknown>>).push({
+      identifier: 'user_custom_mem',
+      name: '星忆自定义',
+      role: 'user',
+      content: '{{starmem}}',
+      system_prompt: false,
+      marker: false,
+    });
+    orderArr.splice(1, 0, { identifier: 'user_custom_mem', enabled: true });
+
+    const removed = removeStarMemPresetEntries(mockPreset);
+    expect(removed).toBeGreaterThan(0);
+    const afterRemove = inspectPresetStarMemEntries(mockPreset);
+    expect(afterRemove.hasManagedEntries).toBe(false);
+    expect(afterRemove.managedLayout).toBe('custom');
+    expect(afterRemove.coversStatic).toBe(true);
+    expect(afterRemove.coversDynamic).toBe(true);
+    expect(afterRemove.enabledEntries[0]!.identifier).toBe('user_custom_mem');
+  });
+
+  it('18) splits archive-seam state snapshot from live @Depth 1 recall with 100% prefix-cache byte invariance across turns', () => {
+    // 1) 解锁深度范围 0..9999，默认启用 auto-seam 四层交界分置
+    expect(normalizeStarMemConfig({ dynamicDepth: 999 }).dynamicDepth).toBe(999);
+    expect(createDefaultStarMemConfig().dynamicSplitMode).toBe('auto-seam');
+
+    // 2) 模拟 #0~#219 已隐藏、#220~#230 已归档且可见（lastRecordedFloor = 230），随后连续推进 #231、#233、#235：
+    // 验证归档交界深度自动按 1 -> 3 -> 5 递增，经过酒馆 populationInjectionPrompts 反转插入逻辑后始终死死钉在 #230 与 #231 之间！
+    const simulateStInChatSplice = (
+      visibleFloorNums: number[],
+      injections: Array<{ depth: number; tag: string }>,
+    ): string[] => {
+      const reversed = visibleFloorNums.map((fl) => `#${fl}`).reverse();
+      let totalInserted = 0;
+      const maxD = Math.max(0, ...injections.map((x) => x.depth));
+      for (let i = 0; i <= maxD; i++) {
+        const atDepth = injections.filter((x) => x.depth === i).map((x) => x.tag);
+        if (atDepth.length > 0) {
+          reversed.splice(i + totalInserted, 0, ...atDepth);
+          totalInserted += atDepth.length;
+        }
+      }
+      return reversed.reverse();
+    };
+
+    const buildMsgs = (maxFloor: number, hiddenThrough: number) =>
+      Array.from({ length: maxFloor + 1 }, (_, fl) => ({ is_system: fl <= hiddenThrough }));
+
+    const seam231 = computeStarMemArchiveSeamDepth({ messages: buildMsgs(231, 219), lastRecordedFloor: 230 });
+    expect(seam231.effectiveExtensionDepth).toBe(1);
+    expect(seam231.seamAfterFloor).toBe(230);
+    expect(seam231.seamBeforeFloor).toBe(231);
+
+    const seam233 = computeStarMemArchiveSeamDepth({ messages: buildMsgs(233, 219), lastRecordedFloor: 230 });
+    expect(seam233.effectiveExtensionDepth).toBe(3);
+    expect(seam233.seamAfterFloor).toBe(230);
+    expect(seam233.seamBeforeFloor).toBe(231);
+
+    const seam235 = computeStarMemArchiveSeamDepth({ messages: buildMsgs(235, 219), lastRecordedFloor: 230 });
+    expect(seam235.effectiveExtensionDepth).toBe(5);
+
+    const splicedOrder235 = simulateStInChatSplice(
+      [229, 230, 231, 232, 233, 234, 235],
+      [
+        { depth: 0, tag: '[CLOCK]' },
+        { depth: 1, tag: '[RECALL]' },
+        { depth: seam235.effectiveExtensionDepth, tag: '[STATE]' },
+      ],
+    );
+    expect(splicedOrder235).toEqual(['#229', '#230', '[STATE]', '#231', '#232', '#233', '#234', '[RECALL]', '#235', '[CLOCK]']);
+
+    // 当已归档楼层（<= #230）全部被隐藏、仅 #231~#236 可见时，交界深度自动等于可见总数 6，精准落在可见聊天最顶部（#231 之前）
+    const seamAllHidden = computeStarMemArchiveSeamDepth({ messages: buildMsgs(236, 230), lastRecordedFloor: 230 });
+    expect(seamAllHidden.effectiveExtensionDepth).toBe(6);
+    expect(seamAllHidden.seamAfterFloor).toBeNull();
+    expect(seamAllHidden.seamBeforeFloor).toBe(231);
+    expect(
+      simulateStInChatSplice([231, 232, 233, 234, 235, 236], [
+        { depth: 0, tag: '[CLOCK]' },
+        { depth: 1, tag: '[RECALL]' },
+        { depth: seamAllHidden.effectiveExtensionDepth, tag: '[STATE]' },
+      ])[0],
+    ).toBe('[STATE]');
+
+    // 3) 验证 statePrompt 在连续多轮（普通闲聊 -> 提及离场角色 + 触发早期语义召回 -> 推进新楼层）之间 100% 字节级恒定！
+    const archive = createEmptyStarMemArchive('char:linwu.png::seam_cache', '林雾');
+    archive.lastRecordedFloor = 230;
+    archive.stage.date = '2026-10-18';
+    archive.stage.time = '20:30';
+    archive.stage.location = '云端大厦三十七楼独立书店';
+    archive.stage.present = ['林雾', '陆泽'];
+    archive.stage.situation = '两人刚挑完旧书准备离开书店';
+    archive.knowing.push(
+      { id: 'k_in', holder: '林雾', fact: '书店夹层藏着医院旧钥匙', source: '亲眼看见', certainty: '确知', floor: 180 },
+      { id: 'k_off', holder: '周临川', fact: '南庐小馆二楼包厢留有密信', source: '暗线传话', certainty: '确知', floor: 90 },
+    );
+    archive.characters['林雾'] = {
+      name: '林雾',
+      identity: '外科医生',
+      currentMood: '放松',
+      attitudeToUser: '默契信赖',
+      unresolvedMind: '留意周临川的口信',
+      recentAnswered: [],
+      relations: { 陆泽: '生死搭档' },
+      memories: [
+        { id: 'm_early', floor: 16, summary: '急诊初遇怀表', detail: '雨夜急诊室初遇时替陆泽收好了碎裂的银怀表。' },
+        { id: 'm_rec1', floor: 218, summary: '借阅目录', detail: '在书店柜台核对了绝版解剖图谱借阅目录。' },
+        { id: 'm_rec2', floor: 226, summary: '窗边避雨', detail: '在书店落地窗边替陆泽拂去肩头雨水。' },
+      ],
+      updatedFloor: 228,
+    };
+    archive.characters['周临川'] = {
+      name: '周临川',
+      aliases: ['周叔'],
+      identity: '老档案室主任',
+      currentMood: '谨慎',
+      attitudeToUser: '暗中照拂',
+      unresolvedMind: '',
+      recentAnswered: [],
+      relations: { 林雾: '师门前辈' },
+      memories: [
+        { id: 'm_zhou', floor: 88, summary: '南庐小馆留信', detail: '曾叮嘱若遇急事可去南庐小馆二楼取牛皮纸袋。' },
+      ],
+      updatedFloor: 120,
+    };
+    archive.timeline.push({
+      id: 'tl_225',
+      floor: 225,
+      time: '20:15',
+      location: '独立书店',
+      present: ['林雾', '陆泽'],
+      summary: '两人在独立书店挑完图谱准备去吃晚饭',
+      cause: '雨势渐小',
+      effect: '决定下楼觅食',
+    });
+    archive.threads.push({
+      id: 'th_watch',
+      title: '银怀表表盖暗纹',
+      status: 'active',
+      progress: '尚待比对旧档编号',
+      startedFloor: 16,
+      updatedFloor: 210,
+    });
+
+    const cfg = createDefaultStarMemConfig();
+    cfg.maxMemoriesPerChar = 2; // 基准快照只带最近 2 条（#218、#226），#16 早期银怀表留待按需唤醒
+
+    // 第 #231 楼：普通日常动作，无早期往事命中 -> recallPrompt 必须为 0 Token 空串
+    const turn231 = buildStarMemInjectionPrompts(archive, {
+      config: cfg,
+      userName: '陆泽',
+      mainCharName: '林雾',
+      latestUserInput: '我们坐电梯下楼去南庐小馆吃饭吧。',
+      latestChatFloor: 231,
+    });
+    expect(turn231.statePrompt).toContain('<星忆·归档状态快照>');
+    expect(turn231.statePrompt).toContain('独立书店');
+    expect(turn231.statePrompt).toContain('- 周临川：老档案室主任');
+    expect(turn231.recallPrompt).toBe('');
+    expect(turn231.recallTokens).toBe(0);
+
+    // 第 #233 楼：玩家提及不在场的「周叔（周临川）」并追问早期「银怀表」+ 外部向量高分命中 -> recallPrompt 唤醒离场人物、增量知情与早期往事
+    const docs = collectStarMemVectorDocs(archive);
+    const turn233 = buildStarMemInjectionPrompts(archive, {
+      config: cfg,
+      userName: '陆泽',
+      mainCharName: '林雾',
+      latestUserInput: '周叔以前提过的包厢在哪？还有雨夜急诊室那块银怀表你带了吗？',
+      latestChatFloor: 233,
+      semanticDocs: docs,
+      semanticScores: new Map([['mem:林雾:m_early', 0.94]]),
+      semanticComplete: true,
+    });
+    // 核心断言：statePrompt 与 #231 楼逐字节 100% 完全一致（零前缀缓存失效）！
+    expect(turn233.statePrompt).toBe(turn231.statePrompt);
+    expect(turn233.recallPrompt).toContain('<星忆·本轮往事召回>');
+    expect(turn233.recallPrompt).toContain('<提及的离场人物参考>');
+    expect(turn233.recallPrompt).toContain('[周临川（当前不在场）]');
+    expect(turn233.recallPrompt).toContain('<信息知情边界·本轮补充>');
+    expect(turn233.recallPrompt).toContain('南庐小馆二楼包厢留有密信');
+    expect(turn233.recallPrompt).toContain('碎裂的银怀表');
+    // 已在 statePrompt 中的在场知情 k_in 绝不在 recallPrompt 中重复出现
+    expect(turn233.recallPrompt).not.toContain('书店夹层藏着医院旧钥匙');
+
+    // 第 #237 楼：继续普通吃饭对话 -> statePrompt 依然逐字节 100% 不变，recallPrompt 重新回归 0 Token
+    const turn237 = buildStarMemInjectionPrompts(archive, {
+      config: cfg,
+      userName: '陆泽',
+      mainCharName: '林雾',
+      latestUserInput: '我给她夹了一块排骨。',
+      latestChatFloor: 237,
+    });
+    expect(turn237.statePrompt).toBe(turn231.statePrompt);
+    expect(turn237.recallPrompt).toBe('');
+
+    // 4) 三点交界预设注入布局（seam）与动态深度原地同步
+    const mockPreset: Record<string, unknown> = {
+      prompts: [{ identifier: 'chatHistory', name: 'Chat History', marker: true }],
+      prompt_order: [{ character_id: 100001, order: [{ identifier: 'chatHistory', enabled: true }] }],
+    };
+    upsertStarMemPresetEntries(mockPreset, 'seam', { role: 'system', dynamicDepth: 1, seamDepth: 3 });
+    const seamInsp = inspectPresetStarMemEntries(mockPreset);
+    expect(seamInsp.managedLayout).toBe('seam');
+    expect(seamInsp.coversStatic).toBe(true);
+    expect(seamInsp.coversState).toBe(true);
+    expect(seamInsp.coversRecall).toBe(true);
+    expect(seamInsp.coversDynamic).toBe(true);
+    expect(seamInsp.enabledEntries.map((e) => e.identifier)).toEqual([
+      STARMEM_PRESET_ID_STATIC,
+      STARMEM_PRESET_ID_STATE,
+      STARMEM_PRESET_ID_RECALL,
+    ]);
+    expect(syncManagedPresetSeamDepth(mockPreset, 7)).toBe(true);
+    expect(
+      inspectPresetStarMemEntries(mockPreset).enabledEntries.find((e) => e.identifier === STARMEM_PRESET_ID_STATE)
+        ?.injectionDepth,
+    ).toBe(7);
   });
 });
 

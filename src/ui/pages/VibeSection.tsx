@@ -60,12 +60,26 @@ function clampTwoDecimals(raw: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(raw * 100) / 100));
 }
 
-function VibeDecimalInput({
+function formatPctText(ratio: number): string {
+  return String(Math.round(clampTwoDecimals(ratio, 0.01, 1) * 100));
+}
+
+function parsePctTextToRatio(rawText: string, min: number, max: number): number | null {
+  const cleaned = rawText.replace(/%/g, '').trim();
+  if (!cleaned || cleaned === '.') return null;
+  const parsed = Number.parseFloat(cleaned);
+  if (!Number.isFinite(parsed)) return null;
+  // 兼容习惯输入小数（如 0.6 / .65）自动折算为 60% / 65%，常规输入 1~100 直接按百分比处理
+  const asRatio = /^0?\.\d+$/.test(cleaned) ? parsed : parsed / 100;
+  return clampTwoDecimals(asRatio, min, max);
+}
+
+export function VibePercentInput({
   value,
   min = 0.01,
   max = 1,
   ariaLabel,
-  className = 'stm-vibe-str-input',
+  className = '',
   disabled = false,
   onCommit,
 }: {
@@ -77,8 +91,9 @@ function VibeDecimalInput({
   disabled?: boolean;
   onCommit: (next: number) => void;
 }) {
-  const [draft, setDraft] = useState(() => value.toFixed(2));
+  const [draft, setDraft] = useState(() => formatPctText(value));
   const focusedRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestDraftRef = useRef(draft);
   const latestCommitRef = useRef(onCommit);
@@ -89,7 +104,7 @@ function VibeDecimalInput({
 
   useEffect(() => {
     if (!focusedRef.current) {
-      setDraft(value.toFixed(2));
+      setDraft(formatPctText(value));
     }
   }, [value]);
 
@@ -98,10 +113,9 @@ function VibeDecimalInput({
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
-        const parsed = Number.parseFloat(latestDraftRef.current.trim());
-        if (Number.isFinite(parsed)) {
-          const clamped = clampTwoDecimals(parsed, min, max);
-          if (clamped !== latestValueRef.current) latestCommitRef.current(clamped);
+        const clamped = parsePctTextToRatio(latestDraftRef.current, min, max);
+        if (clamped !== null && clamped !== latestValueRef.current) {
+          latestCommitRef.current(clamped);
         }
       }
     };
@@ -112,80 +126,90 @@ function VibeDecimalInput({
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const trimmed = rawText.trim();
-    if (!trimmed) {
-      setDraft(value.toFixed(2));
+    const clamped = parsePctTextToRatio(rawText, min, max);
+    if (clamped === null) {
+      setDraft(formatPctText(value));
       return;
     }
-    const parsed = Number.parseFloat(trimmed);
-    if (!Number.isFinite(parsed)) {
-      setDraft(value.toFixed(2));
-      return;
-    }
-    const clamped = clampTwoDecimals(parsed, min, max);
-    setDraft(clamped.toFixed(2));
+    setDraft(formatPctText(clamped));
     if (clamped !== value) onCommit(clamped);
   };
 
   return (
-    <input
-      type="text"
-      inputMode="decimal"
-      aria-label={ariaLabel}
-      class={className}
-      disabled={disabled}
-      value={draft}
-      onClick={(e) => e.stopPropagation()}
-      onFocus={(e) => {
-        focusedRef.current = true;
-        setDraft(value.toFixed(2));
-        e.currentTarget.select();
-      }}
-      onInput={(e) => {
-        const nextText = e.currentTarget.value.replace(/[^\d.]/g, '');
-        setDraft(nextText);
-        if (timerRef.current) clearTimeout(timerRef.current);
-        const parsed = Number.parseFloat(nextText.trim());
-        if (Number.isFinite(parsed) && parsed >= min && parsed <= max && !nextText.trim().endsWith('.')) {
-          const rounded = clampTwoDecimals(parsed, min, max);
-          timerRef.current = setTimeout(() => {
-            timerRef.current = null;
-            if (rounded !== latestValueRef.current) latestCommitRef.current(rounded);
-          }, 280);
+    <span
+      class={`stm-vibe-pct-box ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!disabled && document.activeElement !== inputRef.current) {
+          inputRef.current?.focus();
         }
       }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          e.currentTarget.blur();
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          if (timerRef.current) {
-            clearTimeout(timerRef.current);
-            timerRef.current = null;
+    >
+      <input
+        ref={inputRef}
+        type="text"
+        inputMode="numeric"
+        aria-label={ariaLabel}
+        class="stm-vibe-str-input"
+        disabled={disabled}
+        value={draft}
+        onClick={(e) => e.stopPropagation()}
+        onFocus={(e) => {
+          focusedRef.current = true;
+          setDraft(formatPctText(value));
+          e.currentTarget.select();
+        }}
+        onInput={(e) => {
+          const nextText = e.currentTarget.value.replace(/[^\d.]/g, '');
+          setDraft(nextText);
+          if (timerRef.current) clearTimeout(timerRef.current);
+          const trimmed = nextText.trim();
+          if (!trimmed || trimmed.endsWith('.')) return;
+          const clamped = parsePctTextToRatio(trimmed, min, max);
+          const rawNum = Number.parseFloat(trimmed);
+          const inLiveBounds = /^0?\.\d+$/.test(trimmed)
+            ? rawNum >= min && rawNum <= max
+            : rawNum >= Math.round(min * 100) && rawNum <= Math.round(max * 100);
+          if (clamped !== null && inLiveBounds) {
+            timerRef.current = setTimeout(() => {
+              timerRef.current = null;
+              if (clamped !== latestValueRef.current) latestCommitRef.current(clamped);
+            }, 260);
           }
-          setDraft(value.toFixed(2));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.blur();
+            return;
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            if (timerRef.current) {
+              clearTimeout(timerRef.current);
+              timerRef.current = null;
+            }
+            setDraft(formatPctText(value));
+            focusedRef.current = false;
+            e.currentTarget.blur();
+            return;
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const stepRatio = (e.shiftKey ? 0.05 : 0.01) * (e.key === 'ArrowUp' ? 1 : -1);
+            const cur = parsePctTextToRatio(draft, min, max) ?? value;
+            const stepped = clampTwoDecimals(cur + stepRatio, min, max);
+            setDraft(formatPctText(stepped));
+            if (stepped !== value) onCommit(stepped);
+          }
+        }}
+        onBlur={(e) => {
           focusedRef.current = false;
-          e.currentTarget.blur();
-          return;
-        }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-          e.preventDefault();
-          const delta = (e.shiftKey ? 0.05 : 0.01) * (e.key === 'ArrowUp' ? 1 : -1);
-          const base = Number.parseFloat(draft.trim());
-          const cur = Number.isFinite(base) ? base : value;
-          const stepped = clampTwoDecimals(cur + delta, min, max);
-          setDraft(stepped.toFixed(2));
-          if (stepped !== value) onCommit(stepped);
-        }
-      }}
-      onBlur={(e) => {
-        focusedRef.current = false;
-        flushCommit(e.currentTarget.value);
-      }}
-    />
+          flushCommit(e.currentTarget.value);
+        }}
+      />
+      <span class="stm-vibe-pct-unit" aria-hidden="true">%</span>
+    </span>
   );
 }
 
@@ -776,7 +800,7 @@ export function VibeSection() {
                   </div>
 
                   <div class="stm-vibe-card-foot">
-                    <div class="stm-vibe-slider-wrap" title="Vibe 参考强度（0.01 ~ 1.00，支持拖动滑块或点击右侧数字直输）">
+                    <div class="stm-vibe-slider-wrap" title="Vibe 参考强度（1% ~ 100%，支持拖动滑块或点击右侧百分比直接输入）">
                       <span>强度</span>
                       <input
                         type="range"
@@ -787,8 +811,8 @@ export function VibeSection() {
                         value={v.strength}
                         onInput={(e) => setVibeStrength(v.id, (e.currentTarget as HTMLInputElement).value)}
                       />
-                      <VibeDecimalInput
-                        ariaLabel={`${v.name} 参考强度数值`}
+                      <VibePercentInput
+                        ariaLabel={`${v.name} 参考强度百分比`}
                         value={v.strength}
                         min={0.01}
                         max={1}
@@ -938,10 +962,10 @@ export function VibeSection() {
               </div>
               <div class="sp-im-field">
                 <span class="sp-im-between">
-                  <span>参考强度 <small class="sp-im-hint">0.01 ~ 1.00</small></span>
-                  <VibeDecimalInput
-                    ariaLabel="参考强度数值"
-                    className="stm-vibe-str-input is-sheet"
+                  <span>参考强度 <small class="sp-im-hint">1% ~ 100%</small></span>
+                  <VibePercentInput
+                    ariaLabel="参考强度百分比"
+                    className="is-sheet"
                     disabled={savingEdit}
                     value={editing.strength}
                     min={0.01}
@@ -964,10 +988,10 @@ export function VibeSection() {
               {editing.hasImage ? (
                 <div class="sp-im-field">
                   <span class="sp-im-between">
-                    <span>信息提取度 <small class="sp-im-hint">0.01 ~ 1.00</small></span>
-                    <VibeDecimalInput
-                      ariaLabel="信息提取度数值"
-                      className="stm-vibe-str-input is-sheet"
+                    <span>信息提取度 <small class="sp-im-hint">1% ~ 100%</small></span>
+                    <VibePercentInput
+                      ariaLabel="信息提取度百分比"
+                      className="is-sheet"
                       disabled={savingEdit}
                       value={editInfo}
                       min={0.01}
@@ -988,13 +1012,13 @@ export function VibeSection() {
                   />
                   <small class="sp-im-hint">
                     {willReencodeV4
-                      ? `NAI V4 / V4.5 的提取度在编码时写入；保存时将自动为 ${curModelKey} 重新编码（官方接口每次约耗 2 Anlas）。`
+                      ? `NAI V4 / V4.5 的提取度在编码时写入；保存时将自动为 ${curModelKey} 重新编码（已缓存过的提取度档位免重扣点数）。`
                       : '越低越只取色调与笔触氛围、减少构图和五官粘连。'}
                   </small>
                 </div>
               ) : (
                 <div class="sp-im-between">
-                  <span class="sp-im-sub">信息提取度：{editInfo.toFixed(2)}</span>
+                  <span class="sp-im-sub">信息提取度：{Math.round(editInfo * 100)}%</span>
                   <small class="sp-im-hint">此文件不含原图，提取度已固化在预编码中</small>
                 </div>
               )}

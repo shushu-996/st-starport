@@ -175,7 +175,7 @@ import {
   clampVibeStrength,
   resolveBoundVibeIdsForStyle,
 } from '../../core/vibe';
-import { VibeSection } from './VibeSection';
+import { VibePercentInput, VibeSection } from './VibeSection';
 
 function resolveStyleCoverSrc(previewPath: string | undefined): string {
   if (!previewPath) return '';
@@ -1069,10 +1069,11 @@ export function IllustGlobalPage() {
                       return (
                         <div key={`param_${vid}`} class="stm-style-vibe-param-row">
                           <span class="stm-style-vibe-param-name" title={v.name}>{v.name}</span>
-                          <label class="stm-style-vibe-param-ctrl">
+                          <div class="stm-style-vibe-param-ctrl">
                             <span>强度</span>
                             <input
                               type="range"
+                              aria-label={`${v.name} 此画风专属参考强度滑块`}
                               min={0.01}
                               max={1}
                               step={0.01}
@@ -1081,42 +1082,28 @@ export function IllustGlobalPage() {
                                 updateBoundVibeParam(vid, { strength: Number((e.currentTarget as HTMLInputElement).value) })
                               }
                             />
-                            <input
-                              type="number"
+                            <VibePercentInput
+                              ariaLabel={`${v.name} 此画风专属参考强度百分比`}
+                              value={effStr}
                               min={0.01}
                               max={1}
-                              step={0.01}
-                              class="stm-vibe-str-input"
-                              value={effStr}
-                              onInput={(e) => {
-                                const val = Number((e.currentTarget as HTMLInputElement).value);
-                                if (Number.isFinite(val) && val >= 0.01 && val <= 1) {
-                                  updateBoundVibeParam(vid, { strength: val });
-                                }
-                              }}
+                              onCommit={(val) => updateBoundVibeParam(vid, { strength: val })}
                             />
-                          </label>
-                          <label
+                          </div>
+                          <div
                             class="stm-style-vibe-param-info"
-                            title={v.hasImage ? '此画风下的专属信息提取度（0.01 ~ 1.00，按提取度多槽缓存免重扣点数）' : '此 Vibe 文件不含原图，提取度已固化在预编码中'}
+                            title={v.hasImage ? '此画风下的专属信息提取度（1% ~ 100%，按提取度多槽缓存免重扣点数）' : '此 Vibe 文件不含原图，提取度已固化在预编码中'}
                           >
                             <span>提取</span>
-                            <input
-                              type="number"
+                            <VibePercentInput
+                              ariaLabel={`${v.name} 此画风专属信息提取度百分比`}
+                              disabled={!v.hasImage}
+                              value={effInfo}
                               min={0.01}
                               max={1}
-                              step={0.01}
-                              disabled={!v.hasImage}
-                              class="stm-vibe-str-input"
-                              value={effInfo}
-                              onInput={(e) => {
-                                const val = Number((e.currentTarget as HTMLInputElement).value);
-                                if (Number.isFinite(val) && val >= 0.01 && val <= 1) {
-                                  updateBoundVibeParam(vid, { infoExtracted: val });
-                                }
-                              }}
+                              onCommit={(val) => updateBoundVibeParam(vid, { infoExtracted: val })}
                             />
-                          </label>
+                          </div>
                         </div>
                       );
                     })}

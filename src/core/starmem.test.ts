@@ -2261,6 +2261,34 @@ K4 | 删除 | 过时
     expect(archive.characters['陆承月']?.aliases).toEqual(['三哥']);
   });
 
+  it('discards stale provider replays and structured thoughts only on a shortened summary copy', () => {
+    const start = '<!-- SJC-start date=2026-12-14 -->';
+    const end = '<!-- SJC-end date=2026-12-14 -->';
+    const mes = [start, '旧正文'.repeat(500), '<summary>旧楼摘要</summary>', end].join('\n');
+    const extra = Object.freeze({
+      native_parts: [{ text: mes }], native_content_blocks: [{ type: 'text', text: mes }],
+      responses_output_items: [{ type: 'message', content: [{ type: 'output_text', text: mes }] }],
+      reasoning: '旧推理', reasoning_blocks: [{ text: '旧推理' }], reasoning_details: [{}], reasoning_signature: 'sig',
+      native: { gemini: { content: { parts: [{ text: mes }] } } }, provider_replay: { text: mes },
+      retained: { nested: true }, model: 'example',
+    });
+    const old = Object.freeze({ mes, extra });
+    const recent = Object.freeze({ mes: mes + '新', extra });
+    const input = Object.freeze([old, { mes: '新问题', is_user: true }, recent]);
+    const original = structuredClone(input);
+    const { messages, prunedCount } = pruneChatMessagesForClassicSummary(input, { keepFullFloors: 2 });
+    expect(prunedCount).toBe(1);
+    expect(messages[0]).not.toBe(old);
+    expect(messages[0]?.mes).toBe([start, end, '<summary>\n旧楼摘要\n</summary>'].join('\n'));
+    expect(messages[0]).toMatchObject({ extra: { retained: extra.retained, model: 'example' } });
+    expect((messages[0] as typeof old).extra).toEqual({ retained: extra.retained, model: 'example' });
+    expect((messages[0] as typeof old).extra.retained).toBe(extra.retained);
+    expect(messages[2]).toBe(recent);
+    expect((messages[2] as typeof recent).extra.native_parts).toBe(extra.native_parts);
+    expect(input).toEqual(original);
+    expect(old.extra).toBe(extra);
+  });
+
   it('supports classic-summary <summary> mode: ignores HTML5 <details><summary>, prunes old floors safely, and syncs to Time Tree without duplicate prompt injection', () => {
     const complexReply = [
       '<!-- SJC-start | date=2026-12-14 | weekday=周一 | time=18:00 -->',

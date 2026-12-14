@@ -392,10 +392,11 @@
 .stm-mem-fold-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   width: 100%;
   min-height: 44px;
-  padding: 6px 0;
+  padding: 7px 0;
   border: 0;
   background: transparent;
   color: var(--mem-ink);
@@ -407,21 +408,24 @@
 }
 
 .stm-mem-fold-head > b {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: calc(100% - 22px);
+  min-width: 0;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.38;
 }
 
 .stm-mem-fold-head > small {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  margin-left: auto;
+  padding-left: 8px;
   text-align: right;
-  margin-left: 8px;
   color: var(--mem-blue);
   font-size: 12px;
   font-weight: 450;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.38;
+  white-space: normal;
+  word-break: break-word;
   min-width: 0;
 }
 
@@ -1830,6 +1834,166 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
   font-size: 12px;
   line-height: 1.48;
   color: var(--mem-sub);
+}
+
+.stm-mem-vis-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--mem-soft);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mem-sub);
+}
+
+.stm-mem-vis-hint strong {
+  font-weight: 600;
+  color: var(--mem-ink);
+}
+
+.stm-mem-inj-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stm-mem-inj-map {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stm-mem-inj-slot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--mem-soft);
+  border-left: 3px solid var(--mem-rule);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.stm-mem-inj-slot.is-starmem {
+  background: var(--mem-tint);
+  border-left-color: var(--mem-blue);
+}
+
+.stm-mem-inj-slot.is-warn {
+  border-left-color: var(--stnd-warn, #d97706);
+}
+
+.stm-mem-inj-slot-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.stm-mem-inj-slot-title {
+  font-weight: 600;
+  color: var(--mem-ink);
+}
+
+.stm-mem-inj-slot.is-starmem .stm-mem-inj-slot-title {
+  color: var(--mem-blue);
+}
+
+.stm-mem-inj-slot-desc {
+  font-size: 11.5px;
+  color: var(--mem-sub);
+}
+
+.stm-mem-inj-slot-tok {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mem-ink);
+  white-space: nowrap;
+}
+
+.stm-mem-inj-sec-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stm-mem-inj-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--mem-ink);
+}
+
+.stm-mem-preset-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--mem-soft);
+  font-size: 12px;
+  line-height: 1.48;
+}
+
+.stm-mem-preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stm-mem-preset-head strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mem-ink);
+}
+
+.stm-mem-preset-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stm-mem-preset-entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--mem-tint);
+  font-size: 11.5px;
+}
+
+.stm-mem-preset-entry b {
+  color: var(--mem-ink);
+  font-weight: 600;
+}
+
+.stm-mem-preset-entry small {
+  color: var(--mem-sub);
+  font-size: 11px;
+}
+
+.stm-mem-preset-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 
