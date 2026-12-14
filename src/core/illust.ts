@@ -10,7 +10,7 @@ import { extractDirectorJsonValue } from './directorTransport';
  * 6. ComfyUI 工作流占位符安全注入。
  */
 import type { NaiGenerationRecord } from './naiHistory';
-import type { AppearanceAnchor, IllustBackendId, IllustConfig, NaiUcPresetId, StyleBoundRecipe, StylePreset } from '../st/st';
+import type { AppearanceAnchor, IllustBackendId, IllustConfig, NaiUcPresetId, StyleBoundRecipe, StyleBoundVibeParam, StylePreset } from '../st/st';
 import {
   buildComicRandomDirectorNote,
   buildDirectorSampleScene,
@@ -499,6 +499,9 @@ export function defaultIllustConfig(): IllustConfig {
     naiUcPreset: 'heavy',
     activeVibeIds: [],
     naiNormalizeVibeStrength: true,
+    vibeAutoBindOnImport: true,
+    vibeAutoApplyBoundStyle: true,
+    vibeAutoSyncParamsToStyle: true,
     extraPositiveTags: '',
     extraNegativeTags: '',
     directorCustomPrompt: '',
@@ -692,7 +695,42 @@ export function normalizeStyleBoundRecipe(raw: unknown): StyleBoundRecipe | unde
     ? normalizeLegacyBuiltinModeId(o.directorModeId.trim())
     : undefined;
   const vibeGroup = typeof o.vibeGroup === 'string' && o.vibeGroup.trim() ? o.vibeGroup.trim() : undefined;
-  if (!sampler && steps === undefined && cfgScale === undefined && !directorModeId && !vibeGroup) {
+  const vibeIds = Array.isArray(o.vibeIds)
+    ? Array.from(new Set(o.vibeIds.map((x) => String(x ?? '').trim()).filter(Boolean)))
+    : [];
+  const rawParams = o.vibeParams && typeof o.vibeParams === 'object' ? (o.vibeParams as Record<string, unknown>) : null;
+  const vibeParams: Record<string, StyleBoundVibeParam> = {};
+  if (rawParams) {
+    for (const [rawVid, rawEntry] of Object.entries(rawParams)) {
+      const vid = rawVid.trim();
+      if (!vid || !rawEntry || typeof rawEntry !== 'object') continue;
+      const e = rawEntry as Record<string, unknown>;
+      const rawStr = Number(e.strength);
+      if (!Number.isFinite(rawStr)) continue;
+      const strength = Math.min(1, Math.max(0, Math.round(rawStr * 100) / 100));
+      const rawInfo = Number(e.infoExtracted);
+      const infoExtracted =
+        e.infoExtracted !== undefined && Number.isFinite(rawInfo)
+          ? Math.min(1, Math.max(0.01, Math.round(rawInfo * 100) / 100))
+          : undefined;
+      vibeParams[vid] = {
+        strength,
+        ...(infoExtracted !== undefined ? { infoExtracted } : {}),
+      };
+    }
+  }
+  const hasVibeParams = Object.keys(vibeParams).length > 0;
+  const normalizeVibeStrength = typeof o.normalizeVibeStrength === 'boolean' ? o.normalizeVibeStrength : undefined;
+  if (
+    !sampler &&
+    steps === undefined &&
+    cfgScale === undefined &&
+    !directorModeId &&
+    !vibeGroup &&
+    !vibeIds.length &&
+    !hasVibeParams &&
+    normalizeVibeStrength === undefined
+  ) {
     return undefined;
   }
   return {
@@ -701,6 +739,9 @@ export function normalizeStyleBoundRecipe(raw: unknown): StyleBoundRecipe | unde
     ...(cfgScale !== undefined ? { cfgScale } : {}),
     ...(directorModeId ? { directorModeId } : {}),
     ...(vibeGroup ? { vibeGroup } : {}),
+    ...(vibeIds.length > 0 ? { vibeIds } : {}),
+    ...(hasVibeParams ? { vibeParams } : {}),
+    ...(normalizeVibeStrength !== undefined ? { normalizeVibeStrength } : {}),
   };
 }
 
@@ -716,7 +757,15 @@ export function formatStyleBoundRecipeSummary(recipe?: StyleBoundRecipe | null):
   if (norm.steps !== undefined) parts.push(`${norm.steps}步`);
   if (norm.cfgScale !== undefined) parts.push(`CFG ${norm.cfgScale}`);
   if (norm.directorModeId) parts.push(`分镜:${norm.directorModeId}`);
-  if (norm.vibeGroup) parts.push(`Vibe组:${norm.vibeGroup}`);
+  const paramCount = norm.vibeParams ? Object.keys(norm.vibeParams).length : 0;
+  if (norm.vibeIds?.length) {
+    parts.push(paramCount > 0 ? `Vibe×${norm.vibeIds.length}(含参数)` : `Vibe×${norm.vibeIds.length}`);
+  } else if (paramCount > 0 && !norm.vibeGroup) {
+    parts.push(`Vibe参数×${paramCount}`);
+  }
+  if (norm.vibeGroup) {
+    parts.push(paramCount > 0 ? `Vibe组:${norm.vibeGroup}(含参数)` : `Vibe组:${norm.vibeGroup}`);
+  }
   return parts.join(' · ');
 }
 

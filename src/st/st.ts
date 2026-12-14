@@ -268,12 +268,25 @@ export interface AppearanceAnchor {
   updatedAt: string;
 }
 
+export interface StyleBoundVibeParam {
+  /** 该画师串下此 Vibe 的专属参考强度 [0, 1] */
+  strength: number;
+  /** 该画师串下此 Vibe 的专属信息提取度 [0.01, 1] */
+  infoExtracted?: number;
+}
+
 export interface StyleBoundRecipe {
   sampler?: string;
   steps?: number;
   cfgScale?: number;
   directorModeId?: string;
   vibeGroup?: string;
+  /** 直接勾选绑定的单张/多张 Vibe ID（与 VibeItem.boundStyleId 双向互通） */
+  vibeIds?: string[];
+  /** 每张绑定 Vibe 在该画师串下的独立参数快照（切换画师串时同时切换 Vibe 种类与每张 Vibe 的强度/提取度） */
+  vibeParams?: Record<string, StyleBoundVibeParam>;
+  /** 该画师串专属的多张 Vibe 强度归一化开关 */
+  normalizeVibeStrength?: boolean;
 }
 
 export interface StylePreset {
@@ -312,6 +325,8 @@ export interface VibeItem {
   infoExtracted?: number;
   /** 可选分组名（保留智绘姬 `vibeGroups` 与柏宝绘分组） */
   group?: string;
+  /** 可选绑定的画师串/画风预设 ID（与 StylePreset.boundRecipe.vibeIds 双向互通） */
+  boundStyleId?: string;
   source?: 'upload' | 'naiv4vibe' | 'baibai' | 'chatu8';
   /** 首次创建或导入时间（ISO 字符串，用于固定卡片展示顺序，避免调参更新 `updatedAt` 时卡片跳到首位） */
   createdAt?: string;
@@ -450,6 +465,12 @@ export interface IllustConfig {
   activeVibeIds?: string[];
   /** 多张 Vibe 强度之和超过 1 时是否自动按比例归一化 */
   naiNormalizeVibeStrength?: boolean;
+  /** 上传图片编码 Vibe 或导入 .naiv4vibe 时，是否自动从原图元数据提取/按同名匹配画师串并建立绑定（默认 true） */
+  vibeAutoBindOnImport?: boolean;
+  /** 点选已绑画师串的 Vibe 或切换已绑 Vibe 的画风预设时，是否自动联动切换另一侧（默认 true；false 时由按钮手动套用） */
+  vibeAutoApplyBoundStyle?: boolean;
+  /** 调整已绑定到当前画师串的 Vibe 强度/提取度时，是否自动将新参数同步保存到当前画师串（默认 true；false 时需点按钮手动覆盖保存） */
+  vibeAutoSyncParamsToStyle?: boolean;
   baibaiImportedAt?: string;
   chatu8ImportedAt?: string;
   /** 是否在启动与切换聊天时自动跟随读取柏宝绘（画师串 / 角色库 / 本聊天角色）；false 时只在手动点同步时读取 */

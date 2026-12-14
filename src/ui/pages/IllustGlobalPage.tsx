@@ -137,6 +137,7 @@ import {
   saveIllustSettingsNow,
   saveStylePreset,
   setActiveDirectorMode,
+  setVibeStrength,
   syncCurrentCardIllustOverride,
   syncDirectorTransportFromChatu8,
   syncFromBaiBaiImage,
@@ -149,6 +150,7 @@ import {
   updateDirectorPresets,
   updateDirectorTransport,
   updateIllustConfig,
+  updateVibeMeta,
   visibleStylePresets,
 } from '../../tools/illust/engine';
 import { openIllustrationLightbox } from '../../tools/illust/inlineMount';
@@ -168,6 +170,11 @@ import { NaiQuotaBar } from '../NaiQuotaBar';
 import { Tag, Toggle } from '../common';
 import { TitleBar } from '../TitleBar';
 import { Section } from './parts';
+import {
+  clampInfoExtracted,
+  clampVibeStrength,
+  resolveBoundVibeIdsForStyle,
+} from '../../core/vibe';
 import { VibeSection } from './VibeSection';
 
 function resolveStyleCoverSrc(previewPath: string | undefined): string {
@@ -710,14 +717,82 @@ export function IllustGlobalPage() {
         </label>
       )}
 
-      {!isGptMode && (
-        <details class={editor ? "sp-im-extra" : "stm-fold"} open={hasStyleBoundRecipe(selectedStyle.boundRecipe)}>
+      {!isGptMode && (() => {
+        const directBoundVibeSet = new Set(
+          editor
+            ? (selectedStyle.boundRecipe?.vibeIds ?? []).filter((vid) => allVibes.some((v) => v.id === vid))
+            : [
+                ...(selectedStyle.boundRecipe?.vibeIds ?? []).filter((vid) => allVibes.some((v) => v.id === vid)),
+                ...allVibes.filter((v) => v.boundStyleId === selectedStyle.id).map((v) => v.id),
+              ],
+        );
+        const effectiveBoundVibeIds = resolveBoundVibeIdsForStyle(selectedStyle, allVibes);
+        const curVibeParams = selectedStyle.boundRecipe?.vibeParams ?? {};
+        const toggleBoundSingleVibe = (vid: string) => {
+          const removing = directBoundVibeSet.has(vid);
+          const nextIds = removing
+            ? Array.from(directBoundVibeSet).filter((x) => x !== vid)
+            : [...Array.from(directBoundVibeSet), vid];
+          const nextParams = { ...curVibeParams };
+          if (removing) {
+            delete nextParams[vid];
+          } else if (!nextParams[vid]) {
+            const targetVibe = allVibes.find((v) => v.id === vid);
+            if (targetVibe) {
+              nextParams[vid] = {
+                strength: clampVibeStrength(targetVibe.strength),
+                infoExtracted: clampInfoExtracted(targetVibe.infoExtracted, 1),
+              };
+            }
+          }
+          changeStyle({
+            ...selectedStyle,
+            boundRecipe: {
+              ...selectedStyle.boundRecipe,
+              vibeIds: nextIds.length > 0 ? nextIds : undefined,
+              vibeParams: Object.keys(nextParams).length > 0 ? nextParams : undefined,
+            },
+          });
+        };
+        const updateBoundVibeParam = (vid: string, patch: { strength?: number; infoExtracted?: number }) => {
+          const targetVibe = allVibes.find((v) => v.id === vid);
+          const prev = curVibeParams[vid] ?? {
+            strength: clampVibeStrength(targetVibe?.strength, 0.6),
+            infoExtracted: clampInfoExtracted(targetVibe?.infoExtracted, 1),
+          };
+          const nextEntry = {
+            strength: patch.strength !== undefined ? clampVibeStrength(patch.strength, prev.strength) : prev.strength,
+            infoExtracted:
+              patch.infoExtracted !== undefined
+                ? clampInfoExtracted(patch.infoExtracted, prev.infoExtracted ?? 1)
+                : prev.infoExtracted,
+          };
+          changeStyle({
+            ...selectedStyle,
+            boundRecipe: {
+              ...selectedStyle.boundRecipe,
+              vibeParams: {
+                ...curVibeParams,
+                [vid]: nextEntry,
+              },
+            },
+          });
+          if (isCurEditing && !editor) {
+            if (patch.strength !== undefined) setVibeStrength(vid, nextEntry.strength);
+            if (patch.infoExtracted !== undefined) updateVibeMeta(vid, { infoExtracted: nextEntry.infoExtracted });
+          }
+        };
+        return (
+        <details class={editor ? "sp-im-extra" : "stm-fold"} open={hasStyleBoundRecipe(selectedStyle.boundRecipe) || directBoundVibeSet.size > 0}>
           <summary>
             <span class="stm-fold-lead">
               {!editor && <i class="fa-solid fa-chevron-right stm-fold-chev" />} {editor ? '绑定专属配方' : '绑定专属配方（切到此画风时自动套用参数 / 分镜 / Vibe）'}
             </span>
             <span class="stm-fold-meta">
-              {formatStyleBoundRecipeSummary(selectedStyle.boundRecipe) || '未绑定'}
+              {formatStyleBoundRecipeSummary({
+                ...selectedStyle.boundRecipe,
+                ...(directBoundVibeSet.size > 0 ? { vibeIds: Array.from(directBoundVibeSet) } : {}),
+              }) || '未绑定'}
             </span>
           </summary>
           <div class={editor ? "sp-im-recipe" : "stm-fold-body"}>
@@ -743,7 +818,50 @@ export function IllustGlobalPage() {
                 >
                   一键记录当前参数与分镜
                 </button>
-                {hasStyleBoundRecipe(selectedStyle.boundRecipe) && (
+                {vibes.length > 0 && (
+                  <button
+                    type="button"
+                    class="stn-linkbtn"
+                    onClick={() => {
+                      const snapParams = Object.fromEntries(
+                        vibes.map((v) => [
+                          v.id,
+                          {
+                            strength: clampVibeStrength(v.strength),
+                            infoExtracted: clampInfoExtracted(v.infoExtracted, 1),
+                          },
+                        ]),
+                      );
+                      changeStyle({
+                        ...selectedStyle,
+                        boundRecipe: {
+                          ...selectedStyle.boundRecipe,
+                          vibeIds: vibes.map((v) => v.id),
+                          vibeParams: snapParams,
+                          normalizeVibeStrength: cfg.naiNormalizeVibeStrength !== false,
+                        },
+                      });
+                      if (!editor) {
+                        toast(
+                          'success',
+                          `已将当前叠加的 ${vibes.length} 张 Vibe 种类与各自强度/提取度统一绑定至「${selectedStyle.name}」`,
+                        );
+                      }
+                    }}
+                  >
+                    记录当前 Vibe 与参数 ({vibes.length})
+                  </button>
+                )}
+                {effectiveBoundVibeIds.length > 0 && cfg.vibeAutoApplyBoundStyle === false && !editor && (
+                  <button
+                    type="button"
+                    class="stn-linkbtn"
+                    onClick={() => activateStylePreset(selectedStyle.id, { forceApplyVibes: true })}
+                  >
+                    立即套用绑定 Vibe
+                  </button>
+                )}
+                {(hasStyleBoundRecipe(selectedStyle.boundRecipe) || directBoundVibeSet.size > 0) && (
                   <button
                     type="button"
                     class="stn-linkbtn danger"
@@ -882,9 +1000,134 @@ export function IllustGlobalPage() {
                 )}
               </label>
             </div>
+            {allVibes.length > 0 && (
+              <div class="stn-field" style={{ marginTop: '8px' }}>
+                <span class="stn-field-head">
+                  <span class="stn-field-label">绑定具体 Vibe（可多选 · 与 Vibe 库双向同步）</span>
+                  <span class="stm-sec-act-group">
+                    <small class="stn-muted">已选 {directBoundVibeSet.size} / {allVibes.length} 张</small>
+                    {directBoundVibeSet.size > 0 && (
+                      <button
+                        type="button"
+                        class="stn-linkbtn"
+                        onClick={() =>
+                          changeStyle({
+                            ...selectedStyle,
+                            boundRecipe: {
+                              ...selectedStyle.boundRecipe,
+                              vibeIds: undefined,
+                              vibeParams: undefined,
+                              normalizeVibeStrength: undefined,
+                            },
+                          })
+                        }
+                      >
+                        清空所选 Vibe
+                      </button>
+                    )}
+                  </span>
+                </span>
+                <div class="stm-style-vibe-pick-grid" role="group" aria-label="勾选绑定具体 Vibe">
+                  {allVibes.map((v) => {
+                    const checked = directBoundVibeSet.has(v.id);
+                    const vThumb = v.thumbnailPath
+                      ? (v.thumbnailPath.startsWith('data:') || v.thumbnailPath.startsWith('http') || v.thumbnailPath.startsWith('/') ? v.thumbnailPath : `/${v.thumbnailPath}`)
+                      : '';
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        class={`stm-style-vibe-pick-chip ${checked ? 'is-checked' : ''}`}
+                        aria-pressed={checked}
+                        onClick={() => toggleBoundSingleVibe(v.id)}
+                        title={`${v.name}（强度 ${v.strength.toFixed(2)}${v.group ? ` · 分组 ${v.group}` : ''}）`}
+                      >
+                        {vThumb ? (
+                          <img src={vThumb} alt="" loading="lazy" />
+                        ) : (
+                          <i class="fa-solid fa-palette" />
+                        )}
+                        <span class="stm-style-vibe-pick-name">{v.name}</span>
+                        {checked && <i class="fa-solid fa-check stm-style-vibe-pick-ok" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {effectiveBoundVibeIds.length > 0 && (
+                  <div class="stm-style-vibe-param-list">
+                    <div class="stm-style-vibe-param-head">
+                      <small class="stn-muted">
+                        此画风专属单张 Vibe 参数（切到此画师串时自动同时还原种类与以下强度 / 提取度）：
+                      </small>
+                    </div>
+                    {effectiveBoundVibeIds.map((vid) => {
+                      const v = allVibes.find((item) => item.id === vid);
+                      if (!v) return null;
+                      const saved = curVibeParams[vid];
+                      const effStr = clampVibeStrength(saved?.strength, v.strength);
+                      const effInfo = clampInfoExtracted(saved?.infoExtracted, v.infoExtracted ?? 1);
+                      return (
+                        <div key={`param_${vid}`} class="stm-style-vibe-param-row">
+                          <span class="stm-style-vibe-param-name" title={v.name}>{v.name}</span>
+                          <label class="stm-style-vibe-param-ctrl">
+                            <span>强度</span>
+                            <input
+                              type="range"
+                              min={0.01}
+                              max={1}
+                              step={0.01}
+                              value={effStr}
+                              onInput={(e) =>
+                                updateBoundVibeParam(vid, { strength: Number((e.currentTarget as HTMLInputElement).value) })
+                              }
+                            />
+                            <input
+                              type="number"
+                              min={0.01}
+                              max={1}
+                              step={0.01}
+                              class="stm-vibe-str-input"
+                              value={effStr}
+                              onInput={(e) => {
+                                const val = Number((e.currentTarget as HTMLInputElement).value);
+                                if (Number.isFinite(val) && val >= 0.01 && val <= 1) {
+                                  updateBoundVibeParam(vid, { strength: val });
+                                }
+                              }}
+                            />
+                          </label>
+                          <label
+                            class="stm-style-vibe-param-info"
+                            title={v.hasImage ? '此画风下的专属信息提取度（0.01 ~ 1.00，按提取度多槽缓存免重扣点数）' : '此 Vibe 文件不含原图，提取度已固化在预编码中'}
+                          >
+                            <span>提取</span>
+                            <input
+                              type="number"
+                              min={0.01}
+                              max={1}
+                              step={0.01}
+                              disabled={!v.hasImage}
+                              class="stm-vibe-str-input"
+                              value={effInfo}
+                              onInput={(e) => {
+                                const val = Number((e.currentTarget as HTMLInputElement).value);
+                                if (Number.isFinite(val) && val >= 0.01 && val <= 1) {
+                                  updateBoundVibeParam(vid, { infoExtracted: val });
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </details>
-      )}
+        );
+      })()}
     </>;
   };
 

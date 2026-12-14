@@ -40,8 +40,10 @@ export interface NaiVibeData {
   image: string;
   /** 缩略图 Data URL（如 data:image/webp;base64,...） */
   thumbnail: string;
-  /** 按 `vibeModelKey` 索引的预编码结果 */
+  /** 按 `vibeModelKey` 索引的当前默认预编码结果 */
   encodings: NaiVibeEncodings;
+  /** 按 `${vibeModelKey}@${infoExtracted.toFixed(2)}` 缓存的多提取度编码池（不同画师串为同一 Vibe 绑定不同提取度时来回切换零重编） */
+  encodingsByInfo?: NaiVibeEncodings;
 }
 
 /**
@@ -144,6 +146,14 @@ export function vibeFingerprint(encodings: NaiVibeEncodings, rawImage = ''): str
   return `empty:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export interface EmbeddedVibeBoundStyle {
+  id?: string;
+  name: string;
+  prefixTags: string;
+  suffixTags?: string;
+  negativeTags?: string;
+}
+
 export interface ParsedNaiv4vibe {
   name: string;
   image: string;
@@ -151,6 +161,24 @@ export interface ParsedNaiv4vibe {
   encodings: NaiVibeEncodings;
   strength: number;
   infoExtracted: number;
+  boundStyle?: EmbeddedVibeBoundStyle;
+}
+
+function parseEmbeddedVibeBoundStyle(raw: unknown): EmbeddedVibeBoundStyle | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const name = typeof o.name === 'string' ? o.name.trim() : '';
+  const prefixTags = typeof o.prefixTags === 'string' ? o.prefixTags.trim() : '';
+  const suffixTags = typeof o.suffixTags === 'string' ? o.suffixTags.trim() : '';
+  const negativeTags = typeof o.negativeTags === 'string' ? o.negativeTags.trim() : '';
+  if (!name && !prefixTags && !suffixTags) return undefined;
+  return {
+    ...(typeof o.id === 'string' && o.id.trim() ? { id: o.id.trim() } : {}),
+    name: name || '绑定画风',
+    prefixTags,
+    ...(suffixTags ? { suffixTags } : {}),
+    ...(negativeTags ? { negativeTags } : {}),
+  };
 }
 
 function parseSingleVibeObject(obj: Record<string, unknown>, fallbackName = '导入的 Vibe'): ParsedNaiv4vibe {
@@ -186,6 +214,7 @@ function parseSingleVibeObject(obj: Record<string, unknown>, fallbackName = '导
 
   const importInfo = (obj.importInfo && typeof obj.importInfo === 'object' ? obj.importInfo : {}) as Record<string, unknown>;
   const rawName = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : fallbackName;
+  const boundStyle = parseEmbeddedVibeBoundStyle(importInfo.starmapBoundStyle ?? obj.starmapBoundStyle);
 
   return {
     name: rawName,
@@ -194,6 +223,7 @@ function parseSingleVibeObject(obj: Record<string, unknown>, fallbackName = '导
     encodings,
     strength: clampVibeStrength(importInfo.strength, DEFAULT_VIBE_STRENGTH),
     infoExtracted: clampInfoExtracted(importInfo.information_extracted, 1),
+    ...(boundStyle ? { boundStyle } : {}),
   };
 }
 
@@ -234,8 +264,12 @@ export function parseNaiv4vibePayload(rawText: string, fileBaseName = ''): Parse
   throw new Error('不是 NovelAI Vibe 文件（缺少 novelai-vibe-transfer 标识）');
 }
 
-/** 导出与 NovelAI 官网 / 柏宝绘 / 智绘姬互通的 `.naiv4vibe` JSON 字符串 */
-export function buildNaiv4vibeJson(vibe: Pick<VibeItem, 'id' | 'name' | 'strength' | 'infoExtracted'>, data: NaiVibeData): string {
+/** 导出与 NovelAI 官网 / 柏宝绘 / 智绘姬互通的 `.naiv4vibe` JSON 字符串（若该 Vibe 绑定了画师串，一并附带兼容元数据以便跨端无损导入还原） */
+export function buildNaiv4vibeJson(
+  vibe: Pick<VibeItem, 'id' | 'name' | 'strength' | 'infoExtracted'>,
+  data: NaiVibeData,
+  boundStyle?: Pick<StylePreset, 'id' | 'name' | 'prefixTags' | 'suffixTags' | 'negativeTags'> | null,
+): string {
   const encodings: Record<string, unknown> = {};
   for (const [modelKey, enc] of Object.entries(data.encodings ?? {})) {
     if (!enc?.encoding) continue;
@@ -246,6 +280,15 @@ export function buildNaiv4vibeJson(vibe: Pick<VibeItem, 'id' | 'name' | 'strengt
       },
     };
   }
+  const cleanBound = boundStyle
+    ? parseEmbeddedVibeBoundStyle({
+        id: boundStyle.id,
+        name: boundStyle.name,
+        prefixTags: boundStyle.prefixTags,
+        suffixTags: boundStyle.suffixTags,
+        negativeTags: boundStyle.negativeTags,
+      })
+    : undefined;
   return JSON.stringify(
     {
       identifier: 'novelai-vibe-transfer',
@@ -261,6 +304,7 @@ export function buildNaiv4vibeJson(vibe: Pick<VibeItem, 'id' | 'name' | 'strengt
         model: Object.keys(data.encodings ?? {})[0] ?? 'v4-5full',
         information_extracted: clampInfoExtracted(vibe.infoExtracted, 1),
         strength: clampVibeStrength(vibe.strength),
+        ...(cleanBound ? { starmapBoundStyle: cleanBound } : {}),
       },
     },
     null,
@@ -356,7 +400,18 @@ export function applyVibesToNaiParameters(
   const picked: VibeItem[] = [];
 
   for (const v of active) {
-    const enc = opts.dataById.get(v.id)?.encodings?.[modelKey];
+    const d = opts.dataById.get(v.id);
+    const wantedInfo = clampInfoExtracted(v.infoExtracted, 1);
+    const infoCacheKey = `${modelKey}@${wantedInfo.toFixed(2)}`;
+    const exactInfoEnc = d?.encodingsByInfo?.[infoCacheKey];
+    const defaultEnc = d?.encodings?.[modelKey];
+    const enc =
+      exactInfoEnc?.encoding
+        ? exactInfoEnc
+        : defaultEnc?.encoding &&
+            (defaultEnc.extractionUnknown || Math.abs(clampInfoExtracted(defaultEnc.infoExtracted, 1) - wantedInfo) < 0.005 || !d?.image)
+          ? defaultEnc
+          : defaultEnc;
     if (!enc?.encoding) {
       skipped.push({ name: v.name, reason: `缺少 ${modelKey} 模型编码` });
       continue;
@@ -797,4 +852,237 @@ export function extractChatu8MigrationData(chatu8Raw: unknown): Chatu8MigrationB
       activeMode: mode,
     },
   };
+}
+
+// ------------------------------------------------ Vibe ↔ 画师串双向绑定与智能自动配对纯逻辑 ---
+
+const GENERIC_STYLE_MATCH_STOPWORDS = new Set([
+  'default',
+  'custom',
+  'builtin',
+  'nai',
+  'novelai',
+  'vibe',
+  'style',
+  'artist',
+  '默认',
+  '内置',
+  '自建',
+  '画风',
+  '画师',
+  '画师串',
+  '预设',
+  '参考',
+  '氛围',
+  '默认画风',
+  '默认画师串',
+  '柏宝绘画师串',
+]);
+
+const GENERIC_NAI_QUALITY_BOILERPLATE = new Set([
+  'masterpiece',
+  'best quality',
+  'very aesthetic',
+  'amazing quality',
+  'great quality',
+  'absurdres',
+  'highres',
+  'ultra-detailed',
+  'extremely detailed',
+  'newest',
+  'recent',
+]);
+
+/** 判断某条画风预设是否适用于 NovelAI Vibe 绑定（排除纯 GPT 自然语言画风项） */
+export function isNaiCompatibleStyleForVibe(style: Pick<StylePreset, 'id' | 'source'>): boolean {
+  const id = String(style.id ?? '').trim();
+  return Boolean(id) && style.source !== 'gpt' && !id.startsWith('gpt-') && !id.startsWith('gpt_');
+}
+
+/** 归一化 Vibe 名称 / 分组名 / 画风预设名以便自动同名配对 */
+export function normalizeVibeStyleMatchKey(raw: string): string {
+  let s = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.(?:naiv4vibebundle|naiv4vibe|png|webp|jpe?g|json)$/i, '');
+  // 去掉末尾常见的序号、副本、vibe 后缀（如 `_vibe1`、`#2`、`(副本)`、`· 画风`）
+  s = s
+    .replace(/(?:[\s_\-·•]*(?:vibe|氛围参考|参考氛围|氛围|画风|画师串))?(?:[\s_\-·•]*(?:#\d+|\(\d+\)|（\d+）|\[\d+\]|(?<=[^\d])\d+|\(副本\)|（副本）))*$/gi, '')
+    .replace(/[\s_\-·•【】\[\]()（）《》「」『』:：,，.。/\\|]+/g, '')
+    .trim();
+  return s;
+}
+
+function isSpecificEnoughMatchKey(key: string): boolean {
+  if (!key || GENERIC_STYLE_MATCH_STOPWORDS.has(key)) return false;
+  const hasCjk = /[\u4e00-\u9fff]/.test(key);
+  return hasCjk ? key.length >= 2 : key.length >= 4;
+}
+
+/**
+ * 按 Vibe 名称或所属分组名在现有画师串库中自动匹配最契合的画风预设：
+ * 1. 名称归一化精确相等优先；
+ * 2. 分组名归一化精确相等次之；
+ * 3. 非泛化词的最长包含匹配兜底（如 `乙女二5.0_vibe1` 自动配对 `乙女二5.0`，且优先于 `乙女二`）。
+ */
+export function matchStylePresetForVibeName(
+  vibeName: string,
+  vibeGroup: string | undefined,
+  styles: ReadonlyArray<StylePreset>,
+): StylePreset | null {
+  const candidates = styles.filter(isNaiCompatibleStyleForVibe);
+  if (!candidates.length) return null;
+
+  const vKey = normalizeVibeStyleMatchKey(vibeName);
+  const gKey = normalizeVibeStyleMatchKey(vibeGroup || '');
+  if (!vKey && !gKey) return null;
+
+  const keyed = candidates
+    .map((style) => ({ style, key: normalizeVibeStyleMatchKey(style.name) }))
+    .filter((item) => Boolean(item.key));
+
+  if (vKey) {
+    const exactName = keyed.find((item) => item.key === vKey);
+    if (exactName) return exactName.style;
+  }
+  if (gKey) {
+    const exactGroup = keyed.find((item) => item.key === gKey);
+    if (exactGroup) return exactGroup.style;
+  }
+
+  let best: { style: StylePreset; score: number } | null = null;
+  for (const item of keyed) {
+    if (!isSpecificEnoughMatchKey(item.key)) continue;
+    let score = 0;
+    if (vKey && isSpecificEnoughMatchKey(vKey)) {
+      if (vKey.includes(item.key)) score = Math.max(score, 100 + item.key.length);
+      else if (item.key.includes(vKey)) score = Math.max(score, 60 + vKey.length);
+    }
+    if (gKey && isSpecificEnoughMatchKey(gKey)) {
+      if (gKey.includes(item.key)) score = Math.max(score, 90 + item.key.length);
+      else if (item.key.includes(gKey)) score = Math.max(score, 50 + gKey.length);
+    }
+    if (score > 0 && (!best || score > best.score)) {
+      best = { style: item.style, score };
+    }
+  }
+  return best?.style ?? null;
+}
+
+function splitTopLevelStyleTokens(raw: string): string[] {
+  const s = String(raw ?? '').trim();
+  if (!s) return [];
+  const out: string[] = [];
+  let cur = '';
+  let inWeightBlock = false;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === ':' && s[i + 1] === ':') {
+      const before = cur.trim();
+      if (!inWeightBlock && /(?:^|[,，]\s*)-?\d+(?:\.\d+)?$/.test(before)) {
+        inWeightBlock = true;
+      } else if (inWeightBlock) {
+        inWeightBlock = false;
+      }
+      cur += '::';
+      i++;
+      continue;
+    }
+    if (!inWeightBlock && (s[i] === ',' || s[i] === '，' || s[i] === '\n')) {
+      const token = cur.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (token) out.push(token);
+      cur = '';
+      continue;
+    }
+    cur += s[i];
+  }
+  const tail = cur.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (tail) out.push(tail);
+  return out;
+}
+
+/** 归一化画师串 Tag 序列指纹（完整保留 NAI `0.8::artist:a, artist:b::` 权重块不被逗号切碎） */
+export function canonicalizeArtistTagsKey(raw: string): string {
+  return splitTopLevelStyleTokens(raw).join('|');
+}
+
+/** 判断从原图元数据拆出的画风建议是否真的包含有效画师串或特征画风词（排除仅有官方通用质量词的空壳） */
+export function hasExtractableStyleFromMeta(
+  suggestion: { prefixTags?: string; suffixTags?: string } | null | undefined,
+): boolean {
+  if (!suggestion) return false;
+  if (splitTopLevelStyleTokens(suggestion.prefixTags ?? '').length > 0) return true;
+  const suffixTokens = splitTopLevelStyleTokens(suggestion.suffixTags ?? '').filter(
+    (t) => !GENERIC_NAI_QUALITY_BOILERPLATE.has(t.replace(/^[\[{]+|[\]}]+$/g, '').trim()),
+  );
+  return suffixTokens.length >= 2;
+}
+
+/** 用原图提取出的画师串/质量词在现有画风库中查重匹配，命中时直接复用绑定而不重复新建预设 */
+export function matchStylePresetByExtractedTags(
+  suggestion: { prefixTags?: string; suffixTags?: string },
+  styles: ReadonlyArray<StylePreset>,
+): StylePreset | null {
+  const candidates = styles.filter(isNaiCompatibleStyleForVibe);
+  const pTokens = splitTopLevelStyleTokens(suggestion.prefixTags ?? '');
+  const pKey = pTokens.join('|');
+
+  if (pKey) {
+    for (const s of candidates) {
+      if (canonicalizeArtistTagsKey(s.prefixTags) === pKey) return s;
+    }
+    if (pTokens.length >= 2) {
+      const sortedKey = [...pTokens].sort().join('|');
+      for (const s of candidates) {
+        const st = splitTopLevelStyleTokens(s.prefixTags);
+        if (st.length === pTokens.length && [...st].sort().join('|') === sortedKey) return s;
+      }
+    }
+    return null;
+  }
+
+  const sTokens = splitTopLevelStyleTokens(suggestion.suffixTags ?? '');
+  const sKey = sTokens.join('|');
+  if (sTokens.length >= 3) {
+    for (const s of candidates) {
+      if (!s.prefixTags.trim() && canonicalizeArtistTagsKey(s.suffixTags ?? '') === sKey) {
+        return s;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 汇总某套画风预设当前绑定的全部有效 Vibe ID（双向互通合并）：
+ * 1. `style.boundRecipe.vibeIds` 直接勾选的 Vibe；
+ * 2. Vibe 库中 `vibe.boundStyleId === style.id` 反向绑定的 Vibe；
+ * 3. `style.boundRecipe.vibeGroup` 同名分组下的 Vibe。
+ */
+export function resolveBoundVibeIdsForStyle(
+  style: Pick<StylePreset, 'id' | 'boundRecipe'>,
+  allVibes: ReadonlyArray<Pick<VibeItem, 'id' | 'group' | 'boundStyleId'>>,
+): string[] {
+  const byId = new Map(allVibes.map((v) => [v.id, v]));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (id: string) => {
+    if (id && byId.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  };
+
+  for (const id of style.boundRecipe?.vibeIds ?? []) {
+    push(id);
+  }
+  for (const v of allVibes) {
+    if (v.boundStyleId === style.id) push(v.id);
+  }
+  const grp = (style.boundRecipe?.vibeGroup ?? '').trim().toLowerCase();
+  if (grp) {
+    for (const v of allVibes) {
+      if ((v.group ?? '').trim().toLowerCase() === grp) push(v.id);
+    }
+  }
+  return out;
 }

@@ -1730,6 +1730,99 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
   overflow-wrap: anywhere;
 }
 
+.stm-mem-guide-num.is-done {
+  background: var(--mem-blue);
+  color: #ffffff;
+}
+
+.stm-mem-guide-next {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--mem-soft);
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--mem-ink);
+}
+
+.stm-mem-guide-cond {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--mem-tint);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mem-ink);
+}
+
+.stm-mem-extract-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mem-rule);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--mem-sub);
+}
+
+.stm-mem-extract-head {
+  font-weight: 550;
+  color: var(--mem-ink);
+}
+
+.stm-mem-pill.is-click-chip {
+  border: 0;
+  cursor: pointer;
+  color: var(--mem-blue);
+  background: var(--mem-tint);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  transition: filter 0.14s ease;
+}
+
+.stm-mem-pill.is-click-chip:hover {
+  filter: brightness(1.06);
+}
+
+.stm-mem-rel-time {
+  flex: none;
+  font-size: 11px;
+  color: var(--mem-blue);
+  white-space: nowrap;
+}
+
+.stm-mem-row-detail.is-col {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.stm-mem-adv-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+.stm-mem-recall-headline {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--mem-ink);
+}
+
+.stm-mem-recall-calm {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--mem-soft);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--mem-sub);
+}
+
+
 
 
 

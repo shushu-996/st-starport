@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   applyVibesToNaiParameters,
   buildNaiv4vibeJson,
+  canonicalizeArtistTagsKey,
   checkVibeCompatibility,
   clampInfoExtracted,
   clampVibeStrength,
   extractChatu8MigrationData,
+  hasExtractableStyleFromMeta,
+  matchStylePresetByExtractedTags,
+  matchStylePresetForVibeName,
   naiSupportsVibes,
   parseNaiv4vibePayload,
+  resolveBoundVibeIdsForStyle,
   sortVibeItems,
   vibeFingerprint,
   vibeModelKey,
@@ -15,6 +20,13 @@ import {
   type NaiVibeData,
   type VibeItem,
 } from './vibe';
+import {
+  buildStylePresetsJsonExport,
+  formatStyleBoundRecipeSummary,
+  normalizeStyleBoundRecipe,
+  parseStylePresetsJsonImport,
+} from './illust';
+import type { StylePreset } from '../st/st';
 
 describe('vibe protocol & st-chatu8 (智绘姬) migration', () => {
   it('clamps vibe strength and infoExtracted at 0.01 fine precision without forcing 0.05 multiples', () => {
@@ -288,5 +300,208 @@ describe('vibe protocol & st-chatu8 (智绘姬) migration', () => {
     expect(bundle.illustPatch.oaiApiUrl).toBe('https://llm.windfarbey.cc.cd/v1');
     expect(bundle.illustPatch.directorModel).toBe('deepseek-v3');
     expect(vibeFingerprint({ 'v4-5full': { encoding: 'ABC', infoExtracted: 1 } })).toBe('v4-5full:ABC');
+  });
+});
+
+describe('vibe <-> artist style preset bidirectional binding & auto-matching', () => {
+  const sampleStyles: StylePreset[] = [
+    {
+      id: 'style_otome_2',
+      name: '乙女二',
+      prefixTags: '0.7::artist:ask_(askzy)::',
+      suffixTags: 'masterpiece, best quality',
+      negativeTags: 'lowres',
+      source: 'custom',
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    },
+    {
+      id: 'style_otome_5',
+      name: '乙女二5.0',
+      prefixTags: '0.8::artist:ask_(askzy), artist:rella::, {nnmbpx}',
+      suffixTags: 'masterpiece, best quality, delicate lighting',
+      negativeTags: 'lowres, bad hands',
+      source: 'custom',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+    },
+    {
+      id: 'style_kr_cold',
+      name: '韩漫冷调',
+      prefixTags: '1.1::artist:ciloranko::',
+      suffixTags: 'cinematic shadow, cool palette',
+      negativeTags: 'lowres',
+      source: 'baibai',
+      updatedAt: '2026-12-12T00:00:00.000Z',
+    },
+    {
+      id: 'gpt-webtoon',
+      name: '乙女二5.0',
+      prefixTags: 'natural Korean webtoon style',
+      negativeTags: '',
+      source: 'gpt',
+      updatedAt: '2026-12-12T00:00:00.000Z',
+    },
+  ];
+
+  it('matches style presets by exact name, group name, and longest specific name while ignoring GPT presets & stopwords', () => {
+    // Exact name match (and skips GPT preset even if named identically)
+    expect(matchStylePresetForVibeName('乙女二5.0.naiv4vibe', '', sampleStyles)?.id).toBe('style_otome_5');
+    // Longest specific match ('乙女二5.0_vibe1' -> '乙女二5.0' instead of '乙女二')
+    expect(matchStylePresetForVibeName('乙女二5.0_vibe1', '', sampleStyles)?.id).toBe('style_otome_5');
+    // Group match when Vibe name itself is generic
+    expect(matchStylePresetForVibeName('参考图 #1', '韩漫冷调', sampleStyles)?.id).toBe('style_kr_cold');
+    // Rejects generic stopwords without false positives
+    expect(matchStylePresetForVibeName('默认 Vibe', '画师串', sampleStyles)).toBeNull();
+  });
+
+  it('preserves NAI :: weight blocks when matching artist tags extracted from reference image metadata', () => {
+    expect(
+      canonicalizeArtistTagsKey(' 0.8::artist:ask_(askzy),  artist:rella:: , {nnmbpx} '),
+    ).toBe('0.8::artist:ask_(askzy), artist:rella::|{nnmbpx}');
+
+    const hit = matchStylePresetByExtractedTags(
+      { prefixTags: '0.8::artist:ask_(askzy), artist:rella::, {nnmbpx}', suffixTags: 'masterpiece' },
+      sampleStyles,
+    );
+    expect(hit?.id).toBe('style_otome_5');
+
+    // Pure NAI quality boilerplate without artist or distinct style tags should not trigger noisy preset creation
+    expect(hasExtractableStyleFromMeta({ prefixTags: '', suffixTags: 'masterpiece, best quality, very aesthetic' })).toBe(false);
+    expect(hasExtractableStyleFromMeta({ prefixTags: 'artist:mika_pikazo', suffixTags: 'masterpiece' })).toBe(true);
+    expect(hasExtractableStyleFromMeta({ prefixTags: '', suffixTags: 'masterpiece, watercolor texture, soft pastel impasto' })).toBe(true);
+  });
+
+  it('normalizes StyleBoundRecipe.vibeIds, formats summary, and round-trips through style JSON & .naiv4vibe exports', () => {
+    const norm = normalizeStyleBoundRecipe({
+      steps: 28,
+      vibeIds: ['vibe_a', 'vibe_b', 'vibe_a', '  '],
+      vibeGroup: '冷光组',
+    });
+    expect(norm).toEqual({
+      steps: 28,
+      vibeIds: ['vibe_a', 'vibe_b'],
+      vibeGroup: '冷光组',
+    });
+    expect(formatStyleBoundRecipeSummary(norm)).toBe('28步 · Vibe×2 · Vibe组:冷光组');
+
+    const normWithParams = normalizeStyleBoundRecipe({
+      steps: 28,
+      vibeIds: ['vibe_a', 'vibe_b'],
+      vibeParams: {
+        vibe_a: { strength: 0.42, infoExtracted: 0.65 },
+        vibe_b: { strength: 0.28, infoExtracted: 1 },
+      },
+      normalizeVibeStrength: false,
+    });
+    expect(normWithParams).toEqual({
+      steps: 28,
+      vibeIds: ['vibe_a', 'vibe_b'],
+      vibeParams: {
+        vibe_a: { strength: 0.42, infoExtracted: 0.65 },
+        vibe_b: { strength: 0.28, infoExtracted: 1 },
+      },
+      normalizeVibeStrength: false,
+    });
+    expect(formatStyleBoundRecipeSummary(normWithParams)).toBe('28步 · Vibe×2(含参数)');
+
+    const exportedStyles = buildStylePresetsJsonExport([
+      { ...sampleStyles[1], boundRecipe: normWithParams },
+    ]);
+    const reimportedStyles = parseStylePresetsJsonImport(exportedStyles);
+    expect(reimportedStyles[0].boundRecipe?.vibeIds).toEqual(['vibe_a', 'vibe_b']);
+    expect(reimportedStyles[0].boundRecipe?.vibeParams).toEqual({
+      vibe_a: { strength: 0.42, infoExtracted: 0.65 },
+      vibe_b: { strength: 0.28, infoExtracted: 1 },
+    });
+    expect(reimportedStyles[0].boundRecipe?.normalizeVibeStrength).toBe(false);
+
+    // .naiv4vibe round-trip with boundStyle metadata
+    const vibeJson = buildNaiv4vibeJson(
+      { id: 'vibe_a', name: '冷调参考', strength: 0.52, infoExtracted: 0.85 },
+      { image: '', thumbnail: '', encodings: { 'v4-5full': { encoding: 'ENC_DATA', infoExtracted: 0.85 } } },
+      sampleStyles[2],
+    );
+    const parsedVibes = parseNaiv4vibePayload(vibeJson, '冷调参考.naiv4vibe');
+    expect(parsedVibes).toHaveLength(1);
+    expect(parsedVibes[0].boundStyle).toMatchObject({
+      id: 'style_kr_cold',
+      name: '韩漫冷调',
+      prefixTags: '1.1::artist:ciloranko::',
+    });
+  });
+
+  it('merges direct vibeIds, reverse VibeItem.boundStyleId, and vibeGroup in resolveBoundVibeIdsForStyle', () => {
+    const allVibes: Array<Pick<VibeItem, 'id' | 'group' | 'boundStyleId'>> = [
+      { id: 'v1', group: '', boundStyleId: undefined },
+      { id: 'v2', group: '', boundStyleId: 'style_otome_5' },
+      { id: 'v3', group: '专属组', boundStyleId: undefined },
+      { id: 'v4', group: '其他组', boundStyleId: 'style_kr_cold' },
+    ];
+    const resolved = resolveBoundVibeIdsForStyle(
+      {
+        id: 'style_otome_5',
+        boundRecipe: { vibeIds: ['v1', 'v_deleted', 'v2'], vibeGroup: '专属组' },
+      },
+      allVibes,
+    );
+    expect(resolved).toEqual(['v1', 'v2', 'v3']);
+  });
+
+  it('selects exact per-style extraction encoding from encodingsByInfo when the same Vibe is shared across styles with different parameters', () => {
+    const sharedVibeData: NaiVibeData = {
+      image: 'RAW_BASE64',
+      thumbnail: '',
+      encodings: { 'v4-5full': { encoding: 'ENC_AT_100', infoExtracted: 1 } },
+      encodingsByInfo: {
+        'v4-5full@1.00': { encoding: 'ENC_AT_100', infoExtracted: 1 },
+        'v4-5full@0.55': { encoding: 'ENC_AT_055', infoExtracted: 0.55 },
+      },
+    };
+    const dataMap = new Map<string, NaiVibeData>([['v_shared', sharedVibeData]]);
+
+    // 画师串 A：强度 0.35 + 提取度 0.55
+    const paramsStyleA: Record<string, unknown> = {};
+    const resA = applyVibesToNaiParameters(paramsStyleA, {
+      model: 'nai-diffusion-4-5-full',
+      vibes: [
+        {
+          id: 'v_shared',
+          name: '共用氛围',
+          dataPath: 'idb:shared',
+          modelKeys: ['v4-5full'],
+          hasImage: true,
+          fingerprint: 'fp_shared',
+          strength: 0.35,
+          infoExtracted: 0.55,
+          updatedAt: '2026-12-14T00:00:00.000Z',
+        },
+      ],
+      dataById: dataMap,
+      normalizeStrength: true,
+    });
+    expect(resA.applied[0].strength).toBe(0.35);
+    expect((paramsStyleA.reference_image_multiple_cached as Array<{ data: string }>)[0].data).toBe('ENC_AT_055');
+
+    // 画师串 B：同一张 Vibe 切到强度 0.78 + 提取度 1.00
+    const paramsStyleB: Record<string, unknown> = {};
+    const resB = applyVibesToNaiParameters(paramsStyleB, {
+      model: 'nai-diffusion-4-5-full',
+      vibes: [
+        {
+          id: 'v_shared',
+          name: '共用氛围',
+          dataPath: 'idb:shared',
+          modelKeys: ['v4-5full'],
+          hasImage: true,
+          fingerprint: 'fp_shared',
+          strength: 0.78,
+          infoExtracted: 1,
+          updatedAt: '2026-12-14T00:00:00.000Z',
+        },
+      ],
+      dataById: dataMap,
+      normalizeStrength: true,
+    });
+    expect(resB.applied[0].strength).toBe(0.78);
+    expect((paramsStyleB.reference_image_multiple_cached as Array<{ data: string }>)[0].data).toBe('ENC_AT_100');
   });
 });

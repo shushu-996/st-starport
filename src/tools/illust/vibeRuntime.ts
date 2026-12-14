@@ -3,7 +3,10 @@
  * 以及「柏宝绘 (`baibai_image`)」与「智绘姬 (`st-chatu8`)」Vibe 库无损只读迁移。
  */
 import {
+  BUILTIN_STYLE_PRESETS,
   buildNaiEndpointUrl,
+  normalizeStyleBoundRecipe,
+  resolveStylePresetSource,
   uint8ToBase64,
   type BaiBaiVibeCandidate,
 } from '../../core/illust';
@@ -19,19 +22,24 @@ import {
   clampInfoExtracted,
   clampVibeStrength,
   DEFAULT_VIBE_STRENGTH,
+  hasExtractableStyleFromMeta,
+  isNaiCompatibleStyleForVibe,
   isNaiV3Model,
+  matchStylePresetByExtractedTags,
+  matchStylePresetForVibeName,
   naiSupportsVibes,
   parseNaiv4vibePayload,
   stripDataUrlPrefix,
   vibeFingerprint,
   vibeModelKey,
   type Chatu8VibeRef,
+  type EmbeddedVibeBoundStyle,
   type NaiVibeData,
   type NaiVibeEncodings,
   type VibeItem,
 } from '../../core/vibe';
 import { saveFiles } from '../../st/saveFile';
-import { ctx, saveSettings, settings, toast, type IllustConfig } from '../../st/st';
+import { ctx, saveSettings, settings, toast, type IllustConfig, type StylePreset } from '../../st/st';
 import { markDeleted } from '../../st/store';
 import { toBase64Utf8 } from '../diag';
 
@@ -237,6 +245,9 @@ export async function saveVibePayload(
     image: stripDataUrlPrefix(data.image || ''),
     thumbnail: thumb,
     encodings: data.encodings ?? {},
+    ...(data.encodingsByInfo && Object.keys(data.encodingsByInfo).length > 0
+      ? { encodingsByInfo: data.encodingsByInfo }
+      : {}),
   };
 
   if (existingPath.startsWith(LOCAL_PREFIX)) {
@@ -282,6 +293,9 @@ export async function loadVibePayload(vibe: Pick<VibeItem, 'dataPath' | 'name'>)
       image: typeof raw?.image === 'string' ? stripDataUrlPrefix(raw.image) : '',
       thumbnail: typeof raw?.thumbnail === 'string' ? raw.thumbnail : '',
       encodings: (raw?.encodings && typeof raw.encodings === 'object' ? raw.encodings : {}) as NaiVibeEncodings,
+      ...(raw?.encodingsByInfo && typeof raw.encodingsByInfo === 'object'
+        ? { encodingsByInfo: raw.encodingsByInfo as NaiVibeEncodings }
+        : {}),
     };
     payloadMemoryCache.set(path, data);
     return data;
@@ -394,6 +408,248 @@ async function fileToPngBase64AndThumb(file: File): Promise<{ imageBase64: strin
   }
 }
 
+function allStylesInSettings(): StylePreset[] {
+  const s = settings();
+  const custom = Object.values(s.stylePresets ?? {})
+    .filter((item): item is StylePreset => Boolean(item))
+    .map((item) => ({
+      ...item,
+      source: resolveStylePresetSource(item),
+    }));
+  const customIds = new Set(custom.map((x) => x.id));
+  return [
+    ...BUILTIN_STYLE_PRESETS.map((b) => s.stylePresets?.[b.id] ?? b),
+    ...custom.filter((c) => !BUILTIN_STYLE_PRESETS.some((b) => b.id === c.id) && customIds.has(c.id)),
+  ];
+}
+
+/** 在 settings 中双向同步「Vibe.boundStyleId ↔ StylePreset.boundRecipe.vibeIds」（不直接调 saveSettings，由外层统一落盘） */
+export function bindVibeToStyleInSettings(vibeId: string, styleId: string | undefined): void {
+  const s = settings();
+  const vibe = s.vibes?.[vibeId];
+  if (!vibe) return;
+
+  const cleanNext = String(styleId ?? '').trim() || undefined;
+  const prevStyleId = String(vibe.boundStyleId ?? '').trim() || undefined;
+  const now = new Date().toISOString();
+
+  const nextVibe: VibeItem = {
+    ...vibe,
+    ...(cleanNext ? { boundStyleId: cleanNext } : { boundStyleId: undefined }),
+    createdAt: vibe.createdAt || vibe.updatedAt || now,
+    updatedAt: now,
+  };
+  if (!nextVibe.boundStyleId) delete nextVibe.boundStyleId;
+  s.vibes[vibeId] = nextVibe;
+
+  if (prevStyleId && prevStyleId !== cleanNext) {
+    const prevStyle = s.stylePresets?.[prevStyleId];
+    if (prevStyle?.boundRecipe?.vibeIds?.includes(vibeId) || prevStyle?.boundRecipe?.vibeParams?.[vibeId]) {
+      const remainIds = (prevStyle.boundRecipe.vibeIds ?? []).filter((x) => x !== vibeId);
+      const nextParams = { ...(prevStyle.boundRecipe.vibeParams ?? {}) };
+      delete nextParams[vibeId];
+      const nextRecipe = normalizeStyleBoundRecipe({
+        ...prevStyle.boundRecipe,
+        vibeIds: remainIds,
+        vibeParams: Object.keys(nextParams).length > 0 ? nextParams : undefined,
+      });
+      const nextPrev: StylePreset = { ...prevStyle, boundRecipe: nextRecipe, updatedAt: now };
+      if (!nextPrev.boundRecipe) delete nextPrev.boundRecipe;
+      s.stylePresets[prevStyleId] = nextPrev;
+    }
+  }
+
+  if (cleanNext) {
+    const baseStyle = s.stylePresets?.[cleanNext] ?? BUILTIN_STYLE_PRESETS.find((b) => b.id === cleanNext);
+    if (baseStyle && isNaiCompatibleStyleForVibe(baseStyle)) {
+      const curIds = baseStyle.boundRecipe?.vibeIds ?? [];
+      const curParams = { ...(baseStyle.boundRecipe?.vibeParams ?? {}) };
+      const hadId = curIds.includes(vibeId);
+      const hadParam = Boolean(curParams[vibeId]);
+      if (!hadParam) {
+        curParams[vibeId] = {
+          strength: clampVibeStrength(vibe.strength),
+          infoExtracted: clampInfoExtracted(vibe.infoExtracted, 1),
+        };
+      }
+      if (!hadId || !hadParam) {
+        const nextRecipe = normalizeStyleBoundRecipe({
+          ...(baseStyle.boundRecipe ?? {}),
+          vibeIds: hadId ? curIds : [...curIds, vibeId],
+          vibeParams: curParams,
+        });
+        s.stylePresets[cleanNext] = {
+          ...baseStyle,
+          ...(nextRecipe ? { boundRecipe: nextRecipe } : {}),
+          updatedAt: now,
+        };
+        delete s.deleted?.stylePresets?.[cleanNext];
+      }
+    }
+  }
+}
+
+/** 删除 Vibe 时同步从所有画风预设的 `boundRecipe.vibeIds` 与 `vibeParams` 中剥离失效引用 */
+export function detachVibeFromAllStylesInSettings(vibeId: string): void {
+  const s = settings();
+  const map = s.stylePresets ?? {};
+  const now = new Date().toISOString();
+  for (const [sid, preset] of Object.entries(map)) {
+    const hasId = Boolean(preset?.boundRecipe?.vibeIds?.includes(vibeId));
+    const hasParam = Boolean(preset?.boundRecipe?.vibeParams?.[vibeId]);
+    if (!hasId && !hasParam) continue;
+    const remain = (preset!.boundRecipe!.vibeIds ?? []).filter((x) => x !== vibeId);
+    const nextParams = { ...(preset!.boundRecipe!.vibeParams ?? {}) };
+    delete nextParams[vibeId];
+    const nextRecipe = normalizeStyleBoundRecipe({
+      ...preset!.boundRecipe,
+      vibeIds: remain,
+      vibeParams: Object.keys(nextParams).length > 0 ? nextParams : undefined,
+    });
+    const nextPreset: StylePreset = { ...preset!, boundRecipe: nextRecipe, updatedAt: now };
+    if (!nextPreset.boundRecipe) delete nextPreset.boundRecipe;
+    map[sid] = nextPreset;
+  }
+}
+
+function base64ImageToBlob(rawImage: string): Blob | null {
+  const raw = String(rawImage ?? '').trim();
+  if (!raw) return null;
+  let mime = 'image/png';
+  let b64 = raw;
+  const m = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/.exec(raw);
+  if (m) {
+    mime = m[1];
+    b64 = m[2].trim();
+  }
+  try {
+    if (typeof atob === 'function') {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+    const gBuf = (globalThis as unknown as { Buffer?: { from(x: string, enc: string): Uint8Array } }).Buffer;
+    if (gBuf) {
+      const bytes = new Uint8Array(gBuf.from(b64, 'base64'));
+      return new Blob([bytes], { type: mime });
+    }
+  } catch {
+    /* ignore malformed base64 */
+  }
+  return null;
+}
+
+function buildUniqueStyleNameForVibe(baseName: string, existingStyles: ReadonlyArray<StylePreset>): string {
+  const cleanBase = baseName.trim().slice(0, 28) || 'Vibe 提取画风';
+  const taken = new Set(existingStyles.map((s) => s.name.trim().toLowerCase()));
+  if (!taken.has(cleanBase.toLowerCase())) return cleanBase;
+  const withSuffix = `${cleanBase} · 画风`;
+  if (!taken.has(withSuffix.toLowerCase())) return withSuffix;
+  let idx = 2;
+  while (taken.has(`${withSuffix} ${idx}`.toLowerCase())) idx++;
+  return `${withSuffix} ${idx}`;
+}
+
+function createCustomStyleFromExtractedInSettings(
+  vibe: VibeItem,
+  spec: { name?: string; prefixTags: string; suffixTags?: string; negativeTags?: string },
+  existingStyles: ReadonlyArray<StylePreset>,
+): StylePreset {
+  const s = settings();
+  const now = new Date().toISOString();
+  const id = `style_vibe_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const created: StylePreset = {
+    id,
+    name: buildUniqueStyleNameForVibe(spec.name?.trim() || vibe.name, existingStyles),
+    descZh: `从 Vibe「${vibe.name}」自动提取绑定`,
+    prefixTags: spec.prefixTags.trim(),
+    suffixTags: (spec.suffixTags ?? '').trim(),
+    negativeTags:
+      (spec.negativeTags ?? '').trim() ||
+      'lowres, {bad}, error, fewer, extra, missing, worst quality, jpeg artifacts, bad quality, watermark, signature',
+    ...(vibe.thumbnailPath ? { previewPath: vibe.thumbnailPath } : {}),
+    boundRecipe: { vibeIds: [vibe.id] },
+    source: 'custom',
+    updatedAt: now,
+  };
+  s.stylePresets[id] = created;
+  delete s.deleted?.stylePresets?.[id];
+  return created;
+}
+
+async function autoBindSingleVibeInSettings(opts: {
+  vibeId: string;
+  rawBlob?: Blob | null;
+  rawBase64?: string;
+  embeddedStyle?: EmbeddedVibeBoundStyle;
+  allowCreateStyle?: boolean;
+}): Promise<{ style: StylePreset | null; mode: 'matched-meta' | 'extracted-meta' | 'matched-name' | 'none' }> {
+  const s = settings();
+  const vibe = s.vibes?.[opts.vibeId];
+  if (!vibe) return { style: null, mode: 'none' };
+  const styles = allStylesInSettings();
+
+  // 1) .naiv4vibe 内置了绑定画师串信息
+  if (opts.embeddedStyle) {
+    const emb = opts.embeddedStyle;
+    const byId = emb.id ? styles.find((st) => st.id === emb.id && isNaiCompatibleStyleForVibe(st)) : undefined;
+    const byTags = !byId ? matchStylePresetByExtractedTags(emb, styles) : null;
+    const byName = !byId && !byTags ? matchStylePresetForVibeName(emb.name, '', styles) : null;
+    const hit = byId ?? byTags ?? byName;
+    if (hit) {
+      bindVibeToStyleInSettings(vibe.id, hit.id);
+      return { style: hit, mode: 'matched-meta' };
+    }
+    if (opts.allowCreateStyle !== false && (emb.prefixTags || emb.suffixTags)) {
+      const created = createCustomStyleFromExtractedInSettings(vibe, emb, styles);
+      bindVibeToStyleInSettings(vibe.id, created.id);
+      return { style: created, mode: 'extracted-meta' };
+    }
+  }
+
+  // 2) 从原始参考图片（PNG chunk / WebP EXIF / Stealth Alpha 隐写水印）识别画师串
+  const blob = opts.rawBlob ?? (opts.rawBase64 ? base64ImageToBlob(opts.rawBase64) : null);
+  if (blob) {
+    try {
+      const { inspectImageBlob } = await import('./naiInspect');
+      const meta = await inspectImageBlob(blob);
+      if (meta && hasExtractableStyleFromMeta(meta.styleSuggestion)) {
+        const matched = matchStylePresetByExtractedTags(meta.styleSuggestion, styles);
+        if (matched) {
+          bindVibeToStyleInSettings(vibe.id, matched.id);
+          return { style: matched, mode: 'matched-meta' };
+        }
+        if (opts.allowCreateStyle !== false) {
+          const created = createCustomStyleFromExtractedInSettings(
+            vibe,
+            {
+              name: vibe.name,
+              prefixTags: meta.styleSuggestion.prefixTags,
+              suffixTags: meta.styleSuggestion.suffixTags,
+              negativeTags: meta.styleSuggestion.negativeTags,
+            },
+            styles,
+          );
+          bindVibeToStyleInSettings(vibe.id, created.id);
+          return { style: created, mode: 'extracted-meta' };
+        }
+      }
+    } catch {
+      /* 非 NAI 元数据图静默回退到同名配对 */
+    }
+  }
+
+  // 3) 按 Vibe 名称 / 分组名匹配库内已有画师串
+  const matchedByName = matchStylePresetForVibeName(vibe.name, vibe.group, styles);
+  if (matchedByName) {
+    bindVibeToStyleInSettings(vibe.id, matchedByName.id);
+    return { style: matchedByName, mode: 'matched-name' };
+  }
+
+  return { style: null, mode: 'none' };
+}
+
 /** 从本地参考图片创建并编码一条新 Vibe（NAI V3 免编码直存原图；NAI V4/4.5 自动调 `/ai/encode-vibe`） */
 export async function createVibeFromImageFile(
   file: File,
@@ -444,13 +700,24 @@ export async function createVibeFromImageFile(
   const s = settings();
   s.vibes[id] = item;
   delete s.deleted?.vibes?.[id];
-  const curActive = Array.isArray(s.illust?.activeVibeIds) ? s.illust!.activeVibeIds! : [];
-  if (!curActive.includes(id)) {
-    s.illust = { ...(s.illust ?? {}), activeVibeIds: [...curActive, id], updatedAt: new Date().toISOString() };
+  let autoBoundStyleId = '';
+  if (cfg.vibeAutoBindOnImport !== false) {
+    const boundRes = await autoBindSingleVibeInSettings({ vibeId: id, rawBlob: file });
+    if (boundRes.style) {
+      autoBoundStyleId = boundRes.style.id;
+    }
   }
+  const curActive = Array.isArray(s.illust?.activeVibeIds) ? s.illust!.activeVibeIds! : [];
+  const nextActive = curActive.includes(id) ? curActive : [...curActive, id];
+  s.illust = {
+    ...(s.illust ?? {}),
+    activeVibeIds: nextActive,
+    ...(autoBoundStyleId && cfg.vibeAutoApplyBoundStyle !== false ? { activeStyleId: autoBoundStyleId } : {}),
+    updatedAt: new Date().toISOString(),
+  };
   saveSettings();
   onTick();
-  return item;
+  return s.vibes[id] ?? item;
 }
 
 /** 当某条含原图的 Vibe 切换到尚未编码的其他 NAI V4 子模型，或修改信息提取度需重编码时，为其编码并落盘缓存 */
@@ -466,16 +733,44 @@ export async function ensureVibeEncodedForActiveModel(
   if (!naiSupportsVibes(model) || isNaiV3Model(model)) return data;
 
   const targetKey = vibeModelKey(model);
-  if (!opts?.forceReencode && data.encodings?.[targetKey]?.encoding) return data;
+  const infoCacheKey = `${targetKey}@${targetInfo.toFixed(2)}`;
+  const cachedByInfo = data.encodingsByInfo?.[infoCacheKey];
+  const curEnc = data.encodings?.[targetKey];
+
+  if (!opts?.forceReencode) {
+    if (cachedByInfo?.encoding) {
+      if (curEnc?.encoding === cachedByInfo.encoding) return data;
+      const swapped: NaiVibeData = {
+        ...data,
+        encodings: { ...(data.encodings ?? {}), [targetKey]: cachedByInfo },
+      };
+      await saveVibePayload(vibe.id, swapped, vibe.dataPath);
+      return swapped;
+    }
+    if (
+      curEnc?.encoding &&
+      (!data.image || curEnc.extractionUnknown || Math.abs(clampInfoExtracted(curEnc.infoExtracted, 1) - targetInfo) < 0.005)
+    ) {
+      return data;
+    }
+  }
   if (!data.image) return data;
 
   const enc = await encodeVibeViaNovelAI(cfg, data.image, model, targetInfo);
+  const nextByInfo: NaiVibeEncodings = {
+    ...(data.encodingsByInfo ?? {}),
+    ...(curEnc?.encoding && !curEnc.extractionUnknown
+      ? { [`${targetKey}@${clampInfoExtracted(curEnc.infoExtracted, 1).toFixed(2)}`]: curEnc }
+      : {}),
+    [infoCacheKey]: { encoding: enc, infoExtracted: targetInfo },
+  };
   const nextData: NaiVibeData = {
     ...data,
     encodings: {
       ...(data.encodings ?? {}),
       [targetKey]: { encoding: enc, infoExtracted: targetInfo },
     },
+    encodingsByInfo: nextByInfo,
   };
   const saved = await saveVibePayload(vibe.id, nextData, vibe.dataPath);
   const nextKeys = Object.keys(nextData.encodings);
@@ -502,12 +797,17 @@ export async function ensureVibeEncodedForActiveModel(
 export async function importNaiv4vibeFiles(
   files: FileList | File[],
   onTick: () => void,
-): Promise<{ imported: number; skippedDuplicates: number }> {
+): Promise<{ imported: number; skippedDuplicates: number; autoBound: number; extractedStyles: number }> {
   const s = settings();
+  const autoBindOn = s.illust?.vibeAutoBindOnImport !== false;
+  const autoApplyOn = s.illust?.vibeAutoApplyBoundStyle !== false;
   const existingFps = new Set(Object.values(s.vibes ?? {}).map((v) => v.fingerprint).filter(Boolean));
   const newIds: string[] = [];
   let imported = 0;
   let skippedDuplicates = 0;
+  let autoBound = 0;
+  let extractedStyles = 0;
+  let lastBoundStyleId = '';
 
   for (const file of Array.from(files)) {
     const text = await file.text();
@@ -542,6 +842,18 @@ export async function importNaiv4vibeFiles(
         updatedAt: now,
       };
       delete s.deleted?.vibes?.[id];
+      if (autoBindOn) {
+        const boundRes = await autoBindSingleVibeInSettings({
+          vibeId: id,
+          rawBase64: p.image,
+          embeddedStyle: p.boundStyle,
+        });
+        if (boundRes.style) {
+          autoBound++;
+          lastBoundStyleId = boundRes.style.id;
+          if (boundRes.mode === 'extracted-meta') extractedStyles++;
+        }
+      }
       existingFps.add(fp);
       newIds.push(id);
       imported++;
@@ -550,19 +862,27 @@ export async function importNaiv4vibeFiles(
 
   if (imported > 0) {
     const curActive = Array.isArray(s.illust?.activeVibeIds) ? s.illust!.activeVibeIds! : [];
-    s.illust = { ...(s.illust ?? {}), activeVibeIds: [...curActive, ...newIds], updatedAt: new Date().toISOString() };
+    s.illust = {
+      ...(s.illust ?? {}),
+      activeVibeIds: [...curActive, ...newIds],
+      ...(autoApplyOn && lastBoundStyleId ? { activeStyleId: lastBoundStyleId } : {}),
+      updatedAt: new Date().toISOString(),
+    };
     saveSettings();
     onTick();
   }
-  return { imported, skippedDuplicates };
+  return { imported, skippedDuplicates, autoBound, extractedStyles };
 }
 
-/** 导出单条 Vibe 为官方标准 `.naiv4vibe` 文件 */
+/** 导出单条 Vibe 为官方标准 `.naiv4vibe` 文件（若已绑定画师串，一并写入 importInfo 以便无损还原） */
 export async function exportVibeToFile(vibeId: string): Promise<void> {
   const vibe = settings().vibes?.[vibeId];
   if (!vibe) return;
   const data = await loadVibePayload(vibe);
-  const json = buildNaiv4vibeJson(vibe, data);
+  const boundStyle = vibe.boundStyleId
+    ? allStylesInSettings().find((st) => st.id === vibe.boundStyleId) ?? null
+    : null;
+  const json = buildNaiv4vibeJson(vibe, data, boundStyle);
   const safeName = (vibe.name || 'vibe').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
   await saveFiles([new File([json], `${safeName}.naiv4vibe`, { type: 'application/json' })]);
 }
@@ -571,6 +891,7 @@ export async function deleteVibeById(vibeId: string, onTick: () => void): Promis
   const s = settings();
   const existing = s.vibes?.[vibeId];
   if (!existing) return;
+  detachVibeFromAllStylesInSettings(vibeId);
   delete s.vibes[vibeId];
   markDeleted('vibes', vibeId);
   if (Array.isArray(s.illust?.activeVibeIds) && s.illust!.activeVibeIds!.includes(vibeId)) {
@@ -583,6 +904,107 @@ export async function deleteVibeById(vibeId: string, onTick: () => void): Promis
   saveSettings();
   onTick();
   await removeVibePayloadFile(existing.dataPath);
+}
+
+/**
+ * 手动从某张含原图的 Vibe 中识图提取画师串并双向绑定（若库内已有同画师串预设则直接复用绑定，不重复建档）。
+ */
+export async function extractAndBindStyleFromVibeImage(
+  vibeId: string,
+  onTick?: () => void,
+): Promise<{ style: StylePreset; created: boolean }> {
+  const vibe = settings().vibes?.[vibeId];
+  if (!vibe) throw new Error('找不到该 Vibe 条目');
+  const data = await loadVibePayload(vibe);
+  if (!data.image) throw new Error('该 Vibe 文件不含原始参考图片，无法直接识图提取画师串');
+  const blob = base64ImageToBlob(data.image);
+  if (!blob) throw new Error('原始参考图数据无法解码');
+
+  const { inspectImageBlob } = await import('./naiInspect');
+  const meta = await inspectImageBlob(blob);
+  if (!meta || !hasExtractableStyleFromMeta(meta.styleSuggestion)) {
+    throw new Error('参考原图中未检测到 NovelAI / SD 画师串元数据（可能上传前已被去元压缩）');
+  }
+
+  const styles = allStylesInSettings();
+  const matched = matchStylePresetByExtractedTags(meta.styleSuggestion, styles);
+  if (matched) {
+    bindVibeToStyleInSettings(vibe.id, matched.id);
+    saveSettings();
+    onTick?.();
+    return { style: matched, created: false };
+  }
+
+  const created = createCustomStyleFromExtractedInSettings(
+    vibe,
+    {
+      name: vibe.name,
+      prefixTags: meta.styleSuggestion.prefixTags,
+      suffixTags: meta.styleSuggestion.suffixTags,
+      negativeTags: meta.styleSuggestion.negativeTags,
+    },
+    styles,
+  );
+  bindVibeToStyleInSettings(vibe.id, created.id);
+  saveSettings();
+  onTick?.();
+  return { style: created, created: true };
+}
+
+/**
+ * 一键为当前 Vibe 库中尚未绑定画师串的条目执行智能自动配对：
+ * 1. 先按 Vibe 名称 / 分组名匹配库内已有画师串；
+ * 2. 对仍未命中且含有原始参考图的 Vibe，自动读取原图元数据匹配或提取新建画师串并绑定。
+ */
+export async function autoBindUnboundVibesToStyles(opts: {
+  inspectImages?: boolean;
+  onTick?: () => void;
+} = {}): Promise<{ matchedByName: number; matchedByMeta: number; extractedNew: number; totalBound: number }> {
+  const s = settings();
+  const validStyleIds = new Set(allStylesInSettings().filter(isNaiCompatibleStyleForVibe).map((st) => st.id));
+  const targets = Object.values(s.vibes ?? {}).filter(
+    (v): v is VibeItem => Boolean(v) && (!v.boundStyleId || !validStyleIds.has(v.boundStyleId)),
+  );
+
+  let matchedByName = 0;
+  let matchedByMeta = 0;
+  let extractedNew = 0;
+
+  for (const v of targets) {
+    // 先试毫秒级同名/同组匹配，避免明明已有同名画师串却新建一套
+    const byName = matchStylePresetForVibeName(v.name, v.group, allStylesInSettings());
+    if (byName) {
+      bindVibeToStyleInSettings(v.id, byName.id);
+      validStyleIds.add(byName.id);
+      matchedByName++;
+      continue;
+    }
+    if (opts.inspectImages !== false && v.hasImage) {
+      try {
+        const data = await loadVibePayload(v);
+        if (data.image) {
+          const res = await autoBindSingleVibeInSettings({
+            vibeId: v.id,
+            rawBase64: data.image,
+          });
+          if (res.style) {
+            validStyleIds.add(res.style.id);
+            if (res.mode === 'extracted-meta') extractedNew++;
+            else matchedByMeta++;
+          }
+        }
+      } catch {
+        /* 单张读取失败不中断批量配对 */
+      }
+    }
+  }
+
+  const totalBound = matchedByName + matchedByMeta + extractedNew;
+  if (totalBound > 0) {
+    saveSettings();
+    opts.onTick?.();
+  }
+  return { matchedByName, matchedByMeta, extractedNew, totalBound };
 }
 
 // ------------------------------------------------ 柏宝绘 & 智绘姬 Vibe 库无损只读迁移 ---
@@ -666,9 +1088,14 @@ export async function syncBaiBaiVibesToStore(
       infoExtracted: 1,
       group: cand.group,
       source: 'baibai',
+      ...(prev?.boundStyleId ? { boundStyleId: prev.boundStyleId } : {}),
       createdAt: prev?.createdAt || prev?.updatedAt || now,
       updatedAt: now,
     };
+    if (!s.vibes[cand.id].boundStyleId && s.illust?.vibeAutoBindOnImport !== false) {
+      const hit = matchStylePresetForVibeName(cand.name, cand.group, allStylesInSettings());
+      if (hit) bindVibeToStyleInSettings(cand.id, hit.id);
+    }
     delete deletedVibes[cand.id];
     existingFps.add(fp);
     imported++;
@@ -788,9 +1215,14 @@ export async function syncChatu8VibesToStore(
         infoExtracted: ref.infoExtracted,
         group: ref.group,
         source: 'chatu8',
+        ...(prev?.boundStyleId ? { boundStyleId: prev.boundStyleId } : {}),
         createdAt: prev?.createdAt || prev?.updatedAt || now,
         updatedAt: now,
       };
+      if (!s.vibes[id].boundStyleId && s.illust?.vibeAutoBindOnImport !== false) {
+        const hit = matchStylePresetForVibeName(s.vibes[id].name, ref.group, allStylesInSettings());
+        if (hit) bindVibeToStyleInSettings(id, hit.id);
+      }
       delete s.deleted?.vibes?.[id];
       existingFps.add(fp);
       imported++;

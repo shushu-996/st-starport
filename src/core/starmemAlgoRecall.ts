@@ -102,6 +102,7 @@ export const STARMEM_CONCEPT_SLOTS: readonly StarMemConceptSlot[] = [
       '心疼', '牵挂', '思念', '亲人', '家人', '朋友', '同伴', '师徒', '恋人', '婚约', '订婚', '分手',
       '旧情', '心结', '生气', '消气', '亏欠', '后悔', '释怀', '偏袒', '护短', '吃醋', '嫉妒', '暧昧',
       '心动', '暗恋', '心意', '拥抱', '亲吻', '约会', '抵触', '好友申请',
+      '初识', '初见', '态度', '改观', '戒备', '放下戒备', '讨厌', '恨意', '敌视', '误解', '破冰', '关系变化',
     ],
   },
   {
@@ -156,7 +157,7 @@ const PRONOUN_FOLLOWUP_RE = /(?:他|她|它|他们|她们|这人|那人|这家�
 
 /** 0ms 通用时间回溯 / 前后演变对比线索 */
 const TEMPORAL_RETROSPECTIVE_RE =
-  /(最早|当初|最初|第一次|起初|从前|以前|前后|对比|变化|演变|回顾|始末|来龙去脉|一路走来|一路以来|早先|起先|从头|昔日|当年|当初那|变化多大|前后对比|最早一次)/;
+  /(最早|当初|最初|第一次|起初|从前|以前|过去|初识|初见|前后|对比|变化|演变|改观|回顾|始末|来龙去脉|一路走来|一路以来|早先|起先|从头|昔日|当年|当初那|变化多大|前后对比|最早一次|怎么变成|关系怎么|为什么信任|为什么信|为什么讨厌|为什么恨|为什么防)/;
 
 export type StarMemAlgoQueryIntent =
   | 'chitchat'
@@ -497,6 +498,15 @@ function splitDocHeadAndBody(doc: StarMemVectorDoc): { head: string; body: strin
     }
     return { head: `${prefixMeta} ${rest.slice(0, 42)}`, body: rest };
   }
+  if (doc.kind === 'rel-change') {
+    const paren = rest.indexOf('（原因');
+    const paren2 = paren < 0 ? rest.indexOf('（依据') : paren;
+    const targetTag = doc.relTarget ? ` ${doc.relTarget}` : '';
+    if (paren2 > 0) {
+      return { head: `${doc.owner}${targetTag} ${rest.slice(0, paren2)}`, body: rest.slice(paren2) };
+    }
+    return { head: `${doc.owner}${targetTag} ${rest.slice(0, 38)}`, body: rest };
+  }
   if (doc.kind === 'knowing') {
     return { head: `${doc.owner} ${rest.slice(0, 32)}`, body: rest };
   }
@@ -585,9 +595,15 @@ function getOrBuildAlgoPool(
     }
   };
 
-  // 1. 从五维档案提取硬实体（角色本名+别称、地点、非公开知情人、伏笔标题短专名）
+  // 1. 从五维档案提取硬实体（角色本名+别称、关系对象、地点、非公开知情人、伏笔标题短专名）
   for (const rec of Object.values(archive.characters)) {
     registerEntity(rec.name, rec.aliases ?? [], 0.96);
+    for (const relTarget of Object.keys(rec.relations)) {
+      registerEntity(relTarget, [], 0.90);
+    }
+    for (const rh of rec.relationshipHistory ?? []) {
+      registerEntity(rh.to, [], 0.92);
+    }
   }
   for (const loc of splitLocationCandidates(archive.stage.location)) {
     registerEntity(loc, [], 0.84);
@@ -654,6 +670,10 @@ function getOrBuildAlgoPool(
       const ownerId = aliasToEntityId.get(normalizeSurface(doc.owner));
       if (ownerId) entityStrengths.set(ownerId, 1.08);
     }
+    if (doc.relTarget) {
+      const targetId = aliasToEntityId.get(normalizeSurface(doc.relTarget));
+      if (targetId) entityStrengths.set(targetId, 1.08);
+    }
     for (const entId of entityStrengths.keys()) {
       const ent = entitiesById.get(entId);
       if (ent) ent.df++;
@@ -665,6 +685,9 @@ function getOrBuildAlgoPool(
     for (const cid of headCons.keys()) conceptStrengths.set(cid, 1.0);
     for (const cid of bodyCons.keys()) {
       if (!conceptStrengths.has(cid)) conceptStrengths.set(cid, 0.86);
+    }
+    if (doc.kind === 'rel-change' && !conceptStrengths.has('concept:关系情感')) {
+      conceptStrengths.set('concept:关系情感', 0.94);
     }
     for (const cid of conceptStrengths.keys()) {
       const con = conceptsById.get(cid);
@@ -1140,6 +1163,12 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
 
   const candidates: RawCandidate[] = [];
   const K1 = 1.45;
+  const isRelHistoryQuery =
+    hasRetrospective ||
+    conceptWeights.has('concept:关系情感') ||
+    conceptWeights.has('concept:背叛猜忌') ||
+    conceptWeights.has('concept:交易承诺') ||
+    /(?:为什么|为何|怎么会|当初怎么).*(?:信|讨厌|恨|防|戒备|护着|疏远|亲近|改观|和好|闹翻)/.test(currentInput);
 
   for (let i = 0; i < pool.indexedDocs.length; i++) {
     const d = pool.indexedDocs[i]!;
@@ -1253,15 +1282,17 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
       }
     }
 
-    // 通道 5：叙事先验（章节/因果时间线/角色亲历优先，时间回溯查询自动关闭近期偏置）
+    // 通道 5：叙事先验（章节/因果时间线/关系演变/角色亲历优先，时间回溯查询自动关闭近期偏置）
     const salience =
       d.doc.kind === 'chapter'
         ? 0.92
         : d.doc.kind === 'timeline'
           ? 0.68
-          : d.doc.kind === 'char-mem' || d.doc.kind === 'knowing'
-            ? 0.58
-            : 0.42;
+          : d.doc.kind === 'rel-change'
+            ? 0.66
+            : d.doc.kind === 'char-mem' || d.doc.kind === 'knowing'
+              ? 0.58
+              : 0.42;
     const floorAge = Math.max(0, pool.maxFloor - d.doc.floor);
     const recency = hasRetrospective ? 0.5 : Math.pow(0.5, floorAge / 60);
     const priorScore = clamp01(0.62 * salience + 0.38 * recency);
@@ -1310,6 +1341,9 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
         coordBonus = Math.min(0.15, (0.05 * (matchedEntCount - 1) + 0.04 * cov) * (0.5 + 0.5 * avgStr) * avgIdf * strongScale);
       } else if (matchedEntCount >= 1 && matchedConCount >= 1) {
         coordBonus = Math.min(0.04, 0.035 * conceptScore);
+      }
+      if (d.doc.kind === 'rel-change' && isRelHistoryQuery && (matchedEntCount >= 1 || bm25Score >= 0.18)) {
+        coordBonus = Math.min(0.16, coordBonus + 0.06);
       }
     }
 

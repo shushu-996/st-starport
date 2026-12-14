@@ -92,15 +92,27 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
   const edit = (p?:StylePreset) => {
     setLibraryMenu(false);
     setSaveError('');
-    setDraft({
-      tags:p?.tags?.join(', ') ?? '',
-      fresh:!p, favorite:p?favorites.has(p.id):true,
-      value:p || {
+    let initValue: StylePreset;
+    if (p) {
+      const reverseVibeIds = Object.values(settings().vibes ?? {})
+        .filter((v) => v && v.boundStyleId === p.id)
+        .map((v) => v!.id);
+      const mergedVibeIds = Array.from(new Set([...(p.boundRecipe?.vibeIds ?? []), ...reverseVibeIds]));
+      initValue = mergedVibeIds.length > 0
+        ? { ...p, boundRecipe: { ...(p.boundRecipe ?? {}), vibeIds: mergedVibeIds } }
+        : p;
+    } else {
+      initValue = {
         id:(natural?'gpt_custom_':'style_')+Date.now(),name:'',prefixTags:'',
         suffixTags:natural?'no text or speech bubbles':(current.suffixTags||'masterpiece, best quality, very aesthetic'),
         negativeTags:natural?'text, speech bubbles, watermark':current.negativeTags,
         source:natural?'gpt':'custom',updatedAt:new Date().toISOString(),
-      }
+      };
+    }
+    setDraft({
+      tags:p?.tags?.join(', ') ?? '',
+      fresh:!p, favorite:p?favorites.has(p.id):true,
+      value:initValue,
     });
   };
   const patchDraft = (patch: Partial<StyleDraft>) => {
@@ -129,7 +141,11 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       }
       saveStylePreset(value);
       if (draft.favorite !== favorites.has(value.id)) toggle(value.id);
-      if (draft.fresh || intent === 'activate') activateStylePreset(value.id);
+      if (draft.fresh || intent === 'activate') {
+        activateStylePreset(value.id);
+      } else if (value.id === current.id) {
+        activateStylePreset(value.id, { quiet: true });
+      }
       setDraft(undefined);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));

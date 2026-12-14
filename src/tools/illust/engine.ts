@@ -219,7 +219,9 @@ import {
   clampInfoExtracted,
   clampVibeStrength,
   extractChatu8MigrationData,
+  isNaiCompatibleStyleForVibe,
   naiSupportsVibes,
+  resolveBoundVibeIdsForStyle,
   sortVibeItems,
   type Chatu8LlmChannelOption,
   type Chatu8MigrationBundle,
@@ -244,13 +246,16 @@ import {
   type IllustBackendId,
   type IllustConfig,
   type IllustPresetProfile,
+  type StyleBoundVibeParam,
   type StylePreset,
   type VibeItem,
 } from '../../st/st';
 import { createPersona, currentPersona, personaDesc, personaIds, personaName, personaThumb, setPersonaAvatarFromBlob } from '../../st/personas';
 import { readRenderedStoryTextForFloor } from './domStory';
 import {
+  bindVibeToStyleInSettings,
   buildCompositeRefSheetBlob,
+  detachVibeFromAllStylesInSettings,
   ensureVibeEncodedForActiveModel,
   readChatu8ConfigImageDataUrl,
   resolveRefImageToDataUrl,
@@ -290,7 +295,7 @@ const SAFE_MIRROR_KEYS: (keyof IllustConfig)[] = [
   'naiMode', 'naiApiUrl', 'naiModel', 'naiSmea', 'naiDyn', 'naiVarietyBoost',
   'naiUseCharPrompts', 'naiNaturalLanguage', 'naiCfgRescale', 'naiNoiseSchedule',
   'naiQualityToggle', 'naiUcPreset',
-  'activeVibeIds', 'naiNormalizeVibeStrength',
+  'activeVibeIds', 'naiNormalizeVibeStrength', 'vibeAutoBindOnImport', 'vibeAutoApplyBoundStyle', 'vibeAutoSyncParamsToStyle',
   'sdMode', 'sdApiUrl', 'sdModel', 'sdScheduler',
   'comfyApiUrl',
   'oaiApiRef', 'oaiApiUrl', 'oaiModel', 'oaiProtocol', 'oaiSizeMode', 'oaiQuality', 'oaiResolution',
@@ -915,29 +920,50 @@ export function activeStylePreset(): StylePreset {
 
 export function saveStylePreset(preset: StylePreset): void {
   const cleanRecipe = normalizeStyleBoundRecipe(preset.boundRecipe);
+  const now = new Date().toISOString();
   const next: StylePreset = {
     ...preset,
     ...(Array.isArray(preset.tags) && preset.tags.length > 0 ? { tags: preset.tags } : { tags: undefined }),
     boundRecipe: cleanRecipe,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   };
   if (!next.tags) delete next.tags;
   if (!next.boundRecipe) delete next.boundRecipe;
-  settings().stylePresets[preset.id] = next;
-  delete settings().deleted?.stylePresets?.[preset.id];
+  const s = settings();
+  s.stylePresets[preset.id] = next;
+  delete s.deleted?.stylePresets?.[preset.id];
+
+  // 双向同步：画风预设勾选/取消勾选绑定 Vibe 时，同步刷新对应 VibeItem.boundStyleId
+  if (isNaiCompatibleStyleForVibe(next)) {
+    const selectedVibeIds = new Set(cleanRecipe?.vibeIds ?? []);
+    for (const [vid, v] of Object.entries(s.vibes ?? {})) {
+      if (!v) continue;
+      if (selectedVibeIds.has(vid) && v.boundStyleId !== preset.id) {
+        s.vibes[vid] = { ...v, boundStyleId: preset.id, createdAt: v.createdAt || v.updatedAt || now, updatedAt: now };
+      } else if (!selectedVibeIds.has(vid) && v.boundStyleId === preset.id) {
+        const copy = { ...v };
+        delete copy.boundStyleId;
+        copy.createdAt = v.createdAt || v.updatedAt || now;
+        copy.updatedAt = now;
+        s.vibes[vid] = copy;
+      }
+    }
+  }
+
   saveSettings();
   illustTick.value++;
 }
 
 /**
- * 切换激活指定画风预设，并在该画风绑定了专属配方（`boundRecipe`）时自动联动应用采样器、步数、CFG、导演分镜模式或同名 Vibe 分组。
+ * 切换激活指定画风预设，并在该画风绑定了专属配方（`boundRecipe` 或反向绑定的 Vibe）时自动联动应用采样器、步数、CFG、导演分镜模式与 Vibe。
  */
 export function activateStylePreset(
   styleId: string,
-  opts?: { quiet?: boolean; syncCardOverride?: boolean },
+  opts?: { quiet?: boolean; syncCardOverride?: boolean; skipVibeSync?: boolean; forceApplyVibes?: boolean },
 ): StylePreset | null {
   const target = allStylePresets().find((p) => p.id === styleId);
   if (!target) return null;
+  const cfg = getIllustConfig();
   const patch: Partial<IllustConfig> = { activeStyleId: target.id };
   const appliedNotes: string[] = [];
   const recipe = normalizeStyleBoundRecipe(target.boundRecipe);
@@ -962,15 +988,74 @@ export function activateStylePreset(
         appliedNotes.push(directorModeLabel(curDp, normMode));
       }
     }
-    if (recipe.vibeGroup) {
-      const grpLow = recipe.vibeGroup.toLowerCase();
-      const matchedVibes = allVibeItems().filter((v) => (v.group || '').trim().toLowerCase() === grpLow);
-      if (matchedVibes.length > 0) {
-        patch.activeVibeIds = matchedVibes.map((v) => v.id);
-        appliedNotes.push(`Vibe组「${recipe.vibeGroup}」(${matchedVibes.length})`);
+  }
+
+  const shouldSyncVibes = !opts?.skipVibeSync && (opts?.forceApplyVibes || cfg.vibeAutoApplyBoundStyle !== false);
+  const applySavedVibeParamsForIds = (vibeIdsToRestore: readonly string[]): number => {
+    if (!recipe?.vibeParams) return 0;
+    const s = settings();
+    const now = new Date().toISOString();
+    let restored = 0;
+    for (const vid of vibeIdsToRestore) {
+      const savedParam = recipe.vibeParams[vid];
+      const curVibe = s.vibes?.[vid];
+      if (!savedParam || !curVibe) continue;
+      const nextStr = clampVibeStrength(savedParam.strength, curVibe.strength);
+      const nextInfo =
+        savedParam.infoExtracted !== undefined
+          ? clampInfoExtracted(savedParam.infoExtracted, curVibe.infoExtracted ?? 1)
+          : curVibe.infoExtracted;
+      if (nextStr !== curVibe.strength || nextInfo !== curVibe.infoExtracted) {
+        s.vibes[vid] = {
+          ...curVibe,
+          strength: nextStr,
+          ...(nextInfo !== undefined ? { infoExtracted: nextInfo } : {}),
+          createdAt: curVibe.createdAt || curVibe.updatedAt || now,
+          updatedAt: now,
+        };
+      }
+      restored++;
+    }
+    return restored;
+  };
+
+  if (shouldSyncVibes) {
+    const allVibes = allVibeItems();
+    const boundVibeIds = resolveBoundVibeIdsForStyle(target, allVibes);
+    if (boundVibeIds.length > 0) {
+      patch.activeVibeIds = boundVibeIds;
+      if (typeof recipe?.normalizeVibeStrength === 'boolean') {
+        patch.naiNormalizeVibeStrength = recipe.normalizeVibeStrength;
+      }
+      const restoredCount = applySavedVibeParamsForIds(boundVibeIds);
+      const paramSuffix = restoredCount > 0 ? ' · 含独立参数' : '';
+      if (recipe?.vibeGroup && (!recipe.vibeIds || recipe.vibeIds.length === 0)) {
+        appliedNotes.push(`Vibe组「${recipe.vibeGroup}」(${boundVibeIds.length}${paramSuffix})`);
+      } else {
+        appliedNotes.push(`绑定 Vibe×${boundVibeIds.length}${paramSuffix}`);
+      }
+    } else {
+      // 目标画风未绑定任何 Vibe 时，自动卸下绑定给其他画风的专属 Vibe，保留未绑定画风的通用 Vibe
+      const curActive = Array.isArray(cfg.activeVibeIds) ? cfg.activeVibeIds : [];
+      const vibeMap = settings().vibes ?? {};
+      const cleaned = curActive.filter((id) => {
+        const v = vibeMap[id];
+        return Boolean(v) && (!v.boundStyleId || v.boundStyleId === target.id);
+      });
+      if (cleaned.length !== curActive.length) {
+        patch.activeVibeIds = cleaned;
+        appliedNotes.push('已卸下其他画风专属 Vibe');
       }
     }
+  } else if (opts?.skipVibeSync) {
+    // 从点选单张 Vibe 反向触发切画风时：保留用户当前已勾选的叠加 Vibe，但还原该画风下已存的对应 Vibe 独立参数
+    const curActive = Array.isArray(cfg.activeVibeIds) ? cfg.activeVibeIds : [];
+    applySavedVibeParamsForIds(curActive);
+    if (typeof recipe?.normalizeVibeStrength === 'boolean') {
+      patch.naiNormalizeVibeStrength = recipe.normalizeVibeStrength;
+    }
   }
+
   updateIllustConfig(patch, { syncCardOverride: opts?.syncCardOverride });
   if (!opts?.quiet) {
     toast(
@@ -1356,12 +1441,20 @@ export function deleteIllustProfile(profileId: string): void {
 }
 
 export function deleteStylePreset(id: string): void {
-  const shortcuts = settings().styleShortcuts;
+  const s = settings();
+  const shortcuts = s.styleShortcuts;
   if (shortcuts) {
     shortcuts.recent = shortcuts.recent.filter(x => x !== id);
     shortcuts.favorites = shortcuts.favorites.filter(x => x !== id);
   }
-  delete settings().stylePresets[id];
+  for (const [vid, v] of Object.entries(s.vibes ?? {})) {
+    if (v?.boundStyleId === id) {
+      const copy = { ...v };
+      delete copy.boundStyleId;
+      s.vibes[vid] = copy;
+    }
+  }
+  delete s.stylePresets[id];
   markDeleted('stylePresets', id);
   if (getIllustConfig().activeStyleId === id) {
     updateIllustConfig({ activeStyleId: BUILTIN_STYLE_PRESETS[0].id });
@@ -1373,7 +1466,8 @@ export function deleteStylePreset(id: string): void {
 
 /** 一键按外部来源清空同步进来的画师串预设（如一键清掉智绘姬自带的测试串），并写入删除墓碑防止回弹 */
 export function clearStylePresetsBySource(targetSource: 'chatu8' | 'baibai'): number {
-  const map = settings().stylePresets ?? {};
+  const s = settings();
+  const map = s.stylePresets ?? {};
   const toRemove: string[] = [];
   for (const [id, item] of Object.entries(map)) {
     if (!item) continue;
@@ -1382,6 +1476,14 @@ export function clearStylePresetsBySource(targetSource: 'chatu8' | 'baibai'): nu
     }
   }
   if (!toRemove.length) return 0;
+  const removedSet = new Set(toRemove);
+  for (const [vid, v] of Object.entries(s.vibes ?? {})) {
+    if (v?.boundStyleId && removedSet.has(v.boundStyleId)) {
+      const copy = { ...v };
+      delete copy.boundStyleId;
+      s.vibes[vid] = copy;
+    }
+  }
   const activeId = getIllustConfig().activeStyleId;
   let removedActive = false;
   for (const id of toRemove) {
@@ -1430,6 +1532,7 @@ export async function clearImportedBySource(source: 'baibai' | 'chatu8'): Promis
   let vibes = 0;
   for (const [id, v] of Object.entries(s.vibes ?? {})) {
     if (v && v.source === source) {
+      detachVibeFromAllStylesInSettings(id);
       delete s.vibes[id];
       markDeleted('vibes', id);
       if (v.dataPath) removedFiles.push(v.dataPath);
@@ -1469,8 +1572,113 @@ export function activeVibeItems(cfg = getIllustConfig()): VibeItem[] {
 export function toggleVibeActive(vibeId: string): void {
   const cfg = getIllustConfig();
   const cur = Array.isArray(cfg.activeVibeIds) ? cfg.activeVibeIds : [];
-  const next = cur.includes(vibeId) ? cur.filter((id) => id !== vibeId) : [...cur, vibeId];
+  const turningOn = !cur.includes(vibeId);
+  const next = turningOn ? [...cur, vibeId] : cur.filter((id) => id !== vibeId);
   updateIllustConfig({ activeVibeIds: next });
+
+  if (turningOn && cfg.vibeAutoApplyBoundStyle !== false) {
+    const vibe = settings().vibes?.[vibeId];
+    const boundId = vibe?.boundStyleId?.trim();
+    if (boundId && boundId !== cfg.activeStyleId) {
+      const target = activateStylePreset(boundId, { quiet: true, skipVibeSync: true });
+      if (target) {
+        toast('success', `已启用 Vibe「${vibe!.name}」并自动切换绑定画师串「${target.name}」`);
+      }
+    }
+  }
+}
+
+/** 手动一键启用指定 Vibe 并套用其绑定的画师串（保留当前已勾选的其他叠加 Vibe） */
+export function applyVibeBoundStyle(vibeId: string): StylePreset | null {
+  const vibe = settings().vibes?.[vibeId];
+  const boundId = vibe?.boundStyleId?.trim();
+  if (!vibe || !boundId) return null;
+  const cfg = getIllustConfig();
+  const cur = Array.isArray(cfg.activeVibeIds) ? cfg.activeVibeIds : [];
+  if (!cur.includes(vibeId)) {
+    updateIllustConfig({ activeVibeIds: [...cur, vibeId] });
+  }
+  const target = activateStylePreset(boundId, { quiet: true, skipVibeSync: true });
+  if (target) {
+    toast('success', `已启用 Vibe「${vibe.name}」并套用画师串「${target.name}」`);
+  } else {
+    toast('warning', '该 Vibe 原先绑定的画师串已被移除，请重新选择绑定');
+  }
+  return target;
+}
+
+/**
+ * 当开启「调参自动同步到当前绑定画师串」且某张 Vibe 属于当前在用画师串的绑定列表时，
+ * 拖动滑块修改该 Vibe 的强度或提取度会同步写回当前画师串的 `boundRecipe.vibeParams`。
+ */
+function syncVibeParamToActiveBoundStyleInSettings(vibeId: string): void {
+  const cfg = getIllustConfig();
+  if (cfg.vibeAutoSyncParamsToStyle === false) return;
+  const s = settings();
+  const vibe = s.vibes?.[vibeId];
+  if (!vibe) return;
+  const curStyle = allStylePresets().find((p) => p.id === cfg.activeStyleId);
+  if (!curStyle || !isNaiCompatibleStyleForVibe(curStyle)) return;
+  const boundIds = resolveBoundVibeIdsForStyle(curStyle, allVibeItems());
+  if (!boundIds.includes(vibeId)) return;
+
+  const nextParams: Record<string, StyleBoundVibeParam> = {
+    ...(curStyle.boundRecipe?.vibeParams ?? {}),
+    [vibeId]: {
+      strength: clampVibeStrength(vibe.strength),
+      infoExtracted: clampInfoExtracted(vibe.infoExtracted, 1),
+    },
+  };
+  const nextRecipe = normalizeStyleBoundRecipe({
+    ...(curStyle.boundRecipe ?? {}),
+    vibeParams: nextParams,
+  });
+  s.stylePresets[curStyle.id] = {
+    ...curStyle,
+    ...(nextRecipe ? { boundRecipe: nextRecipe } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  delete s.deleted?.stylePresets?.[curStyle.id];
+}
+
+/**
+ * 一键将当前勾选的全部 Vibe 种类 + 每张 Vibe 的当前强度与信息提取度 + 强度归一化开关，
+ * 整套统一绑定保存到指定画师串（默认当前在用画师串）。
+ */
+export function bindActiveVibesAndParamsToStyle(styleId?: string): { style: StylePreset; count: number } | null {
+  const cfg = getIllustConfig();
+  const targetId = (styleId ?? cfg.activeStyleId).trim();
+  const target = allStylePresets().find((p) => p.id === targetId);
+  if (!target || !isNaiCompatibleStyleForVibe(target)) return null;
+
+  const activeList = activeVibeItems(cfg);
+  const vibeIds = activeList.map((v) => v.id);
+  const vibeParams: Record<string, StyleBoundVibeParam> = {};
+  for (const v of activeList) {
+    vibeParams[v.id] = {
+      strength: clampVibeStrength(v.strength),
+      infoExtracted: clampInfoExtracted(v.infoExtracted, 1),
+    };
+  }
+
+  const nextPreset: StylePreset = {
+    ...target,
+    boundRecipe: normalizeStyleBoundRecipe({
+      ...(target.boundRecipe ?? {}),
+      vibeIds: vibeIds.length > 0 ? vibeIds : undefined,
+      vibeParams: vibeIds.length > 0 ? vibeParams : undefined,
+      normalizeVibeStrength: vibeIds.length > 0 ? cfg.naiNormalizeVibeStrength !== false : undefined,
+    }),
+  };
+  saveStylePreset(nextPreset);
+  return { style: nextPreset, count: vibeIds.length };
+}
+
+/** 设置或清除单张 Vibe 绑定的画师串，并自动与对应画风预设的 `boundRecipe.vibeIds` 双向同步 */
+export function setVibeBoundStyle(vibeId: string, styleId: string | undefined): void {
+  bindVibeToStyleInSettings(vibeId, styleId);
+  saveSettings();
+  illustTick.value++;
 }
 
 export function setVibeStrength(vibeId: string, rawStrength: unknown): void {
@@ -1486,13 +1694,14 @@ export function setVibeStrength(vibeId: string, rawStrength: unknown): void {
     createdAt: item.createdAt || item.updatedAt || now,
     updatedAt: now,
   };
+  syncVibeParamToActiveBoundStyleInSettings(vibeId);
   saveSettings();
   illustTick.value++;
 }
 
 export function updateVibeMeta(
   vibeId: string,
-  patch: { name?: string; group?: string; infoExtracted?: number },
+  patch: { name?: string; group?: string; infoExtracted?: number; boundStyleId?: string },
 ): void {
   const s = settings();
   const item = s.vibes?.[vibeId];
@@ -1508,6 +1717,10 @@ export function updateVibeMeta(
     createdAt: item.createdAt || item.updatedAt || now,
     updatedAt: now,
   };
+  if (patch.boundStyleId !== undefined) {
+    bindVibeToStyleInSettings(vibeId, patch.boundStyleId);
+  }
+  syncVibeParamToActiveBoundStyleInSettings(vibeId);
   saveSettings();
   illustTick.value++;
 }

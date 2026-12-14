@@ -10,14 +10,19 @@ import {
   checkVibeCompatibility,
   clampInfoExtracted,
   clampVibeStrength,
+  isNaiCompatibleStyleForVibe,
   isNaiV3Model,
   naiSupportsVibes,
+  resolveBoundVibeIdsForStyle,
   vibeModelKey,
 } from '../../core/vibe';
 import { confirmText, settings, saveSettings, toast, type VibeItem } from '../../st/st';
 import {
   activeVibeItems,
+  allStylePresets,
   allVibeItems,
+  applyVibeBoundStyle,
+  bindActiveVibesAndParamsToStyle,
   bumpIllust,
   getIllustConfig,
   illustTick,
@@ -31,10 +36,12 @@ import {
   updateVibeMeta,
 } from '../../tools/illust/engine';
 import {
+  autoBindUnboundVibesToStyles,
   createVibeFromImageFile,
   deleteVibeById,
   ensureVibeEncodedForActiveModel,
   exportVibeToFile,
+  extractAndBindStyleFromVibeImage,
   importNaiv4vibeFiles,
 } from '../../tools/illust/vibeRuntime';
 import { Tag, Toggle } from '../common';
@@ -192,6 +199,10 @@ export function VibeSection() {
   const vibes = allVibeItems();
   const activeList = activeVibeItems(cfg);
   const activeSet = new Set(activeList.map((v) => v.id));
+  const naiStyles = allStylePresets().filter(isNaiCompatibleStyleForVibe);
+  const naiStyleById = new Map(naiStyles.map((st) => [st.id, st]));
+  const curNaiStyle = naiStyleById.get(cfg.activeStyleId) ?? naiStyles[0];
+  const curStyleBoundIds = curNaiStyle ? resolveBoundVibeIdsForStyle(curNaiStyle, vibes) : [];
 
   const bbi = inspectBaiBaiSnapshot();
   const c8 = inspectChatu8Snapshot();
@@ -200,6 +211,8 @@ export function VibeSection() {
   const [encodingBusy, setEncodingBusy] = useState(false);
   const [encodingItemId, setEncodingItemId] = useState<string | null>(null);
   const [syncingC8, setSyncingC8] = useState(false);
+  const [autoPairingBusy, setAutoPairingBusy] = useState(false);
+  const [extractingStyleBusy, setExtractingStyleBusy] = useState(false);
 
   const mobile = useTouchStudio();
   const [query, setQuery] = useState('');
@@ -235,7 +248,7 @@ export function VibeSection() {
       group.toLowerCase().includes(groupQuery.trim().toLowerCase())) : [];
   const search = query.trim().toLowerCase();
   const visibleVibes = vibes.filter(v => search
-    ? [v.name,v.group].some(text=>text?.toLowerCase().includes(search))
+    ? [v.name, v.group, v.boundStyleId ? naiStyleById.get(v.boundStyleId)?.name : ''].some(text=>text?.toLowerCase().includes(search))
     : groupFilter==='__all__' || (v.group || '') === (groupFilter==='__ungrouped__' ? '' : groupFilter));
   function storeGroups(patch: Partial<typeof prefs>) {
     settings().vibeGroupPrefs = {...prefs,...patch};
@@ -291,7 +304,15 @@ export function VibeSection() {
         setEncodingBusy(true);
         try {
           const item = await createVibeFromImageFile(f, cfg, bumpIllust);
-          toast('success', `已编码并启用 Vibe「${item.name}」！`);
+          const boundName = item.boundStyleId
+            ? allStylePresets().find((st) => st.id === item.boundStyleId)?.name
+            : '';
+          toast(
+            'success',
+            boundName
+              ? `已编码并启用 Vibe「${item.name}」（已自动识别并绑定画师串「${boundName}」）`
+              : `已编码并启用 Vibe「${item.name}」！`,
+          );
         } catch (err) {
           toast('error', (err as Error).message);
         } finally {
@@ -316,7 +337,13 @@ export function VibeSection() {
         try {
           const res = await importNaiv4vibeFiles(input.files, bumpIllust);
           if (res.imported > 0) {
-            toast('success', `已导入并启用 ${res.imported} 张 Vibe${res.skippedDuplicates ? `（自动跳过重复 ${res.skippedDuplicates} 张）` : ''}`);
+            const bindNote = res.autoBound > 0
+              ? `；已自动绑定画师串 ${res.autoBound} 张${res.extractedStyles > 0 ? `（含原图新建 ${res.extractedStyles} 套）` : ''}`
+              : '';
+            toast(
+              'success',
+              `已导入并启用 ${res.imported} 张 Vibe${res.skippedDuplicates ? `（跳过重复 ${res.skippedDuplicates} 张）` : ''}${bindNote}`,
+            );
           } else {
             toast('info', `所选 Vibe 已在库中（跳过重复 ${res.skippedDuplicates} 张）`);
           }
@@ -361,6 +388,7 @@ export function VibeSection() {
       name: editing.name.trim(),
       group: editing.group?.trim() || '',
       infoExtracted: nextInfo,
+      boundStyleId: editing.boundStyleId || '',
     });
     setVibeStrength(editing.id, nextStrength);
 
@@ -395,6 +423,46 @@ export function VibeSection() {
     }
   };
 
+  const onAutoPairAllVibes = async () => {
+    if (autoPairingBusy) return;
+    setAutoPairingBusy(true);
+    try {
+      const res = await autoBindUnboundVibesToStyles({ inspectImages: true, onTick: bumpIllust });
+      if (res.totalBound > 0) {
+        const parts: string[] = [];
+        if (res.matchedByName > 0) parts.push(`同名/同组匹配 ${res.matchedByName} 张`);
+        if (res.matchedByMeta > 0) parts.push(`原图匹配现有画风 ${res.matchedByMeta} 张`);
+        if (res.extractedNew > 0) parts.push(`原图新提画师串 ${res.extractedNew} 套`);
+        toast('success', `已自动绑定 ${res.totalBound} 张 Vibe（${parts.join(' · ')}）`);
+      } else {
+        toast('info', '未发现新的可自动配对项；可在单张 Vibe 的编辑面板中手动选择绑定的画师串');
+      }
+    } catch (err) {
+      toast('error', `自动配对失败：${(err as Error).message}`);
+    } finally {
+      setAutoPairingBusy(false);
+    }
+  };
+
+  const onExtractStyleForEditingVibe = async () => {
+    if (!editing || extractingStyleBusy) return;
+    setExtractingStyleBusy(true);
+    try {
+      const res = await extractAndBindStyleFromVibeImage(editing.id, bumpIllust);
+      setEditing((cur) => (cur && cur.id === editing.id ? { ...cur, boundStyleId: res.style.id } : cur));
+      toast(
+        'success',
+        res.created
+          ? `已从原图提取新建画师串「${res.style.name}」并双向绑定`
+          : `已识别原图画师串并绑定到现有预设「${res.style.name}」`,
+      );
+    } catch (err) {
+      toast('warning', (err as Error).message);
+    } finally {
+      setExtractingStyleBusy(false);
+    }
+  };
+
   return (
     <Section
       title="Vibe 参考图氛围转移"
@@ -422,6 +490,17 @@ export function VibeSection() {
           >
             <i class="fa-solid fa-file-import" /> 导入文件
           </button>
+          {vibes.length > 0 && (
+            <button
+              type="button"
+              class="stn-btn stn-btn-small"
+              disabled={autoPairingBusy}
+              onClick={() => { void onAutoPairAllVibes(); }}
+              title="为未绑定的 Vibe 按同名/同组及原图内置元数据自动配对或提取画师串"
+            >
+              <i class={`fa-solid ${autoPairingBusy ? 'fa-spinner fa-spin' : 'fa-link'}`} /> {autoPairingBusy ? '配对中…' : '自动配对画师串'}
+            </button>
+          )}
         </span>
       }
     >
@@ -437,6 +516,11 @@ export function VibeSection() {
           {encodingBusy ? '编码中…' : '+ 图片编码'}
         </button>
         <button class="stn-btn stn-btn-small" type="button" onClick={onImportFiles}>导入 .naiv4vibe</button>
+        {vibes.length > 0 && (
+          <button class="stn-btn stn-btn-small" type="button" disabled={autoPairingBusy} onClick={() => { void onAutoPairAllVibes(); }}>
+            {autoPairingBusy ? '配对中…' : '自动配对画师串'}
+          </button>
+        )}
       </div>}
 
       {(bbi.summary.vibeCount > 0 || c8.summary.vibeCount > 0) && (
@@ -472,11 +556,81 @@ export function VibeSection() {
         </small>
       ) : (
         <>
-          {mobile && <div class="sp-vibe-search">
-            <ApiSearch value={query} onChange={setQuery} placeholder="搜索 Vibe 名称或分组名…" />
-            <label title="总强度超过 1 时自动按比例降低"><input type="checkbox" checked={cfg.naiNormalizeVibeStrength!==false}
-              onChange={e=>updateIllustConfig({naiNormalizeVibeStrength:e.currentTarget.checked})}/> 归一化</label>
-          </div>}
+          {mobile && <>
+            <div class="sp-vibe-search">
+              <ApiSearch value={query} onChange={setQuery} placeholder="搜 Vibe 名称、分组或绑定画师串…" />
+              <label title="总强度超过 1 时自动按比例降低"><input type="checkbox" checked={cfg.naiNormalizeVibeStrength!==false}
+                onChange={e=>updateIllustConfig({naiNormalizeVibeStrength:e.currentTarget.checked})}/> 归一化</label>
+            </div>
+            <div class="stm-vibe-bind-switches is-mobile">
+              <label title="上传图片编码或导入 .naiv4vibe 时，自动识别原图画师串或按同名匹配现有画师串">
+                <input
+                  type="checkbox"
+                  checked={cfg.vibeAutoBindOnImport !== false}
+                  onChange={e => updateIllustConfig({ vibeAutoBindOnImport: e.currentTarget.checked })}
+                /> 导入自动绑串
+              </label>
+              <label title="开启时勾选 Vibe 自动切到绑定的画师串（切画风也自动换上对应 Vibe 及独立参数）；关闭时点卡片上的画师串标签手动切换">
+                <input
+                  type="checkbox"
+                  checked={cfg.vibeAutoApplyBoundStyle !== false}
+                  onChange={e => updateIllustConfig({ vibeAutoApplyBoundStyle: e.currentTarget.checked })}
+                /> 联动切画风
+              </label>
+              <label title="开启时调整已绑定 Vibe 的强度或提取度会自动同步写回当前画师串；关闭时可临时试参数，点统一绑定按钮才覆盖保存">
+                <input
+                  type="checkbox"
+                  checked={cfg.vibeAutoSyncParamsToStyle !== false}
+                  onChange={e => updateIllustConfig({ vibeAutoSyncParamsToStyle: e.currentTarget.checked })}
+                /> 调参自动存串
+              </label>
+            </div>
+          </>}
+          {curNaiStyle && (activeList.length > 0 || curStyleBoundIds.length > 0) && (
+            <div class="stm-vibe-style-bindbar">
+              <div class="stm-vibe-style-bindbar-text">
+                <span>
+                  当前画师串：<b>{curNaiStyle.name}</b>
+                </span>
+                <small class="stn-muted">
+                  {curStyleBoundIds.length > 0
+                    ? `已绑定 ${curStyleBoundIds.length} 张 Vibe 及各自独立参数（切回此串时整套还原）`
+                    : '尚未绑定专属 Vibe 组合与参数'}
+                </small>
+              </div>
+              <div class="stm-vibe-style-bindbar-acts">
+                {activeList.length > 0 ? (
+                  <button
+                    type="button"
+                    class="stn-btn stn-btn-small stn-btn-primary"
+                    title="将当前勾选的全部 Vibe 种类及每张 Vibe 的强度、提取度、归一化统一绑定保存到当前画师串"
+                    onClick={() => {
+                      const res = bindActiveVibesAndParamsToStyle(curNaiStyle.id);
+                      if (res) {
+                        toast(
+                          'success',
+                          `已将当前 ${res.count} 张 Vibe 种类与各自参数统一绑定到「${res.style.name}」！切换画师串时将整套还原`,
+                        );
+                      }
+                    }}
+                  >
+                    <i class="fa-solid fa-thumbtack" /> {curStyleBoundIds.length > 0 ? `更新当前 ${activeList.length} 张及参数到此串` : `统一绑到此串 (${activeList.length} 张含参数)`}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    class="stn-linkbtn"
+                    onClick={() => {
+                      const res = bindActiveVibesAndParamsToStyle(curNaiStyle.id);
+                      if (res) toast('info', `已清空「${res.style.name}」绑定的 Vibe 组合`);
+                    }}
+                  >
+                    解除此串 Vibe 绑定
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div class="stm-vibe-toolbar">
             <div class="stm-vibe-groups">
               <button
@@ -518,13 +672,36 @@ export function VibeSection() {
                   取消全选
                 </button>
               )}
-              {!mobile && <label class="stm-vibe-norm-toggle" title="同时勾选多张 Vibe 且强度总和超过 1 时，自动按比例压回 1，避免画面过曝崩坏">
-                <span>强度归一化</span>
-                <Toggle
-                  checked={cfg.naiNormalizeVibeStrength !== false}
-                  onChange={(v) => updateIllustConfig({ naiNormalizeVibeStrength: v })}
-                />
-              </label>}
+              {!mobile && <>
+                <label class="stm-vibe-norm-toggle" title="上传图片编码或导入 .naiv4vibe 时，自动从原图元数据提取或按同名匹配画师串并绑定">
+                  <span>导入自动绑串</span>
+                  <Toggle
+                    checked={cfg.vibeAutoBindOnImport !== false}
+                    onChange={(v) => updateIllustConfig({ vibeAutoBindOnImport: v })}
+                  />
+                </label>
+                <label class="stm-vibe-norm-toggle" title="开启：点选启用 Vibe 自动切换到它绑定的画师串，切换画风也自动换上对应 Vibe 种类及每张独立参数；关闭：改为手动点击才切换">
+                  <span>联动切画风</span>
+                  <Toggle
+                    checked={cfg.vibeAutoApplyBoundStyle !== false}
+                    onChange={(v) => updateIllustConfig({ vibeAutoApplyBoundStyle: v })}
+                  />
+                </label>
+                <label class="stm-vibe-norm-toggle" title="开启：拖动滑块调整当前绑定 Vibe 的强度或提取度时，自动同步保存到当前画师串；关闭：可临时试参数而不覆盖原存档，点「更新到此串」才保存">
+                  <span>调参自动存串</span>
+                  <Toggle
+                    checked={cfg.vibeAutoSyncParamsToStyle !== false}
+                    onChange={(v) => updateIllustConfig({ vibeAutoSyncParamsToStyle: v })}
+                  />
+                </label>
+                <label class="stm-vibe-norm-toggle" title="同时勾选多张 Vibe 且强度总和超过 1 时，自动按比例压回 1，避免画面过曝崩坏">
+                  <span>强度归一化</span>
+                  <Toggle
+                    checked={cfg.naiNormalizeVibeStrength !== false}
+                    onChange={(v) => updateIllustConfig({ naiNormalizeVibeStrength: v })}
+                  />
+                </label>
+              </>}
             </div>
           </div>
 
@@ -533,6 +710,8 @@ export function VibeSection() {
               const on = activeSet.has(v.id);
               const compat = checkVibeCompatibility(v, model);
               const thumbSrc = resolveThumbSrc(v.thumbnailPath);
+              const boundStyle = v.boundStyleId ? naiStyleById.get(v.boundStyleId) : undefined;
+              const isBoundStyleActive = Boolean(boundStyle && cfg.activeStyleId === boundStyle.id);
               return (
                 <div key={v.id} class={`stm-vibe-card ${on ? 'active' : ''}`}>
                   <div class="stm-vibe-card-top" onClick={() => toggleVibeActive(v.id)}>
@@ -551,6 +730,30 @@ export function VibeSection() {
                       </div>
                       <div class="stm-vibe-badges">
                         {v.group && <Tag>{v.group}</Tag>}
+                        {boundStyle && (
+                          <button
+                            type="button"
+                            class={`stm-vibe-style-pill ${isBoundStyleActive ? 'is-current' : ''}`}
+                            title={
+                              isBoundStyleActive
+                                ? `已绑定并正在使用画师串「${boundStyle.name}」`
+                                : `点击启用此 Vibe 并套用绑定画师串「${boundStyle.name}」`
+                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              applyVibeBoundStyle(v.id);
+                            }}
+                          >
+                            <i class="fa-solid fa-paintbrush" />
+                            <span>
+                              {isBoundStyleActive
+                                ? `画师: ${boundStyle.name} ✓`
+                                : cfg.vibeAutoApplyBoundStyle === false
+                                  ? `套用: ${boundStyle.name}`
+                                  : `画师: ${boundStyle.name}`}
+                            </span>
+                          </button>
+                        )}
                         {compat === 'ready' && <Tag tone="ok">适配 {curModelKey}</Tag>}
                         {compat === 'can-encode' && (
                           <button
@@ -593,7 +796,7 @@ export function VibeSection() {
                       />
                     </div>
                     <div class="stm-vibe-card-acts">
-                      <button type="button" class="stn-iconbtn" title="编辑名称、分组与提取度" onClick={() => setEditing({ ...v })}>
+                      <button type="button" class="stn-iconbtn" title="编辑名称、分组、绑定画师串与提取度" onClick={() => setEditing({ ...v })}>
                         <i class="fa-solid fa-pen" />
                       </button>
                       <button type="button" class="stn-iconbtn" title="导出 .naiv4vibe 文件" onClick={() => { void exportVibeToFile(v.id); }}>
@@ -622,7 +825,7 @@ export function VibeSection() {
           <IllustMobileSheet
             className="sp-vibe-editor"
             busy={savingEdit}
-            title="编辑 Vibe 参数与分组"
+            title="编辑 Vibe 参数与绑定画师串"
             onClose={() => { if (!savingEdit) setEditing(undefined); }}
             footer={
               <>
@@ -669,6 +872,69 @@ export function VibeSection() {
                 >
                   <span>{group || '未分组'}</span>
                 </button>)}
+              </div>
+              <div class="sp-im-field">
+                <span class="sp-im-between">
+                  <span>绑定画师串 <small class="sp-im-hint">与画风预设双向同步</small></span>
+                  {editing.boundStyleId && (
+                    <button
+                      type="button"
+                      class="stn-linkbtn"
+                      disabled={savingEdit}
+                      onClick={() => setEditing({ ...editing, boundStyleId: '' })}
+                    >
+                      解除绑定
+                    </button>
+                  )}
+                </span>
+                <select
+                  class="sp-im-input"
+                  disabled={savingEdit}
+                  value={editing.boundStyleId || ''}
+                  onChange={e => setEditing({ ...editing, boundStyleId: e.currentTarget.value || '' })}
+                >
+                  <option value="">— 不绑定画师串 —</option>
+                  {naiStyles.map(st => (
+                    <option key={st.id} value={st.id}>
+                      {st.name}{st.id === cfg.activeStyleId ? '（当前在用）' : ''}
+                    </option>
+                  ))}
+                </select>
+                <div class="sp-im-chips">
+                  {naiStyleById.has(cfg.activeStyleId) && editing.boundStyleId !== cfg.activeStyleId && (
+                    <button
+                      type="button"
+                      class="sp-im-chip"
+                      disabled={savingEdit}
+                      onClick={() => setEditing({ ...editing, boundStyleId: cfg.activeStyleId })}
+                    >
+                      <span>绑当前在用「{naiStyleById.get(cfg.activeStyleId)!.name}」</span>
+                    </button>
+                  )}
+                  {editing.hasImage && (
+                    <button
+                      type="button"
+                      class="sp-im-chip"
+                      disabled={savingEdit || extractingStyleBusy}
+                      onClick={() => { void onExtractStyleForEditingVibe(); }}
+                    >
+                      <span>{extractingStyleBusy ? '提取中…' : '从原图提取画师串并绑定'}</span>
+                    </button>
+                  )}
+                  {editing.boundStyleId && editing.boundStyleId !== cfg.activeStyleId && naiStyleById.has(editing.boundStyleId) && (
+                    <button
+                      type="button"
+                      class="sp-im-chip"
+                      disabled={savingEdit}
+                      onClick={() => {
+                        updateVibeMeta(editing.id, { boundStyleId: editing.boundStyleId });
+                        applyVibeBoundStyle(editing.id);
+                      }}
+                    >
+                      <span>立即套用此画师串</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <div class="sp-im-field">
                 <span class="sp-im-between">
