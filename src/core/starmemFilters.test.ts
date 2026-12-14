@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeStarMemConfig } from './starmem';
 import {
-  bindStarMemFilter, DEFAULT_FILTER_ID, deleteStarMemFilter, resolveStarMemFilter,
+  bindStarMemFilter, starMemFilterCardKey, relinkStarMemFilterCard, DEFAULT_FILTER_ID, deleteStarMemFilter, resolveStarMemFilter,
   saveStarMemFilterProfile, starMemFilterFingerprint, starMemFilterPresetKey,
 } from './starmemFilters';
 import { collectCleanChatFloors, getActiveStarMemFilter, previewLatestAiFloorCleaned } from '../tools/starmem/engine';
@@ -74,5 +74,58 @@ describe('正文清洗方案', () => {
     check('a', '<bar>要读</bar><old>默认去掉</old>');
     mainApi = 'textgenerationwebui'; check('b', '要读');
     selected = ''; check(DEFAULT_FILTER_ID, '<foo>去掉</foo><bar>要读</bar>');
+  });
+});
+
+describe('按角色卡自动清洗', () => {
+  const card = starMemFilterCardKey('相同名 1.png');
+  const otherCard = starMemFilterCardKey('相同名 2.png');
+  const bound = () => bindStarMemFilter(make(),card,profileB.id);
+  it('保存重开仍按手选 > 卡 > 预设 > 默认，卡名相同也不串用', () => {
+    const cfg = normalizeStarMemConfig(JSON.parse(JSON.stringify(bound())));
+    expect(resolveStarMemFilter(cfg,openAi,card)).toEqual(profileB);
+    expect(resolveStarMemFilter(cfg,openAi,otherCard)).toEqual(profileA);
+    expect(resolveStarMemFilter({...cfg,filterSelection:'a'},openAi,card)).toEqual(profileA);
+    expect(resolveStarMemFilter({...cfg,filterSelection:DEFAULT_FILTER_ID},openAi,card).id).toBe(DEFAULT_FILTER_ID);
+    expect(resolveStarMemFilter(cfg,'',otherCard).id).toBe(DEFAULT_FILTER_ID);
+    expect(resolveStarMemFilter(bindStarMemFilter(cfg,card,null),openAi,card)).toEqual(profileA);
+    expect(resolveStarMemFilter(deleteStarMemFilter(cfg,'b'),openAi,card)).toEqual(profileA);
+    expect(starMemFilterCardKey('')).toBe('');
+    expect(starMemFilterCardKey('none')).toBe('');
+    expect(starMemFilterCardKey('x')).not.toBe(starMemFilterPresetKey('card','x'));
+  });
+  it('重命名迁移绑定，不覆盖另一个目标绑定，也不动原配置', () => {
+    const cfg = bound();
+    const moved = relinkStarMemFilterCard(cfg,'相同名 1.png','相同名 2.png');
+    expect(resolveStarMemFilter(moved,openAi,card)).toEqual(profileA);
+    expect(resolveStarMemFilter(moved,openAi,otherCard)).toEqual(profileB);
+    expect(resolveStarMemFilter(cfg,openAi,card)).toEqual(profileB);
+    const conflict = relinkStarMemFilterCard(bindStarMemFilter(cfg,otherCard,'a'),'相同名 1.png','相同名 2.png');
+    expect(resolveStarMemFilter(conflict,other,otherCard)).toEqual(profileA);
+  });
+  it('运行时切卡、群聊、无角色、不改原楼；改不生效的绑定不改变规则指纹', () => {
+    const host = {
+      characters:[{name:'相同名',avatar:'相同名 1.png'},{name:'相同名',avatar:'相同名 2.png'}],
+      characterId:0, groupId: null as null|number, mainApi:'openai', name1:'玩家',name2:'相同名',
+      chat:[{is_user:false, mes:'<bar>保留</bar><extra>其他</extra>'}],
+      extensionSettings:{starmap_tools:{starMem:bound()}},
+      getPresetManager:()=>({getSelectedPresetName:()=> '同名预设'}),
+    };
+    vi.stubGlobal('window',{SillyTavern:{getContext:()=>host}});
+    expect(previewLatestAiFloorCleaned()?.cleanedText).toBe('保留');
+    expect(collectCleanChatFloors()[0]?.text).toBe('保留');
+    const before = starMemFilterFingerprint(getActiveStarMemFilter());
+    expect(starMemFilterFingerprint(getActiveStarMemFilter(bindStarMemFilter(bound(),openAi,null)))).toBe(before);
+    host.characterId = 1;
+    expect(getActiveStarMemFilter()).toEqual(profileA);
+    host.characterId = 0;
+    host.groupId = 0;
+    expect(getActiveStarMemFilter()).toEqual(profileA);
+    host.groupId = 1;
+    expect(getActiveStarMemFilter()).toEqual(profileA);
+    host.groupId = null;
+    host.characterId = -1;
+    expect(getActiveStarMemFilter()).toEqual(profileA);
+    expect(host.chat[0]?.mes).toBe('<bar>保留</bar><extra>其他</extra>');
   });
 });

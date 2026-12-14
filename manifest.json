@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.2-test.206.js",
-  "css": "dist/style-3.5.2-test.206.css",
+  "js": "dist/entry-3.5.2-test.207.js",
+  "css": "dist/style-3.5.2-test.207.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.2-test.206",
+  "version": "3.5.2-test.207",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 同步上游星忆和星绘更新；修复旧楼摘要夹带全文、状态栏过滤和输入明细翻页。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆时间树能搜索和翻页，注入预览更清楚；可按角色卡保存清洗方案，选择发送哪些记忆，保留最近一轮召回。"
 }

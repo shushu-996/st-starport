@@ -7,7 +7,7 @@ import { detectStarMemDetailTitles } from '../../core/starmemDetailFilter';
  * - 保前缀缓存注入：`starmem_static`（顶部冻结周期块，连续多轮不变）+ `starmem_dynamic`（聊天末尾 `@Depth` 浅层动态现场与 BM25 召回）。
  */
 
-import { resolveStarMemFilter, starMemFilterPresetKey, starMemFilterFingerprint, type StarMemFilterRules } from '../../core/starmemFilters';
+import { bindStarMemFilter, relinkStarMemFilterCard, starMemFilterCardKey, resolveStarMemFilter, starMemFilterPresetKey, starMemFilterFingerprint, type StarMemFilterRules } from '../../core/starmemFilters';
 import { clearStarMemAlgoRecallCache } from '../../core/starmem';
 import { estimateTokens } from '../../core/text';
 import { signal } from '@preact/signals';
@@ -202,8 +202,19 @@ export function currentStarMemFilterPreset(): { key: string; name: string } {
   }
 }
 
+export function currentStarMemFilterCard() {
+  try {
+    const group = ctx().groupId;
+    if (group != null && group !== '' && group !== false) return { key: '', name: '群聊' };
+    const card = currentCharacter();
+    return { key: starMemFilterCardKey(card?.avatar), name: String(card?.name || card?.avatar || '') };
+  } catch {
+    return { key: '', name: '' };
+  }
+}
+
 export function getActiveStarMemFilter(cfg = getStarMemConfig()) {
-  return resolveStarMemFilter(cfg, currentStarMemFilterPreset().key);
+  return resolveStarMemFilter(cfg, currentStarMemFilterPreset().key, currentStarMemFilterCard().key);
 }
 
 function activeFilterFingerprint(cfg = getStarMemConfig()): string {
@@ -216,7 +227,7 @@ function invalidateStarMemFilterRecall(cfg: StarMemConfig) {
   activeSemanticResult = null;
   semanticInflight?.controller.abort();
   semanticInflight = null;
-  starMemRecallDebug.value = null;
+  // A settings change invalidates future search, not the last emitted report.
   clearStarMemAlgoRecallCache();
   if (cfg.vectorEnabled && cfg.vectorIndexRawText) {
     abortStarMemVectorSync();
@@ -2894,10 +2905,78 @@ export interface StarMemRecallDebug {
   allInjectedKeys?: string[];
   /** 是否因动态 Token 预算上限触发过分级裁剪 */
   trimmedByBudget?: boolean;
+  /** 只在实际发送路径准备完成后留存；不是模型供应方回执。 */
+  outgoingChecked?: boolean;
 }
 
 /** 最近一轮语义召回的明细（设置页「召回明细」展示用） */
 export const starMemRecallDebug = signal<StarMemRecallDebug | null>(null);
+interface RecallReportDraft {
+  chatKey: string; epoch: number; expectedBlock: string; beforeReply: string; outgoingChecked?: boolean; debug: StarMemRecallDebug;
+}
+interface SavedRecallReport { schemaVersion: 1; chatKey: string; debug: StarMemRecallDebug }
+let recallReportDraft: RecallReportDraft | null = null;
+let recallReportEpoch = 0;
+let recallReportLoadVersion = 0;
+let semanticFailure: { bundleKey: string; debug: StarMemRecallDebug } | null = null;
+const recallReportKey = (chatKey: string) => 'starmem.last-recall.v1:' + buildStarMemFileName(chatKey);
+function latestRecallReplySignature(): string {
+  const chat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const m = chat[i];
+    if (!m || m.is_system) continue;
+    if (m.is_user || !String(m.mes ?? '').trim()) return '';
+    return JSON.stringify([i, m.swipe_id ?? 0, m.send_date ?? '', computeStarMemVectorHash(String(m.mes))]);
+  }
+  return '';
+}
+const lastRecallStage = (chatKey: string, epoch: number, beforeReply: string, debug: StarMemRecallDebug, built?: AssembledStarMemInjection) => {
+  if (!chatKey || chatKey !== currentStarMemChatKey() || epoch !== recallReportEpoch) return;
+  const text = built?.recallPrompt || built?.dynamicPrompt || '';
+  const expectedBlock = /<相关往事·语义召回>[\s\S]*?<\/相关往事·语义召回>/.exec(text)?.[0] || '';
+  recallReportDraft = { chatKey, epoch, expectedBlock, beforeReply, debug: {
+    ...debug, at: new Date().toISOString(),
+    injectedRecallKeys: built?.semanticInjectedKeys ?? [],
+    allInjectedKeys: built?.allInjectedDocKeys ?? [],
+    trimmedByBudget: Boolean(built?.trimmedByBudget),
+  }};
+};
+function resetRecallReportDraft(): void {
+  recallReportEpoch++;
+  recallReportDraft = null;
+}
+async function restoreRecallReport(): Promise<void> {
+  const version = ++recallReportLoadVersion;
+  const chatKey = currentStarMemChatKey();
+  starMemRecallDebug.value = null;
+  if (!chatKey) return;
+  const report = await idbGet<SavedRecallReport>(recallReportKey(chatKey));
+  if (version !== recallReportLoadVersion || currentStarMemChatKey() !== chatKey) return;
+  if (report?.schemaVersion === 1 && report.chatKey === chatKey &&
+    Array.isArray(report.debug?.hits) && Array.isArray(report.debug.injectedRecallKeys) &&
+    Array.isArray(report.debug.allInjectedKeys)) starMemRecallDebug.value = report.debug;
+}
+function commitRecallReport(): void {
+  const draft = recallReportDraft;
+  if (!draft || currentStarMemChatKey() !== draft.chatKey || draft.epoch !== recallReportEpoch) return;
+  const reply = latestRecallReplySignature();
+  if (!reply || reply === draft.beforeReply) return;
+  recallReportDraft = null;
+  ++recallReportLoadVersion;
+  const debug = { ...draft.debug, outgoingChecked: Boolean(draft.outgoingChecked) };
+  starMemRecallDebug.value = debug;
+  void idbSet<SavedRecallReport>(recallReportKey(draft.chatKey), { schemaVersion: 1, chatKey: draft.chatKey, debug });
+}
+function observeRecallPromptReady(data: Any): void {
+  const draft = recallReportDraft;
+  if (!draft?.expectedBlock || data?.dryRun !== false || currentStarMemChatKey() !== draft.chatKey) return;
+  const text = typeof data.prompt === 'string' ? data.prompt : Array.isArray(data.chat)
+    ? data.chat.map((m: Any) => typeof m?.content === 'string' ? m.content :
+      Array.isArray(m?.content) ? m.content.map((item: Any) => typeof item?.text === 'string' ? item.text : '').join('\n') : '').join('\n')
+    : '';
+  const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
+  if (normalize(text).includes(normalize(draft.expectedBlock))) draft.outgoingChecked = true;
+}
 
 interface LocalQuantizedVectorStore {
   scopeKey: string;
@@ -3877,7 +3956,7 @@ function startSemanticRecall(archive: StarMemArchive, bundle: SemanticQueryBundl
     .then((res) => {
       if (staleFilter()) return null;
       activeSemanticResult = res;
-      starMemRecallDebug.value = res.debug;
+      semanticFailure = null;
       bumpStarMem();
       return res;
     })
@@ -3893,7 +3972,7 @@ function startSemanticRecall(archive: StarMemArchive, bundle: SemanticQueryBundl
             `${msg.slice(0, 72)}，本轮已由本地五通道混合算法召回兜底`,
           )
         : null;
-      starMemRecallDebug.value = algoFallback ?? {
+      semanticFailure = { bundleKey: bundle.key, debug: algoFallback ?? {
         at: new Date().toISOString(),
         mode: 'fallback',
         reason: `${msg.slice(0, 80)}，本轮已回退字面检索`,
@@ -3903,7 +3982,7 @@ function startSemanticRecall(archive: StarMemArchive, bundle: SemanticQueryBundl
         rerankApplied: false,
         complete: false,
         hits: [],
-      };
+      }};
       bumpStarMem();
       return null;
     })
@@ -4183,6 +4262,11 @@ export function prepareCurrentProtagonistForWeaver(): { personaId: string; reque
  */
 export async function interceptGenerationForStarMem(chatCopy: Any[], genType: string): Promise<void> {
   if (genType === 'quiet') return;
+  const trackRecallReport = ['normal', 'regenerate', 'swipe', 'continue'].includes(genType);
+  if (trackRecallReport) resetRecallReportDraft();
+  const reportEpoch = recallReportEpoch;
+  const reportChatKey = trackRecallReport ? currentStarMemChatKey() : '';
+  const reportBeforeReply = reportChatKey ? latestRecallReplySignature() : '';
   cancelIdleStarMemDream();
   if (!isStarMemActiveNow()) {
     clearStarMemExtensionPrompts();
@@ -4220,32 +4304,29 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
     }
   }
 
-  const attachActualInjectionSnapshot = (dbg: StarMemRecallDebug | null, userText: string) => {
-    if (!dbg) return null;
-    const builtNow = computeCurrentStarMemPreview(userText);
-    return {
-      ...dbg,
-      injectedRecallKeys: builtNow.semanticInjectedKeys ?? [],
-      allInjectedKeys: builtNow.allInjectedDocKeys ?? [],
-      trimmedByBudget: Boolean(builtNow.trimmedByBudget),
-    };
+  const emptyRecallReport = (reason: string): StarMemRecallDebug => ({
+    at: '', mode: 'fallback', reason, ms: 0, segments: 0, keywords: [],
+    rerankApplied: false, complete: true, hits: [],
+  });
+  const stageReport = (dbg: StarMemRecallDebug | null, userText: string) => {
+    if (!reportChatKey || reportEpoch !== recallReportEpoch || currentStarMemChatKey() !== reportChatKey) return;
+    lastRecallStage(reportChatKey, reportEpoch, reportBeforeReply, dbg ?? emptyRecallReport('本轮未找到可补充的历史记忆'),
+      computeCurrentStarMemPreview(userText));
   };
 
   const archive = starMemActiveArchive.value;
-  if (!archive || !hasAnyStarMemContent(archive)) return;
+  if (!archive || !hasAnyStarMemContent(archive)) {
+    stageReport(emptyRecallReport('本轮尚无已记录的往事可查'), latestUser);
+    return;
+  }
   if (!cfg.vectorEnabled && !cfg.llmRecallEnabled) {
-    if (cfg.algoRecallEnabled) {
-      const algoDebug = computeLocalAlgoRecallDebug(archive, fullChat, latestUser);
-      if (algoDebug) {
-        starMemRecallDebug.value = attachActualInjectionSnapshot(algoDebug, latestUser);
-        bumpStarMem();
-      }
-    }
+    stageReport(cfg.algoRecallEnabled ? computeLocalAlgoRecallDebug(archive, fullChat, latestUser)
+      : emptyRecallReport('本轮未启用召回'), latestUser);
     return;
   }
   if (isChatWithinVisibleContextForVectorSkip(fullChat, archive, cfg)) {
     const algoInWin = cfg.algoRecallEnabled ? computeLocalAlgoRecallDebug(archive, fullChat, latestUser) : null;
-    starMemRecallDebug.value = attachActualInjectionSnapshot(
+    stageReport(
       algoInWin
         ? {
             ...algoInWin,
@@ -4265,19 +4346,17 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
           },
       latestUser,
     );
-    bumpStarMem();
     return;
   }
   const bundle = buildSemanticQueryBundle(fullChat, archive);
-  if (!bundle) return;
+  if (!bundle) { stageReport(emptyRecallReport('本轮没有适合查询的输入'), latestUser); return; }
 
   if (activeSemanticResult && activeSemanticResult.key === bundle.key) {
     syncStarMemExtensionPrompts(latestUser);
-    starMemRecallDebug.value = attachActualInjectionSnapshot(
+    stageReport(
       { ...activeSemanticResult.debug, mode: 'cache', reason: '同一轮重新生成 / 翻页，直接复用上次召回', ms: 0 },
       latestUser,
     );
-    bumpStarMem();
     return;
   }
 
@@ -4296,13 +4375,13 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
   if (waitTimer) clearTimeout(waitTimer);
   if (waitFilterEpoch !== filterEpoch || bundle.filterFingerprint !== activeFilterFingerprint()) {
     syncStarMemExtensionPrompts();
+    stageReport(emptyRecallReport('本轮检索条件已更新'), latestUser);
     return;
   }
   if (result) {
     syncStarMemExtensionPrompts(latestUser);
-    starMemRecallDebug.value = attachActualInjectionSnapshot(result.debug, latestUser);
-    bumpStarMem();
-  } else if (!starMemRecallDebug.value || starMemRecallDebug.value.mode !== 'fallback') {
+    stageReport(result.debug, latestUser);
+  } else {
     const engineLabel = cfg.vectorEnabled && cfg.llmRecallEnabled ? '向量+LLM召回' : cfg.llmRecallEnabled ? '副模型LLM召回' : '外部向量';
     const timeoutReason = cfg.algoRecallEnabled
       ? `${engineLabel}超过 ${Math.round(waitMs / 100) / 10} 秒未返回，本轮已由本地五通道混合算法召回发出（后台结果留给重新生成复用）`
@@ -4310,8 +4389,8 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
     const algoTimeoutFallback = cfg.algoRecallEnabled
       ? computeLocalAlgoRecallDebug(archive, fullChat, latestUser, timeoutReason)
       : null;
-    starMemRecallDebug.value = attachActualInjectionSnapshot(
-      algoTimeoutFallback ?? {
+    stageReport(
+      (semanticFailure?.bundleKey === bundle.key ? semanticFailure.debug : null) ?? algoTimeoutFallback ?? {
         at: new Date().toISOString(),
         mode: 'fallback',
         reason: timeoutReason,
@@ -4324,7 +4403,6 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
       },
       latestUser,
     );
-    bumpStarMem();
   }
 }
 
@@ -4413,6 +4491,9 @@ export function installStarMemRuntime(): void {
   };
 
   void loadCurrentChatStarMemArchive();
+  void restoreRecallReport();
+  es.on(et.CHAT_COMPLETION_PROMPT_READY ?? 'chat_completion_prompt_ready', observeRecallPromptReady);
+  if (et.GENERATE_AFTER_COMBINE_PROMPTS) es.on(et.GENERATE_AFTER_COMBINE_PROMPTS, observeRecallPromptReady);
   starMemTick.subscribe(() => syncStarMemFloorControlsSoon(20));
   syncStarMemFloorControlsSoon(120);
 
@@ -4421,13 +4502,28 @@ export function installStarMemRuntime(): void {
   }
 
   let observedFilterPreset = currentStarMemFilterPreset().key;
+  let observedFilterCard = currentStarMemFilterCard().key;
+  if (et.CHARACTER_RENAMED) es.on(et.CHARACTER_RENAMED, (oldAvatar: unknown, newAvatar: unknown) => {
+    const cfg = getStarMemConfig();
+    if (relinkStarMemFilterCard(cfg, oldAvatar, newAvatar) === cfg) return;
+    updateStarMemConfig(p => relinkStarMemFilterCard(p, oldAvatar, newAvatar), {flush:true});
+    observedFilterCard = currentStarMemFilterCard().key;
+  });
+  if (et.CHARACTER_DELETED) es.on(et.CHARACTER_DELETED, (event: Any) => {
+    const key = starMemFilterCardKey(event?.character?.avatar);
+    if (key && getStarMemConfig().filterBindings.some(b => b.key === key)) {
+      updateStarMemConfig(p => bindStarMemFilter(p, key, null), {flush:true});
+    }
+  });
   const seamEvents = new Set([et.OAI_PRESET_CHANGED_AFTER, et.MAIN_API_CHANGED].filter(Boolean));
   for (const event of new Set(['OAI_PRESET_CHANGED_AFTER', 'PRESET_CHANGED', 'MAIN_API_CHANGED', 'SETTINGS_UPDATED'].map(k => et[k]).filter(Boolean))) {
     es.on(event, () => {
       const key = currentStarMemFilterPreset().key;
-      if (key === observedFilterPreset && !seamEvents.has(event)) return;
+      const cardKey = currentStarMemFilterCard().key;
+      if (key === observedFilterPreset && cardKey === observedFilterCard && !seamEvents.has(event)) return;
       const cfg = getStarMemConfig();
-      const oldFilter = resolveStarMemFilter(cfg, observedFilterPreset);
+      const oldFilter = resolveStarMemFilter(cfg, observedFilterPreset, observedFilterCard);
+      observedFilterCard = cardKey;
       observedFilterPreset = key;
       const filterChanged = starMemFilterFingerprint(oldFilter) !== activeFilterFingerprint(cfg);
       if (filterChanged) invalidateStarMemFilterRecall(cfg);
@@ -4438,11 +4534,16 @@ export function installStarMemRuntime(): void {
 
   if (et.CHAT_CHANGED) {
     es.on(et.CHAT_CHANGED, () => {
+      // Loading the new chat already schedules its own vector sync. Never reindex the outgoing archive.
+      observedFilterPreset = currentStarMemFilterPreset().key;
+      observedFilterCard = currentStarMemFilterCard().key;
       cancelIdleStarMemDream();
       deferredUntilGenerationEnds = false;
       starMemStaleFromFloor.value = null;
       activeSemanticResult = null;
-      starMemRecallDebug.value = null;
+      resetRecallReportDraft();
+      semanticFailure = null;
+      void restoreRecallReport();
       abortStarMemAccounting();
       abortStarMemVectorSync();
       void loadCurrentChatStarMemArchive();
@@ -4467,6 +4568,7 @@ export function installStarMemRuntime(): void {
   }
   if (et.GENERATION_STOPPED) {
     es.on(et.GENERATION_STOPPED, () => {
+      resetRecallReportDraft();
       hostGenerating = false;
     });
   }
@@ -4484,6 +4586,8 @@ export function installStarMemRuntime(): void {
 
   // 正文生成结束：即时提取本楼 SJC 时间戳更新舞台日期；补跑因「只能借用主模型」而推迟的记录；「回复完立即记录」模式在此触发
   const onAiReplySettled = () => {
+    // Hosts without a final-prompt event can only confirm the prepared list, not delivery.
+    commitRecallReport();
     hostGenerating = false;
     if (!isStarMemActiveNow()) return;
     const cfg = getStarMemConfig();
