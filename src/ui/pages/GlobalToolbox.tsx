@@ -1,3 +1,4 @@
+import { tokensOn, setTokensOn } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
 import { syncThemeCatalogue, loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { previewAssetHosts } from './nativePreview/assets';
@@ -1650,7 +1651,7 @@ function FloorMetaDisplayCard() {
       showMesId: Boolean((document.getElementById('mesIDDisplayEnabled') as HTMLInputElement | null)?.checked ?? pu.mesIDDisplay_enabled ?? false),
       showTimestamps: Boolean((document.getElementById('messageTimestampsEnabled') as HTMLInputElement | null)?.checked ?? pu.timestamps_enabled ?? true),
       showTimer: Boolean((document.getElementById('messageTimerEnabled') as HTMLInputElement | null)?.checked ?? pu.timer_enabled ?? true),
-      showTokenCount: Boolean((document.getElementById('messageTokensEnabled') as HTMLInputElement | null)?.checked ?? pu.message_token_count_enabled ?? false),
+      showTokenCount: lookOn.value ? tokensOn() : Boolean((document.getElementById('messageTokensEnabled') as HTMLInputElement | null)?.checked ?? pu.message_token_count_enabled ?? false),
     };
   };
   const [meta, setMeta] = useState(readSnapshot);
@@ -1692,7 +1693,8 @@ function FloorMetaDisplayCard() {
         detail="在每条回复旁展示该楼层估算的 Token 占用"
         checked={meta.showTokenCount}
         onChange={(v) => {
-          syncPowerUserBool('messageTokensEnabled', 'message_token_count_enabled', v, { bodyNegClass: 'no-tokenCount' });
+          if (lookOn.value) setTokensOn(v);
+          else syncPowerUserBool('messageTokensEnabled', 'message_token_count_enabled', v, { bodyNegClass: 'no-tokenCount' });
           setMeta((prev) => ({ ...prev, showTokenCount: v }));
         }}
       />

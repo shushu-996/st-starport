@@ -664,6 +664,26 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
       ${card} > .mes_block {width:100%!important;min-width:0!important;padding:0 5%!important;box-sizing:border-box}
       ${card} .ch_name {min-height:0!important;margin:0!important;display:flex;justify-content:space-between}
       ${card} .ch_name .mes_buttons {margin-inline-start:auto}
+      ${card} .stn-mes-usage[data-extra=""] {display:none!important}
+      ${card} .stn-mes-usage[data-extra] {font-size:0!important;margin:0!important}
+      ${card} .stn-mes-usage[data-extra]:not([data-extra=""])::after {content:attr(data-extra);font-size:11.5px}
+      /* Keep the expanded actions in normal flow, including the last floor's relocated controls.
+         Never leave a composited blur surface behind when a mobile browser scrolls the chat. */
+      ${card} :is(.mes_buttons,.extraMesButtons,.stn-mes-actions,.ch_name) {
+        backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;
+        overflow:visible!important;transition:none!important;transform:none!important;
+      }
+      ${card} .extraMesButtons {
+        position:static!important;inset:auto!important;float:none!important;flex-wrap:wrap!important;
+        width:auto!important;max-width:100%!important;min-width:0!important;height:auto!important;
+        background:none!important;box-shadow:none!important;border:0!important;touch-action:pan-y!important;
+      }
+      ${card} .extraMesButtons::before, ${card} .extraMesButtons::after {content:none!important}
+      ${card} .extraMesButtons > div {filter:none!important}
+      ${card} .mes_buttons:has(.extraMesButtons.visible) {opacity:1!important;flex-wrap:wrap!important;min-width:0}
+      ${card} .extraMesButtons.visible {flex:1 1 100%!important;order:99!important}
+      ${card} .ch_name:has(.extraMesButtons.visible) {flex-wrap:wrap!important}
+      ${card} .stn-mes-actions:has(.extraMesButtons.visible) {flex-wrap:wrap!important}
       ${card} > .stm-portrait {display:block;width:100%;min-width:0;touch-action:pan-y;cursor:pointer;user-select:none}
     `;
   }

@@ -32,3 +32,14 @@ describe('Starport portrait pairs',()=>{
     expect(buildBigAvatarCss({...cfg,mode:'poster'})).toContain('[data-stm-small-avatar]');
   });
 });
+
+describe('paired header controls',()=>{
+  it.each(Object.keys(series))('keeps expanded actions inline and suppresses duplicate counts for %s',mode=>{
+    const css=buildBigAvatarCss(normalizeBigAvatarConfig({mode: mode as keyof typeof series}));
+    expect(css).toContain('.stn-mes-usage[data-extra=""]');
+    expect(css).toContain('content:attr(data-extra)');
+    expect(css).toContain('backdrop-filter:none!important');
+    expect(css).toContain('position:static!important');
+    expect(css).toContain('.extraMesButtons.visible');
+  });
+});

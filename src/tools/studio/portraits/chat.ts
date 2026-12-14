@@ -12,7 +12,7 @@ export function readFloor(mes: HTMLElement, small: boolean): Floor {
     src: mes.querySelector<HTMLImageElement>('.mesAvatarWrapper .avatar img')?.src || '',
     no: hidden.contains('no-mesIDDisplay') ? '' : (mes.getAttribute('mesid') || text('.mesIDDisplay').replace(/^#/,'')).replace(/\D/g,''),
     clock: hidden.contains('no-timestamps') ? '' : text('.timestamp').match(/\d{1,2}:\d{2}/)?.[0] || '',
-    count: hidden.contains('no-tokenCount') ? '' : text('.tokenCounterDisplay').match(/[\d,.]+/)?.[0] || '',
+    count: mes.dataset.stmCount ?? (hidden.contains('no-tokenCount') ? '' : text('.tokenCounterDisplay').match(/[\d,.]+/)?.[0] || ''),
   };
 }
 
@@ -42,7 +42,10 @@ export function mount(chat: HTMLElement, cfg: BigAvatarConfig) {
       host=document.createElement('div');
       host.className='stm-portrait';
       host.setAttribute('role','button');host.tabIndex=0;
-      host.onclick=()=>mes.querySelector<HTMLElement>('.mesAvatarWrapper .avatar img')?.click();
+      host.onclick=e=>{
+        if (e.composedPath().some(n=>n instanceof Element && n.matches('[data-stm-metric]'))) return;
+        mes.querySelector<HTMLElement>('.mesAvatarWrapper .avatar img')?.click();
+      };
       host.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();host?.click()}};
       mes.insertBefore(host,mes.querySelector(':scope > .mes_block'));
     }
@@ -118,7 +121,9 @@ export function mount(chat: HTMLElement, cfg: BigAvatarConfig) {
     for(const r of records){
       const target=r.target instanceof Element?r.target:r.target.parentElement;
       if(!target)continue;
-      if(target===chat || (target.parentElement===chat && r.type==='attributes')){
+      if(r.attributeName==='data-stm-count'){
+        pending.add(target as HTMLElement);
+      }else if(target===chat || (target.parentElement===chat && r.type==='attributes')){
         dirty=true;
         if(target!==chat)pending.add(target as HTMLElement);
       }else if(target.closest(signals) || (target.matches('.mes,.mes_block') &&
@@ -129,7 +134,7 @@ export function mount(chat: HTMLElement, cfg: BigAvatarConfig) {
     }
     if(dirty||pending.size)schedule();
   });
-  changes.observe(chat,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['src','mesid','is_user','hidden','type','ch_name']});
+  changes.observe(chat,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-stm-count','src','mesid','is_user','hidden','type','ch_name']});
   let themeKey='';
   const refresh=()=>{
     colors=palette();

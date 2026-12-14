@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.223.js",
-  "css": "dist/style-3.5.5-test.223.css",
+  "js": "dist/entry-3.5.5-test.224.js",
+  "css": "dist/style-3.5.5-test.224.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.223",
+  "version": "3.5.5-test.224",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题美化 → 布局设置新增大头像款式库。星月同港、港口来信、人物特刊、黑胶夜曲和首映票根按角色与用户成对切换，支持构图、装饰文字和跟色预览。内置版式最新两楼显示大头像，早期楼层自动缩小。"
+  "stn_whats_new": "修复成对头像的楼层统计与长名字排版。Token 数跟随星港用量设置，月牙随昵称宽度避让，人物特刊长中文名竖排。调整三点菜单展开与滚动时的背景。"
 }

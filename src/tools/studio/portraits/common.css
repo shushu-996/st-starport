@@ -81,3 +81,32 @@ article{margin:0!important}
 .caption .name{max-width:42cqw}
 .stamp small{left:0}
 img{pointer-events:none}
+
+/* Text occupies its own measured column. Keep ornaments outside that column. */
+.card .name { max-width:none; width:max-content; flex:none; overflow:visible; text-overflow:clip; }
+.card .name > .fitted { display:inline-block; position:static; white-space:nowrap; transform-origin:left center; }
+.card .starfield .name { top:67.85cqw; bottom:auto; transform:translate(-50%,-50%); padding-left:.24em }
+.card .horizon .name::before,.card .horizon .name::after { content:none }
+.card .compact > div:last-child { min-width:0; gap:2cqw }
+.card .compact .meta { flex:none; font-variant-numeric:tabular-nums }
+.card .compact .meta small:empty,.card .folio[data-prefix=""]:empty,.card .meta:empty {display:none}
+.card .meta { font-variant-numeric:tabular-nums }
+.card .meta i { flex:none }
+.card .head,.card .miniInfo { min-width:0 }
+.card .miniInfo { flex:1; }
+.card .miniInfo .meta { font-size:2.55cqw; letter-spacing:0; gap:1cqw }
+.record .mini .frame { flex-shrink:0 }
+.card .caption .meta { max-width:46cqw }
+.publication .s2 .mini .name { top:15.8cqw; line-height:1.15; font-size:4.85cqw }
+.publication .s2 .mini .meta { top:22.3cqw; left:36%; font-size:2.85cqw; gap:1cqw }
+.publication .reply.s2 .mini .meta { left:6%; right:auto }
+.publication .s2 .mini .folio { top:16cqw; }
+.publication .s2 .mini .mast { top:2.1cqw; font-size:12.7cqw }
+.publication .s1 .mini .name { line-height:1.15 }
+.publication .s1 .mini .meta { width:32cqw; gap:1cqw; }
+.publication .s1 .mini .name,.mail .name { transform-origin:left center }
+.publication .reply .mini .name { transform-origin:right center }
+.card .folio[data-prefix=""]::before {content:none}
+.publication .s2 .issue .vertical-byline {top:25%;left:7%;font-size:5.2cqw;line-height:1.12}
+.publication .reply.s2 .issue .vertical-byline {left:auto;right:3.4%}
+.card .vertical-byline > .fitted {writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.1em;transform-origin:top center}

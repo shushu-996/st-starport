@@ -437,22 +437,25 @@ function completedTokens(m: Any, usage: ReplyUsage | null, tokens: number | null
   return T.liveAbout(T.liveTokens(tokens));
 }
 
-function completedStatParts(m: Any, timeOn: boolean, countOn: boolean, refine = false): string[] {
+function completedStats(m: Any, timeOn: boolean, countOn: boolean, refine = false) {
   const usage = readUsage(m.extra);
   const { duration, tokens } = floorStatsValues(m, countOn);
   const chars = countOn ? completedCharCount(m) : 0;
-  return [
-    timeOn && duration != null ? fmtDuration(duration) : '',
-    chars ? T.liveChars(chars) : '',
-    countOn ? completedTokens(m, usage, tokens, refine) : '',
-    costOn() && usage ? moneyOf(usage)?.full ?? '' : '',
-  ].filter(Boolean);
+  const time = timeOn && duration != null ? fmtDuration(duration) : '';
+  const cost = costOn() && usage ? moneyOf(usage)?.full ?? '' : '';
+  const tokenLabel = countOn ? completedTokens(m, usage, tokens, refine) : '';
+  return {
+    parts: [time, chars ? T.liveChars(chars) : '', tokenLabel, cost].filter(Boolean),
+    extra: [time, cost].filter(Boolean).join(' · '),
+    // Keep the estimate marker and grouping, but let each plate supply its own unit.
+    count: tokenLabel.replace(/ tokens$/, ''),
+  };
 }
 
 /** 星航底栏：沿用上游状态和统计顺序。 */
 function doneText(m: Any): string {
   const usage = readUsage(m.extra);
-  const parts = completedStatParts(m, true, true, true);
+  const parts = completedStats(m, true, true, true).parts;
   return usage || parts.length ? [usage?.stopped ? T.liveStopped : T.liveDone, ...parts].join(' · ') : '';
 }
 
@@ -549,7 +552,7 @@ const LINE = 'stn-mes-usage';
 
 /** 每楼的统计跟着消息走，不依赖可能被主题移动或隐藏的原生计时节点。 */
 export function lineParts(m: Any): string[] {
-  return completedStatParts(m, timerOn(), tokensOn());
+  return completedStats(m, timerOn(), tokensOn()).parts;
 }
 
 function renderOne(id: number, el = document.querySelector(`#chat > .mes[mesid="${id}"]`)): void {
@@ -564,7 +567,15 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
   const busy = !!cur && !cur.endAt && genIndex(cur) === id;
   // /hide 会设置 is_system，但这些仍是正文楼层；只跳过真正的系统小字条。
   const system = el.classList.contains('smallSysMes') || !!el.getAttribute('type');
-  const parts = id === bottomFloor || busy || system || !lookShown() ? [] : lineParts(m);
+  // The last reply may have a bottom status bar instead of a usage button.
+  // Publish the value before that branch, also when the native counter is disabled.
+  const builtIn = lookShown();
+  const stats = !busy && !system && builtIn ? completedStats(m, timerOn(), tokensOn()) : null;
+  if (builtIn) {
+    const count = stats?.count ?? '';
+    if (el.getAttribute('data-stm-count') !== count) el.setAttribute('data-stm-count', count);
+  } else el.removeAttribute('data-stm-count');
+  const parts = id === bottomFloor ? [] : stats?.parts ?? [];
   const block = el.querySelector(':scope > .mes_block');
   const header = block?.querySelector(':scope > .ch_name');
   const name = header?.querySelector('.alignItemsBaseline');
@@ -579,7 +590,9 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
   } else if (block.firstElementChild !== line) block.prepend(line);
   const label = parts.join(' · ');
   if (line.textContent !== label) line.textContent = label;
-  line.title = '查看本楼用量明细';
+  const extra = stats?.extra ?? '';
+  if (line.dataset.extra !== extra) line.dataset.extra = extra;
+  line.title = label + ' · 查看本楼用量明细';
 }
 
 export function renderAll(): void {
@@ -671,8 +684,10 @@ export function installUsage(): void {
   // 点每一楼的用量那一行、或者星航状态栏那一行：打开聊天工具箱的「花费明细」，看这一楼那一轮
   document.getElementById('chat')?.addEventListener('click', (e) => {
     const hit = (e.target as Element | null)?.closest?.(`.${LINE}, .${LIVE}`);
-    if (!hit) return;
-    const mes = hit.closest('.mes[mesid]');
+    const metric = e.composedPath().some(n => n instanceof Element && n.matches('[data-stm-metric]'));
+    const target = hit ?? (metric ? (e.target as Element)?.closest?.('.stm-portrait') : null);
+    if (!target) return;
+    const mes = target.closest('.mes[mesid]');
     flowFocus.value = mes ? Number(mes.getAttribute('mesid')) : null;
     openView('flow');
   });

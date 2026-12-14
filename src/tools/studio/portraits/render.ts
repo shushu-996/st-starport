@@ -129,14 +129,19 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
     if (user && mode==='issue') root.querySelector('.issue')?.insertAdjacentHTML('beforeend','<div class="barcode"></div>');
     set('.mast',l.mast);
     set('.folio',f.no);
-    all('.folio').forEach(e=>e.dataset.prefix=l.prefix);
+    all('.folio').forEach(e=>e.dataset.prefix=f.no?l.prefix:'');
     set('.stamp small',l.stamp);
     set('.post text[y="29"]',l.post);
     set('.post text[y="55"]',f.clock);
   }
   const count=f.count ? [f.count,l.unit].filter(Boolean).join(' ') : '';
   const no=f.no?'#'+f.no.padStart(3,'0'):'';
-  set('.name',f.name);
+  for(const name of all('.name')) {
+    const span=document.createElement('span');
+    span.className='fitted';
+    span.textContent=f.name;
+    name.replaceChildren(span);
+  }
   for (const el of all('.meta')) {
     const parts=mode==='letter'?[no,count]:mode==='premiere'?[count]:mode==='celestial'?[no,f.clock,count]:[f.clock,count];
     el.replaceChildren();
@@ -182,16 +187,58 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
     image.src=f.src;
     svg.querySelector('.printPhoto')!.setAttribute('href',f.src);
   }
+  if(count) for(const metric of all('.meta, .smallPress text[y="197"]')) {
+    metric.dataset.stmMetric='';
+    metric.title='查看本楼用量明细';
+  }
   for(const img of root.querySelectorAll('img')) {img.alt=f.name;img.draggable=false;img.src=f.src}
   layouts.set(host,()=>{
     if (!host.isConnected || !host.clientWidth) return;
-    root.querySelectorAll('canvas').forEach(drawOrbit);
-    for(const mast of all('.mast')) if(mast.offsetWidth) mast.style.transform='scaleX('+((small?(user ? .455 : .432):.89)*host.clientWidth/mast.offsetWidth)+')';
-    for(const name of all('.name')) {
-      name.style.fontSize='';
-      const width=host.clientWidth*(mode==='issue' ? .19 : mode==='letter' ? .33 : small ? .26 : .46);
-      if(name.scrollWidth>width) name.style.fontSize=Math.max(10,parseFloat(getComputedStyle(name).fontSize)*width/name.scrollWidth)+'px';
+    const unit=host.clientWidth/100;
+    for(const mast of all('.mast')) {
+      if(mast.offsetWidth) mast.style.transform='scaleX('+((small?(user ? 45.5 : 43.2):89)*unit/mast.offsetWidth)+')';
     }
+    // Reserve a separate line for issue metadata. Condense only after reducing
+    // letter spacing and font size, so short names retain the original typography.
+    const room=mode==='issue' ? (small?39:user?11:17)
+      : mode==='letter' ? (small?31:34) : small ? (mode==='vinyl'?34:29) : 41;
+    for(const name of all('.name')) {
+      const span=name.querySelector<HTMLElement>('.fitted')!;
+      name.style.width='max-content';
+      span.style.cssText='';
+      // The cover narrows diagonally. Set longer CJK names down the margin
+      // instead of squeezing the final character into the photograph.
+      if(mode==='issue' && !small && Array.from(f.name).length>=3 && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u.test(f.name)) {
+        name.classList.add('vertical-byline');
+        const maxHeight=unit*(user?26:31);
+        if(span.offsetHeight>maxHeight) span.style.fontSize=Math.max(11,parseFloat(getComputedStyle(span).fontSize)*maxHeight/span.offsetHeight)+'px';
+        if(span.offsetHeight>maxHeight) span.style.transform='scaleY('+maxHeight/span.offsetHeight+')';
+        continue;
+      }
+      const limit=unit*room;
+      if(span.offsetWidth>limit) span.style.letterSpacing='.035em';
+      if(span.offsetWidth>limit) {
+        const size=parseFloat(getComputedStyle(span).fontSize);
+        span.style.fontSize=Math.min(size,Math.max(11,size*(limit-1)/span.offsetWidth))+'px';
+      }
+      if(span.offsetWidth>limit) {
+        span.style.transform='scaleX('+limit/span.offsetWidth+')';
+        name.style.width=limit+'px';
+      }
+    }
+    for (const meta of all('.meta')) {
+      const limit=unit*(mode==='letter'?(small?32:36):mode==='issue'?39:small?(mode==='vinyl'?34:25):46);
+      meta.style.fontSize='';
+      if(meta.scrollWidth>limit+1) {
+        meta.style.fontSize=(parseFloat(getComputedStyle(meta).fontSize)*(limit-1)/meta.scrollWidth)+'px';
+      }
+    }
+    for(const folio of all('.publication .folio')) {
+      folio.style.fontSize='';
+      const digits=f.no.length;
+      if(digits>2) folio.style.fontSize=((small?9:14)*2/digits)+'cqw';
+    }
+    root.querySelectorAll('canvas').forEach(drawOrbit);
     const sheet=getComputedStyle(root.querySelector('.card')!).backgroundColor;
     host.parentElement?.style.setProperty('--stm-portrait-paper',sheet);
   });

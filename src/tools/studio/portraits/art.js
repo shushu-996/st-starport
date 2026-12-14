@@ -213,8 +213,12 @@ function drawOrbit(canvas){
   {
    c.save();
    const ink=dark?tint:a;
+   // Anchor the crescents to the fitted name, not a fixed one-character opening.
+   const label=el.querySelector('.name');
+   const offset=label.offsetWidth*50/w+4.6;
+   const center=label.offsetTop*81/h;
    for(let side of [-1,1]){
-    c.save();c.translate(50,67.85);c.scale(side,1);
+    c.save();c.translate(50+side*(offset-8.1),center);c.scale(side,1);
     const unit=canvas.width/100;
     c.save();c.filter='blur('+(unit*1.13)+'px)';
     const wash=c.createLinearGradient(3,0,27,0);
