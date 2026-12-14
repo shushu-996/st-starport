@@ -1205,3 +1205,21 @@ describe('StarMem reliability, directional relationship evolution, and UX contra
     expect(noneFused.scores.get('tl:tl_rain_noise')!).toBeLessThan(0.42);
   });
 });
+
+describe('星忆提示词方案', () => {
+  it('保留六类方案，过滤未知用途，不覆盖默认的防开天眼策略', async () => {
+    const { memoryInstructionKeys, normalizeStarMemConfig } = await import('./starmem');
+    const cfg = normalizeStarMemConfig({
+      instructionPresets: memoryInstructionKeys.map(key => ({ key, name: ' 故事 ', text: ' 记下约定 ' })),
+      queryInstruction: ' 补充人名 ',
+      dreamInstruction: '保留日期',
+      recallInstruction: '优先约定',
+    });
+    expect(cfg.instructionPresets).toHaveLength(6);
+    expect(cfg.instructionPresets[0]).toMatchObject({name:'故事',text:'记下约定'});
+    expect(cfg.queryInstruction).toBe('补充人名');
+    expect(cfg.rawUnknownPresencePolicy).toBe('strict');
+    expect(normalizeStarMemConfig(cfg)).toEqual(cfg);
+    expect(normalizeStarMemConfig({ instructionPresets: JSON.parse('[{"key":"other","name":"a","text":"b"}]') }).instructionPresets).toEqual([]);
+  });
+});

@@ -6,6 +6,7 @@
  * - 保前缀缓存注入：`starmem_static`（顶部冻结周期块，连续多轮不变）+ `starmem_dynamic`（聊天末尾 `@Depth` 浅层动态现场与 BM25 召回）。
  */
 
+import { estimateTokens } from '../../core/text';
 import { signal } from '@preact/signals';
 import { makeChatNoteKey } from '../../core/chatNotes';
 import { normalizeOpenAiBaseUrl } from '../../core/illust';
@@ -181,6 +182,8 @@ export function updateStarMemConfig(
   if (opts.flush) void flushSettingsNow();
   else saveSettings();
   if (
+    prev.queryInstruction !== next.queryInstruction ||
+    prev.recallInstruction !== next.recallInstruction ||
     prev.llmRecallEnabled !== next.llmRecallEnabled ||
     prev.llmRecallChannelId !== next.llmRecallChannelId ||
     prev.llmRecallCandidateLimit !== next.llmRecallCandidateLimit ||
@@ -1238,7 +1241,28 @@ function isReasoningEffortParamRejected(err: unknown): boolean {
   return /HTTP\s*(?:400|422)\b/i.test(msg) && /unknown|unrecognized|unsupported|invalid|extra_forbidden|unexpected/i.test(msg);
 }
 
+export const lastMemoryRequest = signal<{chatKey:string; task:string; input:number; output:number} | null>(null);
+
 async function dispatchScribeRequest(
+  channelId: string,
+  messages: Array<{ role: 'system' | 'user'; content: string }>,
+  abort: AbortSignal,
+  task: '总结' | '睡眠整理' | 'LLM 召回' | '扩展检索词' | '连接测试' = '总结',
+): Promise<string> {
+  const chatKey = currentStarMemChatKey();
+  const cfg = getStarMemConfig();
+  const instruction = task === '睡眠整理' ? cfg.dreamInstruction : task === 'LLM 召回' ? cfg.recallInstruction : task === '扩展检索词' ? cfg.queryInstruction : '';
+  const request = instruction ? messages.map(m => m.role !== 'system' ? m : {
+    ...m, content: m.content + '\n请在保持原有输出格式和知情范围的前提下遵循以下要求：\n' + instruction,
+  }) : messages;
+  const result = await requestMemoryModel(channelId, request, abort);
+  if (!abort.aborted && task !== '连接测试' && currentStarMemChatKey() === chatKey) {
+    lastMemoryRequest.value = { chatKey, task, input: estimateTokens(request.map(m => m.content).join('\n')), output: estimateTokens(result) };
+  }
+  return result;
+}
+
+async function requestMemoryModel(
   channelId: string,
   messages: Array<{ role: 'system' | 'user'; content: string }>,
   signal: AbortSignal,
@@ -2114,7 +2138,7 @@ async function runStarMemDreamNow(opts: { manual?: boolean; silentToast?: boolea
 
   try {
     const msgs = buildStarMemDreamMessages(archive, plan);
-    const raw = await dispatchScribeRequest(cfg.channelId, msgs, ctrl.signal);
+    const raw = await dispatchScribeRequest(cfg.channelId, msgs, ctrl.signal, '睡眠整理');
     if (ctrl.signal.aborted) return false;
 
     // 按编号把结果应用到此刻最新的档案上（期间手改上锁的条目会被识别并跳过）
@@ -3038,6 +3062,7 @@ function vectorConfigFingerprint(cfg: StarMemConfig): string {
     cfg.vectorIndexRawText ? 'raw' : 'noraw',
     cfg.rawUnknownPresencePolicy,
     cfg.vectorQueryRewrite ? 'rw' : 'norw',
+    computeStarMemVectorHash(cfg.queryInstruction + '\n' + cfg.recallInstruction),
     cfg.llmRecallEnabled
       ? `llm:${resolveEffectiveLlmRecallChannelId(cfg)}:${cfg.llmRecallCandidateLimit}`
       : 'nollm',
@@ -3100,7 +3125,7 @@ async function rewriteSemanticKeywords(cfg: StarMemConfig, bundle: SemanticQuery
     },
     { role: 'user', content: bundle.segments.map((s, i) => `【片段${i + 1}】${s}`).join('\n') },
   ];
-  const raw = await dispatchScribeRequest(cfg.channelId, msgs, signal);
+  const raw = await dispatchScribeRequest(cfg.channelId, msgs, signal, '扩展检索词');
   const m = /<keywords[^>]*>([\s\S]*?)<\/\s*keywords\s*>/i.exec(String(raw ?? ''));
   return (m?.[1] ?? '')
     .split(/[，,、\n]+/)
@@ -3328,7 +3353,7 @@ async function runSemanticRecall(
             topK: Math.max(1, cfg.vectorRecallTopK || 6),
           });
           const llmSig = timeoutSignal(Math.max(5500, cfg.vectorTimeoutMs + 4000), signal) ?? signal;
-          const rawReply = await dispatchScribeRequest(llmChan, llmMsgs, llmSig);
+          const rawReply = await dispatchScribeRequest(llmChan, llmMsgs, llmSig, 'LLM 召回');
           const parsed = parseStarMemLlmRecallResponse(
             rawReply,
             catalog.idToDocKey,
@@ -3530,7 +3555,7 @@ export async function testStarMemLlmRecallNow(): Promise<boolean> {
       segments: ['主角摸了摸大衣口袋里冰凉的铜制品，走到档案室门前停下脚步。'],
       topK: 2,
     });
-    const raw = await dispatchScribeRequest(llmChan, msgs, sig);
+    const raw = await dispatchScribeRequest(llmChan, msgs, sig, '连接测试');
     const parsed = parseStarMemLlmRecallResponse(raw, idMap, 2);
     if (!parsed.parsedValid || !parsed.pickedDocKeys.includes('tl:2')) {
       throw new Error(`模型返回未命中预期条目（${String(raw ?? '').trim().slice(0, 60) || '空响应'}）`);

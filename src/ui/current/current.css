@@ -586,3 +586,11 @@
 }
 .stm-current .stm-cover-grid img { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 28%; }
 .stm-current :is(.stm-cover-grid,.stm-cover-actions) button:active { opacity:.72; }
+
+/* 聊天星绘沿用卡片表单的排版，但宽度由右栏决定。 */
+.stm-current .stn-body .stn-card-page.stm-draw-view {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}

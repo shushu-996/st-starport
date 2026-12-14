@@ -227,7 +227,11 @@ export interface StarMemArchive extends StarMemSnapshotState {
   lastExtractSummary?: StarMemLastExtractSummary | null;
 }
 
+export const memoryInstructionKeys = ['customScribePrompt', 'dreamInstruction', 'recallInstruction', 'queryInstruction', 'classicCustomPrompt', 'storyClockCustomPrompt'] as const;
+export type MemoryInstructionKey = typeof memoryInstructionKeys[number];
 export interface StarMemConfig {
+  queryInstruction: string;
+  instructionPresets: Array<{ key: MemoryInstructionKey; name: string; text: string }>;
   updatedAt: string;
   enabled: boolean;
   /** 记录引擎模式：'scribe'（副模型提取五维活档案，默认）| 'classic-summary'（古法同楼 <summary> 尾随摘要 + 旧楼自动去正文省流，免副 API） */
@@ -276,6 +280,8 @@ export interface StarMemConfig {
   detailLevel: StarMemDetailLevel;
   /** 常驻额外提取叮嘱（如“重点记录豪门暗线，忽略菜名描写”） */
   customScribePrompt: string;
+  recallInstruction: string;
+  dreamInstruction: string;
   /** 是否向提取用副模型附加低推理强度参数（reasoning_effort: low），加快推理模型总结速度并节省额度 */
   lowReasoningEffort: boolean;
   /** 是否读取已被酒馆或其他总结插件（如小白X/柏宝书）隐藏的历史对话楼层（默认开启，防早期隐藏楼层漏记） */
@@ -381,6 +387,10 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     excludeRegex: '',
     detailLevel: 'standard',
     customScribePrompt: '',
+    recallInstruction: '',
+    queryInstruction: '',
+    instructionPresets: [],
+    dreamInstruction: '',
     lowReasoningEffort: true,
     includeHiddenFloors: true,
     injectionMode: 'auto',
@@ -473,6 +483,12 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     excludeRegex: typeof raw.excludeRegex === 'string' ? raw.excludeRegex.replace(/\r\n/g, '\n').trim() : '',
     detailLevel: detail === 'concise' || detail === 'detailed' ? detail : 'standard',
     customScribePrompt: typeof raw.customScribePrompt === 'string' ? raw.customScribePrompt.trim().slice(0, 600) : '',
+    recallInstruction: typeof raw.recallInstruction === 'string' ? raw.recallInstruction.trim().slice(0, 2000) : '',
+    queryInstruction: typeof raw.queryInstruction === 'string' ? raw.queryInstruction.trim().slice(0, 2000) : '',
+    instructionPresets: Array.isArray(raw.instructionPresets) ? raw.instructionPresets
+      .filter(x => x && memoryInstructionKeys.includes(x.key) && typeof x.name === 'string' && x.name.trim() && typeof x.text === 'string')
+      .map(x => ({key: x.key, name: x.name.trim().slice(0, 48), text: x.text.trim().slice(0, 2000)})) : [],
+    dreamInstruction: typeof raw.dreamInstruction === 'string' ? raw.dreamInstruction.trim().slice(0, 2000) : '',
     lowReasoningEffort: raw.lowReasoningEffort !== false,
     includeHiddenFloors: raw.includeHiddenFloors !== false,
     injectionMode: injMode === 'macro-only' ? 'macro-only' : 'auto',

@@ -1,14 +1,14 @@
 {
-  "display_name": "星港",
+  "display_name": "星港 · 头像轮换测试",
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.1.js",
-  "css": "dist/style-3.5.1.css",
+  "js": "dist/entry-3.5.1-test.202.js",
+  "css": "dist/style-3.5.1-test.202.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.1",
-  "auto_update": true,
+  "version": "3.5.1-test.202",
+  "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星港 3.5.1：星忆新增「副模型 LLM 智能语境召回」，既可免配向量单独使用（本地五通道初筛 + 防天眼目录 + 副模型精挑潜台词/隐喻/伏笔），也支持与语义向量同时开启组成「本地 + 向量全库捞针 + LLM 终审去噪」三擎混用，并支持指定专属轻量副模型与一键延迟实测。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 同步上游 3.5.1，星忆新增档案管理、分模块动画和提示词设置，修复平板右栏星绘留白。"
 }

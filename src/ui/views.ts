@@ -107,7 +107,7 @@ export const sheetStandaloneVoice = signal(false);
 /** 「星声」当前激活的子分页。 */
 export const voiceStudioTab = signal<VoiceStudioTab>('conn');
 
-export type MemoryStudioTab = 'archive' | 'settings';
+export type MemoryStudioTab = 'archive' | 'manage' | 'settings';
 /** 为 true 时以无侧栏独立大面板打开「星忆」五维记忆档案与设置。 */
 export const sheetStandaloneMemory = signal(false);
 /** 「星忆」当前激活的子分页。 */
