@@ -227,11 +227,14 @@ export interface StarMemArchive extends StarMemSnapshotState {
   lastExtractSummary?: StarMemLastExtractSummary | null;
 }
 
+export const MEMORY_TEMPLATE_LIMIT = 32000;
 export const memoryInstructionKeys = ['customScribePrompt', 'dreamInstruction', 'recallInstruction', 'queryInstruction', 'classicCustomPrompt', 'storyClockCustomPrompt'] as const;
 export type MemoryInstructionKey = typeof memoryInstructionKeys[number];
 export interface StarMemConfig {
   queryInstruction: string;
-  instructionPresets: Array<{ key: MemoryInstructionKey; name: string; text: string }>;
+  /** 完整系统模板与旧版附加要求分开保存，避免升级时覆盖系统指令。 */
+  systemTemplates: Partial<Record<MemoryInstructionKey,string>>;
+  instructionPresets: Array<{ key: MemoryInstructionKey; name: string; text: string; full?: boolean }>;
   updatedAt: string;
   enabled: boolean;
   /** 记录引擎模式：'scribe'（副模型提取五维活档案，默认）| 'classic-summary'（古法同楼 <summary> 尾随摘要 + 旧楼自动去正文省流，免副 API） */
@@ -389,6 +392,7 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     customScribePrompt: '',
     recallInstruction: '',
     queryInstruction: '',
+    systemTemplates: {},
     instructionPresets: [],
     dreamInstruction: '',
     lowReasoningEffort: true,
@@ -462,7 +466,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
       ),
     ),
     classicFoldInChat: raw.classicFoldInChat !== false,
-    classicCustomPrompt: typeof raw.classicCustomPrompt === 'string' ? raw.classicCustomPrompt.trim().slice(0, 600) : '',
+    classicCustomPrompt: typeof raw.classicCustomPrompt === 'string' ? raw.classicCustomPrompt.trim().slice(0,MEMORY_TEMPLATE_LIMIT) : '',
     channelId: typeof raw.channelId === 'string' && raw.channelId.trim() ? raw.channelId.trim() : 'auto-sub',
     triggerMode: mode === 'immediate' || mode === 'manual' ? mode : 'after-next-user',
     floorInterval: Math.max(1, Math.min(500, Number.isFinite(Number(raw.floorInterval)) && Number(raw.floorInterval) >= 1 ? Math.round(Number(raw.floorInterval)) : 10)),
@@ -485,9 +489,13 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     customScribePrompt: typeof raw.customScribePrompt === 'string' ? raw.customScribePrompt.trim().slice(0, 600) : '',
     recallInstruction: typeof raw.recallInstruction === 'string' ? raw.recallInstruction.trim().slice(0, 2000) : '',
     queryInstruction: typeof raw.queryInstruction === 'string' ? raw.queryInstruction.trim().slice(0, 2000) : '',
+    systemTemplates: Object.fromEntries(memoryInstructionKeys.slice(0,4).flatMap(key=>{
+      const text = raw.systemTemplates?.[key];
+      return typeof text==='string' && text.trim() ? [[key,text.trim().slice(0,MEMORY_TEMPLATE_LIMIT)]] : [];
+    })),
     instructionPresets: Array.isArray(raw.instructionPresets) ? raw.instructionPresets
       .filter(x => x && memoryInstructionKeys.includes(x.key) && typeof x.name === 'string' && x.name.trim() && typeof x.text === 'string')
-      .map(x => ({key: x.key, name: x.name.trim().slice(0, 48), text: x.text.trim().slice(0, 2000)})) : [],
+      .map(x => ({key: x.key, name: x.name.trim().slice(0, 48), text: x.text.trim().slice(0,MEMORY_TEMPLATE_LIMIT), ...(x.full ? {full:true} : {})})) : [],
     dreamInstruction: typeof raw.dreamInstruction === 'string' ? raw.dreamInstruction.trim().slice(0, 2000) : '',
     lowReasoningEffort: raw.lowReasoningEffort !== false,
     includeHiddenFloors: raw.includeHiddenFloors !== false,
@@ -497,7 +505,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     storyClockEnabled: raw.storyClockEnabled !== false,
     storyClockShowInChat: raw.storyClockShowInChat !== false,
     storyClockCustomPrompt:
-      typeof raw.storyClockCustomPrompt === 'string' ? raw.storyClockCustomPrompt.trim().slice(0, 2000) : '',
+      typeof raw.storyClockCustomPrompt === 'string' ? raw.storyClockCustomPrompt.trim().slice(0,MEMORY_TEMPLATE_LIMIT) : '',
     algoRecallEnabled: raw.algoRecallEnabled !== false,
     llmRecallEnabled: Boolean(raw.llmRecallEnabled),
     llmRecallChannelId: typeof raw.llmRecallChannelId === 'string' ? raw.llmRecallChannelId.trim() : '',
@@ -7795,6 +7803,47 @@ export function buildStarMemLlmRecallCatalog(opts: {
 }
 
 /** 构造副模型极速记忆精挑请求（要求仅返回一行 `<pick>M3, M1...</pick>` 或 `<pick>NONE</pick>`，输出 < 30 Token） */
+export const QUERY_SYSTEM_PROMPT =
+        '你是长篇剧情记忆的检索助手。根据最近对话，写出 8~12 个最能帮助从旧剧情里找回相关往事的关键词或短语（人物、地点、物件、事件、承诺、未解问题），' +
+        '用中文逗号分隔，只放在 <keywords></keywords> 里，不要解释，不要续写剧情。';
+const RECALL_SYSTEM_PROMPT = [
+        '你是长篇角色扮演的记忆检索引擎。请根据【当前情境与最新对话】，从【候选往事目录】中挑出对写好下一轮回复真正有价值的往事编号。',
+        '挑选准则：',
+        '1. 重点捕捉：直接提及的人/事/物、潜台词与隐喻呼应、当前人物态度或关系边界的形成原因、未兑现的约定与承诺、触发的伏笔、过往与当下的反差对比。',
+        `2. 按相关性从高到低排序，最多挑选 {{topK}} 条；宁缺毋滥，不要把仅字面撞词但与当前剧情毫无关联的日常硬凑进来。`,
+        '3. 若所有候选均与本轮无关或无需补充旧事，直接输出 <pick>NONE</pick>。',
+        '4. 只输出一行 <pick>编号1, 编号2</pick>（例如 <pick>M5, M2, M14</pick> 或 <pick>NONE</pick>），禁止输出任何解释、分析或续写。',
+      ].join('\n');
+
+export function defaultMemoryTemplate(key:MemoryInstructionKey,tag='summary'):string {
+  switch(key) {
+    case 'customScribePrompt': return SCRIBE_SYSTEM_PROMPT;
+    case 'dreamInstruction': return DREAM_SYSTEM_PROMPT;
+    case 'recallInstruction': return RECALL_SYSTEM_PROMPT;
+    case 'queryInstruction': return QUERY_SYSTEM_PROMPT;
+    case 'classicCustomPrompt': return buildDefaultClassicSummaryPrompt(tag);
+    case 'storyClockCustomPrompt': return DEFAULT_SJC_STORY_CLOCK_PROMPT;
+  }
+}
+
+export function activeMemoryTemplate(cfg:StarMemConfig,key:MemoryInstructionKey):string {
+  const override = key==='classicCustomPrompt'||key==='storyClockCustomPrompt' ? cfg[key] : cfg.systemTemplates?.[key];
+  return override || defaultMemoryTemplate(key,cfg.classicSummaryTag);
+}
+
+export function memoryRequestPrompt(cfg:StarMemConfig, task:'总结'|'睡眠整理'|'LLM 召回'|'扩展检索词', original:string):string {
+  const key = task==='总结'?'customScribePrompt':task==='睡眠整理'?'dreamInstruction':
+    task==='LLM 召回'?'recallInstruction':'queryInstruction';
+  let system = cfg.systemTemplates?.[key] || original;
+  if(key==='recallInstruction'){
+    const limit = Math.max(1,Math.min(20,Math.round(cfg.vectorRecallTopK||6)));
+    system = system.replaceAll('{{topK}}',String(limit));
+  }
+  // 总结叮嘱由 buildStarMemScribeMessages 写入 user 消息，不能重复追加。
+  const extra = key==='customScribePrompt' ? '' : cfg[key];
+  return extra ? system+'\n请在保持原有输出格式和知情范围的前提下遵循以下要求：\n'+extra : system;
+}
+
 export function buildStarMemLlmRecallMessages(opts: {
   catalogLines: readonly string[];
   segments: readonly string[];
@@ -7821,14 +7870,7 @@ export function buildStarMemLlmRecallMessages(opts: {
   return [
     {
       role: 'system',
-      content: [
-        '你是长篇角色扮演的记忆检索引擎。请根据【当前情境与最新对话】，从【候选往事目录】中挑出对写好下一轮回复真正有价值的往事编号。',
-        '挑选准则：',
-        '1. 重点捕捉：直接提及的人/事/物、潜台词与隐喻呼应、当前人物态度或关系边界的形成原因、未兑现的约定与承诺、触发的伏笔、过往与当下的反差对比。',
-        `2. 按相关性从高到低排序，最多挑选 ${maxPick} 条；宁缺毋滥，不要把仅字面撞词但与当前剧情毫无关联的日常硬凑进来。`,
-        '3. 若所有候选均与本轮无关或无需补充旧事，直接输出 <pick>NONE</pick>。',
-        '4. 只输出一行 <pick>编号1, 编号2</pick>（例如 <pick>M5, M2, M14</pick> 或 <pick>NONE</pick>），禁止输出任何解释、分析或续写。',
-      ].join('\n'),
+      content: RECALL_SYSTEM_PROMPT.replace('{{topK}}', String(maxPick)),
     },
     {
       role: 'user',

@@ -6,13 +6,13 @@
  * - 视觉规范：100% 零 Emoji，低按钮密度。
  */
 
-import { MemoryLesson } from './MemoryLesson';
+import { MemoryLesson, MemoryIcon, MemoryHand } from './MemoryLesson';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { MEMORY_NAME } from '../../core/name';
 import {
   buildDefaultClassicSummaryPrompt,
-  memoryInstructionKeys,
+  memoryInstructionKeys, activeMemoryTemplate, defaultMemoryTemplate, MEMORY_TEMPLATE_LIMIT,
   cleanCharacterName,
   computeStoryDayIndex,
   DEFAULT_SJC_STORY_CLOCK_PROMPT,
@@ -253,7 +253,33 @@ function matchesKeyword(queryNorm: string, ...fields: Array<string | undefined |
 }
 
 /** 喵喵大王风格收纳折叠行：44px 单行标题 + 右侧蓝色实时摘要 + 旋转 › 箭头 */
-function MemoryWindow({title, close, children}: {title:string; close:()=>void; children:ComponentChildren}) {
+function MemoryRow({icon,title,hint,onClick,plain=false,disabled=false,danger=false}:{
+  icon:string;title:string;hint:string;onClick:()=>void;plain?:boolean;disabled?:boolean;danger?:boolean;
+}){
+  return <button type="button" disabled={disabled} onClick={onClick} class={'mem-list-row'+(danger?' mem-warning':'')}>
+    <span class={plain?'mem-flat':'mem-tile'}><MemoryIcon name={icon}/></span>
+    <span class="mem-list-text"><b>{title}</b><small>{hint}</small></span>
+    <MemoryIcon name="right"/>
+  </button>;
+}
+
+function PersonPicker({people,selected,choose,close,title}:{people:Array<[string,string,number?]>;selected:string;
+  choose:(id:string)=>void;close:()=>void;title:string}){
+  const [query,filter]=useState('');
+  const results=people.filter(([id,label])=>id.startsWith('__')?!query.trim():label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  return <MemoryWindow title={title} close={close}>
+    <label class="mem-find"><MemoryIcon name="search"/><input type="search" placeholder="搜索人物姓名" aria-label="搜索人物姓名" onInput={e=>{if(!e.isComposing)filter(e.currentTarget.value)}} onCompositionEnd={e=>filter(e.currentTarget.value)}/></label>
+    <div class="mem-person-results">
+      {!results.length&&<small>没找到这个人，换个名字试试。</small>}
+      {results.map(([id,label,count])=><button type="button" key={id} aria-pressed={id===selected} onClick={()=>{choose(id);close()}}>
+        {id.startsWith('__')?<MemoryIcon name={id==='__all__'?'manage':'person'}/>:<span class="mem-initial">{Array.from(label)[0]}</span>}
+        <b>{label}</b>{count!==undefined&&<small>{count} 条</small>}{selected===id&&<MemoryIcon name="yes"/>}
+      </button>)}
+    </div>
+  </MemoryWindow>
+}
+
+function MemoryWindow({title, close, children, lessons}: {title:string; lessons?:number[]; close:()=>void; children:ComponentChildren}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -262,7 +288,9 @@ function MemoryWindow({title, close, children}: {title:string; close:()=>void; c
   }, []);
   return <dialog ref={ref} class="mem-lesson mem-window" aria-label={title}
     onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
-    <header><b>{title}</b><button type="button" aria-label="关闭" onClick={close}>×</button></header>
+    <header class="mem-sheet-heading"><b>{title}</b>{lessons&&<MemoryLesson ids={lessons}/>}
+      <button type="button" aria-label="关闭" onClick={close}><MemoryIcon name="close"/></button>
+    </header>
     {children}
   </dialog>;
 }
@@ -288,9 +316,9 @@ function DreamSettings({close}: {close:()=>void}) {
       <button type="button" class="stn-btn stn-btn-primary" disabled={!ready} onClick={start}>确认整理</button>
     </div>
   </MemoryWindow>;
-  return <MemoryWindow key="options" title="睡眠记忆整理" close={close}>
+  return <MemoryWindow key="options" title="睡眠记忆整理" lessons={[7]} close={close}>
     <div class="mem-heading"><small>{archive?.lastDreamFloor ? '上次整理到第 '+archive.lastDreamFloor+' 楼' : '尚未整理'}</small>
-      <MemoryLesson ids={[7]} label="▷ 看动画" /></div>
+    </div>
     <p>合并重复记忆，梳理矛盾，把早期剧情整理成章节。</p>
     <div class="mem-heading"><b>闲置时自动整理</b>
       <Toggle checked={cfg.autoDream} onChange={v=>updateStarMemConfig(p=>({...p,autoDream:v}),{flush:true})}/>
@@ -345,12 +373,20 @@ function MemFold({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const lessons = title.includes('召回明细')?[26]:title==='记忆召回'?[10,20,23]:title.includes('提示词管理')?[22]:title.includes('关系演变')?[24]:title.includes('故事时间戳')?[18]:title.includes('睡眠记忆')?[7]:title.includes('正文清洗')?[8]:title.includes('注入预览')?[9]:title.includes('省流与注入')?[11]:title.includes('提取叮嘱')?[17]:null;
+  if (title==='进阶设置') return <>
+    <div class="mem-heading"><div class="mem-management-title"><b>进阶设置</b><MemoryLesson ids={[22,8,17,18,10,23,11,9]} label="?"/></div>
+      <button type="button" class="mem-help" aria-expanded={open} title={meta} onClick={()=>setOpen(!open)}>
+        {open?'收起':'展开'}<MemoryIcon name="right"/>
+      </button>
+    </div>
+    {open?children:<button type="button" class="mem-adv-caption" onClick={()=>setOpen(true)}>提示词管理、正文过滤、记忆召回与注入</button>}
+  </>;
   if (popup) return <>
     <button type="button" class="mem-action mem-module" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
       <div><b>{title}</b><small class={tone==='warn'?'mem-warning':''}>{popup}</small></div><span>›</span>
     </button>
-    {open && <MemoryWindow title={title} close={()=>setOpen(false)}>
-      <div class="mem-heading"><small>{meta}</small>{lessons && <MemoryLesson ids={lessons} label="▷ 看动画"/>}</div>
+    {open && <MemoryWindow title={title} close={()=>setOpen(false)} lessons={title==='记忆召回'?[10]:lessons||undefined}>
+      {meta&&<small>{meta}</small>}
       {children}
     </MemoryWindow>}
   </>;
@@ -477,6 +513,7 @@ function StageAndKnowingSection({ archive, filterNorm = '', children, openPerson
   const [sitDraft, setSitDraft] = useState('');
   const [msDraft, setMsDraft] = useState('');
 
+  const [choosingHolder,pickHolder] = useState(false);
   const [holderFilter, setHolderFilter] = useState<string>('__all__');
   const [expandedKnowId, setExpandedKnowId] = useState<string | null>(null);
   const [showAllKnowing, setShowAllKnowing] = useState(false);
@@ -663,7 +700,7 @@ function StageAndKnowingSection({ archive, filterNorm = '', children, openPerson
         <div class="mem-now">
           <div class="mem-heading">
             <small>此刻{st.dayIndex!==null && ' · 第 '+st.dayIndex+' 天'}</small>
-            <div class="mem-tools"><MemoryLesson ids={[0]} label="?"/><button type="button" class="mem-help" onClick={guide}>使用指南</button></div>
+            <button type="button" class="mem-help" onClick={guide}><MemoryIcon name="help"/> 使用指南</button>
           </div>
           {editingStage ? (
           <div class="stm-mem-form">
@@ -741,18 +778,14 @@ function StageAndKnowingSection({ archive, filterNorm = '', children, openPerson
             <span>谁知道什么</span><MemoryLesson ids={[1]} label="?" />
           </h3>
           <div class="mem-holder">
-            <MoreMenu title="按知情人筛选" items={[
-              ['__all__', '全部', archive.knowing.length],
-              ...(st.present.length ? [['__present__','当前在场', '']] : []),
-              ...holderGroups.map(([name,count])=>[name,name,count]),
-            ].map(([id, title, count])=>({
-              text: count === '' ? String(title) : title+' · '+count,
-              icon: id===holderFilter?'fa-check':'fa-user',
-              onClick:()=>{setHolderFilter(String(id));setShowAllKnowing(false)},
-            }))}>
+            <button type="button" aria-haspopup="dialog" class="stn-more-trigger" aria-expanded={choosingHolder} onClick={()=>pickHolder(true)}>
               <span>{holderFilter==='__all__'?'全部':holderFilter==='__present__'?'当前在场':holderFilter}</span>
-              <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 4 6 8 10 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </MoreMenu>
+              <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 4L6 8 10 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            {choosingHolder&&<PersonPicker title="按知情人筛选" selected={holderFilter} close={()=>pickHolder(false)}
+              people={[['__all__','全部',archive.knowing.length],...(st.present.length?[['__present__','当前在场'] as [string,string]]:[]),
+                ...holderGroups.map(([name,count]):[string,string,number]=>[name,name,count])]}
+              choose={id=>{setHolderFilter(id);setShowAllKnowing(false)}}/>}
             <button type="button" class="stm-mem-link-btn" aria-label="新增知情记录" onClick={beginAddKnowing}>＋</button>
           </div>
         </div>
@@ -940,14 +973,14 @@ function KnowingEditForm(props: {
 // ------------------------------------------------ 2. 在场与角色分页（横向角色胶囊切换 + 喵喵收纳行，零叠塔） ---
 
 function CharactersSection({
-  archive, initialName, search,
+  archive, initialName,
   filterNorm = '',
   defaultOpenRelHistory = false,
   onJumpToTimelineFloor,
 }: {
   archive: StarMemArchive;
   initialName?: string;
-  search:()=>void;
+
   filterNorm?: string;
   defaultOpenRelHistory?: boolean;
   onJumpToTimelineFloor?: (floor: number, eventId?: string) => void;
@@ -986,6 +1019,7 @@ function CharactersSection({
     });
   }, [archive.characters, presentSet, userClean, filterNorm]);
 
+  const [choosingPerson,pickPerson]=useState(false);
   const [selectedName, setSelectedName] = useState<string>(() => initialName || sortedChars[0]?.name || '');
   const [editingProfile, setEditingProfile] = useState(false);
   const [expandedStateFull, setExpandedStateFull] = useState(false);
@@ -1349,12 +1383,14 @@ function CharactersSection({
         <div class="mem-heading">
           <b>人物档案 <MemoryLesson ids={[2,24]} label="?" /></b>
           <div class="mem-char-tools">
-            <button type="button" aria-label="查找人物" onClick={search}>
-              <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6"/></svg>
+            <button type="button" aria-label="查找人物" onClick={()=>pickPerson(true)}>
+              <MemoryIcon name="search"/>
             </button>
             <button type="button" aria-label="新增人物" onClick={()=>void handleAddCharacter()}>＋</button>
           </div>
         </div>
+      {choosingPerson && <PersonPicker title="查找人物" selected={rec.name} close={()=>pickPerson(false)}
+        people={sortedChars.map(c=>[c.name,c.name])} choose={setSelectedName}/>}
       <SwipeRail ariaLabel="选择查看人物">
         {sortedChars.map((c) => {
           const cIsUser = Boolean(userClean && c.name === userClean);
@@ -1388,7 +1424,7 @@ function CharactersSection({
               title={rec.locked ? '已锁定状态防覆写' : '锁定当前人物状态'}
               onClick={() => toggleCharLock(rec.name)}
             >
-              <i class={`fa-solid ${rec.locked ? 'fa-lock' : 'fa-lock-open'}`} aria-hidden="true" />
+              <MemoryIcon name={rec.locked?'lock':'unlock'}/>
             </button>
             <button
               type="button"
@@ -2839,70 +2875,108 @@ function StarMemBeginnerGuideCard(props: {
   const [interval,chooseInterval] = useState(props.floorInterval);
   const [editingInterval, setEditingInterval] = useState(![2,5,10].includes(interval));
   const [timing,setTiming] = useState(cfg.triggerMode);
-  const [version,roll] = useState(1);
-  const [sent,send] = useState(false);
-  const channels = listStarMemChannelOptions();
-  const classic = cfg.recordEngine === 'classic-summary';
-  useEffect(()=>{void ensureApiVaultLoaded()},[]);
+  const [picked,pick]=useState(false);
+  const [freqPicked,setFreqPicked]=useState(false);
+  const [timingPicked,setTimingPicked]=useState(false);
+  const [version,roll]=useState(1);
+  const [sent,send]=useState(false);
+  const [raw,setRaw]=useState(String(interval));
+  const card=currentCardPolicyKey();
+  const classic=cfg.recordEngine==='classic-summary';
+  const names=['下一楼记','立刻记录','仅手动'];
+  const modes=['after-next-user','immediate','manual'] as const;
+  const ready=!editingInterval || (Number.isInteger(+raw)&&+raw>=1&&+raw<=500);
+  const selectedInterval=editingInterval?Number(raw):interval;
+  const chosen=names[modes.indexOf(timing)];
   void apiLiveTick.value;
-  return <section class="stm-mem-card mem-start mem-options" aria-label="星忆 · 三步开始使用">
-    <div class="stm-mem-card-head"><b>第 {step+1} 步，共 3 步</b>
-      <button type="button" class="mem-help" onClick={props.onClose}>退出引导</button>
-    </div>
-    {step===0 && (classic ? <p>古法同楼由聊天模型在回复末尾写摘要，无需独立 API。</p> : <>
-      <b>先选一个模型来记录记忆</b>
-      <small>推荐用独立副 API 做总结，节省聊天模型的额度。也可以直接用聊天模型。</small>
-      <select class="text_pole" aria-label="记忆模型" value={channel} onChange={e=>setChannel(e.currentTarget.value)}>
-        {channels.map(c=><option value={c.id} key={c.id}>{c.label}</option>)}
-      </select>
-      <button class="mem-help" type="button" onClick={()=>{props.onClose();requestedModelsTab.value='connections';openGlobal('models',{asSheet:true})}}>配置副 API ↗</button>
-    </>)}
-    {step===1 && (classic ? <p>最近 {cfg.classicKeepFullFloors} 楼发送全文，更早的楼层只发送摘要。</p> : <>
-      <b>每几楼总结一次？</b>
-      <div class="stm-mem-mseg mem-interval">{[2,5,10].map(n=><button type="button" key={n} aria-pressed={!editingInterval && interval===n} onClick={()=>{chooseInterval(n);setEditingInterval(false)}}>{n} 楼</button>)}
-        <button type="button" aria-pressed={editingInterval} onClick={()=>setEditingInterval(true)}>自定义</button>
-      </div>
-      {editingInterval && <label class="stm-mem-inline-bar">自定义间隔 <StarMemNumInput min={1} max={500} value={interval} onCommit={n=>{chooseInterval(n);return n}}/> 楼</label>}
-      <small>你发一条、AI 回一条，通常算 2 楼。</small>
-      <b>什么时候开始总结？</b>
-      <div class="stm-mem-mseg">{(['after-next-user','immediate','manual'] as const).map((t,i)=><button type="button" aria-pressed={timing===t} onClick={()=>{setTiming(t);roll(1);send(false)}}>{['下一楼记','立刻记录','仅手动'][i]}</button>)}</div>
-      <small>{timing==='manual'?'只在你点「立即记录」时总结。':timing==='immediate'?'AI 回复结束就记录。经常 Roll 建议选「下一楼记」。':'你发下一条消息后，星忆才会记录上一条回复。'}</small>
-      <div class="mem-practice" key={version}>模拟第 {version} 版回复 · {timing==='immediate'?'已记录第 1 版':sent?'已记录第 '+version+' 版':'尚未记录'}
-        {sent ? <button type="button" class="mem-help" onClick={()=>{send(false);roll(1)}}>再试一次</button> :
-          <><button class="mem-help" type="button" onClick={()=>roll(version+1)}>重新 Roll</button>
-          {timing!=='immediate' && <button class="mem-help" type="button" onClick={()=>send(true)}>{timing==='manual'?'立即记录':'发下一句'}</button>}</>}</div>
-      <MemoryLesson ids={[19]} />
-    </>)}
-    {step===2 && <>
-      <b>{classic?'古法同楼':channels.find(c=>c.id===channel)?.label || props.modelLabel}</b>
-      {!classic && <p>{timing==='manual'?'仅手动记录':'每 '+interval+' 楼总结一次 · '+(timing==='immediate'?'立刻记录':'下一楼记')}。记录设置全局生效。</p>}
-      {props.onGoSettings && <button type="button" class="mem-help" onClick={props.onGoSettings}>查看记忆设置</button>}
-    </>}
-    <div class="stm-mem-form-acts">
-      {step>0 && <button type="button" class="mem-help" onClick={()=>setStep(step-1)}>上一步</button>}
-      <button type="button" class="stn-btn stn-btn-primary" onClick={()=>{
-        if(step<2){setStep(step+1);return}
-        if(!classic)updateStarMemConfig(p=>({...p,channelId:channel,floorInterval:interval,triggerMode:timing}),{flush:true});
-        if(!props.effectiveOn)props.onEnableNow?.();
-        props.onClose();
-      }}>{step<2?'下一步':props.effectiveOn?'保存设置':currentCardPolicyKey().key?'保存并为本卡开启':'保存并全局开启'}</button>
-    </div>
-
-      {props.detectedLegacyPlugins && props.detectedLegacyPlugins.length > 0 && props.onTakeoverLegacy && (
-        <div class="stm-mem-guide-cond">
-          <span>
-            检测到本存档含「{props.detectedLegacyPlugins.join(' / ')}」旧记忆
-            {props.legacyMaxFloor ? `（至 #${props.legacyMaxFloor} 楼）` : ''}，可直接无损接管续接：
-          </span>
-          <button type="button" class="stn-btn stn-btn-small" onClick={props.onTakeoverLegacy}>
-            接管旧插件记忆
-          </button>
+  const channels=listStarMemChannelOptions();
+  const selected=channels.find(c=>c.id===channel);
+  const channelName=classic?'聊天主模型':selected?.label||props.modelLabel;
+  useEffect(()=>{void ensureApiVaultLoaded()},[]);
+  function next(){
+    if(step===2){
+      if(!classic)updateStarMemConfig(p=>({...p,channelId:channel,floorInterval:selectedInterval,triggerMode:timing}),{flush:true});
+      if(!props.effectiveOn)props.onEnableNow?.();
+    }
+    if(step===3){props.onClose();return}
+    setStep(step+1);
+  }
+  const summary=[['记忆模型',channelName],['记录方式',classic?'古法同楼':'五维档案'],
+    ...(classic?[['保留原文',cfg.classicKeepFullFloors+' 楼']]:[['总结间隔',timing==='manual'?'不自动总结':selectedInterval+' 楼'],['记录时机',chosen]])];
+  return <section class="mem-wizard mem-options" aria-label="星忆 · 三步开始使用">
+    <div class="mem-walk">{['选模型','定频率','开启星忆'].map((x,n)=>
+      <span key={x} class={step>=n?'lit':''}><i/>{x}</span>)}</div>
+    <div class="mem-walk-body" key={step}>
+      {step===0 && <>
+        <h3>让哪个模型帮你记剧情？</h3>
+        {classic?<p>古法同楼由聊天模型在每次回复末尾写摘要，无需选择副 API。</p>:<>
+          <p>可以直接用聊天模型。配过副 API，就能把写正文和整理记忆分开。</p>
+          <div class="mem-choices">{channels.map((c,i)=>
+            <button key={c.id} type="button" class="mem-choice" aria-pressed={channel===c.id}
+              onClick={()=>{setChannel(c.id);pick(true)}}>
+              <MemoryIcon name={i?'star':'book'}/><b>{c.label}</b>
+              {channel===c.id && <MemoryIcon name="yes"/>}
+              {!picked && (selected?channel===c.id:i===0) && <MemoryHand/>}
+            </button>)}</div>
+          <button class="mem-help" type="button" onClick={()=>{props.onClose();requestedModelsTab.value='connections';openGlobal('models',{asSheet:true})}}>配置副 API ↗</button>
+          <small>点选连接，不会发出请求。</small>
+        </>}
+      </>}
+      {step===1 && (classic?<><h3>每次回复都带摘要</h3><p>最近 {cfg.classicKeepFullFloors} 楼发送全文，更早的楼层只发送摘要。</p></>:<>
+        <h3>每几楼让 AI 总结一次？</h3>
+        <div class="stm-mem-mseg mem-interval">
+          {[2,5,10,0].map(n=><button type="button" key={n} aria-pressed={editingInterval?!n:interval===n}
+            onClick={()=>{setEditingInterval(!n);if(n){chooseInterval(n);setRaw(String(n))}setFreqPicked(true)}}>
+            {n?n+' 楼':'自定义'}{!freqPicked && (editingInterval?!n:interval===n)&&<MemoryHand/>}
+          </button>)}
         </div>
-      )}
-
-    {!props.hasContent && (props.existingHistoryMaxFloor??0)>=2 && props.onBackfillHistory &&
-      <button type="button" class="mem-help" onClick={props.onBackfillHistory}>按当前设置开启并补记历史剧情</button>}
-    </section>
+        {editingInterval && <label class="mem-heading">总结间隔（1–500 楼）
+          <input type="number" class="text_pole" min="1" max="500" value={raw} onInput={e=>setRaw(e.currentTarget.value)}/></label>}
+        <p>{!ready?'请输入 1 到 500 的整数。':timing==='manual'?'已选仅手动，间隔会保留。':selectedInterval%2?'你和 AI 各发一条通常算 2 楼，星忆按完整对话分批。':'你发一句、AI 回一句算 2 楼。这样聊 '+selectedInterval/2+' 轮，通常总结一次。'}</p>
+        <div class="mem-heading"><b>记录时机</b><MemoryLesson ids={[19]}/></div>
+        <div class="stm-mem-mseg">{modes.map((t,i)=><button type="button" key={t} aria-pressed={timing===t}
+          onClick={()=>{setTiming(t);setTimingPicked(true);roll(1);send(false)}}>{names[i]}
+          {freqPicked&&!timingPicked&&timing===t&&<MemoryHand/>}</button>)}</div>
+        <p>{timing==='manual'?'想记的时候，点「立即记录」。':timing==='immediate'?'到了总结楼层，AI 一回复完就记录。经常 Roll 建议选「下一楼记」。':'你发下一条消息后，星忆才会记录上一条回复。'}</p>
+        <div class="mem-trial">
+          <div class="mem-heading"><small>试一下 · 现在该总结了</small>
+            <button class="mem-help" type="button" onClick={()=>{send(false);roll(sent?1:version+1)}}>
+              {sent?'再试一次':'重新 Roll'}{version===1&&!sent&&timingPicked&&<MemoryHand/>}
+            </button>
+          </div>
+          <b key={version}>AI 回复 · 第 {version} 版</b>
+          <div class="mem-heading"><span aria-live="polite" class={timing==='immediate'&&version>1?'mem-warning':''}>
+            {timing==='immediate'?(version>1?'换了回复，记忆里还是第 1 版。':'已记下第 1 版。'):sent?'已记下第 '+version+' 版。':timing==='manual'?'还没点「立即记录」。':'还没记录，可以重新 Roll。'}</span>
+            {!sent&&timing!=='immediate'&&<button type="button" class="mem-help" onClick={()=>send(true)}>
+              {timing==='manual'?'立即记录':'发下一句'}{version>1&&<MemoryHand/>}</button>}
+          </div>
+        </div>
+      </>)}
+      {step===2 && <>
+        <h3>{props.effectiveOn?'确认记录设置':card.key?'为当前角色卡开启星忆':'全局开启星忆'}</h3>
+        <p>{!props.effectiveOn&&card.key?'只开启这张卡。':''}以下记录设置会用于所有启用星忆的角色卡。</p>
+        {summary.map(([name,v])=><div class="mem-heading mem-review" key={name}><span>{name}</span><b>{v}</b></div>)}
+        <p>{cfg.algoRecallEnabled?'本地召回已开启，无需配置向量。':'可以在进阶设置里选择记忆召回方式。'}</p>
+      </>}
+      {step===3 && <>
+        <h3>星忆已开启</h3>
+        <p>{classic?'之后会从回复末尾读取摘要。':timing==='manual'?'需要总结时，点「立即记录」。':'已保存。继续聊天就能自动记录。'}</p>
+        {!classic&&!props.hasContent&&(props.existingHistoryMaxFloor??0)>=2&&props.onBackfillHistory&&
+          <MemoryRow icon="clock" title="补记历史剧情" hint={'第 0 至 '+props.existingHistoryMaxFloor+' 楼 · 将调用记忆模型'} onClick={props.onBackfillHistory}/>}
+        {!!props.detectedLegacyPlugins?.length&&props.onTakeoverLegacy&&
+          <MemoryRow icon="book" title="接管旧插件记忆" hint={props.detectedLegacyPlugins.join(' / ')+(props.legacyMaxFloor?' · 至第 '+props.legacyMaxFloor+' 楼':'')} onClick={props.onTakeoverLegacy}/>}
+        <MemoryLesson ids={[27]} label="看看记住以后会怎样"/>
+        {props.onGoSettings&&<button type="button" class="mem-help" onClick={props.onGoSettings}>查看记忆设置</button>}
+      </>}
+    </div>
+    <div class="mem-commit">
+      {step>0&&step<3&&<button type="button" onClick={()=>setStep(step-1)}>上一步</button>}
+      <button type="button" class="mem-primary" disabled={step<3&&!classic&&((step>0&&!ready)||!selected)} onClick={next}>
+        {['使用这个模型','确认记录方式',props.effectiveOn?'确认并保存':'确认并开启','完成'][step]}
+        {((step===0&&(picked||classic))||step===2)&&<MemoryHand/>}
+      </button>
+    </div>
+  </section>;
 }
 
 function StarMemRecallSummaryView(props: {
@@ -2911,7 +2985,7 @@ function StarMemRecallSummaryView(props: {
 }) {
   const { recallDebug, preview } = props;
   if (!recallDebug) {
-    return <small class="stn-muted">本轮还没有召回记录。生成回复后，可以在这里查看找到了哪些记忆、哪些发给了 AI。</small>;
+    return <div class="mem-summary"><b>本轮还没有召回记录</b><small>生成回复后，可以在这里查看找到了哪些记忆、哪些发给了 AI。</small></div>;
   }
   const injectedRecallSet = new Set(recallDebug.injectedRecallKeys ?? preview.semanticInjectedKeys ?? []);
   const allInjectedSet = new Set([
@@ -2945,63 +3019,28 @@ function StarMemRecallSummaryView(props: {
                     ? recallDebug.reason || '已自动回退本地检索'
                     : `向量检索 · ${recallDebug.ms}ms`;
 
-  return (
-    <div class="stm-mem-fold-stack">
-      {injectedHits.length > 0 ? (
-        <>
-          <div class="stm-mem-recall-headline">
-            本轮找回并发送给 AI <b>{injectedHits.length}</b> 段相关往事：
-          </div>
-          <div class="stm-mem-lines">
-            {injectedHits.map((h) => (
-              <div key={h.docKey} class="stm-mem-row">
-                <div class="stm-mem-row-main is-static">
-                  <span class="stm-mem-floor-tag">第 #{h.floor} 楼</span>
-                  <Tag tone="accent">{RECALL_KIND_LABELS[h.kind] ?? h.kind} · 已发送给 AI</Tag>
-                  <span class="stm-mem-row-preview">{summarizeStarMemDocPlainText(h.preview, 96) || h.preview}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      ) : alreadyCoveredHits.length > 0 ? (
-        <div class="stm-mem-recall-calm">
-          本轮匹配到的 {alreadyCoveredHits.length} 段相关记忆均已包含在当前现场或人物档案中发送给 AI，无需重复补充。
-        </div>
-      ) : (
-        <div class="stm-mem-recall-calm">
-          {recallDebug.llmExplicitNone
-            ? '副模型审阅候选目录后确认本轮对话无需额外补充早期往事（近期可见对话与当前现场档案已涵盖所需信息）。'
-            : '本轮未发现需要额外补充的早期往事（近期可见对话与当前现场档案已涵盖所需信息）。'}
-        </div>
-      )}
-
-      {(alreadyCoveredHits.length > 0 && injectedHits.length > 0) && (
-        <small class="stn-muted">
-          另有 {alreadyCoveredHits.length} 段相关记录已在当前人物/近期现场档案中发送，已自动免除重复注入。
-        </small>
-      )}
-
-      {notInjectedHits.length > 0 && (
-        <MemFold
-          title={`未发送的候选记忆（${wasTrimmedByBudget ? '受动态 Token 预算裁剪' : '超出召回条数上限'}）`}
-          meta={`${notInjectedHits.length} 段未注入`}
-        >
-          <div class="stm-mem-lines">
-            {notInjectedHits.map((h) => (
-              <div key={h.docKey} class="stm-mem-row">
-                <div class="stm-mem-row-main is-static">
-                  <span class="stm-mem-floor-tag">第 #{h.floor} 楼</span>
-                  <Tag>{RECALL_KIND_LABELS[h.kind] ?? h.kind} · 未注入</Tag>
-                  <span class="stm-mem-row-preview">{summarizeStarMemDocPlainText(h.preview, 84) || h.preview}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </MemFold>
-      )}
-
-      <MemFold title="详细检索通道与评分调试" meta={modeSummary}>
+  const entries = (items: typeof injectedHits) => items.map(hit=>
+    <div class="mem-entry" key={hit.docKey}>
+      <small>第 {hit.floor} 楼 · {RECALL_KIND_LABELS[hit.kind]??hit.kind}</small>
+      {hit.preview}
+    </div>);
+  return <div class="mem-report">
+    <div class="mem-summary">
+      <b>本轮已向 AI 补充发送 {injectedHits.length} 条记忆</b>
+      <small>已包含 {alreadyCoveredHits.length} 条　未发送 {notInjectedHits.length} 条</small>
+      {recallDebug.llmExplicitNone&&<small>副模型判断本轮无需补充旧事。</small>}
+    </div>
+    {entries(injectedHits)}
+    <details class="mem-disclosure">
+      <summary>档案中已包含 · {alreadyCoveredHits.length} 条</summary>
+      <small>这些内容已随档案发送，无需重复。</small>{entries(alreadyCoveredHits)}
+    </details>
+    <details class="mem-disclosure">
+      <summary>未发送的候选记忆 · {notInjectedHits.length} 条</summary>
+      <small>{notInjectedHits.length?(wasTrimmedByBudget?'本轮注入内容超过 Token 预算，部分内容已裁剪。':'未入选本次补充发送的记忆。'):'本轮没有未发送的候选记忆。'}</small>
+      {entries(notInjectedHits)}
+    </details>
+    <details class="mem-disclosure"><summary>详细检索通道与评分</summary>
         <div class="stm-mem-fold-stack">
           <small class="stn-muted">
             {modeSummary} · 参考上下文 {recallDebug.segments} 段
@@ -3052,9 +3091,8 @@ function StarMemRecallSummaryView(props: {
             </div>
           )}
         </div>
-      </MemFold>
-    </div>
-  );
+    </details>
+  </div>;
 }
 
 // ------------------------------------------------ 5. 记忆设置分页（喵喵大王风格收纳卡 + 胶囊代替下拉框，一屏看完） ---
@@ -3194,7 +3232,8 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
   const [customScribeDraft, setCustomScribeDraft] = useState(cfg.customScribePrompt);
   const [classicTagDraft, setClassicTagDraft] = useState(cfg.classicSummaryTag);
   const [classicPromptDraft, setClassicPromptDraft] = useState(cfg.classicCustomPrompt);
-  const [sjcPromptDraft, setSjcPromptDraft] = useState(cfg.storyClockCustomPrompt);
+  const [sjcPromptDraft, setSjcPromptDraft] = useState(cfg.storyClockCustomPrompt || DEFAULT_SJC_STORY_CLOCK_PROMPT);
+  const customClock = sjcPromptDraft.trim() !== '' && sjcPromptDraft.trim() !== DEFAULT_SJC_STORY_CLOCK_PROMPT.trim();
   const [settingsGuideOpen, setSettingsGuideOpen] = useState(false);
   const [vecUrlDraft, setVecUrlDraft] = useState(cfg.vectorCustomUrl);
   const [siliconKeyDraft, setSiliconKeyDraft] = useState(cfg.vectorSiliconKey);
@@ -3212,7 +3251,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
     setCustomScribeDraft(cfg.customScribePrompt);
     setClassicTagDraft(cfg.classicSummaryTag);
     setClassicPromptDraft(cfg.classicCustomPrompt);
-    setSjcPromptDraft(cfg.storyClockCustomPrompt);
+    setSjcPromptDraft(cfg.storyClockCustomPrompt || DEFAULT_SJC_STORY_CLOCK_PROMPT);
   }, [
     cfg.excludeTags,
     cfg.extractTags,
@@ -3671,7 +3710,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
 
       {/* 渐进式进阶设置：完整保留现有全部进阶分组与能力，不拆两套独立模式 */}
 
-      <section class="stm-mem-card is-grouped-card" aria-label="星忆高级设置">
+      <section class="stm-mem-card mem-advanced" aria-label="星忆高级设置">
         <MemFold title="进阶设置" meta={advancedSummaryMeta} defaultOpen={isClassicMode}>
           <div class="stm-mem-adv-inner">
             <MemFold popup="编辑总结、睡眠整理和召回规则，切换方案" title="提示词管理" meta="6 类指令与自定义方案">
@@ -3896,96 +3935,47 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
 
 
         <MemFold popup="剧情时间、聊天时间条与高级用法" title="故事时间戳" meta={sjcFoldMeta}>
-          <div class="stm-mem-fold-stack">
+          <div class="mem-clock">
             <div class="stm-mem-set-row">
-              <div class="stm-mem-set-text">
-                <span>记录故事时间 · SJC</span><small class="mem-warning">如果状态栏和摘要没有持续记录日期与时间，建议开启。隐藏前文后，AI 仍能判断事件顺序和经过了多久。</small>
-                <small>
-                  在回复首尾与中途跳时处写入 <code>SJC-start / SJC-mid / SJC-end</code> 注释以校准舞台日期与时间树；检测到预设已含{' '}
-                  <code>&lt;time-tracking&gt;</code> 或同类标记时自动避让（宏模式可用 <code>{'{{starmem_clock}}'}</code>）
-                </small>
+              <div class="stm-mem-set-text"><b>记录故事时间</b>
+                <small>让 AI 在回复开头、结尾和中途跳时处写下剧情时间。星忆据此校准当前日期与时间树。</small>
               </div>
-              <Toggle
-                checked={cfg.storyClockEnabled}
-                onChange={(v) => updateStarMemConfig((p) => ({ ...p, storyClockEnabled: v }), { flush: true })}
-              />
+              <Toggle checked={cfg.storyClockEnabled} onChange={v=>updateStarMemConfig(p=>({...p,storyClockEnabled:v}),{flush:true})}/>
             </div>
-
+            <p class="mem-warning">状态栏或摘要没有持续记录日期和时刻？建议保持开启，尤其是自动隐藏旧楼时。</p>
             <div class="stm-mem-set-row">
-              <div class="stm-mem-set-text">
-                <span>在聊天气泡中显示故事时间条</span>
-                <small>将原本隐形的 SJC / SDC / QQJ 时间戳原位渲染为「&#10022; 日期 · 星期 · 时间 &#10022;」四芒星书签分隔线（已有正则美化时自动避让；关闭后恢复纯隐形注释）</small>
+              <div class="stm-mem-set-text"><b>在聊天中显示时间条</b>
+                <small>关掉只会隐藏时间条，星忆仍能读取时间标记。</small>
               </div>
-              <Toggle
-                checked={cfg.storyClockShowInChat}
-                onChange={(v) => {
-                  updateStarMemConfig((p) => ({ ...p, storyClockShowInChat: v }), { flush: true });
-                  setTimeout(() => refreshStoryClockDisplay(), 20);
-                }}
-              />
+              <Toggle checked={cfg.storyClockShowInChat} onChange={v=>{
+                updateStarMemConfig(p=>({...p,storyClockShowInChat:v}),{flush:true});setTimeout(()=>refreshStoryClockDisplay(),20);
+              }}/>
             </div>
-
-            {presetHasSjc && cfg.storyClockEnabled && cfg.injectionMode !== 'macro-only' && (
-              <small class="stn-muted">
-                检测到当前对话预设或角色卡已自带时间戳规则，星忆已自动避让不重复注入，但仍会照常解析时间树并支持气泡时间条显示。
-              </small>
-            )}
-
-            <div class="stm-mem-field">
-              <div class="stm-mem-card-head mem-clock-head">
-                <span>SJC 时间戳提示词（留空使用内置 &lt;time-tracking&gt; 规则）</span>
-                <span class="stm-mem-form-btn-pair">
-                  <button
-                    type="button"
-                    class="stm-mem-link-btn"
-                    onClick={() => {
-                      const txt = sjcPromptDraft.trim() || DEFAULT_SJC_STORY_CLOCK_PROMPT;
-                      void navigator?.clipboard?.writeText?.(txt).then(
-                        () => toast('success', '已复制 SJC 时间戳提示词，可直接粘贴进预设条目', MEMORY_NAME),
-                        () => toast('info', '未能写入剪贴板，请直接在下方文本框复制', MEMORY_NAME),
-                      );
-                    }}
-                  >
-                    复制提示词
-                  </button>
-                  {sjcPromptDraft.trim() ? (
-                    <button
-                      type="button"
-                      class="stm-mem-link-btn"
-                      onClick={() => {
-                        setSjcPromptDraft('');
-                        scheduleFilterCommit({ storyClockCustomPrompt: '' }, true);
-                      }}
-                    >
-                      恢复默认
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      class="stm-mem-link-btn"
-                      onClick={() => {
-                        setSjcPromptDraft(DEFAULT_SJC_STORY_CLOCK_PROMPT);
-                        scheduleFilterCommit({ storyClockCustomPrompt: DEFAULT_SJC_STORY_CLOCK_PROMPT }, true);
-                      }}
-                    >
-                      填入默认模板编辑
-                    </button>
-                  )}
-                </span>
-              </div>
-              <textarea
-                class="text_pole"
-                rows={7}
-                value={sjcPromptDraft}
-                placeholder={DEFAULT_SJC_STORY_CLOCK_PROMPT}
-                onInput={(e) => {
-                  const val = (e.currentTarget as HTMLTextAreaElement).value;
-                  setSjcPromptDraft(val);
-                  scheduleFilterCommit({ storyClockCustomPrompt: val });
-                }}
-                onBlur={(e) => scheduleFilterCommit({ storyClockCustomPrompt: (e.currentTarget as HTMLTextAreaElement).value }, true)}
-              />
+            {cfg.storyClockShowInChat&&<div class="mem-clockline">✦　示例 · 6 月 9 日 · 周二 · 07:30　✦</div>}
+            <p class="mem-warning">{cfg.injectionMode==='macro-only'?'你选了「只用宏」。请在预设里加入下方时间宏，否则时间指令不会自动发送。':presetHasSjc?'检测到预设已有时间标记，星忆会避开重复注入。':'预设已有同类时间标记时会自动避让。只用宏时，请在预设里加入时间宏。'}</p>
+            <details class="mem-disclosure" open={cfg.injectionMode==='macro-only'}>
+              <summary>高级用法 · 时间标记与宏</summary>
+              <p>正文前后用 <code>SJC-start</code> 和 <code>SJC-end</code>，跨天或跳时处用 <code>SJC-mid</code>。星忆检测到预设已有 <code>&lt;time-tracking&gt;</code> 或同类标记时，会避开重复注入。</p>
+              <p>时间条支持 SJC、SDC、QQJ 等标记。已有正则美化时会自动避让。普通文字状态栏不一定能被识别。</p>
+              <div class="mem-heading"><code>{'{{starmem_clock}}'}</code><CopyMemoryText text="{{starmem_clock}}" label="复制宏"/></div>
+            </details>
+            <div class="mem-heading"><b>时间戳提示词</b><CopyMemoryText text={sjcPromptDraft||DEFAULT_SJC_STORY_CLOCK_PROMPT} label="复制当前提示词"/></div>
+            <textarea class="text_pole" rows={5} maxLength={MEMORY_TEMPLATE_LIMIT} value={sjcPromptDraft} aria-label="时间戳提示词"
+              placeholder="留空恢复内置模板"
+              onInput={e=>{const v=e.currentTarget.value;setSjcPromptDraft(v);scheduleFilterCommit({storyClockCustomPrompt:v===DEFAULT_SJC_STORY_CLOCK_PROMPT?"":v})}}
+              onBlur={e=>{
+                const value=e.currentTarget.value.trim();
+                if(!value)setSjcPromptDraft(DEFAULT_SJC_STORY_CLOCK_PROMPT);
+                scheduleFilterCommit({storyClockCustomPrompt:value===DEFAULT_SJC_STORY_CLOCK_PROMPT.trim()?'':value},true);
+              }}/>
+            <div class="mem-heading">
+              <small>{customClock?'自定义模板':'内置模板'} · 直接编辑，自动保存</small>
+              <button type="button" class="mem-help" disabled={!customClock} onClick={()=>{
+                if(!window.confirm('用内置模板替换当前提示词？'))return;
+                setSjcPromptDraft(DEFAULT_SJC_STORY_CLOCK_PROMPT);scheduleFilterCommit({storyClockCustomPrompt:''},true);
+              }}>恢复内置</button>
             </div>
+            {customClock&&<p class="mem-warning">请保留起止标记和日期、星期、时刻字段，方便星忆读取。</p>}
           </div>
         </MemFold>
 
@@ -4509,7 +4499,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                   </div>
                 </MemFold>
 
-                <MemFold title="本轮召回明细" meta={recallDebugMeta}>
+                <MemFold title="本轮召回明细" meta={recallDebugMeta} popup="哪些发给了 AI，哪些没发？">
                   <StarMemRecallSummaryView recallDebug={recallDebug} preview={preview} />
                 </MemFold>
               </>
@@ -4520,7 +4510,10 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
         <MemFold popup="隐藏已记录的旧楼，设置注入位置与长度" title="省流与注入设置" meta={injectMeta}>
           <div class="stm-mem-fold-stack">
             <div class="stm-mem-field">
-              <span>提示词放置方式（可用宏：{'{{starmem}}'} / {'{{starmem_static}}'} / {'{{starmem_dynamic}}'}）</span>
+              <b>提示词放置方式</b>
+              <details class="mem-disclosure"><summary>高级用法 · 注入宏</summary>
+                {['{{starmem}}','{{starmem_static}}','{{starmem_dynamic}}'].map((x,i)=><div key={x} class="mem-heading"><code>{x}</code><CopyMemoryText text={x} label={['复制全部','复制静态','复制动态'][i]}/></div>)}
+              </details>
               <div class="stm-mem-mseg" role="group" aria-label="提示词放置方式">
                 {(
                   [
@@ -4770,7 +4763,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const [repairFullRebuild, setRepairFullRebuild] = useState(false);
   const [repairIncludeHidden, setRepairIncludeHidden] = useState(true);
   const [repairHint, setRepairHint] = useState('');
-  const [panel, setPanel] = useState<'dream'|'hits'|'preview'|null>(null);
+  const [panel, setPanel] = useState<'dream'|'hits'|'report'|'preview'|'guides'|null>(null);
   const dreamWindow = panel==='dream' && <DreamSettings close={()=>setPanel(null)} />;
   const [guideDismissed, setGuideDismissed] = useState(() => readStarMemGuideDismissed());
   const [guideManualOpen, setGuideManualOpen] = useState(false);
@@ -5078,10 +5071,48 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
       ).length
     : 0;
 
+  const openResult = (tab:DimensionTab,history=false)=>{
+    setPanel(null);setFocusRelHistory(history);setShowSnapshots(false);
+    setDimTab(tab);setFilterText('');setSearchOpen(false);switchSection('archive');
+  };
+  const results = archive && (panel==='hits' ?
+    <MemoryWindow key="hits" title="本轮召回明细" lessons={[26]} close={()=>setPanel(null)}>
+      <StarMemRecallSummaryView recallDebug={recallDebug} preview={preview}/>
+      <button type="button" class="mem-primary" onClick={()=>setPanel(null)}>知道了</button>
+    </MemoryWindow> : panel==='report' ?
+    <MemoryWindow key="report" title="最近一次记录" lessons={[25]} close={()=>setPanel(null)}>
+      <b class="mem-kicker">当前存档</b>
+      <div class="mem-summary">{hasContent?'已记到 '+archive.lastRecordedFloor+' 楼':'尚未记录'} · {unrecordedSpan?'还有 '+unrecordedSpan+' 楼未记录。':'已是最新。'}</div>
+      {lastSummary && <div class="mem-report">
+        <button type="button" class="mem-review" onClick={()=>openResult('timeline')}>剧情事件<b>{lastSummary.eventsAdded} 条 · 第 {lastSummary.endFloor} 楼</b></button>
+        <button type="button" class="mem-review" onClick={()=>openResult('chars',true)}>关系变化<b>{lastSummary.relationsAdded} 条</b></button>
+        <details class="mem-disclosure" open><summary>本批更新详情</summary>
+          <div class="mem-entry"><small>整理范围</small>第 {lastSummary.startFloor} 至 {lastSummary.endFloor} 楼</div>
+          <div class="mem-entry">
+            <button type="button" onClick={()=>openResult('stage')}>当前现场 · {lastSummary.stageUpdated?'已更新':'无变化'}</button>
+            <div class="mem-result-links">
+              <button type="button" onClick={()=>openResult('chars')}>人物 {lastSummary.charactersUpdated} 位</button>
+              <button type="button" onClick={()=>openResult('stage')}>知情记录 {lastSummary.knowingAdded} 条</button>
+              <button type="button" onClick={()=>openResult('threads')}>伏笔 {lastSummary.threadsUpdated} 条</button>
+            </div>
+          </div>
+          <small>{pendingGaps.some(g=>g.failedDimensions.includes('timeline') && g.startFloor<=lastSummary.endFloor && g.endFloor>=lastSummary.startFloor)?'时间树待补。':lastSummary.eventsAdded>0?'时间树已更新。':'本批没有新增剧情事件。'}</small>
+          <small>记忆模型 · {activeModelLabel}</small>
+        </details>
+      </div>}
+      {pendingGaps.length>0 && <MemoryRow icon="repair" title="查看待补记录" hint={pendingGaps.length+' 段未完整写入'} onClick={()=>openResult('stage')}/>}
+      <MemoryRow icon="book" plain title="本轮召回明细" hint="已发送、已包含和未发送" onClick={()=>setPanel('hits')}/>
+    </MemoryWindow> : null);
+
+  const rowIcons: Record<string,string> = {
+    'fa-rotate-right':'repair','fa-moon':'moon','fa-eye-slash':'hide','fa-file-import':'upload',
+    'fa-file-export':'save','fa-arrows-rotate':'manage','fa-copy':'copy','fa-user-check':'person',
+    'fa-magnifying-glass':'search','fa-circle-question':'help','fa-trash-can':'trash',
+  };
   const actions:Record<string,[number,string,string]> = {
-    'fa-rotate-right':[0,'重修总结','修改旧回复后，重新整理指定楼层'],
-    'fa-moon':[0,'睡眠记忆整理',cfg.autoDream?'新增 '+cfg.dreamFloorInterval+' 楼，闲置 '+cfg.dreamIdleMinutes+' 分钟后整理':'自动整理已关闭'],
-    'fa-eye-slash':[0,'忽略楼层',omittedFloors.length?'已忽略 '+omittedFloors.length+' 楼':'选中整楼的小剧场，记录时跳过'],
+    'fa-rotate-right':[0,'重修总结','改过旧回复，重新整理那几楼'],
+    'fa-moon':[0,'睡眠整理','合并重复旧事，整理早期章节'],
+    'fa-eye-slash':[0,'忽略楼层',omittedFloors.length?'已忽略 '+omittedFloors.length+' 楼':'整楼都是小剧场？选中后跳过这一楼'],
     'fa-file-import':[1,'导入星忆存档','从 JSON 备份恢复'],
     'fa-file-export':[1,'导出星忆存档','把这份记忆另存为 JSON'],
     'fa-arrows-rotate':[1,'接管旧插件记忆',legacyProbe?.detectedPlugins.join(' / ') || '小白X、柏宝书、龙血数据库'],
@@ -5095,11 +5126,11 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     if(index!==group) return null;
     const item = moreItems.find(entry=>entry.icon===icon);
     if(!item) return null;
-    return <button type="button" class={'mem-action'+(item.danger?' mem-warning':'')} key={icon}
+    return <MemoryRow icon={rowIcons[icon]} key={icon} danger={item.danger} title={name} hint={hint}
       disabled={busy && !['fa-moon','fa-magnifying-glass','fa-circle-question'].includes(icon)} onClick={()=>{
         if(['fa-rotate-right','fa-circle-question','fa-magnifying-glass'].includes(icon))switchSection('archive');
         item.onClick();
-      }}><div><b>{name}</b><small>{hint}</small></div><span>›</span></button>;
+      }}/>;
   });
   const archiveHeader = archive && <>
       <div class={'mem-record'+(dimTab==='stage'?' mem-joined':'')}>
@@ -5214,12 +5245,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           </div>
           <button type="button" onClick={()=>setPanel('hits')}>本轮召回 {injectedRecallNowCount} 条 ›</button>
         </div>
-        {panel==='hits' && <MemoryWindow title="本轮召回明细" close={()=>setPanel(null)}>
-          <MemoryLesson ids={[26]} />
-          <StarMemRecallSummaryView recallDebug={recallDebug} preview={preview}/>
-        </MemoryWindow>}
-        {panel==='preview' && <MemoryWindow title="本轮注入预览" close={()=>setPanel(null)}>
-          <MemoryLesson ids={[9]} />
+        {panel==='preview' && <MemoryWindow title="本轮注入预览" lessons={[9]} close={()=>setPanel(null)}>
           <InjectionContents />
         </MemoryWindow>}
         {mode==='chat' && <div class="mem-heading">
@@ -5237,6 +5263,15 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
         </div>}
       </div>
       {showGuideCard && !guideManualOpen && <button type="button" class="mem-action mem-begin" onClick={()=>setGuideManualOpen(true)}>新手指南<span>开始设置 ›</span></button>}
+      {panel==='guides' && <MemoryWindow title="星忆使用指南" close={()=>setPanel(null)}>
+        <MemoryRow icon="star" plain title="新手指南" hint="亲手设置模型、总结间隔和记录时机。" onClick={()=>{setPanel(null);setGuideManualOpen(true)}}/>
+        <div class="mem-directory">
+          <b>模块讲解</b>
+          <MemoryLesson ids={[0,1,2,24,3,4]} label="当前存档"/>
+          <MemoryLesson ids={[12,7,13,5,6,14,25,26]} label="档案管理"/>
+          <MemoryLesson ids={[15,21,19,16,27,22,8,17,18,10,20,23,11,9]} label="记忆设置"/>
+        </div>
+      </MemoryWindow>}
       {guideManualOpen && <MemoryWindow title="新手指南" close={closeGuideCard}>
         <StarMemBeginnerGuideCard
           effectiveOn={effectiveOn}
@@ -5436,21 +5471,23 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const archiveWorkspace = !chatKey ? (
     <>
       <div class="mem-cover"><MemoryOrbit /><small>当前剧情</small><h2>故事现场</h2></div>
-      {showGuideCard && (
+      {guideManualOpen && (
+        <MemoryWindow title="新手指南" close={closeGuideCard}>
         <StarMemBeginnerGuideCard
           effectiveOn={effectiveOn}
           hasContent={false}
           modelLabel={activeModelLabel}
           floorInterval={cfg.floorInterval}
           onEnableNow={() => handleToggleCurrentEffective(true)}
-          onGoSettings={goToSettingsTab}
+          onGoSettings={()=>{closeGuideCard();goToSettingsTab()}}
           onClose={closeGuideCard}
         />
+        </MemoryWindow>
       )}
       <Empty>
         请先打开一段角色或群聊对话以查看对应的五维记忆档案。
         <div style={{ marginTop: '10px', display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
-          {!showGuideCard && (
+          {!guideManualOpen && (
             <button type="button" class="stn-btn stn-btn-small" onClick={() => setGuideManualOpen(true)}>
               新手指南
             </button>
@@ -5469,11 +5506,11 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     <>
       {dimTab === 'stage' ? <StageAndKnowingSection key={archive.chatKey} archive={archive} filterNorm={filterNorm}
         openPerson={name=>{setPerson(name);setDimTab('chars');setFilterText('')}}
-        guide={()=>setGuideManualOpen(true)}>{archiveHeader}</StageAndKnowingSection> : archiveHeader}
+        guide={()=>setPanel('guides')}>{archiveHeader}</StageAndKnowingSection> : archiveHeader}
       {dimTab === 'chars' && (
         <CharactersSection
           key={archive.chatKey}
-          archive={archive} initialName={person} search={()=>setSearchOpen(true)}
+          archive={archive} initialName={person}
           filterNorm={filterNorm}
           defaultOpenRelHistory={focusRelHistory}
           onJumpToTimelineFloor={(fl) => {
@@ -5496,118 +5533,38 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   );
 
   if (mode === 'chat') {
-    return <div class="stm-mem-root is-chat-dock">{dreamWindow}{archiveWorkspace}</div>;
+    return <div class="stm-mem-root is-chat-dock">{dreamWindow}{results}{archiveWorkspace}</div>;
   }
 
   return (
     <div class="stn-page stm-mem-workspace">
       <SheetDock class="stm-resource-tabs" role="group" aria-label="星忆工作台">
-        {([['archive','当前存档','book-open'],['manage','档案管理','layer-group'],['settings','记忆设置','sliders']] as const).map(([id,title,icon])=>
+        {([['archive','当前存档','book'],['manage','档案管理','manage'],['settings','记忆设置','gear']] as const).map(([id,title,icon])=>
           <button type="button" key={id} aria-pressed={subTab===id} onClick={()=>switchSection(id)}>
-            <i class={'fa-solid fa-'+icon} aria-hidden="true" /> {title}
+            <MemoryIcon name={icon}/> {title}
           </button>)}
       </SheetDock>
-      <div class="stm-mem-root">{dreamWindow}
+      <div class="stm-mem-root">{dreamWindow}{results}
         {subTab==='settings' ? <StarMemSettingsSection openDream={()=>setPanel('dream')} /> : subTab!=='manage' ? archiveWorkspace :
           !chatKey || !archive ? <Empty>请先打开角色或群聊对话。</Empty> : <>
             <section class="stm-mem-card mem-management">
-              <div class="mem-heading"><b>整理记忆</b><MemoryLesson ids={[12,7,13,5,6,14,25,26]} label="模块讲解" /></div>
-
-              <div class="mem-stats"><span><b>{archive.timeline.length}</b>事件</span><span><b>{charCount}</b>人物</span><span><b>{archive.snapshots.length}</b>快照</span></div>
-              <small>本轮注入约 {preview.staticTokens+preview.dynamicTokens} Token · 已隐藏 {hiddenFloorCount} 楼</small>
-              {usage?.chatKey===chatKey && <small>最近一次{usage.task}请求 · 估算输入 {usage.input} / 输出 {usage.output} Token</small>}
-              <MemFold title="最近一次记录" meta={lastSummary ? `第 ${lastSummary.startFloor}–${lastSummary.endFloor} 楼` : hasContent?'已记到第 '+archive.lastRecordedFloor+' 楼':'尚未记录'}>
-                <small>记忆模型 · {activeModelLabel}</small>
-                {lastSummary && (
-          <div class="stm-mem-extract-feedback" role="status" aria-label="最近一次记忆提取结果">
-            <span class="stm-mem-extract-head">
-              已完成第 #{lastSummary.startFloor}
-              {lastSummary.endFloor > lastSummary.startFloor ? `～#${lastSummary.endFloor}` : ''} 楼记忆整理：
-            </span>
-            {lastSummary.eventsAdded === 0 &&
-            lastSummary.charactersUpdated === 0 &&
-            lastSummary.relationsAdded === 0 &&
-            lastSummary.knowingAdded === 0 &&
-            lastSummary.threadsUpdated === 0 ? (
-              lastSummary.stageUpdated ? (
-                <button
-                  type="button"
-                  class="stm-mem-pill is-click-chip"
-                  onClick={() => {switchSection('archive'); setDimTab('stage')}}
-                >
-                  更新当前舞台时空
-                </button>
-              ) : (
-                <span class="stn-muted">本批日常过渡无新增事件</span>
-              )
-            ) : (
-              <span class="stm-mem-pills">
-                {lastSummary.eventsAdded > 0 && (
-                  <button
-                    type="button"
-                    class="stm-mem-pill is-click-chip"
-                    onClick={() => {switchSection('archive'); setDimTab('timeline')}}
-                  >
-                    新增 {lastSummary.eventsAdded} 个剧情事件
-                  </button>
-                )}
-                {lastSummary.charactersUpdated > 0 && (
-                  <button
-                    type="button"
-                    class="stm-mem-pill is-click-chip"
-                    onClick={() => {
-                      setFocusRelHistory(false);
-                      switchSection('archive'); setDimTab('chars');
-                    }}
-                  >
-                    更新 {lastSummary.charactersUpdated} 个人物
-                  </button>
-                )}
-                {lastSummary.relationsAdded > 0 && (
-                  <button
-                    type="button"
-                    class="stm-mem-pill is-click-chip"
-                    onClick={() => {
-                      setFocusRelHistory(true);
-                      switchSection('archive'); setDimTab('chars');
-                    }}
-                  >
-                    记录 {lastSummary.relationsAdded} 次关系变化
-                  </button>
-                )}
-                {lastSummary.knowingAdded > 0 && (
-                  <button
-                    type="button"
-                    class="stm-mem-pill is-click-chip"
-                    onClick={() => {switchSection('archive'); setDimTab('stage')}}
-                  >
-                    新增 {lastSummary.knowingAdded} 条知情边界
-                  </button>
-                )}
-                {lastSummary.threadsUpdated > 0 && (
-                  <button
-                    type="button"
-                    class="stm-mem-pill is-click-chip"
-                    onClick={() => {switchSection('archive'); setDimTab('threads')}}
-                  >
-                    更新 {lastSummary.threadsUpdated} 条伏笔
-                  </button>
-                )}
-              </span>
-            )}
-          </div>
-                )}
-              </MemFold>
-              <MemFold title="本轮召回明细" meta={'已补充 '+injectedRecallNowCount+' 条'}>
-                <StarMemRecallSummaryView recallDebug={recallDebug} preview={preview}/>
-              </MemFold>
+              <div class="mem-management-title"><b>整理记忆</b><MemoryLesson ids={[12,7,13,5,6,14,25,26]} label="?"/></div>
+              <div class="mem-stats"><span><b>{archive.timeline.length}</b> 事件</span><span><b>{charCount}</b> 人物</span><span><b>{archive.snapshots.length}</b> 快照</span></div>
+              <div class="mem-usage">
+                {usage?.chatKey===chatKey?<><small>上次{usage.task} · 估算</small><span>输入 <b>{usage.input.toLocaleString()}</b>　输出 <b>{usage.output.toLocaleString()}</b> Token</span></>:
+                  <><small>本轮注入约 {preview.staticTokens+preview.dynamicTokens} Token</small><span>已隐藏 {hiddenFloorCount} 楼</span></>}
+              </div>
+              <MemoryRow icon="clock" plain title="最近一次记录" hint={hasContent?'已记到第 '+archive.lastRecordedFloor+' 楼 · 查看提取结果':'尚未记录'} onClick={()=>setPanel('report')}/>
+              <MemoryRow icon="search" plain title="本轮召回明细" hint="哪些发给了 AI，哪些没发？" onClick={()=>setPanel('hits')}/>
               {manageRows(0)}
-              <button type="button" class="mem-action" onClick={()=>{setFilterText('');setSearchOpen(false);setShowSnapshots(true);setDimTab('threads');switchSection('archive')}}>
-                恢复快照 <span>{archive.snapshots.length} 份 ›</span>
-              </button>
+              <MemoryRow icon="clock" title="恢复快照" hint={'找回上次改动前的记忆 · '+archive.snapshots.length+' 份'}
+                onClick={()=>{setFilterText('');setSearchOpen(false);setShowSnapshots(true);setDimTab('threads');switchSection('archive')}}/>
             </section>
-            <section class="stm-mem-card mem-management"><b>导入与备份</b>{manageRows(1)}</section>
-            <section class="stm-mem-card mem-management"><b>其他操作</b>{manageRows(2)}</section>
+            <section class="stm-mem-card mem-management">
+              <div class="mem-management-title"><b>导入与备份</b><MemoryLesson ids={[6]} label="?"/></div>
+              {manageRows(1)}
+            </section>
+            <section class="stm-mem-card mem-management"><div class="mem-management-title"><b>其他操作</b></div>{manageRows(2)}</section>
             <input hidden type="file" accept=".json,application/json" ref={fileInputRef} onChange={e=>{
               const file=e.currentTarget.files?.[0]; e.currentTarget.value='';
               if(file)void file.text().then(txt=>importCurrentStarMemJsonText(txt));
@@ -5620,50 +5577,86 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
 
 export default StarMemoryPage;
 
+function CopyMemoryText({text,label}:{text:string;label:string}) {
+  const [status,setStatus]=useState('');
+  return <button type="button" class="mem-help" onClick={async()=>{
+    try{await navigator.clipboard.writeText(text);setStatus('已复制')}
+    catch{setStatus('请长按原文复制')}
+    setTimeout(()=>setStatus(''),1600);
+  }}>{status||label}</button>;
+}
+
 function MemoryInstructions() {
   void starMemTick.value;
   const cfg = getStarMemConfig();
   const titles = ['五维档案总结','睡眠记忆整理','LLM 记忆召回','检索词扩展','古法同楼摘要','故事时间戳'];
-  const hints = ['每次总结都要提醒 AI 注意什么？','例如：保留未完成的约定。','例如：优先找与当前话题有关的承诺。','例如：补充人物曾用名。','请保留摘要标签。','保留 SJC 起止与跳时标记。'];
+  const formats = ['保留【舞台】【时间线】【角色】等块名和字段名。','保留各整理段的格式和条目编号。','保留 <pick> 标签。{{topK}} 会替换为本轮可选条数。','保留 <keywords> 标签，用中文逗号分隔关键词。','请保留 <'+cfg.classicSummaryTag+'> 摘要标签。','请保留起止、跳时标记及日期、星期、时刻字段。'];
   const [index, choose] = useState(0);
   const key = memoryInstructionKeys[index];
-  const current = cfg[key];
-  const [draft, edit] = useState(current);
-  const [name, rename] = useState('');
-  const [message, notify] = useState('');
-  const limit = index===0 || index===4 ? 600 : 2000;
-  const presets = cfg.instructionPresets.filter(x=>x.key===key);
-  const selected = presets.find(x=>x.text===current);
-  function load(text:string, title='') { edit(text); rename(title); notify(''); }
-  function save(reset=false) {
-    const text=reset?'':draft.trim(), title=reset?'':name.trim();
-    if(title && !text){notify('请填写提示词内容。');return}
-    if(text.length>limit){notify('最多输入 '+limit+' 字。');return}
-    updateStarMemConfig(p=>({...p,[key]:text,instructionPresets: title ?
-      [...p.instructionPresets.filter(x=>x.key!==key || x.name!==title),{key,name:title,text}]:p.instructionPresets}),{flush:true});
-    load(text,title);notify(text?'已保存并启用':'已恢复内置规则');
+  const base = defaultMemoryTemplate(key,cfg.classicSummaryTag);
+  const current = activeMemoryTemplate(cfg,key);
+  const [draft,edit]=useState(current);
+  const [extra,append]=useState(cfg.customScribePrompt);
+  const [name,rename]=useState('');
+  const [message,notify]=useState('');
+  const presets=cfg.instructionPresets.filter(x=>x.key===key);
+  const activePreset=presets.find(x=>(x.full||index>=4)&&x.text===current);
+  const dirty=draft!==current || (index<4 && extra!==cfg[key]);
+  function load(text:string,note:string,title='') {
+    edit(text);append(note);rename(title);notify('');
   }
-  const base = index===4 ? buildDefaultClassicSummaryPrompt(cfg.classicSummaryTag) : index===5 ? DEFAULT_SJC_STORY_CLOCK_PROMPT : '';
-  return <div class="stm-mem-fold-stack">
-    <div class="stm-mem-mseg mem-instruction-keys">{titles.map((t,i)=><button key={t} type="button" aria-pressed={index===i}
-      onClick={()=>{choose(i);load(cfg[memoryInstructionKeys[i]])}}>{t}</button>)}</div>
-    <small>当前使用：{current ? selected?.name || '自定义' : '内置'}。{index<4?'补充要求会随内置规则一起发送，保留原有输出格式。':'填写后替换内置指令。'}</small>
-    {presets.length>0 && <SwipeRail ariaLabel="已保存的提示词方案">{presets.map(x=>
-      <button type="button" key={x.name} class="stm-mem-chip" onClick={()=>load(x.text,x.name)}>{x.name}</button>)}</SwipeRail>}
-    <label class="stm-mem-field">提示词内容
-      <textarea class="text_pole" rows={5} maxLength={limit} value={draft} placeholder={hints[index]} onInput={e=>{edit(e.currentTarget.value);notify('')}}/>
-    </label>
-    <label class="stm-mem-field">方案名称（选填）
-      <input class="text_pole" value={name} maxLength={48} placeholder="填写名称可保存方案，同名会覆盖" onInput={e=>rename(e.currentTarget.value)}/>
-    </label>
-    <MemFold title={base?'预览指令':'预览附加要求'}>
-      <pre class="stm-mem-preview-box">{draft || base || '仅使用内置规则。'}</pre>
-    </MemFold>
-    <div class="stm-mem-form-acts">
-      {base && <button type="button" class="mem-help" onClick={()=>load(base)}>填入内置模板</button>}
-      <button type="button" class="mem-help" onClick={()=>save(true)}>恢复内置</button>
-      <button type="button" class="stn-btn stn-btn-primary" onClick={()=>save()}>保存并使用</button>
-    </div>
+  function discard(){return !dirty || window.confirm('放弃当前未保存的修改？')}
+  function save(reset=false) {
+    const text=reset?base:draft.trim(),title=reset?'':name.trim();
+    if(!text){notify('提示词不能为空。要使用默认内容，请点「恢复内置」。');return}
+    const stored=text===base?'':text;
+    const note=extra.trim();
+    updateStarMemConfig(p=>{
+      const systemTemplates={...p.systemTemplates};
+      if(index<4){
+        if(stored)systemTemplates[key]=stored;
+        else delete systemTemplates[key];
+      }
+      return {...p,systemTemplates,[key]:index<4?note:stored,
+        instructionPresets:title?[...p.instructionPresets.filter(x=>x.key!==key||x.name!==title),
+          {key,name:title,text,full:true}]:p.instructionPresets};
+    },{flush:true});
+    load(text,note,title);
+    notify(reset?'已恢复内置模板'+(note&&index<4?'，保留附加要求。':'。'):'已保存，下次使用这份提示词。');
+  }
+  return <div class="mem-editor">
+    <div class="stm-mem-mseg mem-instruction-keys">{titles.map((title,i)=>
+      <button type="button" key={title} aria-pressed={index===i} onClick={()=>{
+        if(i===index||!discard())return;
+        const next=memoryInstructionKeys[i];choose(i);load(activeMemoryTemplate(cfg,next),i<4?cfg[next]:'');
+      }}>{title}</button>)}</div>
+    <div class="mem-heading"><b>{titles[index]}</b><CopyMemoryText text={draft} label="复制提示词"/></div>
+    {presets.length>0 && <SwipeRail ariaLabel="已保存的提示词方案">{presets.map(x=>{
+      const legacy=!x.full&&index<4;
+      return <button type="button" key={x.name} class="stm-mem-chip" aria-pressed={x===activePreset} onClick={()=>{
+        if(discard())load(legacy?current:x.text,legacy?x.text:extra,legacy?'':x.name);
+      }}>{x.name}{legacy?' · 附加要求':''}</button>;
+    })}</SwipeRail>}
+    <textarea key={key} class="text_pole mem-template" rows={11} aria-label="完整提示词" maxLength={MEMORY_TEMPLATE_LIMIT}
+      value={draft} onInput={e=>{edit(e.currentTarget.value);notify('')}}/>
+    <small>{dirty?'尚未保存':activePreset?'使用中 · '+activePreset.name:current===base?'当前使用内置模板':'当前使用自定义模板'} · {formats[index]}</small>
+    {index<4&&<details class="mem-disclosure" key={key+'extra'} open={!!cfg[key]}>
+      <summary>{index===0?'提取叮嘱':'附加要求'}{cfg[key]?' · 已启用':' · 选填'}</summary>
+      <textarea class="text_pole" rows={3} value={extra} maxLength={index===0?600:2000} aria-label="附加要求"
+        placeholder="还有什么要特别提醒 AI 的？" onInput={e=>{append(e.currentTarget.value);notify('')}}/>
+      <small>{index===0?'与「提取叮嘱与并发」共用，随每次总结的正文发送。':'在完整提示词后追加，切换模板时保留。'}</small>
+    </details>}
+    <details class="mem-disclosure" key={key+'preview'}>
+      <summary>预览提示词</summary>
+      <pre class="stm-mem-preview-box">{draft}</pre>
+      {index<4 && extra && <><small>附加要求</small><pre class="stm-mem-preview-box">{extra}</pre></>}
+      <button type="button" class="mem-help" onClick={()=>{if(discard())load(base,extra)}}>填入内置模板</button>
+    </details>
+    <input class="text_pole" value={name} aria-label="方案名称" maxLength={48} placeholder="方案名称（选填，同名会覆盖）" onInput={e=>rename(e.currentTarget.value)}/>
     {message && <small role="status">{message}</small>}
+    <div class="mem-commit">
+      <button type="button" onClick={()=>{if(window.confirm('恢复这项的内置模板？已保存的方案会保留。'))save(true)}}>恢复内置</button>
+      <button type="button" class="mem-primary" onClick={()=>save()}>保存并使用</button>
+    </div>
   </div>;
 }

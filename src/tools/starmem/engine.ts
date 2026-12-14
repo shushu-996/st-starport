@@ -13,6 +13,8 @@ import { normalizeOpenAiBaseUrl } from '../../core/illust';
 import { MEMORY_NAME } from '../../core/name';
 import {
   DEFAULT_SJC_STORY_CLOCK_PROMPT,
+  QUERY_SYSTEM_PROMPT,
+  memoryRequestPrompt,
   applyFloorStoryTimesToArchive,
   applyStarMemDreamOutput,
   applyStarMemScribeOutput,
@@ -182,6 +184,8 @@ export function updateStarMemConfig(
   if (opts.flush) void flushSettingsNow();
   else saveSettings();
   if (
+    prev.systemTemplates.queryInstruction !== next.systemTemplates.queryInstruction ||
+    prev.systemTemplates.recallInstruction !== next.systemTemplates.recallInstruction ||
     prev.queryInstruction !== next.queryInstruction ||
     prev.recallInstruction !== next.recallInstruction ||
     prev.llmRecallEnabled !== next.llmRecallEnabled ||
@@ -1256,10 +1260,9 @@ async function dispatchScribeRequest(
 ): Promise<string> {
   const chatKey = currentStarMemChatKey();
   const cfg = getStarMemConfig();
-  const instruction = task === '睡眠整理' ? cfg.dreamInstruction : task === 'LLM 召回' ? cfg.recallInstruction : task === '扩展检索词' ? cfg.queryInstruction : '';
-  const request = instruction ? messages.map(m => m.role !== 'system' ? m : {
-    ...m, content: m.content + '\n请在保持原有输出格式和知情范围的前提下遵循以下要求：\n' + instruction,
-  }) : messages;
+  const request = task==='连接测试' ? messages : messages.map(m => m.role !== 'system' ? m : {
+    ...m, content: memoryRequestPrompt(cfg,task,m.content),
+  });
   const result = await requestMemoryModel(channelId, request, abort);
   if (!abort.aborted && task !== '连接测试' && currentStarMemChatKey() === chatKey) {
     lastMemoryRequest.value = { chatKey, task, input: estimateTokens(request.map(m => m.content).join('\n')), output: estimateTokens(result) };
@@ -3068,7 +3071,7 @@ function vectorConfigFingerprint(cfg: StarMemConfig): string {
     cfg.vectorIndexRawText ? 'raw' : 'noraw',
     cfg.rawUnknownPresencePolicy,
     cfg.vectorQueryRewrite ? 'rw' : 'norw',
-    computeStarMemVectorHash(cfg.queryInstruction + '\n' + cfg.recallInstruction),
+    computeStarMemVectorHash(JSON.stringify([cfg.queryInstruction,cfg.recallInstruction,cfg.systemTemplates.queryInstruction,cfg.systemTemplates.recallInstruction])),
     cfg.llmRecallEnabled
       ? `llm:${resolveEffectiveLlmRecallChannelId(cfg)}:${cfg.llmRecallCandidateLimit}`
       : 'nollm',
@@ -3126,8 +3129,7 @@ async function rewriteSemanticKeywords(cfg: StarMemConfig, bundle: SemanticQuery
     {
       role: 'system',
       content:
-        '你是长篇剧情记忆的检索助手。根据最近对话，写出 8~12 个最能帮助从旧剧情里找回相关往事的关键词或短语（人物、地点、物件、事件、承诺、未解问题），' +
-        '用中文逗号分隔，只放在 <keywords></keywords> 里，不要解释，不要续写剧情。',
+        QUERY_SYSTEM_PROMPT,
     },
     { role: 'user', content: bundle.segments.map((s, i) => `【片段${i + 1}】${s}`).join('\n') },
   ];

@@ -1242,3 +1242,33 @@ describe('星忆工作台入口回归', () => {
     expect(source).toContain("openDream={()=>setPanel('dream')}");
   });
 });
+
+describe('星忆完整模板与旧版叮嘱', () => {
+  it('编辑完整模板后可往返保存，旧版提取叮嘱仍只进入正文', async () => {
+    const { normalizeStarMemConfig, activeMemoryTemplate, defaultMemoryTemplate, memoryRequestPrompt } = await import('./starmem');
+    const old = normalizeStarMemConfig({customScribePrompt:'记下地点'});
+    expect(activeMemoryTemplate(old,'customScribePrompt')).toBe(defaultMemoryTemplate('customScribePrompt'));
+    expect(memoryRequestPrompt(old,'总结','内置')).toBe('内置');
+    const text = '完整模板'.repeat(2000);
+    const cfg = normalizeStarMemConfig(JSON.parse(JSON.stringify(normalizeStarMemConfig({
+      ...old, systemTemplates:{customScribePrompt:text},
+      instructionPresets:[{key:'customScribePrompt',name:'方案',text,full:true}],
+    }))));
+    expect(cfg.customScribePrompt).toBe('记下地点');
+    expect(activeMemoryTemplate(cfg,'customScribePrompt')).toBe(text);
+    expect(cfg.instructionPresets[0]).toEqual({key:'customScribePrompt',name:'方案',text,full:true});
+    expect(memoryRequestPrompt(cfg,'总结','内置')).toBe(text);
+  });
+  it('各任务独立选择模板，召回条数随配置替换，附加要求只追加一次', async () => {
+    const { normalizeStarMemConfig, memoryRequestPrompt, activeMemoryTemplate, memoryInstructionKeys } = await import('./starmem');
+    const cfg = normalizeStarMemConfig({vectorRecallTopK:4,recallInstruction:'留意约定',
+      systemTemplates:{queryInstruction:'词',dreamInstruction:'合并',recallInstruction:'最多 {{topK}} 条'},
+    });
+    for (const key of memoryInstructionKeys) expect(activeMemoryTemplate(cfg,key).trim()).not.toBe('');
+    const prompt = memoryRequestPrompt(cfg,'LLM 召回','内置');
+    expect(prompt).toContain('最多 4 条');
+    expect(prompt.split('留意约定')).toHaveLength(2);
+    expect(memoryRequestPrompt(cfg,'扩展检索词','内置')).toBe('词');
+    expect(memoryRequestPrompt(cfg,'睡眠整理','内置')).toBe('合并');
+  });
+});

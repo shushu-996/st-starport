@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.1-test.203.js",
-  "css": "dist/style-3.5.1-test.203.css",
+  "js": "dist/entry-3.5.1-test.204.js",
+  "css": "dist/style-3.5.1-test.204.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.1-test.203",
+  "version": "3.5.1-test.204",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆恢复星轨封面，重排记录时机与档案管理，睡眠整理可设置楼层和闲置时间，手动整理前须确认。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆换上新版动画和分步引导，人物支持搜索，档案与召回明细重新排版，六类内置提示词都能直接编辑。"
 }

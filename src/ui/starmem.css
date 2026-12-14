@@ -1857,23 +1857,12 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
 .stm-mem-root .mem-practice {font-size:13px;background:var(--mem-soft);padding:8px 10px;border-radius:12px}
 .stm-mem-root .mem-lesson {box-sizing:border-box;width:min(360px,94vw);padding:17px 19px;max-height:85dvh;overflow:auto;border:1px solid var(--mem-rule);border-radius:20px;margin:auto;background:var(--stm-surface-2,var(--mem-card));color:var(--mem-ink);box-shadow:0 10px 50px #0002;text-align:left;line-height:1.55;font:inherit}
 .mem-lesson::backdrop {background:#17141245}
-.mem-lesson header {display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.mem-lesson header button {width:34px;height:34px;color:inherit;background:none;border:0;font-size:21px}
-.mem-lesson p {min-height:3em;margin:14px 0 5px}
-.mem-lesson .mem-demo {display:grid;gap:12px;background:var(--mem-soft);padding:16px;border-radius:13px;min-height:133px;text-align:center;align-content:center}
-.mem-demo div {display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.mem-demo strong {color:var(--mem-blue);animation:mem-enter .65s .45s both}
-.mem-demo .demo-cut {text-decoration:line-through;animation:mem-cut 1s .7s both}
-.mem-demo .demo-type {animation:mem-type 1.6s steps(12) .35s both}
-.mem-demo :is(.demo-tap,.demo-edit,.demo-switch,.demo-tabs) {background:var(--mem-tint);padding:7px;border-radius:10px;animation:mem-tap 1.1s .5s both}
-.mem-demo :is(.demo-tap,.demo-edit,.demo-switch)::before {content:'☞ ';font-size:17px}
 .mem-demo:has(.demo-find) span:nth-child(2) {color:var(--mem-blue);font-weight:600;animation:mem-tap .8s both}
 .mem-demo:has(.demo-hide) div,.mem-demo:has(.demo-merge) div {animation:mem-cut 1s .35s both}
 @keyframes mem-enter {from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes mem-tap {0%{opacity:0}50%{transform:scale(.91)}100%{opacity:1;transform:none}}
 @keyframes mem-type {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @keyframes mem-cut {to{opacity:.45;transform:scale(.9)}}
-@media (prefers-reduced-motion:reduce){.stm-mem-root .mem-demo * {animation:none!important}}
 @media(max-width:390px){.stm-resource-tabs[aria-label="星忆工作台"]>button {padding-inline:8px!important}}
 @container (max-width:310px){.stm-mem-root .stm-mem-ctrl-right {margin:0;width:100%;justify-content:flex-end}.stm-mem-root .stm-mem-seg > button {font-size:11px}}
 .stm-mem-root .mem-pace {flex-basis:100%;justify-content:flex-start;padding:0}
@@ -2004,3 +1993,176 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
 .stm-mem-root .mem-window .mem-heading>small {min-width:0;overflow-wrap:anywhere}
 .stm-mem-root .mem-window .stm-mem-form-row.is-num-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .stm-mem-root .mem-window .stm-mem-form-row.is-num-grid .stm-mem-field {justify-content:space-between}
+
+/* Shared archive controls and sheets. Use Starport's current palette. */
+.stm-mem-root .mem-symbol{width:19px;height:19px;display:inline-block;flex:none;vertical-align:middle}
+.stm-mem-root :where(.mem-list-row,.mem-adv-caption,.mem-choice,.mem-review,.mem-person-results button,.mem-mini button,.mem-sheet-heading>button[aria-label="关闭"],.mem-entry button){
+  appearance:none;box-sizing:border-box;background:none;box-shadow:none;border:0;margin:0;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer
+}
+.stm-mem-root .mem-management{gap:0;padding:15px 13px 6px}
+.stm-mem-root .mem-management-title{display:flex;gap:7px;align-items:center;font-size:16px}
+.stm-mem-root .mem-stats{margin:15px 0 17px;justify-content:space-between}
+.stm-mem-root .mem-stats span{display:flex;align-items:baseline;gap:4px;font-size:12px}
+.stm-mem-root .mem-stats b{font-size:17px}
+.mem-usage{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:11px 0;border-top:1px solid var(--mem-rule);font-size:13px}
+.mem-usage small{color:var(--mem-sub);font-size:12px}
+.stm-mem-root .mem-list-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 0;line-height:1.5;min-height:66px}
+.stm-mem-root :is(.mem-management,.mem-report) .mem-list-row,.stm-mem-root .mem-list-row+.mem-list-row,.mem-report+.mem-list-row{border-top:1px solid var(--mem-rule)}
+.stm-mem-root .mem-list-row:active,.mem-person-results button:active{background:var(--mem-soft)}
+.mem-tile,.mem-flat{display:grid;place-items:center;flex:none}
+.mem-tile{width:35px;height:35px;border-radius:11px;background:var(--mem-tint);color:var(--mem-blue)}
+.mem-list-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.mem-list-text b{font-size:14px;font-weight:650}
+.stm-mem-root .mem-list-text small{display:block;margin-top:4px;line-height:1.55;font-size:12.5px;color:var(--mem-sub)}
+.stm-mem-root .mem-list-row>.mem-symbol{color:var(--mem-sub);width:15px}
+.stm-mem-root .mem-adv-caption{font-size:13px;color:var(--mem-sub);padding:6px 0}
+.stm-mem-root .mem-help[aria-expanded] .mem-symbol{transform:rotate(90deg);width:13px;height:13px;margin-left:4px}
+.stm-mem-root .mem-help[aria-expanded=true] .mem-symbol{transform:rotate(-90deg)}
+.stm-mem-root dialog.mem-window[open]{
+  inset:0;margin:auto;width:min(440px,94vw);max-width:100vw;gap:11px;border:none;max-height:calc(93dvh - env(safe-area-inset-top));
+  padding:0 18px max(18px,env(safe-area-inset-bottom));font-size:14px;line-height:1.6;overflow-wrap:anywhere
+}
+@media(max-width:560px){
+  .stm-mem-root dialog.mem-window[open]{margin:auto 0 0;width:100vw;border-radius:23px 23px 0 0}
+}
+.stm-mem-root dialog.mem-window>header,.mem-mini-head{display:flex;align-items:center;gap:8px;min-height:55px;font-size:16px;justify-content:flex-start}
+.stm-mem-root :is(.mem-sheet-heading>button[aria-label="关闭"],.mem-mini-head>button){margin-left:auto;display:grid;place-items:center;width:34px;height:36px;flex:none;margin-right:-7px}
+.stm-mem-root .mem-play{padding:4px 0;gap:4px;white-space:nowrap;font-size:12px}
+.stm-mem-root .mem-play>.mem-symbol{width:14px;height:14px}
+.stm-mem-root .mem-window p{min-height:0;margin:5px 0;line-height:1.65;font-size:13px}
+.stm-mem-root .mem-window :is(.stm-mem-set-text small,.stn-muted){color:var(--mem-sub);opacity:1;line-height:1.65}
+.stm-mem-root .mem-primary{display:block;flex:1 0 auto;width:100%;min-height:40px;background:var(--mem-blue);color:var(--stnd-on-accent,#fff);border:none;border-radius:11px;font:inherit;font-weight:600;cursor:pointer}
+.stm-mem-root .mem-primary:disabled{opacity:.5}
+.stm-mem-root .mem-kicker{font-size:12px;color:var(--mem-blue)}
+.mem-summary,.mem-trial{padding:13px 14px;border-radius:14px;background:var(--mem-soft)}
+.mem-summary small{margin-top:3px}
+.mem-report{display:grid;grid-template-columns:minmax(0,1fr)}
+.stm-mem-root .mem-review{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:52px;width:100%;padding:12px 0;border-bottom:1px solid var(--mem-rule)}
+.stm-mem-root .mem-review b{text-align:right;min-width:0;max-width:65%;font-size:14px}
+.mem-disclosure{border-top:1px solid var(--mem-rule);margin:6px 0 0}
+.mem-disclosure summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;font-size:14px;line-height:1.6;font-weight:600;padding:14px 0;color:var(--mem-blue)}
+.mem-disclosure summary::-webkit-details-marker{display:none}
+.mem-disclosure summary:after{content:"";width:6px;height:6px;margin-right:4px;border:solid var(--mem-sub);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.mem-disclosure[open]>summary:after{transform:rotate(135deg)}
+.mem-entry{padding:12px 0;line-height:1.6}
+.mem-entry+.mem-entry{border-top:1px solid var(--mem-rule)}
+.mem-summary+.mem-entry{margin-top:8px}
+.mem-result-links{display:flex;flex-wrap:wrap;gap:8px}
+.stm-mem-root .mem-entry button{min-height:29px;color:var(--mem-blue)}
+.stm-mem-root .mem-warning{color:var(--stnd-danger,#c44836)}
+.stm-mem-root .mem-window code,.stm-mem-root .stm-mem-set-text code{
+  background:var(--mem-tint)!important;color:var(--mem-ink)!important;-webkit-text-fill-color:currentColor!important;
+  padding:2px 5px;border:0;border-radius:5px;box-shadow:none;text-shadow:none;white-space:normal;overflow-wrap:anywhere;font:500 .95em/1.75 monospace
+}
+.mem-clock,.mem-editor,.mem-walk-body,.mem-directory{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.mem-clockline{display:flex;align-items:center;gap:10px;justify-content:center;font-size:13px;color:var(--mem-blue)}
+.mem-clockline:before,.mem-clockline:after{content:"";height:1px;background:var(--mem-rule);flex:1}
+.stm-mem-root .mem-clock p.mem-warning{margin:0;font-size:12.5px}
+.stm-mem-root .mem-window :is(textarea.text_pole,input.text_pole,.mem-find){
+  margin:0;box-sizing:border-box;width:100%;background:var(--mem-soft);color:var(--mem-ink);border:1px solid var(--mem-rule);
+  font:inherit;font-size:13px;line-height:1.65;padding:10px;border-radius:11px;box-shadow:none;opacity:1
+}
+.stm-mem-root .mem-window textarea.mem-template{height:clamp(155px,34dvh,440px);resize:vertical;white-space:pre-wrap}
+.stm-mem-root .mem-editor .mem-instruction-keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;gap:3px;padding:4px}
+.stm-mem-root .mem-editor .mem-instruction-keys button{white-space:normal;font-size:13px;min-height:34px;padding:3px}
+.stm-mem-root .mem-editor .mem-instruction-keys button[aria-pressed=true]{background:var(--mem-card);color:var(--mem-blue)}
+.stm-mem-root .mem-find{display:flex;align-items:center;gap:8px}
+.stm-mem-root .mem-find input{border:none;outline:none;min-width:0;flex:1;background:none;box-shadow:none;color:inherit;font:inherit;margin:0;padding:0}
+.stm-mem-root .mem-find:focus-within{border-color:var(--mem-blue)}
+.mem-person-results{max-height:53dvh;min-height:70px;overflow-y:auto}
+.stm-mem-root .mem-person-results button{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;border-bottom:1px solid var(--mem-rule)}
+.mem-person-results button b{flex:1;min-width:0;font-weight:500}
+.mem-person-results button[aria-pressed=true] b,.mem-person-results .mem-symbol{color:var(--mem-blue)}
+.mem-person-results button>.mem-symbol:first-child{margin:0 6px}
+.mem-person-results button:nth-child(3n) .mem-initial{background:color-mix(in srgb,#519c86 20%,var(--mem-card))}
+.mem-person-results button:nth-child(3n+1) .mem-initial{background:color-mix(in srgb,#9484bd 20%,var(--mem-card))}
+/* Interactive setup and module lessons */
+.stm-mem-root .mem-wizard{padding:0;display:grid;gap:14px}
+.mem-walk{display:flex;gap:7px}
+.mem-walk span{flex:1;display:grid;gap:6px;color:var(--mem-sub);font-size:12px}
+.mem-walk i{display:block;height:4px;border-radius:4px;background:var(--mem-rule)}
+.mem-walk .lit{color:var(--mem-blue);font-weight:600}
+.mem-walk .lit i{background:currentColor}
+.mem-walk-body h3{font-size:17px;font-weight:650;margin:0;line-height:1.5}
+.mem-walk-body .mem-choices{display:grid;gap:8px;overflow:auto;max-height:37dvh;padding:1px 1px 10px}
+.stm-mem-root .mem-choice{display:flex;align-items:center;gap:9px;border-radius:12px;padding:12px;border:1px solid var(--mem-rule)}
+.mem-choice b{min-width:0;flex:1;overflow-wrap:anywhere;font-weight:550}
+.stm-mem-root .mem-choice[aria-pressed=true]{color:var(--mem-blue);border-color:currentColor;background:var(--mem-tint)}
+.mem-commit{display:flex;align-items:center;gap:10px}
+.stm-mem-root .mem-commit button:not(.mem-primary){flex:none;background:none;border:0;font:inherit;color:var(--mem-blue);cursor:pointer;min-height:40px}
+.stm-mem-root .mem-commit .mem-primary{width:auto;flex:1;min-height:42px}
+.stm-mem-root .mem-wizard button{position:relative;overflow:visible}
+.stm-mem-root .mem-wizard .mem-heading input{width:80px}
+.mem-wizard .clicker{pointer-events:none;position:absolute;width:26px;height:30px;right:3px;bottom:-9px;z-index:1;filter:drop-shadow(0 2px 3px #0002);color:var(--mem-blue)}
+.mem-trial{display:grid;gap:7px;font-size:13px}
+.mem-trial>b{background:var(--mem-card);border-radius:10px;padding:10px}
+.stm-mem-root .mem-directory .mem-play,.stm-mem-root .mem-catalog button{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;font-size:14px;border-radius:0;border-top:1px solid var(--mem-rule)}
+.mem-catalog .mem-symbol{color:var(--mem-blue);width:15px}
+@media(prefers-reduced-motion:no-preference){
+ .mem-wizard .clicker{animation:mem-direct 1.65s ease-in-out infinite}
+ .mem-walk-body,.mem-trial>b,dialog.mem-mini[open],dialog.mem-window[open]{animation:mem-arrive .22s ease-out}
+}
+@keyframes mem-direct{0%,100%{transform:translate(2px,3px)}50%{transform:translate(-3px,-5px) scale(.9)}}
+@keyframes mem-arrive{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+.stm-mem-root dialog.mem-mini{
+  --film-ok:color-mix(in srgb,#379670 65%,var(--mem-ink));background:var(--mem-card);color:var(--mem-ink);
+  border:none;box-shadow:0 12px 44px #0002;box-sizing:border-box;font:inherit;font-size:14px;font-weight:400;line-height:1.6;text-align:left;overflow:auto;overscroll-behavior:contain
+}
+.mem-mini::backdrop{background:#15161a55}
+dialog.mem-mini *{box-sizing:border-box}
+dialog.mem-mini .mem-mini-head{font-size:17px}
+dialog.mem-mini .mem-film header{margin:0}
+dialog.mem-mini .mem-film .clicker{color:var(--mem-blue);pointer-events:none}
+dialog.mem-mini{width:min(400px,94vw);margin:auto;border-radius:22px;padding:0 17px 14px;max-height:93dvh}
+dialog.mem-mini>.row{border:0;margin:0;padding:12px 0}
+dialog.mem-mini h2{font-size:17px}
+dialog.mem-mini button{min-width:34px}
+dialog.mem-mini .mem-film-box{border-radius:16px;background:linear-gradient(145deg,var(--mem-tint),var(--mem-soft));padding:15px 12px;position:relative;overflow:hidden}
+dialog.mem-mini .mem-film{position:relative;min-height:183px;padding:14px;background:var(--mem-card);border-radius:13px;box-shadow:0 4px 15px #552b100a;display:flex;flex-direction:column;gap:10px;justify-content:space-between;font-size:14px}
+dialog.mem-mini .mem-film header{height:auto;justify-content:flex-start;display:flex;align-items:center;gap:7px;font-weight:650;color:var(--mem-ink);font-size:14px}
+dialog.mem-mini .mem-film header svg{color:var(--mem-blue);width:17px}
+dialog.mem-mini .mem-film .objects{display:flex;gap:4px;justify-content:space-around}
+dialog.mem-mini .objects span{padding:5px 6px;background:var(--mem-soft);font-size:13px;border-radius:8px}
+dialog.mem-mini .mem-film .piece{border-radius:10px;padding:9px 10px;min-height:43px;background:var(--mem-soft);position:relative;line-height:1.6}
+dialog.mem-mini .piece svg{width:16px;margin-right:5px}
+dialog.mem-mini .mem-film .type{border:1px solid var(--mem-blue);background:var(--mem-card)}
+dialog.mem-mini .mem-film .type:after{content:"";display:inline-block;height:1em;vertical-align:middle;border-right:2px solid var(--mem-blue)}
+dialog.mem-mini .mem-film .ok,dialog.mem-mini .mem-film .find,dialog.mem-mini .mem-film .merge,dialog.mem-mini .mem-film .parallel{background:color-mix(in srgb,var(--film-ok) 10%,var(--mem-card));color:var(--film-ok);font-weight:600}
+dialog.mem-mini .mem-film .tap,dialog.mem-mini .mem-film .edit{background:var(--mem-tint);color:var(--mem-blue);font-weight:600}
+dialog.mem-mini .piece.tabs{display:flex;align-items:center;justify-content:space-around}
+dialog.mem-mini .tabs span{width:49%;text-align:center;border-radius:7px}
+dialog.mem-mini .mem-film .clicker{width:29px;height:35px;position:absolute;right:15px;bottom:-10px;filter:drop-shadow(0 2px 3px #6f381d2b);z-index:2}
+dialog.mem-mini .piece.switcher i{float:right;width:36px;background:var(--mem-sub);padding:3px;border-radius:20px}
+dialog.mem-mini .switcher u{display:block;border-radius:50%;width:16px;height:16px;background:white}
+dialog.mem-mini .mem-film .cut:after{content:"";position:absolute;top:50%;left:2%;width:96%;height:2px;background:var(--mem-blue);transform-origin:left}
+dialog.mem-mini .mem-blocks{display:flex;gap:3px;margin-bottom:8px}
+dialog.mem-mini .mem-blocks i{height:19px;background:var(--mem-blue);border-radius:4px;flex:1}
+dialog.mem-mini .mem-sentence{min-height:4.6em;line-height:1.7;font-size:14px;margin:12px 2px 0}
+dialog.mem-mini .mem-reel{display:flex;gap:5px}
+dialog.mem-mini .mem-reel button{flex:1;min-height:26px;position:relative}
+dialog.mem-mini .mem-reel button:before,dialog.mem-mini .mem-reel i{content:"";position:absolute;inset:11px 0;background:var(--mem-rule);border-radius:8px;transform-origin:left}
+dialog.mem-mini .mem-reel i{background:var(--mem-blue)}
+dialog.mem-mini nav{display:flex;align-items:center;justify-content:space-between;gap:5px}
+dialog.mem-mini nav button{font-size:13px;min-height:40px;padding:0 8px}
+dialog.mem-mini nav button:nth-child(2){border-radius:22px;background:var(--mem-tint);color:var(--mem-blue);font-weight:650;padding:0 19px}
+dialog.mem-mini nav button:disabled{opacity:.35}
+dialog.mem-mini .how{width:100%;display:flex;justify-content:center;gap:6px;align-items:center;color:var(--mem-blue);border-top:1px solid var(--mem-rule);margin:8px 0 0;padding-top:7px;font-size:13px}
+dialog.mem-mini .how svg{width:14px}
+dialog.mem-mini .mem-sentence{min-height:3.4em}
+.stm-mem-root dialog.mem-mini nav button{font-size:13px;min-height:40px;padding:0 8px;text-align:center}
+.stm-mem-root dialog.mem-mini nav button:nth-child(2){background:var(--mem-tint);color:var(--mem-blue);font-weight:650;padding:0 19px}
+.stm-mem-root dialog.mem-mini .piece.tabs{padding:6px;gap:5px;align-items:stretch}
+.stm-mem-root dialog.mem-mini .piece.tabs span{display:grid;place-items:center;min-height:33px;border:1px solid var(--mem-rule);font-weight:600}
+.stm-mem-root dialog.mem-mini .piece.tabs span:last-child{border-color:var(--mem-blue)}
+.stm-mem-workspace .stm-resource-tabs .mem-symbol{width:16px;height:16px;flex:none}
+.stm-mem-root .mem-now .mem-help{gap:4px}
+.stm-mem-root dialog.mem-mini{max-width:94vw}
+.stm-mem-root .mem-sheet-heading>.mem-play{margin-left:4px}
+.stm-mem-root dialog.mem-mini nav button{width:auto;height:auto;white-space:nowrap}
+.stm-mem-root dialog.mem-mini .mem-reel button{height:26px;width:auto;min-width:0}
+.stm-mem-root .mem-choice[aria-pressed=false]{background:var(--mem-soft);border-color:transparent}
+.stm-mem-root .mem-editor pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32dvh;overflow:auto;color:var(--mem-ink);background:var(--mem-soft)}
+.stm-mem-root .mem-editor .mem-commit{position:sticky;bottom:0;background:var(--mem-card);padding:6px 0}
+.stm-mem-root .mem-profile .stm-mem-ghost-btn{width:30px;height:30px;padding:0;background:none}
+.stm-mem-root .mem-profile .stm-mem-ghost-btn .mem-symbol{width:16px;height:16px}
+.stm-mem-root .mem-clock .mem-help:disabled{opacity:.55}
