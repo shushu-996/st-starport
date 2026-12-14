@@ -1010,6 +1010,24 @@
 }
 
 /* 纵向时间树枝干与时间节点（单轴串联，点击展开起因与结果） */
+.stm-mem-root .mem-tree-toolbar {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;min-width:0;
+}
+.stm-mem-root .mem-tree-toolbar > .stm-mem-tree-trunk-rail {min-width:0;margin:0}
+.stm-mem-root .mem-tree-selector {
+  padding:0 8px;min-height:38px;white-space:nowrap;border:1px solid var(--mem-rule);border-radius:10px;
+  background:var(--mem-card);color:var(--mem-ink);font:inherit;font-size:13px;cursor:pointer
+}
+.stm-mem-root .mem-tree-selector[aria-pressed="true"] {background:var(--mem-tint);color:var(--mem-blue);border-color:var(--mem-blue)}
+.stm-mem-root .mem-tree-selector:disabled {opacity:.45;cursor:default}
+.stm-mem-root .mem-tree-date {display:block;margin:6px 9px 2px;font-size:12px;color:var(--mem-sub)}
+.stm-mem-root .mem-tree-highlight {background:var(--mem-tint);outline:1px solid var(--mem-blue);outline-offset:-1px;border-radius:10px}
+.stm-mem-root .mem-tree-jump-results button {align-items:flex-start}
+.stm-mem-root .mem-tree-jump-results button > span {display:grid;text-align:left;min-width:0;overflow-wrap:anywhere}
+.stm-mem-root .mem-tree-jump-results button > span > small {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
+}
+
 .stm-mem-tree-branches {
   position: relative;
   display: flex;
@@ -1863,7 +1881,6 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
 @keyframes mem-tap {0%{opacity:0}50%{transform:scale(.91)}100%{opacity:1;transform:none}}
 @keyframes mem-type {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @keyframes mem-cut {to{opacity:.45;transform:scale(.9)}}
-@media(max-width:390px){.stm-resource-tabs[aria-label="星忆工作台"]>button {padding-inline:8px!important}}
 @container (max-width:310px){.stm-mem-root .stm-mem-ctrl-right {margin:0;width:100%;justify-content:flex-end}.stm-mem-root .stm-mem-seg > button {font-size:11px}}
 .stm-mem-root .mem-pace {flex-basis:100%;justify-content:flex-start;padding:0}
 .stm-mem-root .mem-instruction-keys {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -2154,7 +2171,24 @@ dialog.mem-mini .mem-sentence{min-height:3.4em}
 .stm-mem-root dialog.mem-mini .piece.tabs{padding:6px;gap:5px;align-items:stretch}
 .stm-mem-root dialog.mem-mini .piece.tabs span{display:grid;place-items:center;min-height:33px;border:1px solid var(--mem-rule);font-weight:600}
 .stm-mem-root dialog.mem-mini .piece.tabs span:last-child{border-color:var(--mem-blue)}
-.stm-mem-workspace .stm-resource-tabs .mem-symbol{width:16px;height:16px;flex:none}
+/* SheetDock moves this bar outside .stm-mem-workspace on narrow screens. */
+.stm-resource-tabs[aria-label="星忆工作台"] > button > .mem-symbol {
+  display:inline-block;width:16px;height:16px;flex:none;vertical-align:middle;
+}
+@media(max-width:899px){
+  :is(.stn-sheet-body .stn-page,.stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星忆工作台"] > button {
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    min-height:41px;padding-inline:13px;font-size:13px;
+  }
+  .stm-resource-tabs[aria-label="星忆工作台"] > button > .mem-symbol {width:17px;height:17px}
+}
+@media(max-width:377px){
+  :is(.stn-sheet-body .stn-page,.stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星忆工作台"] > button {gap:4px;padding-inline:11px}
+  .stm-resource-tabs[aria-label="星忆工作台"] > button > .mem-symbol {width:15px;height:15px}
+}
+@media(max-width:329px){
+  .stm-resource-tabs[aria-label="星忆工作台"] > button > .mem-symbol {display:none}
+}
 .stm-mem-root .mem-now .mem-help{gap:4px}
 .stm-mem-root dialog.mem-mini{max-width:94vw}
 .stm-mem-root .mem-sheet-heading>.mem-play{margin-left:4px}

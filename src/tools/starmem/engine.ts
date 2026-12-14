@@ -6,6 +6,8 @@
  * - 保前缀缓存注入：`starmem_static`（顶部冻结周期块，连续多轮不变）+ `starmem_dynamic`（聊天末尾 `@Depth` 浅层动态现场与 BM25 召回）。
  */
 
+import { resolveStarMemFilter, starMemFilterPresetKey, starMemFilterFingerprint, type StarMemFilterRules } from '../../core/starmemFilters';
+import { clearStarMemAlgoRecallCache } from '../../core/starmem';
 import { estimateTokens } from '../../core/text';
 import { signal } from '@preact/signals';
 import { makeChatNoteKey } from '../../core/chatNotes';
@@ -171,6 +173,38 @@ export function getStarMemConfig(): StarMemConfig {
   return normalizeStarMemConfig(settings().starMem);
 }
 
+export function currentStarMemFilterPreset(): { key: string; name: string } {
+  try {
+    const c = ctx();
+    const name = c.getPresetManager?.()?.getSelectedPresetName?.() ?? '';
+    return { key: starMemFilterPresetKey(c.mainApi, name), name };
+  } catch {
+    return { key: '', name: '' };
+  }
+}
+
+export function getActiveStarMemFilter(cfg = getStarMemConfig()) {
+  return resolveStarMemFilter(cfg, currentStarMemFilterPreset().key);
+}
+
+function activeFilterFingerprint(cfg = getStarMemConfig()): string {
+  return starMemFilterFingerprint(getActiveStarMemFilter(cfg));
+}
+
+let filterEpoch = 0;
+function invalidateStarMemFilterRecall(cfg: StarMemConfig) {
+  filterEpoch++;
+  activeSemanticResult = null;
+  semanticInflight?.controller.abort();
+  semanticInflight = null;
+  starMemRecallDebug.value = null;
+  clearStarMemAlgoRecallCache();
+  if (cfg.vectorEnabled && cfg.vectorIndexRawText) {
+    abortStarMemVectorSync();
+    scheduleStarMemVectorSync();
+  }
+}
+
 export function updateStarMemConfig(
   updater: (prev: StarMemConfig) => StarMemConfig,
   opts: { flush?: boolean } = {},
@@ -181,6 +215,7 @@ export function updateStarMemConfig(
     updatedAt: new Date().toISOString(),
   });
   settings().starMem = next;
+  if (activeFilterFingerprint(prev) !== activeFilterFingerprint(next)) invalidateStarMemFilterRecall(next);
   if (opts.flush) void flushSettingsNow();
   else saveSettings();
   if (
@@ -820,17 +855,16 @@ export function syncStarMemHiddenFloors(): number {
   return changed;
 }
 
-function cleanChatMessageBody(rawMes: unknown, isUser: boolean): string {
-  const cfg = getStarMemConfig();
+function cleanChatMessageBody(rawMes: unknown, isUser: boolean, cfg = getStarMemConfig(), rules: StarMemFilterRules = getActiveStarMemFilter(cfg)): string {
   const excludeTags =
     !isUser && cfg.recordEngine === 'classic-summary'
-      ? [cfg.excludeTags, cfg.classicSummaryTag].filter(Boolean).join(', ')
-      : cfg.excludeTags;
+      ? [rules.excludeTags, cfg.classicSummaryTag].filter(Boolean).join(', ')
+      : rules.excludeTags;
   return cleanFloorProseForScribe(rawMes, {
     extraThinkTags: isUser ? undefined : thinkTags(),
     excludeTags,
-    extractTags: isUser ? undefined : cfg.extractTags,
-    excludeRegex: cfg.excludeRegex,
+    extractTags: isUser ? undefined : rules.extractTags,
+    excludeRegex: rules.excludeRegex,
     stripHtmlShell: true,
   });
 }
@@ -873,13 +907,15 @@ export function previewLatestAiFloorCleaned(): {
   cleanedText: string;
 } | null {
   const chat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
-  const includeHidden = getStarMemConfig().includeHiddenFloors;
+  const cfg = getStarMemConfig();
+  const rules = getActiveStarMemFilter(cfg);
+  const includeHidden = cfg.includeHiddenFloors;
   for (let i = chat.length - 1; i >= 0; i--) {
     const m = chat[i];
     if (!m || m.is_user || isNonDialogueSystemFloor(m, i, includeHidden) || isMessageOmittedForStarMem(m)) continue;
     const raw = String(m.mes ?? '');
     if (!raw.trim()) continue;
-    const cleaned = cleanChatMessageBody(raw, false);
+    const cleaned = cleanChatMessageBody(raw, false, cfg, rules);
     return {
       floor: i,
       rawLength: raw.length,
@@ -895,7 +931,9 @@ export function collectCleanChatFloors(opts: { includeHiddenFloors?: boolean } =
   const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
   const userFallback = String(c.name1 || '玩家');
   const charFallback = currentCardDisplayName() || '角色';
-  const includeHidden = opts.includeHiddenFloors ?? getStarMemConfig().includeHiddenFloors;
+  const cfg = getStarMemConfig();
+  const rules = getActiveStarMemFilter(cfg);
+  const includeHidden = opts.includeHiddenFloors ?? cfg.includeHiddenFloors;
 
   return chat.map((m, idx) => {
     const trulySystem = isNonDialogueSystemFloor(m, idx, includeHidden);
@@ -906,7 +944,7 @@ export function collectCleanChatFloors(opts: { includeHiddenFloors?: boolean } =
       isSystem: trulySystem,
       omitted: isMessageOmittedForStarMem(m),
       name: m?.is_user ? String(m?.name || userFallback) : String(m?.name || charFallback),
-      text: cleanChatMessageBody(m?.mes, Boolean(m?.is_user)),
+      text: cleanChatMessageBody(m?.mes, Boolean(m?.is_user), cfg, rules),
       ...(storyTime ? { storyTime } : {}),
     };
   });
@@ -1118,6 +1156,7 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
     (cfg.vectorEnabled || cfg.llmRecallEnabled) &&
     activeSemanticResult &&
     activeSemanticResult.chatKey === archive.chatKey &&
+    activeSemanticResult.filterFingerprint === activeFilterFingerprint(cfg) &&
     activeSemanticResult.latestUser === String(latestUserInput ?? '').trim()
       ? activeSemanticResult
       : null;
@@ -3028,6 +3067,7 @@ async function runStarMemRerank(
 
 interface SemanticQueryBundle {
   key: string;
+  filterFingerprint: string;
   chatKey: string;
   /** 旧 → 新的查询分段（上上条玩家、上一条 AI、本轮玩家） */
   segments: string[];
@@ -3037,6 +3077,7 @@ interface SemanticQueryBundle {
 
 interface SemanticRecallResult {
   key: string;
+  filterFingerprint: string;
   chatKey: string;
   latestUser: string;
   scores: Map<string, number>;
@@ -3046,7 +3087,7 @@ interface SemanticRecallResult {
 }
 
 let activeSemanticResult: SemanticRecallResult | null = null;
-let semanticInflight: { key: string; promise: Promise<SemanticRecallResult | null> } | null = null;
+let semanticInflight: { key: string; controller: AbortController; promise: Promise<SemanticRecallResult | null> } | null = null;
 
 function vectorConfigFingerprint(cfg: StarMemConfig): string {
   const vaultDetail = cfg.vectorChannelId.startsWith('vault:')
@@ -3081,6 +3122,8 @@ function vectorConfigFingerprint(cfg: StarMemConfig): string {
 /** 从聊天末尾取「上上条玩家 + 上一条 AI + 本轮玩家」三段，作为分段加权查询。 */
 function buildSemanticQueryBundle(chat: Any[], archive: StarMemArchive): SemanticQueryBundle | null {
   const cfg = getStarMemConfig();
+  const rules = getActiveStarMemFilter(cfg);
+  const filterFingerprint = starMemFilterFingerprint(rules);
   const usable = (m: Any) => m && !isMessageOmittedForStarMem(m) && !(m.is_system && m[STN_MEM_HIDDEN_KEY] !== true);
   let u = -1;
   for (let i = chat.length - 1; i >= 0; i--) {
@@ -3090,14 +3133,14 @@ function buildSemanticQueryBundle(chat: Any[], archive: StarMemArchive): Semanti
     }
   }
   if (u < 0) return null;
-  const latestUser = cleanChatMessageBody(chat[u].mes, true).trim();
+  const latestUser = cleanChatMessageBody(chat[u].mes, true, cfg, rules).trim();
   if (!latestUser) return null;
   let aiText = '';
   let j = u - 1;
   for (; j >= 0; j--) {
     const m = chat[j];
     if (usable(m) && !m.is_user) {
-      aiText = cleanChatMessageBody(m.mes, false).trim();
+      aiText = cleanChatMessageBody(m.mes, false, cfg, rules).trim();
       if (aiText) break;
     }
   }
@@ -3105,7 +3148,7 @@ function buildSemanticQueryBundle(chat: Any[], archive: StarMemArchive): Semanti
   for (let k = j - 1; k >= 0; k--) {
     const m = chat[k];
     if (usable(m) && m.is_user) {
-      prevUser = cleanChatMessageBody(m.mes, true).trim();
+      prevUser = cleanChatMessageBody(m.mes, true, cfg, rules).trim();
       if (prevUser) break;
     }
   }
@@ -3118,8 +3161,9 @@ function buildSemanticQueryBundle(chat: Any[], archive: StarMemArchive): Semanti
     computeStarMemVectorHash(segments.join('\u0001')),
     archive.lastRecordedFloor,
     vectorConfigFingerprint(cfg),
+    filterFingerprint,
   ].join('|');
-  return { key, chatKey: archive.chatKey, segments, latestUser, rerankQuery };
+  return { key, filterFingerprint, chatKey: archive.chatKey, segments, latestUser, rerankQuery };
 }
 
 /** 可选：发送前先让副模型补一组检索关键词（不借用主模型，避免和正文抢连接）。 */
@@ -3435,6 +3479,7 @@ async function runSemanticRecall(
 
   return {
     key: bundle.key,
+    filterFingerprint: bundle.filterFingerprint,
     chatKey: archive.chatKey,
     latestUser: bundle.latestUser,
     scores: fusedScores,
@@ -3465,14 +3510,18 @@ function startSemanticRecall(archive: StarMemArchive, bundle: SemanticQueryBundl
   const hardMs = cfg.vectorTimeoutMs + (cfg.llmRecallEnabled ? 8500 : cfg.vectorQueryRewrite ? 9000 : 5000);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), hardMs);
+  const startedEpoch = filterEpoch;
+  const staleFilter = () => startedEpoch !== filterEpoch || bundle.filterFingerprint !== activeFilterFingerprint() || bundle.chatKey !== currentStarMemChatKey();
   const promise = runSemanticRecall(archive, bundle, ctrl.signal)
     .then((res) => {
+      if (staleFilter()) return null;
       activeSemanticResult = res;
       starMemRecallDebug.value = res.debug;
       bumpStarMem();
       return res;
     })
     .catch((err) => {
+      if (staleFilter()) return null;
       const msg = humanizeVectorError(err);
       const hostChat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
       const algoFallback = cfg.algoRecallEnabled
@@ -3499,9 +3548,9 @@ function startSemanticRecall(archive: StarMemArchive, bundle: SemanticQueryBundl
     })
     .finally(() => {
       clearTimeout(timer);
-      if (semanticInflight?.key === bundle.key) semanticInflight = null;
+      if (semanticInflight?.controller === ctrl) semanticInflight = null;
     });
-  semanticInflight = { key: bundle.key, promise };
+  semanticInflight = { key: bundle.key, controller: ctrl, promise };
   return promise;
 }
 
@@ -3876,6 +3925,7 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
     (cfg.llmRecallEnabled ? 5500 : 0) +
     (cfg.vectorEnabled && cfg.vectorQueryRewrite && !cfg.llmRecallEnabled ? 5000 : 0);
   let waitTimer: ReturnType<typeof setTimeout> | null = null;
+  const waitFilterEpoch = filterEpoch;
   const result = await Promise.race([
     startSemanticRecall(archive, bundle),
     new Promise<null>((resolve) => {
@@ -3883,6 +3933,10 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
     }),
   ]);
   if (waitTimer) clearTimeout(waitTimer);
+  if (waitFilterEpoch !== filterEpoch || bundle.filterFingerprint !== activeFilterFingerprint()) {
+    syncStarMemExtensionPrompts();
+    return;
+  }
   if (result) {
     syncStarMemExtensionPrompts(latestUser);
     starMemRecallDebug.value = attachActualInjectionSnapshot(result.debug, latestUser);
@@ -3975,6 +4029,22 @@ export function installStarMemRuntime(): void {
 
   for (const evKey of ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED']) {
     if (et[evKey]) es.on(et[evKey], () => syncStarMemFloorControlsSoon(40));
+  }
+
+  let observedFilterPreset = currentStarMemFilterPreset().key;
+  for (const event of new Set(['OAI_PRESET_CHANGED_AFTER', 'PRESET_CHANGED', 'MAIN_API_CHANGED', 'SETTINGS_UPDATED'].map(k => et[k]).filter(Boolean))) {
+    es.on(event, () => {
+      const key = currentStarMemFilterPreset().key;
+      if (key === observedFilterPreset) return;
+      const cfg = getStarMemConfig();
+      const oldFilter = resolveStarMemFilter(cfg, observedFilterPreset);
+      observedFilterPreset = key;
+      if (starMemFilterFingerprint(oldFilter) !== activeFilterFingerprint(cfg)) {
+        invalidateStarMemFilterRecall(cfg);
+        syncStarMemExtensionPrompts();
+      }
+      bumpStarMem();
+    });
   }
 
   if (et.CHAT_CHANGED) {

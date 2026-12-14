@@ -51,7 +51,7 @@ export function MemoryLesson({ids,label='看动画'}:{ids:number[];label?:string
   const [frame,seek]=useState(0);
   const [playing,play]=useState(false);
   const [replay,restart]=useState(0);
-  const elapsed=useRef(0);
+  const controller=useRef<((playing:boolean)=>void)|null>(null);
   const movie=films[subject];
   const [title,body,action,caption]=movie?.[frame]??['','','',''];
   const kind=action.slice(0,action.indexOf(':'));
@@ -61,7 +61,6 @@ export function MemoryLesson({ids,label='看动画'}:{ids:number[];label?:string
   const last=frame===movie?.length-1;
   const [ended,end]=useState(false);
   function go(n:number){
-    elapsed.current=0;
     end(false);seek(n);restart(v=>v+1);play(true);
   }
   function start(id:number){select(id);go(0)}
@@ -91,22 +90,61 @@ export function MemoryLesson({ids,label='看动画'}:{ids:number[];label?:string
     ani(target,[{transform:'translateY(-14px) scale(.88)',opacity:0},{transform:'none',opacity:1}],kind==='ok'?650:1580,550)}
 
     const mark=root.querySelectorAll<HTMLElement>('.mem-reel i')[frame];
-    let handle=0;
-    const started=performance.now()-elapsed.current;
-    function draw(){
-      const ms=playing?Math.min(duration,performance.now()-started):elapsed.current;
-      elapsed.current=ms;
-      animations.forEach(x=>x.currentTime=reduced?duration:ms);
-      if(kind==='type')target.textContent=reduced?value:value.slice(0,Math.max(0,Math.floor((ms-400)/85)));
-      if(mark)mark.style.transform='scaleX('+ms/duration+')';
-      if(!playing)return;
-      if(ms>=duration){
-        if(last){end(true);play(false)}else go(frame+1);
-      }else handle=requestAnimationFrame(draw);
+    // The browser owns the timeline. On a busy Tavern page, composited
+    // motion should not have to wait for JS to write every animation frame.
+    const progress=mark.animate(
+      [{transform:'scaleX(0)'},{transform:'scaleX(1)'}],
+      {duration,fill:'both',easing:'linear'},
+    );
+    progress.pause();
+    progress.currentTime=0;
+    if(reduced)animations.forEach(x=>{x.currentTime=duration});
+    const running=reduced?[progress]:[...animations,progress];
+    let active=true, wanted=false, advanced=false;
+    let typing:ReturnType<typeof setTimeout>|undefined;
+    let written='';
+    const canPlay=()=>active&&wanted&&!document.hidden;
+    const stopTyping=()=>{clearTimeout(typing);typing=undefined};
+    function typeText(){
+      if(kind!=='type')return;
+      const ms=typeof progress.currentTime==='number'?progress.currentTime:0;
+      const count=Math.max(0,Math.floor((ms-400)/85));
+      const next=reduced?value:value.slice(0,count);
+      if(next!==written){target.textContent=next;written=next}
+      if(canPlay()&&!reduced&&count<value.length&&ms<duration){
+        typing=setTimeout(typeText,Math.max(12,400+(count+1)*85-ms));
+      }
     }
-    draw();
-    return ()=>{cancelAnimationFrame(handle);animations.forEach(x=>x.cancel())};
-  },[subject,frame,playing,replay]);
+    function finish(){
+      if(!canPlay()||advanced)return;
+      advanced=true;
+      stopTyping();
+      typeText();
+      if(last){end(true);play(false)}else go(frame+1);
+    }
+    function sync(){
+      stopTyping();
+      if(canPlay()){
+        if(progress.playState==='finished'){finish();return}
+        running.forEach(x=>{if(x.playState!=='running'&&x.playState!=='finished')x.play()});
+      }else{
+        running.forEach(x=>{if(x.playState==='running')x.pause()});
+      }
+      typeText();
+    }
+    progress.finished.then(finish,()=>{});
+    controller.current=(next:boolean)=>{wanted=next;sync()};
+    document.addEventListener('visibilitychange',sync);
+    return ()=>{
+      active=false;
+      controller.current=null;
+      stopTyping();
+      document.removeEventListener('visibilitychange',sync);
+      running.forEach(x=>x.cancel());
+      if(reduced)animations.forEach(x=>x.cancel());
+    };
+  },[subject,frame,replay]);
+  useLayoutEffect(()=>{controller.current?.(playing)},[subject,frame,replay,playing]);
   const question=label==='?';
   return <>
     <button type="button" class={question?'mem-help mem-question':'mem-help mem-play'} onClick={()=>{

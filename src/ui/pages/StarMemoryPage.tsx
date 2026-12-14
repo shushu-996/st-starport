@@ -7,8 +7,13 @@
  */
 
 import { MemoryLesson, MemoryIcon, MemoryHand } from './MemoryLesson';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { createContext, type ComponentChildren } from 'preact';
+import { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  DEFAULT_FILTER_ID, MAX_FILTER_PROFILES, bindStarMemFilter, deleteStarMemFilter,
+  normalizeStarMemFilterRules, saveStarMemFilterProfile, starMemFilterFingerprint,
+  type StarMemFilterProfile, type StarMemFilterRules,
+} from '../../core/starmemFilters';
 import { MEMORY_NAME } from '../../core/name';
 import {
   buildDefaultClassicSummaryPrompt,
@@ -47,6 +52,7 @@ import {
   type StarMemRelationCertainty,
   type StarMemRelationshipChange,
   type StarMemSnapshot,
+  type StarMemConfig,
   type StarMemThread,
   type StarMemThreadStatus,
   type StarMemTimelineEvent,
@@ -54,7 +60,7 @@ import {
 } from '../../core/starmem';
 import { charsTick } from '../../shell/characters';
 import { chatTick } from '../../shell/Shell';
-import { askText, confirmText, ctx, currentCharacter, toast } from '../../st/st';
+import { ctx, currentCharacter, toast } from '../../st/st';
 import {
   abortStarMemAccounting,
   abortStarMemVectorSync,
@@ -65,6 +71,8 @@ import {
   countStarMemHiddenFloors,
   currentStarMemChatKey,
   detectCurrentChatCustomTags,
+  currentStarMemFilterPreset,
+  getActiveStarMemFilter,
   exportCurrentStarMemJson,
   formatStarMemDimensionNames,
   getActiveStarMemLlmRecallModelLabel,
@@ -295,6 +303,63 @@ function MemoryWindow({title, close, children, lessons}: {title:string; lessons?
   </dialog>;
 }
 
+type MemoryQuestion = { title: string; message?: string; label: string; danger?: boolean; field?: { value: string; label: string } };
+type AskMemoryQuestion = (question: MemoryQuestion) => Promise<string | null>;
+const MemoryQuestionContext = createContext<AskMemoryQuestion>(async () => null);
+function useMemoryQuestion() {
+  const ask = useContext(MemoryQuestionContext);
+  return {
+    confirmText: async (title: string, message: string, label: string, danger = false) =>
+      (await ask({ title, message, label, danger })) !== null,
+    askText: (title: string, value: string, label: string, fieldLabel: string) =>
+      ask({ title, label, field: { value, label: fieldLabel } }),
+  };
+}
+
+function MemoryQuestionWindow({ question, finish }: { question: MemoryQuestion; finish: (result: string | null) => void }) {
+  const [value, setValue] = useState(question.field?.value ?? '');
+  return <MemoryWindow title={question.title} close={() => finish(null)}>
+    <form onSubmit={event => { event.preventDefault(); finish(value.trim()); }}>
+      {question.message && <p>{question.message}</p>}
+      {question.field && <label class="stm-mem-field">
+        <span>{question.field.label}</span>
+        <input type="text" class="text_pole" value={value} onInput={event => setValue(event.currentTarget.value)} autoFocus />
+      </label>}
+      <div class="mem-dialog-actions">
+        <button type="button" class="mem-help" onClick={() => finish(null)}>取消</button>
+        <button type="submit" class={'stn-btn ' + (question.danger ? 'stn-btn-danger' : 'stn-btn-primary')}>{question.label}</button>
+      </div>
+    </form>
+  </MemoryWindow>;
+}
+
+function useMemoryQuestionHost(chatKey: string | null | undefined) {
+  const [question, setQuestion] = useState<MemoryQuestion | null>(null);
+  const pending = useRef<{ chatKey: typeof chatKey; resolve: (result: string | null) => void } | null>(null);
+  const ask: AskMemoryQuestion = next => {
+    if (pending.current) return Promise.resolve(null);
+    return new Promise(resolve => {
+      pending.current = { chatKey, resolve };
+      setQuestion(next);
+    });
+  };
+  const finish = (result: string | null) => {
+    const request = pending.current;
+    pending.current = null;
+    setQuestion(null);
+    request?.resolve(request.chatKey === currentStarMemChatKey() ? result : null);
+  };
+  useLayoutEffect(() => {
+    setQuestion(null);
+    return () => {
+      const request = pending.current;
+      pending.current = null;
+      request?.resolve(null);
+    };
+  }, [chatKey]);
+  return { ask, dialog: question && <MemoryQuestionWindow question={question} finish={finish} /> };
+}
+
 function DreamSettings({close}: {close:()=>void}) {
   void starMemTick.value;
   const cfg = getStarMemConfig();
@@ -362,6 +427,7 @@ function MemFold({
   defaultOpen = false,
   tone,
   popup,
+  mayClose,
   children,
 }: {
   title: string;
@@ -369,6 +435,7 @@ function MemFold({
   defaultOpen?: boolean;
   tone?: 'warn' | 'dim';
   popup?: string;
+  mayClose?: () => Promise<boolean>;
   children: ComponentChildren;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -385,7 +452,7 @@ function MemFold({
     <button type="button" class="mem-action mem-module" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
       <div><b>{title}</b><small class={tone==='warn'?'mem-warning':''}>{popup}</small></div><span>›</span>
     </button>
-    {open && <MemoryWindow title={title} close={()=>setOpen(false)} lessons={title==='记忆召回'?[10]:lessons||undefined}>
+    {open && <MemoryWindow title={title} close={async()=>{ if (!mayClose || await mayClose()) setOpen(false); }} lessons={title==='记忆召回'?[10]:lessons||undefined}>
       {meta&&<small>{meta}</small>}
       {children}
     </MemoryWindow>}
@@ -1075,8 +1142,9 @@ function CharactersSection({
     }
   }, [activeChar?.name, wardrobeSyncPreview?.defaultSnapshotName]);
 
+  const { confirmText, askText } = useMemoryQuestion();
   const handleAddCharacter = async () => {
-    const raw = await askText('新增角色档案', '', '创建');
+    const raw = await askText('新增角色档案', '', '创建', '角色名称');
     const name = cleanCharacterName(raw ?? '');
     if (!name) return;
     mutateActiveStarMemArchive((draft) => {
@@ -1139,6 +1207,7 @@ function CharactersSection({
       `将「${sourceName}」合并入「${target}」？`,
       `「${sourceName}」的亲历记事、关系网、知情边界与在场记录将一并归入「${target}」，同时将「${sourceName}」登记为别称，后续提取自动归并。`,
       '确认合并',
+      true,
     );
     if (!ok) return;
     if (mergeCurrentStarMemCharacters(sourceName, target)) {
@@ -1149,7 +1218,7 @@ function CharactersSection({
   };
 
   const deleteCharacter = async (charName: string) => {
-    const ok = await confirmText(`删除角色「${charName}」的星忆档案？`, '该角色的状态与客观亲历记事将从本存档移除。', '删除');
+    const ok = await confirmText(`删除角色「${charName}」的星忆档案？`, '该角色的状态与客观亲历记事将从本存档移除。', '删除', true);
     if (!ok) return;
     mutateActiveStarMemArchive((draft) => {
       delete draft.characters[charName];
@@ -2071,17 +2140,86 @@ function RelationshipChangeForm(props: {
 
 // ------------------------------------------------ 3. 时间线分页：横向可滑动时间树（Swipeable Time Tree） ---
 
+type TimelineView = { trunkId?: string; expandedId?: string | null };
+type TimelineJump = { trunkId: string; targetId: string; eventId?: string; title: string; detail: string; search: string; floor: number; end: number };
+
+function normalizeTimelineJump(text: string): string {
+  return text.normalize('NFKC').toLocaleLowerCase()
+    .replace(/(\d+)[年/.\-](\d+)[月/.\-](\d+)日?/g, (_, y, m, d) => `${y}年${Number(m)}月${Number(d)}日`)
+    .replace(/(\d+)月(\d+)日/g, (_, m, d) => `${Number(m)}月${Number(d)}日`)
+    .replace(/\s+/g, '');
+}
+
+function TimelineJumpPicker({ groups, events, close, choose }: {
+  groups: TimelineJump[]; events: TimelineJump[];
+  close: () => void; choose: (entry: TimelineJump) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const q = normalizeTimelineJump(query);
+  const floorMatch = /^(?:第|#)?(\d+)(?:楼|层)?$/.exec(q);
+  let results: TimelineJump[];
+  let nearest = false;
+  if (floorMatch) {
+    const floor = Number(floorMatch[1]);
+    const exact = events.filter(e => e.floor === floor);
+    if (exact.length) results = exact;
+    else {
+      const containing = groups.filter(g => !g.eventId && g.floor <= floor && floor <= g.end);
+      const near = events.reduce<TimelineJump | undefined>((best, e) =>
+        !best || Math.abs(e.floor - floor) < Math.abs(best.floor - floor) ? e : best, undefined);
+      results = containing.length ? containing : near ? [near] : [];
+      nearest = !containing.length && !!near;
+    }
+  } else if (q) {
+    results = [...groups, ...events].filter(e => e.search.includes(q));
+  } else {
+    results = [...groups].reverse();
+  }
+  const shown = results.slice(0, 80);
+  return <MemoryWindow title="跳到时间树" close={close}>
+    <label class="mem-find">
+      <MemoryIcon name="search"/>
+      <input type="search" aria-label="搜索时间树" placeholder="搜日期、章节或 #楼层"
+        onInput={e=>{if(!e.isComposing)setQuery(e.currentTarget.value)}}
+        onCompositionEnd={e=>setQuery(e.currentTarget.value)}/>
+    </label>
+    {nearest && <small>没有这一楼的记录，显示最近的楼层。</small>}
+    <div class="mem-person-results mem-tree-jump-results">
+      {!shown.length && <small>没找到相关节点，换个日期、章节名或楼层试试。</small>}
+      {shown.map(entry=><button type="button" key={entry.targetId} onClick={()=>choose(entry)}>
+        <MemoryIcon name={entry.eventId?'clock':'book'}/>
+        <span><b>{entry.title}</b><small>{entry.detail}</small></span>
+      </button>)}
+    </div>
+    {results.length>shown.length && <small>仅显示前 {shown.length} 项，请输入更具体的日期或楼层。</small>}
+  </MemoryWindow>;
+}
+
 function TimelineSection({
   archive,
   filterNorm = '',
+  viewByChat,
+  clearFilter,
   onRequestRepair,
 }: {
   archive: StarMemArchive;
   filterNorm?: string;
+  viewByChat: Map<string, TimelineView>;
+  clearFilter: () => void;
   onRequestRepair?: (fromFloor: number, toFloor: number) => void;
 }) {
-  const [selectedTrunkId, setSelectedTrunkId] = useState<string>('');
-  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [view, setView] = useState<TimelineView>(()=>viewByChat.get(archive.chatKey) ?? {});
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const [jump, setJump] = useState<TimelineJump|null>(null);
+  const [highlight, setHighlight] = useState('');
+  const [filterExpanded, setFilterExpanded] = useState<string|null|undefined>(undefined);
+  useEffect(()=>setFilterExpanded(undefined),[filterNorm]);
+  const timelineRef = useRef<HTMLElement>(null);
+  const railWrapRef = useRef<HTMLDivElement>(null);
+  const updateView = (next: TimelineView) => {
+    viewByChat.set(archive.chatKey, next);
+    setView(next);
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tlFloor, setTlFloor] = useState('0');
   const [tlTime, setTlTime] = useState('');
@@ -2115,31 +2253,75 @@ function TimelineSection({
     [filteredEvents, filteredChapters],
   );
 
-  const activeTrunk = useMemo(() => {
-    if (selectedTrunkId === '__all__') return null;
-    const hit = trunks.find((t) => t.id === selectedTrunkId);
-    return hit ?? (trunks.length > 0 ? trunks[trunks.length - 1]! : null);
-  }, [trunks, selectedTrunkId]);
+  const allSelected = view.trunkId === '__all__' || !!filterNorm;
+  const activeTrunk = allSelected ? null : (trunks.find(t => t.id === view.trunkId)
+    ?? trunks.reduce<(typeof trunks)[number] | null>((last, next) => !last || next.toFloor >= last.toFloor ? next : last, null));
+  const branchRows = allSelected
+    ? trunks.filter(t=>t.kind==='era').flatMap(t=>t.events.map((ev,i)=>({ ev, date:i===0?t.label:'', era:t.label })))
+    : (activeTrunk?.events ?? []).map(ev=>({ ev, date:'', era:activeTrunk?.label ?? '' }));
+  const storedExpanded = filterNorm ? filterExpanded : view.expandedId;
+  const expandedNodeId = storedExpanded === undefined ? branchRows[branchRows.length-1]?.ev.id : storedExpanded;
+  const selectTrunk = (trunkId: string) => {
+    if (filterNorm) clearFilter();
+    setHighlight('');
+    updateView({trunkId});
+  };
+
+  function showSelectedTrunk() {
+    const rail = railWrapRef.current?.querySelector<HTMLElement>('.stm-mem-tree-trunk-rail');
+    const target = rail?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!rail || !target) return;
+    const offset = target.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+    if (offset < 0 || offset + target.offsetWidth > rail.clientWidth) rail.scrollLeft += offset - 4;
+  }
+  useEffect(() => { showSelectedTrunk(); }, [activeTrunk?.id]);
 
   useEffect(() => {
-    if (filterNorm && trunks.length > 1) {
-      setSelectedTrunkId('__all__');
-      return;
-    }
-    if (!activeTrunk && trunks.length > 0 && selectedTrunkId !== '__all__') {
-      setSelectedTrunkId(trunks[trunks.length - 1]!.id);
-    }
-  }, [trunks.length, filterNorm]);
+    if (!jump) return;
+    const id = requestAnimationFrame(() => {
+      const target = Array.from(timelineRef.current?.querySelectorAll<HTMLElement>('[data-mem-timeline-target]') ?? [])
+        .find(el=>el.dataset.memTimelineTarget===jump.targetId);
+      if (!target) return;
+      const focus = target.querySelector<HTMLElement>('.stm-mem-leaf-head') ?? target;
+      focus.focus({preventScroll:true});
+      target.scrollIntoView({block:'center',inline:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    });
+    return ()=>cancelAnimationFrame(id);
+  }, [jump]);
 
-  // 切换时间树主干时，默认展开该主干下的最新一个时间节点，其余节点保持单行收纳
   useEffect(() => {
-    const evs = selectedTrunkId === '__all__' ? filteredEvents : (activeTrunk?.events ?? []);
-    if (evs.length > 0) {
-      setExpandedNodeId(evs[evs.length - 1]!.id);
-    } else {
-      setExpandedNodeId(null);
+    if (!highlight) return;
+    const id = setTimeout(()=>setHighlight(''), 2600);
+    return ()=>clearTimeout(id);
+  }, [highlight, jump]);
+
+  const jumpIndex = useMemo(() => {
+    if (!jumpOpen) return {groups:[],events:[]};
+    const groups: TimelineJump[] = [], events: TimelineJump[] = [];
+    for (const t of groupStarMemTimelineTree(archive.timeline, archive.chapters)) {
+      const entry = { trunkId:t.id, title:t.label, floor:t.fromFloor, end:t.toFloor,
+        detail:[t.subLabel, `#${t.fromFloor}${t.toFloor!==t.fromFloor?'–#'+t.toFloor:''} 楼`].filter(Boolean).join(' · '),
+        search:normalizeTimelineJump([t.label,t.subLabel].join(' ')) };
+      if (t.chapter) groups.push({...entry,targetId:'chapter:'+t.chapter.id});
+      else {
+        const newest = t.events[t.events.length-1]!;
+        groups.push({...entry,targetId:'event:'+newest.id,eventId:newest.id});
+        for (const ev of t.events) events.push({...entry,eventId:ev.id,targetId:'event:'+ev.id,
+          floor:ev.floor,end:ev.floor,title:'#'+ev.floor+' 楼 · '+(ev.location||t.label),
+          detail:ev.summary,
+          search:normalizeTimelineJump([t.label,t.subLabel,ev.time,ev.location,ev.summary].join(' '))});
+      }
     }
-  }, [activeTrunk?.id, selectedTrunkId]);
+    return {groups,events};
+  }, [jumpOpen,archive.timeline,archive.chapters]);
+
+  function chooseJump(entry: TimelineJump) {
+    if (filterNorm) clearFilter();
+    setJumpOpen(false);
+    updateView({trunkId:entry.trunkId,expandedId:entry.eventId});
+    setHighlight(entry.targetId);
+    setJump(entry);
+  }
 
   const beginEditChapter = (ch: StarMemChapterDigest) => {
     setEditingChId(ch.id);
@@ -2251,11 +2433,8 @@ function TimelineSection({
     });
   };
 
-  const branchEvents = selectedTrunkId === '__all__' ? filteredEvents : (activeTrunk?.events ?? []);
-  const trunkDateLabel = selectedTrunkId === '__all__' ? '' : (activeTrunk?.label ?? '');
-
   return (
-    <section class="stm-mem-card is-compact-box">
+    <section ref={timelineRef} class="stm-mem-card is-compact-box">
       <div class="stm-mem-card-head">
         <h3 class="stm-mem-card-title">
           <MemoryLesson ids={[3]} label="?" />
@@ -2289,45 +2468,33 @@ function TimelineSection({
         />
       )}
 
+      <div class="mem-tree-toolbar" ref={railWrapRef}>
+        <button type="button" class="mem-tree-selector" aria-pressed={allSelected} onClick={()=>selectTrunk('__all__')}>全部</button>
+        <SwipeRail className="stm-mem-tree-trunk-rail" ariaLabel="左右滑动切换故事日期或章节主干">
+          {trunks.map(tr=>{
+            const isSelected = activeTrunk?.id === tr.id;
+            return <button key={tr.id} type="button" aria-pressed={isSelected}
+              class={`stm-mem-trunk-node ${isSelected?'is-active':''} ${tr.kind==='chapter'?'is-chapter':''}`}
+              onClick={()=>selectTrunk(tr.id)}>
+              <span class="stm-mem-trunk-dot" aria-hidden="true"/>
+              <b class="stm-mem-trunk-label">{tr.label}</b>
+              <small class="stm-mem-trunk-sub">{tr.kind==='chapter'
+                ? `卷宗 · #${tr.fromFloor}~#${tr.toFloor}`
+                : `${tr.subLabel?tr.subLabel + ' · ':''}${tr.events.length} 节点`}</small>
+            </button>;
+          })}
+        </SwipeRail>
+        <button type="button" class="mem-tree-selector" disabled={!archive.timeline.length&&!archive.chapters.length}
+          onClick={()=>setJumpOpen(true)}>跳到…</button>
+      </div>
+      {jumpOpen && <TimelineJumpPicker {...jumpIndex} close={()=>setJumpOpen(false)} choose={chooseJump}/>}
       {trunks.length > 0 ? (
         <>
-          {/* 顶部横向可滑动时间树主干（手指左右滑动 / 鼠标滚轮或拖拽切换日期与卷宗） */}
-          <SwipeRail className="stm-mem-tree-trunk-rail" ariaLabel="左右滑动切换故事日期或章节主干">
-            {trunks.map((tr) => {
-              const isSelected = selectedTrunkId !== '__all__' && activeTrunk?.id === tr.id;
-              return (
-                <button
-                  key={tr.id}
-                  type="button"
-                  class={`stm-mem-trunk-node ${isSelected ? 'is-active' : ''} ${tr.kind === 'chapter' ? 'is-chapter' : ''}`}
-                  onClick={() => setSelectedTrunkId(tr.id)}
-                >
-                  <span class="stm-mem-trunk-dot" aria-hidden="true" />
-                  <b class="stm-mem-trunk-label">{tr.label}</b>
-                  <small class="stm-mem-trunk-sub">
-                    {tr.kind === 'chapter'
-                      ? `卷宗 · #${tr.fromFloor}~#${tr.toFloor}`
-                      : `${tr.subLabel ? `${tr.subLabel} · ` : ''}${tr.events.length} 节点`}
-                  </small>
-                </button>
-              );
-            })}
-            {trunks.length > 1 && (
-              <button
-                type="button"
-                class={`stm-mem-trunk-node is-all ${selectedTrunkId === '__all__' ? 'is-active' : ''}`}
-                onClick={() => setSelectedTrunkId('__all__')}
-              >
-                <span class="stm-mem-trunk-dot" aria-hidden="true" />
-                <b class="stm-mem-trunk-label">全部脉络</b>
-                <small class="stm-mem-trunk-sub">{filteredEvents.length} 条事件</small>
-              </button>
-            )}
-          </SwipeRail>
 
           {/* 选中项为「睡眠合卷章节」主干节点时展开章节纪要 */}
           {activeTrunk?.kind === 'chapter' && activeTrunk.chapter && (
-            <div class="stm-mem-chapter-stage">
+            <div class={`stm-mem-chapter-stage ${highlight==='chapter:'+activeTrunk.chapter.id?'mem-tree-highlight':''}`}
+              data-mem-timeline-target={'chapter:'+activeTrunk.chapter.id} tabIndex={-1}>
               {editingChId === activeTrunk.chapter.id ? (
                 <div class="stm-mem-form">
                   <div class="stm-mem-form-row">
@@ -2382,12 +2549,15 @@ function TimelineSection({
           )}
 
           {/* 纵向紧凑时间树枝干：每条节点默认单行显示时刻与主干，点击展开该时间节点的起因、结果与操作 */}
-          {branchEvents.length > 0 && (
+          {allSelected && !branchRows.length && <small class="stn-muted">暂无单条事件，点上方章节可查看卷宗。</small>}
+          {branchRows.length > 0 && (
             <div class="stm-mem-tree-branches" role="list">
-              {branchEvents.map((ev) => {
+              {branchRows.map(({ev,date,era}) => {
                 if (editingId === ev.id) {
                   return (
-                    <div key={ev.id} class="stm-mem-tree-edit-wrap">
+                    <div key={ev.id} class={`stm-mem-tree-edit-wrap ${highlight==='event:'+ev.id?'mem-tree-highlight':''}`}
+                      data-mem-timeline-target={'event:'+ev.id} role="listitem" tabIndex={-1}>
+                      {date && <b class="mem-tree-date">{date}</b>}
                       <TimelineEditForm
                         floor={tlFloor}
                         time={tlTime}
@@ -2412,16 +2582,18 @@ function TimelineSection({
                 }
 
                 const open = expandedNodeId === ev.id;
-                const clock = extractTimelineClockLabel(ev.time, trunkDateLabel);
+                const clock = extractTimelineClockLabel(ev.time, era);
                 const isFrozen = archive.frozenThroughFloor > 0 && ev.floor <= archive.frozenThroughFloor;
 
                 return (
-                  <div key={ev.id} class={`stm-mem-tree-leaf ${open ? 'is-open' : ''}`} role="listitem">
+                  <div key={ev.id} class={`stm-mem-tree-leaf ${open?'is-open':''} ${highlight==='event:'+ev.id?'mem-tree-highlight':''}`}
+                    data-mem-timeline-target={'event:'+ev.id} role="listitem">
+                    {date && <b class="mem-tree-date">{date}</b>}
                     <button
                       type="button"
                       class="stm-mem-leaf-head"
                       aria-expanded={open}
-                      onClick={() => setExpandedNodeId(open ? null : ev.id)}
+                      onClick={() => filterNorm ? setFilterExpanded(open ? null : ev.id) : updateView({...view,expandedId:open ? null : ev.id})}
                     >
                       <span class="stm-mem-leaf-dot" aria-hidden="true" />
                       <span class="stm-mem-leaf-meta">
@@ -2645,6 +2817,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
     return { activeThreads: act, closedThreads: cls };
   }, [archive.threads, filterNorm]);
 
+  const { confirmText } = useMemoryQuestion();
   const handleRollback = async (snap: StarMemSnapshot) => {
     const ok = await confirmText(
       `退回至「${snap.label}」？`,
@@ -2652,6 +2825,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
         ? '将撤销该次睡眠整理，恢复合卷前的原始时间线与旧条目（不影响酒馆聊天消息正文）。'
         : `星忆五维档案将恢复到该快照保存前的干净状态（不影响酒馆聊天消息正文）。`,
       '确认回退',
+      true,
     );
     if (!ok) return;
     await rollbackCurrentStarMemFloor(snap.id ?? snap.floor, snap.label);
@@ -3197,6 +3371,9 @@ function StarMemNumInput(props: {
 }
 
 function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
+  const { confirmText } = useMemoryQuestion();
+  const templateCanClose = useRef<(() => Promise<boolean>) | null>(null);
+  const filterCanClose = useRef<(() => Promise<boolean>) | null>(null);
   const [picker, setPicker] = useState<'model'|'frequency'|null>(null);
   void starMemTick.value;
   void apiLiveTick.value;
@@ -3226,9 +3403,8 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
   const preview = computeCurrentStarMemPreview();
   const hiddenCount = countStarMemHiddenFloors();
 
-  const [excludeTagsDraft, setExcludeTagsDraft] = useState(cfg.excludeTags);
-  const [extractTagsDraft, setExtractTagsDraft] = useState(cfg.extractTags);
-  const [excludeRegexDraft, setExcludeRegexDraft] = useState(cfg.excludeRegex);
+  const activeFilter = getActiveStarMemFilter(cfg);
+  const filterPreset = currentStarMemFilterPreset();
   const [customScribeDraft, setCustomScribeDraft] = useState(cfg.customScribePrompt);
   const [classicTagDraft, setClassicTagDraft] = useState(cfg.classicSummaryTag);
   const [classicPromptDraft, setClassicPromptDraft] = useState(cfg.classicCustomPrompt);
@@ -3245,17 +3421,11 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
   const filterSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setExcludeTagsDraft(cfg.excludeTags);
-    setExtractTagsDraft(cfg.extractTags);
-    setExcludeRegexDraft(cfg.excludeRegex);
     setCustomScribeDraft(cfg.customScribePrompt);
     setClassicTagDraft(cfg.classicSummaryTag);
     setClassicPromptDraft(cfg.classicCustomPrompt);
     setSjcPromptDraft(cfg.storyClockCustomPrompt || DEFAULT_SJC_STORY_CLOCK_PROMPT);
   }, [
-    cfg.excludeTags,
-    cfg.extractTags,
-    cfg.excludeRegex,
     cfg.customScribePrompt,
     cfg.classicSummaryTag,
     cfg.classicCustomPrompt,
@@ -3288,9 +3458,6 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
 
   const scheduleFilterCommit = (
     next: {
-      excludeTags?: string;
-      extractTags?: string;
-      excludeRegex?: string;
       customScribePrompt?: string;
       classicSummaryTag?: string;
       classicCustomPrompt?: string;
@@ -3306,9 +3473,6 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
       updateStarMemConfig(
         (p) => ({
           ...p,
-          ...(next.excludeTags !== undefined ? { excludeTags: next.excludeTags } : {}),
-          ...(next.extractTags !== undefined ? { extractTags: next.extractTags } : {}),
-          ...(next.excludeRegex !== undefined ? { excludeRegex: next.excludeRegex } : {}),
           ...(next.customScribePrompt !== undefined ? { customScribePrompt: next.customScribePrompt } : {}),
           ...(next.classicSummaryTag !== undefined ? { classicSummaryTag: next.classicSummaryTag } : {}),
           ...(next.classicCustomPrompt !== undefined ? { classicCustomPrompt: next.classicCustomPrompt } : {}),
@@ -3320,37 +3484,6 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
     if (immediate) commit();
     else filterSaveTimer.current = setTimeout(commit, 420);
   };
-
-  const detectedTags = useMemo(() => detectCurrentChatCustomTags(), [chatTick.value, starMemTick.value]);
-  const excludeList = useMemo(() => parseStarMemTagList(excludeTagsDraft), [excludeTagsDraft]);
-  const extractList = useMemo(() => parseStarMemTagList(extractTagsDraft), [extractTagsDraft]);
-  const excludeTagSet = useMemo(() => new Set(excludeList.map((t) => t.toLowerCase())), [excludeList]);
-  const extractTagSet = useMemo(() => new Set(extractList.map((t) => t.toLowerCase())), [extractList]);
-  const regexErrors = useMemo(() => validateStarMemExcludeRegex(excludeRegexDraft), [excludeRegexDraft]);
-  const cleanPreview = useMemo(() => previewLatestAiFloorCleaned(), [chatTick.value, starMemTick.value, cfg.excludeTags, cfg.extractTags, cfg.excludeRegex]);
-
-  const toggleTagInDraft = (kind: 'exclude' | 'extract', tagName: string) => {
-    const curRaw = kind === 'exclude' ? excludeTagsDraft : extractTagsDraft;
-    const curList = parseStarMemTagList(curRaw);
-    const lower = tagName.toLowerCase();
-    const exists = curList.some((t) => t.toLowerCase() === lower);
-    const nextList = exists ? curList.filter((t) => t.toLowerCase() !== lower) : [...curList, tagName];
-    const nextStr = nextList.join(', ');
-    if (kind === 'exclude') {
-      setExcludeTagsDraft(nextStr);
-      scheduleFilterCommit({ excludeTags: nextStr }, true);
-    } else {
-      setExtractTagsDraft(nextStr);
-      scheduleFilterCommit({ extractTags: nextStr }, true);
-    }
-  };
-
-  const cleanMetaParts = [
-    excludeList.length > 0 ? `排除 ${excludeList.length} 项` : '',
-    extractList.length > 0 ? `仅提 ${extractList.length} 项` : '',
-    excludeRegexDraft.trim() ? '含正则' : '',
-  ].filter(Boolean);
-  const cleanFoldMeta = regexErrors.length > 0 ? '正则有误' : cleanMetaParts.length > 0 ? cleanMetaParts.join(' · ') : '默认规则';
 
   const advExtractMeta = [
     `${cfg.maxConcurrency} 路`,
@@ -3713,8 +3846,8 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
       <section class="stm-mem-card mem-advanced" aria-label="星忆高级设置">
         <MemFold title="进阶设置" meta={advancedSummaryMeta} defaultOpen={isClassicMode}>
           <div class="stm-mem-adv-inner">
-            <MemFold popup="编辑总结、睡眠整理和召回规则，切换方案" title="提示词管理" meta="6 类指令与自定义方案">
-              <MemoryInstructions />
+            <MemFold popup="编辑总结、睡眠整理和召回规则，切换方案" title="提示词管理" meta="6 类指令与自定义方案" mayClose={() => templateCanClose.current?.() ?? Promise.resolve(true)}>
+              <MemoryInstructions mayClose={templateCanClose} />
             </MemFold>
 
 
@@ -3759,109 +3892,11 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
         ) : (
           <>
         <b class="mem-group-title">写入档案</b>
-        <MemFold
-          popup="选择要跳过的标签、状态栏或小剧场" title="正文清洗与过滤"
-          meta={cleanFoldMeta}
-          tone={regexErrors.length > 0 ? 'warn' : undefined}
-        >
-          <div class="stm-mem-fold-stack">
-            <div class="stm-mem-field">
-              <span>自定义排除标签（整块剔除 &lt;标签&gt;…&lt;/标签&gt;，逗号分隔）</span>
-              <input
-                class="text_pole"
-                value={excludeTagsDraft}
-                placeholder="如：水印, gw_status, 小剧场, options"
-                onInput={(e) => {
-                  const v = (e.currentTarget as HTMLInputElement).value;
-                  setExcludeTagsDraft(v);
-                  scheduleFilterCommit({ excludeTags: v });
-                }}
-                onBlur={(e) => scheduleFilterCommit({ excludeTags: (e.currentTarget as HTMLInputElement).value }, true)}
-              />
-              {detectedTags.length > 0 && (
-                <div class="stm-mem-pills">
-                  {detectedTags.map((tag) => {
-                    const active = excludeTagSet.has(tag.toLowerCase());
-                    return (
-                      <button
-                        key={`ex-${tag}`}
-                        type="button"
-                        class={`stm-mem-pill is-pick${active ? ' is-active' : ''}`}
-                        onClick={() => toggleTagInDraft('exclude', tag)}
-                      >
-                        <span>{active ? `已排除 <${tag}>` : `<${tag}>`}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div class="stm-mem-field">
-              <span>仅提取正文标签（可选白名单 · 留空读整楼）</span>
-              <input
-                class="text_pole"
-                value={extractTagsDraft}
-                placeholder="如：正文, content"
-                onInput={(e) => {
-                  const v = (e.currentTarget as HTMLInputElement).value;
-                  setExtractTagsDraft(v);
-                  scheduleFilterCommit({ extractTags: v });
-                }}
-                onBlur={(e) => scheduleFilterCommit({ extractTags: (e.currentTarget as HTMLInputElement).value }, true)}
-              />
-              {detectedTags.length > 0 && (
-                <div class="stm-mem-pills">
-                  {detectedTags.map((tag) => {
-                    const active = extractTagSet.has(tag.toLowerCase());
-                    return (
-                      <button
-                        key={`in-${tag}`}
-                        type="button"
-                        class={`stm-mem-pill is-pick${active ? ' is-active' : ''}`}
-                        onClick={() => toggleTagInDraft('extract', tag)}
-                      >
-                        <span>{active ? `仅提 <${tag}>` : `<${tag}>`}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div class="stm-mem-field">
-              <span>自定义排除正则（可选 · 每行一条）</span>
-              <textarea
-                class="text_pole"
-                rows={2}
-                value={excludeRegexDraft}
-                placeholder={'如：^请选择.*下一步行动[\\s\\S]*$'}
-                onInput={(e) => {
-                  const v = (e.currentTarget as HTMLTextAreaElement).value;
-                  setExcludeRegexDraft(v);
-                  scheduleFilterCommit({ excludeRegex: v });
-                }}
-                onBlur={(e) => scheduleFilterCommit({ excludeRegex: (e.currentTarget as HTMLTextAreaElement).value }, true)}
-              />
-              {regexErrors.length > 0 && (
-                <small class="stm-mem-ctrl-sub is-err">
-                  {regexErrors.map((er) => `第 ${er.line} 行正则有误：${er.error}`).join('；')}
-                </small>
-              )}
-            </div>
-
-            {cleanPreview && (
-              <MemFold
-                title="最新一楼清洗结果预览"
-                meta={`#${cleanPreview.floor} 楼：${cleanPreview.rawLength}→${cleanPreview.cleanedLength} 字`}
-              >
-                <pre class="stm-mem-preview-box">
-                  {cleanPreview.cleanedText || '（清洗后为空，请检查是否误排除了正文标签）'}
-                </pre>
+              <MemFold popup="选择要跳过的标签、状态栏或小剧场" title="正文清洗与过滤"
+                meta={activeFilter.name} mayClose={() => filterCanClose.current?.() ?? Promise.resolve(true)}>
+                <StarMemFilterEditor key={activeFilter.id + ':' + filterPreset.key} cfg={cfg} active={activeFilter}
+                  preset={filterPreset} mayClose={filterCanClose} />
               </MemFold>
-            )}
-          </div>
-        </MemFold>
 
         <MemFold popup="常驻叮嘱、隐藏楼层、多人同时提取" title="提取叮嘱与并发" meta={advExtractMeta}>
           <div class="stm-mem-fold-stack">
@@ -3970,8 +4005,8 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
               }}/>
             <div class="mem-heading">
               <small>{customClock?'自定义模板':'内置模板'} · 直接编辑，自动保存</small>
-              <button type="button" class="mem-help" disabled={!customClock} onClick={()=>{
-                if(!window.confirm('用内置模板替换当前提示词？'))return;
+              <button type="button" class="mem-help" disabled={!customClock} onClick={async()=>{
+                if(!await confirmText('恢复内置时间戳提示词？', '这会替换当前正在使用的时间戳提示词。', '恢复内置', true))return;
                 setSjcPromptDraft(DEFAULT_SJC_STORY_CLOCK_PROMPT);scheduleFilterCommit({storyClockCustomPrompt:''},true);
               }}>恢复内置</button>
             </div>
@@ -4754,6 +4789,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const isClassicMode = cfg.recordEngine === 'classic-summary';
   const classicTag = normalizeClassicSummaryTag(cfg.classicSummaryTag);
   const [dimTab, setDimTab] = useState<DimensionTab>('stage');
+  const timelineViewByChat = useRef(new Map<string, TimelineView>());
   const [person, setPerson] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterText, setFilterText] = useState('');
@@ -4772,6 +4808,9 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
 
   const chatKey = currentStarMemChatKey();
   const archive = starMemActiveArchive.value;
+  const questionHost = useMemoryQuestionHost(chatKey);
+  const confirmText = async (title: string, message: string, label: string, danger = false) =>
+    (await questionHost.ask({title, message, label, danger})) !== null;
 
   const [showSnapshots, setShowSnapshots] = useState(false);
   useEffect(() => {
@@ -4892,11 +4931,12 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const handleManageOmittedFloors = async () => {
     const curList = listOmittedStarMemFloors();
     const currentStr = curList.join(', ');
-    const raw = await askText(
-      '设置忽略楼层（支持填 5, 8-12，也可在聊天消息菜单「⋯」单楼切换；留空确认可清空全部标记）',
-      currentStr,
-      '保存忽略楼层',
-    );
+    const raw = await questionHost.ask({
+      title: '设置忽略楼层',
+      message: '可以填写 5, 8-12，也可以在聊天消息菜单「⋯」单独设置。留空保存会清空全部标记。',
+      label: '保存忽略楼层',
+      field: { value: currentStr, label: '楼层号或范围' },
+    });
     if (raw === null || raw === undefined) return;
     const trimmed = raw.trim();
     if (!trimmed) {
@@ -4939,6 +4979,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
       '清空当前聊天存档的星忆记录？',
       '将清空本存档的舞台、知情表、角色记忆、时间线与快照（不会改动聊天消息，建议清空前先导出 JSON 备份）。',
       '清空记忆',
+      true,
     );
     if (!ok) return;
     await resetCurrentStarMemArchive();
@@ -5525,6 +5566,8 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           key={archive.chatKey}
           archive={archive}
           filterNorm={filterNorm}
+          viewByChat={timelineViewByChat.current}
+          clearFilter={()=>setFilterText('')}
           onRequestRepair={(fromFl, toFl) => openRepairDrawer({ from: fromFl, to: toFl })}
         />
       )}
@@ -5533,18 +5576,18 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   );
 
   if (mode === 'chat') {
-    return <div class="stm-mem-root is-chat-dock">{dreamWindow}{results}{archiveWorkspace}</div>;
+    return <MemoryQuestionContext.Provider value={questionHost.ask}><div class="stm-mem-root is-chat-dock">{dreamWindow}{results}{archiveWorkspace}{questionHost.dialog}</div></MemoryQuestionContext.Provider>;
   }
 
   return (
-    <div class="stn-page stm-mem-workspace">
+    <MemoryQuestionContext.Provider value={questionHost.ask}><div class="stn-page stm-mem-workspace">
       <SheetDock class="stm-resource-tabs" role="group" aria-label="星忆工作台">
         {([['archive','当前存档','book'],['manage','档案管理','manage'],['settings','记忆设置','gear']] as const).map(([id,title,icon])=>
           <button type="button" key={id} aria-pressed={subTab===id} onClick={()=>switchSection(id)}>
             <MemoryIcon name={icon}/> {title}
           </button>)}
       </SheetDock>
-      <div class="stm-mem-root">{dreamWindow}{results}
+      <div class="stm-mem-root">{dreamWindow}{results}{questionHost.dialog}
         {subTab==='settings' ? <StarMemSettingsSection openDream={()=>setPanel('dream')} /> : subTab!=='manage' ? archiveWorkspace :
           !chatKey || !archive ? <Empty>请先打开角色或群聊对话。</Empty> : <>
             <section class="stm-mem-card mem-management">
@@ -5571,7 +5614,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             }}/>
           </>}
       </div>
-    </div>
+    </div></MemoryQuestionContext.Provider>
   );
 }
 
@@ -5586,7 +5629,8 @@ function CopyMemoryText({text,label}:{text:string;label:string}) {
   }}>{status||label}</button>;
 }
 
-function MemoryInstructions() {
+function MemoryInstructions({ mayClose }: { mayClose: { current: (() => Promise<boolean>) | null } }) {
+  const { confirmText } = useMemoryQuestion();
   void starMemTick.value;
   const cfg = getStarMemConfig();
   const titles = ['五维档案总结','睡眠记忆整理','LLM 记忆召回','检索词扩展','古法同楼摘要','故事时间戳'];
@@ -5598,14 +5642,22 @@ function MemoryInstructions() {
   const [draft,edit]=useState(current);
   const [extra,append]=useState(cfg.customScribePrompt);
   const [name,rename]=useState('');
+  const loadedName = useRef('');
   const [message,notify]=useState('');
   const presets=cfg.instructionPresets.filter(x=>x.key===key);
   const activePreset=presets.find(x=>(x.full||index>=4)&&x.text===current);
-  const dirty=draft!==current || (index<4 && extra!==cfg[key]);
+  const dirty=draft!==current || (index<4 && extra!==cfg[key]) || name!==loadedName.current;
   function load(text:string,note:string,title='') {
+    loadedName.current = title;
     edit(text);append(note);rename(title);notify('');
   }
-  function discard(){return !dirty || window.confirm('放弃当前未保存的修改？')}
+  async function discard() {
+    return !dirty || confirmText('放弃未保存的修改？', '还没保存的提示词或方案名称不会保留。', '放弃修改', true);
+  }
+  useLayoutEffect(() => {
+    mayClose.current = discard;
+    return () => { mayClose.current = null; };
+  });
   function save(reset=false) {
     const text=reset?base:draft.trim(),title=reset?'':name.trim();
     if(!text){notify('提示词不能为空。要使用默认内容，请点「恢复内置」。');return}
@@ -5626,15 +5678,15 @@ function MemoryInstructions() {
   }
   return <div class="mem-editor">
     <div class="stm-mem-mseg mem-instruction-keys">{titles.map((title,i)=>
-      <button type="button" key={title} aria-pressed={index===i} onClick={()=>{
-        if(i===index||!discard())return;
+      <button type="button" key={title} aria-pressed={index===i} onClick={async()=>{
+        if(i===index||!await discard())return;
         const next=memoryInstructionKeys[i];choose(i);load(activeMemoryTemplate(cfg,next),i<4?cfg[next]:'');
       }}>{title}</button>)}</div>
     <div class="mem-heading"><b>{titles[index]}</b><CopyMemoryText text={draft} label="复制提示词"/></div>
     {presets.length>0 && <SwipeRail ariaLabel="已保存的提示词方案">{presets.map(x=>{
       const legacy=!x.full&&index<4;
-      return <button type="button" key={x.name} class="stm-mem-chip" aria-pressed={x===activePreset} onClick={()=>{
-        if(discard())load(legacy?current:x.text,legacy?x.text:extra,legacy?'':x.name);
+      return <button type="button" key={x.name} class="stm-mem-chip" aria-pressed={x===activePreset} onClick={async()=>{
+        if(await discard())load(legacy?current:x.text,legacy?x.text:extra,legacy?'':x.name);
       }}>{x.name}{legacy?' · 附加要求':''}</button>;
     })}</SwipeRail>}
     <textarea key={key} class="text_pole mem-template" rows={11} aria-label="完整提示词" maxLength={MEMORY_TEMPLATE_LIMIT}
@@ -5650,13 +5702,130 @@ function MemoryInstructions() {
       <summary>预览提示词</summary>
       <pre class="stm-mem-preview-box">{draft}</pre>
       {index<4 && extra && <><small>附加要求</small><pre class="stm-mem-preview-box">{extra}</pre></>}
-      <button type="button" class="mem-help" onClick={()=>{if(discard())load(base,extra)}}>填入内置模板</button>
+      <button type="button" class="mem-help" onClick={async()=>{if(await discard())load(base,extra)}}>填入内置模板</button>
     </details>
     <input class="text_pole" value={name} aria-label="方案名称" maxLength={48} placeholder="方案名称（选填，同名会覆盖）" onInput={e=>rename(e.currentTarget.value)}/>
     {message && <small role="status">{message}</small>}
     <div class="mem-commit">
-      <button type="button" onClick={()=>{if(window.confirm('恢复这项的内置模板？已保存的方案会保留。'))save(true)}}>恢复内置</button>
+      <button type="button" onClick={async()=>{if(await confirmText('恢复这项的内置模板？', '已保存的方案会保留。', '恢复内置', true))save(true)}}>恢复内置</button>
       <button type="button" class="mem-primary" onClick={()=>save()}>保存并使用</button>
+    </div>
+  </div>;
+}
+
+/** 保存的是星忆怎么读正文；不会改动酒馆消息，也不会重写已有档案。 */
+function StarMemFilterEditor({cfg, active, preset, mayClose}: {
+  cfg: StarMemConfig;
+  active: StarMemFilterProfile;
+  preset: ReturnType<typeof currentStarMemFilterPreset>;
+  mayClose: { current: (() => Promise<boolean>) | null };
+}) {
+  const {askText, confirmText} = useMemoryQuestion();
+  const [draft, setDraft] = useState<StarMemFilterRules>(() => normalizeStarMemFilterRules(active));
+  const activeFingerprint = starMemFilterFingerprint(active);
+  const dirty = starMemFilterFingerprint(normalizeStarMemFilterRules(draft)) !== activeFingerprint;
+  const detected = useMemo(() => detectCurrentChatCustomTags(), [chatTick.value, starMemTick.value]);
+  const example = useMemo(() => previewLatestAiFloorCleaned(), [chatTick.value, starMemTick.value, activeFingerprint]);
+  const errors = validateStarMemExcludeRegex(draft.excludeRegex);
+  const bound = cfg.filterBindings.find(b => b.key === preset.key);
+  const boundName = cfg.filterProfiles.find(p => p.id === bound?.profileId)?.name;
+  const discard = () => dirty
+    ? confirmText('放弃未保存的过滤修改？', '上次保存的方案不会变。', '放弃修改', true)
+    : Promise.resolve(true);
+  useLayoutEffect(() => {
+    mayClose.current = discard;
+    return () => { mayClose.current = null; };
+  });
+  const edit = (key: keyof StarMemFilterRules, value: string) => setDraft(d => ({...d, [key]: value}));
+  const toggleTag = (key: 'excludeTags' | 'extractTags', tag: string) => {
+    const tags = parseStarMemTagList(draft[key]);
+    const eq = (x: string) => x.toLowerCase() === tag.toLowerCase();
+    edit(key, (tags.some(eq) ? tags.filter(t => !eq(t)) : [...tags, tag]).join(', '));
+  };
+  const update = (fn: (current: StarMemConfig) => StarMemConfig) => updateStarMemConfig(fn, {flush:true});
+  const choose = async (id: string | null) => {
+    if (cfg.filterSelection === id || !await discard()) return;
+    const next = update(p => ({...p, filterSelection: id}));
+    setDraft(normalizeStarMemFilterRules(getActiveStarMemFilter(next)));
+  };
+  const bind = async () => {
+    if (!preset.key || active.id === DEFAULT_FILTER_ID || !await discard()) return;
+    if (currentStarMemFilterPreset().key !== preset.key) return;
+    update(p => ({...bindStarMemFilter(p, preset.key, active.id), filterSelection: null}));
+    setDraft(normalizeStarMemFilterRules(active));
+  };
+  const unbind = async () => {
+    if (!bound || !await discard()) return;
+    if (currentStarMemFilterPreset().key !== preset.key) return;
+    const next = update(p => bindStarMemFilter(p, preset.key, null));
+    setDraft(normalizeStarMemFilterRules(getActiveStarMemFilter(next)));
+  };
+  const save = () => {
+    if (errors.length || !dirty) return;
+    update(p => saveStarMemFilterProfile(p, {...active, ...draft}));
+    setDraft(normalizeStarMemFilterRules(draft));
+  };
+  const saveAs = async () => {
+    if (errors.length || cfg.filterProfiles.length >= MAX_FILTER_PROFILES) return;
+    const entered = await askText('另存过滤方案', '', '保存并使用', '方案名称');
+    const name = entered?.slice(0, 48).trim();
+    if (!name) return;
+    if (getStarMemConfig().filterProfiles.some(p => p.name === name) || name === '默认规则') {
+      toast('warning', '已有同名过滤方案，请换个名字。', MEMORY_NAME);
+      return;
+    }
+    update(p => saveStarMemFilterProfile(p, {id: makeLocalId('filter'), name, ...draft}));
+  };
+  const remove = async () => {
+    if (active.id === DEFAULT_FILTER_ID) return;
+    if (!await confirmText('删除「' + active.name + '」？', '方案和它的全部预设绑定会移除；聊天原文和已记录的记忆不会改变。', '删除方案', true)) return;
+    update(p => deleteStarMemFilter(p, active.id));
+  };
+  const labels = {
+    excludeTags: ['自定义排除标签', '如：水印, gw_status, 小剧场', '已排除'],
+    extractTags: ['仅提取正文标签（留空读整楼）', '如：正文, content', '仅提'],
+  } as const;
+  return <div class="stm-mem-fold-stack">
+    <div class="mem-summary">
+      <b>当前使用：{active.name}</b>
+      <small>{preset.key ? '聊天预设「' + preset.name + '」' + (boundName ? '已绑定「' + boundName + '」' : '未绑定方案') : '未识别到当前聊天预设，仍可手选方案。'}</small>
+    </div>
+    <SwipeRail ariaLabel="切换正文过滤方案">
+      <button type="button" class="stm-mem-chip" aria-pressed={cfg.filterSelection===null} onClick={()=>void choose(null)}>跟随聊天预设</button>
+      <button type="button" class="stm-mem-chip" aria-pressed={cfg.filterSelection===DEFAULT_FILTER_ID} onClick={()=>void choose(DEFAULT_FILTER_ID)}>默认规则</button>
+      {cfg.filterProfiles.map(p=><button type="button" key={p.id} class="stm-mem-chip"
+        aria-pressed={cfg.filterSelection===p.id} onClick={()=>void choose(p.id)}>{p.name}</button>)}
+    </SwipeRail>
+    <div class="mem-heading">
+      {preset.key && active.id!==DEFAULT_FILTER_ID && (bound?.profileId!==active.id || cfg.filterSelection!==null) &&
+        <button type="button" class="mem-help" onClick={()=>void bind()}>绑定到当前预设</button>}
+      {bound && <button type="button" class="mem-help" onClick={()=>void unbind()}>解除当前预设绑定</button>}
+    </div>
+    {(['excludeTags','extractTags'] as const).map(key=>{
+      const chosen = new Set(parseStarMemTagList(draft[key]).map(t=>t.toLowerCase()));
+      return <div key={key} class="stm-mem-field">
+        <label class="stm-mem-field"><span>{labels[key][0]}</span>
+          <input class="text_pole" value={draft[key]} placeholder={labels[key][1]} onInput={e=>edit(key,e.currentTarget.value)} />
+        </label>
+        {detected.length>0 && <div class="stm-mem-pills">{detected.map(tag=><button key={tag} type="button"
+          class={'stm-mem-pill is-pick'+(chosen.has(tag.toLowerCase())?' is-active':'')}
+          aria-pressed={chosen.has(tag.toLowerCase())} onClick={()=>toggleTag(key,tag)}>
+          {chosen.has(tag.toLowerCase()) ? labels[key][2]+' ' : ''}{'<'+tag+'>'}
+        </button>)}</div>}
+      </div>;
+    })}
+    <label class="stm-mem-field"><span>自定义排除正则（每行一条，可留空）</span>
+      <textarea class="text_pole" rows={3} value={draft.excludeRegex} onInput={e=>edit('excludeRegex',e.currentTarget.value)} />
+    </label>
+    {errors.length>0 && <small role="status" class="mem-warning">{errors.map(e=>'第 '+e.line+' 行正则有误：'+e.error).join('；')}</small>}
+    {example && <MemFold title="最新一楼清洗结果预览" meta={'使用已保存规则 · 第 '+example.floor+' 楼：'+example.rawLength+'→'+example.cleanedLength+' 字'}>
+      <pre class="stm-mem-preview-box">{example.cleanedText || '（清洗后为空，请检查规则）'}</pre>
+    </MemFold>}
+    <small>只影响星忆读取正文，不会改动聊天原文。{dirty?'有修改尚未保存。':''}</small>
+    <div class="mem-dialog-actions">
+      {active.id!==DEFAULT_FILTER_ID && <button type="button" class="mem-help mem-warning" onClick={()=>void remove()}>删除方案</button>}
+      <button type="button" class="mem-help" disabled={!!errors.length || cfg.filterProfiles.length>=MAX_FILTER_PROFILES} onClick={()=>void saveAs()}>另存为方案</button>
+      <button type="button" class="stn-btn stn-btn-primary" disabled={!dirty || !!errors.length} onClick={save}>保存修改</button>
     </div>
   </div>;
 }

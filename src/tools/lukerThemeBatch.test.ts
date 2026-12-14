@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runThemeBatch, supportsNamedThemeQueue, type ThemeCopy } from './lukerThemeBatch';
+import { runThemeBatch, showThemeBatchResult, supportsNamedThemeQueue, type ThemeCopy } from './lukerThemeBatch';
 import { withThemeDeleteLock } from './nativeThemeTrash';
 
-const { confirm, user } = vi.hoisted(() => ({ confirm: vi.fn(), user: { theme: 'active' } }));
+const { confirm, user, live } = vi.hoisted(() => ({ confirm: vi.fn(), user: { theme: 'active' }, live: { themes: undefined as unknown } }));
 vi.mock('../st/st', () => ({
-  ctx: () => ({ powerUserSettings: user, getRequestHeaders: () => ({}) }),
+  ctx: () => ({ powerUserSettings: user, ...live, getRequestHeaders: () => ({}) }),
   confirmText: confirm, toast: vi.fn(),
 }));
 
@@ -29,6 +29,7 @@ beforeEach(() => {
   list.options.push(option('same', 'builtin'), option('builtin', 'builtin'));
   list.selectedOptions[0] = option('active');
   user.theme = 'active';
+  live.themes = undefined;
   account = handle;
   status = new Map();
   actions = [];
@@ -165,5 +166,75 @@ describe('Luker 主题整理：按名备份和批量删除', () => {
     })).rejects.toThrow('mock');
     expect(action).not.toHaveBeenCalled();
     expect(await withThemeDeleteLock(action)).toBe(true);
+  });
+});
+
+function useLiveApi() {
+  const api = {
+    list: vi.fn(() => [...docs.keys()].map(name => ({name, source:'user'})).concat([
+      {name:'builtin', source:'builtin'}, {name:'same', source:'builtin'},
+    ])),
+    getActive: vi.fn(() => ({name: user.theme, source: 'user'})),
+    delete: vi.fn(async (name: string) => {
+      actions.push('native:' + name);
+      docs.delete(name);
+      return {deleted: true, name, wasActive: false, fallbackError: null};
+    }),
+  };
+  live.themes = api;
+  return api;
+}
+
+describe('Luker 宿主主题接口', () => {
+  it('新版先备份，调用宿主同步接口，跳过当前／内置／同名主题', async () => {
+    const api = useLiveApi();
+    const r = await runThemeBatch(['a','b','active','same','builtin'], backup);
+    expect(confirm.mock.calls[0][1]).not.toContain('刷新');
+    expect(r?.liveDelete).toBe(true);
+    expect(r?.removed).toEqual(['a','b']);
+    expect(r?.skipped.size).toBe(3);
+    expect(actions).toEqual(['backup','native:a','native:b']);
+    expect(api.delete).toHaveBeenCalledTimes(2);
+  });
+  it('缺少完整能力走旧流程；删除中出现异常不重试或改走旧流程', async () => {
+    live.themes = { delete: vi.fn() };
+    expect((await runThemeBatch(['a'], backup))?.liveDelete).toBe(false);
+    expect(actions).toEqual(['backup', 'user:a']);
+    const api = useLiveApi();
+    api.delete.mockRejectedValueOnce(Error('late response'));
+    const r = await runThemeBatch(['b','c'], backup);
+    expect(r?.failed.get('b')).toContain('核对');
+    expect(r?.removed).toEqual(['c']);
+    expect(actions).not.toContain('user:b');
+    expect(actions).not.toContain('user:c');
+  });
+  it('再次确认当前主题与缓存，拒绝会话中切换为当前的主题，不把列表未同步或假回执当成功', async () => {
+    const api = useLiveApi();
+    backup.mockImplementationOnce(async () => { user.theme = 'a'; return 'backup.json'; });
+    api.delete.mockImplementationOnce(async name => ({deleted:true, name, wasActive:false, fallbackError:null}));
+    api.delete.mockImplementationOnce(async name => ({deleted:true, name:name+'错误', wasActive:false, fallbackError:null}));
+    const r = await runThemeBatch(['a','b','c'], backup);
+    expect(r?.skipped.get('a')).toBe('正在使用');
+    expect(r?.failed.size).toBe(2);
+    expect(r?.removed).toEqual([]);
+    expect(api.delete.mock.calls).toEqual([['b'],['c']]);
+  });
+  it.each([true, false])('版本不同显示对应的结果文案和按钮（live=%s）', async (modern) => {
+    if (modern) useLiveApi();
+    const r = (await runThemeBatch(['a'], backup))!;
+    const node = () => ({hidden:false, textContent:'', setAttribute:vi.fn(), toggleAttribute:vi.fn(),
+      addEventListener:vi.fn(), focus:vi.fn(), append:vi.fn()});
+    const nodes = new Map<string, ReturnType<typeof node>>();
+    const dialog = {querySelector: (key: string) => {
+      if (!nodes.has(key)) nodes.set(key,node());
+      return nodes.get(key)!;
+    }, setAttribute:vi.fn(), showModal:vi.fn(), close:vi.fn(), remove:vi.fn(),
+      addEventListener: (_event: string, callback: () => void) => callback()};
+    vi.stubGlobal('getComputedStyle', () => ({backgroundColor: ''}));
+    vi.stubGlobal('document', {createElement: () => dialog, querySelectorAll: () => [], body:{append:vi.fn()}});
+    await showThemeBatchResult(r);
+    expect(nodes.get('#stm-td-summary')?.textContent).toBe(modern ? '已经删除成功了' : '已自动备份，请刷新页面以同步更改。');
+    expect(nodes.get('.td-actions button:first-child')?.textContent).toBe('查看备份');
+    expect(nodes.get('.td-actions button:last-child')?.textContent).toBe(modern ? '知道了' : '立即刷新');
   });
 });

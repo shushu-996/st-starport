@@ -1,13 +1,14 @@
 import './themeDeleteResult.css';
 /**
- * Luker exposes read/list/delete-by-name, not its live theme manager.
+ * Use the host theme lifecycle when exposed; older Luker needs a reload.
  * Never switch themes, click native buttons, modify overrides, or auto-reload.
  * No automatic restore: /save is an unconditional overwrite, even after reimport.
  */
 import { confirmText, ctx, toast } from '../st/st';
 import { saveSingleBlob } from '../st/saveFile';
 
-export const THEME_BATCH_CONFIRM = '删除前将自动备份，不影响当前美化。删除后可通过导入备份恢复，但无法一键撤销。删除完成后，请刷新酒馆页面。';
+const BACKUP_CONFIRM = '删除前将自动备份，不影响当前美化。删除后可通过导入备份恢复，但无法一键撤销。';
+export const THEME_BATCH_CONFIRM = BACKUP_CONFIRM + '删除完成后，请刷新酒馆页面。';
 
 export interface ThemeCopy { name: string; data: Record<string, unknown> }
 interface Directory { user: Set<string>; builtin: Set<string> }
@@ -17,6 +18,8 @@ export interface ThemeResult {
   failed: Map<string, string>;
   copies: ThemeCopy[];
   file: string;
+  /** The host owns synchronizing the native theme list on successful deletion. */
+  liveDelete?: boolean;
 }
 const select = () => document.querySelector<HTMLSelectElement>('#themes');
 export function supportsNamedThemeQueue(): boolean {
@@ -24,8 +27,42 @@ export function supportsNamedThemeQueue(): boolean {
   return Array.from(select()?.options ?? []).some(o => o.dataset.themeSource === 'user' || o.dataset.themeSource === 'builtin');
 }
 
-function eligible(name: string, dir: Directory): string {
+interface ThemeIdentity { name: string; source: 'user' | 'builtin'; }
+interface LiveThemeAPI {
+  list(): unknown;
+  getActive(): unknown;
+  delete(name: string): Promise<unknown>;
+}
+function identity(value: unknown): value is ThemeIdentity {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Partial<ThemeIdentity>;
+  return typeof row.name === 'string' && !!row.name && (row.source === 'user' || row.source === 'builtin');
+}
+function liveThemeAPI(): LiveThemeAPI | undefined {
+  // Both builds can report the same version. Detect the context capability.
+  const api = ctx().themes as Partial<LiveThemeAPI> | undefined;
+  if (typeof api?.list === 'function' && typeof api.getActive === 'function' && typeof api.delete === 'function') {
+    return api as LiveThemeAPI;
+  }
+}
+function liveEntries(api: LiveThemeAPI): ThemeIdentity[] {
+  const rows = api.list();
+  if (!Array.isArray(rows) || !rows.every(identity)) throw new Error('Invalid theme directory');
+  return rows;
+}
+function eligible(name: string, dir: Directory, api?: LiveThemeAPI): string {
   if (!name || name !== name.trim() || !dir.user.has(name) || dir.builtin.has(name)) return '内置、同名或不在个人主题库';
+  if (api) {
+    try {
+      const active = api.getActive();
+      const rows = liveEntries(api);
+      if (!identity(active) || active.name !== ctx().powerUserSettings?.theme ||
+          !rows.some(row => row.name === active.name && row.source === active.source)) return '无法确认当前主题';
+      if (active.name === name) return '正在使用';
+      const matches = rows.filter(row => row.name === name);
+      return matches.length === 1 && matches[0].source === 'user' ? '' : '主题来源不明确';
+    } catch { return '无法确认当前主题'; }
+  }
   const list = select();
   const active = list?.selectedOptions[0]?.dataset.themeName;
   const current = ctx().powerUserSettings?.theme;
@@ -84,12 +121,13 @@ export async function runThemeBatch(
   const failed = new Map<string, string>();
   const copies: ThemeCopy[] = [];
   for (const name of protectedNames) skipped.set(name, '正在使用或酒馆内置');
-  const result: ThemeResult = { skipped, failed, removed: [], copies, file: '' };
+  const api = liveThemeAPI();
+  const result: ThemeResult = { skipped, failed, removed: [], copies, file: '', liveDelete: Boolean(api) };
   const account = await currentAccount();
   const dir = await directory(account);
   for (const name of new Set(names)) {
     if (skipped.has(name)) continue;
-    const reason = eligible(name, dir);
+    const reason = eligible(name, dir, api);
     if (reason) { skipped.set(name, reason); continue; }
     const copy = await snapshot(name, account).catch(e => {
       skipped.set(name, detail(e, '读取主题失败'));
@@ -99,7 +137,7 @@ export async function runThemeBatch(
     else if (!skipped.has(name)) skipped.set(name, '未取得完整备份');
   }
   if (!copies.length) return result;
-  if (!await confirmText('删除 ' + copies.length + ' 套美化？', THEME_BATCH_CONFIRM, '备份并删除')) return null;
+  if (!await confirmText('删除 ' + copies.length + ' 套美化？', api ? BACKUP_CONFIRM : THEME_BATCH_CONFIRM, '备份并删除')) return null;
   await currentAccount(account);
   try { result.file = await backup(copies); }
   catch (e) {
@@ -121,7 +159,7 @@ export async function runThemeBatch(
       continue;
     }
     let reason: string;
-    try { reason = eligible(name, live); }
+    try { reason = eligible(name, live, api); }
     catch { reason = '无法确认当前主题'; }
     if (reason) { skipped.set(name, reason); continue; }
     if (!latest || JSON.stringify(latest.data) !== JSON.stringify(data)) {
@@ -129,17 +167,29 @@ export async function runThemeBatch(
       continue;
     }
     try {
+      if (api) {
+        const value = await api.delete(name) as { deleted?: boolean; name?: string; wasActive?: boolean; fallbackError?: unknown } | null;
+        if (value?.deleted === true && value.name === name && value.wasActive === false &&
+            value.fallbackError === null) successes.push(name);
+        else failed.set(name, '宿主未确认主题已安全删除，请核对列表');
+        continue;
+      }
       const response = await fetch('/api/themes/delete', {
         method: 'POST', headers: ctx().getRequestHeaders(), redirect: 'error', signal: AbortSignal.timeout(30000),
         body: JSON.stringify({ name, source: 'user' }),
       });
       if (response.status === 200) successes.push(name);
       else failed.set(name, '请求失败 ' + response.status);
-    } catch { failed.set(name, '结果未知，请刷新核对'); }
+    } catch { failed.set(name, api ? '结果未知，请核对主题列表' : '结果未知，请刷新核对'); }
   }
   const final = await directory(account).catch(() => null);
+  let currentEntries: ThemeIdentity[] | undefined;
+  if (api) {
+    try { currentEntries = liveEntries(api); } catch { /* No unverified success. */ }
+  }
   for (const name of successes) {
-    if (!final) failed.set(name, '无法复核，请刷新核对');
+    if (!final || (api && !currentEntries)) failed.set(name, api ? '无法复核，请核对主题列表' : '无法复核，请刷新核对');
+    else if (currentEntries?.some(row => row.name === name && row.source === 'user')) failed.set(name, '酒馆列表仍有同名主题，请核对');
     else if (final.user.has(name)) failed.set(name, '同名主题仍在，已保留');
     else result.removed.push(name);
   }
@@ -149,9 +199,10 @@ export async function runThemeBatch(
 /** Render literal theme names. Backups are regular importable JSON, not a save request. */
 export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): Promise<void> {
   const success = r.removed.length > 0 && r.removed.length === r.copies.length && !r.skipped.size && !r.failed.size;
-  const summary = success ? '已自动备份，请刷新页面以同步更改。'
+  const needsReload = !r.liveDelete && Boolean(r.file);
+  const summary = success ? (r.liveDelete ? '已经删除成功了' : '已自动备份，请刷新页面以同步更改。')
     : '已删除 ' + r.removed.length + ' 套，跳过 ' + r.skipped.size + ' 套，失败或待核对 ' + r.failed.size + ' 套。'
-      + (r.file ? '请刷新酒馆页面。' : '');
+      + (needsReload ? '请刷新酒馆页面。' : '');
   const dialog = document.createElement('dialog');
   dialog.id = 'stm-theme-delete-result';
   dialog.setAttribute('aria-labelledby', 'stm-td-title');
@@ -170,7 +221,7 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
     </div>
     <div class="td-actions">
       <button type="button" aria-controls="stm-td-files" aria-expanded="false">查看备份</button>
-      <button type="button">立即刷新</button>
+      <button type="button">知道了</button>
     </div>`;
   const get = (s: string) => dialog.querySelector<HTMLElement>(s)!;
   const title = get('#stm-td-title');
@@ -203,7 +254,7 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
     toggle.textContent = confirm ? '取消' : '查看备份';
     if (confirm) toggle.removeAttribute('aria-expanded');
     else toggle.setAttribute('aria-expanded', 'false');
-    refresh.textContent = confirm ? '确认刷新' : r.copies.length ? '立即刷新' : '知道了';
+    refresh.textContent = confirm ? '确认刷新' : needsReload ? '立即刷新' : '知道了';
   }
   state(false);
   function cancel() {
@@ -248,7 +299,7 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
     body.scrollTop = files.hidden ? 0 : Math.max(0, files.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop);
   };
   refresh.onclick = e => {
-    if (!r.copies.length) return dialog.close();
+    if (!needsReload) return dialog.close();
     if (confirming) {
       // Do not interpret the second click of a double-click as confirmation.
       if (performance.now() >= readyAt && e.detail < 2) window.location.reload();

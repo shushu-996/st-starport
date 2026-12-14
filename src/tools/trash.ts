@@ -265,7 +265,12 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
 /** Organize mode only. Never fall back to native clicks after a by-name attempt. */
 export async function trashOrganizedThemes(names: string[], onRemoved: (removed: string[]) => void, protectedNames: string[] = []) {
   const trt = isTrtHost();
-  if (!trt && !supportsNamedThemeQueue()) return trash('theme', names, onRemoved);
+  if (!trt && !supportsNamedThemeQueue()) {
+    const allowed = names.filter(name => !protectedNames.includes(name));
+    const count = await trash('theme', allowed, onRemoved);
+    if (count) toast('info', '请刷新酒馆页面。', '主题整理');
+    return count;
+  }
   const acquired = await withThemeDeleteLock(async () => {
     const run = trt ? runTrtThemeBatch : runThemeBatch;
     const index = await prepareThemeBackupIndex().catch(() => null);

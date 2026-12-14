@@ -1,5 +1,6 @@
 import {it,expect,vi,afterEach,beforeEach} from 'vitest';
-import {trash} from './trash';
+import {trash,trashOrganizedThemes} from './trash';
+import {toast} from '../st/st';
 
 const m=vi.hoisted(()=>({name:'夏日酷儿',native:vi.fn(),notice:vi.fn(),themes:{value:[] as object[]}}));
 vi.mock('../st/st',()=>({ctx:()=>({powerUserSettings:{theme:'当前'},getRequestHeaders:()=>({})}),toast:vi.fn()}));
@@ -54,4 +55,15 @@ it('respects a cancelled native dialog',async()=>{
   expect(await trash('theme',[m.name])).toBe(0);
   expect(m.themes.value).toHaveLength(1);
   expect(m.notice).not.toHaveBeenCalled();
+});
+
+it('保留旧 ST 的原生确认和备份，并只在整理流程成功后提示刷新', async () => {
+  m.themes.value=[{name:m.name,custom_css:'body{}'}];
+  vi.stubGlobal('document',{querySelector:()=>({options:[{dataset:{}}]})});
+  const removed=vi.fn();
+  await trashOrganizedThemes([m.name,'受保护的主题'], removed, ['受保护的主题']);
+  expect(events).toEqual(['backup','native']);
+  expect(removed).toHaveBeenCalledWith([m.name]);
+  expect(m.notice).toHaveBeenCalledOnce();
+  expect(toast).toHaveBeenCalledWith('info','请刷新酒馆页面。','主题整理');
 });

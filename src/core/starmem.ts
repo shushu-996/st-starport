@@ -8,6 +8,7 @@
  * 5. 逐楼快照、手动编辑自动加锁保护、安全步进旧楼层隐藏边界计算与三家旧记忆插件（小白X / 柏宝书 / 龙血数据库）无损接管转换。
  */
 
+import { normalizeStarMemFilterSettings, type StarMemFilterSettings } from './starmemFilters';
 import { parseHybridQuery, type HybridSearchDoc } from './hybridSearch';
 import {
   clearStarMemAlgoRecallCache,
@@ -230,7 +231,7 @@ export interface StarMemArchive extends StarMemSnapshotState {
 export const MEMORY_TEMPLATE_LIMIT = 32000;
 export const memoryInstructionKeys = ['customScribePrompt', 'dreamInstruction', 'recallInstruction', 'queryInstruction', 'classicCustomPrompt', 'storyClockCustomPrompt'] as const;
 export type MemoryInstructionKey = typeof memoryInstructionKeys[number];
-export interface StarMemConfig {
+export interface StarMemConfig extends StarMemFilterSettings {
   queryInstruction: string;
   /** 完整系统模板与旧版附加要求分开保存，避免升级时覆盖系统指令。 */
   systemTemplates: Partial<Record<MemoryInstructionKey,string>>;
@@ -388,6 +389,9 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     excludeTags: '',
     extractTags: '',
     excludeRegex: '',
+  filterProfiles: [],
+  filterBindings: [],
+  filterSelection: null,
     detailLevel: 'standard',
     customScribePrompt: '',
     recallInstruction: '',
@@ -482,9 +486,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     summaryOnlyMode: Boolean(raw.summaryOnlyMode),
     autoHideOldFloors: Boolean(raw.autoHideOldFloors),
     keepVisibleFloors: Math.max(2, Math.min(2000, Number.isFinite(Number(raw.keepVisibleFloors)) && Number(raw.keepVisibleFloors) >= 2 ? Math.round(Number(raw.keepVisibleFloors)) : 20)),
-    excludeTags: typeof raw.excludeTags === 'string' ? raw.excludeTags.trim() : '',
-    extractTags: typeof raw.extractTags === 'string' ? raw.extractTags.trim() : '',
-    excludeRegex: typeof raw.excludeRegex === 'string' ? raw.excludeRegex.replace(/\r\n/g, '\n').trim() : '',
+    ...normalizeStarMemFilterSettings(raw),
     detailLevel: detail === 'concise' || detail === 'detailed' ? detail : 'standard',
     customScribePrompt: typeof raw.customScribePrompt === 'string' ? raw.customScribePrompt.trim().slice(0, 600) : '',
     recallInstruction: typeof raw.recallInstruction === 'string' ? raw.recallInstruction.trim().slice(0, 2000) : '',
