@@ -1,3 +1,6 @@
+import { StarMemNumInput } from './StarMemNumInput';
+import { MemoryModuleSettings } from './MemoryModuleSettings';
+import { estimateTokens } from '../../core/text';
 import { parseStarMemDetailTitles } from '../../core/starmemDetailFilter';
 /**
  * 星港 · 星忆（StarMem）五维活档案与注入设置工作台：
@@ -8,6 +11,7 @@ import { parseStarMemDetailTitles } from '../../core/starmemDetailFilter';
  */
 
 import { MemoryLesson, MemoryIcon, MemoryHand } from './MemoryLesson';
+import { MemoryModelPicker } from './MemoryModelPicker';
 import { MemoryTimelineJump, TimelineListIcon } from './MemoryTimelineJump';
 import { normalizeTimelineJump, type TimelineJump } from './memoryTimelineJumpModel';
 import { ApiV5Editor } from './ApiV5Editor';
@@ -31,6 +35,7 @@ import {
   formatRelativeDayDelta,
   groupStarMemTimelineTree,
   resolveStarMemStateExtensionPlacement,
+  summarizeStarMemInjectedSections,
   hasAnyStarMemContent,
   hasDistinctMemorySummary,
   isStarMemEffectiveForCard,
@@ -50,7 +55,6 @@ import {
   type StarMemCharacterRecord,
   type StarMemConfig,
   type StarMemDetailLevel,
-  type StarMemDynamicSplitMode,
   type StarMemFloorVisibilitySummary,
   type StarMemInjectedSectionChip,
   type StarMemInjectionMode,
@@ -153,10 +157,8 @@ import { SearchField } from '../SearchField';
 import { SheetDock } from '../SheetDock';
 import {
   memoryStudioTab,
-  openGlobal,
   openStarMemory,
   openStarPortPersonaWeaver,
-  requestedModelsTab,
   type MemoryStudioTab,
 } from '../views';
 
@@ -561,10 +563,10 @@ function StarMemPresetInjectionPointsBox({
             <button
               type="button"
               class="stn-btn stn-btn-small stn-btn-primary"
-              title="在聊天记录上方写入「【星忆】长期记忆归档」，并写入自动跟随归档交界深度的「【星忆】归档状态快照」与浅深度的「【星忆】本轮实时召回」，兼顾顺叙与前缀缓存"
+              title="长期记忆放在聊天记录前，近况放在已总结的聊天后，相关往事放在靠近末尾的位置"
               onClick={() => applyStarMemPresetInjectionPoints('seam')}
             >
-              {placement.managedLayout === 'seam' ? '同步三点交界注入点' : '写入三点交界注入点 · 推荐'}
+              {placement.managedLayout === 'seam' ? '同步三个记忆条目' : '写入三个记忆条目 · 推荐'}
             </button>
           ) : (
             <button
@@ -573,7 +575,7 @@ function StarMemPresetInjectionPointsBox({
               title="在聊天记录上方写入「【星忆】长期记忆归档」，并写入按深度注入的「【星忆】本局现场与召回」，兼顾可见拖拽与前缀缓存"
               onClick={() => applyStarMemPresetInjectionPoints('split')}
             >
-              {placement.managedLayout === 'split' ? '同步双点注入点' : '写入双点注入点 · 推荐'}
+              {placement.managedLayout === 'split' ? '同步两个记忆条目' : '写入两个记忆条目 · 推荐'}
             </button>
           )}
           <button
@@ -607,8 +609,8 @@ function StarMemPresetInjectionPointsBox({
 }
 
 function mapChipToDimensionTab(chipId: string): DimensionTab | null {
-  if (chipId === 'stage' || chipId === 'knowing') return 'stage';
-  if (chipId === 'characters' || chipId === 'roster') return 'chars';
+  if (chipId === 'stage' || chipId === 'milestones' || chipId === 'knowing') return 'stage';
+  if (chipId === 'characters' || chipId === 'personal' || chipId === 'roster') return 'chars';
   if (chipId === 'timeline' || chipId === 'chapters' || chipId === 'static-archive' || chipId === 'recall') return 'timeline';
   if (chipId === 'threads' || chipId === 'closed-threads') return 'threads';
   return null;
@@ -640,7 +642,7 @@ function StarMemInjectionOverviewView({
   const isSeamMode = !isClassicMode && cfg.dynamicSplitMode !== 'merged-tail';
   const classicTag = normalizeClassicSummaryTag(cfg.classicSummaryTag);
   const roleLabel = cfg.injectionRole === 'user' ? 'User' : 'System';
-  const activeDynamicTokens = isSeamMode ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens;
+  const activeDynamicTokens = isSeamMode || preview.placedMemory ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens;
 
   const chips: StarMemInjectedSectionChip[] = useMemo(
     () => getCurrentStarMemInjectedSectionChips(preview),
@@ -719,10 +721,24 @@ function StarMemInjectionOverviewView({
                   : `深度 ${cfg.dynamicDepth}`
               }（角色 ${roleLabel}）`;
 
+  // One preview heading per destination. The original text is kept verbatim for copying.
+  const fullMacro = placement.enabledEntries.find(e=>e.macros.includes('starmem'));
+  const sections = fullMacro && !isClassicMode
+    ? [{label:fullMacro.positionLabel, text:[preview.staticPrompt,preview.dynamicPrompt].filter(Boolean).join('\n\n')}]
+    : preview.placedMemory ?? [
+        {label:staticLocationDesc, text:preview.staticPrompt},
+        ...(isSeamMode ? [
+          {label:stateLocationDesc,text:preview.statePrompt},
+          {label:recallLocationDesc,text:preview.recallPrompt},
+        ] : [{label:dynamicLocationDesc,text:preview.dynamicPrompt}]),
+      ];
+  const nonempty = sections.filter(s=>s.text.trim());
+  const describeSection = (text:string) => {
+    const frozen = preview.staticPrompt && text.startsWith(preview.staticPrompt) ? preview.staticPrompt : '';
+    return summarizeStarMemInjectedSections(frozen,text.slice(frozen.length)).map(ch=>ch.label).join(' · ');
+  };
   const handleCopyRaw = async () => {
-    const parts = isSeamMode
-      ? [preview.staticPrompt, preview.statePrompt, preview.recallPrompt].filter((s) => s.trim())
-      : [preview.staticPrompt, preview.dynamicPrompt].filter((s) => s.trim());
+    const parts = nonempty.map(s=>s.text);
     if (parts.length === 0) {
       toast('info', '当前暂无可复制的注入记忆内容', MEMORY_NAME);
       return;
@@ -753,65 +769,26 @@ function StarMemInjectionOverviewView({
             </span>)}
       </div>
       {rawOpen && <div class="stm-mem-fold-stack">
-          {isClassicMode && (
-            <div class="stm-mem-field">
-              <span>古法尾随指令（starmem_classic_summary · @Depth 0）：</span>
-              <pre class="stm-mem-preview-box">
-                {cfg.injectionMode === 'macro-only'
-                  ? '（当前为仅用宏模式，未自动注入尾随指令）'
-                  : cfg.classicCustomPrompt.trim()
-                    ? cfg.classicCustomPrompt.trim()
-                    : presetHasClassicTag
-                      ? `（检测到当前预设已自带 <${classicTag}> 指令，已自动避让，0 额外指令开销）`
-                      : buildDefaultClassicSummaryPrompt(classicTag)}
-              </pre>
-            </div>
-          )}
-          {!isClassicMode && (
-            <div class="stm-mem-field">
-              <span>顶部长期静态档案（starmem_static · {preview.staticTokens} Token）：</span>
-              <pre class="stm-mem-preview-box">
-                {preview.staticPrompt || '（尚未达到首个周期冻结水位，当前为 0 Token）'}
-              </pre>
-            </div>
-          )}
-          {isSeamMode ? (
-            <>
-              <div class="stm-mem-field">
-                <span>
-                  归档状态快照（starmem_state · {placement.coversState || cfg.injectionMode==='macro-only' ? '按宏位置' : stateExtensionSlot.label} · {preview.stateTokens} Token
-                  {preview.trimmedByBudget ? ` · 已按 ${cfg.maxDynamicTokens} Token 预算分级精简` : ''}）：
-                </span>
-                <pre class="stm-mem-preview-box">
-                  {preview.statePrompt || '（当前存档尚无归档状态快照，为 0 Token）'}
-                </pre>
-              </div>
-              <div class="stm-mem-field">
-                <span>
-                  生成端本轮实时召回（starmem_recall · @Depth {cfg.dynamicDepth} · {preview.recallTokens} Token
-                  {preview.semanticInjectedKeys?.length ? ` · 找回往事 ${preview.semanticInjectedKeys.length} 段` : ''}）：
-                </span>
-                <pre class="stm-mem-preview-box">
-                  {preview.recallPrompt || '（本轮对话无需额外补充早期往事或离场人物，当前为 0 Token）'}
-                </pre>
-              </div>
-            </>
-          ) : (
-            <div class="stm-mem-field">
-              <span>
-                聊天末尾合并动态块（starmem_dynamic · @Depth {cfg.dynamicDepth} · {preview.dynamicTokens} Token
-                {preview.trimmedByBudget ? ` · 已按 ${cfg.maxDynamicTokens} Token 预算分级精简` : ''}
-                {preview.semanticInjectedKeys?.length ? ` · 找回往事 ${preview.semanticInjectedKeys.length} 段` : ''}）：
-              </span>
-              <pre class="stm-mem-preview-box">
-                {preview.dynamicPrompt ||
-                  (isClassicMode
-                    ? `（古法模式下历史楼层已在原消息位直接替换为 <${classicTag}> 摘要，无需重复注入时间线，当前额外开销 0 Token）`
-                    : '（当前存档尚无记忆内容，为 0 Token）')}
-              </pre>
-            </div>
-          )}
+        {isClassicMode && <div class="stm-mem-field">
+          <span>古法尾随指令（starmem_classic_summary · @Depth 0）</span>
+          <pre class="stm-mem-preview-box">
+            {cfg.injectionMode === 'macro-only' ? '仅用宏模式，不会自动附加尾随指令。'
+              : cfg.classicCustomPrompt.trim() || (presetHasClassicTag ? '预设自带摘要指令，不重复发送。' : buildDefaultClassicSummaryPrompt(classicTag))}
+          </pre>
         </div>}
+        {nonempty.map((slot,i)=><details key={i} class="mem-disclosure mem-preview-part">
+          <summary><span>{nonempty.length===1 ? '本轮记忆' : slot.text===preview.staticPrompt ? '长期记忆'
+            : slot.text===preview.recallPrompt ? '本轮相关往事' : slot.text===preview.statePrompt ? '剧情与人物近况'
+            : '记忆 '+(i+1)} · 约 {estimateTokens(slot.text)} Token
+            <small>{slot.label}</small></span></summary>
+          <small>{describeSection(slot.text)}</small>
+          {slot.text.includes('<主控角色既定状态与行动>') && <small>主控档案按内容分别由「人物状态」「人物关系」「人物亲历」控制。</small>}
+          {slot.text.includes('<离场人物速查>') && <small>离场人物的身份归「人物状态」，对玩家的态度归「人物关系」。</small>}
+          <pre class="stm-mem-preview-box">{slot.text}</pre>
+        </details>)}
+        {!nonempty.length && <small>{isClassicMode?'历史摘要已在原消息里替换，无需额外发送。':'本轮没有需要发送的记忆。'}</small>}
+        {preview.trimmedByBudget && <small>已按 {cfg.maxDynamicTokens} Token 预算精简。</small>}
+      </div>}
       {!isClassicMode && (
         <div class="stm-mem-inj-sec-box">
           <div class="stm-mem-inj-sec-head">
@@ -847,7 +824,18 @@ function StarMemInjectionOverviewView({
         </div>
       )}
 
-      <details class="stm-mem-inj-order">
+      {fullMacro && !isClassicMode ? <small>整份记忆由预设条目「{fullMacro.name}」放置。</small> : preview.placedMemory ? <details class="stm-mem-inj-order">
+        <summary>本轮发送顺序<span aria-hidden="true">›</span></summary>
+        <div class="stm-mem-inj-map">
+          {preview.placedMemory.map((slot,i)=><div key={i} class="stm-mem-inj-slot is-starmem">
+            <div class="stm-mem-inj-slot-main"><b>{slot.label}</b>
+              <small>{describeSection(slot.text) || '记忆内容'}</small>
+            </div>
+            <small>约 {estimateTokens(slot.text)} Token</small>
+          </div>)}
+          {preview.placedMemory.some(s=>s.macro) && <small>宏条目单独列出，具体顺序以预设或角色卡为准。</small>}
+        </div>
+      </details> : <details class="stm-mem-inj-order">
         <summary>本轮发送顺序<span aria-hidden="true">›</span></summary>
         <div class="stm-mem-inj-sec-box">
         <div class="stm-mem-inj-sec-head">
@@ -858,7 +846,7 @@ function StarMemInjectionOverviewView({
         {isSeamMode && !hasPositionOverride && cfg.injectionMode === 'auto' && (
           <div class="stm-mem-inj-note">
             <b>自动布局</b>
-            <small>旧聊天保持原位，快照放在归档分界，尽量保留前缀缓存。</small>
+            <small>先读已总结的对话，再读当时的近况，随后是新消息。</small>
           </div>
         )}
         <div class="stm-mem-inj-map" role="list" aria-label="本轮发送顺序示意">
@@ -886,7 +874,7 @@ function StarMemInjectionOverviewView({
               {seam.archivedVisibleCount > 0 && (
                 <div class="stm-mem-inj-slot" role="listitem">
                   <div class="stm-mem-inj-slot-main">
-                    <span class="stm-mem-inj-slot-title">已归档的聊天原文</span>
+                    <span class="stm-mem-inj-slot-title">已总结的聊天原文</span>
                     <span class="stm-mem-inj-slot-desc">
                       {floorVis.firstVisibleFloor !== null && seam.seamAfterFloor !== null
                         ? `本轮仍可见：#${floorVis.firstVisibleFloor}~#${seam.seamAfterFloor}${
@@ -904,7 +892,7 @@ function StarMemInjectionOverviewView({
                 role="listitem"
               >
                 <div class="stm-mem-inj-slot-main">
-                  <span class="stm-mem-inj-slot-title">现场档案快照</span>
+                  <span class="stm-mem-inj-slot-title">剧情与人物近况</span>
                   <span class="stm-mem-inj-slot-desc">{stateLocationDesc}</span>
                 </div>
                 <span class="stm-mem-inj-slot-tok">
@@ -915,13 +903,13 @@ function StarMemInjectionOverviewView({
               <div class="stm-mem-inj-slot" role="listitem">
                 <div class="stm-mem-inj-slot-main">
                   <span class="stm-mem-inj-slot-title">
-                    {seam.archivedVisibleCount > 0 ? '最近聊天（未归档）' : '最近聊天'}
+                    {seam.archivedVisibleCount > 0 ? '新消息（还没总结）' : '最近聊天'}
                   </span>
                   <span class="stm-mem-inj-slot-desc">
                     {seam.unarchivedVisibleCount > 0 && seam.seamBeforeFloor !== null && floorVis.lastVisibleFloor !== null
                       ? `最新对话：#${seam.seamBeforeFloor}~#${floorVis.lastVisibleFloor}`
                       : seam.archivedVisibleCount > 0
-                        ? '当前可见对话均已记入上方快照；你发出的下一轮新对话将自动排在此处（快照下方）'
+                        ? '目前可见的聊天都已总结，暂时没有新消息。'
                         : floorVis.headline}
                   </span>
                 </div>
@@ -935,7 +923,7 @@ function StarMemInjectionOverviewView({
                 role="listitem"
               >
                 <div class="stm-mem-inj-slot-main">
-                  <span class="stm-mem-inj-slot-title">本轮往事召回</span>
+                  <span class="stm-mem-inj-slot-title">本轮相关往事</span>
                   <span class="stm-mem-inj-slot-desc">{recallLocationDesc}</span>
                 </div>
                 <span class="stm-mem-inj-slot-tok">
@@ -1000,7 +988,7 @@ function StarMemInjectionOverviewView({
           )}
         </div>
       </div>
-      </details>
+      </details>}
 
     </div>
   );
@@ -3576,14 +3564,7 @@ function StarMemBeginnerGuideCard(props: {
         <h3>让哪个模型帮你记剧情？</h3>
         {classic?<p>古法同楼由聊天模型在每次回复末尾写摘要，无需选择副 API。</p>:<>
           <p>可以直接用聊天模型。配过副 API，就能把写正文和整理记忆分开。</p>
-          <div class="mem-choices">{channels.map((c,i)=>
-            <button key={c.id} type="button" class="mem-choice" aria-pressed={channel===c.id}
-              onClick={()=>{setChannel(c.id);pick(true)}}>
-              <MemoryIcon name={i?'star':'book'}/><b>{c.label}</b>
-              {channel===c.id && <MemoryIcon name="yes"/>}
-              {!picked && (selected?channel===c.id:i===0) && <MemoryHand/>}
-            </button>)}</div>
-          <button class="mem-help" type="button" onClick={()=>{props.onClose();requestedModelsTab.value='connections';openGlobal('models',{asSheet:true})}}>配置副 API ↗</button>
+          <MemoryModelPicker options={channels} value={channel} choose={id=>{setChannel(id);pick(true)}}/>
           <small>点选连接，不会发出请求。</small>
         </>}
       </>}
@@ -3762,110 +3743,13 @@ function StarMemRecallSummaryView(props: {
 
 // ------------------------------------------------ 5. 记忆设置分页（喵喵大王风格收纳卡 + 胶囊代替下拉框，一屏看完） ---
 
-function StarMemNumInput(props: {
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  disabled?: boolean;
-  title?: string;
-  onCommit: (next: number) => number | void;
-}) {
-  const [draft, setDraft] = useState(String(props.value));
-  const focusedRef = useRef(false);
-  const dirtyRef = useRef(false);
-  const latestDraftRef = useRef(String(props.value));
-  const onCommitRef = useRef(props.onCommit);
-  onCommitRef.current = props.onCommit;
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (!focusedRef.current) {
-      const s = String(props.value);
-      setDraft(s);
-      latestDraftRef.current = s;
-      dirtyRef.current = false;
-    }
-  }, [props.value]);
-
-  const commitRaw = (raw: string, clampOutOfRange: boolean): number | undefined => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const trimmed = raw.trim();
-    if (!trimmed) return undefined;
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return undefined;
-    if (!clampOutOfRange) {
-      if (typeof props.min === 'number' && parsed < props.min) return undefined;
-      if (typeof props.max === 'number' && parsed > props.max) return undefined;
-    }
-    let finalNum = parsed;
-    if (typeof props.min === 'number' && finalNum < props.min) finalNum = props.min;
-    if (typeof props.max === 'number' && finalNum > props.max) finalNum = props.max;
-    dirtyRef.current = false;
-    const ret = onCommitRef.current(finalNum);
-    return typeof ret === 'number' ? ret : finalNum;
-  };
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      if (dirtyRef.current) {
-        commitRaw(latestDraftRef.current, true);
-      }
-    };
-  }, []);
-
-  return (
-    <input
-      class="text_pole"
-      type="number"
-      min={props.min}
-      max={props.max}
-      step={props.step}
-      disabled={props.disabled}
-      title={props.title}
-      value={draft}
-      onFocus={() => {
-        focusedRef.current = true;
-      }}
-      onInput={(e) => {
-        const raw = (e.currentTarget as HTMLInputElement).value;
-        setDraft(raw);
-        latestDraftRef.current = raw;
-        dirtyRef.current = true;
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null;
-          commitRaw(raw, false);
-        }, 320);
-      }}
-      onBlur={(e) => {
-        focusedRef.current = false;
-        const raw = (e.currentTarget as HTMLInputElement).value;
-        latestDraftRef.current = raw;
-        if (!raw.trim() || !Number.isFinite(Number(raw.trim()))) {
-          dirtyRef.current = false;
-          setDraft(String(props.value));
-          return;
-        }
-        const saved = commitRaw(raw, true);
-        setDraft(String(typeof saved === 'number' ? saved : props.value));
-      }}
-    />
-  );
-}
-
 function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
   const { confirmText } = useMemoryQuestion();
   const templateCanClose = useRef<(() => Promise<boolean>) | null>(null);
   const filterCanClose = useRef<(() => Promise<boolean>) | null>(null);
-  const [picker, setPicker] = useState<'model'|'frequency'|null>(null);
+  const [injectionTab, setInjectionTab] = useState<'budget'|'position'|'preset'>('budget');
+  const [settingsPage, setSettingsPage] = useState<'injection'|'modules'|'modulesFromInjection'|null>(null);
+  const [picker, setPicker] = useState<'model'|'frequency'|'recall'|'embed'|'rerank'|null>(null);
   void starMemTick.value;
   void apiLiveTick.value;
   void charsTick.value;
@@ -3887,12 +3771,22 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
   const llmHealth = starMemLlmRecallHealth.value;
   const hasIndependentLlmApi = hasIndependentStarMemLlmRecallApi(cfg);
   const llmRecallModelLabel = getActiveStarMemLlmRecallModelLabel(cfg);
-  const independentSubChannels = channels.filter((c) => c.id !== 'st-main');
+  const activeModelLabel = getActiveStarMemModelLabel(cfg);
+  const independentSubChannels = channels.filter(c => c.isSubApi);
   const [recallApiEditor, setRecallApiEditor] = useState<ApiVaultEntry | 'new' | null>(null);
   const recallApiTrigger = useRef<HTMLButtonElement|null>(null);
-  const boundRecallVault = cfg.llmRecallChannelId.startsWith('vault:') && hasIndependentLlmApi
+  const boundRecallVault = cfg.llmRecallChannelId.startsWith('vault:') && !starMemUsesMainModel(cfg.llmRecallChannelId)
     ? findApiVaultEntry(cfg.llmRecallChannelId.slice('vault:'.length)) : undefined;
-  const showBoundRecallChannel = boundRecallVault && !independentSubChannels.some(ch=>ch.id===cfg.llmRecallChannelId);
+  const followAvailable = !starMemUsesMainModel(cfg.channelId);
+  const followLabel = cfg.recordEngine === 'classic-summary' ? channels.find(c => c.id === cfg.channelId)?.label : activeModelLabel;
+  const recallOptions = [
+    { id: '', label: followAvailable ? '跟随记忆模型（' + (followLabel || '副 API') + '）' : '跟随记忆模型（需先配置副 API）', disabled: !followAvailable },
+    ...independentSubChannels,
+  ];
+  if (boundRecallVault && !recallOptions.some(ch=>ch.id===cfg.llmRecallChannelId)) {
+    recallOptions.push({ id: cfg.llmRecallChannelId, label: boundRecallVault.name + ' · ' + llmRecallModelLabel, disabled: false });
+  }
+  const recallSelection = recallOptions.find(ch=>ch.id===cfg.llmRecallChannelId);
 
   const openRecallApiEditor = (trigger: HTMLButtonElement, entry: ApiVaultEntry | 'new') => {
     recallApiTrigger.current = trigger;
@@ -4087,43 +3981,60 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
       : '本轮无需额外补充';
 
   const isSeamModeInSet = !isClassicMode && cfg.dynamicSplitMode !== 'merged-tail';
-  const statePositionFields = () => (isSeamModeInSet && <div class="stm-mem-field">
-              <b>归档状态快照放在哪里？</b>
-              {cfg.injectionMode==='macro-only' || presetPlacement.coversState
-                ? <small class="stn-muted">当前由预设或角色卡里的宏决定摆放位置；星忆不会再自动发送一份。一键创建的快照条目仍跟随归档交界。</small>
-                : <>
-                  <div class="stm-mem-mseg" role="group" aria-label="归档状态快照位置">
-                    {([['auto-seam','自动跟随'],['before-chat','聊天记录前'],['fixed-depth','固定深度']] as const).map(([value,label])=>
-                      <button key={value} type="button" aria-pressed={cfg.statePlacement===value}
-                        onClick={()=>updateStarMemConfig(p=>({...p,statePlacement:value}),{flush:true})}>{label}</button>)}
-                  </div>
-                  {cfg.statePlacement==='fixed-depth' && <label class="stm-mem-field">
-                    <span>状态快照深度（0~9999）</span>
-                    <StarMemNumInput min={0} max={9999} value={cfg.stateDepth} onCommit={n=>{
-                      updateStarMemConfig(p=>({...p,stateDepth:n}),{flush:true});return getStarMemConfig().stateDepth;
-                    }}/>
-                  </label>}
-                  <small class="stn-muted">默认放在已记录和未记录的聊天之间。手动改这个位置，不会改变下方实时召回的深度。</small>
-                </>}
-            </div>);
+  const customLayout = !isClassicMode && cfg.injectionMode==='auto' && cfg.moduleLayout.enabled;
+  const layoutSummary = cfg.moduleLayout.allBeforeChat ? '全部放在聊天前' : '逐项设置';
+  const customCount = Object.values(cfg.moduleLayout.slots).filter(slot => slot.position!=='inherit').length;
+  const allAtStart = customLayout && cfg.moduleLayout.allBeforeChat;
+  const recallOverridden = customLayout && cfg.moduleLayout.slots.recall && cfg.moduleLayout.slots.recall.position!=='inherit';
+  const stateSlot = resolveStarMemStateExtensionPlacement(cfg, seamInSet);
+  const statePositionLabel = presetPlacement.coversState || cfg.injectionMode === 'macro-only'
+    ? '近况按宏位置'
+    : cfg.statePlacement === 'auto-seam' ? '近况跟随总结'
+      : cfg.statePlacement === 'before-chat' ? '近况在聊天前' : '近况深度 ' + stateSlot.depth;
+  const recallPositionLabel = presetPlacement.coversRecall || cfg.injectionMode === 'macro-only'
+    ? '往事按宏位置' : '往事深度 ' + cfg.dynamicDepth;
+  const statePositionFields = isSeamModeInSet && <>
+    <div class="mem-placement-row">
+      <span>近况</span>
+      {presetPlacement.coversState ? <small>由预设或角色卡中的宏放置</small> :
+        <div class="stm-mem-mseg" role="group" aria-label="近况的位置">
+          {([['auto-seam','跟随总结'],['before-chat','聊天记录前'],['fixed-depth','固定深度']] as const).map(([value,label])=>
+            <button key={value} type="button" aria-pressed={cfg.statePlacement===value}
+              onClick={()=>updateStarMemConfig(p=>({...p,statePlacement:value}),{flush:true})}>{label}</button>)}
+        </div>}
+    </div>
+    {!presetPlacement.coversState && (cfg.statePlacement==='fixed-depth' ?
+      <label class="mem-depth-row">
+        <span>近况深度</span>
+        <StarMemNumInput min={0} max={9999} value={cfg.stateDepth} onCommit={n=>
+          updateStarMemConfig(p=>({...p,stateDepth:n}),{flush:true}).stateDepth}/>
+        {stateSlot.depth !== cfg.stateDepth && <small>本轮实际深度 {stateSlot.depth}</small>}
+      </label> :
+      <small aria-live="polite">{cfg.statePlacement==='auto-seam'
+        ? seamInSet.positionSummary + '。' : 'AI 会先读近况，再读聊天记录。'}</small>)}
+  </>;
   const activeInjectedTokensInSet =
-    preview.staticTokens + (isSeamModeInSet ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens);
+    preview.staticTokens + (isSeamModeInSet || preview.placedMemory ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens);
   const injectMeta = [
-    presetPlacement.enabledEntries.length > 0
+    customLayout ? layoutSummary : presetPlacement.enabledEntries.length > 0
       ? '预设注入点'
       : cfg.injectionMode === 'macro-only'
         ? '仅用宏'
         : isSeamModeInSet
-          ? `交界@${seamInSet.effectiveExtensionDepth}·召回@${cfg.dynamicDepth}${cfg.injectionRole === 'user' ? '·User' : ''}`
+          ? `${statePositionLabel} · ${recallPositionLabel}${cfg.injectionRole === 'user' ? '·User' : ''}`
           : `深度 ${cfg.dynamicDepth}${cfg.injectionRole === 'user' ? '·User' : ''}`,
-    cfg.maxDynamicTokens > 0 ? `上限 ${cfg.maxDynamicTokens}` : '不限',
+    cfg.maxDynamicTokens > 0 ? `动态上限 ${cfg.maxDynamicTokens}` : '动态不限',
     cfg.autoHideOldFloors ? '藏旧楼' : '',
     cfg.summaryOnlyMode ? '仅剧情' : '',
   ]
     .filter(Boolean)
     .join(' · ');
 
-  const activeModelLabel = getActiveStarMemModelLabel(cfg);
+  const injectionOverview = <StarMemInjectionOverviewView
+    cfg={cfg} preview={preview} placement={presetPlacement} floorVis={floorVis}
+    seam={seamInSet} classicFloorCount={classicFloorCountInSet}
+    presetHasClassicTag={presetHasClassicTag} presetHasSjc={presetHasSjc}
+  />;
   const advancedSummaryMeta = [
     isClassicMode ? `古法 <${classicTag}>` : '五维档案',
     !isClassicMode
@@ -4172,19 +4083,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
         <button type="button" class="mem-model" onClick={()=>setPicker('model')}>
           <span>{activeModelLabel}</span><span>›</span>
         </button>
-        {picker==='model' && <MemoryWindow title="记忆模型" close={()=>setPicker(null)}>
-          <div class="mem-heading"><MemoryLesson ids={[15]} label="▷ 看动画" />
-            <button
-              type="button"
-              class="stm-mem-link-btn"
-              onClick={() => {
-                setPicker(null); requestedModelsTab.value = 'connections';
-                openGlobal('models', { asSheet: true });
-              }}
-            >
-              管理连接库 ↗
-            </button>
-          </div>
+        {picker==='model' && <MemoryWindow title="记忆模型" close={()=>setPicker(null)} lessons={[15]}>
           {isClassicMode ? (
             <div class="stm-mem-inline-bar">
               <small class="stn-muted">
@@ -4200,11 +4099,10 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
             </div>
           ) : (
 
-            <div>{channels.map(ch=><button type="button" class="mem-action" key={ch.id}
-              aria-pressed={cfg.channelId===ch.id} onClick={()=>{
-                updateStarMemConfig(p=>({...p,channelId:ch.id}),{flush:true});
-                setPicker(null);
-              }}>{ch.label}{cfg.channelId===ch.id && <span>✓</span>}</button>)}</div>
+            <MemoryModelPicker options={channels} value={cfg.channelId} choose={id=>{
+              updateStarMemConfig(p=>({...p,channelId:id}),{flush:true});
+              setPicker(null);
+            }}/>
           )}
         </MemoryWindow>}
       </section>
@@ -4378,28 +4276,16 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
       </section>
 
       {!isClassicMode && <section class="stm-mem-card mem-options" aria-label="模块发送">
-        <MemFold title="模块发送" popup="选哪些记忆发给聊天模型，也可以调整状态快照的位置">
-          <div class="stm-mem-fold-stack">
-            <small>只控制星忆这次附带哪些档案，不会停止记账、删档或改动聊天原文。角色知情边界仍按原规则处理。</small>
-            {([
-              ['stage','当前舞台','上次归档时的时间、地点、在场人物与剧情进展。'],
-              ['milestones','重要约定与日程','单独发送答应见面、约定日期之类的记事；关掉舞台也可保留。'],
-              ['characterState','人物状态','人物身份、处境、心事和已表态的信息。'],
-              ['relationships','人物关系','角色态度、关系和相关关系变化。'],
-              ['characterMemories','人物亲历','角色自己的经历，包括本轮找回的亲历记事。'],
-              ['timeline','剧情纪要与章节','最近剧情、长期卷宗及从中找回的旧事件。'],
-              ['threads','伏笔与已了结事项','还没兑现的伏笔，以及近期完结或取消的事项。'],
-            ] as const).map(([key,label,note])=><label key={key} class="stm-mem-set-row">
-              <span class="stm-mem-set-text"><span>{label}</span><small>{note}</small></span>
-              <span class="stn-switch"><input type="checkbox" role="switch" aria-label={label}
-                checked={cfg.moduleSend[key]} onChange={e=>{
-                  const enabled=e.currentTarget.checked;
-                  updateStarMemConfig(p=>({...p,moduleSend:{...p.moduleSend,[key]:enabled}}),{flush:true});
-                }}/><span/></span>
-            </label>)}
-            {cfg.summaryOnlyMode && <small>当前启用了只发剧情纪要模式，其中已经省略的模块不会因这里开启而恢复。</small>}
-            {statePositionFields()}
-            {!isSeamModeInSet && <small>当前把状态与实时召回合在一起发送。使用交界分开发送后，可以单独调整快照位置。</small>}
+        <MemFold title="模块发送与位置"
+          open={settingsPage==='modules' || settingsPage==='modulesFromInjection'}
+          onOpenChange={open=>setSettingsPage(open ? 'modules' : settingsPage==='modulesFromInjection' ? 'injection' : null)}
+          popup={customLayout ? '自定义位置 · '+layoutSummary : '选择发送哪些记忆，默认沿用原布局'}>
+          <div class="stm-mem-fold-stack mem-send-modules">
+            <small>关闭后仍会记录，原文和档案都保留。知情边界始终生效。</small>
+            <MemFold title="本轮注入预览" popup={`约 ${activeInjectedTokensInSet} Token · 查看将发给模型的内容`}>
+              {injectionOverview}
+            </MemFold>
+            <MemoryModuleSettings cfg={cfg} placement={presetPlacement} seam={seamInSet}/>
           </div>
         </MemFold>
       </section>}
@@ -4580,7 +4466,9 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
         <b class="mem-group-title">生成回复前</b>
         <MemFold popup="生成正文前，找回与本轮对话有关的记忆" title="记忆召回" meta={vectorFoldMeta}>
           <div class="stm-mem-fold-stack">
-      {cfg.algoRecallEnabled && <small class="stn-muted">长期记忆本地召回默认已可用，无需配置向量 API。</small>}
+            {!isClassicMode && !cfg.moduleSend.recall
+              ? <small class="mem-warning">「模块发送与位置」已关闭本轮相关往事。下方设置会保留，重新开启后生效。</small>
+              : cfg.algoRecallEnabled && <small class="stn-muted">长期记忆本地召回默认已可用，无需配置向量 API。</small>}
             <small class="stn-muted">隐藏旧楼能节省 Token。生成正文前，星忆会从已记录的记忆中找出相关内容，补充给 AI。</small>
             <div class="stm-mem-set-row">
               <div class="stm-mem-set-text">
@@ -4613,11 +4501,11 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                 <div class="stm-mem-fold-stack">
                   <div class="stm-mem-field">
                     <div class="stm-mem-card-head">
-                      <span>LLM 召回所用副模型渠道</span>
+                      <span>LLM 召回连接</span>
                       <button type="button" class="stm-mem-link-btn"
                         onClick={e=>openRecallApiEditor(e.currentTarget,'new')}>新建副 API</button>
                     </div>
-                    {recallApiEditor !== null && <ApiV5Editor mode="cc" purpose="director"
+                    {recallApiEditor !== null && <ApiV5Editor searchable mode="cc" purpose="director"
                       initial={recallApiEditor==='new'?undefined:recallApiEditor}
                       onClose={closeRecallApiEditor}
                       onSaved={entry=>{
@@ -4625,41 +4513,26 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                         if (starMemUsesMainModel(id)) throw new Error('已存入连接库，但这条连接不能用于星忆召回。');
                         updateStarMemConfig(p=>({...p,llmRecallChannelId:id}),{flush:true});
                       }}/>}
-                    <select
-                      class="text_pole stm-mem-channel-select"
-                      value={cfg.llmRecallChannelId}
-                      onChange={(e) =>
-                        updateStarMemConfig(
-                          (p) => ({ ...p, llmRecallChannelId: (e.currentTarget as HTMLSelectElement).value }),
-                          { flush: true },
-                        )
-                      }
-                    >
-                      <option value="">
-                        跟随星忆记忆提取副模型（{!starMemUsesMainModel(cfg.channelId) ? activeModelLabel : '当前为主模型，请下方另选独立渠道'}）
-                      </option>
-                      {showBoundRecallChannel && <option value={cfg.llmRecallChannelId}>{llmRecallModelLabel}</option>}
-                      {independentSubChannels.map((ch) => (
-                        <option key={ch.id} value={ch.id}>
-                          {ch.label}
-                        </option>
-                      ))}
-                    </select>
+                    <button type="button" class="mem-model" onClick={()=>setPicker('recall')}>
+                      <span>{recallSelection?.label || '原连接已失效，请重新选择'}</span><MemoryIcon name="right"/>
+                    </button>
+                    {picker==='recall' && <MemoryWindow title="LLM 召回连接" close={()=>setPicker(null)}>
+                      <MemoryModelPicker options={recallOptions} value={cfg.llmRecallChannelId} choose={id=>{
+                        updateStarMemConfig(p=>({...p,llmRecallChannelId:id}),{flush:true});
+                        setPicker(null);
+                      }}/>
+                    </MemoryWindow>}
                     <div class="mem-heading">
-                      <button type="button" class="stm-mem-link-btn" onClick={()=>{
-                        requestedModelsTab.value = 'connections';
-                        openGlobal('models', {asSheet:true});
-                      }}>前往连接库 ↗</button>
                       {boundRecallVault && <button type="button" class="stm-mem-link-btn"
                         onClick={e=>openRecallApiEditor(e.currentTarget,boundRecallVault)}>编辑当前连接</button>}
                     </div>
                     {!hasIndependentLlmApi ? (
                       <small class="stm-mem-ctrl-sub is-err">
-                        发送前实时召回需使用独立副 API（避免与主模型回复争抢同一酒馆主连接）。请在此选择一个连接库独立副模型（推荐 Flash / DeepSeek 等轻量快模型），或将上方「记忆提取 API」设为独立副渠道。
+                        召回需要独立的副 API。请选择已有连接，或点「新建副 API」。
                       </small>
                     ) : (
                       <small class="stn-muted">
-                        当前生效精挑模型：{llmRecallModelLabel}
+                        正在用的召回模型：{llmRecallModelLabel}
                         {cfg.vectorEnabled ? ' · 已与下方语义向量组成「本地 + 向量检索 + LLM 筛选」三擎混用' : ' · 当前为免向量「本地初筛 + LLM 精挑」模式'}
                       </small>
                     )}
@@ -4715,35 +4588,16 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
             {cfg.vectorEnabled && (
               <>
                 <div class="stm-mem-field">
-                  <div class="stm-mem-card-head">
-                    <span>向量来源</span>
-                    <button
-                      type="button"
-                      class="stm-mem-link-btn"
-                      onClick={() => {
-                        requestedModelsTab.value = 'connections';
-                        openGlobal('models', { asSheet: true });
-                      }}
-                    >
-                      管理连接库 ↗
-                    </button>
-                  </div>
-                  <select
-                    class="text_pole stm-mem-channel-select"
-                    value={cfg.vectorChannelId}
-                    onChange={(e) =>
-                      updateStarMemConfig(
-                        (p) => ({ ...p, vectorChannelId: (e.currentTarget as HTMLSelectElement).value }),
-                        { flush: true },
-                      )
-                    }
-                  >
-                    {vecChannels.map((vc) => (
-                      <option key={vc.id} value={vc.id}>
-                        {vc.label}
-                      </option>
-                    ))}
-                  </select>
+                  <span>向量来源</span>
+                  <button type="button" class="mem-model" onClick={()=>setPicker('embed')}>
+                    <span>{vecChannels.find(c=>c.id===cfg.vectorChannelId)?.label || '重新选择'}</span><MemoryIcon name="right"/>
+                  </button>
+                  {picker==='embed' && <MemoryWindow title="向量来源" close={()=>setPicker(null)}>
+                    <MemoryModelPicker mode="embed" options={vecChannels} value={cfg.vectorChannelId} choose={id=>{
+                      updateStarMemConfig(p=>({...p,vectorChannelId:id}),{flush:true});
+                      setPicker(null);
+                    }}/>
+                  </MemoryWindow>}
                 </div>
 
                 {cfg.vectorChannelId === 'siliconflow' && (
@@ -4899,26 +4753,18 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
 
                 {cfg.rerankEnabled && (
                   <div class="stm-mem-fold-stack">
-                    <label class="stm-mem-field">
+                    <div class="stm-mem-field">
                       <span>重排来源</span>
-                      <select
-                        class="text_pole stm-mem-channel-select"
-                        value={cfg.rerankChannelId}
-                        onChange={(e) =>
-                          updateStarMemConfig(
-                            (p) => ({ ...p, rerankChannelId: (e.currentTarget as HTMLSelectElement).value }),
-                            { flush: true },
-                          )
-                        }
-                      >
-                        {rerankChannels.map((rc) => (
-                          <option key={rc.id} value={rc.id}>
-                            {rc.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
+                      <button type="button" class="mem-model" onClick={()=>setPicker('rerank')}>
+                        <span>{rerankChannels.find(c=>c.id===cfg.rerankChannelId)?.label || '重新选择'}</span><MemoryIcon name="right"/>
+                      </button>
+                      {picker==='rerank' && <MemoryWindow title="重排来源" close={()=>setPicker(null)}>
+                        <MemoryModelPicker mode="rerank" options={rerankChannels} value={cfg.rerankChannelId} choose={id=>{
+                          updateStarMemConfig(p=>({...p,rerankChannelId:id}),{flush:true});
+                          setPicker(null);
+                        }}/>
+                      </MemoryWindow>}
+                    </div>
                     {cfg.rerankChannelId === 'siliconflow' && (
                       <div class="stm-mem-field">
                         <span>重排模型</span>
@@ -5100,7 +4946,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                     </div>
                     {cfg.vectorRecallTopK > 12 && cfg.maxDynamicTokens > 0 && cfg.maxDynamicTokens <= 1500 && (
                       <small class="stn-muted">
-                        提示：当前最多召回设为 {cfg.vectorRecallTopK} 条，若希望高条数全部注入不被预算裁剪，可在下方「省流与注入设置」同步调高「动态块上限」（或填 0 不限）。
+                        提示：当前最多召回设为 {cfg.vectorRecallTopK} 条，若希望高条数全部注入不被预算裁剪，可在下方「省流与注入设置」同步调高「动态记忆上限」（或填 0 不限）。
                       </small>
                     )}
                   </div>
@@ -5114,13 +4960,134 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
           </div>
         </MemFold>
 
-        <MemFold popup="隐藏已记录的旧楼，设置注入位置与长度" title="省流与注入设置" meta={injectMeta}>
-          <div class="stm-mem-fold-stack">
-            <div class="stm-mem-field">
-              <b>提示词放置方式</b>
-              <details class="mem-disclosure"><summary>高级用法 · 注入宏</summary>
-                {['{{starmem}}','{{starmem_static}}','{{starmem_state}}','{{starmem_recall}}','{{starmem_dynamic}}'].map((x,i)=><div key={x} class="mem-heading"><code>{x}</code><CopyMemoryText text={x} label={['复制全部','复制静态','复制状态','复制召回','复制动态'][i]}/></div>)}
-              </details>
+        <MemFold popup={injectMeta} title="省流与注入设置"
+          open={settingsPage==='injection'} onOpenChange={open=>setSettingsPage(open ? 'injection' : null)}>
+          <div class="stm-mem-fold-stack mem-inject-panel">
+            <div class="stm-mem-mseg mem-inject-nav" role="group" aria-label="省流与注入分区">
+              {([['budget','省流'],['position','发送位置'],['preset','预设与宏']] as const).map(([key,label])=>
+                <button type="button" key={key} aria-pressed={injectionTab===key} onClick={()=>setInjectionTab(key)}>{label}</button>)}
+            </div>
+            {injectionTab==='budget' && <>
+              <div class="mem-budget-summary">
+                <span>本轮记忆预估</span>
+                <b>{activeInjectedTokensInSet.toLocaleString()} <small>Token</small></b>
+                <small>长期记忆 {preview.staticTokens} · 近况与往事 {activeInjectedTokensInSet-preview.staticTokens}
+                  {preview.trimmedByBudget ? ' · 已按预算精简' : ''}</small>
+              </div>
+              <div class="stm-mem-form-row is-num-grid">
+              <label class="stm-mem-field">
+                <span>每人亲历（2~24 条）</span>
+                <StarMemNumInput
+                  min={2}
+                  max={24}
+                  value={cfg.maxMemoriesPerChar}
+                  onCommit={(n) => {
+                    updateStarMemConfig((p) => ({ ...p, maxMemoriesPerChar: n }), { flush: true });
+                    return getStarMemConfig().maxMemoriesPerChar;
+                  }}
+                />
+              </label>
+              <label class="stm-mem-field">
+                <span>动态记忆上限（Token）</span>
+                <StarMemNumInput
+                  min={0}
+                  max={20000}
+                  step={100}
+                  value={cfg.maxDynamicTokens}
+                  onCommit={(n) => {
+                    updateStarMemConfig(
+                      (p) => ({ ...p, maxDynamicTokens: n === 0 ? 0 : n }),
+                      { flush: true },
+                    );
+                    return getStarMemConfig().maxDynamicTokens;
+                  }}
+                />
+              </label>
+              </div>
+              <small>填 0 不限。长期记忆和聊天原文另计。</small>
+              <b class="mem-group-title">聊天原文</b>
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>
+                  自动隐藏已总结的旧消息{' '}
+                  {hiddenCount > 0 && <Tag tone="accent">已隐藏 {hiddenCount} 楼</Tag>}
+                </span>
+                <small>
+                  {isClassicMode
+                    ? '古法模式已自带「旧楼去正文留摘要」省流，一般无需再开此项；仅在百楼以上长对话想把极早期摘要楼层也隐藏时开启'
+                    : '只隐藏星忆已记录的旧消息，关闭后自动恢复。手动隐藏的消息保持不变。'}
+                </small>
+              </div>
+              <Toggle
+                checked={cfg.autoHideOldFloors}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, autoHideOldFloors: v }), { flush: true })}
+              />
+            </div>
+
+            {cfg.autoHideOldFloors && (
+              <label class="stm-mem-field">
+                <span>保留最近几楼原文（2~2000）</span>
+                <StarMemNumInput
+                  min={2}
+                  max={2000}
+                  value={cfg.keepVisibleFloors}
+                  onCommit={(n) => {
+                    updateStarMemConfig((p) => ({ ...p, keepVisibleFloors: n }), { flush: true });
+                    return getStarMemConfig().keepVisibleFloors;
+                  }}
+                />
+                <div class="stm-mem-vis-hint">
+                  <strong>{floorVis.headline}</strong>
+                  {floorVis.note && <span>{floorVis.note}</span>}
+                </div>
+              </label>
+            )}
+
+              <b class="mem-group-title">记忆内容</b>
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>仅剧情与伏笔</span>
+                <small>不注入舞台与人物状态面板，仅注入时间线、知情边界、伏笔与往事召回</small>
+              </div>
+              <Toggle
+                checked={cfg.summaryOnlyMode}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, summaryOnlyMode: v }), { flush: true })}
+              />
+            </div>
+
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
+                <span>分批更新长期记忆</span>
+                <small>让早期纪要在多轮对话间保持不变，便于模型复用缓存。</small>
+              </div>
+              <Toggle
+                checked={cfg.enableStaticEpoch}
+                onChange={(v) => updateStarMemConfig((p) => ({ ...p, enableStaticEpoch: v }), { flush: true })}
+              />
+            </div>
+              {cfg.enableStaticEpoch && <>
+              <label class="stm-mem-field">
+                <span>每隔几楼更新长期记忆（6~40）</span>
+                <StarMemNumInput
+                  min={6}
+                  max={40}
+                  disabled={!cfg.enableStaticEpoch}
+                  value={cfg.epochSize}
+                  onCommit={(n) => {
+                    updateStarMemConfig((p) => ({ ...p, epochSize: n }), { flush: true });
+                    return getStarMemConfig().epochSize;
+                  }}
+                />
+              </label>
+              </>}
+            </>}
+            {injectionTab==='position' && <>
+              <div class="stm-mem-field">
+                <div class="mem-heading">
+                  <b>发送方式</b>
+                  {!isClassicMode && <button type="button" class="mem-help mem-routing-link"
+                    onClick={()=>setSettingsPage('modulesFromInjection')}>模块发送与位置<MemoryIcon name="right"/></button>}
+                </div>
               <div class="stm-mem-mseg" role="group" aria-label="提示词放置方式">
                 {(
                   [
@@ -5139,46 +5106,38 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                 ))}
               </div>
             </div>
-
-            {!isClassicMode && (
-              <div class="stm-mem-field">
-                <span>动态记忆分层架构</span>
-                <div class="stm-mem-mseg" role="group" aria-label="动态记忆分层架构">
-                  {(
-                    [
-                      ['auto-seam', '四层交界分置 · 推荐'],
-                      ['merged-tail', '旧版单块置底'],
-                    ] as const
-                  ).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      aria-pressed={cfg.dynamicSplitMode === val}
-                      onClick={() =>
-                        updateStarMemConfig((p) => ({ ...p, dynamicSplitMode: val as StarMemDynamicSplitMode }), { flush: true })
-                      }
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-                <small class="stn-muted">
-                  {cfg.dynamicSplitMode !== 'merged-tail'
-                    ? '四层交界分置：舞台、人物状态与当前关系自动钉在「已归档与未归档楼层交界处」（顺叙承接最新原文且连续多轮命中前缀缓存），本轮实时往事召回留在下方浅深度靠近生成端。'
-                    : '旧版单块置底：将舞台状态与本轮往事召回合并为单个动态块放在下方深度处。'}
-                </small>
-              </div>
-            )}
-
-            <StarMemPresetInjectionPointsBox cfg={cfg} placement={presetPlacement} />
-
-            {cfg.injectionMode === 'macro-only' ? (
-              <small class="stn-muted">
-                宏模式下不自动按深度注入：实际插入位置完全取决于你在预设条目中放置宏的位置。四层保缓存可分别放置{' '}
-                <code>{'{{starmem_static}}'}</code>、<code>{'{{starmem_state}}'}</code> 与 <code>{'{{starmem_recall}}'}</code>（或直接点上方「写入三点交界注入点」）；单处放置用{' '}
-                <code>{'{{starmem}}'}</code> 即可。
-              </small>
-            ) : (
+              {cfg.injectionMode==='macro-only' ? <div class="mem-summary">
+                <b>位置由预设或角色卡决定</b>
+                <small>自定义位置和自动注入已暂停。没有对应宏的内容不会发送。</small>
+                <button type="button" class="mem-help" onClick={()=>setInjectionTab('preset')}>查看预设与宏 ›</button>
+              </div> : <>
+                {customLayout && (allAtStart || customCount>0) && <small>{allAtStart
+                  ? '已在「模块发送与位置」统一放到聊天记录前。'
+                  : customCount+' 项已单独设置位置，其余沿用下方设置。'}</small>}
+                {(presetPlacement.coversState || presetPlacement.coversRecall || presetPlacement.coversStatic) &&
+                  <small>预设或角色卡已放置的内容按宏位置发送，星忆会跳过这些内容。</small>}
+                {!allAtStart && <div class="stm-mem-field mem-placement">
+                  {!isClassicMode && <>
+                    <b>近况和往事怎么放？<small>（归档快照与本轮召回）</small></b>
+                    <div class="stm-mem-mseg" role="group" aria-label="近况和往事怎么放？">
+                      {([['auto-seam','分开放 · 推荐'],['merged-tail','合在一起放']] as const).map(([val,lbl])=>
+                        <button key={val} type="button" aria-pressed={cfg.dynamicSplitMode===val}
+                          onClick={()=>updateStarMemConfig(p=>({...p,dynamicSplitMode:val}),{flush:true})}>{lbl}</button>)}
+                    </div>
+                  </>}
+                  {statePositionFields}
+                  {isSeamModeInSet && (!cfg.moduleSend.recall || presetPlacement.coversRecall || recallOverridden)
+                    ? <div class="mem-placement-row"><span>往事</span><small>{!cfg.moduleSend.recall ? '已关闭发送'
+                      : presetPlacement.coversRecall ? '由预设或角色卡中的宏放置' : '已在「模块发送与位置」单独设置'}</small></div>
+                    : <label class="mem-depth-row">
+                        <span>{isSeamModeInSet ? '往事深度' : isClassicMode ? '发送深度' : '合并发送深度'}</span>
+                        <StarMemNumInput min={0} max={9999} value={cfg.dynamicDepth} onCommit={n=>
+                          updateStarMemConfig(p=>({...p,dynamicDepth:n}),{flush:true}).dynamicDepth}/>
+                      </label>}
+                  {(!isSeamModeInSet || (!presetPlacement.coversState && cfg.statePlacement==='fixed-depth')
+                    || (cfg.moduleSend.recall && !presetPlacement.coversRecall && !recallOverridden)) &&
+                    <small>深度从末尾往前数，0 在末尾，1 在最后一条消息前。</small>}
+                </div>}
               <div class="stm-mem-field">
                 <span>自动注入消息角色</span>
                 <div class="stm-mem-mseg" role="group" aria-label="自动注入角色">
@@ -5199,138 +5158,18 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                   ))}
                 </div>
               </div>
-            )}
-
-            {statePositionFields()}
-
-            <div class="stm-mem-form-row is-num-grid">
-              <label class="stm-mem-field">
-                <span>
-                  {cfg.injectionMode === 'macro-only'
-                    ? '实时召回深度（按宏位置）'
-                    : isSeamModeInSet
-                      ? '实时召回深度（0~9999）'
-                      : '动态注入深度（0~9999）'}
-                </span>
-                <StarMemNumInput
-                  min={0}
-                  max={9999}
-                  disabled={cfg.injectionMode === 'macro-only'}
-                  title={
-                    cfg.injectionMode === 'macro-only'
-                      ? '仅在「自动注入」模式下生效；宏模式按预设中放置宏的位置展开'
-                      : isSeamModeInSet
-                        ? '本轮实时往事召回块距生成末尾的深度（默认 1）；和归档状态快照分别设置'
-                        : undefined
-                  }
-                  value={cfg.dynamicDepth}
-                  onCommit={(n) => {
-                    updateStarMemConfig((p) => ({ ...p, dynamicDepth: n }), { flush: true });
-                    return getStarMemConfig().dynamicDepth;
-                  }}
-                />
-              </label>
-              <label class="stm-mem-field">
-                <span>每人召回条数（2~24）</span>
-                <StarMemNumInput
-                  min={2}
-                  max={24}
-                  value={cfg.maxMemoriesPerChar}
-                  onCommit={(n) => {
-                    updateStarMemConfig((p) => ({ ...p, maxMemoriesPerChar: n }), { flush: true });
-                    return getStarMemConfig().maxMemoriesPerChar;
-                  }}
-                />
-              </label>
-              <label class="stm-mem-field">
-                <span>冻结滚动周期</span>
-                <StarMemNumInput
-                  min={6}
-                  max={40}
-                  disabled={!cfg.enableStaticEpoch}
-                  value={cfg.epochSize}
-                  onCommit={(n) => {
-                    updateStarMemConfig((p) => ({ ...p, epochSize: n }), { flush: true });
-                    return getStarMemConfig().epochSize;
-                  }}
-                />
-              </label>
-              <label class="stm-mem-field">
-                <span>动态块上限（0 不限）</span>
-                <StarMemNumInput
-                  min={0}
-                  max={20000}
-                  step={100}
-                  value={cfg.maxDynamicTokens}
-                  onCommit={(n) => {
-                    updateStarMemConfig(
-                      (p) => ({ ...p, maxDynamicTokens: n === 0 ? 0 : n }),
-                      { flush: true },
-                    );
-                    return getStarMemConfig().maxDynamicTokens;
-                  }}
-                />
-              </label>
-            </div>
-
-            <div class="stm-mem-set-row">
-              <div class="stm-mem-set-text">
-                <span>
-                  自动隐藏已记录旧楼层（节省上下文）{' '}
-                  {hiddenCount > 0 && <Tag tone="accent">已隐藏 {hiddenCount} 楼</Tag>}
-                </span>
-                <small>
-                  {isClassicMode
-                    ? '古法模式已自带「旧楼去正文留摘要」省流，一般无需再开此项；仅在百楼以上长对话想把极早期摘要楼层也隐藏时开启'
-                    : '按记录间隔整步隐藏已归档旧楼层以保护前缀缓存，不影响手动隐藏楼层，关闭后自动恢复'}
-                </small>
-              </div>
-              <Toggle
-                checked={cfg.autoHideOldFloors}
-                onChange={(v) => updateStarMemConfig((p) => ({ ...p, autoHideOldFloors: v }), { flush: true })}
-              />
-            </div>
-
-            {cfg.autoHideOldFloors && (
-              <label class="stm-mem-field">
-                <span>末尾保留可见原文楼层数（2~2000，默认 20）</span>
-                <StarMemNumInput
-                  min={2}
-                  max={2000}
-                  value={cfg.keepVisibleFloors}
-                  onCommit={(n) => {
-                    updateStarMemConfig((p) => ({ ...p, keepVisibleFloors: n }), { flush: true });
-                    return getStarMemConfig().keepVisibleFloors;
-                  }}
-                />
-                <div class="stm-mem-vis-hint">
-                  <strong>{floorVis.headline}</strong>
-                  {floorVis.note && <span>{floorVis.note}</span>}
-                </div>
-              </label>
-            )}
-
-            <div class="stm-mem-set-row">
-              <div class="stm-mem-set-text">
-                <span>仅剧情与伏笔模式（兼容 MVU / 自带状态栏卡）</span>
-                <small>不注入舞台与人物状态面板，仅注入时间线、知情边界、伏笔与往事召回</small>
-              </div>
-              <Toggle
-                checked={cfg.summaryOnlyMode}
-                onChange={(v) => updateStarMemConfig((p) => ({ ...p, summaryOnlyMode: v }), { flush: true })}
-              />
-            </div>
-
-            <div class="stm-mem-set-row">
-              <div class="stm-mem-set-text">
-                <span>启用顶部周期冻结归档块</span>
-                <small>早期时间线满周期才滚动更新一次顶部块，保护 Claude / DeepSeek 前缀缓存</small>
-              </div>
-              <Toggle
-                checked={cfg.enableStaticEpoch}
-                onChange={(v) => updateStarMemConfig((p) => ({ ...p, enableStaticEpoch: v }), { flush: true })}
-              />
-            </div>
+              </>}
+            </>}
+            {injectionTab==='preset' && <>
+              <StarMemPresetInjectionPointsBox cfg={cfg} placement={presetPlacement} />
+              <small>宏放在哪，记忆就出现在哪。已放进宏的部分不会再由星忆自动发送。</small>
+              <details class="mem-disclosure"><summary>高级用法 · 注入宏</summary>
+                {['{{starmem}}','{{starmem_static}}','{{starmem_state}}','{{starmem_recall}}','{{starmem_dynamic}}'].map((x,i)=><div key={x} class="mem-heading"><code>{x}</code><CopyMemoryText text={x} label={['复制全部','复制静态','复制状态','复制召回','复制动态'][i]}/></div>)}
+              </details>
+            </>}
+            <MemFold title="本轮注入预览" popup={`约 ${activeInjectedTokensInSet} Token · 查看发送内容与顺序`}>
+              {injectionOverview}
+            </MemFold>
           </div>
         </MemFold>
 
@@ -5340,24 +5179,15 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
             isClassicMode
               ? `古法 <${classicTag}>${preview.dynamicTokens > 0 ? ` · +${preview.dynamicTokens} Token` : ' · 原位省流'}`
               : `${
-                  presetPlacement.enabledEntries.length > 0
+                  customLayout ? layoutSummary + ' · ' : presetPlacement.enabledEntries.length > 0
                     ? '预设注入点 · '
                     : isSeamModeInSet
-                      ? `交界@${seamInSet.effectiveExtensionDepth}·召回@${cfg.dynamicDepth} · `
+                      ? `${statePositionLabel} · ${recallPositionLabel} · `
                       : `深度 ${cfg.dynamicDepth} · `
                 }${activeInjectedTokensInSet} Token${preview.trimmedByBudget ? ' · 已精简' : ''}`
           }
         >
-          <StarMemInjectionOverviewView
-            cfg={cfg}
-            preview={preview}
-            placement={presetPlacement}
-            floorVis={floorVis}
-            seam={seamInSet}
-            classicFloorCount={classicFloorCountInSet}
-            presetHasClassicTag={presetHasClassicTag}
-            presetHasSjc={presetHasSjc}
-          />
+          {injectionOverview}
         </MemFold>
           </div>
         </MemFold>
@@ -5713,7 +5543,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
 
   const isSeamModeHome = !isClassicMode && cfg.dynamicSplitMode !== 'merged-tail';
   const totalInjectedTokensHome =
-    preview.staticTokens + (isSeamModeHome ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens);
+    preview.staticTokens + (isSeamModeHome || preview.placedMemory ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens);
   const pendingGaps = archive?.pendingGaps ?? [];
   const lastSummary = archive?.lastExtractSummary ?? null;
   const remainToNextAuto = Math.max(0, cfg.floorInterval - unrecordedSpan);
@@ -5893,7 +5723,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             {isClassicMode ? '已收 '+classicFloorCount+' 层摘要 · 留 '+cfg.classicKeepFullFloors+' 楼全文' :
               (!effectiveOn?'已停用':cfg.triggerMode==='manual'?'手动记录':remainToNextAuto?'再聊 '+remainToNextAuto+' 楼就总结':
               cfg.triggerMode==='after-next-user'?'下一次发言后总结':'即将总结')+' · 已隐藏 '+hiddenFloorCount+' 楼'}
-            <button type="button" onClick={()=>setPanel('preview')}>{isClassicMode?'查看摘要指令':'注入约 '+(preview.staticTokens+preview.dynamicTokens)+' Token'} ›</button>
+            <button type="button" onClick={()=>setPanel('preview')}>{isClassicMode?'查看摘要指令':'注入约 '+totalInjectedTokensHome+' Token'} ›</button>
           </div>
           <button type="button" onClick={()=>setPanel('hits')}>最近一轮召回 {injectedRecallNowCount} 条 ›</button>
         </div>
@@ -6210,7 +6040,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
               <div class="mem-stats"><span><b>{archive.timeline.length}</b> 事件</span><span><b>{charCount}</b> 人物</span><span><b>{archive.snapshots.length}</b> 快照</span></div>
               <div class="mem-usage">
                 {usage?.chatKey===chatKey?<><small>上次{usage.task} · 估算</small><span>输入 <b>{usage.input.toLocaleString()}</b>　输出 <b>{usage.output.toLocaleString()}</b> Token</span></>:
-                  <><small>本轮注入约 {preview.staticTokens+preview.dynamicTokens} Token</small><span>已隐藏 {hiddenFloorCount} 楼</span></>}
+                  <><small>本轮注入约 {totalInjectedTokensHome} Token</small><span>已隐藏 {hiddenFloorCount} 楼</span></>}
               </div>
               <MemoryRow icon="clock" plain title="最近一次记录" hint={hasContent?'已记到第 '+archive.lastRecordedFloor+' 楼 · 查看提取结果':'尚未记录'} onClick={()=>setPanel('report')}/>
               <MemoryRow icon="search" plain title="本轮召回明细" hint="哪些发给了 AI，哪些没发？" onClick={()=>setPanel('hits')}/>

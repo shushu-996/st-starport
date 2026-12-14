@@ -1,3 +1,4 @@
+import { planMemoryLayout, type PlacedMemory } from '../../core/starmemPlacement';
 import { detectStarMemDetailTitles } from '../../core/starmemDetailFilter';
 /**
  * 星港 · 星忆（StarMem）运行时引擎：
@@ -1138,10 +1139,23 @@ export async function syncCurrentChatClassicSummariesNow(
   return syncedCount;
 }
 
+// Slots are bounded by the number of modules, not by the user's depth. Clear unused
+// slots on every shrink, including chat switches, macro-only mode and silent requests.
+let activeSlotCount = 0;
+function syncModuleSlots(c: Any, parts: readonly PlacedMemory[], role: number): void {
+  const slots = parts.filter(part => !part.macro);
+  for (let i = 0; i < Math.max(activeSlotCount, slots.length); i++) {
+    const slot = slots[i];
+    c.setExtensionPrompt('starmem_slot_' + i, slot?.text ?? '', slot?.position ?? ST_POS_IN_CHAT, slot?.depth ?? 0, false, role);
+  }
+  activeSlotCount = slots.length;
+}
+
 export function clearStarMemExtensionPrompts(): void {
   try {
     const c = ctx();
     if (typeof c?.setExtensionPrompt === 'function') {
+      syncModuleSlots(c, [], ST_ROLE_SYSTEM);
       c.setExtensionPrompt(EXT_KEY_STATIC, '', ST_POS_IN_PROMPT, 0, false, ST_ROLE_SYSTEM);
       c.setExtensionPrompt(EXT_KEY_STATE, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
       c.setExtensionPrompt(EXT_KEY_RECALL, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
@@ -1291,12 +1305,14 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
   }
   const recentTurns = cfg.algoRecallEnabled ? extractRecentAlgoTurnsFromChat(hostChat, latestUserInput) : undefined;
   const localAlgoDocs =
-    !sem && cfg.algoRecallEnabled && hasAnyStarMemContent(archive) && latestUserInput.trim()
+    !sem && (cfg.recordEngine === 'classic-summary' || cfg.moduleSend.recall) && cfg.algoRecallEnabled && hasAnyStarMemContent(archive) && latestUserInput.trim()
       ? currentStarMemVectorDocs(archive)
       : undefined;
 
   return buildStarMemInjectionPrompts(archive, {
     config: cfg,
+    layout: cfg.moduleLayout.enabled
+      ? planMemoryLayout(cfg, getCurrentStarMemSeamPlacement(), inspectActivePresetStarMem()) : undefined,
     userName: String(c.name1 || '玩家'),
     mainCharName: currentCardDisplayName(),
     latestUserInput,
@@ -1459,7 +1475,7 @@ export function applyStarMemPresetInjectionPoints(layout: StarMemPresetLayoutKin
   toast(
     'success',
     layout === 'seam'
-      ? '已在当前预设写入「【星忆】长期记忆归档」「【星忆】归档状态快照」与「【星忆】本轮实时召回」三个可见注入点（状态快照深度会自动跟随归档交界移动）'
+      ? '已写入长期记忆、剧情与人物近况、本轮相关往事。近况会放在已总结的聊天后面。'
       : layout === 'split'
         ? '已在当前预设写入「【星忆】长期记忆归档」与「【星忆】本局现场与召回」两个可见注入点（打开预设列表即可查看与拖拽）'
         : '已在当前预设聊天记录上方写入「【星忆】记忆档案」可见注入点（打开预设列表即可查看与拖拽）',
@@ -1535,15 +1551,20 @@ export function syncStarMemExtensionPrompts(latestUserOverride?: string): void {
   const safeRecallDepth =
     seam.totalVisibleCount > 0 ? Math.min(cfg.dynamicDepth, seam.totalVisibleCount) : Math.min(cfg.dynamicDepth, 32);
 
+  syncModuleSlots(c, built.placedMemory ?? [], role);
   c.setExtensionPrompt(
     EXT_KEY_STATIC,
-    presetPlacement.coversStatic ? '' : built.staticPrompt,
+    built.placedMemory || presetPlacement.coversStatic ? '' : built.staticPrompt,
     ST_POS_IN_PROMPT,
     0,
     false,
     role,
   );
-  if (cfg.dynamicSplitMode === 'merged-tail') {
+  if (built.placedMemory) {
+    for (const key of [EXT_KEY_STATE, EXT_KEY_RECALL, EXT_KEY_DYNAMIC]) {
+      c.setExtensionPrompt(key, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
+    }
+  } else if (cfg.dynamicSplitMode === 'merged-tail') {
     c.setExtensionPrompt(EXT_KEY_STATE, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
     c.setExtensionPrompt(EXT_KEY_RECALL, '', ST_POS_IN_CHAT, 1, false, ST_ROLE_SYSTEM);
     c.setExtensionPrompt(
@@ -4016,6 +4037,7 @@ function isChatWithinVisibleContextForVectorSkip(chatList: Any[], archive: StarM
 export function prefetchStarMemSemanticRecall(): void {
   const cfg = getStarMemConfig();
   const archive = starMemActiveArchive.value;
+  if (cfg.recordEngine !== 'classic-summary' && !cfg.moduleSend.recall) return;
   if ((!cfg.vectorEnabled && !cfg.llmRecallEnabled) || !archive || !isStarMemActiveNow() || !hasAnyStarMemContent(archive)) return;
   const chat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
   if (isChatWithinVisibleContextForVectorSkip(chat, archive, cfg)) return;
@@ -4319,6 +4341,10 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
     stageReport(emptyRecallReport('本轮尚无已记录的往事可查'), latestUser);
     return;
   }
+  if (cfg.recordEngine !== 'classic-summary' && !cfg.moduleSend.recall) {
+    stageReport(emptyRecallReport('模块发送已关闭本轮相关往事'), latestUser);
+    return;
+  }
   if (!cfg.vectorEnabled && !cfg.llmRecallEnabled) {
     stageReport(cfg.algoRecallEnabled ? computeLocalAlgoRecallDebug(archive, fullChat, latestUser)
       : emptyRecallReport('本轮未启用召回'), latestUser);
@@ -4419,7 +4445,7 @@ function registerStarMemMacros(c: Any): void {
     c.registerMacro(
       'starmem_state',
       () => (isStarMemActiveNow() ? computeCurrentStarMemPreview().statePrompt : ''),
-      '星港·星忆：已归档与未归档楼层交界处的舞台、知情与人物状态快照块（连续多轮恒定保缓存）',
+      '星港·星忆：上次总结时的剧情与人物近况，默认放在已总结的聊天后面',
     );
     c.registerMacro(
       'starmem_recall',

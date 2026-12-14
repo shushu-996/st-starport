@@ -7,7 +7,7 @@ import {
   type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { API_SOURCES, COMMON_API_SOURCE_COUNT, getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
-import { ApiDialog } from './ApiV5Parts';
+import { ApiChoiceField, ApiDialog } from './ApiV5Parts';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
 
 const EXAMPLES = [
@@ -16,10 +16,12 @@ const EXAMPLES = [
   'https://relay.example.com/v1 a8f9e2c4b6d103948576a1b2c3d4e5f6 gemini-2.5-pro',
 ];
 
-export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved, studioDirector, onStudioDelete, purpose }: {
+export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved, onStored, searchable = Boolean(onStored), studioDirector, onStudioDelete, purpose }: {
   purpose?: SharedUse;
   studioDirector?: boolean; onStudioDelete?: () => Promise<void>;
   initial?: Partial<ApiVaultEntry>; mode?: ApiMode; onClose: () => void;
+  searchable?: boolean;
+  onStored?: (entry: ApiVaultEntry) => void;
   onSaved?: (entry: ApiVaultEntry, key: string) => void | Promise<void>;
   onApplyMvu?: (entry: ApiVaultEntry, key: string) => void | Promise<void>;
 }) {
@@ -97,6 +99,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         if (apply && onApplyMvu) await onApplyMvu(saved, entry.apiKey);
         else if (apply && !await applyApiVaultEntry(saved, entry.apiKey)) throw new Error('已存入酒馆，但无法切换当前主连接。');
         await onSaved?.(saved, entry.apiKey);
+        onStored?.(saved);
         toast('success', chat ? '已保存到酒馆' : '已保存到 Luker');
         onClose();
       } else {
@@ -120,11 +123,13 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
 
   const sourceOption = (source: typeof def) => <option key={source.value} value={source.value}>{source.label}</option>;
   const modeName = mode === 'embed' ? '嵌入配置' : '重排序配置';
-  const sourceSelect = <select class={studioDirector ? 'sp-im-input' : undefined} value={entry.source} onChange={(event) => {
-    patch({ source: event.currentTarget.value, apiKey: '', secretId: undefined, url: '', model: '',
+  const chooseSource = (source: string) => {
+    patch({ source, apiKey: '', secretId: undefined, url: '', model: '',
       azureDeployment: undefined, azureApiVersion: undefined, workersAccountId: undefined });
     setVisible(false);
-  }}>
+  };
+  const sourceSelect = <select class={studioDirector ? 'sp-im-input' : undefined} value={entry.source}
+    onChange={event => chooseSource(event.currentTarget.value)}>
     {!sourceSupported && <option value={entry.source} disabled>{def.label}</option>}
     {chat ? <>
       <optgroup label="常用来源">{sources.filter((source) => API_SOURCES.indexOf(source) < COMMON_API_SOURCE_COUNT).map(sourceOption)}</optgroup>
@@ -214,7 +219,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   return (
     <ApiDialog title={`${entry.id ? '编辑' : '新建'}${chat ? ' API 配置' : modeName}`} onClose={onClose} busy={Boolean(busy)}
       footer={<><button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
-        <button type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : onSaved ? '存入酒馆并选用' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
+        <button type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : onStored ? '保存并返回星忆' : onSaved ? '存入酒馆并选用' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
       <fieldset class="stm-api-v5-fields stm-api-v5-editor" disabled={Boolean(busy)}>
         {onSaved && <small>存入酒馆原生连接库，已填密钥会一起保存。所有引用此连接的功能都会跟随修改。</small>}
         <div class="stm-api-v5-smart">
@@ -226,9 +231,10 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         </div>
         <label>{chat ? '连接名称' : '配置名称'}<input value={entry.name} onInput={(event) => patch({ name: event.currentTarget.value })} /></label>
         <div class={chat ? 'stm-api-v5-form-grid' : ''}>
-          <label>{chat ? '聊天补全来源' : '服务来源'}
-            {sourceSelect}
-          </label>
+          {searchable ? <div class="stm-api-v5-field">
+            <b>{chat ? '聊天补全来源' : '服务来源'}</b>
+            <ApiChoiceField title="服务来源" options={sources} value={entry.source} placeholder={def.label} onPick={chooseSource}/>
+          </div> : <label>{chat ? '聊天补全来源' : '服务来源'}{sourceSelect}</label>}
           {chat && <label>分组标签<input value={entry.group} placeholder="Claude / Gemini / DeepSeek" onInput={(event) => patch({ group: event.currentTarget.value })} /></label>}
         </div>
         {def.urlMode !== 'hidden' && <label>{def.urlMode === 'required' ? '接口地址（必填）' : '反代地址（选填，留空直连官方）'}
@@ -265,13 +271,16 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           <input id={`${fieldId}-model`} value={entry.model} placeholder={def.defaultModel ? `默认：${def.defaultModel}` : '输入或点右侧拉取'}
             onInput={(event) => patch({ model: event.currentTarget.value })} />
         </div>
-        {models.length > 0 && <select aria-label="已拉取的模型" value={entry.model} onChange={(event) => patch({ model: event.currentTarget.value })}>
+        {models.length > 0 && (searchable
+          ? <ApiChoiceField title="已拉取的模型" options={models.map(value => ({ value, label: value }))}
+              value={entry.model} placeholder={`从 ${models.length} 个模型中选择`} onPick={model => patch({ model })}/>
+          : <select aria-label="已拉取的模型" value={entry.model} onChange={(event) => patch({ model: event.currentTarget.value })}>
           {!models.includes(entry.model) && <option value={entry.model}>从已拉取的模型中选择</option>}
           {models.map((model) => <option key={model} value={model}>{model}</option>)}
-        </select>}
+        </select>)}
         {status && <p class={`stm-api-v5-feedback ${status.error ? 'is-error' : 'is-success'}`}
           role={status.error ? 'alert' : 'status'}>{status.text}</p>}
-        {chat && !onSaved && <div class="stm-api-v5-divider">
+        {chat && !onSaved && !onStored && <div class="stm-api-v5-divider">
           <label class="stm-api-v5-between"><b>{onApplyMvu ? '保存后立即应用到 MVU 副 API' : '保存后立即切换为当前主连接'}</b>
             <input type="checkbox" checked={apply} onChange={(event) => setApply(event.currentTarget.checked)} />
           </label>

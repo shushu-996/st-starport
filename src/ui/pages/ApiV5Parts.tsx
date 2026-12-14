@@ -1,7 +1,7 @@
 import { SearchField } from '../SearchField';
 import { useCardOverlay } from './CardLocalNav';
 import { type ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 
 export function ApiSearch({ value, onChange, placeholder, disabled = false }: {
@@ -45,4 +45,44 @@ export function ApiDialog({ title, children, footer, onClose, busy = false, head
   );
   return createPortal(host ? <div ref={backdrop} class="stm-card-local-overlay"
     onClick={e => { if (!busy && e.currentTarget === e.target) onClose(); }}>{node}</div> : node, host ?? document.body);
+}
+
+/** Keep the editor mounted while browsing long source and model lists. */
+export function ApiChoiceField({ title, options, value, placeholder, onPick }: {
+  title: string;
+  options: readonly { value: string; label: string }[];
+  value: string;
+  placeholder?: string;
+  onPick: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const selected = options.find(o => o.value === value);
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  };
+  const terms = query.trim().normalize('NFKC').toLowerCase().split(/\s+/);
+  const results = open ? options.filter(o => {
+    const text = (o.label + ' ' + o.value).normalize('NFKC').toLowerCase();
+    return terms.every(q => text.includes(q));
+  }) : [];
+  return <>
+    <button class="mem-api-choice" type="button" ref={trigger} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={title + '，' + (selected?.label || placeholder || value)} onClick={() => setOpen(true)}>
+      <span>{selected?.label || placeholder || value}</span><span aria-hidden="true">›</span>
+    </button>
+    {open && <ApiDialog title={title} onClose={close}>
+      {options.length > 5 && <ApiSearch value={query} onChange={setQuery} placeholder={'搜索' + title}/>}
+      <div class="mem-api-results">
+        {results.map(o => <button key={o.value} class="mem-api-choice" type="button" aria-pressed={o.value === value}
+          onClick={() => { if (o.value !== value) onPick(o.value); close(); }}>
+          <span>{o.label}</span>{o.value === value && <span aria-hidden="true">✓</span>}
+        </button>)}
+        {!results.length && <p role="status" class="stm-api-v5-empty">没有匹配项，换个关键词试试。</p>}
+      </div>
+    </ApiDialog>}
+  </>;
 }

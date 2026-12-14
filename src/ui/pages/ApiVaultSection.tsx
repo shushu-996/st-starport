@@ -14,7 +14,7 @@ import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { useCardLocal } from './CardLocalNav';
 import { ApiMvuPicker, useMvuApiEntry } from './ApiMvuPicker';
 import { ApiV5Editor } from './ApiV5Editor';
-import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { ApiChoiceField, ApiDialog, ApiSearch } from './ApiV5Parts';
 import { RspChevron } from './rspShared';
 
 const MODE_NAMES = { cc: '对话', embed: '嵌入', rerank: '重排序' } as const;
@@ -35,18 +35,25 @@ function Plug({ active = false }: { active?: boolean }) {
   </span>;
 }
 
-export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvuApplied }: {
+type VaultProps = {
+  libraryOnly?: undefined;
   globalModel: ModelChoice | null;
   onModelPick: () => void;
   onCardBinding: (avatar: string) => void;
   onMvuApplied: () => void;
-}) {
+} | {
+  libraryOnly: ApiMode;
+  onStored: (entry: ApiVaultEntry) => void;
+};
+
+export function ApiVaultSection(props: VaultProps) {
+  const { libraryOnly } = props;
   const local = useCardLocal();
   void apiLiveTick.value;
-  const [mode, setMode] = useState<ApiMode>('cc');
+  const [mode, setMode] = useState<ApiMode>(libraryOnly ?? 'cc');
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
-  const [sort, setSort] = useState(() => getApiLibrarySort('cc'));
+  const [sort, setSort] = useState(() => getApiLibrarySort(libraryOnly ?? 'cc'));
   const [page, setPage] = useState(1);
   const [editingList, setEditingList] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -83,6 +90,10 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   useEffect(() => { setPage(1); }, [query, group, sort, mode]);
 
+  function changeSort(choice: ApiLibrarySort) {
+    setSort(choice);
+    setApiLibrarySort(mode, choice);
+  }
   function selectMode(next: ApiMode) {
     setMode(next); setQuery(''); setGroup(''); setSort(getApiLibrarySort(next)); setSelected([]); setEditingList(false);
   }
@@ -146,7 +157,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
   }
 
   return <section class="stm-api-v5">
-    {(!local || isLukerApiHost()) && <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="连接类型">
+    {!libraryOnly && (!local || isLukerApiHost()) && <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="连接类型">
       {isLukerApiHost() && (['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
         aria-selected={mode === value} onClick={() => selectMode(value)}>
         {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
@@ -155,7 +166,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         原生面板 ↗
       </button>}
     </div>}
-    {chat ? <div class="stm-api-v5-card">
+    {!libraryOnly && (chat ? <div class="stm-api-v5-card">
       <div class="stm-api-v5-live">
         <Plug active />
         <div class="stm-api-v5-info">
@@ -172,17 +183,17 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
       {connectionResult && <p class={`stm-api-v5-feedback ${connectionResult.error ? 'is-error' : 'is-success'}`}
         role={connectionResult.error ? 'alert' : 'status'}>{connectionResult.text}</p>}
       {chatEnabled ? <>
-        <button type="button" class="stm-api-v5-model-line" onClick={onModelPick}>
-          <span>全局模型</span><b>{globalModel?.model || '未指定模型'}</b><small class="stm-inline-chev-text">换模型<RspChevron size={12} /></small>
+        <button type="button" class="stm-api-v5-model-line" onClick={props.onModelPick}>
+          <span>全局模型</span><b>{props.globalModel?.model || '未指定模型'}</b><small class="stm-inline-chev-text">换模型<RspChevron size={12} /></small>
         </button>
         {hold !== null && modelHolder() === 'card' && card?.avatar && <div class="stm-api-v5-lock stm-api-v5-between">
           <small>「{hold}」用专属模型，换别的角色才生效</small>
-          <button type="button" class="link" onClick={() => onCardBinding(String(card.avatar))}>去改本卡 ›</button>
+          <button type="button" class="link" onClick={() => props.onCardBinding(String(card.avatar))}>去改本卡 ›</button>
         </div>}
       </> : <small class="stm-api-v5-caption">切回聊天补全后可修改 API 配置。</small>}
     </div> : <p class="stm-api-v5-caption">{mode === 'embed'
       ? '供向量存储、记忆图等插件选用，不影响当前聊天连接'
-      : '供向量检索、记忆重排等插件选用，不影响当前聊天连接'}</p>}
+      : '供向量检索、记忆重排等插件选用，不影响当前聊天连接'}</p>)}
 
     {chat && chatEnabled && legacy.length > 0 && <div class="stm-api-v5-note stm-api-v5-between">
       <span>发现 {legacy.length} 条旧版 API 配置</span><button type="button" class="link" onClick={() => setDialog({ type: 'legacy' })}>导入 ›</button>
@@ -201,15 +212,20 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
       </header>
       <ApiSearch value={query} onChange={setQuery} placeholder="搜索连接名称、模型或地址…" />
       <div class="stm-api-v5-between stm-api-v5-filters">
+        {libraryOnly ? <>
+          <ApiChoiceField title="分组" value={group} onPick={setGroup}
+            options={[{ value: '', label: '全部分组' }, ...groupNames.map(value => ({ value, label: value }))]}/>
+          <ApiChoiceField title="排序" value={sort} options={[
+            { value: 'default', label: '默认排序' }, { value: 'name', label: '按名称' }, { value: 'recent', label: '最近使用' },
+          ]} onPick={choice => changeSort(choice as ApiLibrarySort)}/>
+        </> : <>
         <select value={group} aria-label="分组" onChange={(event) => setGroup(event.currentTarget.value)}>
           <option value="">全部分组</option>{groupNames.map((name) => <option key={name}>{name}</option>)}
         </select>
-        <select value={sort} aria-label="排序" onChange={(event) => {
-          const choice = event.currentTarget.value as ApiLibrarySort;
-          setSort(choice); setApiLibrarySort(mode, choice);
-        }}>
+        <select value={sort} aria-label="排序" onChange={event => changeSort(event.currentTarget.value as ApiLibrarySort)}>
           <option value="default">默认排序</option><option value="name">按名称</option><option value="recent">最近使用</option>
         </select>
+        </>}
       </div>
       {editingList && <div class="stm-api-v5-between stm-api-v5-note">
         <small>选择要删除的 API 配置</small>
@@ -225,7 +241,7 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
           <Plug active={current} />
           <button type="button" class="stm-api-v5-info stm-api-v5-row-button" disabled={!writable || busy}
             onClick={() => editingList ? !current && toggle(entry.id)
-              : chat ? void run(() => selectConnection(entry)) : setDialog({ type: 'edit', entry })}>
+              : chat && !libraryOnly ? void run(() => selectConnection(entry)) : setDialog({ type: 'edit', entry })}>
             <b>{entry.name}</b><small>{[entry.model, entry.group].filter(Boolean).join(' · ')}</small>
           </button>
           {current && <span class="stm-api-v5-active">使用中</span>}
@@ -252,13 +268,15 @@ export function ApiVaultSection({ globalModel, onModelPick, onCardBinding, onMvu
         <button type="button" class="danger" onClick={() => setDialog({ type: 'delete', ids: selected })}>删除</button>
       </div>
     </div>}
-    {dialog?.type === 'edit' && <ApiV5Editor initial={dialog.entry} mode={mode} onClose={close} />}
-    {dialog?.type === 'mvu' && <ApiMvuPicker initial={dialog.entry} onClose={close} onApplied={onMvuApplied} />}
+    {dialog?.type === 'edit' && <ApiV5Editor initial={dialog.entry} mode={mode} onClose={close}
+      purpose={libraryOnly === 'cc' ? 'director' : undefined}
+      onStored={libraryOnly ? props.onStored : undefined} />}
+    {!libraryOnly && dialog?.type === 'mvu' && <ApiMvuPicker initial={dialog.entry} onClose={close} onApplied={props.onMvuApplied} />}
     {dialog?.type === 'more' && <ApiDialog title={dialog.entry.name} onClose={close} busy={busy}>
       <div class="stm-api-v5-menu">
         <button type="button" onClick={() => setDialog({ type: 'edit', entry: dialog.entry })}>{chat ? '编辑 API 配置' : '编辑配置'}</button>
-        {chat && sharedUrl(dialog.entry,'director') && <button type="button" disabled={busy} onClick={() => void run(async () => {
-          if (await useMvuApiEntry(dialog.entry)) { close(); onMvuApplied(); }
+        {!libraryOnly && chat && sharedUrl(dialog.entry,'director') && <button type="button" disabled={busy} onClick={() => void run(async () => {
+          if (await useMvuApiEntry(dialog.entry)) { close(); props.onMvuApplied(); }
           else if (sharedUrl(dialog.entry,'director')) {
             setDialog({ type: 'mvu', entry: dialog.entry });
           }

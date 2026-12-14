@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.2-test.207.js",
-  "css": "dist/style-3.5.2-test.207.css",
+  "js": "dist/entry-3.5.2-test.211.js",
+  "css": "dist/style-3.5.2-test.211.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.2-test.207",
+  "version": "3.5.2-test.211",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆时间树能搜索和翻页，注入预览更清楚；可按角色卡保存清洗方案，选择发送哪些记忆，保留最近一轮召回。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆可以单独调整记忆位置，或一次全放在聊天前。默认沿用原布局。省流、发送位置、预设与宏分开设置，模型和召回连接支持搜索，管理后原路返回。"
 }

@@ -1,3 +1,4 @@
+import { mergeMemorySlots, normalizeModuleLayout, type ModuleLayout, type MemoryLayoutPlan, type PlacementKey, type PlacedMemory } from './starmemPlacement';
 import { stripStarMemDetailsByTitle } from './starmemDetailFilter';
 /**
  * 星港 · 星忆（StarMem）核心纯逻辑引擎（零 DOM 依赖，前后端通用）：
@@ -48,7 +49,7 @@ export type StarMemDetailLevel = 'concise' | 'standard' | 'detailed';
 export type StarMemInjectionMode = 'auto' | 'macro-only';
 export type StarMemInjectionRole = 'system' | 'user';
 export type StarMemDynamicSplitMode = 'auto-seam' | 'merged-tail';
-export const STAR_MEM_SEND_MODULES = ['stage','milestones','characterState','relationships','characterMemories','timeline','threads'] as const;
+export const STAR_MEM_SEND_MODULES = ['stage','milestones','characterState','relationships','characterMemories','timeline','threads','recall'] as const;
 export type StarMemSendModule = typeof STAR_MEM_SEND_MODULES[number];
 export type StarMemModuleSend = Record<StarMemSendModule, boolean>;
 function normalizeStarMemModuleSend(raw?: Partial<StarMemModuleSend>): StarMemModuleSend {
@@ -271,6 +272,7 @@ export interface StarMemConfig extends StarMemFilterSettings {
   statePlacement: StarMemStatePlacement;
   stateDepth: number;
   moduleSend: StarMemModuleSend;
+  moduleLayout: ModuleLayout;
   /** 是否注入冻结的长期时间线归档块（置于顶部提示词区，每满 epochSize 条才滚动更新一次） */
   enableStaticEpoch: boolean;
   epochSize: number;
@@ -397,6 +399,7 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     statePlacement: 'auto-seam',
     stateDepth: 1,
     moduleSend: normalizeStarMemModuleSend(),
+    moduleLayout: normalizeModuleLayout(),
     enableStaticEpoch: true,
     epochSize: 12,
     maxMemoriesPerChar: 5,
@@ -500,6 +503,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     dynamicSplitMode: raw.dynamicSplitMode === 'merged-tail' ? 'merged-tail' : 'auto-seam',
     dynamicDepth: Math.max(0, Math.min(9999, Number.isFinite(Number(raw.dynamicDepth)) ? Math.round(Number(raw.dynamicDepth)) : 1)),
     moduleSend: normalizeStarMemModuleSend(raw.moduleSend),
+    moduleLayout: normalizeModuleLayout(raw.moduleLayout),
     statePlacement: raw.statePlacement === 'before-chat' || raw.statePlacement === 'fixed-depth' ? raw.statePlacement : 'auto-seam',
     stateDepth: typeof raw.stateDepth === 'number' && Number.isFinite(raw.stateDepth)
       ? Math.max(0, Math.min(9999, Math.round(raw.stateDepth))) : 1,
@@ -4169,6 +4173,7 @@ export function filterKnowingForPresent(
 }
 
 export interface AssembledStarMemInjection {
+  placedMemory?: PlacedMemory[];
   /** 置于顶部 System 提示词区、连续多轮字节级恒定不动的长期纪要块（保护前缀缓存） */
   staticPrompt: string;
   /** 置于「已归档与未归档可见聊天楼层交界处」的归档状态快照（在两次后台记录之间与本轮输入/最新楼层完全解耦，字节级恒定保前缀缓存且顺叙不穿越） */
@@ -4271,7 +4276,7 @@ export function computeStarMemArchiveSeamDepth(opts: {
       totalVisibleCount,
       seamAfterFloor: null,
       seamBeforeFloor: null,
-      positionSummary: '待生成首份记录后自动定位到归档交界处',
+      positionSummary: '第一次总结后，会放在已总结的聊天后面',
     };
   }
 
@@ -4279,13 +4284,13 @@ export function computeStarMemArchiveSeamDepth(opts: {
   const effectiveExtensionDepth = Math.min(seamDepth, Math.max(0, totalVisibleCount));
   let positionSummary = '';
   if (seamAfterFloor !== null && seamBeforeFloor !== null) {
-    positionSummary = `已归档与未归档交界处：#${seamAfterFloor} 与 #${seamBeforeFloor} 楼之间（自动 @Depth ${effectiveExtensionDepth}，随新楼层同步移动保缓存）`;
+    positionSummary = `第 ${seamAfterFloor} 楼之后、第 ${seamBeforeFloor} 楼之前`;
   } else if (seamAfterFloor === null && seamBeforeFloor !== null) {
-    positionSummary = `可见聊天历史最顶部：紧接未归档 #${seamBeforeFloor} 楼之前（自动 @Depth ${effectiveExtensionDepth}，已归档 ≤#${watermark} 楼已隐藏）`;
+    positionSummary = `第 ${seamBeforeFloor} 楼之前（已总结的聊天都已隐藏）`;
   } else if (seamAfterFloor !== null) {
-    positionSummary = `已归档末尾交界处：紧接 #${seamAfterFloor} 楼之后（发送新消息时自动处于交界深度并随新楼层移动保缓存）`;
+    positionSummary = `第 ${seamAfterFloor} 楼之后，新消息会接在后面`;
   } else {
-    positionSummary = `归档交界处（截至 #${watermark} 楼）`;
+    positionSummary = `已总结到第 ${watermark} 楼，当前没有可见的聊天`;
   }
 
   return {
@@ -4352,6 +4357,7 @@ export function buildStarMemInjectionPrompts(
     userName: string;
     mainCharName: string;
     latestUserInput: string;
+    layout?: MemoryLayoutPlan;
     /** 近 2 轮非系统对话（供零 LLM 混合算法召回做指代消解与上下文门控） */
     recentTurns?: readonly StarMemAlgoQueryTurn[];
     /** 当前聊天最新消息楼层号（用于标注「尚未入档的最新对话以原文为准」及跳过刚聊过的末尾原文楼层） */
@@ -4394,7 +4400,7 @@ export function buildStarMemInjectionPrompts(
   };
   let effectiveSemanticScores = opts.semanticScores;
   let prefilteredSemanticPool: StarMemVectorDoc[] | null = null;
-  if (!effectiveSemanticScores && opts.config.algoRecallEnabled && opts.latestUserInput.trim()) {
+  if (sends('recall') && !effectiveSemanticScores && opts.config.algoRecallEnabled && opts.latestUserInput.trim()) {
     prefilteredSemanticPool = filterStarMemVectorDocsForScene(
       archive,
       recallDocs(),
@@ -4473,7 +4479,7 @@ export function buildStarMemInjectionPrompts(
     .filter(Boolean)
     .join(' ');
 
-  const hasSemantic = Boolean(effectiveSemanticScores && effectiveSemanticScores.size > 0);
+  const hasSemantic = sends('recall') && Boolean(effectiveSemanticScores && effectiveSemanticScores.size > 0);
   const semanticPool: StarMemVectorDoc[] = hasSemantic
     ? (prefilteredSemanticPool ??
       filterStarMemVectorDocsForScene(
@@ -4505,6 +4511,7 @@ export function buildStarMemInjectionPrompts(
   };
 
   interface AssembledStateSnapshot {
+    parts?: PlacedMemory[];
     sealText: string;
     bodySections: string[];
     usedKeys: Set<string>;
@@ -4522,7 +4529,10 @@ export function buildStarMemInjectionPrompts(
   }
 
   // 第一部分：拼装「归档状态快照」（置于已归档与未归档楼层交界处，与本轮输入和最新楼层完全无关，100% 稳定命中前缀缓存）
-  const assembleStateWithTier = (q: DynamicInjectionTierQuotas): AssembledStateSnapshot => {
+  const layout = isClassicMode ? undefined : opts.layout;
+  const moduleEnabled = sends;
+  const assembleStateGroup = (q: DynamicInjectionTierQuotas, keys?: Set<PlacementKey>): AssembledStateSnapshot => {
+    const sends = (key: StarMemSendModule) => moduleEnabled(key) && (!keys || keys.has(key));
     const bodySections: string[] = [];
     const usedKeys = new Set<string>();
     const markMems = (owner: string, mems: readonly StarMemCharacterMemory[]) => {
@@ -4531,6 +4541,9 @@ export function buildStarMemInjectionPrompts(
 
     const sealText = (() => {
       if (isClassicMode || archive.lastRecordedFloor <= 0) return '';
+      if (keys) {
+        return `截至第 #${archive.lastRecordedFloor} 楼，后续变化以最新对话为准。`;
+      }
       return summaryOnly
         ? `基准说明：以下剧情纪要截至第 #${archive.lastRecordedFloor} 楼（此后尚未入档的最新对话紧接在本快照下方，近期地点转移与突发变化一律以下方最新对话原文为准）；实时人物状态与数值以卡片原生状态栏及最新对话为准。`
         : `基准说明：以下档案截至第 #${archive.lastRecordedFloor} 楼（此后尚未入档的最新对话紧接在本快照下方，近期地点转移与突发变化一律以下方最新对话原文为准）；过往态度与状态仅作背景快照参考，绝非本轮关系上限或行动禁令，当前明确剧情推进优先。`;
@@ -4570,7 +4583,7 @@ export function buildStarMemInjectionPrompts(
       }
 
     // 2. 在场角色与主控的基准知情隔离表（防开天眼）
-    if (q.knowingRows > 0) {
+    if (q.knowingRows > 0 && (!keys || keys.has('knowing'))) {
       const relevantKnowing = filterKnowingForPresent(
         archive.knowing,
         [...activeChars, ...(userClean ? [userClean] : [])],
@@ -4591,7 +4604,7 @@ export function buildStarMemInjectionPrompts(
     }
 
     // 3. 在场人物与主控基准状态档案 + 静态离场名录
-    if (!summaryOnly) {
+    if (!summaryOnly && (sends('characterState') || sends('relationships') || sends('characterMemories'))) {
       const userRec = userClean ? archive.characters[userClean] : undefined;
       if (userRec) {
         const uLines: string[] = [];
@@ -4661,8 +4674,10 @@ export function buildStarMemInjectionPrompts(
         bodySections.push(`<在场人物状态与记忆>\n${charBlocks.join('\n\n')}\n</在场人物状态与记忆>`);
       }
 
-      if (q.offStageRosterCap > 0) {
-        const rosterCandidates = allOffStage.filter(r=>(sends('characterState') && r.identity) || (sends('relationships') && r.attitudeToUser)).slice(0, q.offStageRosterCap);
+      if (q.offStageRosterCap > 0 && (sends('characterState') || sends('relationships'))) {
+        // Keep the same roster across groups, even when identity and attitude are sent separately.
+        const rosterCandidates = allOffStage.filter(r=>(moduleEnabled('characterState') && r.identity) || (moduleEnabled('relationships') && r.attitudeToUser))
+          .slice(0, q.offStageRosterCap).filter(r=>(sends('characterState') && r.identity) || (sends('relationships') && r.attitudeToUser));
         if (rosterCandidates.length > 0) {
           const rosterLines = rosterCandidates.map((r) => {
             const brief = [sends('characterState') && r.identity, sends('relationships') && r.attitudeToUser ? `对${opts.userName || '玩家'}：${r.attitudeToUser}` : '']
@@ -4695,7 +4710,7 @@ export function buildStarMemInjectionPrompts(
           bodySections.push(`<早期章节卷宗>\n${chLines.join('\n')}\n</早期章节卷宗>`);
         }
       }
-    } else if (staticPrompt) {
+    } else if (staticPrompt && sends('timeline')) {
       for (const ch of archive.chapters) usedKeys.add(`ch:${ch.id}`);
       for (const ev of archive.timeline) {
         if (ev.floor <= archive.frozenThroughFloor) usedKeys.add(`tl:${ev.id}`);
@@ -4711,7 +4726,7 @@ export function buildStarMemInjectionPrompts(
       bodySections.push(`<早期章节卷宗>\n${chLines.join('\n')}\n</早期章节卷宗>`);
     }
 
-    const unfrozenTimeline = isClassicMode
+    const unfrozenTimeline = !sends('timeline') ? [] : isClassicMode
       ? archive.timeline.filter((t) => isClassicFloorHidden(t.floor))
       : opts.config.enableStaticEpoch
         ? archive.timeline.filter((t) => t.floor > archive.frozenThroughFloor)
@@ -4784,6 +4799,24 @@ export function buildStarMemInjectionPrompts(
     };
   };
 
+  // Partition before rendering, so arbitrary user text cannot split a module or change its position.
+  const assembleStateWithTier = (q: DynamicInjectionTierQuotas): AssembledStateSnapshot => {
+    if (!layout) return assembleStateGroup(q);
+    const parts: PlacedMemory[] = [];
+    const bodySections: string[] = [];
+    const usedKeys = new Set<string>();
+    let tokens = 0;
+    for (const {keys, target} of layout.state) {
+      const group = assembleStateGroup(q, target.macro ? undefined : keys);
+      for (const key of group.usedKeys) usedKeys.add(key);
+      if (!group.prompt) continue;
+      parts.push({...target, text:group.prompt});
+      bodySections.push(...group.bodySections);
+      tokens += group.tokens;
+    }
+    return {parts, bodySections, usedKeys, tokens, sealText:'', prompt:parts.map(p=>p.text).join('\n\n')};
+  };
+
   // 第二部分：拼装「本轮实时往事召回」（置于生成近端浅深度 @Depth 1，仅承载本轮发言新触发的离场角色唤醒、增量知情与跨楼层召回；无命中时 0 Token）
   const assembleRecallWithTier = (
     rq: DynamicInjectionTierQuotas,
@@ -4796,6 +4829,9 @@ export function buildStarMemInjectionPrompts(
       for (const m of mems) usedKeys.add(`mem:${cleanCharacterName(owner)}:${m.id}`);
     };
 
+    if (!sends('recall')) {
+      return {bodySections, usedKeys, semanticKeys:[], fullCandidateSemCount:0, prompt:'', tokens:0};
+    }
     const hasLiveTurnSignal = Boolean(
       opts.latestUserInput.trim() || mentionedOffStage.length > 0 || hasSemantic,
     );
@@ -5110,12 +5146,18 @@ export function buildStarMemInjectionPrompts(
     }
   }
 
+  const placedMemory = layout ? mergeMemorySlots([
+    {...layout.archive, text:staticPrompt},
+    ...(stateRes.parts ?? []),
+    {...layout.recall, text:recallRes.prompt},
+  ]) : undefined;
   const lastSemanticKeys = recallRes.semanticKeys;
   const lastAllInjectedKeys = [
     ...new Set([...stateRes.usedKeys, ...recallRes.usedKeys, ...lastSemanticKeys]),
   ];
 
   return {
+    ...(placedMemory ? {placedMemory} : {}),
     staticPrompt,
     statePrompt: stateRes.prompt,
     recallPrompt: recallRes.prompt,
@@ -5126,7 +5168,7 @@ export function buildStarMemInjectionPrompts(
     dynamicTokens,
     activeCharacterNames: activeChars,
     ...(trimmedByBudget ? { trimmedByBudget: true } : {}),
-    ...(effectiveSemanticScores && effectiveSemanticScores.size > 0 ? { semanticHitCount: effectiveSemanticScores.size } : {}),
+    ...(hasSemantic && effectiveSemanticScores ? { semanticHitCount: effectiveSemanticScores.size } : {}),
     ...(lastSemanticKeys.length > 0 ? { semanticInjectedKeys: lastSemanticKeys } : {}),
     ...(lastAllInjectedKeys.length > 0 ? { allInjectedDocKeys: lastAllInjectedKeys } : {}),
   };
@@ -8488,6 +8530,9 @@ export function summarizeStarMemInjectedSections(
       chips.push({ id: 'stage', label: '当前舞台时空', block: 'dynamic' });
     }
 
+    if (extractXmlInnerBlock(dynamicPrompt, '重要约定与日程')) {
+      chips.push({ id: 'milestones', label: '重要约定与日程', block: 'dynamic' });
+    }
     const knowingCount =
       countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '信息知情边界')) +
       countDashBulletLines(extractXmlInnerBlock(dynamicPrompt, '信息知情边界·本轮补充'));
@@ -8496,6 +8541,8 @@ export function summarizeStarMemInjectedSections(
     }
 
     const userStateBody = extractXmlInnerBlock(dynamicPrompt, '主控角色既定状态与行动');
+    const personalCount = (dynamicPrompt.match(/^ +- \[#\d+\]/gm) ?? []).length;
+    if (personalCount) chips.push({ id: 'personal', label: '人物亲历 '+personalCount+' 条', count:personalCount, block:'dynamic' });
     const presentCharsCount = countBracketEntityBlocks(extractXmlInnerBlock(dynamicPrompt, '在场人物状态与记忆'));
     const wokeCharsCount = countBracketEntityBlocks(extractXmlInnerBlock(dynamicPrompt, '提及的离场人物参考'));
     const totalDetailedChars = (userStateBody ? 1 : 0) + presentCharsCount + wokeCharsCount;
@@ -8832,7 +8879,7 @@ export function upsertStarMemPresetEntries(
           }),
           makeEntry({
             identifier: STARMEM_PRESET_ID_STATE,
-            name: '【星忆】归档状态快照',
+            name: '【星忆】剧情与人物近况',
             content: '{{starmem_state}}',
             injection_position: 1,
             injection_depth: seamDepth,
@@ -8841,7 +8888,7 @@ export function upsertStarMemPresetEntries(
           }),
           makeEntry({
             identifier: STARMEM_PRESET_ID_RECALL,
-            name: '【星忆】本轮实时召回',
+            name: '【星忆】本轮相关往事',
             content: '{{starmem_recall}}',
             injection_position: 1,
             injection_depth: depth,

@@ -1,3 +1,5 @@
+import { planMemoryLayout } from "./starmemPlacement";
+import { computeStarMemArchiveSeamDepth } from "./starmem";
 import {describe,expect,it} from 'vitest';
 import {buildStarMemInjectionPrompts,createEmptyStarMemArchive,normalizeStarMemConfig,STAR_MEM_SEND_MODULES,type StarMemModuleSend} from './starmem';
 
@@ -63,4 +65,42 @@ describe('独立模块发送',()=>{
    const after=build(a,{...config({stage:false,milestones:false,timeline:false,characterState:false}),recordEngine:'classic-summary'});
    expect(after).toEqual(before);
  });
+});
+
+it('defaults to original routing, validates saved overrides, and keeps knowledge when recall is off',()=>{
+  const old=normalizeStarMemConfig({});
+  expect(old.moduleLayout).toEqual({enabled:false,allBeforeChat:false,slots:{}});
+  const cfg=normalizeStarMemConfig(JSON.parse('{"moduleLayout":{"enabled":true,"slots":{"stage":{"position":"fixed-depth","depth":-3},"bad":{},"timeline":{"position":"bogus"}}}}'));
+  expect(cfg.moduleLayout.slots).toEqual({stage:{position:'fixed-depth',depth:0}});
+  expect(normalizeStarMemConfig(JSON.parse(JSON.stringify(cfg))).moduleLayout).toEqual(cfg.moduleLayout);
+  const p=build(make(),config({recall:false}));
+  expect(p.recallPrompt).toBe('');
+  expect(p.statePrompt).toContain('只有甲知道桐木匣');
+  expect(p.semanticInjectedKeys).toBeUndefined();
+});
+
+it('keeps recall separate from the timeline, and never reintroduces disabled modules in a custom slot',()=>{
+  const a=make();
+  const cfg=config({relationships:false});
+  cfg.moduleLayout={enabled:true,allBeforeChat:false,slots:{
+    timeline:{position:'before-chat',depth:0},recall:{position:'fixed-depth',depth:2},
+  }};
+  const seam=computeStarMemArchiveSeamDepth({messages:Array.from({length:37},()=>({})),lastRecordedFloor:30});
+  const run=()=>buildStarMemInjectionPrompts(a,{
+    config:cfg, userName:'玩家',mainCharName:'甲', latestUserInput:'旧桥',latestChatFloor:36,
+    layout:planMemoryLayout(cfg,seam,{coversState:false,coversStatic:false,coversRecall:false}),
+    semanticDocs:[
+      {docKey:'raw:4:0',hash:4,kind:'raw',owner:'甲',floor:4,text:'旧桥的风很冷',presentAtTime:['甲']},
+      {docKey:'rel:甲:old',hash:2,kind:'rel-change',owner:'甲',floor:4,text:'一度敌对态度',relCertainty:'客观事实'},
+    ],
+    semanticScores:new Map([['raw:4:0',0.96],['rel:甲:old',0.98]]),
+  });
+  const slots=run().placedMemory!;
+  expect(slots.find(s=>s.position===0)?.text).toContain('处置风波事件');
+  expect(slots.find(s=>s.depth===2)?.text).toContain('旧桥的风很冷');
+  expect(slots.map(s=>s.text).join('')).not.toContain('一度敌对态度');
+  cfg.moduleSend.recall=false;
+  expect(run().placedMemory?.some(s=>s.text.includes('旧桥的风很冷'))).toBe(false);
+  cfg.moduleLayout.slots={};
+  expect(run().placedMemory).toBeUndefined();
 });
