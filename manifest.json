@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.3-test.214.js",
-  "css": "dist/style-3.5.3-test.214.css",
+  "js": "dist/entry-3.5.5-test.215.js",
+  "css": "dist/style-3.5.5-test.215.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.3-test.214",
+  "version": "3.5.5-test.215",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复预设正则无法保存、角色卡正则可能写入预设和部分脚本开关未等待保存的问题。正则与脚本支持多选 JSON 导入，预设列表按需读取。修复 Gemini 流式用量漏读和 TRT 非流式回复重复编号导致的漏记。用量明细区分接口返回的输入总数和按来源估算的用量。"
+  "stn_whats_new": "预设和世界书的排序管理页新增逐条 Token、启用合计、用量排序和下轮预览。世界书区分常驻与条件条目。修复保存世界书时可能遗漏角色过滤、编辑含逗号的正则关键词时错误拆分的问题。若旧版已覆盖保存过带角色限制的书，请对照备份检查。修复星绘与柏宝绘 R3 在同一楼层生图和盲盒回写时的冲突。"
 }

@@ -67,3 +67,4 @@ export function getWbViewUids(draft: {
   uidOrder: number[];
   previewOrderDir?: 'asc' | 'desc' | null;
 }, view?: 'stitch' | 'manage'): number[];
+export function ensureValidWorldbookObject(raw: unknown): { entries: Record<string, Record<string, unknown>>; [key: string]: unknown };

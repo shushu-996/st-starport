@@ -1253,11 +1253,15 @@ function syncSingleMessageDom(mesEl: Element): void {
   });
   clearMounts(mesText);
 
+  // 先清理旧挂载，再决定是否需要遍历正文。空楼仍要维护按钮和移除已失效的卡片。
+  const hasStatus = Boolean(generatingFloors.value[mesId] || floorErrors.value[mesId]);
+  const list = cfg.enabled ? readMessageIllustrations(message) : [];
+  if (!hasStatus && !list.length) return;
+
   const blocks = collectStoryParagraphBlocks(mesText);
   const paraTexts = blocks.map((el) => (el.textContent || '').trim());
 
   // 1) 同步整楼加载中 / 报错状态条（单图重绘已在对应 IllustCard 底部原位渲染，不再跑到整楼末尾；划线生图直接挂在所选段落下方）
-  const hasStatus = Boolean(generatingFloors.value[mesId] || floorErrors.value[mesId]);
   if (hasStatus) {
     const statusHost = document.createElement('div');
     statusHost.className = `${STATUS_MOUNT_CLS} stn-scope`;
@@ -1276,7 +1280,6 @@ function syncSingleMessageDom(mesEl: Element): void {
   }
 
   // 2) 同步本楼层的所有插图卡片（支持轻小说式正文原句下方精准内嵌）
-  const list = cfg.enabled ? readMessageIllustrations(message) : [];
   if (!list.length) {
     return;
   }

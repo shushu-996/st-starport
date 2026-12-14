@@ -841,7 +841,7 @@ export async function toggleSpeakChatFloor(
   if (!isStoryChatMessage(msg)) return;
   if (opts?.isAutoTrigger) {
     if (msg.is_user && !getTtsConfig().readUserMessages) return;
-    if (isErroredOrRateLimitedFloorMessage(msg, settings().thinkTags).blocked) return;
+    if (isErroredOrRateLimitedFloorMessage(msg, settings().thinkTags, 'tts').blocked) return;
   }
 
   const catalog = activeVoiceCatalog();

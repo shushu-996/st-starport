@@ -43,6 +43,7 @@ import {
   parseBonusLibraryBackup,
   parseSameRoundBonusEntries,
   pickBonusBoxStyle,
+  stripBaiBaiImageLines,
   stripLeakedDirectorComicTags,
   type BonusBoxThemePref,
   type BonusBuiltinCategoryId,
@@ -5961,7 +5962,7 @@ export async function generateSelectionPlanDrafts(opts: {
   const cardDesc = readCurrentCardDescForDirector();
   const worldInfoContext = await readFloorActivatedWorldInfo(opts.messageId);
   const renderedStory = readRenderedStoryTextForFloor(opts.messageId);
-  const effectiveStoryText = renderedStory || message.mes;
+  const effectiveStoryText = renderedStory || stripBaiBaiImageLines(message.mes);
 
   const dp = normalizeDirectorPresets(cfg.directorPresets);
   const reqMode = normalizeLegacyBuiltinModeId(opts.directorModeId || dp.activeModeId);
@@ -6439,7 +6440,7 @@ export async function generateIllustrationForMessage(
 
       checkLive();
       // 优先使用页面已渲染后的可见正文段落（已由酒馆和预设正则去掉了思考块、水印、状态栏与选项），与 DOM 挂载段落 100% 对齐
-      const effectiveStoryText = useBonusStoryMood ? (readRenderedStoryTextForFloor(messageId) || message.mes) : '';
+      const effectiveStoryText = useBonusStoryMood ? (readRenderedStoryTextForFloor(messageId) || stripBaiBaiImageLines(message.mes)) : '';
 
       const wantNlNow = cfg.backend === 'novelai' && cfg.naiNaturalLanguage && isNaiV4Family(cfg.naiModel);
       const bonusInstruction = isBonusDraw

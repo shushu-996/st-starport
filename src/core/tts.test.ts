@@ -11,6 +11,7 @@ import {
   type TtsCastRule,
 } from './tts';
 import { mergeStores } from './store';
+import { extractStoryBodyForDirector, isErroredOrRateLimitedFloorMessage } from './illust';
 
 const base = {
   defaultCharVoiceId: 'char-voice',
@@ -47,6 +48,14 @@ describe('星声 endpoint & config normalization', () => {
 });
 
 describe('星声 story cleaning', () => {
+  it('keeps pre-existing speech text and auto-read errors independent of R3 illustration filtering', () => {
+    const mes = '旧信。\n<bbi_image>429 Too Many Requests, rain<size>portrait</size></bbi_image>';
+    expect(cleanStoryForTts(mes)).toBe('旧信。\n429 Too Many Requests, rainportrait');
+    expect(isErroredOrRateLimitedFloorMessage({ mes }, undefined, 'tts')).toEqual({ blocked: true, reason: 'rate_limit_429' });
+    expect(extractStoryBodyForDirector(mes)).toBe('旧信。');
+    expect(isErroredOrRateLimitedFloorMessage({ mes }).blocked).toBe(false);
+  });
+
   it('strips thinking blocks, markdown links, images, emphasis and bare URLs', () => {
     const raw = '<thinking>内心推演</thinking>**他**走近。![图](https://a.com/x.png) 详见[这里](https://b.com) https://c.com/abc\n---\n“别动。”';
     const cleaned = cleanStoryForTts(raw);

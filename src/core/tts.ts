@@ -485,7 +485,7 @@ export function buildOpenAiSpeechEndpointUrl(rawUrl: string): string {
  * - 再剥离 Markdown 图片、超链接 URL、水平分割线、表格边框与星号强调包裹符，避免 TTS 读出 "星号星号" 或一长串网址。
  */
 export function cleanStoryForTts(rawText: string, extraThinkTags?: string[]): string {
-  const base = extractStoryBodyForDirector(rawText, extraThinkTags);
+  const base = extractStoryBodyForDirector(rawText, extraThinkTags, 'tts');
   if (!base) return '';
 
   let s = base;

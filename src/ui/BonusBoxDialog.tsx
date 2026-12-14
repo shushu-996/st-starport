@@ -25,6 +25,7 @@ import {
   saveBonusCastMemory,
   setCategoryAllBonusThemesEnabled,
   setSingleBonusThemeEnabled,
+  stripBaiBaiImageLines,
   toggleBonusCategoryPoolEnabled,
   type BonusApiMode,
   type BonusIllustrationMeta,
@@ -139,7 +140,8 @@ export default function BonusBoxDialog() {
       for (let i = chat.length - 1; i >= 0; i--) {
         const m = chat[i];
         if (!isStoryChatMessage(m)) continue;
-        const snippet = String(m.mes ?? '')
+        const text = stripBaiBaiImageLines(String(m.mes ?? ''));
+        const snippet = text
           .replace(/<[^>]+>/g, ' ')
           .replace(/\s+/g, ' ')
           .trim()
@@ -147,7 +149,7 @@ export default function BonusBoxDialog() {
         out.push({
           id: i,
           label: `#${i} ${m.name || (m.is_user ? '玩家' : '角色')} · ${snippet || '（无文字）'}`,
-          text: String(m.mes ?? ''),
+          text,
           isUser: Boolean(m.is_user),
         });
       }

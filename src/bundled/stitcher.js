@@ -1,3 +1,5 @@
+import { tokenPanel, mountTokenPanel, refreshTokenRows, watchEditorTokens } from './workbenchTokens';
+import { splitWorldKeys } from '../core/worldbookKeys';
 import { bindSearchInput } from '../core/searchInput';
 import { activateChatPreset } from '../st/presetSwitch';
 import { syncWorldInfoSelectElement } from '../st/worldInfoGlobal';
@@ -753,12 +755,14 @@ function openDraftContentEditor(item, title, draft, isCurrent, opts = {}) {
         <div class="st-ps-dialog-title" id="stm_ps_preset_content_title">${escapeHtml(title || '编辑条目')}</div>
         <button type="button" class="menu_button st-ps-btn-accent" data-preset-content-save>保存条目</button>
       </header>
+      <small class="st-ps-tk-editor"></small>
       <textarea class="text_pole st-ps-preset-content-text" aria-label="条目正文" spellcheck="false"></textarea>
       ${isWb ? '<div class="st-ps-dialog-wb-adv-host"></div>' : ''}
     </div>
   `;
   const field = dialog.querySelector('.st-ps-preset-content-text');
   field.value = originalValue;
+  watchEditorTokens(field, dialog.querySelector('.st-ps-tk-editor'));
 
   const advHost = isWb ? dialog.querySelector('.st-ps-dialog-wb-adv-host') : null;
   const renderDialogAdv = () => {
@@ -4930,10 +4934,7 @@ function normalizeStringArray(val) {
     return val.map((k) => String(k ?? '').trim()).filter(Boolean);
   }
   if (typeof val === 'string' && val.trim()) {
-    return val
-      .split(/[,，]/)
-      .map((k) => k.trim())
-      .filter(Boolean);
+    return splitWorldKeys(val);
   }
   return [];
 }
@@ -4979,6 +4980,8 @@ function normalizeSingleWorldbookEntry(rawEntry, fallbackUid = 0) {
   }
 
   return {
+    // Preserve native role/tag filters and host-specific fields outside the editor.
+    ...deepClone(r),
     uid,
     displayIndex,
     key,
@@ -5124,6 +5127,12 @@ function ensureValidWorldbookObject(rawObj) {
     });
   }
 
+  // Preserve book metadata only for actual world books, never copy an enclosing character card.
+  const root = rawObj?.value?.entries ? rawObj.value : rawObj;
+  if (root && !Array.isArray(root) && root.entries === rawEntries) {
+    const { entries, ...metadata } = root;
+    return { ...deepClone(metadata), entries: entriesOut };
+  }
   return { entries: entriesOut };
 }
 
@@ -5618,6 +5627,14 @@ function reconcileWbDraftWithLiveHost() {
     }
   }
 
+  // Uneditable fields may also have changed in the native drawer while this draft was open.
+  for (const [key, entry] of Object.entries(draftEntries)) {
+    const live = liveEntries[key];
+    if (!live || !snapEntries[key] || draft.stagedMeta.has(entry.uid)) continue;
+    if (Object.hasOwn(live, 'characterFilter')) entry.characterFilter = deepClone(live.characterFilter);
+    else delete entry.characterFilter;
+  }
+  draft.data = { ...latest, entries: draftEntries };
   draft.baseSnapshot = deepClone(latest);
   draft.hydrated = true;
 }
@@ -10418,6 +10435,21 @@ function renderDesktopManageWbRightPane({ draft, orderedItems, uidIndexMap, save
   `;
 }
 
+function connectTokenPanel(modal) {
+  if (!modal.querySelector('.st-ps-tokens')) return;
+  const world = state.manageDomain === 'worldbook';
+  const draft = world ? state.wbDraft : state.presetDraft;
+  if (!draft) return;
+  const rows = world ? inspectNormalizedWorldbook(draft.data, draft.uidOrder)
+    : extractPresetInspectItems(draft.data).filter(x => x.inOrder);
+  mountTokenPanel(modal, draft, rows, world);
+}
+
+function tokenRow(item) {
+  if (item.isPureMarker) return '';
+  return `<span class="st-ps-tk-row${item.enabled ? '' : ' is-off'}${item.constant === false ? ' is-key' : ''}" data-tk-id="${escapeAttr(String(item.identifier ?? item.uid))}"></span>`;
+}
+
 function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } = {}) {
   const desktopSplit = isDesktopSplitView();
   const isPreset = state.manageDomain === 'preset';
@@ -10596,6 +10628,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
                   ? `<button type="button" class="st-ps-inline-unsew-btn" data-action="unstitch-preset-batch" data-batch-id="${escapeAttr(savedBatch.batchId)}">拆回</button>`
                   : ''
             }
+            ${!organize ? tokenRow(item) : ''}
             ${renderManageSwitch('toggle-target-preset-enable', item.enabled, `data-item-id="${escapeAttr(item.identifier)}"`)}
             ${organize ? `<div class="st-ps-flat-step">
               ${renderManageAction('move-draft-preset-item', 'chevron-up', '上移', `data-dir="up" data-item-id="${escapeAttr(item.identifier)}" ${idx === 0 ? 'disabled' : ''}`, 'is-step')}
@@ -10696,6 +10729,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
                   </div>
                   <div class="st-ps-group-meta-row">
                     <span class="st-ps-meta-tag">#${firstRowNum}${firstRowNum === lastRowNum ? '' : `~${lastRowNum}`} · ${entry.items.length} 条</span>
+                    ${!organize ? `<span class="st-ps-tk-group" data-tk-group="${escapeAttr(JSON.stringify(entry.items.map(x => x.identifier)))}"></span>` : ''}
                     ${selInGrp > 0 ? `<span class="st-ps-staged-tag">已选${selInGrp}</span>` : ''}
                   </div>
                 </div>
@@ -10890,6 +10924,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
           </div>
         </div>
 
+        ${draft && !organize ? tokenPanel : ''}
         <div class="st-ps-flat-toolbar">
           ${toolbarHtml}
         </div>
@@ -11021,7 +11056,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
                   ${organize ? `<div class="st-ps-flat-step">
                     ${renderManageAction('move-draft-wb-item', 'chevron-up', '上移', `data-dir="up" data-uid="${item.uid}" ${idx === 0 ? 'disabled' : ''}`, 'is-step')}
                     ${renderManageAction('move-draft-wb-item', 'chevron-down', '下移', `data-dir="down" data-uid="${item.uid}" ${idx === orderedItems.length - 1 ? 'disabled' : ''}`, 'is-step')}
-                  </div>` : `${renderManageSwitch('toggle-target-wb-enable', item.enabled, `data-uid="${item.uid}"`)}
+                  </div>` : `${tokenRow(item)}${renderManageSwitch('toggle-target-wb-enable', item.enabled, `data-uid="${item.uid}"`)}
                     <button type="button" class="st-ps-flat-btn is-icon" data-action="toggle-target-wb-expand" data-uid="${item.uid}"
                       aria-expanded="${isExpanded}" aria-label="${isExpanded ? '收起' : '展开编辑'}"><i class="fa-solid fa-chevron-${isExpanded ? 'up' : 'right'}" aria-hidden="true"></i></button>`}
                 </div>
@@ -11128,6 +11163,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
         </div>
       </div>
 
+      ${draft && !organize ? tokenPanel : ''}
       <div class="st-ps-flat-toolbar">${toolbarHtml}
       </div>
 
@@ -11324,6 +11360,7 @@ function renderWorkbenchModal() {
     </div>
   `;
 
+  if (isManageView) connectTokenPanel(modal);
   modal.querySelectorAll('[data-scroll-id]').forEach((el) => {
     const key = el.getAttribute('data-scroll-id');
     if (savedScrolls.has(key)) {
@@ -14341,6 +14378,7 @@ function bindModalDelegatedEvents(modal) {
       state.manageWbSearchLimit += SEARCH_BATCH;
       const { listHtml } = renderStandaloneManagePaneHtml({ searchOnly: true, appendFrom });
       actionEl.outerHTML = listHtml;
+      refreshTokenRows(modal);
       return;
     }
     if (action === 'more-preset-matches') {
@@ -14348,6 +14386,7 @@ function bindModalDelegatedEvents(modal) {
       state.managePresetSearchLimit += SEARCH_BATCH;
       const { listHtml } = renderStandaloneManagePaneHtml({ searchOnly: true, appendFrom });
       actionEl.outerHTML = listHtml;
+      refreshTokenRows(modal);
       return;
     }
     if (action === 'more-picker-items') {
@@ -16358,6 +16397,7 @@ function bindModalDelegatedEvents(modal) {
       list.scrollTop = 0;
       pane.querySelector('.st-ps-flat-toolbar').innerHTML = toolbarHtml;
       list.innerHTML = listHtml;
+      refreshTokenRows(modal);
       return;
     }
     if (inputKey === 'insert-pos-picker-search') {
@@ -16629,7 +16669,10 @@ function bindModalDelegatedEvents(modal) {
         if (statsEl) statsEl.textContent = `${len} 字 · 约 ${estimatePromptTokens(target.value)} tokens`;
       }
     }
-    if (inputKey.startsWith('edit-draft-')) updateManageSaveButtons(modal);
+    if (inputKey.startsWith('edit-draft-')) {
+      updateManageSaveButtons(modal);
+      if (inputKey.endsWith('-content') || !modal.querySelector('[data-tk-next]:disabled')) connectTokenPanel(modal);
+    }
   });
 }
 
@@ -17074,4 +17117,4 @@ export async function openStandaloneStitcherModal(initialMode = 'preset', target
   await openWorkbenchModal(initialMode);
 }
 
-export { attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, extractWorldbookInspectItems, getWbViewUids, movePresetGroupBlock, stepPresetItemInGroupedOrder };
+export { ensureValidWorldbookObject, attachPromptIdsToTargetBaibaiGroup, buildPresetGroupingModel, detachPromptIdsFromTargetBaibaiGroup, dropPresetItemsIntoGroup, extractPresetInspectItems, extractWorldbookInspectItems, getWbViewUids, movePresetGroupBlock, stepPresetItemInGroupedOrder };
