@@ -234,6 +234,10 @@ export function updateStarMemConfig(
   ) {
     void syncCurrentChatClassicSummariesNow();
   }
+  if (prev.autoDream !== next.autoDream || prev.dreamIdleMinutes !== next.dreamIdleMinutes ||
+      prev.dreamFloorInterval !== next.dreamFloorInterval) {
+    scheduleIdleStarMemDream();
+  }
   bumpStarMem();
   return next;
 }
@@ -280,7 +284,8 @@ export function getActiveStarMemModelLabel(cfg = getStarMemConfig()): string {
   }
   const ep = resolveSubApiEndpoint(cfg.channelId);
   if (ep) {
-    return ep.model ? `${ep.label || '独立副模型'} · ${ep.model}` : ep.label || '独立副模型';
+    const label = ep.label || '独立副模型';
+    return ep.model && !label.endsWith(ep.model) ? [label, ep.model].join(' · ') : label;
   }
   const opts = listSubApiChannelOptions();
   const matched = opts.find((o) => o.id === cfg.channelId) ?? opts[0];
@@ -2185,7 +2190,8 @@ async function runStarMemDreamNow(opts: { manual?: boolean; silentToast?: boolea
 export function runStarMemDreamConsolidation(
   opts: { manual?: boolean; silentToast?: boolean } = {},
 ): Promise<boolean> {
-  return enqueueStarMemTask(() => runStarMemDreamNow(opts));
+  const chatKey = currentStarMemChatKey();
+  return enqueueStarMemTask(() => chatKey && chatKey === currentStarMemChatKey() ? runStarMemDreamNow(opts) : Promise.resolve(false));
 }
 
 export async function resetCurrentStarMemArchive(): Promise<void> {

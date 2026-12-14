@@ -1223,3 +1223,22 @@ describe('星忆提示词方案', () => {
     expect(normalizeStarMemConfig({ instructionPresets: JSON.parse('[{"key":"other","name":"a","text":"b"}]') }).instructionPresets).toEqual([]);
   });
 });
+
+describe('星忆工作台入口回归', () => {
+  it('手动睡眠整理仅有一个执行入口，档案管理与记忆设置都先显示设置', async () => {
+    const mod = 'node:fs';
+    const fs = (await import(/* @vite-ignore */ mod)) as { readFileSync:(p:URL,enc:string)=>string };
+    const source = fs.readFileSync(new URL('../ui/pages/StarMemoryPage.tsx', import.meta.url), 'utf8');
+    const panel = source.slice(source.indexOf('function DreamSettings('),source.indexOf('function MemFold('));
+    expect(source.match(/runStarMemDreamConsolidation\s*\(/g)).toHaveLength(1);
+    expect(panel).toContain('if (!confirming || !ready');
+    expect(panel).toContain('runStarMemDreamConsolidation({ manual: true })');
+    expect(panel).toContain('onClick={start}>确认整理');
+    expect(panel).toContain('setConfirming(false)}>取消');
+    for (const field of ['autoDream','dreamIdleMinutes','dreamFloorInterval']) {
+      expect(panel).toContain('cfg.'+field);
+    }
+    expect(source).toContain("onClick: () => setPanel('dream')");
+    expect(source).toContain("openDream={()=>setPanel('dream')}");
+  });
+});

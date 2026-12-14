@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.1-test.202.js",
-  "css": "dist/style-3.5.1-test.202.css",
+  "js": "dist/entry-3.5.1-test.203.js",
+  "css": "dist/style-3.5.1-test.203.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.1-test.202",
+  "version": "3.5.1-test.203",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 同步上游 3.5.1，星忆新增档案管理、分模块动画和提示词设置，修复平板右栏星绘留白。"
+  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆恢复星轨封面，重排记录时机与档案管理，睡眠整理可设置楼层和闲置时间，手动整理前须确认。"
 }
