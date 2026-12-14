@@ -322,17 +322,19 @@ export async function runImport(items: ImportItem[], hooks: {
   }
   for (const it of items.filter((i) => i.kind === 'theme')) {
     let name = '';
-    try { name = String(JSON.parse(await it.file.text()).name ?? ''); } catch { /* unreadable */ }
-    const has = () => !!name && [...document.querySelectorAll<HTMLOptionElement>('#themes option')].some((o) => o.value === name);
+    try { name = String(JSON.parse(await it.file.text()).name ?? '').trim(); } catch { /* unreadable */ }
+    const has = () => !!name && Array.from(document.querySelector<HTMLSelectElement>('#themes')?.options ?? [])
+      .some(o => (o.dataset.themeName || o.value) === name);
     if (has()) { toast('warning', `美化「${name}」没有导入，因为已经有一个同名的。要更新的话，先在「用户设置 › 界面主题」里删掉旧的。`, '导入'); done.push({ item: it, name: null }); continue; }
     if (!feed('ui_preset_import_file', [it.file], 'change')) { toast('error', `美化「${name || it.file.name}」没有导入。请切回原版界面，在「用户设置 › 界面主题」里导入。`, '导入'); break; }
     const t0 = Date.now();
     while (!has() && Date.now() - t0 < 15000) await wait(300);
-    if (has()) hooks.onThemeImported?.(name, Date.now());
-    if (has() && hasExtra(it)) hooks.saveSource('theme', name, { author: it.author.trim(), links: linksOf(it), notes: it.notes.trim() });
-    if (has() && it.activate) await hooks.useTheme(name);
-    if (has() && it.toCard) toCardTheme = name;
-    done.push({ item: it, name: has() ? name : null });
+    const imported = has();
+    if (imported) hooks.onThemeImported?.(name, Date.now());
+    if (imported && hasExtra(it)) hooks.saveSource('theme', name, { author: it.author.trim(), links: linksOf(it), notes: it.notes.trim() });
+    if (imported && it.activate) await hooks.useTheme(name);
+    if (imported && it.toCard) toCardTheme = name;
+    done.push({ item: it, name: imported ? name : null });
   }
   for (const it of items.filter((i) => i.kind === 'script')) {
     let name: string | null = null;

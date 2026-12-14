@@ -4,6 +4,8 @@
  * 工具箱、三栏界面和美化后的酒馆界面都用它。
  */
 import { signal } from '@preact/signals';
+import { stThemes, themesLoading, loadThemes, loadThemeDocument, themeDocument, watchThemeCatalogue } from './themeCatalog';
+export { stThemes, themesLoading, loadThemes, syncThemeCatalogue } from './themeCatalog';
 import { ctx, saveSettings, settings, toast, escHtml } from '../st/st';
 import { LOOK_COPY, LOOK_NAME } from '../ui/copy';
 import { quoteColor, type LookKind } from '../core/quote';
@@ -445,7 +447,7 @@ const WARN = LOOK_COPY.othersRisk;
 /** Before switching to a theme with its own CSS: say what to expect, with 「以后不再提醒」. */
 async function warnThirdParty(name: string): Promise<boolean> {
   if (settings().themeWarnOff) return true;
-  const t = stThemes.value.find((x) => x.name === name);
+  const t = await loadThemeDocument(stThemes.peek().find(x => x.name === name));
   if (t && !themeHasCss(t)) return true; // 只换颜色的主题不会和布局打架
   const c = ctx();
   if (!c.Popup || !c.POPUP_TYPE) return true;
@@ -467,7 +469,12 @@ export async function useStTheme(name: string): Promise<void> {
   const selection = ++themeSelection;
   if (!(await warnThirdParty(name)) || selection !== themeSelection) return;
   switching = true;
-  try { $('#themes').val(name).trigger('change'); } finally { switching = false; }
+  try {
+    const options = document.querySelector<HTMLSelectElement>('#themes')?.options;
+    const matching = Array.from(options ?? []).filter(o => !o.disabled && o.dataset.themeName === name);
+    const named = matching.find(o => o.dataset.themeSource === 'user') ?? matching[0];
+    $('#themes').val(named?.value ?? name).trigger('change');
+  } finally { switching = false; }
   if (lookOn.value) setLook(false);
   themeTick.value++;
 }
@@ -492,41 +499,6 @@ export interface StTheme {
   [k: string]: unknown;
 }
 
-export const stThemes = signal<StTheme[]>([]);
-export const themesLoading = signal(false);
-
-/** All theme files, read the same way ST reads them on start-up (no side effects). */
-let themeListRequest = 0;
-
-let pendingThemes: Promise<void> | undefined;
-
-// 普通读取共享请求。导入、删除、保存后的刷新需要跳过改动前的在途请求。
-export function loadThemes(force = false): Promise<void> {
-  if (!force && pendingThemes) return pendingThemes;
-  const request = ++themeListRequest;
-  pendingThemes = readThemes(request).finally(() => {
-    if (request === themeListRequest) pendingThemes = undefined;
-  });
-  return pendingThemes;
-}
-
-async function readThemes(request: number): Promise<void> {
-  themesLoading.value = true;
-  try {
-    const res = await fetch('/api/settings/get', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' });
-    const j = await res.json();
-    const list: StTheme[] = Array.isArray(j?.themes) ? j.themes : [];
-    if (request !== themeListRequest) return;
-    stThemes.value = list.filter((t) => t && typeof t.name === 'string').sort((a, b) => a.name.localeCompare(b.name, 'zh'));
-  } catch {
-    // Fall back to the names in ST's own dropdown.
-    if (request !== themeListRequest) return;
-    stThemes.value = [...document.querySelectorAll<HTMLOptionElement>('#themes option')].map((o) => ({ name: o.value }));
-  } finally {
-    if (request === themeListRequest) themesLoading.value = false;
-  }
-}
-
 export function currentStTheme(): string {
   void themeTick.value;
   return String(ctx().powerUserSettings?.theme ?? '');
@@ -538,7 +510,7 @@ export function themeHasCss(t: StTheme | undefined): boolean {
 
 /** A theme without custom CSS to sit under the toolbox's own look (so two looks don't fight). */
 function plainTheme(): string | null {
-  const list = stThemes.value;
+  const list = stThemes.value.map(themeDocument).filter((t): t is StTheme => !!t);
   const cur = list.find((t) => t.name === currentStTheme());
   if (cur && !themeHasCss(cur)) return cur.name;
   return (list.find((t) => t.name === 'Dark V 1.0' && !themeHasCss(t)) ?? list.find((t) => !themeHasCss(t)))?.name ?? null;
@@ -560,7 +532,7 @@ export async function useBuiltInLook(id?: string): Promise<void> {
   const selection = ++themeSelection;
   if (stThemeHasCss()) {
     const native = nativePlainTheme(document.querySelector<HTMLSelectElement>('#themes')?.options ?? []);
-    if (!native && !stThemes.value.length) {
+    if (!native && (!stThemes.value.length || themesLoading.peek())) {
       await loadThemes();
       if (selection !== themeSelection) return;
     }
@@ -578,6 +550,7 @@ export async function useBuiltInLook(id?: string): Promise<void> {
  * 不关掉的话换了也看不出来。所以自动关掉，并说一声怎么换回来。
  */
 export function watchStThemeSwitch(): void {
+  watchThemeCatalogue();
   const $ = window.jQuery;
   if (!$) return;
   $(document).on('change', '#themes', () => {

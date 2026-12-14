@@ -22,7 +22,7 @@ import { refreshStatus } from '../shell/EnvStatus';
 import { importCharacterUrl, lastChatText, listCharacters } from '../shell/characters';
 import { CheckRow } from './common';
 import { TitleBar } from './TitleBar';
-import { loadThemes, useStTheme } from '../look/look';
+import { syncThemeCatalogue, useStTheme } from '../look/look';
 import { setGlobalTab, sheetOpen } from './views';
 import { importThScripts } from '../tools/scripts/th';
 import { openNaiInspector } from '../tools/illust/naiInspect';
@@ -486,7 +486,7 @@ export function ImportDialog() {
       const tabs = [...new Set(usable.map((i) => KIND_TAB[i.kind]).filter(Boolean))];
       if (tabs.length === 1 && sheetOpen.value) setGlobalTab(tabs[0]!);
       archiveVersion.value++;
-      if (usable.some((i) => i.kind === 'theme')) void loadThemes(true);
+      if (usable.some((i) => i.kind === 'theme')) void syncThemeCatalogue();
       refreshStatus();
       closeImport();
     } finally {

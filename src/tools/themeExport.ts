@@ -94,7 +94,7 @@ async function reader() {
   }
   return {
     async get(t: StTheme) {
-      if (t.source === 'builtin' || t.builtin || t._summary) throw Error();
+      if (t.source === 'builtin' || t.builtin) throw Error();
       return portable(docs.get(t.name), t.name);
     },
     async check() { sameSession(); },

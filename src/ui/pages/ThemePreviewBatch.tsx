@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { loadThemeDocument } from '../../look/themeCatalog';
 import type { StTheme } from '../../look/look';
 import { batchItemId, batchPreviewHosts, generateThemeThumbnails, thumbOwner, type ThumbnailProgress } from '../../tools/themePreviewThumb';
 import { batchJournal } from '../../tools/themeBatchProgress';
@@ -82,14 +83,23 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
   },[mini,busy]);
 
   useEffect(() => {
-    // This is local CSS inspection, not a request. Yield between large files.
+    // Resolve selected host documents before scanning CSS and authorizing preview asset hosts.
     const names = new Set<string>();
     const ids:string[]=[];
-    let i = 0;
-    function scan() {
+    let i = 0, disposed = false;
+    async function scan() {
       try {
+        if (disposed || owner !== thumbOwner()) return;
+        if (themes[i]?._summary) {
+          const docs = await Promise.all(themes.slice(i, i + 4).map(loadThemeDocument));
+          if (disposed || owner !== thumbOwner()) return;
+          for (const [j, doc] of docs.entries()) {
+            if (!doc) throw Error('Theme unavailable');
+            themes[i+j] = doc;
+          }
+        }
         const until = performance.now() + 8;
-        while (i < themes.length) {
+        while (i < themes.length && !themes[i]._summary) {
           const theme=themes[i++]!;
           for (const host of batchPreviewHosts([theme])) names.add(host);
           ids.push(batchItemId(theme));
@@ -106,10 +116,10 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           }
           setHosts([...names]);
         }
-      } catch { setPhase('error'); }
+      } catch { if (!disposed) setPhase('error'); }
     }
     let timer = window.setTimeout(scan, 0);
-    return () => window.clearTimeout(timer);
+    return () => { disposed = true; window.clearTimeout(timer); };
   }, [themes]);
 
   const dismiss = () => {

@@ -564,7 +564,7 @@ export interface LazyFolderListProps {
   title: string;
   unit?: string;
   back: string;
-  sub: (n: string) => string;
+  sub: (n: string) => ComponentChildren;
   trail?: (n: string) => ComponentChildren;
   filters?: { label: string; test: (n: string) => boolean }[];
   defaultFilter?: number;

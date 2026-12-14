@@ -9,6 +9,7 @@
  * - 离开这张卡就把这一层拿掉，什么都不用恢复。
  * 字号、聊天宽度、头像形状、计时这些阅读习惯不跟着换，一直是你自己的。
  */
+import { loadThemeDocument } from './themeCatalog';
 import { effect, signal } from '@preact/signals';
 import { ctx, currentCharacter, saveSettings, settings, toast } from '../st/st';
 import { openDrawers } from '../shell/drawers';
@@ -197,7 +198,8 @@ async function apply(): Promise<void> {
   // 只读一次：读完会改 stThemes，又会触发这里（主题列表是空的时候会一直读下去）
   if (!stThemes.value.length && !loadedOnce) { loadedOnce = true; await loadThemes(); }
   if (my !== seq) return;
-  const t = stThemes.value.find((x) => x.name === name);
+  const t = await loadThemeDocument(stThemes.peek().find(x => x.name === name));
+  if (my !== seq) return;
   if (!t) { await clear(); return; }
   if (t === lastTheme && appliedCardTheme.value === name && document.getElementById(STYLE_ID)) { ownCss(false); return; }
   lookApplying.value = name;

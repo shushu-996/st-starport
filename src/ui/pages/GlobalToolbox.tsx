@@ -1,3 +1,5 @@
+import { useVisibleTheme } from './useVisibleTheme';
+import { syncThemeCatalogue, loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { previewAssetHosts } from './nativePreview/assets';
 import { exportThemes } from '../../tools/themeExport';
 import { ThemePreviewThumbnail } from './ThemePreviewThumbnail';
@@ -101,7 +103,7 @@ import {
 import { ExtensionSettingsHost } from '../ExtensionSettingsHost';
 import { GeneralSettingsPage, syncPowerUserBool } from './GeneralSettingsPage';
 import { PresetParamsView } from './PresetParamsView';
-import { getBoundScriptsForTheme, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
+import { getBoundScriptsForTheme, getPrunedThemeBindMap, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiModelsPage } from './ApiModelsPage';
 import { apiLiveTick, apiVaultEntries, apiVaultLoaded, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
@@ -1487,6 +1489,17 @@ function BackupPage() {
 // ------------------------------------------------------------- looks ---
 // 美化：工具箱自带的一套，加上装在酒馆里的界面主题（别人做的美化）。左边全局美化，右边全部。
 
+function ThemeInfo({ row, extra }: { row: StTheme; extra: string }) {
+  const doc = themeDocument(row);
+  return <>{doc ? themeHasCss(doc) ? '含自定义样式' : '仅配色' : '酒馆主题'}{extra && ' · ' + extra}</>;
+}
+
+function VisibleThemePreview({ row, manual }: { row: StTheme; manual?: string }) {
+  const { ref, doc } = useVisibleTheme(row);
+  return doc ? <ThemePreviewThumbnail theme={doc} fallback={<Swatches t={doc} />} manual={manual} />
+    : <span ref={ref} aria-hidden="true" style={{display:'inline-block',width:30,height:18}} />;
+}
+
 /** 几个关键颜色的小色块：面板底色、正文、斜体、引号。 */
 function Swatches({ t, big }: { t: StTheme; big?: boolean }) {
   const cols = [t.blur_tint_color, t.main_text_color, t.italics_text_color, t.quote_text_color].filter(Boolean) as string[];
@@ -1495,7 +1508,7 @@ function Swatches({ t, big }: { t: StTheme; big?: boolean }) {
 }
 
 function useThemes(): void {
-  useEffect(() => { if (!stThemes.value.length && !themesLoading.value) void loadThemes(); }, []);
+  useEffect(() => { void syncThemeCatalogue(); }, []);
 }
 
 function BuiltInLooksPicker() {
@@ -1751,7 +1764,15 @@ function LooksPage() {
 
   const ov = overview();
   const list = stThemes.value;
-  const themeByName = useMemo(() => new Map(list.map((t) => [t.name, t])), [list]);
+  // Starport folders and actions are keyed by name. Match the user's option
+  // when Luker also has a built-in with that name.
+  const themeByName = useMemo(() => {
+    const index = new Map<string, StTheme>();
+    for (const t of list) if (t.source !== 'builtin' || !index.has(t.name)) index.set(t.name, t);
+    return index;
+  }, [list]);
+  const themeNames = useMemo(() => Array.from(themeByName.keys()), [themeByName]);
+  const bindings = useMemo(() => getPrunedThemeBindMap(), [themeBindTick.value, thTick.value]);
   const savedProfiles = allLookProfiles();
   const cur = currentStTheme();
   const builtIn = lookOn.value;
@@ -1888,7 +1909,7 @@ function LooksPage() {
   ) : (
     <LazyFolderList
       kind="theme"
-      names={list.map((t) => t.name)}
+      names={themeNames}
       title="第三方主题"
       unit="套"
       back={back}
@@ -1917,20 +1938,20 @@ function LooksPage() {
         const t = themeByName.get(n);
         const v = sourceFor('theme', n);
         const used = ov.byTheme.get(n)?.length;
-        const bindCnt = getBoundScriptsForTheme(n).length;
-        return [
-          themeHasCss(t) ? '含自定义样式' : '仅配色',
+        const bindCnt = bindings[n]?.length ?? 0;
+        const extra = [
           v.author && `作者 ${v.author}`,
           bindCnt > 0 && `已绑 ${bindCnt} 脚本`,
           used && `${used} 卡专用`,
         ].filter(Boolean).join(' · ');
+        return t ? <ThemeInfo row={t} extra={extra} /> : extra;
       }}
       trail={(n) => {
         const t = themeByName.get(n);
         const isOn = !builtIn && n === cur;
         return (
           <span class="stm-row-tags">
-            {t && <ThemePreviewThumbnail theme={t} fallback={<Swatches t={t} />} manual={sourceFor('theme', n).preview} />}
+            {t && <VisibleThemePreview row={t} manual={sourceFor('theme', n).preview} />}
             {isOn ? (
               <Tag tone="accent">正在用</Tag>
             ) : (
@@ -1948,7 +1969,7 @@ function LooksPage() {
           </span>
         );
       }}
-      locked={(n) => (n === cur ? '正在用这套美化' : isBuiltinOnlyTheme(n) ? '酒馆内置美化' : null)}
+      locked={(n) => (n === cur ? '正在用这套美化' : themeByName.get(n)?.source === 'builtin' ? '酒馆内置美化' : null)}
       extraOverflowItems={[
         { key: 'export-themes', label: '导出主题…', disabled: !list.length, onClick: () => { setExportOnly(true); orgCtrl.start(); } },
         { key: 'batch-preview', label: '批量生成全部预览图', disabled: !list.length, onClick: () => openPreviewBatch(list, false) },
@@ -2311,7 +2332,15 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
   void themeBindTick.value;
   void studioTick.value;
   const users = overview().byTheme.get(name) ?? [];
-  const t = stThemes.value.find((x) => x.name === name);
+  const row = stThemes.value.find(x => x.name === name && x.source !== 'builtin') ?? stThemes.value.find(x => x.name === name);
+  const t = themeDocument(row);
+  const [failed, setFailed] = useState<StTheme>();
+  useEffect(() => {
+    if (!row || t) return;
+    let live = true;
+    void loadThemeDocument(row).then(full => { if (live && !full) setFailed(row); });
+    return () => { live = false; };
+  }, [row, t]);
   const cur = currentStTheme();
   const inUse = !lookOn.value && name === cur;
   const [busy, setBusy] = useState(false);
@@ -2388,7 +2417,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
         tags={
           <>
             {inUse && <Tag tone="accent">当前启用</Tag>}
-            <Tag>{css ? '含自定义 CSS' : '纯色板'}</Tag>
+            {t && <Tag>{css ? '含自定义 CSS' : '纯色板'}</Tag>}
             {hasPalMod && <Tag tone="accent">已改色</Tag>}
           </>
         }
@@ -2460,7 +2489,10 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
           </div>
         )}
       </SymmetricDetailHead>
-      {!t && !themesLoading.value && <div class="stn-warn">找不到这个主题，可能已被删除。</div>}
+      {!row && !themesLoading.value && <div class="stn-warn">找不到这个主题，可能已被删除。</div>}
+      {row && !t && (failed === row
+        ? <button class="stn-btn" onClick={() => void loadThemes(true)}>主题内容读取失败，刷新重试</button>
+        : <small class="stn-muted">正在读取主题内容…</small>)}
       <ThemeBindScriptsSection themeName={name} />
       <PreviewSection name={name} />
       <BoundCards

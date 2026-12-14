@@ -37,6 +37,7 @@ import {
   type TypographyConfig,
 } from '../../core/themeCssScan';
 import { bgTick, currentChatBg } from '../../look/chatBg';
+import { loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { currentStTheme, lookOn, stThemes, refreshSurface } from '../../look/look';
 import { bigAvatarLayoutMode } from '../../shell/mesActions';
 import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
@@ -410,7 +411,7 @@ function readActiveExternalCss(): string {
   const puCss = String(ctx().powerUserSettings?.custom_css ?? '');
   if (puCss.trim()) return puCss;
   const cur = currentStTheme();
-  return stThemes.value.find((t) => t.name === cur)?.custom_css ?? '';
+  return themeDocument(stThemes.value.find((t) => t.name === cur))?.custom_css ?? '';
 }
 
 function clearExternalAvatarFitClasses(): void {
@@ -616,7 +617,7 @@ export function applyActiveThemeModsToDom(): void {
   const hueShift = Number(pal?.hueShift || 0);
   const colorMap = pal?.colorMap ?? {};
   const hasHardcodedColorMod = hueShift !== 0 || Object.keys(colorMap).length > 0;
-  const themeObj = stThemes.value.find((x) => x.name === tName);
+  const themeObj = themeDocument(stThemes.value.find((x) => x.name === tName));
   const rawCss = themeObj?.custom_css ?? '';
   if ((Object.keys(covers).length > 0 || hasHardcodedColorMod) && rawCss) {
     let patched = rawCss;
@@ -1198,7 +1199,7 @@ async function resolveSlotForThemeExport(slot: ReplacedCoverSlot | undefined): P
 }
 
 export async function exportModifiedStTheme(themeName: string): Promise<void> {
-  const base = stThemes.value.find((x) => x.name === themeName);
+  const base = await loadThemeDocument(stThemes.peek().find((x) => x.name === themeName));
   if (!base) {
     toast('warning', '未找到当前酒馆主题数据，请先切到一套第三方美化');
     return;
@@ -1333,6 +1334,15 @@ export async function installThemeStudioRuntime(): Promise<void> {
       es.on(et.CHAT_CHANGED, () => { bgTick.value++; });
     }
   }
+
+  // Reapply CSS replacements once the active theme's saved CSS is available.
+  effect(() => {
+    const name = !lookOn.value ? currentStTheme() : '';
+    if (!name || !themeModsMap.value[name]) return;
+    const row = stThemes.value.find(t => t.name === name);
+    if (row?._summary && !themeDocument(row)) void loadThemeDocument(row);
+    else if (row) applyActiveThemeModsToDom();
+  });
 
   let prevTheme = '';
   let prevLook = lookOn.value;

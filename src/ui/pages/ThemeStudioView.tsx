@@ -16,7 +16,8 @@ import {
   type TextDecoStyle,
 } from '../../core/themeCssScan';
 import { bgFiles, bgTick, chatUploads, currentChatBg, loadBgFiles, TRANSPARENT_BG } from '../../look/chatBg';
-import { currentStTheme, loadThemes, lookOn, stThemes } from '../../look/look';
+import { currentStTheme, lookOn, stThemes } from '../../look/look';
+import { syncThemeCatalogue, loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { openDrawer } from '../../shell/drawers';
 import { nativeDrawersOn } from '../../shell/nativeMode';
 import { openStarPortBackgrounds } from '../views';
@@ -779,13 +780,26 @@ export function FontsTypoPanel() {
   );
 }
 
+function useStudioTheme(name: string) {
+  const row = stThemes.value.find(t => t.name === name);
+  useEffect(() => { if (name) void syncThemeCatalogue(); }, [name]);
+  const [failed, setFailed] = useState<typeof row>();
+  useEffect(() => {
+    if (!row) return;
+    let live = true;
+    void loadThemeDocument(row).then(doc => { if (live && !doc) setFailed(row); });
+    return () => { live = false; };
+  }, [row]);
+  return { baseTheme: themeDocument(row), loading: row && failed !== row };
+}
+
 export function PaletteRemapPanel() {
   void studioTick.value;
   const tName = !lookOn.value ? currentStTheme() : '';
-  useEffect(() => { if (tName && !stThemes.value.length) void loadThemes(); }, [tName]);
-  const baseTheme = stThemes.value.find((x) => x.name === tName);
+  const { baseTheme, loading } = useStudioTheme(tName);
   const [seedHex, setSeedHex] = useState('#5b8def');
 
+  if (tName && !baseTheme) return <Empty>{loading ? '正在读取主题内容…' : '暂时读不到这套美化，请在主题库刷新后重试。'}</Empty>;
   if (!tName || !baseTheme) {
     return <Empty>当前处于星航内置外观模式；请先在「主题库」切到任意一套酒馆第三方美化（如月色书房），即可对其实时改色重映射。</Empty>;
   }
@@ -1367,10 +1381,9 @@ export function CoversAndTextsPanel() {
   void bgTick.value;
   const [pickingSlot, setPickingSlot] = useState<ScannedCssImage | null>(null);
   const tName = !lookOn.value ? currentStTheme() : '';
-  // loadThemes 会写回 stThemes，不能在渲染时重复触发请求。
-  useEffect(() => { if (tName && !stThemes.value.length) void loadThemes(); }, [tName]);
-  const baseTheme = stThemes.value.find((x) => x.name === tName);
+  const { baseTheme, loading } = useStudioTheme(tName);
 
+  if (tName && !baseTheme) return <Empty>{loading ? '正在读取主题内容…' : '暂时读不到这套美化，请在主题库刷新后重试。'}</Empty>;
   if (!tName || !baseTheme) {
     return (
       <Empty>

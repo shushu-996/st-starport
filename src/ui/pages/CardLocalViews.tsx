@@ -2,7 +2,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { matchSearch } from '../../core/text';
-import { LOOKS, loadThemes, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
+import { useVisibleTheme } from './useVisibleTheme';
+import type { StTheme } from '../../look/look';
+import { syncThemeCatalogue } from '../../look/themeCatalog';
+import { LOOKS, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
 import { cardThemeOf, globalLookLabel, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { currentCharacter } from '../../st/st';
 import { personaIds, personaName, personaThumb, personaTitle } from '../../st/personas';
@@ -45,14 +48,23 @@ function LocalScripts({ info }: { info?: CardInfo }) {
   </div>;
 }
 
+function LocalThemeColors({ row }: { row: StTheme }) {
+  const { ref, doc } = useVisibleTheme(row);
+  const colors = [doc?.blur_tint_color, doc?.chat_tint_color, doc?.main_text_color, doc?.quote_text_color];
+  return <>
+    <small>{doc?.custom_css ? '含自定义样式' : '酒馆主题'}</small>
+    <span ref={ref} aria-hidden="true" style={{minHeight:12}}>{colors.map(color => color && <i style={{ backgroundColor: color }} />)}</span>
+  </>;
+}
+
 function LocalThemes({ info, selected, onOpen }: { info?: CardInfo; selected?: string; onOpen: LocalNavigation['onOpen'] }) {
   void archiveVersion.value;
   const [q, setQ] = useState('');
-  useEffect(() => { if (!stThemes.value.length && !themesLoading.value) void loadThemes(); }, []);
+  useEffect(() => { void syncThemeCatalogue(); }, []);
   const own = info && cardThemeOf(info.avatar);
   const items = [
     ...LOOKS.map(l => ({ name: STN_LOOK + l.id, desc: l.desc, colors: [l.preview.canvas, l.preview.panel, l.preview.text, l.preview.sub] })),
-    ...stThemes.value.map(t => ({ name: t.name, desc: t.custom_css ? '含自定义样式' : '酒馆主题', colors: [t.blur_tint_color, t.chat_tint_color, t.main_text_color, t.quote_text_color] })),
+    ...stThemes.value.map(row => ({ name: row.name, row })),
   ];
   const list = items.filter(item => selected ? selected === item.name : matchSearch(q, lookLabel(item.name)));
   const apply = (name: string) => {
@@ -66,8 +78,10 @@ function LocalThemes({ info, selected, onOpen }: { info?: CardInfo; selected?: s
     {!selected && <ApiSearch value={q} onChange={setQ} placeholder="搜索主题" />}
     {!list.length && <p class="stn-muted">{themesLoading.value ? '正在读取主题…' : '没有找到主题。'}</p>}
     {list.map(item => <div class="stm-cl-theme" key={item.name}>
-      <div><strong>{lookLabel(item.name)}</strong><small>{item.desc}</small>
-        <span aria-hidden="true">{item.colors.map(color => color && <i style={{ backgroundColor: color }} />)}</span></div>
+      <div><strong>{lookLabel(item.name)}</strong>{'row' in item ? <LocalThemeColors row={item.row} /> : <>
+        <small>{item.desc}</small>
+        <span aria-hidden="true">{item.colors.map(color => color && <i style={{ backgroundColor: color }} />)}</span>
+      </>}</div>
       {selected ? <button type="button" class="stn-btn stn-btn-small" disabled={own === selected}
         onClick={() => apply(item.name)}>{info ? (own === selected ? '本卡已用' : '本卡使用') : '全局使用'}</button>
         : <button type="button" class="stn-btn stn-btn-small" onClick={() => onOpen({ kind: 'theme', name: item.name })}>{own === item.name ? '本卡已用' : '详情'}</button>}

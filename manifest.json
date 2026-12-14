@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.217.js",
-  "css": "dist/style-3.5.5-test.217.css",
+  "js": "dist/entry-3.5.5-test.218.js",
+  "css": "dist/style-3.5.5-test.218.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.217",
+  "version": "3.5.5-test.218",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "新版 Luker 单删和批量删除美化时可选择是否备份、记住偏好，无需切换当前主题。确认框显示待删名单，「取消」按钮随主题换色。关闭备份后无法撤销。"
+  "stn_whats_new": "修复原生导入美化后星港搜不到的问题。主题名称先显示，Luker 按需加载配色和 CSS，大量主题下也能先搜索。"
 }

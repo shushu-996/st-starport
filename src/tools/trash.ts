@@ -10,6 +10,7 @@
  */
 import { ctx, loaded, reloadChatSafe, saveSettings, toast, type Any } from '../st/st';
 import { setStGlobalWorldBook } from '../st/worldInfoGlobal';
+import { loadThemeDocument } from '../look/themeCatalog';
 import { loadThemes, stThemes, type StTheme } from '../look/look';
 import { archiveVersion } from './cards/cards';
 import { refreshEnv } from './env/env';
@@ -89,7 +90,11 @@ async function collect(kind: TrashKind, ids: string[], account?: string): Promis
         out.push({kind, id:name, name, data:full.data});
         continue;
       }
-      if (t._summary === true || t.source === 'user') {
+      if (t._summary === true && !t.source) {
+        const full = await loadThemeDocument(t);
+        if (!full) continue;
+        data = full;
+      } else if (t._summary === true || t.source === 'user') {
         const res = await fetch(`/api/themes/get?name=${encodeURIComponent(name)}&source=user`, { cache: 'no-store' }).catch(() => null);
         if (!res?.ok) continue;
         try { data = await res.json(); } catch { continue; }
@@ -326,7 +331,7 @@ async function deleteNamedThemes(names: string[], onRemoved: ((ids: string[]) =>
           offerThemeUndo(done, '「' + result.removed[0] + '」', 0);
         }
         onRemoved?.(result.removed);
-        void loadThemes(true);
+        void loadThemes(!result.liveDelete);
       }
       if (single && count) {
         if (!result.file) updateSource('theme', result.removed[0], { importedAt: undefined });
