@@ -1,3 +1,4 @@
+import { RuleImportButton, type ImportTarget } from './RuleImportButton';
 import { requestedDrawerRow } from '../views';
 import { drawerRowRef } from '../drawerRowRef';
 import { useCardLocal } from './CardLocalNav';
@@ -21,6 +22,7 @@ import {
 } from '../../tools/cards/cards';
 import { envReport } from '../../tools/env/env';
 import {
+  importedRegexes,
   isCardRegexAllowed,
   isPresetRegexAllowed,
   loadAllScopedRegexes,
@@ -443,7 +445,9 @@ export function SubRegexManagerModal({
         }
       }
     };
-    void load();
+    void load().catch(() => {
+      if (alive) { setLoadFailed(true); setLoading(false); }
+    });
     return () => {
       alive = false;
     };
@@ -455,12 +459,12 @@ export function SubRegexManagerModal({
     [items, qKey],
   );
 
-  const persist = async (next: UnifiedRegexItem[]): Promise<boolean> => {
+  const persist = async (next: UnifiedRegexItem[], redraw = true): Promise<boolean> => {
     setBusy(true);
     try {
       const ok = kind === 'preset'
-        ? await savePresetRegexes(targetKey, next)
-        : await saveCardRegexes(targetKey, next);
+        ? await savePresetRegexes(targetKey, next, redraw)
+        : await saveCardRegexes(targetKey, next, redraw);
       if (ok) setItems(next);
       return ok;
     } finally {
@@ -468,6 +472,8 @@ export function SubRegexManagerModal({
     }
   };
 
+  const positions = useMemo(() => new Map(items.map((it, i) => [it.id, i])), [items]);
+  const [limit, setLimit] = useState(REGEX_PAGE_SIZE);
   const toggleAllowed = (on: boolean) => {
     setAllowed(on);
     if (kind === 'preset') setPresetRegexAllowed(targetKey, on);
@@ -476,7 +482,7 @@ export function SubRegexManagerModal({
 
   const toggleOne = (it: UnifiedRegexItem, on: boolean) => {
     const next = items.map((x) => (x.id === it.id ? { ...x, enabled: on } : x));
-    void persist(next);
+    void persist(next, regexAffectsDisplay(it));
   };
 
   const moveOne = (id: string, dir: -1 | 1) => {
@@ -525,6 +531,17 @@ export function SubRegexManagerModal({
 
         <div class="stm-rsp-sub-toolbar">
           <ImeSearchInput value={query} onSearch={setQuery} placeholder="搜索正则名称或内容…" />
+          <RuleImportButton kind="正则" disabled={loading || loadFailed || busy} targets={[{
+            key: kind + targetKey, label: (kind === 'preset' ? '预设 · ' : '角色卡 · ') + label,
+            save: async rows => {
+              const list = kind === 'preset' ? await loadPresetRegexes(targetKey) : (await loadCardRegexes(targetKey));
+              if (!Array.isArray(list) && !list.ok) throw new Error('角色卡读取失败');
+              const base = Array.isArray(list) ? list : list.items;
+              const ok = await persist([...base, ...importedRegexes(rows, kind === 'preset' ? 'preset' : 'character')], false);
+              if (ok) { setQuery(''); setLimit(base.length + rows.length); }
+              return ok;
+            },
+          }]} />
           <button
             type="button"
             class={`stm-rsp-btn ${sortMode ? 'primary' : 'soft'}`}
@@ -546,13 +563,13 @@ export function SubRegexManagerModal({
         {loading ? (
           <div class="stm-rsp-empty">正在读取正则…</div>
         ) : loadFailed ? (
-          <div class="stm-rsp-empty">未能完整加载该角色卡数据，请先在酒馆打开该角色卡后再编辑。</div>
+          <div class="stm-rsp-empty">未能完整读取{kind === 'preset' ? '预设' : '角色卡'}，请重新打开后再试。</div>
         ) : !shown.length ? (
-          <div class="stm-rsp-empty">{qKey ? '没有匹配的正则规则' : '暂无正则规则，可点右上角「＋ 新建」'}</div>
+          <div class="stm-rsp-empty">{qKey ? '没有匹配的正则规则' : '暂无正则规则，可导入或新建'}</div>
         ) : (
           <div class="stm-rsp-list">
-            {shown.map((it) => {
-              const realIdx = items.findIndex((x) => x.id === it.id);
+            {shown.slice(0, limit).map((it) => {
+              const realIdx = positions.get(it.id) ?? -1;
               return (
                 <div key={it.id} ref={drawerRowRef('regex', kind, targetKey, it.id)} class={`stm-rsp-row ${!it.enabled || !allowed ? 'dim' : ''}`}>
                   <div class="stm-rsp-row-main" onClick={() => !sortMode && setEditing(it)}>
@@ -587,6 +604,9 @@ export function SubRegexManagerModal({
                 </div>
               );
             })}
+            {shown.length > limit && <button type="button" class="stm-rsp-btn soft" onClick={() => setLimit(limit + REGEX_PAGE_SIZE)}>
+              显示更多（还有 {shown.length - limit} 条）
+            </button>}
           </div>
         )}
       </RspModal>
@@ -817,6 +837,39 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
     await saveScopedRegexes(it.scope, next);
   };
 
+  const importTargets: ImportTarget[] = [];
+  const addTarget = (dest: RegexScope, name: string, owner: () => string) => {
+    if (scope !== 'all' && scope !== dest) return;
+    const identity = owner();
+    if (!identity) return;
+    importTargets.push({
+      key: dest + identity, label: name,
+      save: async rows => {
+        if (dest === 'character') {
+          const loaded = await loadCardRegexes(identity);
+          if (!loaded.ok) throw new Error('角色卡读取失败');
+        }
+        const base = (await loadAllScopedRegexes()).filter(it => it.scope === dest);
+        if (owner() !== identity) throw new Error('目标已切换');
+        const ok = await saveScopedRegexes(dest, [...base, ...importedRegexes(rows, dest)], { redraw: false });
+        if (ok) {
+          setScope(dest);
+          setQ('');
+          setGroupFilter('ALL');
+          setInactiveOpen(true);
+          setLimit(base.length + rows.length);
+        }
+        return ok;
+      },
+    });
+  };
+  addTarget('global', '全局正则', () => 'global');
+  if (!globalOnly) {
+    const preset = currentPresetName();
+    if (preset) addTarget('preset', '预设 · ' + preset, () => JSON.stringify([presetApi(), currentPresetName()]));
+    if (char) addTarget('character', '角色卡 · ' + char.name, () => String(currentCharacter()?.avatar ?? ''));
+  }
+
   const createNew = async () => {
     const targetScope: RegexScope = scope === 'all' ? 'global' : scope;
     if (targetScope === 'character' && !char) {
@@ -1028,6 +1081,8 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
             >
               {batchMode ? '完成' : '整理'}
             </button>
+            <RuleImportButton kind="正则" targets={importTargets}
+              disabled={loading || loadError || batchBusy || feedback.rows.size > 0} />
             <button
               type="button"
               class="stm-rsp-btn primary"

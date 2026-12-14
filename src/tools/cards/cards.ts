@@ -1,3 +1,4 @@
+import { cachedPreset } from '../../st/presetSlots';
 import { activateChatPreset } from '../../st/presetSwitch';
 /**
  * 角色档案：everything that belongs to one card — what the card itself carries (lorebook, scoped
@@ -396,16 +397,19 @@ export function presetRegexCount(name: string): number {
 }
 
 /** O(N) 一次性统计所有含正则的预设（避免正则页首次渲染逐个查询导致卡顿） */
-export function presetsWithRegexCounts(): { p: string; n: number }[] {
+export function presetsWithRegexCounts(): { p: string; n: number | null }[] {
   const idx = getRawPresetsIndex();
   if (!idx) return [];
   const names = idx.presetNames;
   const entries = Array.isArray(names) ? names.map((name, i) => [name, i] as const) : Object.entries(names);
-  const out: { p: string; n: number }[] = [];
+  const out: { p: string; n: number | null }[] = [];
+  const append = (p: string, body: Any) => {
+    const list = body?.extensions?.regex_scripts;
+    out.push({ p, n: body ? (Array.isArray(list) ? list.length : 0) : null });
+  };
+  if (idx.selectedName && idx.settings) append(idx.selectedName, idx.settings);
   for (const [p, i] of entries) {
-    const body = p === idx.selectedName && idx.settings ? idx.settings : idx.presets[i];
-    const n = Array.isArray(body?.extensions?.regex_scripts) ? body.extensions.regex_scripts.length : 0;
-    if (n > 0) out.push({ p, n });
+    if (p !== idx.selectedName || !idx.settings) append(p, cachedPreset(idx.presets, i));
   }
   return out;
 }
@@ -418,7 +422,7 @@ export function cardsWithRegexSummary(): { avatar: string; name: string; total: 
   for (const ch of allCharacters()) {
     const raw = ch.data?.extensions?.regex_scripts;
     const total = ch.shallow ? cachedCardFacts(ch, facts)?.regex ?? 0 : Array.isArray(raw) ? raw.length : 0;
-    if (total > 0) {
+    if (ch.avatar) {
       out.push({
         avatar: String(ch.avatar),
         name: String(ch.name ?? ch.data?.name ?? ''),

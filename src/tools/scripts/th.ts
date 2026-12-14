@@ -1,3 +1,4 @@
+import { cachedPreset, ensurePresetReady } from '../../st/presetSlots';
 /**
  * 酒馆助手（JS-Slash-Runner）脚本：读、开关。
  *
@@ -205,7 +206,7 @@ export function cardGroup(avatar: string): ThGroup | null {
 }
 
 /** 所有带脚本的预设（一次性读取底层预设表计数，零 DOM 查询与零源码拷贝）。 */
-export function presetsWithScripts(): { name: string; count: number; allowed: boolean }[] {
+export function presetsWithScripts(): { name: string; count: number | null; allowed: boolean }[] {
   void thTick.value;
   const pm = oaiPresets();
   if (!pm) return [];
@@ -219,12 +220,11 @@ export function presetsWithScripts(): { name: string; count: number; allowed: bo
     ? pNames.map((name, i) => [name, i] as const)
     : Object.entries(pNames);
   const allowed = new Set(enabledLists().presets);
-  const out: { name: string; count: number; allowed: boolean }[] = [];
+  const out: { name: string; count: number | null; allowed: boolean }[] = [];
   for (const [name, i] of entries) {
-    const body = name === selectedName && rawList.settings ? rawList.settings : presets[i];
-    const raw = body?.extensions?.tavern_helper?.scripts;
-    const count = rawCountScripts(raw);
-    if (count > 0) out.push({ name, count, allowed: allowed.has(name) });
+    const body = name === selectedName && rawList.settings ? rawList.settings : cachedPreset(presets, i);
+    const count = body ? rawCountScripts(body.extensions?.tavern_helper?.scripts) : null;
+    out.push({ name, count, allowed: allowed.has(name) });
   }
   return out;
 }
@@ -299,7 +299,10 @@ async function mutateGroupTrees(g: ThGroup, updater: (trees: Any[]) => Any[]): P
   const th = TH();
   if (isCurrentGroup(g) && th?.updateScriptTreesWith) {
     try {
-      await th.updateScriptTreesWith((trees: Any[]) => updater(Array.isArray(trees) ? trees : []), { type: g.kind });
+      await th.updateScriptTreesWith((trees: Any[]) => {
+        if (!Array.isArray(trees)) throw new Error('无法读取脚本列表');
+        return updater(trees);
+      }, { type: g.kind });
       bump();
       return true;
     } catch (e) {
@@ -310,16 +313,18 @@ async function mutateGroupTrees(g: ThGroup, updater: (trees: Any[]) => Any[]): P
   }
   if (g.kind === 'preset') {
     const pm = oaiPresets();
-    const raw = pm?.readPresetExtensionField?.({ name: g.key, path: 'tavern_helper.scripts' });
-    const base = Array.isArray(raw) ? raw : [];
     try {
+      if (!pm?.readPresetExtensionField || !pm?.writePresetExtensionField) throw new Error('预设接口不可用');
+      await ensurePresetReady(pm, g.key);
+      const raw = pm.readPresetExtensionField({ name: g.key, path: 'tavern_helper.scripts' });
+      if (raw != null && !Array.isArray(raw)) throw new Error('无法读取脚本列表');
+      const base = raw ?? [];
       const next = updater(base);
       await pm.writePresetExtensionField({ name: g.key, path: 'tavern_helper.scripts', value: next });
       bump();
       return true;
     } catch (e) {
       console.error('[StarMap] saving preset scripts failed', e);
-      try { pm.writePresetExtensionField({ name: g.key, path: 'tavern_helper.scripts', value: base }).catch(() => {}); } catch { /* ignore */ }
       toast('error', `没能保存到预设「${g.key}」。请再试一次。`);
       return false;
     }
@@ -463,10 +468,6 @@ export async function moveScriptInGroup(g: ThGroup, id: string, dir: -1 | 1): Pr
   });
 }
 
-function toggleIn(trees: Any[], id: string, on: boolean): Any[] {
-  return toggleManyIn(trees, new Set([id]), on);
-}
-
 /** 一整组「允许运行」。 */
 export function setGroupAllowed(g: ThGroup, on: boolean): void {
   const isCurrent = g.kind === 'global' || (g.kind === 'preset' && g.key === currentPreset()) || (g.kind === 'character' && g.key === String(currentChar()?.avatar ?? ''));
@@ -486,25 +487,7 @@ export function setGroupAllowed(g: ThGroup, on: boolean): void {
 
 /** 一个脚本或一个文件夹。 */
 export async function setNodeEnabled(g: ThGroup, id: string, on: boolean): Promise<void> {
-  const th = TH();
-  const isCurrent = g.kind === 'global' || (g.kind === 'preset' && g.key === currentPreset()) || (g.kind === 'character' && g.key === String(currentChar()?.avatar ?? ''));
-  if (isCurrent && th) {
-    th.updateScriptTreesWith((trees: Any[]) => toggleIn(trees, id, on), { type: g.kind });
-  } else if (g.kind === 'preset') {
-    const pm = oaiPresets();
-    const raw = pm?.readPresetExtensionField?.({ name: g.key, path: 'tavern_helper.scripts' });
-    if (Array.isArray(raw)) {
-      try {
-        await pm.writePresetExtensionField({ name: g.key, path: 'tavern_helper.scripts', value: toggleIn(raw, id, on) });
-      } catch (e) {
-        // 酒馆先改了内存再存文件；没存上就把内存改回去，免得看着改了、刷新又变回来
-        console.error('[StarMap] saving preset scripts failed', e);
-        try { pm.writePresetExtensionField({ name: g.key, path: 'tavern_helper.scripts', value: raw }).catch(() => {}); } catch { /* ignore */ }
-        toast('error', `没能保存到预设「${g.key}」。请再试一次。`);
-      }
-    }
-  }
-  bump();
+  await batchSetScriptsEnabled(g, [id], on);
 }
 
 function newId(): string {
@@ -521,6 +504,20 @@ function fileScript(x: Any, run: boolean): Any {
   };
 }
 
+function importedScriptNodes(list: Any[], run: boolean): Any[] {
+  return list.map((x) => (x?.type === 'folder'
+    ? { ...x, id: newId(), enabled: run, scripts: (Array.isArray(x.scripts) ? x.scripts : []).map((y: Any) => fileScript(y, run)) }
+    : fileScript(x, run)));
+}
+
+export async function appendGroupScripts(g: ThGroup, list: Any[]): Promise<boolean> {
+  if (!g.editable || !list.length) return false;
+  // 新文件夹内所有脚本都关闭，文件夹本身放行，方便直接开启其中一条。
+  const nodes = importedScriptNodes(list, false);
+  for (const node of nodes) if (node.type === 'folder') node.enabled = true;
+  return mutateGroupTrees(g, trees => [...trees, ...nodes]);
+}
+
 /**
  * 「导入文件」里的酒馆助手脚本：放进全局脚本，和酒馆助手自己导入一样换新的 id。
  * `run` 为 false 时先关着（酒馆助手自己导入也是先关着）。返回脚本名，没导进去返回 null。
@@ -531,10 +528,7 @@ export async function importThScripts(raw: unknown, run: boolean): Promise<strin
     toast('error', '脚本没有导入。请先安装酒馆助手插件。', '导入');
     return null;
   }
-  const list: Any[] = Array.isArray(raw) ? raw : [raw];
-  const nodes = list.map((x) => (x?.type === 'folder'
-    ? { ...x, id: newId(), enabled: run, scripts: (Array.isArray(x.scripts) ? x.scripts : []).map((y: Any) => fileScript(y, run)) }
-    : fileScript(x, run)));
+  const nodes = importedScriptNodes(Array.isArray(raw) ? raw : [raw], run);
   if (!nodes.length) return null;
   await th.updateScriptTreesWith((trees: Any[]) => [...trees, ...nodes], { type: 'global' });
   if (run && store('global_scripts')?.enabled === false) toast('warning', '脚本已导入，但还不会运行，因为酒馆助手的全局脚本没有打开。请到「全局工具箱 › 脚本」里打开。', '导入', { timeOut: 10000 });

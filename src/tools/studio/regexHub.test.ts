@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveRegexBatch, loadAllScopedRegexes, readGlobalRegexGroups, setRegexGroupsBatch, suggestRegexGroup } from './regexHub';
+import { loaded } from '../../st/st';
+import { presetsWithRegexCounts } from '../cards/cards';
+import { presetsWithScripts } from '../scripts/th';
+import { importedRegexes, loadPresetRegexes, saveRegexBatch, loadAllScopedRegexes, readGlobalRegexGroups, setRegexGroupsBatch, suggestRegexGroup } from './regexHub';
 
 function host(context: object, getTavernRegexes: ReturnType<typeof vi.fn>) {
   vi.stubGlobal('window', { SillyTavern: { getContext: () => context }, TavernHelper: { getTavernRegexes } });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  delete loaded.regexEngine;
+  vi.unstubAllGlobals();
+});
 
 describe('reading scoped regexes', () => {
   it('treats empty native lists as loaded without calling Tavern Helper', async () => {
@@ -86,4 +92,53 @@ it('persists each selected scope once and refreshes the native list only after a
   });
   expect(await saveRegexBatch(['preset', 'character', 'preset'], [], () => false)).toBe(true);
   expect(calls).toEqual(['preset', 'character', 'refresh']);
+});
+
+describe('regex destinations', () => {
+  it.each([undefined, { GLOBAL: 10, SCOPED: 22, PRESET: 33 }])('keeps card rules separate from preset rules (%j)', async SCRIPT_TYPES => {
+    const writes = vi.fn();
+    loaded.regexEngine = { SCRIPT_TYPES, saveScriptsByType: writes };
+    const preset = { id: 'shared', scriptName: '预设', findRegex: 'a', placement: [1], minDepth: 5, promptOnly: true };
+    const character = { ...preset, scriptName: '角色卡' };
+    host({ characterId: 0, characters: [{ avatar: 'a.png', data: { extensions: { regex_scripts: [character] } } }],
+      chatCompletionSettings: { extensions: { regex_scripts: [preset] } },
+      extensionSettings: { regex: [] }, saveSettingsDebounced: vi.fn() }, vi.fn());
+    const rows = (await loadAllScopedRegexes()).map(x => ({ ...x, enabled: false }));
+    expect(await saveRegexBatch(['preset', 'character'], rows, () => false)).toBe(true);
+    expect(writes).toHaveBeenNthCalledWith(1, [expect.objectContaining({ ...preset, disabled: true })], SCRIPT_TYPES?.PRESET ?? 2);
+    expect(writes).toHaveBeenNthCalledWith(2, [expect.objectContaining({ ...character, disabled: true })], SCRIPT_TYPES?.SCOPED ?? 1);
+  });
+
+  it('does not copy the old preset into a newly selected preset after an async save', async () => {
+    const next = { extensions: { regex_scripts: [{ id: 'next' }] } };
+    const context = { extensionSettings: {}, chatCompletionSettings: { extensions: { regex_scripts: [{ id: 'first' }] } }, saveSettingsDebounced: vi.fn() };
+    host(context, vi.fn());
+    loaded.regexEngine = { saveScriptsByType: async () => { context.chatCompletionSettings = next; } };
+    const added = importedRegexes([{ id: 'same', scriptName: 'A', findRegex: 'test', placement: [1], minDepth: 5 }], 'preset');
+    expect(added[0].id).not.toBe('same');
+    expect(added[0].enabled).toBe(false);
+    expect(await saveRegexBatch(['preset'], added, () => false)).toBe(true);
+    expect(next.extensions.regex_scripts).toEqual([{ id: 'next' }]);
+  });
+
+  it('avoids synchronous lazy slot reads on both tabs and hydrates only the requested preset', async () => {
+    const presets: unknown[] = [];
+    const sync = vi.fn(() => { throw new Error('sync XHR'); });
+    for (let i = 0; i < 100; i++) Object.defineProperty(presets, i, { get: sync });
+    const pm = {
+      getSelectedPresetName: () => 'p0',
+      getPresetListRaw: () => ({ presets, preset_names: Array.from({ length: 100 }, (_, i) => 'p' + i), settings: { extensions: {} } }),
+      ensurePresetHydrated: vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce(null),
+      readPresetExtensionField: vi.fn(() => [{ id: 'ok', scriptName: 'ok', findRegex: 'x' }]),
+    };
+    host({ getPresetManager: () => pm, extensionSettings: {} }, vi.fn());
+    expect(presetsWithRegexCounts()[1]).toEqual({ p: 'p1', n: null });
+    expect(presetsWithScripts()[1].count).toBeNull();
+    expect(sync).not.toHaveBeenCalled();
+    expect(pm.ensurePresetHydrated).not.toHaveBeenCalled();
+    expect((await loadPresetRegexes('p12'))[0].id).toBe('ok');
+    expect(pm.ensurePresetHydrated).toHaveBeenCalledWith('p12');
+    await expect(loadPresetRegexes('p13')).rejects.toThrow();
+    expect(pm.readPresetExtensionField).toHaveBeenCalledTimes(1);
+  });
 });

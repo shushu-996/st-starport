@@ -254,6 +254,7 @@ function InputUsage({ cap, sent, open, session }: { cap: Capture; sent: SentView
   return <div class="stm-data stn-flow">
     {cap.genType === 'preview' && <p class="stm-data-note">这是预览，不发送给模型。世界书只显示合并后的内容。</p>}
     <ContextSection cap={cap} v={sent} />
+    {!!cap.usage?.input && <p class="stm-data-note">输入总数来自接口回报。下方各项按本地内容占比估算。</p>}
     <div class="stm-current-section"><b>按来源查看</b></div>
     <div class="stm-current-box">
       {Array.from(sources, ([part, tokens]) => {

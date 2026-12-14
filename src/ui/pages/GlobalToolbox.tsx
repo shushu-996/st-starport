@@ -1335,18 +1335,18 @@ function RegexPage() {
         cardCount={cards?.length}
         now={<RegexHubSection />}
         presets={
-          <Section title="含正则的预设" hint="点击弹出管理窗口，支持开关、编辑、新建与排序">
+          <Section title="预设正则" hint="选择预设后可导入、新建或管理正则">
             <div style={{ marginBottom: '8px' }}>
-              <ImeSearchInput value={presetQ} onSearch={setPresetQ} placeholder="搜索含正则的预设…" />
+              <ImeSearchInput value={presetQ} onSearch={setPresetQ} placeholder="搜索预设…" />
             </div>
             <ScopeRows
               items={presetRx}
-              empty={presetQ ? '没有匹配的预设。' : '暂无含正则的预设。'}
+              empty={presetQ ? '没有匹配的预设。' : '暂无可用预设。'}
               render={({ p, n }) => (
                 <NavRow
                   key={p}
                   title={p}
-                  sub={`${n} 条正则`}
+                  sub={n === null ? '点开读取正则' : n + ' 条正则'}
                   trailing={p === cur ? <Tag tone="accent">正在用</Tag> : undefined}
                   onClick={() => setModalTarget({ kind: 'preset', key: p, label: p })}
                 />
@@ -1355,13 +1355,13 @@ function RegexPage() {
           </Section>
         }
         cards={
-          <Section title="含正则的角色卡" hint="点击弹出管理窗口，支持开关、编辑、新建与排序">
+          <Section title="角色卡正则" hint="选择角色卡后可导入、新建或管理正则">
             <div style={{ marginBottom: '8px' }}>
-              <ImeSearchInput value={cardQ} onSearch={setCardQ} placeholder="搜索含正则的角色卡…" />
+              <ImeSearchInput value={cardQ} onSearch={setCardQ} placeholder="搜索角色卡…" />
             </div>
             <ScopeRows
               items={cardRx}
-              empty={cardQ ? '没有匹配的角色卡。' : '暂无含正则的角色卡。'}
+              empty={cardQ ? '没有匹配的角色卡。' : '暂无可用角色卡。'}
               render={(c) => (
                 <NavRow
                   key={c.avatar}
@@ -1378,7 +1378,7 @@ function RegexPage() {
       />
 
       {modalTarget && (
-        <SubRegexManagerModal
+        <SubRegexManagerModal key={modalTarget.kind + modalTarget.key}
           kind={modalTarget.kind}
           targetKey={modalTarget.key}
           label={modalTarget.label}

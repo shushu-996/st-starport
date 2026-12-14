@@ -1,3 +1,4 @@
+import { RuleImportButton } from './RuleImportButton';
 import { requestedDrawerRow } from '../views';
 import { drawerRowRef } from '../drawerRowRef';
 import { useCardLocal } from './CardLocalNav';
@@ -12,12 +13,14 @@ import { useCardLocal } from './CardLocalNav';
  */
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { ensurePresetReady } from '../../st/presetSlots';
 import { searchKey } from '../../core/text';
 import { confirmText, toast } from '../../st/st';
 import { archiveVersion } from '../../tools/cards/cards';
 import { charsTick } from '../../shell/characters';
 import { frontendTick, guessFrontend } from '../../tools/scripts/frontend';
 import {
+  appendGroupScripts,
   batchSetScriptsEnabled,
   cardGroup,
   cardsWithScripts,
@@ -27,6 +30,7 @@ import {
   currentGroups,
   deleteScriptInGroup,
   moveScriptInGroup,
+  oaiPresets,
   presetGroup,
   presetsWithScripts,
   readFullScriptContent,
@@ -228,6 +232,19 @@ export function NodeRows({ g }: { g: ThGroup }) {
   );
 }
 
+function ScriptImport({ g, disabled, done }: { g: ThGroup; disabled?: boolean; done?: () => void }) {
+  if (!g.editable) return null;
+  return <RuleImportButton kind="脚本" disabled={disabled} targets={[{
+    key: g.kind + g.key,
+    label: g.kind === 'global' ? '全局脚本' : (g.kind === 'preset' ? '预设 · ' : '角色卡 · ') + g.label,
+    save: async rows => {
+      const ok = await appendGroupScripts(g, rows);
+      if (ok) done?.();
+      return ok;
+    },
+  }]} />;
+}
+
 export function ScriptGroupSection({ g, title, hint }: { g: ThGroup; title?: string; hint?: string }) {
   const total = countScripts(g.nodes);
   const running = countRunning(g.nodes, g.allowed);
@@ -237,9 +254,10 @@ export function ScriptGroupSection({ g, title, hint }: { g: ThGroup; title?: str
       hint={hint ?? `${KIND_HINT(g)}${total ? ` · ${running} / ${total} 个在运行` : ''}`}
       actions={
         g.editable ? (
+          <><ScriptImport g={g} />
           <button type="button" class="stn-btn stn-btn-small" title="在酒馆助手里编辑、新建或导入脚本" onClick={openScriptManager}>
             编辑脚本 <i class="fa-solid fa-arrow-up-right-from-square" />
-          </button>
+          </button></>
         ) : undefined
       }
     >
@@ -261,7 +279,6 @@ export function PresetScriptsSection({ name }: { name: string }) {
   if (!thInstalled()) return null;
   const g = presetGroup(name);
   const total = countScripts(g.nodes);
-  if (!total) return null;
   const running = countRunning(g.nodes, g.allowed);
   return (
     <CollapsibleSectionCard
@@ -269,9 +286,10 @@ export function PresetScriptsSection({ name }: { name: string }) {
       summary={`已绑定 ${total} 个脚本 · ${running} 个运行中`}
       trailing={
         g.editable ? (
+          <><ScriptImport g={g} />
           <button type="button" class="stn-btn stn-btn-small" title="在酒馆助手里编辑脚本" onClick={openScriptManager}>
             编辑 ↗
-          </button>
+          </button></>
         ) : undefined
       }
     >
@@ -633,6 +651,9 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
           else setSearchOpen((v) => !v);
         }}
       />
+      <ScriptImport g={g} disabled={busy || feedback.rows.size > 0} done={() => {
+        setQ(''); setFolderFilter('ALL'); setInactiveOpen(true);
+      }} />
       {g.editable && total > 0 && (
         <button
           type="button"
@@ -849,7 +870,24 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
 }
 
 /** 其他含脚本的预设 / 角色卡管理弹窗（总开关 / 搜索 / 开关 / 编辑 / 新建 / 排序） */
-function SubScriptsManagerModal({
+function SubScriptsManagerModal(props: { kind: 'preset' | 'card'; targetKey: string; onClose: () => void }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(props.kind === 'preset' ? 'loading' : 'ready');
+  useEffect(() => {
+    if (props.kind !== 'preset') return;
+    let alive = true;
+    void ensurePresetReady(oaiPresets(), props.targetKey).then(
+      () => { if (alive) setStatus('ready'); },
+      () => { if (alive) setStatus('failed'); },
+    );
+    return () => { alive = false; };
+  }, [props.kind, props.targetKey]);
+  if (status === 'ready') return <LoadedScriptsManager {...props} />;
+  return <RspModal title="预设脚本" onClose={props.onClose}>
+    <div class="stm-rsp-empty">{status === 'loading' ? '正在读取脚本…' : '无法读取预设，请重新打开后再试。'}</div>
+  </RspModal>;
+}
+
+function LoadedScriptsManager({
   kind,
   targetKey,
   onClose,
@@ -902,6 +940,7 @@ function SubScriptsManagerModal({
 
         <div class="stm-rsp-sub-toolbar">
           <ImeSearchInput value={q} onSearch={setQ} placeholder="搜索脚本名称或简介…" />
+          <ScriptImport g={g} disabled={busy} done={() => setQ('')} />
           {g.editable && (
             <>
               <button
@@ -1028,19 +1067,19 @@ export function ScriptsPage() {
         now={globalGroup ? <ScriptsMainCard g={globalGroup} /> : <Empty>正在读取脚本…</Empty>}
         presets={
           <>
-            {group && count > 0 && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}
-            <Section title={count ? '其他含脚本的预设' : '含脚本的预设'} hint="点击弹出脚本管理窗口，支持授权、开关、编辑与排序">
+            {group && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}
+            <Section title={group ? '其他预设' : '预设脚本'} hint="点击弹出脚本管理窗口，支持授权、开关、编辑与排序">
               <div style={{ marginBottom: '8px' }}>
-                <ImeSearchInput value={otherPresetQ} onSearch={setOtherPresetQ} placeholder="搜索含脚本的预设…" />
+                <ImeSearchInput value={otherPresetQ} onSearch={setOtherPresetQ} placeholder="搜索预设…" />
               </div>
               <ScopeRows
                 items={otherPresets}
-                empty={otherPresetQ ? '没有匹配的预设。' : count ? '没有其他含脚本的预设。' : '暂无含脚本的预设。'}
+                empty={otherPresetQ ? '没有匹配的预设。' : group ? '没有其他预设。' : '暂无可用预设。'}
                 render={(p) => (
                   <NavRow
                     key={p.name}
                     title={p.name}
-                    sub={`${p.count} 个脚本`}
+                    sub={p.count === null ? '点开读取脚本' : p.count + ' 个脚本'}
                     trailing={!p.allowed ? <Tag tone="bad">未允许运行</Tag> : undefined}
                     onClick={() => setModalTarget({ kind: 'preset', key: p.name })}
                   />
@@ -1051,7 +1090,7 @@ export function ScriptsPage() {
         }
         cards={
           <>
-            {group && count > 0 && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}
+            {group && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}
             <Section title={count ? '其他含脚本的角色卡' : '含脚本的角色卡'} hint="点击弹出脚本管理窗口，可切换运行权限与查看脚本">
               <div style={{ marginBottom: '8px' }}>
                 <ImeSearchInput value={otherCardQ} onSearch={setOtherCardQ} placeholder="搜索含脚本的角色卡…" />
@@ -1075,7 +1114,7 @@ export function ScriptsPage() {
       />
 
       {modalTarget && (
-        <SubScriptsManagerModal
+        <SubScriptsManagerModal key={modalTarget.kind + modalTarget.key}
           kind={modalTarget.kind}
           targetKey={modalTarget.key}
           onClose={() => setModalTarget(null)}

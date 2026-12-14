@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.2-test.211.js",
-  "css": "dist/style-3.5.2-test.211.css",
+  "js": "dist/entry-3.5.3-test.214.js",
+  "css": "dist/style-3.5.3-test.214.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.2-test.211",
+  "version": "3.5.3-test.214",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "来自喵喵大王的更新！🐱 星忆可以单独调整记忆位置，或一次全放在聊天前。默认沿用原布局。省流、发送位置、预设与宏分开设置，模型和召回连接支持搜索，管理后原路返回。"
+  "stn_whats_new": "修复预设正则无法保存、角色卡正则可能写入预设和部分脚本开关未等待保存的问题。正则与脚本支持多选 JSON 导入，预设列表按需读取。修复 Gemini 流式用量漏读和 TRT 非流式回复重复编号导致的漏记。用量明细区分接口返回的输入总数和按来源估算的用量。"
 }

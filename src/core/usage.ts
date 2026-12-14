@@ -69,8 +69,33 @@ export interface FoundUsage {
  */
 export function parseUsage(text: string): FoundUsage | null {
   let found: FoundUsage | null = null;
+  // Gemini streams report cumulative snapshots. The terminal frame may omit earlier fields.
+  let geminiInput: number | null = null;
+  let geminiOutput: number | null = null;
+  let geminiThinking: number | null = null;
+  let geminiCached: number | null = null;
   const take = (j: unknown): void => {
-    const o = j as { id?: unknown; model?: unknown; type?: unknown; usage?: Record<string, unknown>; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } } | null;
+    const o = j as { id?: unknown; model?: unknown; type?: unknown; usageMetadata?: Record<string, unknown>; responseId?: unknown; modelVersion?: unknown; usage?: Record<string, unknown>; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } } | null;
+    if (o?.usageMetadata && typeof o.usageMetadata === 'object') {
+      const g = o.usageMetadata;
+      geminiInput = num(g.promptTokenCount) ?? geminiInput;
+      geminiOutput = num(g.candidatesTokenCount) ?? geminiOutput;
+      geminiThinking = num(g.thoughtsTokenCount) ?? geminiThinking;
+      geminiCached = num(g.cachedContentTokenCount) ?? geminiCached;
+      if (geminiInput !== null || geminiOutput !== null || geminiThinking !== null) {
+        found = {
+          id: typeof o.responseId === 'string' ? o.responseId : found?.id ?? null,
+          model: typeof o.modelVersion === 'string' ? o.modelVersion : found?.model ?? '',
+          usage: {
+            prompt_tokens: geminiInput,
+            completion_tokens: (geminiOutput ?? 0) + (geminiThinking ?? 0),
+            prompt_tokens_details: { cached_tokens: geminiCached },
+            completion_tokens_details: { reasoning_tokens: geminiThinking },
+          },
+        };
+        return;
+      }
+    }
     const a = o?.type === 'message_start' ? o.message?.usage : null;
     if (a && typeof a === 'object') {
       const n = (k: string) => num(a[k]) ?? 0;
@@ -88,7 +113,9 @@ export function parseUsage(text: string): FoundUsage | null {
     }
     const u = o?.usage;
     if (u && typeof u === 'object' && (u.prompt_tokens != null || u.cost != null)) {
-      found = { id: typeof o!.id === 'string' ? o!.id : null, model: typeof o!.model === 'string' ? o!.model : '', usage: u };
+      // TRT uses this literal id for every non-streaming Gemini reply.
+      const id = typeof o!.id === 'string' && o!.id !== 'gemini-chat-completion' ? o!.id : null;
+      found = { id, model: typeof o!.model === 'string' ? o!.model : '', usage: u };
     }
   };
   const t = text.trim();
@@ -99,7 +126,7 @@ export function parseUsage(text: string): FoundUsage | null {
   for (const line of text.split('\n')) {
     if (!line.startsWith('data:')) continue;
     const data = line.slice(5).trim();
-    if (!data || data === '[DONE]' || !data.includes('"usage"')) continue;
+    if (!data || data === '[DONE]' || (!data.includes('"usage"') && !data.includes('"usageMetadata"'))) continue;
     try { take(JSON.parse(data)); } catch { /* 半行 */ }
   }
   return found;

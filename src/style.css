@@ -15044,6 +15044,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
 }
 
 .stm-rsp-btn.primary:hover:not(:disabled) {
+  background: var(--accent, var(--stnd-accent, #4578f6));
   filter: brightness(1.06);
 }
 
@@ -15853,15 +15854,33 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
   border-bottom: 0;
 }
 
+.stm-rsp-import-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.stm-rsp-import-list .stm-rsp-btn {
+  text-align: left;
+  padding: 10px 12px;
+  white-space: normal;
+}
+.stm-rsp-import-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
 .stm-rsp-sub-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   margin-bottom: 8px;
 }
 
 .stm-rsp-sub-toolbar .stm-ime-search-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 100%;
   min-width: 0;
 }
 

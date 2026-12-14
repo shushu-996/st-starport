@@ -1,3 +1,4 @@
+import { ensurePresetReady } from '../../st/presetSlots';
 import { signal } from '@preact/signals';
 import {
   ctx,
@@ -11,6 +12,7 @@ import {
   type Any,
 } from '../../st/st';
 import { archiveVersion, currentPresetName, ensureFullCharacter, findChar } from '../cards/cards';
+import { regexType } from '../../st/regexTypes';
 import { refreshEnv } from '../env/env';
 
 export type RegexScope = 'global' | 'preset' | 'character';
@@ -27,9 +29,6 @@ export interface UnifiedRegexItem {
 }
 
 const GROUP_STORE_KEY = 'stm-regex-local-groups-v1';
-const REGEX_GLOBAL = 0;
-const REGEX_SCOPED = 2;
-const REGEX_PRESET = 3;
 
 export const regexHubTick = signal(0);
 let legacyMigrated = false;
@@ -231,6 +230,12 @@ export function toNativeRegexPayload(it: UnifiedRegexItem): Any {
   };
 }
 
+export function importedRegexes(rows: Any[], scope: RegexScope): UnifiedRegexItem[] {
+  return rows.map((row, i) => normalizeRegexItem(
+    { ...row, id: newRegexId(), disabled: true, enabled: false }, i, scope, {},
+  )!);
+}
+
 export async function loadAllScopedRegexes(): Promise<UnifiedRegexItem[]> {
   const c = ctx();
   const th = getTH();
@@ -238,7 +243,10 @@ export async function loadAllScopedRegexes(): Promise<UnifiedRegexItem[]> {
 
   const ch = currentCharacter();
   const globalNative = c.extensionSettings?.regex;
-  const presetNative = c.chatCompletionSettings?.extensions?.regex_scripts;
+  const pm = c.getPresetManager?.();
+  const presetNative = pm?.readPresetExtensionField
+    ? pm.readPresetExtensionField({ path: 'regex_scripts' }) ?? []
+    : c.chatCompletionSettings?.extensions?.regex_scripts;
   const charNative = ch?.data?.extensions?.regex_scripts;
 
   // An explicitly empty native list is valid. The helper is only needed when
@@ -312,7 +320,7 @@ async function persistScopedRegexes(
   try {
     if (scope === 'global') {
       if (typeof re?.saveScriptsByType === 'function') {
-        await re.saveScriptsByType(nativeList, REGEX_GLOBAL);
+        await re.saveScriptsByType(nativeList, regexType('GLOBAL'));
         persisted = true;
       } else if (c.extensionSettings) {
         c.extensionSettings.regex = nativeList;
@@ -326,21 +334,13 @@ async function persistScopedRegexes(
       const pm = c.getPresetManager?.(c.mainApi) || c.getPresetManager?.('openai');
       const selName = pm?.getSelectedPresetName?.();
       if (typeof re?.saveScriptsByType === 'function') {
-        await re.saveScriptsByType(nativeList, REGEX_PRESET);
+        await re.saveScriptsByType(nativeList, regexType('PRESET'));
         persisted = true;
       } else if (selName && typeof pm?.writePresetExtensionField === 'function') {
         await pm.writePresetExtensionField({ name: selName, path: 'regex_scripts', value: nativeList });
         persisted = true;
       }
-      if (c.chatCompletionSettings) {
-        c.chatCompletionSettings.extensions = c.chatCompletionSettings.extensions || {};
-        c.chatCompletionSettings.extensions.regex_scripts = nativeList;
-      }
-      const presetObj = selName ? pm?.getCompletionPresetByName?.(selName) : null;
-      if (presetObj && typeof presetObj === 'object') {
-        presetObj.extensions = presetObj.extensions || {};
-        presetObj.extensions.regex_scripts = nativeList;
-      }
+      // 原生引擎和预设管理器负责持久化与缓存。不要在异步保存后写回可能已经切换的当前预设。
       if (persisted) saveSettings();
     } else if (scope === 'character') {
       const ch = currentCharacter();
@@ -349,12 +349,12 @@ async function persistScopedRegexes(
         return false;
       }
       if (typeof re?.saveScriptsByType === 'function') {
-        await re.saveScriptsByType(nativeList, REGEX_SCOPED);
+        await re.saveScriptsByType(nativeList, regexType('SCOPED'));
         persisted = true;
       } else {
         const found = findChar(String(ch.avatar ?? ''));
         if (found && typeof c.writeExtensionField === 'function') {
-          await c.writeExtensionField(found.chid, 'regex_scripts', nativeList);
+          if (await c.writeExtensionField(found.chid, 'regex_scripts', nativeList) === false) throw new Error('角色卡写入失败');
           persisted = true;
         }
       }
@@ -409,7 +409,7 @@ export async function saveRegexBatch(
 // -------------------------------------------- 任意预设 / 角色卡正则读写 ---
 
 function currentPresetApi(): string {
-  return String(ctx().mainApi ?? 'openai');
+  return String(loaded.regexEngine?.getCurrentPresetAPI?.() ?? ctx().mainApi ?? 'openai');
 }
 
 export function isPresetRegexAllowed(presetName: string): boolean {
@@ -467,30 +467,20 @@ export function setCardRegexAllowed(avatar: string, on: boolean): void {
 export async function loadPresetRegexes(presetName: string): Promise<UnifiedRegexItem[]> {
   const c = ctx();
   const pm = c.getPresetManager?.(c.mainApi) || c.getPresetManager?.('openai');
-  let raw: unknown;
-  if (presetName === currentPresetName()) {
-    raw = c.chatCompletionSettings?.extensions?.regex_scripts;
-  }
-  if (!Array.isArray(raw)) {
-    try {
-      raw = pm?.readPresetExtensionField?.({ name: presetName, path: 'regex_scripts' });
-    } catch {
-      raw = [];
-    }
-  }
-  if (!Array.isArray(raw)) {
-    const body = pm?.getCompletionPresetByName?.(presetName);
-    raw = body?.extensions?.regex_scripts ?? [];
-  }
+  await ensurePresetReady(pm, presetName);
+  const raw = typeof pm.readPresetExtensionField === 'function'
+    ? pm.readPresetExtensionField({ name: presetName, path: 'regex_scripts' })
+    : (presetName === currentPresetName() ? c.chatCompletionSettings : pm.getCompletionPresetByName?.(presetName))?.extensions?.regex_scripts;
+  if (raw != null && !Array.isArray(raw)) throw new Error('预设正则格式异常');
   const list = Array.isArray(raw) ? raw : [];
   return list
     .map((r, i) => normalizeRegexItem(r, i, 'preset', {}))
     .filter((x): x is UnifiedRegexItem => x !== null);
 }
 
-export async function savePresetRegexes(presetName: string, items: UnifiedRegexItem[]): Promise<boolean> {
+export async function savePresetRegexes(presetName: string, items: UnifiedRegexItem[], redraw = true): Promise<boolean> {
   if (presetName === currentPresetName()) {
-    return saveScopedRegexes('preset', items.map((x) => ({ ...x, scope: 'preset' })));
+    return saveScopedRegexes('preset', items.map((x) => ({ ...x, scope: 'preset' })), { redraw });
   }
   const c = ctx();
   const pm = c.getPresetManager?.(c.mainApi) || c.getPresetManager?.('openai');
@@ -525,10 +515,10 @@ export async function loadCardRegexes(avatar: string): Promise<{ ok: boolean; it
   };
 }
 
-export async function saveCardRegexes(avatar: string, items: UnifiedRegexItem[]): Promise<boolean> {
+export async function saveCardRegexes(avatar: string, items: UnifiedRegexItem[], redraw = true): Promise<boolean> {
   const curAvatar = String(currentCharacter()?.avatar ?? '');
   if (curAvatar && curAvatar === avatar) {
-    return saveScopedRegexes('character', items.map((x) => ({ ...x, scope: 'character' })));
+    return saveScopedRegexes('character', items.map((x) => ({ ...x, scope: 'character' })), { redraw });
   }
   await ensureFullCharacter(avatar);
   const found = findChar(avatar);
@@ -543,7 +533,7 @@ export async function saveCardRegexes(avatar: string, items: UnifiedRegexItem[])
   }
   try {
     const nativeList = items.map((x) => toNativeRegexPayload({ ...x, scope: 'character' }));
-    await c.writeExtensionField(found.chid, 'regex_scripts', nativeList);
+    if (await c.writeExtensionField(found.chid, 'regex_scripts', nativeList) === false) throw new Error('角色卡写入失败');
     notifyNativeRegexChanged(false);
     return true;
   } catch (err) {

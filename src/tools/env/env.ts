@@ -14,6 +14,7 @@ import {
   toast,
   type Any,
 } from '../../st/st';
+import { regexType, type RegexType } from '../../st/regexTypes';
 import { setStGlobalWorldBook } from '../../st/worldInfoGlobal';
 import { currentBookScopes } from '../flow/capture';
 
@@ -44,10 +45,6 @@ export interface EnvSubItem {
 
 // ------------------------------------------------------- regex toggles ---
 
-/** ST regex SCRIPT_TYPES. */
-const RX = { GLOBAL: 0, SCOPED: 1, PRESET: 2 } as const;
-type RxType = (typeof RX)[keyof typeof RX];
-
 /**
  * 全局正则在「记住的配套」里用的名字。记住、比对、换卡、恢复都用它，不然没名字的正则
  * 记住时是「(未命名正则)」、比对时是空串，永远对不上。
@@ -65,29 +62,29 @@ function regexEffectLabel(r: Any): string {
  * /regex-toggle) so that switching a single preset/card script does not also silently
  * "allow" the whole preset/card, and duplicate names across scopes are handled by id.
  */
-async function setRegexEnabled(type: RxType, id: string, on: boolean): Promise<void> {
+async function setRegexEnabled(type: RegexType, id: string, on: boolean): Promise<void> {
   const re = loaded.regexEngine;
   if (!re) throw new Error('regex engine not loaded');
-  const list: Any[] = re.getScriptsByType(type) ?? [];
+  const list: Any[] = re.getScriptsByType(regexType(type)) ?? [];
   if (!list.some((s) => s.id === id)) {
     toast('error', '没改成。找不到这条正则，可能已经改名或删除了。请刷新页面再看。');
     return;
   }
   const next = list.map((s) => (s.id === id ? { ...s, disabled: !on } : s));
-  await re.saveScriptsByType(next, type);
+  await re.saveScriptsByType(next, regexType(type));
   saveSettings();
   // Re-render messages so display-only regex changes show up immediately.
   await reloadChatSafe();
 }
 
-async function setRegexGroupAllowed(type: RxType, on: boolean): Promise<void> {
+async function setRegexGroupAllowed(type: RegexType, on: boolean): Promise<void> {
   const re = loaded.regexEngine;
   if (!re) return;
-  if (type === RX.PRESET) {
+  if (type === 'PRESET') {
     const api = re.getCurrentPresetAPI();
     const name = re.getCurrentPresetName();
     if (on) re.allowPresetScripts(api, name); else re.disallowPresetScripts(api, name);
-  } else if (type === RX.SCOPED) {
+  } else if (type === 'SCOPED') {
     const char = currentCharacter();
     if (on) re.allowScopedScripts(char); else re.disallowScopedScripts(char);
   }
@@ -95,7 +92,7 @@ async function setRegexGroupAllowed(type: RxType, on: boolean): Promise<void> {
   await reloadChatSafe();
 }
 
-function regexSubItems(type: RxType, scripts: Any[]): EnvSubItem[] {
+function regexSubItems(type: RegexType, scripts: Any[]): EnvSubItem[] {
   return scripts.map((r, i) => ({
     id: String(r.id ?? i),
     name: r.scriptName || '(未命名正则)',
@@ -162,7 +159,7 @@ export function globalRegexItem(r: Any): EnvItem {
     id: `rx:g:${r.id ?? r.scriptName}`, scope: 'global', kind: 'regex', name: regexKey(r),
     enabled: !r.disabled, leaks: !r.disabled,
     detail: regexEffectLabel(r),
-    toggle: (on) => setRegexEnabled(RX.GLOBAL, r.id, on),
+    toggle: (on) => setRegexEnabled('GLOBAL', r.id, on),
   };
 }
 
@@ -216,8 +213,8 @@ export function buildEnvReport(): EnvReport {
       id: 'rx:p', scope: 'preset', kind: 'regex', name: `预设里的正则 ${preset.regex.length} 条，开着 ${active.length} 条`,
       enabled: allowed, leaks: allowed && active.length > 0,
       detail: allowed ? '用这个预设时对所有卡生效。右边的开关决定是否允许运行' : '未允许运行，打开右边的开关才会生效',
-      toggle: (on) => setRegexGroupAllowed(RX.PRESET, on),
-      subItems: regexSubItems(RX.PRESET, preset.regex),
+      toggle: (on) => setRegexGroupAllowed('PRESET', on),
+      subItems: regexSubItems('PRESET', preset.regex),
     });
   }
   const thPreset = thScripts(preset.th);
@@ -242,8 +239,8 @@ export function buildEnvReport(): EnvReport {
       items.push({
         id: 'rx:c', scope: 'character', kind: 'regex', name: `卡里的正则 ${cardRegex.length} 条，开着 ${activeCard} 条`, enabled: allowed, leaks: false,
         detail: allowed ? '右边的开关决定是否允许运行' : '未允许运行，卡里的正则不会生效',
-        toggle: (on) => setRegexGroupAllowed(RX.SCOPED, on),
-        subItems: regexSubItems(RX.SCOPED, cardRegex),
+        toggle: (on) => setRegexGroupAllowed('SCOPED', on),
+        subItems: regexSubItems('SCOPED', cardRegex),
       });
     }
     const thChar = thScripts(char.data?.extensions?.tavern_helper ?? char.data?.extensions?.TavernHelper_scripts);

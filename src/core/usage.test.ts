@@ -26,6 +26,26 @@ describe('parseUsage', () => {
     ].join('\n');
     expect(usageFrom(parseUsage(text)!)).toEqual({ model: 'claude-opus-4-6', input: 31000, cached: 30000, output: 950, reasoning: null, cost: null });
   });
+  it('reads Gemini stream snapshots once, including thinking in output and cache in input', () => {
+    const text = [
+      {modelVersion:'gemini-4-carbon',responseId:'r1',usageMetadata:{promptTokenCount:24628,cachedContentTokenCount:2500}},
+      {usageMetadata:{promptTokenCount:24628,candidatesTokenCount:10}},
+      {usageMetadata:{candidatesTokenCount:1761,thoughtsTokenCount:2111,totalTokenCount:28500}},
+      {choices:[{delta:{native:{gemini:{}}}}]},
+    ].map(v=>'data: '+JSON.stringify(v)).join('\n\n');
+    const parsed=parseUsage(text)!;
+    expect(parsed.id).toBe('r1');
+    expect(usageFrom(parsed)).toEqual({model:'gemini-4-carbon',input:24628,cached:2500,output:3872,reasoning:2111,cost:null});
+  });
+  it('handles Gemini JSON and avoids deduplicating the constant TRT placeholder id', () => {
+    expect(usageFrom(parseUsage('{"usageMetadata":{"promptTokenCount":39888,"candidatesTokenCount":2080}}')!))
+      .toMatchObject({input:39888,output:2080,cached:null,reasoning:null});
+    for(const tokens of [10308,24628]){
+      const r=parseUsage(JSON.stringify({id:'gemini-chat-completion',usage:{prompt_tokens:tokens}}))!;
+      expect(r.id).toBeNull();
+      expect(usageFrom(r).input).toBe(tokens);
+    }
+  });
   it('no usage: null', () => {
     expect(parseUsage('data: {"choices":[]}\ndata: [DONE]')).toBeNull();
   });
