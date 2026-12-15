@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.10-test.234.js",
-  "css": "dist/style-3.5.10-test.234.css",
+  "js": "dist/entry-3.5.11-test.235.js",
+  "css": "dist/style-3.5.11-test.235.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.10-test.234",
+  "version": "3.5.11-test.235",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星忆「立即记录」一次记完，逐批保存，可随时停止。记忆设置可调失败重试次数，用完后保留待补楼段，继续记录后文。包含古法同楼现场同步和 TRT 历史读取修复。"
+  "stn_whats_new": "星忆「立即记录」取消四批限制，逐批保存，停止后可续记。记忆设置可调重试次数，失败的部分留待补记。修复古法同楼误触五维重修、当前剧情未同步和旧报错残留，新增摘要检查和 TRT 历史分页支持。恢复睡猫五官与背纹，优化回声带、纸飞机和夹页排版。"
 }
