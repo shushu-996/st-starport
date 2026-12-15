@@ -2231,6 +2231,10 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
 .stm-mem-root .mem-options .mem-interval button {font-size:14px;min-height:40px;font-weight:600}
 .stm-mem-root .mem-options .mem-interval button:disabled {opacity:.44;cursor:default}
 .stm-mem-root .mem-pace-panel>small {font-size:13px}
+.stm-mem-root .mem-retry-limit {border-top:1px solid var(--mem-rule);padding-top:10px;margin-top:3px;gap:8px;flex-wrap:wrap}
+.stm-mem-root .mem-retry-limit>span {display:flex;align-items:center;gap:7px;margin-left:auto;color:var(--mem-sub);font-size:13px}
+.stm-mem-root .mem-retry-limit input.text_pole {width:68px!important;min-height:36px;box-sizing:border-box;margin:0!important;padding:4px 6px;text-align:center;font:inherit;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mem-blue);background:var(--mem-soft);border:1px solid var(--mem-rule);border-radius:11px}
+.stm-mem-root .mem-retry-limit input.text_pole:focus {border-color:var(--mem-blue);outline:2px solid var(--mem-tint)}
 .stm-mem-root .mem-pace-panel>small:last-child {background:var(--mem-soft);color:var(--mem-ink);padding:9px 12px;border-radius:11px}
 .stm-mem-root .mem-warning {color:var(--stnd-danger,#ce4a36)}
 .stm-mem-root .mem-group-title {display:block;color:var(--mem-sub);font-size:12px;margin:16px 0 6px}

@@ -1404,6 +1404,8 @@ export async function requestChatViaStProxy(opts: {
   signal?: AbortSignal;
   nativePayload?: Record<string, unknown>;
   customSecretId?: string;
+  /** 调用方统一管理重试上限时，参数降级也计入其额度。 */
+  allowParamRetry?: boolean;
 }): Promise<string> {
   const base = normalizeOpenAiBaseUrl(opts.rawUrl);
   if (!base && !opts.nativePayload) throw new Error('尚未填写 API 地址');
@@ -1435,7 +1437,7 @@ export async function requestChatViaStProxy(opts: {
   const c = ctx();
 
   const shouldRetryParamRange = (errMsg: string) =>
-    (maxTokens > 4096 || Boolean(effort)) &&
+    opts.allowParamRetry !== false && (maxTokens > 4096 || Boolean(effort)) &&
     /HTTP (?:400|422)\b[\s\S]*(?:max_tokens|max_completion_tokens|reasoning_effort|thinking|range|invalid_request|InvalidParameter)/i.test(
       errMsg,
     );

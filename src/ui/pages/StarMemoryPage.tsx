@@ -86,6 +86,7 @@ import {
   computeCurrentStarMemPreview,
   copyCurrentStarMemMarkdown,
   countCurrentChatClassicSummaryFloors,
+  currentClassicCoverage,
   countStarMemHiddenFloors,
   currentStarMemChatKey,
   detectCurrentChatCustomTags,
@@ -1346,7 +1347,9 @@ function StageAndKnowingSection({ archive, filterNorm = '', children, openPerson
                 ))}
               </div>
             )}
-            <p>{st.situation || (!hasStageData && '还没有记录。聊一段后点「立即记录」，也可以从档案管理里导入旧存档。')}</p>
+            <p>{st.situation || (getStarMemConfig().recordEngine === 'classic-summary'
+              ? '点「同步摘要」读取回复末尾的剧情。'
+              : !hasStageData && '还没有记录。聊一段后点「立即记录」，也可以从档案管理里导入旧存档。')}</p>
             <div class="mem-heading">
               <div class="mem-people">{st.present.map(name=>
                 <button type="button" key={name} disabled={!archive.characters[name]} onClick={()=>openPerson(name)}>
@@ -4143,6 +4146,13 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
           ? '你发一句、AI 回一句，通常算 2 楼。每条有效的 AI 回复都会单独总结。'
           : cfg.floorInterval%2 ? '你和 AI 各发一条通常算 2 楼。若第 '+cfg.floorInterval+' 楼轮到你发言，星忆会按完整对话分批。'
           : '你发一句、AI 回一句算 2 楼。这样聊 '+cfg.floorInterval/2+' 轮，通常总结一次。'}</small>
+        <label class="mem-heading mem-retry-limit">
+          <b>失败后最多重试</b>
+          <span><StarMemNumInput min={0} max={20} step={1} value={cfg.maxRecordRetries}
+            title="总结请求失败后重试的次数，0 到 20 次"
+            onCommit={n=>updateStarMemConfig(p=>({...p,maxRecordRetries:n}),{flush:true}).maxRecordRetries}/>次</span>
+        </label>
+        <small>填 0 可关闭重试。「立即记录」会逐批保存，仍失败的部分留待补记，后面的楼层继续记录。</small>
         <div class="mem-heading"><b>什么时候开始总结？</b><MemoryLesson ids={[19]} label="▷ 看动画" /></div>
                     <div class="stm-mem-mseg" role="group" aria-label="定稿确认方式">
                       {(
@@ -5308,10 +5318,11 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     () => isPresetProvidingStoryClock(),
     [starMemTick.value, chatTick.value, charsTick.value],
   );
-  const classicFloorCount = useMemo(
-    () => (isClassicMode ? countCurrentChatClassicSummaryFloors() : 0),
-    [isClassicMode, classicTag, chatKey, starMemTick.value, chatTick.value],
-  );
+  const coverage = isClassicMode ? currentClassicCoverage() : null;
+  const classicFloorCount = coverage?.count ?? 0;
+  const coverageTitle = coverage?.count ? `首篇 #${coverage.first} · 最新 #${coverage.last}` : '尚未识别到摘要';
+  const showFloors = (floors: number[]) => floors.slice(0, 8).map(n => '#' + n).join('、') +
+    (floors.length > 8 ? '… 至 #' + floors[floors.length - 1] : '');
   const omittedFloors = useMemo(() => listOmittedStarMemFloors(), [chatKey, starMemTick.value, chatTick.value]);
 
   const preview = useMemo(() => computeCurrentStarMemPreview(), [archive, starMemTick.value, chatTick.value]);
@@ -5331,7 +5342,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
       setRepairEnd(String(Math.max(preset.from, Math.min(curMax, preset.to))));
       setRepairFullRebuild(false);
     } else if (preset === 'lead' && missingLeadEnd !== null) {
-      setRepairStart('0');
+      setRepairStart(String(archive?.remainingLead?.startFloor ?? 0));
       setRepairEnd(String(missingLeadEnd));
       setRepairFullRebuild(false);
     } else if (preset === 'stale' && staleFrom !== null) {
@@ -5557,8 +5568,8 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const isSeamModeHome = !isClassicMode && cfg.dynamicSplitMode !== 'merged-tail';
   const totalInjectedTokensHome =
     preview.staticTokens + (isSeamModeHome || preview.placedMemory ? preview.stateTokens + preview.recallTokens : preview.dynamicTokens);
-  const pendingGaps = archive?.pendingGaps ?? [];
-  const lastSummary = archive?.lastExtractSummary ?? null;
+  const pendingGaps = isClassicMode ? [] : archive?.pendingGaps ?? [];
+  const lastSummary = isClassicMode ? null : archive?.lastExtractSummary ?? null;
   const remainToNextAuto = Math.max(0, cfg.floorInterval - unrecordedSpan);
   const injectedRecallNowCount = recallDebug
     ? recallDebug.hits.filter((h) =>
@@ -5577,7 +5588,9 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     </MemoryWindow> : panel==='report' ?
     <MemoryWindow key="report" title="最近一次记录" lessons={[25]} close={()=>setPanel(null)}>
       <b class="mem-kicker">当前存档</b>
-      <div class="mem-summary">{hasContent?'已记到 '+archive.lastRecordedFloor+' 楼':'尚未记录'} · {unrecordedSpan?'还有 '+unrecordedSpan+' 楼未记录。':'已是最新。'}</div>
+      <div class="mem-summary">{isClassicMode ? coverageTitle : <>
+        {hasContent?'已记到 '+archive.lastRecordedFloor+' 楼':'尚未记录'} · {pendingGaps.length ? '还有 '+pendingGaps.length+' 段待补。' : unrecordedSpan?'还有 '+unrecordedSpan+' 楼未记录。':'已是最新。'}
+      </>}</div>
       {lastSummary && <div class="mem-report">
         <button type="button" class="mem-review" onClick={()=>openResult('timeline')}>剧情事件<b>{lastSummary.eventsAdded} 条 · 第 {lastSummary.endFloor} 楼</b></button>
         <button type="button" class="mem-review" onClick={()=>openResult('chars',true)}>关系变化<b>{lastSummary.relationsAdded} 条</b></button>
@@ -5639,7 +5652,9 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             />
               <b>{effectiveOn?'星忆已开启':'本卡已停用'}</b>
             </div>
-            <small>{hasContent?'已记到 '+archive.lastRecordedFloor+' 楼':'尚未记录'}{unrecordedSpan?' · 未记 '+unrecordedSpan+' 楼':hasContent?' · 已是最新':''}</small>
+            <small>{isClassicMode ? coverageTitle : <>
+              {hasContent?'已记到 '+archive.lastRecordedFloor+' 楼':'尚未记录'}{pendingGaps.length ? ' · 待补 '+pendingGaps.length+' 段' : unrecordedSpan?' · 未记 '+unrecordedSpan+' 楼':hasContent?' · 已是最新':''}
+            </>}</small>
             <button type="button" class="mem-help mem-pace" onClick={goToSettingsTab}>
               {isClassicMode?'古法同楼':cfg.triggerMode==='manual'?'仅手动记录':cfg.floorInterval<=2?'每轮总结':'每 '+cfg.floorInterval+' 楼总结'}　›
             </button>
@@ -5650,28 +5665,15 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
                 <i class="fa-solid fa-stop" aria-hidden="true" /> 停止
               </button>
             ) : (
-              <>
-                {!isClassicMode && pendingGaps.length > 0 ? (
-                  <button
-                    type="button"
-                    class="stn-btn stn-btn-small stn-btn-primary"
-                    onClick={() => void retryPendingStarMemGaps()}
-                  >
-                    补记缺失
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    class="stn-btn stn-btn-small stn-btn-primary"
-                    title={isClassicMode ? `扫描当前对话各楼层的 <${classicTag}> 并同步至时间树（零 API 消耗）` : undefined}
-                    onClick={() => void triggerManualStarMemAccountLatest()}
-                  >
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1Q13 11 23 12Q13 13 12 23Q11 13 1 12Q11 11 12 1Z"/></svg>
-                    {isClassicMode ? '同步摘要' : '立即记录'}
-                  </button>
-                )}
-
-              </>
+              <button
+                type="button"
+                class="stn-btn stn-btn-small stn-btn-primary"
+                title={isClassicMode ? `扫描当前对话各楼层的 <${classicTag}> 并同步至时间树（零 API 消耗）` : '按顺序补齐缺失和新楼层，逐批保存，可随时停止'}
+                onClick={() => void triggerManualStarMemAccountLatest()}
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1Q13 11 23 12Q13 13 12 23Q11 13 1 12Q11 11 12 1Z"/></svg>
+                {isClassicMode ? '同步摘要' : '立即记录'}
+              </button>
             )}
           </div>
         </div>
@@ -5680,11 +5682,12 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
                 <button
                   type="button"
                   class="stm-mem-pill is-warn-chip"
+                  disabled={busy}
                   title="点击仅针对缺失板块一键补记，不重复跑已成功板块"
                   onClick={() => void retryPendingStarMemGaps()}
                 >
                   <span>
-                    待补 #{pendingGaps[0]!.startFloor}~#{pendingGaps[0]!.endFloor}（缺{formatStarMemDimensionNames(pendingGaps[0]!.failedDimensions)}）
+                    补记缺失 · {pendingGaps.length} 段　#{pendingGaps[0]!.startFloor}~#{pendingGaps[0]!.endFloor}（缺{formatStarMemDimensionNames(pendingGaps[0]!.failedDimensions)}）
                   </span>
                 </button>
               )}
@@ -5695,7 +5698,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
                   title="点击打开重修面板补齐前段楼层"
                   onClick={() => openRepairDrawer('lead')}
                 >
-                  <span>缺 #0~#{missingLeadEnd} 楼</span>
+                  <span>缺 #{archive?.remainingLead?.startFloor ?? 0}~#{missingLeadEnd} 楼</span>
                 </button>
               )}
               {!isClassicMode && !hasContent && maxChatFloor >= 2 && !busy && (
@@ -5740,6 +5743,15 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           </div>
           <button type="button" onClick={()=>setPanel('hits')}>最近一轮召回 {injectedRecallNowCount} 条 ›</button>
         </div>
+        {coverage && <details class="mem-disclosure">
+          <summary>摘要检查 · {coverage.missing.length} 层回复未识别到摘要</summary>
+          <div class="mem-entry">
+            {!!coverage.missing.length && <p>未识别到独立的 &lt;{classicTag}&gt;　{showFloors(coverage.missing)}</p>}
+            {!!coverage.empty.length && <p>空白或未读取　{showFloors(coverage.empty)}</p>}
+            {!!coverage.skipped.length && <p>已忽略或系统消息　{showFloors(coverage.skipped)}</p>}
+            <small>古法只同步原文中已有的摘要。请核对标签和回复原文。人物档案和伏笔需要五维提取或手动填写。</small>
+          </div>
+        </details>}
         {panel==='preview' && <MemoryWindow title="本轮注入预览" lessons={[9]} close={()=>setPanel(null)}>
           <StarMemInjectionOverviewView
             cfg={cfg} preview={preview} placement={presetPlacementHome} floorVis={floorVisHome} seam={seamHome}
@@ -5811,7 +5823,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
         </div>
       )}
 
-      {repairOpen && !busy && (
+      {!isClassicMode && repairOpen && !busy && (
         <section class="stm-mem-card is-compact-box stm-mem-repair-drawer">
           <div class="stm-mem-card-head">
             <h3 class="stm-mem-card-title">
@@ -5825,15 +5837,15 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             {missingLeadEnd !== null && (
               <button
                 type="button"
-                aria-pressed={!repairFullRebuild && repairStart === '0' && repairEnd === String(missingLeadEnd)}
+                aria-pressed={!repairFullRebuild && repairStart === String(archive?.remainingLead?.startFloor ?? 0) && repairEnd === String(missingLeadEnd)}
                 onClick={() => openRepairDrawer('lead')}
               >
-                补 #0~#{missingLeadEnd}
+                补 #{archive?.remainingLead?.startFloor ?? 0}~#{missingLeadEnd}
               </button>
             )}
             <button
               type="button"
-              aria-pressed={!effectiveRepairFullRebuild && !(missingLeadEnd !== null && repairStart === '0' && repairEnd === String(missingLeadEnd))}
+              aria-pressed={!effectiveRepairFullRebuild && !(missingLeadEnd !== null && repairStart === String(archive?.remainingLead?.startFloor ?? 0) && repairEnd === String(missingLeadEnd))}
               onClick={() => openRepairDrawer('recent')}
             >
               最近一段
@@ -6026,7 +6038,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           filterNorm={filterNorm}
           viewByChat={timelineViewByChat.current}
           clearFilter={()=>setFilterText('')}
-          onRequestRepair={(fromFl, toFl) => openRepairDrawer({ from: fromFl, to: toFl })}
+          onRequestRepair={isClassicMode ? undefined : (fromFl, toFl) => openRepairDrawer({ from: fromFl, to: toFl })}
         />
       )}
       {dimTab === 'threads' && <ThreadsAndSnapshotsSection key={archive.chatKey+String(showSnapshots)} snapshots={showSnapshots} archive={archive} filterNorm={filterNorm} />}

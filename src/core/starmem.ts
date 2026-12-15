@@ -224,6 +224,9 @@ export interface StarMemChapterDigest {
 
 export interface StarMemSnapshotState {
   lastRecordedFloor: number;
+  /** 前段补记余下范围。null 表示已从头处理，旧档未设置时才按历史记录推断。 */
+  remainingLead?: StarMemFloorBatch | null;
+  pendingGaps?: StarMemPendingGap[];
   lastDreamFloor: number;
   frozenThroughFloor: number;
   frozenStaticBlock: string;
@@ -251,8 +254,6 @@ export interface StarMemArchive extends StarMemSnapshotState {
   updatedAt: string;
   lastDreamAt: string;
   snapshots: StarMemSnapshot[];
-  /** 部分维度提取失败但未静默跳过水位的待补记区间 */
-  pendingGaps?: StarMemPendingGap[];
   /** 最近一次后台记忆提取的结果反馈摘要 */
   lastExtractSummary?: StarMemLastExtractSummary | null;
 }
@@ -282,6 +283,8 @@ export interface StarMemConfig extends StarMemFilterSettings {
   /** 自动记录楼层间隔：每攒满多少层新楼才合并打包调 1 次副 API（支持 1~200 自定义，默认 10 楼 ≈ 5 轮对话；填 1~2 为逐轮实时记录） */
   floorInterval: number;
   maxConcurrency: number;
+  /** 每个总结请求失败后额外尝试的次数，0 关闭。 */
+  maxRecordRetries: number;
   /** 动态块分层策略：'auto-seam'（推荐 · 四层交界分置：归档状态快照自动钉在已归档与未归档楼层交界处保缓存，本轮实时召回留在浅深度）| 'merged-tail'（旧版合并单块置底） */
   dynamicSplitMode: StarMemDynamicSplitMode;
   /** 本轮实时往事召回（或合并动态块）在聊天历史中的注入深度（支持 0~9999，默认 1，位于最新用户输入前） */
@@ -415,6 +418,7 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     triggerMode: 'after-next-user',
     floorInterval: 10,
     maxConcurrency: 2,
+    maxRecordRetries: 3,
     dynamicSplitMode: 'auto-seam',
     dynamicDepth: 1,
     statePlacement: 'auto-seam',
@@ -525,6 +529,8 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     triggerMode: mode === 'immediate' || mode === 'manual' ? mode : 'after-next-user',
     floorInterval: Math.max(1, Math.min(500, Number.isFinite(Number(raw.floorInterval)) && Number(raw.floorInterval) >= 1 ? Math.round(Number(raw.floorInterval)) : 10)),
     maxConcurrency: Math.max(1, Math.min(4, Math.round(Number(raw.maxConcurrency) || 2))),
+    maxRecordRetries: Number.isFinite(raw.maxRecordRetries)
+      ? Math.max(0, Math.min(20, Math.round(raw.maxRecordRetries!))) : base.maxRecordRetries,
     dynamicSplitMode: raw.dynamicSplitMode === 'merged-tail' ? 'merged-tail' : 'auto-seam',
     dynamicDepth: Math.max(0, Math.min(9999, Number.isFinite(Number(raw.dynamicDepth)) ? Math.round(Number(raw.dynamicDepth)) : 1)),
     moduleSend: normalizeStarMemModuleSend(raw.moduleSend),
@@ -693,6 +699,12 @@ export function normalizeStarMemArchive(
   base.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : '';
   base.lastDreamAt = typeof raw.lastDreamAt === 'string' ? raw.lastDreamAt : '';
   base.lastRecordedFloor = Math.max(0, Math.floor(Number(raw.lastRecordedFloor) || 0));
+  const lead = raw.remainingLead;
+  if (lead === null) base.remainingLead = null;
+  else if (lead && Number.isSafeInteger(lead.startFloor) && Number.isSafeInteger(lead.endFloor) &&
+      lead.startFloor >= 0 && lead.endFloor >= lead.startFloor) {
+    base.remainingLead = { startFloor: lead.startFloor, endFloor: lead.endFloor };
+  }
   base.lastDreamFloor = Math.max(0, Math.floor(Number(raw.lastDreamFloor) || 0));
   base.frozenThroughFloor = Math.max(0, Math.floor(Number(raw.frozenThroughFloor) || 0));
   base.frozenStaticBlock = typeof raw.frozenStaticBlock === 'string' ? raw.frozenStaticBlock : '';
@@ -1786,8 +1798,8 @@ export function buildDefaultClassicSummaryPrompt(tagName = 'summary'): string {
   const tag = normalizeClassicSummaryTag(tagName);
   return (
     `[剧情摘要尾随规范] 在每次正文回复完全结束后的最末尾，换行单独输出一个 <${tag}></${tag}> 标签块，` +
-    `用 60~140 字客观记录本轮实际进展（包含时间与地点变化、玩家与在场角色的关键言行决定及尚未了结的事项；` +
-    `不写文学修饰套话，不续写未发生的剧情，切勿将该标签套在 <details> 内部）。`
+    `按「地点：本轮结束时的地点；在场：此刻在场的人名（用顿号分隔）；事件：本轮实际进展」填写。` +
+    `事件用 60~140 字客观记录时间与地点变化、关键言行和未了事项。未知字段可省略，不编造，不嵌套在 <details> 内。`
   );
 }
 
@@ -2022,6 +2034,33 @@ export interface RawClassicFloorInput {
   storyTime?: StarMemFloorStoryTime;
 }
 
+/** 同楼有多幕时，以最后一幕为现场，时间树仍保留所有摘要原文。 */
+function readClassicScene(text: string, archive: StarMemArchive) {
+  let location = '';
+  let present: string[] = [];
+  let time = '';
+  const events: string[] = [];
+  for (const part of text.split(/[\n；;｜|]/)) {
+    const field = /^(地点|在场人物|在场|时间|事件|剧情)\s*[：:]\s*(.*)$/.exec(part.trim());
+    if (!field) {
+      if (part.trim()) events.push(part.trim());
+      continue;
+    }
+    const value = field[2]!.trim();
+    switch (field[1]) {
+      case '时间': time = value; break;
+      case '地点': location = isBlankFieldValue(value) ? '' : value; break;
+      case '在场人物':
+      case '在场':
+        present = isBlankFieldValue(value) ? [] :
+          [...new Set(splitNameList(value).map(n => resolveCanonicalCharacterName(archive, n)).filter(Boolean))];
+        break;
+      default: if (value) events.push(value);
+    }
+  }
+  return { location, present, time, situation: events.join('；').replace(/\s+/g, ' ').trim() };
+}
+
 /**
  * 零 API 消耗将聊天各楼层内现成的古法 `<summary>` 同步提取至星忆档案的「时间树」（尊重已手动加锁节点）：
  * 让使用古法同楼 `<summary>` 的玩家无需调用副模型，也能直接在星忆面板横向滑动时间树查阅往事或配合向量跨百楼召回。
@@ -2035,25 +2074,22 @@ export function syncClassicSummariesIntoArchive(
   let changed = false;
   let syncedCount = 0;
   let maxSyncedFloor = 0;
+  const stage = archive.stage;
+  let removedCurrent = false;
+  let latest: Pick<StarMemTimelineEvent, 'floor' | 'location' | 'present' | 'summary'> | undefined;
 
   for (const f of floors) {
-    if (f.isUser || f.isSystem) continue;
-    if (f.omitted) {
-      const staleIdx = archive.timeline.findIndex(
-        (ev) => ev.floor === f.floor && !ev.locked && ev.id.startsWith('tl_classic_'),
-      );
-      if (staleIdx >= 0) {
-        archive.timeline.splice(staleIdx, 1);
-        changed = true;
-      }
-      continue;
-    }
-    const rawSum = extractClassicSummaryText(f.rawMes, tag);
+    if (!f || f.isUser || f.isSystem) continue;
+    // 空占位或流式回复尚未到达，不能据此删除已有的摘要。
+    if (!f.omitted && !f.rawMes.trim()) continue;
+    const blocks = f.omitted ? [] : extractClassicSummaryBlocks(f.rawMes, tag).map(b => b.content).filter(Boolean);
+    const rawSum = blocks.join('\n');
     if (!rawSum) {
       const staleIdx = archive.timeline.findIndex(
         (ev) => ev.floor === f.floor && !ev.locked && ev.id.startsWith('tl_classic_'),
       );
       if (staleIdx >= 0) {
+        if (stage.updatedFloor === f.floor) removedCurrent = true;
         archive.timeline.splice(staleIdx, 1);
         changed = true;
       }
@@ -2069,26 +2105,22 @@ export function syncClassicSummariesIntoArchive(
       continue;
     }
 
-    const locMatch = /(?:^|[\n；;｜|])\s*地点[：:]\s*([^\n；;｜|]{1,36})/.exec(rawSum);
-    const presentMatch = /(?:^|[\n；;｜|])\s*在场[：:]\s*([^\n；;｜|]{1,60})/.exec(rawSum);
-    const timeMatch = /(?:^|[\n；;｜|])\s*时间[：:]\s*([^\n；;｜|]{1,40})/.exec(rawSum);
-
-    const time =
-      (f.storyTime ? formatFloorStoryEventTime(f.storyTime) : '') ||
-      (timeMatch?.[1]?.trim() ?? '') ||
-      parseIsoDateFromText(rawSum);
-    const location = locMatch?.[1]?.trim() ?? '';
-    const present = presentMatch?.[1]
-      ? [...new Set(splitNameList(presentMatch[1]).map((n) => resolveCanonicalCharacterName(archive, n)).filter(Boolean))]
-      : [];
+    const scene = readClassicScene(blocks[blocks.length - 1]!, archive);
+    const { location, present } = scene;
+    const time = (f.storyTime ? formatFloorStoryEventTime(f.storyTime) : '') || scene.time || parseIsoDateFromText(rawSum);
     const summary = rawSum.replace(/\s+/g, ' ').trim();
+    const existing = archive.timeline[existingIdx];
+    if (!latest || f.floor > latest.floor) {
+      latest = existing?.locked ? existing : { floor: f.floor, location, present, summary: scene.situation };
+    }
 
     if (existingIdx >= 0) {
       const ex = archive.timeline[existingIdx]!;
       if (ex.locked) continue;
       const nextTime = time || ex.time;
-      const nextLoc = location || ex.location;
-      const nextPresent = present.length > 0 ? present : ex.present;
+      const classic = ex.id.startsWith('tl_classic_');
+      const nextLoc = classic ? location : location || ex.location;
+      const nextPresent = classic || present.length > 0 ? present : ex.present;
       if (
         ex.summary !== summary ||
         ex.time !== nextTime ||
@@ -2115,6 +2147,28 @@ export function syncClassicSummariesIntoArchive(
         cause: '',
         effect: '',
       });
+      changed = true;
+    }
+  }
+
+  // 只应用一次最新现场，旧楼补录不能让现场倒退。移除当前摘要时才允许回退。
+  if (removedCurrent || (latest && latest.floor >= stage.updatedFloor)) {
+    const locked = new Set(stage.lockedFields);
+    const next = latest ?? { floor: 0, location: '', present: [], summary: '' };
+    if (!locked.has('location') && stage.location !== next.location) {
+      stage.location = next.location;
+      changed = true;
+    }
+    if (!locked.has('situation') && stage.situation !== next.summary) {
+      stage.situation = next.summary;
+      changed = true;
+    }
+    if (!locked.has('present') && stage.present.join('|') !== next.present.join('|')) {
+      stage.present = [...next.present];
+      changed = true;
+    }
+    if (stage.updatedFloor !== next.floor) {
+      stage.updatedFloor = next.floor;
       changed = true;
     }
   }
@@ -2943,6 +2997,8 @@ export function takeStarMemSnapshot(
 ): void {
   const snapState: StarMemSnapshotState = deepCloneState({
     lastRecordedFloor: archive.lastRecordedFloor,
+    remainingLead: archive.remainingLead,
+    pendingGaps: archive.pendingGaps ?? [],
     lastDreamFloor: archive.lastDreamFloor,
     frozenThroughFloor: archive.frozenThroughFloor,
     frozenStaticBlock: '',
@@ -3020,6 +3076,8 @@ export function applyStarMemScribeOutput(
     epochSize?: number;
     /** 本次提取要求校验的核心维度；若其中任一维度缺失或解析失败，保留已成功数据但记录 pendingGaps 且不越过缺口推进全局水位 */
     expectedDimensions?: readonly StarMemDimensionKey[];
+    /** 多组人物并发时，一组成功不能抵消另一组失败。 */
+    incompleteCharacters?: boolean;
     /** 可选按楼层映射的故事时间（来自 SJC/SDC/QQJ 时间戳） */
     storyTimeByFloor?: ReadonlyMap<number, string>;
   },
@@ -3718,7 +3776,7 @@ export function applyStarMemScribeOutput(
   const dimensionStatuses: Record<StarMemDimensionKey, StarMemDimensionExtractStatus> = {
     stage: stageStatus,
     timeline: timelineStatus,
-    characters: charactersStatus,
+    characters: opts.incompleteCharacters ? 'missing' : charactersStatus,
     knowing: knowingStatus,
     threads: threadsStatus,
   };
@@ -4625,6 +4683,10 @@ export function buildStarMemInjectionPrompts(
         : 0; // 未显式传入 maxDynamicTokens 时保持不裁剪（运行时默认同样为 0 不限）
 
   const isClassicFloorHidden = (floor: number): boolean => Boolean(opts.hiddenFloors?.has(floor));
+  // 已随原楼发送的古法摘要只用于面板和召回，避免把其中的现场再发一遍。
+  const visibleClassicScene = isClassicMode && !isClassicFloorHidden(st.updatedFloor) &&
+    archive.timeline.some(ev => ev.floor === st.updatedFloor && ev.id.startsWith('tl_classic_') && !ev.locked);
+  const sendSceneField = (field: string) => !visibleClassicScene || st.lockedFields.includes(field);
   const hasClassicHiddenInRange = (fromFl: number, toFl: number): boolean => {
     if (!opts.hiddenFloors || opts.hiddenFloors.size === 0) return false;
     for (const fl of opts.hiddenFloors) {
@@ -4679,13 +4741,13 @@ export function buildStarMemInjectionPrompts(
         st.date ? `${st.date}${st.weekday ? ` ${st.weekday}` : ''}` : '',
         st.dayIndex !== null ? `开局第 ${st.dayIndex} 天` : '',
         st.time,
-        st.location ? `地点：${st.location}` : '',
+        st.location && sendSceneField('location') ? `地点：${st.location}` : '',
       ]
         .filter(Boolean)
         .join(' · ');
       if (timeHeader) stageLines.push(`时空：${timeHeader}`);
-      if (st.present.length > 0) stageLines.push(`在场：${st.present.join('、')}`);
-      if (st.situation) stageLines.push(`态势：${clipFieldIfNeeded(st.situation, q.maxFieldChars)}`);
+      if (st.present.length > 0 && sendSceneField('present')) stageLines.push(`在场：${st.present.join('、')}`);
+      if (st.situation && sendSceneField('situation')) stageLines.push(`态势：${clipFieldIfNeeded(st.situation, q.maxFieldChars)}`);
       if (stageLines.length > 0) {
         bodySections.push(`<当前舞台>\n${stageLines.join('\n')}\n</当前舞台>`);
       }
@@ -5341,7 +5403,7 @@ export function hasAnyStarMemContent(state: StarMemSnapshotState): boolean {
  * 错误地把 `lastRecordedFloor` 推进到了 > 0，而五维档案实际全空，则自动将假水位复位回 0 以便重新提取。
  */
 export function repairGhostStarMemWatermark(archive: StarMemArchive): boolean {
-  if (archive.lastRecordedFloor <= 0 || hasAnyStarMemContent(archive)) return false;
+  if (archive.lastRecordedFloor <= 0 || hasAnyStarMemContent(archive) || archive.remainingLead === null) return false;
   archive.lastRecordedFloor = 0;
   archive.lastDreamFloor = 0;
   archive.frozenThroughFloor = 0;
@@ -5360,6 +5422,10 @@ export function findMissingLeadingStarMemEndFloor(
   archive: StarMemArchive,
   floorInterval = 10,
 ): number | null {
+  if (archive.remainingLead !== undefined) return archive.remainingLead?.endFloor ?? null;
+  // 旧版没有前段进度。首批从开头记录时，首个事件可能只标在这批的最后一楼。
+  if (archive.lastExtractSummary?.startFloor === 0 ||
+      archive.snapshots.some(s => (s.kind ?? 'record') === 'record' && /^第 #0(?:~| 楼)/.test(s.label))) return null;
   if (archive.lastRecordedFloor <= 0) return null;
   const validAiFloors = floors.filter((f) => !f.isUser && !f.isSystem && !f.omitted && f.text.trim());
   if (validAiFloors.length === 0) return null;
@@ -5422,6 +5488,8 @@ export function rollbackStarMemToSnapshot(archive: StarMemArchive, targetFloorOr
   const snap = archive.snapshots[snapIdx]!;
   const restored = deepCloneState(snap.state);
   archive.lastRecordedFloor = restored.lastRecordedFloor;
+  archive.remainingLead = restored.remainingLead;
+  archive.pendingGaps = restored.pendingGaps ?? [];
   archive.lastDreamFloor = restored.lastDreamFloor ?? 0;
   archive.frozenThroughFloor = restored.frozenThroughFloor;
   archive.frozenStaticBlock = restored.frozenStaticBlock;
@@ -5446,7 +5514,7 @@ export function rollbackStarMemToSnapshot(archive: StarMemArchive, targetFloorOr
  */
 export function reconcileStarMemWithChatFloor(archive: StarMemArchive, maxValidFloor: number): boolean {
   const cap = Math.max(0, Math.floor(maxValidFloor));
-  if (archive.lastRecordedFloor <= cap) return false;
+  if (archive.lastRecordedFloor <= cap && !archive.pendingGaps?.some(g => Math.max(g.endFloor, g.blockedWatermark ?? 0) > cap)) return false;
 
   // 找到第一个 > cap 的快照（同楼层优先排 record 快照在前，使其还原至记该楼之前的干净状态）
   const sortedSnaps = [...archive.snapshots].sort((a, b) => {
@@ -5524,7 +5592,12 @@ export function reconcileStarMemWithChatFloor(archive: StarMemArchive, maxValidF
   if (Array.isArray(archive.pendingGaps)) {
     archive.pendingGaps = archive.pendingGaps
       .filter((g) => g.startFloor <= cap)
-      .map((g) => (g.endFloor > cap ? { ...g, endFloor: cap } : g));
+      .map(g => ({ ...g, endFloor: Math.min(g.endFloor, cap),
+        ...(g.blockedWatermark ? { blockedWatermark: Math.min(g.blockedWatermark, cap) } : {}) }));
+  }
+  if (archive.remainingLead) {
+    if (archive.remainingLead.startFloor > cap) archive.remainingLead = null;
+    else archive.remainingLead.endFloor = Math.min(archive.remainingLead.endFloor, cap);
   }
 
   if (archive.frozenThroughFloor > cap) {
@@ -5678,6 +5751,39 @@ export function planPendingStarMemBatches(
   }
 
   return batches.slice(0, maxAutoBatches);
+}
+
+/** 后续批次可以先落盘，但只有补齐缺口才能推进连续记录进度。 */
+export function starMemProcessedThrough(archive: StarMemArchive): number {
+  return (archive.pendingGaps ?? []).reduce((n, g) => Math.max(n, g.blockedWatermark ?? 0), archive.lastRecordedFloor);
+}
+
+/** 手动记录不截断批数。缺口单独定向请求，正常区间排除已保存和待补的范围。 */
+export function planManualStarMemBatches(floors: readonly ChatFloorLite[], archive: StarMemArchive, interval: number) {
+  const latest = floors.filter(f => !f.isUser && !f.isSystem && !f.omitted && f.text.trim()).at(-1)?.floor;
+  const batches: StarMemFloorBatch[] = [];
+  const leadEnd = findMissingLeadingStarMemEndFloor(floors, archive, interval);
+  if (latest === undefined) return { batches, leadEnd };
+  const gaps = archive.pendingGaps ?? [];
+  const span = Math.max(6, interval);
+  const addRange = (start: number, end: number) => {
+    for (const gap of gaps) {
+      if (gap.startFloor > end) break;
+      if (gap.endFloor < start) continue;
+      if (gap.startFloor > start) batches.push(...chunkExplicitStarMemBatches(start, gap.startFloor - 1, span));
+      start = gap.endFloor + 1;
+    }
+    if (start <= end) batches.push(...chunkExplicitStarMemBatches(start, end, span));
+  };
+  if (leadEnd !== null) addRange(archive.remainingLead?.startFloor ?? 0, Math.min(leadEnd, latest));
+  const through = starMemProcessedThrough(archive);
+  const start = through === 0 && archive.remainingLead !== null ? 0 : through + 1;
+  addRange(Math.max(start, (leadEnd ?? -1) + 1), latest);
+  for (const {startFloor, endFloor} of gaps) {
+    if (startFloor <= latest) batches.push({ startFloor, endFloor });
+  }
+  batches.sort((a,b) => a.startFloor - b.startFloor);
+  return { batches, leadEnd };
 }
 
 /**
@@ -6544,6 +6650,8 @@ export function resetUnlockedStarMemForFullRebuild(
 
   if (!verifiedDimensions || (canClear('stage') && canClear('timeline') && canClear('characters'))) {
     archive.lastRecordedFloor = 0;
+    archive.pendingGaps = [];
+    delete archive.remainingLead;
     archive.lastDreamFloor = 0;
     archive.frozenThroughFloor = 0;
     archive.frozenStaticBlock = '';
@@ -6679,7 +6787,7 @@ function hasRecognizableDateInTime(raw: string): boolean {
  */
 export function applyFloorStoryTimesToArchive(
   archive: StarMemArchive,
-  floors: readonly ChatFloorLite[],
+  floors: readonly Pick<ChatFloorLite, 'floor' | 'isSystem' | 'omitted' | 'storyTime'>[],
 ): boolean {
   const timed = floors
     .filter((f) => !f.isSystem && !f.omitted && f.storyTime && (f.storyTime.start || f.storyTime.end))

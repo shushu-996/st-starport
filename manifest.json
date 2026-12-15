@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.10-test.232.js",
-  "css": "dist/style-3.5.10-test.232.css",
+  "js": "dist/entry-3.5.10-test.234.js",
+  "css": "dist/style-3.5.10-test.234.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.10-test.232",
+  "version": "3.5.10-test.234",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复睡猫五官和背纹在聊天中消失的问题。回声带使用小三角，纸飞机展开时延续虚线航迹，夹页横线随文字行高调整。"
+  "stn_whats_new": "星忆「立即记录」一次记完，逐批保存，可随时停止。记忆设置可调失败重试次数，用完后保留待补楼段，继续记录后文。包含古法同楼现场同步和 TRT 历史读取修复。"
 }
