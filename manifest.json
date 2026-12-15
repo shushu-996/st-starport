@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.227.js",
-  "css": "dist/style-3.5.5-test.227.css",
+  "js": "dist/entry-3.5.5-test.228.js",
+  "css": "dist/style-3.5.5-test.228.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.227",
+  "version": "3.5.5-test.228",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题美化 → 布局设置 → 思维链新增独立样式库。六款字里行间与三款经典样式可预览收起、展开和思考中，支持自定义标题、隐藏耗时及搭配头像。切换主题保留所选样式。去掉顶置居左与杂志三联小头像的额外底色。"
+  "stn_whats_new": "修复楼层信息开关刷新后丢失、生成耗时与实际显示不一致的问题。统一布局设置与用量页的开关，主题美化中的样式调整、布局设置改用与正则页一致的分段选择器。"
 }

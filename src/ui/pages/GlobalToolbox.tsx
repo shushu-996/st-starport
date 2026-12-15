@@ -1,5 +1,5 @@
 import { ThoughtPicker } from './ThoughtPicker';
-import { tokensOn, setTokensOn } from '../../tools/flow/usage';
+import { floorOn, setFloorOn, timestampsOn, setTimestampsOn, timerOn, setTimerOn, tokensOn, setTokensOn, usageTick } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
 import { syncThemeCatalogue, loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { previewAssetHosts } from './nativePreview/assets';
@@ -103,7 +103,7 @@ import {
   type WorldbookTab,
 } from '../views';
 import { ExtensionSettingsHost } from '../ExtensionSettingsHost';
-import { GeneralSettingsPage, syncPowerUserBool } from './GeneralSettingsPage';
+import { GeneralSettingsPage } from './GeneralSettingsPage';
 import { PresetParamsView } from './PresetParamsView';
 import { getBoundScriptsForTheme, getPrunedThemeBindMap, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
 import { thInstalled, thTick } from '../../tools/scripts/th';
@@ -1646,17 +1646,7 @@ function toColorPickerHex(raw: string | undefined, fallback = '#5975a8'): string
 type LooksTopTab = 'library' | 'style' | 'layout';
 
 function FloorMetaDisplayCard() {
-  const readSnapshot = () => {
-    const pu: Any = ctx().powerUserSettings ?? {};
-    return {
-      showMesId: Boolean((document.getElementById('mesIDDisplayEnabled') as HTMLInputElement | null)?.checked ?? pu.mesIDDisplay_enabled ?? false),
-      showTimestamps: Boolean((document.getElementById('messageTimestampsEnabled') as HTMLInputElement | null)?.checked ?? pu.timestamps_enabled ?? true),
-      showTimer: Boolean((document.getElementById('messageTimerEnabled') as HTMLInputElement | null)?.checked ?? pu.timer_enabled ?? true),
-      showTokenCount: lookOn.value ? tokensOn() : Boolean((document.getElementById('messageTokensEnabled') as HTMLInputElement | null)?.checked ?? pu.message_token_count_enabled ?? false),
-    };
-  };
-  const [meta, setMeta] = useState(readSnapshot);
-
+  void usageTick.value;
   return (
     <section class="stm-flat-card stm-reading-card">
       <div class="stm-lib-card-head">
@@ -1665,39 +1655,26 @@ function FloorMetaDisplayCard() {
       <CheckRow
         label="显示楼层号 (#0, #1…)"
         detail="在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围"
-        checked={meta.showMesId}
-        onChange={(v) => {
-          syncPowerUserBool('mesIDDisplayEnabled', 'mesIDDisplay_enabled', v, { bodyNegClass: 'no-mesIDDisplay' });
-          setMeta((prev) => ({ ...prev, showMesId: v }));
-        }}
+        checked={floorOn()}
+        onChange={setFloorOn}
       />
       <CheckRow
         label="显示消息发送时间"
         detail="在角色名字旁显示发送日期与时间"
-        checked={meta.showTimestamps}
-        onChange={(v) => {
-          syncPowerUserBool('messageTimestampsEnabled', 'timestamps_enabled', v, { bodyNegClass: 'no-timestamps' });
-          setMeta((prev) => ({ ...prev, showTimestamps: v }));
-        }}
+        checked={timestampsOn()}
+        onChange={setTimestampsOn}
       />
       <CheckRow
         label="显示生成耗时计时器"
         detail="记录并显示 AI 单条回复花费的秒数"
-        checked={meta.showTimer}
-        onChange={(v) => {
-          syncPowerUserBool('messageTimerEnabled', 'timer_enabled', v, { bodyNegClass: 'no-timer' });
-          setMeta((prev) => ({ ...prev, showTimer: v }));
-        }}
+        checked={timerOn()}
+        onChange={setTimerOn}
       />
       <CheckRow
         label="显示单条消息 Token 数"
         detail="在每条回复旁展示该楼层估算的 Token 占用"
-        checked={meta.showTokenCount}
-        onChange={(v) => {
-          if (lookOn.value) setTokensOn(v);
-          else syncPowerUserBool('messageTokensEnabled', 'message_token_count_enabled', v, { bodyNegClass: 'no-tokenCount' });
-          setMeta((prev) => ({ ...prev, showTokenCount: v }));
-        }}
+        checked={tokensOn()}
+        onChange={setTokensOn}
       />
     </section>
   );
@@ -2057,11 +2034,13 @@ function LooksPage() {
       {/* 2. 样式调整（4 子页签：调色 / 字体排版 / 材质效果 / 背景与换图） */}
       {!org && topTab === 'style' && (
         <div class="stm-looks-subpage">
-          <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="样式调整分类">
-            <button type="button" role="tab" aria-selected={styleTab === 'palette'} class={`stm-chip-btn ${styleTab === 'palette' ? 'is-active' : ''}`} onClick={() => setStyleTab('palette')}>调色</button>
-            <button type="button" role="tab" aria-selected={styleTab === 'typo'} class={`stm-chip-btn ${styleTab === 'typo' ? 'is-active' : ''}`} onClick={() => setStyleTab('typo')}>字体排版</button>
-            <button type="button" role="tab" aria-selected={styleTab === 'material'} class={`stm-chip-btn ${styleTab === 'material' ? 'is-active' : ''}`} onClick={() => setStyleTab('material')}>材质效果</button>
-            <button type="button" role="tab" aria-selected={styleTab === 'bg_cover'} class={`stm-chip-btn ${styleTab === 'bg_cover' ? 'is-active' : ''}`} onClick={() => setStyleTab('bg_cover')}>背景与换图</button>
+          <div class="stm-rsp-filter-row stm-looks-segments">
+            <div class="stm-rsp-scope-seg" role="tablist" aria-label="样式调整分类">
+              <button type="button" role="tab" aria-selected={styleTab === 'palette'} class={styleTab === 'palette' ? 'on' : ''} onClick={() => setStyleTab('palette')}>调色</button>
+              <button type="button" role="tab" aria-selected={styleTab === 'typo'} class={styleTab === 'typo' ? 'on' : ''} onClick={() => setStyleTab('typo')}>字体排版</button>
+              <button type="button" role="tab" aria-selected={styleTab === 'material'} class={styleTab === 'material' ? 'on' : ''} onClick={() => setStyleTab('material')}>材质效果</button>
+              <button type="button" role="tab" aria-selected={styleTab === 'bg_cover'} class={styleTab === 'bg_cover' ? 'on' : ''} onClick={() => setStyleTab('bg_cover')}>背景与换图</button>
+            </div>
           </div>
 
           {styleTab === 'palette' && (
@@ -2128,11 +2107,13 @@ function LooksPage() {
       {/* 3. 布局设置（立绘模式 + 阅读宽度与纯享阅读 + 楼层外观信息） */}
       {!org && topTab === 'layout' && (
         <div class="stm-looks-subpage">
-          <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="布局设置分类">
-            {['大头像','思维链','正文阅读','楼层信息'].map(item => (
-              <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
-                class={`stm-chip-btn ${layoutTab === item ? 'is-active' : ''}`} onClick={() => setLayoutTab(item)}>{item}</button>
-            ))}
+          <div class="stm-rsp-filter-row stm-looks-segments">
+            <div class="stm-rsp-scope-seg" role="tablist" aria-label="布局设置分类">
+              {['大头像','思维链','正文阅读','楼层信息'].map(item => (
+                <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
+                  class={layoutTab === item ? 'on' : ''} onClick={() => setLayoutTab(item)}>{item}</button>
+              ))}
+            </div>
           </div>
           {layoutTab === '思维链' && <ThoughtPicker />}
           {layoutTab === '大头像' && <BigAvatarStudioCard />}

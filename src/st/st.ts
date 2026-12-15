@@ -629,6 +629,7 @@ export interface StnSettings {
   showCost?: boolean;
   /** 自带美化：每楼名字下的生成用时与回复 Token，默认显示。 */
   showFloorDuration?: boolean;
+  floorDisplay?: Partial<Record<'number' | 'timestamp' | 'timer' | 'tokens', boolean>>;
   thoughtDesign?: string;
   thoughtOptions?: import('../look/thoughtDesign').ThoughtOptions;
   showFloorTokens?: boolean;

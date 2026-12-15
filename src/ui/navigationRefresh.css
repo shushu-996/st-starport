@@ -216,30 +216,19 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 }
 
-/* B2 三级：只调主题美化的样式子页签，普通筛选胶囊不变。 */
-@media (max-width: 899px) {
-  .stm-looks-subpage > .stm-sub-pills {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--stm-resource-tab-gap);
-    margin: -8px calc(var(--stm-resource-tab-inset) - var(--stm-resource-content-inset)) 0;
-    padding: 0 0 2px;
-  }
-
-  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn {
-    box-sizing: border-box;
-    min-width: 0;
-    justify-content: center;
-    border: 0;
-    padding: 4px 2px;
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"] {
-    background: color-mix(in srgb, var(--stnd-accent, var(--accent)) 12%, transparent);
-    color: var(--stnd-accent-ink, var(--stnd-accent, var(--accent)));
-    font-weight: 600;
+/* Both appearance pages use the same four-way selector as the regex scope filter. */
+.stm-looks-subpage > .stm-looks-segments {
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+.stm-looks-segments .stm-rsp-scope-seg { width: 100%; }
+.stm-looks-subpage > .stm-looks-segments .stm-rsp-scope-seg button { padding-inline:2px !important; }
+.stm-looks-segments .stm-rsp-scope-seg button { flex: 1 1 0; justify-content: center; }
+@media (max-width: 359px) {
+  .stm-looks-subpage .stm-looks-segments .stm-rsp-scope-seg button {
+    padding-inline: 1px !important;
+    font-size: 11px !important;
   }
 }
 
@@ -766,40 +755,6 @@ html.stn-look.stn-look-light .stn-bgshade {
 
   .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-col-right .st-ps-footer {
     background: var(--stnd-bg2, var(--psf-surface)) !important;
-  }
-
-  /* L3 页内筛选胶囊：顶部轻平胶囊（对齐图 1 红框样式） */
-  .stm-looks-subpage > .stm-sub-pills {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 6px;
-    margin: 0 0 8px;
-    padding: 2px 0;
-  }
-
-  .stm-looks-subpage > .stm-sub-pills::-webkit-scrollbar {
-    display: none;
-  }
-
-  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn {
-    flex: 0 0 auto;
-    min-height: 30px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 0;
-    background: transparent;
-    color: var(--t2, var(--stnd-text2));
-    font-size: 13px;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  .stm-looks-subpage > .stm-sub-pills > .stm-chip-btn[aria-selected="true"] {
-    background: color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 13%, transparent);
-    color: var(--accent, var(--stnd-accent, #4c7ef3));
-    font-weight: 600;
   }
 
   /* P2 模型与 API 底部翻页栏：按钮保留大触控区防误触，同步放大页码字号与翻页箭头保持比例协调 */

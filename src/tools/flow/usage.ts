@@ -1,3 +1,4 @@
+import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay, type FloorField } from './floorDisplay';
 /**
  * 信息流 › 用量：记下每条回复的用量和用时，生成时显示星航状态栏和计时，写完在聊天里显示一行。
  *
@@ -29,29 +30,22 @@ export const usageTick = signal(0);
 
 // ---------------------------------------------------------------- 设置 ---
 
-export const floorOn = (): boolean => !!ctx().powerUserSettings?.mesIDDisplay_enabled;
-export const timerOn = (): boolean => lookShown() ? settings().showFloorDuration !== false : !!ctx().powerUserSettings?.timer_enabled;
-export const tokensOn = (): boolean => lookShown() ? settings().showFloorTokens !== false : !!ctx().powerUserSettings?.message_token_count_enabled;
+export const floorOn = () => floorVisible('number');
+export const timestampsOn = () => floorVisible('timestamp');
+export const timerOn = () => floorVisible('timer');
+export const tokensOn = () => floorVisible('tokens');
 export const costOn = (): boolean => settings().showCost !== false;
 
-/** 第三方美化使用酒馆的显示开关；星港自带美化的每楼用时和 Token 独立设置，默认显示。 */
-function setStCheckbox(id: string, v: boolean): void {
-  const el = window.jQuery?.(`#${id}`);
-  if (!el?.length) return;
-  el.prop('checked', v).trigger('input');
+function setDisplay(key: FloorField, value: boolean) {
+  setFloorVisible(key, value);
+  if (key === 'timer' || key === 'tokens') renderAll();
+  usageTick.value++;
 }
-// 点了酒馆的勾，下面 installUsage 里的 input 监听会重画
-export function setFloorOn(v: boolean): void { setStCheckbox('mesIDDisplayEnabled', v); }
-export function setTimerOn(v: boolean): void {
-  if (!lookShown()) { setStCheckbox('messageTimerEnabled', v); return; }
-  settings().showFloorDuration = v;
-  saveSettings(); renderAll(); usageTick.value++;
-}
-export function setTokensOn(v: boolean): void {
-  if (!lookShown()) { setStCheckbox('messageTokensEnabled', v); return; }
-  settings().showFloorTokens = v;
-  saveSettings(); renderAll(); usageTick.value++;
-}
+
+export function setFloorOn(v: boolean) { setDisplay('number', v); }
+export function setTimestampsOn(v: boolean) { setDisplay('timestamp', v); }
+export function setTimerOn(v: boolean) { setDisplay('timer', v); }
+export function setTokensOn(v: boolean) { setDisplay('tokens', v); }
 export function setCostOn(v: boolean): void { settings().showCost = v; saveSettings(); renderAll(); usageTick.value++; }
 export const birdOn = (): boolean => settings().showBird !== false;
 export function setBirdOn(v: boolean): void { settings().showBird = v; saveSettings(); paintRow(); usageTick.value++; }
@@ -640,6 +634,7 @@ export function installUsage(): void {
   const es = c.eventSource;
   const et = c.eventTypes;
   document.body.classList.add('stn-usage');
+  installFloorDisplay(() => { renderAll(); usageTick.value++; });
   es.on(et.GENERATION_STARTED, onStart);
   es.on(et.STREAM_TOKEN_RECEIVED, onToken);
   // 插件在回复前先找 AI（后台生成），它结束时酒馆也发「生成结束」。这一轮的请求还没发出去，就不是这一轮结束了
@@ -675,12 +670,12 @@ export function installUsage(): void {
     }
     if (list.some((r) => Array.from(r.removedNodes).some(isMessage))) paintRow();
   }).observe(chatEl, { childList: true });
-  // 在酒馆「用户设置」里改了这两个勾，这边也跟着重画
-  window.jQuery?.(document).on('input', '#mesIDDisplayEnabled, #messageTimerEnabled, #messageTokensEnabled', () => setTimeout(() => { renderAll(); usageTick.value++; }, 0));
+  // 在酒馆「用户设置」里调整楼层信息时同步刷新。
+  window.jQuery?.(document).on('input', '#mesIDDisplayEnabled, #messageTimestampsEnabled, #messageTimerEnabled, #messageTokensEnabled', () => setTimeout(() => { renderAll(); usageTick.value++; }, 0));
   setTimeout(renderAll, 500);
   // 换了美化（星航适配美化 ↔ 别人做的）：每楼那一行和星航状态栏换位置
   let shownBefore = lookShown();
-  effect(() => { if (lookShown() !== shownBefore) { shownBefore = lookShown(); renderAll(); } });
+  effect(() => { if (lookShown() !== shownBefore) { shownBefore = lookShown(); restoreFloorDisplay(); renderAll(); usageTick.value = usageTick.peek() + 1; } });
   // 点每一楼的用量那一行、或者星航状态栏那一行：打开聊天工具箱的「花费明细」，看这一楼那一轮
   document.getElementById('chat')?.addEventListener('click', (e) => {
     const hit = (e.target as Element | null)?.closest?.(`.${LINE}, .${LIVE}`);
