@@ -1,0 +1,21 @@
+/* The same component roles with no Fufu images or runtime dependencies. */
+:root {
+  --stn-template: paper;
+  --stn-scheme: light;
+  --stn-paper-color: #fffaf1;
+  --stn-paper-ink: #483a30;
+  --stn-pencil: #745c4b;
+  --stn-tint: #825139;
+  --stn-edge: #c8ad99;
+  --stn-hand: "Kaiti SC", KaiTi, serif;
+  --stn-surface-grain: repeating-linear-gradient(113deg,#91633205 0 1px,transparent 1px 4px);
+  --stn-paper: var(--stn-surface-grain), var(--stn-paper-color);
+  --stn-bookmark-content: "";
+  --stn-bookmark: linear-gradient(#af805c,#85533a);
+  --stn-bookmark-gap: 22px;
+  --stn-bookmark-shape: polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);
+  --stn-divider: linear-gradient(90deg,#ac9483,transparent) center/100% 1px no-repeat;
+  --stn-mark: linear-gradient(90deg,#bb78364a,#e1b96fa6);
+  --stn-action-border: 1px dashed #b8957c;
+  --stn-search-lens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23745c4b' stroke-width='1.6'%3E%3Ccircle cx='8' cy='8' r='6.4'/%3E%3Cpath d='m13 13 5 5'/%3E%3C/svg%3E");
+}

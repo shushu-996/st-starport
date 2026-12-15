@@ -642,6 +642,8 @@ export interface StnSettings {
   showCost?: boolean;
   /** 自带美化：每楼名字下的生成用时与回复 Token，默认显示。 */
   showFloorDuration?: boolean;
+  /** 独立于酒馆原生开关，仅在手账实际显示时使用。 */
+  paperFloorDisplay?: Partial<Record<'number' | 'timestamp' | 'timer' | 'tokens', boolean>>;
   floorDisplay?: Partial<Record<'number' | 'timestamp' | 'timer' | 'tokens', boolean>>;
   thoughtDesign?: string;
   thoughtOptions?: import('../look/thoughtDesign').ThoughtOptions;

@@ -1,3 +1,4 @@
+import { watchCompactViewport } from '../../core/paperViewport';
 import { CardMessageCount, useCardRanking, type RankCell } from './CardChatStats';
 import { SearchField } from '../SearchField';
 import { createPortal, memo } from 'preact/compat';
@@ -324,10 +325,7 @@ export function CardsTablePage() {
   const folderInfo = useMemo(listCharFolders, [charFoldersTick.value, archiveVersion.value, charsTick.value]);
   const [phone, setPhone] = useState(isPhone);
   useEffect(() => {
-    const mq = window.matchMedia?.('(max-width: 1000px)');
-    const change = () => setPhone(mq?.matches ?? false);
-    mq?.addEventListener?.('change', change);
-    return () => mq?.removeEventListener?.('change', change);
+    return watchCompactViewport(() => setPhone(isPhone()));
   }, []);
   // 手机列表与桌面表格切换时重建各自的分页、弹层，但保留用户正在查找的角色与分类。
   const [q, setQ] = useState('');

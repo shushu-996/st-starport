@@ -1,4 +1,4 @@
-@media(max-width:600px){
+@media(max-width:1440px){
 .ff-personal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .ff-personal-grid .stm-topbar-tile-ico img{max-width:100%;max-height:100%}
 .ff-personal-grid .stm-topbar-tile-lbl{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -24,7 +24,7 @@ html body dialog.ff-choices[open] .ff-tucked{font-size:14px;color:#456587}
 html body dialog.ff-choices[open] footer{margin-top:5px;padding:0}
 html body dialog.ff-choices[open] footer button:last-child{background:var(--fv-paint,linear-gradient(#6395cc,#5789be)) center/100% 100% no-repeat;color:white;font-weight:bold;width:86px;border-radius:16px}
 }
-@media(max-width:600px){
+@media(max-width:1440px){
 html body dialog.ff-choices[open] button{flex:none;white-space:normal}
 html body dialog.ff-choices[open] header button{margin-left:auto}
 html body dialog.ff-choices[open] .ff-picked-tool button{font:18px system-ui}
@@ -35,7 +35,7 @@ html body .stm-current .stm-current-bottom nav:has(.ff-anchor)>button{padding-in
 html body .stm-current .stm-current-bottom nav:has(.ff-anchor)>button[aria-current="page"]{background:transparent!important;box-shadow:none!important;color:var(--stnd-accent,#326cb0)}
 }
 .ff-pen-slot:empty,html body .ff-anchor[hidden]{display:none!important}
-@media(max-width:600px){
+@media(max-width:1440px){
 html body .ff-pen-slot{display:flex;flex:none;align-items:center}
 html body .ff-pen-slot button.ff-personalize{display:grid;place-items:center;width:36px;height:38px;padding:0;margin:0;cursor:pointer;border:none!important;box-shadow:none!important;color:inherit;background:transparent!important;font-size:21px}
 html body .ff-pen-slot button.ff-personalize:active{transform:rotate(-9deg)}
@@ -49,7 +49,7 @@ html body dialog.ff-choices[open] .ff-inks button[aria-pressed=true]{box-shadow:
 .ff-inks button:nth-child(4),.ff-menu .ff-sep:nth-of-type(4){--inkdot:rgb(145,110,182)}
 html body .stm-current-bottom:has(.ff-anchor):not(:has(nav>button,dialog)){display:none!important}
 }
-@media(max-width:600px){
+@media(max-width:1440px){
 html body dialog.ff-choices .ff-zones{display:flex;gap:8px;margin:2px 0 8px}
 html body dialog.ff-choices[open] .ff-zones button{flex:1;font:bold 15px KaiTi,serif;color:#46678e;border-radius:7px}
 html body dialog.ff-choices[open] .ff-zones button[aria-pressed=true]{background:#dce8f688;box-shadow:inset 0 -2px #7292bc}

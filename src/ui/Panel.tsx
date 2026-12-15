@@ -1,3 +1,4 @@
+import { compactViewport } from '../core/paperViewport';
 import { fufuReady } from '../look/fufuPalette';
 import { SideChoices } from './SideChoices';
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
@@ -154,7 +155,7 @@ export function Panel() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const nested = currentStack.peek().length > 0;
-      if (!nested && (window.innerWidth || 1280) > 1000) return;
+      if (!nested && !compactViewport()) return;
       const dock = dockRef.current;
       if (!dock || getComputedStyle(dock).visibility === 'hidden') return;
       if (document.querySelector('dialog[open]:not(.ugd-main), .stn-sheet, .stn-imp, .sp-bonus-host, .stm-nai-sheet, .stm-lightbox, .stn-asheet, .stm-catalog-sheet, #stm_ps_workbench_modal:not([hidden]):not(.stm-embedded-stitcher)')) return;

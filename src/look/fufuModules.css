@@ -1,5 +1,5 @@
 /* Notebook artwork is a theme choice. The shared control roles work without it. */
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
   --stn-primary-radius:0px;
   --stn-bookmark-content:"";

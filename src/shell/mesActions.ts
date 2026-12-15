@@ -1,3 +1,4 @@
+import { metaLine } from './metaLine';
 import { fufuReady } from '../look/fufuPalette';
 import { portraitDay } from '../core/portraitDate';
 import { installAvatarZoom } from './avatarZoom';
@@ -65,35 +66,6 @@ function avatarToHeader(mes: Element, on: boolean): void {
 }
 
 // ------------------------------- 时间、楼层、计时、token：名字下面一行 ---
-
-const META = 'stn-mes-meta';
-const STATS = ['.mesIDDisplay', '.mes_timer', '.tokenCounterDisplay'];
-
-function metaLine(mes: Element, on: boolean): void {
-  const line = mes.querySelector(':scope > .mes_block > .ch_name .alignItemsBaseline');
-  if (!line) return;
-  const meta = line.querySelector(`:scope > .${META}`);
-  if (on && !meta) {
-    const m = document.createElement('div');
-    m.className = META;
-    const ts = line.querySelector(':scope > .timestamp');
-    if (ts) m.append(ts);
-    for (const sel of STATS) {
-      const el = mes.querySelector(`.mesAvatarWrapper > ${sel}`);
-      if (el) m.append(el);
-    }
-    line.append(m);
-  } else if (!on && meta) {
-    const ts = meta.querySelector(':scope > .timestamp');
-    if (ts) line.append(ts);
-    const wrap = mes.querySelector('.mesAvatarWrapper');
-    for (const sel of STATS) {
-      const el = meta.querySelector(`:scope > ${sel}`);
-      if (el && wrap) wrap.append(el);
-    }
-    meta.remove();
-  }
-}
 
 // ---------------------------------------------- 最后一条：正文下面一行 ---
 

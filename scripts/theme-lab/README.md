@@ -1,0 +1,66 @@
+# 星港新主题工作流
+
+给下一位 AI 的第一条指令可以直接复制这段。
+
+> 在 st-starport 工作目录阅读 AGENTS.md、THEME.md 和 scripts/theme-lab/README.md。先查当前分支、版本、改动和可用浏览器。使用原生酒馆加星港三栏作为基线，让同一组真实组件先后加载原生和候选主题。先做无插画的最小主题，验证颜色、数字和控件的共用规则，再按设计替换素材。设计稿没有展开的地方沿用共用控件。逐页查看截图和交互，输出对照页、失败记录和未验证项。只在用户授权的目标发布，保留其他成员的工作。
+
+## 1. 建立可重复的基线
+
+1. 记录 git 分支、提交、插件版本、酒馆类型与版本、三栏开关、宿主浅深色、窗口 CSS 宽高、指针类型、字体倍率。把设计参考与运行截图分开放。
+2. 有已授权的测试酒馆时，先在测试副本打开原生三栏。记录入口、控件、触发动作、弹层挂载点和关掉后的状态。用开发者工具核对实际节点、伪元素、最终字体、前景色、背景图、尺寸、滚动容器和生效的样式来源。遇到错位先查是哪一层在画。仅保留脱敏的结构，排除账号、密钥、消息正文、连接地址、角色私图和浏览器数据。
+3. 离线使用 src/ui/pages/nativePreview 下的 Luker 或 TRT 快照。宿主更新后先核对 NOTICE.md 的版本和授权。更新快照时仅取需要的静态结构和样式，替换正文和头像，去除脚本及外部资源。星港页面始终挂载仓库里的 Shell、Panel 和 SheetBody。复制整页 HTML 会丢掉弹层和后续事件。
+4. 在仓库根目录使用 Node.js、Python 3、Python Playwright 和本机 Chrome。缺依赖时先核对本机环境，再按需执行 npm ci 和 python -m pip install playwright。无 Chrome 时安装 Playwright Chromium 并传 --channel chromium。构建 CSS 要经过 Vite 和 PostCSS。使用独立输出目录，避免覆盖待发布的 dist。
+
+以下是 Git Bash 命令。fastctx 环境使用机器给出的临时目录，其他环境把 OUT 改为本地可写的工作目录。
+
+```bash
+git status -sb
+git log -1 --oneline
+OUT="$FASTCTX_SCRATCH/theme-lab"
+mkdir -p "$OUT"
+npm run typecheck
+STARMAP_EDITION=public node node_modules/vite/bin/vite.js build --outDir "$OUT/build"
+python scripts/theme-lab/check.py --dist "$OUT/build" --out "$OUT/base" --pages looks shelf chat right options toast
+python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/starter.css --compare --out "$OUT/try"
+```
+
+每个输出目录有 index.html、PNG 与 report.json。打开 HTML 逐张检查，JSON 记录字体、颜色、背景图是否存在、元素尺寸和横向溢出。每个场景在隔离页面运行，网络由 Playwright 本地拦截。原生对照指同一份酒馆样式和星港组件不叠加候选 CSS。菜单和通知是样例结构，宿主数据和部分异步服务为模拟，图标字体只含快照子集。脚本不连接用户账号。缺失场景、运行错误和断言失败会返回非零退出码。
+
+## 2. 做一套主题
+
+- 从 starter.css 复制一份独立 CSS，先在 THEME.md 约定的变量中设置底纸、正文、次文字、线条、主色和字体。面板需要不透明底色。纹理单独用透明图层，保留角色图、第三方正文和编辑器的可读性。
+- 逐类核对 TitleBar、Section、FoldSection、SearchField、主次按钮、选择器、图标、开关、列表、菜单和提示。优先改所属控件或角色标记。遇到自行绘制的模块，在真实节点加 data-stn-part 或 data-stn-action。图标悬停只动图形，保留键盘焦点、禁用和危险操作语义。
+- 标题、导航、分组线、当前项书签、插画和贴纸分别映射素材。通用层用 paperTemplate.css 和 paperControls.css。主题专属机制留在自己的文件，保持与芙芙的素材、昵称、开关及加载恢复逻辑独立。不要拿芙芙的名字触发其他主题。
+- 同样的控件先在两个不相关的模块验证，再批量推广。每轮留原生、改动前、改动后三份同宽截图。特别检查旧主题包后加载时的行内样式、!important、font 简写、表单原生外观和弹层移入 dialog 的情况。
+- 纯 CSS 换素材可以仅更新主题仓库。新增控件、交互、模板钩子或运行时适配需要发插件版本。不要为了主题给每条消息各挂一个监听器，尽量复用现成事件。
+
+## 3. 逐页验收
+
+默认运行 16 个星航台模块，另含书架、左栏、聊天、右栏、快捷栏、两个输入菜单、通知、全部模块。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+
+```bash
+THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
+python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/phone" --compare --transitions --sizes 361x844
+python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/dark" --ink twilight --sizes 320x566 430x932 --pages shelf left right chat options extensions rail toast looks personas drawer
+python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/tablet" --sizes 768x1024 1180x820 --ink sage
+python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/trt" --host trt --pages chat shelf right
+python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/desktop" --mouse --sizes 1440x900 --pages chat shelf
+```
+
+| 检查面 | 必看的状态 |
+|---|---|
+| 布局 | 320 短屏、361、430、600 与 601、1000 与 1001、触屏 1440 与 1441、平板横竖屏、电脑鼠标、同窗口反复拉伸 |
+| 框架 | 左栏新卡和对话日期、版本与计数、书架短名长名和置顶、列表切换、头像取景、右栏摘要与底部导航 |
+| 模块 | 全部模块入口、当前项、列表和分组、编辑、保存禁用与可用、长名称、多选、搜索有结果和空结果、工具栏滚动 |
+| 酒馆 | 加号、扩展、确认和取消、通知的四类状态、重叠、关闭、键盘、弹层前后关系和点击命中 |
+| 消息 | 用户与角色、首楼末楼、滑动替换、思考展开收起、输入等待和失败、长草稿、楼数和时间、真实及估算 Token、隐藏全部统计 |
+| 生命周期 | 初次下载、取消、安装即启用、重复启用、重启、按卡绑定、切换配色、切回原生、清理残留、无网络重新打开已安装主题 |
+
+脚本覆盖基础场景和部分断言。需要宿主真实逻辑的项目在授权的测试酒馆中单独检查。逐张看图，不能用退出码代替视觉验收。发现问题时记录复现入口、视口、最终样式、修复文件、前后截图和复测结果。没跑的项目明确写待验。
+
+## 4. 打包和交付
+
+1. 先运行 npm test。需要发插件时执行 npm run build:test -- 新的测试版本号。核对 manifest.json、版本化 JS/CSS、所有动态 chunk、fonts 和 LICENSE。确认仓库和分支，检查暂存区，只提交本次文件。
+2. 新主题在本地主题仓库用「新主题打包.py」生成，参数为标识、名称、--mini、可选 --clear、--preview 和需要三栏时的 --three。这个命令会写 catalog.json，先在测试副本执行，已有名称不会覆盖。按客户端限制检查安装体积、预览、素材内嵌和校验值。
+3. 使用生成后的真实包再跑以上检查。在测试酒馆确认目录刷新能发现新主题，展开才加载预览，确认才下载，安装、切换与重启均可用。发布授权按当前任务核对。
+4. 交接写清分支与提交、主题与插件版本、对照页入口、测试范围、模拟与实机边界、尚未验证的情况，以及是否需要重新下载。留下可执行脚本，便于下一位 AI 用同一条命令复测。

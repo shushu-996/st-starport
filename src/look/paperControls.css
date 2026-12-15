@@ -1,6 +1,6 @@
 /* Control roles are shared by the inline tools, drawers and portalled editors.
    A link, switch, destructive action or result row is not a secondary button. */
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
   --page-dash:var(--stn-action-edge,color-mix(in srgb,var(--page-accent) 46%,transparent));
   --page-quiet:color-mix(in srgb,var(--page-accent) 2.5%,transparent);
@@ -156,5 +156,120 @@
    & .stm-gtab-drawer-foot{border-top:1px dashed var(--page-rule);padding-top:6px;color:var(--page-sub)}
    & .stm-gtab-manage-link{min-height:31px}
   }
+ }
+}
+
+/* Icon-only commands keep their full hit area. Move the drawing, not the target.
+   Selected tabs with text and destructive commands retain separate treatments. */
+@media(max-width:1440px){
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact {
+  & :is(.stn-scope,.stn-left,.stn-nav-phone,.sp-compass,.stm-home-gallery,#stm_pw_wardrobe_modal,.stm-gtab-drawer)
+   :is(.sp-rail button,.stm-topbar-tile,.stm-navb-icon-btn,.stm-gtab-mod-chip,.stm-hub-switch-item,.stn-icon-btn,
+     .stn-titlebar-btn,.stn-titlebar-x,.stn-titlebar-back,.stm-current-icon,.stn-hcard-act,.stm-icon-32,.stn-iconbtn,
+     .stn-home-view button,.st-pw-view-seg-btn,.stm-group-more,.stm-rsp-srch-ico,.stm-paper-index-head button) {
+   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+   &:not(:disabled){
+    background:none!important;box-shadow:none!important;border-color:transparent!important;
+    &:active{opacity:1!important}
+    &:focus-visible{outline:1px dashed var(--page-accent)!important;outline-offset:1px}
+   }
+   &:is(.active,.is-active,[aria-pressed=true],[aria-current=page],[aria-expanded=true]):not(:disabled){
+    color:var(--page-accent)!important;
+   }
+   &>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico,.stm-paper-module-art),&.st-pw-view-seg-btn::before{
+    transition:translate .15s ease-out,scale .15s ease-out;
+   }
+   @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+    &:hover:not(:disabled)>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico,.stm-paper-module-art),&.st-pw-view-seg-btn:hover::before{
+     translate:0 -2px;scale:1.08
+    }
+   }
+   @media(prefers-reduced-motion:no-preference){
+    &:active:not(:disabled)>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico,.stm-paper-module-art),&.st-pw-view-seg-btn:active::before{
+     translate:0 -2px;scale:1.13;transition-duration:60ms
+    }
+   }
+  }
+  & :is(#stm_pw_wardrobe_modal,.stm-home-gallery) :is(.st-pw-view-seg,.stn-home-view){
+   background:none!important;box-shadow:none!important;border-color:transparent!important;gap:3px;
+   & button{position:relative;min-width:28px;opacity:.68}
+   & button:is(.active,[aria-pressed=true]){opacity:1}
+   & button:is(.active,[aria-pressed=true])::after{
+    content:"";position:absolute;bottom:0;left:22%;width:56%;height:3px;pointer-events:none;
+    background:var(--stn-mark,linear-gradient(currentColor,currentColor)) center/100% 100% no-repeat
+   }
+  }
+  & .stm-gtab-mod-chip.active .stm-paper-module-art{--zoom:1.06}
+  & .stm-gtab-drawer[data-journal] .stm-gtab-cat-grid button.stm-gtab-mod-chip.active{
+   background:var(--page-highlight)!important
+  }
+  & .stm-gtab-drawer[data-journal] .stm-gtab-cat-grid button.stm-gtab-mod-chip.active::before{content:none!important}
+  & .stm-gtab-mod-chip.active{font-weight:600}
+  & .stm-home-gallery .stn-home-new>button[data-stn-action=primary]{
+   display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:74px;min-height:32px;
+   white-space:nowrap;font-size:14px!important;padding-inline:8px!important;
+   & i{color:inherit!important}
+  }
+  & .stn-nav-phone .stm-nav-pill-btn[data-stn-action=secondary]{height:32px;padding:0 11px;gap:5px}
+  & #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-view-seg,
+  & #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-view-seg button.st-pw-view-seg-btn:is(.active,:hover,:active){
+    background:none!important;box-shadow:none!important;border:none!important
+  }
+  & #toast-container>:is(.toast,.luker-toast,.toast-info,.toast-success,.toast-warning,.toast-error){
+   --toast-ink:var(--page-accent);
+   --luker-toast-icon-color:var(--toast-ink);
+   --luker-toast-progress-color:var(--toast-ink);
+   --toast-accent:var(--toast-ink);
+   &:not(.luker-toast){position:relative;padding:11px 36px 13px 44px!important;opacity:1}
+   &:not(.luker-toast-minimized){border-radius:13px!important}
+   background:var(--page-paper)!important;border:1px solid var(--page-rule)!important;
+   box-shadow:0 4px 14px #27122321!important;
+   color:var(--page-ink)!important;text-shadow:none!important;font:14px/1.48 var(--page-type)!important;
+   &:is(.toast-warning,[data-toast-type=warning]){--toast-ink:light-dark(#98611f,#f9cd75)}
+   &:is(.toast-error,[data-toast-type=error]){--toast-ink:light-dark(#ad3744,#ffa8a8)}
+   &:is(.toast-success,[data-toast-type=success]){--toast-ink:light-dark(#286354,#a1e3c3)}
+   color-scheme:var(--stn-scheme,light);
+   &:not(.luker-toast)::before{content:"i";position:absolute;top:14px;left:13px;width:20px;height:20px;display:grid;place-items:center;
+    font:600 15px/1 var(--page-type);color:var(--toast-ink);border:1px solid currentColor;border-radius:50%}
+   &:not(.luker-toast):is(.toast-error,.toast-warning)::before{content:"!"}
+   &.toast-success:not(.luker-toast)::before{content:"✓"}
+   & .toast-title,& .toast-message{font:inherit!important;color:inherit!important;text-shadow:none!important;overflow-wrap:anywhere}
+   & .toast-title{font-weight:600!important;color:var(--toast-ink)!important}
+   &:not(.luker-toast) .toast-close-button{position:absolute;inset:4px 4px auto auto;width:30px;height:30px;line-height:1;
+    color:var(--page-ink)!important;font-size:20px;background:none!important;text-shadow:none!important;opacity:1}
+   & .toast-close-button{color:var(--page-ink)!important;text-shadow:none!important;border:0!important;background:none!important;box-shadow:none!important}
+   & .toast-progress{background:var(--toast-ink)!important;height:2px;opacity:.47}
+  }
+ }
+}
+
+/* Tavern owns positioning, visibility, scroll and menu events. */
+@media(max-width:1440px){
+ html[data-stn-template=paper] body.stn-shell.stn-compact{
+  & :is(#options,#extensionsMenu){
+   --SmartThemeBlurTintColor:var(--page-base);--SmartThemeBodyColor:var(--page-ink);
+   --SmartThemeBorderColor:var(--page-rule);--mainFontFamily:var(--page-type);
+   background:var(--page-paper)!important;color:var(--page-ink)!important;
+   border:1px solid var(--page-rule)!important;border-radius:14px!important;
+   box-shadow:0 4px 18px #21162421!important;backdrop-filter:none!important;
+   -webkit-backdrop-filter:none!important;font-family:var(--page-type)!important;
+   max-width:calc(100dvw - 16px);box-sizing:border-box;scrollbar-color:var(--page-rule) transparent;
+   & .options-content{background:transparent!important;border:none!important;box-shadow:none!important}
+   & hr{border:none!important;border-top:1px dashed var(--page-rule)!important}
+   & :is(span,.font-family-reset):not([class*="fa-"]){font-family:var(--page-type)!important;color:inherit;text-shadow:none!important}
+   & :is(i,.extensionsMenuExtensionButton){color:var(--page-accent);text-shadow:none!important;transition:translate .14s,scale .14s}
+   & :is(a,.list-group-item,#option_impersonate_settings):focus-visible{outline:1px dashed var(--page-accent);outline-offset:-2px}
+  }
+  & :is(#options .options-content a,#options #option_impersonate_settings,#extensionsMenu>.extension_container>div,#extensionsMenu>div:not(.extension_container),#extensionsMenu .list-group-item){
+   color:var(--page-ink)!important;background:none!important;box-shadow:none!important;
+   text-shadow:none!important;min-height:32px;box-sizing:border-box;align-items:center;
+   padding:6px 9px;-webkit-tap-highlight-color:transparent;
+   &:not(:disabled,.disabled,[aria-disabled=true]){opacity:1}
+   &:is(:hover,:active){color:var(--page-accent)!important}
+   @media(prefers-reduced-motion:no-preference){
+    &:is(:hover,:active)>:is(i,.extensionsMenuExtensionButton){translate:0 -1px;scale:1.1}
+   }
+  }
+  & #options #option_delete_mes{color:light-dark(#993e46,#ffb6ba)!important;color-scheme:var(--stn-scheme,light)}
  }
 }

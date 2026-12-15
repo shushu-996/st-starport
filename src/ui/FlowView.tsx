@@ -8,7 +8,8 @@ import { CurrentLine } from './current/Line';
 import { useFloors } from './FlowChat';
 import './current/dataViews.css';
 import { ctx, toast } from '../st/st';
-import { birdOn, costOn, floorOn, setBirdOn, setCostOn, setFloorOn, setTimerOn, setTokensOn, timerOn, tokensOn, usageTick } from '../tools/flow/usage';
+import { fufuReady } from '../look/fufuPalette';
+import { timestampsOn, setTimestampsOn, birdOn, costOn, floorOn, setBirdOn, setCostOn, setFloorOn, setTimerOn, setTokensOn, timerOn, tokensOn, usageTick } from '../tools/flow/usage';
 import { isPhone } from './Menu';
 import { jumpToChatFloor } from '../tools/perfEngine';
 import { panelOpen } from './Panel';
@@ -95,9 +96,10 @@ export function ShowInChat({ expanded }: { expanded?: boolean }) {
   void usageTick.value;
   const phone = isPhone();
   // 别人做的美化：每一楼用的是酒馆自带的用时和 tokens（写法也是酒馆的），不显示花费
+  const journal = fufuReady.value;
   const ours = lookShown();
   const floor = floorOn(), timer = timerOn(), tokens = tokensOn(), cost = costOn(), bird = birdOn();
-  const on = [floor && U.showFloor, timer && U.showTimer, tokens && U.showTokens, cost && U.showCost, bird && U.showBird].filter(Boolean) as string[];
+  const on = [floor && U.showFloor, journal && timestampsOn() && '发送时间', timer && U.showTimer, tokens && U.showTokens, cost && U.showCost, bird && U.showBird].filter(Boolean) as string[];
   return (
     <details class="stn-sec stn-show" open={expanded}>
       <summary class="stn-sec-h">
@@ -107,14 +109,15 @@ export function ShowInChat({ expanded }: { expanded?: boolean }) {
       </summary>
       <div class="stn-show-body">
       <div class="stn-show-block">
-      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{U.showUnderAvatar(phone || ours)}</div>
+      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{journal ? '消息下方 · 猫爪旁' : U.showUnderAvatar(phone || ours)}</div>
       <div class="stn-show-list">
-        <ShowRow label={U.showFloor} sample="#23" checked={floor} onChange={setFloorOn} />
-        <ShowRow label={U.showTimer} sample={ours ? '54 秒' : '54.2s'} checked={timer} onChange={setTimerOn} />
-        <ShowRow label={U.showTokens} sample={ours ? '949 tokens' : '949t'} checked={tokens} onChange={setTokensOn} />
+        <ShowRow label={U.showFloor} sample={journal ? '第 23 楼' : '#23'} checked={floor} onChange={setFloorOn} />
+        {journal && <ShowRow label="发送时间" sample="19:39" checked={timestampsOn()} onChange={setTimestampsOn} />}
+        <ShowRow label={U.showTimer} sample={journal || ours ? '54 秒' : '54.2s'} checked={timer} onChange={setTimerOn} />
+        <ShowRow label={U.showTokens} sample={journal ? '949 Token' : ours ? '949 tokens' : '949t'} checked={tokens} onChange={setTokensOn} />
         <ShowRow label={U.showCost} sample="$0.21" checked={cost} onChange={setCostOn} />
       </div>
-      {!ours && <p class="stn-show-note">{U.showOthersLook}</p>}
+      {journal ? <p class="stn-show-note">楼层、时间和 Token 的开关只在芙芙中生效。没有记录用量时显示估算值，前面带「约」。</p> : !ours && <p class="stn-show-note">{U.showOthersLook}</p>}
       </div>
       <div class="stn-show-block">
       <div class="stn-show-group"><PlaceIcon at="bottom" phone={phone} />{U.showBottom}</div>

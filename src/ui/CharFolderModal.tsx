@@ -1,3 +1,4 @@
+import { watchCompactViewport } from '../core/paperViewport';
 import { SearchField } from './SearchField';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -52,13 +53,11 @@ export default function CharFolderModal() {
   const showList = !picking && !creating;
 
   useEffect(() => {
-    const mq = window.matchMedia?.('(max-width: 1000px)');
-    const change = () => setPhone(mq?.matches ?? false);
-    mq?.addEventListener?.('change', change);
+    const stop = watchCompactViewport(() => setPhone(isPhone()));
     const previous = document.activeElement;
     closeButton.current?.focus({ preventScroll: true });
     return () => {
-      mq?.removeEventListener?.('change', change);
+      stop();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);

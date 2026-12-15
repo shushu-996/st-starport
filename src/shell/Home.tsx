@@ -173,7 +173,7 @@ function NewMenu() {
   const run = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
     <div class="stn-home-new" ref={ref}>
-      <button type="button" class={'stn-home-btn' + (open ? ' active' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" data-stn-action="primary" class={'stn-home-btn' + (open ? ' active' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <i class="fa-solid fa-plus" aria-hidden="true" /> 新建 <i class="fa-solid fa-chevron-down stn-home-new-chev" aria-hidden="true" />
       </button>
       {open && (

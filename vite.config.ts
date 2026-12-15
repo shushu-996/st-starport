@@ -1,3 +1,4 @@
+import { paperTablet } from './scripts/paperTablet';
 import { transformWithEsbuild } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { paperGrain } from './scripts/paperGrain';
@@ -11,7 +12,7 @@ export default defineConfig({
   define: {
     __PRIVATE_EDITION__: JSON.stringify(!isPublicEdition),
   },
-  css: { postcss: { plugins: [paperGrain] } },
+  css: { postcss: { plugins: [paperGrain,paperTablet] } },
   plugins: [{
     // Vite 打 ES 库时不去空白（为了保留 /*#__PURE__*/ 注释）；整体压缩并开启原生 UTF-8，避免中文变成 6 字节 \uXXXX
     name: 'stn-minify-es',

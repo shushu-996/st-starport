@@ -1,6 +1,6 @@
 /* Mobile paper template. Existing packages opt in with --stn-template:paper.
    The component hooks stay stable when a module changes its surrounding layout. */
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stn-template="paper"] body.stn-shell.stn-compact{
   --page-paper:var(--stn-paper,var(--stn-paper-color,#fffaf5));
   --page-ink:var(--stn-paper-ink,#253f5c);
@@ -156,7 +156,7 @@
  }
 }
 
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stn-template="paper"] body.stn-shell.stn-compact{
   /* Select the part that owns the outline. A mixed toolbar keeps its actions outside. */
   & :is(.stn-scope,.stn-panel,.sp-compass,.stm-rsp-modal,#stm_pw_wardrobe_modal) :is([data-stn-part="search-box"],.stm-current-search,.stm-pquick-search,.stn-ct-quick-search,.stm-studio-search,.mem-find,.stm-catmgr-search,.sp-filter){
@@ -229,7 +229,7 @@
 
 /* The embedded wardrobe has a split toolbar and list. Visually join them
    without moving either element or changing their independent scroll model. */
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact #stm_pw_wardrobe_modal.stm-embedded-wardrobe{
   --pw-mob-border:var(--page-rule);--st-pw-em:var(--page-sub);
   --st-pw-text:var(--page-ink);--st-pw-accent:var(--page-accent);
@@ -298,7 +298,7 @@
 
 /* The embedded sorter, stitcher and detached dialogs each own a palette.
    Keep the host's semantic title, secondary and disabled states distinct. */
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stn-template=paper] body.stn-shell.stn-compact{
   & :is(.st-ps-window,.st-ps-async-dialog,.st-ps-flat-popover){
    --ps-bg-canvas:var(--page-base)!important;

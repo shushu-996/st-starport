@@ -1,3 +1,4 @@
+import { compactViewport } from '../core/paperViewport';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { registerHubMenu } from './hubBack';
@@ -70,7 +71,7 @@ export function switchStarPortHub(target: HubTargetId): void {
       detailStack.value = [];
       return;
     }
-    if (shellActive.value && (window.innerWidth || 1280) <= 1000) {
+    if (shellActive.value && compactViewport()) {
       panelOpen.value = false;
     }
     openGlobal();
@@ -78,7 +79,7 @@ export function switchStarPortHub(target: HubTargetId): void {
   }
 
   if (target === 'paint') {
-    if ((window.innerWidth || 1280) <= 1000) {
+    if (compactViewport()) {
       panelOpen.value = false;
     }
     openStarPaint();
@@ -86,7 +87,7 @@ export function switchStarPortHub(target: HubTargetId): void {
   }
 
   if (target === 'voice') {
-    if ((window.innerWidth || 1280) <= 1000) {
+    if (compactViewport()) {
       panelOpen.value = false;
     }
     openStarVoice();
@@ -94,7 +95,7 @@ export function switchStarPortHub(target: HubTargetId): void {
   }
 
   if (target === 'memory') {
-    if ((window.innerWidth || 1280) <= 1000) {
+    if (compactViewport()) {
       panelOpen.value = false;
     }
     openStarMemory();

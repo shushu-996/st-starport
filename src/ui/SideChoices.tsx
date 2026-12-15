@@ -1,3 +1,4 @@
+import { PAPER_MEDIA } from '../core/paperViewport';
 import {createPortal} from "preact/compat";
 import {inks,originalPaper,setPaper} from '../look/fufuPalette';
 import { fufuActive } from '../look/storePolicy';
@@ -31,7 +32,7 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
  const [lower,zone]=useState(false);
  const max=left&&!lower?8:5;
  const key=(preview?'ff-demo':'st-starport')+'.choices.v1.'+side;
- const [mobile,setMobile]=useState(()=>viewport.matchMedia('(max-width:600px)').matches);
+ const [mobile,setMobile]=useState(()=>viewport.matchMedia(PAPER_MEDIA).matches);
  const [saved,setSaved]=useState(()=>read(key));
  const stripKey=key+'.strip';
  const [stripSaved,storeStrip]=useState(()=>left?read(stripKey)??[]:[]);
@@ -47,7 +48,7 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
  const anchor=useRef<HTMLSpanElement>(null);
  const modal=useRef<HTMLDialogElement>(null);
  useEffect(()=>{
-  const media=viewport.matchMedia('(max-width:600px)');
+  const media=viewport.matchMedia(PAPER_MEDIA);
   const update=()=>setMobile(media.matches);
   media.addEventListener('change',update);
   return ()=>media.removeEventListener('change',update);

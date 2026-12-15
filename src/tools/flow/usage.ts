@@ -1,3 +1,5 @@
+import { fufuReady } from '../../look/fufuPalette';
+import { renderPaperFloor } from './paperFloor';
 import { installFufuPet, pet } from '../../look/fufuPet';
 import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay, type FloorField } from './floorDisplay';
 /**
@@ -8,7 +10,7 @@ import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay
  * - 写进消息是在 MESSAGE_RECEIVED 里（酒馆等它跑完才存档），所以不用为它多存一次聊天。
  * - 收到每一段字时只比一下长度；页面每秒改一次字，只在生成时。星航状态栏不动，只有那一行字上扫一道光（CSS）。
  */
-import { effect, signal } from '@preact/signals';
+import { effect, signal, untracked } from '@preact/signals';
 import { lookShown } from '../../look/look';
 import { getCompatStorage, readCompatUsage } from '../../core/legacyCompat';
 import { estimateTokens } from '../../core/text';
@@ -39,7 +41,7 @@ export const costOn = (): boolean => settings().showCost !== false;
 
 function setDisplay(key: FloorField, value: boolean) {
   setFloorVisible(key, value);
-  if (key === 'timer' || key === 'tokens') renderAll();
+  if (fufuReady.peek() || key === 'timer' || key === 'tokens') renderAll();
   usageTick.value++;
 }
 
@@ -573,6 +575,17 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
   // The last reply may have a bottom status bar instead of a usage button.
   // Publish the value before that branch, also when the native counter is disabled.
   const builtIn = lookShown();
+  if (fufuReady.peek() && !system) {
+    el.removeAttribute('data-stm-count');
+    if (old && !old.hasAttribute('data-paper-field')) old.remove();
+    renderPaperFloor(el, id, m, busy);
+    return;
+  }
+  const paper = el.querySelector('.ch_name .stn-mes-meta[data-paper-fields]');
+  if (paper) {
+    paper.querySelectorAll(':scope > [data-paper-field]').forEach(n => n.remove());
+    paper.removeAttribute('data-paper-fields');
+  }
   const stats = !busy && !system && builtIn ? completedStats(m, timerOn(), tokensOn()) : null;
   if (builtIn) {
     const count = stats?.count ?? '';
@@ -583,7 +596,7 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
   const header = block?.querySelector(':scope > .ch_name');
   const name = header?.querySelector('.alignItemsBaseline');
   if (!parts.length || !block) { old?.remove(); return; }
-  const line = old ?? document.createElement('button');
+  const line = old && !old.hasAttribute('data-paper-field') ? old : document.createElement('button');
   line.type = 'button';
   line.className = LINE;
   if (name) {
@@ -684,8 +697,17 @@ export function installUsage(): void {
   window.jQuery?.(document).on('input', '#mesIDDisplayEnabled, #messageTimestampsEnabled, #messageTimerEnabled, #messageTokensEnabled', () => setTimeout(() => { renderAll(); usageTick.value++; }, 0));
   setTimeout(renderAll, 500);
   // 换了美化（星航适配美化 ↔ 别人做的）：每楼那一行和星航状态栏换位置
-  let shownBefore = lookShown();
-  effect(() => { if (lookShown() !== shownBefore) { shownBefore = lookShown(); restoreFloorDisplay(); renderAll(); usageTick.value = usageTick.peek() + 1; } });
+  let previousLayout = '';
+  effect(() => {
+    const layout = fufuReady.value ? 'paper' : lookShown() ? 'builtin' : 'external';
+    if (layout === previousLayout) return;
+    previousLayout = layout;
+    untracked(() => {
+      restoreFloorDisplay();
+      renderAll();
+      usageTick.value = usageTick.peek() + 1;
+    });
+  });
   // 点每一楼的用量那一行、或者星航状态栏那一行：打开聊天工具箱的「花费明细」，看这一楼那一轮
   document.getElementById('chat')?.addEventListener('click', (e) => {
     const hit = (e.target as Element | null)?.closest?.(`.${LINE}, .${LIVE}`);

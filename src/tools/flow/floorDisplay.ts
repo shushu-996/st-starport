@@ -1,4 +1,5 @@
 import { ctx, settings, flushSettingsNow } from '../../st/st';
+import { fufuReady } from '../../look/fufuPalette';
 import { lookShown } from '../../look/look';
 
 const fields = {
@@ -19,6 +20,7 @@ function ownKey(key: FloorField) {
 }
 
 export function floorVisible(key: FloorField): boolean {
+  if (fufuReady.value) return settings().paperFloorDisplay?.[key] ?? (key !== 'timer');
   const own = ownKey(key);
   if (own) return settings()[own] !== false;
   const saved = settings().floorDisplay?.[key];
@@ -39,7 +41,8 @@ function applyNative(key: FloorField, enabled: boolean) {
 export function setFloorVisible(key: FloorField, enabled: boolean) {
   const s = settings();
   const own = ownKey(key);
-  if (own) s[own] = enabled;
+  if (fufuReady.value) s.paperFloorDisplay = { ...s.paperFloorDisplay, [key]: enabled };
+  else if (own) s[own] = enabled;
   else {
     s.floorDisplay = { ...s.floorDisplay, [key]: enabled };
     applyNative(key, enabled);

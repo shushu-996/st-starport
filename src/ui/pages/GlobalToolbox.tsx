@@ -1664,13 +1664,13 @@ function FloorMetaDisplayCard() {
       </div>
       <CheckRow
         label="显示楼层号 (#0, #1…)"
-        detail="在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围"
+        detail={fufuReady.value ? '显示在猫爪后面，使用酒馆的楼层编号。以下四项仅对芙芙生效。' : '在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围'}
         checked={floorOn()}
         onChange={setFloorOn}
       />
       <CheckRow
         label="显示消息发送时间"
-        detail="在角色名字旁显示发送日期与时间"
+        detail={fufuReady.value ? '在消息下方靠右显示发送时间' : '在角色名字旁显示发送日期与时间'}
         checked={timestampsOn()}
         onChange={setTimestampsOn}
       />

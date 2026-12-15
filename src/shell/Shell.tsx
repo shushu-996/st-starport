@@ -1,3 +1,4 @@
+import { watchCompactViewport, compactViewport } from '../core/paperViewport';
 import { pet } from '../look/fufuPet';
 import { fufuActive } from '../look/storePolicy';
 import { SideChoices } from '../ui/SideChoices';
@@ -106,7 +107,7 @@ export const homeActive = signal(false);
 /** Phone / narrow window: the left column becomes a drawer opened from ☰. */
 export const compact = signal(false);
 export const navOpen = signal(false);
-const COMPACT_MAX = 1000;
+
 function readOnline(): void {
   const st = String(ctx().onlineStatus ?? '');
   apiOnline.value = !!st && st !== 'no_connection';
@@ -116,12 +117,10 @@ function readOnline(): void {
 let inTempChat = false;
 
 // 用媒体查询判断窄屏：读 window.innerWidth 会在酒馆改页面的同时强制重新排版（手机上每次换聊天 6–14 毫秒）
-const compactQuery = typeof matchMedia === 'function' ? matchMedia(`(max-width: ${COMPACT_MAX}px)`) : null;
-
 function applyBodyClasses(): void {
   const b = document.body.classList;
   b.toggle('stn-shell', shellOn.value);
-  compact.value = compactQuery ? compactQuery.matches : (window.innerWidth || 1280) <= COMPACT_MAX;
+  compact.value = compactViewport();
   if (!compact.value) navOpen.value = false;
   b.toggle('stn-compact', compact.value);
   b.toggle('stn-nav-open', navOpen.value);
@@ -332,7 +331,7 @@ function AddedRow({ it }: { it: CharItem }) {
       <span class="stn-recent-main">
         <span class="stn-recent-line1">
           <span class="stn-recent-name">{it.name}</span>
-          <span class="stn-recent-time">{shortTime(it.added)}</span>
+          <span class="stn-recent-time" title="导入时间">{shortTime(it.added)}</span>
         </span>
         <span class="stn-recent-preview">{it.lastChat ? `上次聊过 ${shortTime(it.lastChat)}` : '还没聊过'}</span>
       </span>
@@ -831,7 +830,7 @@ function NavBar() {
         </div>
         <div class="stn-nav-actions">
           {home ? (
-            <button type="button" class="stm-nav-pill-btn" title="导入角色卡、预设、世界书或 NAI 原图" onClick={() => { void openImport(); }}>
+            <button type="button" class="stm-nav-pill-btn" data-stn-action="secondary" title="导入角色卡、预设、世界书或 NAI 原图" onClick={() => { void openImport(); }}>
               <i class="fa-solid fa-plus" aria-hidden="true" />
               <span>导入</span>
             </button>
@@ -961,9 +960,9 @@ export function initShellState(): void {
   applyBodyClasses();
   // Watch the breakpoint, and cover old WebViews with the shared width
   // observer. Don't query media/layout on every keyboard resize.
-  compactQuery?.addEventListener?.('change', applyBodyClasses);
-  observeViewportWidth((width) => {
-    const next = compactQuery?.matches ?? width <= COMPACT_MAX;
+  watchCompactViewport(applyBodyClasses);
+  observeViewportWidth(() => {
+    const next = compactViewport();
     if (next !== compact.value) applyBodyClasses();
   });
   // Enable layout transitions only after the first layout, so the page doesn't slide around on load.

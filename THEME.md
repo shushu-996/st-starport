@@ -1,6 +1,6 @@
 # 星港的手机纸张模板
 
-第三方主题可以在根元素声明 `--stn-template:paper`。星港在切换主题时读取它。模板仅在三栏手机布局且视口不超过 600 CSS 像素时生效。切走后不再套用。芙芙的旧版包会自动使用这套模板。
+第三方主题可以在根元素声明 `--stn-template:paper`。星港在切换主题时读取它。模板在三栏紧凑布局生效。视口宽度不超过 1000 CSS 像素，或主输入为触控等粗指针且宽度不超过 1440 CSS 像素时使用这套布局。宽屏鼠标设备保留桌面布局。切走后不再套用。芙芙的旧版包会自动使用这套模板。
 
 ```css
 :root {
@@ -52,4 +52,6 @@
 - 一组平级操作用 `data-stn-part="paired-actions"` 包裹，每个直接子按钮标记 `data-stn-action="paired"`。分组标题用 `data-stn-part="group-title"`。
 - 重点分区使用 `<Section title="当前配置" bookmark>…</Section>`，标题会为书签留空。自绘卡片在外层标记 `data-stn-bookmark="current"`，首行左侧为 `var(--stn-bookmark-gap,0px)` 留空。默认不画书签。
 - 模块入口按 `data-module` 区分。可用 `[data-module="regex"] { --stn-module-display: block; --stn-module-art: url(...); }` 替换单项插画。未提供插画时保留文字。分组按 `data-group` 区分，芙芙的具体图标和爱心线映射见 src/look/fufuModules.css。
-- 验证时切换浅色、深色和原生，检查 320、361、430 像素宽度以及 600 像素边界。抽屉和弹窗会挂到 body 下，避免把主题变量只定义在某一页的容器里。
+- 验证时切换浅色、深色和原生，检查 320、361、430 像素宽度以及 600、1000、1440 像素边界，触控平板需验证横竖屏切换。抽屉和弹窗会挂到 body 下，避免把主题变量只定义在某一页的容器里。
+
+下一套主题请从 [工作流与复测命令](scripts/theme-lab/README.md) 和 [独立样式起点](scripts/theme-lab/starter.css) 开始。

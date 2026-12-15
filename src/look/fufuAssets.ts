@@ -1,3 +1,4 @@
+import { PAPER_MEDIA } from '../core/paperViewport';
 import {fufuReady,tintWrap,paintBrush,noteArt,cottonGrain,papers} from './fufuPalette';
 // Keep the plain WebP declarations usable even without the Starport runtime.
 const plain = /--fv-(\w+):url\((data:image\/webp;base64,[\w+/=]+)\)/g;
@@ -36,7 +37,30 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  sheet.textContent='html[data-stm-fufu]{}';
  doc.head.append(sheet);
  const rule=sheet.sheet?.cssRules[0] as CSSStyleRule|undefined;
- const media=doc.defaultView!.matchMedia('(max-width:600px)');
+ const media=doc.defaultView!.matchMedia(PAPER_MEDIA);
+ const phone=doc.defaultView!.matchMedia('(max-width:600px)');
+ // Adjust CSSOM only. Do not rewrite the saved theme, hash, or editor.
+ const savedMedia = new Map<MediaList,string>();
+ let expanded = new WeakSet<CSSStyleSheet>();
+ function adaptTablet(style: HTMLElement | null | undefined) {
+  const css=(style as HTMLStyleElement | null)?.sheet;
+  if (!css || expanded.has(css) || !style?.textContent?.includes('--fv-hero:')) return;
+  expanded.add(css);
+  for (const rule of Array.from(css.cssRules)) {
+   if (rule.type !== CSSRule.MEDIA_RULE) continue;
+   const media=(rule as CSSMediaRule).media;
+   const before=media.mediaText;
+   if (!/max-width:\s*600px/.test(before)) continue;
+   savedMedia.set(media,before);
+   media.mediaText=before.replace(/max-width:\s*600px/g,'max-width: 1000px')+', '+
+     before.replace(/max-width:\s*600px/g,'max-width: 1440px) and (pointer: coarse');
+  }
+ }
+ function restoreMedia() {
+  for (const [list,text] of savedMedia) list.mediaText=text;
+  savedMedia.clear();
+  expanded=new WeakSet();
+ }
  let frame=0,closed=false,attempts=0,revision=0,reading=false;
  const delays=[500,1200,3000];
  let fallback:HTMLStyleElement|undefined;
@@ -66,6 +90,11 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   rule.style.cssText='';
   clearTimeout(retry);
   const mobile=media.matches&&doc.body.matches('.stn-shell.stn-compact');
+  if (mobile && !phone.matches) {
+   adaptTablet(doc.getElementById('stn-card-look'));
+   adaptTablet(doc.getElementById('custom-style'));
+   adaptTablet(fallback);
+  }
   fufuReady.value=mobile&&!missing();
   if(!mobile)return;
   if(!fufuReady.peek()){
@@ -101,27 +130,28 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  const observer=new MutationObserver(schedule);
  observer.observe(root,{attributes:true,attributeFilter:['data-fufu-ink','data-fufu-paper']});
  const refresh=()=>{revision++;attempts=0;schedule()};
- const changed=()=>{removeFallback();refresh()};
+ const changed=()=>{restoreMedia();removeFallback();refresh()};
  const sourceObserver=new MutationObserver(changed);
  function bind(){
   sourceObserver.disconnect();
-  const source=doc.getElementById('custom-style');
-  if(source)sourceObserver.observe(source,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['media']});
+  for (const source of [doc.getElementById('custom-style'),doc.getElementById('stn-card-look')]) if(source)sourceObserver.observe(source,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['media']});
  }
  bind();
  const headObserver=new MutationObserver(records=>{
-  if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n instanceof Element&&n.id==='custom-style'))){
+  if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n instanceof Element&&(n.id==='custom-style'||n.id==='stn-card-look')))){
    bind();changed();
   }
  });
  headObserver.observe(doc.head,{childList:true});
  media.addEventListener('change',changed);
+ phone.addEventListener('change',schedule);
  doc.addEventListener('stm-fufu-refresh',refresh);
  schedule();
  return ()=>{
   closed=true;clearTimeout(retry);cancelAnimationFrame(frame);
   observer.disconnect();headObserver.disconnect();sourceObserver.disconnect();
+  phone.removeEventListener('change',schedule);
   media.removeEventListener('change',changed);doc.removeEventListener('stm-fufu-refresh',refresh);
-  removeFallback();sheet.remove();fufuReady.value=false;
+  restoreMedia();removeFallback();sheet.remove();fufuReady.value=false;
  };
 }

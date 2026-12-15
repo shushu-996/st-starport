@@ -1,5 +1,5 @@
 .stm-fufu-zzz{display:none}
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stm-fufu] body.stn-shell.stn-compact #send_form{
   box-sizing:border-box;padding:0 8px max(10px,env(safe-area-inset-bottom))!important;
   &[data-pose=wait]:has(#send_textarea){--cat:var(--ff-wait);--ff-paws:.381}
@@ -53,7 +53,7 @@
 
 /* Draw the texture once under the scrolling chat and stationary composer.
    Leave the last line readable at the end of the scroll area. */
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout{
   --ff-note:color-mix(in srgb,#fff 96%,var(--accent-pen));
   --ff-ruling:color-mix(in srgb,var(--accent-pen) 19%,transparent);
@@ -94,7 +94,7 @@
  }
 }
 
-@media(max-width:600px){
+@media(max-width:1440px){
  html[data-stm-fufu][data-fufu-paper="twilight"] body.stn-shell.stn-compact.stn-mes-layout{
   & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think)::after,
   & #chat .mes .ch_name>.mesAvatarWrapper::before,

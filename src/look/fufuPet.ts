@@ -1,6 +1,6 @@
 import {readMissingPaper} from './fufuRecovery';
 import {fufuActive,selectedPaperTheme} from './storePolicy';
-import {loadPaper,clearPaper} from './fufuPalette';
+import {loadPaper,clearPaper,fufuReady} from './fufuPalette';
 import './fufuSurfaces.css';
 import './paperTemplate.css';
 import './paperControls.css';
@@ -55,7 +55,7 @@ export function installFufuPet(){
   };
  });
  effect(()=>{
-  if(!fufuActive.value)return;
+  if(!fufuReady.value)return;
   const form=document.getElementById('send_form'),input=document.querySelector<HTMLTextAreaElement>('#send_textarea');
   if(!form||!input)return;
   const removeArt=decorateComposer(form,input);

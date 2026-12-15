@@ -1,3 +1,4 @@
+import { PAPER_MEDIA } from '../core/paperViewport';
 import { effect, untracked } from '@preact/signals';
 import { currentStTheme, lookShown, themeTick, stThemeHasCss } from './look';
 import { appliedCardTheme } from './cardLook';
@@ -30,8 +31,11 @@ export function installStorePolicy(){
       const root=document.documentElement;
       const paper=next.fufu || (!builtin && typeof getComputedStyle==='function'
         && getComputedStyle(root).getPropertyValue('--stn-template').trim()==='paper');
-      if(paper)root.dataset.stnTemplate='paper';
-      else delete root.dataset.stnTemplate;
+      if (paper !== (root.dataset.stnTemplate === 'paper')) {
+        if (paper) root.dataset.stnTemplate='paper';
+        else delete root.dataset.stnTemplate;
+        document.dispatchEvent?.(new Event('stn-template-change'));
+      }
       const changedPet=fufuActive.peek()!==next.fufu;
       if(fufuActive.peek()&&!next.fufu){
         delete document.documentElement.dataset?.fufuInk;
@@ -47,7 +51,7 @@ export function installStorePolicy(){
         document.getElementById('chat')?.dispatchEvent(new Event('stm-thought-apply'));
       }
       const media=paper && !next.fufu && enabled && typeof matchMedia==='function'
-        ? matchMedia('(max-width:600px)') : null;
+        ? matchMedia(PAPER_MEDIA) : null;
       const syncLayout=()=>{ customPaperLayout.value=!!media?.matches };
       syncLayout();
       media?.addEventListener('change',syncLayout);

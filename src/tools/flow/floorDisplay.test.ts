@@ -73,3 +73,19 @@ describe('floor display preferences', () => {
     expect(floorVisible('timer')).toBe(true);
   });
 });
+
+it('keeps journal toggles local and restores native preferences unchanged', async()=>{
+  const { fufuReady }=await import('../../look/fufuPalette');
+  env.prefs={};env.builtIn=false;env.pu={timestamps_enabled:false,mesIDDisplay_enabled:false,message_token_count_enabled:false};
+  try {
+    fufuReady.value=true;
+    expect(['number','timestamp','tokens','timer'].map(k=>floorVisible(k as FloorField))).toEqual([true,true,true,false]);
+    setFloorVisible('tokens',false);
+    setFloorVisible('timer',true);
+    expect(floorVisible('tokens')).toBe(false);
+    expect(floorVisible('timer')).toBe(true);
+    expect(env.prefs.floorDisplay).toBeUndefined();
+    expect(env.pu.timer_enabled).toBeUndefined();
+  } finally { fufuReady.value=false; }
+  expect(floorVisible('timestamp')).toBe(false);
+});
