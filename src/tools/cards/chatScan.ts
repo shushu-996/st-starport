@@ -1,10 +1,10 @@
 import { signal } from '@preact/signals';
 import { countChatLines, readChatFloors, type ScanCard, type ChatCounts } from '../../core/cardChatStats';
-import { parseTime } from '../../shell/recent';
-import { ctx } from '../../st/st';
+import { parseTime, recentChats } from '../../shell/recent';
+import { ctx, currentCharacter } from '../../st/st';
 
 const KEY = 'stn-card-floors-v1';
-type Saved = { total: number; lastChat: number; chatSize?: number };
+type Saved = { total: number; lastChat: number; chatSize?: number; dirty?: boolean };
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 type Chat = { id: string; floors: number; time: number; counts?: ChatCounts };
 
@@ -70,6 +70,8 @@ export class CardScan {
   private saved = new Map<string, Saved>();
   private inflight = new Map<string, Promise<Chat[]>>();
   private queue: ScanCard[] = [];
+  private changedDuringRead = new Set<string>();
+  private full = false;
   private timer?: ReturnType<typeof setTimeout>;
   private saveTimer?: ReturnType<typeof setTimeout>;
   private workers = 0;
@@ -88,9 +90,21 @@ export class CardScan {
 
   get paused() { return !this.running && this.queue.length > 0; }
 
+  previous(avatar: string) { return this.saved.get(avatar)?.total; }
+
+  /** 同一张卡连续收发消息只标一次。扫描过程中又变动时，旧请求不能清除更新标记。 */
+  markChanged(avatar: string) {
+    if (this.inflight.has(avatar)) this.changedDuringRead.add(avatar);
+    const old = this.saved.get(avatar);
+    if (!old || old.dirty) return;
+    old.dirty = true;
+    this.publish();
+    this.saveTimer ??= setTimeout(() => this.save(), 1000);
+  }
+
   total(card: ScanCard) {
     const old = this.saved.get(card.avatar);
-    if (old && old.lastChat === card.lastChat && old.chatSize === card.chatSize) return old.total;
+    if (old && !old.dirty && old.lastChat === card.lastChat && old.chatSize === card.chatSize) return old.total;
     return undefined;
   }
 
@@ -118,14 +132,17 @@ export class CardScan {
     const request = this.load(card).then(chats => {
       if (!this.valid()) throw Error('账号已变化');
       const total = chats.reduce((sum, chat) => sum + chat.floors, 0);
-      this.saved.set(avatar, { total, lastChat, chatSize });
+      const dirty = this.changedDuringRead.has(avatar);
+      this.saved.set(avatar, { total, lastChat, chatSize, dirty: dirty || undefined });
       this.failed.delete(avatar);
       return chats;
     }).catch(error => {
       this.failed.add(avatar);
-      this.saved.delete(avatar);
+      const old = this.saved.get(avatar);
+      if (old) old.dirty = true;
       throw error;
     }).finally(() => {
+      this.changedDuringRead.delete(avatar);
       this.inflight.delete(avatar);
       this.publish(!this.running);
       if (!this.running) this.save();
@@ -135,11 +152,13 @@ export class CardScan {
     return request;
   }
 
-  start(cards: ScanCard[]) {
-    if (this.running || this.workers || !cards.length) return;
-    this.queue = cards.map(({ avatar, name, chatSize, lastChat }) => ({ avatar, name, chatSize, lastChat })).reverse();
+  start(cards: ScanCard[], mode: 'quick' | 'full' = 'quick') {
+    if (this.running || this.workers || this.paused || !this.valid()) return;
+    this.full = mode === 'full';
+    const pending = this.full ? cards : cards.filter(card => this.total(card) === undefined);
+    this.queue = pending.map(({ avatar, name, chatSize, lastChat }) => ({ avatar, name, chatSize, lastChat })).reverse();
     this.done = 0;
-    this.size = cards.length;
+    this.size = this.queue.length;
     this.resume();
   }
 
@@ -161,7 +180,8 @@ export class CardScan {
     try {
       while (this.running && this.queue.length && this.valid()) {
         const card = this.queue.pop()!;
-        try { await this.inspect(card); } catch { /* 单卡失败不影响其余角色 */ }
+        // 排队期间点开了单卡明细，已经更新的卡不用再读。
+        try { if (this.full || this.total(card) === undefined) await this.inspect(card); } catch { /* 单卡失败不影响其余角色 */ }
         this.done++;
         this.publish();
       }
@@ -182,4 +202,23 @@ export function currentCardScan() {
     session = { store, handle, scan: new CardScan(store, valid) };
   }
   return session.scan;
+}
+
+/** 即使排行榜未打开也能记录本轮变动。仅切换存档、翻页、打开群聊不触发。 */
+export function installCardScanWatch() {
+  const { eventSource, eventTypes: et } = ctx();
+  const mark = (avatar?: string) => { if (avatar) currentCardScan().markChanged(avatar); };
+  const active = () => mark(currentCharacter()?.avatar);
+  for (const ev of new Set([et.MESSAGE_SENT, et.MESSAGE_RECEIVED, et.MESSAGE_DELETED, et.CHAT_CREATED, et.CHAT_IMPORTED])) {
+    if (ev) eventSource.on(ev, active);
+  }
+  if (et.CHAT_DELETED) eventSource.on(et.CHAT_DELETED, (value: unknown) => {
+    // 从「最近聊过」可以删除另一张卡的存档。原生事件只传文件名，先匹配删除前的列表。
+    const id = typeof value === 'string' ? value.replace(/\.jsonl$/i, '') : '';
+    const owners = id ? recentChats.peek().filter(r => !r.group && r.chatId === id) : [];
+    if (owners.length) for (const owner of owners) mark(owner.avatar);
+    else active();
+  });
+  if (et.CHARACTER_DELETED) eventSource.on(et.CHARACTER_DELETED, (data: { character?: { avatar?: string } }) => mark(data?.character?.avatar));
+  if (et.CHARACTER_RENAMED) eventSource.on(et.CHARACTER_RENAMED, (from: string, to: string) => { mark(from); mark(to); });
 }

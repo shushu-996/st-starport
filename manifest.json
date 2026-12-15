@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.243.js",
-  "css": "dist/style-3.5.11-test.243.css",
+  "js": "dist/entry-3.5.11-test.244.js",
+  "css": "dist/style-3.5.11-test.244.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.243",
+  "version": "3.5.11-test.244",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色总表「聊得最多」支持一键扫描全部角色，按实际存档总楼数排名。可暂停、继续与重试。点开单卡即更新排名，按存档核算发言和相识天数。"
+  "stn_whats_new": "角色总表「聊得最多」默认快速更新，只扫描新增、发生变动或上次失败的角色。已有楼数继续保留，点「⋯」可全部重扫。"
 }

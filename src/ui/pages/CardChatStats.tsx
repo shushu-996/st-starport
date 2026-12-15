@@ -4,11 +4,12 @@ import { currentCardScan, readConversationCounts, type CardScan } from '../../to
 import { getChatAlias } from '../../tools/chatNotes';
 import { thumbnailUrl } from '../../tools/cards/cards';
 import { IllustMobileSheet } from '../IllustMobileSheet';
+import { MoreMenu } from '../Menu';
 import './cardChatStats.css';
 
 const number = new Intl.NumberFormat('zh-CN');
 const date = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
-export type RankCell = { total?: number; failed: boolean; open: () => void };
+export type RankCell = { total?: number; stale: boolean; failed: boolean; open: () => void };
 
 export function useCardRanking(enabled: boolean, cards: ScanCard[]) {
   const [selected, select] = useState<ScanCard | null>(null);
@@ -18,7 +19,9 @@ export function useCardRanking(enabled: boolean, cards: ScanCard[]) {
     if (!scan) return null;
     const map = new Map<string, RankCell>();
     for (const card of cards) {
-      map.set(card.avatar, { total: scan.total(card), failed: scan.failed.has(card.avatar), open: () => select(card) });
+      const total = scan.previous(card.avatar);
+      const stale = total !== undefined && scan.total(card) === undefined;
+      map.set(card.avatar, { total, stale, failed: scan.failed.has(card.avatar), open: () => select(card) });
     }
     return map;
   }, [scan, version, cards]);
@@ -26,18 +29,22 @@ export function useCardRanking(enabled: boolean, cards: ScanCard[]) {
   useEffect(() => { if (!enabled) select(null); }, [enabled]);
   if (!scan || !stats) return { stats, notice: null };
   const failed = cards.filter(card => scan.failed.has(card.avatar));
-  const known = cards.filter(card => stats.get(card.avatar)?.total !== undefined).length;
+  const pending = cards.filter(card => scan.total(card) === undefined).length;
   const active = scan.running || scan.paused;
   const bar = <div class="stn-ct-scan">
     <span role="status">{active
       ? (scan.running ? '扫描中 ' : '已暂停 ') + scan.done + ' / ' + scan.size
-      : '按总楼数 · 已统计 ' + known + ' / ' + cards.length}
+      : '按总楼数 · ' + (pending ? '待更新 ' + pending + ' / ' + cards.length : '已更新 ' + cards.length + ' 张')}
       {failed.length > 0 && ' · 失败 ' + failed.length}</span>
-    {!active && failed.length > 0 && <button type="button" class="stn-ct-link" onClick={() => scan.start(failed)}>重试失败</button>}
-    <button type="button" class="stn-ct-trigger" disabled={!cards.length}
+    <button type="button" class="stn-ct-trigger" disabled={!active && !pending}
+      title="只读取新卡、变动过的卡和上次未成功的卡"
       onClick={() => scan.running ? scan.pause() : scan.paused ? scan.resume() : scan.start(cards)}>
-      {scan.running ? '暂停' : scan.paused ? '继续扫描' : known === cards.length && known ? '重新扫描全部' : '一键扫描全部'}
+      {scan.running ? '暂停' : scan.paused ? '继续扫描' : '快速更新'}
     </button>
+    {!active && cards.length > 0 && <MoreMenu title="排行榜" items={[
+      ...(failed.length ? [{ icon: 'fa-rotate-right', text: '重试失败', onClick: () => scan.start(failed) }] : []),
+      { icon: 'fa-arrows-rotate', text: '全部重扫', onClick: () => scan.start(cards, 'full') },
+    ]} />}
   </div>;
 
   // 弹窗挂在列表外。扫描中角色换位、移出首屏时，不卸载正在查看的明细。
@@ -49,7 +56,9 @@ export function useCardRanking(enabled: boolean, cards: ScanCard[]) {
 export function CardMessageCount({ name, stats }: { name: string; stats: RankCell }) {
   const label = stats.total !== undefined ? number.format(stats.total) + ' 楼' : stats.failed ? '重试' : '待扫描';
   return <button type="button" class="stn-ct-messages" aria-haspopup="dialog" onClick={stats.open}
-    title="查看相识天数、双方消息和各对话楼数" aria-label={name + '，' + label + '，查看对话统计'}>
+    title={stats.stale ? '上次统计的楼数，点击更新' : '查看相识天数、双方消息和各对话楼数'}
+    aria-label={name + '，' + (stats.stale ? '待更新，上次统计 ' : '') + label + '，查看对话统计'}>
+    {stats.stale && <i class="fa-solid fa-rotate-right" aria-hidden="true" />}
     {label}<span aria-hidden="true">›</span>
   </button>;
 }

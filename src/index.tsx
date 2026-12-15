@@ -42,6 +42,7 @@ import { installThWatch } from './tools/scripts/th';
 import { installScriptNotice } from './tools/scripts/notice';
 import { installChatSaves } from './shell/chatSaves';
 import { installRecentWatch } from './shell/recent';
+import { installCardScanWatch } from './tools/cards/chatScan';
 import { SheetHost } from './shell/Sheet';
 import { handleHubMenuBack } from './ui/hubBack';
 import { closeImport, importModalActive, importOpen } from './ui/quickImport';
@@ -644,6 +645,7 @@ async function init(): Promise<void> {
   safeInstall('drawers', installDrawers);
   safeInstall('drawerPolish', installDrawerPolish);
   safeInstall('recentWatch', installRecentWatch);
+  safeInstall('cardScanWatch', installCardScanWatch);
   safeInstall('charactersWatch', installCharactersWatch);
   safeInstall('avatarRotation', installAvatarRotation);
 
