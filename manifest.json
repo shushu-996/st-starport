@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.237.js",
-  "css": "dist/style-3.5.11-test.237.css",
+  "js": "dist/entry-3.5.11-test.238.js",
+  "css": "dist/style-3.5.11-test.238.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.237",
+  "version": "3.5.11-test.238",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "新增主题商店，芙芙的手账适配手机三栏，使用荆南麦圆「轻柔」，支持等待 Zzz、毛线球读秒和左右栏自选。同步更新大头像和思维链样式。"
+  "stn_whats_new": "芙芙主题新安装时去重保存，优化月夜蓝输入栏、名字和思考便签。商店新增预览加载提示与失败重试。"
 }

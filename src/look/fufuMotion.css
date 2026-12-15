@@ -49,3 +49,27 @@
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{animation:none!important;clip-path:none}
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{display:none!important}
 }
+
+/* Night paper is painted once across both panes. Keep the daytime stationery intact. */
+@media(max-width:600px){
+ html[data-stm-fufu][data-fufu-ink="月夜蓝"] body.stn-shell.stn-compact.stn-mes-layout{
+  & #chat{border-bottom:none!important}
+  & #chat .mes .mes_block>.stn-mes-meta{background:none!important;box-shadow:none!important;border:0!important;width:100%}
+  & :is(#sheld,.ff-feed){background:var(--ff-page)!important}
+  & :is(#chat,#form_sheld,#send_form){background:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
+  & #send_form #nonQRFormItems:has(#send_textarea){filter:none!important}
+  & #chat .mes .mes_block>.ch_name .name_text{
+   filter:none!important;
+   &:before{background:var(--draw-fiber),#23334b!important}
+  }
+  & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think):not(:has(.reasoning_edit_textarea)){
+   filter:none!important;box-shadow:none!important;border-image:none!important;
+   background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--draw-fiber),#23354f!important;
+   &::before{content:"";position:absolute;inset:0;pointer-events:none;border-image:var(--draw-looseleaf) 10 / 10px / 0 stretch round;opacity:.38}
+   &[open]>:is(.mes_reasoning,.custom-stn-think-body){
+    background:repeating-linear-gradient(transparent 0 24px,#99b4d523 24px 25px)!important;
+    border-top:1px solid #99b4d523!important;color:var(--ff-ink)!important
+   }
+  }
+ }
+}

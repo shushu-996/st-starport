@@ -1,3 +1,4 @@
+import {mountFufuAssets} from './fufuAssets';
 import {decorateComposer} from './fufuMotion';
 import './fufuMotion.css';
 import './fufuSoft.css';
@@ -37,6 +38,7 @@ export function installFufuPet(){
   if(!fufuActive.value)return;
   const form=document.getElementById('send_form'),input=document.querySelector<HTMLTextAreaElement>('#send_textarea');
   if(!form||!input)return;
+  const removeAssets=mountFufuAssets(document);
   const removeArt=decorateComposer(form,input);
   const previous=form.getAttribute('data-pose');
   const controller=petController(pose=>{
@@ -48,7 +50,7 @@ export function installFufuPet(){
   input.addEventListener('input',controller.input);
   return ()=>{
    input.removeEventListener('input',controller.input);
-   controller.dispose();pet=undefined;removeArt();
+   controller.dispose();pet=undefined;removeAssets();removeArt();
    if(previous!==null)form.setAttribute('data-pose',previous);
   };
  });

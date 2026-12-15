@@ -10,3 +10,7 @@
 .stm-shop-images img{width:100%;border-radius:8px;display:block}
 .stm-shop-zoom{position:absolute;inset:0;background:#15191de6;z-index:10;display:grid;place-items:center;border:0}
 .stm-shop-zoom img{max-width:100%;max-height:70dvh;height:100%;object-fit:contain}
+.stm-shop .stm-shop-preview{position:relative;display:grid;place-items:center;min-width:0;width:100%;aspect-ratio:3/7;border-radius:8px;background:var(--stnd-bg2,#8881);overflow:hidden}
+.stm-shop .stm-shop-preview:disabled{opacity:1}
+.stm-shop .stm-shop-preview small{padding:5px;text-align:center}
+.stm-shop .stm-shop-preview img{position:absolute;inset:0;height:100%;object-fit:contain}
