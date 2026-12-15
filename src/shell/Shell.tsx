@@ -1,3 +1,6 @@
+import { pet } from '../look/fufuPet';
+import { fufuActive } from '../look/storePolicy';
+import { SideChoices } from '../ui/SideChoices';
 /**
  * 三栏外壳：左栏（全局设定 + 最近的聊天）+ 中间顶部导航条 + 右侧聊天工具箱。
  * 手机（≤ 1000px，body.stn-compact）：同一套东西换个排法——左栏变成 ☰ 打开的抽屉，
@@ -131,6 +134,10 @@ function applyBodyClasses(): void {
 }
 
 export function setShellEnabled(on: boolean): void {
+  if (!on && fufuActive.peek()) {
+    toast('info','芙芙的手账仅适配三栏模式，请先切换其他主题。','三栏界面');
+    return;
+  }
   shellOn.value = on;
   settings().shellEnabled = on;
   saveSettings();
@@ -438,10 +445,11 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
 
   return (
     <section class="stm-topbar-dock" aria-label="快捷总控">
+      <SideChoices side="left" visible={navOpen.value}>
       <div class="stm-topbar-bento">
         {CURATED_TOPBAR_KEYS.map(({ key, short }) => {
           if (key === 'looks') {
-            return <button key={key} type="button" class={`stm-topbar-tile ${beautyActive ? 'active' : ''}`} title="打开主题美化库"
+            return <button key={key} data-side-name={short} type="button" class={`stm-topbar-tile ${beautyActive ? 'active' : ''}`} title="打开主题美化库"
               onClick={() => {
                 if (beautyActive) closeSheet();
                 else {
@@ -458,7 +466,7 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           }
           if (key === 'regex') {
             const selected = hubOpen && curTab === key;
-            return <button key={key} type="button" class={`stm-topbar-tile ${selected ? 'active' : ''}`}
+            return <button key={key} data-side-name={short} type="button" class={`stm-topbar-tile ${selected ? 'active' : ''}`}
               title={`打开「${short}」`} onClick={() => { if (selected) closeSheet(); else openGlobal(key); onAction?.(); }}>
               <span class="stm-topbar-tile-ico"><i class="fa-solid fa-code fa-fw" aria-hidden="true" /></span>
               <span class="stm-topbar-tile-lbl">{short}</span>
@@ -474,7 +482,7 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           const count = key === 'worldinfo' && w.count > 0 ? w.count : 0;
           return (
             <button
-              key={key}
+              key={key} data-side-name={short}
               type="button"
               class={`stm-topbar-tile ${active ? 'active' : ''}`}
               title={warnText ? `${short}（${warnText}）` : `打开「${short}」`}
@@ -555,7 +563,7 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           const h = extButtonHandlers(x);
           return (
             <button
-              key={x.id}
+              key={x.id} data-side-id={`ext:${x.id}`}
               type="button"
               class={`stm-ext-mini-pill ${active ? 'active' : ''}`}
               title={`打开「${x.label}」`}
@@ -568,6 +576,7 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
           );
         })}
       </div>
+      </SideChoices>
     </section>
   );
 }
@@ -671,7 +680,7 @@ function LeftColumn() {
   const autoClose = (e: MouseEvent) => {
     if (!phone) return;
     const el = (e.target as HTMLElement).closest('button, a');
-    if (!el || el.closest('.stm-dsearch, .stm-left-search-wrap, .stn-left-head, .stm-left-sec-head, .stn-foot-more, .stn-recent-more')) return;
+    if (!el || el.closest('.ff-choices, .ff-personalize, .stm-dsearch, .stm-left-search-wrap, .stn-left-head, .stm-left-sec-head, .stn-foot-more, .stn-recent-more')) return;
     setTimeout(() => setNavOpen(false), 0);
   };
 
@@ -724,6 +733,7 @@ function LeftColumn() {
             <span class="stm-left-nav-label">角色书架</span>
             {charTotal > 0 && <small class="stm-left-nav-count">{charTotal}</small>}
           </button>
+          <span class="ff-pen-slot" />
           {charTotal > 1 && (
             <button
               type="button"
@@ -960,6 +970,7 @@ export function initShellState(): void {
   setTimeout(() => document.body.classList.add('stn-shell-ready'), 800);
   const c = ctx();
   const bump = () => {
+    pet?.cancel();
     inTempChat = false;
     chatTick.value++;
     applyBodyClasses();

@@ -1,0 +1,15 @@
+@font-face{font-family:FufuCloudASoft;src:url("../fonts/FufuCloudASoft.woff2") format("woff2");font-weight:400;font-display:swap}
+@media(max-width:600px){
+ html[data-stm-fufu] body.stn-shell.stn-compact,
+ html[data-stm-fufu] body.stn-shell.stn-compact :is(.stm-left-sidebar,.stm-home-gallery,.stn-nav-phone,.stm-current.is-root,#send_form,#chat){
+  --ff-hand:FufuCloudASoft,"Kaiti SC",KaiTi,STKaiti,"Songti SC",serif!important;
+  --pen:var(--ff-hand)!important;
+ }
+ html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat>.mes>.mes_block>.mes_text{
+  -webkit-text-stroke:0!important;font-weight:400!important;line-height:1.68!important;font-size:var(--fufu-text-size,17px);
+ }
+ html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .ch_name .name_text,
+ html[data-stm-fufu] body.stn-shell.stn-compact .stn-nav-phone .stn-nav-who .stn-nav-name{font-synthesis:none}
+ html[data-stm-fufu] body.stn-shell.stn-compact dialog.ff-choices[open] :is(button,input,small),
+ html[data-stm-fufu] body.stn-shell.stn-compact dialog.ff-choices[open]{font-family:var(--ff-hand)!important}
+}

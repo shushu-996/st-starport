@@ -47,6 +47,7 @@ import { handleHubMenuBack } from './ui/hubBack';
 import { closeImport, importModalActive, importOpen } from './ui/quickImport';
 import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
+import { installStorePolicy } from './look/installStorePolicy';
 import { Shell, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { archiveVersion, installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
@@ -573,6 +574,7 @@ async function init(): Promise<void> {
 
   initNativeDrawerMode();
   initShellState();
+  safeInstall('themeStorePolicy', installStorePolicy);
   initCompass();
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';

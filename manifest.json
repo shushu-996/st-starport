@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.236.js",
-  "css": "dist/style-3.5.11-test.236.css",
+  "js": "dist/entry-3.5.11-test.237.js",
+  "css": "dist/style-3.5.11-test.237.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.236",
+  "version": "3.5.11-test.237",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星忆「忽略楼层」更名为「排除记忆楼层」。当前存档会提示已排除数量，可查看来源与时间、一键恢复全部楼层。旧记录显示为历史标记，批量设置不再截断到 120 楼。"
+  "stn_whats_new": "新增主题商店，芙芙的手账适配手机三栏，使用荆南麦圆「轻柔」，支持等待 Zzz、毛线球读秒和左右栏自选。同步更新大头像和思维链样式。"
 }

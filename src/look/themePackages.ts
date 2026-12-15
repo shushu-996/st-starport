@@ -1,0 +1,58 @@
+export const base='https://raw.githubusercontent.com/shushu-996/starport-themes/main/';
+export const mirror='https://cdn.jsdelivr.net/gh/shushu-996/starport-themes@main/';
+export interface Pack {variant:string;file:string;bytes:number;installed:number;sha256:string;cssSha256:string}
+export interface Listing {id:string;name:string;requiresThreeColumns:boolean;previews:string[];variants:Pack[]}
+const safeFile=(s:string,ext:string)=>typeof s==='string' && /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\.[a-z]+$/.test(s) && s.endsWith('.'+ext);
+const maxSize=8*1024*1024;
+export function parseShop(data:unknown):Listing[]{
+ if(!Array.isArray(data)||data.length>200)throw Error('目录格式不支持');
+ const seen=new Set<string>();
+ return data.map((t:Listing)=>{
+  if(!t||typeof t.id!=='string'||!/^[-a-z0-9]+$/.test(t.id)||seen.has(t.id)||typeof t.name!=='string'||!t.name.trim()||t.name.length>60||
+   typeof t.requiresThreeColumns!=='boolean'||!Array.isArray(t.previews)||t.previews.length>6||!t.previews.every(x=>safeFile(x,'webp'))||
+   !Array.isArray(t.variants)||!t.variants.length||t.variants.length>2||new Set(t.variants.map(v=>v.variant)).size!==t.variants.length||
+   !t.variants.every(v=>['轻量版','清晰版'].includes(v.variant)&&safeFile(v.file,'stheme')&&[v.sha256,v.cssSha256].every(x=>/^[a-f0-9]{64}$/.test(x))&&[v.bytes,v.installed].every(x=>Number.isSafeInteger(x)&&x>0&&x<=maxSize)))throw Error('主题目录不完整，请稍后刷新');
+  seen.add(t.id);
+  return {...t,requiresThreeColumns:t.id==='fufu'||t.requiresThreeColumns};
+ });
+}
+async function limited(stream:ReadableStream<Uint8Array>|null,limit:number){
+ if(!stream)throw Error('未收到主题数据');
+ const reader=stream.getReader(),chunks:Uint8Array[]=[];let size=0;
+ for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('主题数据超过大小限制')}chunks.push(value)}
+ const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.length}return out;
+}
+async function read(path:string,max:number){
+ for(const origin of [base,mirror]){
+  try{
+   const res=await fetch(origin+path,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(origin===base?10000:35000)});
+   if(res.ok)return await limited(res.body,max);
+  }catch{ /* Retry the same public object via the read-only mirror. */ }
+ }
+ throw Error('无法读取主题仓库，请检查网络后重试');
+}
+export async function getShop(){
+ return parseShop(JSON.parse(new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),512*1024))));
+}
+async function digest(bytes:Uint8Array){
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes))),x=>x.toString(16).padStart(2,'0')).join('');
+}
+// Font files only. No remote stylesheet, unversioned URL, query or arbitrary CDN path.
+const wenkaiFile = /url\(\s*(["']?)https:\/\/cdn\.jsdelivr\.net\/npm\/lxgw-wenkai-lite-webfont@1\.7\.0\/files\/lxgwwenkailite-regular-subset-(?:[456]|2[1-9]|[3-8]\d|9[01]|9[7-9]|1[01]\d)\.woff2\1\s*\)/g;
+export function hasExternalStyle(css:string){
+ const checked=css.replace(/@font-face\s*\{[^{}]*\}/gi,face=>face.replace(wenkaiFile,''));
+ return /@import\b|url\(\s*["']?(?:https?:|\/\/)/i.test(checked);
+}
+export async function unpackTheme(v:Pack,bytes:Uint8Array){
+ if(bytes.length!==v.bytes||await digest(bytes)!==v.sha256)throw Error('下载校验失败，未安装');
+ const raw=await limited(new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream('gzip')),maxSize);
+ const data=JSON.parse(new TextDecoder().decode(raw));
+ if(data.format!=='starport-css-1'||typeof data.template!=='string'||!data.assets)throw Error('不支持的主题格式');
+ let size=data.template.length;
+ const css:string=data.template.replace(/@@asset:(\w+)@@/g,(_:string,k:string)=>{
+  const blob=data.assets[k];if(typeof blob!=='string'||(size+=blob.length+23)>maxSize)throw Error('素材异常');return 'data:image/webp;base64,'+blob;
+ });
+ if(css.includes('@@asset:')||hasExternalStyle(css)||await digest(new TextEncoder().encode(css))!==v.cssSha256)throw Error('样式校验失败，未安装');
+ return css;
+}
+export async function getPackage(v:Pack){return unpackTheme(v,await read(v.file,v.bytes))}

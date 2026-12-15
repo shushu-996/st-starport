@@ -290,15 +290,7 @@ null,
 ];
 return {scenes,minis}})();
 
-const fold=`<svg class="fold" viewBox="0 0 500 405" preserveAspectRatio="none" fill="none">
-<path d="M0 227L210 347Q216 351 223 347L500 205V405H0Z" fill="#b5887010"/>
-<path d="M0 402L129 301M500 402L337 288" stroke="#a7836c" opacity=".18" stroke-width="1.5"/>
-<path d="M1 404L131 303M499 404L335 290" stroke="#fff" opacity=".72" stroke-width="1.5"/>
-<path d="M-4 228L210 351Q216 355 223 351L503 207" stroke="#87523b" opacity=".09" stroke-width="4"/>
-<path d="M-4 226L210 348Q216 352 223 348L503 205" stroke="#97674c" opacity=".28" stroke-width="1.25"/>
-<path d="M-4 224L210 346Q216 350 223 346L503 203" stroke="#fff" opacity=".7" stroke-width="1.5"/>
-</svg>`;
-const wax=`<svg class="wax" viewBox="0 0 100 100" aria-hidden="true">
+const wax=`<svg x="24" y="15" width="18" height="18" viewBox="0 0 100 100" aria-hidden="true">
 <defs>
  <linearGradient id="waxbody" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#eac3b5"/><stop offset=".23" stop-color="#c38580"/><stop offset=".54" stop-color="#9e5757"/><stop offset=".83" stop-color="#804243"/><stop offset="1" stop-color="#d5a199"/></linearGradient>
  <linearGradient id="waxedge" x2=".24" y2="1"><stop stop-color="#f5d9cb"/><stop offset=".48" stop-color="#b47268"/><stop offset="1" stop-color="#663535"/></linearGradient>
@@ -316,4 +308,16 @@ const wax=`<svg class="wax" viewBox="0 0 100 100" aria-hidden="true">
 </svg>`;
 
 
-export { press, smallPress, cropTicket, printArt, records, fold, wax, drawOrbit };
+// Small engraved reply, on the same baseline as the outgoing paper plane.
+const envelope=`<svg class="envelope" aria-hidden="true" viewBox="0 0 170 58" fill="none" stroke="currentColor" stroke-linejoin="round">
+<path d="M60 28C87 12 94 59 128 46Q145 40 160 19" stroke-width="1.15" stroke-dasharray="3 4" stroke-linecap="round"/>
+<g transform="translate(6 7) rotate(-12 33 23)">
+<defs><pattern id="engrave" patternUnits="userSpaceOnUse" width="3" height="3" patternTransform="rotate(28)"><path d="M0 0V3" opacity=".42"/></pattern></defs>
+<rect x="1" y="1" width="64" height="44" rx="2" fill="var(--panel)" stroke-width="1.3"/>
+<path d="M2 2L33 25L64 2V44L33 21L2 44Z" fill="url(#engrave)" stroke="none"/>
+<path d="M2 44L28 22M64 44L38 22M2 2L30 25Q33 27 36 25L64 2" stroke-width="1.2"/>
+<path d="M4 2L33 22L62 2M5 44L29 24M61 44L37 24" opacity=".55" stroke-width=".7"/>
+<path d="M6 4H60L33 23Z" fill="currentColor" opacity=".08" stroke="none"/>
+<g stroke="none">${wax}</g></g></svg>`;
+
+export { press, smallPress, cropTicket, printArt, records, envelope, drawOrbit };

@@ -1,0 +1,27 @@
+import {it,expect,vi} from 'vitest';
+import { signal } from '@preact/signals';
+import { fufuActive,pauseThoughts,pauseAvatars,policyTick } from './storePolicy';
+const name=signal('原生'),built=signal(true),on=signal(false);
+const prefs={pauseExternalAvatar:true,pauseExternalThought:true};
+const calls=vi.fn();
+vi.mock('./look',()=>({lookShown:()=>built.value,currentStTheme:()=>name.value,themeTick:signal(0),stThemeHasCss:()=>true}));
+vi.mock('./cardLook',()=>({appliedCardTheme:signal(null)}));
+vi.mock('../shell/Shell',()=>({shellOn:on,setShellEnabled:(v:boolean)=>{on.value=v}}));
+vi.mock('../tools/studio/themeStudio',()=>({applyBigAvatarToDom:()=>calls()}));
+vi.mock('../st/st',()=>({ctx:()=>({eventTypes:{}}),settings:()=>prefs}));
+it('restores both preferences on return, including after an opt-out and Fufu',async()=>{
+ vi.stubGlobal('window',{});
+ vi.stubGlobal('document',{documentElement:{dataset:{}},querySelector:()=>null,getElementById:()=>null,body:{classList:{contains:()=>on.value}}});
+ const {installStorePolicy}=await import('./installStorePolicy');
+ installStorePolicy();
+ name.value='第三方';built.value=false;
+ expect([pauseAvatars.value,pauseThoughts.value]).toEqual([true,true]);
+ prefs.pauseExternalAvatar=false;policyTick.value++;
+ expect([pauseAvatars.value,pauseThoughts.value]).toEqual([false,true]);
+ built.value=true;expect(pauseThoughts.value).toBe(false);
+ name.value='芙芙的手账 · 清晰版';built.value=false;
+ expect([on.value,fufuActive.value,pauseAvatars.value,pauseThoughts.value]).toEqual([true,true,false,false]);
+ document.documentElement.dataset.fufuInk='松叶绿';built.value=true;expect(fufuActive.value).toBe(false);expect(document.documentElement.dataset.fufuInk).toBeUndefined();
+ expect(prefs).toEqual({pauseExternalAvatar:false,pauseExternalThought:true});
+ vi.unstubAllGlobals();
+});

@@ -3,6 +3,7 @@
  * 开着时 <html> 上有 stn-look 这个 class；强调色写在 <html> 的 --stnd-accent 上，
  * 工具箱、三栏界面和美化后的酒馆界面都用它。
  */
+import { prepareTheme } from './storePolicy';
 import { signal } from '@preact/signals';
 import { stThemes, themesLoading, loadThemes, loadThemeDocument, themeDocument, watchThemeCatalogue } from './themeCatalog';
 export { stThemes, themesLoading, loadThemes, syncThemeCatalogue } from './themeCatalog';
@@ -467,7 +468,7 @@ export async function useStTheme(name: string): Promise<void> {
   const $ = window.jQuery;
   if (!$) return;
   const selection = ++themeSelection;
-  if (!(await warnThirdParty(name)) || selection !== themeSelection) return;
+  if (!(await warnThirdParty(name)) || selection !== themeSelection || !prepareTheme(name)) return;
   switching = true;
   try {
     const options = document.querySelector<HTMLSelectElement>('#themes')?.options;

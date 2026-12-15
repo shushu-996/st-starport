@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { type BigAvatarConfig, buildBigAvatarCss } from '../../../core/themeCssScan';
 import { isSeries, type Series } from '../../../core/portraitSeries';
-import { printArt, records, fold, wax, grain, press, smallPress, cropTicket, drawOrbit } from './art.js';
+import { printArt, records, envelope, grain, press, smallPress, cropTicket, drawOrbit } from './art.js';
 import common from './common.css?raw';
 import sky from './sky.css?raw';
 import paper from './paper.css?raw';
@@ -126,9 +126,8 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
       clip.className='clip';img.replaceWith(clip);clip.append(img);
     }
     if (user && mode==='letter') {
-      const scene=root.querySelector('.scene');
-      scene?.insertAdjacentHTML('afterbegin',fold);
-      scene?.insertAdjacentHTML('beforeend',wax);
+      const plane=root.querySelector('.mail .plane');
+      if (plane) plane.outerHTML=envelope;
       all('.post > path,.post > circle').forEach(el=>el.setAttribute('transform','translate(180 0) scale(-1 1)'));
       root.querySelector('.post g')?.setAttribute('transform','translate(80 0)');
     }
@@ -139,6 +138,18 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
     set('.stamp small',l.stamp);
     set('.post text[y="29"]',l.post);
     set('.post text[y="55"]',f.clock);
+    if (mode==='letter' && !f.clock) {
+      // No timestamp: collapse the empty date box into a small circular seal.
+      const post=root.querySelector('.post')!;
+      const lines=post.querySelector('path')!;
+      lines.setAttribute('d','M95 36c38-19 42 15 82-3M95 45c38-19 42 15 82-3M95 54c38-19 42 15 82-3');
+      const mark=post.querySelector('text[y="29"]')!;
+      mark.setAttribute('y','46');
+      mark.setAttribute('font-size','14');
+      const star=post.querySelector('text[y="78"]')!;
+      star.setAttribute('y',l.post?'68':'55');
+      star.setAttribute('font-size','16');
+    }
   }
   const count=f.count ? [f.count,l.unit].filter(Boolean).join(' ') : '';
   const no=f.no?'#'+f.no.padStart(3,'0'):'';
@@ -257,7 +268,7 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
       }
     }
     for (const meta of all('.meta')) {
-      const limit=unit*(mode==='letter'?(small?32:36):mode==='issue'?(small?39:48):small?(mode==='vinyl'?34:25):46);
+      const limit=unit*(mode==='letter'?(small?32:35):mode==='issue'?(small?39:48):small?(mode==='vinyl'?34:25):46);
       meta.style.fontSize='';
       if(meta.scrollWidth>limit+1) {
         meta.style.fontSize=(parseFloat(getComputedStyle(meta).fontSize)*(limit-1)/meta.scrollWidth)+'px';

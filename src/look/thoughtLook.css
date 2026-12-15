@@ -97,8 +97,16 @@
   transition:transform .18s ease;
 }
 [data-stm-fold="audio"][open] .stm-audio-toggle::before { transform:rotate(90deg) }
-[data-stm-fold] .stm-fold-bar .track { display:flex;flex:1;align-items:center;justify-content:space-between;height:28px;min-width:0;overflow:hidden }
-[data-stm-fold] .stm-fold-bar .track i { border-radius:2px;width:2px;background:currentColor;flex:none }
+/* Sample the full waveform at the width left over after time and host actions. */
+[data-stm-fold="audio"] .track {
+  container:stm-track / inline-size;
+  display:flex; flex:1; align-items:center; justify-content:space-between;
+  height:28px; min-width:0; overflow:hidden; gap:3px;
+}
+[data-stm-fold="audio"] .track i { border-radius:2px;width:2px;background:currentColor;flex:none }
+@container stm-track (width < 270px) { .stm-fold-bar .track i:nth-child(even) {display:none} }
+@container stm-track (width < 135px) { .stm-fold-bar .track i:nth-child(4n+3) {display:none} }
+@container stm-track (width < 70px) { .stm-fold-bar .track i:nth-child(8n+5) {display:none} }
 [data-stm-fold="audio"] .stm-fold-bar time { font:12px Consolas,monospace }
 [data-stm-fold="audio"] > :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-body) { margin:0 0 4px 8px;padding:2px 8px 1px 17px;border-left:1px dashed var(--stm-ft-sound);overflow:visible }
 [data-stm-fold="audio"] > :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-body) p { position:relative;margin:0 0 9px }
@@ -109,7 +117,7 @@
 [data-stm-fold="folder"] .stm-fold-bar b:before { content:"";width:6px;height:6px;border-radius:100%;background:var(--stm-ft-green);box-shadow:inset 0 0 0 1.5px var(--stm-ft-green),inset 0 0 0 3px var(--stm-ft-page) }
 [data-stm-fold="folder"] .stm-fold-bar time { margin-bottom:6px;letter-spacing:.09em }
 /* Keep line boxes and rules on the same rhythm at any zoom or font size.
-   Rich blocks of unpredictable height get plain paper instead of crossing text. */
+   Headings share the ruled baseline. Mixed media uses a square paper grid. */
 details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-body) {
   --stm-rule-step:max(26px,1.85em);
   --stm-rule-lines:repeating-linear-gradient(transparent 0 calc(var(--stm-rule-step) - 1px),
@@ -132,18 +140,25 @@ details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm
   margin-block:0!important; padding-block:0!important;
   font-size:inherit!important; line-height:inherit!important;
 }
-details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-body):has(:is(pre,table,img,video,iframe,h1,h2,h3,h4,h5,h6,hr,details,math,svg)) {
-  --stm-rule-lines:none;
+details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-body):has(:is(pre,table,img,video,iframe,hr,details,math,svg)) {
+  background-image:linear-gradient(90deg,transparent 21px,var(--stm-ft-rule) 21px 22px,transparent 22px),
+    linear-gradient(var(--stm-ft-rule) 1px,transparent 1px),
+    linear-gradient(90deg,var(--stm-ft-rule) 1px,transparent 1px);
+  background-size:auto, 1.35em 1.35em, 1.35em 1.35em;
+}
+:is(#chat .mes,.stm-ft-copy) details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-body) :is(h1,h2,h3,h4,h5,h6) {
+  margin-block:0!important; padding-block:0!important; border:0;
+  font-size:1.12em!important; font-weight:650; line-height:inherit!important;
 }
 [data-stm-fold="cat"] { color:var(--stm-ft-cat);margin-top:2px }
-[data-stm-fold="cat"] .stm-fold-bar { height:44px;display:flex;align-items:end;padding-bottom:3px }
+[data-stm-fold="cat"] .stm-fold-bar {
+  height:44px; align-items:end; padding-bottom:3px; gap:6px; color:var(--stm-ft-cat);
+}
 [data-stm-fold="cat"] .stm-fold-bar .stitch { position:absolute;bottom:4px;left:0;right:0;border-bottom:1.5px dashed var(--stm-ft-cat);opacity:.42 }
-[data-stm-fold="cat"] .stm-fold-bar>svg { width:84px;height:39px;position:relative;display:block;margin:0 0 -2px 7%;overflow:visible }
-[data-stm-fold="cat"] .stm-fold-bar time { margin:0 0 7px auto;display:flex;gap:5px;align-items:center }
-[data-stm-fold="cat"] .tracks { position:absolute;left:6px;bottom:6px;width:52px;height:23px;color:var(--stm-ft-cat) }
-[data-stm-fold="cat"] .tracks { display:block }
-[data-stm-fold="cat"] .stm-fold-bar>svg { margin-left:min(61px,23%) }
-[data-stm-fold="cat"] .tracks svg { width:100%;height:100% }
+[data-stm-fold="cat"] .tracks { order:-1;flex:0 1 52px;min-width:0;margin-bottom:4px }
+[data-stm-fold="cat"] .tracks svg { display:block;width:100%;height:auto }
+[data-stm-fold="cat"] .stm-fold-bar>svg { flex:0 1 84px;min-width:0;width:84px;height:auto;position:relative;display:block;margin-bottom:-2px;overflow:visible }
+[data-stm-fold="cat"] .stm-fold-bar time { margin:0 0 7px auto;gap:5px;position:relative }
 [data-stm-fold="cat"] .kit-head { transform-origin:28px 43px;transition:transform .28s ease-out }
 [data-stm-fold="cat"][open] .kit-head { transform:translateY(-4px) rotate(-6deg) }
 [data-stm-fold="cat"][open] .sleep,[data-stm-fold="cat"]:not([open]) .awake { display:none }
@@ -163,9 +178,6 @@ details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm
 [data-stm-fold="audio"] .chev {display:none}
 [data-stm-fold="audio"] .stm-fold-bar time:has(.stm-fold-value:empty){display:none}
 [data-stm-fold="cat"] .stm-fold-bar {color:var(--stm-ft-cat)}
-[data-stm-fold="cat"] .stm-fold-bar>svg{flex:none}
-[data-stm-fold="cat"] .tracks svg{display:block}
-[data-stm-fold="cat"] .stm-fold-bar time{position:relative;background:transparent}
 [data-stm-fold="whisper"] .stm-fold-bar time:has(.stm-fold-value:empty){border:0;padding-left:0}
 [data-stm-fold] .stm-fold-bar .stm-fold-text {min-width:0;overflow-wrap:anywhere}
 :is([data-stm-fold="star"],[data-stm-fold="pill"],[data-stm-fold="wave"]) .stm-fold-bar {gap:9px;min-height:44px}
@@ -186,9 +198,6 @@ details[data-stm-fold="folder"] > :is(.mes_reasoning,.custom-stn-think-body,.stm
 [data-stm-fold="audio"] .stm-fold-bar .chev{display:none}
 [data-stm-fold="audio"] .stm-fold-bar time:has(.stm-fold-value:empty){display:none}
 [data-stm-fold="whisper"] .stm-fold-bar{max-width:calc(100% - 14px)}
-[data-stm-fold="cat"] .stm-fold-bar .tracks{pointer-events:none}
-[data-stm-fold="cat"] .stm-fold-bar .tracks svg{max-width:none}
-[data-stm-fold="cat"] .stm-fold-bar>svg{max-width:40%;flex-shrink:1}
 [data-stm-fold] .stm-fold-bar .stm-fold-text{font-size:12px}
 [data-stm-fold="margin"] .stm-fold-bar .snippet{font-size:19px}
 [data-stm-fold="folder"] .stm-fold-bar .stm-fold-text{font-size:13px}

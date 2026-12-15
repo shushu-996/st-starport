@@ -1,0 +1,61 @@
+/** Only mounted while Fufu is selected. Position relative to the paper, not the full form. */
+export function decorateComposer(form:HTMLElement,input:HTMLTextAreaElement){
+ const root=form.ownerDocument.documentElement;
+ const paper=form.querySelector('#nonQRFormItems');
+ const old=input.getAttribute('placeholder');
+ root.setAttribute('data-stm-fufu','');
+ input.placeholder='写点什么…';
+ const sleep=form.ownerDocument.createElement('span');
+ sleep.className='stm-fufu-zzz';
+ sleep.setAttribute('aria-hidden','true');
+ for(const z of 'zzzZ'){
+  const letter=form.ownerDocument.createElement('i');
+  letter.textContent=z;sleep.append(letter);
+ }
+ paper?.append(sleep);
+ return ()=>{
+  root.removeAttribute('data-stm-fufu');
+  sleep.remove();
+  if(input.placeholder==='写点什么…'){
+   if(old===null)input.removeAttribute('placeholder');else input.placeholder=old;
+  }
+ };
+}
+
+// Keep the clock across streamed DOM replacements of the same message.
+// Use the host's measured duration when available, never total generation time.
+export function thoughtClock(){
+ type Clock={node:HTMLElement;started:number;timer?:ReturnType<typeof setTimeout>};
+ const running=new Map<string,Clock>();
+ const durations=new WeakMap<HTMLElement,string>();
+ function stop(key:string){
+  const row=running.get(key);
+  if(row){clearTimeout(row.timer);running.delete(key)}
+  return row;
+ }
+ function tick(key:string,row:Clock){
+  if(!row.node.isConnected){stop(key);return}
+  const ms=performance.now()-row.started;
+  const label='思考中 · '+Math.floor(ms/1000)+' 秒';
+  if(row.node.textContent!==label)row.node.textContent=label;
+  row.timer=setTimeout(()=>tick(key,row),Math.max(20,1000-ms%1000));
+ }
+ function update(key:string,node:HTMLElement,state:string,elapsed=''){
+  if(state==='thinking'){
+   const previous=running.get(key);
+   if(previous){
+    if(previous.node!==node){node.textContent=previous.node.textContent||'思考中 · 0 秒';previous.node=node}
+    return;
+   }
+   durations.delete(node);
+   const row={node,started:performance.now()};
+   running.set(key,row);tick(key,row);return;
+  }
+  const row=stop(key);
+  if(row)durations.set(node,((performance.now()-row.started)/1000).toFixed(1)+'s');
+  const value=elapsed||durations.get(node);
+  const label=state==='stopped'?'已停止':value?'思考了 '+value.replace(/s$/,'')+' 秒' : '思考记录';
+  if(node.textContent!==label)node.textContent=label;
+ }
+ return {update,clear(){for(const key of running.keys())stop(key)}};
+}

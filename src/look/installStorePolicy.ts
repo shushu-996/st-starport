@@ -1,0 +1,43 @@
+import { effect, untracked } from '@preact/signals';
+import { currentStTheme, lookShown, themeTick, stThemeHasCss } from './look';
+import { appliedCardTheme } from './cardLook';
+import { ctx, settings } from '../st/st';
+import { shellOn, setShellEnabled } from '../shell/Shell';
+import { applyBigAvatarToDom } from '../tools/studio/themeStudio';
+import { registerShellGate, policy, policyTick, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
+
+export function installStorePolicy(){
+  registerShellGate(()=>{
+    if(!shellOn.peek())setShellEnabled(true);
+    return shellOn.peek()&&document.body.classList.contains('stn-shell');
+  });
+  const c=ctx();
+  const refresh=()=>{themeTick.value++};
+  for(const key of ['UI_THEME_CHANGED','APP_READY','SETTINGS_LOADED_AFTER']){
+    if(c.eventTypes[key]) c.eventSource.on(c.eventTypes[key],refresh);
+  }
+  effect(()=>{
+    void policyTick.value;
+    const card=appliedCardTheme.value;
+    const name=card || currentStTheme();
+    const builtin=lookShown();
+    const enabled=shellOn.value;
+    untracked(()=>{
+      const selected=document.querySelector<HTMLSelectElement>('#themes')?.selectedOptions[0];
+      const native=selected?.dataset.themeSource==='builtin' && (selected.dataset.themeName||selected.value)===name;
+      const next=policy(name,builtin,settings(),!!card || (!native && (selected?.dataset.themeSource==='user' || stThemeHasCss())));
+      const changedPet=fufuActive.peek()!==next.fufu;
+      if(fufuActive.peek()&&!next.fufu){
+        delete document.documentElement.dataset?.fufuInk;
+        delete document.documentElement.dataset?.fufuHeader;
+      }
+      fufuActive.value=next.fufu;
+      if(next.fufu&&!enabled)setShellEnabled(true);
+      if(next.avatar!==pauseAvatars.peek()){pauseAvatars.value=next.avatar;applyBigAvatarToDom()}
+      if(changedPet||next.thought!==pauseThoughts.peek()){
+        pauseThoughts.value=next.thought;
+        document.getElementById('chat')?.dispatchEvent(new Event('stm-thought-apply'));
+      }
+    });
+  });
+}

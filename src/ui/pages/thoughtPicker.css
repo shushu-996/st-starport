@@ -12,7 +12,6 @@
 .stm-ft-art,.stm-ft-stage {--stnd-accent:var(--ft-a);--stnd-text1:var(--ft-ink);--stnd-bg1:var(--ft-canvas);--stnd-bg2:var(--ft-paper);color:var(--ft-ink);background:var(--ft-canvas);text-shadow:none}
 .stm-ft-art {container-type:inline-size;display:flex;justify-content:center;align-items:center;min-height:76px;overflow:hidden;pointer-events:none}
 .stm-ft-art>span {flex:none;display:block;width:90%;text-align:left;box-sizing:border-box}
-.stm-ft-art .stm-fold-bar .track i:nth-child(even){display:none}
 .stm-ft-art [data-stm-fold="whisper"] .stm-fold-bar{margin:auto}
 .stm-ft-label {display:block;padding:8px 5px;font-size:13px}
 .stm-ft-tile[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:-2px;color:var(--accent);font-weight:600;background:var(--stnd-accent-soft)}

@@ -1,0 +1,51 @@
+.stm-fufu-zzz{display:none}
+@media(max-width:600px){
+ html[data-stm-fufu] body.stn-shell.stn-compact #send_form{
+  box-sizing:border-box;padding:0 8px max(10px,env(safe-area-inset-bottom))!important;
+  &[data-pose=wait]:has(#send_textarea){--cat:var(--ff-wait);--ff-paws:.381}
+  & #nonQRFormItems{display:flex;gap:0;align-items:center;position:relative}
+  & #nonQRFormItems :is(#leftSendForm,#rightSendForm){padding:0;gap:0;position:relative;display:flex;flex-wrap:nowrap;flex:none;width:auto!important}
+  & #nonQRFormItems :is(#leftSendForm,#rightSendForm)>:is(#options_button,#extensionsMenuButton,#stm_chat_vision_btn,#send_but,#mes_stop){
+   padding:0!important;box-sizing:border-box;min-width:0!important;width:clamp(30px,8.9vw,38px);height:38px;margin:0;opacity:1;text-shadow:none!important;position:relative;color:var(--ff-ink)!important
+  }
+  & #options_button{--ff-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 .01 0 M12 7v10M7 12h10' fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
+  & #extensionsMenuButton{--ff-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 16 16 4Q19 1 22 6L9 19 3 21Z M14 6l5 5M4 16l5 3' fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
+  & #stm_chat_vision_btn{--ff-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h18v15H3Z M3 17l6-6 4 4 3-2 5 4M16 8a1 1 0 1 0 .01 0' fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
+  & #nonQRFormItems :is(div#options_button,#extensionsMenuButton,#stm_chat_vision_btn:not(.is-busy)):before{
+   content:""!important;display:block;position:absolute;inset:0;pointer-events:none;background:var(--ff-ink)!important;mask:var(--ff-shape) center/23px 23px no-repeat
+  }
+  & #nonQRFormItems #send_but:not([aria-label="停止"]):before{content:none!important}
+  & #leftSendForm{order:1}
+  & #rightSendForm{order:3}
+  & #nonQRFormItems #send_textarea{margin:0;border:none!important;box-shadow:none!important;outline:0;min-width:0;order:2;resize:none;box-sizing:border-box}
+  &[data-composer-draft-layout=flex][data-composer-draft-wrap] #nonQRFormItems #send_textarea{order:0!important;flex:1 0 100%!important}
+  & #nonQRFormItems .stm-fufu-zzz{position:absolute;left:calc(64% - var(--ff-size)*.57);top:calc(-1 * var(--ff-size)*.34);pointer-events:none;z-index:3;color:var(--ff-ink);font:italic bold 12px/1 Georgia,serif;transform:rotate(-22deg)}
+  &[data-pose=wait] #nonQRFormItems .stm-fufu-zzz{display:flex;align-items:end}
+  & .stm-fufu-zzz i{animation:stmFufuDoze 1.9s ease-in-out infinite}
+  & .stm-fufu-zzz i:nth-child(2){animation-delay:-1.55s;margin-bottom:2px}
+  & .stm-fufu-zzz i:nth-child(3){animation-delay:-1.2s;margin-bottom:4px}
+  & .stm-fufu-zzz i:nth-child(4){animation-delay:-.85s;margin-bottom:6px}
+ }
+ html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details){
+  &>summary{display:flex;align-items:center;position:relative;list-style:none}
+  & .stm-fold-bar{display:flex!important;align-items:center;flex:1;gap:0!important;min-width:0;font:16px/1.4 var(--ff-hand)!important;color:var(--ff-ink)!important}
+  & .stm-fold-text{letter-spacing:.035em;white-space:nowrap;font-variant-numeric:tabular-nums}
+  & .stm-fold-bar>time{margin-left:auto!important}
+  &:is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{
+   animation:stmFufuRoll 1.25s ease-in-out infinite alternate!important;clip-path:circle(10.9px at 13.3px 10.5px);transform-origin:13.3px 10.5px;z-index:2
+  }
+  &:is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{
+   display:block!important;content:"";position:absolute;left:34px;top:23px;width:36px;height:8px;
+   background:var(--ff-ink);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 4Q6 1 13 4T25 4C31 -1 21 0 24 5Q27 8 31 4' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") center/100% 100% no-repeat;transform-origin:right center;animation:stmFufuThread 1.25s ease-in-out infinite alternate;pointer-events:none
+  }
+ }
+}
+@keyframes stmFufuDoze{0%,100%{transform:translateY(1px);opacity:.24}45%{transform:translateY(-4px);opacity:1}}
+@keyframes stmFufuRoll{from{transform:translateX(-6px) rotate(-35deg)}to{transform:translateX(14px) rotate(76deg)}}
+@keyframes stmFufuThread{from{transform:scaleX(.9)}to{transform:scaleX(.31)}}
+@media(max-height:500px){html[data-stm-fufu] #send_form #nonQRFormItems .stm-fufu-zzz{display:none!important}}
+@media(prefers-reduced-motion:reduce){
+ html[data-stm-fufu] body.stn-shell.stn-compact #send_form .stm-fufu-zzz i{animation:none}
+ html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{animation:none!important;clip-path:none}
+ html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{display:none!important}
+}

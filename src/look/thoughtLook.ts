@@ -1,3 +1,5 @@
+import { thoughtClock } from './fufuMotion';
+import { pauseThoughts, fufuActive } from './storePolicy';
 import { decorateFold, normalizeThought } from './thoughtDesign';
 import { ctx, settings, saveSettings } from '../st/st';
 import { completedThoughtTime } from './thoughtTiming';
@@ -19,6 +21,7 @@ export function installThoughtLook(): void {
     delete prefs.thoughtDesign;
     saveSettings();
   }
+  const clock=thoughtClock();
   const nativeHeads = new Set<Element>();
   const render = (fold: Element) => {
     if (!chat.contains(fold) || !fold.closest('.mes')) return;
@@ -50,6 +53,19 @@ export function installThoughtLook(): void {
       text = completedThoughtTime(tagged ? 'tagged' : 'native', host, id >= 0 ? c.chat?.[id]?.extra : undefined, generating);
     }
     const state=thinking?'thinking':tagged?head.dataset.stnThoughtState:fold.dataset.state;
+    if(fufuActive.peek()){
+      const id=fold.dataset.stnMesid??fold.closest('.mes')?.getAttribute('mesid')??'live';
+      if(head.dataset.art!=='fufu'){
+        head.dataset.art='fufu';
+        head.classList.add('stm-fold-bar');
+        head.innerHTML='<span class="stm-fold-text"></span><time><i class="chev"></i></time>';
+        head.removeAttribute('aria-label');
+      }
+      if(fold.dataset.stmFold!=='fufu')fold.dataset.stmFold='fufu';
+      fold.toggleAttribute('data-busy',thinking);
+      clock.update((tagged?'tag:':'native:')+id,head.querySelector<HTMLElement>('.stm-fold-text')!,state||'',text);
+      return;
+    }
     decorateFold(fold,head,options,state||'',text,head.dataset.count);
   };
   const refresh = () => chat.querySelectorAll(FOLD).forEach(render);
@@ -59,6 +75,7 @@ export function installThoughtLook(): void {
       if (record.type === 'attributes') {
         const target = record.target as Element;
         if (target.matches(FOLD)) dirty.add(target);
+        else if(record.attributeName==='data-stn-thought-state'){const owner=target.closest(TAGGED);if(owner)dirty.add(owner)}
         else if (target.matches('.mes_reasoning_header_title')) {
           const fold = target.closest(NATIVE);
           if (fold) dirty.add(fold);
@@ -112,22 +129,23 @@ export function installThoughtLook(): void {
     header.click();
   });
   const sync = () => {
-    const next = root.classList.contains('stn-look') || !!settings().thoughtOptions;
+    if(!fufuActive.peek())clock.clear();
+    const next = !pauseThoughts.value && (fufuActive.peek() || root.classList.contains('stn-look') || !!settings().thoughtOptions);
     if (next === on) return; // Switching between built-in styles is CSS-only.
     on = next;
     if (on) {
       refresh();
-      watch.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-duration', 'data-state'] });
+      watch.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-duration', 'data-state','data-stn-thought-state'] });
     } else {
       watch.disconnect();
       nativeHeads.forEach((head) => head.remove());
       nativeHeads.clear();
-      chat.querySelectorAll('[data-stm-fold]').forEach(el=>el.removeAttribute('data-stm-fold'));
+      chat.querySelectorAll('[data-stm-fold]').forEach(el=>{el.removeAttribute('data-stm-fold');el.removeAttribute('data-busy')});
     }
   };
   chat.addEventListener('stm-thought-apply',()=>{
     options=normalizeThought(settings().thoughtOptions);
-    if(on) refresh(); else sync();
+    sync(); if(on) refresh();
   });
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
   sync();

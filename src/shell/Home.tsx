@@ -260,7 +260,7 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
     if (t) { rememberTint(it.key, t); setTint(t); }
   };
   const selectable = it.kind === 'character';
-  const cls = 'stn-hcard' + (managing ? ' managing' : '') + (selected ? ' selected' : '') + (managing && !selectable ? ' disabled' : '') + (menu ? ' menu-open' : '');
+  const cls = 'stn-hcard' + (Array.from(it.name).length > 4 || it.aux ? ' ff-wide-name' : '') + (managing ? ' managing' : '') + (selected ? ' selected' : '') + (managing && !selectable ? ' disabled' : '') + (menu ? ' menu-open' : '');
   return (
     <article class={cls} style={tint ? { '--tint': tint } : undefined}>
       <button

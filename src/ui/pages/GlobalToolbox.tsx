@@ -1,3 +1,5 @@
+import { ThemeShop } from './ThemeShop';
+import { policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
 import { floorOn, setFloorOn, timestampsOn, setTimestampsOn, timerOn, setTimerOn, tokensOn, setTokensOn, usageTick } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
@@ -1548,7 +1550,7 @@ function BuiltInLooksPicker() {
         </span>
       </button>
 
-      <div class="stn-look-orbs" role="radiogroup" aria-label={`${LOOKS.length} 套内置主题`}>
+      <div class="stn-look-orbs" role="radiogroup" aria-label={`${LOOKS.length} 套主题配色`}>
         {LOOKS.map((l, index) => {
           const on = isUsingBuiltIn && lookId.value === l.id;
           return (
@@ -1712,7 +1714,10 @@ function LooksPage() {
   const reqTop = requestedLooksTopTab.value;
   const initRoute = looksRouteFromSubMode(reqSub ?? activeLooksSubMode.value);
   const [topTab, setTopTabState] = useState<LooksTopTab>(() => reqTop ?? initRoute.top);
-  const [layoutTab, setLayoutTab] = useState('大头像');
+  const [layoutTab, setLayoutTab] = useState('消息外观');
+  const [shopOpen,setShopOpen]=useState(false);
+  const [appearance,setAppearance]=useState('大头像');
+  void policyTick.value;
   const [styleTab, setStyleTabState] = useState<LooksStyleTab>(initRoute.style);
   const setTopTab = (next: LooksTopTab) => {
     setTopTabState(next);
@@ -1878,8 +1883,8 @@ function LooksPage() {
   const builtInCard = (
     <section class="stm-flat-card stm-builtin-looks-card">
       <div class="stm-lib-card-head">
-        <h3 class="stm-lib-card-title">内置主题</h3>
-        <span class="stm-lib-card-count">官方适配</span>
+        <h3 class="stm-lib-card-title">主题配色</h3>
+        <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店 ›</button>
       </div>
       <BuiltInLooksPicker />
     </section>
@@ -2109,14 +2114,22 @@ function LooksPage() {
         <div class="stm-looks-subpage">
           <div class="stm-rsp-filter-row stm-looks-segments">
             <div class="stm-rsp-scope-seg" role="tablist" aria-label="布局设置分类">
-              {['大头像','思维链','正文阅读','楼层信息'].map(item => (
+              {['消息外观','正文阅读','楼层信息'].map(item => (
                 <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
                   class={layoutTab === item ? 'on' : ''} onClick={() => setLayoutTab(item)}>{item}</button>
               ))}
             </div>
           </div>
-          {layoutTab === '思维链' && <ThoughtPicker />}
-          {layoutTab === '大头像' && <BigAvatarStudioCard />}
+          {layoutTab === '消息外观' && <>
+            <section class="stm-flat-card">
+              <h3 class="stm-lib-card-title">第三方主题兼容</h3>
+              <small>仅暂停星港的美化，切回原生配色后恢复。芙芙的手账保留专用样式。</small>
+              <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'使用普通第三方主题时生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
+              <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
+            </section>
+            <div class="stm-rsp-scope-seg">{['大头像','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
+            {appearance==='大头像'?<BigAvatarStudioCard/>:<ThoughtPicker/>}
+          </>}
           {layoutTab === '正文阅读' && <section class="stm-flat-card stm-reading-card">
             <div class="stm-lib-card-head">
               <h3 class="stm-lib-card-title">正文排版与纯享阅读</h3>
@@ -2151,6 +2164,9 @@ function LooksPage() {
       )}
 
       {/* 美化方案抽屉（存为新方案 / 导入 / 应用 / 更新 / 导出 / 删除） */}
+      <BottomSheetDrawer open={shopOpen} title="主题商店" onClose={()=>setShopOpen(false)}>
+        {shopOpen && <ThemeShop/>}
+      </BottomSheetDrawer>
       <BottomSheetDrawer open={profilesOpen} title="美化方案" onClose={() => setProfilesOpen(false)}>
         <div class="stm-profiles-sheet">
           <div class="stm-profiles-sheet-acts">
@@ -3089,6 +3105,8 @@ function GlobalTabsAllDrawer({
                     {GLOBAL_TAB_LABELS[t]}
                   </button>
                 ))}
+                {g.id==='create' && !Object.values(GLOBAL_TAB_LABELS).some(v=>String(v)==='星撰') &&
+                 <button type="button" class="stm-gtab-mod-chip" disabled title="暂未开放" data-side-art="星撰" style={{opacity:.56}}><i class="fa-solid fa-feather" /> 星撰 <small>暂未开放</small></button>}
               </div>
             </div>
           ))}

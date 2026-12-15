@@ -1,0 +1,39 @@
+import {expect,it} from 'vitest';
+import {policy,prepareTheme,registerShellGate} from './storePolicy';
+import {hasExternalStyle,parseShop,unpackTheme} from './themePackages';
+it('only pauses presentation for ordinary external themes and retains preferences',()=>{
+ const prefs={pauseExternalAvatar:false,pauseExternalThought:true};
+ expect(policy('外部',false,{})).toEqual({avatar:true,thought:true,fufu:false});
+ expect(policy('外部',false,prefs)).toEqual({avatar:false,thought:true,fufu:false});
+ expect(policy('外部',true,prefs)).toEqual({avatar:false,thought:false,fufu:false});
+ expect(policy('原生',false,{},false)).toEqual({avatar:false,thought:false,fufu:false});
+ expect(prefs.pauseExternalThought).toBe(true);
+});
+it('requires shell for both variants only',()=>{
+ for(const v of ['轻量版','清晰版']){
+  const n='芙芙的手账 · '+v;
+  expect(policy(n,false,{})).toEqual({avatar:false,thought:false,fufu:true});
+  registerShellGate(()=>false);expect(prepareTheme(n)).toBe(false);
+  registerShellGate(()=>true);expect(prepareTheme(n)).toBe(true);
+ }
+ expect(prepareTheme('其他')).toBe(true);
+});
+it('accepts future entries without new code and rejects foreign download paths',async()=>{
+ const v={variant:'轻量版',file:'new/a.stheme',bytes:10,installed:90,sha256:'a'.repeat(64),cssSha256:'b'.repeat(64)};
+ const t={id:'new',name:'测试',requiresThreeColumns:false,previews:['new/a.webp'],variants:[v]};
+ expect(parseShop([t,{...t,id:'fufu'}])[1].requiresThreeColumns).toBe(true);
+ expect(()=>parseShop([{...t,previews:['https://example.org/image.webp']}])).toThrow();
+ expect(()=>parseShop([t,t])).toThrow();
+ await expect(unpackTheme(v,new Uint8Array(0))).rejects.toThrow();
+});
+
+it('permits only pinned WenKai Regular webfont fragments inside font declarations',()=>{
+ const file='https://cdn.jsdelivr.net/npm/lxgw-wenkai-lite-webfont@1.7.0/files/lxgwwenkailite-regular-subset-115.woff2';
+ const face=(src:string)=>'@font-face{font-family:FufuWen;src:url("'+src+'") format("woff2")}';
+ expect(hasExternalStyle(face(file))).toBe(false);
+ expect(hasExternalStyle('p{background:url('+file+')}')).toBe(true);
+ expect(hasExternalStyle(face(file)+'@import "https://example.org/style.css";')).toBe(true);
+ for(const url of [file+'?x',file+'.css',file.replace('1.7.0','latest'),file.replace('115','92'),file.replace('cdn.jsdelivr.net','example.org')]){
+  expect(hasExternalStyle(face(url))).toBe(true);
+ }
+});

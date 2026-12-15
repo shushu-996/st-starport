@@ -1,3 +1,4 @@
+import { installFufuPet, pet } from '../../look/fufuPet';
 import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay, type FloorField } from './floorDisplay';
 /**
  * 信息流 › 用量：记下每条回复的用量和用时，生成时显示星航状态栏和计时，写完在聊天里显示一行。
@@ -56,6 +57,7 @@ interface Gen {
   clock: GenClock;
   /** 这一轮的正文请求已经认领了（后面的请求算插件在后台发的） */
   claimed: boolean;
+  requestFailed?: boolean;
   usage: Promise<ReplyUsage | null> | null;
   textLen: number;
   thinkLen: number;
@@ -191,7 +193,10 @@ function wrapFetch(): void {
     if (!GEN_URL.test(url)) return p;
     // 这一轮的提示词拼好后的第一个请求算正文；之前和之后的（总结、配图标签、回复建议…）算插件在后台发的
     const main = cur && !cur.claimed && mainPromptAt >= cur.clock.start ? cur : null;
-    if (main) main.claimed = true;
+    if (main) {
+      main.claimed = true;
+      if (pet) void p.then(r=>{main.requestFailed=!r.ok},()=>{main.requestFailed=true});
+    }
     const plugin = main ? '' : callerPlugin();
     const t0 = Date.now();
     const usage = p.then(readFrom, () => null);
@@ -205,6 +210,7 @@ function onStart(type: string, params: Any, dryRun: boolean): void {
   if (dryRun || params?.quiet_prompt || type === 'quiet' || type === 'impersonate') return;
   const now = Date.now();
   cur = { clock: { start: now, thinkAt: null, writeAt: null, lastAt: now }, claimed: false, usage: null, textLen: 0, thinkLen: 0, endAt: null, type, startLen: ctx().chat?.length ?? 0, stopped: false, expired: false, hiddenAt: null, send: undefined, ...lastReply() };
+  pet?.start(cur);
   if (ticker) clearInterval(ticker);
   ticker = setInterval(paintRow, 1000);
   paintRow();
@@ -248,6 +254,7 @@ function stopTicker(): void {
 
 /** 酒馆点停止时先发「生成结束」再发「停止」：所以这里不看是不是已经结束了 */
 function onStop(): void {
+  pet?.cancel();
   if (cur) cur.stopped = true;
   onEnd();
 }
@@ -256,6 +263,7 @@ function onEnd(): void {
   if (!cur || cur.endAt) return;
   const g = cur;
   g.endAt = Date.now();
+  if (!g.stopped) pet?.end(g,!!g.requestFailed);
   stopTicker();
   const i = genIndex(g);
   if (i >= 0) renderOne(i);
@@ -272,6 +280,7 @@ async function onReceived(id: unknown, type: unknown): Promise<void> {
   const m = ctx().chat?.[i];
   // 只认这一轮写的那一楼（新加的，或者重新生成 / 继续的那一楼）
   if (!m || m.is_user || !(i >= g.startLen || ['swipe', 'regenerate', 'continue'].includes(g.type))) return;
+  if(!g.stopped)pet?.received(g,!m.is_system && !!String(m.mes??'').trim() && !g.requestFailed);
   cur = null;
   stopTicker();
   const end = g.endAt ?? Date.now();
@@ -629,6 +638,7 @@ export async function openRouterBalance(): Promise<{ remaining: number; total: n
 // ---------------------------------------------------------------- 装上 ---
 
 export function installUsage(): void {
+  installFufuPet();
   wrapFetch();
   const c = ctx();
   const es = c.eventSource;

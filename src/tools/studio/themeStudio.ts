@@ -39,7 +39,7 @@ import {
 } from '../../core/themeCssScan';
 import { bgTick, currentChatBg } from '../../look/chatBg';
 import { loadThemeDocument, themeDocument } from '../../look/themeCatalog';
-import { currentStTheme, lookOn, stThemes, refreshSurface } from '../../look/look';
+import { currentStTheme, lookOn, stThemes, refreshSurface, themeTick } from '../../look/look';
 import { bigAvatarLayoutMode, portraitDates } from '../../shell/mesActions';
 import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
 import { invalidatePerfFloorHeights } from '../perfEngine';
@@ -91,6 +91,11 @@ export interface ThemeModRecord {
 export const studioFonts = signal<StoredFontRecord[]>([]);
 export const activeFontId = signal<string>('');
 export const studioTypo = signal<TypographyConfig>({ ...DEFAULT_TYPOGRAPHY });
+import { pauseAvatars } from '../../look/storePolicy';
+function runtimeAvatar(){
+  const cfg=normalizeBigAvatarConfig(studioBigAvatar.value);
+  return pauseAvatars.value ? {...cfg,mode:'off' as const,autoFitExternal:false,hiResExternal:false,externalScale:100,focusY:50} : cfg;
+}
 export const studioBigAvatar = signal<BigAvatarConfig>({ ...DEFAULT_BIG_AVATAR });
 export const studioMaterialLab = signal<MaterialLabConfig>({ ...DEFAULT_MATERIAL_LAB });
 export const themeModsMap = signal<Record<string, ThemeModRecord>>({});
@@ -295,7 +300,7 @@ function syncHighResChatAvatars(enabled: boolean): void {
     if (enabled && !chatRetryTimer) {
       chatRetryTimer = window.setTimeout(() => {
         chatRetryTimer = null;
-        syncHighResChatAvatars(shouldEnableHiResAvatars(studioBigAvatar.value));
+        syncHighResChatAvatars(shouldEnableHiResAvatars(runtimeAvatar()));
       }, 800);
     }
     return;
@@ -306,7 +311,7 @@ function syncHighResChatAvatars(enabled: boolean): void {
     }
     if (!avatarHiResMo) {
       avatarHiResMo = new MutationObserver((records) => {
-        if (!shouldEnableHiResAvatars(studioBigAvatar.value)) return;
+        if (!shouldEnableHiResAvatars(runtimeAvatar())) return;
         for (const r of records) {
           if (r.type === 'attributes' && r.target instanceof HTMLImageElement) {
             if (r.target.closest('#chat .mes:not(.smallSysMes):not([type]:not([type=""])) .mesAvatarWrapper .avatar')) {
@@ -444,7 +449,7 @@ function hasVisualFrameStyle(el: HTMLElement, cssStylesContainer: boolean): bool
 }
 
 function runExternalAvatarFrameScan(resetFirst = false): void {
-  const cfg = normalizeBigAvatarConfig(studioBigAvatar.value);
+  const cfg = runtimeAvatar();
   const externalActive = !lookOn.value && cfg.mode === 'off' && cfg.autoFitExternal;
   if (!externalActive) {
     clearExternalAvatarFitClasses();
@@ -555,7 +560,7 @@ function syncPortraits(cfg: BigAvatarConfig) {
 }
 
 export function applyBigAvatarToDom(): void {
-  const cfg = normalizeBigAvatarConfig(studioBigAvatar.value);
+  const cfg = runtimeAvatar();
   portraitDates.value = cfg.showDate;
   bigAvatarLayoutMode.value = cfg.mode;
   syncPortraits(cfg);
@@ -1373,6 +1378,7 @@ export async function installThemeStudioRuntime(): Promise<void> {
     const cur = !lookOn.value ? currentStTheme() : '';
     if (cur !== prevTheme || lookOn.value !== prevLook) {
       prevTheme = cur;
+      themeTick.value++;
       prevLook = lookOn.value;
       clearExternalAvatarFitClasses();
       applyActiveThemeModsToDom();

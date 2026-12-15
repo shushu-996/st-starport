@@ -1,3 +1,4 @@
+import { SideChoices } from './SideChoices';
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
 import { batch, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
@@ -209,6 +210,7 @@ export function Panel() {
         onClose={page ? () => chooseTab('card') : closePanel}
         closeLabel={page ? '回到本卡' : '关闭右栏'}
       >
+        {root && <span class="ff-pen-slot" />}
         {!page && <button type="button" class="stn-titlebar-btn" title="剧情目录与书签" aria-label="剧情目录与书签" onClick={openFloorCatalog}><i class="fa-solid fa-book-bookmark" /></button>}
         {global && <button type="button" class="stn-titlebar-btn" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>}
         {!global && page?.id !== 'find' && <button type="button" class="stn-titlebar-btn" title="找功能" aria-label="找功能" onClick={() => openCurrent({ id: 'find' })}>
@@ -236,10 +238,21 @@ export function Panel() {
       </div>
       {root && <div class="stm-current-bottom">
         <nav aria-label="当前对话分区">
+          <SideChoices side="right" extra={<>
+            <button type="button" key="世界书" onClick={()=>openCurrent({id:'worlds'})}>世界书</button>
+            <button type="button" key="预设" onClick={()=>openCurrent({id:'pick',field:'对话预设'})}>预设</button>
+            <button type="button" key="人设" onClick={()=>openCurrent({id:'pick',field:'用户人设'})}>人设</button>
+            <button type="button" key="模型" onClick={()=>openCurrent({id:'pick',field:'对话模型'})}>模型</button>
+            <button type="button" key="主题" onClick={()=>openCurrent({id:'pick',field:'界面美化'})}>主题</button>
+            <button type="button" key="开场白" onClick={()=>openCurrent({id:'greetings'})}>开场白</button>
+            <button type="button" key="正则" onClick={()=>openCurrent({id:'rules'})}>正则</button>
+            <button type="button" key="备注" onClick={()=>openCurrent({id:'remarks'})}>备注</button>
+          </>}>
           {dockTabs.map(([id, title]) => (
             <button type="button" key={id} aria-current={selected === id ? 'page' : undefined}
               onClick={() => { if (selected !== id) chooseTab(id); }}>{title}</button>
           ))}
+          </SideChoices>
         </nav>
       </div>}
       {overlay && Body && <div class="stm-current-shade" onClick={(e) => { if (e.target === e.currentTarget) backCurrent(); }}>

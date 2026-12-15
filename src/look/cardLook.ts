@@ -1,3 +1,4 @@
+import { prepareTheme } from './storePolicy';
 /**
  * 卡的美化（试用）：给一张卡记一套酒馆主题（美化）。和这张卡聊天时，整个界面换成那套美化；
  * 回首页、换到没记美化的卡，就换回全局美化（全局工具箱 › 美化里选的那套）。
@@ -206,6 +207,7 @@ async function apply(): Promise<void> {
   try {
     await afterPaint();
     if (my !== seq) return;
+    if (!prepareTheme(name)) return;
     activate(styleFor(name, cssFor(t)));
     ownCss(false);
     appliedCardTheme.value = name;

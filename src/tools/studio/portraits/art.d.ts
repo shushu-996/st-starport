@@ -1,5 +1,5 @@
 export const printArt: { scenes: string[]; minis: string[] };
-export const records: string[], fold: string, wax: string;
+export const records: string[], envelope: string;
 export function grain(): string;
 export function press(red: boolean): string;
 export function smallPress(red: boolean): string;

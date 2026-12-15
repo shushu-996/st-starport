@@ -120,7 +120,7 @@ function canonical(v: unknown): string {
   return JSON.stringify(v, (_, x) => object(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 }
 
-export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[]): Promise<ThemeRestoreResult> {
+export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[], beforeWrite?: () => void): Promise<ThemeRestoreResult> {
   const out: ThemeRestoreResult = { restored: [], skipped: new Map(), failed: new Map() };
   const acquired = await withThemeDeleteLock(async () => {
     await bindings.get(bundle)?.();
@@ -165,6 +165,7 @@ export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[
         }
         // Both hosts expose only an upsert. Keep the last fresh directory check
         // adjacent to the dispatch, never overwrite deliberately and never retry.
+        beforeWrite?.();
         sent = true;
         const res = await fetch('/api/themes/save', {
           method: 'POST', headers: ctx().getRequestHeaders(), credentials: 'same-origin', cache: 'no-store',

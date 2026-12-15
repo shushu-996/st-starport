@@ -1,0 +1,60 @@
+@media(max-width:600px){
+.ff-personal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.ff-personal-grid .stm-topbar-tile-ico img{max-width:100%;max-height:100%}
+.ff-personal-grid .stm-topbar-tile-lbl{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ff-personalize{touch-action:manipulation}
+html body dialog.ff-choices[open]{position:fixed;inset:0;display:flex;flex-direction:column;pointer-events:auto;margin:auto;width:min(92vw,385px);height:fit-content;max-height:88dvh;padding:12px 16px;box-sizing:border-box;border:1px solid #455e85;border-radius:14px 10px 16px 11px;background:var(--paper,#fffbf7)!important;color:#20375d!important;font:16px/1.45 KaiTi,STKaiti,serif;text-align:left;box-shadow:0 8px 30px #172a4933;overflow:hidden}
+.ff-choices::backdrop{background:#22395752}
+html body dialog.ff-choices[open] :is(header,footer,.ff-picked-tool){display:flex;align-items:center;gap:6px;flex:none}
+html body dialog.ff-choices[open] :is(header,footer){padding:2px 0 6px;justify-content:space-between;background:none}
+html body dialog.ff-choices[open] header strong{font-size:19px}
+html body dialog.ff-choices[open] button{border:0;background:transparent;box-shadow:none;cursor:pointer;color:inherit;padding:0;font:inherit;min-width:34px;min-height:36px}
+html body dialog.ff-choices[open] header button{margin-left:auto;font-size:23px}
+html body dialog.ff-choices[open] small{font:13px/1.5 KaiTi,serif;color:#46678e}
+.ff-choice-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-top:1px dashed #91a5c0;margin-bottom:6px}
+.ff-picked-tool{border-bottom:1px dashed #a9b7c8;min-height:43px}
+.ff-picked-tool b{flex:1;min-width:0;overflow-wrap:anywhere}
+.ff-picked-tool i{width:29px;height:30px;background:var(--choice-icon,var(--fv-book,none)) center/contain no-repeat}
+html body dialog.ff-choices[open] button:disabled{opacity:.23}
+html body dialog.ff-choices[open] button:not(:disabled):active{color:#375f9b;background-color:#c7dcfc50}
+html body dialog.ff-choices[open] input{width:100%;box-sizing:border-box;background:transparent;color:#223c65;border:1px solid #738aa9;border-radius:19px;padding:6px 12px;margin:12px 0 7px;font:15px KaiTi,serif}
+.ff-available{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+html body dialog.ff-choices[open] .ff-available button{overflow-wrap:anywhere;text-align:left;background:#dce8f659;border-radius:6px;padding:3px 6px;font-size:14px}
+html body dialog.ff-choices[open] .ff-tucked{font-size:14px;color:#456587}
+html body dialog.ff-choices[open] footer{margin-top:5px;padding:0}
+html body dialog.ff-choices[open] footer button:last-child{background:var(--fv-paint,linear-gradient(#6395cc,#5789be)) center/100% 100% no-repeat;color:white;font-weight:bold;width:86px;border-radius:16px}
+}
+@media(max-width:600px){
+html body dialog.ff-choices[open] button{flex:none;white-space:normal}
+html body dialog.ff-choices[open] header button{margin-left:auto}
+html body dialog.ff-choices[open] .ff-picked-tool button{font:18px system-ui}
+html body dialog.ff-choices[open] .ff-picked-tool button:last-child{color:#975244}
+html body dialog.ff-choices[open] .ff-available button{border-radius:7px}
+html body dialog.ff-choices[open] footer button:first-child{padding-inline:5px}
+html body .stm-current .stm-current-bottom nav:has(.ff-anchor)>button{padding-inline:3px;min-width:0}
+html body .stm-current .stm-current-bottom nav:has(.ff-anchor)>button[aria-current="page"]{background:transparent!important;box-shadow:none!important;color:var(--stnd-accent,#326cb0)}
+}
+.ff-pen-slot:empty,html body .ff-anchor[hidden]{display:none!important}
+@media(max-width:600px){
+html body .ff-pen-slot{display:flex;flex:none;align-items:center}
+html body .ff-pen-slot button.ff-personalize{display:grid;place-items:center;width:36px;height:38px;padding:0;margin:0;cursor:pointer;border:none!important;box-shadow:none!important;color:inherit;background:transparent!important;font-size:21px}
+html body .ff-pen-slot button.ff-personalize:active{transform:rotate(-9deg)}
+html body dialog.ff-choices .ff-inks{display:flex;gap:3px;padding:6px 0;border-bottom:1px dashed #a9b7c8}
+html body dialog.ff-choices[open] .ff-inks button{flex:1;font-size:13px;border-radius:12px}
+html body dialog.ff-choices[open] .ff-inks button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
+.ff-inks button:before,.ff-menu[aria-label="手账配色"] .ff-sep:before{content:"";display:inline-block;vertical-align:middle;border-radius:49% 55% 44% 52%;width:10px;height:10px;margin-right:3px;background:var(--inkdot)}
+.ff-inks button:nth-child(1),.ff-menu .ff-sep:nth-of-type(1){--inkdot:rgb(80,130,188)}
+.ff-inks button:nth-child(2),.ff-menu .ff-sep:nth-of-type(2){--inkdot:rgb(195,97,128)}
+.ff-inks button:nth-child(3),.ff-menu .ff-sep:nth-of-type(3){--inkdot:rgb(73,140,115)}
+.ff-inks button:nth-child(4),.ff-menu .ff-sep:nth-of-type(4){--inkdot:rgb(145,110,182)}
+html body .stm-current-bottom:has(.ff-anchor):not(:has(nav>button,dialog)){display:none!important}
+}
+@media(max-width:600px){
+html body dialog.ff-choices .ff-zones{display:flex;gap:8px;margin:2px 0 8px}
+html body dialog.ff-choices[open] .ff-zones button{flex:1;font:bold 15px KaiTi,serif;color:#46678e;border-radius:7px}
+html body dialog.ff-choices[open] .ff-zones button[aria-pressed=true]{background:#dce8f688;box-shadow:inset 0 -2px #7292bc}
+html body .stm-topbar-dock .ff-mini-strip{display:flex;align-items:center;box-sizing:border-box;min-height:44px;padding:7px 12px 0}
+html body .stm-topbar-dock .ff-mini-strip button.ff-mini-link{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:35px;flex:1;border:0;background:none;color:inherit;box-shadow:none;padding:0;font:inherit;position:relative}
+.ff-mini-link span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ff-mini-link+.ff-mini-link:after{position:absolute;content:"";height:12px;left:0;border-left:1px dashed #718bb1}
+}

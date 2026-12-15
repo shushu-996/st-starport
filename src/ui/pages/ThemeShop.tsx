@@ -1,0 +1,69 @@
+import { useEffect,useState,useRef } from 'preact/hooks';
+import { base,mirror,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
+import { shellOn,setShellEnabled } from '../../shell/Shell';
+import { confirmText,ctx } from '../../st/st';
+import { restoreThemeBackup } from '../../tools/themeBackup';
+import { currentStTheme,loadThemes,stThemes,useStTheme,lookShown } from '../../look/look';
+import './themeShop.css';
+
+const mb=(v:number)=>(v/1e6).toFixed(2)+' MB';
+const three=()=>shellOn.peek()&&document.body.classList.contains('stn-shell');
+const label=(t:Listing,v:Pack)=>t.name+' · '+v.variant;
+
+export function ThemeShop(){
+ const [items,setItems]=useState<Listing[]>([]),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
+ const [message,setMessage]=useState(''),[zoom,setZoom]=useState('');
+ const alive=useRef(true);
+ async function run(fn:()=>Promise<void>){
+  if(busy)return;setBusy(true);setMessage('');
+  try{await fn()}catch(e){setMessage(e instanceof Error?e.message:'操作失败，请重试')}finally{setBusy(false)}
+ }
+ const refresh=()=>run(async()=>{
+  const data=await getShop();setItems(data);setOpen('');setMessage('目录已更新 · '+data.length+' 款主题');
+ });
+ useEffect(()=>{alive.current=true;void refresh();return ()=>{alive.current=false}},[]);
+ const enabled=shellOn.value&&document.body.classList.contains('stn-shell');
+ async function install(t:Listing,v:Pack,installed:boolean){
+  const name=label(t,v),account=ctx().accountStorage;
+  const check=()=>{
+   if(!alive.current||account!==ctx().accountStorage)throw Error('页面或账号已切换，操作已停止');
+   if(t.requiresThreeColumns&&!three())throw Error('请先开启三栏模式');
+  };
+  check();
+  if(installed){
+   if(!Array.from(document.querySelector<HTMLSelectElement>('#themes')?.options??[]).some(o=>!o.disabled&&(o.dataset.themeName||o.value)===name)){
+    setMessage('主题已保存，请刷新酒馆后再启用。');return;
+   }
+   await useStTheme(name);return;
+  }
+  if(!await confirmText('下载「'+name+'」？',(t.requiresThreeColumns?'仅适配三栏模式，启用后将保持三栏开启。':'')+(t.id==='fufu'?'已配荆南麦圆「轻柔」，字体随星港提供。':'')+'下载 '+mb(v.bytes)+'，解包约 '+mb(v.installed)+'。保存到当前酒馆账号，不会自动切换。','确认下载'))return;
+  check();setMessage('正在下载并校验…');
+  const css=await getPackage(v);check();
+  const data={name,custom_css:css};
+  if(new TextEncoder().encode(JSON.stringify(data)).length>8*1024*1024)throw Error('主题超过导出上限');
+  const result=await restoreThemeBackup({stnDeleted:'theme',at:new Date().toISOString(),items:[{name,data}]},undefined,check);
+  if(!result.restored.length)throw Error(result.skipped.get(name)||result.failed.get(name)||'保存失败，未自动重试');
+  setMessage('已保存到酒馆。若尚未显示，请刷新后启用。');
+  await loadThemes(true);
+ }
+ return <div class="stm-shop">
+  <div class="stm-shop-row"><small>展开查看预览，确认后下载</small><button class="stn-btn" disabled={busy} onClick={refresh}>刷新目录</button></div>
+  <small role="status">{message||(busy?'正在处理…':'')}</small>
+  {items.map(t=><section key={t.id} class="stm-flat-card">
+   <button class="stm-shop-row stm-shop-title" aria-expanded={open===t.id} onClick={()=>setOpen(open===t.id?'':t.id)}>
+    <span><b>{t.name}</b><small>{t.requiresThreeColumns?'仅适配三栏模式 · 手机布局':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><i class={'fa-solid fa-chevron-'+(open===t.id?'up':'down')} />
+   </button>
+   {open===t.id&&<div>
+    <div class="stm-shop-images">{t.previews.map((file,i)=><button key={file} onClick={()=>setZoom(file)}><img loading="lazy" referrerPolicy="no-referrer" src={base+file} onError={e=>{if(e.currentTarget.src===base+file)e.currentTarget.src=mirror+file}} alt={'预览 '+(i+1)}/></button>)}</div>
+    {t.requiresThreeColumns&&<div class="stm-shop-row"><small>{enabled?'已开启三栏。启用主题后，如需关闭三栏，请先切换主题。':'未开启三栏，无法下载或启用。'}</small>
+     {!enabled&&<button class="stn-btn" onClick={()=>setShellEnabled(true)}>开启三栏</button>}</div>}
+    {t.variants.map(v=>{
+     const name=label(t,v),installed=stThemes.value.some(x=>x.name===name),isActive=installed&&currentStTheme()===name&&!lookShown();
+     return <div class="stm-shop-row" key={v.file}><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
+      <button class="stn-btn stn-btn-primary" disabled={busy||isActive||(t.requiresThreeColumns&&!enabled)} onClick={()=>run(()=>install(t,v,installed))}>{isActive?'使用中':installed?'启用':'下载'}</button></div>
+    })}
+   </div>}
+  </section>)}
+  {zoom&&<button class="stm-shop-zoom" aria-label="收起预览" onClick={()=>setZoom('')}><img src={base+zoom} onError={e=>{if(e.currentTarget.src===base+zoom)e.currentTarget.src=mirror+zoom}} referrerPolicy="no-referrer" alt="主题大图"/></button>}
+ </div>
+}
