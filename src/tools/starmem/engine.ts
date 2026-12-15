@@ -125,6 +125,7 @@ import { currentPersona, personaDesc, personaName } from '../../st/personas';
 import { effectiveThinkTags } from '../../core/messageReplay';
 import { installPromptReplay } from './promptReplay';
 import { classicCoverage, readClassicHistory } from './classicHistory';
+import { describeExclusions, isStarMemExcluded, markStarMemExclusion, type ExclusionSource } from '../../core/starMemExclusions';
 import { ctx, currentCharacter, peekSettings, flushSettingsNow, loaded, saveSettings, settings, toast, type Any } from '../../st/st';
 import { currentChatOwnerTarget } from '../chatNotes';
 import { toBase64Utf8 } from '../diag';
@@ -151,8 +152,7 @@ const EXT_KEY_CLOCK = 'starmem_story_clock';
 const EXT_KEY_CLASSIC = 'starmem_classic_summary';
 /** 挂在酒馆消息根节点上的自动隐藏归属标记（不放 extra，避免切换 swipe 时丢失） */
 export const STN_MEM_HIDDEN_KEY = 'stn_mem_hidden';
-/** 挂在酒馆消息根节点上的「番外 / OOC 忽略不记」标记 */
-export const STN_MEM_OMIT_KEY = 'stn_mem_omit';
+export { STN_MEM_OMIT_KEY } from '../../core/starMemExclusions';
 const ST_POS_IN_PROMPT = 0;
 const ST_POS_IN_CHAT = 1;
 const ST_ROLE_SYSTEM = 0;
@@ -693,7 +693,7 @@ function syncMessageDomSystemState(mesId: number, hidden: boolean): void {
 
 export function isMessageOmittedForStarMem(m: Any): boolean {
   if (!m || typeof m !== 'object') return false;
-  if (m[STN_MEM_OMIT_KEY] === true || m.extra?.[STN_MEM_OMIT_KEY] === true || m.extra?.bbs_omit === true) return true;
+  if (isStarMemExcluded(m) || m.extra?.bbs_omit === true) return true;
   const extraType = String(m.extra?.type ?? '').toLowerCase();
   if (extraType === 'narrator' || extraType === 'comment' || extraType === 'system') return true;
   if (m.extra?.api_Warning) return true;
@@ -701,102 +701,59 @@ export function isMessageOmittedForStarMem(m: Any): boolean {
   return false;
 }
 
-export function listOmittedStarMemFloors(): number[] {
-  const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
-  const out: number[] = [];
-  for (let i = 0; i < chat.length; i++) {
-    if (chat[i]?.[STN_MEM_OMIT_KEY] === true || chat[i]?.extra?.[STN_MEM_OMIT_KEY] === true) {
-      out.push(i);
-    }
-  }
-  return out;
+export function currentStarMemExclusions() {
+  const chat = ctx()?.chat;
+  return describeExclusions(Array.isArray(chat) ? chat : []);
 }
 
-/**
- * 批量设置当前聊天中需作为「番外 / OOC 闲聊」跳过不记入星忆正史的楼层列表（传空数组可一键清空忽略标记）。
- */
-export function setOmittedStarMemFloors(floors: readonly number[]): number {
+export function listOmittedStarMemFloors(): number[] {
+  return currentStarMemExclusions().floors;
+}
+
+function afterExclusionChange(firstChanged: number) {
+  saveHostChatSafely();
+  const cfg = getStarMemConfig();
+  invalidateStarMemFilterRecall(cfg);
+  const archive = starMemActiveArchive.value;
+  const recorded = archive && archive.chatKey === currentStarMemChatKey() &&
+    hasAnyStarMemContent(archive) && firstChanged <= archive.lastRecordedFloor;
+  if (cfg.recordEngine === 'classic-summary') {
+    void syncCurrentChatClassicSummariesNow();
+  } else if (recorded) {
+    starMemStaleFromFloor.value = Math.min(starMemStaleFromFloor.value ?? firstChanged, firstChanged);
+  }
+  syncStarMemExtensionPrompts();
+  bumpStarMem();
+  return recorded && cfg.recordEngine !== 'classic-summary';
+}
+
+export function setOmittedStarMemFloors(floors: readonly number[], source: ExclusionSource = 'archive'): number {
   const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
-  const targetSet = new Set(floors.filter((n) => Number.isInteger(n) && n >= 0 && n < chat.length));
-  let changed = 0;
-  for (let i = 0; i < chat.length; i++) {
-    const m = chat[i];
-    if (!m || typeof m !== 'object') continue;
-    const wantOmit = targetSet.has(i);
-    const curOmit = m[STN_MEM_OMIT_KEY] === true || m.extra?.[STN_MEM_OMIT_KEY] === true;
-    if (wantOmit && !curOmit) {
-      m[STN_MEM_OMIT_KEY] = true;
-      changed++;
-    } else if (!wantOmit && curOmit) {
-      delete m[STN_MEM_OMIT_KEY];
-      if (m.extra && typeof m.extra === 'object') delete m.extra[STN_MEM_OMIT_KEY];
-      changed++;
+  const targets = new Set(floors.filter(n => Number.isInteger(n) && n >= 0 && n < chat.length));
+  const at = new Date().toISOString();
+  let firstChanged: number | undefined;
+  chat.forEach((m, i) => {
+    if (m && typeof m === 'object' && markStarMemExclusion(m, targets.has(i), source, at)) {
+      firstChanged ??= i;
     }
-  }
-  if (changed > 0) {
-    saveHostChatSafely();
-    if (getStarMemConfig().recordEngine === 'classic-summary') {
-      void syncCurrentChatClassicSummariesNow();
-    }
-    syncStarMemExtensionPrompts();
-    if (starMemActiveArchive.value) scheduleStarMemVectorSync(starMemActiveArchive.value);
-    bumpStarMem();
-  }
-  return targetSet.size;
+  });
+  if (firstChanged !== undefined) afterExclusionChange(firstChanged);
+  return targets.size;
 }
 
 export function isFloorManuallyOmittedForStarMem(mesId: number): boolean {
-  const m = ctx()?.chat?.[mesId];
-  return Boolean(m && typeof m === 'object' && (m[STN_MEM_OMIT_KEY] === true || m.extra?.[STN_MEM_OMIT_KEY] === true));
+  return isStarMemExcluded(ctx()?.chat?.[mesId]);
 }
 
-/**
- * 切换单楼层的「星忆忽略此楼」标记：忽略后不计入后续记忆提取与原文向量索引；
- * 若该楼此前已记录入档，同步提示可在星忆面板按需重修。
- */
-export function toggleOmitStarMemFloor(mesId: number): boolean {
-  const chat: Any[] = Array.isArray(ctx()?.chat) ? ctx().chat : [];
-  if (!Number.isInteger(mesId) || mesId < 0 || mesId >= chat.length) return false;
-  const m = chat[mesId];
-  if (!m || typeof m !== 'object') return false;
-
-  const curOmit = m[STN_MEM_OMIT_KEY] === true || m.extra?.[STN_MEM_OMIT_KEY] === true;
-  const nextOmit = !curOmit;
-  if (nextOmit) {
-    m[STN_MEM_OMIT_KEY] = true;
-  } else {
-    delete m[STN_MEM_OMIT_KEY];
-    if (m.extra && typeof m.extra === 'object') delete m.extra[STN_MEM_OMIT_KEY];
-  }
-
-  saveHostChatSafely();
-  if (getStarMemConfig().recordEngine === 'classic-summary') {
-    void syncCurrentChatClassicSummariesNow();
-  }
-  syncStarMemExtensionPrompts();
-  const curArch = starMemActiveArchive.value;
-  let alreadyRecorded = false;
-  if (curArch && curArch.chatKey === currentStarMemChatKey()) {
-    scheduleStarMemVectorSync(curArch);
-    if (hasAnyStarMemContent(curArch) && mesId <= curArch.lastRecordedFloor) {
-      alreadyRecorded = true;
-      starMemStaleFromFloor.value = starMemStaleFromFloor.value === null ? mesId : Math.min(starMemStaleFromFloor.value, mesId);
-    }
-  }
-  bumpStarMem();
-
-  if (nextOmit) {
-    toast(
-      'info',
-      alreadyRecorded
-        ? `已将第 #${mesId} 楼标为星忆忽略（该楼此前已入档，可按需在星忆点「重修」同步）`
-        : `已将第 #${mesId} 楼标为星忆忽略，不计入记忆与召回`,
-      MEMORY_NAME,
-    );
-  } else {
-    toast('info', `已恢复第 #${mesId} 楼计入星忆`, MEMORY_NAME);
-  }
-  return nextOmit;
+export function toggleOmitStarMemFloor(mesId: number, source: ExclusionSource = 'toolbar'): boolean {
+  const m = ctx()?.chat?.[mesId];
+  if (!Number.isInteger(mesId) || mesId < 0 || !m || typeof m !== 'object') return false;
+  const excluded = !isStarMemExcluded(m);
+  markStarMemExclusion(m, excluded, source, new Date().toISOString());
+  const stale = afterExclusionChange(mesId);
+  const result = excluded ? `已从星忆排除第 #${mesId} 楼` : `已恢复第 #${mesId} 楼计入星忆`;
+  toast('info', stale ? result + '，可重修这段已入档的剧情' : result, MEMORY_NAME);
+  return excluded;
 }
 
 const MES_OMIT_BTN_CLS = 'stm-mem-mes-omit-btn';
@@ -817,7 +774,7 @@ function ensureStarMemFloorControls(mesEl: Element): void {
     return;
   }
 
-  const omitted = msg[STN_MEM_OMIT_KEY] === true || msg.extra?.[STN_MEM_OMIT_KEY] === true;
+  const omitted = isStarMemExcluded(msg);
 
   let btn = existingBtn;
   if (!btn) {
@@ -845,7 +802,7 @@ function ensureStarMemFloorControls(mesEl: Element): void {
   if (btn) {
     btn.dataset.mesid = String(mesId);
     btn.classList.toggle('stm-is-omitted', omitted);
-    btn.title = omitted ? `星忆：已忽略第 #${mesId} 楼（点击恢复计入）` : `星忆：忽略第 #${mesId} 楼（不计入记忆与召回）`;
+    btn.title = omitted ? `星忆已排除第 #${mesId} 楼，点击恢复计入` : `从星忆排除第 #${mesId} 楼，跳过后续总结与原文召回`;
     btn.setAttribute('aria-label', btn.title);
   }
 
@@ -859,7 +816,7 @@ function ensureStarMemFloorControls(mesEl: Element): void {
         badge = document.createElement('button');
         badge.type = 'button';
         badge.className = MES_OMIT_BADGE_CLS;
-        badge.textContent = '星忆已忽略';
+        badge.textContent = '星忆已排除';
         badge.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -873,7 +830,7 @@ function ensureStarMemFloorControls(mesEl: Element): void {
     }
     if (badge) {
       badge.dataset.mesid = String(mesId);
-      badge.title = `第 #${mesId} 楼已设为星忆忽略，点击恢复计入`;
+      badge.title = `第 #${mesId} 楼已从星忆排除，点击恢复计入`;
     }
   } else {
     existingBadge?.remove();
@@ -2489,7 +2446,7 @@ export function repairStarMemSummary(
     const floors = collectCleanChatFloors({ includeHiddenFloors: includeHidden });
     const hasValidAi = floors.some((f) => f.floor >= lo && f.floor <= hi && !f.isUser && !f.isSystem && !f.omitted && f.text.trim());
     if (!hasValidAi) {
-      toast('warning', `第 #${lo}~#${hi} 楼区间内没有可提取的 AI 回复正文（请检查楼层范围或是否被标为番外忽略）`, MEMORY_NAME);
+      toast('warning', `第 #${lo}~#${hi} 楼区间内没有可提取的 AI 回复正文（请检查楼层范围或是否已从星忆排除）`, MEMORY_NAME);
       return { okBatches: [] };
     }
 

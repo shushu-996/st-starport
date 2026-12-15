@@ -1533,7 +1533,7 @@
   vertical-align: baseline;
 }
 
-/* 聊天楼层菜单「星忆忽略此楼」图标态与已忽略状态小标签（仅标记时出现） */
+/* 聊天楼层菜单的星忆排除按钮与状态标签 */
 #chat .mes .stm-mem-mes-omit-btn.stm-is-omitted {
   color: #f59e0b !important;
   opacity: 1 !important;
@@ -2209,6 +2209,31 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
 .stm-mem-root .mem-main-action .stn-btn {height:auto;min-height:40px;border-radius:11px;gap:5px;padding:0 11px;white-space:nowrap;font-size:14px;display:flex;align-items:center}
 .stm-mem-root .mem-main-action .stn-btn-primary {background:var(--mem-blue);color:var(--stnd-on-accent,#fff)}
 .stm-mem-root .mem-pace {padding:0;font-size:13px}
+.stm-mem-root button.mem-exclusion-notice {
+  display:flex;align-items:center;gap:7px;box-sizing:border-box;width:100%;min-height:38px;margin:0 0 10px;
+  border:0;border-radius:11px;padding:8px 10px;text-align:left;cursor:pointer;font:inherit;font-size:13px;
+  background:color-mix(in srgb,#bd863c 10%,var(--mem-card));color:color-mix(in srgb,#ac762c 57%,var(--mem-ink));
+}
+.mem-exclusion-notice>svg {flex:none}
+.mem-exclusion-notice>b {margin-left:auto;display:flex;align-items:center;gap:3px;white-space:nowrap;font-weight:600}
+.stm-mem-root .mem-exclusion-notice .mem-symbol {width:14px;height:14px}
+.stm-mem-root .mem-exclusion-notice:is(:hover,:focus-visible){background:color-mix(in srgb,#bd863c 17%,var(--mem-card))}
+.mem-exclusion-intro {padding:12px 14px;background:var(--mem-soft);border-radius:14px}
+.mem-exclusion-intro>b {color:var(--mem-blue)}
+.mem-exclusion-field {display:grid;gap:6px}
+.stm-mem-root .mem-exclusion-field textarea.text_pole {
+  box-sizing:border-box;width:100%;min-height:78px;margin:0;padding:10px 12px;border-radius:11px;border:1px solid var(--mem-rule);
+  background:var(--mem-soft);color:var(--mem-ink);font:inherit;font-variant-numeric:tabular-nums;resize:vertical;
+}
+.stm-mem-root .mem-exclusion-field textarea:focus {outline:2px solid var(--mem-tint);border-color:var(--mem-blue)}
+.stm-mem-root .mem-exclusion-field small.mem-warning{color:var(--stnd-danger,#bd5038)}
+.stm-mem-root .mem-exclusion-history {margin:0}
+.stm-mem-root .mem-exclusion-history .mem-entry {padding:8px 0}
+.mem-exclusion-history .mem-heading {flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.stm-mem-root .mem-exclusion-history .mem-heading>b {font-size:13px}
+.mem-exclusion-history time {font-size:12px;color:var(--mem-sub)}
+.stm-mem-root .mem-exclusion-actions {position:sticky;bottom:0;padding:6px 0;background:var(--mem-card)}
+.stm-mem-root .mem-exclusion-actions button:disabled {cursor:default;opacity:.5}
 .mem-alerts:not(:empty) {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .mem-quick {justify-content:space-between;border-top:1px solid var(--mem-rule);padding-top:10px;gap:6px;font-size:12px;color:var(--mem-sub);line-height:1.6}
 .stm-mem-root .mem-quick button {color:var(--mem-blue);font-size:13px;flex:none}

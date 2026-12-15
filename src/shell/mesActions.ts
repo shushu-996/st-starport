@@ -187,9 +187,9 @@ function makeBar(mes: Element): HTMLElement {
     if (isStarMemActiveNow() && Number.isInteger(mesId) && mesId >= 0) {
       const omitted = isFloorManuallyOmittedForStarMem(mesId);
       items.push({
-        label: omitted ? '恢复计入星忆' : '星忆忽略此楼',
+        label: omitted ? '恢复计入星忆' : '从星忆排除此楼',
         icon: omitted ? 'fa-eye' : 'fa-eye-slash',
-        run: () => { toggleOmitStarMemFloor(mesId); },
+        run: () => { toggleOmitStarMemFloor(mesId, 'menu'); },
       });
     }
     openFloatMenu(b, '这条消息', items);

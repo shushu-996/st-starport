@@ -12,6 +12,7 @@ import { parseStarMemDetailTitles } from '../../core/starmemDetailFilter';
 
 import { MemoryLesson, MemoryIcon, MemoryHand } from './MemoryLesson';
 import { MemoryModelPicker } from './MemoryModelPicker';
+import { ExclusionEditor, ExclusionNotice } from './MemoryExclusions';
 import { MemoryTimelineJump, TimelineListIcon } from './MemoryTimelineJump';
 import { normalizeTimelineJump, type TimelineJump } from './memoryTimelineJumpModel';
 import { ApiV5Editor } from './ApiV5Editor';
@@ -107,7 +108,7 @@ import {
   inspectActivePresetStarMem,
   isPresetProvidingClassicSummaryTag,
   isPresetProvidingStoryClock,
-  listOmittedStarMemFloors,
+  currentStarMemExclusions,
   listStarMemChannelOptions,
   listStarMemRerankChannelOptions,
   listStarMemVectorChannelOptions,
@@ -197,26 +198,6 @@ const STAGE_FIELD_LABELS: Record<string, string> = {
 
 function makeLocalId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function parseFloorInput(raw: string): number[] {
-  const out = new Set<number>();
-  for (const part of String(raw || '').split(/[,，、\s]+/)) {
-    const t = part.trim().replace(/^#/, '');
-    if (!t) continue;
-    const range = /^(\d+)\s*[-~至到]\s*(\d+)$/.exec(t);
-    if (range) {
-      const a = Number(range[1]);
-      const b = Number(range[2]);
-      const lo = Math.min(a, b);
-      const hi = Math.max(a, b);
-      for (let f = lo; f <= hi && out.size < 120; f++) out.add(f);
-      continue;
-    }
-    const n = Number(t);
-    if (Number.isInteger(n) && n >= 0 && out.size < 120) out.add(n);
-  }
-  return [...out].sort((a, b) => a - b);
 }
 
 function formatRelationsLines(relations: Record<string, string>): string {
@@ -4410,7 +4391,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
             <div class="stm-mem-set-row">
               <div class="stm-mem-set-text">
                 <span>读取已被其他插件隐藏的历史对话楼层</span>
-                <small>自动包含曾被小白X、柏宝书隐藏过的早期楼层（已标记忽略的楼层仍跳过）</small>
+                <small>自动包含曾被小白X、柏宝书隐藏过的早期楼层（已排除的楼层仍跳过）</small>
               </div>
               <Toggle
                 checked={cfg.includeHiddenFloors}
@@ -5238,7 +5219,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const [repairFullRebuild, setRepairFullRebuild] = useState(false);
   const [repairIncludeHidden, setRepairIncludeHidden] = useState(true);
   const [repairHint, setRepairHint] = useState('');
-  const [panel, setPanel] = useState<'dream'|'hits'|'report'|'preview'|'guides'|null>(null);
+  const [panel, setPanel] = useState<'dream'|'hits'|'report'|'preview'|'guides'|'exclusions'|'notice'|null>(null);
   const dreamWindow = panel==='dream' && <DreamSettings close={()=>setPanel(null)} />;
   const [guideDismissed, setGuideDismissed] = useState(() => readStarMemGuideDismissed());
   const [guideManualOpen, setGuideManualOpen] = useState(false);
@@ -5323,7 +5304,9 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const coverageTitle = coverage?.count ? `首篇 #${coverage.first} · 最新 #${coverage.last}` : '尚未识别到摘要';
   const showFloors = (floors: number[]) => floors.slice(0, 8).map(n => '#' + n).join('、') +
     (floors.length > 8 ? '… 至 #' + floors[floors.length - 1] : '');
-  const omittedFloors = useMemo(() => listOmittedStarMemFloors(), [chatKey, starMemTick.value, chatTick.value]);
+  const exclusions = useMemo(() => currentStarMemExclusions(), [chatKey, starMemTick.value, chatTick.value]);
+  const excludedCount = exclusions.floors.length;
+  const excludedLabel = excludedCount ? '已排除 '+excludedCount+' 楼' : '未排除';
 
   const preview = useMemo(() => computeCurrentStarMemPreview(), [archive, starMemTick.value, chatTick.value]);
   const legacyProbe = useMemo(
@@ -5389,26 +5372,17 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     }
   };
 
-  const handleManageOmittedFloors = async () => {
-    const curList = listOmittedStarMemFloors();
-    const currentStr = curList.join(', ');
-    const raw = await questionHost.ask({
-      title: '设置忽略楼层',
-      message: '可以填写 5, 8-12，也可以在聊天消息菜单「⋯」单独设置。留空保存会清空全部标记。',
-      label: '保存忽略楼层',
-      field: { value: currentStr, label: '楼层号或范围' },
-    });
-    if (raw === null || raw === undefined) return;
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      setOmittedStarMemFloors([]);
-      toast('info', '已清空本聊天的忽略标记', MEMORY_NAME);
-      return;
-    }
-    const parsed = parseFloorInput(trimmed);
-    const total = setOmittedStarMemFloors(parsed);
-    toast('success', `已将 ${total} 个楼层设为忽略`, MEMORY_NAME);
-  };
+  const exclusionWindow = (panel === 'exclusions' || panel === 'notice') && chatKey &&
+    <MemoryWindow title="排除记忆楼层" close={()=>setPanel(null)}>
+      <ExclusionEditor key={chatKey+'|'+exclusions.floors.join(',')} current={exclusions} maxFloor={maxChatFloor}
+        classic={isClassicMode} busy={busy} save={floors=>{
+          if (starMemBusy.value || chatKey !== currentStarMemChatKey()) return;
+          const source = panel === 'notice' ? 'notice' : mode === 'chat' ? 'dock' : 'archive';
+          const total = setOmittedStarMemFloors(floors, source);
+          setPanel(null);
+          toast('success', total ? '已排除 '+total+' 楼' : '已恢复全部楼层，星忆排除标记已清除', MEMORY_NAME);
+        }}/>
+    </MemoryWindow>;
 
   const handleImportLegacyPlugins = async () => {
     if (!chatKey) {
@@ -5490,8 +5464,8 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     },
     {
       icon: 'fa-eye-slash',
-      text: omittedFloors.length > 0 ? `忽略楼层（已标 ${omittedFloors.length} 楼）…` : '忽略楼层（小剧场）…',
-      onClick: () => { void handleManageOmittedFloors(); },
+      text: '排除记忆楼层（'+excludedLabel+'）',
+      onClick: () => setPanel('exclusions'),
     },
     ...((mode==='global' || (legacyProbe && legacyProbe.detectedPlugins.length > 0))
       ? [
@@ -5620,7 +5594,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const actions:Record<string,[number,string,string]> = {
     'fa-rotate-right':[0,'重修总结','改过旧回复，重新整理那几楼'],
     'fa-moon':[0,'睡眠整理','合并重复旧事，整理早期章节'],
-    'fa-eye-slash':[0,'忽略楼层',omittedFloors.length?'已忽略 '+omittedFloors.length+' 楼':'整楼都是小剧场？选中后跳过这一楼'],
+    'fa-eye-slash':[0,'排除记忆楼层',excludedLabel+' · 跳过番外或小剧场'],
     'fa-file-import':[1,'导入星忆存档','从 JSON 备份恢复'],
     'fa-file-export':[1,'导出星忆存档','把这份记忆另存为 JSON'],
     'fa-arrows-rotate':[1,'接管旧插件记忆',legacyProbe?.detectedPlugins.join(' / ') || '小白X、柏宝书、龙血数据库'],
@@ -5677,6 +5651,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             )}
           </div>
         </div>
+        <ExclusionNotice count={excludedCount} open={()=>setPanel('notice')}/>
         <div class="mem-alerts">
               {!isClassicMode && pendingGaps.length > 0 && (
                 <button
@@ -5748,7 +5723,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           <div class="mem-entry">
             {!!coverage.missing.length && <p>未识别到独立的 &lt;{classicTag}&gt;　{showFloors(coverage.missing)}</p>}
             {!!coverage.empty.length && <p>空白或未读取　{showFloors(coverage.empty)}</p>}
-            {!!coverage.skipped.length && <p>已忽略或系统消息　{showFloors(coverage.skipped)}</p>}
+            {!!coverage.skipped.length && <p>已排除或系统消息　{showFloors(coverage.skipped)}</p>}
             <small>古法只同步原文中已有的摘要。请核对标签和回复原文。人物档案和伏笔需要五维提取或手动填写。</small>
           </div>
         </details>}
@@ -6046,7 +6021,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   );
 
   if (mode === 'chat') {
-    return <MemoryQuestionContext.Provider value={questionHost.ask}><div class="stm-mem-root is-chat-dock">{dreamWindow}{results}{archiveWorkspace}{questionHost.dialog}</div></MemoryQuestionContext.Provider>;
+    return <MemoryQuestionContext.Provider value={questionHost.ask}><div class="stm-mem-root is-chat-dock">{dreamWindow}{exclusionWindow}{results}{archiveWorkspace}{questionHost.dialog}</div></MemoryQuestionContext.Provider>;
   }
 
   return (
@@ -6057,7 +6032,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             <MemoryIcon name={icon}/> {title}
           </button>)}
       </SheetDock>
-      <div class="stm-mem-root">{dreamWindow}{results}{questionHost.dialog}
+      <div class="stm-mem-root">{dreamWindow}{exclusionWindow}{results}{questionHost.dialog}
         {subTab==='settings' ? <StarMemSettingsSection openDream={()=>setPanel('dream')} /> : subTab!=='manage' ? archiveWorkspace :
           !chatKey || !archive ? <Empty>请先打开角色或群聊对话。</Empty> : <>
             <section class="stm-mem-card mem-management">
