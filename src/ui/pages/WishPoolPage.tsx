@@ -202,7 +202,7 @@ export function WishPoolPage() {
         </div>
       )}
 
-      <div class="stm-wish-compose">
+      <div class="stm-wish-compose" data-stn-bookmark="current">
         <div class="stm-wish-cats" role="radiogroup" aria-label="反馈类型">
           {WISH_CATEGORIES.map((c) => {
             const active = category === c.id;

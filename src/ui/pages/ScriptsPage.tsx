@@ -713,7 +713,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
           <div class="stm-rsp-head-acts">
             {local && tools}
             {g.editable && (
-              <button type="button" class="stm-rsp-link-btn" onClick={() => setEditing({ isNew: true, folderName: folderFilter !== 'ALL' ? folderFilter : '' })}>
+              <button type="button" class="stm-rsp-link-btn" data-stn-action="primary" onClick={() => setEditing({ isNew: true, folderName: folderFilter !== 'ALL' ? folderFilter : '' })}>
                 ＋ 新建
               </button>
             )}

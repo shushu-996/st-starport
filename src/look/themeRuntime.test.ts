@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import { signal } from '@preact/signals';
-import { fufuActive,pauseThoughts,pauseAvatars,policyTick } from './storePolicy';
+import { customPaperLayout,fufuActive,pauseThoughts,pauseAvatars,policyTick } from './storePolicy';
 const name=signal('原生'),built=signal(true),on=signal(false);
 const prefs={pauseExternalAvatar:true,pauseExternalThought:true};
 const calls=vi.fn();
@@ -19,9 +19,20 @@ it('restores both preferences on return, including after an opt-out and Fufu',as
  name.value='第三方';built.value=false;
  expect([pauseAvatars.value,pauseThoughts.value]).toEqual([true,true]);
  expect(document.documentElement.dataset.stnTemplate).toBeUndefined();
+ const media={matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()};
+ vi.stubGlobal('matchMedia',()=>media);
+ on.value=true;
  template='paper';name.value='第三方手账';
+ expect(customPaperLayout.value).toBe(true);
+ media.matches=false;media.addEventListener.mock.calls[0][1]();
+ expect(customPaperLayout.value).toBe(false);
+ media.matches=true;media.addEventListener.mock.calls[0][1]();
+ expect(customPaperLayout.value).toBe(true);
  expect(document.documentElement.dataset.stnTemplate).toBe('paper');
  template='';name.value='普通第三方';
+ expect(customPaperLayout.value).toBe(false);
+ expect(media.removeEventListener).toHaveBeenCalledWith('change',media.addEventListener.mock.calls[0][1]);
+ on.value=false;
  expect(document.documentElement.dataset.stnTemplate).toBeUndefined();
  prefs.pauseExternalAvatar=false;policyTick.value++;
  expect([pauseAvatars.value,pauseThoughts.value]).toEqual([false,true]);

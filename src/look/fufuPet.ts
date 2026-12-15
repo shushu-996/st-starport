@@ -3,6 +3,8 @@ import {fufuActive,selectedPaperTheme} from './storePolicy';
 import {loadPaper,clearPaper} from './fufuPalette';
 import './fufuSurfaces.css';
 import './paperTemplate.css';
+import './paperControls.css';
+import './fufuModules.css';
 import {mountFufuAssets} from './fufuAssets';
 import {decorateComposer} from './fufuMotion';
 import './fufuMotion.css';

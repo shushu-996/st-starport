@@ -87,11 +87,11 @@ export function useOrganize(id: string) {
  * 分区：标题在左上，打开酒馆对应编辑面板的按钮（「编辑」「预设设置」…）统一放在右上，
  * 和卡面的「编辑角色」同一个位置（DESIGN.md「按钮」）。
  */
-export function Section({ title, tag, hint, actions, children, lintSpacing, sub }: { title: string; /** 标题右边紧跟的小标签，比如「推荐」 */ tag?: ComponentChildren; hint?: string; actions?: ComponentChildren; children: ComponentChildren; /** 里面有小标题、故意留不一样的间距（ui-audit 不查） */ lintSpacing?: 'ok'; /** 放在另一张卡片里的一组：没有自己的底色，标题小一号 */ sub?: boolean }) {
+export function Section({ title, tag, hint, actions, children, lintSpacing, sub, bookmark }: { bookmark?: boolean; title: string; /** 标题右边紧跟的小标签，比如「推荐」 */ tag?: ComponentChildren; hint?: string; actions?: ComponentChildren; children: ComponentChildren; /** 里面有小标题、故意留不一样的间距（ui-audit 不查） */ lintSpacing?: 'ok'; /** 放在另一张卡片里的一组：没有自己的底色，标题小一号 */ sub?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   useFocusSection(title, ref);
   return (
-    <section ref={ref} data-stn-part={sub ? 'subsection' : 'card'} class={`stn-card-section ${sub ? 'stn-subsec' : ''}`} data-lint-spacing={lintSpacing}>
+    <section ref={ref} data-stn-bookmark={bookmark ? 'heading' : undefined} data-stn-part={sub ? 'subsection' : 'card'} class={`stn-card-section ${sub ? 'stn-subsec' : ''}`} data-lint-spacing={lintSpacing}>
       <div class="stn-card-section-head">
         <div class="stn-card-section-top">
           <h3 class="stn-card-section-title">{title}{tag}</h3>

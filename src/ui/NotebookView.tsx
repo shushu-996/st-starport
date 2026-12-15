@@ -448,7 +448,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
 
   return (
     <div class={`stm-notebook ${mode === 'global' ? 'is-global' : 'is-chat'}`}>
-      <div class="stm-nb-topbar">
+      <div class="stm-nb-topbar" data-stn-bookmark="current">
         <div class="stm-nb-subtabs" role="tablist" aria-label="手账分区">
           <button
             type="button"

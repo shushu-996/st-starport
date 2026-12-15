@@ -25,3 +25,31 @@
 优先使用 TitleBar、Section、FoldSection 和 SearchField。自绘组件在实际绘制底板的元素上标记 `data-stn-part`，可选 panel、drawer、menu、rail、titlebar、card。独立搜索框在 input 上标记 search，有图标的外层容器标记 search-box，内部 input 仍标记 search。不要把含其他按钮的整行标成 search-box，也不要把遮罩和图片预览层标成 panel。
 
 共享规则在 src/look/paperTemplate.css。芙芙的配色、猫咪和纸张素材映射在 src/look/fufuSurfaces.css 与 src/look/fufuPalette.ts。聊天头像取景、贴纸动画和角色内容不属于通用模板。
+
+## 纸纹铺底
+
+在模板中把 `--stn-surface-grain` 设为可平铺的透明图片值。构建时 scripts/paperGrain.ts 为使用公共底色变量的单色 background 声明预留该层。未提供纸纹时保留原值。新增底色变量时在该文件登记，不必按页面枚举元素。带插画、渐变或手绘边缘的自绘背景应主动叠加纸纹。不要在颜色属性中填入图片。
+
+设置 `--stn-scheme: dark` 可以让原生表单使用深色。配合深色纸张时请同时设置浅色墨水和足够深的主按钮底色。
+
+## 共用控件
+
+手机纸张模板的按钮、模块目录和当前主题卡片共用 src/look/paperControls.css。旧页面的类名在这里接入，新页面直接用语义标记。星港原生和没有选择纸张模板的主题保留自己的界面。以下示例采用独立的纸片书签，不需要任何芙芙素材。
+
+```css
+:root {
+  --stn-action-edge: #ac9483;
+  --stn-action-border: 1px dashed var(--stn-action-edge);
+  --stn-bookmark-content: "";
+  --stn-bookmark: linear-gradient(145deg,#a4795a,#80523d);
+  --stn-bookmark-shape: polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);
+  --stn-bookmark-gap: 22px;
+  --stn-divider: linear-gradient(90deg,#ac9483,transparent) center/100% 1px no-repeat;
+}
+```
+
+- 在按钮上标记 `data-stn-action="primary"` 或 `data-stn-action="secondary"`。主操作沿用 `--stn-brush`，圆角由 `--stn-primary-radius` 控制，次操作用纸面和淡虚线。可用完整背景 `--stn-action-fill` 更换次操作底色。危险操作、开关和列表行保留各自的状态。
+- 一组平级操作用 `data-stn-part="paired-actions"` 包裹，每个直接子按钮标记 `data-stn-action="paired"`。分组标题用 `data-stn-part="group-title"`。
+- 重点分区使用 `<Section title="当前配置" bookmark>…</Section>`，标题会为书签留空。自绘卡片在外层标记 `data-stn-bookmark="current"`，首行左侧为 `var(--stn-bookmark-gap,0px)` 留空。默认不画书签。
+- 模块入口按 `data-module` 区分。可用 `[data-module="regex"] { --stn-module-display: block; --stn-module-art: url(...); }` 替换单项插画。未提供插画时保留文字。分组按 `data-group` 区分，芙芙的具体图标和爱心线映射见 src/look/fufuModules.css。
+- 验证时切换浅色、深色和原生，检查 320、361、430 像素宽度以及 600 像素边界。抽屉和弹窗会挂到 body 下，避免把主题变量只定义在某一页的容器里。

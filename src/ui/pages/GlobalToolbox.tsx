@@ -1,6 +1,7 @@
 import { ThemeShop } from './ThemeShop';
-import { paperId,setPaper } from '../../look/fufuPalette';
-import { fufuActive, policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
+import { openCurrent, resetCurrent } from '../current/navigation';
+import { fufuReady, paperId,setPaper } from '../../look/fufuPalette';
+import { customPaperLayout, fufuActive, policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
 import { floorOn, setFloorOn, timestampsOn, setTimestampsOn, timerOn, setTimerOn, tokensOn, setTokensOn, usageTick } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
@@ -85,6 +86,7 @@ import {
   globalTab,
   goBack,
   openDetail,
+  openView,
   openStarPortPersonaWeaver,
   openStarPortPreset,
   openStarPortWardrobe,
@@ -1458,7 +1460,7 @@ function BackupPage() {
     <div class="stn-page">
       <div class="stn-page-cols">
         <div class="stn-page-group">
-          <Section title="导出和导入">
+          <Section title="导出和导入" bookmark>
             <small class="stn-muted">导出工具箱设置，用于备份或换电脑。文件包含角色卡来源、说明、专用设置，以及预设、世界书和插件的备注。</small>
             <div class="stn-row">
               <button type="button" class="stn-btn stn-btn-primary" onClick={() => exportArchive()}>导出</button>
@@ -1826,12 +1828,18 @@ function LooksPage() {
   };
 
   const canOpenCurrent = !builtIn && !!cur && themeByName.has(cur);
+  const journal = fufuReady.value || customPaperLayout.value;
+  const profilesButton = (
+    <button type="button" class={journal ? 'stm-paper-profiles' : 'stn-btn stn-btn-small'} onClick={() => setProfilesOpen(true)}>
+      方案{savedProfiles.length > 0 ? ` (${savedProfiles.length})` : ''}{journal && <span aria-hidden="true"> ›</span>}
+    </button>
+  );
   const currentHeroCard = (
     <section class="stm-flat-card stm-look-hero-card">
       <div class="stm-lib-card-head">
         <div class="stm-lib-card-title-wrap">
           <h3 class="stm-lib-card-title">当前使用</h3>
-          <Tag tone="accent">正在生效</Tag>
+          {!journal && <Tag tone="accent">正在生效</Tag>}
         </div>
         <div class="stm-lib-card-acts">
           {list.length > 1 && (
@@ -1843,18 +1851,19 @@ function LooksPage() {
               disabled={rollingTheme}
               onClick={() => void rollRandomTheme()}
             >
-              <i class={`fa-solid fa-dice ${rollingTheme ? 'fa-spin' : ''}`} aria-hidden="true" />
+              {journal ? <svg class={rollingTheme ? 'fa-spin' : ''} width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <g transform="rotate(-20 11 13)"><rect x="3" y="5" width="16" height="16" rx="4"/><path stroke-width="2.8" stroke-linecap="round" d="M7 9h.01M11 13h.01M15 17h.01"/></g>
+                <path d="M19 1v6m-3-3h6"/>
+              </svg> : <i class={`fa-solid fa-dice ${rollingTheme ? 'fa-spin' : ''}`} aria-hidden="true" />}
             </button>
           )}
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => setProfilesOpen(true)}>
-            方案{savedProfiles.length > 0 ? ` (${savedProfiles.length})` : ''}
-          </button>
+          {!journal && profilesButton}
           <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('settings')}>
             原生设置 ↗
           </button>
         </div>
       </div>
-      <div class="stm-look-hero-box">
+      <div class="stm-look-hero-box" data-stn-bookmark={journal ? 'current' : undefined}>
         <span class="stm-look-hero-art" style={{ background: builtIn ? curLook.preview.canvas : 'var(--g3)' }}>
           <span class="stm-look-hero-lines">
             <i style={{ background: builtIn ? curLook.preview.text : 'var(--t1)' }} />
@@ -1863,22 +1872,26 @@ function LooksPage() {
           </span>
         </span>
         <div class="stm-look-hero-main">
-          <div class="stm-look-hero-name">{builtIn ? curLook.label : (cur || '酒馆默认')}</div>
+          <div class="stm-look-hero-name">{journal && fufuReady.value && cur ? cur.split('·')[0].trim() : builtIn ? curLook.label : (cur || '酒馆默认')}</div>
           <div class="stm-look-hero-sub">
-            <span>{builtIn ? LOOK_NAME : '第三方界面主题'}</span>
+            <span>{journal && fufuReady.value && cur ? (cur.split('·')[1]?.trim() || '手账主题') : builtIn ? LOOK_NAME : '第三方界面主题'}</span>
+            {journal && canOpenCurrent && <button type="button" class="stm-paper-info" aria-label={`查看「${cur}」主题详情`} onClick={() => openThemePick(cur)}>详情 ›</button>}
           </div>
         </div>
-        <div class="stm-look-hero-jumps">
-          {canOpenCurrent && (
+        {journal && profilesButton}
+        <div class="stm-look-hero-jumps" data-stn-part={journal ? 'paired-actions' : undefined}>
+          {!journal && canOpenCurrent && (
             <button type="button" class="stn-btn stn-btn-small stm-look-hero-detail" aria-label={`查看「${cur}」主题详情`}
               onClick={() => openThemePick(cur)}>
               查看详情
             </button>
           )}
           <button type="button" class="stn-btn stn-btn-small" onClick={() => setTopTab('style')}>
+            {journal && <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 16 17 3Q20 1 22 6L9 19 3 21ZM14 6l5 5M4 16l5 3"/></svg>}
             调整样式
           </button>
           <button type="button" class="stn-btn stn-btn-small" onClick={() => setTopTab('layout')}>
+            {journal && <GridFourIcon size={16} />}
             调整布局
           </button>
         </div>
@@ -3026,6 +3039,13 @@ function GlobalTabsAllDrawer({
   onOpenManage: () => void;
   onClose: () => void;
 }) {
+  const journal = fufuReady.value || customPaperLayout.value;
+  function pickCurrent(id: 'card'|'flow'|'all'|'find') {
+    if (!resetCurrent()) return;
+    onClose();
+    openView(id === 'flow' ? 'flow' : 'card');
+    if (id === 'all' || id === 'find') openCurrent({id});
+  }
   const [box, setBox] = useState<{ top: number; left: number; width: number; scrimTop: number } | null>(null);
 
   useEffect(() => {
@@ -3085,7 +3105,7 @@ function GlobalTabsAllDrawer({
     <div class="stn-scope stm-gtab-drawer-layer" onClick={onClose}>
       <div class="stm-gtab-drawer-scrim" style={{ top: `${box.scrimTop}px` }} />
       <div
-        class="stm-gtab-drawer"
+        class="stm-gtab-drawer" data-stn-part="drawer" data-journal={journal || undefined}
         role="dialog"
         aria-label="全部模块"
         style={{
@@ -3096,26 +3116,41 @@ function GlobalTabsAllDrawer({
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {journal && <header class="stm-paper-index-head">
+          <strong>全部模块</strong>
+          <button type="button" onClick={onClose} aria-label="关闭全部模块">
+            <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>
+          </button>
+        </header>}
         <div class="stm-gtab-drawer-scroll">
           {visibleGroups.map((g) => (
-            <div key={g.id} class="stm-gtab-cat-block">
-              <div class="stm-gtab-cat-title">{g.label}</div>
+            <div key={g.id} class="stm-gtab-cat-block" data-group={g.id}>
+              <div class="stm-gtab-cat-title" data-stn-part="group-title">{g.label}</div>
               <div class="stm-gtab-cat-grid">
                 {g.tabs.map((t) => (
                   <button
                     key={t}
-                    type="button"
+                    type="button" data-module={t} aria-current={cur === t ? 'page' : undefined}
                     class={`stm-gtab-mod-chip ${cur === t ? 'active' : ''}`}
                     onClick={() => onPick(t)}
                   >
-                    {GLOBAL_TAB_LABELS[t]}
+                    {journal && <i class="stm-paper-module-art" aria-hidden="true" />}{GLOBAL_TAB_LABELS[t]}
                   </button>
                 ))}
                 {g.id==='create' && !Object.values(GLOBAL_TAB_LABELS).some(v=>String(v)==='星撰') &&
-                 <button type="button" class="stm-gtab-mod-chip" disabled title="暂未开放" data-side-art="星撰" style={{opacity:.56}}><i class="fa-solid fa-feather" /> 星撰 <small>暂未开放</small></button>}
+                 <button type="button" class="stm-gtab-mod-chip" disabled title="暂未开放" data-side-art="星撰" data-module="write" style={{opacity:.56}}>{journal ? <i class="stm-paper-module-art" aria-hidden="true" /> : <i class="fa-solid fa-feather" />} 星撰 <small>暂未开放</small></button>}
               </div>
             </div>
           ))}
+          {journal && <div class="stm-gtab-cat-block" data-group="chat">
+            <div class="stm-gtab-cat-title" data-stn-part="group-title">当前对话</div>
+            <div class="stm-gtab-cat-grid">
+              {([['card','本卡'],['flow','数据'],['all','全部设置'],['find','找功能']] as const).map(([id,label]) =>
+                <button key={id} type="button" class="stm-gtab-mod-chip" data-module={id} onClick={() => pickCurrent(id)}>
+                  <i class="stm-paper-module-art" aria-hidden="true" />{label}
+                </button>)}
+            </div>
+          </div>}
         </div>
 
         <div class="stm-gtab-drawer-foot">

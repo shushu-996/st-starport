@@ -169,7 +169,7 @@ export function GeneralSettingsPage({
     <div class="stn-page">
       <div class="stn-page-cols">
         <div class="stn-page-group">
-          <Section title="快捷入口设置" hint="管理星港布局、输入栏和酒馆原生入口">
+          <Section bookmark title="快捷入口设置" hint="管理星港布局、输入栏和酒馆原生入口">
             <CheckRow
               label="三栏界面"
               detail="开启星港三栏布局，关闭后切回酒馆原版界面。"

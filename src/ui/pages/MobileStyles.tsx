@@ -189,7 +189,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
     return source === filter;
   }) : [];
   const inspect = () => {close(); onInspect();};
-  return <section class="ms-styles">
+  return <section class="ms-styles" data-stn-bookmark="current">
     <header>
       <button type="button" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
         <b>画风预设</b>{!expanded && <small>{current.name}</small>}

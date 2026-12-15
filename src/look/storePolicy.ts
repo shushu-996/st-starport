@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals';
 
+// Custom paper packages share the mobile layout without loading Fufu assets.
+export const customPaperLayout = signal(false);
 export const selectedPaperTheme=signal('');
 export const fufuActive = signal(false);
 export const pauseAvatars = signal(false);

@@ -4,7 +4,7 @@ import { appliedCardTheme } from './cardLook';
 import { ctx, settings } from '../st/st';
 import { shellOn, setShellEnabled } from '../shell/Shell';
 import { applyBigAvatarToDom } from '../tools/studio/themeStudio';
-import { registerShellGate, policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
+import { customPaperLayout, registerShellGate, policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
 
 export function installStorePolicy(){
   registerShellGate(()=>{
@@ -22,7 +22,7 @@ export function installStorePolicy(){
     const name=card || currentStTheme();
     const builtin=lookShown();
     const enabled=shellOn.value;
-    untracked(()=>{
+    return untracked(()=>{
       const selected=document.querySelector<HTMLSelectElement>('#themes')?.selectedOptions[0];
       const native=selected?.dataset.themeSource==='builtin' && (selected.dataset.themeName||selected.value)===name;
       const next=policy(name,builtin,settings(),!!card || (!native && (selected?.dataset.themeSource==='user' || stThemeHasCss())));
@@ -46,6 +46,12 @@ export function installStorePolicy(){
         pauseThoughts.value=next.thought;
         document.getElementById('chat')?.dispatchEvent(new Event('stm-thought-apply'));
       }
+      const media=paper && !next.fufu && enabled && typeof matchMedia==='function'
+        ? matchMedia('(max-width:600px)') : null;
+      const syncLayout=()=>{ customPaperLayout.value=!!media?.matches };
+      syncLayout();
+      media?.addEventListener('change',syncLayout);
+      return ()=>media?.removeEventListener('change',syncLayout);
     });
   });
 }

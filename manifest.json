@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.245.js",
-  "css": "dist/style-3.5.11-test.245.css",
+  "js": "dist/entry-3.5.11-test.246.js",
+  "css": "dist/style-3.5.11-test.246.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.245",
+  "version": "3.5.11-test.246",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙统一手机纸纹、钢笔搜索框和工作台图标，补齐右栏子页与悬浮盘。书架按可见名字排版，照片优先保留头部。思考纸随配色，输入区上沿渐隐。"
+  "stn_whats_new": "芙芙重绘毛线球，统一纸纹、虚线按钮和猫爪书签。全部模块恢复插画分组，当前主题的方案、样式、布局分区显示。"
 }

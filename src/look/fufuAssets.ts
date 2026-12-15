@@ -1,4 +1,4 @@
-import {fufuReady,tintWrap,paintBrush,noteArt} from './fufuPalette';
+import {fufuReady,tintWrap,paintBrush,noteArt,cottonGrain,papers} from './fufuPalette';
 // Keep the plain WebP declarations usable even without the Starport runtime.
 const plain = /--fv-(\w+):url\((data:image\/webp;base64,[\w+/=]+)\)/g;
 const tinted = /--fv-(\w+):url\("(data:image\/svg\+xml,[^"]*?)(data:image\/webp;base64,[\w+/=]+)([^"]*)"\);/g;
@@ -77,11 +77,13 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   const choice=root.dataset.fufuPaper||'';
   const keys=values.getPropertyValue('--ff-asset-keys').trim().split(/\s+/);
   const updates:[string,string][]=[];
-  for(const part of ['punch','looseleaf'] as const){
+  for(const part of ['punch','looseleaf','strip'] as const){
    const prop='--draw-'+part;
    const art=noteArt(values.getPropertyValue(prop).trim(),choice,part);
-   if(art)updates.push([prop,art]);
+   if(art)updates.push([part==='strip'?'--ff-strip-edge':prop,art]);
   }
+  const grain=cottonGrain(values.getPropertyValue('--fv-cotton').trim(),papers[choice]?.base===4);
+  if(grain)updates.push(['--ff-cotton-grain',grain]);
   const brush=paintBrush(values.getPropertyValue('--fv-paint'),choice);
   if(brush)updates.push(['--fv-paint',brush]);
   for(const key of keys.slice(0,128)){

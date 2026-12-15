@@ -40,7 +40,7 @@ export function MobileVoiceControls({ cfg }: { cfg: TtsConfig }) {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   };
-  return <div class="sp-v-card sp-v-status">
+  return <div class="sp-v-card sp-v-status" data-stn-bookmark="current">
     <div class="sp-v-between">
       <button type="button" role="switch" aria-checked={cfg.enabled} class="sp-v-switch"
         onClick={() => updateTtsConfig({ enabled: !cfg.enabled })}>

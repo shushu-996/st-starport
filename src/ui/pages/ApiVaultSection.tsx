@@ -167,7 +167,7 @@ export function ApiVaultSection(props: VaultProps) {
       </button>}
     </div>}
     {!libraryOnly && (chat ? <div class="stm-api-v5-card">
-      <div class="stm-api-v5-live">
+      <div class="stm-api-v5-live" data-stn-bookmark="current">
         <Plug active />
         <div class="stm-api-v5-info">
           <b>{readOnlyLive?.api || active?.name || live.meta.label}</b>
@@ -203,7 +203,7 @@ export function ApiVaultSection(props: VaultProps) {
       <header class="stm-api-v5-between stm-api-v5-library-head">
         <span><strong>{chat ? '酒馆连接库' : `Luker ${MODE_NAMES[mode]}配置`}</strong> <small>{entries.length} 条</small></span>
         <div class="stm-api-v5-actions">
-          {chat && <button type="button" onClick={scan} disabled={!writable || busy}>⚡ 扫描导入</button>}
+          {chat && <button type="button" onClick={scan} disabled={!writable || busy}><span class="stm-api-scan-mark" aria-hidden="true">⚡ </span>扫描导入</button>}
           <button type="button" aria-pressed={editingList} disabled={!writable || busy} onClick={() => {
             setEditingList(!editingList); setSelected([]);
           }}>{editingList ? '完成' : '整理'}</button>

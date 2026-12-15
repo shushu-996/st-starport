@@ -1,4 +1,5 @@
 import {signal} from '@preact/signals';
+import yarn from './fufuYarn.webp';
 
 export const inks=['海盐蓝','莓果粉','松叶绿','丁香紫','月夜蓝'];
 // The theme package provides five sets of drawings. Preserve those originals
@@ -39,14 +40,7 @@ export function setPaper(doc:Document,id:string,save=true){
  root.style.setProperty('--ff-paper-lens',pen(22,22,p.ink,'<path stroke-width="1.7" d="M10 2C.5 1 .1 16 9.6 16C19 16.4 19.5 2 10 2M15 14L20 19.5"/>'));
  // Keep the wound ball and the paw prints at a fixed aspect ratio. Only
  // the thread connecting them can stretch with the available panel width.
- root.style.setProperty('--ff-paper-ball',pen(60,38,p.ink,`
-  <g stroke-width="1.55" stroke-linejoin="round">
-   <path d="M36 28q9 10 15 2c5-8-6-7-3 0q3 5 10-.5"/>
-   <circle cx="23" cy="18.5" r="16.7" fill="${p.paper}"/>
-   <circle cx="23" cy="18.5" r="15.7" fill="${p.accent}" opacity=".2" stroke="none"/>
-   <path d="M9 10Q21 13 26 27M7 14Q16 16 23 30M6.5 19Q15 22 19 33M8 24Q12 26 14 31M13 11Q17 4 22 2M17 13Q23 4 29 3M20 16Q27 7 34 6M23 20Q30 11 37 10M16 32Q23 21 39 14M21 35Q30 23 40 20M28 34Q33 28 38 26"/>
-   <path d="M10 8Q15 3 19 3" stroke="${p.paper}" stroke-width="2.1"/>
-  </g>`));
+ root.style.setProperty('--ff-paper-ball',yarnArt(choice));
  root.style.setProperty('--ff-paper-string',pen(196,26,p.ink,'<path d="M1 13C17 12 24 4 32 13C41 24 21 24 27 13C34 2 52 22 81 15S117 9 138 14S168 18 168 10C168 1 151 10 161 14S184 13 195 13"/>'));
  root.style.setProperty('--ff-paper-paw',pen(24,24,p.ink,`
   <g stroke-width="1.35" fill="${p.paper}" transform="rotate(-10 12 12)">
@@ -84,12 +78,27 @@ const pigment:Record<string,number[]>={
  warm:[1,.62,.29],peach:[1,.44,.25],pomegranate:[1,.05,.2],frost:[.29,.72,.86],moonmist:[.34,.4,1],
  light:[.2,.54,.86],
 };
+// The new yarn has only blue pigment, so the whole image can use one matrix.
+// Keep the original navy contour, grain and transparent margins at every size.
+const yarnPigment:Record<string,number[]> = {
+ ...pigment, sage:[0,.78,.54], sakura:[1,0,.36], lilac:[.45,0,1],
+ dark:[.08,.58,1], twilight:[.67,.17,.94],
+};
+function inkMatrix(rgb:number[],gain=1){
+ const channels=rgb.flatMap(a=>[+(gain*(1-a)).toFixed(3),0,+(gain*a).toFixed(3),0,0]);
+ return [...channels,0,0,0,1,0].join(' ');
+}
+function yarnArt(choice:string){
+ const rgb=yarnPigment[choice];
+ if(!rgb)return 'url("'+yarn+'")';
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="192" height="128" viewBox="0 0 192 128"><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix values="${inkMatrix(rgb)}"/></filter><image width="192" height="128" filter="url(#ink)" xlink:href="YARN"/></svg>`;
+ return 'url("data:image/svg+xml,'+encodeURIComponent(svg).replace('YARN',yarn)+'")';
+}
 export function tintWrap(wrap:string,choice:string,key:string){
  const rgb=pigment[choice];
  if(!rgb)return wrap;
  const gain=key==='paint' ? .76 : 1;
- const channels=rgb.flatMap(a=>[+(gain*(1-a)).toFixed(3),0,+(gain*a).toFixed(3),0,0]);
- const matrix=encodeURIComponent([...channels,0,0,0,1,0].join(' '));
+ const matrix=encodeURIComponent(inkMatrix(rgb,gain));
  return wrap.replace(/values%3D%22[0-9.%-]+%22%20result%3D%22ink%22/,'values%3D%22'+matrix+'%22%20result%3D%22ink%22');
 }
 
@@ -110,7 +119,7 @@ export function paintBrush(value:string,choice:string){
 
 // Reuse the exported SVG paths. Only the stationery colours change, never
 // portraits, character markup, or the warm colours in the kitten paintings.
-export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'){
+export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'){
  const src=raw.match(/^url\(["']?data:image\/svg\+xml;base64,([\w+/=]+)["']?\)$/)?.[1];
  if(!src||src.length>12000||!Object.hasOwn(papers,id))return '';
  const {paper,accent,base}=papers[id];
@@ -121,9 +130,27 @@ export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'){
  const colors=part==='punch'?[shade(.30),paper,base===4?paper:'#ffffff',shade(.35)]:[shade(.49)];
  try{
   const svg=atob(src);
+  if(part==='strip'){
+   // The downloaded strip contains two hand-drawn strokes around an opaque
+   // fill. Keep the original as a silhouette and paint only the strokes here.
+   const edge=svg.replace(/fill="#[a-f0-9]{6}"/gi,'fill="none"')
+    .replace(/stroke="#[a-f0-9]{6}"/gi,'stroke="'+shade(base===4 ? .56 : .74)+'"');
+   return 'url("data:image/svg+xml;base64,'+btoa(edge)+'")';
+  }
   const slots=Array.from(new Set(svg.match(/#[\da-f]{6}\b/gi)));
   if(!slots.length||slots.length>colors.length)return '';
   const painted=svg.replace(/#[\da-f]{6}\b/gi,c=>colors[slots.indexOf(c)]);
   return 'url("data:image/svg+xml;base64,'+btoa(painted)+'")';
  }catch{return ''}
+}
+
+// A single reusable transparent tile from the actual packaged cotton. Its
+// luminance becomes opacity so the fibres do not hide the selected paper tone.
+export function cottonGrain(value:string,night:boolean){
+ const image=value.match(/^url\(["']?(data:image\/webp;base64,[\w+/=]+)["']?\)$/)?.[1];
+ if(!image)return '';
+ const rgb=night?[.96,.90,.85]:[.34,.20,.13];
+ const matrix=rgb.map(c=>'0 0 0 0 '+c).join(' ')+(night?' 0 -1.8 0 0 1.76':' 0 -1.68 0 0 1.65');
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="480" height="480" viewBox="0 0 480 480"><filter id="grain" color-interpolation-filters="sRGB"><feColorMatrix values="${matrix}"/></filter><image width="480" height="480" filter="url(#grain)" xlink:href="COTTON"/></svg>`;
+ return 'url("data:image/svg+xml,'+encodeURIComponent(svg).replace('COTTON',image)+'")';
 }

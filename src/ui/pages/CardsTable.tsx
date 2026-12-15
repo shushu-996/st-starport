@@ -422,7 +422,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
       <div class="stn-page stn-ct stn-ct-mobile">
         <div class="stn-ct-mobile-content" inert={drawerOpen}>
           {popup && <div class="stn-ct-pop-scrim" onClick={() => setPopup(null)} />}
-          <div class="stn-ct-mobile-tools">
+          <div class="stn-ct-mobile-tools" data-stn-bookmark="current">
             <div class="stn-ct-mobile-toolbar">
               <button type="button" class="stn-ct-trigger stn-ct-folder-trigger" aria-expanded={popup === 'folders'} onClick={() => setPopup(popup === 'folders' ? null : 'folders')}>
                 <i class="fa-solid fa-folder" aria-hidden="true" />

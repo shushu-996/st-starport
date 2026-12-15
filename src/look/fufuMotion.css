@@ -28,14 +28,15 @@
  }
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details){
   &>summary{display:flex;align-items:center;position:relative;list-style:none}
+  &>summary:before{width:37.5px!important;height:25px!important;top:8px!important;left:27px!important}
   & .stm-fold-bar{display:flex!important;align-items:center;flex:1;gap:0!important;min-width:0;font:16px/1.4 var(--ff-hand)!important;color:var(--ff-ink)!important}
   & .stm-fold-text{letter-spacing:.035em;white-space:nowrap;font-variant-numeric:tabular-nums}
   & .stm-fold-bar>time{margin-left:auto!important}
   &:is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{
-   animation:stmFufuRoll 1.25s ease-in-out infinite alternate!important;clip-path:circle(10.9px at 13.3px 10.5px);transform-origin:13.3px 10.5px;z-index:2
+   animation:stmFufuRoll 1.25s ease-in-out infinite alternate!important;clip-path:circle(10.75px at 12.8px 12.6px);transform-origin:12.8px 12.6px;z-index:2
   }
   &:is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{
-   display:block!important;content:"";position:absolute;left:34px;top:23px;width:36px;height:8px;
+   display:block!important;content:"";position:absolute;left:34px;top:24px;width:34px;height:8px;
    background:var(--ff-ink);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 4Q6 1 13 4T25 4C31 -1 21 0 24 5Q27 8 31 4' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") center/100% 100% no-repeat;transform-origin:right center;animation:stmFufuThread 1.25s ease-in-out infinite alternate;pointer-events:none
   }
  }
@@ -65,7 +66,7 @@
   }
   & #sheld #chat::after{content:"";flex:0 0 14px;pointer-events:none}
   & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think):not(:has(.reasoning_edit_textarea)){
-   background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--draw-fiber),var(--ff-note)!important;
+   background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--ff-stock),var(--ff-note)!important;
    background-blend-mode:normal,normal,normal!important;
    filter:drop-shadow(0 1px 1px color-mix(in srgb,var(--ff-ink) 12%,transparent))!important;
    box-shadow:none!important;
@@ -81,10 +82,10 @@
   & #chat .mes .mes_block>.stn-mes-meta{background:none!important;box-shadow:none!important;border:0!important;width:100%}
   & :is(#sheld,.ff-feed){background:var(--ff-page)!important}
   & :is(#chat,#form_sheld,#send_form){background:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
-  & #send_form #nonQRFormItems:has(#send_textarea){filter:none!important;background:var(--draw-fiber),var(--ff-note)!important}
+  & #send_form #nonQRFormItems:has(#send_textarea){filter:none!important;background:var(--ff-stock),var(--ff-note)!important}
   & #chat .mes .mes_block>.ch_name .name_text{
    filter:none!important;
-   &:before{background:var(--draw-fiber),var(--ff-note)!important}
+   &:before{background:var(--ff-stock),var(--ff-note)!important}
   }
   & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think):not(:has(.reasoning_edit_textarea)){
    filter:none!important;border-image:none!important;

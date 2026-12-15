@@ -4067,7 +4067,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
         />
       </MemoryWindow>}
 
-      <section class="stm-mem-card mem-options" aria-label="星忆常用设置">
+      <section class="stm-mem-card mem-options" data-stn-bookmark="current" aria-label="星忆常用设置">
         <div class="mem-heading"><b>记忆模型 <MemoryLesson ids={[15]} label="?" /></b>
           <button class="mem-help" type="button" onClick={()=>setSettingsGuideOpen(v=>!v)}>{settingsGuideOpen?'收起新手指南':'新手指南'}</button>
         </div>
@@ -6035,7 +6035,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
       <div class="stm-mem-root">{dreamWindow}{exclusionWindow}{results}{questionHost.dialog}
         {subTab==='settings' ? <StarMemSettingsSection openDream={()=>setPanel('dream')} /> : subTab!=='manage' ? archiveWorkspace :
           !chatKey || !archive ? <Empty>请先打开角色或群聊对话。</Empty> : <>
-            <section class="stm-mem-card mem-management">
+            <section class="stm-mem-card mem-management" data-stn-bookmark="current">
               <div class="mem-management-title"><b>整理记忆</b><MemoryLesson ids={[12,7,13,5,6,14,25,26]} label="?"/></div>
               <div class="mem-stats"><span><b>{archive.timeline.length}</b> 事件</span><span><b>{charCount}</b> 人物</span><span><b>{archive.snapshots.length}</b> 快照</span></div>
               <div class="mem-usage">
