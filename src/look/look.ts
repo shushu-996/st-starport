@@ -453,7 +453,7 @@ async function warnThirdParty(name: string): Promise<boolean> {
   if (t && !themeHasCss(t)) return true; // 只换颜色的主题不会和布局打架
   const c = ctx();
   if (!c.Popup || !c.POPUP_TYPE) return true;
-  const popup = new c.Popup(`<h3>换成「${escHtml(name)}」？</h3><p>${WARN}</p><p>${LOOK_COPY.recommend}随时可以在「全局工具箱 › 美化」里换回来。</p>`, c.POPUP_TYPE.CONFIRM, '', {
+  const popup = new c.Popup(`<h3 class="stm-confirm-message">换成「${escHtml(name)}」？</h3><p>${WARN}</p><p>${LOOK_COPY.recommend}随时可以在「全局工具箱 › 美化」里换回来。</p>`, c.POPUP_TYPE.CONFIRM, '', {
     okButton: '换过去', cancelButton: '取消', customInputs: [{ id: 'stn_theme_warn_off', label: '以后不再提醒' }],
   });
   const res = await popup.show();

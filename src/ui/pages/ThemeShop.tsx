@@ -1,3 +1,4 @@
+import {fufuReady} from '../../look/fufuPalette';
 import {compactFufu} from '../../look/fufuAssets';
 import { useEffect,useState,useRef } from 'preact/hooks';
 import { base,mirror,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
@@ -50,6 +51,11 @@ export function ThemeShop(){
   if(installed){
    setMessage('正在启用「'+name+'」…');
    if(!await activateShopTheme(name,check)){setMessage('已取消启用。');return}
+   if(t.id==='fufu'&&!lookSuspended.peek()&&!lookOverride.peek()){
+    if(!window.matchMedia('(max-width:600px)').matches){setMessage('已选中芙芙。请在宽度不超过 600px 的手机三栏界面查看。');return}
+    for(let i=0;i<25&&!fufuReady.peek();i++)await new Promise(resolve=>setTimeout(resolve,100));
+    if(!fufuReady.peek()){setMessage('已选中主题，但手账样式尚未加载。可点「重新启用」重试。');return}
+   }
    setMessage(lookSuspended.peek()||lookOverride.peek()?'全局主题已切换，当前角色仍有单独绑定的美化。':'已启用「'+name+'」。关闭商店即可查看。');
    return;
   }
@@ -69,7 +75,7 @@ export function ThemeShop(){
   {!open&&<small role="status">{message||(busy?'正在处理…':'')}</small>}
   {items.map(t=><section key={t.id} class="stm-flat-card">
    <button class="stm-shop-row stm-shop-title" aria-expanded={open===t.id} onClick={()=>setOpen(open===t.id?'':t.id)}>
-    <span><b>{t.name}</b>{t.id==='fufu'&&<small>（推荐浅色模式使用）</small>}<small>{t.requiresThreeColumns?'仅适配三栏模式 · 手机布局':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><i class={'fa-solid fa-chevron-'+(open===t.id?'up':'down')} />
+    <span><b>{t.name}</b>{t.id==='fufu'&&<small>（推荐浅色模式使用）</small>}<small>{t.requiresThreeColumns?'仅适配三栏模式 · 手机布局':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={open===t.id?'M3 12 9 6 15 12':'M3 6 9 12 15 6'}/></svg>
    </button>
    {open===t.id&&<div>
     <div class="stm-shop-images">{t.previews.map((file,i)=><Preview key={file} file={file} index={i} zoom={setZoom}/>)}</div>
@@ -77,9 +83,12 @@ export function ThemeShop(){
      {!enabled&&<button class="stn-btn" onClick={()=>setShellEnabled(true)}>开启三栏</button>}</div>}
     <small role="status" style={{overflowWrap:'anywhere'}}>{message||(busy?'正在处理…':'')}</small>
     {t.variants.map(v=>{
-     const name=label(t,v),installed=stThemes.value.some(x=>x.name===name),isActive=installed&&currentStTheme()===name&&!lookShown()&&!busy;
+     const name=label(t,v),installed=stThemes.value.some(x=>x.name===name),selected=installed&&currentStTheme()===name&&!lookShown()&&!busy;
+     const covered=selected&&!!(lookSuspended.value||lookOverride.value);
+     const isActive=selected&&!covered&&(t.id!=='fufu'||fufuReady.value);
+     const wide=selected&&t.id==='fufu'&&!window.matchMedia('(max-width:600px)').matches;
      return <div class="stm-shop-row" key={v.file}><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
-      <button class="stn-btn stn-btn-primary" disabled={busy||isActive||(t.requiresThreeColumns&&!enabled)} onClick={()=>run(()=>install(t,v,installed))}>{isActive?'使用中':installed?'启用':'下载'}</button></div>
+      <button class="stn-btn stn-btn-primary" disabled={busy||isActive||covered||wide||(t.requiresThreeColumns&&!enabled)} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':wide?'仅手机显示':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button></div>
     })}
    </div>}
   </section>)}

@@ -1,9 +1,12 @@
+import {readMissingPaper} from './fufuRecovery';
+import {fufuActive,selectedPaperTheme} from './storePolicy';
+import {loadPaper,clearPaper} from './fufuPalette';
+import './fufuSurfaces.css';
 import {mountFufuAssets} from './fufuAssets';
 import {decorateComposer} from './fufuMotion';
 import './fufuMotion.css';
 import './fufuSoft.css';
 import {effect} from '@preact/signals';
-import {fufuActive} from './storePolicy';
 
 type Pose='idle'|'typing'|'wait'|'happy'|'fail';
 export function petController(draw:(pose:Pose)=>void,hasDraft:()=>boolean){
@@ -36,9 +39,22 @@ export let pet:ReturnType<typeof petController>|undefined;
 export function installFufuPet(){
  effect(()=>{
   if(!fufuActive.value)return;
+  const name=selectedPaperTheme.value;
+  document.documentElement.setAttribute('data-stm-fufu','');
+  loadPaper(document);
+  const removeAssets=mountFufuAssets(document,()=>{
+   if(document.getElementById('stn-card-look')||document.getElementById('custom-style')?.getAttribute('media')==='not all')return Promise.resolve('');
+   return readMissingPaper(name);
+  });
+  return ()=>{
+   removeAssets();clearPaper(document);
+   document.documentElement.removeAttribute('data-stm-fufu');
+  };
+ });
+ effect(()=>{
+  if(!fufuActive.value)return;
   const form=document.getElementById('send_form'),input=document.querySelector<HTMLTextAreaElement>('#send_textarea');
   if(!form||!input)return;
-  const removeAssets=mountFufuAssets(document);
   const removeArt=decorateComposer(form,input);
   const previous=form.getAttribute('data-pose');
   const controller=petController(pose=>{
@@ -50,7 +66,7 @@ export function installFufuPet(){
   input.addEventListener('input',controller.input);
   return ()=>{
    input.removeEventListener('input',controller.input);
-   controller.dispose();pet=undefined;removeAssets();removeArt();
+   controller.dispose();pet=undefined;removeArt();
    if(previous!==null)form.setAttribute('data-pose',previous);
   };
  });

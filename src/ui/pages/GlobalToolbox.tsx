@@ -1,5 +1,6 @@
 import { ThemeShop } from './ThemeShop';
-import { policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
+import { paperId,setPaper } from '../../look/fufuPalette';
+import { fufuActive, policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
 import { floorOn, setFloorOn, timestampsOn, setTimestampsOn, timerOn, setTimerOn, tokensOn, setTokensOn, usageTick } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
@@ -1516,14 +1517,19 @@ function useThemes(): void {
 }
 
 function BuiltInLooksPicker() {
-  const active = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
+  const fufu=fufuActive.value;
+  const selectedId=fufu?paperId.value:lookId.value;
+  const active = LOOKS.find((l) => l.id === selectedId) ?? LOOKS[0];
   const p = active.preview;
-  const isUsingBuiltIn = lookOn.value;
+  const isUsingBuiltIn = !fufu && lookOn.value;
   // Keep one tab stop, including when the native theme is active.
-  const focusId = isUsingBuiltIn ? active.id : LOOKS[0].id;
+  const focusId = fufu || isUsingBuiltIn ? active.id : LOOKS[0].id;
   return (
     <div class="stn-look-picker">
-      <button
+      {fufu ? <div class="ff-palette-info">
+        <span>芙芙 · {active.label}</span>
+        <button type="button" onClick={()=>{void useBuiltInLook(active.id)}}>切回星港内置主题</button>
+      </div> : <button
         type="button"
         class={`stn-look-hero ${isUsingBuiltIn ? 'on' : ''}`}
         onClick={() => { void useBuiltInLook(active.id); }}
@@ -1548,11 +1554,11 @@ function BuiltInLooksPicker() {
           </span>
           <span class="stn-look-hero-desc">{active.desc}</span>
         </span>
-      </button>
+      </button>}
 
       <div class="stn-look-orbs" role="radiogroup" aria-label={`${LOOKS.length} 套主题配色`}>
         {LOOKS.map((l, index) => {
-          const on = isUsingBuiltIn && lookId.value === l.id;
+          const on = (fufu || isUsingBuiltIn) && selectedId === l.id;
           return (
             <button
               key={l.id}
@@ -1581,7 +1587,7 @@ function BuiltInLooksPicker() {
                 next?.click();
               }}
               title={`${l.label} · ${l.desc}`}
-              onClick={() => { void useBuiltInLook(l.id); }}
+              onClick={() => { if(fufu)setPaper(document,l.id);else void useBuiltInLook(l.id); }}
             >
               <span class="stn-look-orb" style={{ background: l.preview.panel }}>
                 <span class="stn-look-orb-half" style={{ background: l.preview.canvas }} />
@@ -1883,7 +1889,7 @@ function LooksPage() {
   const builtInCard = (
     <section class="stm-flat-card stm-builtin-looks-card">
       <div class="stm-lib-card-head">
-        <h3 class="stm-lib-card-title">主题配色</h3>
+        <h3 class="stm-lib-card-title">{fufuActive.value?'芙芙配色':'主题配色'}</h3>
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店 ›</button>
       </div>
       <BuiltInLooksPicker />
@@ -2123,8 +2129,8 @@ function LooksPage() {
           {layoutTab === '消息外观' && <>
             <section class="stm-flat-card">
               <h3 class="stm-lib-card-title">第三方主题兼容</h3>
-              <small>仅暂停星港的美化，切回原生配色后恢复。芙芙的手账保留专用样式。</small>
-              <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'使用普通第三方主题时生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
+              <small>仅暂停星港的美化，切回原生配色后恢复。芙芙保留手账相框和专用思考样式。</small>
+              <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'使用第三方主题时生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
             </section>
             <div class="stm-rsp-scope-seg">{['大头像','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>

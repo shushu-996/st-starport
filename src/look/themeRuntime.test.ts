@@ -21,7 +21,10 @@ it('restores both preferences on return, including after an opt-out and Fufu',as
  built.value=true;expect(pauseThoughts.value).toBe(false);
  name.value='芙芙的手账 · 清晰版';built.value=false;
  expect([on.value,fufuActive.value,pauseAvatars.value,pauseThoughts.value]).toEqual([true,true,false,false]);
+ prefs.pauseExternalAvatar=true;policyTick.value++;
+ expect([pauseAvatars.value,pauseThoughts.value]).toEqual([true,false]);
  document.documentElement.dataset.fufuInk='松叶绿';built.value=true;expect(fufuActive.value).toBe(false);expect(document.documentElement.dataset.fufuInk).toBeUndefined();
- expect(prefs).toEqual({pauseExternalAvatar:false,pauseExternalThought:true});
+ expect(pauseAvatars.value).toBe(false);
+ expect(prefs).toEqual({pauseExternalAvatar:true,pauseExternalThought:true});
  vi.unstubAllGlobals();
 });

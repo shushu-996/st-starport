@@ -4,7 +4,7 @@ import { appliedCardTheme } from './cardLook';
 import { ctx, settings } from '../st/st';
 import { shellOn, setShellEnabled } from '../shell/Shell';
 import { applyBigAvatarToDom } from '../tools/studio/themeStudio';
-import { registerShellGate, policy, policyTick, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
+import { registerShellGate, policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
 
 export function installStorePolicy(){
   registerShellGate(()=>{
@@ -31,6 +31,7 @@ export function installStorePolicy(){
         delete document.documentElement.dataset?.fufuInk;
         delete document.documentElement.dataset?.fufuHeader;
       }
+      selectedPaperTheme.value=next.fufu?name:'';
       fufuActive.value=next.fufu;
       if(next.fufu)document.dispatchEvent?.(new Event('stm-fufu-refresh'));
       if(next.fufu&&!enabled)setShellEnabled(true);

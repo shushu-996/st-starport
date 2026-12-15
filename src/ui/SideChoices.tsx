@@ -1,16 +1,5 @@
-import {createPortal} from 'preact/compat';
-export const inks=['海盐蓝','莓果粉','松叶绿','丁香紫','月夜蓝'];
-function inkKey(preview:boolean){return preview?'ff-demo.ink':'st-starport.ff.ink'}
-export function setInk(doc:Document,value:string,preview=true){
- doc.documentElement.dataset.fufuInk=inks.includes(value)?value:inks[0];
- try{doc.defaultView?.localStorage.setItem(inkKey(preview),value)}catch{}
-}
-export function loadInk(doc:Document,preview=true){
- try{doc.documentElement.dataset.fufuHeader=doc.defaultView?.localStorage.getItem(inkKey(preview)+'.header.v2')||'center'}catch{}
- let value=inks[0];
- try{value=doc.defaultView?.localStorage.getItem(inkKey(preview))||value}catch{}
- doc.documentElement.dataset.fufuInk=inks.includes(value)?value:inks[0];
-}
+import {createPortal} from "preact/compat";
+import {inks,originalPaper,setPaper} from '../look/fufuPalette';
 import { fufuActive } from '../look/storePolicy';
 import {cloneElement, isValidElement, toChildArray, type ComponentChildren, type VNode} from 'preact';
 import {useState,useEffect,useRef,useLayoutEffect} from 'preact/hooks';
@@ -53,6 +42,7 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
  const [tip,setTip]=useState('');
  const [header,setHeader]=useState('center');
  const [ink,setDraftInk]=useState(inks[0]);
+ const [changedInk,markInk]=useState(false);
  const [slot,setSlot]=useState<HTMLElement|null>(null);
  const anchor=useRef<HTMLSpanElement>(null);
  const modal=useRef<HTMLDialogElement>(null);
@@ -65,11 +55,6 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
  const wrappers=toChildArray(children);
  const raw=left?wrappers.flatMap(n=>isValidElement(n)?toChildArray((n as Node).props.children):[]):[...wrappers,...toChildArray(extra?.props.children)];
 
- useLayoutEffect(()=>{
-  if(preview)return;
-  loadInk(viewport.document,false);
-  return ()=>{if(!fufuActive.peek()){delete viewport.document.documentElement.dataset.fufuInk;delete viewport.document.documentElement.dataset.fufuHeader}};
- },[preview,viewport]);
  const active=mobile&&raw.every(n=>isValidElement(n)&&n.type==='button');
  const open=active&&visible&&draft!==null;
  useLayoutEffect(()=>{
@@ -96,11 +81,11 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
  const setDraft=lower?editStrip:setMain;
  function switchZone(value:boolean){zone(value);setQuery('');setTip('');setStars(false);modal.current?.querySelector('.ff-choice-scroll')?.scrollTo(0,0)}
  const ids=editing.map(e=>e.id);
- function start(){setHeader(viewport.document.documentElement.dataset.fufuHeader||"center");setDraftInk(viewport.document.documentElement.dataset.fufuInk||inks[0]);setTip('');setStars(false);setQuery('');switchZone(false);editStrip(strip.map(e=>e.id));setMain(selected.map(e=>e.id))}
+ function start(){markInk(false);setHeader(viewport.document.documentElement.dataset.fufuHeader||"center");setDraftInk(inks[originalPaper.indexOf(viewport.document.documentElement.dataset.fufuPaper||'seasalt')]||'');setTip('');setStars(false);setQuery('');switchZone(false);editStrip(strip.map(e=>e.id));setMain(selected.map(e=>e.id))}
  function save(){
-  setInk(viewport.document,ink,preview);
+  if(changedInk)setPaper(viewport.document,originalPaper[inks.indexOf(ink)]);
   viewport.document.documentElement.dataset.fufuHeader=header;
-  try{viewport.localStorage.setItem(inkKey(preview)+'.header.v2',header)}catch{}
+  try{viewport.localStorage.setItem('st-starport.ff.ink.header.v2',header)}catch{}
   function persist(k:string,v:string[]){
    remembered.set(k,v);
    try{localStorage.setItem(k,JSON.stringify(v))}catch{}
@@ -134,7 +119,7 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
    <header><strong>{left?'左栏':'右栏'}自选</strong><small>{ids.length} / {max}</small><button type="button" aria-label="取消" onClick={()=>setMain(null)}>×</button></header>
    {left&&<div class="ff-zones"><button type="button" aria-pressed={!lower} onClick={()=>switchZone(false)}>大图标 {draft?.length}/8</button><button type="button" aria-pressed={lower} onClick={()=>switchZone(true)}>下方纸带 {stripDraft.length}/5</button></div>}
    <div class="ff-choice-scroll">
-    <div class="ff-inks" aria-label="手账配色">{inks.map(n=><button type="button" key={n} aria-pressed={ink===n} onClick={()=>setDraftInk(n)}>{n}</button>)}</div>
+    <div class="ff-inks" aria-label="手账配色">{inks.map(n=><button type="button" key={n} aria-pressed={ink===n} onClick={()=>{markInk(originalPaper[inks.indexOf(n)]!==viewport.document.documentElement.dataset.fufuPaper);setDraftInk(n)}}>{n}</button>)}</div>
     <div class="ff-zones ff-header-options"><button type="button" aria-pressed={header==='center'} onClick={()=>setHeader('center')}>居中页眉</button><button type="button" aria-pressed={header==='row'} onClick={()=>setHeader('row')}>顶栏横排</button><button type="button" aria-pressed={header==='stack'} onClick={()=>setHeader('stack')}>日期放下方</button></div>
     {editing.map((e,i)=><div class="ff-picked-tool" key={e.id}>
      <i data-side-art={e.name}/><b>{e.name}</b>

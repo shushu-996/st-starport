@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.240.js",
-  "css": "dist/style-3.5.11-test.240.css",
+  "js": "dist/entry-3.5.11-test.242.js",
+  "css": "dist/style-3.5.11-test.242.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.240",
+  "version": "3.5.11-test.242",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复商店下载后原生主题列表未同步导致无法启用的问题。启用状态跟随酒馆确认，提示移到按钮旁。"
+  "stn_whats_new": "芙芙支持 12 色。修复聊天未铺满、旧大头像叠加、文字发光，统一世界书、预设、API、商店和更多菜单配色。补充启动时的样式恢复。"
 }

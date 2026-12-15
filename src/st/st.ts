@@ -234,7 +234,7 @@ export async function confirmBox(title: string, text: string, note: string, ok: 
 
 /** 按钮写会发生什么（「删除」「更新」），不用酒馆默认的「是 / 否」。 */
 export async function confirmText(title: string, text: string, ok: string, cancel = '取消'): Promise<boolean> {
-  return !!(await ctx().Popup?.show?.confirm?.(escHtml(title), escHtml(text), { okButton: ok, cancelButton: cancel }));
+  return !!(await ctx().Popup?.show?.confirm?.(escHtml(title), `<span class="stm-confirm-message">${escHtml(text)}</span>`, { okButton: ok, cancelButton: cancel }));
 }
 
 /** 让玩家填一行字（用酒馆自己的输入框弹窗）。取消返回 null，填的字去掉首尾空格。 */

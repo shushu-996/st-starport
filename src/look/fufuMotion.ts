@@ -1,9 +1,7 @@
 /** Only mounted while Fufu is selected. Position relative to the paper, not the full form. */
 export function decorateComposer(form:HTMLElement,input:HTMLTextAreaElement){
- const root=form.ownerDocument.documentElement;
  const paper=form.querySelector('#nonQRFormItems');
  const old=input.getAttribute('placeholder');
- root.setAttribute('data-stm-fufu','');
  input.placeholder='写点什么…';
  const sleep=form.ownerDocument.createElement('span');
  sleep.className='stm-fufu-zzz';
@@ -14,7 +12,6 @@ export function decorateComposer(form:HTMLElement,input:HTMLTextAreaElement){
  }
  paper?.append(sleep);
  return ()=>{
-  root.removeAttribute('data-stm-fufu');
   sleep.remove();
   if(input.placeholder==='写点什么…'){
    if(old===null)input.removeAttribute('placeholder');else input.placeholder=old;

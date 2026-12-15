@@ -1,3 +1,4 @@
+import {fufuReady,tintWrap,paintBrush} from './fufuPalette';
 // Keep the plain WebP declarations usable even without the Starport runtime.
 const plain = /--fv-(\w+):url\((data:image\/webp;base64,[\w+/=]+)\)/g;
 const tinted = /--fv-(\w+):url\("(data:image\/svg\+xml,[^"]*?)(data:image\/webp;base64,[\w+/=]+)([^"]*)"\);/g;
@@ -29,35 +30,91 @@ export function expandFufu(css:string){
 }
 
 // Read only the current palette. No scanning messages or watching the document tree.
-export function mountFufuAssets(doc:Document){
+export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  const root=doc.documentElement;
  const sheet=doc.createElement('style');
  sheet.textContent='html[data-stm-fufu]{}';
  doc.head.append(sheet);
  const rule=sheet.sheet?.cssRules[0] as CSSStyleRule|undefined;
- let frame=0;
+ const media=doc.defaultView!.matchMedia('(max-width:600px)');
+ let frame=0,closed=false,attempts=0,revision=0,reading=false;
+ const delays=[500,1200,3000];
+ let fallback:HTMLStyleElement|undefined;
+ let retry:ReturnType<typeof setTimeout>|undefined;
+ function removeFallback(){fallback?.remove();fallback=undefined}
+ function missing(){
+  return !getComputedStyle(root).getPropertyValue('--fv-hero').trim() ||
+    !getComputedStyle(doc.body).getPropertyValue('--ff-idle').trim();
+ }
+ async function restore(){
+  if(!recover||closed||reading||!media.matches||!missing())return;
+  reading=true;
+  attempts++;
+  const current=revision;
+  try{
+   const css=await recover();
+   if(!css||current!==revision||closed||!media.matches||!missing())return;
+   removeFallback();
+   fallback=doc.createElement('style');
+   fallback.textContent=css;
+   doc.head.insertBefore(fallback,doc.getElementById('custom-style')?.parentElement===doc.head?doc.getElementById('custom-style'):sheet);
+  }catch{ /* A host may not have the document ready at startup. */ }
+  finally{reading=false;if(!closed)schedule()}
+ }
  function paint(){
   if(!rule)return;
   rule.style.cssText='';
+  clearTimeout(retry);
+  const mobile=media.matches&&doc.body.matches('.stn-shell.stn-compact');
+  fufuReady.value=mobile&&!missing();
+  if(!mobile)return;
+  if(!fufuReady.peek()){
+   if(recover&&!reading&&attempts<delays.length)retry=setTimeout(restore,delays[attempts]);
+   return;
+  }
+  attempts=0;
   const values=getComputedStyle(root);
+  const choice=root.dataset.fufuPaper||'';
   const keys=values.getPropertyValue('--ff-asset-keys').trim().split(/\s+/);
   const updates:[string,string][]=[];
+  const brush=paintBrush(values.getPropertyValue('--fv-paint'),choice);
+  if(brush)updates.push(['--fv-paint',brush]);
   for(const key of keys.slice(0,128)){
    if(!/^\w+$/.test(key))continue;
+   if(key==='paint'&&brush)continue;
    const wrap=values.getPropertyValue('--ff-tint-'+key).trim();
    if(!/^"data:image\/svg\+xml,[^"]*__FF_IMAGE__[^"]*"$/.test(wrap))continue;
    const prop='--fv-'+key;
    const raw=values.getPropertyValue(prop).match(/^url\(["']?(data:image\/webp;base64,[\w+/=]+)["']?\)$/)?.[1];
-   if(raw)updates.push([prop,'url('+wrap.replace('__FF_IMAGE__',raw)+')']);
+   if(raw)updates.push([prop,'url('+tintWrap(wrap,choice,key).replace('__FF_IMAGE__',raw)+')']);
   }
   for(const [key,value] of updates)rule.style.setProperty(key,value,'important');
  }
  function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(paint)}
  const observer=new MutationObserver(schedule);
- observer.observe(root,{attributes:true,attributeFilter:['data-fufu-ink']});
- const source=doc.getElementById('custom-style');
- if(source)observer.observe(source,{childList:true,characterData:true,subtree:true});
- doc.addEventListener('stm-fufu-refresh',schedule);
+ observer.observe(root,{attributes:true,attributeFilter:['data-fufu-ink','data-fufu-paper']});
+ const refresh=()=>{revision++;attempts=0;schedule()};
+ const changed=()=>{removeFallback();refresh()};
+ const sourceObserver=new MutationObserver(changed);
+ function bind(){
+  sourceObserver.disconnect();
+  const source=doc.getElementById('custom-style');
+  if(source)sourceObserver.observe(source,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['media']});
+ }
+ bind();
+ const headObserver=new MutationObserver(records=>{
+  if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n instanceof Element&&n.id==='custom-style'))){
+   bind();changed();
+  }
+ });
+ headObserver.observe(doc.head,{childList:true});
+ media.addEventListener('change',changed);
+ doc.addEventListener('stm-fufu-refresh',refresh);
  schedule();
- return ()=>{cancelAnimationFrame(frame);observer.disconnect();doc.removeEventListener('stm-fufu-refresh',schedule);sheet.remove()};
+ return ()=>{
+  closed=true;clearTimeout(retry);cancelAnimationFrame(frame);
+  observer.disconnect();headObserver.disconnect();sourceObserver.disconnect();
+  media.removeEventListener('change',changed);doc.removeEventListener('stm-fufu-refresh',refresh);
+  removeFallback();sheet.remove();fufuReady.value=false;
+ };
 }

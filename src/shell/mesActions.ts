@@ -1,3 +1,4 @@
+import { fufuReady } from '../look/fufuPalette';
 import { portraitDay } from '../core/portraitDate';
 import { installAvatarZoom } from './avatarZoom';
 import { isSeries, latestTwo, portraitSelector } from '../core/portraitSeries';
@@ -36,8 +37,8 @@ export function setMesLayout(on: boolean): void {
   mesLayoutOn.value = on;
 }
 
-/** 真的在排：设置开着，而且用的是星航适配美化。别人的美化下消息保持原样，按那个美化的排版显示 */
-const mesLayoutActive = computed(() => mesLayoutOn.value && lookShown());
+/** 芙芙的照片、纸签和楼层依赖手机排版。只在手账加载完成后接管，不改用户偏好。 */
+const mesLayoutActive = computed(() => fufuReady.value || (mesLayoutOn.value && lookShown()));
 /** 现在手机上的消息按工具箱排：三栏、手机布局、沉浸阅读生效 */
 const phoneOn = computed(() => shellOn.value && compact.value && mesLayoutActive.value);
 /** 大头美化模式：开启时统一把楼层/时间归拢到名字下方，并在顶置居左模式下将大头像并入标题行 */
@@ -275,7 +276,7 @@ let installed = false;
  */
 function themeTip(): void {
   // 已经在用星航适配美化（比如刚点了这条提示换过去）就不用提醒
-  if (!shellOn.value || lookShown()) return;
+  if (!shellOn.value || lookShown() || fufuReady.peek()) return;
   const pu = ctx().powerUserSettings ?? {};
   const css = String(pu.custom_css ?? '');
   const theme = String(pu.theme ?? '');
