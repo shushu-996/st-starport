@@ -137,7 +137,7 @@ const records=[null,
 </g>
 </svg>${side}</div>`];
 function drawOrbit(canvas){
- const el=canvas.parentElement, w=el.clientWidth,h=el.clientHeight;
+ const el=canvas.parentElement, w=el.clientWidth,h=canvas.clientHeight;
  if(!w||!h)return;
  const tiny=el.classList.contains('mini'), globe=el.classList.contains('sphere')||tiny;
  const dark=el.closest('article').classList.contains('night');

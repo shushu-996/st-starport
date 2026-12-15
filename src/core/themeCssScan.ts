@@ -162,6 +162,7 @@ export interface BigAvatarConfig {
   labels: Labels;
   characterCrop: Crop;
   userCrop: Crop;
+  showDate: boolean;
   ticketTheme: boolean;
   /** 头像尺寸（px，52..180，用于 top-center / top-left / side-portrait / polaroid） */
   size: number;
@@ -198,6 +199,7 @@ export const DEFAULT_BIG_AVATAR: BigAvatarConfig = {
   labels: normalizeLabels(),
   characterCrop: crop(),
   userCrop: crop(),
+  showDate: false,
   ticketTheme: true,
   size: 96,
   bannerHeight: 320,
@@ -230,6 +232,7 @@ export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null):
     labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
     characterCrop: crop(raw.characterCrop),
     userCrop: crop(raw.userCrop),
+    showDate: raw.showDate === true,
     ticketTheme: raw.ticketTheme !== false,
     size: Math.round(clampNum(raw.size, 52, 180, DEFAULT_BIG_AVATAR.size)),
     bannerHeight: Math.round(clampNum(raw.bannerHeight, 80, 620, DEFAULT_BIG_AVATAR.bannerHeight)),
@@ -647,6 +650,8 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
 
 export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): string {
   const cfg = normalizeBigAvatarConfig(rawCfg);
+  const design = cfg.mode;
+  if (compact) { cfg.mode='top-left'; cfg.size=44; cfg.cardFrame=false; cfg.watermarkOpacity=0; }
   if (cfg.mode === 'off') return '';
 
   /* 仅排除真正的系统小字条（.smallSysMes）或带明确系统类型（narrator/comment 等）的节点；
@@ -684,7 +689,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
       ${card} .extraMesButtons.visible {flex:1 1 100%!important;order:99!important}
       ${card} .ch_name:has(.extraMesButtons.visible) {flex-wrap:wrap!important}
       ${card} .stn-mes-actions:has(.extraMesButtons.visible) {flex-wrap:wrap!important}
-      ${card} > .stm-portrait {display:block;width:100%;min-width:0;touch-action:pan-y;cursor:pointer;user-select:none}
+      ${card} > .stm-portrait {border:0!important;box-shadow:none!important;display:block;width:100%;min-width:0;touch-action:pan-y;cursor:pointer;user-select:none}
     `;
   }
   const glowDecl = cfg.frameGlow
@@ -870,8 +875,75 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
     );
   }
 
-  if (!compact) {
-    rules.push(buildBigAvatarCss({ ...cfg, mode: 'top-left', size: 52, cardFrame: false, watermarkOpacity: 0 }, true));
+  if (cfg.showDate) rules.push(`${M}:not(body.no-timestamps *) .stn-mes-meta[data-stm-day]::before {content:attr(data-stm-day);font:11px Georgia;opacity:.75}`);
+  if (!compact) rules.push(buildBigAvatarCss(cfg, true));
+  else {
+    const H=`${M} > .mes_block > .ch_name`, W=`${H} > .mesAvatarWrapper`, A=`${W} > .avatar`;
+    const accent='var(--stnd-accent,var(--SmartThemeQuoteColor,#7892ad))';
+    const [w,h]=design==='banner'?[78,48]:design==='poster'?[68,56]:design==='side-portrait'?[54,64]:design==='polaroid'?[42,44]:design==='top-center'?[40,40]:[44,44];
+    rules.push(`${H}{gap:6px 10px!important;padding-block:7px!important}
+      ${H} .alignItemsBaseline{min-width:0;flex:1}
+      ${W}{position:relative!important;align-items:center!important;justify-content:center!important}
+      ${A}{width:${w}px!important;height:${h}px!important;box-sizing:border-box!important}
+      ${A},${A} img{border-radius:${design.startsWith('top-')?cfg.radius:0}%!important}
+      ${H} .name_text{font-family:"Songti SC",SimSun,serif!important;letter-spacing:.06em}
+      ${H} .stn-mes-meta{font-variant-numeric:tabular-nums}`);
+    if (!design.startsWith('top-')) rules.push(`${A}{border:0!important;box-shadow:none!important}`);
+    if(design==='top-center') rules.push(`${H}{flex-direction:column!important;text-align:center}
+      ${H} :is(.alignItemsBaseline,.stn-mes-meta){justify-content:center!important}
+      ${H} > .mes_buttons{position:absolute!important;right:0!important;top:5px!important}
+      ${W}::before,${W}::after{content:"";width:30px;height:1px;margin-inline:10px;background:linear-gradient(90deg,transparent,${accent});opacity:.6}
+      ${W}::after{transform:scaleX(-1)}`);
+    if(design==='side-portrait') rules.push(`${A}{mask:linear-gradient(90deg,#000 60%,transparent),linear-gradient(#000 65%,transparent);mask-composite:intersect}${H}{column-gap:4px!important}`);
+    if (design === 'top-left' || design === 'poster') {
+      // Use the same source as the live avatar. Fade the echo behind the text
+      // without applying a blur filter to the controls or the portrait itself.
+      const poster = design === 'poster';
+      const paper = 'var(--stnd-bg2,var(--SmartThemeBlurTintColor,#fafafa))';
+      const ink = 'var(--stnd-text1,var(--SmartThemeBodyColor,inherit))';
+      rules.push(`
+        ${H}{isolation:isolate;box-sizing:border-box!important;min-height:${poster?100:86}px!important;gap:6px 14px!important;
+          padding:${poster?'0 10px 0 0':'9px 10px 9px 12px'}!important;color:${ink};border-radius:12px}
+        ${H}::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;border-radius:inherit;
+          background:linear-gradient(100deg,color-mix(in srgb,${accent} 12%,${paper}),transparent 96%)}
+        ${H}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+          background-image:var(--stm-mes-avatar);background-size:cover;background-position:50% ${cfg.focusY}%;
+          filter:blur(14px) saturate(.82);clip-path:inset(0 round 12px);mask-image:linear-gradient(100deg,black,transparent 78%);opacity:${poster?'.23':'.32'}}
+        ${H} .name_text{font:600 19px/1.28 "Noto Serif SC",SimSun,serif!important;letter-spacing:.1em;overflow-wrap:anywhere}
+        ${H} .stn-mes-meta{margin-top:5px!important;line-height:1.55;font:11px/1.55 Georgia,serif;opacity:.83}
+        ${H} > .flex-container{min-width:0!important;flex:1 1 auto}
+        ${H} > .mes_buttons{align-self:flex-start!important;margin-top:8px!important}
+        ${A},${A} img{border:0!important;outline:0!important;box-shadow:none!important}
+      `);
+      if(poster) rules.push(`
+        ${W}{width:36%!important;max-width:146px!important}
+        ${A}{width:100%!important;height:100px!important;
+          mask:linear-gradient(black 0 0) left 35%/21% 70%,linear-gradient(black 0 0) center/53% 100%,linear-gradient(black 0 0) right 65%/21% 68%;mask-repeat:no-repeat}
+        ${H} .alignItemsBaseline::before{content:"${escapeCssString(cfg.posterTitle)}";display:block;flex:1 1 100%;font:italic 16px/1.3 Georgia,serif;color:${accent};overflow-wrap:anywhere}
+      `);
+      else rules.push(`
+        ${A},${A} img{width:60px!important;height:66px!important;border-radius:${cfg.radius}%!important}
+        ${A}{mask-image:linear-gradient(170deg,black 68%,#000d 86%,#0006)}
+        ${H} .name_text::after{content:"";display:block;width:38px;height:1px;margin-top:6px;background:linear-gradient(90deg,${accent},transparent);opacity:.58}
+      `);
+    }
+    if(design==='banner') rules.push(`
+      ${H}{box-sizing:border-box!important;min-height:100px!important;isolation:isolate;padding:13px 12px 13px 41%!important;
+        border-radius:12px;background:#202939!important;color:#fff!important}
+      ${W}{position:absolute!important;inset:0!important;z-index:-1;overflow:hidden!important;border-radius:inherit;
+        background:#1a2438}
+      ${W}::before{content:"";position:absolute;inset:-16px;background:var(--stm-mes-avatar) center ${cfg.focusY}%/cover no-repeat;filter:blur(15px);opacity:.86}
+      ${W}::after{content:"";pointer-events:none;position:absolute;inset:0;background:linear-gradient(90deg,transparent 18%,#151f3311 28%,#131e34ac 46%,#141e33cc 100%)}
+      ${A}{width:46%!important;height:100%!important;position:absolute!important;left:0;top:0;mask-image:linear-gradient(90deg,#000 60%,transparent)}
+      ${H} .name_text{font:600 20px/1.4 "Songti SC",SimSun,serif!important;letter-spacing:.12em;color:#fff!important;text-shadow:0 1px 4px #0005}
+      ${H} .stn-mes-meta{margin-top:6px!important;gap:2px 7px!important;color:#e3eaf7}
+      ${H} :is(.stn-mes-meta > *, .stn-mes-usage,.mes_button){color:#fff!important;opacity:.88!important}
+      ${H} > .flex-container{min-width:0!important}
+      ${H} > .mes_buttons{align-self:flex-start!important}
+    `);
+    if(design==='polaroid') rules.push(`${W}{padding:3px 3px 9px!important;margin:3px!important;background:#fffaf2;transform:rotate(-4deg);box-shadow:0 2px 6px #271d122b}
+      ${W}::before{content:"";position:absolute;z-index:1;top:-4px;width:21px;height:7px;transform:rotate(9deg);background:#e1cf9ebf}
+      ${H} .stn-mes-meta{padding-bottom:4px}`);
   }
   return rules.join('\n');
 }

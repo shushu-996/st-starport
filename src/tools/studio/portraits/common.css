@@ -110,3 +110,25 @@ img{pointer-events:none}
 .publication .s2 .issue .vertical-byline {top:25%;left:7%;font-size:5.2cqw;line-height:1.12}
 .publication .reply.s2 .issue .vertical-byline {left:auto;right:3.4%}
 .card .vertical-byline > .fitted {writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.1em;transform-origin:top center}
+
+/* The host message supplies the only outer edge. Keep printed caption rules. */
+.astro .card { border:0; box-shadow:none }
+.portrait-day { font:normal 2.75cqw/1.1 Georgia,serif; letter-spacing:.09em; color:var(--muted); white-space:nowrap }
+.dated .starfield { height:85cqw }
+.dated .starfield :is(canvas,.cut,.atmos){height:81cqw}
+.astro .user .card{background:var(--panel)}
+.dated .starfield .name { top:67.85cqw; bottom:auto }
+.dated .starfield .portrait-day { top:73cqw; left:50%; transform:translateX(-50%) }
+.dated .starfield .meta { bottom:2.7cqw }
+.dated .compact .meta { gap:1cqw }
+.publication .dated.s1 .meta,.record .dated .meta,.tickets .dated .meta {flex-wrap:wrap;row-gap:.9cqw}
+.publication .dated.s1 .meta .portrait-day,.record .dated .meta .portrait-day,.tickets .dated .meta .portrait-day {position:static;flex:0 0 100%}
+.publication .dated.s1 .mini .meta {top:15.7cqw;padding-top:1cqw}
+.publication .dated .issue .portrait-day {position:static;color:inherit;font:inherit;letter-spacing:0}
+.publication .dated .issue .meta {font-size:2.6cqw;gap:1cqw}
+.publication .dated.s2 .mini .portrait-day {right:3%;top:25%;font-size:2.2cqw}
+.publication .dated.reply.s2 .mini .portrait-day {right:34.5%}
+.record .dated .caption .meta,.tickets .dated .caption .meta {justify-content:flex-end;text-align:right}
+.flip .record .dated .meta {justify-content:flex-end;text-align:right}
+.flip .record .dated .caption .meta {justify-content:flex-start;text-align:left}
+.dated .miniInfo .meta {width:100%;max-width:35cqw}

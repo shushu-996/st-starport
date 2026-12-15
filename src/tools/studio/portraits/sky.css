@@ -34,7 +34,7 @@ article{--ink:color-mix(in srgb,var(--a) 69%,var(--text));--shade:color-mix(in s
 .cut .portrait{height:69cqw;mask-image:linear-gradient(170deg,black 41%,#000e 57%,#0006 87%,transparent)}
 .horizon{background:radial-gradient(ellipse 50% 21% at 74% 61%,var(--shade),transparent)}
 .astro .copy{padding-top:2.4cqw;font-size:clamp(14px,3.55cqw,17px)}
-.card{box-shadow:0 1px 2px #14141408,0 4px 20px #15102708;border:1px solid var(--edge);border-radius:16px}
+.card{box-shadow:0 1px 2px #14141408,0 4px 20px #15102708;border:0;border-radius:16px}
 .user .card{background:color-mix(in srgb,var(--panel) 96%,var(--a))}
 .starfield .name{white-space:nowrap;font-family:var(--serif);font-weight:600}.starfield .meta{font:clamp(11px,2.8cqw,14px) var(--roman);gap:1.8cqw}
 .horizon .name:before,.horizon .name:after{content:"";position:absolute;top:52%;right:calc(100% + 4cqw);height:1px;width:17cqw;background:linear-gradient(90deg,transparent,var(--a));opacity:.7}

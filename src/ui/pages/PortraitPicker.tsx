@@ -59,7 +59,7 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
       const {paint,release}=await import('../../tools/studio/portraits/render');
       if(!active)return;
       const face=people[+user];
-      paint(target,cfg,{user,small,src:files[+user]||face.src,name:face.name,no:user?'43':'42',clock:user?'19:27':'19:26',count:user?'24':'386'});
+      paint(target,cfg,{user,small,src:files[+user]||face.src,name:face.name,no:user?'43':'42',date:'2026.12.15',clock:user?'19:27':'19:26',count:user?'24':'386'});
       cleanup=()=>release(target);
     });
     return ()=>{active=false;cancelAnimationFrame(frame);cleanup?.()};
@@ -112,6 +112,7 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
       </div>
     </div>
     <small class="stn-muted">{description}</small>
+    {mode!=='off' && <label><input type="checkbox" checked={cfg.showDate} onChange={e=>change({showDate:e.currentTarget.checked})}/> 在发送时间旁显示年月日</label>}
     {isSeries(mode) && <>
       <div class="stm-portrait-row"><strong>{user?'我':'角色'}的构图</strong>
         <button type="button" class="stm-ghost-pill" onClick={()=>change({[key]:crop()})}>还原构图</button>

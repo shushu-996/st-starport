@@ -11,6 +11,7 @@ export function readFloor(mes: HTMLElement, small: boolean): Floor {
     name: text('.name_text') || mes.getAttribute('ch_name') || '',
     src: mes.querySelector<HTMLImageElement>('.mesAvatarWrapper .avatar img')?.src || '',
     no: hidden.contains('no-mesIDDisplay') ? '' : (mes.getAttribute('mesid') || text('.mesIDDisplay').replace(/^#/,'')).replace(/\D/g,''),
+    date: hidden.contains('no-timestamps') ? '' : mes.dataset.stmDay,
     clock: hidden.contains('no-timestamps') ? '' : text('.timestamp').match(/\d{1,2}:\d{2}/)?.[0] || '',
     count: mes.dataset.stmCount ?? (hidden.contains('no-tokenCount') ? '' : text('.tokenCounterDisplay').match(/[\d,.]+/)?.[0] || ''),
   };
@@ -121,7 +122,7 @@ export function mount(chat: HTMLElement, cfg: BigAvatarConfig) {
     for(const r of records){
       const target=r.target instanceof Element?r.target:r.target.parentElement;
       if(!target)continue;
-      if(r.attributeName==='data-stm-count'){
+      if(r.attributeName==='data-stm-count'||r.attributeName==='data-stm-day'){
         pending.add(target as HTMLElement);
       }else if(target===chat || (target.parentElement===chat && r.type==='attributes')){
         dirty=true;
@@ -134,7 +135,7 @@ export function mount(chat: HTMLElement, cfg: BigAvatarConfig) {
     }
     if(dirty||pending.size)schedule();
   });
-  changes.observe(chat,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-stm-count','src','mesid','is_user','hidden','type','ch_name']});
+  changes.observe(chat,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-stm-day','data-stm-count','src','mesid','is_user','hidden','type','ch_name']});
   let themeKey='';
   const refresh=()=>{
     colors=palette();

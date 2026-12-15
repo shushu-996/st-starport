@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.224.js",
-  "css": "dist/style-3.5.5-test.224.css",
+  "js": "dist/entry-3.5.5-test.226.js",
+  "css": "dist/style-3.5.5-test.226.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.224",
+  "version": "3.5.5-test.226",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复成对头像的楼层统计与长名字排版。Token 数跟随星港用量设置，月牙随昵称宽度避让，人物特刊长中文名竖排。调整三点菜单展开与滚动时的背景。"
+  "stn_whats_new": "角色头像放大窗支持点图、关闭键和 Esc 关闭。六款经典头像分别设计了连续对话版式，可选显示年月日。移除星月头像外框。布局设置 → 楼层信息新增月相、余音、晨曦、打字机、落笔、翻页六款思维链图标。"
 }

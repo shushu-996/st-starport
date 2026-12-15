@@ -629,6 +629,7 @@ export interface StnSettings {
   showCost?: boolean;
   /** 自带美化：每楼名字下的生成用时与回复 Token，默认显示。 */
   showFloorDuration?: boolean;
+  thoughtDesign?: string;
   showFloorTokens?: boolean;
   /** 最新一楼底下的星航状态栏那一行（生成进度和写完的结果）。没设过 = 开。 */
   showBird?: boolean;

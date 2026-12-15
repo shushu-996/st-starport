@@ -40,7 +40,7 @@ import {
 import { bgTick, currentChatBg } from '../../look/chatBg';
 import { loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { currentStTheme, lookOn, stThemes, refreshSurface } from '../../look/look';
-import { bigAvatarLayoutMode } from '../../shell/mesActions';
+import { bigAvatarLayoutMode, portraitDates } from '../../shell/mesActions';
 import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
 import { invalidatePerfFloorHeights } from '../perfEngine';
 import { idbGet, idbSet } from './idb';
@@ -556,6 +556,7 @@ function syncPortraits(cfg: BigAvatarConfig) {
 
 export function applyBigAvatarToDom(): void {
   const cfg = normalizeBigAvatarConfig(studioBigAvatar.value);
+  portraitDates.value = cfg.showDate;
   bigAvatarLayoutMode.value = cfg.mode;
   syncPortraits(cfg);
   ensureStyleTag('stm-studio-big-avatar-style').textContent = buildBigAvatarCss(cfg);

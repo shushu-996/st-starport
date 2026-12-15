@@ -1655,12 +1655,25 @@ function FloorMetaDisplayCard() {
     };
   };
   const [meta, setMeta] = useState(readSnapshot);
+  const [design,setDesign] = useState(settings().thoughtDesign || 'auto');
 
   return (
     <section class="stm-flat-card stm-reading-card">
       <div class="stm-lib-card-head">
         <h3 class="stm-lib-card-title">楼层外观信息</h3>
       </div>
+      <label class="stn-frow stn-look-frow">
+        <span class="stn-frow-k">思维链标题</span>
+        <select class="text_pole stn-select" value={design} onChange={e=>{
+          const value=e.currentTarget.value;
+          setDesign(value);
+          document.documentElement.dataset.stmThought=value;
+          settings().thoughtDesign=value;
+          saveSettings();
+        }}>
+          {Object.entries({auto:'跟随主题',moon:'月相',echo:'余音',dawn:'晨曦',press:'打字机',memo:'落笔',index:'翻页'}).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
       <CheckRow
         label="显示楼层号 (#0, #1…)"
         detail="在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围"

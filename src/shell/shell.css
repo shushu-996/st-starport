@@ -3224,3 +3224,14 @@ body.stn-shell .stn-nav.stm-nav-home {
   background: color-mix(in srgb, var(--stnd-accent,#5b8def) 16%, transparent) !important;
   box-shadow: inset 3px 0 var(--stnd-accent, #5b8def); opacity: 1;
 }
+
+body > .zoomed_avatar[forchar] {z-index:110!important}
+body > .zoomed_avatar[forchar] .panelControlBar {
+  display:flex!important; opacity:1!important; pointer-events:auto!important;
+  visibility:visible!important; top:6px; right:6px; z-index:2100;
+}
+body > .zoomed_avatar[forchar] .dragClose {
+  display:grid!important; place-items:center; width:42px!important; height:42px!important;
+  cursor:pointer; background:#10172699; border-radius:50%; color:#fff!important;
+  font-size:20px!important; opacity:1!important; touch-action:manipulation;
+}

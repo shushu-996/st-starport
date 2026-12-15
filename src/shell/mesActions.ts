@@ -1,3 +1,5 @@
+import { portraitDay } from '../core/portraitDate';
+import { installAvatarZoom } from './avatarZoom';
 import { isSeries, latestTwo, portraitSelector } from '../core/portraitSeries';
 /**
  * 手机上消息的排法（电脑上不动）：
@@ -40,6 +42,7 @@ const mesLayoutActive = computed(() => mesLayoutOn.value && lookShown());
 const phoneOn = computed(() => shellOn.value && compact.value && mesLayoutActive.value);
 /** 大头美化模式：开启时统一把楼层/时间归拢到名字下方，并在顶置居左模式下将大头像并入标题行 */
 export const bigAvatarLayoutMode = signal<BigAvatarMode>('off');
+export const portraitDates = signal(false);
 const needMesLayout = computed(() => phoneOn.value || bigAvatarLayoutMode.value !== 'off');
 
 const ROW = 'stn-mes-actions';
@@ -216,7 +219,7 @@ function syncSoon(): void {
 
 // ------------------------------------------------------------- 应用 ---
 
-function layout(mes: Element, compactAvatar: boolean): void {
+function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
   const phone = phoneOn.value;
   // 酒馆 /hide 隐藏的历史剧情楼层只打 is_system="true" 且 type=""，不应被当成系统小字条剥夺大头排版
   const isSys = mes.classList.contains('smallSysMes') || Boolean(mes.getAttribute('type'));
@@ -226,6 +229,19 @@ function layout(mes: Element, compactAvatar: boolean): void {
   editInMenu(mes, phone && !last);
   lastRow(mes, phone && last);
   metaLine(mes, phone || bigMode !== 'off');
+  if (messages && bigMode !== 'off' && mes.hasAttribute('mesid')) {
+    const m = messages[Number(mes.getAttribute('mesid'))];
+    const stamp = mes.querySelector('.timestamp')?.textContent ?? '';
+    const day = portraitDay(m?.send_date ?? m?.timestamp ?? m?.date) || portraitDay(stamp);
+    if (day && mes.getAttribute('data-stm-day') !== day) mes.setAttribute('data-stm-day', day);
+    if (!day) mes.removeAttribute('data-stm-day');
+  } else mes.removeAttribute('data-stm-day');
+  const meta=mes.querySelector<HTMLElement>('.stn-mes-meta');
+  if(meta) {
+    const day=mes.getAttribute('data-stm-day');
+    if(day && !isSeries(bigMode) && !meta.querySelector('.timestamp')?.textContent?.includes(day.slice(0,4))) meta.dataset.stmDay=day;
+    else delete meta.dataset.stmDay;
+  }
   mes.toggleAttribute('data-stm-small-avatar', compactAvatar);
   avatarToHeader(mes, bigMode === 'off' ? phone : compactAvatar || bigMode === 'top-left');
 }
@@ -233,10 +249,11 @@ function layout(mes: Element, compactAvatar: boolean): void {
 function layoutAll(): void {
   const t0 = performance.now();
   const mode = bigAvatarLayoutMode.value;
+  const messages = portraitDates.value && mode !== 'off' ? ctx().chat : undefined;
   const classic = mode !== 'off' && !isSeries(mode);
   const recent = classic ? latestTwo(Array.from(document.querySelectorAll('#chat > ' + portraitSelector))) : null;
   for (const mes of document.querySelectorAll('#chat > .mes')) {
-    layout(mes, !!recent && !recent.has(mes) && mes.matches(portraitSelector));
+    layout(mes, !!recent && !recent.has(mes) && mes.matches(portraitSelector), messages);
   }
   syncEditBars();
   slow('排消息', t0);
@@ -281,6 +298,7 @@ export function installMesActions(): void {
   const chat = document.getElementById('chat');
   if (!chat) { setTimeout(installMesActions, 1000); return; }
   installed = true;
+  installAvatarZoom();
   mesLayoutOn.value = settings().phoneMesLayout !== false;
   setTimeout(themeTip, 3000);
   window.jQuery?.(document).on('change', '#themes', () => setTimeout(themeTip, 800));
@@ -289,6 +307,7 @@ export function installMesActions(): void {
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
   phoneOn.subscribe(layoutAll);
   bigAvatarLayoutMode.subscribe(layoutAll);
+  portraitDates.subscribe(layoutAll);
   // 新消息、删消息、换聊天：酒馆会往 #chat 里加、删消息，「最后一条」也跟着变。
   // 只看消息本身的增删（星航状态栏那一行、别的插件放的东西不算），没在排的时候不看
   const isMes = (n: Node) => n instanceof Element && n.classList.contains('mes');

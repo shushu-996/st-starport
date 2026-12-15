@@ -8,7 +8,7 @@ import paper from './paper.css?raw';
 import album from './album.css?raw';
 
 export interface Floor {
-  user: boolean; small: boolean; src: string; name: string; no: string; clock: string; count: string;
+  user: boolean; small: boolean; src: string; name: string; no: string; clock: string; date?: string; count: string;
 }
 
 const sheets = new Map<string,CSSStyleSheet>();
@@ -73,13 +73,19 @@ function classic(root: ShadowRoot, cfg: BigAvatarConfig, f: Floor) {
   const block = document.createElement('div');
   block.id = 'chat';
   block.innerHTML = '<div class="mes"><div class="mesAvatarWrapper"><div class="avatar"><img alt=""></div></div><div class="mes_block"><div class="ch_name"><div class="alignItemsBaseline"><span class="name_text"></span><div class="stn-mes-meta"></div></div></div></div></div>';
+  if(f.small) block.firstElementChild!.setAttribute('data-stm-small-avatar','');
   if (header) block.querySelector('.ch_name')!.prepend(block.querySelector('.mesAvatarWrapper')!);
   block.querySelector('img')!.src = f.src;
+  block.style.setProperty('--stm-mes-avatar','url('+JSON.stringify(f.src)+')');
   block.querySelector('.name_text')!.textContent = f.name;
-  block.querySelector('.stn-mes-meta')!.textContent = [f.no,f.clock,f.count].filter(Boolean).join(' · ');
+  const meta=block.querySelector('.stn-mes-meta')!;
+  for(const part of [f.no?'#'+f.no:'', [cfg.showDate?f.date:'',f.clock].filter(Boolean).join(' '), f.count?f.count+' '+cfg.labels.unit:''].filter(Boolean)) {
+    const item=document.createElement('span');
+    item.textContent=part;meta.append(item);
+  }
   const el=document.createElement('style');
   el.textContent = '*{box-sizing:border-box}.mes{display:flex;overflow:hidden;gap:8px}.ch_name{display:flex;gap:10px;align-items:center}.avatar img{width:50px;height:50px;border-radius:50%;object-fit:cover}.stn-mes-meta{font-size:12px}' +
-    buildBigAvatarCss(f.small && cfg.mode!=='off'?{...cfg,mode:'top-left',size:52}:cfg).replace(/html body #chat/g,'#chat');
+    buildBigAvatarCss(cfg).replace(/html body #chat/g,'#chat');
   root.replaceChildren(el,block);
 }
 
@@ -187,6 +193,30 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
     image.src=f.src;
     svg.querySelector('.printPhoto')!.setAttribute('href',f.src);
   }
+  if(cfg.showDate && f.date) {
+    article.classList.add('dated');
+    const day=document.createElement('time');
+    day.textContent=f.date;
+    day.className='portrait-day';
+    if(mode==='premiere' && small){
+      const label=root.querySelector('text[y="197"]')!;
+      label.setAttribute('y','218');
+      const date=label.cloneNode(false) as SVGTextElement;
+      date.setAttribute('y','181');
+      date.removeAttribute('textLength');
+      date.textContent=f.date;
+      label.before(date);
+    } else if (mode==='celestial' && !small) {
+      const meta=root.querySelector('.meta')!;
+      meta.before(day);
+    } else if(mode==='issue' && small){
+      root.querySelector('.folio')!.after(day);
+    } else if(mode==='issue') {
+      root.querySelector('.meta')!.prepend(day,document.createElement('i'));
+    } else {
+      root.querySelector('.meta')!.prepend(day);
+    }
+  }
   if(count) for(const metric of all('.meta, .smallPress text[y="197"]')) {
     metric.dataset.stmMetric='';
     metric.title='查看本楼用量明细';
@@ -227,7 +257,7 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
       }
     }
     for (const meta of all('.meta')) {
-      const limit=unit*(mode==='letter'?(small?32:36):mode==='issue'?39:small?(mode==='vinyl'?34:25):46);
+      const limit=unit*(mode==='letter'?(small?32:36):mode==='issue'?(small?39:48):small?(mode==='vinyl'?34:25):46);
       meta.style.fontSize='';
       if(meta.scrollWidth>limit+1) {
         meta.style.fontSize=(parseFloat(getComputedStyle(meta).fontSize)*(limit-1)/meta.scrollWidth)+'px';

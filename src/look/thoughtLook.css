@@ -244,3 +244,44 @@ html.stn-look #chat .mes .custom-stn-think .custom-stn-think-set { color: var(--
   25% { transform: translateY(-4px); }
 }
 @keyframes stn-thought-reveal { from { opacity: 0; } to { opacity: 1; } }
+
+/* Keep the fold separate from the portrait, including the compact header. */
+html.stn-look #chat .mes:has(> .stm-portrait) :is(details.mes_reasoning_details,details.custom-stn-think) {
+  margin-block-start:12px;
+}
+
+/* Keep the native disclosure target. A small illustrated mark carries the state. */
+html.stn-look #chat .mes :is(.stn-thought-head,.custom-stn-thought-head) :is(.stn-thought-title,.custom-stn-thought-title) {
+  font:500 12px/1.4 system-ui,sans-serif;letter-spacing:.08em;color:var(--stn-thought-meta);
+}
+html.stn-look #chat .mes :is(.stn-thought-en,.custom-stn-thought-en){font-size:8px;font-weight:500}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes {
+  --stn-thought-bg:transparent; --stn-thought-border:0; --stn-thought-radius:0;
+  --stn-thought-inset:0px; --stn-thought-rail:0;
+}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-head,.custom-stn-thought-head) {
+  grid-template-columns:auto minmax(0,max-content) minmax(0,1fr) auto auto;
+  min-height:40px;box-sizing:border-box;column-gap:8px;
+}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-icon,.custom-stn-thought-icon){
+  width:54px;height:32px;border-radius:0;background:transparent;position:relative;color:var(--stn-thought-mark);
+}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-icon,.custom-stn-thought-icon)::before{
+  content:"";position:absolute;inset:0;background:currentColor;mask:var(--thought-drawing) center/contain no-repeat;
+}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-icon,.custom-stn-thought-icon) > span,
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-en,.custom-stn-thought-en){display:none}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-line,.custom-stn-thought-line){border:0}
+html.stn-look[data-stm-thought]:not([data-stm-thought="auto"]) #chat .mes :is(.stn-thought-meta,.custom-stn-thought-meta){font:12px Georgia,serif}
+@media (prefers-reduced-motion:no-preference){
+  html.stn-look #chat .mes :is(.mes_reasoning_details[data-state="thinking"],[data-stn-thought-state="thinking"]) :is(.stn-thought-icon,.custom-stn-thought-icon)::before {
+    animation:stm-draw-thought 2.4s ease-in-out infinite;
+  }
+}
+@keyframes stm-draw-thought{0%,100%{opacity:.64;transform:translateY(1px)}50%{opacity:1;transform:translateY(-1px)}}
+html.stn-look[data-stm-thought="moon"] #chat .mes { --thought-drawing:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 viewBox%3D%220 0 54 32%22 fill%3D%22none%22 stroke%3D%22black%22 stroke-width%3D%221.35%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M30 4a12 12 0 1 0 7 21A13 13 0 0 1 30 4Z%22 fill%3D%22black%22 fill-opacity%3D%22.18%22/%3E%3Cpath d%3D%22M15 15C-9 31 41 17 49 9Q53 5 42 8%22 opacity%3D%22.65%22/%3E%3Cg transform%3D%22translate%2838 11%29%22%3E%3Cpath fill%3D%22black%22 stroke%3D%22none%22 d%3D%22M0 -5Q0 0 5 0Q0 0 0 5Q0 0 -5 0Q0 0 0 -5%22/%3E%3C/g%3E%3Ccircle cx%3D%229%22 cy%3D%2220%22 r%3D%221%22/%3E%3Ccircle cx%3D%2232%22 cy%3D%2216%22 r%3D%22.55%22/%3E%3C/svg%3E"); }
+html.stn-look[data-stm-thought="echo"] #chat .mes { --thought-drawing:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 viewBox%3D%220 0 54 32%22 fill%3D%22none%22 stroke%3D%22black%22 stroke-width%3D%221.35%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M1 16H8Q11 16 13 12T18 16Q22 37 26 16T33 16Q36 28 39 16Q42 9 45 16H53%22/%3E%3Cpath opacity%3D%22.45%22 d%3D%22M4 18C13 18 13 23 19 18S26 2 30 14S37 23 43 18H50%22/%3E%3Ccircle cx%3D%2227%22 cy%3D%2216%22 r%3D%2213%22 opacity%3D%22.35%22 stroke-dasharray%3D%221 3%22/%3E%3C/svg%3E"); }
+html.stn-look[data-stm-thought="dawn"] #chat .mes { --thought-drawing:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 viewBox%3D%220 0 54 32%22 fill%3D%22none%22 stroke%3D%22black%22 stroke-width%3D%221.35%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M2 21H52M17 21A10 10 0 0 1 37 21M27 3V7M16 6L19 10M9 14L13 16M38 6L35 10M45 14L41 16%22/%3E%3Cpath d%3D%22M12 24H32M36 24H42M21 27H35M26 30H30%22 opacity%3D%22.5%22/%3E%3Cpath d%3D%22M20 21A7 7 0 0 1 34 21%22 fill%3D%22black%22 fill-opacity%3D%22.2%22 stroke%3D%22none%22/%3E%3C/svg%3E"); }
+html.stn-look[data-stm-thought="press"] #chat .mes { --thought-drawing:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 viewBox%3D%220 0 54 32%22 fill%3D%22none%22 stroke%3D%22black%22 stroke-width%3D%221.35%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M16 13V3H38V13M20 7H34M20 10H29M11 13H43L48 26H6ZM8 26V29H46V26M5 10H11V16M43 10H49M13 23H41%22/%3E%3Cpath stroke-width%3D%222%22 stroke-dasharray%3D%221 4%22 d%3D%22M15 16H40M13 19H42%22/%3E%3Cpath d%3D%22M18 26H36%22 stroke-width%3D%222%22/%3E%3C/svg%3E"); }
+html.stn-look[data-stm-thought="memo"] #chat .mes { --thought-drawing:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 viewBox%3D%220 0 54 32%22 fill%3D%22none%22 stroke%3D%22black%22 stroke-width%3D%221.35%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M3 26Q10 17 12 21T10 26Q19 21 18 25T26 25M24 22L27 15L42 2Q46 1 48 6L33 20ZM27 15Q32 15 33 20M39 5L45 9M26 19L28 21M31 26H50%22/%3E%3Cpath d%3D%22M30 15L40 7%22 opacity%3D%22.5%22/%3E%3C/svg%3E"); }
+html.stn-look[data-stm-thought="index"] #chat .mes { --thought-drawing:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 viewBox%3D%220 0 54 32%22 fill%3D%22none%22 stroke%3D%22black%22 stroke-width%3D%221.35%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M27 10Q20 4 7 5V23Q17 22 27 28Q37 22 47 23V5Q34 4 27 10V28M4 9V26Q15 25 23 29M50 9V26Q39 25 31 29M37 6V16L40 13L43 15V5%22/%3E%3Cpath opacity%3D%22.5%22 d%3D%22M11 10Q17 10 22 13M11 14Q17 14 22 17M11 18Q16 18 19 20%22/%3E%3C/svg%3E"); }

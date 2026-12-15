@@ -1,4 +1,4 @@
-import { ctx } from '../st/st';
+import { ctx, settings } from '../st/st';
 import { thoughtHeader } from './thoughtHeader';
 import { completedThoughtTime } from './thoughtTiming';
 
@@ -11,6 +11,7 @@ export function installThoughtLook(): void {
   const chat = document.getElementById('chat');
   if (!chat) return;
   const root = document.documentElement;
+  root.dataset.stmThought = settings().thoughtDesign || 'auto';
   const nativeHeads = new Set<Element>();
   const render = (fold: Element) => {
     if (!chat.contains(fold) || !fold.closest('.mes')) return;
