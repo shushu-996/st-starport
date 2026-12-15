@@ -3,6 +3,7 @@
  * 开着时 <html> 上有 stn-look 这个 class；强调色写在 <html> 的 --stnd-accent 上，
  * 工具箱、三栏界面和美化后的酒馆界面都用它。
  */
+import {shopOption,waitForShopTheme} from './shopActivation';
 import { prepareTheme } from './storePolicy';
 import { signal } from '@preact/signals';
 import { stThemes, themesLoading, loadThemes, loadThemeDocument, themeDocument, watchThemeCatalogue } from './themeCatalog';
@@ -462,6 +463,49 @@ async function warnThirdParty(name: string): Promise<boolean> {
 }
 
 let themeSelection = 0;
+
+/** Shop activation also handles a fresh server save missing from the native picker. */
+export async function activateShopTheme(name:string,guard:(started:boolean)=>void){
+  let started=false;
+  const selection=++themeSelection;
+  const check=()=>{
+    guard(started);
+    if(selection!==themeSelection)throw Error('已切换其他主题，本次启用已取消。');
+  };
+  const row=stThemes.peek().find(t=>t.name===name&&t.source!=='builtin');
+  const doc=await loadThemeDocument(row);
+  check();
+  if(!doc||doc.name!==name||doc.builtin)throw Error('无法读取已保存的主题，请刷新酒馆后重试。');
+  if(!await warnThirdParty(name))return false;
+  check();
+  if(!prepareTheme(name))throw Error('请先开启三栏模式。');
+  const picker=document.querySelector<HTMLSelectElement>('#themes');
+  if(!picker)throw Error('找不到酒馆主题选择器，请刷新酒馆页面后重试。');
+  const {option,added}=shopOption(picker,name,doc.source==='user');
+  const host=ctx();
+  try{
+    switching=true;
+    try{
+      picker.value=option.value;
+      if(picker.selectedOptions[0]!==option)throw Error('主题名称冲突，请在酒馆主题列表中检查。');
+      started=true;
+      picker.dispatchEvent(new Event('change',{bubbles:true}));
+    }finally{switching=false}
+    await waitForShopTheme(name,()=>{
+      if(typeof host.themes?.getActive==='function')return host.themes.getActive();
+      if(host.powerUserSettings?.theme!==name)return null;
+      if(doc.custom_css && host.powerUserSettings?.custom_css!==doc.custom_css
+         &&document.getElementById('custom-style')?.textContent!==doc.custom_css)return null;
+      return {name};
+    },check);
+    if(lookOn.value)setLook(false);
+    if(!stThemes.peek().some(t=>t.name===name))await loadThemes(true);
+    return true;
+  }catch(error){
+    if(added&&!option.selected)option.remove();
+    throw error;
+  }finally{themeTick.value++}
+}
 
 /** Switch ST's UI theme (美化) by name; two looks at once fight, so the toolbox's own goes off. */
 export async function useStTheme(name: string): Promise<void> {

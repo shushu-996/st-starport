@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.239.js",
-  "css": "dist/style-3.5.11-test.239.css",
+  "js": "dist/entry-3.5.11-test.240.js",
+  "css": "dist/style-3.5.11-test.240.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.239",
+  "version": "3.5.11-test.240",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色总表新增「聊得最多」排序，按双方消息数从多到少排列。点行末条数查看相识天数、双方消息数和每段对话的楼数。"
+  "stn_whats_new": "修复商店下载后原生主题列表未同步导致无法启用的问题。启用状态跟随酒馆确认，提示移到按钮旁。"
 }
