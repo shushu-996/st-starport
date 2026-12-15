@@ -33,7 +33,14 @@ export * from './directorModes';
 export * from './directorTransport';
 export * from './comfyWorkflow';
 export * from './naiQuota';
+export * from './naiPreciseRef';
 export * from './illustBonus';
+import {
+  clampPreciseRefFidelity,
+  clampPreciseRefStrength,
+  NAI_PRECISE_REF_MAX_STRENGTH_V5,
+  normalizeNaiPreciseRefType,
+} from './naiPreciseRef';
 import {
   defaultBonusSettings,
   resolveBuiltinBonusId,
@@ -100,6 +107,7 @@ export interface CharacterPartitionPrompt {
 }
 
 export interface AssembledPrompt {
+  sceneChoice?: { styleId: string; styleName: string; backend: IllustBackendId; model: string; adult: boolean; matched: string[]; randomized: boolean };
   basePrompt: string;
   fullPrompt: string;
   negativePrompt: string;
@@ -157,6 +165,8 @@ export interface MessageIllustration {
   swipeId?: number;
   /** 生成该插图时所在楼层正文的轻量指纹（防止原地重新生成整楼正文后残留旧图） */
   storyHash?: string;
+  /** 插图位置跟随槽位，重绘和切换图片版本不改动。仅保存短片段。 */
+  placementHint?: { index: number; before: string; after: string; text: string };
   /** 同一槽位重绘产生的多版本历史（支持 ‹ 1/2 › 左右对比回退） */
   versions?: IllustrationVersion[];
   activeVersionIndex?: number;
@@ -497,6 +507,11 @@ export function defaultIllustConfig(): IllustConfig {
     naiNoiseSchedule: 'karras',
     naiQualityToggle: true,
     naiUcPreset: 'heavy',
+    naiPreciseRefEnabled: false,
+    naiPreciseRefType: 'character',
+    naiPreciseRefPreferOutfit: false,
+    naiPreciseRefStrength: 1,
+    naiPreciseRefFidelity: 1,
     activeVibeIds: [],
     naiNormalizeVibeStrength: true,
     vibeAutoBindOnImport: true,
@@ -594,6 +609,11 @@ export function resolveIllustConfig(raw: Partial<IllustConfig> | undefined): Ill
     directorPresetMode,
     directorPresets,
     directorTransport,
+    naiPreciseRefEnabled: Boolean(merged.naiPreciseRefEnabled),
+    naiPreciseRefType: normalizeNaiPreciseRefType(merged.naiPreciseRefType),
+    naiPreciseRefPreferOutfit: Boolean(merged.naiPreciseRefPreferOutfit),
+    naiPreciseRefStrength: clampPreciseRefStrength(merged.naiPreciseRefStrength, NAI_PRECISE_REF_MAX_STRENGTH_V5, 1),
+    naiPreciseRefFidelity: clampPreciseRefFidelity(merged.naiPreciseRefFidelity, 1),
     bonus: normalizeBonusSettings(merged.bonus),
   };
 }
@@ -3188,6 +3208,7 @@ function swipeStoryStamp(message: object, text: string, extraThinkTags?: string[
 export function resolveSwipeIllustrations(
   message: Record<string, unknown> | null | undefined,
   extraThinkTags?: string[],
+  includeUnmatched = false,
 ): MessageIllustration[] {
   if (!message || typeof message !== 'object') return [];
   const text = message.mes;
@@ -3259,18 +3280,16 @@ export function resolveSwipeIllustrations(
     if (earlierSwipeIds?.has(item.id)) return false;
     if (typeof item.swipeId === 'number' && item.swipeId !== curSwipe) return false;
 
+    if (includeUnmatched) return true;
     // 原地重新生成（Regenerate）整篇正文彻底换掉时，若记录了当时正文指纹且锚点句在新正文也完全找不到，则不挂载旧图
     // 纯短句可能没有新指纹，不能让 R3 的提示词替已换掉的正文保住旧盲盒。
-    if (item.storyHash && (curHash || hasBaiBaiCards) && item.storyHash !== curHash) {
+    if (item.placementHint || (item.storyHash && (curHash || hasBaiBaiCards) && item.storyHash !== curHash)) {
       // 旧版曾把柏宝绘提示词计入指纹。仅在当前原文能精确复算旧值时兼容，不放宽换 Swipe/换正文检查。
-      if (hasBaiBaiCards) {
+      if (!item.placementHint && hasBaiBaiCards) {
         stamp.legacyHash ??= fingerprintBody(cleanStoryBody(rawMes, extraThinkTags));
         if (item.storyHash === stamp.legacyHash) return true;
       }
-      const anchor = String(item.plan?.anchorText ?? '').trim();
-      if (!anchor) return false;
-      const hitIdx = findBestParagraphIndex(getParas(), anchor, { allowLooseKeywordMatch: true });
-      if (hitIdx < 0) return false;
+      if (findIllustrationParagraph(getParas(), item) < 0) return false;
     }
     return true;
   });
@@ -3866,11 +3885,29 @@ export function applySwipeIllustrationsToMessage(
 ): void {
   const curSwipe = typeof message.swipe_id === 'number' && message.swipe_id >= 0 ? message.swipe_id : 0;
   const curHash = computeStoryFingerprint(String(message.mes ?? ''), extraThinkTags);
-  const stamped = list.map((item) => ({
-    ...item,
-    swipeId: curSwipe,
-    ...(item.storyHash || curHash ? { storyHash: item.storyHash || curHash } : {}),
-  }));
+  let paragraphs: string[] | undefined;
+  // 同楼其他槽位保存时，未定位的图仍要能从当前回复的画廊重新挂载。
+  const stamped: MessageIllustration[] = list.map((item) => {
+    if (!item.placementHint && !item.storyHash && !item.bonusMeta && item.plan?.anchorText) {
+      paragraphs ??= extractStoryBodyForDirector(String(message.mes ?? ''), extraThinkTags).split(/\n+/).map(s => s.trim()).filter(Boolean);
+      const index = findIllustrationParagraph(paragraphs, item);
+      if (index >= 0) item = { ...item, placementHint: illustrationHint(paragraphs, index) };
+    }
+    return {
+      ...item,
+      swipeId: curSwipe,
+      ...(item.storyHash || curHash ? { storyHash: item.storyHash || curHash } : {}),
+    };
+  });
+
+  if (list.length) {
+    const ids = new Set(list.map(item => item.id));
+    const missing = resolveSwipeIllustrations(message, extraThinkTags, true).filter(item => !ids.has(item.id));
+    if (missing.length) {
+      const visible = new Set(resolveSwipeIllustrations(message, extraThinkTags).map(item => item.id));
+      stamped.push(...missing.filter(item => !visible.has(item.id)));
+    }
+  }
 
   if (!Array.isArray(message.swipe_info)) {
     message.swipe_info = [];
@@ -3997,6 +4034,47 @@ export function syncMessageIllustOnSwipeOrRegen(
   }
 }
 
+export function illustrationHint(paragraphs: string[], index: number) {
+  return {
+    index,
+    text: normalizeForMatch(paragraphs[index]).slice(0, 64),
+    before: normalizeForMatch(paragraphs[index - 1]).slice(-24),
+    after: normalizeForMatch(paragraphs[index + 1]).slice(0, 24),
+  };
+}
+
+/** 正文筛选与 DOM 挂载使用同一判定。仅两侧都唯一锁定中间一段时，允许整句重写。 */
+export function findIllustrationParagraph(paragraphs: string[], item: MessageIllustration): number {
+  const hint = item.placementHint;
+  const anchor = normalizeForMatch(item.plan?.anchorText);
+  const texts = paragraphs.map(normalizeForMatch);
+  let best = -1;
+  let score = 0;
+  let tied = false;
+  for (let i = 0; i < texts.length; i++) {
+    const text = texts[i];
+    if (!text) continue;
+    const left = !!hint?.before && texts[i - 1]?.endsWith(hint.before);
+    const right = !!hint?.after && texts[i + 1]?.startsWith(hint.after);
+    const exact = hint?.text && text.startsWith(hint.text);
+    const match = anchor.length >= 3 && text.includes(anchor);
+    const surrounded = left && right && hint && hint.before.length >= 4 && hint.after.length >= 4;
+    if (!exact && !match && !surrounded) continue;
+    const rank = (surrounded ? 8 : 0) + (exact ? 4 : match ? 2 : 0) + Number(!!left) + Number(!!right);
+    if (rank > score) { score = rank; best = i; tied = false; }
+    else if (rank === score) { tied = true; }
+  }
+  if (score) {
+    if (!tied) return best;
+    if (hint && texts[hint.index]?.startsWith(hint.text) &&
+        (!hint.before || texts[hint.index - 1]?.endsWith(hint.before)) &&
+        (!hint.after || texts[hint.index + 1]?.startsWith(hint.after))) return hint.index;
+    return -1;
+  }
+  if (anchor.length < 4) return -1;
+  return findBestParagraphIndex(paragraphs, item.plan.anchorText, { strict: true });
+}
+
 function normalizeForMatch(s: string): string {
   return String(s ?? '')
     .toLowerCase()
@@ -4012,7 +4090,7 @@ function normalizeForMatch(s: string): string {
 export function findBestParagraphIndex(
   paragraphs: string[],
   anchorText: string,
-  opts?: { allowLooseKeywordMatch?: boolean },
+  opts?: { allowLooseKeywordMatch?: boolean; strict?: boolean },
 ): number {
   const needle = normalizeForMatch(anchorText);
   if (!needle || needle.length < 3 || !paragraphs.length) return -1;
@@ -4057,6 +4135,7 @@ export function findBestParagraphIndex(
       bestIdx = i;
     }
   }
+  if (opts?.strict) return bestHits >= 3 && bestScore >= 0.42 ? bestIdx : -1;
   if (bestScore >= 0.42) return bestIdx;
   if (bestHits >= 4 && bestScore >= 0.16) return bestIdx;
   if (opts?.allowLooseKeywordMatch && bestHits >= 2) return bestIdx;

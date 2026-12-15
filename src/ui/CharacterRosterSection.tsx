@@ -1635,7 +1635,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                     )}
                     <div>
                       <b>附带当前 User 头像垫图 · {user.name}</b>
-                      <small>多模态生图时直接把当前穿戴的 User 头像作为参考图</small>
+                      <small>NAI 精准参考与 GPT 多模态生图时，直接把当前穿戴的 User 头像作为参考图</small>
                     </div>
                   </div>
                   <Toggle
@@ -1643,6 +1643,21 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                     onChange={(v) => updateCardLockPrefs({ enableUserLock: v ? true : prefs.enableUserLock, useUserAvatarRef: v }, cardKey)}
                   />
                 </div>
+
+                {getIllustConfig().backend === 'novelai' && (
+                  <div class="stm-bbi-ref-row">
+                    <div class="stm-bbi-ref-lead">
+                      <div>
+                        <b>启用 NAI 4.5 / V5 精准参考垫图</b>
+                        <small>按本幕出场人物自动将封面或角色立绘发送给 NovelAI 锁脸（需填 NAI 密钥，会额外扣少量 Anlas）</small>
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={Boolean(getIllustConfig().naiPreciseRefEnabled)}
+                      onChange={(v) => updateIllustConfig({ naiPreciseRefEnabled: v })}
+                    />
+                  </div>
+                )}
               </div>
   ) : null;
 

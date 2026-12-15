@@ -9,6 +9,7 @@
  * 项的键：preset（预设名）/ model / w:书名（开 / 关）/ r:正则 id（开 / 关）。
  * 美化（cardLook.ts 自己换、自己换回）和人设（酒馆自己的「连接到角色」）不走这里。
  */
+import { afterSwitches } from './switchQueue';
 import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, saveSettings, settings, toast, type Any, type Baseline, type EnvProfile } from '../../st/st';
 import { readGlobalWorldNames, setStGlobalWorldBook } from '../../st/worldInfoGlobal';
 import { markDeleted } from '../../st/store';
@@ -292,10 +293,19 @@ const isCurrent = (avatar: string) => String(currentCharacter()?.avatar ?? '') =
  * 选预设时，模型跟着换成这张卡的、或者这个预设推荐的（和进卡时一样）。
  */
 export async function setCardItem(avatar: string, cardName: string, key: string, value: unknown): Promise<void> {
+  writeProfile(avatar, cardName, (p) => setProfileKey(p, key, value ?? undefined));
+  if (!isCurrent(avatar)) return;
+  if (key === 'model' || key === 'preset' || key === 'apiStation') {
+    return afterSwitches(() => applyCardItem(avatar, key, value));
+  }
+  return applyCardItem(avatar, key, value);
+}
+
+async function applyCardItem(avatar: string, key: string, value: unknown): Promise<void> {
+  if (!isCurrent(avatar)) return;
   if (value === null) {
-    writeProfile(avatar, cardName, (p) => setProfileKey(p, key, undefined));
     const b = baseline();
-    const it = isCurrent(avatar) && b?.avatar === avatar ? heldItem(key) : undefined;
+    const it = b?.avatar === avatar ? heldItem(key) : undefined;
     if (b && it) {
       const before = it.before;
       const changes: Record<string, unknown> = { [key]: before };
@@ -312,8 +322,6 @@ export async function setCardItem(avatar: string, cardName: string, key: string,
     }
     return;
   }
-  writeProfile(avatar, cardName, (p) => setProfileKey(p, key, value));
-  if (!isCurrent(avatar)) return;
   recordBaseline(avatar, { [key]: value });
   const changes: Record<string, unknown> = { [key]: value };
   // 换预设时模型跟着换成这张卡的或这个预设专用的，也记原值，离卡换回全局模型
@@ -370,7 +378,13 @@ export function heldByCard(key: string): string | null {
  * 正在聊的卡专用了这一项时，这张卡继续用自己的，否则直接换上。
  * 刷新页面后停在首页时，上一张卡的原值还收着（回到那张卡不用换），这时也要改原值，不然进出卡会换回旧的。
  */
-export async function setGlobal(key: string, value: unknown): Promise<void> {
+export function setGlobal(key: string, value: unknown): Promise<void> {
+  return key === 'model' || key === 'preset' || key === 'apiStation'
+    ? afterSwitches(() => applyGlobal(key, value))
+    : applyGlobal(key, value);
+}
+
+async function applyGlobal(key: string, value: unknown): Promise<void> {
   const b = baseline();
   const it = heldItem(key);
   if (it && heldByCard(key) !== null) {
@@ -434,14 +448,15 @@ export async function setPresetModel(name: string, m: ModelChoice | null): Promi
   const ok = await writePresetModel(name, m);
   archiveVersion.value++;
   if (!ok) { toast('error', `没能改「${name}」的预设专用模型。刷新页面后再试一次。`, APP_NAME); return false; }
-  if (modelsApply() && name === currentPresetName() && modelHolder() !== 'card') {
+  await afterSwitches(async () => {
+    if (!modelsApply() || name !== currentPresetName() || modelHolder() === 'card') return;
     // 正在聊的卡用的就是这个预设专用模型时，原值收着：去掉了就换回原来的全局模型，换了就记成新的
     const b = baseline();
     const held = b && isCurrent(b.avatar) ? heldItem('model') : undefined;
     const want = modelFor(undefined, name) ?? (held?.before as ModelChoice | null | undefined) ?? undefined;
     if (want && !sameModel(want, currentModel())) { await applyLive({ model: want }); warnIfModelMissed(want); }
     if (held) { if (m) held.after = currentModel(); else delete b!.items.model; saveSettings(); }
-  }
+  });
   return true;
 }
 
@@ -461,7 +476,11 @@ export async function migratePresetModels(): Promise<void> {
  * 否则马上换。
  */
 export async function setGlobalModel(m: ModelChoice): Promise<void> {
-  await setGlobal('model', m);
+  return afterSwitches(() => applyGlobalModel(m));
+}
+
+async function applyGlobalModel(m: ModelChoice): Promise<void> {
+  await applyGlobal('model', m);
   if (heldByCard('model') === null) warnIfModelMissed(m);
 }
 
@@ -476,7 +495,7 @@ export async function migrateGlobalModel(): Promise<void> {
   if (!m || !modelsApply()) return;
   delete s.globalModel;
   saveSettings();
-  if (!presetModel(String(globalValue('preset') ?? currentPresetName()))) await setGlobalModel(m);
+  if (!presetModel(String(globalValue('preset') ?? currentPresetName()))) await applyGlobalModel(m);
 }
 
 /** 「改回全局」：这张卡的本卡专用全部去掉（美化、人设由调用方一起处理）。返回撤销。 */

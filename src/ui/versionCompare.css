@@ -1,0 +1,46 @@
+.stm-ver-overlay button.stm-ver-num {
+  background: transparent; color: inherit; border: 0; margin: 0; font: inherit; cursor: pointer;
+}
+dialog.stm-compare {
+  --vc-card: var(--g2, var(--stnd-bg2, #161d2b));
+  --vc-ink: var(--t1, var(--stnd-text1, var(--stn-fg)));
+  --vc-rule: var(--hair, color-mix(in srgb, var(--vc-ink) 12%, transparent));
+  box-sizing: border-box; width: min(560px, 94vw); max-width: none; max-height: 90dvh;
+  margin: auto; padding: 0 16px 16px; border: 1px solid var(--vc-rule); border-radius: 20px;
+  background: var(--vc-card); color: var(--vc-ink); box-shadow: 0 14px 46px #100c0929;
+  overflow: auto; overscroll-behavior: contain; container-type: inline-size;
+  font-size: 14px; line-height: 1.6; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; white-space: normal; text-shadow: none; text-align: left;
+}
+.stm-compare::backdrop { background: rgb(22 16 14 / 33%); }
+.stm-compare header {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+  background: var(--vc-card); padding: 8px 0; font-size: 16px;
+}
+.stm-compare :is(button, select) {
+  margin: 0; padding: 8px 12px; min-height: 44px; border: 0; border-radius: 10px;
+  background: color-mix(in srgb, var(--stnd-accent, #4578f6) 12%, var(--vc-card));
+  color: var(--stnd-accent-ink, color-mix(in srgb, var(--stnd-accent, #4578f6) 46%, var(--vc-ink))); cursor: pointer;
+  font: inherit; white-space: normal; box-shadow: none; text-shadow: none;
+}
+.stm-compare option { background: var(--vc-card); color: var(--vc-ink); }
+.stm-compare-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.stm-compare-pair > div { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.stm-compare-pair select { width: 100%; background: var(--g1, var(--stnd-bg1)); color: inherit; }
+.stm-compare-pair img { width: 100%; height: auto; max-height: 32dvh; aspect-ratio: var(--vc-ratio); object-fit: contain; margin: 8px 0; border-radius: 10px; }
+.stm-compare-pair > div > div:first-of-type { flex: 1; font-weight: 600; }
+.stm-compare-pair button { margin-top: 8px; }
+.stm-compare section { border-top: 1px solid var(--vc-rule); margin-top: 12px; padding-top: 12px; }
+.stm-compare section > div { padding: 8px; border-radius: 8px; margin-top: 8px; }
+.stm-compare-add { background: color-mix(in srgb, #2da478 17%, var(--vc-card)); }
+.stm-compare-remove { background: color-mix(in srgb, #e34656 15%, var(--vc-card)); }
+.stm-compare p { margin: 8px 0; font-size: 13px; white-space: pre-wrap; user-select: text; }
+.stm-compare summary { line-height: 44px; cursor: pointer; }
+@container (max-width: 360px) {
+  .stm-compare-pair { gap: 8px; }
+  .stm-compare-pair :is(button, select) { padding: 4px; }
+}
+@media (max-width: 560px) {
+  dialog.stm-compare { margin: auto 0 0; width: 100vw; border-radius: 24px 24px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .stm-compare header::before { content: ''; position: absolute; top: 4px; left: calc(50% - 17px); width: 34px; height: 4px; border-radius: 4px; background: var(--vc-rule); }
+}

@@ -46,6 +46,7 @@ function Details({ url, shot, prompt }: { url: string; shot?: Shot; prompt: bool
   </>;
 
   const rows: VibeRow[] = record?.vibes ?? embeddedVibes(meta ?? null);
+  const preciseRows = record?.preciseRefs ?? [];
   const showVibes = record || shot?.backend === 'novelai' || meta?.generator === 'novelai' || (!shot && !meta);
   const width = record?.width ?? shot?.width ?? meta?.width;
   const height = record?.height ?? shot?.height ?? meta?.height;
@@ -65,6 +66,19 @@ function Details({ url, shot, prompt }: { url: string; shot?: Shot; prompt: bool
   ];
   return <>
     {loading && <p role="status">正在读取原图参数…</p>}
+    {preciseRows.length > 0 && !loading && <>
+      <div class="sp-im-between"><strong>精准参考垫图</strong>
+        <small>{'按出场角色 · ' + preciseRows.length + ' 张'}</small>
+      </div>
+      <table aria-label="精准参考垫图">
+        <thead><tr><th>角色参考</th><th>锁定维度</th><th>强度</th></tr></thead>
+        <tbody>{preciseRows.map((pr, i) => <tr key={i}>
+          <td><span>{String(i + 1).padStart(2, '0')}</span>{pr.name || '角色参考'}</td>
+          <td>{pr.caption}</td>
+          <td><b>{decimal(pr.strength)}</b>{pr.fidelity != null && pr.fidelity < 1 && <small> 忠实 {decimal(pr.fidelity)}</small>}</td>
+        </tr>)}</tbody>
+      </table>
+    </>}
     {showVibes && !loading && <>
       <div class="sp-im-between"><strong>Vibe 参考</strong>
         <small>{rows.length ? '按生成顺序 · ' + rows.length + ' 张' : record ? '未使用' : missing}</small>

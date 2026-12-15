@@ -66,16 +66,20 @@ export function openFloatMenu(anchor: HTMLElement, title: string, items: FloatMe
     menu.style.left = `${Math.round(Math.min(window.innerWidth - menu.offsetWidth - 8, Math.max(8, r.right - menu.offsetWidth)))}px`;
   }
   const away = (e: Event) => { if (!menu.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
+  const host = anchor.getRootNode();
+  const onScroll = (e: Event) => { if (!menu.contains(e.target as Node)) close(); };
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   function close(): void {
     root.remove();
+    document.removeEventListener('scroll', onScroll, true);
+    if (host instanceof ShadowRoot) host.removeEventListener('scroll', onScroll, true);
     document.removeEventListener('pointerdown', away, true);
     document.removeEventListener('keydown', esc, true);
     if (closeOpen === close) closeOpen = null;
   }
-  setTimeout(() => {
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', esc, true);
-  }, 0);
+  document.addEventListener('scroll', onScroll, true);
+  if (host instanceof ShadowRoot) host.addEventListener('scroll', onScroll, true);
+  document.addEventListener('pointerdown', away, true);
+  document.addEventListener('keydown', esc, true);
   closeOpen = close;
 }

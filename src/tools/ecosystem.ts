@@ -353,7 +353,7 @@ export async function switchApiStationById(stationId: string, quiet = false): Pr
     };
 
     let connectBtn: HTMLElement | null = null;
-    if ((window as Any).__TAURITAVERN__) {
+    if ((window as Any).__TAURITAVERN__ || (window as Any).__TAURI_RUNNING__) {
       const mainMod = await stModule('/script.js');
       if (typeof mainMod?.withConnectionValidationSuspended === 'function') {
         connectBtn = await mainMod.withConnectionValidationSuspended('星港', doConfigure);

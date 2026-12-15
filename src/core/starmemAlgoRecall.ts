@@ -7,14 +7,17 @@
  * 2. 信号 2 · 去单字噪声多字段 BM25F（S_bm25）+ 语料级稀有语素协同：
  *    对标题/摘要字段（2.4x）与正文/原话字段（1.0x）分别做长度归一化，剥离已命中的实体跨度保持正交，
  *    剔除泛指停用词与单字噪声，长查询自适应抬升背景饱和度。
- * 3. 信号 3 · 10 组跨题材通用叙事概念槽（S_concept）：
+ * 3. 信号 3 · 15 组跨题材通用叙事概念槽（S_concept）：
  *    覆盖伤病救治、冲突战斗、背叛猜忌、交易承诺、探索线索、资源补给、关系情感、组织势力、生死转折、秘密真相，
+ *    以及日常向的宠物动物、饮食口味、爱好习惯、往事心愿、安家日常；写档案时生成的隐藏联想词也会映射进这些概念，
  *    打通「胳膊还疼吗 → 诊所包扎伤口」类零字面重合召回，并对纯高频槽施加温和饱和上限防压倒专名。
  * 4. 信号 4 · 1-hop 正向 PMI 共现图谱扩散（S_graph）：
  *    自动统计档案条目间实体与概念的正向点互信息（PMI），对高频主角做 Hub 阻尼，严格单跳唤醒强关联人物与往事。
  * 5. 信号 5 · 近 2 轮指代消解门控 + 时间回溯意图路由 + 叙事弧线扩展（S_prior & Arc）：
  *    识别「那件事/上次/他呢/怎么样了」自动继承近 2 轮上下文；识别「最早/当初/第一次/来龙去脉」自动抑制近期偏置；
  *    对「嗯嗯/早安」类低信息闲聊严格关闸防误召回；对高置信种子相邻楼层做叙事弧线内聚抬升。
+ * 6. 在场联想：独立成词的单字实义词（狗 / 茶 / 伞）与写档案时的隐藏联想词，命中当前在场角色自己的记忆时单独放行，
+ *    骂人、食物、比喻搭配（狗东西 / 热狗 / 像条狗一样）不参与匹配。
  */
 
 import type { StarMemArchive, StarMemVectorDoc } from './starmem';
@@ -96,7 +99,7 @@ export const STARMEM_CONCEPT_SLOTS: readonly StarMemConceptSlot[] = [
     id: 'concept:关系情感',
     label: '关系情感',
     terms: [
-      '关系', '情感', '感情', '羁绊', '信任', '信赖', '好感', '亲近', '疏远', '隔阂', '误会', '矛盾',
+      '关系', '情感', '感情', '羁绊', '信任', '信赖', '亲近', '疏远', '隔阂', '误会', '矛盾',
       '争吵', '吵架', '冷战', '和解', '和好', '道歉', '原谅', '感谢', '感激', '报恩', '安慰', '照顾',
       '守护', '陪伴', '依赖', '倾诉', '交心', '表白', '告白', '爱慕', '喜欢', '厌恶', '愧疚', '自责',
       '心疼', '牵挂', '思念', '亲人', '家人', '朋友', '同伴', '师徒', '恋人', '婚约', '订婚', '分手',
@@ -135,6 +138,47 @@ export const STARMEM_CONCEPT_SLOTS: readonly StarMemConceptSlot[] = [
       '挑明', '实情', '合八字',
     ],
   },
+  {
+    id: 'concept:宠物动物',
+    label: '宠物与动物',
+    terms: [
+      '宠物', '养狗', '养猫', '小狗', '小猫', '狗狗', '猫咪', '猫猫', '奶猫', '幼犬', '金毛', '柴犬',
+      '哈士奇', '泰迪', '橘猫', '布偶猫', '兔子', '仓鼠', '鹦鹉', '金鱼', '乌龟', '活物', '毛孩子', '遛狗',
+      '狗粮', '猫粮', '猫砂', '撸猫', '领养', '收养', '流浪猫', '流浪狗', '宠物店', '小动物',
+    ],
+  },
+  {
+    id: 'concept:饮食口味',
+    label: '饮食口味',
+    terms: [
+      '口味', '爱吃', '喜欢吃', '不爱吃', '忌口', '挑食', '甜食', '吃辣', '怕辣', '甜点', '蛋糕', '咖啡',
+      '奶茶', '下厨', '做饭', '厨艺', '家常菜', '宵夜', '夜宵', '过敏', '拿手菜', '招牌菜',
+    ],
+  },
+  {
+    id: 'concept:爱好习惯',
+    label: '爱好与习惯',
+    terms: [
+      '爱好', '兴趣', '嗜好', '喜好', '偏爱', '习惯', '怪癖', '收藏', '雷点', '恐高', '怕黑', '洁癖',
+      '晨跑', '健身', '钓鱼', '下棋', '弹琴', '画画', '摄影', '养花', '种花', '追剧', '打游戏',
+    ],
+  },
+  {
+    id: 'concept:往事心愿',
+    label: '往事与心愿',
+    terms: [
+      '小时候', '童年', '从小', '儿时', '幼时', '老家', '故乡', '家乡', '心愿', '愿望', '梦想',
+      '一直想', '一直希望', '希望将来', '将来想', '以后想', '长大后', '长大以后', '遗憾',
+    ],
+  },
+  {
+    id: 'concept:安家日常',
+    label: '安家与日常',
+    terms: [
+      '安家', '搬家', '租房', '买房', '新家', '装修', '家具', '同居', '定居', '安定下来', '成家',
+      '冷清', '空荡荡', '添置', '布置房间',
+    ],
+  },
 ] as const;
 
 const ALGO_STOPWORDS: ReadonlySet<string> = new Set([
@@ -148,6 +192,90 @@ const ALGO_STOPWORDS: ReadonlySet<string> = new Set([
 ]);
 
 const PUBLIC_HOLDER_SET: ReadonlySet<string> = new Set(['众人', '所有人', '公开', '全员', '常识', '未知']);
+
+// ------------------------------------------------ 单字实义词（狗 / 猫 / 茶 / 伞）匹配 ---
+
+/** 独立成词但不带区分度的单字：代词、虚词、量词、常见动词与泛指名词 */
+const SINGLE_WORD_STOP: ReadonlySet<string> = new Set(
+  Array.from(
+    '我你他她它您咱这那哪谁啥的地得了着过是在有和与跟同及或而且但就都也还又再很太更最真挺好坏把被让给向往从对为以于之其' +
+      '个只条位件张本杯碗盒瓶双块片根支头匹辆座间层句声下次壶些点上里外中前后左右旁边' +
+      '来去说想看听要会能可做吃喝走跑拿放带用叫问回写买卖送找等坐站睡住穿开关打玩学读养泡添换洗搬留到出进起当成变像比该别让换推拉笑哭骂喜怕' +
+      '不没无未非一二三四五六七八九十百千万两几多少大小新旧老高低长短快慢早晚今明昨年月日天时分秒遍种样' +
+      '啊吗呢吧呀哦嗯哈嘛哇啦么喔诶哎唉嘿事人家物样话声手脸眼心身门路里头油各每全已曾刚将正常总只却便乃即',
+  ),
+);
+
+/** 分词会拆开但不是字面意思的常见搭配（骂人、食物、比喻），其中的单字不参与匹配 */
+const SINGLE_WORD_COMPOUND_GUARDS: readonly string[] = [
+  '狗东西', '走狗', '狗腿', '狗屎', '单身狗', '舔狗', '狗血', '热狗', '狗仔', '狼心狗肺', '鸡飞狗跳',
+  '狗急跳墙', '狗日的', '猫腻', '夜猫子', '馋猫', '熊孩子', '吹牛', '牛逼', '牛马', '马屁', '老狐狸',
+  '狐狸精', '乌鸦嘴', '落汤鸡', '铁公鸡', '菜鸟', '母老虎', '纸老虎', '笑面虎', '白眼狼', '老油条',
+  '醋坛子', '绿茶', '茶艺', '花心', '花瓶', '变色龙',
+];
+
+let cachedWordSegmenter: Intl.Segmenter | null | undefined;
+function getWordSegmenter(): Intl.Segmenter | null {
+  if (cachedWordSegmenter === undefined) {
+    try {
+      cachedWordSegmenter =
+        typeof Intl !== 'undefined' && typeof (Intl as { Segmenter?: unknown }).Segmenter === 'function'
+          ? new Intl.Segmenter('zh', { granularity: 'word' })
+          : null;
+    } catch {
+      cachedWordSegmenter = null;
+    }
+  }
+  return cachedWordSegmenter;
+}
+
+/** 当前环境是否支持浏览器内置中文分词（不支持时只用语料稀有单字兜底） */
+export function hasStarMemWordSegmenter(): boolean {
+  return getWordSegmenter() !== null;
+}
+
+function isCjkChar(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  return code >= 0x4e00 && code <= 0x9fff;
+}
+
+function isGuardedSingle(normText: string, idx: number, ch: string): boolean {
+  for (const g of SINGLE_WORD_COMPOUND_GUARDS) {
+    let p = g.indexOf(ch);
+    while (p >= 0) {
+      const start = idx - p;
+      if (start >= 0 && normText.startsWith(g, start)) return true;
+      p = g.indexOf(ch, p + 1);
+    }
+  }
+  const before = normText.slice(Math.max(0, idx - 3), idx);
+  const after = normText.slice(idx + 1, idx + 4);
+  return /像[条只个头匹位]?$/.test(before) && /^(?:一样|似的|般)/.test(after);
+}
+
+/**
+ * 提取独立成词的单字实义词（如「我想养一只狗」里的「狗」）：
+ * - 优先用浏览器内置 `Intl.Segmenter` 分词，「热狗」「狗血」会被当成双字词不拆出「狗」；
+ * - 不支持分词时退回逐字，由调用方再按语料稀有度过滤；
+ * - 两种路径都跳过停用单字、骂人/食物搭配与「像条狗一样」式比喻。
+ */
+export function extractSingleContentWords(normText: string): string[] {
+  const out = new Set<string>();
+  if (!normText) return [];
+  const consider = (ch: string, idx: number) => {
+    if (!isCjkChar(ch) || SINGLE_WORD_STOP.has(ch) || isGuardedSingle(normText, idx, ch)) return;
+    out.add(ch);
+  };
+  const seg = getWordSegmenter();
+  if (seg) {
+    for (const s of seg.segment(normText)) {
+      if (s.segment.length === 1) consider(s.segment, s.index);
+    }
+  } else {
+    for (let i = 0; i < normText.length; i++) consider(normText[i]!, i);
+  }
+  return [...out];
+}
 
 /** 明确的中文指代/承接追问线索（触发近 2 轮上下文全权补全） */
 const COREFERENCE_CUE_RE =
@@ -234,6 +362,11 @@ interface IndexedAlgoDoc {
   bodyLen: number;
   rareCharWeights: Map<string, number>;
   bigrams: Set<string>;
+  /** 独立成词的单字实义词（已遮蔽人名） */
+  singleWords: Set<string>;
+  /** 隐藏联想词命中的概念分组与切词 */
+  cueConcepts: Set<string>;
+  cueTokens: Set<string>;
 }
 
 interface CachedAlgoPool {
@@ -248,6 +381,10 @@ interface CachedAlgoPool {
   bm25Idf: Map<string, number>;
   bm25Df: Map<string, number>;
   rareCharIdf: Map<string, number>;
+  singleIdf: Map<string, number>;
+  singleDf: Map<string, number>;
+  maxSingleIdf: number;
+  segmenterUsed: boolean;
   avgHeadLen: number;
   avgBodyLen: number;
   indexedDocs: IndexedAlgoDoc[];
@@ -394,6 +531,15 @@ function maskEntitySpans(normText: string, matches: readonly EntitySpanMatch[]):
   return out;
 }
 
+/** 遮蔽玩家名等排除词（不在实体池里，但分词时会被拆成单字） */
+function maskSurfaces(normText: string, surfaces: readonly string[]): string {
+  let out = normText;
+  for (const s of surfaces) {
+    if (s && out.includes(s)) out = out.split(s).join(' ');
+  }
+  return out;
+}
+
 function tokenizeForBm25(normText: string, excludedSet?: ReadonlySet<string>): string[] {
   if (!normText) return [];
   const tokens: string[] = [];
@@ -510,6 +656,13 @@ function splitDocHeadAndBody(doc: StarMemVectorDoc): { head: string; body: strin
   if (doc.kind === 'knowing') {
     return { head: `${doc.owner} ${rest.slice(0, 32)}`, body: rest };
   }
+  if (doc.kind === 'thread') {
+    const colon = rest.indexOf('：');
+    if (colon > 0 && colon <= 40) {
+      return { head: rest.slice(0, colon), body: rest.slice(colon + 1) };
+    }
+    return { head: rest.slice(0, 28), body: rest };
+  }
   return { head: `${doc.owner} ${rest.slice(0, 24)}`, body: rest };
 }
 
@@ -537,7 +690,14 @@ function computePoolCacheKey(
     xorHash = (xorHash * 31 + (docs[i]!.hash & 0xfffffff)) | 0;
   }
   const tailHash = docs.length > 0 ? docs[docs.length - 1]!.hash : 0;
-  return `${archive.chatKey}|${archive.updatedAt}|${archive.lastRecordedFloor}|${docs.length}|${xorHash}|${tailHash}|${excludedNames.join(',')}`;
+  // 联想词不进 doc.text / hash，单独纳入缓存键，补写联想词后索引立即刷新
+  let cueHash = 0;
+  for (const d of docs) {
+    if (!d.cues || d.cues.length === 0) continue;
+    const s = `${d.docKey}:${d.cues.join('|')}`;
+    for (let i = 0; i < s.length; i++) cueHash = (cueHash * 31 + s.charCodeAt(i)) | 0;
+  }
+  return `${archive.chatKey}|${archive.updatedAt}|${archive.lastRecordedFloor}|${docs.length}|${xorHash}|${tailHash}|${cueHash}|${excludedNames.join(',')}`;
 }
 
 function getOrBuildAlgoPool(
@@ -649,8 +809,20 @@ function getOrBuildAlgoPool(
   let totalBodyLen = 0;
   const bm25Df = new Map<string, number>();
   const charDf = new Map<string, number>();
+  const singleDf = new Map<string, number>();
+  const segmenterUsed = hasStarMemWordSegmenter();
   const docCharBuckets: Array<{ headChars: Set<string>; bodyChars: Set<string> }> = [];
   const indexedDocs: IndexedAlgoDoc[] = [];
+
+  // 隐藏联想词文档频率门控：太泛的联想词（超过 16% 的条目都在用）不参与匹配，避免一个词把所有条目都连起来
+  const cueDf = new Map<string, number>();
+  for (const doc of docs) {
+    for (const c of new Set((doc.cues ?? []).map(normalizeSurface).filter((s) => s.length >= 2))) {
+      cueDf.set(c, (cueDf.get(c) ?? 0) + 1);
+    }
+  }
+  const maxCueDf = docs.length >= 10 ? Math.max(3, Math.floor(docs.length * 0.16)) : Number.POSITIVE_INFINITY;
+  const excludedSurfaces = [...excludedSet];
 
   for (let i = 0; i < docs.length; i++) {
     const doc = docs[i]!;
@@ -689,6 +861,17 @@ function getOrBuildAlgoPool(
     if (doc.kind === 'rel-change' && !conceptStrengths.has('concept:关系情感')) {
       conceptStrengths.set('concept:关系情感', 0.94);
     }
+    const activeCues = (doc.cues ?? [])
+      .map(normalizeSurface)
+      .filter((c) => c.length >= 2 && (cueDf.get(c) ?? 0) <= maxCueDf);
+    const cueNorm = activeCues.join(' ');
+    const cueConcepts = new Set<string>();
+    if (cueNorm) {
+      for (const cid of matchConceptSlots(cueNorm).keys()) {
+        cueConcepts.add(cid);
+        if (!conceptStrengths.has(cid)) conceptStrengths.set(cid, 0.92);
+      }
+    }
     for (const cid of conceptStrengths.keys()) {
       const con = conceptsById.get(cid);
       if (con) con.df++;
@@ -696,8 +879,13 @@ function getOrBuildAlgoPool(
 
     const maskedHead = maskEntitySpans(headNorm, headEnts);
     const maskedBody = maskEntitySpans(bodyNorm, bodyEnts);
-    const headTokens = tokenizeForBm25(maskedHead, excludedSet);
+    const cueTokenList = cueNorm ? tokenizeForBm25(cueNorm, excludedSet) : [];
+    const headTokens = [...tokenizeForBm25(maskedHead, excludedSet), ...cueTokenList];
     const bodyTokens = tokenizeForBm25(maskedBody, excludedSet);
+    const singleWords = new Set(
+      extractSingleContentWords(maskSurfaces(`${maskedHead} ${maskedBody}`, excludedSurfaces)),
+    );
+    for (const w of singleWords) singleDf.set(w, (singleDf.get(w) ?? 0) + 1);
     const headTf = buildTokenTf(headTokens);
     const bodyTf = buildTokenTf(bodyTokens);
     const headLen = Math.max(1, headTokens.length);
@@ -734,6 +922,9 @@ function getOrBuildAlgoPool(
       bodyLen,
       rareCharWeights: new Map(),
       bigrams: buildCharBigrams(`${headNorm} ${bodyNorm}`),
+      singleWords,
+      cueConcepts,
+      cueTokens: new Set(cueTokenList),
     });
   }
 
@@ -756,6 +947,13 @@ function getOrBuildAlgoPool(
         rareCharIdf.set(ch, Math.log(1 + (docCount - df + 0.5) / (df + 0.5)));
       }
     }
+  }
+  const singleIdf = new Map<string, number>();
+  let maxSingleIdf = 0;
+  for (const [w, df] of singleDf) {
+    const idf = Math.log(1 + (docCount - df + 0.5) / (df + 0.5));
+    singleIdf.set(w, idf);
+    if (idf > maxSingleIdf) maxSingleIdf = idf;
   }
 
   // 补齐每篇文档的概念范数、非 Hub 列表与稀有语素权重，并累计 1-hop 共现频次
@@ -853,6 +1051,10 @@ function getOrBuildAlgoPool(
     bm25Idf,
     bm25Df,
     rareCharIdf,
+    singleIdf,
+    singleDf,
+    maxSingleIdf,
+    segmenterUsed,
     avgHeadLen: Math.max(1, totalHeadLen / docCount),
     avgBodyLen: Math.max(1, totalBodyLen / docCount),
     indexedDocs,
@@ -893,6 +1095,8 @@ export interface RunStarMemAlgoRecallOptions {
   locationHint?: string;
   situationHint?: string;
   excludeNames?: readonly string[];
+  /** 当前在场角色（默认取档案舞台在场名单）：单字与联想词命中在场角色自己的记忆时才放行 */
+  presentNames?: readonly string[];
   topK?: number;
   minScore?: number;
 }
@@ -937,13 +1141,37 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
   for (const tok of curTokens) mergeMax(bm25TermWeights, tok, 1.0);
 
   const uniqueCurTokenCount = new Set(curTokens).size;
+  const singleDfCap = pool.segmenterUsed ? 0.35 : 0.14;
+  const qSingles: Array<{ w: string; idf: number }> = extractSingleContentWords(
+    maskSurfaces(maskEntitySpans(normCur, curEnts), [...excludedSet]),
+  )
+    .map((w) => ({ w, df: pool.singleDf.get(w) ?? 0 }))
+    .filter((x) => x.df > 0 && (pool.docCount < 6 || x.df / pool.docCount <= singleDfCap))
+    .map((x) => ({ w: x.w, idf: pool.singleIdf.get(x.w) ?? 0 }));
   const hasCoreference =
     COREFERENCE_CUE_RE.test(currentInput) ||
     (PRONOUN_FOLLOWUP_RE.test(currentInput) && (uniqueCurTokenCount >= 2 || /[？?吗呢没]/.test(currentInput)));
   const hasRetrospective = TEMPORAL_RETROSPECTIVE_RE.test(currentInput);
   const hasDirectSignal = curEnts.length > 0 || curCons.size > 0 || hasCoreference;
   const recentScale = hasDirectSignal ? 1.0 : 0.2;
-  const isChitchat = !hasDirectSignal && uniqueCurTokenCount <= 2;
+  const isChitchat = !hasDirectSignal && uniqueCurTokenCount <= 2 && qSingles.length === 0;
+
+  // 在场角色：单字与联想词只唤醒与当前在场角色有关的记忆（当面触景生情），玩家不点名也能想起来
+  const presentNorm = new Set(
+    (opts.presentNames ?? opts.archive.stage.present)
+      .map(normalizeSurface)
+      .filter((n) => n.length >= 2 && !excludedSet.has(n)),
+  );
+  const presentEntityIds = new Set<string>();
+  for (const n of presentNorm) {
+    const id = pool.aliasToEntityId.get(n);
+    if (id) presentEntityIds.add(id);
+  }
+  const isLinkedToPresent = (d: IndexedAlgoDoc): boolean => {
+    if (d.doc.owner && presentNorm.has(normalizeSurface(d.doc.owner))) return true;
+    for (const id of presentEntityIds) if (d.entityStrengths.has(id)) return true;
+    return false;
+  };
 
   // 2. 近 2 轮对话指代补全（受 recentScale 与超长 AI 回复开方阻尼双重门控）
   const recentTurns = (opts.recentTurns ?? []).filter((t) => t && t.text && t.text.trim()).slice(-2);
@@ -1061,8 +1289,10 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
   let maxConWq = 0;
   const qConcepts: Array<{ id: string; wq: number; qVal: number; dScale: number; dfRatio: number }> = [];
   for (const [id, wq] of conceptWeights) {
-    if (wq > maxConWq) maxConWq = wq;
     const con = pool.conceptsById.get(id);
+    // 候选池里一条都没有的概念不可能命中任何条目，只会稀释余弦分母，直接跳过
+    if (!con || con.df <= 0) continue;
+    if (wq > maxConWq) maxConWq = wq;
     const dScale = 0.65 * Math.min(2.2, Math.pow(Math.max(0.1, con?.idf ?? 1.0), 0.88));
     const qVal = wq * dScale;
     qConNormSq += qVal * qVal;
@@ -1128,7 +1358,13 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
   const qRareChars: Array<{ ch: string; idf: number }> = [];
   if (active.bm25 && !isChitchat && pool.rareCharIdf.size > 0) {
     const masked = maskEntitySpans(normCur, curEnts);
-    for (const ch of extractUniqueCjkChars(masked)) {
+    const seenRare = new Set<string>();
+    for (let ci = 0; ci < masked.length; ci++) {
+      const ch = masked[ci]!;
+      if (seenRare.has(ch) || !isCjkChar(ch)) continue;
+      seenRare.add(ch);
+      // 代词、虚词、量词与「狗东西 / 像条狗一样」这类搭配里的字不算稀有线索
+      if (SINGLE_WORD_STOP.has(ch) || isGuardedSingle(masked, ci, ch)) continue;
       const idf = pool.rareCharIdf.get(ch);
       if (idf && idf > 0) qRareChars.push({ ch, idf });
     }
@@ -1274,6 +1510,42 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
         rawBm25 += Math.min(2.5, rRaw);
       }
     }
+
+    // 单字实义词 + 隐藏联想词：命中在场角色自己的记忆时单独放行；没有在场关联时只给字面通道一点弱加分
+    let sceneScore = 0;
+    if (!isChitchat) {
+      let singleHits = 0;
+      let singleIdfSum = 0;
+      for (const qs of qSingles) {
+        if (d.singleWords.has(qs.w)) {
+          singleHits++;
+          singleIdfSum += qs.idf;
+        }
+      }
+      let cueHit = false;
+      if (d.cueConcepts.size > 0) {
+        for (const [cid, w] of conceptWeights) {
+          if (w >= 0.8 && d.cueConcepts.has(cid)) {
+            cueHit = true;
+            break;
+          }
+        }
+      }
+      if (!cueHit && d.cueTokens.size > 0) {
+        for (const t of curTokens) {
+          if (d.cueTokens.has(t)) {
+            cueHit = true;
+            break;
+          }
+        }
+      }
+      if (singleHits > 0 || cueHit) {
+        if (isLinkedToPresent(d)) {
+          const rarity = pool.maxSingleIdf > 0 ? clamp01(singleIdfSum / pool.maxSingleIdf) : 0;
+          sceneScore = clamp01(singleHits > 0 ? 0.5 + 0.4 * rarity : 0.45 + 0.3 * conceptScore);
+        }
+      }
+    }
     if (rawBm25 > 0) {
       bm25Score = clamp01(rawBm25 / (rawBm25 + effBm25Tau));
       if (recentScale < 1.0 && !isChitchat && !directStrong) {
@@ -1286,7 +1558,9 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
     const salience =
       d.doc.kind === 'chapter'
         ? 0.92
-        : d.doc.kind === 'timeline'
+        : d.doc.kind === 'thread'
+          ? 0.74
+          : d.doc.kind === 'timeline'
           ? 0.68
           : d.doc.kind === 'rel-change'
             ? 0.66
@@ -1309,10 +1583,11 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
         : 0;
     const maxChan = Math.max(entityScore, bm25Score, conceptScore, graphScore);
     const singleFloor = !isChitchat && maxChan >= 0.34 ? maxChan * 0.42 : 0;
-    const coreRelevance = clamp01(Math.max(weightedRel, singleFloor));
+    const coreRelevance = clamp01(Math.max(weightedRel, singleFloor, sceneScore * 0.55));
 
     let resonantCount = 0;
     const channels: string[] = [];
+    if (sceneScore > 0) channels.push('联想');
     if (entityScore >= 0.22) {
       resonantCount++;
       channels.push('实体');

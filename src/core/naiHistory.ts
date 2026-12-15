@@ -1,3 +1,4 @@
+import type { AppliedPreciseRefRecord } from './naiPreciseRef';
 import { vibeModelKey, type AppliedVibeRecord, type NaiVibeData } from './vibe';
 
 /** What StarPaint sent, not an assertion about a proxy's downstream defaults. */
@@ -25,6 +26,12 @@ export interface NaiGenerationRecord {
     requestedStrength?: number;
     informationExtracted?: number;
   }>;
+  preciseRefs?: Array<{
+    name: string;
+    caption: string;
+    strength: number;
+    fidelity?: number;
+  }>;
 }
 
 /** Whitelist only. In particular never spread request, headers, images or cached encodings. */
@@ -34,6 +41,7 @@ export function snapshotNaiRequest(
   params: Record<string, unknown>,
   applied: readonly AppliedVibeRecord[] = [],
   dataById?: ReadonlyMap<string, NaiVibeData>,
+  preciseRefs: readonly AppliedPreciseRefRecord[] = [],
 ): NaiGenerationRecord {
   const infos = params.reference_information_extracted_multiple;
   const cached = Array.isArray(params.reference_image_multiple_cached);
@@ -59,6 +67,14 @@ export function snapshotNaiRequest(
         id, name, strength: effectiveStrength, requestedStrength: strength,
         ...(typeof info === 'number' && info >= 0 && info <= 1 && { informationExtracted: info }),
       };
+    }),
+    ...(preciseRefs.length > 0 && {
+      preciseRefs: preciseRefs.map((r) => ({
+        name: r.name,
+        caption: r.caption,
+        strength: r.strength,
+        ...(typeof r.fidelity === 'number' ? { fidelity: r.fidelity } : {}),
+      })),
     }),
   };
 }

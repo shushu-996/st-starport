@@ -44,7 +44,20 @@ export type StarMemRecordEngine = 'scribe' | 'classic-summary';
 export type StarMemTriggerMode = 'after-next-user' | 'immediate' | 'manual';
 export type StarMemCardPolicy = 'inherit' | 'on' | 'off';
 export type StarMemCertainty = '确知' | '推测' | '误解';
-export type StarMemThreadStatus = 'active' | 'resolved' | 'cancelled';
+// resolved 保留旧档中没有明确结果的完结记录。
+export const THREAD_LABELS = {
+  active: '进行中', resolved: '已完结', done: '已完成', cancelled: '已取消', failed: '已失败',
+} as const;
+export type StarMemThreadStatus = keyof typeof THREAD_LABELS;
+
+function parseThreadStatus(text: string): StarMemThreadStatus {
+  if (/延期|搁置|暂缓|推迟|暂停|未完成|未完结|进行中|^open$|^active$/i.test(text)) return 'active';
+  if (/失败|^fail(ed)?$/i.test(text)) return 'failed';
+  if (/取消|作废|放弃|中止|^cancel(l?ed)?$/i.test(text)) return 'cancelled';
+  if (/完成|达成|^done$/i.test(text)) return 'done';
+  if (/完结|已完|结束|解决|回收|了结|^resolved?$/i.test(text)) return 'resolved';
+  return 'active';
+}
 export type StarMemDetailLevel = 'concise' | 'standard' | 'detailed';
 export type StarMemInjectionMode = 'auto' | 'macro-only';
 export type StarMemInjectionRole = 'system' | 'user';
@@ -151,6 +164,8 @@ export interface StarMemCharacterMemory {
   floor: number;
   summary: string;
   detail: string;
+  /** 写档案时副模型顺手给出的隐藏联想词（话题/喜好/习惯/可能再被提起的情境），只供召回检索，不发给主模型 */
+  cues?: string[];
   pinned?: boolean;
   locked?: boolean;
 }
@@ -182,6 +197,8 @@ export interface StarMemTimelineEvent {
   summary: string;
   cause: string;
   effect: string;
+  /** 隐藏联想词，只供召回检索，不发给主模型 */
+  cues?: string[];
   locked?: boolean;
 }
 
@@ -313,8 +330,10 @@ export interface StarMemConfig extends StarMemFilterSettings {
   injectionMode: StarMemInjectionMode;
   /** 自动注入时的消息角色：system（默认）或 user（兼容严苛角色交替中转） */
   injectionRole: StarMemInjectionRole;
-  /** 动态注入区（starmem_dynamic）总 Token 预算硬上限（默认 1500，0 表示不限上限；超出时按舞台>知情>伏笔>在场角色>近期时间线自动分级精简） */
+  /** 动态注入区（starmem_dynamic）总 Token 预算硬上限（默认 0 表示不限上限，由各板块条数自然约束；填写数字后超出时按舞台>知情>伏笔>在场角色>近期时间线自动分级精简，并为本轮往事召回保底至少 25%） */
   maxDynamicTokens: number;
+  /** 内部迁移标记：已把旧版默认预算 1500 升级为不限上限（避免玩家之后主动填 1500 又被改回） */
+  dynamicBudgetV2?: boolean;
   /** 是否在聊天末尾 Depth 0 注入故事时间戳指令（<time-tracking> SJC-start / SJC-mid / SJC-end HTML 注释，驱动时间树与舞台日期；检测到同款标记自动避让） */
   storyClockEnabled: boolean;
   /** 是否在聊天气泡内将隐形的 SJC / SDC / QQJ 时间戳注释渲染为可见的故事时间条与中途跳时标签 */
@@ -329,6 +348,8 @@ export interface StarMemConfig extends StarMemFilterSettings {
   llmRecallChannelId: string;
   /** 送交副模型精挑的防天眼安全候选目录最大条数（16~80，默认 40） */
   llmRecallCandidateLimit: number;
+  /** 内部迁移标记：旧版默认候选上限 40 已升级为 60 */
+  catalogV2?: boolean;
   /** 是否开启「语义向量（Embedding）+ BM25」双路混合召回 */
   vectorEnabled: boolean;
   /** 向量来源：'siliconflow'（硅基流动，默认）| 'st-transformers'（酒馆本地模型，仅英文）| 'st-native'（酒馆原生配置）| 'vault:<id>'（连接库向量渠道）| 'custom-openai'（自定义 /v1/embeddings） */
@@ -341,7 +362,7 @@ export interface StarMemConfig extends StarMemFilterSettings {
   vectorSiliconModel: string;
   /** 硅基流动重排模型 */
   rerankSiliconModel: string;
-  /** 是否把已记录楼层的原文切片一并建入向量索引（可召回当时原话） */
+  /** 是否把已记录楼层的原文切片一并建入外部语义向量索引（默认关闭；仅开启外部向量时生效，本地算法始终只检索整理好的档案） */
   vectorIndexRawText: boolean;
   /** 原文切片无法推断当时在场人物时的防串戏策略：'strict'（仅发言角色本人或无NPC纯玩家视角可见，防开天眼，默认）| 'permissive'（宽松保留证据） */
   rawUnknownPresencePolicy: StarMemRawUnknownPresencePolicy;
@@ -428,21 +449,23 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     includeHiddenFloors: true,
     injectionMode: 'auto',
     injectionRole: 'system',
-    maxDynamicTokens: 1500,
+    maxDynamicTokens: 0,
+    dynamicBudgetV2: true,
     storyClockEnabled: true,
     storyClockShowInChat: true,
     storyClockCustomPrompt: '',
     algoRecallEnabled: true,
     llmRecallEnabled: false,
     llmRecallChannelId: '',
-    llmRecallCandidateLimit: 40,
+    llmRecallCandidateLimit: 60,
+    catalogV2: true,
     vectorEnabled: false,
     vectorChannelId: 'siliconflow',
     vectorSiliconKey: '',
     vectorSiliconSite: 'auto',
     vectorSiliconModel: 'BAAI/bge-m3',
     rerankSiliconModel: 'BAAI/bge-reranker-v2-m3',
-    vectorIndexRawText: true,
+    vectorIndexRawText: false,
     rawUnknownPresencePolicy: 'strict',
     vectorMinScore: 0.42,
     vectorRecallTopK: 6,
@@ -468,12 +491,14 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
   const injMode = raw.injectionMode;
   const injRole = raw.injectionRole;
   const rawMaxDyn = Number(raw.maxDynamicTokens);
+  // 旧版默认 1500 会把召回砍光：未迁移过的配置若仍停在 1500，视为没手动改过，升级为不限上限
+  const legacyDefaultBudget = !raw.dynamicBudgetV2 && rawMaxDyn === 1500;
   const maxDynamicTokens =
-    raw.maxDynamicTokens === 0
+    raw.maxDynamicTokens === 0 || legacyDefaultBudget
       ? 0
       : Number.isFinite(rawMaxDyn) && rawMaxDyn > 0
         ? Math.max(400, Math.min(20000, Math.round(rawMaxDyn)))
-        : 1500;
+        : 0;
   const policies: Record<string, StarMemCardPolicy> = {};
   if (raw.cardPolicies && typeof raw.cardPolicies === 'object') {
     for (const [k, v] of Object.entries(raw.cardPolicies)) {
@@ -535,6 +560,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     injectionMode: injMode === 'macro-only' ? 'macro-only' : 'auto',
     injectionRole: injRole === 'user' ? 'user' : 'system',
     maxDynamicTokens,
+    dynamicBudgetV2: true,
     storyClockEnabled: raw.storyClockEnabled !== false,
     storyClockShowInChat: raw.storyClockShowInChat !== false,
     storyClockCustomPrompt:
@@ -545,12 +571,13 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     llmRecallCandidateLimit: Math.max(
       16,
       Math.min(
-        80,
-        Number.isFinite(Number(raw.llmRecallCandidateLimit)) && Number(raw.llmRecallCandidateLimit) > 0
+        200,
+        Number.isFinite(Number(raw.llmRecallCandidateLimit)) && Number(raw.llmRecallCandidateLimit) > 0 && !(!raw.catalogV2 && Number(raw.llmRecallCandidateLimit) === 40)
           ? Math.round(Number(raw.llmRecallCandidateLimit))
-          : 40,
+          : 60,
       ),
     ),
+    catalogV2: true,
     vectorEnabled: Boolean(raw.vectorEnabled),
     vectorChannelId:
       typeof raw.vectorChannelId === 'string' && raw.vectorChannelId.trim()
@@ -569,7 +596,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
       typeof raw.rerankSiliconModel === 'string' && raw.rerankSiliconModel.trim()
         ? raw.rerankSiliconModel.trim()
         : 'BAAI/bge-reranker-v2-m3',
-    vectorIndexRawText: raw.vectorIndexRawText !== false,
+    vectorIndexRawText: raw.vectorIndexRawText === true,
     rawUnknownPresencePolicy: raw.rawUnknownPresencePolicy === 'permissive' ? 'permissive' : 'strict',
     vectorMinScore: Number.isFinite(Number(raw.vectorMinScore))
       ? Math.max(0.1, Math.min(0.9, Number(raw.vectorMinScore)))
@@ -771,6 +798,7 @@ export function normalizeStarMemArchive(
                 floor: Math.max(0, Math.floor(Number(m.floor) || 0)),
                 summary: String(m.summary || String(m.detail).slice(0, 32)).trim(),
                 detail: String(m.detail).trim(),
+                ...(normalizeStarMemCues(m.cues).length > 0 ? { cues: normalizeStarMemCues(m.cues) } : {}),
                 ...(m.pinned ? { pinned: true } : {}),
                 ...(m.locked ? { locked: true } : {}),
               }))
@@ -795,6 +823,7 @@ export function normalizeStarMemArchive(
           summary: String(t.summary).trim(),
           cause: String(t.cause ?? '').trim(),
           effect: String(t.effect ?? '').trim(),
+          ...(normalizeStarMemCues(t.cues).length > 0 ? { cues: normalizeStarMemCues(t.cues) } : {}),
           ...(t.locked ? { locked: true } : {}),
         }))
         .sort((a, b) => a.floor - b.floor)
@@ -825,7 +854,7 @@ export function normalizeStarMemArchive(
         .map((th, idx) => ({
           id: String(th.id || `th_${idx}`),
           title: String(th.title).trim(),
-          status: th.status === 'cancelled' ? 'cancelled' : th.status === 'resolved' ? 'resolved' : 'active',
+          status: parseThreadStatus(th.status),
           progress: String(th.progress ?? '').trim(),
           startedFloor: Math.max(0, Math.floor(Number(th.startedFloor) || 0)),
           updatedFloor: Math.max(0, Math.floor(Number(th.updatedFloor) || 0)),
@@ -1924,7 +1953,8 @@ export function containsStandaloneClassicSummaryDirective(rawText: string, tagNa
 /**
  * 古法模式发送前上下文省流裁剪（仅改写发给 AI 的 `messages` 浅拷贝数组，绝不触碰酒馆原始 `ctx().chat`）：
  * - 末尾 `keepFullFloors`（默认 12 楼）保留完整正文，维持近期文风、描写密度与对话衔接；
- * - 更早的历史 AI 楼层若包含独立的 `<summary>…</summary>` 块，则裁去长篇正文、仅保留该摘要块（及原有的故事时钟 HTML 注释）；
+ * - 更早的历史 AI 楼层若包含独立的 `<summary>…</summary>` 块，则裁去长篇正文、仅保留该摘要块（及原有的故事时钟 HTML 注释），
+ *   并把它前方配对的旧玩家发言替换为极短占位文字（不删消息，保持 user/assistant 交替结构）；
  * - 不含 `<summary>` 的楼层（如第 #0 楼开场白或未启用前的旧楼层）、正在续写的末楼及标记为忽略的楼层一律保持原样，绝不误删正文。
  */
 export function pruneChatMessagesForClassicSummary<
@@ -1964,10 +1994,24 @@ export function pruneChatMessagesForClassicSummary<
       prunedCount++;
       out[i] = rewriteFloor(m, replacement, true);
     }
+
+    // 配对的旧玩家输入：向前直到上一条 AI 楼为止，内容换成占位文字
+    for (let j = i - 1; j >= 0; j--) {
+      const u = out[j];
+      if (!u || u.is_system) continue;
+      if (!u.is_user) break;
+      if (typeof u.mes !== 'string' || opts.isOmitted?.(u, j)) continue;
+      if (u.mes.length <= CLASSIC_PRUNED_USER_PLACEHOLDER.length) continue;
+      savedChars += u.mes.length - CLASSIC_PRUNED_USER_PLACEHOLDER.length;
+      out[j] = { ...u, mes: CLASSIC_PRUNED_USER_PLACEHOLDER };
+    }
   }
 
   return { messages: out, prunedCount, savedChars };
 }
+
+/** 旧楼 AI 回复已压成摘要时，其前方配对旧玩家发言在发送副本里的占位文字 */
+export const CLASSIC_PRUNED_USER_PLACEHOLDER = '（本轮玩家行动已并入下方摘要）';
 
 export interface RawClassicFloorInput {
   floor: number;
@@ -2186,6 +2230,39 @@ export interface CleanFloorProseOptions {
   excludeRegex?: string;
   excludeDetailTitles?: string;
   stripHtmlShell?: boolean;
+  /** 召回专用：额外剥离状态栏 / HUD / 数值面板 / 无语言代码围栏 / 末尾键值面板（不用于副模型总结，避免丢失时间地点等可用信息） */
+  stripStatusPanels?: boolean;
+}
+
+/** 召回查询与原文切片专用的状态栏类标签（整块剔除） */
+const RECALL_STATUS_TAGS: readonly string[] = [
+  'status',
+  'statusbar',
+  'status_bar',
+  'status-bar',
+  'statbar',
+  'statblock',
+  'stats',
+  'hud',
+  'panel',
+];
+
+const STATUS_DETAILS_TITLE_RE = /(状态|面板|属性|好感|数值|信息栏|角色卡|hud|status|stats?)/i;
+const TRAILING_KV_LINE_RE = /^[\s>*\-|·•]*[^\s：:]{1,10}\s*[：:]\s*\S.{0,60}$/;
+
+/** 剥离一楼末尾连续 3 行以上的“键：值”面板（好感度：60 / 服装：… / 心声：…），只用于召回。 */
+function stripTrailingKeyValuePanel(text: string): string {
+  const lines = text.split('\n');
+  let end = lines.length;
+  while (end > 0 && !lines[end - 1]!.trim()) end--;
+  let start = end;
+  while (start > 0) {
+    const ln = lines[start - 1]!.trim();
+    if (!ln || !TRAILING_KV_LINE_RE.test(ln) || /[“”"「」]/.test(ln)) break;
+    start--;
+  }
+  if (end - start < 3) return text;
+  return lines.slice(0, start).join('\n');
 }
 
 /**
@@ -2233,6 +2310,16 @@ export function cleanFloorProseForScribe(
     s = applyStarMemExcludeRegex(s, opts.excludeRegex);
   }
 
+  if (opts.stripStatusPanels) {
+    s = stripNestedMachineBlocks(s, RECALL_STATUS_TAGS);
+    // 标题带「状态/面板/好感」的折叠框整块剥离；其他折叠框（书信、小剧场）照常去壳留字
+    s = s.replace(/<details\b[^>]*>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details\s*>/gi, (all, title: string) =>
+      STATUS_DETAILS_TITLE_RE.test(String(title).replace(/<[^>]+>/g, '')) ? '' : all,
+    );
+    // RP 里的无语言代码围栏几乎都是状态栏或界面数据
+    s = s.replace(/```[^\n`]*\n[\s\S]*?(?:```|$)/g, '');
+  }
+
   // 剥离 JSON / XML / YAML / SQL / 状态补丁代码围栏（保留普通无语言文本引用块）
   s = s.replace(/```(?:json|json5|jsonpatch|xml|yaml|yml|toml|sql|state|status|tableedit|css|html|js|javascript)\b[\s\S]*?(?:```|$)/gi, '');
 
@@ -2250,12 +2337,13 @@ export function cleanFloorProseForScribe(
       .replace(/&amp;/gi, '&');
   }
 
-  return s
+  const cleaned = s
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n[ \t]+/g, '\n')
     .replace(/[ \t]{3,}/g, '  ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+  return opts.stripStatusPanels ? stripTrailingKeyValuePanel(cleaned).trim() : cleaned;
 }
 
 // ------------------------------------------------ 4. 容错【块名】解析与并发分片 ---
@@ -2314,6 +2402,7 @@ export const STAGE_FIELD_WHITELIST: ReadonlySet<string> = new Set([
 export const TIMELINE_FIELD_WHITELIST: ReadonlySet<string> = new Set([
   '楼层', '楼层号', '层数', '时间', '时刻', '地点', '场所', '位置', '在场', '人物', '出场', '参与',
   '事件', '内容', '摘要', '经过', '剧情', '因', '起因', '原因', '缘由', '果', '结果', '后果', '影响',
+  '联想', '联想词',
 ]);
 
 function normalizeTimelineFieldKey(rawKey: string): string {
@@ -2325,11 +2414,12 @@ function normalizeTimelineFieldKey(rawKey: string): string {
   if (k === '内容' || k === '摘要' || k === '经过' || k === '剧情') return '事件';
   if (k === '起因' || k === '原因' || k === '缘由') return '因';
   if (k === '结果' || k === '后果' || k === '影响') return '果';
+  if (k === '联想词') return '联想';
   return k;
 }
 
 const TIMELINE_RECORD_TOKEN_RE =
-  /(?:^|[\r\n][ \t]*(?:[-*•][ \t]+|\d+[.、)）][ \t]+)?|[|｜][ \t]*|[ \t]+)(?:\*{1,2})?(楼层号|楼层|层数|时间|时刻|地点|场所|位置|在场|人物|出场|参与|事件|内容|摘要|经过|剧情|起因|原因|缘由|因|结果|后果|影响|果)(?:\*{1,2})?[：:][ \t]*/g;
+  /(?:^|[\r\n][ \t]*(?:[-*•][ \t]+|\d+[.、)）][ \t]+)?|[|｜][ \t]*|[ \t]+)(?:\*{1,2})?(楼层号|楼层|层数|时间|时刻|地点|场所|位置|在场|人物|出场|参与|事件|内容|摘要|经过|剧情|起因|原因|缘由|因|结果|后果|影响|果|联想词|联想)(?:\*{1,2})?[：:][ \t]*/g;
 
 function looksTruncatedTimelineSummary(summary: string): boolean {
   const s = summary.trim();
@@ -2465,7 +2555,33 @@ export const CHARACTER_FIELD_WHITELIST: ReadonlySet<string> = new Set([
   '放不下', '关注点', '挂念', '已回应', '已经答过', '已表态', '关系', '关系网',
   '关系变化', '关系演变', '态度变化',
   '记事摘要', '记忆摘要', '记忆速查', '亲历记事', '客观记事', '记忆详细', '第一人称记忆',
+  '记事联想', '联想',
 ]);
+
+/** 联想词清洗：每条 2~12 字、去重、最多 5 个 */
+export function normalizeStarMemCues(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw.map((x) => String(x ?? '')) : typeof raw === 'string' ? raw.split(/[、,，;；/／|｜\s]+/) : [];
+  const out: string[] = [];
+  for (const item of list) {
+    const s = item.replace(/^[「『“"'（(]+|[」』”"'）)。.]+$/g, '').trim();
+    if (s.length < 2 || s.length > 12 || isBlankFieldValue(s) || out.includes(s)) continue;
+    out.push(s);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+const INLINE_CUE_RE = /[〔［\[（(]\s*(?:记事)?联想\s*[：:]\s*([^〕］\]）)]{1,80})[〕］\]）)]/g;
+
+/** 兼容模型把联想词写在正文行尾的「〔联想：…〕」：取出联想词并把它从正文里删掉，确保不会发给主模型 */
+export function splitInlineStarMemCues(text: string): { text: string; cues: string[] } {
+  const cues: string[] = [];
+  const cleaned = String(text ?? '').replace(INLINE_CUE_RE, (_all, inner: string) => {
+    cues.push(...normalizeStarMemCues(inner));
+    return '';
+  }).replace(/\s{2,}/g, ' ').trim();
+  return { text: cleaned, cues: normalizeStarMemCues(cues) };
+}
 
 export function parseStarMemBlocks(rawText: string): Record<string, string[]> {
   const src = unwrapOuterMarkdownFence(String(rawText ?? ''));
@@ -2685,14 +2801,15 @@ const SCRIBE_SYSTEM_PROMPT = `你是星港「星忆」系统的后台客观档�
 事件：一句话记清核心事实（含玩家与角色的互动、约定、物品流转或认知变化）
 因：触发起因
 果：直接结果或留下的后续变化
+联想：2~4 个隐藏检索词，写以后可能以别的说法重新提起这件事的话题、喜好、习惯或情境（如「宠物、儿时心愿」，用「、」分隔，不重复人名；无则写无）
 
 【知情】
 （仅当本批产生信息差、秘密揭露、重要线索发现或暗中行为时填写；每行一条，竖线分隔）
 知情人 | 知道了什么具体事实 | 获知途径 | 确知/推测/误解
 
 【伏笔】
-（仅当出现新承诺/悬念/危机，或已有伏笔取得进展/完结/取消时填写；每行一条，竖线分隔）
-伏笔标题 | 进行中/已完结/已取消 | 当前最新进展或完结取消原因
+（仅当出现新承诺/悬念/危机，或已有伏笔有进展或已了结时填写。延期、搁置仍算进行中；兑现才算已完成，主动放弃算已取消，确定未能达成算已失败。每行一条，竖线分隔）
+伏笔标题 | 进行中/已完成/已取消/已失败 | 最新进展或一句话说明结局原因
 
 【角色·角色真实姓名】
 （玩家主控角色本人与每个本批实际出场互动的角色均需各自单独一块，例：【角色·玩家角色名】、【角色·沈清秋】）
@@ -2703,7 +2820,8 @@ const SCRIBE_SYSTEM_PROMPT = `你是星港「星忆」系统的后台客观档�
 已回应：本批已经明确回答、拒绝、答应或立下规矩的话题（防后续重复车轱辘追问；无则写无）
 关系：目标人名：当前最新关系快照（仅关系存在或变动时写，每行一条，不使用好感度数值或死板恋爱阶段名）
 关系变化：对象人名 | 变化前状态 -> 变化后状态 | 变化原因 | 正文事实依据 | 客观事实/主观判断/推测/误解（仅当本批发生具有持续意义的关系、信任、依赖、戒备、亲疏边界、合作/对立或认知改变时填写，支持亲情/友情/师徒/宿敌/合作/信任/戒备等任意关系，允许恶化、反复、矛盾或停滞；A对B变化不代表B对A同变；短暂一时情绪起伏不记；玩家主控块严禁脑补未表露内心，仅记客观事实；无持续关系变化写「无」）
-亲历记事：仅当本批发生值得长期铭记的重要行动/转折/承诺/礼物/过去分享/冲突时，以纯客观第三人称白描 35~85 字（只记该人物本人在场亲历或亲耳获知的事实与当场言行；若有主观误解则客观归因如「目睹……未知实情，由此误认……」；严禁使用第一人称「我」模仿口吻，严禁代写未表露的心理独白；无新增写「无」）！`;
+亲历记事：仅当本批发生值得长期铭记的重要行动/转折/承诺/礼物/过去分享/冲突时，以纯客观第三人称白描 35~85 字（只记该人物本人在场亲历或亲耳获知的事实与当场言行；若有主观误解则客观归因如「目睹……未知实情，由此误认……」；严禁使用第一人称「我」模仿口吻，严禁代写未表露的心理独白；无新增写「无」）！
+记事联想：仅当写了亲历记事时填写，2~4 个隐藏检索词（该人物的喜好、习惯、心愿、雷点或以后可能触发这段记忆的话题，用「、」分隔，不重复人名）`;
 
 const DETAIL_LEVEL_INSTRUCTIONS: Record<StarMemDetailLevel, string> = {
   concise:
@@ -2713,13 +2831,6 @@ const DETAIL_LEVEL_INSTRUCTIONS: Record<StarMemDetailLevel, string> = {
   detailed:
     '【详略档位：详细】细致保留关键对话交锋、礼物与物品流转、生活习惯与相处规矩、过去经历分享、人物态度演变与伏笔细节（事件句 50~90 字，按楼层实际发生密度逐幕收录），重要【亲历记事】可详写至 50~110 字。',
 };
-
-function trimSingleFloorForBatch(text: string, maxChars: number): string {
-  const s = text.trim();
-  if (s.length <= maxChars) return s;
-  const half = Math.floor((maxChars - 24) / 2);
-  return `${s.slice(0, half)}\n…（中段省略）…\n${s.slice(-half)}`;
-}
 
 export function buildStarMemScribeMessages(opts: {
   floor: number;
@@ -2778,13 +2889,13 @@ export function buildStarMemScribeMessages(opts: {
 
   let dialogueSection = '';
   if (opts.batchFloors && opts.batchFloors.length > 0) {
-    const perFloorCap = opts.batchFloors.length > 8 ? 2800 : 5000;
+    // 不设单楼字数上限：长文玩家每楼清洗后的完整正文都交给副模型，绝不挖掉中段剧情
     const formatted = opts.batchFloors
       .filter((f) => !f.isSystem && !f.omitted && f.text.trim())
       .map((f) => {
         const span = f.storyTime ? formatFloorStoryTimeSpan(f.storyTime) : '';
         const spanNote = span ? `（本楼时间：${span}）` : '';
-        return `[#${f.floor} ${f.isUser ? `${f.name}（玩家主控）` : f.name}]${spanNote}\n${trimSingleFloorForBatch(f.text, perFloorCap)}`;
+        return `[#${f.floor} ${f.isUser ? `${f.name}（玩家主控）` : f.name}]${spanNote}\n${f.text.trim()}`;
       })
       .join('\n\n');
     dialogueSection = `<本批已定稿对话记录（${rangeLabel} 楼）>\n${formatted}\n</本批已定稿对话记录>`;
@@ -2961,15 +3072,21 @@ export function applyStarMemScribeOutput(
         ? archive.timeline[existingIdx]!.id
         : `tl_${evFloor}_${bIdx}_${rIdx}_${Date.now().toString(36)}`;
       const fallbackStoryTime = opts.storyTimeByFloor?.get(evFloor) || archive.stage.time;
+      const inlineEv = splitInlineStarMemCues(f['事件']!.trim());
+      const evCues = normalizeStarMemCues([
+        ...inlineEv.cues,
+        ...(isBlankFieldValue(f['联想']) ? [] : normalizeStarMemCues(f['联想'])),
+      ]);
       const ev: StarMemTimelineEvent = {
         id: evId,
         floor: evFloor,
         time: isBlankFieldValue(f['时间']) ? fallbackStoryTime : f['时间']!.trim(),
         location: isBlankFieldValue(f['地点']) ? archive.stage.location : f['地点']!.trim(),
         present: present.length > 0 ? present : [...archive.stage.present],
-        summary: f['事件']!.trim(),
+        summary: inlineEv.text,
         cause: isBlankFieldValue(f['因']) ? '' : f['因']!.trim(),
         effect: isBlankFieldValue(f['果']) ? '' : f['果']!.trim(),
+        ...(evCues.length > 0 ? { cues: evCues } : {}),
       };
       if (existingIdx >= 0) archive.timeline[existingIdx] = ev;
       else archive.timeline.push(ev);
@@ -3221,18 +3338,14 @@ export function applyStarMemScribeOutput(
       const title = parts[0]!;
       if (!title || isBlankFieldValue(title)) continue;
       const statusText = parts[1] || '';
-      const nextStatus: StarMemThreadStatus = /取消|作废|放弃|中止|失败/.test(statusText)
-        ? 'cancelled'
-        : /完结|已完|结束|解决|达成|回收/.test(statusText)
-          ? 'resolved'
-          : 'active';
-      const progress = (parts[2] ?? parts[1] ?? '').trim();
+      const nextStatus = parseThreadStatus(statusText);
+      const progress = parts.length === 2 && nextStatus === 'active' ? statusText : parts.slice(2).join('|').trim();
 
       const existing = archive.threads.find((t) => t.title === title || (title.length >= 4 && t.title.includes(title)));
       if (existing) {
         if (!existing.locked) {
           existing.status = nextStatus;
-          if (progress) existing.progress = progress;
+          if (!isBlankFieldValue(progress)) existing.progress = progress;
           existing.updatedFloor = floor;
           counts.threadsUpdated++;
           if (!updated.includes('伏笔')) updated.push('伏笔');
@@ -3380,8 +3493,14 @@ export function applyStarMemScribeOutput(
 
       const memDetailRaw = f['亲历记事'] ?? f['客观记事'] ?? f['记忆详细'] ?? f['第一人称记忆'];
       if (!isBlankFieldValue(memDetailRaw) && memDetailRaw!.trim() !== '沿用') {
-        const detail = memDetailRaw!.trim();
-        if (!(isUserProtagonist && UNEXPRESSED_PLAYER_MIND_RE.test(detail))) {
+        const inlineMem = splitInlineStarMemCues(memDetailRaw!.trim());
+        const detail = inlineMem.text;
+        const cueRaw = f['记事联想'] ?? f['联想'];
+        const memCues = normalizeStarMemCues([
+          ...inlineMem.cues,
+          ...(isBlankFieldValue(cueRaw) ? [] : normalizeStarMemCues(cueRaw)),
+        ]);
+        if (detail && !(isUserProtagonist && UNEXPRESSED_PLAYER_MIND_RE.test(detail))) {
           const summaryRaw = f['记事摘要'] ?? f['记忆摘要'] ?? f['记忆速查'];
           const summary = !isBlankFieldValue(summaryRaw)
             ? summaryRaw!.trim()
@@ -3391,6 +3510,8 @@ export function applyStarMemScribeOutput(
             if (!existingFloorMem.locked) {
               existingFloorMem.detail = detail;
               existingFloorMem.summary = summary;
+              if (memCues.length > 0) existingFloorMem.cues = memCues;
+              else delete existingFloorMem.cues;
               thisCharApplied = true;
             } else {
               thisCharLockedSkip = true;
@@ -3401,6 +3522,7 @@ export function applyStarMemScribeOutput(
               floor,
               summary,
               detail,
+              ...(memCues.length > 0 ? { cues: memCues } : {}),
             });
             rec.memories.sort((a, b) => a.floor - b.floor);
             thisCharApplied = true;
@@ -4403,7 +4525,8 @@ export function buildStarMemInjectionPrompts(
   if (sends('recall') && !effectiveSemanticScores && opts.config.algoRecallEnabled && opts.latestUserInput.trim()) {
     prefilteredSemanticPool = filterStarMemVectorDocsForScene(
       archive,
-      recallDocs(),
+      // 本地零 LLM 算法只检索整理好的结构化档案，绝不碰旧楼原文切片（原文只交给外部语义向量）
+      recallDocs().filter((d) => d.kind !== 'raw'),
       {
         userName: opts.userName,
         mainCharName: opts.mainCharName,
@@ -4499,7 +4622,7 @@ export function buildStarMemInjectionPrompts(
       ? 0
       : typeof rawBudget === 'number' && Number.isFinite(rawBudget) && rawBudget > 0
         ? Math.max(400, Math.round(rawBudget))
-        : 0; // 未显式传入 maxDynamicTokens 时保持不裁剪（运行时 config 默认传入 1500）
+        : 0; // 未显式传入 maxDynamicTokens 时保持不裁剪（运行时默认同样为 0 不限）
 
   const isClassicFloorHidden = (floor: number): boolean => Boolean(opts.hiddenFloors?.has(floor));
   const hasClassicHiddenInRange = (fromFl: number, toFl: number): boolean => {
@@ -4747,7 +4870,7 @@ export function buildStarMemInjectionPrompts(
       bodySections.push(`<近期事件脉络>\n${tlLines.join('\n')}\n</近期事件脉络>`);
     }
 
-    // 5. 未完结伏笔 + 刚完结/取消事项短期回注
+    // 5. 进行中伏笔 + 近期已了结事项短期回注
     if (sends('threads') && q.activeThreadsCap > 0) {
       const activeThreads = archive.threads
         .filter((t) => t.status === 'active')
@@ -4757,6 +4880,7 @@ export function buildStarMemInjectionPrompts(
         })
         .slice(0, q.activeThreadsCap)
         .sort((a, b) => a.startedFloor - b.startedFloor);
+      for (const t of activeThreads) usedKeys.add(`th:${t.id}`);
 
       if (activeThreads.length > 0) {
         bodySections.push(
@@ -4770,20 +4894,21 @@ export function buildStarMemInjectionPrompts(
       const recentlyClosed = archive.threads
         .filter(
           (t) =>
-            (t.status === 'resolved' || t.status === 'cancelled') &&
+            t.status !== 'active' &&
             archive.lastRecordedFloor > 0 &&
             archive.lastRecordedFloor - t.updatedFloor <= recentClosedWindow,
         )
         .sort((a, b) => b.updatedFloor - a.updatedFloor)
         .slice(0, q.closedThreadsCap);
+      for (const t of recentlyClosed) usedKeys.add(`th:${t.id}`);
 
       if (recentlyClosed.length > 0) {
         const closedLines = recentlyClosed.map((t) => {
-          const tag = t.status === 'cancelled' ? '[已取消/作废]' : '[已完结]';
-          return `- ${tag} ${t.title}${!q.compactFields && t.progress ? `：${t.progress}` : ''}`;
+          const tag = t.status === 'cancelled' ? '[已取消/作废]' : `[${THREAD_LABELS[t.status]}]`;
+          return `- ${tag} ${t.title}${t.progress ? `：${clipFieldIfNeeded(t.progress, q.maxFieldChars)}` : ''}`;
         });
         bodySections.push(
-          `<近期已了结事项>\n提示：以下约定或事件近期已明确完结或取消，切勿当成未完成事项重新触发。\n${closedLines.join('\n')}\n</近期已了结事项>`,
+          `<近期已了结事项>\n提示：以下约定或事件近期已了结，取消和失败均未兑现，切勿当成未完成事项重新触发。\n${closedLines.join('\n')}\n</近期已了结事项>`,
         );
       }
     }
@@ -4943,16 +5068,31 @@ export function buildStarMemInjectionPrompts(
         .filter((d) => d.kind !== 'raw' || d.floor <= visibleAfter)
         .filter(d => (d.kind!=='char-mem' || sends('characterMemories')) &&
           (d.kind!=='rel-change' || sends('relationships')) &&
+          (d.kind!=='thread' || sends('threads')) &&
           (d.kind!=='timeline' && d.kind!=='chapter' || sends('timeline')))
         .map((d) => ({ d, s: scores.get(d.docKey) ?? 0 }))
         .filter((x) => x.s >= semanticMinScore)
         .sort((a, b) => b.s - a.s);
       const fullPicked: Array<{ d: StarMemVectorDoc; s: number; grams: Set<string> }> = [];
+      // 外部向量带回的原文切片最多占召回名额的 1/3；档案条目不够时再用原文补满，绝不喜客夺主
+      const rawSoftCap = Math.max(1, Math.floor(baseSemTopK / 3));
+      const deferredRaw: typeof ranked = [];
+      const tryPick = (x: (typeof ranked)[number]) => {
+        const grams = buildCharBigrams(x.d.text);
+        if (fullPicked.some((p) => bigramJaccard(p.grams, grams) > 0.6)) return;
+        fullPicked.push({ ...x, grams });
+      };
       for (const x of ranked) {
         if (fullPicked.length >= baseSemTopK) break;
-        const grams = buildCharBigrams(x.d.text);
-        if (fullPicked.some((p) => bigramJaccard(p.grams, grams) > 0.6)) continue;
-        fullPicked.push({ ...x, grams });
+        if (x.d.kind === 'raw' && fullPicked.filter((p) => p.d.kind === 'raw').length >= rawSoftCap) {
+          deferredRaw.push(x);
+          continue;
+        }
+        tryPick(x);
+      }
+      for (const x of deferredRaw) {
+        if (fullPicked.length >= baseSemTopK) break;
+        tryPick(x);
       }
       fullCandidateSemCount = fullPicked.length;
       const allowedCap =
@@ -4974,7 +5114,9 @@ export function buildStarMemInjectionPrompts(
                       ? `${d.owner}知情`
                       : d.kind === 'chapter'
                         ? '章节卷宗'
-                        : '事件';
+                        : d.kind === 'thread'
+                          ? '伏笔约定'
+                          : '事件';
             const limit = rq.maxFieldChars > 0 ? rq.maxFieldChars + 40 : 320;
             return `- （${kindTag}）${clipFieldIfNeeded(d.text, limit)}`;
           });
@@ -5080,13 +5222,8 @@ export function buildStarMemInjectionPrompts(
     },
   ];
 
-  // 1) 先用纯静态参数单独选定「归档状态快照」档位（预留至少 ~20% 空间给 @Depth 1 实时往事召回，且档位选择与本轮输入完全无关，保 100% 缓存命中）
-  const stateBudgetCap =
-    maxDynamicTokens > 0
-      ? maxDynamicTokens >= 700
-        ? Math.max(Math.floor(maxDynamicTokens * 0.8), maxDynamicTokens - 260)
-        : Math.floor(maxDynamicTokens * 0.78)
-      : 0;
+  // 1) 先用纯静态参数单独选定「归档状态快照」档位（状态快照最多占 75%，给 @Depth 1 实时往事召回保底至少 25%，且档位选择与本轮输入完全无关，保 100% 缓存命中）
+  const stateBudgetCap = maxDynamicTokens > 0 ? Math.floor(maxDynamicTokens * 0.75) : 0;
 
   let stateTierIdx = 0;
   let stateRes = assembleStateWithTier(tiers[0]!);
@@ -6497,7 +6634,7 @@ export function formatStarMemReadableMarkdown(archive: StarMemArchive, userName 
   if (archive.threads.length > 0) {
     lines.push('\n## 伏笔与事件链');
     for (const th of archive.threads) {
-      const badge = th.status === 'active' ? '进行中' : th.status === 'cancelled' ? '已取消' : '已完结';
+      const badge = THREAD_LABELS[th.status];
       lines.push(`- [${badge}] **${th.title}**${th.progress ? `：${th.progress}` : ''}`);
     }
   }
@@ -6967,6 +7104,7 @@ export interface LegacyMemoryImportResult {
   charactersAdded: number;
   knowingAdded: number;
   threadsAdded: number;
+  threadsRepaired: number;
   stageUpdated: boolean;
   lastRecordedFloor: number;
 }
@@ -7024,6 +7162,7 @@ export function convertLegacyMemorySourcesToStarMem(
     charactersAdded: 0,
     knowingAdded: 0,
     threadsAdded: 0,
+    threadsRepaired: 0,
     stageUpdated: false,
     lastRecordedFloor: archive.lastRecordedFloor,
   };
@@ -7271,29 +7410,50 @@ export function convertLegacyMemorySourcesToStarMem(
     }
 
     if (Array.isArray(bbsSnap.plans)) {
-      for (const rawPl of bbsSnap.plans) {
-        const pl = asObj(rawPl);
+      const plans = bbsSnap.plans.map((raw) => {
+        const pl = asObj(raw);
         const title = String(pl?.title ?? pl?.name ?? pl?.content ?? '').trim();
-        if (!title) continue;
-        const stRaw = String(pl?.status ?? '').toLowerCase();
-        const status: StarMemThreadStatus =
-          stRaw.includes('cancel') || stRaw.includes('fail') || stRaw.includes('取消')
-            ? 'cancelled'
-            : stRaw.includes('done') || stRaw.includes('resolv') || stRaw.includes('完')
-              ? 'resolved'
-              : 'active';
-        if (!archive.threads.some((t) => t.title === title)) {
+        return { pl, title };
+      });
+      for (const { pl, title } of plans) {
+        if (!pl || !title) continue;
+        const planId = String(pl.id ?? '').trim();
+        const id = planId ? `th_bbs_plan_${planId}` : `th_bbs_title_${computeStarMemVectorHash(title)}`;
+        const state = parseThreadStatus(String(pl.status ?? '').trim());
+        const outcome = parseThreadStatus(String(pl.outcome ?? '').trim());
+        const status = state === 'resolved' && outcome !== 'active' ? outcome : state;
+        const reason = status === 'active' ? '' : String(pl.resolvedReason ?? '').trim();
+        const progress = reason || String(pl.note ?? pl.detail ?? pl.desc ?? '').trim();
+
+        // 旧版只有序号和标题前 48 字。前缀有歧义时保留原记录。
+        const short = title.slice(0, 48);
+        const existing = archive.threads.find((t) => t.id === id)
+          || archive.threads.find((t) => !t.id.startsWith('th_bbs_plan_') && t.title === title)
+          || (short !== title && plans.filter((p) => p.title.startsWith(short)).length === 1
+            && archive.threads.find((t) => /^th_bbs_[0-9]+$/.test(t.id) && t.title === short));
+        if (existing) {
+          if (existing.locked || !existing.id.startsWith('th_bbs_') || existing.updatedFloor > bbsMaxFloor) continue;
+          if (existing.status !== 'resolved' && existing.status !== 'active' && existing.status !== status) continue;
+          if (existing.status !== 'active' && status === 'active') continue;
+          if (existing.status === 'active' && status !== 'active') existing.updatedFloor = bbsMaxFloor;
+          const nextProgress = reason || existing.progress || progress;
+          if (existing.status === status && existing.progress === nextProgress && existing.title === title) continue;
+          existing.title = title;
+          existing.status = status;
+          existing.progress = nextProgress;
+          res.threadsRepaired++;
+        } else {
           archive.threads.push({
-            id: `th_bbs_${archive.threads.length}`,
-            title: title.slice(0, 48),
+            id,
+            title,
             status,
-            progress: String(pl?.note ?? pl?.detail ?? pl?.desc ?? '').trim(),
+            progress,
             startedFloor: 1,
             updatedFloor: bbsMaxFloor,
           });
           res.threadsAdded++;
-          bbsHit = true;
         }
+        bbsHit = true;
       }
     }
   }
@@ -7419,11 +7579,7 @@ export function convertLegacyMemorySourcesToStarMem(
           const title = String(r[iTitle >= 0 ? iTitle : 1] ?? '').trim();
           if (!title) continue;
           const stRaw = iStatus >= 0 ? String(r[iStatus] ?? '').trim() : '';
-          const status: StarMemThreadStatus = /取消|失败|放弃/.test(stRaw)
-            ? 'cancelled'
-            : /完成|完结|达成|已完/.test(stRaw)
-              ? 'resolved'
-              : 'active';
+          const status = parseThreadStatus(stRaw);
           const prog = iDesc >= 0 ? String(r[iDesc] ?? '').trim() : stRaw;
           if (!archive.threads.some((t) => t.title === title)) {
             archive.threads.push({
@@ -7463,11 +7619,11 @@ export function convertLegacyMemorySourcesToStarMem(
 // ------------------------------------------------ 12. 语义向量索引文档生成、Int8 本地量化与主控衣柜同步 ---
 
 export interface StarMemVectorDoc {
-  /** 业务唯一键：`mem:<角色名>:<id>` | `rel:<角色名>:<id>` | `know:<id>` | `tl:<id>` | `ch:<id>` | `raw:<楼层>:<片号>` */
+  /** 业务唯一键：`mem:<角色名>:<id>` | `rel:<角色名>:<id>` | `know:<id>` | `tl:<id>` | `ch:<id>` | `th:<id>` | `raw:<楼层>:<片号>` */
   docKey: string;
   /** 绑定文本内容的 52 位正整数稳定哈希（内容不变则哈希不变，编辑后自动失效重建） */
   hash: number;
-  kind: 'char-mem' | 'rel-change' | 'knowing' | 'timeline' | 'chapter' | 'raw';
+  kind: 'char-mem' | 'rel-change' | 'knowing' | 'timeline' | 'chapter' | 'thread' | 'raw';
   owner: string;
   floor: number;
   text: string;
@@ -7476,6 +7632,8 @@ export interface StarMemVectorDoc {
   relCertainty?: StarMemRelationCertainty;
   /** 仅原文切片：该楼层发生时的在场人物（null 表示档案里无法推断） */
   presentAtTime?: string[] | null;
+  /** 写档案时生成的隐藏联想词：只给本地算法与副模型选目录用，不进入 text，不发给主模型 */
+  cues?: string[];
 }
 
 /**
@@ -7560,6 +7718,7 @@ export function collectStarMemVectorDocs(
         owner: cname,
         floor: m.floor,
         text,
+        ...(m.cues && m.cues.length > 0 ? { cues: [...m.cues] } : {}),
       });
     }
     for (const rh of rec.relationshipHistory ?? []) {
@@ -7612,6 +7771,7 @@ export function collectStarMemVectorDocs(
       owner: '',
       floor: ev.floor,
       text,
+      ...(ev.cues && ev.cues.length > 0 ? { cues: [...ev.cues] } : {}),
     });
   }
 
@@ -7626,6 +7786,23 @@ export function collectStarMemVectorDocs(
       kind: 'chapter',
       owner: '',
       floor: ch.toFloor,
+      text,
+    });
+  }
+
+  // 伏笔与长期约定：常驻快照只展示最新一批，更久远的未兑现承诺与已了结旧约靠这里被重新唤醒
+  for (const th of archive.threads) {
+    if (!th.title.trim() && !th.progress.trim()) continue;
+    const docKey = `th:${th.id}`;
+    const statusLabel = THREAD_LABELS[th.status];
+    const span = th.startedFloor && th.startedFloor !== th.updatedFloor ? `#${th.startedFloor}~#${th.updatedFloor}` : `#${th.updatedFloor}`;
+    const text = `[伏笔 · ${statusLabel} · ${span}] ${th.title}${th.progress ? `：${th.progress}` : ''}`.trim();
+    docs.push({
+      docKey,
+      hash: computeStarMemVectorHash(`${docKey}::${text}`),
+      kind: 'thread',
+      owner: '',
+      floor: th.updatedFloor,
       text,
     });
   }
@@ -7742,7 +7919,7 @@ export function filterStarMemVectorDocsForScene(
   const rawPolicy = opts?.rawUnknownPresencePolicy ?? 'strict';
 
   return docs.filter((d) => {
-    if (d.kind === 'timeline' || d.kind === 'chapter') return true;
+    if (d.kind === 'timeline' || d.kind === 'chapter' || d.kind === 'thread') return true;
     if (d.kind === 'char-mem') return allowedOwners.has(d.owner);
     if (d.kind === 'rel-change') {
       if (activeSet.has(d.owner)) return true;
@@ -8078,14 +8255,37 @@ export interface StarMemLlmCatalog {
 const LLM_CATALOG_KIND_LABELS: Record<StarMemVectorDoc['kind'], string> = {
   timeline: '事件',
   chapter: '卷宗',
+  thread: '伏笔约定',
   'char-mem': '人物记事',
   'rel-change': '关系演变',
   knowing: '秘密知情',
   raw: '历史原话',
 };
 
+/** 副模型候选目录默认 / 最大条数（档案总数不超过上限时整份目录一次给全） */
+export const STARMEM_LLM_CATALOG_DEFAULT = 60;
+export const STARMEM_LLM_CATALOG_MAX = 200;
+
+/** 从已按时间排好的列表里均匀抽取 n 条（包含首尾） */
+function pickEvenlySpaced<T>(list: readonly T[], n: number): T[] {
+  if (n <= 0 || list.length === 0) return [];
+  if (list.length <= n) return [...list];
+  if (n === 1) return [list[Math.floor(list.length / 2)]!];
+  const out: T[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < n; i++) {
+    const idx = Math.round((i * (list.length - 1)) / (n - 1));
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(list[idx]!);
+    }
+  }
+  return out;
+}
+
 const LLM_BACKBONE_KIND_PRIORITY: Record<StarMemVectorDoc['kind'], number> = {
   'rel-change': 5,
+  thread: 5,
   chapter: 4,
   'char-mem': 3,
   timeline: 2,
@@ -8095,17 +8295,22 @@ const LLM_BACKBONE_KIND_PRIORITY: Record<StarMemVectorDoc['kind'], number> = {
 
 /**
  * 从已通过「防开天眼」过滤的安全文档集中，构建送交副模型精挑的紧凑单行编号目录：
- * - 单开 LLM 时：融合本地五通道初筛高分 + 伏笔/关系演变/卷宗/时间线骨架兜底（即使完全无字面重合也能看到关键暗线）；
- * - 向量 + LLM 混用时：向量全库跨措辞捞针池 + 本地实体/概念池 + 剧情骨架池三路分层合流，再按时间顺序排列编号。
+ * - 档案总数不超过上限时：整份目录一次给全，按楼层顺序固定编号，新档案只会追加在末尾，支持前缀缓存的接口可以吃到缓存；
+ * - 超过上限时：向量高分 + 本地算法命中 + 在场角色自己的记忆 + 进行中的伏笔 + 早 / 中 / 近三段时间均匀抽样分层保底，
+ *   不再按「从新到旧」一刀切，早期设定不会被近期日常挤出去。
  */
 export function buildStarMemLlmRecallCatalog(opts: {
   eligibleDocs: readonly StarMemVectorDoc[];
   algoScores?: ReadonlyMap<string, number>;
   vectorScores?: ReadonlyMap<string, number>;
   limit?: number;
+  /** 当前在场角色：大档案抽样时优先保证他们自己的记忆和关系变化能进目录 */
+  presentNames?: readonly string[];
 }): StarMemLlmCatalog {
-  const limit = Math.max(8, Math.min(80, Math.round(opts.limit ?? 40)));
-  const docs = opts.eligibleDocs;
+  const limit = Math.max(8, Math.min(STARMEM_LLM_CATALOG_MAX, Math.round(opts.limit ?? STARMEM_LLM_CATALOG_DEFAULT)));
+  const hasVecScores = Boolean(opts.vectorScores && opts.vectorScores.size > 0);
+  // 没有外部向量时，目录只从整理好的档案里选，不把旧楼原文碎片塞给副模型
+  const docs = hasVecScores ? opts.eligibleDocs : opts.eligibleDocs.filter((d) => d.kind !== 'raw');
   if (docs.length === 0) {
     return { items: [], idToDocKey: new Map(), catalogKeySet: new Set(), lines: [] };
   }
@@ -8125,7 +8330,7 @@ export function buildStarMemLlmRecallCatalog(opts: {
     const hasAlgo = Boolean(opts.algoScores && opts.algoScores.size > 0);
 
     if (hasVec) {
-      const vecQuota = hasAlgo ? Math.ceil(limit * 0.45) : Math.ceil(limit * 0.75);
+      const vecQuota = hasAlgo ? Math.ceil(limit * 0.4) : Math.ceil(limit * 0.6);
       const vecRanked = [...opts.vectorScores!.entries()]
         .filter(([k, s]) => s > 0.18 && byKey.has(k))
         .sort((a, b) => b[1] - a[1]);
@@ -8136,7 +8341,7 @@ export function buildStarMemLlmRecallCatalog(opts: {
     }
 
     if (hasAlgo) {
-      const algoCap = hasVec ? Math.ceil(limit * 0.85) : Math.ceil(limit * 0.65);
+      const algoCap = hasVec ? Math.ceil(limit * 0.7) : Math.ceil(limit * 0.4);
       const algoRanked = [...opts.algoScores!.entries()]
         .filter(([k, s]) => s > 0.05 && byKey.has(k))
         .sort((a, b) => b[1] - a[1]);
@@ -8146,19 +8351,54 @@ export function buildStarMemLlmRecallCatalog(opts: {
       }
     }
 
-    // 剧情骨架安全网：补入尚未入选的未回收伏笔、关系转折、章节卷宗与关键时间线（确保字面零重合的伏笔呼应也不漏）
+    // 在场角色保底：他们自己的亲历记事与关系变化，按时间均匀抽取（玩家没点名也能让副模型看到「林舟喜欢狗」这类早年偏好）
+    const presentSet = new Set((opts.presentNames ?? []).map((n) => cleanCharacterName(n)).filter(Boolean));
+    if (presentSet.size > 0 && pickedMap.size < limit) {
+      const presentDocs = docs
+        .filter((d) => !pickedMap.has(d.docKey) && (d.kind === 'char-mem' || d.kind === 'rel-change') && presentSet.has(d.owner))
+        .sort((a, b) => a.floor - b.floor);
+      const quota = Math.min(limit - pickedMap.size, Math.ceil(limit * 0.2));
+      for (const d of pickEvenlySpaced(presentDocs, quota)) tryAdd(d);
+    }
+
+    // 进行中的伏笔与约定保底
     if (pickedMap.size < limit) {
-      const backbone = [...docs]
-        .filter((d) => !pickedMap.has(d.docKey))
-        .sort((a, b) => {
+      const activeThreads = docs
+        .filter((d) => !pickedMap.has(d.docKey) && d.kind === 'thread' && d.text.includes('进行中'))
+        .sort((a, b) => a.floor - b.floor);
+      const quota = Math.min(limit - pickedMap.size, Math.ceil(limit * 0.1));
+      for (const d of pickEvenlySpaced(activeThreads, quota)) tryAdd(d);
+    }
+
+    // 剩余名额：早 / 中 / 近三段时间各分一份，段内先按类型重要度、再按时间均匀抽样
+    if (pickedMap.size < limit) {
+      const rest = docs.filter((d) => !pickedMap.has(d.docKey)).sort((a, b) => a.floor - b.floor);
+      const third = Math.ceil(rest.length / 3);
+      const buckets = [rest.slice(0, third), rest.slice(third, third * 2), rest.slice(third * 2)];
+      const slotsLeft = limit - pickedMap.size;
+      const perBucket = Math.floor(slotsLeft / 3);
+      buckets.forEach((bucket, idx) => {
+        const want = perBucket + (idx < slotsLeft % 3 ? 1 : 0);
+        const ranked = [...bucket].sort((a, b) => {
           const pa = LLM_BACKBONE_KIND_PRIORITY[a.kind] ?? 0;
           const pb = LLM_BACKBONE_KIND_PRIORITY[b.kind] ?? 0;
-          if (pb !== pa) return pb - pa;
-          return b.floor - a.floor;
+          return pb - pa || a.floor - b.floor;
         });
-      for (const d of backbone) {
-        if (pickedMap.size >= limit) break;
-        tryAdd(d);
+        // 优先类型取一半，另一半按时间均匀覆盖整段，避免一段里只剩某一类
+        const byPriority = ranked.slice(0, Math.ceil(want / 2));
+        for (const d of byPriority) tryAdd(d);
+        const remaining = bucket.filter((d) => !pickedMap.has(d.docKey));
+        for (const d of pickEvenlySpaced(remaining, want - byPriority.length)) tryAdd(d);
+      });
+      // 四舍五入或去重留下的空位，按重要度补满
+      if (pickedMap.size < limit) {
+        const fill = rest
+          .filter((d) => !pickedMap.has(d.docKey))
+          .sort((a, b) => (LLM_BACKBONE_KIND_PRIORITY[b.kind] ?? 0) - (LLM_BACKBONE_KIND_PRIORITY[a.kind] ?? 0) || b.floor - a.floor);
+        for (const d of fill) {
+          if (pickedMap.size >= limit) break;
+          tryAdd(d);
+        }
       }
     }
   }
@@ -8175,7 +8415,8 @@ export function buildStarMemLlmRecallCatalog(opts: {
     const shortId = `M${i + 1}`;
     const kindLabel = LLM_CATALOG_KIND_LABELS[d.kind] ?? '往事';
     const summary = summarizeStarMemDocPlainText(d.text, 92);
-    const line = `[${shortId}] #${d.floor} [${kindLabel}] ${summary}`;
+    const cueTail = d.cues && d.cues.length > 0 ? `（联想：${d.cues.join('、')}）` : '';
+    const line = `[${shortId}] #${d.floor} [${kindLabel}] ${summary}${cueTail}`;
     items.push({ shortId, docKey: d.docKey, kind: d.kind, floor: d.floor, line });
     idToDocKey.set(shortId, d.docKey);
     catalogKeySet.add(d.docKey);
@@ -8257,13 +8498,14 @@ export function buildStarMemLlmRecallMessages(opts: {
     },
     {
       role: 'user',
+      // 目录放在最前面、每轮变化的现场与对话放在最后：目录不变时，支持前缀缓存的接口可以直接命中缓存
       content: [
+        '【候选往事目录】',
+        ...opts.catalogLines,
+        '',
         ...(stageParts.length > 0 ? [`【当前现场】${stageParts.join(' ｜ ')}`] : []),
         '【最新对话】',
         ...opts.segments.map((s, idx) => `${segLabels[idx] || '片段'}：${s}`),
-        '',
-        '【候选往事目录】',
-        ...opts.catalogLines,
       ].join('\n'),
     },
   ];

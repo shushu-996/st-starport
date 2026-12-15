@@ -102,24 +102,11 @@ export function readRenderedFloorParagraphList(messageId: number, fallbackText =
   return list;
 }
 
-function normSimple(s: string): string {
-  return String(s ?? '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
-}
-
-/**
- * 当某套正则把整篇小说放进单独一个 `<div>` 并仅靠 `<br>` 分段时，定位到包含 `anchorText` 的文本节点后的 `<br>` 插入。
- */
-function tryInsertInsideBrDiv(container: Element, anchorText: string, host: HTMLElement): boolean {
-  if (container.tagName.toUpperCase() !== 'DIV') return false;
-  const brs = container.querySelectorAll(':scope > br');
-  if (brs.length < 2) return false;
-
-  const needle = normSimple(anchorText);
-  if (needle.length < 4) return false;
-  const clauses = String(anchorText ?? '')
-    .split(/[，。！？；：“”‘’"—…\r\n]+/)
-    .map(normSimple)
-    .filter((c) => c.length >= 5);
+// 先按 BR 还原段落，再统一定位，避免同一 DIV 中多张图都挂到第一处。
+export function storySegments(blocks: Element[]): { text: string; lastNode: ChildNode }[] {
+  const container = blocks[0];
+  const regular = blocks.map(el => ({ text: (el.textContent || '').trim(), lastNode: el }));
+  if (blocks.length !== 1 || container.tagName !== 'DIV' || !container.querySelector(':scope > br')) return regular;
 
   // 按顶层 `<br>` 切分段落片段
   const segments: { text: string; lastNode: ChildNode }[] = [];
@@ -149,37 +136,10 @@ function tryInsertInsideBrDiv(container: Element, anchorText: string, host: HTML
   if (curText.trim() && lastNode) {
     segments.push({ text: curText.trim(), lastNode });
   }
-  if (segments.length < 2) return false;
-
-  for (const seg of segments) {
-    const hay = normSimple(seg.text);
-    if (!hay) continue;
-    if (hay.includes(needle) || clauses.some((cl) => hay.includes(cl))) {
-      seg.lastNode.after(host);
-      return true;
-    }
-  }
-  return false;
+  return segments.length >= 2 ? segments : regular;
 }
 
-export function mountHostInStory(
-  mesText: Element,
-  blocks: Element[],
-  pIdx: number,
-  anchorText: string,
-  host: HTMLElement,
-): void {
-  if (pIdx >= 0 && pIdx < blocks.length) {
-    const target = blocks[pIdx];
-    if (blocks.length === 1 && tryInsertInsideBrDiv(target, anchorText, host)) {
-      return;
-    }
-    target.after(host);
-    return;
-  }
-  if (blocks.length > 0) {
-    blocks[blocks.length - 1].after(host);
-    return;
-  }
-  mesText.appendChild(host);
+export function mountHostInStory(mesText: Element, blocks: Element[], host: HTMLElement): void {
+  if (blocks.length) blocks[blocks.length - 1].after(host);
+  else mesText.appendChild(host);
 }

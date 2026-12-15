@@ -371,53 +371,59 @@ export async function jumpToQuoteFloor(item: QuoteMarkItem): Promise<boolean> {
       : Boolean(curChatId);
   const sameChat = !item.chatId || curChatId === item.chatId;
 
-  if (sameOwner && sameChat) {
-    if (scrollFloorIntoView(item.floor)) return true;
-    // 若开启了百楼动态窗口或尚未展开更早消息，尝试通过酒馆 /chat-jump 定位
-    try {
-      await c.executeSlashCommandsWithOptions?.(`/chat-jump ${item.floor}`, {
-        handleParserErrors: true,
-        handleExecutionErrors: true,
-      });
-      setTimeout(() => { scrollFloorIntoView(item.floor); }, 180);
-      return true;
-    } catch {
-      toast('warning', `当前聊天中未找到第 #${item.floor} 楼（可能消息已删改或需向上加载）`);
-      return false;
-    }
-  }
-
-  // 跨角色或跨存档跳转
-  if (!canSwitchChat()) return false;
   try {
-    if (item.groupId) {
-      await openGroup(item.groupId, item.chatId);
-    } else if (item.charAvatar) {
-      const idx = (c.characters ?? []).findIndex((x: Any) => x?.avatar === item.charAvatar);
-      if (idx < 0) {
-        toast('warning', `未找到角色卡「${item.charName}」，无法跳转原存档`);
+    if (!sameOwner || !sameChat) {
+      if (!canSwitchChat()) return false;
+      if (item.groupId) {
+        await openGroup(item.groupId, item.chatId);
+      } else if (item.charAvatar) {
+        const idx = (c.characters ?? []).findIndex((x: Any) => x?.avatar === item.charAvatar);
+        if (idx < 0) {
+          toast('warning', `未找到角色卡「${item.charName}」，无法跳转原存档`);
+          return false;
+        }
+        if (String(c.characterId) !== String(idx)) {
+          await c.selectCharacterById(idx);
+        }
+        if (item.chatId && String(ctx().getCurrentChatId?.() ?? '') !== item.chatId) {
+          await ctx().openCharacterChat(item.chatId);
+        }
+      } else {
+        toast('info', '该条摘录未关联具体角色卡存档');
         return false;
       }
-      if (String(c.characterId) !== String(idx)) {
-        await c.selectCharacterById(idx);
-      }
-      if (item.chatId && String(ctx().getCurrentChatId?.() ?? '') !== item.chatId) {
-        await ctx().openCharacterChat(item.chatId);
-      }
-    } else {
-      toast('info', '该条摘录未关联具体角色卡存档');
+    }
+
+    const target = ctx();
+    const chatId = String(target.getCurrentChatId?.() ?? '');
+    if (item.chatId && chatId !== item.chatId) {
+      toast('warning', '原存档尚未打开，请稍后重试');
       return false;
     }
-    closeSheet();
-    setTimeout(() => {
-      if (!scrollFloorIntoView(item.floor)) {
-        void ctx().executeSlashCommandsWithOptions?.(`/chat-jump ${item.floor}`, {
-          handleParserErrors: true,
-          handleExecutionErrors: true,
-        });
-      }
-    }, 350);
-    return true;
+    if (scrollFloorIntoView(item.floor)) return true;
+    await target.executeSlashCommandsWithOptions?.(`/chat-jump ${item.floor}`, {
+      handleParserErrors: true,
+      handleExecutionErrors: true,
+    });
+    const locate = () => String(ctx().getCurrentChatId?.() ?? '') === chatId && scrollFloorIntoView(item.floor);
+    if (locate()) return true;
+    const chat = document.getElementById('chat');
+    if (chat && await new Promise<boolean>(resolve => {
+      const observer = new MutationObserver(() => {
+        if (locate()) {
+          observer.disconnect();
+          clearTimeout(timer);
+          resolve(true);
+        }
+      });
+      const timer = setTimeout(() => {
+        observer.disconnect();
+        resolve(false);
+      }, 2000);
+      observer.observe(chat, { childList: true, subtree: true, attributeFilter: ['mesid'] });
+    })) return true;
+    toast('warning', `未找到第 #${item.floor} 楼，消息可能已删除或尚未加载`);
+    return false;
   } catch (err) {
     toast('error', `跳转失败：${(err as Error)?.message || String(err)}`);
     return false;

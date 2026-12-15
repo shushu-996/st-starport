@@ -68,6 +68,7 @@ import {
   type StarMemSeamPlacement,
   type StarMemSnapshot,
   type StarMemThread,
+  THREAD_LABELS,
   type StarMemThreadStatus,
   type StarMemTimelineEvent,
   type StarMemTriggerMode,
@@ -3267,6 +3268,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
         }
       }
     });
+    setSubView(thStatus === 'active' ? 'active' : 'closed');
     setEditingId(null);
   };
 
@@ -3274,7 +3276,8 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
     mutateActiveStarMemArchive((draft) => {
       const hit = draft.threads.find((x) => x.id === id);
       if (hit) {
-        hit.status = hit.status === 'active' ? 'resolved' : 'active';
+        hit.status = hit.status === 'active' ? 'done' : 'active';
+        hit.locked = true;
         hit.updatedFloor = draft.lastRecordedFloor;
       }
     });
@@ -3321,7 +3324,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
             进行中 {activeThreads.length > 0 ? `(${activeThreads.length})` : ''}
           </button>
           <button type="button" aria-pressed={subView === 'closed'} onClick={() => setSubView('closed')}>
-            已完结 {closedThreads.length > 0 ? `(${closedThreads.length})` : ''}
+            已了结 {closedThreads.length > 0 ? `(${closedThreads.length})` : ''}
           </button>
           <button type="button" aria-pressed={subView === 'snapshots'} onClick={() => setSubView('snapshots')}>
             快照 {archive.snapshots.length > 0 ? `(${archive.snapshots.length})` : ''}
@@ -3332,7 +3335,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
         )}
       </div>
 
-      <small class="stn-muted">{subView==='snapshots'?'恢复快照会退回当时的记忆，聊天原文保持不变。':'伏笔是还没揭晓的线索或尚未兑现的约定。等真相揭晓，再把它标为完结。'}</small>
+      <small class="stn-muted">{subView==='snapshots'?'恢复快照会退回当时的记忆，聊天原文保持不变。':'延期或搁置仍算进行中。编辑时可选已完成、已取消或已失败，并写下原因。'}</small>
       {subView !== 'snapshots' ? (
         <>
           {editingId === '__new__' && (
@@ -3378,8 +3381,8 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
                     >
                       {th.startedFloor > 0 && <span class="stm-mem-floor-tag">#{th.startedFloor}</span>}
                       {th.status !== 'active' && (
-                        <Tag tone={th.status === 'cancelled' ? 'warn' : undefined}>
-                          {th.status === 'cancelled' ? '已取消' : '已完结'}
+                        <Tag tone={th.status === 'cancelled' || th.status === 'failed' ? 'warn' : undefined}>
+                          {THREAD_LABELS[th.status]}
                         </Tag>
                       )}
                       <b class="stm-mem-row-who">{th.title}</b>
@@ -3390,7 +3393,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
                       <div class="stm-mem-row-detail">
                         <div class="stm-mem-row-acts">
                           <button type="button" class="stm-mem-ghost-btn" onClick={() => toggleThreadStatus(th.id)}>
-                            <span>{th.status === 'active' ? '标记完结' : '重新开启'}</span>
+                            <span>{th.status === 'active' ? '标记为已完成' : '重新开启'}</span>
                           </button>
                           <button type="button" class="stm-mem-ghost-btn" onClick={() => beginEdit(th)}>
                             <i class="fa-solid fa-pen" aria-hidden="true" />
@@ -3407,7 +3410,7 @@ function ThreadsAndSnapshotsSection({ archive, filterNorm = '', snapshots = fals
             <small class="stn-muted">
               {subView === 'active'
                 ? '暂无进行中的伏笔或未兑现承诺。'
-                : '暂无已完结或已取消的历史伏笔。'}
+                : '暂无已了结的伏笔。'}
             </small>
           )}
         </>
@@ -3454,29 +3457,23 @@ function ThreadEditForm(props: {
           <input class="text_pole" value={props.title} placeholder="如 十四岁伤人案隐情" onInput={(e) => props.onTitle((e.currentTarget as HTMLInputElement).value)} />
         </label>
         <label class="stm-mem-field">
-          <span>当前状态</span>
-          <div class="stm-mem-mseg">
-            {(
-              [
-                ['active', '进行中'],
-                ['resolved', '已完结'],
-                ['cancelled', '已取消'],
-              ] as const
-            ).map(([val, lbl]) => (
+          <span>当前状态{props.status === 'resolved' && '（旧档已完结，结果未注明）'}</span>
+          <div class="stm-mem-mseg is-grid">
+            {(['active', 'done', 'cancelled', 'failed'] as const).map((val) => (
               <button
                 key={val}
                 type="button"
                 aria-pressed={props.status === val}
                 onClick={() => props.onStatus(val)}
               >
-                {lbl}
+                {THREAD_LABELS[val]}
               </button>
             ))}
           </div>
         </label>
       </div>
       <label class="stm-mem-field">
-        <span>最新进展备注</span>
+        <span>{props.status === 'active' ? '最新进展备注' : '结局原因'}</span>
         <textarea class="text_pole" rows={2} value={props.progress} onInput={(e) => props.onProgress((e.currentTarget as HTMLTextAreaElement).value)} />
       </label>
       <div class="stm-mem-form-acts">
@@ -3627,18 +3624,17 @@ function StarMemBeginnerGuideCard(props: {
 
 function StarMemRecallSummaryView(props: {
   recallDebug: NonNullable<typeof starMemRecallDebug.value> | null;
-  preview: ReturnType<typeof computeCurrentStarMemPreview>;
 }) {
-  const { recallDebug, preview } = props;
+  const { recallDebug } = props;
   if (!recallDebug) {
     return <div class="mem-summary"><b>本轮还没有召回记录</b><small>生成回复后，可以在这里查看找到了哪些记忆、哪些发给了 AI。</small></div>;
   }
-  const injectedRecallSet = new Set(recallDebug.injectedRecallKeys ?? preview.semanticInjectedKeys ?? []);
+  const injectedRecallSet = new Set(recallDebug.injectedRecallKeys ?? []);
   const allInjectedSet = new Set([
-    ...(recallDebug.allInjectedKeys ?? preview.allInjectedDocKeys ?? []),
+    ...(recallDebug.allInjectedKeys ?? []),
     ...injectedRecallSet,
   ]);
-  const wasTrimmedByBudget = recallDebug.trimmedByBudget ?? Boolean(preview.trimmedByBudget);
+  const wasTrimmedByBudget = recallDebug.trimmedByBudget;
 
   const injectedHits = recallDebug.hits.filter((h) => injectedRecallSet.has(h.docKey));
   const alreadyCoveredHits = recallDebug.hits.filter(
@@ -3669,13 +3665,26 @@ function StarMemRecallSummaryView(props: {
     <div class="mem-entry" key={hit.docKey}>
       <small>第 {hit.floor} 楼 · {RECALL_KIND_LABELS[hit.kind]??hit.kind}</small>
       {hit.preview}
+      <small>{[hit.channels?.join(' / '), hit.vec > 0 && '向量匹配', hit.llmRank && '副模型第 ' + hit.llmRank + ' 位',
+        hit.rerank !== undefined && '已重排'].filter(Boolean).join(' · ')} · 综合分 {hit.final.toFixed(2)}</small>
     </div>);
   return <div class="mem-report">
     <div class="mem-summary">
-      <b>{recallDebug.outgoingChecked ? '最近一轮已放入请求' : '最近一轮准备补充'} {injectedHits.length} 条记忆</b>
-      <small>已包含 {alreadyCoveredHits.length} 条　未发送 {notInjectedHits.length} 条</small>
+      <b>{recallDebug.outgoingChecked ? '已在请求中核对' : '本轮组装 · 未核对请求'} · 补充 {injectedRecallSet.size} 条</b>
+      <small>{modeSummary}{recallDebug.recallBlock !== undefined && <> · 语义召回约 {estimateTokens(recallDebug.recallBlock)} Token</>}</small>
+      {recallDebug.hits.length > 0 && <>
+        <div style={{display:'flex', height: '8px', borderRadius: '4px', overflow: 'hidden'}} aria-hidden="true">
+          {[injectedHits, alreadyCoveredHits, notInjectedHits].map((group,i) =>
+            <span key={i} style={{flex:group.length, background:'var(--stnd-accent)', opacity:[1,0.55,0.2][i]}} />)}
+        </div>
+        <small>候选明细 {recallDebug.hits.length} 条 · 补充 {injectedHits.length} · 已涵盖 {alreadyCoveredHits.length} · 未选 {notInjectedHits.length}</small>
+      </>}
       {recallDebug.llmExplicitNone&&<small>副模型判断本轮无需补充旧事。</small>}
     </div>
+    {recallDebug.recallBlock && <details class="mem-disclosure">
+      <summary>查看本轮语义召回原文</summary>
+      <div style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{recallDebug.recallBlock}</div>
+    </details>}
     {entries(injectedHits)}
     <details class="mem-disclosure">
       <summary>档案中已包含 · {alreadyCoveredHits.length} 条</summary>
@@ -3699,12 +3708,10 @@ function StarMemRecallSummaryView(props: {
             <div class="stm-mem-lines">
               {recallDebug.hits.map((h) => {
                 const stateLabel = injectedRecallSet.has(h.docKey)
-                  ? '已补充发送'
+                  ? (recallDebug.outgoingChecked ? '请求已核对' : '已组装')
                   : allInjectedSet.has(h.docKey)
                     ? '现场已涵盖'
-                    : wasTrimmedByBudget
-                      ? '预算裁剪'
-                      : '候选未发';
+                    : '候选未选';
                 const scoreParts: string[] = [];
                 if (typeof h.algo === 'number' && h.algo > 0) {
                   scoreParts.push(
@@ -4540,10 +4547,10 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
 
                   <div class="stm-mem-form-row">
                     <label class="stm-mem-field">
-                      <span>提交给副模型的候选记忆上限（16~80 条，推荐 40）</span>
+                      <span>提交给副模型的候选记忆上限（16~200 条，推荐 60）</span>
                       <StarMemNumInput
                         min={16}
-                        max={80}
+                        max={200}
                         value={cfg.llmRecallCandidateLimit}
                         onCommit={(n) => {
                           updateStarMemConfig((p) => ({ ...p, llmRecallCandidateLimit: n }), { flush: true });
@@ -4570,6 +4577,9 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                       {llmStatus}
                     </small>
                   )}
+                  <small class="stn-muted">
+                    档案条数不超过上限时，整份目录一次给全并按楼层固定顺序，支持缓存的接口会更省；超过上限时按早中近三段时间、在场角色和进行中伏笔分层抽样。每 10 条大约多 600~1000 输入 Token。
+                  </small>
                 </div>
               </div>
             )}
@@ -4847,17 +4857,19 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                   meta={`门槛 ${cfg.vectorMinScore} · ${cfg.vectorRecallTopK} 条${cfg.vectorEnabled ? ` · ${cfg.vectorTimeoutMs / 1000} 秒` : ''}`}
                 >
                   <div class="stm-mem-fold-stack">
+                    {cfg.vectorEnabled && (
                     <div class="stm-mem-set-row">
                       <div class="stm-mem-set-text">
-                        <span>将已记录楼层原文纳入召回</span>
-                        <small>开启时可找回历史原话；关闭时只从已整理的档案找，不把旧楼正文放进召回候选。当前对话照常发送。</small>
+                        <span>外部向量额外检索旧楼原文</span>
+                        <small>默认关闭。本地算法始终只从整理好的档案里找；开启后仅由语义向量额外找回历史原话（状态栏会先剥掉，原话最多占召回名额的三分之一）。当前对话照常发送。</small>
                       </div>
                       <Toggle
                         checked={cfg.vectorIndexRawText}
                         onChange={(v) => updateStarMemConfig((p) => ({ ...p, vectorIndexRawText: v }), { flush: true })}
                       />
                     </div>
-                    {cfg.vectorIndexRawText && (
+                    )}
+                    {cfg.vectorEnabled && cfg.vectorIndexRawText && (
                       <div class="stm-mem-field">
                         <span>原文切片无法推断当时在场人物时的隔离策略</span>
                         <div class="stm-mem-mseg" role="group" aria-label="未知在场原话策略">
@@ -4953,7 +4965,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                 </MemFold>
 
                 <MemFold title="本轮召回明细" meta={recallDebugMeta} popup="哪些发给了 AI，哪些没发？">
-                  <StarMemRecallSummaryView recallDebug={recallDebug} preview={preview} />
+                  <StarMemRecallSummaryView recallDebug={recallDebug} />
                 </MemFold>
               </>
             )}
@@ -5004,7 +5016,7 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
                 />
               </label>
               </div>
-              <small>填 0 不限。长期记忆和聊天原文另计。</small>
+              <small>默认 0 不限，按各板块条数发送。填数字后超出时自动精简，本轮往事召回至少保留四分之一额度。长期记忆和聊天原文另计。</small>
               <b class="mem-group-title">聊天原文</b>
             <div class="stm-mem-set-row">
               <div class="stm-mem-set-text">
@@ -5402,6 +5414,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     if (probe.timelineAdded > 0) parts.push(`${probe.timelineAdded} 条事件时间线`);
     if (probe.charactersAdded > 0) parts.push(`${probe.charactersAdded} 位人物档案`);
     if (probe.knowingAdded > 0) parts.push(`${probe.knowingAdded} 条设定与知情`);
+    if (probe.threadsRepaired > 0) parts.push(`${probe.threadsRepaired} 条伏笔修复`);
     if (probe.threadsAdded > 0) parts.push(`${probe.threadsAdded} 条伏笔任务`);
     const ok = await confirmText(
       `接管「${probe.detectedPlugins.join(' / ')}」旧存档记忆？`,
@@ -5559,7 +5572,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   };
   const results = archive && (panel==='hits' ?
     <MemoryWindow key="hits" title="本轮召回明细" lessons={[26]} close={()=>setPanel(null)}>
-      <StarMemRecallSummaryView recallDebug={recallDebug} preview={preview}/>
+      <StarMemRecallSummaryView recallDebug={recallDebug}/>
       <button type="button" class="mem-primary" onClick={()=>setPanel(null)}>知道了</button>
     </MemoryWindow> : panel==='report' ?
     <MemoryWindow key="report" title="最近一次记录" lessons={[25]} close={()=>setPanel(null)}>

@@ -1,0 +1,10 @@
+.stn-scope .stm-scene-settings { background: var(--g2); border-radius: 16px; padding: 14px; margin-block: 12px; min-width: 0; overflow-wrap: anywhere; }
+.stm-scene-settings summary { cursor: pointer; font-weight: 600; white-space: normal; line-height: 1.6; }
+.stm-scene-settings section { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; border-top: 1px solid var(--hair); margin-top: 12px; padding-top: 12px; }
+.stm-scene-settings small { display: block; color: var(--t2); line-height: 1.6; }
+.stm-scene-settings .stm-route-row, .stm-scene-settings .stm-pool { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); gap: 8px; align-items: end; }
+.stm-scene-settings label { display: grid; min-width: 0; gap: 4px; font-size: 13px; }
+.stm-scene-settings .text_pole { width: 100%; box-sizing: border-box; min-width: 0; margin: 0; user-select: text; }
+.stm-scene-settings .stm-rule { background: var(--g1); padding: 10px; border-radius: 10px; }
+.stm-scene-settings .stm-rule > * + *, .stm-scene-settings .stm-pool { margin-block: 8px; }
+.stm-scene-settings .stm-pool label { display: flex; align-items: center; min-height: 36px; }

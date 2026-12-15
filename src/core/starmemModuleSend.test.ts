@@ -82,6 +82,8 @@ it('defaults to original routing, validates saved overrides, and keeps knowledge
 it('keeps recall separate from the timeline, and never reintroduces disabled modules in a custom slot',()=>{
   const a=make();
   const cfg=config({relationships:false});
+  cfg.vectorEnabled=true;
+  cfg.vectorIndexRawText=true;
   cfg.moduleLayout={enabled:true,allBeforeChat:false,slots:{
     timeline:{position:'before-chat',depth:0},recall:{position:'fixed-depth',depth:2},
   }};

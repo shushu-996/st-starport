@@ -29,6 +29,7 @@ import {
   illustTick,
   listSubApiChannelOptions,
   previewAssembledPromptForPlan,
+  previewStyleFor,
   updateIllustConfig,
 } from '../tools/illust/engine';
 import {
@@ -351,6 +352,7 @@ export function SelectionIllustDialog() {
     toast('info', `已提交 ${finalPlans.length} 张分镜，正在请求生图接口…`, APP_NAME, { timeOut: 3000 });
     void generateIllustrationForMessage(mesId, {
       overridePlans: finalPlans,
+      previewStyleIds: sourcePlans.map(previewStyleFor),
       ...(finalPlans.length === 1 ? { anchorOverride: finalPlans[0].anchorText || fallbackAnchor } : {}),
       directorModeId: selectedModeId,
     });
@@ -984,6 +986,7 @@ export function SelectionIllustDialog() {
                       <i class="fa-solid fa-copy" /> 复制正向词
                     </button>
                   </summary>
+                  {assembledPreview.sceneChoice && <small>{assembledPreview.sceneChoice.adult ? 'NSFW' : 'SFW'} · {assembledPreview.sceneChoice.backend} · {assembledPreview.sceneChoice.model} · {assembledPreview.sceneChoice.styleName}</small>}
                   <div class="stm-sel-preview-box">
                     {assembledPreview.characterPrompts.length > 0 ? (
                       <>

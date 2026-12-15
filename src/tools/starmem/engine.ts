@@ -963,7 +963,13 @@ export function syncStarMemHiddenFloors(): number {
   return changed;
 }
 
-function cleanChatMessageBody(rawMes: unknown, isUser: boolean, cfg = getStarMemConfig(), rules: StarMemFilterRules = getActiveStarMemFilter(cfg)): string {
+function cleanChatMessageBody(
+  rawMes: unknown,
+  isUser: boolean,
+  cfg = getStarMemConfig(),
+  rules: StarMemFilterRules = getActiveStarMemFilter(cfg),
+  forRecall = false,
+): string {
   const excludeTags =
     !isUser && cfg.recordEngine === 'classic-summary'
       ? [rules.excludeTags, cfg.classicSummaryTag].filter(Boolean).join(', ')
@@ -975,6 +981,8 @@ function cleanChatMessageBody(rawMes: unknown, isUser: boolean, cfg = getStarMem
     excludeRegex: rules.excludeRegex,
     excludeDetailTitles: isUser ? undefined : rules.excludeDetailTitles,
     stripHtmlShell: true,
+    // 召回查询与原文切片额外剥干净状态栏，防止「好感度：60」一类面板把历代状态栏全捎上来
+    stripStatusPanels: forRecall,
   });
 }
 
@@ -1038,7 +1046,7 @@ export function previewLatestAiFloorCleaned(): {
   return {floor:hit.floor,rawLength:hit.raw.length,cleanedLength:cleaned.length,cleanedText:cleaned};
 }
 
-export function collectCleanChatFloors(opts: { includeHiddenFloors?: boolean } = {}): ChatFloorLite[] {
+export function collectCleanChatFloors(opts: { includeHiddenFloors?: boolean; forRecall?: boolean } = {}): ChatFloorLite[] {
   const c = ctx();
   const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
   const userFallback = String(c.name1 || '玩家');
@@ -1056,7 +1064,7 @@ export function collectCleanChatFloors(opts: { includeHiddenFloors?: boolean } =
       isSystem: trulySystem,
       omitted: isMessageOmittedForStarMem(m),
       name: m?.is_user ? String(m?.name || userFallback) : String(m?.name || charFallback),
-      text: cleanChatMessageBody(m?.mes, Boolean(m?.is_user), cfg, rules),
+      text: cleanChatMessageBody(m?.mes, Boolean(m?.is_user), cfg, rules, Boolean(opts.forRecall)),
       ...(storyTime ? { storyTime } : {}),
     };
   });
@@ -1264,7 +1272,7 @@ function extractRecentAlgoTurnsFromChat(chat: Any[], latestUserInput: string): S
     const m = chat[i];
     if (!usable(m)) continue;
     const isUser = Boolean(m.is_user);
-    const cleaned = cleanChatMessageBody(m.mes, isUser).trim();
+    const cleaned = cleanChatMessageBody(m.mes, isUser, undefined, undefined, true).trim();
     if (!cleaned) continue;
     picked.unshift({ role: isUser ? 'user' : 'assistant', text: isUser ? cleaned.slice(-400) : cleaned.slice(-800) });
   }
@@ -2928,6 +2936,7 @@ export interface StarMemRecallDebug {
   trimmedByBudget?: boolean;
   /** 只在实际发送路径准备完成后留存；不是模型供应方回执。 */
   outgoingChecked?: boolean;
+  recallBlock?: string;
 }
 
 /** 最近一轮语义召回的明细（设置页「召回明细」展示用） */
@@ -2956,7 +2965,7 @@ const lastRecallStage = (chatKey: string, epoch: number, beforeReply: string, de
   const text = built?.recallPrompt || built?.dynamicPrompt || '';
   const expectedBlock = /<相关往事·语义召回>[\s\S]*?<\/相关往事·语义召回>/.exec(text)?.[0] || '';
   recallReportDraft = { chatKey, epoch, expectedBlock, beforeReply, debug: {
-    ...debug, at: new Date().toISOString(),
+    ...debug, at: new Date().toISOString(), recallBlock: expectedBlock,
     injectedRecallKeys: built?.semanticInjectedKeys ?? [],
     allInjectedKeys: built?.allInjectedDocKeys ?? [],
     trimmedByBudget: Boolean(built?.trimmedByBudget),
@@ -3263,13 +3272,14 @@ async function purgeStarMemVectorStore(chatKey: string, backendScopeKey?: string
   }
 }
 
-/** 当前档案应有的全部向量文档；只有当前打开的聊天才能读到楼层原文并切片。 */
+/** 当前档案应有的全部向量文档；只有当前打开的聊天才能读到楼层原文并切片，且原文切片只在开启外部语义向量时生成。 */
 function currentStarMemVectorDocs(archive: StarMemArchive): StarMemVectorDoc[] {
   const cfg = getStarMemConfig();
   const sameChat = archive.chatKey === currentStarMemChatKey();
+  const includeRaw = cfg.vectorEnabled && cfg.vectorIndexRawText && sameChat;
   return collectStarMemVectorDocs(archive, {
-    includeRaw: cfg.vectorIndexRawText && sameChat,
-    floors: sameChat ? collectCleanChatFloors({ includeHiddenFloors: true }) : undefined,
+    includeRaw,
+    floors: includeRaw ? collectCleanChatFloors({ includeHiddenFloors: true, forRecall: true }) : undefined,
   });
 }
 
@@ -3594,14 +3604,14 @@ function buildSemanticQueryBundle(chat: Any[], archive: StarMemArchive): Semanti
     }
   }
   if (u < 0) return null;
-  const latestUser = cleanChatMessageBody(chat[u].mes, true, cfg, rules).trim();
+  const latestUser = cleanChatMessageBody(chat[u].mes, true, cfg, rules, true).trim();
   if (!latestUser) return null;
   let aiText = '';
   let j = u - 1;
   for (; j >= 0; j--) {
     const m = chat[j];
     if (usable(m) && !m.is_user) {
-      aiText = cleanChatMessageBody(m.mes, false, cfg, rules).trim();
+      aiText = cleanChatMessageBody(m.mes, false, cfg, rules, true).trim();
       if (aiText) break;
     }
   }
@@ -3609,7 +3619,7 @@ function buildSemanticQueryBundle(chat: Any[], archive: StarMemArchive): Semanti
   for (let k = j - 1; k >= 0; k--) {
     const m = chat[k];
     if (usable(m) && m.is_user) {
-      prevUser = cleanChatMessageBody(m.mes, true, cfg, rules).trim();
+      prevUser = cleanChatMessageBody(m.mes, true, cfg, rules, true).trim();
       if (prevUser) break;
     }
   }
@@ -3657,7 +3667,7 @@ function computeLocalAlgoRecallDebug(
   const cfg = getStarMemConfig();
   const c = ctx();
   const userName = String(c?.name1 || '玩家');
-  const docs = currentStarMemVectorDocs(archive);
+  const docs = currentStarMemVectorDocs(archive).filter((d) => d.kind !== 'raw');
   const eligible = filterStarMemVectorDocsForScene(
     archive,
     docs,
@@ -3731,7 +3741,8 @@ async function runSemanticRecall(
   const algoRes = cfg.algoRecallEnabled
     ? runStarMemHybridAlgoRecall({
         archive,
-        docs: eligible,
+        // 本地算法只检索结构化档案；原文切片只由外部语义向量打分
+        docs: eligible.filter((d) => d.kind !== 'raw'),
         currentInput: bundle.latestUser,
         recentTurns,
         locationHint: cfg.summaryOnlyMode ? '' : archive.stage.location,
@@ -3850,6 +3861,7 @@ async function runSemanticRecall(
           algoScores: algoRes?.scores,
           vectorScores: vectorApplied ? vecFinalScores : undefined,
           limit: cfg.llmRecallCandidateLimit,
+          presentNames: archive.stage.present,
         });
         if (catalog.lines.length > 0) {
           const llmMsgs = buildStarMemLlmRecallMessages({
@@ -4311,7 +4323,7 @@ export async function interceptGenerationForStarMem(chatCopy: Any[], genType: st
       isContinue: genType === 'continue',
       isOmitted: (m) => isMessageOmittedForStarMem(m),
     });
-    if (pruned.prunedCount > 0) {
+    if (pruned.prunedCount > 0 || pruned.savedChars > 0) {
       for (let i = 0; i < pruned.messages.length; i++) {
         chatCopy[i] = pruned.messages[i]!;
       }

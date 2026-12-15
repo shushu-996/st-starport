@@ -6664,5 +6664,13 @@
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 .stm-floor-refine textarea.text_pole { width: 100%; box-sizing: border-box; resize: vertical; margin: 6px 0; }
-.stm-floor-refine > div { display: flex; align-items: center; gap: 8px; }
-.stm-floor-refine small { flex: 1; min-width: 0; line-height: 1.5; }
+.stm-floor-refine-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.stm-floor-refine-bar .stm-floor-temp-mode {
+  flex: 1 1 170px;
+  min-width: 0;
+  height: 34px !important;
+  min-height: 34px !important;
+  margin: 0 !important;
+}
+.stm-floor-refine-bar > button { flex: 0 0 auto; min-width: max-content; }
+.stm-floor-refine-hint { display: block; margin-top: 6px; line-height: 1.48; }

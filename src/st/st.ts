@@ -393,6 +393,7 @@ export interface IllustPresetProfile {
 export type DirectorPresetMode = 'independent' | 'current-preset' | 'named-preset';
 
 export interface IllustConfig {
+  sceneSettings?: import('../core/sceneRules').SceneSettings;
   enabled: boolean;
   autoGenerate: boolean;
   /** 手动临时暂停自动生图（保持 autoGenerate 开启状态，但收到新回复时暂不自动触发，一键即可恢复） */
@@ -525,6 +526,16 @@ export interface IllustConfig {
   naiQualityToggle?: boolean;
   /** NovelAI 官方负面词预设档位（重度防崩 / 轻度 / 人体强化 / 关闭） */
   naiUcPreset?: NaiUcPresetId;
+  /** NovelAI V4.5 / V5 精准参考（Precise Reference）垫图总开关（自动将本幕出镜角色的锁脸参考图按官方协议裁切垫图发送） */
+  naiPreciseRefEnabled?: boolean;
+  /** NovelAI 精准参考锁定维度（character / character&style / style / costume） */
+  naiPreciseRefType?: import('../core/naiPreciseRef').NaiPreciseRefType;
+  /** NovelAI V5 精准参考是否同时优先保留参考图原服装（默认 false，仅锁五官允许随剧情换装） */
+  naiPreciseRefPreferOutfit?: boolean;
+  /** NovelAI 精准参考强度（V4.5 为 0.05~1，V5 为 0.05~5，默认 1） */
+  naiPreciseRefStrength?: number;
+  /** NovelAI V4.5 精准参考还原忠实度 Fidelity（0~1，默认 1） */
+  naiPreciseRefFidelity?: number;
   /** 全局常驻附加正向提示词（叠加在所有画师串与场景之上，免逐个改画师串） */
   extraPositiveTags?: string;
   /** 全局常驻附加负面屏蔽词（如屏蔽现代物品、特定崩坏词） */

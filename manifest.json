@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.228.js",
-  "css": "dist/style-3.5.5-test.228.css",
+  "js": "dist/entry-3.5.8-test.229.js",
+  "css": "dist/style-3.5.8-test.229.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.228",
+  "version": "3.5.8-test.229",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复楼层信息开关刷新后丢失、生成耗时与实际显示不一致的问题。统一布局设置与用量页的开关，主题美化中的样式调整、布局设置改用与正则页一致的分段选择器。"
+  "stn_whats_new": "同步星港 3.5.8，更新星忆召回、星绘精准参考与场景分流、重绘对比、切卡配置和手账跳楼。保留五组成对头像、九款思维链样式与楼层信息开关。"
 }

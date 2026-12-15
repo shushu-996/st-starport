@@ -1,7 +1,7 @@
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { MessageIllustration } from '../core/illust';
-import { bindImageAsCharacterRef, setIllustrationAsCurrentUserAvatar, switchIllustrationVersion } from '../tools/illust/engine';
+import { galleryPlacement, bindImageAsCharacterRef, setIllustrationAsCurrentUserAvatar, switchIllustrationVersion } from '../tools/illust/engine';
 import { downloadCleanImage, downloadOriginalImage } from '../tools/illust/cleanDownload';
 import { GenerationRecord } from './GenerationRecord';
 import './illustMobileSheet.css';
@@ -40,6 +40,7 @@ export function MobileGalleryLightbox({
   onStep, onClose, onInspect, onDelete, onRotate, onJump,
 }: GalleryPreviewProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const placement = item && floor !== undefined ? galleryPlacement(floor, item) : undefined;
   const versionCount = item?.versions?.length || 1;
   const step = (delta: number) => {
     if (count < 2) return;
@@ -94,6 +95,16 @@ export function MobileGalleryLightbox({
           <div class="sp-lb-meta"><strong>{folder}</strong><small class="sp-im-hint">{fileName}</small></div>
           <GenerationRecord key={url} url={url} item={item} mobile />
         </div>
+        {placement && placement.paragraphs.length > 0 && (
+          <select class="sp-im-btn" aria-label="重新定位插图" value="" style={{ width: '100%', minWidth: 0 }}
+            onChange={event => {
+              placement.select(Number(event.currentTarget.value));
+              onClose();
+            }}>
+            <option value="" disabled>重新定位插图 · 选择放在哪段之后</option>
+            {placement.paragraphs.map((text, i) => <option key={i} value={i}>{i + 1} · {text.slice(0, 48)}</option>)}
+          </select>
+        )}
         <div class="sp-im-grid">
           <button class="sp-im-btn primary" type="button" onClick={() => { void downloadCleanImage(url, fileName); }}>去元下载（无水印）</button>
           <button class="sp-im-btn" type="button" onClick={() => downloadOriginalImage(url, fileName)}>下载原图</button>

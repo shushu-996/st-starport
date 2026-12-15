@@ -8,6 +8,8 @@
  *    - 别的卡绑定的世界书被开成了全局 → 关掉。
  * 换之前记下原值（baseline），离卡时换回去。插件（酒馆不能在运行中开关）提示一键启用并刷新。
  */
+import { afterSwitches, pendingSwitch } from './switchQueue';
+export { afterSwitches };
 import { signal } from '@preact/signals';
 import { presetScriptLine } from '../scripts/notice';
 import { ctx, currentCharacter, loaded, settings, toast, type Any } from '../../st/st';
@@ -141,9 +143,6 @@ function targetsOf(plan: ApplyPlan, withModel: boolean): Record<string, unknown>
   return t;
 }
 
-/** 换卡时还在后台换的模型：离卡前要等它换完，不然离卡换回的值会被它盖掉。 */
-let modelJob: Promise<void> = Promise.resolve();
-
 /**
  * 换上这张卡的设置。`deferModel` 时先把预设、世界书、正则换好就返回（换卡时酒馆在等这一步才显示聊天），
  * 模型放到后面再换：换模型要连 API、等模型列表，手机上要一两秒，而显示聊天用不到它。
@@ -188,7 +187,7 @@ export async function applyPlan(plan: ApplyPlan, opts: { deferModel?: boolean; o
   refreshEnv();
   if (opts.deferModel) {
     // 不等它：让酒馆先把聊天显示出来
-    modelJob = (async () => {
+    pendingSwitch.model = (async () => {
       let more: string[] = [];
       try {
         const m = plan.model;
@@ -217,16 +216,6 @@ export async function enablePluginsAndReload(ids: string[]): Promise<void> {
 
 let lastAvatar: string | null = null;
 let switchSeq = 0;
-/** 一次只换一张：后来的那次等前面的（离卡、进卡、后台换模型）都做完再开始。 */
-let queue: Promise<void> = Promise.resolve();
-
-/** 等正在换的卡（离卡、进卡、后台换模型）都做完再做 job，免得两边同时换模型（启动时的迁移用）。 */
-export function afterSwitches(job: () => Promise<void>): Promise<void> {
-  const j = queue.then(async () => { await modelJob; await job(); });
-  queue = j.catch(() => {});
-  return j;
-}
-
 /** Called on chat change: leave the previous card (put back what we changed), then switch to this one. */
 export function autoApplyOnSwitch(openStatus: () => void): Promise<void> {
   const c = ctx();
@@ -235,8 +224,7 @@ export function autoApplyOnSwitch(openStatus: () => void): Promise<void> {
   if (avatar && avatar === lastAvatar) return Promise.resolve();
   lastAvatar = avatar;
   const my = ++switchSeq;
-  const job = queue.then(async () => {
-    await modelJob;
+  return afterSwitches(async () => {
     // 刷新页面后回到同一张卡：原值还记着，不用换回去
     const b = settings().baseline;
     if (b && b.avatar !== avatar) await leaveCard({ inChatLoad: true });
@@ -245,8 +233,6 @@ export function autoApplyOnSwitch(openStatus: () => void): Promise<void> {
     // 先结束的那次不能把后来那张卡的进度条清掉
     try { await applyForCard(char, openStatus); } finally { if (my === switchSeq) applyingCard.value = null; }
   });
-  queue = job.catch(() => {});
-  return job;
 }
 
 async function applyForCard(char: Any, openStatus: () => void): Promise<void> {

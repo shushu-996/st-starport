@@ -56,7 +56,10 @@ import {
   listDirectorThinkingOptions,
   matchStylePreset,
   NAI_MODELS,
+  NAI_PRECISE_REF_TYPE_OPTIONS,
   NAI_UC_PRESETS,
+  naiPreciseRefCaps,
+  type NaiPreciseRefType,
   OAI_IMAGE_MODELS,
   parseStyleTagsInput,
   resolveBoundThinkingIdForMode,
@@ -79,6 +82,7 @@ import {
   activeChatu8ExtId,
   activateStylePreset,
   activeStylePreset,
+  allStylePresets,
   allIllustProfiles,
   allVibeItems,
   applyBaiBaiPlan,
@@ -246,6 +250,8 @@ function ImportedSourceActions({ source, counts, onCleared }: { source: Imported
     </button>
   );
 }
+
+import { SceneSettingsPanel } from './SceneSettingsPanel';
 
 export function IllustGlobalPage() {
   const cardHost = useCardLocalHost();
@@ -1505,6 +1511,118 @@ export function IllustGlobalPage() {
                   </div>
                 </div>
   );
+  const prCaps = naiPreciseRefCaps(cfg.naiModel);
+  const prType = cfg.naiPreciseRefType || 'character';
+  const naiPreciseRefFields = (
+                <div class="stm-fold-body" style={{ marginTop: mobile ? '0' : '8px' }}>
+                  <div class="stn-switch-row">
+                    <div class="stn-switch-text">
+                      <span>启用 NAI 4.5 / V5 精准参考垫图 (Precise Reference)</span>
+                      <small>出图时自动把出镜角色的参考立绘或卡面按官方协议裁切垫图锁死五官（V5 首选锁脸方式；会额外扣少量 Anlas，需填 NAI 密钥）</small>
+                    </div>
+                    <Toggle
+                      checked={Boolean(cfg.naiPreciseRefEnabled)}
+                      onChange={(v) => updateIllustConfig({ naiPreciseRefEnabled: v })}
+                    />
+                  </div>
+
+                  {cfg.naiPreciseRefEnabled && (
+                    <>
+                      {!prCaps.supported && (
+                        <div class="stm-sel-illust-err" style={{ marginTop: '4px' }}>
+                          <span>当前所选模型（{cfg.naiModel}）不支持精准参考垫图：请切换为 NAI V5 Full / Curated 或 V4.5。</span>
+                          <button
+                            type="button"
+                            class="stn-btn stn-btn-small stn-btn-primary"
+                            onClick={() => updateIllustConfig({ naiModel: 'nai-diffusion-5-full' })}
+                          >
+                            切到 V5 Full
+                          </button>
+                        </div>
+                      )}
+                      {prCaps.supported && !cfg.naiApiKey.trim() && (
+                        <small class="stn-muted" style={{ display: 'block', color: 'var(--warn, #e5a93c)' }}>
+                          提示：启用精准参考垫图需填写 NovelAI 密钥（老式酒馆后端代理不支持转发二进制参考图分包）。
+                        </small>
+                      )}
+                      <div class="stm-illust-editor-grid">
+                        <label class="stn-field">
+                          <span class="stn-field-head"><span class="stn-field-label">参考锁定维度</span></span>
+                          <select
+                            class="text_pole stn-select"
+                            value={prType}
+                            onChange={(e) =>
+                              updateIllustConfig({
+                                naiPreciseRefType: (e.currentTarget as HTMLSelectElement).value as NaiPreciseRefType,
+                              })
+                            }
+                          >
+                            {NAI_PRECISE_REF_TYPE_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id} disabled={Boolean(opt.v5Only && !prCaps.outfit && prType !== opt.id)}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label class="stn-field">
+                          <span class="stn-field-head">
+                            <span class="stn-field-label">参考强度 Strength</span>
+                            <small class="stn-field-hint">0.05 ~ {prCaps.maxStrength}</small>
+                          </span>
+                          <StudioNumber
+                            type="number"
+                            step={0.05}
+                            min={0.05}
+                            max={prCaps.maxStrength}
+                            class="text_pole"
+                            value={Math.min(prCaps.maxStrength, cfg.naiPreciseRefStrength ?? 1)}
+                            onInput={(e) =>
+                              updateIllustConfig({
+                                naiPreciseRefStrength: Number((e.currentTarget as HTMLInputElement).value) || 1,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      {prCaps.outfit && (prType === 'character' || prType === 'character&style') && (
+                        <div class="stn-switch-row">
+                          <div class="stn-switch-text">
+                            <span>同时锁定参考图原服装 (V5)</span>
+                            <small>关闭时仅锁五官与发型，允许角色随剧情自由换装；开启后优先保留参考图身上的衣服</small>
+                          </div>
+                          <Toggle
+                            checked={Boolean(cfg.naiPreciseRefPreferOutfit)}
+                            onChange={(v) => updateIllustConfig({ naiPreciseRefPreferOutfit: v })}
+                          />
+                        </div>
+                      )}
+
+                      {prCaps.fidelity && (
+                        <label class="stn-field">
+                          <span class="stn-field-head">
+                            <span class="stn-field-label">还原忠实度 Fidelity (V4.5)</span>
+                            <small class="stn-field-hint">0 ~ 1（默认 1）</small>
+                          </span>
+                          <StudioNumber
+                            type="number"
+                            step={0.05}
+                            min={0}
+                            max={1}
+                            class="text_pole"
+                            value={cfg.naiPreciseRefFidelity ?? 1}
+                            onInput={(e) =>
+                              updateIllustConfig({
+                                naiPreciseRefFidelity: Number((e.currentTarget as HTMLInputElement).value),
+                              })
+                            }
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
+                </div>
+  );
   const activeOwnProfile = savedProfiles.find(
     prof => cfg.activeProfileId === prof.id && cfg.backend === prof.backend && cfg.activeStyleId === prof.activeStyleId,
   );
@@ -2161,6 +2279,9 @@ export function IllustGlobalPage() {
                 onClick={()=>{setEditingStyleId(null);updateIllustConfig({backend:backend.id});}}>{['NovelAI','GPT/Image','SD/Forge','ComfyUI'][i]}</button>)}
             </div>
             {isNaiMode && <NaiFields endpoints={bbi.naiEndpoints} />}
+            {isNaiMode && <StudioFold mobile title="精准参考垫图锁脸" meta={cfg.naiPreciseRefEnabled ? '已开启' : '未开启'}>
+              {naiPreciseRefFields}
+            </StudioFold>}
             {isNaiMode && <StudioFold mobile title="进阶参数与防串色" meta={(medium?14:cfg.steps)+'步 · CFG '+cfg.cfgScale+' · '+(cfg.naiUseCharPrompts?'防串色开':'防串色关')}>
               {samplingFields}{qualityFields}
             </StudioFold>}
@@ -2270,6 +2391,8 @@ export function IllustGlobalPage() {
               </div>
 
               <NaiQuotaBar />
+
+              {naiPreciseRefFields}
 
               <details class="stm-fold">
                 <summary>
@@ -4494,6 +4617,7 @@ export function IllustGlobalPage() {
 
         {illustTab === 'styles' && (
           <>
+            <SceneSettingsPanel cfg={cfg} styles={allStylePresets()} save={sceneSettings => updateIllustConfig({sceneSettings})} />
             <input ref={coverInputRef} type="file" accept="image/*" hidden onChange={(e) => { void handleCoverPicked(e); }} />
             <input ref={styleJsonInputRef} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange={(e) => { void handleStyleJsonPicked(e); }} />
 

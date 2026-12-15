@@ -22,6 +22,7 @@ import {
   computeStoryDayIndex,
   containsStandaloneClassicSummaryDirective,
   convertLegacyMemorySourcesToStarMem,
+  normalizeStarMemArchive,
   cosineSimilarityWithInt8,
   createStarMemSerialQueue,
   createDefaultStarMemConfig,
@@ -922,6 +923,72 @@ K4 | 删除 | 过时
     ).toBe(9);
   });
 
+  it('keeps failed outcomes in recent context, then only in the archive and recall index', () => {
+    const archive = createEmptyStarMemArchive('threads');
+    applyStarMemScribeOutput(archive, [
+      '【伏笔】', '赴约 | 已失败 | 末班船已开走', '交信 | 已完成 | 当面签收',
+      '出城 | 延期 | 等雨停', '探路 | 暂时搁置 | 缺人', '旧约 | 已完结 | 旧记录',
+    ].join('\n'), { floor: 20, userName: '陆' });
+    archive.lastRecordedFloor = 20;
+    const restored = normalizeStarMemArchive(JSON.parse(JSON.stringify(archive)));
+    expect(restored.threads.map((t) => t.status)).toEqual(['failed', 'done', 'active', 'active', 'resolved']);
+    const opts = { config: createDefaultStarMemConfig(), userName: '陆', mainCharName: '李', latestUserInput: '' };
+    const recent = buildStarMemInjectionPrompts(restored, opts).dynamicPrompt;
+    expect(recent).toContain('[已失败] 赴约：末班船已开走');
+    expect(recent).toContain('[已完成] 交信：当面签收');
+    expect(recent).toContain('[已完结] 旧约');
+    restored.lastRecordedFloor = 200;
+    expect(buildStarMemInjectionPrompts(restored, opts).dynamicPrompt).not.toContain('<近期已了结事项>');
+    expect(formatStarMemReadableMarkdown(restored)).toContain('[已失败] **赴约**：末班船已开走');
+    const docs = collectStarMemVectorDocs(restored);
+    const failed = docs.find((d) => d.kind === 'thread' && d.text.includes('已失败'))!;
+    const recalled = buildStarMemInjectionPrompts(restored, {
+      ...opts, semanticDocs: docs, semanticScores: new Map([[failed.docKey, 0.95]]), semanticComplete: true,
+    });
+    expect(recalled.semanticInjectedKeys).toContain(failed.docKey);
+    expect(recalled.dynamicPrompt).toContain('赴约：末班船已开走');
+  });
+
+  it('imports BaiBaiBook outcomes and reasons once, including long titles and old plans', () => {
+    const archive = createEmptyStarMemArchive('bbs');
+    const prefix = '旧码头'.repeat(16);
+    const sources = { baiBaiSnapshot: { point: { upToExclusive: 21 }, plans: [
+      { id: 'plan:a#0', content: prefix + '赴约', status: 'resolved', outcome: 'failed', resolvedReason: '船已走' },
+      { id: 'plan:a#1', content: prefix + '送信', status: 'resolved', outcome: 'done', resolvedReason: '签收' },
+      { id: 'plan:b#0', content: '下水', status: 'resolved', outcome: 'cancelled', resolvedReason: '主动放弃' },
+      { content: '过桥', status: 'open', note: '等待' },
+      { content: '找人', status: 'resolved', detail: '结果不详' },
+    ] } };
+    expect(convertLegacyMemorySourcesToStarMem(sources, archive).threadsAdded).toBe(5);
+    expect(archive.threads.map((t) => [t.status, t.progress])).toEqual([
+      ['failed', '船已走'], ['done', '签收'], ['cancelled', '主动放弃'], ['active', '等待'], ['resolved', '结果不详'],
+    ]);
+    expect(archive.threads[0]?.title).toBe(prefix + '赴约');
+    const restored = normalizeStarMemArchive(JSON.parse(JSON.stringify(archive)));
+    Object.assign(restored.threads[0]!, { locked: true, title: '手改标题', progress: '手改原因' });
+    expect(convertLegacyMemorySourcesToStarMem(sources, restored)).toMatchObject({ threadsAdded: 0, threadsRepaired: 0 });
+    expect(restored.threads).toHaveLength(5);
+    expect(restored.threads[0]?.progress).toBe('手改原因');
+  });
+
+  it('repairs only identifiable old BaiBaiBook entries, preserving manual and newer records', () => {
+    const archive = createEmptyStarMemArchive('old');
+    const title = '八月十五'.repeat(15);
+    archive.threads = [title.slice(0, 48), '手改', '新进展', '本地'].map((name, i) => ({
+      id: i === 3 ? 'local' : 'th_bbs_' + i, title: name, status: 'resolved', progress: '',
+      startedFloor: 1, updatedFloor: i === 2 ? 50 : 10, locked: i === 1,
+    }));
+    const sources = { baiBaiSnapshot: { point: { upToExclusive: 11 },
+      plans: [title, '手改', '新进展', '本地'].map((content) => ({
+        content, status: 'resolved', outcome: 'failed', resolvedReason: '错过期限',
+      })),
+    } };
+    expect(convertLegacyMemorySourcesToStarMem(sources, archive)).toMatchObject({ threadsAdded: 0, threadsRepaired: 1 });
+    expect(archive.threads[0]).toMatchObject({ title, status: 'failed', progress: '错过期限' });
+    expect(archive.threads.slice(1).every((t) => t.status === 'resolved' && !t.progress)).toBe(true);
+    expect(convertLegacyMemorySourcesToStarMem(sources, archive).threadsRepaired).toBe(0);
+  });
+
   it('converts legacy archives from LittleWhiteBox, BaiBaiBook, and Shujuku (TavernDB_ACU) into StarMem seamlessly', () => {
     const archive = createEmptyStarMemArchive('char:legacy.png::chat1', '沈清秋');
     const res = convertLegacyMemorySourcesToStarMem(
@@ -1705,7 +1772,7 @@ K4 | 删除 | 过时
     expect(mentioned.some((d) => d.docKey === 'raw:4:0')).toBe(true);
     expect(mentioned.some((d) => d.docKey === 'mem:楚曜:cm1')).toBe(true);
 
-    const cfg = createDefaultStarMemConfig();
+    const cfg = { ...createDefaultStarMemConfig(), vectorEnabled: true, vectorIndexRawText: true };
     const scores = new Map<string, number>([
       ['raw:2:0', 0.81],
       ['raw:4:0', 0.97],
@@ -2763,7 +2830,7 @@ K4 | 删除 | 过时
     });
     const semanticScores = new Map(semanticDocs.map((d, i) => [d.docKey, 0.92 - i * 0.01]));
     const injected = buildStarMemInjectionPrompts(bigArchive, {
-      config: { ...hiCfg, vectorRecallTopK: 25, maxDynamicTokens: 0 },
+      config: { ...hiCfg, vectorRecallTopK: 25, maxDynamicTokens: 0, vectorIndexRawText: true },
       userName: '楚曜',
       mainCharName: '陆承宥',
       latestUserInput: '回顾过往全部二十五段独立线索',

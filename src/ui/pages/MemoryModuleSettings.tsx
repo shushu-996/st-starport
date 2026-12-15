@@ -13,7 +13,7 @@ const notes: Record<PlacementKey, string> = {
   relationships: '公开立场、人物关系，以及离场人物对玩家的态度。',
   characterMemories: '主控的过往行动和其他角色的亲历记忆。',
   timeline: '早期章节和近期事件。另行找回的旧事放在「本轮相关往事」。',
-  threads: '未兑现的伏笔，以及最近完成或取消的事项。',
+  threads: '进行中的伏笔，以及最近已完成、已取消或已失败的事项和原因。',
   recall: '根据本轮对话补充的往事、原话和离场人物。关闭后跳过本轮检索。',
 };
 
