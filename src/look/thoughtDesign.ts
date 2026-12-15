@@ -7,7 +7,7 @@ export const designs = {
   whisper: ['慢半拍', '想了想', dots + title],
   flight: ['纸飞机', '', flight],
   margin: ['页边注', 'Marginalia', '<span class="snippet stm-fold-text"></span>'],
-  audio: ['回声带', '', '<span class="play"></span><span class="track" aria-hidden="true">'+track+'</span>'],
+  audio: ['回声带', '', '<span class="stm-audio-toggle" aria-hidden="true"></span><span class="track" aria-hidden="true">'+track+'</span>'],
   folder: ['夹页', '随手记', '<b class="stm-fold-text"></b>'],
   cat: ['猫的秘密', '', cat],
   star: ['星芒', '思考片刻', '<span class="stm-star" aria-hidden="true">✧</span>'+classic],

@@ -11,6 +11,17 @@ describe('thought style settings', () => {
       expect(saved.duration).toBe(false);
     }
   });
+  it('uses the live fold palette for every SVG and keeps the waveform control discreet', () => {
+    for (const design of choices) {
+      for (const match of designs[design][2].matchAll(/var\((--[\w-]+)/g)) {
+        expect(match[1]).toMatch(/^--stm-ft-/);
+      }
+    }
+    expect(designs.cat[2]).toContain('stroke="var(--stm-ft-paper');
+    expect(designs.cat[2]).toContain('fill="var(--stm-ft-paper');
+    expect(designs.audio[2]).toContain('stm-audio-toggle');
+    expect(designs.audio[2]).not.toContain('class="play"');
+  });
   it('resolves automatic styles once, including the three classic presets', () => {
     expect(normalizeThought(null,'auto','warm').design).toBe('wave');
     expect(normalizeThought(null,'auto','lilac').design).toBe('star');

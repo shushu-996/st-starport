@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.10-test.231.js",
-  "css": "dist/style-3.5.10-test.231.css",
+  "js": "dist/entry-3.5.10-test.232.js",
+  "css": "dist/style-3.5.10-test.232.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.10-test.231",
+  "version": "3.5.10-test.232",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步星港 3.5.10。修复星绘旧场景配置缺少字段时无法生图、删楼后同楼号漏配图，以及流式回复结束和 Luker 刷新楼层时插图未回填的问题。减少长对话中的重复定位与刷新。"
+  "stn_whats_new": "修复睡猫五官和背纹在聊天中消失的问题。回声带使用小三角，纸飞机展开时延续虚线航迹，夹页横线随文字行高调整。"
 }
