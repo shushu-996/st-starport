@@ -60,3 +60,22 @@ describe('逐镜分流', () => {
     expect(r.style.id).toBe('nai-a');
   });
 });
+
+it('精简导入：空规则、缺省模型和可选移除词不阻断出图，不改原始配置', () => {
+  const partial = { sfw: { backend: 'openai' }, rules: [null, { keywords: 'rain', positive: 'mist' }], pool: null };
+  const cfg = { ...base, oaiModel: 'original', sceneSettings: partial as unknown as SceneSettings };
+  const r = resolveScene(cfg, plan, styles);
+  expect(r.cfg).toMatchObject({ backend: 'openai', oaiModel: 'original' });
+  expect(r.cfg.extraPositiveTags).toContain('mist');
+  expect(r.rules).toHaveLength(1);
+  expect(r.pool).toEqual([]);
+  expect(partial.sfw).toEqual({ backend: 'openai' });
+  expect(resolveScene({ ...cfg, sceneSettings: {rules: null} as unknown as SceneSettings }, plan, styles).rules).toEqual([]);
+});
+
+it('不因容错而把未知路由改投给默认服务', () => {
+  const invalid = { sfw: { backend: 'not-configured' } } as unknown as SceneSettings;
+  expect(() => resolveScene({ ...base, sceneSettings: invalid }, plan, styles)).toThrow('场景分流后端无效');
+  const missing = { sfw: { model: 'unknown' } } as unknown as SceneSettings;
+  expect(() => resolveScene({ ...base, sceneSettings: missing }, plan, styles)).toThrow('场景分流后端无效');
+});

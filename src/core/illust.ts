@@ -3168,7 +3168,7 @@ function fingerprintBody(body: string): string {
 }
 
 // 聊天事件和星绘面板都会重复扫描同一批楼层。每个尚存的消息对象至多保留一份文本指纹；
-// 不保存插图列表、Swipe、锚点匹配结果或任务状态，原地改 extra 也必须立即可见。
+// 不保存插图列表、Swipe 或任务状态。锚点只复用同一正文、同一张图、同一组定位字段的匹配。
 type StoryStamp = {
   raw: string;
   tags: readonly string[];
@@ -3176,6 +3176,9 @@ type StoryStamp = {
   hash: string;
   legacyHash?: string;
   paragraphs?: string[];
+  placements?: WeakMap<MessageIllustration, {
+    anchor: string; hint?: MessageIllustration['placementHint']; found: boolean;
+  }>;
 };
 const storyStamps = new WeakMap<object, StoryStamp>();
 
@@ -3289,7 +3292,20 @@ export function resolveSwipeIllustrations(
         stamp.legacyHash ??= fingerprintBody(cleanStoryBody(rawMes, extraThinkTags));
         if (item.storyHash === stamp.legacyHash) return true;
       }
-      if (findIllustrationParagraph(getParas(), item) < 0) return false;
+      // 3.5.8 新槽位每次读取都要重新定位。按值快照，重绘或原地改提示时立即失效；
+      // 即使命中也不跳过上面的 Swipe、旧槽、历史指纹和当前候选列表校验。
+      const anchor = item.plan?.anchorText;
+      const hint = item.placementHint;
+      const last = stamp.placements?.get(item);
+      if (last && last.anchor === anchor && !!last.hint === !!hint &&
+          last.hint?.index === hint?.index && last.hint?.text === hint?.text &&
+          last.hint?.before === hint?.before && last.hint?.after === hint?.after) return last.found;
+      const found = findIllustrationParagraph(getParas(), item) >= 0;
+      if (stamp.paragraphs && (anchor?.length ?? 0) <= 2048) {
+        stamp.placements ??= new WeakMap();
+        stamp.placements.set(item, { anchor, hint: hint ? { ...hint } : undefined, found });
+      }
+      return found;
     }
     return true;
   });

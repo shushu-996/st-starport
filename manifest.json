@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.8-test.230.js",
-  "css": "dist/style-3.5.8-test.230.css",
+  "js": "dist/entry-3.5.10-test.231.js",
+  "css": "dist/style-3.5.10-test.231.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.8-test.230",
+  "version": "3.5.10-test.231",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "常规设置的「快捷入口设置」中可隐藏发送键旁的发图图标，也可直接打开酒馆原生高级格式化面板。"
+  "stn_whats_new": "同步星港 3.5.10。修复星绘旧场景配置缺少字段时无法生图、删楼后同楼号漏配图，以及流式回复结束和 Luker 刷新楼层时插图未回填的问题。减少长对话中的重复定位与刷新。"
 }

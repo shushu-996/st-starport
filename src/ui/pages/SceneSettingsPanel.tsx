@@ -13,14 +13,23 @@ export function SceneSettingsPanel({cfg, styles, save}: {
   const [query, setQuery] = useState('');
   const [roll, setRoll] = useState(Math.random);
   const settings = cfg.sceneSettings ?? {};
-  const { rules = [], pool = [] } = settings;
+  const rules = Array.isArray(settings.rules) ? settings.rules.filter(r => r && typeof r === 'object') : [];
+  const pool = Array.isArray(settings.pool) ? settings.pool.filter(id => typeof id === 'string') : [];
   const patch = (part: Partial<SceneSettings>) => save({ ...settings, ...part });
   const update = (i: number, part: Partial<SceneRule>) =>
     patch({rules: rules.map((r, j) => i === j ? {...r, ...part} : r)});
-  const preview = sample.trim() && resolveScene(cfg, {
-    cast: 'scenery', sceneTags: sample, anchorText: '', captionZh: '',
-    charDynamicTags: '', userDynamicTags: '', interactionTags: '',
-  }, styles, { random: roll });
+  let preview: ReturnType<typeof resolveScene> | undefined;
+  let previewError = '';
+  if (sample.trim()) {
+    try {
+      preview = resolveScene(cfg, {
+        cast: 'scenery', sceneTags: sample, anchorText: '', captionZh: '',
+        charDynamicTags: '', userDynamicTags: '', interactionTags: '',
+      }, styles, { random: roll });
+    } catch (error) {
+      previewError = error instanceof Error ? error.message : '场景试算失败，请检查分流设置。';
+    }
+  }
   const route = (key: 'sfw' | 'nsfw') => {
     const target = settings[key];
     return <div class="stm-route-row">
@@ -86,6 +95,7 @@ export function SceneSettingsPanel({cfg, styles, save}: {
     </section>
     <section>
       <label>本地试算<input class="text_pole" value={sample} placeholder="输入分镜标签，例如 rain, night" onInput={e => setSample(e.currentTarget.value)}/></label>
+      {previewError && <small role="alert">{previewError}</small>}
       {preview && <>
         <strong>{preview.adult ? 'NSFW' : 'SFW'} · {labels[preview.cfg.backend]} · {preview.style.name}</strong>
         <small>模型 · {preview.cfg.backend === 'openai' ? preview.cfg.oaiModel : preview.cfg.backend === 'novelai' ?

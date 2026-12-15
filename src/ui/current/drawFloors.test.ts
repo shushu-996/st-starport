@@ -31,3 +31,17 @@ describe('右栏配图搜索', () => {
     expect(searchDrawFloors(rows, '系统提醒')).toEqual([]);
   });
 });
+
+it('预览缓存不能遮住原地编辑、过滤标签调整、身份变动或重排', () => {
+  const msg = { mes:'人们坐在树下喝茶。<底稿>下一个场景</底稿>', name:'原名', is_user:false };
+  const tags = ['底稿'];
+  const old = drawFloors([msg], tags);
+  expect(old[0].text).not.toContain('下一个场景');
+  expect(drawFloors([msg], tags)).toEqual(old);
+  tags[0] = '其他';
+  expect(drawFloors([msg], tags)[0].text).toContain('下一个场景');
+  msg.mes = '天上多了一朵云。';
+  msg.name = '新名';
+  msg.is_user = true;
+  expect(drawFloors([null, msg], tags)[0]).toEqual({id:1, text:msg.mes, isUser:true, name:'新名'});
+});

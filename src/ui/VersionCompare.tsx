@@ -27,8 +27,8 @@ function CompareDialog({ versions, active, onLoad, onClose }: Props & { onClose:
   const a = versions[left];
   const b = versions[right];
   const prompts = [
-    ['正向提示词', a.assembled.fullPrompt, b.assembled.fullPrompt],
-    ['负向提示词', a.assembled.negativePrompt, b.assembled.negativePrompt],
+    ['正向提示词', a.assembled?.fullPrompt ?? '', b.assembled?.fullPrompt ?? ''],
+    ['负向提示词', a.assembled?.negativePrompt ?? '', b.assembled?.negativePrompt ?? ''],
   ];
   return <dialog ref={dialog} class="stm-compare stn-scope" aria-label="版本对比"
     onClose={onClose} onKeyDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>

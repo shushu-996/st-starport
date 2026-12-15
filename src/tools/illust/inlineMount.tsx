@@ -36,6 +36,7 @@ import {
   normalizeDirectorPresets,
   OAI_IMAGE_MODELS,
   resolveAutoIllustTargetFloor,
+  resolveSwipeIllustrations,
   shouldTriggerAutoBonusOnFloor,
   syncPlanSlotsFromPresentCharacters,
   type CastKind,
@@ -66,6 +67,7 @@ import {
   handleMessageSwipedOrRegenerated,
   illustErrors,
   illustTick,
+  writtenIllustFloor,
   naiQuotaLoading,
   naiQuotaSnap,
   openBonusBoxDialog,
@@ -131,7 +133,6 @@ function IllustCard({
   item: MessageIllustration;
   embeddedInBonusDeck?: boolean;
 }) {
-  void illustTick.value;
   const liveQuotaSnap = naiQuotaSnap.value;
   const quotaLoading = naiQuotaLoading.value;
   const cfg = getIllustConfig();
@@ -339,7 +340,7 @@ function IllustCard({
     interTags,
     sceneTags,
     tempDirectorModeId,
-    illustTick.value,
+    illustTick.peek(),
   ]);
 
   const refine = async (redraw: boolean) => {
@@ -1021,8 +1022,8 @@ function IllustCard({
           )}
           <details class="stm-illust-raw-preview">
             <summary>查看上次出图记录（{item.backend} · Seed: {item.seed}）</summary>
-            {item.assembled.sceneChoice && <small>{item.assembled.sceneChoice.adult ? 'NSFW' : 'SFW'} · {item.model} · {item.assembled.sceneChoice.styleName}</small>}
-            <code>{item.assembled.fullPrompt}</code>
+            {item.assembled?.sceneChoice && <small>{item.assembled.sceneChoice.adult ? 'NSFW' : 'SFW'} · {item.model} · {item.assembled.sceneChoice.styleName}</small>}
+            <code>{item.assembled?.fullPrompt ?? '旧记录未保存提示词'}</code>
           </details>
           <div class="stm-illust-editor-foot">
             <button type="button" class="stn-btn stn-btn-small" onClick={() => { stopRewrite(); setInstruction(''); setEditing(false); }}>取消</button>
@@ -1037,7 +1038,6 @@ function IllustCard({
 }
 
 function FloorStatusBox({ messageId }: { messageId: number }) {
-  void illustTick.value;
   const cfg = getIllustConfig();
   const busy = generatingFloors.value[messageId];
   const err = floorErrors.value[messageId];
@@ -1368,34 +1368,90 @@ function clearMounts(mesText: Element): void {
   });
 }
 
-function syncSingleMessageDom(mesEl: Element): void {
+// 宿主的 updateMessageBlock 可以只换掉 .mes_text 内容，不另发 MESSAGE_UPDATED。
+// 只监视已挂载的楼层；内部渲染不触发同步，整段被替换才补挂，不触发生图。
+const releaseMounts = new WeakMap<Element, () => void>();
+const HOST_EDITOR = '.mes_text #curEditTextarea, .mes_text textarea.edit_textarea';
+function watchMounts(mesEl: Element, id: number): void {
+  if (typeof MutationObserver === 'undefined') return;
+  const hosts = Array.from(mesEl.querySelectorAll(`.${MOUNT_CLS}, .${STATUS_MOUNT_CLS}`));
+  const observer = new MutationObserver(changes => {
+    if (hosts.length) {
+      if (hosts.every(host => mesEl.contains(host))) return;
+    } else if (!changes.some(change => change.target instanceof Element &&
+      (change.target.matches('.mes_text, .mes_block') || change.target.closest('.mes_text')))) return;
+    if (mesEl.querySelector(HOST_EDITOR)) return;
+    releaseMounts.get(mesEl)?.();
+    if (mesEl.isConnected && mesEl.getAttribute('mesid') === String(id)) syncFloorsSoon(0, id);
+  });
+  releaseMounts.set(mesEl, () => {
+    observer.disconnect();
+    releaseMounts.delete(mesEl);
+    for (const host of hosts) {
+      if (!mesEl.contains(host)) render(null, host);
+    }
+  });
+  observer.observe(mesEl, { childList: true, subtree: true });
+}
+
+function syncSingleMessageDom(mesEl: Element, c: ReturnType<typeof ctx>, cfg: ReturnType<typeof getIllustConfig>): void {
   const rawId = mesEl.getAttribute('mesid');
   if (rawId === null) return;
   const mesId = Number(rawId);
   if (!Number.isFinite(mesId) || mesId < 0) return;
 
-  const c = ctx();
   const message = c.chat?.[mesId];
-  if (!isStoryChatMessage(message)) return;
+  if (mesEl.querySelector(HOST_EDITOR)) return;
+  releaseMounts.get(mesEl)?.();
+  if (!isStoryChatMessage(message)) {
+    ensureMesButton(mesEl, mesId, false);
+    ensureMesBonusButton(mesEl, mesId, false);
+    clearMounts(mesEl);
+    mesEl.querySelectorAll(`.${STATUS_MOUNT_CLS}`).forEach(el => { render(null, el); el.remove(); });
+    return;
+  }
 
-  const cfg = getIllustConfig();
   ensureMesButton(mesEl, mesId, cfg.enabled);
   ensureMesBonusButton(mesEl, mesId, Boolean(cfg.enabled && !message.is_user && cfg.bonus?.showFloorBtn !== false));
 
   const mesText = mesEl.querySelector(':scope > .mes_block .mes_text') ?? mesEl.querySelector('.mes_text');
   if (!mesText) return;
 
-  // 先清掉旧的状态条与插图挂载点，再按当前叶子段落精准挂载（包含「划线生图」的段落级原位状态条）
+  // 先清掉旧的状态条并临时移出插图挂载点，再按当前叶子段落精准挂载（包含「划线生图」的段落级原位状态条）
   mesEl.querySelectorAll(`.${STATUS_MOUNT_CLS}`).forEach((el) => {
     render(null, el);
     el.remove();
   });
-  clearMounts(mesText);
+  // 复用同楼同组的挂载根，避免生成别的图时重置正在微调的面板。
+  const active = mesEl.ownerDocument.activeElement;
+  const field = active && mesText.contains(active) && active.matches('textarea, input[type=text]') &&
+    active.closest(`.${MOUNT_CLS}`) ? active as HTMLTextAreaElement | HTMLInputElement : null;
+  const cursor = field && [field.selectionStart, field.selectionEnd, field.selectionDirection] as const;
+  const reusable = new Map<string, HTMLElement>();
+  mesText.querySelectorAll<HTMLElement>(`.${MOUNT_CLS}`).forEach(host => {
+    const key = host.dataset.stmGroup;
+    if (key && !reusable.has(key)) reusable.set(key, host);
+    else render(null, host);
+    host.remove();
+  });
+  const groupHost = (key: string) => {
+    const host = reusable.get(key) ?? document.createElement('div');
+    reusable.delete(key);
+    host.dataset.stmGroup = key;
+    host.className = `${MOUNT_CLS} stn-scope`;
+    return host;
+  };
+  const releaseUnused = () => reusable.forEach(host => render(null, host));
 
   // 先清理旧挂载，再决定是否需要遍历正文。空楼仍要维护按钮和移除已失效的卡片。
   const hasStatus = Boolean(generatingFloors.value[mesId] || floorErrors.value[mesId]);
   const list = cfg.enabled ? readMessageIllustrations(message) : [];
-  if (!hasStatus && !list.length) return;
+  if (!hasStatus && !list.length) {
+    releaseUnused();
+    // 正文被改写后挂载点可能暂时为零；撤销编辑也可能只更新 DOM 而没有宿主事件。
+    if (cfg.enabled && resolveSwipeIllustrations(message, settings().thinkTags, true).length) watchMounts(mesEl, mesId);
+    return;
+  }
 
   const blocks = collectStoryParagraphBlocks(mesText);
   const segments = storySegments(blocks);
@@ -1421,12 +1477,16 @@ function syncSingleMessageDom(mesEl: Element): void {
 
   // 2) 同步本楼层的所有插图卡片（支持轻小说式正文原句下方精准内嵌）
   if (!list.length) {
+    releaseUnused();
+    watchMounts(mesEl, mesId);
     return;
   }
 
   // 聚合正文段落插图与当楼末尾的番外特典 3D 盲盒卡组
-  const storyItems = list.filter((it) => !it.bonusMeta);
-  const bonusItems = list.filter((it) => Boolean(it.bonusMeta));
+  // 有些宿主原地替换同一记录的 URL。给复用的组件传浅快照，防止 signals 将同引用误判为无变化。
+  const snapshots = list.map(item => ({ ...item }));
+  const storyItems = snapshots.filter((it) => !it.bonusMeta);
+  const bonusItems = snapshots.filter((it) => Boolean(it.bonusMeta));
 
   const groupedByPara = new Map<number, MessageIllustration[]>();
   for (const item of storyItems) {
@@ -1437,8 +1497,7 @@ function syncSingleMessageDom(mesEl: Element): void {
   }
 
   for (const [pIdx, items] of groupedByPara.entries()) {
-    const host = document.createElement('div');
-    host.className = `${MOUNT_CLS} stn-scope`;
+    const host = groupHost(`story:${pIdx}`);
     if (pIdx >= 0) segments[pIdx].lastNode.after(host);
     else mountHostInStory(mesText, blocks, host);
     render(
@@ -1452,8 +1511,8 @@ function syncSingleMessageDom(mesEl: Element): void {
   }
 
   if (bonusItems.length > 0) {
-    const bonusHost = document.createElement('div');
-    bonusHost.className = `${MOUNT_CLS} stn-scope`;
+    // 宿主或画廊切换开合时，同步对齐首帧，不能等旧卡组的 useEffect 再切状态。
+    const bonusHost = groupHost(bonusItems.some(it => it.bonusMeta?.unwrapped) ? 'bonus:open' : 'bonus:sealed');
     mountHostInStory(mesText, blocks, bonusHost);
     render(
       <BonusDeckStage
@@ -1464,15 +1523,54 @@ function syncSingleMessageDom(mesEl: Element): void {
       bonusHost,
     );
   }
+  releaseUnused();
+  if (field?.isConnected && cursor && mesText.contains(field) && document.activeElement === document.body) {
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(cursor[0], cursor[1], cursor[2] ?? undefined);
+  }
+  watchMounts(mesEl, mesId);
 }
 
+// 同一轮的状态、插图写回与宿主事件合并为一次 DOM 同步；未知范围或全局设置变更仍全量核对。
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
-export function syncAllChatIllustrationsSoon(delay = 20): void {
-  if (syncTimer) clearTimeout(syncTimer);
+let syncAll = false;
+let syncDeadline = 0;
+const dirtyFloors = new Set<number>();
+function syncFloorsSoon(delay: number, id?: number): void {
+  if (id === undefined || !Number.isSafeInteger(id) || id < 0) syncAll = true;
+  else dirtyFloors.add(id);
+  const deadline = Date.now() + delay;
+  if (syncTimer) {
+    // 定点更新不能把已排队的更早刷新一直往后推。显式全量同步仍尊重调用者延迟。
+    if (id !== undefined && syncDeadline <= deadline) return;
+    clearTimeout(syncTimer);
+  }
+  syncDeadline = deadline;
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    document.querySelectorAll('#chat > .mes').forEach(syncSingleMessageDom);
+    const selector = syncAll ? '#chat > .mes' : Array.from(dirtyFloors, i => `#chat > .mes[mesid="${i}"]`).join(',');
+    syncAll = false;
+    dirtyFloors.clear();
+    const c = ctx();
+    const cfg = getIllustConfig();
+    document.querySelectorAll(selector).forEach(el => syncSingleMessageDom(el, c, cfg));
   }, delay);
+}
+
+export function syncAllChatIllustrationsSoon(delay = 20): void {
+  syncFloorsSoon(delay);
+}
+
+function watchFloorState(state: typeof generatingFloors): void {
+  let previous: Record<number, string> = {};
+  state.subscribe(next => {
+    const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
+    for (const key of keys) {
+      const id = Number(key);
+      if (previous[id] !== next[id]) syncFloorsSoon(10, id);
+    }
+    previous = next;
+  });
 }
 
 let installed = false;
@@ -1480,7 +1578,8 @@ export function installIllustChatIntegration(): void {
   if (installed) return;
   installed = true;
 
-  illustTick.subscribe(() => {
+  let lastTick = illustTick.peek();
+  illustTick.subscribe(tick => {
     const curCtx = lightboxContext.value;
     if (curCtx) {
       const msg = ctx().chat?.[curCtx.messageId];
@@ -1492,13 +1591,14 @@ export function installIllustChatIntegration(): void {
         lightboxIllust.value = alive;
       }
     }
-    syncAllChatIllustrationsSoon(15);
+    const floor = tick === lastTick + 1 ? writtenIllustFloor(tick) : undefined;
+    if (floor !== null) syncFloorsSoon(15, floor);
+    lastTick = tick;
   });
-  generatingFloors.subscribe(() => syncAllChatIllustrationsSoon(10));
-  generatingFloorAnchors.subscribe(() => syncAllChatIllustrationsSoon(10));
-  floorErrors.subscribe(() => syncAllChatIllustrationsSoon(10));
-  generatingIllusts.subscribe(() => syncAllChatIllustrationsSoon(10));
-  illustErrors.subscribe(() => syncAllChatIllustrationsSoon(10));
+  watchFloorState(generatingFloors);
+  watchFloorState(generatingFloorAnchors);
+  watchFloorState(floorErrors);
+  // 单图忙碌/失败由 IllustCard 自己订阅，不能因另一张图的进度重建整段会话。
 
   const bootCtx = ctx();
   const es = bootCtx.eventSource;
@@ -1509,6 +1609,7 @@ export function installIllustChatIntegration(): void {
   let activeAutoSession: LiveAutoIllustSession | null = null;
   let lastGenerationStoppedAt = 0;
   const autoTriggeredSwipeKeys = new Set<string>();
+  let pendingAuto: ReturnType<typeof captureIllustrationTarget> | null = null;
 
   const currentAutoChatScopeKey = (liveCtx: Any): string => {
     const cid = typeof liveCtx?.getCurrentChatId === 'function' ? String(liveCtx.getCurrentChatId() || '') : '';
@@ -1539,6 +1640,7 @@ export function installIllustChatIntegration(): void {
         if (k === 'CHAT_CHANGED' || k === 'MESSAGE_UPDATED') detachMovedIllustrationJobs();
         if (k === 'CHAT_CHANGED') {
           activeAutoSession = null;
+          pendingAuto = null;
           autoTriggeredSwipeKeys.clear();
           backfillChatGalleryArchiveFromCurrentChat();
           illustTick.value++;
@@ -1547,7 +1649,8 @@ export function installIllustChatIntegration(): void {
         if (k === 'USER_MESSAGE_RENDERED') {
           syncSessionForIncomingUserTurn();
         }
-        syncAllChatIllustrationsSoon(30);
+        const id = typeof arg1 === 'number' || (typeof arg1 === 'string' && /^\d+$/.test(arg1)) ? Number(arg1) : undefined;
+        syncFloorsSoon(30, k === 'CHAT_CHANGED' || k === 'MORE_MESSAGES_LOADED' ? undefined : id);
         if (k === 'CHARACTER_MESSAGE_RENDERED' && activeAutoSession !== null) {
           scheduleAutoIllustForReply(arg1, arg2, 'rendered');
         }
@@ -1564,6 +1667,11 @@ export function installIllustChatIntegration(): void {
   if (et.MESSAGE_DELETED) {
     es?.on(et.MESSAGE_DELETED, () => {
       detachMovedIllustrationJobs();
+      // 删除末尾后下一轮可能复用原楼号和 swipe；保留尚在聊天里的去重键。
+      const length = ctx().chat?.length ?? 0;
+      for (const key of autoTriggeredSwipeKeys) {
+        if (Number(key.split('::').at(-2)) >= length) autoTriggeredSwipeKeys.delete(key);
+      }
       pruneChatTimelineForCurrentFloors();
       syncAllChatIllustrationsSoon(30);
     });
@@ -1582,6 +1690,8 @@ export function installIllustChatIntegration(): void {
       const id = Number(mesId);
       if (Number.isFinite(id) && id >= 0) {
         if (meta?.pendingGeneration) {
+          pendingAuto = null;
+          lastGenerationStoppedAt = 0;
           const liveCtx = ctx();
           const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
           activeAutoSession = createLiveAutoIllustSession({
@@ -1608,6 +1718,8 @@ export function installIllustChatIntegration(): void {
       const liveChat: Any[] = Array.isArray(liveCtx?.chat) ? liveCtx.chat : [];
       const scopeKey = currentAutoChatScopeKey(liveCtx);
       if (genType !== 'quiet' && genType !== 'impersonate') {
+        pendingAuto = null;
+        lastGenerationStoppedAt = 0;
         activeAutoSession = createLiveAutoIllustSession({
           chatScopeKey: scopeKey,
           genType,
@@ -1642,6 +1754,7 @@ export function installIllustChatIntegration(): void {
   if (et.GENERATION_STOPPED) {
     es?.on(et.GENERATION_STOPPED, () => {
       activeAutoSession = null;
+      pendingAuto = null;
       lastGenerationStoppedAt = Date.now();
     });
   }
@@ -1652,7 +1765,6 @@ export function installIllustChatIntegration(): void {
     rawMesId: unknown,
     rawType: unknown,
     source: 'received' | 'rendered' | 'ended',
-    retryDepth = 0,
   ): void {
     const evtType = typeof rawType === 'string' ? rawType : '';
     if (evtType === 'first_message' || evtType === 'impersonate' || evtType === 'quiet') return;
@@ -1671,8 +1783,8 @@ export function installIllustChatIntegration(): void {
     const scopeKey = currentAutoChatScopeKey(liveCtx);
     const sp = liveCtx?.streamingProcessor;
     const isStillStreaming = Boolean(sp && !sp.isFinished && !sp.isStopped);
-    if (isStillStreaming) {
-      // 流式传输尚未结束，留给流式完成后的 CHARACTER_MESSAGE_RENDERED / GENERATION_ENDED 触发
+    if (isStillStreaming && source !== 'ended') {
+      // ENDED 可能略早于宿主清理流状态；只让它预约复核，不允许未完稿直接开工。
       return;
     }
 
@@ -1689,18 +1801,25 @@ export function installIllustChatIntegration(): void {
     const swipeId = typeof m?.swipe_id === 'number' ? m.swipe_id : 0;
     const runKey = `${scopeKey}::${id}::${swipeId}`;
     if (autoTriggeredSwipeKeys.has(runKey)) return;
+    if (pendingAuto?.floor === id && stillOnIllustrationTarget(liveCtx, pendingAuto)) return;
     const target = captureIllustrationTarget(liveCtx, id);
+    const session = activeAutoSession;
+    pendingAuto = target;
 
-    setTimeout(() => {
-      if (Date.now() - lastGenerationStoppedAt < 1200) return;
+    // 多个完成通知共用同一份目标快照。延迟重试不能换绑新消息、其他会话或用户编辑过的正文。
+    const attempt = (retryDepth = 0) => {
+      if (pendingAuto !== target) return;
+      pendingAuto = null;
+      if (activeAutoSession !== session || Date.now() - lastGenerationStoppedAt < 1200) return;
       const nowCtx = ctx();
+      if (!stillOnIllustrationTarget(nowCtx, target)) return;
       if (isHostStillGeneratingNow(nowCtx)) {
-        if (retryDepth < 40 && activeAutoSession !== null) {
-          setTimeout(() => scheduleAutoIllustForReply(undefined, rawType, 'ended', retryDepth + 1), 320);
+        if (retryDepth < 40 && session) {
+          pendingAuto = target;
+          setTimeout(() => attempt(retryDepth + 1), 580);
         }
         return;
       }
-      if (!stillOnIllustrationTarget(nowCtx, target)) return;
 
       const nowCfg = getIllustConfig();
       const nowWantStory = Boolean(nowCfg.autoGenerate);
@@ -1778,7 +1897,8 @@ export function installIllustChatIntegration(): void {
           await generateBonusBlindBoxForMessage(id, { isAutoBonus: true });
         }
       })();
-    }, 260);
+    };
+    setTimeout(() => attempt(), 260);
   }
 
   if (et.MESSAGE_RECEIVED) {

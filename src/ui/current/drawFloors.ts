@@ -14,6 +14,21 @@ export function latestDrawFloor(chat: Message[]) {
   return fallback;
 }
 
+// 搜索、切换楼层和后台任务更新频繁读取长对话。只复用未变正文的清洗结果，不缓存楼号及身份。
+const previews = new WeakMap<NonNullable<Message>, { raw: string; tags: string[]; text: string }>();
+function floorText(message: NonNullable<Message>, tags: string[] = []): string {
+  const raw = String(message.mes ?? '');
+  const cached = previews.get(message);
+  if (cached?.raw === raw && cached.tags.length === tags.length && cached.tags.every((t, i) => t === tags[i])) {
+    return cached.text;
+  }
+  const text = summarizeFloorPreviewText(raw, tags, Number.MAX_SAFE_INTEGER);
+  if (raw.length <= 65536 && tags.length <= 32 && tags.every(t => typeof t === 'string' && t.length <= 256)) {
+    previews.set(message, { raw, tags: [...tags], text });
+  }
+  return text;
+}
+
 export function drawFloors(chat: Message[], extraTags?: string[]): DrawFloor[] {
   const floors: DrawFloor[] = [];
   for (let i = chat.length - 1; i >= 0; i--) {
@@ -23,7 +38,7 @@ export function drawFloors(chat: Message[], extraTags?: string[]): DrawFloor[] {
       id: i,
       name: String(message.name ?? ''),
       isUser: !!message.is_user,
-      text: summarizeFloorPreviewText(String(message.mes), extraTags, Number.MAX_SAFE_INTEGER),
+      text: floorText(message, extraTags),
     });
   }
   return floors;

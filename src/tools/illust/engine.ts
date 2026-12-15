@@ -276,6 +276,15 @@ import {
 
 /** 插图状态或配置变化信号：驱动面板与消息流同步刷新 */
 export const illustTick = signal(0);
+// 只在单次写回时提供精确的刷新范围。批处理跨过多个 tick 时订阅方仍需全量核对。
+let latestWrite: { tick: number; floor: number | null } | undefined;
+export function writtenIllustFloor(tick: number): number | null | undefined {
+  return latestWrite?.tick === tick ? latestWrite.floor : undefined;
+}
+function notifyIllustWrite(floor: number | null) {
+  latestWrite = { tick: illustTick.peek() + 1, floor };
+  illustTick.value++;
+}
 /** 当前正在生图的消息楼层号集合（仅用于整楼新生成或划线生图的楼层加载态） */
 export const generatingFloors = signal<Record<number, string>>({});
 /** 划线生图尚未产出图片前锁定的目标段落原文（让加载进度直接挂在所选段落正下方而非整楼末尾） */
@@ -428,6 +437,8 @@ export interface UpdateIllustOptions {
   fromAutoApply?: boolean;
   /** 在聊天侧栏/卡片内直接切换通道或画风时置 true：若当前角色卡绑有专属 `illustTarget`，同步更新本卡绑定防回弹 */
   syncCardOverride?: boolean;
+  /** 只更新盲盒最近抽取记录时，通知面板，无需重挂已在聊天里的每张图。 */
+  recentThemesOnly?: boolean;
 }
 
 export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIllustOptions = {}): void {
@@ -490,7 +501,8 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
     saveSettings();
   }
 
-  illustTick.value++;
+  if (opts.recentThemesOnly) notifyIllustWrite(null);
+  else illustTick.value++;
 }
 
 /** 当前按楼层运行中的生图取消控制器 */
@@ -3148,7 +3160,7 @@ export function writeMessageIllustrations(messageId: number, list: MessageIllust
   }
   if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
   else void c.saveChat?.();
-  illustTick.value++;
+  notifyIllustWrite(messageId);
 }
 
 /** 监听酒馆右滑 Roll (Swipe) 与重新生成 (Regenerate) 事件，先归档旧图保障画廊不丢图，再清空顶层 `message.extra` 防止旧图克隆进新正文 */
@@ -6223,7 +6235,7 @@ export function previewAssembledPromptForPlan(
   const message = c.chat?.[messageId];
   const result = resolveScene(getIllustConfig(), { ...plan, anchorText: plan.anchorText || paragraphText || '' }, allStylePresets(), {
     category: previous?.bonusMeta?.categoryId, previous: lastRandomStyle,
-    reuse: previous?.assembled.sceneChoice?.styleId ?? previewStyles.get(plan),
+    reuse: previous?.assembled?.sceneChoice?.styleId ?? previewStyles.get(plan),
   });
   const { cfg, style } = result;
   if (result.randomized) previewStyles.set(plan, style.id);
@@ -6810,7 +6822,7 @@ export async function generateIllustrationForMessage(
       const result = resolveScene(cfg, plan, styles, {
         category: planBonusThemes[i]?.category ?? existingReplacingTarget?.bonusMeta?.categoryId,
         previous: lastRandomStyle,
-        reuse: existingReplacingTarget?.assembled.sceneChoice?.styleId ?? opts.previewStyleIds?.[i],
+        reuse: existingReplacingTarget?.assembled?.sceneChoice?.styleId ?? opts.previewStyleIds?.[i],
       });
       if (result.randomized) lastRandomStyle = result.style.id;
       return result;
@@ -6863,10 +6875,10 @@ export async function generateIllustrationForMessage(
     let cursor = 0;
     const generatedLocalSrcs: string[] = [];
 
-    const storyParasForMatch = extractStoryBodyForDirector(
-      readRenderedStoryTextForFloor(messageId) || message.mes,
-      settings().thinkTags,
-    )
+    // 本批次的楼层、正文与 Swipe 已锁定。不要在每张图开工时反复读取挂载中的 DOM。
+    const renderedStory = readRenderedStoryTextForFloor(messageId);
+    const cleanStory = extractStoryBodyForDirector(renderedStory || message.mes, settings().thinkTags);
+    const storyParasForMatch = cleanStory
       .split(/\n+/)
       .map((s) => s.trim())
       .filter(Boolean);
@@ -6924,7 +6936,7 @@ export async function generateIllustrationForMessage(
       const floorStoryForGate = bTheme
         ? [bTheme.name, bTheme.prompt, opts.bonusDraw?.customNote].filter(Boolean).join('\n')
         : existingReplacingTarget?.bonusMeta ? existingReplacingTarget.bonusMeta.themeName
-        : (focusPassage || readRenderedStoryTextForFloor(messageId) || extractStoryBodyForDirector(String(message.mes ?? ''), settings().thinkTags));
+        : (focusPassage || renderedStory || cleanStory);
       const styleName = style.name;
       const assembled = validateAndAssemblePrompts({
         plan: { ...scene, directorModeId: plan.directorModeId },
@@ -8202,7 +8214,8 @@ export function getBonusSettings(): BonusSettings {
 export function updateBonusSettings(patch: Partial<BonusSettings>): BonusSettings {
   const cur = getBonusSettings();
   const next = normalizeBonusSettings({ ...cur, ...patch });
-  updateIllustConfig({ bonus: next });
+  const recentThemesOnly = 'recentThemeIds' in patch && Object.keys(patch).length === 1;
+  updateIllustConfig({ bonus: next }, { recentThemesOnly });
   return next;
 }
 
