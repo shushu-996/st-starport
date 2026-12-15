@@ -17,12 +17,22 @@ export function cardAddedAt(card: { create_date?: unknown; date_added?: unknown 
   return time;
 }
 
-export type CardTableSort = 'custom' | 'recent' | 'newest' | 'oldest' | 'name';
-interface OrderRow { name: string; isCurrent: boolean; has: boolean; lastChat: number; addedAt: number }
+export type CardTableSort = 'custom' | 'recent' | 'most' | 'newest' | 'oldest' | 'name';
+interface OrderRow {
+  name: string;
+  isCurrent: boolean;
+  has: boolean;
+  lastChat: number;
+  addedAt: number;
+  stats?: { total: number } | null;
+}
 
-/** 保留正在聊天的角色置顶；其余角色时间不详时，两种时间顺序都放到末尾。 */
+/** 消息榜按真实次序显示当前角色。其余排序保留正在聊天的角色置顶。 */
 export function orderCardRows<T extends OrderRow>(rows: readonly T[], sort: CardTableSort, compareName: (a: string, b: string) => number): T[] {
   return [...rows].sort((a, b) => {
+    if (sort === 'most') {
+      return (b.stats?.total ?? -1) - (a.stats?.total ?? -1) || b.lastChat - a.lastChat || compareName(a.name, b.name);
+    }
     if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
     let delta = 0;
     if (sort === 'recent') delta = b.lastChat - a.lastChat;

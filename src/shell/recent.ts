@@ -65,7 +65,7 @@ export function cleanPreview(text: string): string {
   return t.length > 120 ? `${t.slice(0, 120)}…` : t;
 }
 
-function parseTime(v: unknown): number {
+export function parseTime(v: unknown): number {
   if (typeof v === 'number') return v;
   const s = String(v ?? '');
   const n = Date.parse(s);

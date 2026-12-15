@@ -32,3 +32,10 @@ it('preserves dedicated settings, last chat and name modes', () => {
   expect(names('recent')).toBe('DEBAC');
   expect(names('name')).toBe('DABCE');
 });
+
+it('按双方消息数降序，不置顶正在聊的角色，同数按最近聊天，缺失排在零条之后', () => {
+  const input = rows.map((r, i) => ({ ...r, stats: i === 4 ? null : { total: [85, 30, 30, 0][i] } }));
+  const ranked = orderCardRows(input, 'most', (a, b) => a.localeCompare(b));
+  expect(ranked.map(r => r.name)).toEqual(['C', 'B', 'A', 'D', 'E']);
+  expect(input.map(r => r.name).join('')).toBe('CBADE');
+});
