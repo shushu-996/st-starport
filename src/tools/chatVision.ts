@@ -68,9 +68,6 @@ function ensureVisionCss(): void {
   opacity: 0.45;
   pointer-events: none;
 }
-#${VISION_BTN_ID}[hidden] {
-  display: none !important;
-}
 #file_form .stm-attached-thumbs {
   display: inline-flex;
   align-items: center;
@@ -263,7 +260,8 @@ export function syncQuickVisionButton(): void {
   let btn = document.getElementById(VISION_BTN_ID) as HTMLDivElement | null;
   const wantShow = chatVisionOn.value && chatVisionQuickBtnOn.value;
   if (!wantShow) {
-    if (btn) btn.hidden = true;
+    // 部分主题强制显示输入栏子元素，移除入口也能避免留下占位。
+    btn?.remove();
     return;
   }
 
@@ -305,7 +303,6 @@ export function syncQuickVisionButton(): void {
       rightForm.appendChild(btn);
     }
   }
-  btn.hidden = false;
 }
 
 export function installChatVision(): void {

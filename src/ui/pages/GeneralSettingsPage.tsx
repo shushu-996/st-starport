@@ -14,7 +14,8 @@ import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/
 import { getParaEditTrigger, setParaEditTrigger, type ParaEditTrigger } from '../../tools/paraEdit';
 import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWindowEnabled } from '../../tools/perfEngine';
 import { refreshThinkFold, thinkFoldSupported, thinkTags } from '../../tools/thinkFold';
-import { CheckRow } from '../common';
+import { CheckRow, NavRow } from '../common';
+import { openNativeFormatting } from '../../shell/drawers';
 import { Section } from './parts';
 
 export function syncPowerUserBool(
@@ -168,7 +169,7 @@ export function GeneralSettingsPage({
     <div class="stn-page">
       <div class="stn-page-cols">
         <div class="stn-page-group">
-          <Section title="快捷入口设置" hint="管理星港布局、左栏和顶栏的快捷入口">
+          <Section title="快捷入口设置" hint="管理星港布局、输入栏和酒馆原生入口">
             <CheckRow
               label="三栏界面"
               detail="开启星港三栏布局，关闭后切回酒馆原版界面。"
@@ -191,6 +192,20 @@ export function GeneralSettingsPage({
               detail="默认关闭。拖到哪里就停在哪里，靠近左右边缘会吸附。点击展开，点底部「编辑」可增减和排序。"
               checked={compass.value.enabled}
               onChange={setCompassEnabled}
+            />
+            <CheckRow
+              label="显示快捷发图图标"
+              detail={chatVisionOn.value
+                ? '显示在发送键左侧。关闭后仍可粘贴截图或使用酒馆附件，自动压图照常生效。'
+                : '压图与识图守护已关闭，图标暂不显示。重新开启守护后会沿用此选择。'}
+              checked={chatVisionQuickBtnOn.value}
+              onChange={setChatVisionQuickBtnEnabled}
+            />
+            <NavRow
+              title="高级格式化设置"
+              sub="打开酒馆原生面板，管理上下文模板、指令模板和系统提示词"
+              external
+              onClick={openNativeFormatting}
             />
           </Section>
 
@@ -343,14 +358,6 @@ export function GeneralSettingsPage({
               checked={chatVisionOn.value}
               onChange={setChatVisionEnabled}
             />
-            {chatVisionOn.value && (
-              <CheckRow
-                label="输入栏右侧显示快捷发图图标"
-                detail="关掉后仅隐藏输入框旁的图片小图标，粘贴截图与原生附加图片自动压图依然生效"
-                checked={chatVisionQuickBtnOn.value}
-                onChange={setChatVisionQuickBtnEnabled}
-              />
-            )}
 
             <CheckRow
               label="生成回复时自动滚到底部"

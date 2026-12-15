@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.8-test.229.js",
-  "css": "dist/style-3.5.8-test.229.css",
+  "js": "dist/entry-3.5.8-test.230.js",
+  "css": "dist/style-3.5.8-test.230.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.8-test.229",
+  "version": "3.5.8-test.230",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步星港 3.5.8，更新星忆召回、星绘精准参考与场景分流、重绘对比、切卡配置和手账跳楼。保留五组成对头像、九款思维链样式与楼层信息开关。"
+  "stn_whats_new": "常规设置的「快捷入口设置」中可隐藏发送键旁的发图图标，也可直接打开酒馆原生高级格式化面板。"
 }

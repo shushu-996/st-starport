@@ -68,6 +68,8 @@ describe('searchGlobalResources', () => {
       ['地址栏', 'looks:layout'],
       ['沉浸模式', 'looks:layout'],
       ['防卡', 'settings:perf'],
+      ['快捷发图', 'settings:perf'],
+      ['高级格式化', 'settings:formatting'],
       ['扩展设置', 'plugins:ext-settings'],
     ];
     for (const [query, expectedShortcut] of cases) {

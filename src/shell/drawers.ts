@@ -7,7 +7,9 @@
  */
 import { effect, signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
-import { closeSheet } from '../ui/views';
+import { closeSheet, sheetOpen } from '../ui/views';
+import { panelOpen } from '../ui/Panel';
+import { toast } from '../st/st';
 import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
 import { currentChatKey } from './recent';
 import { shellOn } from './Shell';
@@ -55,8 +57,12 @@ export function isOpen(key: DrawerKey): boolean {
   return !!el(drawerByKey[key])?.classList.contains('openDrawer');
 }
 
+function drawerToggle(d: DrawerDef) {
+  return document.querySelector<HTMLElement>(`#${d.holder} > .drawer-toggle`);
+}
+
 function clickToggle(d: DrawerDef): void {
-  const toggle = document.querySelector<HTMLElement>(`#${d.holder} > .drawer-toggle`);
+  const toggle = drawerToggle(d);
   if (!toggle) return;
   // ST binds doNavbarIconClick with jQuery; a jQuery trigger runs it with the right `this`.
   const $ = window.jQuery;
@@ -72,6 +78,16 @@ export function openDrawer(key: DrawerKey): void {
 export function openNativeDrawerFromSheet(key: DrawerKey): void {
   closeSheet();
   openDrawer(key);
+}
+
+export function openNativeFormatting(): void {
+  const drawer = drawerByKey.formatting;
+  if (!el(drawer) || (!isOpen('formatting') && !drawerToggle(drawer))) {
+    toast('warning', '未找到酒馆的高级格式化入口，请等酒馆加载完成后重试。');
+    return;
+  }
+  if (!sheetOpen.value) panelOpen.value = false;
+  openNativeDrawerFromSheet('formatting');
 }
 
 /** 从星航台面板直达酒馆原生「扩展·正则」抽屉内的指定折叠块（如 .regex_settings / #tavern_helper）。 */

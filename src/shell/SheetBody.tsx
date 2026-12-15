@@ -1,3 +1,4 @@
+import { openNativeFormatting } from './drawers';
 import { SheetDockHost } from '../ui/SheetDock';
 import { SearchField } from '../ui/SearchField';
 import type { ComponentChildren } from 'preact';
@@ -48,7 +49,6 @@ import {
   openStarPortExtensionSettings,
   openStarPortPersonaWeaver,
   openStarPortPreset,
-  openStarPortSettings,
   openStarPortWardrobe,
   openStarPortWorldbook,
   requestedLooksSubMode,
@@ -189,7 +189,7 @@ export function executeShortcutAction(id: ShortcutActionId): void {
       return;
     case 'settings':
       recordRecentModule('settings');
-      if (sub === 'formatting') openStarPortSettings('formatting', { asSheet: true });
+      if (sub === 'formatting') openNativeFormatting();
       else setGlobalTab('settings');
       return;
     case 'backup':

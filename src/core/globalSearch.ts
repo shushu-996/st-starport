@@ -138,8 +138,8 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'plugins:ext-settings', title: '扩展功能设置面板', parent: '扩展', desc: '在星港内直接展开第三方扩展自己的设置项', icon: 'fa-sliders', keywords: '扩展设置 插件设置 第三方扩展面板 扩展功能' },
 
   // 常规设置 / 备份 / 手账
-  { id: 'settings:perf', title: '性能防卡、删楼防跳与发图防 413', parent: '常规设置', desc: '百楼防卡防烫、早期楼层折叠、删楼锁定、发图压图与思维链折叠', icon: 'fa-bolt', keywords: '防卡 性能 加速 卡顿 楼层窗口 思维链 折叠 think 删楼 锁定 识图 压缩图片 413' },
-  { id: 'settings:formatting', title: '酒馆常规与格式化设置', parent: '常规设置', desc: '快捷调整酒馆用户设置、回车发送与格式化开关', icon: 'fa-user-cog', keywords: '格式化 用户设置 常规设置 原版面板 回车' },
+  { id: 'settings:perf', title: '性能防卡、删楼防跳与快捷发图', parent: '常规设置', desc: '百楼防卡防烫、早期楼层折叠、删楼锁定、发图压图与思维链折叠', icon: 'fa-bolt', keywords: '防卡 性能 加速 卡顿 楼层窗口 思维链 折叠 think 删楼 锁定 识图 压缩图片 413 快捷发图 图标 图片按钮 发送键' },
+  { id: 'settings:formatting', title: '高级格式化设置', parent: '常规设置', desc: '酒馆原生面板、上下文模板、指令模板和系统提示词', icon: 'fa-user-cog', keywords: '格式化 用户设置 常规设置 原版面板 回车' },
   { id: 'backup:main', title: '导出导入与世界书备份', parent: '备份', desc: '跨设备导出导入星港设置与查看世界书自动备份', icon: 'fa-box-archive', keywords: '备份 导出 导入 恢复 换设备 同步 世界书备份' },
   { id: 'notebook:main', title: '手账小剧场与金句摘录', parent: '手账', desc: '管理常用指令备忘录与聊天划线金句', icon: 'fa-book-open', keywords: '手账 小剧场 备忘 金句 摘录 指令' },
 ];
