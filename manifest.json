@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.242.js",
-  "css": "dist/style-3.5.11-test.242.css",
+  "js": "dist/entry-3.5.11-test.243.js",
+  "css": "dist/style-3.5.11-test.243.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.242",
+  "version": "3.5.11-test.243",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙支持 12 色。修复聊天未铺满、旧大头像叠加、文字发光，统一世界书、预设、API、商店和更多菜单配色。补充启动时的样式恢复。"
+  "stn_whats_new": "角色总表「聊得最多」支持一键扫描全部角色，按实际存档总楼数排名。可暂停、继续与重试。点开单卡即更新排名，按存档核算发言和相识天数。"
 }

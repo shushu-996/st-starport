@@ -24,7 +24,7 @@ interface OrderRow {
   has: boolean;
   lastChat: number;
   addedAt: number;
-  stats?: { total: number } | null;
+  stats?: { total?: number } | null;
 }
 
 /** 消息榜按真实次序显示当前角色。其余排序保留正在聊天的角色置顶。 */

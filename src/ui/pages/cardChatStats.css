@@ -37,3 +37,10 @@ dialog.sp-im-sheet.stn-ct-chat-sheet { width:min(100%,460px); background:var(--i
 .stn-ct-meter { flex:0 1 40%; border-radius:4px; height:4px; background:var(--im-line); }
 .stn-ct-meter i { display:block; height:100%; background:var(--im-blue); opacity:.75; border-radius:inherit; }
 .stn-ct-chat-note { border-top:1px solid var(--im-line); padding-top:12px; font-size:11.5px; line-height:1.6; color:var(--im-sub); }
+.stn-ct-scan {
+  display:flex; flex:none; gap:4px 8px; flex-wrap:wrap; align-items:center;
+  padding:5px 10px; background:var(--stm-surface-1,var(--stnd-bg1)); color:var(--stnd-text2);
+  font-size:12px; font-variant-numeric:tabular-nums; border-bottom:1px solid var(--stnd-hairline);
+}
+.stn-ct-scan > span { flex:1 1 105px; }
+.stn-ct-scan .stn-ct-trigger { color:var(--stnd-accent); font-weight:600; background:color-mix(in srgb,var(--stnd-accent) 7%,transparent); }

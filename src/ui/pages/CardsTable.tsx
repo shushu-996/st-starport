@@ -1,5 +1,4 @@
-import { CardMessageCount, useCardRanking } from './CardChatStats';
-import type { CardChatStats } from '../../core/cardChatStats';
+import { CardMessageCount, useCardRanking, type RankCell } from './CardChatStats';
 import { SearchField } from '../SearchField';
 import { createPortal, memo } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -53,8 +52,8 @@ interface Row {
   /** 上次聊天的时间（排序「最近聊过」用） */
   lastChat: number;
   addedAt: number;
-  /** undefined 为常规排序，null 为酒馆缺少这张卡的统计。 */
-  stats?: CardChatStats | null;
+  chatSize?: number;
+  stats?: RankCell;
 }
 
 function buildPersonasByCardMap(): Map<string, { id: string; name: string }[]> {
@@ -111,6 +110,7 @@ function buildRows(): Row[] {
       personas,
       has: !!p || personas.length > 0,
       lastChat: Number(ch.date_last_chat) || 0,
+      chatSize: typeof ch.chat_size === 'number' ? ch.chat_size : undefined,
       addedAt: cardAddedAt(ch),
     };
   });
@@ -350,10 +350,10 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
   const sentinel = useRef<HTMLDivElement>(null);
   const currentFolder = folderInfo.folders.find((f) => f.name === selectedFolder);
   const folderFilter = currentFolder?.name ?? (selectedFolder === '' ? '' : null);
-  const { stats, notice } = useCardRanking(sort === 'most');
+  const { stats, notice } = useCardRanking(sort === 'most', rows);
   const sorted = useMemo(() => {
-    if (!stats) return orderCardRows(rows, sort === 'most' ? 'recent' : sort, zhCompare);
-    const ranked = rows.map(row => ({ ...row, stats: stats.get(row.avatar) ?? null }));
+    if (!stats) return orderCardRows(rows, sort, zhCompare);
+    const ranked = rows.map(row => ({ ...row, stats: stats.get(row.avatar) }));
     return orderCardRows(ranked, sort, zhCompare);
   }, [rows, sort, stats]);
   const shown = useMemo(() => {
@@ -577,7 +577,7 @@ const MobileCard = memo(function MobileCard({ row: r, onOpen }: { row: Row; onOp
   </button>;
   return r.stats === undefined ? card : <div class="stn-ct-ranked">
     {card}
-    <CardMessageCount avatar={r.avatar} name={r.name} stats={r.stats} />
+    <CardMessageCount name={r.name} stats={r.stats} />
   </div>;
 });
 
@@ -657,7 +657,7 @@ const CardTableRow = memo(function CardTableRow({ r }: { r: Row }) {
       <td><ListCell r={r} k="worlds" /></td>
       <td><ListCell r={r} k="regex" /></td>
       <td>{r.stats === undefined ? <RowMenu r={r} /> : <div class="stn-ct-message-cell">
-        <CardMessageCount avatar={r.avatar} name={r.name} stats={r.stats} />
+        <CardMessageCount name={r.name} stats={r.stats} />
         <RowMenu r={r} />
       </div>}</td>
     </tr>
@@ -672,7 +672,7 @@ function Table({ rows }: { rows: Row[] }) {
       <table class="stn-ct-table">
         <thead>
           <tr><th>角色</th><Head k="preset" g={g.preset} /><Head k="model" g={g.model} /><Head k="persona" g={g.persona} /><Head k="theme" g={g.theme} /><th>{COL.worlds}</th><th>{COL.regex}</th>
-            {rows[0]?.stats !== undefined ? <th class="stn-ct-message-title">双方消息</th> : <th />}</tr>
+            {rows[0]?.stats !== undefined ? <th class="stn-ct-message-title">总楼数</th> : <th />}</tr>
         </thead>
         <tbody>{rows.map((r) => <CardTableRow key={r.avatar} r={r} />)}</tbody>
       </table>
