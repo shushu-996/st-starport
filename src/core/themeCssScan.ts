@@ -896,19 +896,11 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
       ${W}::after{transform:scaleX(-1)}`);
     if(design==='side-portrait') rules.push(`${A}{mask:linear-gradient(90deg,#000 60%,transparent),linear-gradient(#000 65%,transparent);mask-composite:intersect}${H}{column-gap:4px!important}`);
     if (design === 'top-left' || design === 'poster') {
-      // Use the same source as the live avatar. Fade the echo behind the text
-      // without applying a blur filter to the controls or the portrait itself.
       const poster = design === 'poster';
-      const paper = 'var(--stnd-bg2,var(--SmartThemeBlurTintColor,#fafafa))';
       const ink = 'var(--stnd-text1,var(--SmartThemeBodyColor,inherit))';
       rules.push(`
-        ${H}{isolation:isolate;box-sizing:border-box!important;min-height:${poster?100:86}px!important;gap:6px 14px!important;
-          padding:${poster?'0 10px 0 0':'9px 10px 9px 12px'}!important;color:${ink};border-radius:12px}
-        ${H}::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;border-radius:inherit;
-          background:linear-gradient(100deg,color-mix(in srgb,${accent} 12%,${paper}),transparent 96%)}
-        ${H}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
-          background-image:var(--stm-mes-avatar);background-size:cover;background-position:50% ${cfg.focusY}%;
-          filter:blur(14px) saturate(.82);clip-path:inset(0 round 12px);mask-image:linear-gradient(100deg,black,transparent 78%);opacity:${poster?'.23':'.32'}}
+        ${H}{box-sizing:border-box!important;min-height:${poster?100:86}px!important;gap:6px 14px!important;
+          padding:${poster?'0 10px 0 0':'9px 10px 9px 0'}!important;color:${ink};background:transparent!important}
         ${H} .name_text{font:600 19px/1.28 "Noto Serif SC",SimSun,serif!important;letter-spacing:.1em;overflow-wrap:anywhere}
         ${H} .stn-mes-meta{margin-top:5px!important;line-height:1.55;font:11px/1.55 Georgia,serif;opacity:.83}
         ${H} > .flex-container{min-width:0!important;flex:1 1 auto}

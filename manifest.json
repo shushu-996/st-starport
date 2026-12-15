@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.5-test.226.js",
-  "css": "dist/style-3.5.5-test.226.css",
+  "js": "dist/entry-3.5.5-test.227.js",
+  "css": "dist/style-3.5.5-test.227.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.5-test.226",
+  "version": "3.5.5-test.227",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色头像放大窗支持点图、关闭键和 Esc 关闭。六款经典头像分别设计了连续对话版式，可选显示年月日。移除星月头像外框。布局设置 → 楼层信息新增月相、余音、晨曦、打字机、落笔、翻页六款思维链图标。"
+  "stn_whats_new": "主题美化 → 布局设置 → 思维链新增独立样式库。六款字里行间与三款经典样式可预览收起、展开和思考中，支持自定义标题、隐藏耗时及搭配头像。切换主题保留所选样式。去掉顶置居左与杂志三联小头像的额外底色。"
 }

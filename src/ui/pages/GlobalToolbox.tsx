@@ -1,3 +1,4 @@
+import { ThoughtPicker } from './ThoughtPicker';
 import { tokensOn, setTokensOn } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
 import { syncThemeCatalogue, loadThemeDocument, themeDocument } from '../../look/themeCatalog';
@@ -1655,25 +1656,12 @@ function FloorMetaDisplayCard() {
     };
   };
   const [meta, setMeta] = useState(readSnapshot);
-  const [design,setDesign] = useState(settings().thoughtDesign || 'auto');
 
   return (
     <section class="stm-flat-card stm-reading-card">
       <div class="stm-lib-card-head">
         <h3 class="stm-lib-card-title">楼层外观信息</h3>
       </div>
-      <label class="stn-frow stn-look-frow">
-        <span class="stn-frow-k">思维链标题</span>
-        <select class="text_pole stn-select" value={design} onChange={e=>{
-          const value=e.currentTarget.value;
-          setDesign(value);
-          document.documentElement.dataset.stmThought=value;
-          settings().thoughtDesign=value;
-          saveSettings();
-        }}>
-          {Object.entries({auto:'跟随主题',moon:'月相',echo:'余音',dawn:'晨曦',press:'打字机',memo:'落笔',index:'翻页'}).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-        </select>
-      </label>
       <CheckRow
         label="显示楼层号 (#0, #1…)"
         detail="在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围"
@@ -2141,11 +2129,12 @@ function LooksPage() {
       {!org && topTab === 'layout' && (
         <div class="stm-looks-subpage">
           <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="布局设置分类">
-            {['大头像','正文阅读','楼层信息'].map(item => (
+            {['大头像','思维链','正文阅读','楼层信息'].map(item => (
               <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
                 class={`stm-chip-btn ${layoutTab === item ? 'is-active' : ''}`} onClick={() => setLayoutTab(item)}>{item}</button>
             ))}
           </div>
+          {layoutTab === '思维链' && <ThoughtPicker />}
           {layoutTab === '大头像' && <BigAvatarStudioCard />}
           {layoutTab === '正文阅读' && <section class="stm-flat-card stm-reading-card">
             <div class="stm-lib-card-head">

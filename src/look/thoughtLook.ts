@@ -1,5 +1,5 @@
-import { ctx, settings } from '../st/st';
-import { thoughtHeader } from './thoughtHeader';
+import { decorateFold, normalizeThought } from './thoughtDesign';
+import { ctx, settings, saveSettings } from '../st/st';
 import { completedThoughtTime } from './thoughtTiming';
 
 const NATIVE = 'details.mes_reasoning_details';
@@ -11,7 +11,14 @@ export function installThoughtLook(): void {
   const chat = document.getElementById('chat');
   if (!chat) return;
   const root = document.documentElement;
-  root.dataset.stmThought = settings().thoughtDesign || 'auto';
+  const prefs=settings();
+  // Migrate the old automatic choice once, so the same style survives a theme change and reload.
+  let options=normalizeThought(prefs.thoughtOptions,prefs.thoughtDesign,prefs.lookId ?? 'dark');
+  if (!prefs.thoughtOptions && (prefs.look || root.classList.contains('stn-look') || (prefs.thoughtDesign && prefs.thoughtDesign !== 'auto'))) {
+    prefs.thoughtOptions=options;
+    delete prefs.thoughtDesign;
+    saveSettings();
+  }
   const nativeHeads = new Set<Element>();
   const render = (fold: Element) => {
     if (!chat.contains(fold) || !fold.closest('.mes')) return;
@@ -22,12 +29,14 @@ export function installThoughtLook(): void {
     if (!header) return;
     let head = header.querySelector(`:scope > ${HEAD}`);
     if (!head && !tagged) {
-      header.insertAdjacentHTML('beforeend', thoughtHeader());
-      head = header.lastElementChild;
+      head = document.createElement('span');
+      head.className='stn-thought-head';
+      header.append(head);
       if (head) nativeHeads.add(head);
     }
-    const time = head?.querySelector(':is(.stn-thought-time, .custom-stn-thought-time)');
-    if (!time) return;
+    if (!(head instanceof HTMLElement) || !(fold instanceof HTMLElement)) return;
+    const count=head.querySelector('.custom-stn-thought-count')?.textContent;
+    if(count) head.dataset.count=count;
     let text = '';
     const thinking = tagged ? head?.getAttribute('data-stn-thought-state') === 'thinking' : fold.getAttribute('data-state') === 'thinking';
     if (!thinking) {
@@ -40,7 +49,8 @@ export function installThoughtLook(): void {
       const host = tagged ? null : fold.getAttribute('data-duration') ?? header.querySelector('.mes_reasoning_header_title')?.getAttribute('data-duration');
       text = completedThoughtTime(tagged ? 'tagged' : 'native', host, id >= 0 ? c.chat?.[id]?.extra : undefined, generating);
     }
-    if (time.textContent !== text) time.textContent = text;
+    const state=thinking?'thinking':tagged?head.dataset.stnThoughtState:fold.dataset.state;
+    decorateFold(fold,head,options,state||'',text,head.dataset.count);
   };
   const refresh = () => chat.querySelectorAll(FOLD).forEach(render);
   const watch = new MutationObserver((records) => {
@@ -57,6 +67,10 @@ export function installThoughtLook(): void {
         for (const node of record.addedNodes) {
           if (!(node instanceof Element)) continue;
           if (node.matches(FOLD)) dirty.add(node);
+          else if (node.matches('.mes_reasoning_header, .mes_reasoning_header_block, .custom-stn-thought-head')) {
+            const owner=node.closest(FOLD);
+            if(owner) dirty.add(owner);
+          }
           else if (node.matches('.mes, .mes_block, summary, .mes_text, .TH-streaming')) {
             node.querySelectorAll(FOLD).forEach((fold) => dirty.add(fold));
             if (node.matches('summary')) {
@@ -98,7 +112,7 @@ export function installThoughtLook(): void {
     header.click();
   });
   const sync = () => {
-    const next = root.classList.contains('stn-look');
+    const next = root.classList.contains('stn-look') || !!settings().thoughtOptions;
     if (next === on) return; // Switching between built-in styles is CSS-only.
     on = next;
     if (on) {
@@ -108,8 +122,13 @@ export function installThoughtLook(): void {
       watch.disconnect();
       nativeHeads.forEach((head) => head.remove());
       nativeHeads.clear();
+      chat.querySelectorAll('[data-stm-fold]').forEach(el=>el.removeAttribute('data-stm-fold'));
     }
   };
+  chat.addEventListener('stm-thought-apply',()=>{
+    options=normalizeThought(settings().thoughtOptions);
+    if(on) refresh(); else sync();
+  });
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
   sync();
 }
