@@ -1,3 +1,4 @@
+import { fufuReady } from '../look/fufuPalette';
 import { SideChoices } from './SideChoices';
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
 import { batch, signal } from '@preact/signals';
@@ -85,6 +86,7 @@ export function Panel() {
   const overlay = isOverlay(top) ? top : undefined;
   const page = overlay ? stack.findLast((p) => !isOverlay(p)) : top;
   const root = !page && !global;
+  const journalRoot = root && fufuReady.value;
   const body = useRef<HTMLDivElement>(null);
   const mobile = useStudioMobile();
   const scroll = useRef(new Map<CurrentPage | TabId, number>());
@@ -197,21 +199,26 @@ export function Panel() {
   const selected = tab === 'vars' ? 'flow' : tab;
   const mods = global ? '' : ' stm-current' + (root ? ' is-root' : ' is-child');
   return (
-    <aside ref={dockRef} data-card-local-host={global ? undefined : ''} class={`stn-panel stn-dock stn-scope${mods}${cardsSurface ? ' stn-ct-stable' : ''}`}
+    <aside ref={dockRef} data-stn-part="panel" data-card-local-host={global ? undefined : ''} class={`stn-panel stn-dock stn-scope${mods}${cardsSurface ? ' stn-ct-stable' : ''}`}
       role="dialog" aria-label={global ? APP_NAME : '当前对话'}>
       <div class="stn-resize-handle" title="拖动调整宽度" onPointerDown={onResizeStart} />
       <TitleBar
         class={page ? "stn-dock-titlebar" : "stn-dock-titlebar stm-workspace-head"}
-        icon={page ? undefined : 'fa-compass'}
+        inkIcons={journalRoot}
+        icon={page || journalRoot ? undefined : 'fa-compass'}
         title={page ? currentTitle(page) :
           <HubMastheadSwitcher current={global ? 'hub' : 'chat'} subLabel={global ? '星航台' : '当前对话'}
-            compactLabel showCharAvatar={!global} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />}
-        onBack={page ? backCurrent : undefined}
+            compactLabel showCharAvatar={!global && !journalRoot} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />}
+        onBack={page ? backCurrent : journalRoot ? closePanel : undefined}
         onClose={page ? () => chooseTab('card') : closePanel}
         closeLabel={page ? '回到本卡' : '关闭右栏'}
       >
         {root && <span class="ff-pen-slot" />}
-        {!page && <button type="button" class="stn-titlebar-btn" title="剧情目录与书签" aria-label="剧情目录与书签" onClick={openFloorCatalog}><i class="fa-solid fa-book-bookmark" /></button>}
+        {!page && <button type="button" class="stn-titlebar-btn" title="剧情目录与书签" aria-label="剧情目录与书签" onClick={openFloorCatalog}>{journalRoot ? (
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 3h14v18l-7-5-7 5ZM10 7h4" />
+          </svg>
+        ) : <i class="fa-solid fa-book-bookmark" />}</button>}
         {global && <button type="button" class="stn-titlebar-btn" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>}
         {!global && page?.id !== 'find' && <button type="button" class="stn-titlebar-btn" title="找功能" aria-label="找功能" onClick={() => openCurrent({ id: 'find' })}>
           <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true">
@@ -256,7 +263,7 @@ export function Panel() {
         </nav>
       </div>}
       {overlay && Body && <div class="stm-current-shade" onClick={(e) => { if (e.target === e.currentTarget) backCurrent(); }}>
-        <section class="stm-current-sheet" role="dialog" aria-modal="true" aria-label={currentTitle(overlay)}>
+        <section data-stn-part="drawer" class="stm-current-sheet" role="dialog" aria-modal="true" aria-label={currentTitle(overlay)}>
           <header><b>{currentTitle(overlay)}</b><button type="button" class="stm-current-icon" aria-label="关闭" onClick={backCurrent}><i class="fa-solid fa-xmark" /></button></header>
           <div class="stm-current-sheet-body">
             <ViewErrorBoundary resetKey={currentTitle(overlay)} onClose={backCurrent}><Body tab={tab} page={overlay} /></ViewErrorBoundary>

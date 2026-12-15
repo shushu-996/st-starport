@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.244.js",
-  "css": "dist/style-3.5.11-test.244.css",
+  "js": "dist/entry-3.5.11-test.245.js",
+  "css": "dist/style-3.5.11-test.245.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.244",
+  "version": "3.5.11-test.245",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色总表「聊得最多」默认快速更新，只扫描新增、发生变动或上次失败的角色。已有楼数继续保留，点「⋯」可全部重扫。"
+  "stn_whats_new": "芙芙统一手机纸纹、钢笔搜索框和工作台图标，补齐右栏子页与悬浮盘。书架按可见名字排版，照片优先保留头部。思考纸随配色，输入区上沿渐隐。"
 }

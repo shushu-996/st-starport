@@ -91,7 +91,7 @@ export function Section({ title, tag, hint, actions, children, lintSpacing, sub 
   const ref = useRef<HTMLElement>(null);
   useFocusSection(title, ref);
   return (
-    <section ref={ref} class={`stn-card-section ${sub ? 'stn-subsec' : ''}`} data-lint-spacing={lintSpacing}>
+    <section ref={ref} data-stn-part={sub ? 'subsection' : 'card'} class={`stn-card-section ${sub ? 'stn-subsec' : ''}`} data-lint-spacing={lintSpacing}>
       <div class="stn-card-section-head">
         <div class="stn-card-section-top">
           <h3 class="stn-card-section-title">{title}{tag}</h3>

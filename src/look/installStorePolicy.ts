@@ -26,6 +26,12 @@ export function installStorePolicy(){
       const selected=document.querySelector<HTMLSelectElement>('#themes')?.selectedOptions[0];
       const native=selected?.dataset.themeSource==='builtin' && (selected.dataset.themeName||selected.value)===name;
       const next=policy(name,builtin,settings(),!!card || (!native && (selected?.dataset.themeSource==='user' || stThemeHasCss())));
+      // Read the package opt-in only at theme changes. No document-wide watcher.
+      const root=document.documentElement;
+      const paper=next.fufu || (!builtin && typeof getComputedStyle==='function'
+        && getComputedStyle(root).getPropertyValue('--stn-template').trim()==='paper');
+      if(paper)root.dataset.stnTemplate='paper';
+      else delete root.dataset.stnTemplate;
       const changedPet=fufuActive.peek()!==next.fufu;
       if(fufuActive.peek()&&!next.fufu){
         delete document.documentElement.dataset?.fufuInk;

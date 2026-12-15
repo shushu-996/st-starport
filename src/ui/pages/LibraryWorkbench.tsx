@@ -123,7 +123,7 @@ export function ImeSearchInput({
   ariaLabel?: string;
 }) {
   return (
-    <div class={`stm-ime-search-wrap ${className}`.trim()}>
+    <div data-stn-part="search-box" class={`stm-ime-search-wrap ${className}`.trim()}>
       {SEARCH_SVG}
       <SearchField type="search" class="text_pole stn-input stm-folder-search stm-lib-search"
         placeholder={placeholder} aria-label={ariaLabel ?? placeholder} value={value} onSearch={onSearch} />
@@ -192,7 +192,7 @@ export function BottomSheetDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="stm-drawer-sheet">
+      <div data-stn-part="drawer" class="stm-drawer-sheet">
         <div class="stm-drawer-grab" aria-hidden="true" />
         <div class="stm-drawer-head">
           <strong class="stm-drawer-title">{title}</strong>
@@ -247,7 +247,7 @@ export function FullScreenPicker({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="stm-fsp-overlay">
+      <div data-stn-part="drawer" class="stm-fsp-overlay">
         <div class="stm-fsp-header">
           <button type="button" class="stm-fsp-back" aria-label="返回" onClick={onClose}>
             {BACK_SVG}

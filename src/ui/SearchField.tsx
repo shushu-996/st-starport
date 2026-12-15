@@ -19,7 +19,7 @@ export function SearchField({ value, onSearch, inputRef, ...attrs }: Props) {
     last.current = text;
     onSearch(text);
   };
-  return <input {...attrs} ref={inputRef} value={draft ?? value}
+  return <input data-stn-part="search" {...attrs} ref={inputRef} value={draft ?? value}
     onCompositionStart={() => { composing.current = true; }}
     onCompositionEnd={e => { composing.current = false; commit(e.currentTarget.value); }}
     onInput={e => {

@@ -260,7 +260,9 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
     if (t) { rememberTint(it.key, t); setTint(t); }
   };
   const selectable = it.kind === 'character';
-  const cls = 'stn-hcard' + (Array.from(it.name).length > 8 || it.aux ? ' ff-wide-name' : Array.from(it.name).length > 4 ? ' ff-two-line' : '') + (managing ? ' managing' : '') + (selected ? ' selected' : '') + (managing && !selectable ? ' disabled' : '') + (menu ? ' menu-open' : '');
+  // Only the visible name occupies the grid caption. Version metadata is list-only.
+  const length = Array.from(it.name.trim()).length;
+  const cls = 'stn-hcard' + (length > 8 ? ' ff-wide-name' : length > 4 ? ' ff-two-line' : '') + (managing ? ' managing' : '') + (selected ? ' selected' : '') + (managing && !selectable ? ' disabled' : '') + (menu ? ' menu-open' : '');
   return (
     <article class={cls} style={tint ? { '--tint': tint } : undefined}>
       <button

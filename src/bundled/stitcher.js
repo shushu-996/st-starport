@@ -10914,7 +10914,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
           ${historyDrawerHtml}
 
           <div class="st-ps-flat-search">
-            <input type="search" class="text_pole st-ps-search" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+            <input type="search" data-stn-part="search" class="text_pole st-ps-search" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
             <select class="text_pole st-ps-ed-select" data-change="manage-preset-filter">
               <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部条目</option>
               <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>只看自定义条目</option>
@@ -11153,7 +11153,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
         ${historyDrawerHtml}
 
         <div class="st-ps-flat-search">
-          <input type="search" class="text_pole st-ps-search" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+          <input type="search" data-stn-part="search" class="text_pole st-ps-search" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
           <select class="text_pole st-ps-ed-select" data-change="manage-wb-filter">
             <option value="all" ${state.manageWbFilter === 'all' ? 'selected' : ''}>全部条目 (${orderedItems.length})</option>
             <option value="constant" ${state.manageWbFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>

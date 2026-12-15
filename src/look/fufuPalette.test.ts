@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {clearPaper,loadPaper,paperId,papers,paintBrush,setPaper} from './fufuPalette';
+import {clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,setPaper} from './fufuPalette';
 
 function fixture(){
  const storage=new Map<string,string>(),style=new Map<string,string>();
@@ -18,6 +18,11 @@ it('round-trips all twelve papers, clearing only mounted values on exit',()=>{
   loadPaper(doc);
   expect(paperId.value).toBe(id);
   expect(style.get('--ff-paper-ink')).toBe(p.ink);
+  expect(decodeURIComponent(style.get('--ff-paper-search')!)).toContain('stroke="'+p.ink+'"');
+  expect(decodeURIComponent(style.get('--ff-paper-lens')!)).toContain('stroke="'+p.ink+'"');
+  for(const key of ['ball','string','paw','heart']){
+   expect(decodeURIComponent(style.get('--ff-paper-'+key)!)).toContain('stroke="'+p.ink+'"');
+  }
   const brush=paintBrush('url(data:image/webp;base64,QUJD)',id);
   expect(brush).toContain('data:image/webp;base64,QUJD');
   paints.add(brush);
@@ -33,4 +38,18 @@ it('migrates the five-ink setting, retaining header choices and rejecting unknow
  expect(doc.documentElement.dataset.fufuHeader).toBe('stack');
  setPaper(doc,'constructor');
  expect(paperId.value).toBe('seasalt');
+});
+
+it('reuses the paper edge geometry, changing only the palette',()=>{
+ const svg='<svg><path stroke="#93add0" d="M1 1L3 3"/></svg>';
+ const raw='url("data:image/svg+xml;base64,'+btoa(svg)+'")';
+ const colors=new Set<string>();
+ for(const key of Object.keys(papers)){
+  const value=noteArt(raw,key,'looseleaf');
+  const painted=atob(value.split(',')[1].slice(0,-2));
+  expect(painted).toContain('d="M1 1L3 3"');
+  colors.add(painted);
+ }
+ expect(colors.size).toBe(12);
+ expect(noteArt('none','sage','punch')).toBe('');
 });

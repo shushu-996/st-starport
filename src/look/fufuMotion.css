@@ -50,26 +50,56 @@
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{display:none!important}
 }
 
-/* Night paper is painted once across both panes. Keep the daytime stationery intact. */
+/* Draw the texture once under the scrolling chat and stationary composer.
+   Leave the last line readable at the end of the scroll area. */
 @media(max-width:600px){
+ html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout{
+  --ff-note:color-mix(in srgb,#fff 96%,var(--accent-pen));
+  --ff-ruling:color-mix(in srgb,var(--accent-pen) 19%,transparent);
+  & #sheld #form_sheld{
+   margin-top:0!important;
+   &::before{
+    content:"";position:absolute;left:0;right:0;top:-13px;height:14px;pointer-events:none;
+    background:var(--ff-page);mask-image:linear-gradient(to bottom,transparent,black);
+   }
+  }
+  & #sheld #chat::after{content:"";flex:0 0 14px;pointer-events:none}
+  & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think):not(:has(.reasoning_edit_textarea)){
+   background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--draw-fiber),var(--ff-note)!important;
+   background-blend-mode:normal,normal,normal!important;
+   filter:drop-shadow(0 1px 1px color-mix(in srgb,var(--ff-ink) 12%,transparent))!important;
+   box-shadow:none!important;
+   &[open]>:is(.mes_reasoning,.custom-stn-think-body){
+    background:repeating-linear-gradient(transparent 0 24px,var(--ff-ruling) 24px 25px)!important;
+    border-top:1px solid var(--ff-ruling)!important;color:var(--ff-ink)!important
+   }
+  }
+ }
  html[data-stm-fufu][data-fufu-ink="月夜蓝"] body.stn-shell.stn-compact.stn-mes-layout{
-  & #chat{border-bottom:none!important}
+  --ff-note:color-mix(in srgb,var(--ff-paper-tone) 94%,var(--ff-ink));
+  --ff-ruling:color-mix(in srgb,var(--ff-ink) 12%,transparent);
   & #chat .mes .mes_block>.stn-mes-meta{background:none!important;box-shadow:none!important;border:0!important;width:100%}
   & :is(#sheld,.ff-feed){background:var(--ff-page)!important}
   & :is(#chat,#form_sheld,#send_form){background:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
-  & #send_form #nonQRFormItems:has(#send_textarea){filter:none!important}
+  & #send_form #nonQRFormItems:has(#send_textarea){filter:none!important;background:var(--draw-fiber),var(--ff-note)!important}
   & #chat .mes .mes_block>.ch_name .name_text{
    filter:none!important;
-   &:before{background:var(--draw-fiber),#23334b!important}
+   &:before{background:var(--draw-fiber),var(--ff-note)!important}
   }
   & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think):not(:has(.reasoning_edit_textarea)){
-   filter:none!important;box-shadow:none!important;border-image:none!important;
-   background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--draw-fiber),#23354f!important;
+   filter:none!important;border-image:none!important;
    &::before{content:"";position:absolute;inset:0;pointer-events:none;border-image:var(--draw-looseleaf) 10 / 10px / 0 stretch round;opacity:.38}
-   &[open]>:is(.mes_reasoning,.custom-stn-think-body){
-    background:repeating-linear-gradient(transparent 0 24px,#99b4d523 24px 25px)!important;
-    border-top:1px solid #99b4d523!important;color:var(--ff-ink)!important
-   }
+  }
+ }
+}
+
+@media(max-width:600px){
+ html[data-stm-fufu][data-fufu-paper="twilight"] body.stn-shell.stn-compact.stn-mes-layout{
+  & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think)::after,
+  & #chat .mes .ch_name>.mesAvatarWrapper::before,
+  & #send_form #nonQRFormItems::before{filter:hue-rotate(56deg) saturate(.74)}
+  & #chat .mes .ch_name .stn-mes-meta::after{
+   background:repeating-linear-gradient(90deg,var(--soft-pen) 0 4px,transparent 4px 7px)!important
   }
  }
 }

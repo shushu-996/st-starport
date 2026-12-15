@@ -688,7 +688,7 @@ function LeftColumn() {
     <aside class="stn-left stm-left-sidebar" aria-label={`${APP_NAME}导航栏`} onClickCapture={autoClose}>
       <div class="stn-left-head stm-left-head">
         <div class="stn-left-brand">
-          <button type="button" class="stn-brand stm-brand" title="回到角色书架" onClick={() => { goHome(); if (phone) setNavOpen(false); }}>
+          <button type="button" class="stn-brand stm-brand" data-stn-hub="port" title="回到角色书架" onClick={() => { goHome(); if (phone) setNavOpen(false); }}>
             <StarNavNeedle />
             <span>{APP_NAME}</span>
           </button>
@@ -809,7 +809,7 @@ function NavBar() {
         </button>
         <div class="stn-nav-title">
           {home ? (
-            <span class="stn-nav-name stm-mobile-home-brand">
+            <span class="stn-nav-name stm-mobile-home-brand" data-stn-hub={inTempChat ? 'chat' : 'port'}>
               <StarNavNeedle /> {inTempChat ? '临时对话' : APP_NAME}
               {!inTempChat && newVersion.value && <Version />}
             </span>

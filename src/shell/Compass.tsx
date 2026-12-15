@@ -203,7 +203,7 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         if (ignoreClick.current && e.detail) { ignoreClick.current = false; return; }
         setMode('rail');
       }}><CompassDial floating={floating} /></button>}
-    {mode === 'rail' && <nav class="sp-rail" aria-label="快捷入口">
+    {mode === 'rail' && <nav class="sp-rail" data-stn-part="rail" aria-label="快捷入口">
       <div class="sp-shortcuts">
         {prefs.items.filter(id => available.includes(id)).map(id =>
           <button type="button" key={id} data-entry={id}
@@ -235,7 +235,7 @@ function Editor({ selected, available, done }: {
     return () => el.close();
   }, []);
 
-  return <dialog class="sp-editor" aria-label="编辑快捷入口" ref={dialog}
+  return <dialog class="sp-editor" data-stn-part="drawer" aria-label="编辑快捷入口" ref={dialog}
     onCancel={e => { e.preventDefault(); done(); }}
     onClick={e => { if (e.target === e.currentTarget) done(); }}>
     <div class="sp-edit-wrap">
@@ -288,7 +288,7 @@ function Editor({ selected, available, done }: {
           </button>
         </div>)}
         <div class="sp-section sp-compass-add-section"><b>可添加</b>不必填满所有位置</div>
-        <label class="sp-filter"><Icon id="search"/><SearchField type="search" aria-label="搜索其他入口" placeholder="搜索其他入口" value={q}
+        <label class="sp-filter" data-stn-part="search-box"><Icon id="search"/><SearchField type="search" aria-label="搜索其他入口" placeholder="搜索其他入口" value={q}
           onSearch={setQ}/></label>
         <div class="sp-options">
           {choices.map(id => <button key={id} type="button" aria-label={'添加' + compassItems[id]}

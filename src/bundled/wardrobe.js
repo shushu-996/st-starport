@@ -6482,7 +6482,7 @@ function renderLeftHeaderControlsHtml({
         : ''
     }
     <div class="st-pw-inline-left-top">
-      <input type="text" id="${escapeAttr(searchId)}" class="text_pole st-pw-sidebar-search st-pw-themed-search" placeholder="搜索人设、分组、世界书…" value="${escapeAttr(state.searchQuery)}" autocomplete="off" />
+      <input type="text" id="${escapeAttr(searchId)}" data-stn-part="search" class="text_pole st-pw-sidebar-search st-pw-themed-search" placeholder="搜索人设、分组、世界书…" value="${escapeAttr(state.searchQuery)}" autocomplete="off" />
       <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-multi-btn ${state.multiSelectMode ? 'is-active-mode' : ''}" title="开启多选模式，批量移入分组、绑卡、绑世界书、导出分享包或删除">
         ${state.multiSelectMode ? `完成${state.multiSelectedIds.size > 0 ? ` (${state.multiSelectedIds.size})` : ''}` : '多选'}
       </button>

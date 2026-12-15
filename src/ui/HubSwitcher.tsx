@@ -181,7 +181,7 @@ export function HubMastheadSwitcher({
   return (
     <>
       <button
-        ref={btnRef}
+        ref={btnRef} data-stn-hub={current}
         type="button"
         class={`stm-masthead stm-masthead-btn ${compactLabel ? 'is-compact' : ''} ${open ? 'is-open' : ''}`}
         title="点击快速切换：星航台 / 星绘 / 星声 / 星忆 / 当前对话"
@@ -222,7 +222,7 @@ export function HubMastheadSwitcher({
         createPortal(
           <div
             ref={menuRef}
-            class="stn-scope stm-hub-switch-popover"
+            class="stn-scope stm-hub-switch-popover" data-stn-part="menu"
             role="menu"
             aria-label="切换星港工作台"
             style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
@@ -233,7 +233,7 @@ export function HubMastheadSwitcher({
                 <button
                   key={item.id}
                   type="button"
-                  role="menuitemradio"
+                  role="menuitemradio" data-stn-hub={item.id}
                   aria-checked={isCurrent}
                   class={`stm-hub-switch-item ${isCurrent ? 'is-active' : ''}`}
                   onClick={() => {

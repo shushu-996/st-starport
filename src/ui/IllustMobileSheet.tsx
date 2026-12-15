@@ -24,7 +24,7 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
     return () => dialog?.close();
   }, [host]);
   const node = (
-    <dialog ref={ref} class={`stn-scope sp-im-sheet ${full ? 'is-full' : ''} ${className}`} aria-label={title}
+    <dialog data-stn-part="drawer" ref={ref} class={`stn-scope sp-im-sheet ${full ? 'is-full' : ''} ${className}`} aria-label={title}
       onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}
       onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
       onClick={e => {

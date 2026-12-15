@@ -46,15 +46,24 @@ export interface TitleBarProps {
   children?: ComponentChildren;
   class?: string;
   disabled?: boolean;
+  inkIcons?: boolean;
 }
 
-export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, children, class: cls = '', disabled }: TitleBarProps) {
+function InkIcon({ path }: { path: string }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, children, class: cls = '', disabled, inkIcons }: TitleBarProps) {
   const useNeedle = isTopShellIcon(icon);
   return (
-    <header class={`stn-titlebar ${cls}`}>
+    <header data-stn-part="titlebar" class={`stn-titlebar ${cls}`}>
       {onBack && (
         <button type="button" class="stn-titlebar-back" onClick={onBack} aria-label="返回">
-          <i class="fa-solid fa-chevron-left" /> 返回
+          {inkIcons ? <InkIcon path="M20 12H4M12 4l-8 8 8 8" /> : <><i class="fa-solid fa-chevron-left" /> 返回</>}
         </button>
       )}
       <h2 class="stn-titlebar-title">
@@ -64,7 +73,7 @@ export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, 
       {children}
       {onClose && (
         <button type="button" class="stn-titlebar-x" title={`${closeLabel}（Esc）`} aria-label={closeLabel} disabled={disabled} onClick={onClose}>
-          <i class="fa-solid fa-xmark" />
+          {inkIcons ? <InkIcon path="M5 5l14 14M19 5 5 19" /> : <i class="fa-solid fa-xmark" />}
         </button>
       )}
     </header>
@@ -74,6 +83,7 @@ export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, 
 /** 同样结构的 DOM 版，给酒馆自己的面板用。返回标题栏和标题文字节点（之后可以改文字）。 */
 export function titleBarElement(icon: string, title: string, onClose: () => void, extraClass = ''): { bar: HTMLElement; text: HTMLElement } {
   const bar = document.createElement('header');
+  bar.dataset.stnPart = 'titlebar';
   bar.className = `stn-titlebar ${extraClass}`.trim();
   const lead = isTopShellIcon(icon) ? STARSEA_MARK_HTML : icon ? `<i class="fa-solid ${icon} fa-fw" aria-hidden="true"></i>` : '';
   bar.innerHTML = `<h2 class="stn-titlebar-title">${lead}<span class="stn-titlebar-text"></span></h2>`

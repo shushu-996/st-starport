@@ -21,6 +21,12 @@ export const originalPaper=['seasalt','sakura','sage','lilac','dark'];
 export const paperId=signal('seasalt');
 export const fufuReady=signal(false);
 const key='st-starport.ff.ink';
+// The same two pen strokes as the notebook preview, in the chosen ink.
+const outline='M19 1.6 Q62 .7 103 1.5 T193 1.3 Q255 2 300 1.4 C324 .7 325 36.1 301 36.3 Q241 37 180 36.2 T86 36.5 L19 36.2 C-4 36.5 -6 2 19 1.6';
+function pen(width:number,height:number,ink:string,paths:string){
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" fill="none" stroke="${ink}" stroke-linecap="round">${paths}</svg>`;
+ return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+}
 export function setPaper(doc:Document,id:string,save=true){
  const choice=Object.hasOwn(papers,id)?id:'seasalt';
  const p=papers[choice],root=doc.documentElement;
@@ -29,6 +35,27 @@ export function setPaper(doc:Document,id:string,save=true){
  root.style.setProperty('--ff-paper-tone',p.paper);
  root.style.setProperty('--ff-paper-ink',p.ink);
  root.style.setProperty('--ff-paper-accent',p.accent);
+ root.style.setProperty('--ff-paper-search',pen(320,38,p.ink,`<path d="${outline}" stroke-width=".48" opacity=".42"/><path d="${outline}" stroke-width="1.18" stroke-dasharray="12 1.7 3 1 7 .7 22 2.3 1 1.3 8 .9 13 1.2 2 2.2"/>`));
+ root.style.setProperty('--ff-paper-lens',pen(22,22,p.ink,'<path stroke-width="1.7" d="M10 2C.5 1 .1 16 9.6 16C19 16.4 19.5 2 10 2M15 14L20 19.5"/>'));
+ // Keep the wound ball and the paw prints at a fixed aspect ratio. Only
+ // the thread connecting them can stretch with the available panel width.
+ root.style.setProperty('--ff-paper-ball',pen(60,38,p.ink,`
+  <g stroke-width="1.55" stroke-linejoin="round">
+   <path d="M36 28q9 10 15 2c5-8-6-7-3 0q3 5 10-.5"/>
+   <circle cx="23" cy="18.5" r="16.7" fill="${p.paper}"/>
+   <circle cx="23" cy="18.5" r="15.7" fill="${p.accent}" opacity=".2" stroke="none"/>
+   <path d="M9 10Q21 13 26 27M7 14Q16 16 23 30M6.5 19Q15 22 19 33M8 24Q12 26 14 31M13 11Q17 4 22 2M17 13Q23 4 29 3M20 16Q27 7 34 6M23 20Q30 11 37 10M16 32Q23 21 39 14M21 35Q30 23 40 20M28 34Q33 28 38 26"/>
+   <path d="M10 8Q15 3 19 3" stroke="${p.paper}" stroke-width="2.1"/>
+  </g>`));
+ root.style.setProperty('--ff-paper-string',pen(196,26,p.ink,'<path d="M1 13C17 12 24 4 32 13C41 24 21 24 27 13C34 2 52 22 81 15S117 9 138 14S168 18 168 10C168 1 151 10 161 14S184 13 195 13"/>'));
+ root.style.setProperty('--ff-paper-paw',pen(24,24,p.ink,`
+  <g stroke-width="1.35" fill="${p.paper}" transform="rotate(-10 12 12)">
+   <ellipse cx="4.2" cy="10.3" rx="2.1" ry="2.8"/><ellipse cx="9.2" cy="5.7" rx="2.1" ry="3"/>
+   <ellipse cx="15" cy="5.8" rx="2.1" ry="3"/><ellipse cx="20" cy="10.3" rx="2.1" ry="2.8"/>
+   <path d="M12 11c3 0 7.7 5.4 6.9 8.2-.9 3.5-4.6.8-6.9.8s-6 2.7-6.9-.8C4.3 16.4 9 11 12 11Z"/>
+   <path fill="${p.accent}" stroke="none" opacity=".68" d="M12 18.4c-8-5 0-6 0-3.6 0-2.4 8-1.4 0 3.6Z"/>
+  </g>`));
+ root.style.setProperty('--ff-paper-heart',pen(148,20,p.ink,'<path d="M1 13Q19 20 39 15C56 10 80 16 83 6C85 0 76 1 74 6C72 1 63 0 65 6C68 16 92 10 109 15Q129 20 147 13"/>'));
  paperId.value=choice;
  if(save)try{
   doc.defaultView?.localStorage.setItem(key,inks[p.base]);
@@ -48,7 +75,7 @@ export function loadPaper(doc:Document){
 export function clearPaper(doc:Document){
  const root=doc.documentElement;
  delete root.dataset.fufuPaper;delete root.dataset.fufuInk;delete root.dataset.fufuHeader;
- for(const k of ['tone','ink','accent'])root.style.removeProperty('--ff-paper-'+k);
+ for(const k of ['tone','ink','accent','search','lens','ball','string','paw','heart'])root.style.removeProperty('--ff-paper-'+k);
  fufuReady.value=false;
 }
 
@@ -79,4 +106,24 @@ export function paintBrush(value:string,choice:string){
  // Preserve the transparent edge instead of covering it with a solid rectangle.
  const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="360" height="124" preserveAspectRatio="none"><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix values="'+rows.join(' ')+' 0 0 0 1 0"/></filter><image width="360" height="124" preserveAspectRatio="none" filter="url(#ink)" xlink:href="PLACEHOLDER"/></svg>';
  return 'url("data:image/svg+xml,'+encodeURIComponent(svg).replace('PLACEHOLDER',image)+'")';
+}
+
+// Reuse the exported SVG paths. Only the stationery colours change, never
+// portraits, character markup, or the warm colours in the kitten paintings.
+export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'){
+ const src=raw.match(/^url\(["']?data:image\/svg\+xml;base64,([\w+/=]+)["']?\)$/)?.[1];
+ if(!src||src.length>12000||!Object.hasOwn(papers,id))return '';
+ const {paper,accent,base}=papers[id];
+ const mix=(a:string,b:string,k:number)=>'#'+[1,3,5].map(i=>
+  Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k).toString(16).padStart(2,'0')
+ ).join('');
+ const shade=(k:number)=>mix(paper,accent,k);
+ const colors=part==='punch'?[shade(.30),paper,base===4?paper:'#ffffff',shade(.35)]:[shade(.49)];
+ try{
+  const svg=atob(src);
+  const slots=Array.from(new Set(svg.match(/#[\da-f]{6}\b/gi)));
+  if(!slots.length||slots.length>colors.length)return '';
+  const painted=svg.replace(/#[\da-f]{6}\b/gi,c=>colors[slots.indexOf(c)]);
+  return 'url("data:image/svg+xml;base64,'+btoa(painted)+'")';
+ }catch{return ''}
 }

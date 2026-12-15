@@ -489,7 +489,7 @@ export default function SheetBody({
       <div ref={headerRef} class="stm-navb-head-wrap">
         {mobileHub && searchOpen ? (
           <header class="stn-titlebar stn-sheet-bar stm-navb-bar is-searching">
-            <div class="stm-navb-search-pill">
+            <div data-stn-part="search-box" class="stm-navb-search-pill">
               <SearchGlassIcon />
               <SearchField
                 inputRef={inputRef}
