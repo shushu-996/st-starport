@@ -4,7 +4,8 @@ import { SearchField } from '../ui/SearchField';
  * 首页：角色画廊。图片是视觉中心——竖版大卡片，立绘铺满，底部用图片自己的颜色渐变 + 模糊托住名字。
  * 左栏只放最近的聊天；挑角色、新建 / 导入都在这里。
  */
-import { sharpImage, sharpNow } from './sharpImg';
+import { paperCardWidth, sharpImage, sharpNow } from './sharpImg';
+import { fufuReady } from '../look/fufuPalette';
 import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -109,13 +110,14 @@ function sampleTint(img: HTMLImageElement): string | null {
  * 卡片用哪张图：先用酒馆的缩略图（很小，马上出来），卡片出现在屏幕上后，换成存在浏览器里的清晰图（见 sharpImg.ts）。
  * 群组没有原图，一直用缩略图。
  */
-function useCardImage(it: CharItem): { src: string; ref: (el: HTMLElement | null) => void } {
+function useCardImage(it: CharItem, paperGrid: boolean): { src: string; ref: (el: HTMLElement | null) => void } {
   const avatar = it.kind === 'character' ? it.key.slice(2) : '';
   const [src, setSrc] = useState(() => (avatar && sharpNow(avatar)) || it.thumb);
   const [el, setEl] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    setSrc((avatar && sharpNow(avatar)) || it.thumb);
-    if (!avatar || !el || sharpNow(avatar)) return;
+    const cached = avatar && sharpNow(avatar);
+    setSrc(cached || it.thumb);
+    if (!avatar || !el || (cached && !paperGrid)) return;
     let alive = true;
     let dwellTimer: ReturnType<typeof setTimeout> | undefined;
     const isMobile = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse), (max-width: 1000px)')?.matches);
@@ -135,7 +137,10 @@ function useCardImage(it: CharItem): { src: string; ref: (el: HTMLElement | null
         dwellTimer = undefined;
         if (!alive) return;
         io.disconnect();
-        void sharpImage(avatar, it.thumb).then((url) => {
+        // Measure only after the dwell threshold. Never size or decode the
+        // entire library on an orientation change.
+        const target = paperGrid ? paperCardWidth(el.clientWidth, window.devicePixelRatio) : undefined;
+        void sharpImage(avatar, it.thumb, target).then((url) => {
           if (!url || !alive) return;
           if (isMobile) {
             setSrc(url);
@@ -153,7 +158,7 @@ function useCardImage(it: CharItem): { src: string; ref: (el: HTMLElement | null
       if (dwellTimer !== undefined) clearTimeout(dwellTimer);
       io.disconnect();
     };
-  }, [avatar, it.thumb, el]);
+  }, [avatar, it.thumb, el, paperGrid]);
   return { src, ref: setEl };
 }
 
@@ -249,7 +254,7 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
 }
 
 function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
-  const { src, ref: imgRef } = useCardImage(it);
+  const { src, ref: imgRef } = useCardImage(it, !isList && fufuReady.value);
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
   const [broken, setBroken] = useState(false);
   const [menu, setMenu] = useState(false);

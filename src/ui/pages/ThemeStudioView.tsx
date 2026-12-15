@@ -102,7 +102,7 @@ export function BigAvatarStudioCard() {
   return (
     <Section
       title="大头像"
-      hint="最新两楼显示大头像，更早的楼层自动收成小头像。跟随主题时沿用原布局。"
+      hint="最新两楼显示大头像，更早的楼层自动收成小头像。跟随主题时沿用原布局。高清原图防糊始终开启，原图加载失败时保留缩略图。"
       actions={<button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft(DEFAULT_BIG_AVATAR,cfg.mode))}>恢复默认</button>}
     >
       <PortraitPicker cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
@@ -119,14 +119,6 @@ export function BigAvatarStudioCard() {
               title="自动识别拍立得/大相框内头像缩成 50px 小方块的情况，自动开启长方形档位并 100% 铺满相框"
             >
               <i class="fa-solid fa-expand" aria-hidden="true" /> 自动铺满大头相框：{cfg.autoFitExternal ? '开' : '关'}
-            </button>
-            <button
-              type="button"
-              class={`stm-pill ${cfg.hiResExternal ? 'active' : ''}`}
-              onClick={() => change({ hiResExternal: !cfg.hiResExternal })}
-              title="无需改服务器 config.yaml，自动将聊天中的 96×144 压缩缩略图替换为无损角色原图"
-            >
-              <i class="fa-solid fa-image" aria-hidden="true" /> 高清原图防糊：{cfg.hiResExternal ? '开' : '关'}
             </button>
             <button
               type="button"

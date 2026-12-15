@@ -89,6 +89,15 @@ describe('themeCssScan utilities', () => {
     expect(INSTANT_SLICED_FONTS.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('shares only explicit reading settings with the paper theme and streaming copy', () => {
+    const css = buildTypographyCss({ ...DEFAULT_TYPOGRAPHY, fontSize: 21.5, lineHeight: 1.9 });
+    expect(css).toContain('--stn-chat-font-size: 21.5px !important;');
+    expect(css).toContain('--stn-chat-line-height: 1.9 !important;');
+    expect(css).toContain('.TH-streaming > div');
+    expect(css).not.toContain('--stn-chat-letter-spacing');
+    expect(buildTypographyCss(DEFAULT_TYPOGRAPHY)).not.toContain('--stn-chat-');
+  });
+
   it('upgrades SillyTavern compressed avatar and persona thumbnails to original high-res URLs', () => {
     expect(resolveHighResAvatarUrl('/thumbnail?type=avatar&file=%E8%8B%8F%E6%99%9A.png')).toBe('/characters/%E8%8B%8F%E6%99%9A.png');
     expect(resolveHighResAvatarUrl('/thumbnail?type=persona&file=user-1.png&t=12345')).toBe('/User Avatars/user-1.png?t=12345');
@@ -154,6 +163,12 @@ describe('themeCssScan utilities', () => {
     expect(clamped.size).toBe(180);
     expect(clamped.focusY).toBe(0);
     expect(clamped.bannerHeight).toBe(620);
+  });
+
+  it('keeps full-resolution avatars when an old profile disabled them, even in follow-theme mode', () => {
+    for (const mode of ['off','banner','poster'] as const) {
+      expect(normalizeBigAvatarConfig({ mode, hiResExternal: false })).toMatchObject({ mode, hiResExternal: true });
+    }
   });
 
   it('auto-detects external third-party big-avatar frames (e.g. Snow color Polaroid with 50px avatar inside) without breaking normal small avatars', () => {

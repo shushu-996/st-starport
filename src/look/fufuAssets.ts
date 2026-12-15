@@ -61,6 +61,9 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   savedMedia.clear();
   expanded=new WeakSet();
  }
+ // Replace only the two published legacy banners. Keep a later package's
+ // illustration (or a user's custom drawing) intact and load no art at boot.
+ let shelf: string|undefined,requestedShelf=false;
  let frame=0,closed=false,attempts=0,revision=0,reading=false;
  const delays=[500,1200,3000];
  let fallback:HTMLStyleElement|undefined;
@@ -106,7 +109,16 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   const choice=root.dataset.fufuPaper||'';
   const keys=values.getPropertyValue('--ff-asset-keys').trim().split(/\s+/);
   const updates:[string,string][]=[];
-  for(const part of ['punch','looseleaf','strip'] as const){
+  const oldShelf=/data:image\/webp;base64,UklGR(?:sjlAABXRUJQVlA4WAoAAAAwAAAAEwMA3AA|mqiAQBXRUJQVlA4WAoAAAAwAAAAGQQAJgE)/.test(values.getPropertyValue('--fv-wide'));
+  if(oldShelf&&!requestedShelf){
+   requestedShelf=true;
+   void import('./fufuShelf.webp').then(art=>{
+    if(closed)return;
+    shelf=art.default;schedule();
+   }).catch(()=>{/* An older host can keep displaying its packaged banner. */});
+  }
+  if(oldShelf&&shelf)updates.push(['--fv-wide','url("'+shelf+'")']);
+  for(const part of ['punch','looseleaf','strip','quietframe','inkframe','chalk','line'] as const){
    const prop='--draw-'+part;
    const art=noteArt(values.getPropertyValue(prop).trim(),choice,part);
    if(art)updates.push([part==='strip'?'--ff-strip-edge':prop,art]);
@@ -121,7 +133,7 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
    const wrap=values.getPropertyValue('--ff-tint-'+key).trim();
    if(!/^"data:image\/svg\+xml,[^"]*__FF_IMAGE__[^"]*"$/.test(wrap))continue;
    const prop='--fv-'+key;
-   const raw=values.getPropertyValue(prop).match(/^url\(["']?(data:image\/webp;base64,[\w+/=]+)["']?\)$/)?.[1];
+   const raw=key==='wide'&&oldShelf&&shelf?shelf:values.getPropertyValue(prop).match(/^url\(["']?(data:image\/webp;base64,[\w+/=]+)["']?\)$/)?.[1];
    if(raw)updates.push([prop,'url('+tintWrap(wrap,choice,key).replace('__FF_IMAGE__',raw)+')']);
   }
   for(const [key,value] of updates)rule.style.setProperty(key,value,'important');

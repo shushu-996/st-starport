@@ -1,0 +1,422 @@
+"""Assertions over the live components in the disposable theme lab."""
+def check_transitions(tab,w,h):
+    """Test the existing chat, including a real resize rather than a clean reload."""
+    row=tab.locator('.stn-mes-meta').first
+    tab.evaluate('()=>{lab.setTokensOn(false);lab.setFloorOn(false);lab.setTimestampsOn(false)}')
+    assert not row.is_visible(), '关闭统计后仍然画空行'
+    tab.evaluate("""()=>{lab.setTokensOn(true);lab.setFloorOn(true);lab.setTimestampsOn(true);
+      const m=SillyTavern.getContext().chat[0]; m.extra={};m.mes='换一条示例消息';
+      lab.refresh();lab.refresh()}""")
+    assert '约' in row.inner_text() and row.locator('[data-paper-field=tokens]').count()==1
+    tab.evaluate("""()=>{const m=SillyTavern.getContext().chat[0];
+      m.extra={stn_usage:{output:1583}};m.send_date='2026-12-10 @12h 07m 00s';lab.refresh()}""")
+    assert '1,583 Token' in row.inner_text() and '12:07' in row.inner_text()
+    try:
+        for width,height in [(600,850),(601,850),(768,1024),(1180,820),(1440,900),(1441,900),(390,844)]:
+            tab.set_viewport_size({'width':width,'height':height})
+            tab.wait_for_timeout(280)
+            ready=tab.evaluate('lab.ready()')
+            assert ready==(width<=1440), '切换宽度失败 '+str(width)
+            if ready:
+                tab.evaluate('lab.refresh()')
+                assert tab.locator('[data-paper-field=tokens]:visible').count()==1
+                assert tab.locator('#send_textarea').is_visible()
+        for layout in ('stack','row','center'):
+            tab.evaluate('v=>document.documentElement.dataset.fufuHeader=v',layout)
+            assert tab.locator('.stm-save-pill span').first.evaluate("e=>getComputedStyle(e).fontFamily.includes('FufuCloudASoft')&&getComputedStyle(e).fontStyle==='normal'")
+    finally:
+        tab.set_viewport_size({'width':w,'height':h})
+
+def set_size(tab,value):
+    slider=tab.locator('#lab-typography input[type=range]').first
+    slider.evaluate("(s,v)=>{s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}))}",value)
+    tab.wait_for_timeout(110)
+
+def check_reading_controls(tab):
+    tab.evaluate("""()=>{lab.readingControls();
+      const text=document.querySelector('#chat .mes_text');
+      text.innerHTML='<p>正文 <q>引文</q> <em>强调</em></p><pre><code>example</code></pre>';
+      const copy=document.createElement('div');copy.className='TH-streaming';
+      copy.innerHTML='<div><p>正在回复</p></div>';text.after(copy)}""")
+    controls=tab.locator('.stn-mes-meta [data-paper-field=number],#send_textarea')
+    sizes="es=>es.map(e=>getComputedStyle(e).fontSize)"
+    fixed=controls.evaluate_all(sizes)
+    body=tab.locator('#chat .mes_text,#chat .mes_text :is(p,q,em),#chat .TH-streaming,#chat .TH-streaming>div,#chat .TH-streaming p')
+    for value,expected in [(21.5,'21.5px'),(24,'24px'),(13,'13px'),(11,'18px')]:
+        set_size(tab,value)
+        actual=body.evaluate_all(sizes)
+        assert len(actual)>=7 and set(actual)=={expected},'正文字号未响应 '+repr((value,actual))
+        assert controls.evaluate_all(sizes)==fixed,'修改字号影响了输入框或楼层'
+    tab.evaluate('lab.resetStudioTypo()')
+
+def check_avatar_quality(tab):
+    """Exercise the studio runtime and native image load/error events, not just CSS."""
+    tab.evaluate("lab.installThemeStudioRuntime()")
+    img=tab.locator('#chat>.mes .mesAvatarWrapper .avatar img').first
+    def set_image(src):
+        img.evaluate("(im,src)=>{im.src=src;im.scrollIntoView({block:'center'})}",src)
+    def expect(src):
+        tab.wait_for_function("""s=>{const e=document.querySelector('#chat>.mes .mesAvatarWrapper .avatar img');
+            return e.getAttribute('src')===s&&e.complete&&e.naturalWidth>0}""",arg=src)
+    for i,(pause,internal,mode) in enumerate([(True,False,'banner'),(False,True,'off'),(False,False,'off'),(False,True,'banner'),(True,False,'off')]):
+        tab.evaluate("""([pause,internal,mode])=>{lab.pauseAvatars.value=pause;lab.lookOn.value=internal;
+            lab.updateStudioBigAvatar({mode,hiResExternal:false})}""",[pause,internal,mode])
+        set_image(f'/thumbnail?type=avatar&file={i}.png')
+        expect(f'/characters/{i}.png')
+    set_image('/thumbnail?type=persona&file=user.png&t=2')
+    expect('/User Avatars/user.png?t=2')
+    set_image('/thumbnail?type=avatar&file=missing-thumb.png')
+    expect('/characters/missing-thumb.png')
+    set_image('/st/thumbnail?type=avatar&file=covered.png')
+    expect('/st/characters/covered.png')
+    img.evaluate("im=>{im.srcset='/characters/direct.png 1x'; im.src='/thumbnail?type=avatar&file=srcset.png'}")
+    tab.wait_for_timeout(160)
+    assert 'srcset.png' in img.get_attribute('src') and 'direct.png' in img.get_attribute('srcset')
+    img.evaluate("im=>im.removeAttribute('srcset')")
+    set_image('/thumbnail?type=avatar&file=unavailable.png')
+    tab.wait_for_function("document.querySelector('#chat .avatar img').dataset.stmHiFailed==='1'")
+    expect('/thumbnail?type=avatar&file=unavailable.png')
+    tab.wait_for_timeout(220)
+    assert tab.evaluate("performance.getEntriesByName(location.origin+'/characters/unavailable.png').length")==1,'失败的头像重复请求'
+    set_image('/thumbnail?type=avatar&file=7.png')
+    expect('/characters/7.png')
+    set_image('/characters/rotated.png')
+    tab.evaluate("lab.updateStudioBigAvatar({mode:'off'})")
+    expect('/characters/rotated.png')
+    # Out-of-view floors can use a cached small image before they enter the viewport.
+    tab.evaluate("""()=>{
+        const chat=document.querySelector('#chat'),copy=chat.querySelector('.mes').cloneNode(true);
+        copy.id='lab-earlier';copy.style.setProperty('margin-top','250vh','important');
+        const im=new Image();im.src='/thumbnail?type=avatar&file=8.png';copy.querySelector('.avatar img').replaceWith(im);
+        chat.append(copy);chat.scrollTop=0;
+    }""")
+    tab.wait_for_timeout(180)
+    off=tab.locator('#lab-earlier .avatar img').first
+    assert 'thumbnail?' in off.get_attribute('src'),'屏外楼层提前下载原图'
+    off.evaluate("e=>e.scrollIntoView({block:'center'})")
+    tab.wait_for_function("document.querySelector('#lab-earlier .avatar img').getAttribute('src')==='/characters/8.png'")
+    tab.evaluate("document.querySelector('#lab-earlier').remove()")
+
+
+def check_keyboard(tab,w,h):
+    field=tab.locator('#send_textarea')
+    field.focus()
+    try:
+        tab.set_viewport_size({'width':w,'height':390})
+        field.fill('明天见')
+        tab.wait_for_timeout(180)
+        check_chat(tab,'typing')
+        field.fill('明天见！ '*90)
+        tab.wait_for_timeout(150)
+        assert field.evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight+1'), '多行输入越过窗口底部'
+        field.fill('')
+        field.blur()
+    finally:
+        tab.set_viewport_size({'width':w,'height':h})
+
+def check_chat(tab,page):
+    icon=tab.locator('.stn-nav-phone .fa-book-bookmark')
+    assert icon.evaluate("""e=>{let s=getComputedStyle(e);return s.opacity==='1'&&s.backgroundImage!=='none'&&e.clientWidth>=24}"""),'目录书签图标不可见'
+    assert tab.locator('#nonQRFormItems').evaluate("""e=>{
+      const s=getComputedStyle(e,'::after'),chat=document.querySelector('#chat');
+      return s.display!=='none'&&s.backgroundImage!=='none'&&s.pointerEvents==='none'&&parseFloat(s.top)<0&&
+        e.getBoundingClientRect().top-chat.getBoundingClientRect().bottom<5&&
+        chat.getBoundingClientRect().bottom<=e.getBoundingClientRect().top+1}"""),'输入框上方有遮挡或芙芙消失'
+    if page=='typing':
+        assert tab.locator('#send_form').get_attribute('data-pose')=='typing','没有进入打字状态'
+    if page=='waiting':
+        assert tab.locator('.stm-fufu-zzz').is_visible(),'缺少等待动画'
+    if page=='reading':
+        assert tab.locator('#chat .mes_text').first.evaluate("e=>getComputedStyle(e).fontSize==='21.5px'"),'字号预览失败'
+
+def check_left(tab,w,h,resize):
+    def verify():
+        assert tab.locator('.stn-left').evaluate("""e=>{
+          const v=visualViewport,b=e.getBoundingClientRect(),f=e.querySelector('.stn-left-foot').getBoundingClientRect();
+          return e.scrollTop===0&&Math.abs(b.y-v.offsetTop)<1.2&&Math.abs(f.bottom-v.offsetTop-v.height)<1.2
+            &&f.height>=60&&f.bottom<=b.bottom+1}"""),'左栏或底部操作脱离可见区域'
+    verify()
+    if resize:
+        try:
+            tab.evaluate("""()=>{Object.defineProperties(visualViewport,{
+                height:{value:395,configurable:true},offsetTop:{value:31,configurable:true}});
+                visualViewport.dispatchEvent(new Event('resize'))}""")
+            tab.wait_for_timeout(130)
+            verify()
+            tab.evaluate("""()=>{delete visualViewport.height;delete visualViewport.offsetTop;
+                visualViewport.dispatchEvent(new Event('scroll'))}""")
+            tab.wait_for_timeout(130)
+            verify()
+            for height in [390,560,744,h]:
+                tab.set_viewport_size({'width':w,'height':height})
+                tab.wait_for_timeout(130)
+                tab.evaluate("()=>document.querySelectorAll('.stn-left,.stn-left-main,.stn-recent').forEach(e=>e.scrollTop=99999)")
+                tab.wait_for_timeout(100)
+                verify()
+        finally:
+            tab.set_viewport_size({'width':w,'height':h})
+
+def check_icons(tab,page):
+    target='.sp-rail' if page=='rail' else '.sp-editor :is(.sp-entry,.sp-options)'
+    drawn=tab.locator(target+' svg[data-module]').evaluate_all("""es=>es.filter(e=>getComputedStyle(e).backgroundImage!=='none'
+      &&getComputedStyle(e.firstElementChild).visibility==='hidden').map(e=>e.dataset.module)""")
+    expected=tab.evaluate("lab.allItems") if page=='rail-edit' else ['hub','regex','presets','models','worlds','looks','scripts','plugins','edit']
+    assert set(drawn)==set(expected),'缺少快捷插画 '+str(set(expected)-set(drawn))
+
+def check_image_cache(tab):
+    result=tab.evaluate("""async()=>{
+        const shot=async (name,width)=>{
+          const src=await lab.sharpImage(name,'/thumbnail?type=avatar&file='+name,width);
+          const im=new Image();im.src=src;await im.decode();return im.naturalWidth;
+        };
+        const db=await new Promise((ok,fail)=>{
+          const req=indexedDB.open('stn-card-images');
+          req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error);
+        });
+        const record=fn=>new Promise((ok,fail)=>{
+          const r=fn(db.transaction('img','readwrite').objectStore('img'));
+          r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);
+        });
+        // Simulate a pre-upgrade entry with no requested-width metadata.
+        const small=await shot('9000.png',360);
+        const {blob}=await record(s=>s.get('9000.png'));
+        await record(s=>s.put({v:'',blob},'9004.png'));
+        const [upgrade,parallel]=await Promise.all([shot('9004.png',600),shot('9004.png',600)]);
+        const target=(await record(s=>s.get('9004.png'))).target;
+        const requests=performance.getEntriesByName(location.origin+'/characters/9004.png').length;
+        await record(s=>s.put({v:'',blob},'unavailable.png'));
+        const offline=await shot('unavailable.png',600);
+        db.close();
+        return {small,upgrade,parallel,target,requests,offline};
+    }""")
+    assert result['small']<=360 and result['upgrade']>=result['small'] and result['target']==600
+    assert result['requests']==1 and result['parallel']==result['upgrade'],'并发加载同一张高清头像未去重'
+    assert result['offline']==result['small'],'原图失败时丢失可用的旧缓存'
+    return result
+
+
+def check_shelf(tab):
+    cards=tab.locator('.stn-hcard')
+    assert cards.first.evaluate('e=>Math.abs(e.offsetWidth/e.offsetHeight-.78)<.025'),'书架比例不对'
+    assert tab.locator('.stn-hcard-meta.added').evaluate_all("""es=>es.length===2&&es.every(e=>{
+      const b=e.getBoundingClientRect(),c=e.closest('.stn-hcard').getBoundingClientRect();
+      return b.width>30&&b.width<c.width*.68&&b.y>=c.y&&b.bottom<c.bottom&&e.scrollWidth<=e.clientWidth+1})"""),'同名纸签异常'
+    assert cards.evaluate_all("""es=>es.slice(0,4).every(e=>{
+      const t=e.querySelector('.stn-hcard-text'),s=getComputedStyle(t,'::after');
+      return s.backgroundSize==='100% auto'&&s.display!=='none'&&parseFloat(s.left)>=0&&
+        parseFloat(s.left)+parseFloat(s.width)<t.clientWidth-24
+    })"""),'书架插画横向裁切或挡住菜单'
+    return tab.locator('.stn-hcard-img').evaluate_all("""es=>es.slice(0,4).map(e=>({
+      natural:e.naturalWidth,width:e.clientWidth,pixels:Math.ceil(e.clientWidth*devicePixelRatio),sharp:e.src.startsWith('blob:')
+    }))""")
+
+def check_host_window(tab,page):
+    sel={'saves':'#select_chat_popup','merge':'dialog.popup[open]','save-menu':'.stn-float-menu,.stn-float-asheet .stn-asheet-items',
+         'backups':'.chatBackupsList.open','catalog':'.stm-catalog-sheet','native-preset':'#left-nav-panel','native-card':'#right-nav-panel'}[page]
+    target=tab.locator(sel).first
+    assert target.is_visible(),'宿主窗口没有打开 '+sel
+    assert target.evaluate("""e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""),'宿主窗口被盖住 '+sel
+    assert target.evaluate("e=>getComputedStyle(e).backgroundImage!=='none'"),'宿主窗口未使用纸底 '+sel
+    if page in ('saves','merge','catalog','backups'):
+        assert target.evaluate("e=>e.scrollWidth<=e.clientWidth+2"),'宿主窗口超宽 '+sel
+    if page=='merge':
+        assert tab.locator('.cms-dialog').evaluate("e=>e.scrollWidth<=e.clientWidth+2"),'合并聊天横向溢出'
+
+
+def check_tavern_controls(tab,page):
+    selector={'history':'#chat>#show_more_messages','floor-edit':'textarea.edit_textarea',
+        'delete-bar':'#dialogue_del_mes_cancel','chat-tools':'#current_chat_tools_panel',
+        'commands':'.autoComplete-wrap>.autoComplete'}[page]
+    el=tab.locator(selector).first
+    assert el.is_visible() and el.evaluate("""e=>{
+      const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+      return r.y+r.height>0 && r.y<innerHeight && r.width<=innerWidth+1 && s.backgroundImage!=='none'
+        && s.textShadow==='none' && s.color!=='rgba(0, 0, 0, 0)' }"""),'酒馆控件缺少纸张或越界 '+selector
+    if page=='history':
+        assert '326 楼' in el.inner_text()
+        el.hover()
+        assert el.evaluate("""e=>{const s=getComputedStyle(e);return s.filter==='none' &&
+             s.borderImageSource!=='none' && s.backgroundColor!=='rgb(23, 23, 23)' &&
+             e.scrollWidth<=e.clientWidth+1}"""),'历史加载条仍有色块或字被裁掉'
+        el.click()
+        assert tab.locator('#chat>.mes').first.get_attribute('mesid')=='298','宿主点击事件失效'
+    if page=='floor-edit':
+        assert tab.locator('#chat').evaluate("e=>e.scrollWidth-e.clientWidth<=1"),'编辑时姓名被挤出屏幕'
+        assert tab.locator('.stn-edit-save').is_visible() and tab.locator('.stn-edit-cancel').is_visible()
+    if page in ('chat-tools','delete-bar'):
+        assert el.evaluate("""e=>{
+          const form=document.querySelector('#nonQRFormItems');
+          return e.getBoundingClientRect().bottom<form.getBoundingClientRect().top+parseFloat(getComputedStyle(form,'::after').top)+2
+            && e.scrollWidth<=e.clientWidth+1}"""),'底部控件溢出或被芙芙挡住'
+
+
+def check_draw(tab,page,transitions):
+    if page in ('gacha','solo'):
+        dialog=tab.locator('.stm-fate-dialog')
+        assert dialog.is_visible() and '204 张入池' in dialog.inner_text(),'卡池数量或模式异常'
+        assert dialog.evaluate("""el=>{
+          const controls=el.querySelectorAll('.stm-modal-title b,.stm-count-pill,.stm-modal-head-right button,.stm-fate-foot button');
+          const b=el.getBoundingClientRect();
+          return b.x>=0&&b.right<=innerWidth+1&&b.y>=-1&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1&&
+            [...controls].every(e=>{const r=e.getBoundingClientRect();
+              return r.width>0&&e.scrollWidth<=e.clientWidth+1&&r.x>=b.x&&r.right<=b.right&&
+              (!e.matches('b,.stm-count-pill')||r.height<31)})}"""),'选卡标题换行、按钮或卡池越界'
+        images=dialog.locator('.stm-fate-trio-card')
+        if page=='solo':
+            assert dialog.locator('.stm-fate-solo-card').is_visible()
+            return
+        assert images.count()==3,'三连没有重置'
+        if not transitions:
+            return
+        images.last.click()
+        assert images.last.get_attribute('aria-pressed')=='true'
+        dialog.locator('.stm-fate-foot button').first.click()
+        dialog.locator('[aria-label=聊天进度] button').nth(1).click()
+        tab.wait_for_timeout(610)
+        assert '6 张入池' in dialog.inner_text() and images.locator('.stm-fate-new-badge').count()==3,'旧的发牌结果覆盖了筛选'
+        dialog.locator('[aria-label=角色分类] button').nth(1).click()
+        tab.wait_for_timeout(130)
+        assert images.count()==1,'分组和进度未联动'
+        dialog.locator('.stm-anim-pill').click()
+        dialog.locator('[aria-label=角色分类] button').first.click()
+        assert dialog.locator('.stm-anim-pill svg').is_visible()
+    if page in ('pairing','rules'):
+        assert tab.locator('.stm-card-hero-acts').evaluate("""e=>e.scrollWidth<=e.clientWidth+1&&
+            !e.querySelector('.fa-ellipsis')&&e.closest('.stm-card-hero').querySelector('.stm-card-hero-top .fa-ellipsis')!==null"""),'角色操作换行错位'
+        assert tab.locator('.stm-insp-rules').evaluate("""e=>{
+          const b=e.getBoundingClientRect(),heads=[...e.querySelectorAll('.stn-fold-head')];
+          return heads.length>=3&&heads.every(n=>{const r=n.getBoundingClientRect();
+            return r.x-b.x>=8&&b.right-r.right>=8&&n.scrollWidth<=n.clientWidth+1})}"""),'配套组内侧没有留白'
+        if page=='rules' and transitions:
+            tab.locator('.stm-insp-rules .stn-fold-head.can').first.click()
+            tab.locator('.stm-insp-rules .stn-fold-body').first.wait_for()
+            tab.locator('button.stn-back').first.click()
+            tab.locator('.stm-fate-dialog').wait_for()
+
+
+def check_workbench(tab,page,w):
+    managed=tab.locator('.st-ps-flat-manage').first
+    assert managed.is_visible(),'工作台未加载'
+    if page!='world-select':
+        assert managed.locator('.st-ps-tokens').first.evaluate("""e=>{
+           const s=getComputedStyle(e);return s.backgroundImage!=='none'&&s.borderImageSource!=='none'}"""),'统计块没有纸面和钢笔线'
+    if w<900:
+        assert managed.evaluate("""e=>{
+           const a=e.querySelector('.st-ps-flat-toolbar'),b=e.querySelector('.st-ps-mobile-list-card');
+           const t=a.getBoundingClientRect(),l=b.getBoundingClientRect();
+           return Math.abs(t.bottom-l.y)<1&&Math.abs(t.x-l.x)<1&&Math.abs(t.right-l.right)<1&&
+             getComputedStyle(a).borderImageWidth.endsWith(' 0')&&getComputedStyle(b).borderImageWidth.startsWith('0 ')}"""),'排序栏和条目没有连成一个框'
+    row=managed.locator('.st-ps-group-card:not(.is-desktop-selected)>.st-ps-group-head,.st-ps-row:not(.is-desktop-selected)>.st-ps-row-head').first
+    if page=='order-menu':
+        assert tab.locator('.st-ps-flat-popover').last.evaluate("e=>getComputedStyle(e).backgroundImage!=='none'")
+        return
+    if page in ('presets','worlds'):
+        row.hover()
+        tab.wait_for_timeout(180)
+        assert row.evaluate("e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'"),'指向分组或条目时整行亮起'
+    if page=='world-select':
+        assert managed.locator('.st-ps-row.is-checked').count()==1
+    if page=='preset-group':
+        assert managed.locator('.st-ps-group-card.is-open .st-ps-row-head:visible').count()>=2
+    if page=='world-entry':
+        if managed.locator('.st-ps-manage-right').count():
+            assert managed.locator('.st-ps-row.is-desktop-selected').count()==1
+            assert managed.locator('.st-ps-manage-right textarea:visible').count(),'横屏详情没有载入'
+        else:
+            assert managed.locator('.is-expanded textarea:visible').count(),'未在条目下方展开编辑区'
+    if page not in ('world-select','presets'):
+        assert managed.locator('.st-ps-tk-row[data-sub]').first.evaluate("""e=>{
+          const s=getComputedStyle(e);return s.backgroundImage==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'}"""),'Token 数字背后仍有块状底色'
+
+
+def check_memory(tab,page,review):
+    assert tab.locator('.stm-mem-root').first.is_visible()
+    expected={'mem-wizard','mem-save-as','mem-budget','mem-clock','mem-algorithm','mem-placement','mem-position','mem-jump','mem-dream','mem-exclude','mem-preview','mem-recall',
+              'mem-guide','mem-model','mem-filter','mem-find','mem-inject','mem-prompts'}
+    if page in expected:
+        dialogs=tab.locator('dialog[open]')
+        assert dialogs.count()>=(2 if page in ('mem-inject','mem-save-as') else 1), '星忆弹窗没有打开'
+        assert dialogs.last.evaluate("""e=>{const r=e.getBoundingClientRect();return r.x>=-1&&r.right<=innerWidth+1&&
+          e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).backgroundImage!=='none'}"""),'星忆窗口横向溢出或没有纸底'
+    assert tab.locator('.stm-mem-root').first.evaluate("""e=>[...e.querySelectorAll(
+        '.stm-mem-row,.mem-jump-row,.mem-person-results button,.mem-window>header,.mem-model-row,.mem-list-row')].every(r=>{
+          const s=getComputedStyle(r);return parseFloat(s.borderTopWidth)<=1&&parseFloat(s.borderBottomWidth)<=1})"""),'记忆列表分隔线过粗'
+    unwanted=[r['surface'] for r in review if 'mem-' in r['surface'] and 'switch' not in r['surface']]
+    assert not unwanted,'星忆仍有重色填充 '+repr(unwanted[:5])
+
+
+def check_child(tab,page):
+    if page=='usage':
+        assert tab.locator('.stm-current-tabs button[aria-selected=true]').first.evaluate("""e=>{
+            const mark=getComputedStyle(e,'::after');return mark.content==='none'&&getComputedStyle(e).backgroundImage!=='none'}"""),'用量页签有重复横线'
+    if page=='persona-menu':
+        tabs=tab.locator('.stn-menu-scope .stn-tabs')
+        tabs.locator('button').last.click()
+        assert tabs.evaluate("""e=>getComputedStyle(e).backgroundImage==='none'&&
+          getComputedStyle(e.querySelector('[aria-selected=true]')).borderImageSource!=='none'"""),'选择器分段底色残留'
+    if page=='dependencies':
+        assert tab.locator('.stm-current-rules').first.evaluate("e=>getComputedStyle(e).backgroundImage==='none'&&e.querySelectorAll('.stn-fold').length>=3")
+    if page in ('card-world','remarks'):
+        control='.stn-book-diff' if page=='card-world' else '.stn-card-sub .stn-pre'
+        assert tab.locator(control).first.evaluate("e=>getComputedStyle(e).borderImageSource!=='none'"),'小卡片缺少钢笔描边'
+
+def check_palette(tab):
+    # Switch in a single mounted panel to catch persisting brushes or stale state.
+    seen=tab.evaluate("""async()=>{
+      const before=document.documentElement.dataset.fufuPaper;
+      const results=[];
+      for(const key of ['light','warm','peach','pomegranate','sage','sakura','lilac','seasalt','frost','moonmist','dark','twilight']){
+        lab.setPaper(key);
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const el=document.querySelector('.stm-mem-seg [aria-selected=true]');
+        const s=getComputedStyle(el),control=getComputedStyle(document.querySelector('.mem-primary,.mem-main-action button'));
+        results.push({key,ink:s.color,active:s.backgroundColor,mark:s.backgroundImage!=='none',
+          frame:control.borderImageSource!=='none',page:s.getPropertyValue('--page-ink').trim()});
+      }
+      lab.setPaper(before);
+      return results;
+    }""")
+    assert len({r['ink'] for r in seen})==12 and len({r['page'] for r in seen})==12,'连续切换没有使用当前配色'
+    assert all(r['mark'] and r['frame'] and r['active']=='rgba(0, 0, 0, 0)' for r in seen),'切换后选中态丢失或出现实色'
+    return seen
+
+
+def check_pressed(tab,page):
+    # Check a real pointer down without invoking a command or making a selection.
+    target={
+        'memory':'.stm-mem-seg button:nth-child(2)','mem-config':'.mem-interval button:first-child',
+        'mem-manage':'.mem-management .mem-list-row:first-of-type','mem-jump':'.mem-jump-tabs button',
+        'mem-people':'.stm-mem-chip.is-char:not(.is-active)','mem-thread':'.stm-mem-mseg button',
+        'mem-focus':'.stm-mem-leaf-head','mem-knowing':'.stm-mem-form .stm-mem-mseg button',
+        'mem-model':'.mem-model-row','mem-position':'.mem-window .mem-action',
+        'voice':'.sp-v-seg button','gacha':'.stm-mini-seg button','rail':'.sp-rail button[data-entry=regex]',
+        'drawer':'.stm-gtab-mod-chip:not(.active):not(:disabled)','left':'.stn-recent-row',
+        'scripts':'.stm-sheet-dock-host button','regex':'.stm-rsp-scope-seg button',
+    }.get(page)
+    if not target:
+        return None
+    el=tab.locator(target).first
+    el.evaluate("e=>e.scrollIntoView({block:'center',inline:'center',behavior:'instant'})")
+    el.hover()
+    tab.evaluate('''()=>{
+        window.blockLabActivation=e=>{e.preventDefault();e.stopImmediatePropagation()};
+        window.addEventListener('click',window.blockLabActivation,true);
+    }''')
+    tab.mouse.down()
+    try:
+        tab.wait_for_timeout(170)
+        status=el.evaluate("""e=>{
+          const style=getComputedStyle(e),cs=getComputedStyle(document.body);
+          const ctx=document.createElement('canvas').getContext('2d');
+          function pixel(color){
+            ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data;
+          }
+          const base=pixel(cs.getPropertyValue('--page-base')),color=pixel(style.backgroundColor);
+          return {active:e.matches(':active'),diff:Math.max(...[0,1,2].map(i=>Math.abs(base[i]-color[i])))*color[3]/255,
+             tap:style.webkitTapHighlightColor,shadow:style.boxShadow,background:style.backgroundColor};
+        }""")
+    finally:
+        tab.mouse.up()
+        tab.evaluate("window.removeEventListener('click',window.blockLabActivation,true)")
+    assert status['active'] and status['diff']<13 and status['tap']=='rgba(0, 0, 0, 0)', '按下时出现重色 '+repr((target,status))
+    return status

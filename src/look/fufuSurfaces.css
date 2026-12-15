@@ -9,18 +9,19 @@
   --wash-pen:color-mix(in srgb,var(--accent-pen) 13%,var(--ff-paper-tone))!important;
   --ff-stock:var(--ff-cotton-grain,var(--draw-fiber,none));
   --stn-surface-grain:var(--ff-stock);
-  --ff-page:var(--ff-stock),color-mix(in srgb,#fffbf6 74%,var(--ff-paper-tone))!important;
+  --ff-sheet-color:color-mix(in srgb,#fffbf6 74%,var(--ff-paper-tone));
+  --ff-page:var(--ff-stock),var(--ff-sheet-color)!important;
   --ff-field-paper:var(--ff-stock),var(--ff-field);
   --ff-lift:var(--ff-field-paper)!important;
   --ff-muted:color-mix(in srgb,var(--ff-ink) 78%,var(--ff-paper-tone));
   --ff-faint:color-mix(in srgb,var(--ff-ink) 69%,var(--ff-paper-tone));
-  --ff-field:color-mix(in srgb,var(--ff-paper-tone) 93%,var(--accent-pen));
+  --ff-field:color-mix(in srgb,var(--ff-sheet-color) 97.5%,var(--accent-pen));
   --ff-edge:color-mix(in srgb,var(--accent-pen) 31%,transparent);
   --ff-button:var(--accent-pen);
   --stn-paper:var(--ff-page);
   --stn-search-frame:var(--ff-paper-search);
   --stn-search-lens:var(--ff-paper-lens);
-  --stn-paper-color:var(--ff-paper-tone);
+  --stn-paper-color:var(--ff-sheet-color);
   --stn-paper-ink:var(--ff-ink);
   --stn-pencil:var(--ff-muted);
   --stn-tint:var(--accent-pen);
@@ -39,10 +40,14 @@
   --stn-voice-icon:var(--fv-i9) center/contain no-repeat;
   --stn-memory-icon:var(--fv-i10) center/contain no-repeat;
   --stn-chat-icon:var(--fv-chatIcon) center/contain no-repeat;
+  --stn-catalog-icon:var(--fv-book);
+  --stn-draw-icon:var(--fv-i8);
+  --stn-card-frame:var(--draw-matte);
+  --stn-card-lip:var(--draw-cardlip);
   --ff-scheme:light;
   --stn-control-color:var(--ff-field);
   --stn-subdued:var(--ff-faint);
-  --stn-hover:var(--wash-pen);
+  --stn-hover:color-mix(in srgb,var(--ff-sheet-color) 96%,var(--accent-pen));
   --stn-border-strong:var(--soft-pen);
   --stn-scheme:var(--ff-scheme);
   & :is(#chat,#send_form),& #send_form *{text-shadow:none!important}
@@ -69,14 +74,13 @@
   & .stn-look-orb-item.on .stn-look-orb-short{color:var(--accent-pen)!important;background:var(--draw-chalk) center bottom/100% 4px no-repeat}
  }
  html[data-stm-fufu][data-fufu-paper][data-fufu-ink="月夜蓝"] body.stn-shell.stn-compact{
-  --ff-page:var(--ff-stock),var(--ff-paper-tone)!important;
+  --ff-sheet-color:var(--ff-paper-tone);
   --ff-toggle:var(--accent-pen)!important;
   & .stn-panel.stm-current.is-root:has(.stm-current-home) .stm-current-home .stm-current-hero .stm-current-tags{
    background:var(--ff-field-paper)!important;color:var(--ff-ink)!important;
   }
   --ff-scheme:dark;
   --ff-button:#405e88;
-  --ff-field:color-mix(in srgb,var(--ff-paper-tone) 91%,#fff);
   --soft-pen:color-mix(in srgb,var(--accent-pen) 36%,var(--ff-paper-tone))!important;
   & :is(.stn-scope,.stn-panel,.stn-asheet,.ff-choices) :is(.stn-btn-primary,button.primary){background-color:var(--ff-button);color:white}
   & .stm-api-v5-live .stm-api-v5-info small{color:var(--ff-muted)!important}
@@ -119,9 +123,15 @@
   & #chat .mes details[data-stm-fold="fufu"] :is(.mes_reasoning,.custom-stn-think-body,.stm-fold-text){
    color:var(--ff-ink)!important;font-family:var(--ff-hand)!important;text-shadow:none!important
   }
-  & #chat .mes_block>.stn-edit-bar .stn-edit-save{background:var(--fv-paint) center/100% 100% no-repeat!important;color:white!important}
-  & #chat .mes_block>.stn-edit-bar :is(button,.stn-btn){font-family:var(--ff-hand)!important;text-shadow:none!important}
-  & #chat .mes_block>.stn-edit-bar .stn-edit-cancel{color:var(--ff-ink)!important}
+  /* The original package switches back to a horizontal header during
+     editing. A full-width photo must never share that row with its label. */
+  &.stn-mes-layout #chat>.mes>.mes_block:has(>.stn-edit-bar):has(>.ch_name>.mesAvatarWrapper){
+   display:flex;flex-direction:column;
+   &>.ch_name,&>.ch_name>.flex-container:has(.stn-mes-meta),&>.ch_name .alignItemsBaseline:has(>.stn-mes-meta){display:contents!important}
+   &>.ch_name>.mesAvatarWrapper{flex:none!important}
+   &>.ch_name .name_text{align-self:flex-start}
+   &>.stn-mes-actions{display:none!important}
+  }
   & :is(#chat .mes_text,#chat .mes_text :is(p,span,em,strong,b,small,li,blockquote,q,div),#send_textarea,.stn-nav-name,.name_text,.stn-mes-meta,.stn-sheet,.stn-left,.stm-current,.stn-home-gallery,.ff-choices,.stn-asheet,.stm-drawer-sheet,.stm-modal-card,.st-ps-window,.st-ps-async-dialog,.stm-hub-switch-popover):not([class*="fa-"],pre *,code *,kbd *,samp *),
   & :is(.stn-left,.stn-nav,.stn-sheet,.stm-current,.stn-home-gallery,.stm-drawer-sheet,.stm-rsp-modal,.stm-hub-switch-popover,.st-ps-window,.st-ps-async-dialog) :is(button,input,select,textarea,label,h1,h2,h3,h4,small):not([class*="fa-"],.fa,.fas,.far,.fab){
    font-family:var(--ff-hand)!important;text-shadow:none!important;
@@ -137,31 +147,31 @@
   &.stn-home .stn-nav-phone{background:var(--ff-page)!important}
   &.stn-home .stm-home-gallery{background:var(--ff-page)!important}
   & .stn-hcard-text .stn-hcard-name:after{pointer-events:none}
-  & #chat .mes:not(.smallSysMes)>.mes_block>.ch_name>.mesAvatarWrapper>.avatar img,
+  /* Keep the face in frame without stretching the photo or moving it when typing. */
+  &.stn-mes-layout #chat>.mes:not(.smallSysMes,[type]:not([type=""]),[data-stm-small-avatar])>.mes_block>.ch_name>.mesAvatarWrapper>.avatar{
+   aspect-ratio:1.8!important;max-height:350px;
+   & img{object-position:center 18%!important;object-fit:cover!important}
+  }
   & :is(.stn-hcard-img,.stm-current-cover img,.stn-avatar-rotation-grid img,.stn-avatar-rotation-target img,.st-pw-active-avatar,.stn-title-who){
    object-fit:cover!important;object-position:center var(--ff-photo-focus)!important
   }
   &.stn-home .stm-home-gallery.stn-home-gallery .stn-home-grid:not(.list) .stn-hcard:not(:has(.stn-hcard-act-edit)){
    --caption-drop:3px!important;
-   --cat-limit:68px;
    & .stn-hcard-text:before{background:var(--ff-page)!important}
    & .stn-hcard-hit .stn-hcard-text{bottom:-1px!important;align-items:center}
+   /* The old packages zoom each sticker past its box. Fit the whole width,
+      reserve the menu hit target, and crop only below the paper lip. */
    & .stn-hcard-hit .stn-hcard-text:after{
-    /* Give the illustration the centre of the free slot even on wide phones. */
-    width:min(var(--kitty),var(--cat-limit))!important;
-    bottom:-4px!important;left:calc(var(--part) + 3% + max(0px,(var(--kitty) - var(--cat-limit))/2))!important;
-    height:calc(var(--strip) + 7px)!important;
-    background-position:center top 1px!important;
+    --slot:calc(100% - var(--part) - 29px);
+    --sticker:min(72px,var(--slot) - 4px);
+    width:var(--sticker)!important;height:auto!important;aspect-ratio:1.6;
+    bottom:-3.5px!important;left:calc(var(--part) + (var(--slot) - var(--sticker))/2)!important;
+    background-size:100% auto!important;background-position:center top!important;
+    mask:linear-gradient(#000 0 0) top/100% calc(100% - 2px) no-repeat,var(--draw-tear) bottom/100% 4px no-repeat!important;
    }
-   &:nth-child(4n+1) .stn-hcard-hit .stn-hcard-text:after{
-    background-position:left top 1px!important;
-   }
-   &.ff-two-line{--part:46%!important;--strip:36px!important;--kitty:32%!important;--caption-drop:1px!important;--cat-limit:55px}
+   &:is(:nth-child(4n+1):not([data-ff-cat]),[data-ff-cat="3"]) .stn-hcard-hit .stn-hcard-text:after{aspect-ratio:2.05}
+   &.ff-two-line{--part:46%!important;--strip:36px!important;--caption-drop:1px!important}
    &.ff-two-line .stn-hcard-text .stn-hcard-name{font-size:clamp(11.5px,3.5vw,14px);line-height:1.13;letter-spacing:0;text-wrap:balance;word-break:break-all}
-   &.ff-two-line .stn-hcard-hit .stn-hcard-text:after{height:38px!important}
-   &.ff-two-line:nth-child(4n+1) .stn-hcard-hit .stn-hcard-text:after{
-    height:auto!important;aspect-ratio:1.58;
-   }
    &.ff-wide-name{--caption-drop:1px!important}
    & .stn-hcard-acts{bottom:-2px}
   }
@@ -247,8 +257,26 @@
    background:var(--ff-field-paper)!important;color:var(--ff-ink)!important;
   }
   & :is(.stm-current.is-root,.stn-left,.stn-home-gallery){--paper:var(--ff-page)!important}
-  & .stn-left.stm-left-sidebar .stn-left-foot{
-   background:var(--ff-stock),var(--fv-panel) center top/100% 67px no-repeat!important;
+  & .stn-left.stm-left-sidebar{
+   /* Anchor header and footer outside the scroller, including after the
+      mobile address bar or keyboard changes only the visual viewport. */
+   top:var(--stn-picker-top,0px)!important;height:var(--stn-picker-height,100dvh)!important;
+   overflow:clip!important;overscroll-behavior:none;container:ff-sidebar / size;
+   & .stn-left-main{
+    flex:1 1 0;display:flex;flex-direction:column;min-height:0;
+    overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+   }
+   & .stn-left-main>.stn-recent{min-height:0;overscroll-behavior:contain}
+   @container ff-sidebar (max-height:690px){
+    & .stn-left-main>.stn-recent{flex:none;overflow:visible}
+    & .stm-left-search-wrap:before{max-height:80px}
+    & .stn-left-main:has(.stm-dsearch) .stm-left-search-wrap::before{display:none!important}
+   }
+   & .stn-left-foot{
+    position:relative!important;bottom:auto!important;flex:none!important;
+    min-height:calc(70px + env(safe-area-inset-bottom,0px));
+    background:var(--ff-stock),var(--fv-panel) center top/100% 67px no-repeat!important;
+   }
   }
   & .stn-home-gallery .ff-shelf-foot{background:var(--ff-stock),var(--fv-panel) center top/100% 63px no-repeat!important}
   & .stm-current.is-root .stm-current-home .stm-current-hero .stm-current-tags{
@@ -278,9 +306,27 @@
    &>button[aria-current=page]{color:var(--accent-pen)!important;background:none!important}
   }
   & .stm-home-gallery.stn-home-gallery .stn-home-grid:not(.list) .stn-hcard{
-   --ff-card-ratio:1.13;aspect-ratio:var(--ff-card-ratio)!important;
-   & .stn-hcard-text :is(.stn-hcard-namefav,.stn-hcard-meta.added){
-    top:calc(var(--strip) + 6px - 100cqw / var(--ff-card-ratio))!important
+   --ff-card-ratio:.78;aspect-ratio:var(--ff-card-ratio)!important;height:auto!important;max-height:none!important;
+   & .stn-hcard-text{
+    /* cqw is the inset photo button, 5px inside each side of the card. */
+    --photo-top:calc(var(--strip) + 10px - (100cqw + 10px) / var(--ff-card-ratio));
+    & .stn-hcard-namefav{
+     top:calc(var(--photo-top) + 4px)!important;background:var(--ff-page)!important;
+     color:var(--ff-ink)!important;border-color:var(--soft-pen)!important;
+    }
+    & .stn-hcard-namefav::before{
+     content:"";width:13px;height:13px;background:currentColor;
+     mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.55' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 2h8l-1 2v4l2.5 3h-11L6 8V4ZM9 11v5'/%3E%3C/svg%3E") center/contain no-repeat;
+    }
+    & .stn-hcard-meta.added{
+     top:calc(var(--photo-top) + 9px)!important;left:-2px!important;right:auto!important;
+     width:max-content;max-width:calc(100% - 27px);white-space:normal;text-wrap:balance;
+     padding:2px 8px 2px 6px;font:11px/1.28 var(--ff-hand)!important;
+     background:var(--ff-page)!important;color:var(--ff-ink)!important;opacity:1;
+     border-radius:2px 0 0 2px;border-inline-start:2px solid var(--soft-pen);
+     clip-path:polygon(0 0,100% 2%,calc(100% - 4px) 50%,100% 98%,0 100%);
+     transform:rotate(-2deg);pointer-events:none;
+    }
    }
   }
   & #toast-container>.toast-info:not(.luker-toast)::before{
@@ -308,6 +354,7 @@
    &::before{background:var(--ff-paper-paw) center/contain no-repeat!important}
    &::after{opacity:.72;mask-image:linear-gradient(90deg,transparent,#000 16% 84%,transparent)}
   }
+  & #chat>.mes>.mes_block:has(>.stn-edit-bar)>.ch_name .stn-mes-meta[data-paper-fields]{display:none!important}
  }
 }
 
@@ -326,7 +373,6 @@
   }
   & .stm-current.is-root>.stm-current-bottom::after{max-width:270px;inset-inline:0;margin:auto}
   & #sheld #chat>.mes,& #sheld #send_form{width:min(100%,760px)!important;max-width:100%;box-sizing:border-box;margin-inline:auto!important}
-  & #chat .mes .mes_block>.ch_name>.mesAvatarWrapper>.avatar{max-height:clamp(160px,33dvh,310px)}
   & .stn-sheet-body>.stn-page:not(:has(.stm-embedded-host)),& .stn-sheet-body>.stm-notebook{width:min(100%,800px);margin-inline:auto;box-sizing:border-box}
  }
 }

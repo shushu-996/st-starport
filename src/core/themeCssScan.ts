@@ -186,7 +186,7 @@ export interface BigAvatarConfig {
   cardFrame: boolean;
   /** 是否开启细腻描边与轻柔阴影 */
   frameGlow: boolean;
-  /** 关闭内置版式（使用外部第三方大头美化）时，是否强制将聊天缩略图升级为无损高清原图 */
+  /** 兼容旧版配置，所有聊天头像均按需加载原图，与大头像版式独立 */
   hiResExternal: boolean;
   /** 使用外部第三方美化时，是否自动检测「大相框内缩成 50px 小方块」并自动切换长方形档位及 100% 铺满相框 */
   autoFitExternal: boolean;
@@ -245,7 +245,7 @@ export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null):
     watermarkOpacity: Math.round(clampNum(raw.watermarkOpacity, 0, 30, DEFAULT_BIG_AVATAR.watermarkOpacity)),
     cardFrame: typeof raw.cardFrame === 'boolean' ? raw.cardFrame : mode === 'banner',
     frameGlow: typeof raw.frameGlow === 'boolean' ? raw.frameGlow : DEFAULT_BIG_AVATAR.frameGlow,
-    hiResExternal: typeof raw.hiResExternal === 'boolean' ? raw.hiResExternal : DEFAULT_BIG_AVATAR.hiResExternal,
+    hiResExternal: true,
     autoFitExternal: typeof raw.autoFitExternal === 'boolean' ? raw.autoFitExternal : DEFAULT_BIG_AVATAR.autoFitExternal,
     externalScale: Math.round(clampNum(raw.externalScale, 50, 220, DEFAULT_BIG_AVATAR.externalScale)),
   };
@@ -600,7 +600,12 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   if (cfg.lineHeight >= 1.1) typoDecls.push(`line-height: ${cfg.lineHeight} !important;`);
   if (cfg.letterSpacing > -10) typoDecls.push(`letter-spacing: ${cfg.letterSpacing}px !important;`);
   if (typoDecls.length) {
-    rules.push(`#chat .mes_text, #chat .mes_text p, #chat .mes_text li { ${typoDecls.join(' ')} }`);
+    // A host may hide .mes_text and display its live copy instead. Expose
+    // explicit values to themes which set their own font shorthand, too.
+    const body = ':is(.mes_text, .TH-streaming, .TH-streaming > div)';
+    const props = typoDecls.map(decl => '--stn-chat-' + decl);
+    rules.push(`#chat { ${props.join(' ')} }`);
+    rules.push(`#chat ${body}, #chat ${body} :is(p, li) { ${typoDecls.join(' ')} }`);
   }
   if (cfg.paraGap >= 0) {
     rules.push(`#chat .mes_text p + p { margin-top: ${cfg.paraGap}em !important; }`);

@@ -119,7 +119,7 @@ export function paintBrush(value:string,choice:string){
 
 // Reuse the exported SVG paths. Only the stationery colours change, never
 // portraits, character markup, or the warm colours in the kitten paintings.
-export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'){
+export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'|'quietframe'|'inkframe'|'chalk'|'line'){
  const src=raw.match(/^url\(["']?data:image\/svg\+xml;base64,([\w+/=]+)["']?\)$/)?.[1];
  if(!src||src.length>12000||!Object.hasOwn(papers,id))return '';
  const {paper,accent,base}=papers[id];
@@ -127,7 +127,13 @@ export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'){
   Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k).toString(16).padStart(2,'0')
  ).join('');
  const shade=(k:number)=>mix(paper,accent,k);
- const colors=part==='punch'?[shade(.30),paper,base===4?paper:'#ffffff',shade(.35)]:[shade(.49)];
+ // The five original drawing sets already carry matching pen colours.
+ // For the other seven papers, recolour the original paths, including tabs
+ // and frame corners, rather than borrowing a blue line on plum paper.
+ const stationery=part==='looseleaf'||part==='punch'||part==='strip';
+ if(!stationery && originalPaper[base]===id)return '';
+ const strength=part==='chalk' ? .54 : part==='looseleaf' ? .49 : part==='line' ? .83 : base===4 ? .76 : .94;
+ const colors=part==='punch'?[shade(.30),paper,base===4?paper:'#ffffff',shade(.35)]:[shade(strength)];
  try{
   const svg=atob(src);
   if(part==='strip'){

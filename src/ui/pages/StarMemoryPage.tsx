@@ -5776,7 +5776,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
       </MemoryWindow>}
 
       {(searchOpen || Boolean(filterText)) && hasContent && (
-        <div class="stm-mem-searchbar" aria-label="搜索当前档案">
+        <div data-stn-part="search-box" class="stm-mem-searchbar" aria-label="搜索当前档案">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
           <SearchField
             class="text_pole"

@@ -5,8 +5,21 @@
   --ff-hand:FufuCloudASoft,"Kaiti SC",KaiTi,STKaiti,"Songti SC",serif!important;
   --pen:var(--ff-hand)!important;
  }
- html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat>.mes>.mes_block>.mes_text{
-  -webkit-text-stroke:0!important;font-weight:400!important;line-height:1.68!important;font-size:var(--fufu-text-size,17px);
+ /* Keep the user’s reading controls above the package's font shorthand.
+    Never scale the composer, message controls, embedded cards or code. */
+ html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat>.mes:not(.smallSysMes)>.mes_block{
+  &>:is(.mes_text,.TH-streaming),&>.TH-streaming>div{
+   -webkit-text-stroke:0!important;font-weight:400!important;
+   font-family:var(--ff-hand)!important;
+   font-size:var(--stn-chat-font-size,var(--fufu-text-size,18px))!important;
+   line-height:var(--stn-chat-line-height,1.68)!important;
+   letter-spacing:var(--stn-chat-letter-spacing,.025em)!important;
+  }
+  &>:is(.mes_text,.TH-streaming,.TH-streaming>div) :is(p,li,q,em,strong,b,span):not(
+   [class],[style*="font-size"],pre *,code *,kbd *,samp *,details *,button *,table *,svg *,.stm-illust-mount *
+  ){
+   font-size:var(--stn-chat-font-size,inherit)!important;line-height:var(--stn-chat-line-height,inherit)!important;
+  }
  }
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .ch_name .name_text,
  html[data-stm-fufu] body.stn-shell.stn-compact .stn-nav-phone .stn-nav-who .stn-nav-name{font-synthesis:none}

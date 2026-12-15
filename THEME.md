@@ -1,4 +1,4 @@
-# 星港的手机纸张模板
+# 星港的手机与平板纸张模板
 
 第三方主题可以在根元素声明 `--stn-template:paper`。星港在切换主题时读取它。模板在三栏紧凑布局生效。视口宽度不超过 1000 CSS 像素，或主输入为触控等粗指针且宽度不超过 1440 CSS 像素时使用这套布局。宽屏鼠标设备保留桌面布局。切走后不再套用。芙芙的旧版包会自动使用这套模板。
 
@@ -53,5 +53,23 @@
 - 重点分区使用 `<Section title="当前配置" bookmark>…</Section>`，标题会为书签留空。自绘卡片在外层标记 `data-stn-bookmark="current"`，首行左侧为 `var(--stn-bookmark-gap,0px)` 留空。默认不画书签。
 - 模块入口按 `data-module` 区分。可用 `[data-module="regex"] { --stn-module-display: block; --stn-module-art: url(...); }` 替换单项插画。未提供插画时保留文字。分组按 `data-group` 区分，芙芙的具体图标和爱心线映射见 src/look/fufuModules.css。
 - 验证时切换浅色、深色和原生，检查 320、361、430 像素宽度以及 600、1000、1440 像素边界，触控平板需验证横竖屏切换。抽屉和弹窗会挂到 body 下，避免把主题变量只定义在某一页的容器里。
+
+## 选中、按下和弹出层
+
+共享交互规则在 `src/look/paperStates.css`。新界面可直接使用下面两种标记。按钮应同步更新 ARIA 状态，禁用时保留 `disabled`。不要用颜色作为唯一提示。
+
+```html
+<div data-stn-part="segments" role="group" aria-label="显示范围">
+  <button type="button" aria-pressed="true">当前存档</button>
+  <button type="button" aria-pressed="false">所有存档</button>
+</div>
+<button type="button" data-stn-action="choice" aria-expanded="false">选择位置</button>
+```
+
+- 普通行和图标使用透明底。选中页签用 `--page-tab-mark`，当前卡片用 `--page-focus-outline`。内层轻染用 `--page-field`，只叠一层。需要挡住背后文字的区域用完整的 `--page-paper` 或 `--page-control`。
+- 一组无独立边框的折叠行用 `data-stn-part="group"` 包裹。每个直接子卡片用 `data-stn-part="card"`。只画共同的外圈和行间虚线。标题栏和列表分别滚动时，上下边框只在各自的外角保留切片。
+- 搜索框和图标共用一层时，把 `data-stn-part="search-box"` 标在外层，内层沿用 SearchField。避免两套放大镜同时出现。
+- 酒馆原生面板、历史条、编辑工具、删除确认和聊天管理位于不同的挂载点。用 `src/look/paperHost.css` 局部映射颜色和字体，保留宿主事件、显隐和滚动。禁止把背景清理规则扩到角色自带的消息 HTML。
+- 正文排版优先读取用户的 `--stn-chat-font-size`、`--stn-chat-line-height` 和 `--stn-chat-letter-spacing`。聊天头像的清晰度跟版式分开，切换主题和暂停大头像都不会停用高清原图。头像进入可见区域附近时升级，原图失败时沿用缩略图。
 
 下一套主题请从 [工作流与复测命令](scripts/theme-lab/README.md) 和 [独立样式起点](scripts/theme-lab/starter.css) 开始。

@@ -12,7 +12,7 @@ type DrawMode = 'trio' | 'solo';
 const MODE_KEY = 'stm-fate-mode';
 const ANIM_KEY = 'stm-fate-anim';
 
-function useSharpPortrait(item: CharItem | undefined): string {
+function useSharpPortrait(item: CharItem | undefined, rolling: boolean): string {
   const avatar = item?.kind === 'character' ? item.key.slice(2) : '';
   const [src, setSrc] = useState(() => (avatar && sharpNow(avatar)) || item?.thumb || '');
 
@@ -23,16 +23,17 @@ function useSharpPortrait(item: CharItem | undefined): string {
     }
     const cached = avatar ? sharpNow(avatar) : '';
     setSrc(cached || item.thumb);
-    if (!cached && avatar) {
+    if (!rolling && !cached && avatar) {
       let alive = true;
       void sharpImage(avatar, item.thumb).then((u) => {
         if (alive && u) setSrc(u);
       });
       return () => { alive = false; };
     }
-  }, [item?.key]);
+  }, [item?.key, rolling]);
 
-  return src || item?.thumb || '';
+  // Rolling through a dozen candidates should not fetch a dozen full PNGs.
+  return (rolling ? item?.thumb : src) || item?.thumb || '';
 }
 
 function getCardBlurb(it: CharItem): string {
@@ -56,12 +57,13 @@ function TrioCard({
   rolling: boolean;
   onSelect: () => void;
 }) {
-  const src = useSharpPortrait(item);
+  const src = useSharpPortrait(item, rolling);
   const unplayed = !item.lastChat;
   return (
     <button
       type="button"
       class={`stm-fate-trio-card ${selected ? 'selected' : ''} ${rolling ? 'rolling' : ''}`}
+      aria-pressed={selected}
       onClick={onSelect}
     >
       <img src={src} alt={item.name} />
@@ -165,8 +167,10 @@ export default function GachaDialog() {
     tick();
   };
 
-  // 切换卡池或模式时自动重新发牌
+  // 切换卡池或模式时取消旧的发牌计时，避免旧卡池覆盖新选择。
   useEffect(() => {
+    if (timerRef.current != null) window.clearTimeout(timerRef.current);
+    setRolling(false);
     if (!candidates.length) {
       setSpread([]);
       return;
@@ -174,7 +178,7 @@ export default function GachaDialog() {
     const count = mode === 'trio' ? 3 : 1;
     setSpread(pickDistinct(candidates, count));
     setFocusIdx(0);
-  }, [statusPool, folderPool, mode, candidates.length]);
+  }, [mode, candidates]);
 
   const setMode = (m: DrawMode) => {
     setModeState(m);
@@ -188,7 +192,7 @@ export default function GachaDialog() {
   };
 
   const focused = spread[focusIdx] ?? spread[0] ?? null;
-  const soloPortrait = useSharpPortrait(mode === 'solo' ? (focused ?? undefined) : undefined);
+  const soloPortrait = useSharpPortrait(mode === 'solo' ? (focused ?? undefined) : undefined, rolling);
   const focusedFolders = focused ? foldersOfCard(focused.key.slice(2)) : [];
   const blurb = focused ? getCardBlurb(focused) : '';
 
@@ -196,24 +200,29 @@ export default function GachaDialog() {
     <>
       <div class="stm-modal-backdrop" onClick={closeGacha} />
       <div class="stm-modal-card stm-fate-dialog" role="dialog" aria-modal="true" aria-label="今日选卡">
-        <header class="stm-modal-head">
+        <header class="stm-modal-head" data-stn-part="titlebar">
           <div class="stm-modal-title">
-            <i class="fa-solid fa-compass" style={{ color: 'var(--acc, #5b8def)' }} aria-hidden="true" />
+            <i class="fa-solid fa-compass" aria-hidden="true" />
             <b>今日选卡</b>
             <span class="stm-count-pill">{candidates.length} 张入池</span>
           </div>
           <div class="stm-modal-head-right">
-            <div class="stm-mini-seg" role="tablist" aria-label="发牌模式">
-              <button type="button" class={mode === 'trio' ? 'active' : ''} onClick={() => setMode('trio')}>三连</button>
-              <button type="button" class={mode === 'solo' ? 'active' : ''} onClick={() => setMode('solo')}>单张</button>
+            <div class="stm-mini-seg" data-stn-part="segments" role="group" aria-label="发牌模式">
+              <button type="button" aria-pressed={mode === 'trio'} class={mode === 'trio' ? 'active' : ''} onClick={() => setMode('trio')}>三连</button>
+              <button type="button" aria-pressed={mode === 'solo'} class={mode === 'solo' ? 'active' : ''} onClick={() => setMode('solo')}>单张</button>
             </div>
             <button
               type="button"
               class={`stm-anim-pill ${animOn ? 'on' : ''}`}
               title={animOn ? '已开启洗牌过渡（点击切换为秒抽）' : '当前为秒抽（点击开启洗牌过渡）'}
+              aria-label="洗牌动画" aria-pressed={animOn}
               onClick={toggleAnim}
             >
-              <i class={`fa-solid ${animOn ? 'fa-wand-sparkles' : 'fa-bolt'}`} aria-hidden="true" />
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                {animOn ? <path d="m3 18 12-12 3 3-12 12z m8-8 3 3 M5 3v5 M2.5 5.5h5 M18 14v6 M15 17h6 M19 2v3 M17.5 3.5h3" />
+                  : <path d="M14 2 4 14h7l-1 8 10-13h-7z" />}
+              </svg>
             </button>
             <button type="button" class="stn-icon-btn" aria-label="关闭" onClick={closeGacha}>
               <i class="fa-solid fa-xmark" />
@@ -223,7 +232,7 @@ export default function GachaDialog() {
 
         <div class="stm-fate-body">
           {/* 第一排：按聊天进度筛选（精准解决屯卡开荒痛点） */}
-          <div class="stm-fate-filter-row">
+          <div class="stm-fate-filter-row" role="group" aria-label="聊天进度">
             <button type="button" class={`stm-fate-chip ${statusPool === 'all' ? 'active' : ''}`} onClick={() => setStatusPool('all')}>
               全部 ({statusCounts.all})
             </button>
@@ -245,7 +254,7 @@ export default function GachaDialog() {
           </div>
 
           {/* 第二排：按星航自建角色分类文件夹筛选 */}
-          <div class="stm-fate-filter-row">
+          <div class="stm-fate-filter-row" role="group" aria-label="角色分类">
             <button type="button" class={`stm-fate-chip subtle ${folderPool === 'ALL' ? 'active' : ''}`} onClick={() => setFolderPool('ALL')}>
               不限分类
             </button>
@@ -303,7 +312,7 @@ export default function GachaDialog() {
                 ))}
               </div>
               {focused && (
-                <div class="stm-fate-spotlight">
+                <div class="stm-fate-spotlight" data-stn-part="card">
                   <div class="stm-fate-spot-head">
                     <b class="stm-fate-spot-name">{focused.name}</b>
                     <span class={`stm-fate-recency ${!focused.lastChat ? 'fresh' : ''}`}>
@@ -318,7 +327,7 @@ export default function GachaDialog() {
               )}
             </>
           ) : focused ? (
-            <div class={`stm-fate-solo-card ${rolling ? 'rolling' : ''}`}>
+            <div data-stn-part="card" class={`stm-fate-solo-card ${rolling ? 'rolling' : ''}`}>
               <div class="stm-fate-solo-cover">
                 <img src={soloPortrait} alt={focused.name} />
               </div>
@@ -343,7 +352,7 @@ export default function GachaDialog() {
           <footer class="stm-fate-foot">
             <button
               type="button"
-              class="stm-fate-btn secondary"
+              class="stm-fate-btn secondary" data-stn-action="secondary"
               disabled={!candidates.length || rolling}
               onClick={() => dealCards()}
             >
@@ -355,7 +364,7 @@ export default function GachaDialog() {
               <>
                 <button
                   type="button"
-                  class="stm-fate-btn secondary"
+                  class="stm-fate-btn secondary" data-stn-action="secondary"
                   disabled={rolling}
                   onClick={() => {
                     const av = focused.key.slice(2);
@@ -369,7 +378,7 @@ export default function GachaDialog() {
 
                 <button
                   type="button"
-                  class="stm-fate-btn primary"
+                  class="stm-fate-btn primary" data-stn-action="primary"
                   disabled={rolling}
                   onClick={() => {
                     const target = focused;

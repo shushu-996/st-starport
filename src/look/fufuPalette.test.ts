@@ -58,6 +58,19 @@ it('reuses the paper edge geometry, changing only the palette',()=>{
  expect(noteArt('none','sage','punch')).toBe('');
 });
 
+it('keeps five original ink drawings and tints each extra paper with its own pen',()=>{
+ const raw='url("data:image/svg+xml;base64,'+btoa('<svg><path stroke="#365982" d="M1 1L3 3"/></svg>')+'")';
+ for(const part of ['chalk','quietframe','inkframe','line'] as const){
+  const paths=Object.keys(papers).map(id=>noteArt(raw,id,part)).filter(Boolean);
+  expect(new Set(paths).size).toBe(7);
+  for(const painted of paths){
+   const svg=atob(painted.split(',')[1].slice(0,-2));
+   expect(svg).toContain('d="M1 1L3 3"');
+   expect(svg).not.toContain('#365982');
+  }
+ }
+});
+
 it('keeps both pen lines of the action strip without its old solid night fill',()=>{
  const raw='url("data:image/svg+xml;base64,'+btoa('<svg><path fill="#25334c" stroke="#bed8fa"/><path fill="none" stroke="#bed8fa"/></svg>')+'")';
  for(const id of Object.keys(papers)){

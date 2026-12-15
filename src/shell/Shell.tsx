@@ -2,6 +2,8 @@ import { watchCompactViewport, compactViewport } from '../core/paperViewport';
 import { pet } from '../look/fufuPet';
 import { fufuActive } from '../look/storePolicy';
 import { SideChoices } from '../ui/SideChoices';
+import { usePickerViewport } from '../ui/PickerSheet';
+import type { ComponentChildren } from 'preact';
 /**
  * 三栏外壳：左栏（全局设定 + 最近的聊天）+ 中间顶部导航条 + 右侧聊天工具箱。
  * 手机（≤ 1000px，body.stn-compact）：同一套东西换个排法——左栏变成 ☰ 打开的抽屉，
@@ -655,6 +657,12 @@ function DrawerInput({ query, commit }: { query: string; commit: (value: string)
     }} />;
 }
 
+// Preserve the original child structure for other themes. The illustrated
+// drawer needs a scrollable middle when its artwork is taller than the screen.
+function LeftBody({ children }: { children: ComponentChildren }) {
+  return compact.value && fufuActive.value ? <div class="stn-left-main">{children}</div> : <>{children}</>;
+}
+
 function LeftColumn() {
   void charsTick.value;
   const [q, setQ] = useState('');
@@ -662,6 +670,8 @@ function LeftColumn() {
   const phone = compact.value;
   const query = q.trim();
   const visible = !phone || navOpen.value;
+  const drawer = useRef<HTMLElement>(null);
+  usePickerViewport(drawer, phone && visible && fufuActive.value);
   const searching = !!query && visible;
   const [warm, setWarm] = useState(false);
   useEffect(() => {
@@ -684,7 +694,7 @@ function LeftColumn() {
   };
 
   return (
-    <aside class="stn-left stm-left-sidebar" aria-label={`${APP_NAME}导航栏`} onClickCapture={autoClose}>
+    <aside ref={drawer} class="stn-left stm-left-sidebar" aria-label={`${APP_NAME}导航栏`} onClickCapture={autoClose}>
       <div class="stn-left-head stm-left-head">
         <div class="stn-left-brand">
           <button type="button" class="stn-brand stm-brand" data-stn-hub="port" title="回到角色书架" onClick={() => { goHome(); if (phone) setNavOpen(false); }}>
@@ -709,57 +719,59 @@ function LeftColumn() {
         </div>
       </div>
 
-      <div class="stm-left-search-wrap">
-        <label class="stn-search stm-left-search">
-          <i class="fa-solid fa-magnifying-glass" />
-          <DrawerInput query={q} commit={setQ} />
-        </label>
-      </div>
+      <LeftBody>
+        <div class="stm-left-search-wrap">
+          <label class="stn-search stm-left-search">
+            <i class="fa-solid fa-magnifying-glass" />
+            <DrawerInput query={q} commit={setQ} />
+          </label>
+        </div>
 
-      {searching ? (Results
-        ? <Results query={query} onDone={() => { setQ(''); if (phone) setNavOpen(false); }} />
-        : <div class="stn-recent">{error ? <button type="button" onClick={retry}>重新载入搜索</button> : '正在加载搜索…'}</div>
-      ) : <>
-      {/* 书架主入口 + 随机抽卡 */}
-      <nav class="stm-left-nav stm-master-nav" aria-label="角色书架">
-        <div class={`stm-master-shelf-row ${homeActive.value && !sheetOpen.value ? 'active' : ''}`}>
-          <button
-            type="button"
-            class="stm-left-nav-item stm-master-shelf-main"
-            onClick={() => { goHome(); if (phone) setNavOpen(false); }}
-          >
-            <i class="fa-solid fa-book-open fa-fw stm-left-nav-icon" aria-hidden="true" />
-            <span class="stm-left-nav-label">角色书架</span>
-            {charTotal > 0 && <small class="stm-left-nav-count">{charTotal}</small>}
-          </button>
-          <span class="ff-pen-slot" />
-          {charTotal > 1 && (
+        {searching ? (Results
+          ? <Results query={query} onDone={() => { setQ(''); if (phone) setNavOpen(false); }} />
+          : <div class="stn-recent">{error ? <button type="button" onClick={retry}>重新载入搜索</button> : '正在加载搜索…'}</div>
+        ) : <>
+        {/* 书架主入口 + 随机抽卡 */}
+        <nav class="stm-left-nav stm-master-nav" aria-label="角色书架">
+          <div class={`stm-master-shelf-row ${homeActive.value && !sheetOpen.value ? 'active' : ''}`}>
             <button
               type="button"
-              class="stm-gacha-chip"
-              title="随机抽一张角色卡"
-              onClick={(e) => { e.stopPropagation(); openGacha(); if (phone) setNavOpen(false); }}
+              class="stm-left-nav-item stm-master-shelf-main"
+              onClick={() => { goHome(); if (phone) setNavOpen(false); }}
             >
-              <i class="fa-solid fa-dice-five" aria-hidden="true" />
-              <span>抽卡</span>
+              <i class="fa-solid fa-book-open fa-fw stm-left-nav-icon" aria-hidden="true" />
+              <span class="stm-left-nav-label">角色书架</span>
+              {charTotal > 0 && <small class="stm-left-nav-count">{charTotal}</small>}
             </button>
-          )}
+            <span class="ff-pen-slot" />
+            {charTotal > 1 && (
+              <button
+                type="button"
+                class="stm-gacha-chip"
+                title="随机抽一张角色卡"
+                onClick={(e) => { e.stopPropagation(); openGacha(); if (phone) setNavOpen(false); }}
+              >
+                <i class="fa-solid fa-dice-five" aria-hidden="true" />
+                <span>抽卡</span>
+              </button>
+            )}
+          </div>
+        </nav>
+
+        {/* 第一层级精选 2×4 无框总控（5 个核心顶栏面板 + 美化、正则和星航台） */}
+        <TavernTopBarDock onAction={() => { if (phone) setNavOpen(false); }} />
+
+        <div class="stm-left-sec-head" role="tablist" aria-label="列表切换">
+          <span class="stm-left-sec-title">{leftMode.value === 'chats' ? '最近对话' : '新导入角色'}</span>
+          <div class="stm-left-mode-pills">
+            <button type="button" role="tab" class={leftMode.value === 'chats' ? 'active' : ''} aria-selected={leftMode.value === 'chats'} onClick={() => setLeftMode('chats')}>对话</button>
+            <button type="button" role="tab" class={leftMode.value === 'added' ? 'active' : ''} aria-selected={leftMode.value === 'added'} onClick={() => setLeftMode('added')}>新卡</button>
+          </div>
         </div>
-      </nav>
 
-      {/* 第一层级精选 2×4 无框总控（5 个核心顶栏面板 + 美化、正则和星航台） */}
-      <TavernTopBarDock onAction={() => { if (phone) setNavOpen(false); }} />
-
-      <div class="stm-left-sec-head" role="tablist" aria-label="列表切换">
-        <span class="stm-left-sec-title">{leftMode.value === 'chats' ? '最近对话' : '新导入角色'}</span>
-        <div class="stm-left-mode-pills">
-          <button type="button" role="tab" class={leftMode.value === 'chats' ? 'active' : ''} aria-selected={leftMode.value === 'chats'} onClick={() => setLeftMode('chats')}>对话</button>
-          <button type="button" role="tab" class={leftMode.value === 'added' ? 'active' : ''} aria-selected={leftMode.value === 'added'} onClick={() => setLeftMode('added')}>新卡</button>
-        </div>
-      </div>
-
-      {leftMode.value === 'chats' ? <ChatList q="" /> : <AddedList q="" />}
-      </>}
+        {leftMode.value === 'chats' ? <ChatList q="" /> : <AddedList q="" />}
+        </>}
+      </LeftBody>
 
       <div class="stn-left-foot">
         <button type="button" class="stn-foot-btn" title="和酒馆助手临时聊几句，不会保存" onClick={openTemporaryChat}>

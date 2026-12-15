@@ -83,7 +83,7 @@ export function MemoryModuleSettings({cfg, placement, seam}: {
               {!custom && <small>{paused ? '仅剧情与伏笔模式下暂停发送' : notes[key]}</small>}
               {custom && partialTimeline && <small>{placement.coversState?'近期事件':'长期纪要'}由宏放置</small>}
             </span>
-            {custom && (adjustable ? <button type="button" class="mem-position-btn"
+            {custom && (adjustable ? <button type="button" class="mem-position-btn" data-stn-action="choice"
               aria-label={name+'的位置 · '+label} aria-expanded={editing===key}
               onClick={()=>setEditing(editing===key?null:key)}>{label}<MemoryIcon name="right"/></button>
               : <small>{!enabled ? paused?'已暂停':'不发送' : locked?'按宏位置':'聊天记录前'}</small>)}

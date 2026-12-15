@@ -44,27 +44,41 @@
 @keyframes stmFufuDoze{0%,100%{transform:translateY(1px);opacity:.24}45%{transform:translateY(-4px);opacity:1}}
 @keyframes stmFufuRoll{from{transform:translateX(-6px) rotate(-35deg)}to{transform:translateX(14px) rotate(76deg)}}
 @keyframes stmFufuThread{from{transform:scaleX(.9)}to{transform:scaleX(.31)}}
-@media(max-height:500px){html[data-stm-fufu] #send_form #nonQRFormItems .stm-fufu-zzz{display:none!important}}
 @media(prefers-reduced-motion:reduce){
  html[data-stm-fufu] body.stn-shell.stn-compact #send_form .stm-fufu-zzz i{animation:none}
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{animation:none!important;clip-path:none}
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{display:none!important}
 }
 
-/* Draw the texture once under the scrolling chat and stationary composer.
-   Leave the last line readable at the end of the scroll area. */
+/* Only the paper slip takes space under #chat. The pet overlaps the scroll
+   area without a painted band, and the last line can scroll past its ears. */
 @media(max-width:1440px){
+ html[data-stm-fufu] body.stn-shell.stn-compact{
+  --ff-pet-width:clamp(95px,30.7vw,126px);
+  --ff-pet-clearance:calc(var(--ff-pet-width) * .42 + 8px);
+  @media(max-height:500px){--ff-pet-width:clamp(68px,23dvh,98px)}
+  & #sheld #form_sheld,& #sheld #send_form{
+   overflow:visible!important;border:none!important;box-shadow:none!important;
+   background:transparent!important;backdrop-filter:none!important;
+  }
+  & #sheld #send_form{
+   --ff-size:var(--ff-pet-width);
+   & #nonQRFormItems:has(#send_textarea){
+    margin-top:0!important;
+    &::after{display:block!important;pointer-events:none}
+   }
+  }
+  /* A visible native footer comes before the composer. Give it the same
+     scroll clearance as the final message, without adding a fixed overlay. */
+  & #form_sheld>:is(#dialogue_del_mes,#current_chat_tools_panel){margin-bottom:var(--ff-pet-clearance)!important}
+  & #sheld #chat{
+   scroll-padding-bottom:var(--ff-pet-clearance);
+   &::after{content:"";display:block;flex:0 0 var(--ff-pet-clearance);pointer-events:none}
+  }
+ }
  html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout{
   --ff-note:color-mix(in srgb,#fff 96%,var(--accent-pen));
   --ff-ruling:color-mix(in srgb,var(--accent-pen) 19%,transparent);
-  & #sheld #form_sheld{
-   margin-top:0!important;
-   &::before{
-    content:"";position:absolute;left:0;right:0;top:-13px;height:14px;pointer-events:none;
-    background:var(--ff-page);mask-image:linear-gradient(to bottom,transparent,black);
-   }
-  }
-  & #sheld #chat::after{content:"";flex:0 0 14px;pointer-events:none}
   & #chat .mes details:is(.mes_reasoning_details,.custom-stn-think):not(:has(.reasoning_edit_textarea)){
    background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--ff-stock),var(--ff-note)!important;
    background-blend-mode:normal,normal,normal!important;
@@ -77,7 +91,7 @@
   }
  }
  html[data-stm-fufu][data-fufu-ink="月夜蓝"] body.stn-shell.stn-compact.stn-mes-layout{
-  --ff-note:color-mix(in srgb,var(--ff-paper-tone) 94%,var(--ff-ink));
+  --ff-note:color-mix(in srgb,var(--ff-paper-tone) 97%,var(--ff-ink));
   --ff-ruling:color-mix(in srgb,var(--ff-ink) 12%,transparent);
   & #chat .mes .mes_block>.stn-mes-meta{background:none!important;box-shadow:none!important;border:0!important;width:100%}
   & :is(#sheld,.ff-feed){background:var(--ff-page)!important}

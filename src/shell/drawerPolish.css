@@ -392,13 +392,13 @@ body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_men
 }
 
 body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):is(.fa, .fas, .fa-solid) {
-  font-family: "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
+  font-family: var(--fa-style-family-classic, "Font Awesome 6 Free"), "Font Awesome 5 Free" !important;
   font-weight: 900 !important;
   font-size: 13px;
 }
 
 body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):is(.far, .fa-regular) {
-  font-family: "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
+  font-family: var(--fa-style-family-classic, "Font Awesome 6 Free"), "Font Awesome 5 Free" !important;
   font-weight: 400 !important;
   font-size: 13px;
 }

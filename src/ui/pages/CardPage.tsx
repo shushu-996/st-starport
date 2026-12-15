@@ -661,7 +661,7 @@ export function CardPage({ avatar: forced, embedded, page }: { avatar?: string; 
       <CompanionTakeoverBanner />
 
       {/* 顶部竖版书封英雄卡（2:3 画幅，告别旧版方形头像 + 折叠来源条） */}
-      <section class="stm-card-hero">
+      <section class="stm-card-hero" data-stn-part="card">
         <CardHeader key={info.avatar} info={info} embedded={embedded}
           notesOpen={activeDrawer === 'notes'} onToggleNotes={() => toggleDrawer('notes')}
           descOpen={activeDrawer === 'edit'} onToggleDesc={() => toggleDrawer('edit')}
@@ -680,8 +680,8 @@ export function CardPage({ avatar: forced, embedded, page }: { avatar?: string; 
 
       {/* 第一组：核心对话配套（统一无框分组列表，无重复「全局」小药丸，点行即改） */}
       <div class="stm-insp-block">
-        <div class="stm-insp-eyebrow">核心配套</div>
-        <div class="stm-insp-surface stm-insp-core">
+        <div class="stm-insp-eyebrow" data-stn-part="group-title">核心配套</div>
+        <div class="stm-insp-surface stm-insp-core" data-stn-part="group">
           <PresetModelSection info={info} bare />
           <PersonaSetupSection info={info} bare />
           <IllustSetupRow info={info} />
@@ -693,8 +693,8 @@ export function CardPage({ avatar: forced, embedded, page }: { avatar?: string; 
 
       {/* 第二组：世界书、正则与脚本规则（收纳进同一块面板，告别多层灰盒子堆叠） */}
       <div class="stm-insp-block">
-        <div class="stm-insp-eyebrow">世界书与规则</div>
-        <div class="stm-insp-surface stm-insp-rules">
+        <div class="stm-insp-eyebrow" data-stn-part="group-title">世界书与规则</div>
+        <div class="stm-insp-surface stm-insp-rules" data-stn-part="group">
           <WorldSetupSection info={info} openWorld={(name) => openStarPortWorldbook(name, { asSheet: true })} cardBook={<CardBook info={info} />} />
           <RegexSetupSection info={info} openScoped={() => {
             if (info.isCurrent) {

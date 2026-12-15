@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.247.js",
-  "css": "dist/style-3.5.11-test.247.css",
+  "js": "dist/entry-3.5.11-test.248.js",
+  "css": "dist/style-3.5.11-test.248.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.247",
+  "version": "3.5.11-test.248",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙适配手机和平板，楼层、Token 和时间排在猫爪后。统一数字字体、通知和纸带，优化书架取景、图标点击反馈与模型插画。"
+  "stn_whats_new": "芙芙统一星忆、预设、世界书、抽卡和酒馆聊天工具的纸纹与选中标记。修复历史条黑底、键盘弹出后芙芙消失、左栏留白和侧栏图标。书架换成长卡和新插画，正文可调字号。聊天头像始终按需加载高清原图。"
 }

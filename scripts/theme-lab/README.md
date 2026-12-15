@@ -36,7 +36,7 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，另含书架、左栏、聊天、右栏、快捷栏、两个输入菜单、通知、全部模块。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 98 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
@@ -46,6 +46,21 @@ python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$O
 python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/trt" --host trt --pages chat shelf right
 python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/desktop" --mouse --sizes 1440x900 --pages chat shelf
 ```
+
+### 复查高亮、输入和清晰度
+
+`scenarios.py` 记录每个页面的入口和点击路径，`checks.py` 检查操作结果，`host.js` 和 `scenes.jsx` 只提供本地测试数据。加入新窗口时先确定它由酒馆、星港还是角色内容创建，再把一条能打开它的路径加入场景。只在隔离浏览器中使用这些夹具。
+
+```bash
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/ink" --ink frost --transitions --pages memory mem-config mem-people mem-jump mem-focus mem-placement mem-save-as presets preset-group worlds world-entry world-select order-menu usage
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/chat" --ink twilight --transitions --pages chat typing waiting history floor-edit delete-bar chat-tools commands saves save-menu backups merge left rail rail-edit gacha solo pairing rules
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/sharp" --sizes 390x844 --dpr 3 --transitions --pages shelf chat rail
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/pad" --sizes 768x1024 1180x820 --dpr 2 --transitions --pages shelf left right chat history presets worlds memory
+```
+
+- `--transitions` 会在同一页切换配色、模拟按住按钮、改变可视高度和偏移、调整排版。头像用例包括旧版关闭标记、切换版式、来源变化、原图失败、旧缓存升级、并发去重和离屏加载。查报告里的 `pressed`、`palette`、`imageCache` 和 `photos`。
+- `paper-surfaces.js` 在测试浏览器读取计算样式。报告里的 `surfaceReview` 会列出相对纸面与墨色差距超过 5% 的底色。按面积、类名和状态核实，重点看条目、筛选、数值和按钮。开关、色板与遮罩按功能保留。图片、阴影和伪元素仍须看截图，颜色扫描不会替代人工检查。
+- 高分屏比较用同一批有授权的头像、相同视口与像素倍率。对照 PNG 的实际宽度约等于视口宽度乘以 DPR。先看正常尺寸，再按屏幕原始像素查看。图像本身没有的细节无法靠放大恢复。
 
 | 检查面 | 必看的状态 |
 |---|---|

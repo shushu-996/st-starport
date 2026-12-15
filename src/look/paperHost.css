@@ -1,0 +1,252 @@
+/* Native Tavern surfaces opened from Starport. Keep portal backdrops, media
+   previews, character HTML, and the host's open/closed state untouched. */
+@media(max-width:1440px){
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+  & :is(#select_chat_popup,#top-settings-holder .drawer-content,#character_popup,#completion_prompt_manager_popup,
+    #current_chat_tools_panel,#dialogue_popup,#export_format_popup,.popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container)),.stm-catalog-sheet){
+   --SmartThemeQuoteColor:var(--page-accent);--SmartThemeEmColor:var(--page-sub);
+   --SmartThemeChatTintColor:var(--page-base);--SmartThemeBotMesBlurTintColor:var(--page-soft);
+   background:var(--page-paper)!important;color:var(--page-ink)!important;box-shadow:none!important;
+   font-family:var(--page-type)!important;text-shadow:none!important;border-color:var(--page-rule)!important;
+   & :is(.stn-sheet-head,.popup-controls,.popup-header,.stm-catalog-head){
+    color:var(--page-ink)!important;background:var(--page-paper)!important;
+    border-color:var(--page-rule)!important;box-shadow:none!important;
+   }
+   & :is(.stn-titlebar-text,.popup-body,.popup-content,.popup-controls,h3,h4,small,summary,label,button,select,textarea,input,.menu_button):not([class*="fa-"],.fa,.fas,.far){
+    font-family:var(--page-type)!important;text-shadow:none!important;
+   }
+   & :is(.inline-drawer-header,.range-block-title,.popup-body,.popup-content,.popup-controls){
+    background-color:transparent!important;color:var(--page-ink);text-shadow:none!important;
+   }
+   & :is(.inline-drawer-header,.world_entry,.standoutHeader){
+    background:var(--page-wash)!important;border-color:var(--page-rule)!important;box-shadow:none!important;
+   }
+   & :is(.menu_button,.popup-button-cancel):not(.redWarningBG,.danger,.popup-button-ok,.popup-button-close,.disabled){
+    background:var(--page-control)!important;color:var(--page-ink)!important;
+    border:var(--stn-action-border,1px dashed var(--page-dash))!important;border-radius:10px!important;filter:none!important;
+    box-shadow:none!important;text-shadow:none!important;
+   }
+   & :is(.popup-button-ok,#newChatFromManageScreenButton):not(.redWarningBG,.danger){
+    background:var(--page-primary)!important;color:white!important;
+    border-color:transparent!important;box-shadow:none!important;text-shadow:none!important;
+   }
+   & :is(.popup-button-close,.stn-titlebar-x,.stn-chat-more,.stm-catalog-star,.stn-icon-btn){
+    color:var(--page-ink);background:transparent!important;box-shadow:none!important;text-shadow:none!important;
+   }
+   & :is(input.text_pole,textarea.text_pole,select.text_pole,textarea.popup-input,select:not([multiple])):not([type=search],[type=range],[type=checkbox],[type=color]){
+    color:var(--page-ink)!important;background:var(--page-control)!important;
+    border-color:var(--page-dash)!important;box-shadow:none!important;
+   }
+   & :is(input[type=search],#select_chat_search){
+    box-sizing:border-box;background:var(--page-search)!important;color:var(--page-ink)!important;
+    padding:4px 14px 4px 34px!important;border:none!important;border-radius:20px!important;
+    min-height:37px!important;min-width:0;box-shadow:none!important;font-size:16px!important;
+   }
+   & :is(input,textarea)::placeholder{color:var(--page-sub)!important;opacity:.9}
+   & :is(input,textarea,button,select,.menu_button):focus-visible{outline:1px dashed var(--page-accent)!important;outline-offset:1px}
+   & :is(input[type=checkbox],input[type=radio]){accent-color:var(--page-accent)}
+  }
+  & .popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container)){
+   border:1px solid var(--page-rule)!important;border-radius:16px;box-shadow:0 6px 25px #14213224!important;
+   & .popup-controls{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-block:8px}
+   & :is(.popup-button-cancel,.popup-button-ok){min-height:34px;padding-inline:12px}
+  }
+
+  /* Native chat controls live outside both the popup stack and message HTML.
+     Keep order, the host's click target, visibility and destructive actions. */
+  & #chat>#show_more_messages{
+   color:var(--page-ink)!important;-webkit-text-fill-color:currentColor!important;
+   background:var(--page-control)!important;border:1px solid var(--page-rule)!important;
+   border-image:var(--page-focus-outline)!important;border-radius:13px;
+   text-shadow:none!important;box-shadow:none!important;outline:none;filter:none!important;
+   font:500 clamp(13px,3.6vw,15px)/1.5 var(--page-type)!important;
+   max-width:calc(100% - 14px);min-height:38px;box-sizing:border-box;
+   white-space:normal;text-wrap:balance;padding:8px 12px;-webkit-tap-highlight-color:transparent;
+   &:is(:hover,:active){color:var(--page-accent)!important}
+   &:focus-visible{outline:1px dashed var(--page-accent);outline-offset:2px}
+  }
+  & #chat>.mes>.mes_block{
+   &>.stn-edit-bar{
+    background:var(--page-paper)!important;border-bottom:1px dashed var(--page-rule)!important;
+    & button{font-family:var(--page-type)!important;text-shadow:none!important}
+    & :is(.stn-edit-cancel,.stn-edit-more){color:var(--page-ink)!important;background:none!important;border:0!important}
+    & .stn-edit-save{background:var(--page-primary)!important;color:#fff!important;box-shadow:none!important}
+   }
+   & :is(textarea.edit_textarea,textarea.reasoning_edit_textarea){
+    background:var(--page-control)!important;border:1px dashed var(--page-dash)!important;
+    color:var(--page-ink)!important;caret-color:var(--page-accent);
+    font:400 var(--stn-chat-font-size,18px)/var(--stn-chat-line-height,1.68) var(--page-type)!important;
+    border-radius:10px;box-shadow:none!important;text-shadow:none!important;
+   }
+  }
+  & #dialogue_del_mes{
+   background:var(--page-paper)!important;
+   & .menu_button{
+    background:var(--page-control)!important;color:var(--page-ink)!important;
+    font:500 15px/1.5 var(--page-type)!important;padding:7px 16px;box-shadow:none!important;text-shadow:none!important;
+    border:1px dashed var(--page-dash)!important;border-radius:11px;filter:none!important;
+   }
+   & #dialogue_del_mes_ok{color:light-dark(#9c3043,#ffb1ba)!important;border-color:currentColor!important}
+  }
+  & #current_chat_tools_panel{
+   max-height:52dvh;overflow-y:auto;overscroll-behavior:contain;
+   & #current_chat_tools_query{min-width:min(12em,100%);max-width:100%}
+   & :is(#current_chat_tools_insert_role,#current_chat_tools_insert_at,#current_chat_tools_insert_text){
+    min-width:0;min-height:32px;max-width:100%;padding-inline:7px;box-sizing:border-box;
+   }
+   & .flex-container{gap:5px}
+   @media(max-width:599px){
+    &>.flex-container{
+     display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+     & .chat_tools_button{width:auto!important;padding-inline:3px!important;margin:0;justify-content:center;gap:3px;font-size:13px}
+     &:has(>#current_chat_tools_hide),&:has(>#current_chat_tools_insert_role){grid-template-columns:repeat(2,minmax(0,1fr))}
+     & :is(#current_chat_tools_query,#current_chat_tools_insert_text){grid-column:1/-1;width:100%}
+     & :is(#current_chat_tools_insert_role,#current_chat_tools_insert_at){width:100%;grid-row:1}
+     & #current_chat_tools_insert_text{grid-row:2}
+    }
+   }
+   &>*{flex-shrink:0;min-width:0}
+   & .chat_tools_button{font-size:14px;min-height:32px}
+   & #current_chat_tools_delete{color:light-dark(#9c3043,#ffb1ba)!important}
+   & :is(#current_chat_tools_status,.current_chat_tools_list_meta){color:var(--page-sub)!important}
+   & .current_chat_tools_list_item{
+    min-width:0;background:none!important;box-shadow:none!important;color:var(--page-ink);
+    border:1px solid transparent;border-bottom:1px dashed var(--page-rule);
+    &>:not(input){min-width:0}
+    &.selected,&.active{background:var(--page-control)!important;outline:none;
+     border-color:var(--page-rule);border-image:var(--page-focus-outline)}
+    &:focus-visible{outline:1px dashed var(--page-accent)}
+   }
+  }
+  & #chat>.mes.chat_tools_match_active{
+   background-color:var(--page-field)!important;
+   &>.mes_block{border-left-color:var(--page-accent)!important}
+  }
+  /* Command completions are body portals. Scope the palette to the host
+     list and help surface, keeping code/argument syntax and icons intact. */
+  & :is(.autoComplete-wrap>.autoComplete,.autoComplete-detailsWrap>.autoComplete-details){
+   --ac-style-color-border:var(--page-rule);--ac-style-color-background:var(--page-base);
+   --ac-style-color-text:var(--page-ink);--ac-style-color-matchedText:var(--page-accent);
+   --ac-style-color-selectedBackground:var(--page-hover);--ac-style-color-selectedText:var(--page-ink);
+   --ac-style-color-notSelectableBackground:var(--page-soft);--ac-style-color-notSelectableText:var(--page-faint);
+   --ac-style-color-hoveredBackground:var(--page-field);--ac-style-color-hoveredText:var(--page-ink);
+   --ac-style-color-cmd:var(--page-accent);--ac-style-color-argName:var(--page-sub);--ac-style-color-type:var(--page-sub);
+   color-scheme:var(--stn-scheme,light);background:var(--page-paper)!important;color:var(--page-ink)!important;
+   border:1px solid var(--page-rule)!important;border-radius:12px;text-shadow:none!important;
+   & .item.selected>.specs{box-shadow:inset 2px 0 0 var(--page-accent)}
+   & .item> :is(.specs,.help){padding:4px 10px}
+  }
+  & #top-settings-holder .drawer-content .tags_inline .tag:not([style*="background"]){
+   border:1px dashed var(--page-rule);border-radius:9px;box-shadow:none!important;
+   background:var(--page-control)!important;color:var(--page-sub)!important;
+  }
+  & #top-settings-holder .drawer-content{
+   --stm-dw-field:var(--page-soft);--stm-dw-card:var(--page-base);--stm-dw-card-h:var(--page-hover);
+   & :is(#range_block_openai,#openai_api-presets,.range-block-counter input,.inline-drawer,.select2-selection){
+    background:var(--page-control)!important;box-shadow:none!important;border-color:var(--page-rule)!important;
+   }
+  }
+
+  /* The archive is a separate div on both hosts. The backup list, when
+     present, is a sibling of the chat list and has its own scroll range. */
+  & #select_chat_popup{
+   box-sizing:border-box;align-items:stretch!important;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))!important;
+   &>.stn-chats-head{
+    flex:none;border-bottom:1px dashed var(--page-rule);margin-bottom:10px;
+    padding-top:max(10px,env(safe-area-inset-top,0px));
+   }
+   &>.stn-chats-head .stn-titlebar-text{background:var(--page-highlight);padding-bottom:4px}
+   &>[name=selectChatPopupHeader]{
+    flex:none;display:flex;gap:7px!important;justify-content:space-between!important;
+    & #select_chat_import:has(>form:only-child){position:absolute;width:0;height:0}
+    & .menu_button{
+     min-width:max-content;min-height:36px;flex:1 1 auto;padding:0 8px!important;
+     gap:4px;font:14px/1.25 var(--page-type)!important;white-space:nowrap;
+    }
+    & #select_chat_search{flex:1 0 100%!important;width:100%;margin-block:3px!important}
+   }
+   & #select_chat_div{
+    min-height:0;overscroll-behavior:contain;background:transparent!important;scrollbar-color:var(--page-rule) transparent;
+    & hr{display:none}
+    & .select_chat_block{
+     margin-block:0;padding:14px 9px 12px 12px;background:none!important;
+     border:0;border-bottom:1px dashed var(--page-rule);border-radius:0;
+    }
+    & .select_chat_block:is([highlight],.stm-branch-pinned){
+     background:var(--page-wash)!important;border:1px solid var(--page-rule);border-image:var(--page-outline);
+     border-radius:11px;margin-block:5px;
+    }
+    & .select_chat_block[highlight] .stm-chat-title-main{
+     background:var(--page-highlight);padding-bottom:3px;
+    }
+    & .select_chat_block[highlight] .stm-chat-title-view::before{
+     content:var(--stn-bookmark-content,none);width:14px;height:22px;flex:none;
+     align-self:flex-start;background:var(--stn-bookmark,none);clip-path:var(--stn-bookmark-shape,none);
+    }
+    & :is(.stm-chat-title-main,.select_chat_block_filename){font:600 16px/1.4 var(--page-type);color:var(--page-ink)}
+    & :is(.stm-chat-title-orig,.stn-chat-meta,.select_chat_block_mes){color:var(--page-sub);text-shadow:none;opacity:1}
+    & .stn-chat-more{opacity:1;color:var(--page-sub);margin-block:-7px;min-width:36px}
+    & .select_chat_block:focus-within{outline:1px dashed var(--page-accent);outline-offset:-2px}
+   }
+   & .chatBackupsList{
+    background:var(--page-wash)!important;color:var(--page-ink);border-color:var(--page-rule);
+    &.open{min-height:0;max-height:34dvh;overflow-y:auto;overscroll-behavior:contain;
+     flex:0 0 auto;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;border:1px dashed var(--page-rule);border-radius:12px}
+    & .chatBackupsListToolbar{color:var(--page-accent);font-weight:600;margin-bottom:5px}
+    & .chatBackupsListItem{padding-block:6px;border-top:1px dashed var(--page-rule)}
+    & .chatBackupsListItemInfo{font-size:13px}
+    & :is(.chatBackupsListItem,.chatBackupsListToolbar){background:transparent!important;border-color:var(--page-rule);flex-wrap:wrap}
+    & .chatBackupsListItemName{overflow-wrap:anywhere}
+    & :is(.chatBackupsListItemInfo,.chatBackupsListEmpty){color:var(--page-sub)}
+    & .right_menu_button{color:var(--page-accent);text-shadow:none;opacity:1}
+    & .fa-trash{color:var(--stnd-danger,#c34b55)}
+   }
+   @media(max-width:445px){
+    &>[name=selectChatPopupHeader]:has(#merge_chats_button) .menu_button{flex:1 1 44%}
+   }
+   @media(max-height:475px){
+    overflow-y:auto!important;overscroll-behavior:contain;
+    & #select_chat_div{height:auto;flex:none;overflow:visible}
+   }
+  }
+  /* Luker's merge and split editors start with a 480px minimum width. */
+  & .popup:has(.cms-dialog,.cms-picker){
+   max-width:calc(100dvw - 20px)!important;min-width:0!important;box-sizing:border-box;
+   & .popup-content{padding-inline:3px;overflow-y:auto}
+   & .cms-dialog h3{width:fit-content;background:var(--page-highlight);padding-bottom:4px}
+   & .cms-segments-list{border:none;background:transparent}
+   & .cms-segment-row .cms-segment-row-main .cms-remove{padding:0;min-width:26px}
+   & .cms-dialog .cms-range-track{margin-block:4px}
+   & .cms-dialog .cms-range-track .included{background:color-mix(in srgb,var(--page-accent) 50%,transparent);border-radius:2px}
+   & .popup-controls .menu_button{min-width:78px}
+   & .popup-controls .popup-button-ok{order:2}
+   & :is(.cms-dialog,.cms-picker){width:100%;min-width:0;box-sizing:border-box;text-align:left}
+   & :is(.cms-field,.cms-footer-bar,.cms-segment-row-trim,.cms-split-segment-row){flex-wrap:wrap;gap:6px}
+   & :is(.cms-target-name,.cms-split-segment-name){min-width:6em;flex:1 1 10em}
+   & :is(.cms-segment-row,.cms-pick-row:has(:checked),.cms-notice){
+    background:var(--page-wash)!important;border:1px dashed var(--page-rule);border-radius:10px;padding:7px;
+   }
+   & :is(.cms-segment-count,.cms-pick-count){font-family:var(--page-type);color:var(--page-sub);opacity:1}
+   & :is(.cms-range-track,.cms-split-track){background:var(--page-field);min-width:0}
+   & .cms-track-cell{min-width:0!important}
+   & .cms-segment-row-main{grid-template-columns:16px 18px minmax(0,1fr) auto 28px}
+   & .cms-range-track{grid-area:2 / 1 / 3 / -1}
+   & .cms-segment-row-trim{padding-left:0}
+  }
+  & .stm-catalog-sheet{
+   & .stm-catalog-floor-tag{background:none!important;color:var(--page-accent)!important}
+   & .stm-catalog-title-row{flex-wrap:wrap}
+   & .stm-catalog-head{border-bottom:1px dashed var(--page-rule)}
+   & .stm-catalog-head .stm-pill{background:none;color:var(--page-ink);border:1px dashed var(--page-rule)}
+   & .stm-catalog-head .stm-pill.active{background:var(--page-primary);border-color:transparent;color:white}
+   & .stm-catalog-head .stn-muted{opacity:1;color:var(--page-sub);font-size:13px}
+   & .stm-catalog-title-row b{background:var(--page-highlight);padding-bottom:3px}
+   & .stm-catalog-title-row b i.fa-book-bookmark{width:23px;height:23px;background:var(--stn-catalog-icon,none) center/contain no-repeat}
+   & .stm-catalog-title-row b i.fa-book-bookmark::before{visibility:var(--stn-native-hub,visible)}
+   & .stm-catalog-star:not(.on){border:1px dashed var(--page-rule);color:var(--page-accent)}
+   & .stm-catalog-item{background:none;border:0;border-bottom:1px dashed var(--page-rule);border-radius:0}
+   & .stm-catalog-item.is-bookmarked{background:var(--page-wash);border:1px solid var(--page-rule);border-radius:10px}
+   & .stm-catalog-star.on{color:var(--page-accent)!important}
+  }
+ }
+}

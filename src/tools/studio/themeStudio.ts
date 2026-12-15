@@ -94,7 +94,7 @@ export const studioTypo = signal<TypographyConfig>({ ...DEFAULT_TYPOGRAPHY });
 import { pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
   const cfg=normalizeBigAvatarConfig(studioBigAvatar.value);
-  return pauseAvatars.value ? {...cfg,mode:'off' as const,autoFitExternal:false,hiResExternal:false,externalScale:100,focusY:50} : cfg;
+  return pauseAvatars.value ? {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50} : cfg;
 }
 export const studioBigAvatar = signal<BigAvatarConfig>({ ...DEFAULT_BIG_AVATAR });
 export const studioMaterialLab = signal<MaterialLabConfig>({ ...DEFAULT_MATERIAL_LAB });
@@ -212,6 +212,13 @@ function syncChatSoftBreakIndents(enabled: boolean): void {
 }
 
 export function applyFontsAndTypoToDom(): void {
+  applyReadingStyle();
+  applyBigAvatarToDom();
+}
+
+// A type slider can fire on every frame. Keep the portrait layout, image
+// requests and existing soft-break markers stable during those previews.
+function applyReadingStyle(): void {
   const fontRec = studioFonts.value.find((f) => f.id === activeFontId.value) ?? null;
   const linkEl = document.getElementById('stm-studio-font-link') as HTMLLinkElement | null;
   let faceCss = '';
@@ -252,11 +259,9 @@ export function applyFontsAndTypoToDom(): void {
     fontFamily: fontRec ? fontRec.family : '',
   });
   ensureStyleTag('stm-studio-font-style').textContent = `${faceCss}${typoCss}`;
-  syncChatSoftBreakIndents(Boolean(studioTypo.value.firstLineIndent));
-  applyBigAvatarToDom();
+  const indent = Boolean(studioTypo.value.firstLineIndent);
+  if (indent !== !!brIndentMo) syncChatSoftBreakIndents(indent);
 }
-
-let avatarHiResMo: MutationObserver | null = null;
 
 function syncMesWatermarkVar(img: HTMLImageElement, url: string): void {
   const mes = img.closest<HTMLElement>('#chat .mes');
@@ -265,105 +270,100 @@ function syncMesWatermarkVar(img: HTMLImageElement, url: string): void {
   mes.style.setProperty('--stm-mes-avatar', `url("${safe}")`);
 }
 
-function upgradeSingleAvatarImg(img: HTMLImageElement): void {
-  const rawSrc = img.getAttribute('src') ?? '';
-  if (img.dataset.stmHiFailed === '1') {
-    syncMesWatermarkVar(img, rawSrc);
-    return;
+// Quality belongs to the photo, not the layout. In particular, a theme may
+// hide the native img and use the watermark instead. Observe the floor, and
+// re-read its current image on entry so a rotation cannot be overwritten.
+let visiblePhotos: { chat: HTMLElement; stop: () => void } | undefined;
+const avatarSelector = '.mesAvatarWrapper .avatar img:not(.mes_text *)';
+const portraitFloor = '#chat > .mes:not(.smallSysMes,[type]:not([type=""]))';
+
+function watchChatPhotos(chat: HTMLElement): () => void {
+  const photos = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries, observer) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      const img = target.querySelector<HTMLImageElement>(avatarSelector);
+      if (img) queue(img, true);
+    }
+  }, { root: chat, rootMargin: '80px' });
+
+  function queue(img: HTMLImageElement, visible = false) {
+    const floor = img.closest(portraitFloor);
+    if (!floor || floor.parentElement !== chat) return;
+    const src = img.getAttribute('src') ?? '';
+    const failed = img.dataset.stmHiFailed && src === img.dataset.stmThumbSrc;
+    const original = !failed && !img.srcset && img.src.startsWith(location.origin + '/')
+      ? resolveHighResAvatarUrl(img.src) : null;
+    if (!original) {
+      syncMesWatermarkVar(img, img.srcset && img.currentSrc ? img.currentSrc : src);
+      return;
+    }
+    if (photos && !visible) {
+      photos.observe(floor);
+      return;
+    }
+    delete img.dataset.stmHiFailed;
+    img.dataset.stmThumbSrc = src;
+    img.src = original;
+    syncMesWatermarkVar(img, original);
   }
-  const hiUrl = resolveHighResAvatarUrl(rawSrc);
-  if (!hiUrl) {
-    syncMesWatermarkVar(img, rawSrc);
-    return;
+  function onError({ target }: Event) {
+    if (!(target instanceof HTMLImageElement) || !target.matches(avatarSelector) || target.srcset) return;
+    const thumb = target.dataset.stmThumbSrc;
+    // A host may not have made the thumbnail yet. Try the original once.
+    if (target.src.includes('/thumbnail?')) {
+      queue(target);
+      return;
+    }
+    // A replacement made by avatar rotation always wins over a late error.
+    if (!thumb || target.getAttribute('src') !== resolveHighResAvatarUrl(new URL(thumb, document.baseURI).href)) return;
+    target.dataset.stmHiFailed = '1';
+    target.src = thumb;
+    syncMesWatermarkVar(target, thumb);
   }
-  img.dataset.stmThumbSrc = rawSrc;
-  if (!img.dataset.stmHiErrBound) {
-    img.dataset.stmHiErrBound = '1';
-    img.addEventListener('error', () => {
-      const thumb = img.dataset.stmThumbSrc;
-      if (thumb && img.getAttribute('src') !== thumb) {
-        img.dataset.stmHiFailed = '1';
-        img.src = thumb;
-        syncMesWatermarkVar(img, thumb);
-      }
-    });
+  function scan(floor: Element) {
+    if (!floor.matches(portraitFloor)) return;
+    const img = floor.querySelector<HTMLImageElement>(avatarSelector);
+    if (img) queue(img);
   }
-  img.src = hiUrl;
-  syncMesWatermarkVar(img, hiUrl);
+  // A delegated load handles source changes. Only watch direct children for
+  // cached/detached history nodes, never the streaming message body.
+  const loaded = ({ target }: Event) => {
+    if (target instanceof HTMLImageElement && target.matches(avatarSelector)) queue(target);
+  };
+  const floors = new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.removedNodes) if (node instanceof Element) photos?.unobserve(node);
+      for (const node of record.addedNodes) if (node instanceof Element) scan(node);
+    }
+  });
+  floors.observe(chat, { childList: true });
+  chat.addEventListener('load', loaded, true);
+  chat.addEventListener('error', onError, true);
+  for (const floor of chat.children) scan(floor);
+  return () => {
+    floors.disconnect();
+    chat.removeEventListener('load', loaded, true);
+    chat.removeEventListener('error', onError, true);
+    photos?.disconnect();
+  };
 }
 
 let chatRetryTimer: number | null = null;
 
-function syncHighResChatAvatars(enabled: boolean): void {
+function syncHighResChatAvatars(): void {
   const chat = document.getElementById('chat');
-  if (!chat) {
-    if (enabled && !chatRetryTimer) {
-      chatRetryTimer = window.setTimeout(() => {
-        chatRetryTimer = null;
-        syncHighResChatAvatars(shouldEnableHiResAvatars(runtimeAvatar()));
-      }, 800);
-    }
-    return;
+  if (chat === visiblePhotos?.chat) return;
+  visiblePhotos?.stop();
+  visiblePhotos = undefined;
+  if (chat) {
+    visiblePhotos = { chat, stop: watchChatPhotos(chat) };
+  } else if (chatRetryTimer === null) {
+    chatRetryTimer = window.setTimeout(() => {
+      chatRetryTimer = null;
+      syncHighResChatAvatars();
+    }, 800);
   }
-  if (enabled) {
-    for (const img of chat.querySelectorAll<HTMLImageElement>('.mes:not(.smallSysMes):not([type]:not([type=""])) .mesAvatarWrapper .avatar img')) {
-      upgradeSingleAvatarImg(img);
-    }
-    if (!avatarHiResMo) {
-      avatarHiResMo = new MutationObserver((records) => {
-        if (!shouldEnableHiResAvatars(runtimeAvatar())) return;
-        for (const r of records) {
-          if (r.type === 'attributes' && r.target instanceof HTMLImageElement) {
-            if (r.target.closest('#chat .mes:not(.smallSysMes):not([type]:not([type=""])) .mesAvatarWrapper .avatar')) {
-              const curSrc = r.target.getAttribute('src') ?? '';
-              if (resolveHighResAvatarUrl(curSrc)) {
-                delete r.target.dataset.stmHiFailed;
-                upgradeSingleAvatarImg(r.target);
-              }
-            }
-            } else if (r.type === 'childList') {
-            let addedMes = false;
-            for (const n of r.addedNodes) {
-              if (!(n instanceof Element)) continue;
-              if (n.classList.contains('mes') || n.querySelector('.mesAvatarWrapper')) addedMes = true;
-              if (n instanceof HTMLImageElement && n.closest('#chat .mes:not(.smallSysMes):not([type]:not([type=""])) .mesAvatarWrapper .avatar')) {
-                upgradeSingleAvatarImg(n);
-              } else {
-                for (const img of n.querySelectorAll<HTMLImageElement>('.mesAvatarWrapper .avatar img, .avatar img')) {
-                  if (img.closest('#chat .mes:not(.smallSysMes):not([type]:not([type=""])) .mesAvatarWrapper')) {
-                    upgradeSingleAvatarImg(img);
-                  }
-                }
-              }
-            }
-            if (addedMes) scheduleExternalAvatarFit(false);
-          }
-        }
-      });
-      avatarHiResMo.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
-    }
-  } else {
-    if (avatarHiResMo) {
-      avatarHiResMo.disconnect();
-      avatarHiResMo = null;
-    }
-    for (const img of chat.querySelectorAll<HTMLImageElement>('img[data-stm-thumb-src]')) {
-      const thumb = img.dataset.stmThumbSrc;
-      if (thumb) img.src = thumb;
-      delete img.dataset.stmThumbSrc;
-      delete img.dataset.stmHiFailed;
-    }
-    for (const mes of chat.querySelectorAll<HTMLElement>('.mes[style*="--stm-mes-avatar"]')) {
-      mes.style.removeProperty('--stm-mes-avatar');
-    }
-  }
-}
-
-function shouldEnableHiResAvatars(cfg: BigAvatarConfig): boolean {
-  if (cfg.mode !== 'off') return true;
-  if (!cfg.hiResExternal) return false;
-  // 使用第三方主题且开启了高清防糊（尤其是酒馆 big-avatars 大头美化）时，自动把压缩缩略图升级为无损原图
-  return !lookOn.value || document.body.classList.contains('big-avatars');
 }
 
 export function readNativeStAvatarStyle(): number {
@@ -571,7 +571,7 @@ export function applyBigAvatarToDom(): void {
     lastBigAvatarPerfKey = perfKey;
     invalidatePerfFloorHeights(estimateBigAvatarFloorHeight(cfg));
   }
-  syncHighResChatAvatars(shouldEnableHiResAvatars(cfg));
+  syncHighResChatAvatars();
   scheduleExternalAvatarFit(!cfg.autoFitExternal || cfg.mode !== 'off' || lookOn.value);
 }
 
@@ -986,7 +986,7 @@ function previewNextFrame(apply: () => void): void {
 
 export function updateStudioTypo(patch: Partial<TypographyConfig>): void {
   studioTypo.value = { ...studioTypo.value, ...patch };
-  previewNextFrame(applyFontsAndTypoToDom);
+  previewNextFrame(applyReadingStyle);
   if (typoSaveTimer) window.clearTimeout(typoSaveTimer);
   typoSaveTimer = window.setTimeout(() => { void persistTypoState(); }, 260);
 }
@@ -1359,7 +1359,7 @@ export async function installThemeStudioRuntime(): Promise<void> {
       if (et[ev]) es.on(et[ev], () => scheduleExternalAvatarFit(false));
     }
     if (et.CHAT_CHANGED) {
-      es.on(et.CHAT_CHANGED, () => { bgTick.value++; });
+      es.on(et.CHAT_CHANGED, () => { bgTick.value++; syncHighResChatAvatars(); });
     }
   }
 

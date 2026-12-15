@@ -7,23 +7,28 @@
   --page-accent:var(--stn-tint,var(--page-ink));
   --page-rule:var(--stn-edge,color-mix(in srgb,var(--page-ink) 25%,transparent));
   --page-sub:var(--stn-pencil,var(--page-ink));
-  --page-field:color-mix(in srgb,var(--page-accent) 4%,transparent);
+  --page-field:color-mix(in srgb,var(--page-accent) 2.5%,transparent);
   --page-wash:linear-gradient(var(--page-field),var(--page-field)),var(--page-paper);
   --page-type:var(--stn-hand,system-ui,sans-serif);
   --page-base:var(--stn-paper-color,#fffaf5);
-  --page-soft:var(--stn-control-color,color-mix(in srgb,var(--page-base) 95%,var(--page-accent)));
-  --page-hover:var(--stn-hover,color-mix(in srgb,var(--page-base) 90%,var(--page-accent)));
+  --page-soft:var(--stn-control-color,color-mix(in srgb,var(--page-base) 97.5%,var(--page-accent)));
+  --page-hover:var(--stn-hover,color-mix(in srgb,var(--page-base) 96%,var(--page-accent)));
   --page-faint:var(--stn-subdued,var(--page-sub));
   --page-outline:var(--stn-frame,none) 14 / 14px / 0 stretch;
+  --page-focus-outline:var(--stn-focus-frame,var(--stn-frame,none)) 14 / 14px / 0 stretch;
   --page-sticker:var(--stn-tape,none) center/contain no-repeat;
   --page-highlight:var(--stn-mark,none) left bottom/min(100%,6em) 4px no-repeat;
   --page-primary:var(--stn-brush,linear-gradient(var(--page-accent),var(--page-accent))) center/100% 100% no-repeat;
   --page-search:var(--stn-search-lens,none) 11px center/16px 16px no-repeat,var(--stn-search-frame,linear-gradient(var(--page-field),var(--page-field))) center/100% 100% no-repeat;
 
   /* Match late host palettes only inside Starport and its portals. */
-  & :is(.stn-left,.stn-nav,.stn-panel,.stn-scope,.stn-sheet,.stn-sheet-main,.stm-navb-bar,.stm-navb-row2,.stm-sheet-dock-host,.stm-home-gallery,.stn-home-gallery,.stn-asheet,.stn-menu,.stn-float-menu,.stm-drawer-sheet,.stm-gtab-drawer,.stm-gtab-cust-dialog,.stm-hub-switch-popover,.sp-compass,dialog.sp-im-sheet,.stm-navb-search-drop,.stm-nb-modal,.stm-pquick-card,.stn-menu-portal,.stm-current-sheet,.stm-fsp-overlay,.stm-modal-card,.stm-rsp-modal,.st-ps-flat-popover,.st-ps-window,.st-ps-async-dialog,.stm-api-v5,.ff-choices,#stm_pw_wardrobe_modal){
+  & :is(.stn-left,.stn-nav,.stn-panel,.stn-scope,.stn-sheet,.stn-sheet-main,.stm-navb-bar,.stm-navb-row2,.stm-sheet-dock-host,.stm-home-gallery,.stn-home-gallery,.stn-asheet,.stn-menu,.stn-float-menu,.stm-drawer-sheet,.stm-gtab-drawer,.stm-gtab-cust-dialog,.stm-hub-switch-popover,.sp-compass,dialog.sp-im-sheet,.stm-navb-search-drop,.stm-nb-modal,.stm-pquick-card,.stn-menu-portal,.stm-current-sheet,.stm-fsp-overlay,.stm-modal-card,.stm-rsp-modal,.st-ps-flat-popover,.st-ps-window,.st-ps-async-dialog,.stm-api-v5,.ff-choices,#stm_pw_wardrobe_modal,
+   #select_chat_popup,#top-settings-holder .drawer-content,#character_popup,#completion_prompt_manager_popup,
+   #chat>#show_more_messages,#current_chat_tools_panel,#dialogue_del_mes,#chat>.mes>.mes_block>.stn-edit-bar,
+   #dialogue_popup,#export_format_popup,.popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container))){
    color-scheme:var(--stn-scheme,light)!important;
    --shadowWidth:0!important;--SmartThemeShadowColor:transparent!important;
+   --stn-soft:var(--page-field)!important;
    --stm-surface-1:var(--page-base)!important;
    --stm-surface-2:var(--page-base)!important;
    --stm-surface-2h:var(--page-hover)!important;
@@ -118,7 +123,39 @@
    color:var(--page-sub)!important;opacity:1
   }
   & .stn-menu-opt:not(:disabled){color:var(--page-ink)}
-  & .stn-menu-opt.cur{color:var(--page-accent);background:var(--page-field)}
+  /* Small pickers and nested sheets use the same selection cue as the
+     current-theme card. Keep the paper continuous under the list. */
+  & .stn-menu-opt:is(.cur,:hover,:active){
+   color:var(--page-accent)!important;background:var(--page-field)!important;box-shadow:none!important;
+  }
+  & :is(.stn-menu-scope,.stm-current-sheet,.stm-drawer-sheet,.stn-panel) .stn-tabs[role=tablist]{
+   background:none!important;box-shadow:none!important;border:0!important;gap:4px;box-sizing:border-box;
+   &>button{
+    background:none!important;box-shadow:none!important;color:var(--page-sub)!important;
+    border:1px solid transparent!important;font-family:var(--page-type)!important;
+    -webkit-tap-highlight-color:transparent;
+   }
+   &>button:is(.active,[aria-selected=true]){
+    color:var(--page-ink)!important;background:var(--page-control)!important;font-weight:600;
+    border-color:var(--page-rule)!important;border-image:var(--page-focus-outline)!important;border-radius:12px;
+   }
+  }
+  & .stn-panel.stm-current :is(.stm-current-tabs,.stn-page>.stm-studio-segbar,.stn-page>.stm-studio-dock)>button[aria-selected=true]{
+   background:var(--page-highlight)!important;background-position:center bottom 3px!important;
+   color:var(--page-ink)!important;
+   &::after{content:none!important}
+  }
+  & .stn-panel.stm-current .stm-current-box.stm-current-rules{
+   background:none!important;box-shadow:none!important;border:0!important;padding:0!important;
+  }
+  & :is(.stn-panel,.stn-scope,.stm-current-sheet) :is(.stn-pre,.stn-warn,.stn-hint){
+   color:var(--page-ink);background:var(--page-control)!important;
+   border:1px solid var(--page-rule);border-image:var(--page-outline);border-radius:11px;box-shadow:none;
+  }
+  & .stn-warn.stn-book-diff{
+   padding:11px;border-image:var(--page-focus-outline);
+   & .stn-book-diff-t{color:var(--page-accent);width:fit-content;background:var(--page-highlight);padding-bottom:3px}
+  }
   & :is(.stn-menu-title,.stm-drawer-head,.stm-current-sheet>header,.sp-im-hd){
    & :is(b,strong,.stm-drawer-title){background:var(--page-highlight);padding-bottom:3px}
   }
@@ -241,7 +278,7 @@
   }
   & .st-pw-active-banner{
    position:relative;overflow:visible!important;box-shadow:none!important;
-   border:1px solid var(--page-rule)!important;border-image:var(--stn-focus-frame,var(--stn-frame,none)) 14 / 14px / 0 stretch!important;
+   border:1px solid var(--page-rule)!important;border-image:var(--page-focus-outline)!important;
    background:var(--page-wash)!important;padding:10px 12px!important;
   }
   & .st-pw-active-banner:before,& .st-pw-list-prefs-bar:before{
@@ -253,7 +290,7 @@
   & .st-pw-compact-search input.st-pw-sidebar-search.st-pw-themed-search{
    background:var(--page-search)!important;min-height:36px;padding-inline:34px 10px!important;border:none!important;border-radius:22px!important
   }
-  & .st-pw-compact-search summary.st-pw-primary-btn,& .st-pw-wardrobe-dialog .st-pw-four-filters>button.st-pw-filter-pill.active{
+  & .st-pw-compact-search summary.st-pw-primary-btn{
    background:var(--page-primary)!important;border:0!important;box-shadow:none!important;color:white!important
   }
   & .st-pw-compact-search summary.st-pw-primary-btn{min-width:64px;padding:0 8px!important;font-weight:600}
@@ -262,6 +299,7 @@
    border:none!important;border-top:1px dashed var(--page-rule)!important;border-radius:0!important;
    box-shadow:none!important;padding:9px 0 1px!important;background:none!important;margin-top:4px!important;
    &>button.st-pw-filter-pill{font-size:clamp(11px,3.65vw,14px)!important;color:var(--page-ink)!important;gap:3px!important}
+   &>button.st-pw-filter-pill.active{background:var(--page-tab-mark)!important;color:var(--page-ink)!important;box-shadow:none!important}
    &>button.st-pw-filter-pill>small{color:inherit!important;opacity:1!important;font-size:.91em!important}
   }
   & .st-pw-view-seg-btn i{display:none}
@@ -299,7 +337,7 @@
 /* The embedded sorter, stitcher and detached dialogs each own a palette.
    Keep the host's semantic title, secondary and disabled states distinct. */
 @media(max-width:1440px){
- html[data-stn-template=paper] body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
   & :is(.st-ps-window,.st-ps-async-dialog,.st-ps-flat-popover){
    --ps-bg-canvas:var(--page-base)!important;
    --ps-bg-card:var(--page-base)!important;
@@ -344,11 +382,67 @@
   & .st-ps-flat-manage .st-ps-flat-actions [data-action^="add-draft-"]{min-width:62px}
   & .st-ps-flat-manage :is(.st-ps-search,.st-ps-ed-select,.st-ps-ed-title){color:var(--page-ink)!important}
   & .st-ps-flat-manage input::placeholder{color:var(--page-sub)!important;opacity:1}
-  & .st-ps-flat-manage .st-ps-flat-toolbar{background:var(--page-paper)!important}
-  & .st-ps-flat-manage .st-ps-row.is-expanded>.st-ps-row-head{
-    background:color-mix(in srgb,var(--page-accent) 5%,transparent)!important;box-shadow:none!important
+  /* Both editors split the tools and rows across two flex containers.
+     The frame is drawn in halves so it survives scrolling and reordering. */
+  & :is(#stm_ps_workbench_modal,.st-ps-window) .st-ps-flat-manage{
+   --manage-surface:var(--page-base);--manage-line:var(--page-rule);
+   --manage-soft:var(--page-field);--manage-edge:var(--page-rule);
+   --manage-accent:var(--page-accent);--manage-muted:var(--page-sub);
+   & .st-ps-tokens{
+    background:var(--page-control)!important;border:1px solid var(--page-rule)!important;
+    border-image:var(--page-focus-outline)!important;box-shadow:none!important;
+    & button{background:none!important;box-shadow:none!important;color:var(--page-ink);font-family:var(--page-type)!important}
+    & button[data-tk-next]{border-left:1px dashed var(--page-rule);color:var(--page-accent)}
+    & .st-ps-tk-foot{border-top:1px dashed var(--page-rule)}
+   }
+   & :is(.st-ps-flat-toolbar,.st-ps-mobile-list-card,.st-ps-drag-handle,.st-ps-group-drag-grip){background:none!important;box-shadow:none!important}
+   &.is-desktop-split{
+    & .st-ps-manage-left{padding:0 8px;box-sizing:border-box}
+    & .st-ps-manage-right{background:var(--page-paper)!important}
+    & .st-ps-flat-toolbar{border-bottom:1px dashed var(--page-rule)}
+    & .st-ps-tokens{margin-top:6px}
+   }
+   @media(max-width:899px){
+    & .st-ps-pane-top{padding-bottom:0!important;margin-bottom:0!important}
+    & .st-ps-flat-toolbar,& .st-ps-mobile-list-card{
+     border:1px solid var(--page-rule)!important;border-image:var(--page-outline)!important;
+     box-sizing:border-box;margin-block:0!important;
+    }
+    & .st-ps-flat-toolbar{
+     border-radius:13px 13px 0 0!important;border-bottom:none!important;
+     border-image-width:14px 14px 0!important;
+    }
+    & .st-ps-list{padding-top:0!important;margin-top:0!important}
+    & .st-ps-mobile-list-card{
+     border-radius:0 0 13px 13px!important;border-top:none!important;border-image-width:0 14px 14px!important;
+     &>.st-ps-row:first-child,&>.st-ps-group-card:first-child>.st-ps-group-head{border-top:1px dashed var(--page-rule)!important}
+    }
+   }
+   & .st-ps-group-card:not(.is-drop-into,.is-drop-before,.is-drop-after,.is-dragging){border:0!important}
+   & :is(.st-ps-group-ratio,.st-ps-flat-sync,.st-ps-meta-tag:not(.is-warn)){
+    background:none!important;box-shadow:none!important;color:var(--page-sub)!important;
+   }
+   & .st-ps-group-ratio{padding-inline:3px}
+   & :is(.st-ps-row,.st-ps-group-card,.st-ps-group-body,.st-ps-row-head,.st-ps-group-head,.st-ps-tk-row):not(.is-drop-before,.is-drop-after,.is-drop-into,.is-dragging){
+    background:none!important;box-shadow:none!important;border-radius:0!important;
+   }
+   & :is(.st-ps-group-head,.st-ps-row,.st-ps-group-body){
+    border-bottom:1px dashed var(--page-rule)!important;
+   }
+   & .st-ps-group-body>.st-ps-row:not(:last-child)::after{content:none}
+   & .st-ps-group-body:empty{border:0!important}
+   & :is(.st-ps-mobile-list-card,.st-ps-group-body)>.st-ps-row:last-child,
+   & .st-ps-mobile-list-card>.st-ps-group-card:last-child>:last-child{border-bottom:0!important}
+   & .st-ps-row:is(.is-expanded,.is-checked,.is-desktop-selected)>.st-ps-row-head,
+   & .st-ps-group-card:is(.is-open,.has-checked,.is-desktop-selected):not(.is-drop-into)>.st-ps-group-head{
+    background:var(--page-field)!important;box-shadow:none!important;
+    & :is(.st-ps-row-title,.st-ps-group-title){background:var(--page-highlight);color:var(--page-ink)!important}
+   }
+   & :is(.st-ps-row-head,.st-ps-group-head){
+    -webkit-tap-highlight-color:transparent;
+    &:is(:hover,:active) :is(.st-ps-row-title,.st-ps-group-title){color:var(--page-accent)!important}
+   }
   }
-  & .st-ps-flat-manage .st-ps-row.is-expanded .st-ps-row-title{background:var(--page-highlight)}
   @media(max-width:350px){
    & .st-ps-flat-manage .st-ps-flat-actions :is([data-action="refresh-host-lists"],[data-action="import-host-resource"])>i{display:none}
    & .st-ps-flat-manage .st-ps-flat-actions .st-ps-flat-btn:not(.is-icon){padding-inline:3px!important}

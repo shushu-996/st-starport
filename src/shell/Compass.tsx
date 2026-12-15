@@ -28,7 +28,7 @@ const paths = {
   edit: 'M3 21l1-6L17 2l5 5L9 20z M14 5l5 5',
 };
 function Icon({ id }: { id: CompassKey | 'edit' }) {
-  return <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"
+  return <svg data-module={id} width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"
     stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
     {id === 'hub' ? <>
       <circle cx="12" cy="12" r="10.5" stroke-width="1.4" />

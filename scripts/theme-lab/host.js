@@ -1,9 +1,9 @@
 // Disposable fixtures. Never attach this script to a real account.
-({pics,name,host}) => {
+({pics,name,host,world,flavor}) => {
   window.fakeGlob=()=>({});
   localStorage.setItem('stn-left-mode','added');
   const noop=()=>{};
-  const names=['林彻','贺明舒','沈知夏','陆屿','星海旅行团 · 纪念版','Nova','江屿','旅行日记'];
+  const names=['林彻','贺明舒','沈知夏','陆屿','星海旅行团 · 纪念版','贺明舒','江屿与晚风','旅行日记'];
   const characters=names.map((name,i)=>({
     name,avatar:i+'.png',description:'旅行与日常',data:{name,creator:'星港',extensions:{},character_version:'测试版'},
     date_added:Date.now()-(i+4)*86400000,date_last_chat:Date.now()-(i+1)*86400000,
@@ -12,16 +12,39 @@
   const regex=['整理对话','段落格式','标记时间','消息排版','隐藏注释','人名替换'].map((scriptName,i)=>({
     id:String(i),scriptName,findRegex:'/test/g',replaceString:'',disabled:i%2===1,placement:[1],
   }));
+  characters[0].data.creator_notes='故事发生在夏天的海边小镇。清早去灯塔看船，傍晚沿着海边慢慢散步。';
+  characters[0].data.extensions.world='海边小镇';
+  characters[0].data.character_book={name:'海边小镇',entries:[{keys:['小镇'],content:'旧版描述'}]};
+  const groups=['开场与身份','对话习惯','叙事视角','背景与时间','旅行记录','其他'];
+  const prompts=groups.flatMap((label,i)=>['说明','例子','补充'].map((part,k)=>({
+    identifier:'lab-'+i+'-'+k,name:label+' · '+part,role:'system',
+    content:'沿着海岸慢慢走，风里有淡淡的盐味。'.repeat((i+1)*(k+1)),system_prompt:false,
+  })));
+  const preset={name:'日常叙事',prompts,
+    prompt_order:[{character_id:100001,order:prompts.map(({identifier},i)=>({identifier,enabled:i%5!==1}))}],
+    extensions:{luker:{prompt_groups:groups.map((name,i)=>({id:'group-'+i,name,
+      identifiers:prompts.slice(i*3,i*3+3).map(p=>p.identifier)}))}},
+  };
   const c={
+    getPresetManager:()=>({getSelectedPresetName:()=>preset.name,
+      getPresetList:()=>({presets:[preset],preset_names:{[preset.name]:0}})}),
+    getWorldInfoNames:()=>['海边小镇'],loadWorldInfo:async()=>world,
     extensionSettings:{regex},eventSource:{on:noop,off:noop,emit:noop},eventTypes:{},
-    chatCompletionSettings:{preset_settings_openai:'日常叙事',chat_completion_source:'openai',openai_model:'示例模型'},
-    chatId:'11-25 19:39',chatMetadata:{},chat:[{mes:'明天去海边走走吧。',name:names[0],is_user:false,send_date:'2026-12-09 @19h 39m 00s',extra:{token_count:18}}],
+    chatCompletionSettings:{...structuredClone(preset),preset_settings_openai:'日常叙事',chat_completion_source:'openai',openai_model:'示例模型'},
+    chatId:'11-25 19:39',chatMetadata:{},chat:[{mes:'明天去海边走走吧。退潮以后，我们沿着礁石找贝壳，等暮色落下来，再去码头看看晚归的船。',name:names[0],is_user:false,send_date:'2026-12-09 @19h 39m 00s',extra:{token_count:18}}],
     getCurrentChatId:()=>'11-25 19:39',getRequestHeaders:()=>({}),getThumbnailUrl:(_,a)=>pics[(parseInt(a)||0)%pics.length],
     characters,characterId:0,groups:[],tags:[],tagMap:{},name1:'贺明舒',name2:'林彻',
     powerUserSettings:{theme:name,custom_css:'',personas:{'example.png':'贺明舒'},persona_descriptions:{'example.png':{description:'海边的夏天，喜欢拍照。'}},default_persona:'example.png'},
     themes:{list:()=>[name,'海边日记','纸上旅行'].map(name=>({name,source:'user',custom_css:'/* fixture */'}))},
-    saveSettingsDebounced:noop,saveSettings:noop,mainApi:'openai',getTokenCountAsync:async()=>12,worldInfo:{},getContext:()=>c,
+    saveSettingsDebounced:noop,saveSettings:noop,mainApi:'openai',getTokenCountAsync:async text=>Math.ceil((text?.length||0)*.85),worldInfo:{},getContext:()=>c,
   };
+  c.extensionSettings.connectionManager={selectedProfile:'demo-0',profiles:
+    ['日常对话 · 测试连接','海边小镇','故事草稿','旅行记录 • 长名称换行示例','短篇故事'].map((name,i)=>({
+      id:'demo-'+i,name,api:'openai',mode:'cc',model:'示例模型 '+(i+1),
+    }))};
+  if(flavor==='luker')c.extensionSettings.connectionManager.profiles.push(
+    {id:'demo-embed',name:'语义索引',mode:'embed',source:'openai',model:'嵌入示例'},
+    {id:'demo-rerank',name:'召回整理',mode:'rerank',source:'cohere',model:'重排序示例'});
   window.SillyTavern={getContext:()=>c};
   window.toastr={warning:noop,info:noop,error:noop,success:noop};
   window.TavernHelper={getScriptTrees:({type})=>type==='global'?[{id:'1',name:'阅读助手',type:'script',enabled:true,content:''}]:[]};
@@ -36,7 +59,15 @@
     floor.querySelector('.mes_text').textContent=c.chat[0].mes;
     floor.querySelector('.timestamp').textContent='19:39';
     shell.querySelectorAll('.mesIDDisplay,.timestamp,.tokenCounterDisplay').forEach(n=>n.textContent='');
+    // Native preview inputs are inert. Enable this one in the offline lab
+    // so focus, input events and keyboard-height resizes exercise the pet.
+    shell.querySelector('#send_textarea').removeAttribute('inert');
     document.body.prepend(shell);
+    window.hostDrawers=()=>{
+      const holder=doc.querySelector('#top-settings-holder');
+      holder.querySelectorAll('img').forEach((im,i)=>im.src=pics[i%pics.length]);
+      document.body.prepend(holder);
+    };
   }
   // Host snapshots omit transient portals. Reproduce their boundary and
   // positioning here. Content, colour and hover styles come from the cascade.

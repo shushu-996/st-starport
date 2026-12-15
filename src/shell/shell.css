@@ -2198,6 +2198,7 @@ body.stn-shell #select_chat_div .stn-chat-more:hover { opacity: 1; background: v
 .stn-float-menu button:hover { background: var(--stnd-bg2, rgba(255, 255, 255, 0.08)); }
 .stn-float-menu button.danger { color: #ff453a; }
 .stn-float-asheet { z-index: 2147483640; }
+body.stn-shell > :is(.stn-float-asheet,.stn-float-menu)[data-stn-source="saves"] { z-index: 2147483646; }
 @media (max-width: 1000px) {
   body.stn-shell #select_chat_div .select_chat_block { padding: 14px 8px 14px 16px; }
   body.stn-shell #select_chat_div .stn-chat-more { width: 40px; height: 36px; }

@@ -1,0 +1,198 @@
+"""Fixture navigation. All actions run against a local synthetic context."""
+from pathlib import Path
+from checks import set_size
+
+HERE=Path(__file__).resolve().parent
+MODULES = 'looks regex models cards illust voice notebook wishes settings backup scripts plugins memory personas presets worlds'.split()
+DRAW = ['gacha','solo','pairing','rules']
+SAVES = ['saves','save-menu','backups','merge']
+MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus mem-thread '
+          'mem-manage mem-dream mem-exclude mem-config mem-model mem-advanced mem-prompts mem-filter '
+          'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
+          'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
+STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models',
+        'voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
+        'theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
+WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
+CHILD = ['dependencies','remarks','card-world','persona-menu','usage','rotation']
+NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
+CHAT = [*NATIVE_CHAT,'chat','rail','rail-edit','options','extensions','typing','waiting','reading','catalog','native-preset','native-card',*SAVES]
+EXTRA = ['shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
+
+
+def memory_scene(tab,page):
+    def click_text(text,root='.stm-mem-root'):
+        tab.locator(root).get_by_text(text,exact=True).last.click()
+    def section(i):
+        tab.locator('[aria-label=星忆工作台] button').nth(i).click()
+    def dimension(i):
+        tab.locator('.stm-mem-seg [role=tab]').nth(i).click()
+    if page=='mem-dock':
+        tab.evaluate("lab.openPanel('memory')")
+        tab.locator('.stm-mem-root.is-chat-dock').first.wait_for()
+        return
+    tab.locator('.stm-mem-root').first.wait_for()
+    if page=='mem-wizard':
+        tab.locator('button.mem-begin').first.click()
+        tab.locator('.mem-wizard').first.wait_for()
+        return
+    if page=='mem-start':
+        return
+    manage={'mem-repair':'重修总结','mem-search':'搜索当前档案','mem-dream':'睡眠整理','mem-exclude':'排除记忆楼层'}
+    advanced={'mem-prompts':'提示词管理','mem-filter':'正文清洗与过滤','mem-save-as':'正文清洗与过滤',
+              'mem-clock':'故事时间戳','mem-budget':'省流与注入设置','mem-algorithm':'记忆召回'}
+    if page=='mem-manage' or page in manage:
+        section(1)
+        if page in manage:
+            click_text(manage[page])
+    elif page in advanced or page in ('mem-config','mem-model','mem-advanced','mem-position','mem-inject','mem-placement'):
+        section(2)
+        if page=='mem-model':
+            tab.locator('.mem-options .mem-model').first.click()
+        if page=='mem-advanced' or page in advanced:
+            tab.locator('.mem-adv-caption').first.click()
+            if page=='mem-advanced':
+                tab.locator('.mem-advanced').first.evaluate("e=>e.scrollIntoView({block:'start'})")
+            else:
+                click_text(advanced[page])
+                if page=='mem-save-as':
+                    click_text('另存为方案','dialog[open]')
+        if page in ('mem-position','mem-inject','mem-placement'):
+            click_text('模块发送与位置')
+            if page=='mem-inject':
+                click_text('本轮注入预览','dialog[open]')
+            if page=='mem-placement':
+                tab.locator('[aria-label=自定义各模块位置]').first.evaluate('e=>e.click()')
+                tab.locator('.mem-position-btn').first.click()
+                tab.locator('.mem-position-list').first.wait_for()
+    elif page in ('mem-people','mem-find'):
+        dimension(1)
+        if page=='mem-find':
+            tab.get_by_label('查找人物',exact=True).first.click()
+    elif page=='mem-knowing':
+        tab.get_by_label('新增知情记录',exact=True).first.click()
+    elif page in ('mem-tree','mem-jump','mem-focus'):
+        dimension(2)
+        if page!='mem-tree':
+            click_text('快速定位')
+        if page=='mem-focus':
+            tab.locator('.mem-jump-row.is-floor').first.click()
+            tab.locator('.mem-tree-highlight').first.wait_for()
+    elif page=='mem-thread':
+        dimension(3)
+    elif page in ('mem-preview','mem-recall'):
+        tab.locator('.mem-quick button').nth(0 if page=='mem-preview' else 1).click()
+    elif page=='mem-guide':
+        click_text('使用指南')
+
+
+def studio_scene(tab,page):
+    if page in ('api-menu','api-edit'):
+        tab.locator('.stm-api-v5-row .stm-api-v5-icon-button').first.click()
+        if page=='api-edit':
+            tab.get_by_text('编辑 API 配置',exact=True).click()
+    elif page=='api-new':
+        tab.locator('.stm-api-v5-library-head .primary').click()
+    elif page=='api-batch':
+        tab.locator('.stm-api-v5-library-head [aria-pressed]').first.click()
+        tab.locator('.stm-api-v5-row:not(.is-current) .stm-api-v5-row-button').first.click()
+    elif page=='regex-filter':
+        tab.locator('.stm-rsp-grp-trigger').first.click()
+    elif page=='persona-filter':
+        tab.locator('.st-pw-four-filters button').nth(1).click()
+    elif page=='scripts-list':
+        tab.locator('.stm-sheet-dock-host button:visible').nth(1).click()
+    else:
+        i={'voice-library':1,'voice-options':3,'paint-connect':1,'paint-director':2,
+           'theme-controls':1,'theme-layout':2}[page]
+        tab.locator('.stm-sheet-dock-host button:visible').nth(i).click()
+
+
+def show_scene(tab,page,host):
+    scene={'drawer':'regex','rail-edit':'rail','rail':'rail','toast':'presets'}.get(page,'chat' if page in CHAT else page)
+    if page in WORKBENCH:
+        scene=WORKBENCH[page]
+    if page in MEMORY:
+        scene='right' if page=='mem-dock' else 'memory'
+    if page in STUDIO:
+        scene=STUDIO[page]
+    if page in DRAW:
+        scene='gacha'
+    if page in CHILD:
+        scene='right'
+    if page in SAVES:
+        tab.evaluate((HERE/'host-windows.js').read_text('utf8'),host)
+        tab.evaluate('lab.showHost()')
+    if page in ('native-preset','native-card'):
+        tab.evaluate("()=>{hostDrawers(); lab.showHost()}")
+    tab.evaluate('([m,p])=>lab.show(m,p)',[scene,page])
+    tab.wait_for_timeout(400)
+    if page in ('options','extensions','toast'):
+        tab.evaluate('m=>hostPortal(m)',page)
+    if page in MEMORY:
+        memory_scene(tab,page)
+    if page in STUDIO:
+        studio_scene(tab,page)
+    if page in NATIVE_CHAT:
+        tab.evaluate((HERE/'chat-controls.js').read_text('utf8'),page)
+    if page in CHILD:
+        if page=='usage':
+            tab.evaluate("lab.openPanel('flow')")
+        else:
+            child={'dependencies':'rules','card-world':'worlds','persona-menu':'pick'}.get(page,page)
+            tab.evaluate('p=>lab.openCurrent(p)',dict(id=child,field='用户人设'))
+    if page in WORKBENCH:
+        if page=='preset-group':
+            tab.locator('.st-ps-group-head .st-ps-group-title').first.click()
+            tab.locator('.st-ps-group-body .st-ps-row').first.wait_for()
+        if page=='world-entry':
+            tab.locator('.st-ps-row:not(.is-desktop-selected)>.st-ps-row-head .st-ps-row-title').first.click()
+        if page=='order-menu':
+            tab.locator('[aria-controls="st-ps-manage-popover-order"]').first.click()
+            tab.locator('.st-ps-flat-popover').last.wait_for()
+        if page=='world-select':
+            tab.locator('[data-action="toggle-manage-organize"]').first.click()
+            tab.locator('.st-ps-row .st-ps-cb').first.click()
+    if page in DRAW:
+        tab.get_by_role('button',name='今日选卡').first.click()
+        tab.locator('.stm-fate-trio-card').first.wait_for()
+        if page=='solo':
+            tab.locator('.stm-mini-seg button').last.click()
+        if page in ['pairing','rules']:
+            tab.get_by_role('button',name='本卡配套').click()
+            tab.locator('.stm-card-inspector').wait_for()
+            if page=='rules':
+                tab.locator('.stm-insp-rules').scroll_into_view_if_needed()
+    if page in ('rail','rail-edit'):
+        tab.locator('.sp-pin').click()
+        if page=='rail-edit':
+            tab.locator('.sp-edit').click()
+        else:
+            tab.locator('[data-entry=hub]').first.hover()
+    if page in ('native-preset','native-card'):
+        sel='#left-nav-panel' if page=='native-preset' else '#right-nav-panel'
+        tab.locator(sel).evaluate("e=>{e.classList.add('openDrawer');e.style.display='block'}")
+    if page in SAVES:
+        tab.locator('.stm-save-pill').click()
+        tab.locator('#select_chat_popup').wait_for()
+        if page=='save-menu':
+            tab.locator('.stn-chat-more').first.click()
+        elif page=='backups':
+            tab.locator('#select_chat_popup button.menu_button').first.click()
+        elif page=='merge':
+            tab.locator('#merge_chats_button').click()
+    if page=='catalog':
+        tab.locator('.stn-nav-phone [aria-label="楼层剧情目录"]').click()
+        tab.locator('.stm-catalog-sheet').wait_for()
+    if page in ('typing','waiting','reading'):
+        tab.locator('#chat .mes_text').first.evaluate("e=>e.textContent=e.textContent.repeat(24)")
+        if page=='typing':
+            tab.locator('#send_textarea').fill('好呀，明天见！')
+        if page=='waiting':
+            tab.evaluate("document.querySelector('#send_form').dataset.pose='wait'")
+        if page=='reading':
+            tab.evaluate('lab.readingControls()')
+            set_size(tab,21.5)
+        tab.locator('#chat').evaluate('e=>e.scrollTop=e.scrollHeight*(e.clientHeight<470 ? 1 : .56)')
+    if page=='drawer':
+        tab.locator('button[aria-haspopup=dialog][aria-label*=全部模块]').first.click()

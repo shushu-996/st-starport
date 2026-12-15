@@ -1,0 +1,184 @@
+/* Paper selections. Tabs get one short stroke, options an ink frame and
+   list rows a check or a title mark. Preserve primary actions, warning ink,
+   switch knobs, drag targets and the host's keyboard focus indicators. */
+@media(max-width:1440px){
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+  --page-tab-mark:var(--stn-mark,linear-gradient(var(--page-accent),var(--page-accent))) center bottom 2px/min(76%,5.5em) 4px no-repeat;
+  & :is([data-stn-part=segments],.stm-sheet-dock-host,.stm-studio-dock,.stm-sub-tabs,.stm-api-subtabs-row,
+    .stm-resource-tabs,.stm-scope-tabs,.stm-looks-segments,.stm-rsp-scope-seg,.stm-plugin-seg,
+    .stm-mem-seg,.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.mem-inject-nav,
+    .stm-group-track,.stm-nb-scope-strip,.stm-nb-subtabs,.stm-wish-cats,.sp-v-seg,.sp-im-seg,
+    .sp-backends,.sp-director-tabs,.sp-vibe-search [role=group],.sp-triggers nav,.ms-quick nav,.stm-vibe-groups){
+   &>button:not(.danger,.is-danger,[role=switch],[data-stn-action=primary]){
+    -webkit-tap-highlight-color:transparent;
+    &:is(:hover,:active):not(:disabled){
+     color:var(--page-accent)!important;background:none!important;box-shadow:none!important;filter:none!important
+    }
+    &:is(.active,.is-active,.on,[aria-pressed=true],[aria-selected=true]){
+     color:var(--page-ink)!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;
+     background:var(--page-tab-mark)!important;box-shadow:none!important;border-color:transparent!important;
+     font-weight:600!important;opacity:1;
+     &>small,&>span{color:inherit}
+    }
+   }
+  }
+  & :is([data-stn-part=segments],.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.sp-director-tabs,
+    .stm-sub-tabs,.stm-vibe-groups,.sp-backends,.sp-vibe-search [role=group]){
+   background:none!important;box-shadow:none!important;
+   &>button:not(.danger,[role=switch]){
+    color:var(--page-sub);background:none;box-shadow:none;border-color:transparent
+   }
+  }
+  & :is([data-stn-action=choice],.stm-chip-btn,.stm-mem-chip,.stm-mem-pill.is-pick,
+    .stm-director-mode-pill,.stm-quick-pill,.stm-pill,.stm-ghost-pill.active,.st-pw-filter-pill,.st-ps-flat-btn:not(.is-danger,.is-primary,[data-manage-save],[data-action^="add-draft-"])){
+   -webkit-tap-highlight-color:transparent;
+   &:is(:hover,:active):not(:disabled){background:none!important;color:var(--page-accent)!important;box-shadow:none!important}
+   &:is(.active,.on,.is-active,[aria-selected=true],[aria-pressed=true],[aria-expanded=true]){
+    background:var(--page-tab-mark)!important;color:var(--page-ink)!important;
+    -webkit-text-fill-color:currentColor!important;box-shadow:none!important;border-color:transparent!important;
+    text-shadow:none!important;font-weight:600;
+   }
+  }
+  & :is(.stn-panel,.stn-sheet,.stn-menu,.stn-scope,.stm-mem-root,.stm-api-v5-dialog,.st-ps-flat-popover,.stm-modal-card) {
+   & :is(button,[role=button],summary,[role=tab],.menu_button){-webkit-tap-highlight-color:transparent}
+   & :is(button,[role=button],summary,[role=tab],textarea,input:not([type=range]),select):focus-visible{
+    outline:1px dashed var(--page-accent);outline-offset:1px;
+   }
+   & :is(.stn-tag.tone-accent,.stn-ct-card-tag.current,.st-ps-trig-kind.is-target){
+    background:none!important;box-shadow:none!important;border-color:var(--page-rule)!important;color:var(--page-accent)!important;
+   }
+   & .stn-ct-list-avatar{background:none}
+  }
+  /* Native checkboxes take their fill from the text colour. Leave real
+     switches and hidden custom inputs to their components. */
+  & :is(.stn-panel,.stn-scope,.stn-menu,.stm-drawer-sheet,.st-ps-flat-popover,.st-ps-window,
+     #current_chat_tools_panel,#top-settings-holder .drawer-content,.popup:not(.transparent_dialogue_popup))
+    input[type=checkbox]:not([role=switch],.stn-switch input,.stm-api-v5-mvu-checks input,.del_checkbox){
+   --SmartThemeCheckboxTickColor:var(--page-accent);
+   background:transparent!important;border-color:var(--page-dash)!important;
+   color:var(--page-accent);accent-color:var(--page-accent);filter:none!important;box-shadow:none!important;
+   &:checked{border-color:var(--page-accent)!important;background:var(--page-field)!important}
+   &:checked::before{box-shadow:inset 1em 1em var(--page-accent)!important}
+   &:disabled{opacity:.48}
+  }
+  & :is(.stm-api-v5-note,.stm-director-mode-banner,.stm-ghost-pill.primary,.stm-director-mode-detail,
+     .stm-api-v5-model-line,.stm-palette-picker-card,.stm-voice-studio .sp-v-card,.stm-illust-studio .sp-director-current){
+   background:var(--page-control)!important;border:1px solid var(--page-rule)!important;
+   border-image:var(--page-outline)!important;box-shadow:none!important;border-radius:11px;
+  }
+  & :is(.stm-ghost-pill.primary,.stm-api-v5-note:not([role=alert])){color:var(--page-ink)!important}
+  & .stm-ghost-pill.primary{border-image:var(--page-focus-outline)!important}
+  & :is(.stm-studio-card,.stm-looks-subpage,.stm-palette-picker-meta,.stm-api-v5,.stm-mem-root,.stn-card-section) code:not(pre *, .mes_text *){
+   background:none!important;color:var(--page-sub)!important;box-shadow:none!important;text-shadow:none!important;
+  }
+  & :is(.stm-illust-studio,.stm-voice-studio,.sp-illustration-sheet,.stm-api-v5,.stm-api-v5-dialog){
+   --studio-rule:var(--page-rule);--studio-soft:var(--page-soft);--api-accent-soft:var(--page-field);
+   & :is(.sp-profiles button,.sp-fields input,.sp-fields select,.sp-profiles select,.stm-director-mode-pill:not(.active)){
+    background:var(--page-control)!important;border:1px dashed var(--page-rule)!important;
+    box-shadow:none!important;border-radius:10px;
+   }
+   & .stm-api-v5-icon-button:is(:hover,:active){background:none!important;box-shadow:none!important;color:var(--page-accent)!important}
+   & :is(.stm-api-v5-field,.sp-fields) select{color:var(--page-ink)!important}
+  }
+  & .stn-left .stn-recent-row:is(.current,:active,:hover){
+   background:none!important;box-shadow:none!important;
+   & .stn-recent-name{color:var(--page-accent)!important}
+   &.current .stn-recent-name{background:var(--page-highlight);padding-block-end:3px}
+  }
+  & :is(.stm-style-card,.stm-style-row):is(.current,.selected){
+   background-color:var(--page-field)!important;border-color:var(--page-dash)!important;box-shadow:none!important;
+  }
+  & :is(.sp-v-options>button,.stm-api-v5-row-button,.mem-api-results button.mem-api-choice)[aria-pressed=true]{
+   background:var(--page-field)!important;color:var(--page-ink)!important;box-shadow:none!important;
+  }
+  & :is(.st-ps-flat-popover,.st-ps-async-dialog){
+   background:var(--page-paper)!important;border:1px solid var(--page-rule)!important;border-radius:13px;
+   border-image:var(--page-focus-outline)!important;box-shadow:0 4px 12px #21162415!important;
+   & :is(button,label):hover{background:none!important;color:var(--page-accent)}
+   & hr{border:none;border-top:1px dashed var(--page-rule)}
+  }
+
+  /* Archive, current-chat dock and modal dialogs all use the same inks.
+     The palette remains valid for color-mix() and illustrations. */
+  & :is(.stm-mem-root,dialog.mem-window,dialog.mem-mini,.mem-lesson){
+   --mem-card:var(--page-base);--mem-soft:var(--page-soft);--mem-seg:var(--page-field);
+   --mem-tint:var(--page-field);--mem-ink:var(--page-ink);--mem-sub:var(--page-sub);
+   --mem-blue:var(--page-accent);--mem-rule:var(--page-rule);
+   font-family:var(--page-type);color:var(--page-ink);text-shadow:none;
+   & :is(.mem-initial,.mem-tile,.stm-mem-icon-btn,.stm-mem-link-btn,.stm-mem-cause-tag,.stm-mem-guide-cond,
+       .mem-filter-source,.stm-mem-char-grid,.stm-mem-pill,.stm-mem-chip,.stm-mem-rail,.stm-mem-row.is-open,
+       .stm-mem-cause-line.is-effect,.mem-list-row,.mem-jump-row.is-floor b,.mem-jump-pages button,
+       .mem-jump-pages output,.mem-position-btn,.mem-pace-panel>small:last-child,.mem-window code,.stm-mem-set-text code){
+    background:none!important;box-shadow:none!important;
+   }
+   & .mem-initial{
+    border:1px dashed var(--page-dash);border-radius:50%;color:var(--page-accent)!important;
+    box-sizing:border-box;font-family:var(--page-type);font-weight:500;
+   }
+   & .mem-tile{width:25px;border-radius:0}
+   & .mem-tile svg{width:20px;height:20px}
+   & .mem-warning .mem-tile{color:inherit}
+   & .stm-mem-seg>button{padding-bottom:4px}
+   & :is(.stm-mem-action,.mem-list-row,.mem-action,.mem-jump-row,.mem-model-row,.mem-person-results button,.stm-mem-row-main,.stm-mem-link-btn){
+    -webkit-tap-highlight-color:transparent;
+    &:is(:hover,:active):not(.mem-warning,:disabled){
+     color:var(--page-accent)!important;background:none!important;
+    }
+    @media(prefers-reduced-motion:no-preference){
+     & :is(.mem-symbol,.mem-initial){transition:translate .14s,scale .14s}
+     &:active:not(:disabled) :is(.mem-symbol,.mem-initial){translate:0 -1px;scale:1.08}
+    }
+   }
+   & .mem-wizard.mem-options{background:none!important;border:0!important;border-image:none!important;box-shadow:none!important}
+   & .mem-walk i{background:var(--page-rule);height:2px}
+   & .mem-walk .lit i{background:var(--page-tab-mark);background-size:100% 100%;background-position:center;height:4px}
+   & :is(.mem-window>header,.mem-commit,.mem-exclusion-actions,.mem-inject-nav){
+    background:var(--page-paper)!important;box-shadow:none!important;border-color:var(--page-rule)!important;
+   }
+   & :is(.mem-person-results button,.mem-jump-row):not(:last-child){border-bottom:1px dashed var(--page-rule)}
+   & :is(.mem-list-row,.mem-action,.mem-module-item,.mem-usage,.stm-mem-row,.mem-model-row):not(:first-child){
+    border-top:1px dashed var(--page-rule);
+   }
+   & :is(.stm-mem-form,.stm-mem-preview-box,.stm-mem-guide-card,.stm-mem-guide-next,.stm-mem-recall-calm,.stm-mem-preset-box,
+      .stm-mem-inj-slot.is-starmem,.stm-mem-inj-slot.is-warn,.stm-mem-inj-note,.mem-summary,.mem-trial,.mem-practice,
+      .mem-exclusion-intro,.mem-budget-summary,.mem-position-list,.mem-exclusion-notice,.mem-begin){
+    background:var(--page-control)!important;border:1px solid var(--page-rule);border-image:var(--page-outline);
+    border-radius:12px;box-shadow:none!important;
+   }
+   & :is(.mem-model-row,.mem-jump-all,.mem-position-list>button,.mem-api-results button.mem-api-choice)[aria-pressed=true],
+   & .stm-mem-chip.is-char.is-active,& .mem-tree-highlight{
+    color:var(--page-ink)!important;background:var(--page-control)!important;
+    border:1px solid var(--page-rule)!important;border-image:var(--page-focus-outline)!important;
+    border-radius:12px;box-shadow:none!important;outline:none;
+   }
+   & .stm-mem-chip.is-char:not(.is-active){border-color:transparent;box-shadow:none}
+   & :is(.stm-mem-pill.is-click-chip,.stm-mem-pill.is-lock-chip,.stm-mem-chip.is-add,.mem-position-btn,.mem-filter-source){
+    color:var(--page-accent);border:1px dashed var(--page-rule);border-radius:10px;
+   }
+   & :is(.stm-mem-inj-slot.is-warn,.stm-mem-pill.is-warn-chip,.mem-exclusion-notice){
+    color:light-dark(#8f5415,#f1c77c);border:1px dashed currentColor;border-image:none
+   }
+   & :is(.mem-primary,.stn-btn-primary:not(.danger)){
+    font-family:var(--page-type)!important;text-shadow:none!important;box-shadow:none!important;
+    color:var(--page-ink)!important;background:var(--page-control)!important;
+    border:1px solid var(--page-rule)!important;border-image:var(--page-focus-outline)!important;
+    border-radius:12px!important;font-weight:600;
+    &:disabled{opacity:.62}
+    &:active:not(:disabled){color:var(--page-accent)!important}
+   }
+   & :is(textarea.text_pole,input.text_pole:not([type=search],[type=checkbox],[type=radio],[type=range],.stm-mem-searchbar input,.mem-find input),select.text_pole){
+    background:var(--page-control)!important;border:1px dashed var(--page-dash)!important;box-shadow:none!important;
+    border-radius:11px;color:var(--page-ink)!important;font-family:var(--page-type)!important;
+   }
+  }
+  & :is(dialog.mem-window,dialog.mem-mini,.mem-lesson[open]){
+   background:var(--page-paper)!important;color:var(--page-ink)!important;
+   border-color:var(--page-rule);color-scheme:var(--stn-scheme,light);
+   &>header{border-bottom:1px dashed var(--page-rule)!important}
+   &>header>b{background:var(--page-highlight);padding-bottom:3px}
+  }
+  & #chat>.mes :is(.stm-mem-mes-omit-badge,.stn-classic-summary-badge,.custom-stn-classic-summary-badge){
+   background:var(--page-control)!important;border:1px dashed var(--page-rule);color:var(--page-accent);
+  }
+ }
+}

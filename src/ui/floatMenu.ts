@@ -65,6 +65,9 @@ export function openFloatMenu(anchor: HTMLElement, title: string, items: FloatMe
     menu.style.top = `${Math.round(Math.max(8, top))}px`;
     menu.style.left = `${Math.round(Math.min(window.innerWidth - menu.offsetWidth - 8, Math.max(8, r.right - menu.offsetWidth)))}px`;
   }
+  // The host save dialog sits above the shell. Only its own menu should
+  // rise above it, so unrelated menus still stay below the host's modals.
+  if (anchor.closest('#select_chat_popup')) root.dataset.stnSource = 'saves';
   const away = (e: Event) => { if (!menu.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
   const host = anchor.getRootNode();
   const onScroll = (e: Event) => { if (!menu.contains(e.target as Node)) close(); };

@@ -6678,6 +6678,14 @@ html.stn-look .stm-sel-pill-act > :is(.stm-sel-pill-star, .stm-sel-pill-pal, .st
   margin-top: 5px;
 }
 
+.stm-card-hero :is(.stm-card-hero-name, .stm-card-hero-meta, .stm-hero-tag) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.stm-card-hero-top .stm-card-more-wrap { flex: none; align-self: flex-start; }
+.stm-card-hero-acts > .stm-ghost-pill { flex: 1 0 auto; min-height: 32px; justify-content: center; }
+
 .stm-ghost-pill {
   display: inline-flex;
   align-items: center;
@@ -7398,6 +7406,37 @@ html.stm-slider-peeking .stn-panel {
 .stm-fate-dialog {
   width: min(500px, calc(100dvw - 24px)) !important;
   max-height: min(88dvh, 720px) !important;
+  box-sizing: border-box;
+}
+.stm-fate-dialog .stm-modal-title { white-space: nowrap; flex: 0 0 auto; }
+.stm-fate-dialog .stm-modal-title > i { color: var(--accent, #5b8def); }
+.stm-fate-dialog .stm-modal-head-right { flex: none; }
+.stm-fate-dialog .stm-mini-seg button { white-space: nowrap; }
+.stm-fate-dialog .stm-fate-body { overscroll-behavior: contain; min-height: 0; }
+.stm-fate-dialog .stm-fate-body > * { flex-shrink: 0; min-width: 0; }
+.stm-fate-dialog :is(.stm-fate-spot-name,.stm-fate-blurb,.stm-fate-trio-caption,.stm-greet-grp) {
+  max-width: 100%; overflow-wrap: anywhere;
+}
+@media (max-width: 450px) {
+  .stm-fate-dialog .stm-modal-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 5px 6px; padding: 10px 12px 8px;
+  }
+  .stm-fate-dialog .stm-modal-title { gap: 6px; }
+  .stm-fate-dialog .stm-modal-head-right { display: contents; }
+  .stm-fate-dialog .stm-mini-seg { grid-row: 2; grid-column: 1 / -1; }
+  .stm-fate-dialog .stm-mini-seg button { flex: 1; min-height: 31px; }
+  .stm-fate-dialog .stm-fate-body { padding: 10px 11px 13px; gap: 9px; }
+  .stm-fate-dialog .stm-fate-trio-grid { gap: 6px; }
+  .stm-fate-dialog .stm-fate-foot { gap: 5px; }
+  .stm-fate-dialog .stm-fate-btn { min-width: 0; padding-inline: 3px; gap: 4px; }
+  .stm-card-inspector .stm-card-hero-acts > .stm-ghost-pill { padding-inline: 5px; gap: 4px; }
+  .stm-insp-rules .stn-fold-head { gap: 6px; flex-wrap: wrap; }
+  .stm-insp-rules .stn-fold-head .stn-fold-sum { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 359px) {
+  .stm-fate-dialog .stm-fate-foot .stm-fate-btn > i,
+  .stm-card-inspector .stm-card-hero-acts > .stm-ghost-pill > i { display: none; }
 }
 
 .stm-modal-head {

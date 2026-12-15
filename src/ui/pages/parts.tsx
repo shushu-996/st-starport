@@ -219,6 +219,7 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleD
         <div class="stm-card-hero-main">
           <div class="stm-card-hero-top">
             <b class="stm-card-hero-name">{info.name}</b>
+            <CardActionsMenu info={info} onAvatarRotation={onAvatarRotation} />
           </div>
           {metaParts.length > 0 && (
             rest.length ? (
@@ -244,7 +245,7 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleD
         </div>
       </div>
       <div class="stm-card-hero-acts">
-        <button type="button" class={`stm-ghost-pill primary ${descOpen ? 'active' : ''}`} aria-expanded={descOpen} onClick={onToggleDesc}>
+        <button type="button" data-stn-action="primary" class={`stm-ghost-pill primary ${descOpen ? 'active' : ''}`} aria-expanded={descOpen} onClick={onToggleDesc}>
           <i class="fa-solid fa-pen-to-square" aria-hidden="true" /> 编辑设定
         </button>
         <button type="button" class="stm-ghost-pill" title="设置此角色的所属分类夹" onClick={() => openCharFolderManager(cFolders[0])}>
@@ -258,7 +259,6 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleD
         {!embedded && !info.isCurrent && currentCharacter() && (
           <button type="button" class="stm-ghost-pill" onClick={() => { archiveTarget.value = null; }}>回到当前卡</button>
         )}
-        <CardActionsMenu info={info} onAvatarRotation={onAvatarRotation} />
       </div>
     </>
   );

@@ -17,11 +17,13 @@
     var(--ff-paper-paw) right center/14px 14px no-repeat;
   --ff-weak-wash:color-mix(in srgb,var(--accent-pen) 4%,transparent);
   --stn-module-display:block;
-  & .stm-gtab-drawer[data-journal]{
-   & :is([data-group=prompt],[data-group=data]) .stm-gtab-cat-title::after{background:var(--ff-heart-rule)}
+  & .stm-gtab-drawer[data-journal] :is([data-group=prompt],[data-group=data]) .stm-gtab-cat-title::after{background:var(--ff-heart-rule)}
+  /* Module picker, user-configured shortcuts and their editor share the
+     same artwork by module id, regardless of ordering or translated label. */
+  & :is(.stm-gtab-drawer[data-journal],.sp-compass){
    & [data-module=cards]{--stn-module-art:var(--fv-frameIcon)}
    & [data-module=personas]{--stn-module-art:var(--fv-i3)}
-   & [data-module=illust]{--stn-module-art:var(--fv-i8)}
+   & :is([data-module=illust],[data-module=paint]){--stn-module-art:var(--fv-i8)}
    & [data-module=voice]{--stn-module-art:var(--fv-i9)}
    & [data-module=write] .stm-paper-module-art{width:32px;height:32px;background:var(--fv-proposed) right center/300% 100% no-repeat}
    & [data-module=presets]{--stn-module-art:var(--fv-i0)}
@@ -41,6 +43,27 @@
    & [data-module=all]{--stn-module-art:var(--fv-pencil)}
    & [data-module=find]{--stn-module-art:var(--fv-scope)}
   }
+  & .sp-compass{
+   & [data-module=hub]{--stn-module-art:var(--fv-proposed);--ff-art-size:300% 100%}
+   & [data-module=gallery]{--stn-module-art:var(--fv-photo)}
+   & [data-module=bonus]{--stn-module-art:var(--fv-proposed);--ff-art-size:300% 100%;--ff-art-position:right center}
+   & [data-module=catalog]{--stn-module-art:var(--fv-book)}
+   & [data-module=search]{--stn-module-art:var(--fv-scope)}
+   & [data-module=shelf]{--stn-module-art:var(--fv-frameIcon)}
+   & [data-module=vars]{--stn-module-art:var(--fv-swatch)}
+   & [data-module=edit]{--stn-module-art:var(--fv-pencil)}
+   & :is(.sp-rail,.sp-entry,.sp-options) svg[data-module]{
+    width:23px;height:23px;flex:none;pointer-events:none;
+    background:var(--stn-module-art) var(--ff-art-position,center)/var(--ff-art-size,contain) no-repeat!important;
+    &>*{visibility:hidden}
+   }
+   & .sp-rail button{gap:2px}
+  }
+  /* Keep art on the icon itself. Button backgrounds are cleared for tap feedback. */
+  & .stn-nav-phone .stn-nav-actions .stn-icon-btn>i.fa-book-bookmark{
+   display:block;width:30px;height:30px;opacity:1!important;background:var(--fv-book) center/contain no-repeat;
+   &::before{content:none!important}
+  }
   & .stm-navb-actions .stm-navb-icon-btn.is-active{border:none!important;background:var(--draw-chalk) bottom 3px center/75% 4px no-repeat!important}
   & :is(.ms-styles,.sp-v-card,.stm-rsp-ver-card,.stm-nb-card,.stm-nb-quote-card,.stm-nb-empty,.stn-ct-pop,
     .stn-ct-drawer,.stm-studio-editor-box,.stm-draw-lead,.stm-nb-modal,.sp-more>div,.mem-wizard,.mem-options,.mem-management){
@@ -49,7 +72,7 @@
   }
   & :is(.sp-v-status>.sp-v-between,.ms-current,.stm-nb-subtabs,.stm-wish-cats,.stm-rsp-ver-top,.stn-ct-card-row,.stn-navrow,.sp-triggers button[role=switch]){
    border-bottom:1px dashed var(--ff-edge)!important}
-  & :is(.sp-v-foot,.ms-tools,.mem-rec-row,.mem-quick,.mem-management .mem-list-row,.stm-draw-buttons,.st-ps-manage-row+.st-ps-manage-row,.st-ps-group-head){
+  & :is(.sp-v-foot,.ms-tools,.mem-rec-row,.mem-quick,.mem-management .mem-list-row,.stm-draw-buttons){
    border-top:1px dashed var(--ff-edge)!important}
   & :is(.ms-tools,.ms-quick,.stm-rsp-ver-subbar,.stm-nb-scope-strip,.stm-nb-topbar,.stm-nb-filters,.sp-v-seg,.sp-status-pills,.stm-studio-card .stm-studio-fold){
    background:transparent!important;box-shadow:none!important}
@@ -63,7 +86,6 @@
   & .ms-current>strong:not(:has(img)){background:var(--fv-i8) center/contain no-repeat!important}
   & .ms-current>strong:not(:has(img))>:is(svg,span){display:none}
   & .ms-quick nav button{background:none!important;color:var(--ff-ink)!important;border:1px dashed var(--page-dash)!important}
-  & .ms-quick nav button[aria-pressed=true]{background:var(--page-primary)!important;color:#fff!important;border-color:transparent!important}
   & .stm-look-hero-card .stm-look-hero-box .stm-look-hero-name{font-weight:600}
   & .stm-rsp-plugins-page{padding:9px 10px;box-sizing:border-box}
   & .stm-rsp-ver-badge{background:var(--stn-port-icon)!important;color:transparent!important}
