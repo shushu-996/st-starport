@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'preact/hooks';
 import { series, fields, lettering, isSeries, crop, type Labels } from '../../core/portraitSeries';
-import type { BigAvatarConfig, BigAvatarMode } from '../../core/themeCssScan';
+import { activeAvatarMode, DEFAULT_BIG_AVATAR, type BigAvatarConfig, type BigAvatarMode } from '../../core/themeCssScan';
 import { currentCharacter } from '../../st/st';
 import { currentPersona } from '../../st/personas';
 import './portraitPicker.css';
@@ -23,6 +23,27 @@ function source(user:boolean) {
   };
 }
 
+// A miniature of the actual compact header, including classic layouts with
+// fixed pixel sizes. Only the selected style needs to track live slider edits.
+function SmallThumbnail({mode,user,src,name}:{mode:BigAvatarMode;user:boolean;src:string;name:string}) {
+  const host=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    const target=host.current!;
+    const frame=target.parentElement!;
+    const size=new ResizeObserver(()=>{target.style.transform=`scale(${frame.clientWidth/360})`});
+    size.observe(frame);
+    let active=true;
+    let cleanup:(()=>void)|undefined;
+    void import('../../tools/studio/portraits/render').then(({paint,release})=>{
+      if(!active)return;
+      paint(target,{...DEFAULT_BIG_AVATAR,mode},{user,small:true,src,name,no:'42',clock:'19:26',count:'386'});
+      cleanup=()=>release(target);
+    });
+    return ()=>{active=false;size.disconnect();cleanup?.()};
+  },[mode,user,src,name]);
+  return <span class="stm-small-thumbnail" aria-hidden="true"><span ref={host}/></span>;
+}
+
 interface Props {
   cfg:BigAvatarConfig;
   modes: {id:BigAvatarMode;label:string;desc:string}[];
@@ -35,9 +56,11 @@ interface Props {
   apply:()=>void;
 }
 export function PortraitPicker({cfg,modes,description,applied,changed,choose,change,cancel,apply}:Props) {
-  const {mode,labels}=cfg;
+  const {labels,alwaysSmall}=cfg;
+  const mode=activeAvatarMode(cfg);
   const [user,setUser]=useState(false);
-  const [small,setSmall]=useState(false);
+  const [compactPreview,setSmall]=useState(false);
+  const small=alwaysSmall || compactPreview;
   const [thumbs,setThumbs]=useState<Record<number,string>>({});
   const [files,setFiles]=useState(['','']);
   const photos=useRef(['','']);
@@ -46,10 +69,14 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
   const [tab,setTab]=useState(mode==='off'||isSeries(mode)?0:1);
   const [people]=useState(()=>[source(false),source(true)]);
   useEffect(()=>{
+    setTab(mode==='off'||isSeries(mode)?0:1);
+  },[mode,alwaysSmall]);
+  useEffect(()=>{
     let alive=true;
-    void import('../../tools/studio/portraits/thumbs').then(m=>{if(alive)setThumbs(m.thumbs)});
-    return ()=>{alive=false;photos.current.forEach(url=>{if(url)URL.revokeObjectURL(url)})};
-  },[]);
+    if(!alwaysSmall)void import('../../tools/studio/portraits/thumbs').then(m=>{if(alive)setThumbs(m.thumbs)});
+    return ()=>{alive=false};
+  },[alwaysSmall]);
+  useEffect(()=>()=>{photos.current.forEach(url=>{if(url)URL.revokeObjectURL(url)})},[]);
   useEffect(()=>{
     const target=host.current;
     if(!target)return;
@@ -59,18 +86,18 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
       const {paint,release}=await import('../../tools/studio/portraits/render');
       if(!active)return;
       const face=people[+user];
-      paint(target,cfg,{user,small,src:files[+user]||face.src,name:face.name,no:user?'43':'42',date:'2026.12.15',clock:user?'19:27':'19:26',count:user?'24':'386'});
+      paint(target,{...cfg,mode},{user,small,src:files[+user]||face.src,name:face.name,no:user?'43':'42',date:'2026.12.15',clock:user?'19:27':'19:26',count:user?'24':'386'});
       cleanup=()=>release(target);
     });
     return ()=>{active=false;cancelAnimationFrame(frame);cleanup?.()};
-  },[cfg,user,small,files]);
+  },[cfg,mode,user,small,files]);
   const key=user?'userCrop':'characterCrop';
   const values=cfg[key];
-  const words=isSeries(mode)?fields[mode]:classicFields[mode]||[];
+  const words=isSeries(mode)?fields[mode]:alwaysSmall?[]:classicFields[mode]||[];
   const items=modes.filter(m=>m.id!=='off' && isSeries(m.id)===(tab===0)).sort((a,b)=>pairs[a.id]![0]-pairs[b.id]![0]);
   const switches = [
     {value:user,set:setUser,titles:['角色','我']},
-    {value:small,set:setSmall,titles:['最新两楼','连续对话']},
+    ...(alwaysSmall ? [] : [{value:small,set:setSmall,titles:['最新两楼','连续对话']}]),
   ];
   const select=(id:BigAvatarMode)=>{
     choose(id);
@@ -85,8 +112,10 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
           {['星港系列','经典版式'].map((v,i)=><button type="button" key={v} aria-pressed={tab===i} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
         </div>
         <div class="stm-portrait-tiles">
-          {items.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} title={m.desc} onClick={()=>select(m.id)}>
-            <span>{pairs[m.id]?.map(i=><img key={i} loading="lazy" src={thumbs[i]} alt="" />)}</span>
+          {items.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} title={alwaysSmall?m.label+' · 小头像':m.desc} onClick={()=>select(m.id)}>
+            {alwaysSmall
+              ? <SmallThumbnail mode={m.id} user={user} src={files[+user]||people[+user].src} name={people[+user].name}/>
+              : <span>{pairs[m.id]?.map(i=><img key={i} loading="lazy" src={thumbs[i]} alt="" />)}</span>}
             {m.label}
           </button>)}
         </div>
@@ -97,6 +126,7 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
             {titles.map((title,i)=><button type="button" key={title} aria-pressed={value===!!i}
               class={`stm-pill ${value===!!i?'active':''}`} onClick={()=>set(!!i)}>{title}</button>)}
           </div>)}
+          {alwaysSmall && <small class="stn-muted">全部楼层 · 小头像</small>}
         </div>
         <div class="stm-portrait-sample"><div ref={host}/><div>{user?'我接过咖啡，放慢了脚步。':'渡轮靠岸时，他已经在灯下等了很久。'}</div></div>
         <div class="stm-portrait-row">
@@ -111,7 +141,7 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
         </div>
       </div>
     </div>
-    <small class="stn-muted">{description}</small>
+    {!alwaysSmall && <small class="stn-muted">{description}</small>}
     {mode!=='off' && <label><input type="checkbox" checked={cfg.showDate} onChange={e=>change({showDate:e.currentTarget.checked})}/> 在发送时间旁显示年月日</label>}
     {isSeries(mode) && <>
       <div class="stm-portrait-row"><strong>{user?'我':'角色'}的构图</strong>

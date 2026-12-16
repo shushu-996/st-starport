@@ -227,13 +227,15 @@ function layoutAll(): void {
   const small = alwaysSmallAvatars.value;
   const chat = document.getElementById('chat');
   if (chat) {
-    if (small || mode !== 'off') chat.dataset.stnPortrait = small ? 'small' : mode;
+    if (small || mode !== 'off') chat.dataset.stnPortrait = mode === 'off' ? 'small' : mode;
     else delete chat.dataset.stnPortrait;
   }
-  const classic = mode !== 'off' && !isSeries(mode);
+  // Series render a separate header and keep the source avatar outside .ch_name.
+  const series = isSeries(mode);
+  const classic = !small && mode !== 'off' && !series;
   const recent = classic ? latestTwo(Array.from(document.querySelectorAll('#chat > ' + portraitSelector))) : null;
   for (const mes of document.querySelectorAll('#chat > .mes')) {
-    layout(mes, (small || (!!recent && !recent.has(mes))) && mes.matches(portraitSelector), messages);
+    layout(mes, !series && (small || (!!recent && !recent.has(mes))) && mes.matches(portraitSelector), messages);
   }
   syncEditBars();
   slow('排消息', t0);

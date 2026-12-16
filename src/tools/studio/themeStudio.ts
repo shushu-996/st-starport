@@ -33,6 +33,7 @@ import {
   encodeCssAssetUrl,
   escapeCssString,
   INSTANT_SLICED_FONTS,
+  activeAvatarMode,
   normalizeBigAvatarConfig,
   resolveHighResAvatarUrl,
   type BigAvatarConfig,
@@ -99,8 +100,9 @@ export const currentTypography = computed(() => typographyForLayout(studioTypo.v
 import { fufuActive, pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
   const cfg=normalizeBigAvatarConfig(studioBigAvatar.value);
-  if (cfg.alwaysSmall || pauseAvatars.value) return {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50};
-  return fufuActive.value ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
+  if (pauseAvatars.value) return {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50};
+  cfg.mode = activeAvatarMode(cfg);
+  return cfg.alwaysSmall || fufuActive.value ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
 }
 export const studioBigAvatar = signal<BigAvatarConfig>({ ...DEFAULT_BIG_AVATAR });
 export const studioMaterialLab = signal<MaterialLabConfig>({ ...DEFAULT_MATERIAL_LAB });
@@ -1010,6 +1012,7 @@ export function setStudioBigAvatarMode(nextMode: BigAvatarMode): void {
 }
 
 export function switchAvatarDraft(cur: BigAvatarConfig, nextMode: BigAvatarMode): BigAvatarConfig {
+  if (cur.alwaysSmall) return {...cur, smallMode: nextMode};
   let nextRadius = cur.radius;
   const presetR = MODE_DEFAULT_RADIUS[nextMode];
   if (presetR !== undefined && (cur.mode === 'off' || cur.mode === 'banner' || NATURAL_PRESET_RADII.has(cur.radius))) {

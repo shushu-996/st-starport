@@ -129,6 +129,8 @@ describe('look profile packing', () => {
         bigAvatar: {
           ...DEFAULT_BIG_AVATAR,
           mode: 'poster',
+          alwaysSmall: true,
+          smallMode: 'issue',
           size: 94,
           bannerHeight: 140,
           posterHeight: 380,
@@ -174,7 +176,7 @@ describe('look profile packing', () => {
       '2026-12-06T00:00:00.000Z',
     );
     const parsedPoster = parseLookProfileJson(serializeLookProfile(withPoster));
-    expect(applyLookProfile(parsedPoster).bigAvatar.mode).toBe('poster');
+    expect(applyLookProfile(parsedPoster).bigAvatar).toMatchObject({mode:'poster', alwaysSmall:true, smallMode:'issue'});
     expect(applyLookProfile(parsedPoster).bigAvatar.posterTitle).toBe('StarPort.');
     expect(applyLookProfile(parsedPoster).materialLab.enabled).toBe(true);
     expect(applyLookProfile(parsedPoster).materialLab.ambientMesh).toBe(true);

@@ -309,8 +309,21 @@ def check_portraits(tab,photo):
     assert orig and all(w>=110 for w,h in orig[-2:]) and all(w<100 for w,h in orig[:-2]), orig
     selected=dimensions({'mode':'top-left','size':100})
     snap('custom')
-    small=dimensions({'alwaysSmall':True})
+    small=dimensions({'alwaysSmall':True,'smallMode':'off'})
     snap('small')
+    for mode in ['top-left','top-center','polaroid','side-portrait','poster','banner']:
+        dims=dimensions({'smallMode':mode})
+        assert len(dims)==len(orig) and all(0<w and 0<h<=110 for w,h in dims), (mode,dims)
+        assert tab.locator('#chat>.mes[data-stm-small-avatar] .ch_name>.mesAvatarWrapper').count()==len(orig)
+        snap(mode)
+    for mode in ['celestial','letter','issue','premiere','vinyl']:
+        dimensions({'smallMode':mode})
+        tab.wait_for_function('''()=> {
+          const floors=[...document.querySelectorAll('#chat>.mes')].slice(-2);
+          return floors.every(m=>m.querySelector(':scope > .stm-portrait[data-size=small]')?.shadowRoot?.querySelector('main.short'));
+        }''',timeout=4000)
+        assert not tab.locator('#chat>.mes>.stm-portrait[data-size=large],#chat>.mes .mesAvatarWrapper:visible').count(),mode
+        snap(mode)
     restored=dimensions({'alwaysSmall':False})
     default=dimensions({'mode':'off'})
     assert all(w<=48 and h<=48 for w,h in small),small

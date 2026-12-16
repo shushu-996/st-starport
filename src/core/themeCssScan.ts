@@ -223,6 +223,8 @@ export type BigAvatarMode = Series | 'off' | 'poster' | 'polaroid' | 'side-portr
 
 export interface BigAvatarConfig {
   alwaysSmall: boolean;
+  /** 全楼小头像独立选款。旧设置首次开启时沿用当前版式。 */
+  smallMode?: BigAvatarMode;
   mode: BigAvatarMode;
   labels: Labels;
   characterCrop: Crop;
@@ -290,12 +292,18 @@ function clampNum(v: unknown, min: number, max: number, fallback: number): numbe
   return Math.max(min, Math.min(max, n));
 }
 
+export function activeAvatarMode(cfg: BigAvatarConfig): BigAvatarMode {
+  return cfg.alwaysSmall ? cfg.smallMode ?? cfg.mode : cfg.mode;
+}
+
 export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null): BigAvatarConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_BIG_AVATAR };
   const mode = VALID_BIG_AVATAR_MODES.has(raw.mode as BigAvatarMode) ? (raw.mode as BigAvatarMode) : 'off';
   return {
     mode,
     alwaysSmall: raw.alwaysSmall === true,
+    ...(raw.smallMode && VALID_BIG_AVATAR_MODES.has(raw.smallMode)
+      ? { smallMode: raw.smallMode } : raw.alwaysSmall === true ? { smallMode: mode } : {}),
     labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
     characterCrop: crop(raw.characterCrop),
     userCrop: crop(raw.userCrop),
@@ -797,7 +805,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
     const card = `${M}:has(> .stm-portrait)`;
     return `
       ${card} { display:flex!important;flex-direction:column!important;align-items:stretch!important;position:relative;flex-shrink:0!important;
-        background:var(--stm-portrait-paper,var(--stnd-bg2,var(--SmartThemeBlurTintColor)))!important;
+        background:var(--page-paper,var(--stm-portrait-paper,var(--stnd-bg2,var(--SmartThemeBlurTintColor))))!important;
         border-radius:14px!important;padding:0 0 12px!important;margin-bottom:14px!important; }
       ${card} > .mesAvatarWrapper, ${card} .ch_name .name_text, ${card} .ch_name :is(.timestamp,.mesIDDisplay,.tokenCounterDisplay) {display:none!important}
       ${card} > .mes_block {width:100%!important;min-width:0!important;padding:0 5%!important;box-sizing:border-box}
@@ -824,6 +832,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
       ${card} .ch_name:has(.extraMesButtons.visible) {flex-wrap:wrap!important}
       ${card} .stn-mes-actions:has(.extraMesButtons.visible) {flex-wrap:wrap!important}
       ${card} > .stm-portrait {border:0!important;box-shadow:none!important;display:block;width:100%;min-width:0;touch-action:pan-y;cursor:pointer;user-select:none}
+      ${card} > .stm-portrait[data-size="small"] {max-width:480px;margin-inline:auto}
     `;
   }
   const glowDecl = cfg.frameGlow
@@ -1055,7 +1064,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
     }
     if(design==='banner') rules.push(`
       ${H}{box-sizing:border-box!important;min-height:100px!important;isolation:isolate;padding:13px 12px 13px 41%!important;
-        border-radius:12px;background:#202939!important;color:#fff!important}
+        border-radius:12px;background:#202939!important;color:#fff!important;--page-ink:#fff;--page-sub:#e3eaf7}
       ${W}{position:absolute!important;inset:0!important;z-index:-1;overflow:hidden!important;border-radius:inherit;
         background:#1a2438}
       ${W}::before{content:"";position:absolute;inset:-16px;background:var(--stm-mes-avatar) center ${cfg.focusY}%/cover no-repeat;filter:blur(15px);opacity:.86}

@@ -250,7 +250,8 @@ def check_marks(tab):
         tab.evaluate("document.querySelectorAll('[data-lab-probe]').forEach(e=>delete e.dataset.labProbe);delete window.markState")
 
 
-def check_layout_tabs(tab,touch,preview):
+def check_layout_tabs(tab,touch,photo):
+    preview=photo('-classic')
     def switch(button):
         button.evaluate("e=>e.scrollIntoView({block:'center'})")
         if touch:
@@ -287,11 +288,32 @@ def check_layout_tabs(tab,touch,preview):
     for group in switches.all():
         switch(group.locator('button').nth(1))
         switch(group.locator('button').first)
+    assert tab.get_by_role('checkbox',name='暂停头像款式').count()==1
     toggle=tab.get_by_role('checkbox',name='始终使用小头像')
     toggle.check()
-    assert not tab.locator('.stm-portrait-switch').count()
+    library=tab.locator('.stm-portrait-library')
+    tiles=library.locator('.stm-portrait-tiles button')
+    assert switches.count()==1 and tiles.count()==5
+    def choose(name,selector,slug):
+        choice=tiles.filter(has_text=name)
+        choice.click()
+        sample=tab.locator('.stm-portrait-sample '+selector)
+        sample.wait_for()
+        assert choice.get_attribute('aria-pressed')=='true'
+        assert tiles.locator('.stm-small-thumbnail').count()==tiles.count()
+        library.evaluate("e=>e.scrollIntoView({block:'center'})")
+        tab.screenshot(path=photo('-small-'+slug))
+        tab.locator('.stm-portraits').get_by_role('button',name='应用款式').click()
+        tab.locator('.stm-portrait-row small').filter(has_text='使用中 · '+name).wait_for()
+    choose('港口来信','main.short','series')
+    switch(library.locator('.stm-folder-pills button').last)
+    assert tiles.count()==6
+    choose('拍立得手账贴','[data-stm-small-avatar]','classic')
     toggle.uncheck()
-    tab.locator('.stm-portrait-switch').first.wait_for()
+    assert switches.count()==2 and library.get_by_text('跟随当前主题').evaluate("e=>e.classList.contains('active')")
+    toggle.check()
+    assert tiles.filter(has_text='拍立得手账贴').get_attribute('aria-pressed')=='true'
+    toggle.uncheck()
     for title in ['思维链','头像选择和设置']:
         switch(tab.locator('.stm-rsp-scope-seg button').filter(has_text=title).first)
 

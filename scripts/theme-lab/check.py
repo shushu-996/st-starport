@@ -199,7 +199,7 @@ def run(args):
                                     if args.mobile:
                                         check_picker_gestures(tab,anchor)
                                     check_single_picker(tab,anchor,not args.mouse,photo('-single'),layout=True)
-                                check_layout_tabs(tab,not args.mouse,photo('-classic'))
+                                check_layout_tabs(tab,not args.mouse,photo)
                             if page=='font-library':
                                 check_font_cards(tab,photo)
                         if page=='shop-update':

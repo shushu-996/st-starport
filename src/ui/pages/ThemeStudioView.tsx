@@ -3,7 +3,7 @@ import { compact } from '../../shell/Shell';
 import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
-import { DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
+import { activeAvatarMode, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
 import { CheckRow } from '../common';
 import { SearchField } from '../SearchField';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -95,7 +95,7 @@ export function BigAvatarStudioCard() {
   useEffect(() => setDraft(applied), [applied]);
   const change = (patch: Partial<BigAvatarConfig>) => setDraft(old => normalizeBigAvatarConfig({...old,...patch}));
   const changed = JSON.stringify(applied) !== JSON.stringify(cfg);
-  const activeMeta = BIG_AVATAR_MODES.find((m) => m.id === cfg.mode) ?? BIG_AVATAR_MODES[0];
+  const activeMeta = BIG_AVATAR_MODES.find((m) => m.id === activeAvatarMode(cfg)) ?? BIG_AVATAR_MODES[0];
   const isBanner = cfg.mode === 'banner';
   const isPoster = cfg.mode === 'poster';
   const externalThemeOn = !lookOn.value && !fufuReady.value;
@@ -108,15 +108,15 @@ export function BigAvatarStudioCard() {
     <Section
       title="头像选择和设置"
       hint="默认仅放大最新两楼。高清原图防糊始终开启，原图加载失败时保留缩略图。"
-      actions={!applied.alwaysSmall && <button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft(DEFAULT_BIG_AVATAR,cfg.mode))}>恢复默认</button>}
+      actions={!applied.alwaysSmall && <button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft({...DEFAULT_BIG_AVATAR,smallMode:cfg.smallMode},cfg.mode))}>恢复默认</button>}
     >
       <CheckRow label="始终使用小头像" checked={applied.alwaysSmall}
-        detail="包括最新两楼。关闭后恢复之前的头像版式。"
+        detail="所有楼层都用下方选的小头像款式。关闭后恢复原版式。"
         onChange={alwaysSmall => updateStudioBigAvatar({alwaysSmall})}/>
-      {!applied.alwaysSmall && <PortraitPicker cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
+      <PortraitPicker cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
         choose={mode => setDraft(switchAvatarDraft(cfg,mode))} description={activeMeta.desc}
-        applied={BIG_AVATAR_MODES.find(m => m.id===applied.mode)?.label ?? ''} changed={changed}
-        apply={()=>updateStudioBigAvatar(cfg)} cancel={()=>setDraft(applied)} />}
+        applied={BIG_AVATAR_MODES.find(m => m.id===activeAvatarMode(applied))?.label ?? ''} changed={changed}
+        apply={()=>updateStudioBigAvatar(cfg)} cancel={()=>setDraft(applied)} />
       {!applied.alwaysSmall && cfg.mode === 'off' && externalThemeOn && (
         <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div class="stm-folder-pills">

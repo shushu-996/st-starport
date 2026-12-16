@@ -3,7 +3,7 @@ import { choices, decorateFold, designs, normalizeThought, type Design, type Tho
 import { fufuReady, paperId } from '../../look/fufuPalette';
 import { LOOKS, lookId } from '../../look/look';
 import { currentCharacter, saveSettings, settings } from '../../st/st';
-import { normalizeBigAvatarConfig, type BigAvatarMode } from '../../core/themeCssScan';
+import { activeAvatarMode, normalizeBigAvatarConfig, type BigAvatarMode } from '../../core/themeCssScan';
 import { studioBigAvatar } from '../../tools/studio/themeStudio';
 import './thoughtPicker.css';
 
@@ -50,7 +50,7 @@ export function ThoughtPicker(){
   const [group,setGroup]=useState(+(choices.indexOf(saved.design)>=6));
   const [phase,setPhase]=useState(0);
   const [theme,setTheme]=useState(()=>fufuReady.value ? paperId.value : lookId.value);
-  const [portrait,setPortrait]=useState<BigAvatarMode>(studioBigAvatar.value.mode);
+  const [portrait,setPortrait]=useState<BigAvatarMode>(activeAvatarMode(studioBigAvatar.value));
   const [size,setSize]=useState(0);
   const [person]=useState(()=>{
     const floors=document.querySelectorAll('#chat > .mes[is_user="false"]:not(.smallSysMes)');

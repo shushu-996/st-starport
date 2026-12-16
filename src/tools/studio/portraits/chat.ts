@@ -33,7 +33,7 @@ export function mount(chat: HTMLElement, cfg: BigAvatarConfig) {
     mes.style.removeProperty('--stm-portrait-paper');
   };
   function render(mes:HTMLElement) {
-    const f=readFloor(mes,!recent.has(mes));
+    const f=readFloor(mes,cfg.alwaysSmall || !recent.has(mes));
     if(!f.src) {remove(mes);return}
     let host=mes.querySelector<HTMLElement>(':scope > .stm-portrait');
     const key=JSON.stringify(f);

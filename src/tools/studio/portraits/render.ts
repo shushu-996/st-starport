@@ -32,8 +32,15 @@ const swatch = document.createElement('canvas');
 swatch.width=swatch.height=1;
 const rgb = swatch.getContext('2d',{willReadFrequently:true})!;
 export function palette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = getComputedStyle(document.body);
   const prop = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  // Paper themes define the visible ink on the shell, above the host palette.
+  const paper = prop('--page-base', '');
+  if (paper) {
+    const text = prop('--page-ink', '#394559');
+    return {a:prop('--page-accent',text), text, dark:prop('--stn-scheme','light')==='dark',
+      panel:paper, canvas:paper, sub:prop('--page-sub',text)};
+  }
   rgb.fillStyle = '#6288cc';
   rgb.fillStyle = prop('--stnd-accent', prop('--SmartThemeQuoteColor','#6288cc'));
   rgb.fillRect(0,0,1,1);

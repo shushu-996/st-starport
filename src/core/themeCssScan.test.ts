@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeAvatarMode,
   bodyInsets,
   bodyPresets,
   buildBigAvatarCss,
@@ -22,6 +23,24 @@ import {
   scanCssImages,
   TEXT_STYLE_RECIPES,
 } from './themeCssScan';
+
+describe('small portrait selection', () => {
+  it('starts with the current style and remembers a separate small style', () => {
+    const first = normalizeBigAvatarConfig({ mode: 'letter', alwaysSmall: true });
+    expect(activeAvatarMode(first)).toBe('letter');
+    const saved = normalizeBigAvatarConfig({...first, smallMode:'polaroid'});
+    expect(activeAvatarMode(saved)).toBe('polaroid');
+    const normal = normalizeBigAvatarConfig({...saved, alwaysSmall:false});
+    expect(activeAvatarMode(normal)).toBe('letter');
+    expect(activeAvatarMode({...normal, mode:'poster', alwaysSmall:true})).toBe('polaroid');
+    expect(activeAvatarMode({...saved, smallMode:'off'})).toBe('off');
+  });
+
+  it('discards invalid small styles from imported settings', () => {
+    const cfg = normalizeBigAvatarConfig(JSON.parse('{"alwaysSmall":true,"mode":"vinyl","smallMode":"unknown"}'));
+    expect(activeAvatarMode(cfg)).toBe('vinyl');
+  });
+});
 
 describe('layout typography', () => {
   const legacy = { ...DEFAULT_TYPOGRAPHY, fontSize: 16, menuFontSize: 17.5 };

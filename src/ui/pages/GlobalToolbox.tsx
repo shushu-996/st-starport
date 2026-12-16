@@ -2164,7 +2164,7 @@ function LooksPage() {
             <section class="stm-flat-card">
               <h3 class="stm-lib-card-title">第三方主题兼容</h3>
               <small>这里的暂停设置不影响芙芙。使用芙芙时可直接选择头像版式，思考框沿用手账样式。</small>
-              <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'仅对其他第三方主题生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
+              <CheckRow label="暂停头像款式" detail={pauseAvatars.value?'当前已暂停':'仅对其他第三方主题生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
             </section>
             {fufuReady.value && compact.value && <label class="stn-frow">
