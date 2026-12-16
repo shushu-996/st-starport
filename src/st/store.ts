@@ -38,6 +38,9 @@ function localSnapshot(): StoreSnapshot {
   const rawStarMem = s.starMem && typeof s.starMem === 'object' && Object.keys(s.starMem as object).length > 0
     ? { ...(s.starMem as Record<string, unknown>) }
     : undefined;
+  const rawOrbit = s.orbit && typeof s.orbit === 'object' && Object.keys(s.orbit as object).length > 0
+    ? { ...(s.orbit as Record<string, unknown>) }
+    : undefined;
   return {
     data,
     deleted: (s.deleted ?? {}) as StoreSnapshot['deleted'],
@@ -46,6 +49,7 @@ function localSnapshot(): StoreSnapshot {
     ...(rawThemeStudioSync ? { themeStudioSync: rawThemeStudioSync } : {}),
     ...(rawPersonaWeaver ? { personaWeaver: rawPersonaWeaver } : {}),
     ...(rawStarMem ? { starMem: rawStarMem } : {}),
+    ...(rawOrbit ? { orbit: rawOrbit } : {}),
   };
 }
 
@@ -96,6 +100,14 @@ function applySnapshot(snap: StoreSnapshot): void {
       s.starMem = { ...snap.starMem };
     }
   }
+  if (snap.orbit && typeof snap.orbit === 'object' && Object.keys(snap.orbit).length > 0) {
+    const curOb = s.orbit as Record<string, unknown> | undefined;
+    const curStamp = typeof curOb?.updatedAt === 'string' ? curOb.updatedAt : '';
+    const snapStamp = typeof snap.orbit.updatedAt === 'string' ? snap.orbit.updatedAt : '';
+    if (!curOb || Object.keys(curOb).length === 0 || snapStamp >= curStamp) {
+      s.orbit = { ...snap.orbit };
+    }
+  }
   settings().deleted = snap.deleted as Record<string, Record<string, string>>;
 }
 
@@ -116,6 +128,9 @@ async function readFile(): Promise<StoreSnapshot | null> {
     const starMem = j.starMem && typeof j.starMem === 'object' && Object.keys(j.starMem).length > 0
       ? j.starMem
       : undefined;
+    const orbit = j.orbit && typeof j.orbit === 'object' && Object.keys(j.orbit).length > 0
+      ? j.orbit
+      : undefined;
     return {
       data: j.data ?? {},
       deleted: j.deleted ?? {},
@@ -124,6 +139,7 @@ async function readFile(): Promise<StoreSnapshot | null> {
       ...(themeStudioSync ? { themeStudioSync } : {}),
       ...(personaWeaver ? { personaWeaver } : {}),
       ...(starMem ? { starMem } : {}),
+      ...(orbit ? { orbit } : {}),
     };
   } catch {
     return null;

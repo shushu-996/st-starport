@@ -46,6 +46,7 @@ import {
   computeStarMemVectorHash,
   containsStandaloneClassicSummaryDirective,
   convertLegacyMemorySourcesToStarMem,
+  horaePromptView,
   createEmptyStarMemArchive,
   createStarMemSerialQueue,
   decodeInt8VectorToUnit,
@@ -136,7 +137,7 @@ import {
   ensureApiVaultLoaded,
   readApiEntryKey,
   requestChatViaStProxy,
-  verifyApiSecretBinding,
+  subApiAuth,
   type ApiVaultEntry,
 } from '../studio/apiVault';
 import { idbDel, idbGet, idbSet } from '../studio/idb';
@@ -1295,7 +1296,7 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
   const archive = starMemActiveArchive.value;
   const cfg = getStarMemConfig();
   const c = ctx();
-  if (!archive) {
+  if (!archive || archive.chatKey !== currentStarMemChatKey()) {
     return {
       staticPrompt: '',
       statePrompt: '',
@@ -1308,6 +1309,8 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
       activeCharacterNames: [],
     };
   }
+  const hostChat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
+  const view = horaePromptView(archive, hostChat, cfg.horaeLive, (globalThis as Any).Horae);
   const latestUserInput = latestUserOverride ?? latestUserInputFromChat();
   const sem =
     (cfg.vectorEnabled || cfg.llmRecallEnabled) &&
@@ -1318,18 +1321,17 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
       ? activeSemanticResult
       : null;
 
-  const hostChat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
   const hiddenFloors = new Set<number>();
   for (let i = 0; i < hostChat.length; i++) {
     if (hostChat[i]?.is_system) hiddenFloors.add(i);
   }
   const recentTurns = cfg.algoRecallEnabled ? extractRecentAlgoTurnsFromChat(hostChat, latestUserInput) : undefined;
   const localAlgoDocs =
-    !sem && (cfg.recordEngine === 'classic-summary' || cfg.moduleSend.recall) && cfg.algoRecallEnabled && hasAnyStarMemContent(archive) && latestUserInput.trim()
-      ? currentStarMemVectorDocs(archive)
+    !sem && (cfg.recordEngine === 'classic-summary' || cfg.moduleSend.recall) && cfg.algoRecallEnabled && hasAnyStarMemContent(view) && latestUserInput.trim()
+      ? currentStarMemVectorDocs(view)
       : undefined;
 
-  return buildStarMemInjectionPrompts(archive, {
+  return buildStarMemInjectionPrompts(view, {
     config: cfg,
     layout: cfg.moduleLayout.enabled
       ? planMemoryLayout(cfg, getCurrentStarMemSeamPlacement(), inspectActivePresetStarMem()) : undefined,
@@ -1340,7 +1342,7 @@ export function computeCurrentStarMemPreview(latestUserOverride?: string): Assem
     latestChatFloor: currentMaxValidChatFloor(),
     hiddenFloors,
     ...(sem
-      ? { semanticScores: sem.scores, semanticComplete: sem.complete, semanticDocs: sem.docs }
+      ? { semanticScores: sem.scores, semanticComplete: sem.complete, semanticDocs: view === archive ? sem.docs : sem.docs.filter(d => !d.docKey.startsWith('tl:tl_horae_')) }
       : localAlgoDocs
         ? { semanticDocs: localAlgoDocs }
         : {}),
@@ -1733,12 +1735,7 @@ async function requestMemoryModel(
 ): Promise<string> {
   const endpoint = resolveSubApiEndpoint(channelId);
   if (endpoint) {
-    let apiKey = endpoint.apiKey;
-    if (!apiKey && endpoint.vaultEntry) {
-      apiKey = await readApiEntryKey(endpoint.vaultEntry);
-    }
-    const customSecretId = !apiKey && endpoint.vaultEntry?.source === 'custom' ? endpoint.vaultEntry.secretId : undefined;
-    if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
+    const auth = await subApiAuth(endpoint, signal);
     const outboundMessages = endpoint.mergeSystemUser
       ? [
           {
@@ -1763,8 +1760,7 @@ async function requestMemoryModel(
 
     const baseReq = {
       rawUrl: endpoint.rawUrl,
-      apiKey,
-      customSecretId,
+      ...auth,
       model: endpoint.model,
       temperature: 0.3,
       // 深度推理模型的 max_tokens 同时计入内部思考链，留足 16384 上限防截断（普通模型写完几百字会自动停止）
@@ -2722,7 +2718,7 @@ function collectHostLegacyMemorySources(): LegacyMemoryRawSources {
 }
 
 /**
- * 预检当前聊天存档内是否包含「小白X / 柏宝书 / 龙血数据库」历史记忆（只读试跑，不落盘）。
+ * 预检当前聊天存档内是否包含「小白X / 柏宝书 / 龙血数据库 / Horae」历史记忆（只读试跑，不落盘）。
  */
 export function previewLegacyPluginMemories(): LegacyMemoryImportResult {
   const chatKey = currentStarMemChatKey();
@@ -2733,7 +2729,7 @@ export function previewLegacyPluginMemories(): LegacyMemoryImportResult {
 }
 
 /**
- * 一键接管当前聊天内的「小白X / 柏宝书 / 龙血数据库」历史记忆（导入前自动拍快照支持一键撤销）。
+ * 一键接管当前聊天内的「小白X / 柏宝书 / 龙血数据库 / Horae」历史记忆（导入前自动拍快照支持一键撤销）。
  */
 export function importLegacyPluginMemoriesNow(): Promise<LegacyMemoryImportResult | null> {
   const chatKey = currentStarMemChatKey();
@@ -2750,10 +2746,11 @@ export function importLegacyPluginMemoriesNow(): Promise<LegacyMemoryImportResul
     const sources = collectHostLegacyMemorySources();
     const probe = convertLegacyMemorySourcesToStarMem(sources, normalizeStarMemArchive(live));
     if (probe.detectedPlugins.length === 0) {
-      toast('info', '当前聊天中未检测到小白X、柏宝书或龙血数据库的记忆存档', MEMORY_NAME);
+      toast('info', '当前聊天中未检测到小白X、柏宝书、龙血数据库或 Horae 的记忆存档', MEMORY_NAME);
       return probe;
     }
 
+    if (probe.detectedPlugins.length === 1 && probe.horae?.added === 0) return probe;
     takeStarMemSnapshot(live, live.lastRecordedFloor, `接管 ${probe.detectedPlugins.join('/')} 旧记忆前快照`, 'record');
     const applied = convertLegacyMemorySourcesToStarMem(sources, live);
     await saveActiveStarMemArchive(live, { immediateServer: true });

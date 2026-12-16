@@ -1,5 +1,5 @@
 import { partitionDirectorScenes } from './bonusBinding';
-import { extractDirectorJsonValue } from './directorTransport';
+import { extractDirectorJsonValue, IncompleteDirectorThinking } from './directorTransport';
 /**
  * 剧情文生图核心纯逻辑（零 DOM 依赖，可独立单测）：
  * 1. 默认画师串风格预设与全局配置回退；
@@ -2765,6 +2765,7 @@ export function buildDirectorPrompt(opts: {
       ? `输出 JSON 格式：\n{\n  "scenes": [\n${sceneItemSchema.split('\n').map((l) => `    ${l}`).join('\n')}\n  ]${enableAutoProfile ? ',\n  "newCharacters": []' : ''}\n}`
       : `输出 JSON 字段规范（可在同级附带可选的 "newCharacters": []）：\n${sceneItemSchema}`,
     modeSampleBlock,
+    !standalone ? '只画最新剧情正文中的实际场景。若指定划线，逐段按选区取景。前文只用于消歧，示例仅供格式参考，禁止复用示例里的人物、地点或道具。' : '',
     standalone?.explicitEmptyCast ? '仅描绘无人空镜，不添加人物或人物景别。所有 Tags 用英文逗号分隔。' :
     standalone ? '所有 Tags 用英文逗号分隔；全局只写人数、构图、环境和互动。每人外貌、服装与变身特征分开写入本人槽位，按主题保留发色、瞳色等身份特征。主题指定的变身即为真实形态，无需剧情中变身。' :
     `硬性要求：1) 所有 *Tags 字段必须只写英文逗号分隔的绘画 Tag，严禁夹杂中文句子，严禁在双人或多人场景写 solo；${
@@ -2873,7 +2874,7 @@ export function buildDirectorPrompt(opts: {
   const user = standalone ? [
     castInfo,
     standalone.useStoryMood && cleanStory
-      ? `<仅作情绪和关系参考，不还原地点、道具或情节>\n${cleanStory.slice(-1600)}\n</仅作情绪和关系参考>`
+      ? `<仅作情绪和关系参考，不还原地点、道具或情节>\n${cleanStory}\n</仅作情绪和关系参考>`
       : '',
     standalone.explicitEmptyCast ? '只按企划逐卡绘制空镜，cast 必须为 scenery。' :
     '只按上方企划逐卡作画；锁脸不锁场景。核对每张的主体形态、环境与专属道具，不要把这些信息仅留在题记。',
@@ -2887,26 +2888,26 @@ export function buildDirectorPrompt(opts: {
     cleanMemory
       ? `<当前楼层实时状态与穿搭台账（优先以此处的最新穿着与当前地点为准，覆盖初始默认衣服）>\n${cleanMemory}\n</当前楼层实时状态与穿搭台账>`
       : '',
-    cleanRecent ? `<前文参考（仅供理解上下文，anchorText 严禁摘抄此处）>\n${cleanRecent.slice(-600)}\n</前文参考>` : '',
+    cleanRecent ? `<前文参考（仅供理解上下文，anchorText 严禁摘抄此处）>\n${cleanRecent}\n</前文参考>` : '',
     `<最新剧情正文>`,
-    cleanStory.slice(0, range.maxImages > 5 ? 10000 : 5200),
+    cleanStory,
     `</最新剧情正文>`,
     isMultiPassageFocus
       ? [
           `<玩家同楼多段划线指定生图片段列表（共 ${rawPassages.length} 段，请按顺序一对一输出恰好 ${rawPassages.length} 个画面，scenes[i] 对应 [片段 i+1]）>`,
           ...rawPassages.map((seg, i) => {
             const cleanedSeg = extractStoryBodyForDirector(seg, opts.extraThinkTags) || seg;
-            return `[片段 ${i + 1}]\n${cleanedSeg.slice(0, 900)}`;
+            return `[片段 ${i + 1}]\n${cleanedSeg}`;
           }),
           `</玩家同楼多段划线指定生图片段列表>`,
         ].join('\n\n')
       : cleanFocus
-        ? `<玩家划线指定生图片段（本次必须且仅围绕此片段生成恰好 ${clampedSelCount} 张插图）>\n${cleanFocus.slice(0, 1400)}\n</玩家划线指定生图片段>`
+        ? `<玩家划线指定生图片段（本次必须且仅围绕此片段生成恰好 ${clampedSelCount} 张插图）>\n${cleanFocus}\n</玩家划线指定生图片段>`
         : '',
     dynamicModeNote,
     draftPlansBlock,
     selInstruction
-      ? `<玩家本次画面调整与指定要求（最高优先级，必须严格落实到输出的各槽位 Tag 与画面描述中）>\n${selInstruction.slice(0, 800)}\n</玩家本次画面调整与指定要求>`
+      ? `<玩家本次画面调整与指定要求（最高优先级，必须严格落实到输出的各槽位 Tag 与画面描述中）>\n${selInstruction}\n</玩家本次画面调整与指定要求>`
       : '',
     closingInstruction,
     sameRound ? '同一 JSON 顶层还要返回 bonus 数组。正文规则只约束正文；番外按各自 presetId 的主题另行取景、换装与变身。' : '',
@@ -3081,19 +3082,20 @@ export function parseDirectorPlans(
       throw new Error(`导演模型触发审查拒答（「${preview}」）——可在星绘切换无审查导演模型，或点下方直接出图`);
     }
     if (extracted.truncatedInThinking) {
-      throw new Error(
-        '导演模型仅输出了思维链、未写完最终生图 Tag JSON（多为回复长度上限不足被截断；可在「星绘 › 配图」点一下「思维链」胶囊关闭 NAI 思维链，或调高预设最大回复长度后重试）',
-      );
+      throw new IncompleteDirectorThinking('导演思考标签未闭合，未收到最终画面方案。');
     }
     if (extracted.truncatedInJson) {
-      throw new Error('导演模型输出生图 Tag JSON 途中被截断（请调高单次最大回复长度或减少单楼出图张数后重试）');
+      throw new Error('导演模型返回的生图 JSON 不完整，请检查接口的停止原因和回复长度。');
     }
     if (extracted.syntaxError) {
       throw new Error(`导演返回的 JSON 格式有误：${extracted.syntaxError}`);
     }
-    throw new Error(preview ? `导演模型未返回 JSON 画面方案（模型回复：「${preview}」）` : '导演模型没有返回可识别的 JSON 画面方案');
+    throw new Error(preview ? `导演模型未返回 JSON 画面方案（模型回复：「${preview}」）` : '导演模型没有返回正文中的 JSON 画面方案');
   }
 
+  if (extracted.value && typeof extracted.value === 'object' && 'error' in extracted.value && extracted.value.error) {
+    throw new Error('导演接口返回错误，未生成画面方案。');
+  }
   const solo = opts?.bonusThemeIds?.length ? opts.bonusThemeIds : undefined;
   const themeIds = solo ?? opts?.sameRoundBonusThemeIds ?? [];
   const { story, bonus } = partitionDirectorScenes(extracted, themeIds, resolveBuiltinBonusId);
@@ -3105,6 +3107,17 @@ export function parseDirectorPlans(
   }
 
   const capped = rawItems.slice(0, range.maxImages);
+  // 补全可选构图字段前先确认有实际画面内容，避免把错误对象或角色名单画成默认半身图。
+  if (!solo) {
+    for (const item of capped) {
+      const fields = [item.sceneTags ?? item.scene_tags, item.tag, item.interactionTags ?? item.composition_tags,
+        item.charDynamicTags ?? item.char_tags, item.userDynamicTags ?? item.user_tags, item.nlSummary ?? item.nl];
+      const hasContent = fields.some(v => typeof v === 'string' && v.trim()) ||
+        normalizePresentCharacters(item.presentCharacters ?? item.present_characters ?? item.characters)
+          .some(c => c.dynamicTags);
+      if (!hasContent) throw new Error('导演返回的分镜缺少有效绘图词，已停止出图。');
+    }
+  }
   const storyParas = !solo && fallbackSourceText
     ? extractStoryBodyForDirector(fallbackSourceText, opts?.extraThinkTags)
         .split(/\n+/)

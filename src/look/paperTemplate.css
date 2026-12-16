@@ -242,8 +242,10 @@
   & .stn-menu[data-stn-part="menu"] .stn-menu-title{margin:0 12px 4px;padding-inline:3px}
 
   /* Switcher labels and icon artwork use the same hub id in every host. */
-  & [data-stn-hub=port]{--hub-art:var(--stn-port-icon)}
+  & [data-stn-hub=port],& [data-stn-hub=home]{--hub-art:var(--stn-port-icon)}
   & [data-stn-hub=hub],& .sp-rail [data-entry=hub]{--hub-art:var(--stn-hub-icon)}
+  & [data-stn-hub=writer]{--hub-art:var(--stn-writer-icon)}
+  & [data-stn-hub=orbit]{--hub-art:var(--stn-orbit-icon)}
   & [data-stn-hub=paint],& .sp-rail [data-entry=paint]{--hub-art:var(--stn-paint-icon)}
   & [data-stn-hub=voice],& .sp-rail [data-entry=voice]{--hub-art:var(--stn-voice-icon)}
   & [data-stn-hub=memory],& .sp-rail [data-entry=memory]{--hub-art:var(--stn-memory-icon)}

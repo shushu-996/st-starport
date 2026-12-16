@@ -630,7 +630,7 @@ export function installParagraphQuickEdit(): void {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const text = sel.toString().trim();
-    if (text.length < 2 || text.length > 2400) return null;
+    if (text.length < 2) return null;
     const range = sel.getRangeAt(0);
     const startNode = range.startContainer instanceof HTMLElement ? range.startContainer : range.startContainer.parentElement;
     if (!startNode) return null;
@@ -816,7 +816,6 @@ export function installParagraphQuickEdit(): void {
   };
 
   const updateSelectionPill = () => {
-    const canEdit = getParaEditTrigger() !== 'off';
     const illustCfg = getIllustConfig();
     const canIllust = illustCfg.enabled !== false && illustCfg.selectionPillEnabled !== false;
     if (paraEditorOpen() || selectionIllustOpen() || chatBusy()) {
@@ -840,6 +839,7 @@ export function installParagraphQuickEdit(): void {
       return;
     }
 
+    const canEdit = getParaEditTrigger() !== 'off' && snap.text.length <= 2400;
     pendingSelection = snap;
     recentSelection = { ...snap, expiresAt: performance.now() + 2500 };
 
@@ -962,7 +962,7 @@ export function installParagraphQuickEdit(): void {
     // 已经选中（勾选）文字时，连点两下（双击）直接精准编辑所选内容（哪怕第一下点击刚刚触发了浏览器收起选区也能命中）
     const activeSel = pendingSelection
       ?? (recentSelection && now <= recentSelection.expiresAt ? recentSelection : null);
-    if (activeSel && activeSel.mesEl === mesEl && tapStreak >= 2) {
+    if (activeSel && activeSel.text.length <= 2400 && activeSel.mesEl === mesEl && tapStreak >= 2) {
       tapStreak = 0;
       lastBlock = null;
       recentSelection = null;

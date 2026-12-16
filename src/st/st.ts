@@ -18,6 +18,7 @@ import type { LookProfile, ThemeStudioSyncSnapshot } from '../core/lookProfile';
 import type { MvuSnapshotRecord } from '../core/mvu';
 import type { MemoItem, QuoteMarkItem } from '../core/notebook';
 import type { PersonaWeaverConfig } from '../core/personaWeaver';
+import type { OrbitGlobalConfig } from '../core/orbit';
 import type { StarMemConfig } from '../core/starmem';
 import type { GlobalTabPrefs } from '../core/tabPrefs';
 import type { AvatarRotation } from '../core/avatarRotation';
@@ -738,6 +739,8 @@ export interface StnSettings {
   personaWeaver?: Partial<PersonaWeaverConfig>;
   /** 星忆（StarMem）叙事记忆全局渠道、记账策略与分卡开关配置 */
   starMem?: Partial<StarMemConfig>;
+  /** 星轨（StarTrack）离场推演全局副 API、步频与预算限额配置 */
+  orbit?: Partial<OrbitGlobalConfig>;
 }
 
 /**

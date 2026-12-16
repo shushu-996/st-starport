@@ -1,3 +1,4 @@
+import { usesAstraNai } from '../../core/naiTransport';
 import { buildNaiEndpointUrl, buildNaiRootUrl } from '../../core/illust';
 import { ctx, type IllustConfig } from '../../st/st';
 import { matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
@@ -27,7 +28,7 @@ export function supportsNaiSecretId(): boolean {
 // /status only knows the active NovelAI account. Never use it with a relay
 // or an unrelated key, even if an independent connection has the same URL.
 export async function resolveNaiQuotaAccess<T extends NaiConfig>(cfg:T, signal:AbortSignal) {
-  if (cfg.naiTransport === 'direct' || buildNaiRootUrl(cfg.naiApiUrl) !== NAI_OFFICIAL_URL
+  if (usesAstraNai(cfg) || cfg.naiTransport === 'direct' || buildNaiRootUrl(cfg.naiApiUrl) !== NAI_OFFICIAL_URL
       || (!cfg.naiApiRef && !cfg.naiApiKey.trim())) {
     return resolveNaiAccess(cfg, false, signal);
   }
@@ -49,20 +50,20 @@ export async function resolveNaiQuotaAccess<T extends NaiConfig>(cfg:T, signal:A
   return { cfg:{...cfg, naiApiKey:native ? '' : token}, assertCurrent };
 }
 
-/** Resolve just before use. Only Luker's standard generation endpoint honors a specific secret_id.
- * Non-native quota, Vibe, V5, references and direct requests always require this connection's own token.
- */
+/** Resolve per operation. Astra accepts a slot for all operations, Luker only for standard images. */
 export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, standardImage = false, signal?: AbortSignal) {
   if (!cfg.naiApiRef) return { cfg, secretId:'', assertCurrent:()=>signal?.throwIfAborted() };
   const owner = ctx().extensionSettings;
   const revision = naiCredentialVersion(cfg.naiApiRef);
+  const relay = usesAstraNai(cfg);
   const allowId = standardImage && cfg.naiTransport !== 'direct' && supportsNaiSecretId()
     && buildNaiEndpointUrl(cfg.naiApiUrl) === buildNaiRootUrl(cfg.naiApiUrl) + '/ai/generate-image';
-  const { entry, url, apiKey, temporary, stored } = await resolveSharedApi(cfg.naiApiRef, 'nai', allowId, signal);
+  const { entry, url, apiKey, temporary, stored } = await resolveSharedApi(cfg.naiApiRef, 'nai', relay || allowId, signal);
   if (url !== cfg.naiApiUrl) throw new Error('NAI 连接地址已变化，请重新选择后再试。');
-  const secretId = allowId && (!temporary || stored) ? entry.secretId || '' : '';
+  const secretId = !relay && allowId && (!temporary || stored) ? entry.secretId || '' : '';
   if (secretId) await verifyApiSecretBinding(entry.source, secretId, signal);
-  if (!secretId && !apiKey) throw new Error(naiKeyHint);
+  const naiRelayAuth = relay && !apiKey && entry.secretId ? { provider: entry.source, secretId: entry.secretId } : undefined;
+  if (!secretId && !apiKey && !naiRelayAuth) throw new Error(naiKeyHint);
   function assertCurrent() {
     signal?.throwIfAborted();
     const latest = sharedEntry(cfg.naiApiRef, 'nai');
@@ -72,5 +73,5 @@ export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, standardImag
     }
   }
   assertCurrent();
-  return { cfg:{ ...cfg, naiApiUrl:url, naiApiKey:apiKey }, secretId, assertCurrent };
+  return { cfg:{ ...cfg, naiApiUrl:url, naiApiKey:apiKey, ...(naiRelayAuth && { naiRelayAuth }) }, secretId, assertCurrent };
 }

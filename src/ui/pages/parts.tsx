@@ -30,7 +30,7 @@ import { panelOpen } from '../Panel';
 import { backCurrent, openCurrent } from '../current/navigation';
 import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
 import { deleteCharacters, listCharacters } from '../../shell/characters';
-import { closeSheet, openCharFolderManager, openGlobal, useFocusSection } from '../views';
+import { closeSheet, openCharFolderManager, openGlobal, openStarWriter, useFocusSection } from '../views';
 import { charDropdownOption, charEditableTabs, exportCharacterCard, hasNativeCharacterForm, isWelcomePageAssistant, nativeCardExport, readCharEditableFields, saveCharEditableFields, triggerCharDropdownAction, triggerNativeCharButton, type CharEditableFields } from '../../st/charActions';
 import { charFoldersTick, foldersOfCard } from '../../tools/cards/charFolders';
 
@@ -358,6 +358,10 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
       <div class="stm-more-div" />
     </>}
     <div class="stm-more-label">更新与导出</div>
+    {item('fa-feather-pointed', '在星撰中编辑', () => {
+      setOpen(false);
+      openStarWriter(info.avatar);
+    })}
     <div class="stm-card-export-row">
       <span>导出角色卡</span>
       <span class="stm-card-export-pills">

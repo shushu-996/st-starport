@@ -25,6 +25,8 @@ export interface StoreSnapshot {
   personaWeaver?: Rec;
   /** 星忆叙事记忆全局渠道与记账策略快照（按 `updatedAt` 保留最新修改） */
   starMem?: Rec;
+  /** 星轨离场世界推演全局副 API、步频与预算配置快照（按 `updatedAt` 保留最新修改） */
+  orbit?: Rec;
 }
 
 /** When a record was last changed (ISO string; '' = unknown, which loses to anything dated). */
@@ -88,6 +90,9 @@ export function mergeStores(local: StoreSnapshot, remote: StoreSnapshot): StoreS
   const ma = hasIllustKeys(local.starMem) ? local.starMem : undefined;
   const mb = hasIllustKeys(remote.starMem) ? remote.starMem : undefined;
   const starMem = !ma ? mb : !mb ? ma : illustStampOf(mb) > illustStampOf(ma) ? mb : ma;
+  const oa = hasIllustKeys(local.orbit) ? local.orbit : undefined;
+  const ob = hasIllustKeys(remote.orbit) ? remote.orbit : undefined;
+  const orbit = !oa ? ob : !ob ? oa : illustStampOf(ob) > illustStampOf(oa) ? ob : oa;
   return {
     data,
     deleted,
@@ -96,6 +101,7 @@ export function mergeStores(local: StoreSnapshot, remote: StoreSnapshot): StoreS
     ...(themeStudioSync ? { themeStudioSync } : {}),
     ...(personaWeaver ? { personaWeaver } : {}),
     ...(starMem ? { starMem } : {}),
+    ...(orbit ? { orbit } : {}),
   };
 }
 
@@ -107,6 +113,7 @@ export function sameStore(a: StoreSnapshot, b: StoreSnapshot): boolean {
     JSON.stringify(a.tts ?? null) === JSON.stringify(b.tts ?? null) &&
     JSON.stringify(a.themeStudioSync ?? null) === JSON.stringify(b.themeStudioSync ?? null) &&
     JSON.stringify(a.personaWeaver ?? null) === JSON.stringify(b.personaWeaver ?? null) &&
-    JSON.stringify(a.starMem ?? null) === JSON.stringify(b.starMem ?? null)
+    JSON.stringify(a.starMem ?? null) === JSON.stringify(b.starMem ?? null) &&
+    JSON.stringify(a.orbit ?? null) === JSON.stringify(b.orbit ?? null)
   );
 }

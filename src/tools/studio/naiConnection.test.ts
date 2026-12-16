@@ -245,3 +245,19 @@ describe('NAI reference identity', () => {
     expect(env.fetcher.mock.calls.some(c=>c[0].endsWith('/rotate'))).toBe(false);
   });
 });
+
+it('uses one non-active Astra slot for quota, Vibe and images without requesting plaintext', async () => {
+  const v = await modules();
+  const record = await v.saveNaiConnection(draft);
+  const cfg = { ...v.naiBinding(record), naiTransport:'auto' as const, naiApiUrl:url, naiApiKey:'' };
+  vi.stubGlobal('__ASTRA_HOST__', {isAstraHost:true,hasCapability:()=>true});
+  env.fetcher.mockClear();
+  const quota = await v.resolveNaiQuotaAccess(cfg, new AbortController().signal);
+  const advanced = await v.resolveNaiAccess(cfg, false);
+  const standard = await v.resolveNaiAccess(cfg, true);
+  for (const result of [quota, advanced, standard]) {
+    expect(result.cfg).toMatchObject({naiApiKey:'',naiRelayAuth:{provider:'novelai',secretId:record.secretId}});
+    result.assertCurrent();
+  }
+  expect(env.fetcher).not.toHaveBeenCalled();
+});

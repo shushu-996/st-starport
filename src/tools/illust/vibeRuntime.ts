@@ -1,5 +1,5 @@
 import { resolveNaiAccess } from '../studio/naiConnection';
-import { requestNai } from '../../core/naiTransport';
+import { requestNai, usesAstraNai } from '../../core/naiTransport';
 /**
  * NovelAI Vibe 氛围参考运行时存储、`/ai/encode-vibe` 编码器、`.naiv4vibe` 导入导出，
  * 以及「柏宝绘 (`baibai_image`)」与「智绘姬 (`st-chatu8`)」Vibe 库无损只读迁移。
@@ -320,10 +320,11 @@ export async function encodeVibeViaNovelAI(
   imageBase64: string,
   model: string,
   infoExtracted = 1,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const { cfg, assertCurrent } = await resolveNaiAccess(selected);
+  const { cfg, assertCurrent } = await resolveNaiAccess(selected, false, signal);
   const token = String(cfg.naiApiKey || '').trim();
-  if (!token) {
+  if (!token && !usesAstraNai(cfg)) {
     throw new Error('编码 Vibe 需要先在「NovelAI 模型与连接」中填写 API Key / Token');
   }
   const cleanUrl = String(cfg.naiApiUrl || '').trim().replace(/\/+$/, '') || 'https://image.novelai.net';
@@ -334,11 +335,16 @@ export async function encodeVibeViaNovelAI(
     gateKey,
     async () => {
       assertCurrent();
-      const { response: res } = await requestNai(cfg, 'Vibe 编码', endpoint, () => JSON.stringify({
+      const { response: res, route } = await requestNai(cfg, 'Vibe 编码', endpoint, () => JSON.stringify({
         image: stripDataUrlPrefix(imageBase64),
         information_extracted: clampInfoExtracted(infoExtracted, 1),
         model,
-      }));
+      }), signal);
+      if (route === 'astra') {
+        const encoding = (await res.json()).b64_vibe;
+        if (!encoding || atob(encoding).length < 100) throw new Error('Astra 未返回有效的 Vibe 编码');
+        return encoding as string;
+      }
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (bytes.length < 100 || /text\/html|application\/json/.test(res.headers.get('content-type') ?? '')) {
         throw new Error('未收到有效的氛围参考，请确认站点支持 Vibe。');
@@ -346,6 +352,7 @@ export async function encodeVibeViaNovelAI(
       return uint8ToBase64(bytes);
     },
     {
+      signal,
       concurrency: normalizeConcurrency(cfg.concurrency),
       minIntervalMs: 1500,
       retryOnlyRateLimit: true,
@@ -713,7 +720,7 @@ export async function ensureVibeEncodedForActiveModel(
   vibe: VibeItem,
   cfg: IllustConfig,
   onTick?: () => void,
-  opts?: { forceReencode?: boolean; infoExtracted?: number },
+  opts?: { forceReencode?: boolean; infoExtracted?: number; signal?: AbortSignal },
 ): Promise<NaiVibeData> {
   const data = await loadVibePayload(vibe);
   const model = cfg.naiModel || 'nai-diffusion-4-5-full';
@@ -744,7 +751,7 @@ export async function ensureVibeEncodedForActiveModel(
   }
   if (!data.image) return data;
 
-  const enc = await encodeVibeViaNovelAI(cfg, data.image, model, targetInfo);
+  const enc = await encodeVibeViaNovelAI(cfg, data.image, model, targetInfo, opts?.signal);
   const nextByInfo: NaiVibeEncodings = {
     ...(data.encodingsByInfo ?? {}),
     ...(curEnc?.encoding && !curEnc.extractionUnknown

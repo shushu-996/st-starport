@@ -169,6 +169,7 @@ import { VoiceStudioPage } from './VoiceStudioPage';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../LazyMount';
 
 const loadStarMemoryPage = () => import('./StarMemoryPage');
+const loadXingZhuanPage = () => import('./XingZhuanPage');
 
 function LazyGlobalStarMemoryPage() {
   const { Comp, error, retry } = useLazyState(true, loadStarMemoryPage);
@@ -181,6 +182,19 @@ function LazyGlobalStarMemoryPage() {
   }
   if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
   return <div class="stn-empty">正在载入星忆…</div>;
+}
+
+function LazyGlobalXingZhuanPage() {
+  const { Comp, error, retry } = useLazyState(true, loadXingZhuanPage);
+  if (Comp) {
+    return (
+      <ViewErrorBoundary resetKey="global-xingzhuan">
+        <Comp />
+      </ViewErrorBoundary>
+    );
+  }
+  if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
+  return <div class="stn-empty">正在载入星撰…</div>;
 }
 import { WishPoolPage } from './WishPoolPage';
 import { NotebookView } from '../NotebookView';
@@ -2601,6 +2615,7 @@ const HORIZONTAL_GLOBAL_TABS: GlobalTab[] = [
   'illust',
   'looks',
   'cards',
+  'writer',
   'memory',
   'voice',
   'regex',
@@ -2629,6 +2644,7 @@ const GLOBAL_TAB_CATEGORY_LABEL: Record<GlobalTab, string> = (() => {
 
 const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
   cards: '角色 卡片 书架 列表 分组 角色总表 cards',
+  writer: '星撰 写卡 写卡台 改卡 制卡 角色卡创作 孤岛绿灯 体检 导出 writer xingzhuan cardstudio',
   personas: '人设 衣柜 快照 编织 生成器 npc 开场白 user persona wardrobe weaver',
   illust: '星绘 生图 画图 插图 锁脸 画师串 nai illust',
   voice: '星声 配音 语音 音色 tts voice',
@@ -2648,6 +2664,7 @@ const GLOBAL_TAB_SEARCH_ALIASES: Partial<Record<GlobalTab, string>> = {
 
 const GLOBAL_TAB_DESCRIPTIONS: Record<GlobalTab, string> = {
   cards: '角色卡总览、分类文件夹与配套管理',
+  writer: '角色卡全屏写卡台、AI 红绿补丁改稿、免建档试跑与整卡体检',
   personas: 'User 人设衣柜、状态快照与 AI 人设/NPC/开场白编织',
   illust: '剧情配图、画师串、Vibe 与角色锁脸',
   voice: '角色音色配置、群像分角色与剧情朗读',
@@ -3151,8 +3168,6 @@ function GlobalTabsAllDrawer({
                     {journal && <i class="stm-paper-module-art" aria-hidden="true" />}{GLOBAL_TAB_LABELS[t]}
                   </button>
                 ))}
-                {g.id==='create' && !Object.values(GLOBAL_TAB_LABELS).some(v=>String(v)==='星撰') &&
-                 <button type="button" class="stm-gtab-mod-chip" disabled title="暂未开放" data-side-art="星撰" data-module="write" style={{opacity:.56}}>{journal ? <i class="stm-paper-module-art" aria-hidden="true" /> : <i class="fa-solid fa-feather" />} 星撰 <small>暂未开放</small></button>}
               </div>
             </div>
           ))}
@@ -3429,6 +3444,7 @@ export function GlobalToolbox() {
   const t: GlobalTab = globalTab.value;
   if (currentDetail()) return <DetailBody />;
   if (t === 'cards') return <CardsTablePage />;
+  if (t === 'writer') return <LazyGlobalXingZhuanPage />;
   if (t === 'presets') return <PresetsPage />;
   if (t === 'models') return <ApiModelsPage />;
   if (t === 'personas') return <PersonasPage />;

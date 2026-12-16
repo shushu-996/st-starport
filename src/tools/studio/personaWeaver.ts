@@ -41,7 +41,7 @@ import { ecosystemTick, findActiveStandaloneExtension } from '../ecosystem';
 import { refreshEnv } from '../env/env';
 import { currentBookScopes } from '../flow/capture';
 import { listSubApiChannelOptions, resolveSubApiEndpoint, type SubApiChannelOption } from '../illust/engine';
-import { ensureApiVaultLoaded, readApiEntryKey, requestChatViaStProxy, verifyApiSecretBinding } from './apiVault';
+import { ensureApiVaultLoaded, requestChatViaStProxy, subApiAuth } from './apiVault';
 import { jumpToGreetingSwipe, loadCurrentGreetings, saveCharacterGreetings, type GreetingItem } from './greetings';
 import { idbGet, idbSet } from './idb';
 
@@ -496,16 +496,10 @@ async function dispatchWeaverMessages(
 ): Promise<string> {
   const endpoint = resolveSubApiEndpoint(channelId);
   if (endpoint) {
-    let apiKey = endpoint.apiKey;
-    if (!apiKey && endpoint.vaultEntry) {
-      apiKey = await readApiEntryKey(endpoint.vaultEntry);
-    }
-    const customSecretId = !apiKey && endpoint.vaultEntry?.source === 'custom' ? endpoint.vaultEntry.secretId : undefined;
-    if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
+    const auth = await subApiAuth(endpoint, signal);
     return requestChatViaStProxy({
       rawUrl: endpoint.rawUrl,
-      apiKey,
-      customSecretId,
+      ...auth,
       model: endpoint.model,
       temperature: 0.95,
       maxTokens: 16384,

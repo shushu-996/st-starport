@@ -4,6 +4,7 @@
  * Views (see ui/views.ts): 信息流 / 变量 live in the right-side dock; 这张卡 / 全局 / 维护 open as
  * large overlays when the three-column shell is active, and as dock tabs otherwise.
  */
+import { installOrbit } from './tools/orbit';
 import { installThemeExtras } from './look/themeExtras';
 import { installChatGuard } from './st/chatGuard';
 import { installUploadProgress } from './st/upload';
@@ -20,6 +21,7 @@ import './ui/illust.css';
 import './ui/navigationRefresh.css';
 import './ui/personaWeaver.css';
 import './ui/starmem.css';
+import './ui/xingzhuan.css';
 import './ui/studioMobile.css';
 // Load the shared template independently of the pet controller. Keep the cascade explicit.
 import './shell/desktop.css';
@@ -40,7 +42,7 @@ import { applyLook, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSu
 import { watchBackground } from './look/bgShade';
 import { installCardLook } from './look/cardLook';
 import { APP_NAME, ctx, preloadModules, reloadChatSafe, saveSettings, settings, toast } from './st/st';
-import { ILLUSTRATION_NAME, MEMORY_NAME } from './core/name';
+import { ILLUSTRATION_NAME, MEMORY_NAME, ORBIT_NAME, WRITER_NAME } from './core/name';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from './core/think';
 import { installThinkFold, refreshThinkFold, thinkFoldSupported, thinkTags } from './tools/thinkFold';
 import { installStore } from './st/store';
@@ -105,7 +107,7 @@ import { LazyErrorFallback, useLazyComponent, useLazyState, ViewErrorBoundary } 
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
 import { Panel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
-import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openView, resolveView, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneVoice, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
+import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
 import { installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
@@ -519,6 +521,8 @@ function addSlashCommand(): void {
     if (arg === 'nai') { void openNaiInspector(); return ''; }
     if (arg === 'paint' || arg === 'draw' || arg === 'starpaint' || arg === 'xinghui') { openStarPaint(); return ''; }
     if (arg === 'memory' || arg === 'starmem' || arg === 'xingyi') { openStarMemory(); return ''; }
+    if (arg === 'orbit' || arg === 'startrack' || arg === 'xinggui') { openStarOrbit(); return ''; }
+    if (arg === 'writer' || arg === 'xingzhuan' || arg === 'cardstudio') { openStarWriter(); return ''; }
     if (arg === 'catalog' || arg === 'toc' || arg === '目录') { openFloorCatalog(); return ''; }
     const r = arg ? resolveView(arg) : null;
     if (r?.view === 'global') openGlobal(r.tab);
@@ -526,7 +530,7 @@ function addSlashCommand(): void {
     else panelOpen.value = !panelOpen.value;
     return '';
   };
-  const helpString = `打开/关闭${APP_NAME}。参数：card（角色档案）/ memory（${MEMORY_NAME}五维记忆）/ illust（当前聊天星绘与角色库）/ paint（独立打开${ILLUSTRATION_NAME}）/ flow（花费明细）/ vars（变量）/ table（角色配套总表）/ personas、presets、worlds、regex、scripts、plugins、backup（星航台各分页）；/stp shell 开关三栏界面。`;
+  const helpString = `打开/关闭${APP_NAME}。参数：card（角色档案）/ writer（独立打开${WRITER_NAME}写卡台）/ orbit（${ORBIT_NAME}离场推演）/ memory（${MEMORY_NAME}五维记忆）/ illust（当前聊天星绘与角色库）/ paint（独立打开${ILLUSTRATION_NAME}）/ flow（花费明细）/ vars（变量）/ table（角色配套总表）/ personas、presets、worlds、regex、scripts、plugins、backup（星航台各分页）；/stp shell 开关三栏界面。`;
   try {
     c.SlashCommandParser.addCommandObject(c.SlashCommand.fromProps({ name: 'stp', callback: handle, helpString }));
     if (!c.SlashCommandParser.commands?.stn) {
@@ -629,7 +633,7 @@ async function init(): Promise<void> {
   );
 
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
-  const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openStarMemory, openFloorCatalog, setShellEnabled, reloadChatSafe };
+  const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openStarMemory, openStarOrbit, openStarWriter, openFloorCatalog, setShellEnabled, reloadChatSafe };
   const starMapBridge = {
     get version() {
       return installedVersion() || '3.0.2';
@@ -671,7 +675,7 @@ async function init(): Promise<void> {
   openDrawers.subscribe((open) => { if (open.length && sheetOpen.value) closeSheet(); });
   shellActive.subscribe((on) => {
     // 关闭三栏时保留独立工作台和正在操作三栏开关的插件详情，允许立即切回。
-    if (!on && sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value && !sheetStandaloneMemory.value
+    if (!on && hubSheetOpen.value
       && !document.querySelector('.stm-plugin-slot #stm_settings[data-stm-plugin-path] #stn_shell_switch')) {
       closeSheet();
     }
@@ -689,6 +693,7 @@ async function init(): Promise<void> {
     slow('换卡自动切换', t0);
   };
   const es = ctx().eventSource;
+  installOrbit();
   if (typeof es.makeFirst === 'function') es.makeFirst(ctx().eventTypes.CHAT_CHANGED, onSwitch);
   else es.on(ctx().eventTypes.CHAT_CHANGED, onSwitch);
   // 刷新页面不算离卡：上次换上的本卡专用先留着，打开别的聊天时再换回全局（autoApplyOnSwitch）。

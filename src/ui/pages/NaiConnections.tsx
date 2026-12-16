@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isNaiV5 } from '../../core/illust';
-import { naiOfficial } from '../../core/naiTransport';
+import { naiOfficial, usesAstraNai } from '../../core/naiTransport';
 import { toast, type IllustConfig } from '../../st/st';
 import { getIllustConfig, illustTick, naiLastSpend, naiQuotaSnap, updateIllustConfig } from '../../tools/illust/engine';
 import {
@@ -133,7 +133,7 @@ export function NaiConnectionLibrary({ onClose, endpoints = [] }: { onClose?:()=
       const candidate = entry ?? await currentNativeNaiConnection();
       checkEntry(candidate);
       const result = await resolveSharedApi(vaultRef(candidate),'nai',true);
-      if (!result.apiKey) { setPanel({supplement:candidate}); return; }
+      if (!result.apiKey && !(usesAstraNai(cfg) && result.entry.secretId)) { setPanel({supplement:candidate}); return; }
       useInPaint(candidate);
       done();
     });
@@ -211,16 +211,17 @@ export function NaiServiceBinding({ cfg, endpoints }: { cfg:IllustConfig; endpoi
   const ref = cfg.naiApiRef;
   const current = sharedEntry(ref,'nai');
   const revision = naiCredentialVersion(ref);
+  const relay = usesAstraNai(cfg);
   useEffect(()=>{
     if (!ref || !current) return;
     let disposed = false;
     setState('checking');
-    void resolveSharedApi(ref, 'nai', true).then(result=>{
-      if (!disposed) setState(!result.apiKey ? 'missing' : result.temporary && !result.stored ? 'session' : 'ready');
+    void resolveSharedApi(ref, 'nai', cfg.naiTransport !== 'direct').then(result=>{
+      if (!disposed) setState(!result.apiKey && !(relay && result.entry.secretId) ? 'missing' : result.temporary && !result.stored ? 'session' : 'ready');
     }).catch(()=>{if (!disposed) setState('missing');});
     return ()=>{disposed = true;};
-  },[ref, current?.secretId, current?.url, revision]);
-  const missing = current ? state === 'missing' : !ref && !cfg.naiApiKey.trim();
+  },[ref, current?.secretId, current?.url, revision, cfg.naiTransport, relay]);
+  const missing = current ? state === 'missing' : !ref && !cfg.naiApiKey.trim() && !(relay && naiOfficial(cfg));
   const nativeKey = !ref ? naiOfficial(cfg) : current?.secretId && supportsNaiSecretId();
   const needKey = !nativeKey || isNaiV5(cfg.naiModel) || cfg.naiTransport === 'direct'
     || cfg.naiPreciseRefEnabled || Boolean(cfg.activeVibeIds?.length);
@@ -229,14 +230,14 @@ export function NaiServiceBinding({ cfg, endpoints }: { cfg:IllustConfig; endpoi
       <b>{current?.name || (ref ? 'NAI 连接不可用' : '独立接口')}</b>
       <button class="stn-btn stn-btn-small" type="button" onClick={()=>show('list')}>选择 NAI 副 API ›</button>
     </div>
-    {current && <small>{current.url} · {state === 'ready' ? '密钥可用' : state === 'session' ? '本页已填密钥' :
+    {current && <small>{current.url} · {state === 'ready' ? (relay ? 'Astra 代发' : '密钥可用') : state === 'session' ? '本页已填密钥' :
       state === 'checking' ? '正在检查密钥…' : needKey ? '请补填密钥' : '使用酒馆已存密钥'}</small>}
     {ref && !current && <small role="alert">{missingShared}</small>}
     {missing && !current && needKey && <small class="stm-nai-key-hint" role="status">
       请填写当前站点的密钥，或选择已保存的 NAI 副 API。
     </small>}
     {ref && <div class="stm-api-v5-actions">
-      {current && (state === 'missing' || state === 'session') && <button type="button" class="stn-linkbtn"
+      {current && (relay || state === 'missing' || state === 'session') && <button type="button" class="stn-linkbtn"
         onClick={()=>show('key')}>{state === 'missing' ? '补填密钥' : '更换本页密钥'}</button>}
       <button type="button" class="stn-linkbtn" onClick={()=>updateIllustConfig({naiApiRef:'', naiApiKey:'',
         naiApiUrl:cfg.naiApiUrl || NAI_OFFICIAL_URL, naiMode:naiOfficial(cfg) ? 'st-proxy' : 'direct'})}>改为独立填写</button>

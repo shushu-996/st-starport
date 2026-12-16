@@ -1,0 +1,813 @@
+/* 星轨（StarTrack / Orbit）独立工作台样式
+ * 严格遵循 STARPORT_VISUAL_SPEC.md：
+ * - 全量复用语义变量 --g1..--g3 / --t1 / --t2 / --hair / --acc / --ok / --warn / --err，兼容深色、浅色、暖纸及第三方主题；
+ * - 无框分组容器 + 发丝线行分割，严禁卡片套卡片、严禁巨型标题与满屏胶囊；
+ * - 仅由外层 .stn-sheet-body 承担单一纵向滚动，零嵌套双滚动与裁切。
+ */
+
+.stm-orbit-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--t1);
+}
+
+.stm-orbit-workspace code {
+  display: inline;
+  padding: 1px 5px;
+  margin: 0 1px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--t1) 8%, transparent);
+  color: inherit;
+  font-size: 0.92em;
+  white-space: break-spaces;
+}
+
+.orb-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.orb-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.orb-svg {
+  flex: none;
+  vertical-align: middle;
+}
+
+/* 顶部 / 窄屏底部四页签导航栏（与星忆工作台同构） */
+.stm-resource-tabs[aria-label="星轨工作台"] > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.stm-resource-tabs[aria-label="星轨工作台"] > button > .orb-tab-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 899px) {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星轨工作台"] > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 41px;
+    padding-inline: 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 377px) {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星轨工作台"] > button {
+    gap: 4px;
+    padding-inline: 9px;
+  }
+  .stm-resource-tabs[aria-label="星轨工作台"] > button > .orb-tab-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@media (max-width: 329px) {
+  .stm-resource-tabs[aria-label="星轨工作台"] > button > .orb-tab-icon {
+    display: none;
+  }
+}
+
+/* 无框分组卡片表面 */
+.orb-group {
+  background: var(--g1);
+  border-radius: var(--stnd-r-card, 14px);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.orb-pad {
+  padding: 14px;
+}
+
+.orb-row {
+  padding: 11px 14px;
+  min-width: 0;
+}
+
+.orb-row + .orb-row {
+  border-top: 1px solid var(--hair);
+}
+
+/* 分节小标题行 */
+.orb-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 12px 0;
+  min-width: 0;
+}
+
+.orb-sec-head > b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+  letter-spacing: 0.01em;
+}
+
+.orb-sec-head > small {
+  font-size: 12px;
+  color: var(--t2);
+}
+
+/* 首页顶部自动运行状态卡 */
+.orb-status-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.orb-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.orb-status-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.orb-status-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.orb-status-switch > b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t1);
+  line-height: 1.3;
+}
+
+.orb-status-meta > small {
+  font-size: 12px;
+  color: var(--t2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.orb-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.orb-status-actions .stn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.orb-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+div.orb-alert {
+  cursor: default;
+}
+
+.orb-alert.is-warn {
+  background: color-mix(in srgb, var(--warn) 11%, var(--g1));
+  color: var(--t1);
+}
+
+.orb-alert.is-err {
+  background: color-mix(in srgb, var(--err) 12%, var(--g1));
+  color: var(--t1);
+}
+
+.orb-alert.is-info {
+  background: color-mix(in srgb, var(--acc) 10%, var(--g1));
+  color: var(--t2);
+}
+
+.orb-alert-act {
+  flex: none;
+  font-weight: 600;
+  color: var(--acc);
+  white-space: nowrap;
+}
+
+.orb-status-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-top: 1px solid var(--hair);
+  background: color-mix(in srgb, var(--g2) 45%, transparent);
+}
+
+.orb-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.orb-foot-link,
+.orb-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acc);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.orb-foot-link:hover,
+.orb-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* 紧凑分段切换器（严禁省略号截断） */
+.orb-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--g2);
+  max-width: 100%;
+}
+
+.orb-seg.is-wrap {
+  flex-wrap: wrap;
+}
+
+.orb-seg > button {
+  padding: 4px 9px;
+  min-height: 27px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.orb-seg > button:hover {
+  color: var(--t1);
+}
+
+.orb-seg > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--acc) 18%, var(--g3));
+  color: var(--t1);
+  font-weight: 600;
+}
+
+/* 事件与知情行 */
+.orb-event-row,
+.orb-grant-row,
+.orb-cue-row,
+.orb-log-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.orb-event-head,
+.orb-event-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orb-meta {
+  font-size: 12px;
+  color: var(--t2);
+  line-height: 1.35;
+}
+
+.orb-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.orb-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--g2);
+  color: var(--t2);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.orb-mini-tag.is-secret {
+  background: color-mix(in srgb, var(--warn) 15%, var(--g2));
+  color: var(--t1);
+}
+
+.orb-mini-tag .orb-svg {
+  width: 12px;
+  height: 12px;
+}
+
+.orb-actor-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orb-actor-line > b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.orb-actor-line > small {
+  font-size: 12px;
+  color: var(--t2);
+}
+
+.orb-summary {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+}
+
+.orb-trace {
+  display: block;
+  margin-top: 2px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--g2) 75%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--t2);
+}
+
+/* 人物行与展开托盘 */
+.orb-person-row,
+.orb-person-trigger,
+.orb-disclosure-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.orb-person-row:hover,
+.orb-disclosure-btn:hover,
+.orb-roster-item > .orb-person-trigger:hover {
+  background: color-mix(in srgb, var(--t1) 3.5%, transparent);
+}
+
+.orb-roster-item {
+  padding: 0;
+}
+
+.orb-roster-item > .orb-person-trigger {
+  padding: 11px 14px;
+}
+
+.orb-person-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.orb-person-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.orb-person-title > b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.orb-place {
+  font-size: 12px;
+  color: var(--t2);
+}
+
+.orb-person-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--t2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.orb-row-arrow {
+  color: var(--t2);
+  opacity: 0.72;
+  transition: transform 140ms ease;
+}
+
+.orb-row-arrow.is-down {
+  transform: rotate(90deg);
+}
+
+/* 行内扁平展开抽屉（无外框，避免卡片套卡片） */
+.orb-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 14px 13px;
+  border-top: 1px solid var(--hair);
+  background: color-mix(in srgb, var(--g2) 65%, transparent);
+}
+
+/* 连接选择器沿用星忆的图标和列表，内嵌时不预留星忆底栏。 */
+.stm-orbit-workspace .orb-drawer.stm-mem-root {
+  padding-bottom: 13px;
+}
+.orb-drawer.stm-mem-root .mem-find {
+  margin: 0;
+  padding: 3px 10px;
+  min-height: 42px;
+  box-sizing: border-box;
+  background: var(--mem-soft);
+  border: 1px solid var(--mem-rule);
+  border-radius: 11px;
+  font-size: 13px;
+}
+.orb-drawer.stm-mem-root .mem-find:focus-within {
+  border-color: var(--mem-blue);
+}
+.orb-drawer .mem-model-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--mem-sub);
+}
+
+.orb-event-row > .orb-drawer {
+  margin: 6px -14px -11px;
+}
+
+.orb-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.orb-kv-list > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.orb-kv-list > div > span {
+  color: var(--t2);
+}
+
+.orb-kv-list > div > p {
+  margin: 0;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+}
+
+.orb-task {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  color: var(--t2);
+}
+.orb-task b, .orb-task [aria-current="step"] {
+  color: var(--t1);
+  font-weight: 600;
+}
+.orb-task small {
+  display: block;
+  color: var(--t2);
+  font-weight: normal;
+}
+
+.orb-tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--t2);
+}
+
+.orb-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orb-filter-bar > .orb-seg {
+  flex: 1 1 320px;
+  box-sizing: border-box;
+}
+
+.orb-filter-bar > .orb-seg > button {
+  flex: 1 0 max-content;
+}
+
+.stm-orbit-workspace input[type="search"].text_pole.orb-search {
+  width: auto;
+  flex: 1 1 180px;
+  min-width: 150px;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+  background: var(--g1);
+  border: 1px solid var(--hair);
+  color: var(--t1);
+}
+
+.orb-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.orb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t2);
+}
+
+.orb-field .text_pole {
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.orb-sub-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+
+.orb-drawer-actions,
+.orb-btn-row.is-spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orb-btn-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.orb-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--t2);
+  cursor: pointer;
+}
+
+.orb-inline-end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.orb-holder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.orb-holder-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--g2);
+  font-size: 11.5px;
+  color: var(--t2);
+}
+
+.orb-holder-chip > b {
+  color: var(--t1);
+  font-weight: 600;
+}
+
+/* 设置页标准左右对齐行 */
+.orb-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.orb-setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.orb-setting-text > b,
+.orb-disclosure-btn > span {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--t1);
+}
+
+.orb-setting-text > small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--t2);
+}
+
+.stm-orbit-workspace .orb-compact-select.text_pole,
+.stm-orbit-workspace .orb-compact-input.text_pole {
+  width: auto;
+  min-width: 126px;
+  max-width: 170px;
+  height: 31px;
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+.orb-empty-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 14px;
+}
+
+.orb-empty-box > b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.orb-empty-box > small {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t2);
+}
+
+.orb-log-row.is-err {
+  background: color-mix(in srgb, var(--err) 9%, transparent);
+}
+
+.orb-log-row.is-warn {
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.orb-log-detail {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+}
+
+/* 容器查询响应式适配：覆盖 320 / 375 / 390 / 430px 手机及窄侧栏 */
+@container (max-width: 520px) {
+  .orb-status-top {
+    align-items: flex-start;
+    padding: 11px 12px;
+  }
+
+  .orb-row,
+  .orb-roster-item > .orb-person-trigger {
+    padding: 10px 12px;
+  }
+
+  .orb-drawer {
+    padding: 10px 12px 12px;
+  }
+
+  .orb-event-row > .orb-drawer {
+    margin: 6px -12px -10px;
+  }
+
+  .orb-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .orb-setting-row.is-stack-narrow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .orb-kv-list > div {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 340px) {
+  .orb-filter-bar > .orb-seg {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 360px) {
+  .orb-status-top {
+    flex-wrap: wrap;
+  }
+
+  .orb-status-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .orb-seg {
+    flex-wrap: wrap;
+  }
+
+  .orb-seg > button {
+    padding: 4px 7px;
+    font-size: 11.5px;
+  }
+
+  .orb-setting-row {
+    flex-wrap: wrap;
+  }
+}

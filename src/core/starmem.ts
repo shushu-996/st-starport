@@ -7,7 +7,7 @@ import { stripStarMemDetailsByTitle } from './starmemDetailFilter';
  * 2. 双层正文剥壳清洗器（栈式剥思考块/状态栏 + 剥 HTML 装饰壳保留剧情文字）与容错【块名】解析器；
  * 3. 零 Token 机械去八股清洗器（防后台小模型八股词传染前台主写手）；
  * 4. 动静分离保前缀缓存拼装器：冷周期冻结块 + 防晚一拍时序倒挂与防关系焊死简报封口 + 离场极简名录与提及自动唤醒 + 混合去重召回；
- * 5. 逐楼快照、手动编辑自动加锁保护、安全步进旧楼层隐藏边界计算与三家旧记忆插件（小白X / 柏宝书 / 龙血数据库）无损接管转换。
+ * 5. 逐楼快照、手动编辑自动加锁保护、安全步进旧楼层隐藏边界计算与四家旧记忆插件（小白X / 柏宝书 / 龙血数据库 / Horae）无损接管转换。
  */
 
 import { rewriteFloor } from './messageReplay';
@@ -345,6 +345,7 @@ export interface StarMemConfig extends StarMemFilterSettings {
   storyClockCustomPrompt: string;
   /** 是否启用零 LLM 五通道混合算法召回（实体别称 + 多字段 BM25F + 10 组叙事概念槽 + 1-hop PMI 共现图 + 近 2 轮指代消解，默认开启，零接口消耗） */
   algoRecallEnabled: boolean;
+  horaeLive: boolean;
   /** 是否开启「副模型 LLM 智能语境召回」（可免配向量单独使用，也可与语义向量同时开启混用由向量捞针 + LLM 终审去噪） */
   llmRecallEnabled: boolean;
   /** LLM 召回使用的副模型渠道 ID（留空 '' 默认跟随星忆提取副模型 channelId；也可单独指定连接库中更快的轻量副模型） */
@@ -459,6 +460,7 @@ export function createDefaultStarMemConfig(): StarMemConfig {
     storyClockShowInChat: true,
     storyClockCustomPrompt: '',
     algoRecallEnabled: true,
+    horaeLive: false,
     llmRecallEnabled: false,
     llmRecallChannelId: '',
     llmRecallCandidateLimit: 60,
@@ -572,6 +574,7 @@ export function normalizeStarMemConfig(raw: Partial<StarMemConfig> | null | unde
     storyClockCustomPrompt:
       typeof raw.storyClockCustomPrompt === 'string' ? raw.storyClockCustomPrompt.trim().slice(0,MEMORY_TEMPLATE_LIMIT) : '',
     algoRecallEnabled: raw.algoRecallEnabled !== false,
+    horaeLive: raw.horaeLive === true,
     llmRecallEnabled: Boolean(raw.llmRecallEnabled),
     llmRecallChannelId: typeof raw.llmRecallChannelId === 'string' ? raw.llmRecallChannelId.trim() : '',
     llmRecallCandidateLimit: Math.max(
@@ -7189,7 +7192,7 @@ export function computeStarMemHideCutoffFloor(opts: {
   return stepped >= 0 ? stepped : -1;
 }
 
-// ------------------------------------------------ 12. 三家旧插件存档一键无损接管（小白X / 柏宝书 / 龙血数据库） ---
+// ------------------------------------------------ 12. 四家旧插件存档一键无损接管（小白X / 柏宝书 / 龙血数据库 / Horae） ---
 
 export interface LegacyMemoryRawSources {
   /** 小白X：`chat_metadata.extensions.LittleWhiteBox` */
@@ -7200,12 +7203,13 @@ export interface LegacyMemoryRawSources {
   baiBaiMeta?: Record<string, unknown> | null;
   /** 龙血数据库实时导出：`window.AutoCardUpdaterAPI?.exportTableAsJson?.()` */
   acuExportedTables?: Record<string, unknown> | null;
-  /** 聊天消息数组（用于扫描柏宝书 `extra.bbs_leaf` 与龙血数据库 `TavernDB_ACU_*` 离线表数据） */
+  /** 聊天消息数组（用于扫描 Horae 事件、柏宝书 `extra.bbs_leaf` 与龙血数据库 `TavernDB_ACU_*` 离线表数据） */
   chatMessages?: ReadonlyArray<Record<string, unknown>> | null;
   userName?: string;
 }
 
 export interface LegacyMemoryImportResult {
+  horae?: { count: number; added: number; first: number; last: number };
   detectedPlugins: string[];
   timelineAdded: number;
   chaptersAdded: number;
@@ -7219,6 +7223,51 @@ export interface LegacyMemoryImportResult {
 
 function asObj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+// 直接读当前聊天的结构化事件。插件停用后旧档也可手动迁移。
+export function readHoraeTimeline(chat: readonly unknown[]): StarMemTimelineEvent[] {
+  const rows: StarMemTimelineEvent[] = [];
+  chat.forEach((message, floor) => {
+    const msg = asObj(message);
+    if (msg?.stn_mem_omit || asObj(msg?.extra)?.stn_mem_omit) return;
+    const meta = asObj(msg?.horae_meta);
+    if (!meta || meta._skipHorae) return;
+    const stamp = asObj(meta.timestamp);
+    const time = [stamp?.story_date, stamp?.story_time].filter(v => typeof v === 'string').join(' ').trim();
+    const events = Array.isArray(meta.events) ? meta.events : [meta.event];
+    events.forEach((raw, index) => {
+      const event = asObj(raw);
+      if (!event || typeof event.summary !== 'string' || !event.summary.trim()) return;
+      const level = typeof event.level === 'string' && event.level.trim()
+        ? event.level.trim() : event.is_important ? '重要' : '';
+      const summary = (level ? '【' + level + '】' : '') + event.summary.trim();
+      rows.push({ id: 'tl_horae_' + floor + '_' + index, floor, time, summary,
+        location: '', present: [], cause: '', effect: '' });
+    });
+  });
+  return rows;
+}
+
+export function horaePromptView(
+  archive: StarMemArchive, chat: readonly unknown[], live: boolean,
+  api?: { isEnabled(): boolean; getSettings(): { injectContext?: boolean; sendTimeline?: boolean } },
+): StarMemArchive {
+  const imported = (ev: StarMemTimelineEvent) => ev.id.startsWith('tl_horae_');
+  if (!live && !archive.timeline.some(imported)) return archive;
+  if (typeof api?.isEnabled !== 'function' || !api.isEnabled() || typeof api.getSettings !== 'function') return archive;
+  const settings = api.getSettings();
+  const ownsTimeline = settings.injectContext && settings.sendTimeline !== false;
+  if (!ownsTimeline && !live) return archive;
+  const timeline = archive.timeline.filter(ev => !imported(ev) || (!ownsTimeline && ev.locked));
+  if (!ownsTimeline) {
+    const ids = new Set(timeline.map(ev => ev.id));
+    for (const ev of readHoraeTimeline(chat)) if (!ids.has(ev.id)) timeline.push(ev);
+    timeline.sort((a,b) => a.floor - b.floor);
+  }
+  const view = { ...archive, timeline };
+  rebuildStarMemFrozenBlock(view);
+  return view;
 }
 
 function parseFloorSpanFromText(text: string): { from: number; to: number } | null {
@@ -7256,7 +7305,7 @@ function ensureLegacyChar(archive: StarMemArchive, rawName: string, floor: numbe
 }
 
 /**
- * 自动识别当前聊天里已有的「小白X」「柏宝书」「龙血数据库」历史记忆并合并进 `archive`，
+ * 自动识别当前聊天里已有的「小白X」「柏宝书」「龙血数据库」「Horae」历史记忆并合并进 `archive`，
  * 让老百楼存档无需重刷 API 即可无缝换乘星忆继续游玩。
  */
 export function convertLegacyMemorySourcesToStarMem(
@@ -7709,6 +7758,18 @@ export function convertLegacyMemorySourcesToStarMem(
       res.detectedPlugins.push('龙血数据库');
       res.lastRecordedFloor = Math.max(res.lastRecordedFloor, acuMaxFloor);
     }
+  }
+
+  const horae = readHoraeTimeline(chatList);
+  if (horae.length) {
+    const ids = new Set(archive.timeline.map(ev => ev.id));
+    const pending = horae.filter(ev => !ids.has(ev.id));
+    for (const ev of pending) archive.timeline.push(ev);
+    const last = horae[horae.length - 1]!.floor;
+    res.horae = { count: horae.length, added: pending.length, first: horae[0]!.floor, last };
+    res.detectedPlugins.push('Horae');
+    res.timelineAdded += pending.length;
+    res.lastRecordedFloor = Math.max(res.lastRecordedFloor, last);
   }
 
   res.charactersAdded = Object.keys(archive.characters).filter((k) => !beforeChars.has(k)).length;

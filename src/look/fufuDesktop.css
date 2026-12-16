@@ -74,7 +74,7 @@ html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-paper-desktop:not(.stn-c
   & :is(.stm-topbar-tile-lbl,.stm-ext-mini-pill,.stn-foot-btn,.stm-left-mode-pills button){
     font-size:min(var(--page-compact),clamp(13px,1vw,18px))!important;color:var(--page-ink)!important
   }
-  /* The tape sits outside the text box. Only the four built-in actions
+  /* The tape sits outside the text box. Only the five built-in actions
      share the first row, added extensions wrap onto their own line. */
   & :is(.stm-ext-pill-strip,.stm-current-bottom nav,.stm-current-home .stm-current-acts){
     position:relative;isolation:isolate;
@@ -96,9 +96,10 @@ html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-paper-desktop:not(.stn-c
   }
   & .stm-ext-mini-pill:not([data-side-id]){
     box-sizing:border-box;justify-content:center;align-items:center;line-height:1.25;
-    height:var(--ribbon-height);padding-block:0;gap:2px;
+    height:var(--ribbon-height);padding-block:0;gap:1px;
     & i{display:block;width:clamp(15px,1.1vw,24px);aspect-ratio:1;flex:none;background:var(--tile) center/contain no-repeat}
     & i::before{content:none}
+    & i.fa-feather-pointed{background:var(--stn-writer-icon)}
     & i.fa-wand-magic-sparkles{--tile:var(--fv-i8)}
     & i.fa-microphone-lines{--tile:var(--fv-i9)}
     & i.fa-diagram-project{--tile:var(--fv-i10)}
@@ -287,6 +288,7 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       &:is(:hover,:focus-visible,[aria-selected=true]){color:var(--page-accent)}
       &[aria-selected=true]{background:var(--stn-mark) left 42px bottom 4px/4em 4px no-repeat!important;transition-property:color}
       &[data-module] i{width:25px;height:25px;flex:none;background:var(--stn-module-art) center/contain no-repeat}
+      &[data-module=writer] i{background:var(--stn-writer-icon)}
       &[data-module] i::before{content:none}
       @media (prefers-reduced-motion:no-preference){
         & i{transition:translate .14s,scale .14s}
@@ -417,7 +419,9 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
   --stn-L:230px;
   & .stn-left .stn-left-foot .stn-foot-btn{font-size:12px!important;gap:2px}
   & .stn-left .stm-topbar-dock{padding-inline:6px}
-  & .stn-left .stm-topbar-tile-lbl{font-size:12px!important}
+  & .stn-left :is(.stm-topbar-tile-lbl,.stm-ext-mini-pill){font-size:12px!important}
+  & .stn-left .stm-ext-pill-strip{padding-inline:5px}
+  & .stn-left .stm-ext-mini-pill:not([data-side-id]) i{width:13px}
   & .stn-left .stm-topbar-tile-cnt{font-size:10px}
   & #sheld #chat>.mes:not(.smallSysMes,[type]:not([type=""])):has(>.mesAvatarWrapper){
     position:relative;padding:14px 5px;

@@ -2,16 +2,18 @@
  * 全局工具箱与单卡独立配套面板的大 overlay（三栏外壳里）。首次打开时按需加载并带错误兜底，杜绝静默白页。
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, VOICE_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, ORBIT_NAME, VOICE_NAME, WRITER_NAME } from '../core/name';
 import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../ui/LazyMount';
 import { SheetDockHost } from '../ui/SheetDock';
 import { TitleBar } from '../ui/TitleBar';
-import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneVoice } from '../ui/views';
+import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneOrbit, sheetStandaloneVoice, sheetStandaloneWriter } from '../ui/views';
 import { compact } from './Shell';
 
 const loadSheetBody = () => import('./SheetBody');
 const loadStarMemoryPage = () => import('../ui/pages/StarMemoryPage');
+const loadOrbitPage = () => import('../ui/Orbit');
+const loadXingZhuanPage = () => import('../ui/pages/XingZhuanPage');
 
 /** Resize from the actual sheet edge, keeping the opposite edge in place. */
 function resizeWardrobeSheet(sheet: HTMLElement, axis: 'width' | 'height', delta: number, start?: DOMRect): void {
@@ -69,27 +71,39 @@ export function SheetHost() {
   const isPaintSolo = sheetStandaloneIllust.value && stack.length === 0;
   const isVoiceSolo = sheetStandaloneVoice.value && stack.length === 0;
   const isMemorySolo = sheetStandaloneMemory.value && stack.length === 0;
-  const standalone = isPaintSolo || isVoiceSolo || isMemorySolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
+  const isOrbitSolo = sheetStandaloneOrbit.value && stack.length === 0;
+  const isWriterSolo = sheetStandaloneWriter.value && stack.length === 0;
+  const standalone = isPaintSolo || isVoiceSolo || isMemorySolo || isOrbitSolo || isWriterSolo || Boolean(stack.length > 0 && stack[0]?.closeSheetOnBack);
   const subLabel = isPaintSolo
     ? ILLUSTRATION_NAME
     : isVoiceSolo
       ? VOICE_NAME
       : isMemorySolo
         ? MEMORY_NAME
-        : standalone
-          ? (stack[0]?.d.kind === 'card' ? '本卡配套' : '详情设置')
-          : '星航台';
+        : isOrbitSolo
+          ? ORBIT_NAME
+          : isWriterSolo
+            ? `${WRITER_NAME} · 写卡台`
+            : standalone
+              ? (stack[0]?.d.kind === 'card' ? '本卡配套' : '详情设置')
+              : '星航台';
   const headIcon = isPaintSolo
     ? 'fa-wand-magic-sparkles'
     : isVoiceSolo
       ? 'fa-microphone-lines'
       : isMemorySolo
         ? 'fa-diagram-project'
-        : standalone
-          ? 'fa-sliders'
-          : 'fa-compass';
+        : isOrbitSolo
+          ? 'fa-satellite'
+          : isWriterSolo
+            ? 'fa-feather-pointed'
+            : standalone
+              ? 'fa-sliders'
+              : 'fa-compass';
   const { Comp: SoloMemory, error: soloMemError, retry: retrySoloMem } = useLazyState(open && isMemorySolo, loadStarMemoryPage);
-  const { Comp: Body, error, retry } = useLazyState(open && !isMemorySolo, loadSheetBody);
+  const { Comp: SoloOrbit, error: soloOrbitError, retry: retrySoloOrbit } = useLazyState(open && isOrbitSolo, loadOrbitPage);
+  const { Comp: SoloWriter, error: soloWriterError, retry: retrySoloWriter } = useLazyState(open && isWriterSolo, loadXingZhuanPage);
+  const { Comp: Body, error, retry } = useLazyState(open && !isMemorySolo && !isOrbitSolo && !isWriterSolo, loadSheetBody);
 
   useEffect(() => {
     document.body.classList.toggle('stn-sheet-open', open);
@@ -133,9 +147,9 @@ export function SheetHost() {
   const ariaTitle = `${APP_NAME} · ${subLabel}`;
   const headTitle = (
     <HubMastheadSwitcher
-      current={isPaintSolo ? 'paint' : isVoiceSolo ? 'voice' : isMemorySolo ? 'memory' : 'hub'}
+      current={isPaintSolo ? 'paint' : isVoiceSolo ? 'voice' : isMemorySolo ? 'memory' : isOrbitSolo ? 'orbit' : isWriterSolo ? 'writer' : 'hub'}
       subLabel={subLabel}
-      compactLabel={phone || (!isPaintSolo && !isVoiceSolo)}
+      compactLabel={phone || (!isPaintSolo && !isVoiceSolo && !isWriterSolo)}
     />
   );
   const resetKey = `${globalTab.value}:${stack.length}:${stack[stack.length - 1]?.back ?? ''}`;
@@ -164,6 +178,46 @@ export function SheetHost() {
                     </ViewErrorBoundary>
                   ) : soloMemError ? (
                     <LazyErrorFallback detail={soloMemError} onRetry={retrySoloMem} onClose={() => closeSheet()} />
+                  ) : (
+                    <div class="stn-empty">正在载入{subLabel}…</div>
+                  )}
+                </SheetDockHost.Provider>
+              </div>
+              <div class="stm-sheet-dock-host" ref={setSoloDockHost} />
+            </div>
+          </>
+        ) : isOrbitSolo ? (
+          <>
+            {fallbackTitleBar}
+            <div class="stn-sheet-main">
+              <div class="stn-sheet-body">
+                <SheetDockHost.Provider value={soloDockHost}>
+                  {SoloOrbit ? (
+                    <ViewErrorBoundary resetKey={`solo-orbit:${resetKey}`} onClose={() => closeSheet()}>
+                      <SoloOrbit />
+                    </ViewErrorBoundary>
+                  ) : soloOrbitError ? (
+                    <LazyErrorFallback detail={soloOrbitError} onRetry={retrySoloOrbit} onClose={() => closeSheet()} />
+                  ) : (
+                    <div class="stn-empty">正在载入{subLabel}…</div>
+                  )}
+                </SheetDockHost.Provider>
+              </div>
+              <div class="stm-sheet-dock-host" ref={setSoloDockHost} />
+            </div>
+          </>
+        ) : isWriterSolo ? (
+          <>
+            {fallbackTitleBar}
+            <div class="stn-sheet-main">
+              <div class="stn-sheet-body">
+                <SheetDockHost.Provider value={soloDockHost}>
+                  {SoloWriter ? (
+                    <ViewErrorBoundary resetKey={`solo-writer:${resetKey}`} onClose={() => closeSheet()}>
+                      <SoloWriter />
+                    </ViewErrorBoundary>
+                  ) : soloWriterError ? (
+                    <LazyErrorFallback detail={soloWriterError} onRetry={retrySoloWriter} onClose={() => closeSheet()} />
                   ) : (
                     <div class="stn-empty">正在载入{subLabel}…</div>
                   )}

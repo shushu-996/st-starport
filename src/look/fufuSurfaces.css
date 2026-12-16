@@ -67,6 +67,9 @@
   --stn-icon-size:29px;
   --stn-port-icon:var(--fv-proposed) left center/300% 100% no-repeat;
   --stn-hub-icon:var(--fv-proposed) center/300% 100% no-repeat;
+  --stn-writer-icon:var(--fv-proposed) right center/300% 100% no-repeat;
+  --fv-orbit:url("./fufuOrbit.webp");
+  --stn-orbit-icon:var(--fv-orbit) center/contain no-repeat;
   --stn-paint-icon:var(--fv-i8) center/contain no-repeat;
   --stn-voice-icon:var(--fv-i9) center/contain no-repeat;
   --stn-memory-icon:var(--fv-i10) center/contain no-repeat;

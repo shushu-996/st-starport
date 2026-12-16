@@ -1,3 +1,4 @@
+import { hasAstraRelay } from '../../tools/studio/astraRelay';
 import { SearchField } from '../SearchField';
 import { getIllustConfig } from '../../tools/illust/engine';
 import { useEffect, useState, useMemo } from 'preact/hooks';
@@ -110,7 +111,8 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       if (entry.nativeProfileId) {
         const url = sharedUrl(entry,kind);
         if (!url) throw new Error(missingShared);
-        const byId = kind === 'director' && entry.source === 'custom' && getIllustConfig().directorPresetMode === 'independent';
+        const byId = (kind === 'director' && entry.source === 'custom' && getIllustConfig().directorPresetMode === 'independent')
+          || (kind !== 'voice' && entry.secretId && hasAstraRelay(kind === 'director' ? 'chat' : 'image', entry.source));
         if (!byId && !supplied.trim() && !await readApiEntryKey(entry) && (entry.secretId || entry.source !== 'custom')) {
           setTarget(entry);
           return;

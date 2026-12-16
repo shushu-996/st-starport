@@ -7,6 +7,18 @@ export const dockTabs = [
   ['card', '本卡'], ['illust', '星绘'], ['voice', '星声'], ['memory', '星忆'], ['notebook', '手账'], ['flow', '数据'],
 ] as const satisfies readonly (readonly [ViewId, string])[];
 
+export const dockChoices = [...dockTabs, ['orbit', '星轨'] as const];
+const dockKey = 'starmap_tools:currentDockHidden';
+const savedDock = typeof localStorage === 'undefined' ? null : localStorage.getItem(dockKey);
+export const hiddenDock = signal(dockChoices.find(([id])=>id===savedDock)?.[0] ?? 'orbit');
+export function hideDockChoice(id: string) {
+  localStorage.setItem(dockKey, id);
+  hiddenDock.value = dockChoices.find(([key])=>key===id)![0];
+}
+export function visibleDock() {
+  return dockChoices.filter(([id]) => id !== hiddenDock.value);
+}
+
 const labels = {
   find: '找功能', all: '全部设置', edit: '编辑角色设定', greetings: '开场白',
   remarks: '备注与来源', manage: '角色卡管理', cover: '角色封面', rotation: '角色头像轮换',

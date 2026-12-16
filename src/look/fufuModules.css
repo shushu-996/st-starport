@@ -21,10 +21,11 @@
      same artwork by module id, regardless of ordering or translated label. */
   & :is(.stm-gtab-drawer[data-journal],.stm-atlas-rail,.sp-compass){
    & [data-module=cards]{--stn-module-art:var(--fv-frameIcon)}
+   & [data-module=orbit]{--stn-module-art:var(--fv-orbit)}
    & [data-module=personas]{--stn-module-art:var(--fv-i3)}
    & :is([data-module=illust],[data-module=paint]){--stn-module-art:var(--fv-i8)}
    & [data-module=voice]{--stn-module-art:var(--fv-i9)}
-   & [data-module=write] .stm-paper-module-art{width:32px;height:32px;background:var(--fv-proposed) right center/300% 100% no-repeat}
+   & [data-module=writer] .stm-paper-module-art{width:32px;height:32px;background:var(--stn-writer-icon)}
    & [data-module=presets]{--stn-module-art:var(--fv-i0)}
    & [data-module=worlds]{--stn-module-art:var(--fv-i2)}
    & [data-module=models]{--stn-module-art:var(--fv-i1)}

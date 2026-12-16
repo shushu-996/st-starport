@@ -694,7 +694,7 @@ describe('director preset tool transport boundaries', () => {
       name: '黄金乡快渠道',
       mode: 'cc',
       api: 'custom',
-      'api-url': 'https://sub-director.example/v1',
+      'api-url': 'https://llm.windfarbey.cc.cd/v1',
       model: 'gemini-2.5-flash',
       'secret-id': 'sub-secret-uuid',
     };
@@ -727,7 +727,7 @@ describe('director preset tool transport boundaries', () => {
         const payload: Record<string, unknown> = {
           messages: chat,
           chat_completion_source: 'custom',
-          custom_url: 'https://sub-director.example/v1',
+          custom_url: 'https://llm.windfarbey.cc.cd/v1',
           custom_include_headers: 'Authorization: Bearer wrong-main-header',
           tools: [],
         };
@@ -741,16 +741,107 @@ describe('director preset tool transport boundaries', () => {
       directorSource: 'custom',
       directorPresetMode: 'current-preset',
       directorApiRef: 'vault:sub-fast',
-      directorApiUrl: 'https://sub-director.example/v1',
+      directorApiUrl: 'https://llm.windfarbey.cc.cd/v1',
       directorApiKey: '',
       directorModel: 'gemini-2.5-flash',
     });
     await expect(callDirectorModel('导演系统指令', '剧情正文')).resolves.toContain('通过');
     expect(sentPayload).toMatchObject({
       chat_completion_source: 'custom',
-      custom_url: 'https://sub-director.example/v1',
+      custom_url: 'https://llm.windfarbey.cc.cd/v1',
       secret_id: 'sub-secret-uuid',
       custom_include_headers: '',
     });
+  });
+});
+
+describe('Astra secondary connections', () => {
+  beforeEach(() => {
+    vi.stubGlobal('__ASTRA_HOST__', { isAstraHost: true, hasCapability: (key: string) => key.startsWith('secret-relay-') });
+    dependency.context.getRequestHeaders = () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'local-only' });
+  });
+
+  it('uses the selected provider and slot for models and test chat without reading a key', async () => {
+    const { probeChatConfiguration } = await import('./apiVault');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push(url);
+      const body = JSON.parse(String(init.body));
+      expect(body).toMatchObject({ provider:'deepseek', secretId:'side', apiUrl:'https://api.deepseek.com/v1' });
+      expect(body.apiKey).toBeUndefined();
+      expect(init.body).not.toContain('local-only');
+      return Response.json(url.endsWith('models') ? { data:[{id:'side-model'}] } : {choices:[{message:{content:'ok'}}]});
+    });
+    const entry = { source:'deepseek', secretId:'side', apiKey:'', model:'side-model', url:'' };
+    expect(await probeChatConfiguration(entry,'models')).toEqual(['side-model']);
+    await probeChatConfiguration(entry,'test');
+    expect(calls).toEqual(['/api/astra/relay/models','/api/astra/relay/chat']);
+  });
+
+  it.each([false, true])('有推理字段也保留真实停止原因，流式 %s', async stream => {
+    const { requestChatViaStProxy } = await import('./apiVault');
+    const opts = { rawUrl:'https://side.invalid/v1', apiKey:'', customSecretId:'slot', model:'side',
+      messages:[{role:'user',content:'test'}], stream, requireCompletePlan:true };
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    for (const finish of ['length', 'content_filter', 'stop']) {
+      const msg = { reasoning_content: '分析完毕' };
+      const data = { choices: [{ message: msg, finish_reason: finish }] };
+      const body = stream ? 'data: ' + JSON.stringify({ choices: [{ delta: msg }] }) +
+        '\n\ndata: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] }) + '\n\n' : JSON.stringify(data);
+      fetch.mockResolvedValueOnce(new Response(body));
+      await expect(requestChatViaStProxy(opts)).rejects.toThrow(
+        finish === 'length' ? /输出上限/ : finish === 'content_filter' ? /content_filter/ : /没有返回正文/);
+    }
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves streaming, tools and the caller abort signal, with no direct retry on a missing relay', async () => {
+    const { requestChatViaStProxy } = await import('./apiVault');
+    const controller = new AbortController();
+    const updates: string[] = [];
+    const f = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe('/api/astra/relay/chat');
+      expect(init.signal).toBe(controller.signal);
+      expect(JSON.parse(String(init.body))).toMatchObject({ secretId:'slot', headers:{'X-Test':'test'},
+        payload:{stream:true,model:'side',tools:[{type:'function'}],top_p:0.6,reasoning_effort:'low'} });
+      return new Response('data: {"choices":[{"delta":{"content":"A"}}]}\n\ndata: {"choices":[{"delta":{"content":"B"}}]}\n\ndata: [DONE]\n\n',
+        {headers:{'Content-Type':'text/event-stream'}});
+    });
+    vi.stubGlobal('fetch',f);
+    const opts = {rawUrl:'https://side.invalid/v1', apiKey:'',customSecretId:'slot',model:'side',messages:[{role:'user',content:'test'}],
+      signal:controller.signal, stream:true, tools:[{type:'function'}], customBody:{top_p:0.6},customHeaders:{'X-Test':'test'},reasoningEffort:'low',
+      onStreamText:(text:string)=>updates.push(text)};
+    expect(await requestChatViaStProxy(opts)).toBe('AB');
+    expect(updates).toEqual(['A','AB']);
+    f.mockResolvedValueOnce(new Response('missing',{status:404}));
+    await expect(requestChatViaStProxy(opts)).rejects.toThrow('404');
+    controller.abort();
+    await expect(requestChatViaStProxy(opts)).rejects.toMatchObject({name:'AbortError'});
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('routes only a marked TavernHelper director request, preserving unrelated concurrent chat', async () => {
+    const { requestChatViaStPreset } = await import('./apiVault');
+    const events = new Map<string,(arg:unknown)=>void>();
+    dependency.context.eventSource = {on:(n:string,f:(arg:unknown)=>void)=>events.set(n,f),off:(n:string)=>events.delete(n)};
+    const normal = '/api/backends/chat-completions/generate';
+    const f = vi.fn(async (_url:string, _init?:RequestInit)=>Response.json({choices:[{message:{content:'ok'}}]}));
+    vi.stubGlobal('fetch',f);
+    vi.stubGlobal('TavernHelper',{generate:async ({user_input}:{user_input:string})=>{
+      const chat = [{role:'system',content:'preset'}, {role:'user',content:user_input}];
+      events.get('chat_completion_prompt_ready')!({chat});
+      const p = {messages:chat,custom_include_headers:'main-only',secret_id:'main-id',top_p:0.75};
+      events.get('chat_completion_settings_ready')!(p);
+      await fetch(normal,{method:'POST',body:JSON.stringify({messages:chat})});
+      const result = await fetch(normal,{method:'POST',body:JSON.stringify(p)});
+      return (await result.json()).choices[0].message.content;
+    }});
+    expect(await requestChatViaStPreset({presetMode:'current-preset', messages:[{role:'user',content:'illustration request'}],
+      customChannel:{rawUrl:'https://side.invalid/v1',apiKey:'',provider:'deepseek',customSecretId:'director',model:'side'}})).toBe('ok');
+    expect(f.mock.calls.map(c=>c[0])).toEqual([normal,'/api/astra/relay/chat']);
+    const wire = String(f.mock.calls[1][1]?.body);
+    expect(JSON.parse(wire)).toMatchObject({provider:'deepseek', secretId:'director', payload:{model:'side',top_p:0.75}});
+    expect(wire).not.toMatch(/main-only|main-id|astraDirectorId|STM_DIR_REQ/);
   });
 });

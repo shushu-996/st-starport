@@ -742,10 +742,15 @@ export function resolveSafeDirectorMaxTokens(opts?: {
   return ceiling;
 }
 
+export function isDirectorContextLimit(message: string): boolean {
+  return /context[_ -](?:length[_ -]exceeded|window exceeded)|maximum context length|input (?:is )?too long|prompt (?:is )?too long|上下文.{0,8}(?:过长|超限|超过)/i.test(message);
+}
+
 /**
  * 识别因上游网关/模型不兼容 `tools`、强制 `tool_choice`、`assistant` 预填或 `reasoning_content` 导致的请求报错，供导演调用层自动降级重试。
  */
 export function isToolTransportUpstreamErrorMessage(rawMessage: string): boolean {
+  if (isDirectorContextLimit(rawMessage)) return false;
   const msg = String(rawMessage ?? '');
   if (!msg) return false;
   if (/api[\s_-]?key|unauthorized|authentication|insufficient|quota|余额|欠费|密钥无效|未授权|HTTP (?:401|402|403|429)\b/i.test(msg)) {
@@ -1185,46 +1190,17 @@ export function parseCustomBodyInput(
   }
 }
 
-export const DIRECTOR_THINKING_TRUNCATED_MARKER = '[STM_THINKING_TRUNCATED]';
+export class IncompleteDirectorThinking extends Error {}
 
 export function isDirectorThinkingTruncatedError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  return msg.includes('仅输出了思维链') || msg.includes(DIRECTOR_THINKING_TRUNCATED_MARKER);
+  return err instanceof IncompleteDirectorThinking;
 }
 
 const PAIRED_THINK_BLOCK_RE =
   /<(?:think|thinking|thought|reasoning|cot|prethink|思考)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought|reasoning|cot|prethink|思考)>|◁think▷[\s\S]*?◁\/think▷/gi;
 const CLOSING_THINK_TAG_RE = /<\/(?:think|thinking|thought|reasoning|cot|prethink|思考)>|◁\/think▷/gi;
 const OPENING_THINK_TAG_RE = /<(?:think|thinking|thought|reasoning|cot|prethink|思考)\b[^>]*>|◁think▷/i;
-const THINKING_HEADER_LEAK_RE = /\[NAI\s*三层输出前思维链|【第一层｜|思维链行文铁律|【当前导演模式思维链补充/;
 
-const DIRECTOR_ROOT_OBJECT_KEYS = new Set([
-  'presetId',
-  'preset_id',
-  'tag',
-  'scenes',
-  'images',
-  'bonus',
-  'scene',
-  'characters',
-  'newCharacters',
-  'new_characters',
-  'subjectTag',
-  'cast',
-  'orientation',
-  'anchorText',
-  'captionZh',
-  'interactionTags',
-  'sceneTags',
-  'presentCharacters',
-  'charDynamicTags',
-  'userDynamicTags',
-  'composition_tags',
-  'scene_tags',
-  'nlSummary',
-  'tags',
-  'outfitTags',
-]);
 
 function removeJsonTrailingCommasOutsideStrings(src: string): string {
   let out = '';
@@ -1274,25 +1250,6 @@ function tryParseRelaxedJsonValue(rawSlice: string): { ok: true; value: unknown 
   }
 }
 
-function scoreParsedDirectorCandidate(val: unknown): number {
-  if (!val || typeof val !== 'object') return 0;
-  if (Array.isArray(val)) {
-    if (val.length === 0) return 30;
-    const items = val.filter(item => item && typeof item === 'object' && !Array.isArray(item));
-    if (!items.length) return 0; // 排除思维链编号如 [1, 2]
-    const hasKnownItemKey = items.some((item) =>
-      Object.keys(item as Record<string, unknown>).some(
-        (k) => DIRECTOR_ROOT_OBJECT_KEYS.has(k) || k === 'name' || k === 'hair' || k === 'eyes',
-      ),
-    );
-    return hasKnownItemKey ? 95 : items.length === val.length ? 35 : 0;
-  }
-  const keys = Object.keys(val as Record<string, unknown>);
-  if (keys.length === 0) return 10;
-  if (keys.some((k) => DIRECTOR_ROOT_OBJECT_KEYS.has(k))) return 100;
-  return 40;
-}
-
 function findBalancedEndIndex(text: string, startIdx: number): number {
   const openChar = text[startIdx];
   const closeChar = openChar === '{' ? '}' : ']';
@@ -1325,68 +1282,47 @@ function findBalancedEndIndex(text: string, startIdx: number): number {
 function scanTextForBestJson(text: string): {
   found: boolean;
   value?: unknown;
-  score: number;
   unclosedJsonLike: boolean;
   syntaxError?: string;
 } {
   let bestVal: unknown = undefined;
-  let bestScore = 0;
   let unclosedJsonLike = false;
   let lastSyntaxError: string | undefined;
 
-  // 1) 优先扫描所有 Markdown 代码块（从后往前或按最高得分选取，避免思维链里的示例围栏抢占）
-  const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
-  let fenceMatch: RegExpExecArray | null;
-  while ((fenceMatch = fenceRe.exec(text)) !== null) {
-    const inner = fenceMatch[1].trim();
-    if (!inner || (inner[0] !== '{' && inner[0] !== '[')) continue;
-    const parsed = tryParseRelaxedJsonValue(inner);
-    if (parsed.ok) {
-      const sc = scoreParsedDirectorCandidate(parsed.value);
-      if (sc > 0 && sc >= bestScore) {
-        bestScore = sc;
-        bestVal = parsed.value;
-      }
-    } else if (/^\{[\s\S]*"(?:scenes|images|characters|subjectTag|cast)"/.test(inner)) {
-      lastSyntaxError = parsed.error;
-    }
-  }
-  if (bestScore >= 95) {
-    return { found: true, value: bestVal, score: bestScore, unclosedJsonLike: false };
-  }
-
-  // 2) 平衡括号逐个扫描 `{...}` 与 `[...]`，彻底免疫 `[NAI 三层输出前思维链协议]` 或 `[1]` 劫持下标
+  // 围栏和裸 JSON 按原顺序参与同一轮扫描，同等有效时取最后一份。
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (ch !== '{' && ch !== '[') continue;
     const endIdx = findBalancedEndIndex(text, i);
     if (endIdx === -1) {
-      const tailSlice = text.slice(i, i + 160);
-      if (/^\{\s*"(?:scenes|images|bonus|characters|subjectTag|cast)"/.test(tailSlice)) {
+      const key = /^\[?\s*\{\s*"([^"]+)"/.exec(text.slice(i, i + 160))?.[1];
+      if (key) {
+        // 最后的答案不完整，不能退回先前的示例或取残缺数组中的单张图。
         unclosedJsonLike = true;
+        bestVal = undefined;
+        break;
       }
       continue;
     }
     const slice = text.slice(i, endIdx + 1);
     const parsed = tryParseRelaxedJsonValue(slice);
     if (parsed.ok) {
-      const sc = scoreParsedDirectorCandidate(parsed.value);
-      if (sc > 0 && sc >= bestScore) {
-        bestScore = sc;
-        bestVal = parsed.value;
+      // 忽略思考步骤编号 [1] 等非对象数组。完整结果一次读完，不进入数组挑取最后一张。
+      const val = parsed.value;
+      if (!Array.isArray(val) || !val.length || val.some(v => v && typeof v === 'object' && !Array.isArray(v))) {
+        bestVal = val;
       }
-      // A recognized array is a complete result, not a list of competing
-      // candidates: walking into it would replace it with just its last card.
-      if (sc >= 95) i = endIdx;
-    } else if (ch === '{' && /"(?:scenes|images|bonus|characters|subjectTag|cast)"\s*:/.test(slice)) {
+      i = endIdx;
+    } else if (/^\[?\s*\{\s*"/.test(slice)) {
+      i = endIdx;
+      bestVal = undefined;
       lastSyntaxError = parsed.error;
     }
   }
 
   return {
-    found: bestScore > 0,
+    found: bestVal !== undefined,
     value: bestVal,
-    score: bestScore,
     unclosedJsonLike,
     syntaxError: lastSyntaxError,
   };
@@ -1406,12 +1342,10 @@ export interface ExtractedDirectorJsonResult {
  * 1. 兼容标准配对 `<thinking>...</thinking>` / `<think>...</think>` / `<思考>...</思考>` / `◁think▷...◁/think▷`；
  * 2. 兼容 DeepSeek / 豆包 / 反代预填吞掉开标签导致的「无开标签孤立闭合 `...思维链正文...</thinking>{...}`」；
  * 3. 兼容模型忘记写 `</thinking>` 直接输出 `{"scenes":[...]}`（平衡括号扫描器跳过 `[NAI 三层输出前思维链协议]` 等方括号直接定位真实 JSON）；
- * 4. 自动修复末尾多余逗号，并在模型于思维链中途被 `max_tokens` 截断时精准标记 `truncatedInThinking`。
+ * 4. 自动修复末尾多余逗号，仅在思考标签未闭合且无可用答案时标记 `truncatedInThinking`。
  */
 export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJsonResult {
   const raw = String(rawText ?? '');
-  const hadPairedThink = PAIRED_THINK_BLOCK_RE.test(raw);
-  PAIRED_THINK_BLOCK_RE.lastIndex = 0;
 
   let stripped = raw
     .replace(PAIRED_THINK_BLOCK_RE, '')
@@ -1427,18 +1361,7 @@ export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJson
   }
 
   if (lastCloseEnd !== -1) {
-    const afterClose = stripped.slice(lastCloseEnd).trim();
-    const afterScan = scanTextForBestJson(afterClose);
-    if (afterScan.found) {
-      return {
-        found: true,
-        value: afterScan.value,
-        cleanedReply: afterClose,
-        truncatedInThinking: false,
-        truncatedInJson: false,
-      };
-    }
-    stripped = afterClose;
+    stripped = stripped.slice(lastCloseEnd).trim();
   }
 
   const fullScan = scanTextForBestJson(stripped);
@@ -1452,30 +1375,7 @@ export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJson
     };
   }
 
-  // 若 stripped 为空但原文含 `<thinking>...</thinking>`，说明模型可能把 JSON 误写进了思考块内，或只输出了思考块就被截断
-  if (hadPairedThink) {
-    const rawWithoutTags = raw
-      .replace(/<\/?(?:think|thinking|thought|reasoning|cot|prethink|思考|context)\b[^>]*>|◁\/?think▷/gi, '\n')
-      .trim();
-    const rescueScan = scanTextForBestJson(rawWithoutTags);
-    if (rescueScan.found && rescueScan.score >= 95) {
-      return {
-        found: true,
-        value: rescueScan.value,
-        cleanedReply: rawWithoutTags,
-        truncatedInThinking: false,
-        truncatedInJson: false,
-      };
-    }
-  }
-
-  const hasUnclosedOpenThink = OPENING_THINK_TAG_RE.test(stripped);
-  const looksLikeThinkingOnly =
-    hasUnclosedOpenThink ||
-    THINKING_HEADER_LEAK_RE.test(raw) ||
-    (hadPairedThink && stripped.length === 0) ||
-    (lastCloseEnd !== -1 && stripped.length === 0);
-
+  // 闭合的思考块可能包含样例或草稿，不能把它当作最终绘图方案。
   const cleanedForPreview = stripped
     .replace(/<\/?(?:think|thinking|thought|reasoning|cot|prethink|思考)\b[^>]*>|◁\/?think▷/gi, ' ')
     .replace(/\s+/g, ' ')
@@ -1484,7 +1384,7 @@ export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJson
   return {
     found: false,
     cleanedReply: cleanedForPreview,
-    truncatedInThinking: looksLikeThinkingOnly && !fullScan.unclosedJsonLike,
+    truncatedInThinking: OPENING_THINK_TAG_RE.test(stripped) && !fullScan.unclosedJsonLike && !fullScan.syntaxError,
     truncatedInJson: fullScan.unclosedJsonLike,
     syntaxError: fullScan.syntaxError,
   };

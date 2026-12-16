@@ -311,3 +311,77 @@ it.each(['independent','library','override','masked','different','direct'])('rou
   if(native) expect(JSON.stringify(f.mock.calls)).not.toContain(key);
   if(kind==='direct') expect(f).toHaveBeenCalledTimes(1);
 });
+
+it('runs V5, quota and Vibe through Astra, retaining explicit direct mode', async () => {
+  vi.stubGlobal('__ASTRA_HOST__', {isAstraHost:true,hasCapability:()=>true});
+  settings().illust!.naiTransport = 'auto';
+  const f = vi.fn(async (url:string,init:RequestInit)=>{
+    expect(url).toBe('/api/astra/relay/novelai');
+    const req = JSON.parse(String(init.body));
+    expect(req.apiKey).toBe(token);
+    if (req.action === 'subscription') return Response.json({ trainingStepsLeft:{fixedTrainingStepsLeft:100} });
+    if (req.action === 'encode-vibe') return Response.json({b64_vibe:btoa('x'.repeat(105))});
+    expect(req.payload.parameters.params_version).toBe(4);
+    return Response.json({data:[{b64_json:btoa(String.fromCharCode(...bytes)),mime_type:'image/png'}]});
+  });
+  vi.stubGlobal('fetch', f);
+  expect((await engine.generateRawIllustration(sample)).imageUrl).toMatch(/^data:image\/png;base64,iVBOR/);
+  const { encodeVibeViaNovelAI } = await import('./vibeRuntime');
+  expect(await encodeVibeViaNovelAI(engine.getIllustConfig(),'abcd','nai-diffusion-4-5-full')).toBe(btoa('x'.repeat(105)));
+  expect(f.mock.calls.map(c=>JSON.parse(String(c[1].body)).action)).toEqual(['subscription',undefined,'subscription','encode-vibe']);
+  settings().illust!.naiTransport = 'direct';
+  const direct = vi.fn(async (_url:string, init:RequestInit)=>init.method === 'GET'? Response.json({}) : new Response(new Uint8Array(zip)));
+  vi.stubGlobal('fetch', direct);
+  await engine.generateRawIllustration(sample);
+  expect(direct.mock.calls.some(call=>call[0]===image)).toBe(true);
+});
+
+it('keeps Astra on the server after an unreadable proxy response and hides relay error details', async () => {
+  const {requestNaiImage}=await import('../../core/naiTransport');
+  const owner = room.extensionSettings;
+  const cfg = engine.getIllustConfig();
+  const draw = () => requestNaiImage(owner, cfg, image, () => '{}');
+  const f = vi.fn().mockResolvedValueOnce(new Response('<html></html>'))
+    .mockResolvedValueOnce(new Response('private-site-details', {status:502}))
+    .mockResolvedValueOnce(Response.json({data:[{b64_json:png}]}));
+  vi.stubGlobal('fetch', f);
+  await expect(draw()).rejects.toThrow('暂未收到图片');
+  vi.stubGlobal('__ASTRA_HOST__', {isAstraHost:true,hasCapability:()=>true});
+  await expect(draw()).rejects.toMatchObject({message:'暂未收到图片，请先查看生图记录。'});
+  expect(await draw()).toMatchObject({route:'astra', base64:png});
+  expect(f.mock.calls.map(call=>call[0])).toEqual([postUrl, '/api/astra/relay/novelai', '/api/astra/relay/novelai']);
+});
+
+it.each(['images','chat'] as const)('sends OpenAI %s images only through Astra', async protocol => {
+  vi.stubGlobal('__ASTRA_HOST__', {isAstraHost:true,hasCapability:()=>true});
+  Object.assign(settings().illust!, { backend:'openai', oaiApiKey:token, oaiApiUrl:api, oaiModel:'image-2', oaiProtocol:protocol });
+  const b64 = btoa(String.fromCharCode(...bytes) + 'x'.repeat(512));
+  const f = vi.fn(async (url:string, init:RequestInit) => {
+    expect(url).toBe('/api/astra/relay/image');
+    const req = JSON.parse(String(init.body));
+    expect(req.apiUrl).toBe(api + (protocol === 'images' ? '/images/generations' : '/chat/completions'));
+    expect(req.apiKey).toBe(token);
+    expect(req.payload.model).toBe('image-2');
+    return Response.json({data:[{b64_json:b64}]});
+  });
+  vi.stubGlobal('fetch', f);
+  expect((await engine.generateRawIllustration(sample)).imageUrl).toContain(b64);
+  expect(f).toHaveBeenCalledTimes(1);
+});
+
+it('packs a deduplicated NovelAI reference form for the host', async () => {
+  const { astraRelay } = await import('../studio/astraRelay');
+  const { naiGenerationBody } = await import('../../core/naiTransport');
+  const body = naiGenerationBody(true,{model:'v5',input:'test',action:'generate',parameters:{
+    director_reference_images_cached:[{data:''},{data:''}],
+  }},['YWJj','YWJj'],'');
+  const f = vi.fn(async (_url:string, _init:RequestInit) => Response.json({}));
+  vi.stubGlobal('fetch', f);
+  expect(body).toBeInstanceOf(FormData);
+  await astraRelay('novelai',{apiUrl:image,payload:body as FormData,secretId:'nai-2'});
+  const wire = JSON.parse(String(f.mock.calls[0][1].body));
+  expect(wire.files).toHaveLength(2);
+  expect(wire.files[0]).toEqual({name:'director_ref_0',type:'image/png',data:'YWJj'});
+  expect(JSON.parse(atob(wire.files[1].data)).parameters.director_reference_images_cached)
+    .toEqual([{data:'director_ref_0'},{data:'director_ref_0'}]);
+});

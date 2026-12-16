@@ -18,7 +18,7 @@ import { matchSearch } from '../core/text';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Menu } from '../ui/Menu';
 import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../tools/update';
-import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, WRITER_NAME } from '../core/name';
 import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
@@ -32,6 +32,7 @@ import { openPersonaPicker, personaStatus, StatusBar, worldStatus } from './Stat
 import { personaThumb } from '../st/personas';
 import { ChatAvatar } from './ChatAvatar';
 import { DropHint, installWindowDrop, openImport, windowDrag } from '../ui/quickImport';
+import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { StarNavNeedle } from '../ui/TitleBar';
 import { nativeDrawersOn } from './nativeMode';
 import {
@@ -47,10 +48,13 @@ import {
   openStarPortBackgrounds,
   openStarPortSettings,
   openStarVoice,
+  openStarWriter,
+  hubSheetOpen,
   sheetOpen,
   sheetStandaloneIllust,
   sheetStandaloneMemory,
   sheetStandaloneVoice,
+  sheetStandaloneWriter,
   shellActive,
 } from '../ui/views';
 
@@ -429,10 +433,11 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
   const apiWarn = !apiOnline.value;
   const w = worldStatus();
   const useNative = nativeDrawersOn.value;
-  const hubOpen = sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value && !sheetStandaloneMemory.value;
+  const hubOpen = hubSheetOpen.value;
   const paintSoloOpen = sheetOpen.value && sheetStandaloneIllust.value;
   const voiceSoloOpen = sheetOpen.value && sheetStandaloneVoice.value;
   const memorySoloOpen = sheetOpen.value && sheetStandaloneMemory.value;
+  const writerSoloOpen = sheetOpen.value && sheetStandaloneWriter.value;
   const curTab = globalTab.value;
   const curLooksSub = activeLooksSubMode.value;
   const thirdPartyExts = extDrawers.value.filter(
@@ -529,6 +534,15 @@ function TavernTopBarDock({ onAction }: { onAction?: () => void }) {
       </div>
 
       <div class="stm-ext-pill-strip" aria-label="快捷直达与第三方顶栏扩展">
+        <button
+          type="button"
+          class={`stm-ext-mini-pill ${writerSoloOpen ? 'active' : ''}`}
+          title={`独立打开「${WRITER_NAME} · 写卡台」（角色卡创作、AI 红绿对比改稿与整卡体检）`}
+          onClick={() => { openStarWriter(); onAction?.(); }}
+        >
+          <i class="fa-solid fa-feather-pointed fa-fw" aria-hidden="true" />
+          <span>{WRITER_NAME}</span>
+        </button>
         <button
           type="button"
           class={`stm-ext-mini-pill ${paintSoloOpen ? 'active' : ''}`}
@@ -698,10 +712,7 @@ function LeftColumn() {
     <aside ref={drawer} class="stn-left stm-left-sidebar" aria-label={`${APP_NAME}导航栏`} onClickCapture={autoClose}>
       <div class="stn-left-head stm-left-head">
         <div class="stn-left-brand">
-          <button type="button" class="stn-brand stm-brand" data-stn-hub="port" title="回到角色书架" onClick={() => { goHome(); if (phone) setNavOpen(false); }}>
-            <StarNavNeedle />
-            <span>{APP_NAME}</span>
-          </button>
+          <HubMastheadSwitcher current="home" brandClass="stn-brand stm-brand" onNavigate={() => { if (phone) setNavOpen(false); }} />
           <Version />
         </div>
         <div class="stm-left-head-acts">
@@ -821,8 +832,8 @@ function NavBar() {
         </button>
         <div class="stn-nav-title">
           {home ? (
-            <span class="stn-nav-name stm-mobile-home-brand" data-stn-hub={inTempChat ? 'chat' : 'port'}>
-              <StarNavNeedle /> {inTempChat ? '临时对话' : APP_NAME}
+            <span class="stn-nav-name stm-mobile-home-brand" data-stn-hub={inTempChat ? 'chat' : undefined}>
+              {inTempChat ? <><StarNavNeedle /> 临时对话</> : <HubMastheadSwitcher current="home" brandClass="stm-mobile-home-brand" />}
               {!inTempChat && newVersion.value && <Version />}
             </span>
           ) : (
@@ -871,7 +882,8 @@ function NavBar() {
       )}
       <div class="stn-nav-title">
         {home ? (
-          <span class="stn-nav-name stm-home-crumb">{inTempChat ? '临时对话' : leftCollapsed.value ? `${APP_NAME} · 角色书架` : ''}</span>
+          inTempChat ? <span class="stn-nav-name stm-home-crumb">临时对话</span>
+            : leftCollapsed.value && <HubMastheadSwitcher current="home" brandClass="stn-brand stm-brand" />
         ) : (
           <>
             <button type="button" class="stn-nav-who" title={group ? `编辑群聊「${name}」` : `查看「${name}」本卡配置`} onClick={() => (group ? openDrawer('characters') : openPanel('card'))}>

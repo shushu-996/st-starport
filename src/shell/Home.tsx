@@ -10,7 +10,7 @@ import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { openImport } from '../ui/quickImport';
-import { openCharFolderManager, openDetail, openGacha } from '../ui/views';
+import { openCharFolderManager, openDetail, openGacha, openStarWriter } from '../ui/views';
 import {
   charFoldersTick,
   createCharFolder,
@@ -224,6 +224,11 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
       {avatar && (
         <button type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架'))}>
           <i class="fa-solid fa-sliders fa-fw" /> 本卡配套
+        </button>
+      )}
+      {avatar && (
+        <button type="button" role="menuitem" onClick={run(() => openStarWriter(avatar))}>
+          <i class="fa-solid fa-feather-pointed fa-fw" /> 在星撰中编辑
         </button>
       )}
       {avatar && (

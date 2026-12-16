@@ -3,7 +3,7 @@ from pathlib import Path
 from checks import set_size
 
 HERE=Path(__file__).resolve().parent
-MODULES = 'looks regex models cards illust voice notebook wishes settings backup scripts plugins memory personas presets worlds'.split()
+MODULES = 'looks regex models cards writer illust voice notebook wishes settings backup scripts plugins memory personas presets worlds'.split()
 DRAW = ['gacha','solo','pairing','rules']
 SAVES = ['saves','save-menu','backups','merge']
 MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus mem-thread '

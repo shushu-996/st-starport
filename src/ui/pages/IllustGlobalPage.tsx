@@ -1,6 +1,7 @@
+import { hasAstraRelay } from '../../tools/studio/astraRelay';
 import { NaiServiceBinding } from './NaiConnections';
 import { NaiTransportSelect } from '../NaiTransportSelect';
-import { NaiImageUnconfirmed, naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
+import { usesAstraNai, NaiImageUnconfirmed, naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
 import { SheetDock } from '../SheetDock';
 import { SearchField } from '../SearchField';
 import { emptyRosterFields } from '../../core/charRoster';
@@ -438,7 +439,7 @@ export function IllustGlobalPage() {
           : Boolean(cfg.comfyApiUrl.trim());
   const connSummary =
     cfg.backend === 'novelai'
-      ? (!connReady ? '还没填密钥' : `NAI ${naiShortLabel} · ${naiTransportNames[cfg.naiTransport]}`)
+      ? (!connReady ? '还没填密钥' : `NAI ${naiShortLabel} · ${usesAstraNai(cfg) ? 'Astra 代发' : naiTransportNames[cfg.naiTransport]}`)
       : cfg.backend === 'openai'
         ? (!connReady ? '还没填密钥' : `GPT · ${cfg.oaiModel || 'image-2'}`)
         : cfg.backend === 'sdwebui'
@@ -1183,7 +1184,7 @@ export function IllustGlobalPage() {
       .filter((ch) => ch?.avatar)
       .map((ch) => [String(ch.avatar), String(ch.name ?? ch.avatar)]),
   );
-  const naiConnMeta = `${naiTransportNames[cfg.naiTransport]}${cfg.naiApiRef ? ' · 跟随副 API' : cfg.naiApiKey ? ' · 已填密钥' : ''}`;
+  const naiConnMeta = `${usesAstraNai(cfg) ? 'Astra 代发' : naiTransportNames[cfg.naiTransport]}${cfg.naiApiRef ? ' · 跟随副 API' : cfg.naiApiKey ? ' · 已填密钥' : ''}`;
   const samplingMeta = `${cfg.steps}步 · CFG ${cfg.cfgScale} · ${cfg.portraitWidth || 832}×${cfg.portraitHeight || 1216}`;
   const showOrientSelect = !isGptMode || (cfg.oaiSizeMode && cfg.oaiSizeMode !== 'square');
   const cardOverride = currentCardIllustOverrideInfo();
@@ -1544,7 +1545,7 @@ export function IllustGlobalPage() {
                           </button>
                         </div>
                       )}
-                      {prCaps.supported && !cfg.naiApiRef && !cfg.naiApiKey.trim() && (
+                      {prCaps.supported && !usesAstraNai(cfg) && !cfg.naiApiRef && !cfg.naiApiKey.trim() && (
                         <small class="stn-muted" style={{ display: 'block', color: 'var(--warn, #e5a93c)' }}>
                           使用精准参考时，请先填写当前站点的密钥。
                         </small>
@@ -2346,7 +2347,7 @@ export function IllustGlobalPage() {
                     type={showKey ? 'text' : 'password'}
                     class="text_pole"
                     value={cfg.naiApiKey}
-                    placeholder={naiOfficial(cfg) && cfg.naiTransport !== 'direct' ? '普通生图可用酒馆已存密钥' : '填入 pst-... 或反代密钥'}
+                    placeholder={usesAstraNai(cfg) && naiOfficial(cfg) ? '可使用 Astra 已存密钥' : naiOfficial(cfg) && cfg.naiTransport !== 'direct' ? '普通生图可用酒馆已存密钥' : '填入 pst-... 或反代密钥'}
                     onInput={(e) => updateIllustConfig({ naiApiKey: (e.currentTarget as HTMLInputElement).value })}
                   />
                 </label>
@@ -2381,8 +2382,8 @@ export function IllustGlobalPage() {
               try {
                 const canUseServerSecret = typeof ctx()?.getRequestHeaders === 'function';
                 const conn = cfg.oaiApiRef ? await resolveSharedApi(cfg.oaiApiRef, 'image', canUseServerSecret) : null;
-                const connSecretId = conn && !conn.apiKey && conn.entry.source === 'custom' ? conn.entry.secretId : undefined;
-                const list = await fetchOpenAiImageModels(conn?.url ?? cfg.oaiApiUrl, conn?.apiKey ?? cfg.oaiApiKey, connSecretId);
+                const connSecretId = conn && !conn.apiKey && (conn.entry.source === 'custom' || hasAstraRelay('models', conn.entry.source)) ? conn.entry.secretId : undefined;
+                const list = await fetchOpenAiImageModels(conn?.url ?? cfg.oaiApiUrl, conn?.apiKey ?? cfg.oaiApiKey, connSecretId, conn?.entry.source);
                 if (!list.length) {
                   toast('warning', '该接口未返回模型列表，可直接手动输入模型名（如 image-2）');
                 } else {

@@ -1,6 +1,6 @@
 {
   "name": "st-starport",
-  "version": "3.5.12",
+  "version": "3.6.0",
   "private": true,
   "type": "module",
   "description": "Personal UI & workflow utility bundle.",
@@ -12,8 +12,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "^0.32.0",
     "@preact/signals": "^2.0.0",
-    "preact": "^10.24.0"
+    "acorn": "^8.19.2",
+    "dompurify": "^3.5.1",
+    "ejs": "^3.1.10",
+    "preact": "^10.24.0",
+    "quickjs-emscripten-core": "^0.32.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "postcss": "^8.5.32",

@@ -20,6 +20,7 @@ import { TaggedThoughtClock } from '../look/thoughtTiming';
 import { openDrawer } from '../shell/drawers';
 import { nativeDrawersOn } from '../shell/nativeMode';
 import { openGlobal } from '../ui/views';
+import { interceptGenerationForOrbit } from './orbit';
 import { interceptGenerationForStarMem, isStarMemActiveNow } from './starmem/engine';
 
 /** 正则之后到 Markdown 之后，思考块与古法摘要块先换成纯字母数字记号（零下划线，防止双占位符被 Markdown 误解析为 <em> 斜体） */
@@ -178,6 +179,11 @@ export function installThinkFold(): void {
       await interceptGenerationForStarMem(chat, type);
     } catch (e) {
       console.warn('[StarNav] StarMem interceptor failed:', e);
+    }
+    try {
+      await interceptGenerationForOrbit(chat, type);
+    } catch (e) {
+      console.warn('[StarNav] StarOrbit interceptor failed:', e);
     }
     if (!thinkFoldSupported() || !settings().thinkFold) return;
     foldOutgoingThoughts(chat, thinkTags(), type === 'continue');

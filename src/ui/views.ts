@@ -5,13 +5,13 @@
  *   三栏外壳开着时是居中的大 overlay；没有外壳（手机、或关掉了外壳）时是聊天工具箱里的一个标签。
  * - 在全局工具箱里点一张卡 / 一个预设 / 一本世界书：就地打开详情，带「‹ 返回」，不跳到别处。
  */
-import { batch, signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { MEMORY_NAME } from '../core/name';
+import { MEMORY_NAME, ORBIT_NAME, WRITER_NAME } from '../core/name';
 import type { RegexScope } from '../tools/studio/regexHub';
 
 export type ViewId = 'flow' | 'vars' | 'card' | 'greetings' | 'illust' | 'voice' | 'memory' | 'notebook' | 'global';
-export type GlobalTab = 'cards' | 'presets' | 'models' | 'personas' | 'illust' | 'voice' | 'memory' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'settings' | 'notebook' | 'backup' | 'wishes';
+export type GlobalTab = 'cards' | 'writer' | 'presets' | 'models' | 'personas' | 'illust' | 'voice' | 'memory' | 'worlds' | 'regex' | 'scripts' | 'plugins' | 'looks' | 'settings' | 'notebook' | 'backup' | 'wishes';
 export type LooksSubMode = 'lib' | 'backgrounds' | 'fonts' | 'lab' | 'palette' | 'assets';
 
 export const VIEW_LABELS: Record<ViewId, string> = {
@@ -47,15 +47,16 @@ export interface GlobalTabGroup {
 }
 
 export const GLOBAL_TAB_GROUPS: GlobalTabGroup[] = [
-  { id: 'create', label: '角色与视听', shortLabel: '角色与视听', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'personas', 'illust', 'voice'] },
+  { id: 'create', label: '角色与视听', shortLabel: '角色与视听', icon: 'fa-wand-magic-sparkles', tabs: ['cards', 'writer', 'personas', 'illust', 'voice'] },
   { id: 'prompt', label: '核心配置', shortLabel: '核心配置', icon: 'fa-book-atlas', tabs: ['presets', 'worlds', 'models', 'regex'] },
   { id: 'ext', label: '外观与扩展', shortLabel: '外观与扩展', icon: 'fa-compass', tabs: ['looks', 'plugins', 'scripts'] },
   { id: 'data', label: '记录与工具', shortLabel: '记录与工具', icon: 'fa-box-archive', tabs: ['memory', 'settings', 'notebook', 'backup', 'wishes'] },
 ];
 
-export const GLOBAL_TABS: GlobalTab[] = ['cards', 'presets', 'models', 'personas', 'illust', 'voice', 'memory', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'settings', 'notebook', 'backup', 'wishes'];
+export const GLOBAL_TABS: GlobalTab[] = ['cards', 'writer', 'presets', 'models', 'personas', 'illust', 'voice', 'memory', 'worlds', 'regex', 'looks', 'plugins', 'scripts', 'settings', 'notebook', 'backup', 'wishes'];
 export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
   cards: '角色总表',
+  writer: WRITER_NAME,
   presets: '预设',
   models: '模型与API',
   personas: '人设衣柜',
@@ -75,6 +76,7 @@ export const GLOBAL_TAB_LABELS: Record<GlobalTab, string> = {
 /** 电脑上全局工具箱左边竖排标签的图标（和导入窗口、左栏用的同一套）。 */
 export const GLOBAL_TAB_ICONS: Record<GlobalTab, string> = {
   cards: 'fa-address-card',
+  writer: 'fa-feather-pointed',
   presets: 'fa-sliders',
   models: 'fa-plug',
   personas: 'fa-face-smile',
@@ -111,7 +113,25 @@ export type MemoryStudioTab = 'archive' | 'manage' | 'settings';
 /** 为 true 时以无侧栏独立大面板打开「星忆」五维记忆档案与设置。 */
 export const sheetStandaloneMemory = signal(false);
 /** 「星忆」当前激活的子分页。 */
+export const requestedOrbitTimeline = signal<string | null>(null);
 export const memoryStudioTab = signal<MemoryStudioTab>('archive');
+
+export type OrbitStudioTab = 'feed' | 'actors' | 'knowing' | 'settings';
+/** 为 true 时以无侧栏独立工作台打开「星轨」离场世界动态、知情边界与设置。 */
+export const sheetStandaloneOrbit = signal(false);
+/** 「星轨」当前激活的子分页。 */
+export const orbitStudioTab = signal<OrbitStudioTab>('feed');
+/** 外部（如星忆人物卡片点「星轨」）请求直达并聚焦的角色姓名。 */
+export const requestedOrbitPerson = signal<string>('');
+
+/** 为 true 时以无侧栏独立全屏大面板打开「星撰 · 写卡台」。 */
+export const sheetStandaloneWriter = signal(false);
+export const hubSheetOpen = computed(() =>
+  sheetOpen.value && !sheetStandaloneIllust.value && !sheetStandaloneVoice.value &&
+  !sheetStandaloneMemory.value && !sheetStandaloneOrbit.value && !sheetStandaloneWriter.value,
+);
+/** 外部（如角色总表或角色档案 ⋯ 菜单）请求带指定角色卡直达星撰编辑。 */
+export const requestedWriterAvatar = signal<string | null>(null);
 export const globalTab = signal<GlobalTab>('personas');
 /** True when the three-column shell is active (desktop and switched on). Kept in sync by Shell. */
 export const shellActive = signal(false);
@@ -157,6 +177,7 @@ const LEGACY: Record<string, { view: ViewId; tab?: GlobalTab }> = {
   settings: { view: 'global', tab: 'settings' },
   memo: { view: 'notebook' }, memos: { view: 'notebook' }, quotes: { view: 'notebook' }, scrapbook: { view: 'notebook' },
   starmem: { view: 'global', tab: 'memory' }, xingyi: { view: 'global', tab: 'memory' },
+  writer: { view: 'global', tab: 'writer' }, xingzhuan: { view: 'global', tab: 'writer' }, cardstudio: { view: 'global', tab: 'writer' },
   wish: { view: 'global', tab: 'wishes' }, wishes: { view: 'global', tab: 'wishes' }, feedback: { view: 'global', tab: 'wishes' },
 };
 
@@ -266,6 +287,8 @@ export function openGlobal(
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
   sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   detailStack.value = [];
   if (asSheet || shellActive.value || sheetOpen.value) {
     beforeSheet();
@@ -283,6 +306,8 @@ export function openStarPaint(subTab?: IllustStudioTab): void {
   globalTab.value = 'illust';
   sheetStandaloneVoice.value = false;
   sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   sheetStandaloneIllust.value = true;
   sheetOpen.value = true;
 }
@@ -295,6 +320,8 @@ export function openStarVoice(subTab?: VoiceStudioTab): void {
   globalTab.value = 'voice';
   sheetStandaloneIllust.value = false;
   sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   sheetStandaloneVoice.value = true;
   sheetOpen.value = true;
 }
@@ -307,7 +334,49 @@ export function openStarMemory(subTab?: MemoryStudioTab): void {
   globalTab.value = 'memory';
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   sheetStandaloneMemory.value = true;
+  sheetOpen.value = true;
+}
+
+/** 一键直达独立「星轨」离场世界工作台（电脑居中大窗、手机全屏页，可选聚焦指定角色） */
+export function openStarOrbit(person = '', subTab?: OrbitStudioTab): void {
+  beforeSheet();
+  detailStack.value = [];
+  const cleanPerson = person.trim();
+  requestedOrbitPerson.value = cleanPerson;
+  orbitStudioTab.value = subTab ?? (cleanPerson ? 'actors' : 'feed');
+  sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
+  sheetStandaloneWriter.value = false;
+  sheetStandaloneOrbit.value = true;
+  sheetOpen.value = true;
+  void ORBIT_NAME;
+}
+
+export let returnFromWriter: () => void = closeSheet;
+
+/** 一键直达独立「星撰 · 写卡台」全屏界面（可选携带目标角色 avatar 直接载入编辑） */
+export function openStarWriter(avatar?: string, back?: () => void): void {
+  if (!sheetStandaloneWriter.value) {
+    const tab = globalTab.value;
+    returnFromWriter = back ?? (sheetStandaloneOrbit.value ? () => openStarOrbit()
+      : sheetStandaloneMemory.value ? openStarMemory
+      : sheetStandaloneIllust.value ? openStarPaint
+      : sheetStandaloneVoice.value ? openStarVoice
+      : sheetOpen.value ? () => openGlobal(tab) : closeSheet);
+  }
+  beforeSheet();
+  detailStack.value = [];
+  if (avatar?.trim()) requestedWriterAvatar.value = avatar.trim();
+  globalTab.value = 'writer';
+  sheetStandaloneIllust.value = false;
+  sheetStandaloneVoice.value = false;
+  sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = true;
   sheetOpen.value = true;
 }
 
@@ -319,6 +388,8 @@ export function openView(view: ViewId): void {
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
   sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   detailStack.value = [];
   openInDock(view);
 }
@@ -332,11 +403,15 @@ export const focusSection = signal<string | null>(null);
 export function closeSheet(): void {
   clearWorkbenchRequests();
   requestedWardrobeTarget.value = null;
+  requestedWriterAvatar.value = null;
+  requestedOrbitPerson.value = '';
   focusSection.value = null;
   sheetOpen.value = false;
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
   sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   detailStack.value = [];
 }
 
@@ -346,6 +421,8 @@ export function setGlobalTab(tab: GlobalTab): void {
   sheetStandaloneIllust.value = false;
   sheetStandaloneVoice.value = false;
   sheetStandaloneMemory.value = false;
+  sheetStandaloneOrbit.value = false;
+  sheetStandaloneWriter.value = false;
   globalTab.value = tab;
   detailStack.value = [];
 }

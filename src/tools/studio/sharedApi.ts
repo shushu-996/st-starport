@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { normalizeOpenAiBaseUrl } from '../../core/illust';
 import { toMvuStoredApiUrl } from '../../core/mvu';
 import { ctx } from '../../st/st';
+import { hasAstraRelay } from './astraRelay';
 import {
   ensureApiVaultLoaded, findApiVaultEntry, findNaiConnection, isHttpApiUrl, naiConnectionUrl, readApiEntryKey, type ApiVaultEntry,
 } from './apiVault';
@@ -89,14 +90,17 @@ export async function resolveSharedApi(ref: string, use: SharedUse, allowCustomS
   const e = sharedEntry(ref, use);
   if (!e) throw new Error(missingShared);
   const memo = matchingKey(owner, e, use);
-  const apiKey = e.apiKey || memo?.key || await readApiEntryKey(e, signal);
+  const relay = use === 'nai' ? allowCustomSecretId && hasAstraRelay('novelai')
+    : use !== 'voice' && hasAstraRelay(use === 'director' ? 'chat' : 'image', e.source);
+  const apiKey = e.apiKey || (memo?.stored && relay && e.secretId ? '' : memo?.key)
+    || (relay ? '' : await readApiEntryKey(e, signal));
   signal?.throwIfAborted();
   const latest = sharedEntry(ref, use);
   if (owner !== ctx().extensionSettings || !latest || latest.source !== e.source || latest.url !== e.url ||
       latest.nativeProfileId !== e.nativeProfileId || latest.secretId !== e.secretId || latest.apiKey !== e.apiKey || matchingKey(owner, latest, use) !== memo) {
     throw new Error('副 API 在读取期间已变更，请重试。');
   }
-  const useSecretId = allowCustomSecretId && (e.source === 'custom' || (use === 'nai' && e.source === 'novelai')) && e.secretId;
+  const useSecretId = e.secretId && (relay || (allowCustomSecretId && (e.source === 'custom' || (use === 'nai' && e.source === 'novelai'))));
   if (use === 'nai' && !apiKey && !allowCustomSecretId) {
     throw new Error('酒馆未提供这条 NAI 连接的密钥，请到「星绘 › 生图接口」点「补填密钥」，仅本页使用。');
   }

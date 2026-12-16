@@ -16,7 +16,7 @@ import { TitleBar } from './TitleBar';
 import { useStudioMobile } from './useStudioMobile';
 import { openFloorCatalog } from './FloorCatalogDialog';
 import { detailStack, globalTab, shellActive, type ViewId } from './views';
-import { backCurrent, currentStack, currentTitle, dockTabs, openCurrent, resetCurrent, type CurrentPage } from './current/navigation';
+import { backCurrent, currentStack, currentTitle, visibleDock, openCurrent, resetCurrent, type CurrentPage } from './current/navigation';
 import './current/current.css';
 import './current/currentDock.css';
 
@@ -257,9 +257,9 @@ export function Panel() {
             <button type="button" key="正则" onClick={()=>openCurrent({id:'rules'})}>正则</button>
             <button type="button" key="备注" onClick={()=>openCurrent({id:'remarks'})}>备注</button>
           </>}>
-          {dockTabs.map(([id, title]) => (
+          {visibleDock().map(([id, title]) => (
             <button type="button" key={id} aria-current={selected === id ? 'page' : undefined}
-              onClick={() => { if (selected !== id) chooseTab(id); }}>{title}</button>
+              onClick={() => { if (id === 'orbit') void import('./Orbit').then(m=>m.openOrbit()); else if (selected !== id) chooseTab(id); }}>{title}</button>
           ))}
           </SideChoices>
         </nav>

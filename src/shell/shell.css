@@ -2683,7 +2683,7 @@ body.stn-shell.stn-compact #Backgrounds :is(#bg_thumb_zoom_in, #bg_thumb_zoom_ou
 .stm-ext-pill-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 2px;
   padding: 4px 4px 0;
 }
 
@@ -3179,14 +3179,14 @@ body.stn-shell .stn-nav.stm-nav-home {
   .stn-wardrobe-resize-height { inset: auto 10px 0; height: 6px; cursor: ns-resize; }
 }
 
-/* 左栏：四枚等宽小胶囊。第三方按钮保留原有入口，不挤占内置的第一行。 */
-.stm-ext-pill-strip > .stm-ext-mini-pill:nth-child(-n+4) {
-  flex: 0 0 calc((100% - 12px) / 4);
+/* 五个内置入口均分首行，第三方扩展另起一行。 */
+.stm-ext-pill-strip > .stm-ext-mini-pill:not([data-side-id]) {
+  flex: 0 0 calc((100% - 8px) / 5);
   justify-content: center;
   min-width: 0;
   padding-inline: 0;
   white-space: nowrap;
-  gap: 3px;
+  gap: 1px;
 }
 .stm-dsearch {
   display: flex; flex: 1; flex-direction: column; min-height: 0; padding-inline: 12px;

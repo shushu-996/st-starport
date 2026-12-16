@@ -1,6 +1,6 @@
 import type { CurrentPage } from './navigation';
 
-type Route = CurrentPage | 'catalog' | 'bonus' | 'diagnostics' | 'inspect' | 'folders';
+type Route = CurrentPage | 'catalog' | 'bonus' | 'diagnostics' | 'inspect' | 'folders' | 'writer' | 'orbit';
 export type Task = { label: string; route: Route; keywords?: string; hint?: string };
 const task = (label: string, route: Route, keywords?: string, hint?: string): Task => ({ label, route, keywords, hint });
 type Group = { name: string; desc: string; icon: string; entries: Task[]; search?: Task[] };
@@ -8,13 +8,14 @@ type Group = { name: string; desc: string; icon: string; entries: Task[]; search
 /** 按常做的事分组。具体操作留在所属页面，搜索时才能直接找；不会在首屏把所有按钮摊开。 */
 export const taskGroups: Group[] = [
   { name: '角色与开场', desc: '编辑设定、开场白、头像', icon: 'fa-user', entries: [
+    task('星撰写卡台', 'writer', '星撰 写卡 改卡 新建卡 孤岛绿灯 体检 创作', '写卡与改卡'),
     task('编辑角色设定', { id: 'edit' }, '写卡 场景 性格 角色描述 作者备注'),
     task('开场白', { id: 'greetings' }, '开头 第一段 编辑 分组'),
     task('头像与轮换', { id: 'rotation' }, '角色头像 轮换池 头像池'),
     task('分类与标签', 'folders', '文件夹 分组'),
-    task('备注与来源', { id: 'remarks' }, '链接 地址'),
     task('角色卡管理', { id: 'manage' }, '重命名 改名 复制 更新 替换 删除 助理 导出 PNG JSON 酒馆原生角色卡管理', '更新与导出'),
   ], search: [
+    task('备注与来源', { id: 'remarks' }, '链接 地址'),
     task('角色封面', { id: 'cover' }, '更换封面头像'),
     task('原卡资料', { id: 'original' }, '作者 版本 联系人'),
   ] },
@@ -57,6 +58,7 @@ export const taskGroups: Group[] = [
   ] },
   { name: '剧情与手账', desc: '星忆总结、书签、备忘、金句', icon: 'fa-book-bookmark', entries: [
     task('星忆记忆档案', { id: 'memory' }, '总结 记忆 归档 重修 伏笔 知情 时间线 星忆'),
+    task('星轨', 'orbit', 'NPC 离场 幕后 活动 世界动态 知情'),
     task('剧情目录与书签', 'catalog', '楼层 定位 阅读'),
     task('小剧场备忘', { id: 'notes' }, '手账 笔记 记录'),
     task('金句摘录', { id: 'quotes' }, '手账 语录'),

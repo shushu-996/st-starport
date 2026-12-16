@@ -100,9 +100,11 @@ def check_workspace(tab, page, paper, transitions, photo):
       const q=s=>document.querySelector(s), box=s=>q(s)?.getBoundingClientRect();
       const out={};
       if(q('.stn-left')){
-        const brand=q('.stm-brand>span:last-child'),r=new Range();
+        const brand=q('.stn-left-brand .stm-brand>span'),r=new Range();
         r.selectNodeContents(brand);
         const icons=[...document.querySelectorAll('.stm-ext-mini-pill:not([data-side-id]) i')];
+        out.actionsInRow=icons.filter(i=>Math.abs(i.parentElement.getBoundingClientRect().top-icons[0].parentElement.getBoundingClientRect().top)<1).length;
+        out.clipped=icons.map(i=>i.nextElementSibling).filter(s=>s.scrollWidth>s.clientWidth+1).map(s=>s.textContent);
         out.left=box('.stn-left').width;
         out.brandLines=r.getClientRects().length;
         out.version=box('.stm-shell-ver')?.width||0;
@@ -142,8 +144,9 @@ def check_workspace(tab, page, paper, transitions, photo):
     }""")
     if 'left' in state:
         assert state['brandLines']==1 and state['version']>30, state
+        assert state['actionsInRow']==5 and not state['clipped'], state
         if paper:
-            assert state['drawn']==4 and state['letter'], state
+            assert state['drawn']==5 and state['letter'], state
             assert all(min(a,b)>=6 and abs(a-b)<=2 for a,b in state['insets']), state
         if tab.viewport_size['width']>=2400:
             assert state['left']>=360, state

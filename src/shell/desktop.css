@@ -41,7 +41,7 @@ body.stn-shell:not(.stn-compact) {
     & :is(.stn-hcard-meta,.stn-hcard-tags,.stn-hcard-note){font-size:var(--desk-note)}
   }
   /* Keep the expand button and temporary-chat title when present. */
-  &.stn-home:not(.stn-shell-lcollapsed):has(.stm-nav-home .stm-home-crumb:empty):not(:has(.stm-nav-home :is(button,.stn-nav-progress))) {
+  &.stn-home:not(.stn-shell-lcollapsed):has(.stm-nav-home .stn-nav-title:empty):not(:has(.stm-nav-home :is(button,.stn-nav-progress))) {
     & .stm-nav-home{display:none}
     & .stn-home-gallery{top:0;height:100dvh}
   }

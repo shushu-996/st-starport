@@ -1,5 +1,6 @@
 import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { signal } from '@preact/signals';
+import { astraRelay, hasAstraRelay } from './astraRelay';
 import {
   buildDirectorTransportRequest,
   createDefaultDirectorTransport,
@@ -7,6 +8,7 @@ import {
   normalizeOpenAiBaseUrl,
   resolveCompatibleDirectorToolChoice,
   resolveSafeDirectorMaxTokens,
+  isDirectorContextLimit,
   shouldOmitToolChoiceField,
   unpackDirectorToolCallArguments,
   type DirectorToolCallConfig,
@@ -281,6 +283,17 @@ export async function readApiEntryKey(entry: Pick<ApiVaultEntry, 'apiKey' | 'sec
     if (!response.ok) return '';
     return String((await response.json()).value ?? '');
   } catch { return ''; }
+}
+
+export async function subApiAuth(endpoint: { apiKey: string; vaultEntry?: ApiVaultEntry }, signal?: AbortSignal) {
+  const { vaultEntry: entry } = endpoint;
+  const provider = entry?.source ?? 'custom';
+  const relay = hasAstraRelay('chat', provider);
+  const apiKey = endpoint.apiKey || (!relay && entry ? await readApiEntryKey(entry, signal) : '');
+  const customSecretId = !apiKey && (relay || provider === 'custom') ? entry?.secretId : undefined;
+  if (customSecretId && !relay) await verifyApiSecretBinding(provider, customSecretId, signal);
+  if (!apiKey && !customSecretId && entry?.secretId) throw new Error('此副 API 的密钥不可读取，请检查已选连接。');
+  return { apiKey, customSecretId, provider };
 }
 
 type SecretState = Record<string, Array<{ id: string; active: boolean; value?: string }> | null>;
@@ -1192,6 +1205,20 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
   const signal = cancelSignal ? AbortSignal.any([deadline, cancelSignal]) : deadline;
   let key = entry.apiKey.trim();
   try {
+    const proxy = manager()?.profiles.find(p => p.id === entry.nativeProfileId)?.['network-proxy'];
+    const kind = action === 'models' ? 'models' : 'chat';
+    if (!useActiveCredentials && !proxy && hasAstraRelay(kind, entry.source) &&
+        !(entry.source === 'makersuite' && entry.url)) {
+      const url = entry.url || (entry.source === 'makersuite'
+        ? OFFICIAL_TEST_URLS.makersuite + '/openai' : OFFICIAL_TEST_URLS[entry.source] || COMPATIBLE_TEST_URLS[entry.source]);
+      const secretId = key ? undefined : entry.secretId;
+      if (action === 'models') return await fetchModelsFromEndpoint(url, key, entry.source, signal, secretId);
+      await requestChatViaStProxy({
+        rawUrl: url, apiKey: key, provider: entry.source, customSecretId: secretId, model: entry.model,
+        messages: [{ role: 'user', content: 'Reply with OK.' }], maxTokens: 24, signal,
+      });
+      return [];
+    }
     const storedSecretKey = (!key && entry.secretId) ? await verifyApiSecretBinding(entry.source, entry.secretId, signal) : '';
     if (!key && entry.secretId && entry.url && def.urlMode === 'proxy') key = await readApiEntryKey(entry, signal);
     signal.throwIfAborted();
@@ -1242,6 +1269,7 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
     });
     return [];
   } catch (error) {
+    cancelSignal?.throwIfAborted();
     if (deadline.aborted) throw new Error(`连接超时，站点在 ${timeoutMs / 1000} 秒内未响应`);
     const message = (error as Error).message || '连接失败，请检查接口配置';
     throw new Error(key ? message.replaceAll(key, '••••') : message);
@@ -1305,6 +1333,17 @@ export async function fetchModelsFromEndpoint(
   if (!base) throw new Error('请先填写接口地址（如 https://.../v1）');
   const cleanKey = apiKey.trim();
   const c = ctx();
+
+  if (hasAstraRelay('models', source)) {
+    const response = await astraRelay('models', {
+      apiUrl: base, provider: source, apiKey: cleanKey || undefined, secretId: cleanKey ? undefined : customSecretId,
+    }, signal);
+    const data = await response.json();
+    if (!response.ok || data?.error) {
+      throw new Error(data?.error?.message || data?.message || '拉取模型失败 HTTP ' + response.status);
+    }
+    return extractModelIds(data);
+  }
 
   let proxyErrMsg = '';
   if (typeof c?.getRequestHeaders === 'function') {
@@ -1402,7 +1441,15 @@ function extractToolCallsPayload(msg: Any, toolCallConfig?: DirectorToolCallConf
   return '';
 }
 
-function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConfig): string {
+function checkChatFinish(data: Any, requireCompletePlan: boolean): void {
+  if (data?.error) throw new Error(typeof data.error === 'string' ? data.error : data.error.message || '接口返回错误');
+  const reason = data?.choices?.[0]?.finish_reason ?? data?.finish_reason ?? data?.candidates?.[0]?.finishReason;
+  if (reason === 'content_filter' || reason === 'SAFETY') throw new Error('上游接口内容安全拦截 (' + reason + ')');
+  if (requireCompletePlan && (reason === 'length' || reason === 'MAX_TOKENS')) throw new Error('模型已达到本次输出上限，请调高最大回复长度或减少分镜数量。');
+}
+
+function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConfig, requireCompletePlan = false): string {
+  checkChatFinish(data, requireCompletePlan);
   const unwrapped = !toolCallConfig ? rewriteToolCallJsonPayload(data) : null;
   const effective: Any = unwrapped ?? data;
   const choice = effective?.choices?.[0];
@@ -1427,15 +1474,21 @@ function extractChatPayloadText(data: Any, toolCallConfig?: DirectorToolCallConf
     textOfChoiceField(effective?.content) ||
     geminiParts;
   if (content.trim()) return content;
+  if (requireCompletePlan && reasoning.trim()) throw new Error('模型只返回了推理内容，没有返回正文。');
   return reasoning.trim() ? `<thinking>\n${reasoning.trim()}\n</thinking>` : '';
 }
 
-async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorToolCallConfig): Promise<string> {
+async function readChatSseResponse(
+  resp: Response,
+  requireCompletePlan = false,
+  toolCallConfig?: DirectorToolCallConfig,
+  onStreamText?: (partialContent: string) => void,
+): Promise<string> {
   const reader = resp.body?.getReader();
   if (!reader) {
     const data: Any = await resp.json().catch(() => null);
     if (data?.error) throw new Error(typeof data.error === 'string' ? data.error : data.error?.message || '流式请求返回错误');
-    return data ? extractChatPayloadText(data, toolCallConfig) : '';
+    return data ? extractChatPayloadText(data, toolCallConfig, requireCompletePlan) : '';
   }
   const decoder = new TextDecoder();
   let buf = '';
@@ -1450,34 +1503,31 @@ async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorTool
     if (!t || !t.startsWith('data:')) return;
     seenDataLine = true;
     const payload = t.slice(5).trim();
-    if (payload === '[DONE]') return;
-    try {
-      const json: Any = JSON.parse(payload);
-      if (json?.error) {
-        throw new Error(typeof json.error === 'string' ? json.error : json.error?.message || '流式接口返回错误');
-      }
-      const choice = json?.choices?.[0];
-      const src = choice?.delta ?? choice?.message;
-      const piece = textOfChoiceField(src?.content) || textOfChoiceField(choice?.text);
-      if (piece) contentOut += piece;
-      const rPiece = textOfChoiceField(src?.reasoning_content) || textOfChoiceField(src?.reasoning) || textOfChoiceField(src?.thinking);
-      if (rPiece) reasoningOut += rPiece;
-      if (Array.isArray(src?.tool_calls)) {
-        for (let i = 0; i < src.tool_calls.length; i++) {
-          const tc = src.tool_calls[i];
-          const idx = typeof tc?.index === 'number' ? tc.index : i;
-          const argChunk = tc?.function?.arguments ?? tc?.arguments;
-          if (typeof argChunk === 'string' && argChunk) {
-            toolArgsByIndex.set(idx, (toolArgsByIndex.get(idx) ?? '') + argChunk);
-          } else if (argChunk && typeof argChunk === 'object') {
-            toolArgsByIndex.set(idx, JSON.stringify(argChunk));
-          }
+    if (!payload || payload === '[DONE]') return;
+    const json: Any = JSON.parse(payload);
+    checkChatFinish(json, requireCompletePlan);
+    const choice = json?.choices?.[0];
+    const src = choice?.delta ?? choice?.message;
+    const piece = textOfChoiceField(src?.content) || textOfChoiceField(choice?.text);
+    if (piece) {
+      contentOut += piece;
+      onStreamText?.(contentOut);
+    }
+    const rPiece = textOfChoiceField(src?.reasoning_content) || textOfChoiceField(src?.reasoning) || textOfChoiceField(src?.thinking);
+    if (rPiece) reasoningOut += rPiece;
+    if (Array.isArray(src?.tool_calls)) {
+      for (let i = 0; i < src.tool_calls.length; i++) {
+        const tc = src.tool_calls[i];
+        const idx = typeof tc?.index === 'number' ? tc.index : i;
+        const argChunk = tc?.function?.arguments ?? tc?.arguments;
+        if (typeof argChunk === 'string' && argChunk) {
+          toolArgsByIndex.set(idx, (toolArgsByIndex.get(idx) ?? '') + argChunk);
+        } else if (argChunk && typeof argChunk === 'object') {
+          toolArgsByIndex.set(idx, JSON.stringify(argChunk));
         }
-      } else if (typeof src?.function_call?.arguments === 'string' && src.function_call.arguments) {
-        toolArgsByIndex.set(0, (toolArgsByIndex.get(0) ?? '') + src.function_call.arguments);
       }
-    } catch (e) {
-      if (e instanceof Error && !/JSON/.test(e.message)) throw e;
+    } else if (typeof src?.function_call?.arguments === 'string' && src.function_call.arguments) {
+      toolArgsByIndex.set(0, (toolArgsByIndex.get(0) ?? '') + src.function_call.arguments);
     }
   };
 
@@ -1496,15 +1546,7 @@ async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorTool
 
   // 兼容忽略 stream:true 直接返回整段 JSON 的反代端点
   if (!seenDataLine && rawAll.trim().startsWith('{')) {
-    try {
-      const fallbackJson: Any = JSON.parse(rawAll);
-      if (fallbackJson?.error) {
-        throw new Error(typeof fallbackJson.error === 'string' ? fallbackJson.error : fallbackJson.error?.message || '接口返回错误');
-      }
-      return extractChatPayloadText(fallbackJson, toolCallConfig);
-    } catch (e) {
-      if (e instanceof Error && !/JSON/.test(e.message)) throw e;
-    }
+    return extractChatPayloadText(JSON.parse(rawAll), toolCallConfig, requireCompletePlan);
   }
 
   if (toolArgsByIndex.size > 0) {
@@ -1521,6 +1563,7 @@ async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorTool
     }
   }
   if (contentOut.trim()) return contentOut;
+  if (requireCompletePlan && reasoningOut.trim()) throw new Error('模型只返回了推理内容，没有返回正文。');
   return reasoningOut.trim() ? `<thinking>\n${reasoningOut.trim()}\n</thinking>` : '';
 }
 
@@ -1533,6 +1576,7 @@ async function readChatSseResponse(resp: Response, toolCallConfig?: DirectorTool
  * - 不写入酒馆 secrets，也不污染主界面当前聊天模型。
  */
 export async function requestChatViaStProxy(opts: {
+  requireCompletePlan?: boolean;
   rawUrl: string;
   apiKey: string;
   model: string;
@@ -1548,7 +1592,9 @@ export async function requestChatViaStProxy(opts: {
   customBody?: Record<string, unknown>;
   signal?: AbortSignal;
   nativePayload?: Record<string, unknown>;
+  provider?: string;
   customSecretId?: string;
+  onStreamText?: (partialContent: string) => void;
   /** 调用方统一管理重试上限时，参数降级也计入其额度。 */
   allowParamRetry?: boolean;
 }): Promise<string> {
@@ -1582,7 +1628,7 @@ export async function requestChatViaStProxy(opts: {
   const c = ctx();
 
   const shouldRetryParamRange = (errMsg: string) =>
-    opts.allowParamRetry !== false && (maxTokens > 4096 || Boolean(effort)) &&
+    !isDirectorContextLimit(errMsg) && opts.allowParamRetry !== false && (maxTokens > 4096 || Boolean(effort)) &&
     /HTTP (?:400|422)\b[\s\S]*(?:max_tokens|max_completion_tokens|reasoning_effort|thinking|range|invalid_request|InvalidParameter)/i.test(
       errMsg,
     );
@@ -1631,13 +1677,20 @@ export async function requestChatViaStProxy(opts: {
           ...commonBody,
         };
 
-    const resp = await fetch('/api/backends/chat-completions/generate', {
-      method: 'POST',
-      headers: c.getRequestHeaders(),
-      body: JSON.stringify(proxyPayload),
-      signal: opts.signal,
-    });
-    if (resp.status !== 404 || opts.nativePayload) {
+    const relay = !opts.nativePayload && hasAstraRelay('chat', opts.provider);
+    const resp = relay
+      ? await astraRelay('chat', {
+          apiUrl: base, provider: opts.provider ?? 'custom', apiKey: cleanKey || undefined,
+          secretId: cleanKey ? undefined : opts.customSecretId, headers: opts.customHeaders,
+          payload: { ...commonBody, ...mergedIncludeBody, messages: wireMessages, stream: useStream },
+        }, opts.signal)
+      : await fetch('/api/backends/chat-completions/generate', {
+          method: 'POST',
+          headers: c.getRequestHeaders(),
+          body: JSON.stringify(proxyPayload),
+          signal: opts.signal,
+        });
+    if (relay || resp.status !== 404 || opts.nativePayload) {
       if (!resp.ok) {
         const detail = (await resp.text().catch(() => '')).slice(0, 180);
         const httpErr = `HTTP ${resp.status}${detail ? `：${detail}` : ''}`;
@@ -1651,21 +1704,13 @@ export async function requestChatViaStProxy(opts: {
         throw new Error(httpErr);
       }
       if (useStream) {
-        const streamed = await readChatSseResponse(resp, opts.toolCallConfig);
-        if (!streamed.trim()) throw new Error('流式返回内容为空（可能被上游内容安全截断）');
+        const streamed = await readChatSseResponse(resp, opts.requireCompletePlan, opts.toolCallConfig, opts.onStreamText);
+        if (!streamed.trim()) throw new Error('模型没有返回正文（流式）');
         return streamed;
       }
       const data: Any = await resp.json();
-      if (data?.error) {
-        const errMsg = typeof data.error === 'string' ? data.error : data.error?.message || JSON.stringify(data.error).slice(0, 160);
-        throw new Error(errMsg);
-      }
-      const finishReason = data?.choices?.[0]?.finish_reason;
-      const content = extractChatPayloadText(data, opts.toolCallConfig);
-      if (!content) {
-        if (finishReason === 'content_filter') throw new Error('触发上游接口内容安全拦截 (content_filter)');
-        throw new Error('返回内容为空');
-      }
+      const content = extractChatPayloadText(data, opts.toolCallConfig, opts.requireCompletePlan);
+      if (!content) throw new Error('模型没有返回正文');
       return content;
     }
   }
@@ -1712,12 +1757,12 @@ export async function requestChatViaStProxy(opts: {
     throw new Error(httpErr);
   }
   if (useStream) {
-    const streamed = await readChatSseResponse(res, opts.toolCallConfig);
+    const streamed = await readChatSseResponse(res, opts.requireCompletePlan, opts.toolCallConfig, opts.onStreamText);
     if (!streamed.trim()) throw new Error('流式返回内容为空');
     return streamed;
   }
   const data: Any = await res.json();
-  const content = extractChatPayloadText(data, opts.toolCallConfig);
+  const content = extractChatPayloadText(data, opts.toolCallConfig, opts.requireCompletePlan);
   if (!content) throw new Error('返回内容为空');
   return content;
 }
@@ -1828,6 +1873,7 @@ const PRESET_DIRECTOR_REMINDER =
 // 仅在星绘发起「酒馆预设模式」后台导演请求的活跃生命周期内启用响应解包；
 // 平时计数为 0 直接原样透传，主聊天与其他扩展 100% 零干扰。
 interface ActivePresetUnwrapScope {
+  astra?: { id: string; send: (payload: Any, signal?: AbortSignal) => Promise<Response> };
   probes: string[];
   toolName: string;
   toolCfg?: DirectorToolCallConfig;
@@ -1857,6 +1903,15 @@ function ensureScopedPresetFetchUnwrapperInstalled(): void {
     const body = typeof init?.body === 'string' ? init.body : '';
     let matchedScope: ActivePresetUnwrapScope | null = null;
     if (url.includes('/api/backends/chat-completions/generate') && body) {
+      // Only the marked request may use this channel. Tool names and prose never select credentials.
+      if (body.includes('"astraDirectorId"')) {
+        const payload = JSON.parse(body);
+        const owner = [...activePresetDirectorScopes].find(s => s.astra && s.astra.id === payload.astraDirectorId);
+        if (owner?.astra) {
+          const routed = await owner.astra.send(payload, init?.signal ?? undefined);
+          return unwrapPresetToolCallResponse(routed, undefined, owner.toolCfg);
+        }
+      }
       for (const scope of activePresetDirectorScopes) {
         if (scope.toolName && body.includes(scope.toolName)) {
           matchedScope = scope;
@@ -2051,7 +2106,9 @@ function buildNativeActivePresetMessagesFallback(
  * - 同时支持「跟随酒馆主 API」与「指定独立导演副 API 渠道」。
  */
 export async function requestChatViaStPreset(opts: {
+  requireCompletePlan?: boolean;
   presetMode: 'current-preset' | 'named-preset';
+  signal?: AbortSignal;
   presetName?: string;
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   worldInfoScanText?: string;
@@ -2060,6 +2117,7 @@ export async function requestChatViaStPreset(opts: {
     rawUrl: string;
     apiKey: string;
     customSecretId?: string;
+    provider?: string;
     model: string;
     temperature?: number;
     maxTokens?: number;
@@ -2186,7 +2244,24 @@ export async function requestChatViaStPreset(opts: {
 
       // TavernHelper.generate 的 custom_api 不会转发 secret_id，且无明文 key 时会残留主聊天的 custom_include_headers；
       // 在发往酒馆服务端前显式补齐副连接自身的 secret_id 并隔离请求头，避免退回主聊天密钥或串头。
-      if (opts.customChannel) {
+      if (opts.customChannel && hasAstraRelay('chat', opts.customChannel.provider)) {
+        const ch = opts.customChannel;
+        payload.astraDirectorId = genId;
+        unwrapScope.astra = {
+          id: genId,
+          send: (p, signal) => astraRelay('chat', {
+            apiUrl: normalizeOpenAiBaseUrl(ch.rawUrl), provider: ch.provider ?? 'custom',
+            apiKey: ch.apiKey.trim() || undefined, secretId: ch.apiKey.trim() ? undefined : ch.customSecretId,
+            headers: ch.customHeaders,
+            payload: {
+              model: customApi.model, temperature: customApi.temperature, max_tokens: p.max_tokens,
+              top_p: p.top_p, frequency_penalty: p.frequency_penalty, presence_penalty: p.presence_penalty,
+              stop: p.stop, seed: p.seed, tools: p.tools, tool_choice: p.tool_choice, response_format: p.response_format,
+              reasoning_effort: ch.reasoningEffort || undefined, ...ch.customBody, messages: p.messages, stream: shouldStream,
+            },
+          }, opts.signal && signal ? AbortSignal.any([opts.signal, signal]) : opts.signal ?? signal),
+        };
+      } else if (opts.customChannel) {
         const chBase = normalizeOpenAiBaseUrl(opts.customChannel.rawUrl);
         if (chBase) {
           payload.chat_completion_source = 'custom';
@@ -2278,15 +2353,7 @@ export async function requestChatViaStPreset(opts: {
         ...(opts.customChannel ? { custom_api: customApi } : {}),
       });
 
-      const rawContent = textOfChoiceField(rawRes?.content).trim();
-      const rawReasoning = textOfChoiceField(rawRes?.reasoning).trim();
-      const out = typeof rawRes === 'string'
-        ? rawRes.trim()
-        : (
-            rawContent ||
-            (rawReasoning ? `<thinking>\n${rawReasoning}\n</thinking>` : '') ||
-            extractChatPayloadText(rawRes, unwrapScope.toolCfg)
-          );
+      const out = typeof rawRes === 'string' ? rawRes.trim() : extractChatPayloadText(rawRes, unwrapScope.toolCfg, opts.requireCompletePlan).trim();
       if (!out) throw new Error('酒馆预设模式下导演模型返回内容为空');
       return out;
     } finally {
@@ -2322,8 +2389,11 @@ export async function requestChatViaStPreset(opts: {
   if (opts.customChannel) {
     return requestChatViaStProxy({
       rawUrl: opts.customChannel.rawUrl,
+      requireCompletePlan: opts.requireCompletePlan,
       apiKey: opts.customChannel.apiKey,
       customSecretId: opts.customChannel.customSecretId,
+      provider: opts.customChannel.provider,
+      signal: opts.signal,
       model: opts.customChannel.model,
       temperature: opts.customChannel.temperature,
       maxTokens: opts.customChannel.maxTokens,
@@ -2344,6 +2414,7 @@ export async function requestChatViaStPreset(opts: {
   if (typeof c?.generateRaw === 'function') {
     const out = await c.generateRaw({ prompt: builtFallback.messages });
     if (typeof out === 'string' && out.trim()) return out.trim();
+    throw new Error('酒馆预设模式下模型没有返回正文');
   }
   throw new Error('当前酒馆环境无法执行预设导演请求，请切换为独立组装模式或配置独立导演 API');
 }

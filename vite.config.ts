@@ -35,6 +35,8 @@ export default defineConfig({
     jsxImportSource: 'preact',
     charset: 'utf8',
   },
+  // Keep inline Worker maps in the flat dist layout required by swap-dist.
+  worker: { rollupOptions: { output: { inlineDynamicImports: true, entryFileNames: '[name]-[hash].js' } } },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

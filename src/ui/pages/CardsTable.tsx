@@ -24,7 +24,7 @@ import { LOOK_NAME } from '../copy';
 import { Empty, Tag } from '../common';
 import { isPhone, MoreMenu } from '../Menu';
 import { PickerBack, usePickerListKeyboard, usePickerViewport } from '../PickerSheet';
-import { GLOBAL_TAB_LABELS, openCharFolderManager, openDetail, setGlobalTab } from '../views';
+import { GLOBAL_TAB_LABELS, openCharFolderManager, openDetail, openStarWriter, setGlobalTab } from '../views';
 import { charFoldersTick, foldersOfCard, listCharFolders } from '../../tools/cards/charFolders';
 import { bindPersona, personaTick, unbindPersona, watchPersonas } from './parts';
 import { MenuHead, ModelForm, Popup, type Opt } from './setupParts';
@@ -286,6 +286,7 @@ function RowMenu({ r, children }: { r: Row; children?: preact.ComponentChildren 
   return (
     <MoreMenu title={r.name} img={thumbnailUrl(r.avatar)} items={[
       { icon: 'fa-id-card', text: '打开角色档案', onClick: () => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards) },
+      { icon: 'fa-feather-pointed', text: '在星撰中编辑', onClick: () => openStarWriter(r.avatar) },
       { icon: 'fa-book-open', text: '角色世界书', onClick: () => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards, '世界书') },
       ...(r.has ? [{ icon: 'fa-rotate-left', text: '清除专用设置', danger: true, onClick: () => { void unbindAll(r); } }] : []),
     ]}>{children}</MoreMenu>

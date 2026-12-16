@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { naiTransportNames, type NaiTransport } from '../core/naiTransport';
+import { usesAstraNai, naiTransportNames, type NaiTransport } from '../core/naiTransport';
 import { updateIllustConfig } from '../tools/illust/engine';
 
 function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
@@ -45,12 +45,13 @@ export function NaiTransportSelect({ value, mobile = false }: { value: NaiTransp
   useLayoutEffect(() => {
     if (open) header.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
   }, [open]);
+  const astra = usesAstraNai({ naiTransport: 'server' });
   const fields = <>
     <div ref={header} class={mobile ? 'stm-nai-mode-head' : 'stn-field-head stm-nai-mode-head'}>
       <label class={mobile ? undefined : 'stn-field-label'} for={fieldId}>NAI 发送方式</label>
       <button type="button" class="stn-linkbtn stm-nai-help-button" aria-label="NAI 发送方式帮助"
         aria-expanded={open} aria-controls={open ? helpId : undefined} onClick={() => setOpen(!open)}>
-        一般选浏览器直连 · VPS 教程<span aria-hidden="true">?</span>
+        {astra ? 'Astra 代发说明' : '一般选浏览器直连 · VPS 教程'}<span aria-hidden="true">?</span>
       </button>
     </div>
     <select class="text_pole stn-select" id={fieldId} aria-label="NAI 发送方式" value={value}
@@ -60,6 +61,10 @@ export function NaiTransportSelect({ value, mobile = false }: { value: NaiTransp
   </>;
   return <>
     {mobile ? fields : <div class="stn-field">{fields}</div>}
-    {open && <NaiTransportHelp id={helpId} value={value} />}
+    {open && (astra
+      ? <aside class="stm-nai-help" id={helpId} aria-label="NAI 发送方式说明">
+          选择「自动」或「仅酒馆代发」时，Astra 会用当前连接代发 V5、精准参考和 Vibe。要用本机网络，请选「仅浏览器直连」。
+        </aside>
+      : <NaiTransportHelp id={helpId} value={value} />)}
   </>;
 }

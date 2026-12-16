@@ -1,27 +1,35 @@
 import { compactViewport } from '../core/paperViewport';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { getXingZaiMascotMeta } from './xingzhuanMascots';
+import { StarNavNeedle } from './TitleBar';
 import { registerHubMenu } from './hubBack';
-import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, VOICE_NAME } from '../core/name';
+import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, ORBIT_NAME, VOICE_NAME, WRITER_NAME } from '../core/name';
 import { charsTick } from '../shell/characters';
-import { ctx, currentCharacter } from '../st/st';
+import { ctx, currentCharacter, settings } from '../st/st';
 import { activeTab, panelOpen } from './Panel';
 import {
   closeSheet,
   detailStack,
   openGlobal,
   openStarMemory,
+  openStarOrbit,
   openStarPaint,
   openStarVoice,
+  openStarWriter,
+  returnFromWriter,
+  globalTab,
   openView,
   sheetOpen,
   sheetStandaloneIllust,
   sheetStandaloneMemory,
+  sheetStandaloneOrbit,
   sheetStandaloneVoice,
+  sheetStandaloneWriter,
   shellActive,
 } from './views';
 
-export type HubTargetId = 'hub' | 'paint' | 'voice' | 'memory' | 'chat';
+export type HubTargetId = 'hub' | 'writer' | 'paint' | 'voice' | 'memory' | 'orbit' | 'chat';
 
 const HUB_ITEMS: ReadonlyArray<{
   id: HubTargetId;
@@ -34,6 +42,18 @@ const HUB_ITEMS: ReadonlyArray<{
     label: '星航台',
     desc: '角色、预设、世界书与全局设置',
     icon: 'fa-compass',
+  },
+  {
+    id: 'chat',
+    label: '当前对话',
+    desc: '本卡配套、星忆档案、手账与用量',
+    icon: 'fa-comments',
+  },
+  {
+    id: 'writer',
+    label: WRITER_NAME,
+    desc: '写卡台 · AI 红绿改稿 · 整卡体检与无损导出',
+    icon: 'fa-feather-pointed',
   },
   {
     id: 'paint',
@@ -54,20 +74,29 @@ const HUB_ITEMS: ReadonlyArray<{
     icon: 'fa-diagram-project',
   },
   {
-    id: 'chat',
-    label: '当前对话',
-    desc: '本卡配套、星忆档案、手账与用量',
-    icon: 'fa-comments',
+    id: 'orbit',
+    label: ORBIT_NAME,
+    desc: '离场人物自主生活、知情边界与线索自然回流',
+    icon: 'fa-satellite',
   },
 ];
 
-export function switchStarPortHub(target: HubTargetId): void {
+export function switchStarPortHub(target: HubTargetId, from?: HubTargetId | 'home'): void {
+  if (target === 'orbit') {
+    if ((window.innerWidth || 1280) <= 1000) {
+      panelOpen.value = false;
+    }
+    openStarOrbit();
+    return;
+  }
   if (target === 'hub') {
     if (sheetOpen.value) {
       // 已在大面板中（如独立星绘或单卡详情）时原地无缝切至完整星航台
       sheetStandaloneIllust.value = false;
       sheetStandaloneVoice.value = false;
       sheetStandaloneMemory.value = false;
+      sheetStandaloneOrbit.value = false;
+      sheetStandaloneWriter.value = false;
       detailStack.value = [];
       return;
     }
@@ -75,6 +104,16 @@ export function switchStarPortHub(target: HubTargetId): void {
       panelOpen.value = false;
     }
     openGlobal();
+    return;
+  }
+
+  if (target === 'writer') {
+    if ((window.innerWidth || 1280) <= 1000) {
+      panelOpen.value = false;
+    }
+    const tab = globalTab.value;
+    openStarWriter(undefined, from === 'chat' ? () => switchStarPortHub('chat')
+      : from === 'hub' && !sheetOpen.value ? () => { closeSheet(); openGlobal(tab); } : undefined);
     return;
   }
 
@@ -112,12 +151,16 @@ export function switchStarPortHub(target: HubTargetId): void {
 
 export function HubMastheadSwitcher({
   current,
+  brandClass,
+  onNavigate,
   subLabel,
   showCharAvatar = false,
   compactLabel = false,
   onDiagnostics,
 }: {
-  current: HubTargetId;
+  current: HubTargetId | 'home';
+  brandClass?: string;
+  onNavigate?: () => void;
   subLabel?: string;
   showCharAvatar?: boolean;
   compactLabel?: boolean;
@@ -129,19 +172,49 @@ export function HubMastheadSwitcher({
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 48, left: 12 });
 
+  const hold = useRef<{ id: number; x: number; y: number; timer: number }>();
+  const suppressClick = useRef(false);
+  const [peek, setPeek] = useState<{ left: number; top: number }>();
+  function cancelHold() {
+    if (!hold.current) return;
+    clearTimeout(hold.current.timer);
+    hold.current = undefined;
+    setPeek(undefined);
+  }
+  useLayoutEffect(() => {
+    window.addEventListener('blur', cancelHold);
+    return () => {
+      window.removeEventListener('blur', cancelHold);
+      clearTimeout(hold.current?.timer);
+    };
+  }, [current]);
+
+  function shortcut() {
+    cancelHold();
+    suppressClick.current = true;
+    setOpen(false);
+    onNavigate?.();
+    if (current === 'writer') returnFromWriter();
+    else switchStarPortHub('writer', current);
+  }
+
   const c = ctx();
   const char = showCharAvatar ? currentCharacter() : null;
   const displaySub =
     subLabel ??
-    (current === 'paint'
-      ? ILLUSTRATION_NAME
-      : current === 'voice'
-        ? VOICE_NAME
-        : current === 'memory'
-          ? MEMORY_NAME
-          : current === 'hub'
-            ? '星航台'
-            : '当前对话');
+    (current === 'writer'
+      ? `${WRITER_NAME} · 写卡台`
+      : current === 'paint'
+        ? ILLUSTRATION_NAME
+        : current === 'voice'
+          ? VOICE_NAME
+          : current === 'memory'
+            ? MEMORY_NAME
+            : current === 'orbit'
+              ? ORBIT_NAME
+              : current === 'hub'
+                ? '星航台'
+                : '当前对话');
 
   useLayoutEffect(() => {
     if (open) return registerHubMenu(() => setOpen(false));
@@ -184,16 +257,45 @@ export function HubMastheadSwitcher({
       <button
         ref={btnRef} data-stn-hub={current}
         type="button"
-        class={`stm-masthead stm-masthead-btn ${compactLabel ? 'is-compact' : ''} ${open ? 'is-open' : ''}`}
-        title="点击快速切换：星航台 / 星绘 / 星声 / 星忆 / 当前对话"
+        class={brandClass ? `stm-brand-switch ${brandClass}` : `stm-masthead stm-masthead-btn ${compactLabel ? 'is-compact' : ''} ${open ? 'is-open' : ''}`}
+        title={`单击切换工作台 · 长按或右键${current === 'writer' ? '返回' : '进入星撰'}`}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          suppressClick.current = false;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const { clientX: x, clientY: y, pointerId: id, pointerType } = e;
+          const rect = e.currentTarget.getBoundingClientRect();
+          setPeek({ left: Math.min(innerWidth - 54, x + 38), top: rect.bottom + 3 });
+          const timer = window.setTimeout(() => {
+            shortcut();
+            if (pointerType === 'touch') navigator.vibrate?.(12);
+          }, 500);
+          hold.current = { id, x, y, timer };
+        }}
+        onPointerMove={(e) => {
+          const p = hold.current;
+          if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) {
+            suppressClick.current = true;
+            cancelHold();
+          }
+        }}
+        onPointerUp={cancelHold}
+        onPointerCancel={cancelHold}
+        onLostPointerCapture={cancelHold}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.button === 2 && !hold.current && (!(e instanceof PointerEvent) || e.pointerType === 'mouse')) shortcut();
+        }}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
+          if (suppressClick.current && e.detail) return;
           setOpen((v) => !v);
         }}
       >
-        {compactLabel ? (
+        {brandClass ? <><StarNavNeedle /><span>{APP_NAME}</span></> : compactLabel ? (
           <b class="stm-masthead-compact">{displaySub || APP_NAME}</b>
         ) : (
           <>
@@ -218,6 +320,12 @@ export function HubMastheadSwitcher({
         <i class="fa-solid fa-chevron-down stm-masthead-caret" aria-hidden="true" />
       </button>
 
+      {peek && createPortal(
+        <span class="stn-scope stm-star-peek" aria-hidden="true" style={{ left: peek.left, top: peek.top }}>
+          <img alt="" src={getXingZaiMascotMeta((settings() as { xingzhuan?: { mascotId?: string } }).xingzhuan?.mascotId).src} />
+        </span>, document.body,
+      )}
+
       {open &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -228,7 +336,9 @@ export function HubMastheadSwitcher({
             aria-label="切换星港工作台"
             style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
           >
-            {HUB_ITEMS.map((item) => {
+            {['管理','创作','世界'].map((label,i) => <div key={label} role="group" aria-label={label}>
+              <div class="stm-hub-group">{label}</div>
+              {HUB_ITEMS.slice([0,2,5][i],[2,5,7][i]).map((item) => {
               const isCurrent = item.id === current;
               return (
                 <button
@@ -240,7 +350,8 @@ export function HubMastheadSwitcher({
                   onClick={() => {
                     setOpen(false);
                     if (!isCurrent || (item.id === 'hub' && detailStack.value.length > 0)) {
-                      switchStarPortHub(item.id);
+                      onNavigate?.();
+                      switchStarPortHub(item.id, current);
                     }
                   }}
                 >
@@ -256,7 +367,8 @@ export function HubMastheadSwitcher({
                   </span>
                 </button>
               );
-            })}
+              })}
+            </div>)}
             {onDiagnostics && <button type="button" class="stm-hub-switch-item" role="menuitem" onClick={() => { setOpen(false); onDiagnostics(); }}>
               <span class="stm-hub-switch-ico"><i class="fa-solid fa-file-arrow-down fa-fw" /></span>
               <span class="stm-hub-switch-text"><b>导出诊断文件</b></span>

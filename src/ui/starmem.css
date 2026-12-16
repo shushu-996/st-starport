@@ -2264,6 +2264,8 @@ html.stn-look-light #chat .mes :is(.stn-classic-summary-badge, .custom-stn-class
 .stm-mem-root .mem-warning {color:var(--stnd-danger,#ce4a36)}
 .stm-mem-root .mem-group-title {display:block;color:var(--mem-sub);font-size:12px;margin:16px 0 6px}
 .stm-mem-root .mem-action small {margin-top:3px}
+.stm-mem-root .mem-action small.mem-orbit-link {display:inline-flex;align-items:center;gap:3px;margin:0;color:var(--mem-blue);font-size:12px}
+.stm-mem-root .mem-orbit-link .mem-symbol {width:14px;height:14px}
 .stm-mem-root dialog.mem-window[open] {display:flex;flex-direction:column;gap:12px;width:min(94vw,500px);background:var(--mem-card);padding:0 17px 20px;overscroll-behavior:contain}
 .stm-mem-root dialog.mem-window[open]>* {flex-shrink:0;min-width:0}
 .stm-mem-root dialog.mem-window>header {position:sticky;top:0;margin:0;background:var(--mem-card);z-index:2;min-height:50px;border-bottom:1px solid var(--mem-rule)}
@@ -2637,3 +2639,31 @@ dialog.mem-mini .mem-sentence{min-height:3.4em}
 .stm-mem-root .mem-inject-panel>.mem-inject-nav button[aria-pressed=true] {background:var(--mem-card);color:var(--mem-blue)}
 .stm-mem-root .mem-preview-part summary>span {min-width:0;overflow-wrap:anywhere}
 .stm-mem-root .mem-module-list .stn-switch:has(input:disabled) {opacity:.5;cursor:default}
+
+.stm-mem-root .mem-orbit-filter {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  background: var(--mem-soft);
+  border-radius: 12px;
+  margin: 10px 0 6px;
+}
+.stm-mem-root .mem-orbit-filter button {
+  flex: 1;
+  min-height: 36px;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--mem-sub);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.stm-mem-root .mem-orbit-filter button[aria-pressed=true] {
+  background: var(--mem-card);
+  color: var(--mem-blue);
+  font-weight: 600;
+}
+.stm-mem-root .mem-offstage-history {border-top:1px solid var(--mem-rule);margin:8px 0}
+.stm-mem-root .mem-offstage-history summary {cursor:pointer;padding:10px 0;color:var(--mem-blue)}
+.stm-mem-root .mem-offstage-history small {color:var(--mem-sub)}
+.stm-mem-root .mem-offstage-history p {margin:4px 0 12px;overflow-wrap:anywhere}

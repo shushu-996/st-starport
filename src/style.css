@@ -9324,6 +9324,55 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .
 }
 
 /* ===== 面板左上角「星航台 / 星绘 / 当前对话」一键切换菜单 ===== */
+.stm-masthead-btn, .stm-brand-switch {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.stm-brand-switch.stm-mobile-home-brand {
+  padding: 0;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.stn-scope.stm-star-peek {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: none;
+  width: 46px;
+  height: 44px;
+  overflow: hidden;
+  opacity: 0;
+  animation: stm-peek-show 60ms 120ms forwards;
+}
+.stm-star-peek img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: stm-peek-rise 360ms 120ms both;
+}
+.stm-star-peek::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: stm-peek-progress 380ms 120ms linear both;
+}
+@keyframes stm-peek-show { to { opacity: 1; } }
+@keyframes stm-peek-rise {
+  from { transform: translateY(95%) rotate(-14deg); }
+  70% { transform: translateY(2%) rotate(8deg); }
+  to { transform: translateY(8%); }
+}
+@keyframes stm-peek-progress { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .stm-star-peek img { animation: none; }
+  .stm-star-peek::after { display: none; }
+}
 .stm-masthead-btn {
   display: inline-flex;
   align-items: center;
@@ -16220,3 +16269,10 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
 @media (max-width: 760px) {
   .stn-sheet.stn-scope:has(.stm-navb-bar),.stn-panel.stn-scope.stm-current { border:0; }
 }
+
+.stm-hub-switch-popover > [role="group"] { flex: none; }
+.stm-hub-group { padding: 6px 10px 2px; font-size: 12px; color: var(--t2, currentColor); }
+.stm-orbit-pins { padding: 10px 14px; }
+.stm-orbit-pins summary { cursor: pointer; line-height: 32px; }
+.stm-orbit-pins label { display:flex; justify-content: space-between; align-items:center; margin-bottom:10px; }
+.stm-orbit-pins select { width: 55%; }

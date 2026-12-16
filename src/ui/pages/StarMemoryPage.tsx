@@ -11,6 +11,9 @@ import { parseStarMemDetailTitles } from '../../core/starmemDetailFilter';
  */
 
 import { MemoryLesson, MemoryIcon, MemoryHand } from './MemoryLesson';
+import { orbitTimelineEvents } from '../../core/orbit';
+import { readOrbit, orbitTick } from '../../tools/orbit';
+import { requestedOrbitTimeline, openStarOrbit } from '../views';
 import { MemoryModelPicker } from './MemoryModelPicker';
 import { ExclusionEditor, ExclusionNotice } from './MemoryExclusions';
 import { MemoryTimelineJump, TimelineListIcon } from './MemoryTimelineJump';
@@ -1544,6 +1547,19 @@ function KnowingEditForm(props: {
 
 // ------------------------------------------------ 2. 在场与角色分页（横向角色胶囊切换 + 喵喵收纳行，零叠塔） ---
 
+function OffstageHistory({ name, chatKey }: { name: string; chatKey: string }) {
+  if (chatKey !== currentStarMemChatKey()) return null;
+  const events = orbitTimelineEvents(readOrbit()).filter(e => e.present.includes(name)).reverse();
+  if (!events.length) return null;
+  return <details key={name} class="mem-offstage-history">
+    <summary>离场动态 · {events.length} 条</summary>
+    {events.map(e => <div key={e.id}>
+      <small>{e.time || '时间未定'} · {e.location} · #{e.floor}</small>
+      <p>{e.summary}</p>
+    </div>)}
+  </details>;
+}
+
 function CharactersSection({
   archive, initialName,
   filterNorm = '',
@@ -1957,6 +1973,7 @@ function CharactersSection({
         <div class="mem-heading">
           <b>人物档案 <MemoryLesson ids={[2,24]} label="?" /></b>
           <div class="mem-char-tools">
+            <button type="button" onClick={()=>void import('../Orbit').then(m=>m.openOrbit(rec.name))}>星轨</button>
             <button type="button" aria-label="查找人物" onClick={()=>pickPerson(true)}>
               <MemoryIcon name="search"/>
             </button>
@@ -2010,6 +2027,7 @@ function CharactersSection({
           </div>
         </div>
 
+        <OffstageHistory name={rec.name} chatKey={archive.chatKey} />
         {editingProfile ? (
           <div class="stm-mem-form">
             <div class="stm-mem-form-row">
@@ -2659,9 +2677,20 @@ function TimelineSection({
   clearFilter: () => void;
   onRequestRepair?: (fromFloor: number, toFloor: number) => void;
 }) {
-  const [view, setView] = useState<TimelineView>(()=>viewByChat.get(archive.chatKey) ?? {});
+  const [target] = useState(() => requestedOrbitTimeline.value);
+  const [source, setSource] = useState<'主线'|'幕后'|'全部'>(target ? '全部' : '主线');
+  const [view, setView] = useState<TimelineView>(()=>target ? {expandedId:target === 'all' ? null : target} : viewByChat.get(archive.chatKey) ?? {});
+  useEffect(() => { requestedOrbitTimeline.value = null; }, []);
+  const revision = orbitTick.value;
+  const timeline = useMemo(() => {
+    if (source === '主线' || archive.chatKey !== currentStarMemChatKey()) return archive.timeline;
+    const events = orbitTimelineEvents(readOrbit());
+    if (source === '幕后') return events;
+    return [...archive.timeline, ...events];
+  }, [archive, revision, source]);
+  const chapters = source === '幕后' ? [] : archive.chapters;
   const [jumpOpen, setJumpOpen] = useState(false);
-  const [jump, setJump] = useState<TimelineJump|null>(null);
+  const [jump, setJump] = useState<Pick<TimelineJump,'targetId'>|null>(() => target?.startsWith('orbit:') ? {targetId:'event:'+target} : null);
   const [highlight, setHighlight] = useState('');
   const [filterExpanded, setFilterExpanded] = useState<string|null|undefined>(undefined);
   useEffect(()=>setFilterExpanded(undefined),[filterNorm]);
@@ -2686,18 +2715,18 @@ function TimelineSection({
   const [chSummary, setChSummary] = useState('');
 
   const filteredEvents = useMemo(() => {
-    if (!filterNorm) return archive.timeline;
-    return archive.timeline.filter((ev) =>
+    if (!filterNorm) return timeline;
+    return timeline.filter((ev) =>
       matchesKeyword(filterNorm, ev.summary, ev.cause, ev.effect, ev.location, ev.time, ev.present.join(' '), `#${ev.floor}`),
     );
-  }, [archive.timeline, filterNorm]);
+  }, [timeline, filterNorm]);
 
   const filteredChapters = useMemo(() => {
-    if (!filterNorm) return archive.chapters;
-    return archive.chapters.filter((ch) =>
+    if (!filterNorm) return chapters;
+    return chapters.filter((ch) =>
       matchesKeyword(filterNorm, ch.title, ch.summary, ch.timeSpan, `#${ch.fromFloor}`, `#${ch.toFloor}`),
     );
-  }, [archive.chapters, filterNorm]);
+  }, [chapters, filterNorm]);
 
   const trunks = useMemo(
     () => groupStarMemTimelineTree(filteredEvents, filteredChapters),
@@ -2749,7 +2778,7 @@ function TimelineSection({
   const jumpIndex = useMemo((): TimelineJump[] => {
     if (!jumpOpen) return [];
     const items: TimelineJump[] = [];
-    for (const t of groupStarMemTimelineTree(archive.timeline, archive.chapters)) {
+    for (const t of groupStarMemTimelineTree(timeline, chapters)) {
       const range = `#${t.fromFloor}${t.toFloor !== t.fromFloor ? '–#' + t.toFloor : ''}`;
       const entry = { trunkId: t.id, title: t.label, floor: t.fromFloor, end: t.toFloor,
         detail: [t.subLabel, range].filter(Boolean).join(' · '),
@@ -2765,7 +2794,7 @@ function TimelineSection({
       }
     }
     return items;
-  }, [jumpOpen, archive.timeline, archive.chapters]);
+  }, [jumpOpen, timeline, chapters]);
 
   function chooseJump(entry: TimelineJump) {
     if (filterNorm) clearFilter();
@@ -2892,12 +2921,21 @@ function TimelineSection({
           <MemoryLesson ids={[3]} label="?" />
           <span>剧情时间树</span>
         </h3>
-        <button type="button" class="stm-mem-link-btn" onClick={beginAdd}>
-          + 补记节点
-        </button>
+        {source !== '幕后' && (
+          <button type="button" class="stm-mem-link-btn" onClick={beginAdd}>
+            + 补记节点
+          </button>
+        )}
       </div>
 
-      <small class="mem-timeline-count">{archive.timeline.length + archive.chapters.length} 个节点
+      <div class="mem-orbit-filter" role="group" aria-label="时间树来源">
+        {(['主线','幕后','全部'] as const).map(item =>
+          <button key={item} type="button" aria-pressed={source===item} onClick={()=>{
+            setSource(item); updateView({expandedId:null}); setFilterExpanded(null);
+            setJumpOpen(false); setEditingId(null); setEditingChId(null);
+          }}>{item}</button>)}
+      </div>
+      <small class="mem-timeline-count">{filteredEvents.length + filteredChapters.length} 个节点
         {archive.frozenThroughFloor > 0 && ` · 第 ${archive.frozenThroughFloor} 楼及以前已冻结`}
       </small>
 
@@ -2942,7 +2980,7 @@ function TimelineSection({
         <button type="button" aria-pressed={allSelected} onClick={() => selectTrunk('__all__')}>
           <TimelineListIcon/> 全部节点
         </button>
-        <button type="button" disabled={!archive.timeline.length && !archive.chapters.length}
+        <button type="button" disabled={!timeline.length && !chapters.length}
           onClick={() => setJumpOpen(true)}>
           <TimelineListIcon crosshair/> 快速定位
         </button>
@@ -3045,6 +3083,7 @@ function TimelineSection({
                   );
                 }
 
+                const backstage = ev.id.startsWith('orbit:');
                 const open = expandedNodeId === ev.id;
                 const clock = extractTimelineClockLabel(ev.time, era);
                 const isFrozen = archive.frozenThroughFloor > 0 && ev.floor <= archive.frozenThroughFloor;
@@ -3061,7 +3100,7 @@ function TimelineSection({
                     >
                       <span class="stm-mem-leaf-dot" aria-hidden="true" />
                       <span class="stm-mem-leaf-meta">
-                        <span class="stm-mem-floor-tag">#{ev.floor}</span>
+                        <span class="stm-mem-floor-tag">{backstage ? '幕后 · ' : ''}#{ev.floor}</span>
                         {clock && <b class="stm-mem-leaf-clock">{clock}</b>}
                         {ev.location && <small class="stm-mem-leaf-loc">{ev.location}</small>}
                       </span>
@@ -3096,7 +3135,9 @@ function TimelineSection({
                             {isFrozen && <Tag tone="accent">缓存冻结</Tag>}
                           </div>
                         )}
-                        <div class="stm-mem-row-acts">
+                        {backstage ? <div class="stm-mem-row-acts">
+                          <button type="button" class="stm-mem-link-btn" onClick={()=>openStarOrbit('', 'knowing')}>查看星轨事件 ›</button>
+                        </div> : <div class="stm-mem-row-acts">
                           {onRequestRepair && (
                             <button
                               type="button"
@@ -3119,7 +3160,7 @@ function TimelineSection({
                             <i class="fa-solid fa-pen" aria-hidden="true" />
                             <span>编辑</span>
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     )}
                   </div>
@@ -3129,7 +3170,7 @@ function TimelineSection({
           )}
         </>
       ) : (
-        <small class="stn-muted">暂无时间树节点。记录后可左右滑动故事日期主干，点击任意时间点展开因果脉络。</small>
+        <small class="stn-muted">{source === '幕后' ? '暂无已发生的幕后事件。' : '暂无时间树节点。'}</small>
       )}
     </section>
   );
@@ -5060,6 +5101,13 @@ function StarMemSettingsSection({openDream}: {openDream:()=>void}) {
 
             <div class="stm-mem-set-row">
               <div class="stm-mem-set-text">
+                <span>只读联动 Horae</span>
+                <small>跟随当前聊天读取事件，不写入存档。Horae 自行发送时间线时，星忆跳过 Horae 事件。关闭对方的时间线发送后由星忆使用。</small>
+              </div>
+              <Toggle checked={cfg.horaeLive} onChange={v => updateStarMemConfig(p => ({ ...p, horaeLive: v }), { flush: true })} />
+            </div>
+            <div class="stm-mem-set-row">
+              <div class="stm-mem-set-text">
                 <span>分批更新长期记忆</span>
                 <small>让早期纪要在多轮对话间保持不变，便于模型复用缓存。</small>
               </div>
@@ -5208,7 +5256,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   const cfg = getStarMemConfig();
   const isClassicMode = cfg.recordEngine === 'classic-summary';
   const classicTag = normalizeClassicSummaryTag(cfg.classicSummaryTag);
-  const [dimTab, setDimTab] = useState<DimensionTab>('stage');
+  const [dimTab, setDimTab] = useState<DimensionTab>(() => mode === 'global' && requestedOrbitTimeline.value ? 'timeline' : 'stage');
   const timelineViewByChat = useRef(new Map<string, TimelineView>());
   const [person, setPerson] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -5391,7 +5439,11 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     }
     const probe = previewLegacyPluginMemories();
     if (probe.detectedPlugins.length === 0) {
-      toast('info', '当前聊天中未检测到小白X、柏宝书或龙血数据库的现成记忆数据', MEMORY_NAME);
+      toast('info', '当前聊天中未检测到小白X、柏宝书、龙血数据库或 Horae 的现成记忆数据', MEMORY_NAME);
+      return;
+    }
+    if (probe.detectedPlugins.length === 1 && probe.horae?.added === 0) {
+      toast('info', '当前聊天的 Horae 事件已全部导入', MEMORY_NAME);
       return;
     }
     const parts: string[] = [];
@@ -5403,10 +5455,11 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     if (probe.threadsAdded > 0) parts.push(`${probe.threadsAdded} 条伏笔任务`);
     const ok = await confirmText(
       `接管「${probe.detectedPlugins.join(' / ')}」旧存档记忆？`,
-      `检测到当前聊天包含历史总结数据（最高至 #${probe.lastRecordedFloor} 楼${parts.length ? `，可导入 ${parts.join('、')}` : ''}）。导入前会自动创建快照，随时可一键回退。`,
+      `检测到当前聊天包含历史总结数据（最高至 #${probe.lastRecordedFloor} 楼${parts.length ? `，可导入 ${parts.join('、')}` : ''}）。${probe.horae ? `Horae 共 ${probe.horae.count} 条事件（#${probe.horae.first} 至 #${probe.horae.last}），本次新增 ${probe.horae.added} 条。` : ''}导入前会自动创建快照，随时可一键回退。`,
       '确认接管并续接',
     );
     if (!ok) return;
+    if (chatKey !== currentStarMemChatKey()) return toast('warning', '聊天已切换，请重新预览', MEMORY_NAME);
     await importLegacyPluginMemoriesNow();
   };
 
@@ -5597,7 +5650,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     'fa-eye-slash':[0,'排除记忆楼层',excludedLabel+' · 跳过番外或小剧场'],
     'fa-file-import':[1,'导入星忆存档','从 JSON 备份恢复'],
     'fa-file-export':[1,'导出星忆存档','把这份记忆另存为 JSON'],
-    'fa-arrows-rotate':[1,'接管旧插件记忆',legacyProbe?.detectedPlugins.join(' / ') || '小白X、柏宝书、龙血数据库'],
+    'fa-arrows-rotate':[1,'接管旧插件记忆',legacyProbe?.detectedPlugins.join(' / ') || '小白X、柏宝书、龙血数据库、Horae'],
     'fa-copy':[1,'复制前情纪要','复制成 Markdown 文本'],
     'fa-user-check':[2,'同步主控近况到人设衣柜','保存为人设快照'],
     'fa-magnifying-glass':[2,'搜索当前档案','搜索人物、事件、伏笔或楼层'],
@@ -5748,6 +5801,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
             <MoreMenu title="星忆档案操作" items={moreItems} />
         </div>}
       </div>
+      <button type="button" class="mem-action mem-begin" onClick={()=>void import('../Orbit').then(m=>m.openOrbit())}>星轨<small class="mem-orbit-link">幕后动向<MemoryIcon name="right"/></small></button>
       {showGuideCard && !guideManualOpen && <button type="button" class="mem-action mem-begin" onClick={()=>setGuideManualOpen(true)}>新手指南<span>开始设置 ›</span></button>}
       {panel==='guides' && <MemoryWindow title="星忆使用指南" close={()=>setPanel(null)}>
         <MemoryRow icon="star" plain title="新手指南" hint="亲手设置模型、总结间隔和记录时机。" onClick={()=>{setPanel(null);setGuideManualOpen(true)}}/>
@@ -5986,7 +6040,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
         </div>
       </Empty>
     </>
-  ) : !archive ? (
+  ) : !archive || archive.chatKey !== chatKey ? (
     <Empty>正在读取本存档的星忆数据…</Empty>
   ) : (
     <>
