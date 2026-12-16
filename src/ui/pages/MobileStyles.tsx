@@ -1,3 +1,4 @@
+import { paperLayout } from '../../look/paperLayout';
 import { SearchField } from '../SearchField';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -277,6 +278,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
               aria-label={(batch?'选择':'使用')+p.name} aria-pressed={batch?batch.has(p.id):active}>
               {batch && <span class="sp-im-style-check" aria-hidden="true">{batch.has(p.id)?'✓':''}</span>}
               <span class="sp-im-style-art" style={background(p)}>
+                {paperLayout.value && (!list || !active) && <IllustStudioIcon name="image" size={list ? 18 : 28} />}
                 {p.previewPath && <img loading="lazy" src={cover(p.previewPath)} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
                 {list ? (active && <strong>✓</strong>) : <small>{active?'✓ 在用':builtin?'内置':'自建'}</small>}
               </span>

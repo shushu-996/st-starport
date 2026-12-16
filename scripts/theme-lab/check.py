@@ -248,6 +248,10 @@ def run(args):
                                 popup.evaluate("""e=>e.insertAdjacentHTML('beforeend','<label>格式 <select class="text_pole"><option>PNG</option><option>JSON</option></select></label>')""")
                                 check_single_picker(tab,popup.locator('select'),not args.mouse,photo('-native-list'))
                             if page=='paint-library' and args.transitions:
+                                def check_covers():
+                                    covers=tab.locator('.sp-im-style-art:not(:has(img)),.stm-style-card-art.no-img,.stm-style-thumb-empty')
+                                    assert covers.count()>0 and covers.evaluate_all("els=>els.every(e=>lab.paperSurface(e))"), '无封面画风仍有独立底色'
+                                check_covers()
                                 tag=tab.locator('select[aria-label=来源与标签]')
                                 if tag.count():
                                     tag.click()
@@ -265,7 +269,10 @@ def run(args):
                                     button.click()
                                     assert button.get_attribute('aria-pressed')=='true'
                                     assert group.locator('[aria-pressed=true]').count()==1
+                                    check_covers()
                                     check_marks(tab)
+                                    if mode=='画廊':
+                                        tab.screenshot(path=photo('-grid'))
                             if page in ('left-choices','right-choices') and args.transitions:
                                 check_shortcuts(tab,page=='left-choices')
                             if page in ('left','recent'):

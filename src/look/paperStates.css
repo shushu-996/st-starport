@@ -191,6 +191,33 @@
    color:var(--page-accent)!important;background:var(--page-control)!important;
    border:1px dashed var(--page-rule);box-shadow:none;
   }
+  & .stm-subapi-bar .stm-subapi-badge{
+   background:var(--page-field);border:1px dashed var(--page-dash);color:var(--page-accent)
+  }
+  /* Artwork is content. Only replace the random gradients used when a
+     preset has no cover. Keep labels readable over actual photos. */
+  & .ms-styles .ms-tools{background:none;border-block:1px dashed var(--page-rule);border-radius:0}
+  & .ms-current strong span{background:color-mix(in srgb,var(--page-base) 92%,transparent);color:var(--page-ink)}
+  & :is(.sp-im-styles-list,.sp-im-styles-grid)>article{
+   background:var(--page-paper);box-shadow:none;border-color:var(--page-rule);
+   &[aria-current=true]{border-color:var(--page-accent);background:var(--page-wash)}
+  }
+  & .sp-im-style-art>svg{position:absolute;inset:0;margin:auto;pointer-events:none}
+  & .sp-im-style-art:has(img:not([hidden]))>svg{display:none}
+  & :is(.sp-im-style-art:not(:has(img:not([hidden]))),.stm-style-card-art.no-img,.stm-style-thumb-empty){
+   background:var(--page-wash)!important;color:var(--page-accent);box-shadow:inset 0 0 0 1px var(--page-rule);
+  }
+  & .stm-style-card-art.no-img{padding-bottom:0;height:6em}
+  & .stm-style-card-tags{color:var(--page-sub);font-size:var(--page-caption)}
+  & .stm-style-card-foot{background:var(--page-paper);border-top:1px dashed var(--page-rule)}
+  & :is(.stm-style-card-src-badge,.stm-style-card-active-badge,.stm-style-row-title .stn-tag,.stm-style-cover-btn,
+        .stm-style-card-edit-btn,.sp-im-style-art small,.sp-im-style-art strong){
+   background:var(--page-paper);color:var(--page-ink);border:1px dashed var(--page-dash);box-shadow:none;
+   border-radius:7px;padding-inline:5px;text-shadow:none;
+  }
+  & .sp-im-style-art:not(:has(img:not([hidden]))) strong{background:none;border:0;color:var(--page-accent)}
+  & .sp-im-styles-grid .sp-im-btn.icon{color:var(--page-sub);text-shadow:0 0 3px var(--page-base)}
+  & .sp-im-styles-grid article:has(img:not([hidden])) .sp-im-btn.icon{background:var(--page-paper)!important}
   & .stm-guide-step.is-current{
    background:var(--page-wash)!important;border-color:var(--page-dash);border-image:var(--page-focus-outline);
    box-shadow:none;
