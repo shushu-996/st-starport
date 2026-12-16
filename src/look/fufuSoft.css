@@ -11,7 +11,7 @@
   --pen:var(--ff-hand)!important;
  }
  html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat .mes:not(.smallSysMes) details:is(.mes_reasoning_details,.custom-stn-think){
-  --ff-fold-size:var(--stn-chat-font-size,var(--fufu-text-size,20px));
+  --ff-fold-size:var(--stn-chat-font-size,var(--fufu-text-size,17px));
   &>summary :is(.stm-fold-text,.stm-fold-value,.mes_reasoning_header_title,.custom-stn-think-legacy){
    font-size:var(--ff-fold-size)!important;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;line-height:1.35!important;
   }
@@ -28,7 +28,7 @@
   &>:is(.mes_text,.TH-streaming),&>.TH-streaming>div{
    -webkit-text-stroke:0!important;font-weight:var(--stn-chat-font-weight,400)!important;
    font-family:var(--ff-hand)!important;
-   font-size:var(--stn-chat-font-size,var(--fufu-text-size,20px))!important;
+   font-size:var(--stn-chat-font-size,var(--fufu-text-size,17px))!important;
    line-height:var(--stn-chat-line-height,1.68)!important;
    letter-spacing:var(--stn-chat-letter-spacing,.025em)!important;
   }
@@ -48,7 +48,7 @@
    stay independent of reading typography. Keep the hierarchy in tight rows. */
 @media(max-width:1440px){
  html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
-  --ff-menu:clamp(12px,var(--stn-menu-size,var(--stn-reading-size,var(--fufu-text-size,20px))),24px);
+  --ff-menu:clamp(12px,var(--stn-menu-size,var(--stn-reading-size,var(--fufu-text-size,17px))),24px);
   --ff-compact:clamp(12px,calc(var(--ff-menu) * .88),18px);
   --ff-caption:clamp(12px,calc(var(--ff-menu) * .78),16px);
   --ff-dense:clamp(12px,min(var(--ff-compact),4.4vw),17px);

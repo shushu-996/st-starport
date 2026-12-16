@@ -1,4 +1,4 @@
-import { proxyLoginConflict } from '../../core/tavernProxyAuth';
+import { fetchDirectApi, proxyLoginConflict } from '../../core/tavernProxyAuth';
 import { naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
 import { NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNativeNai } from '../../core/naiTransport';
 import { resolveScene } from '../../core/sceneRules';
@@ -2508,7 +2508,7 @@ export async function extractVisualCharacterFieldsFromImage(
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-        const res = await fetch(endpoint, {
+        const res = await fetchDirectApi(endpoint, {
           method: 'POST',
           headers,
           body: JSON.stringify({ model, temperature: 0.25, messages }),
@@ -4584,7 +4584,7 @@ async function generateViaSdWebui(
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (cfg.sdAuth.trim()) headers.Authorization = `Basic ${btoa(cfg.sdAuth.trim())}`;
-  const res = await fetch(`${trimSlash(cfg.sdApiUrl)}/sdapi/v1/txt2img`, {
+  const res = await fetchDirectApi(`${trimSlash(cfg.sdApiUrl)}/sdapi/v1/txt2img`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -5620,7 +5620,7 @@ async function generateViaOpenAIImage(
           `当前生图接口地址（${cfg.oaiApiUrl}）为服务端本机/内网地址（如 CPA），无法从浏览器直接连接，且未检测到可用的酒馆服务端转发通道。`,
         );
       }
-      const directRes = await fetch(endpoint, {
+      const directRes = await fetchDirectApi(endpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${key}`,
@@ -5786,7 +5786,7 @@ async function generateViaOpenAIImage(
 
         let editsHttpResponded = false;
         try {
-          const editsRes = await fetch(editsEndpoint, {
+          const editsRes = await fetchDirectApi(editsEndpoint, {
             method: 'POST',
             headers: { Authorization: `Bearer ${key}` },
             body: form,
@@ -5836,7 +5836,7 @@ async function generateViaOpenAIImage(
 
     if (!isInternalUrl) {
       try {
-        const r = await fetch(endpoint, reqInit);
+        const r = await fetchDirectApi(endpoint, reqInit);
         return { res: r, text: await r.text() };
       } catch (err) {
         if (signal?.aborted || isAbortError(err)) throw err;
@@ -5862,7 +5862,7 @@ async function generateViaOpenAIImage(
       );
     }
 
-    const r = await fetch(endpoint, reqInit);
+    const r = await fetchDirectApi(endpoint, reqInit);
     return { res: r, text: await r.text() };
   };
 

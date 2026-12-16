@@ -50,7 +50,7 @@ def check_reading_controls(tab, preview):
     sizes="es=>es.map(e=>getComputedStyle(e).fontSize)"
     fixed=controls.evaluate_all(sizes)
     body=tab.locator('#chat .mes_text,#chat .mes_text :is(p,q,em),#chat .TH-streaming,#chat .TH-streaming>div,#chat .TH-streaming p')
-    for value,expected in [(21.5,'21.5px'),(24,'24px'),(13,'13px'),(11,'20px')]:
+    for value,expected in [(21.5,'21.5px'),(24,'24px'),(13,'13px'),(11,'17px')]:
         set_size(tab,value)
         actual=body.evaluate_all(sizes)
         assert len(actual)>=7 and set(actual)=={expected},'正文字号未响应 '+repr((value,actual))
@@ -78,7 +78,7 @@ def check_reading_controls(tab, preview):
     set_size(tab,21)
     assert set(body.evaluate_all(weights))=={'700'} and set(body.evaluate_all(sizes))=={'21px'}
     tab.locator('#lab-typography button').filter(has_text='恢复默认排版').evaluate('b=>b.click()')
-    assert set(body.evaluate_all(weights))=={'400'} and set(body.evaluate_all(sizes))=={'20px'},repr((body.evaluate_all(weights),body.evaluate_all(sizes)))
+    assert set(body.evaluate_all(weights))=={'400'} and set(body.evaluate_all(sizes))=={'17px'},repr((body.evaluate_all(weights),body.evaluate_all(sizes)))
 
 def check_avatar_quality(tab):
     """Exercise the studio runtime and native image load/error events, not just CSS."""

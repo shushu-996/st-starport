@@ -613,7 +613,7 @@ def check_fold(tab,busy):
         tab.evaluate('([fontSize,menuFontSize])=>lab.updateStudioTypo({fontSize,menuFontSize})',[body,menu])
         tab.wait_for_timeout(90)
         actual=sizes.evaluate_all('els=>els.map(e=>parseFloat(getComputedStyle(e).fontSize))')
-        assert len(actual)>=5 and set(actual)=={body or 20},repr((body,menu,actual))
+        assert len(actual)>=5 and set(actual)=={body or 17},repr((body,menu,actual))
         assert fold.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),'思维链超出纸面 '+str(body)
 
 

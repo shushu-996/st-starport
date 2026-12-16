@@ -23,3 +23,11 @@ export async function proxyLoginConflict(): Promise<string> {
   checks.set(location,{ until:Date.now()+60_000, result });
   return result;
 }
+
+// Direct API calls with their own Authorization must not trigger a browser
+// login challenge. Keep cookie-based endpoints and shared relay options intact.
+export function fetchDirectApi(url: string, init: RequestInit): Promise<Response> {
+  return fetch(url, new Headers(init.headers).has('Authorization')
+    ? { ...init, credentials: 'omit' }
+    : init);
+}

@@ -372,7 +372,7 @@ function ReadingControl({field}: {field: ReadingField}) {
   const value = studioTypo.value[field] ?? 0;
   const automatic = value < min;
   const follow = field === 'menuFontSize' ? '跟随正文' : '跟随主题';
-  const fallback = field === 'fontSize' && fufuReady.value ? '主题 20' : follow;
+  const fallback = field === 'fontSize' && fufuReady.value ? '主题 17' : follow;
   const [draft, setDraft] = useState<string | null>(null);
   const original = useRef(value);
   const invalid = draft !== null && parseReadingValue(field, draft) === undefined;

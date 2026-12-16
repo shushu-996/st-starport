@@ -1,3 +1,4 @@
+import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { planMemoryLayout, type PlacedMemory } from '../../core/starmemPlacement';
 import { detectStarMemDetailTitles } from '../../core/starmemDetailFilter';
 /**
@@ -3099,7 +3100,7 @@ async function fetchDirectOpenAiEmbeddings(
   const url = `${baseUrl.replace(/\/+$/, '')}/embeddings`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  const res = await fetch(url, {
+  const res = await fetchDirectApi(url, {
     method: 'POST',
     headers,
     body: JSON.stringify({ model, input: texts, encoding_format: 'float' }),
@@ -3436,7 +3437,7 @@ async function postRerank(
 ): Promise<Array<{ index: number; score: number }>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  const res = await fetch(url, {
+  const res = await fetchDirectApi(url, {
     method: 'POST',
     headers,
     body: JSON.stringify({ model, query, documents, top_n: documents.length, return_documents: false }),

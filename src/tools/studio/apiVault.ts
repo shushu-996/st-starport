@@ -1,3 +1,4 @@
+import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { signal } from '@preact/signals';
 import {
   buildDirectorTransportRequest,
@@ -1347,7 +1348,7 @@ export async function fetchModelsFromEndpoint(
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
   try {
-    const res = await fetch(endpoint, { method: 'GET', headers, signal });
+    const res = await fetchDirectApi(endpoint, { method: 'GET', headers, signal });
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 140);
       throw new Error(`HTTP ${res.status}${detail ? `：${detail}` : ''}`);
@@ -1669,7 +1670,7 @@ export async function requestChatViaStProxy(opts: {
   if (cleanKey && !('Authorization' in headers) && !('authorization' in headers)) {
     headers.Authorization = `Bearer ${cleanKey}`;
   }
-  const res = await fetch(endpoint, {
+  const res = await fetchDirectApi(endpoint, {
     method: 'POST',
     headers,
     signal: opts.signal,

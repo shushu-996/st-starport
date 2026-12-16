@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.260.js",
-  "css": "dist/style-3.5.12-test.260.css",
+  "js": "dist/entry-3.5.12-test.261.js",
+  "css": "dist/style-3.5.12-test.261.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.260",
+  "version": "3.5.12-test.261",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复星绘打开「接口与出图」时反复弹出酒馆登录框的问题。额度改为手动查询，生图前后仍会更新。酒馆原生账号可通过原生接口查询，其他站点遇到 HTTP 登录冲突时按发送方式处理，并在额度栏提示失败原因。"
+  "stn_whats_new": "修复星绘打开「接口与出图」时反复弹出酒馆登录框的问题。额度改为手动查询，生图前后仍会更新。酒馆原生账号可通过原生接口查询，其他站点遇到 HTTP 登录冲突时按发送方式处理，并在额度栏提示失败原因。副 API、星忆、星声和绘图直连使用独立认证时也会避免触发酒馆登录框。芙芙主题默认正文字号改为 17px，保留自定义字号。"
 }
