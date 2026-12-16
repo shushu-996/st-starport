@@ -340,8 +340,8 @@ export function installFlowCapture(): void {
 
   es.on(et.GENERATION_STARTED, (type: string, params: Any, dryRun: boolean) => {
     if (dryRun) return;
-    if (params?.quiet_prompt) quietGens++;
-    else { mainGen = type || 'normal'; quietGens = 0; }
+    if (params?.quiet_prompt || type === 'quiet') quietGens++;
+    else { mainGen = type || 'normal'; quietGens = 0; mainPromptAt = 0; }
     pendingWI = [];
   });
   // 插件的后台生成结束时酒馆也发「生成结束」，这时正文还没拼：只清后台的

@@ -224,3 +224,8 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact) #sheld #s
   64%{translate:-2px -1px;rotate:-2deg}
   82%{translate:1px 0;rotate:1deg}
 }
+
+html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat > .stn-gen{
+  align-self:stretch;justify-content:flex-start;text-align:left;
+  & > span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+}

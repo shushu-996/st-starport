@@ -1,3 +1,4 @@
+import { isBackgroundRequest } from './requestKind';
 import { readingChat } from '../chatReading';
 import { paperStats } from '../../look/paperLayout';
 import { renderPaperFloor } from './paperFloor';
@@ -60,6 +61,9 @@ interface Gen {
   clock: GenClock;
   /** 这一轮的正文请求已经认领了（后面的请求算插件在后台发的） */
   claimed: boolean;
+  // 保留生成事件时间用于关联提示词，等待时间从正文请求发出起算。
+  startedAt: number;
+  preparing: boolean;
   requestFailed?: boolean;
   usage: Promise<ReplyUsage | null> | null;
   textLen: number;
@@ -189,23 +193,42 @@ function readFrom(res: Response): Promise<ReplyUsage | null> {
   }).catch(() => null);
 }
 
+function beginReply(g: Gen, at: number): void {
+  if (!g.preparing) return;
+  g.preparing = false;
+  g.clock.start = g.clock.lastAt = at;
+  g.hiddenAt = null;
+  // 召回期间宿主可能暂时隐藏停止按钮，正式发出时恢复计时。
+  if (g.endAt != null) {
+    g.endAt = null;
+    g.expired = false;
+    pet?.start(g);
+    stopTicker();
+    ticker = setInterval(paintRow, 1000);
+  }
+  paintRow();
+}
+
 function wrapFetch(): void {
   const native = window.fetch;
   window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
     const p = native.call(this, input, init);
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url ?? '';
     if (!GEN_URL.test(url)) return p;
-    // 这一轮的提示词拼好后的第一个请求算正文；之前和之后的（总结、配图标签、回复建议…）算插件在后台发的
-    const main = cur && !cur.claimed && mainPromptAt >= cur.clock.start ? cur : null;
+    // 龙血数据库的召回与正文共用生成端点，内部标记只在本地 RequestInit 上。
+    const internal = init && Reflect.get(init, Symbol.for('acu.internal-generation-fetch')) === true;
+    const t0 = Date.now();
+    const main = cur && !cur.stopped && !cur.claimed && mainPromptAt >= cur.startedAt
+      && !internal && !isBackgroundRequest(init?.body) ? cur : null;
     if (main) {
       main.claimed = true;
+      beginReply(main, t0);
       if (pet) void p.then(r => { main.requestFailed = !r.ok; }, error => {
         const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
         main.requestFailed = !signal?.aborted && error?.name !== 'AbortError';
       });
     }
-    const plugin = main ? '' : callerPlugin();
-    const t0 = Date.now();
+    const plugin = main ? '' : internal ? 'third-party/shujuku' : callerPlugin();
     const usage = p.then(readFrom, () => null);
     if (main) main.usage = usage;
     else void usage.then((u) => { if (u) addSide(u, plugin, Date.now() - t0); });
@@ -216,7 +239,7 @@ function wrapFetch(): void {
 function onStart(type: string, params: Any, dryRun: boolean): void {
   if (dryRun || params?.quiet_prompt || type === 'quiet' || type === 'impersonate') return;
   const now = Date.now();
-  cur = { clock: { start: now, thinkAt: null, writeAt: null, lastAt: now }, claimed: false, usage: null, textLen: 0, thinkLen: 0, endAt: null, type, startLen: ctx().chat?.length ?? 0, stopped: false, expired: false, hiddenAt: null, send: undefined, ...lastReply() };
+  cur = { startedAt: now, preparing: ctx().mainApi === 'openai', clock: { start: now, thinkAt: null, writeAt: null, lastAt: now }, claimed: false, usage: null, textLen: 0, thinkLen: 0, endAt: null, type, startLen: ctx().chat?.length ?? 0, stopped: false, expired: false, hiddenAt: null, send: undefined, ...lastReply() };
   pet?.start(cur);
   if (ticker) clearInterval(ticker);
   ticker = setInterval(paintRow, 1000);
@@ -242,6 +265,11 @@ function onToken(text: unknown): void {
   const g = cur;
   if (!g || g.endAt) return;
   const now = Date.now();
+  if (g.preparing) {
+    // 部分宿主通过原生桥接发送，无法观察 fetch。只在正文提示词就绪后回退。
+    if (mainPromptAt < g.startedAt) return;
+    beginReply(g, mainPromptAt);
+  }
   const raw = typeof text === 'string' ? text : '';
   const body = raw.replace(THINK_HEAD, '').trim();
   g.streamBody = body;
@@ -284,7 +312,7 @@ function onEnd(): void {
   paintRow();
   // 过一会儿还没收到这一楼（出错了，或者别的插件让酒馆等很久）：星航状态栏那一行不再等它。
   // 这一轮不丢：晚到的 MESSAGE_RECEIVED 照样记，下一轮开始时才换掉
-  setTimeout(() => { if (cur === g && !g.expired) { g.expired = true; paintRow(); } }, 5000);
+  setTimeout(() => { if (cur === g && g.endAt != null && !g.expired) { g.expired = true; paintRow(); } }, 5000);
 }
 
 async function onReceived(id: unknown, type: unknown): Promise<void> {
@@ -301,12 +329,14 @@ async function onReceived(id: unknown, type: unknown): Promise<void> {
   cur = null;
   stopTicker();
   const end = g.endAt ?? Date.now();
+  const promptAt = mainPromptAt;
   // 用量通常已经读好了；最多等 1 秒，别让酒馆存档等太久。没等到的稍后补上再存
   const timeout = new Promise<'late'>((r) => setTimeout(() => r('late'), 1000));
   const got = g.usage ? await Promise.race([g.usage, timeout]) : null;
-  const split = splitClock(g.clock, end);
+  const split = g.preparing && promptAt < g.startedAt ? {} :
+    splitClock(g.preparing ? { ...g.clock, start: promptAt } : g.clock, end);
   // 这一轮抓到的提示词（信息流「这一轮」）：用量也挂到它上面，花费明细要用
-  const cap = captures.value.find((c) => c.targetFloor === i && c.genType !== 'preview' && c.time.getTime() >= g.clock.start - 2000);
+  const cap = captures.value.find((c) => c.targetFloor === i && c.genType !== 'preview' && c.time.getTime() >= g.startedAt - 2000);
   const write = (u: ReplyUsage | null, side?: ReplyUsage['side']) => {
     // 重新生成时酒馆会把上一版的附加信息带过来：插件在后台花的从零记（用量晚到时留着这期间记下的）
     const rec: ReplyUsage = { ...(u ?? blankUsage()), ...split, ...(g.stopped ? { stopped: true } : {}), ...(side ? { side } : {}) };
@@ -317,7 +347,11 @@ async function onReceived(id: unknown, type: unknown): Promise<void> {
     setExtra(m, 'stn_usage', rec);
     // The Toolbox fold may have rendered before the measured phases were saved.
     document.getElementById('chat')?.dispatchEvent(new CustomEvent('stn-thought-timing', { detail: i }));
-    if (cap) { cap.usage = rec; captures.value = [...captures.value]; }
+    if (cap) {
+      if (g.claimed) cap.time = new Date(g.clock.start);
+      cap.usage = rec;
+      captures.value = [...captures.value];
+    }
     return rec;
   };
   const backfillTokenCountIfMissing = () => {
@@ -387,7 +421,7 @@ function liveCost(g: Gen): number | null {
   if (!price) return null;
   if (g.send === undefined) {
     const list = captures.value;
-    const cap = list.find((c) => c.genType !== 'quiet' && c.genType !== 'preview' && c.time.getTime() >= g.clock.start - 2000);
+    const cap = list.find((c) => c.genType !== 'quiet' && c.genType !== 'preview' && c.time.getTime() >= g.startedAt - 2000);
     if (!cap) return null;
     const input = cap.result.messages.reduce((n, m) => n + m.tokens, 0);
     const prev = list.slice(list.indexOf(cap) + 1).find((c) => c.chatId === cap.chatId && c.genType !== 'quiet' && c.genType !== 'preview');
@@ -479,6 +513,33 @@ function doneText(m: Any): string {
   return usage || parts.length ? [usage?.stopped ? T.liveStopped : T.liveDone, ...parts].join(' · ') : '';
 }
 
+// 芙芙手机端的键盘按钮可以调换顺序，罗盘始终跟随正文边距。
+export function alignUsageRow(row: HTMLElement, lastMes?: Element): void {
+  const bounds = row.getBoundingClientRect();
+  let left: number | undefined;
+  let right = '';
+  if (document.documentElement.hasAttribute('data-stm-fufu') && document.body.classList.contains('stn-compact')) {
+    const text = lastMes?.querySelector<HTMLElement>(':scope > .mes_block > :is(.mes_text,.TH-streaming)');
+    const rect = text?.getBoundingClientRect();
+    if (text && rect?.width && rect.width > bounds.width / 2) {
+      const css = getComputedStyle(text);
+      left = rect.left + text.clientLeft + parseFloat(css.paddingLeft);
+      right = Math.max(0, Math.round(bounds.right - rect.right + parseFloat(css.paddingRight))) + 'px';
+    } else {
+      left = bounds.left + 16;
+      right = '16px';
+    }
+  } else {
+    const first = [...document.querySelectorAll<HTMLElement>('#leftSendForm > *')].find(e => e.getClientRects().length);
+    const rect = first?.getBoundingClientRect();
+    left = rect ? rect.left + (rect.width - row.firstElementChild!.getBoundingClientRect().width) / 2
+      : document.getElementById('send_form')?.getBoundingClientRect().left;
+  }
+  const pad = left == null ? '' : Math.max(0, Math.round(left - bounds.left)) + 'px';
+  if (row.style.paddingLeft !== pad) row.style.paddingLeft = pad;
+  if (row.style.paddingRight !== right) row.style.paddingRight = right;
+}
+
 /**
  * 星航状态栏那一行，只有一行，放在聊天最下面（最新一楼的消息外面）：
  * - 生成时：正在干什么 · 过了多久 · 写了多少字 · 约花了多少（每秒更新）
@@ -503,7 +564,10 @@ function paintRow(): void {
     setBottomFloor(null);
     return;
   }
-  if (g && !g.endAt) {
+  if (g?.preparing && !g.endAt) {
+    text = T.livePrepare;
+    state = 'prepare';
+  } else if (g && !g.endAt) {
     const phase = phaseOf(g.clock);
     const stalled = phase !== 'wait' && now - g.clock.lastAt >= STALL_MS;
     const label = phase === 'wait' ? T.liveWait : phase === 'think' ? T.liveThink : T.liveWrite;
@@ -548,17 +612,7 @@ function paintRow(): void {
     if (lastMes) lastMes.after(row); else chat.append(row);
     if (atBottom) chat.scrollTop = chat.scrollHeight;
   }
-  // 星航状态栏和输入框里第一个按钮（☰）上下对齐（两个图标中线对齐）：它离输入框最近，对齐输入框看着最正。
-  // 没有这个按钮时对齐输入框的左边。每次都量：窗口宽窄、手机电脑布局、换美化都会让输入框挪位置
-  const first = [...document.querySelectorAll<HTMLElement>('#leftSendForm > *')].find((e) => e.getClientRects().length);
-  const form = document.getElementById('send_form');
-  const bird = row.firstElementChild as HTMLElement;
-  const left = first ? (() => { const r = first.getBoundingClientRect(); return r.left + r.width / 2 - bird.getBoundingClientRect().width / 2; })()
-    : form?.getClientRects().length ? form.getBoundingClientRect().left : null;
-  if (left != null) {
-    const pad = `${Math.max(0, Math.round(left - row.getBoundingClientRect().left))}px`;
-    if (row.style.paddingLeft !== pad) row.style.paddingLeft = pad;
-  }
+  alignUsageRow(row, lastMes);
   if (row.dataset.s !== state) row.dataset.s = state;
   const span = row.lastElementChild!;
   if (span.textContent !== text) span.textContent = text;
@@ -673,6 +727,11 @@ export function installUsage(): void {
   const et = c.eventTypes;
   document.body.classList.add('stn-usage');
   installFloorDisplay(() => { renderAll(); usageTick.value++; });
+  es.on(et.CHAT_CHANGED, () => {
+    cur = null;
+    stopTicker();
+    paintRow();
+  });
   es.on(et.GENERATION_STARTED, onStart);
   es.on(et.STREAM_TOKEN_RECEIVED, onToken);
   // 插件在回复前先找 AI（后台生成），它结束时酒馆也发「生成结束」。这一轮的请求还没发出去，就不是这一轮结束了

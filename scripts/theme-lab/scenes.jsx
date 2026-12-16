@@ -37,7 +37,7 @@ import {lookOn,stThemes} from '../../src/look/look';
 import {compactViewport} from '../../src/core/paperViewport';
 import {installMesActions} from '../../src/shell/mesActions';
 import {installFufuPet} from '../../src/look/fufuPet';
-import {renderAll,setFloorOn,setTimerOn,setTokensOn,setTimestampsOn} from '../../src/tools/flow/usage';
+import {alignUsageRow,renderAll,setFloorOn,setTimerOn,setTokensOn,setTimestampsOn} from '../../src/tools/flow/usage';
 import {unpackTheme} from '../../src/look/themePackages';
 import {compactFufu} from '../../src/look/fufuAssets';
 
@@ -75,7 +75,7 @@ window.lab = {
     fufuActive.value=on;
     renderAll();
   },
-  pet:()=>pet, paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
+  alignUsageRow,pet:()=>pet, paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
   ready:()=>fufuReady.value, setPaper:id=>setPaper(document,id,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
   sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo, currentTypography,
   // Compare against this theme's rendered tokens. A solid paper is valid

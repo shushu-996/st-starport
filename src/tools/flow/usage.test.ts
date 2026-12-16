@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { installUsage } from './usage';
+import { installFlowCapture } from './capture';
+
+const host = vi.hoisted(() => ({
+  chat: [] as any[], mainApi: 'openai', powerUserSettings: {},
+  eventSource: { on: vi.fn() },
+  eventTypes: new Proxy({} as Record<string,string>, {get: (_,k) => k}),
+}));
+vi.mock('../../st/st', () => ({ctx:()=>host, settings:()=>({showBird:false}), loaded:{}}));
+vi.mock('../../st/perf', () => ({slow:vi.fn()}));
+vi.mock('../../look/fufuPet', () => ({installFufuPet:vi.fn(),pet:null}));
+vi.mock('../../look/paperLayout', () => ({paperStats:{value:false}}));
+vi.mock('../../look/look', () => ({lookShown:()=>false}));
+vi.mock('../chatReading', () => ({readingChat:()=>false}));
+vi.mock('./floorDisplay', () => ({installFloorDisplay:vi.fn(),restoreFloorDisplay:vi.fn()}));
+vi.mock('../../ui/views', () => ({}));
+
+const url='/api/backends/chat-completions/generate';
+const send=(type:string, internal=false)=>window.fetch(url,{
+  body:JSON.stringify({type}), [Symbol.for('acu.internal-generation-fetch')]:internal,
+});
+async function emit(event:string,...args:unknown[]){
+  for(const [name,fn] of host.eventSource.on.mock.calls) if(name===event) await fn(...args);
+}
+
+beforeEach(()=>{
+  vi.useFakeTimers();
+  vi.stubGlobal('window',{fetch:vi.fn(async()=>new Response('{"usage":{"prompt_tokens":456,"completion_tokens":123}}'))});
+  vi.stubGlobal('document',{body:{classList:{add:vi.fn()}},querySelectorAll:()=>[],querySelector:()=>null,getElementById:(id:string)=>id==='mes_stop'?{}:null});
+  vi.stubGlobal('getComputedStyle',()=>({display:'block'}));
+  host.chat.length=0;
+  host.eventSource.on.mockClear();
+  installFlowCapture();
+  installUsage();
+});
+afterEach(async()=>{
+  await emit('CHAT_CHANGED');
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('excludes pre-send recall even when ACU shares the chat endpoint after prompt assembly',async()=>{
+  await emit('GENERATION_STARTED','normal',{},false);
+  vi.setSystemTime(Date.now()+12000);
+  await emit('GENERATION_STARTED','quiet',{},false);
+  await emit('CHAT_COMPLETION_PROMPT_READY',{chat:[]});
+  await send('quiet');
+  await emit('STREAM_TOKEN_RECEIVED','召回片段');
+  await emit('GENERATION_ENDED');
+  await emit('CHAT_COMPLETION_PROMPT_READY',{chat:[]});
+  await send('normal',true);
+  await send('quiet');
+  vi.setSystemTime(Date.now()+20000);
+  await send('normal');
+  vi.setSystemTime(Date.now()+3000);
+  await emit('STREAM_TOKEN_RECEIVED','<think>推理');
+  await send('normal',true);
+  vi.setSystemTime(Date.now()+4000);
+  await emit('STREAM_TOKEN_RECEIVED','正文');
+  vi.setSystemTime(Date.now()+5000);
+  host.chat.push({mes:'正文'});
+  await emit('MESSAGE_RECEIVED',0,'normal');
+  expect(host.chat[0].extra.stn_usage).toMatchObject({wait:3000,think:4000,write:5000,output:123});
+});
+
+it('does not create a timed reply from standalone database requests',async()=>{
+  await emit('GENERATION_STARTED','quiet',{},false);
+  await send('normal',true);
+  await emit('GENERATION_ENDED');
+  host.chat.push({mes:'已有内容'});
+  await emit('MESSAGE_RECEIVED',0,'normal');
+  expect(host.chat[0].extra).toBeUndefined();
+});
+
+it('keeps the full wait for non-streaming main requests and ignores a cancelled preparation',async()=>{
+  await emit('GENERATION_STARTED','normal',{},false);
+  vi.setSystemTime(Date.now()+8000);
+  await emit('GENERATION_STOPPED');
+  await emit('GENERATION_STARTED','normal',{},false);
+  await emit('CHAT_COMPLETION_PROMPT_READY',{chat:[]});
+  vi.setSystemTime(Date.now()+9000);
+  await send('normal');
+  vi.setSystemTime(Date.now()+6000);
+  host.chat.push({mes:'整段回复'});
+  await emit('MESSAGE_RECEIVED',0,'normal');
+  expect(host.chat[0].extra.stn_usage).toMatchObject({wait:6000,think:0,write:0});
+});

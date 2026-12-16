@@ -39,6 +39,7 @@ export const LOOK_COPY = {
 
 /** 信息流 › 用量、花费、用时（生成中的星航状态栏、聊天里那一行、信息流里的开关和花费）。按 DESIGN.md「文案」写。 */
 export const USAGE_COPY = {
+  livePrepare: '准备回复',
   liveWait: '等待回复',
   liveThink: '正在思考',
   liveWrite: '正在写正文',
