@@ -464,7 +464,7 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
     }
     & .stn-home-grid:not(.list){
       --desk-card:max(clamp(190px,9vw,260px),calc(var(--page-menu) * 12));
-      gap:clamp(16px,1vw,24px);
+      gap:32px clamp(16px,1vw,24px);
       & .stn-hcard{
         background:var(--page-paper);border:1px solid var(--page-rule);border-radius:12px;
         border-image:var(--page-focus-outline);box-shadow:none;aspect-ratio:.76;
@@ -499,7 +499,14 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
           background:var(--desk-sticker,var(--fv-peek)) center bottom/contain no-repeat;pointer-events:none
         }
       }
-      & .stn-hcard:nth-child(4n+1){--desk-sticker:var(--fv-shortcat)}
+      /* The sleeping cat rests on its paws at y=155 of 221. Let only the
+         tail hang into the row gap. Cap its width to keep four glyphs free. */
+      & .stn-hcard:nth-child(4n+1):not(.ff-two-line,.ff-wide-name,:has(.stn-hcard-act-edit,.stn-hcard-pill,.stn-hcard-meta.added)){
+        --desk-sticker:var(--fv-wait);
+        --sticker:min(46%,142px);
+        overflow:clip;overflow-clip-margin:30px;
+        & .stn-hcard-text::after{height:auto;aspect-ratio:360/221;bottom:0;translate:0 30%}
+      }
       & .stn-hcard:nth-child(4n+2){--desk-sticker:var(--fv-flower)}
       & .stn-hcard:nth-child(4n+3){--desk-sticker:var(--fv-scope)}
     }

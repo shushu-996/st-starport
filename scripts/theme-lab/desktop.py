@@ -113,7 +113,11 @@ def check_desktop_shelf(tab, photo):
             const css=getComputedStyle(el),cat=getComputedStyle(el,'::after'),box=el.getBoundingClientRect();
             const center=(box.left+parseFloat(css.paddingLeft)+box.right-parseFloat(css.paddingRight))/2;
             const edge=el.closest('.stn-hcard').getBoundingClientRect().bottom;
-            return (cat.content==='none'||Math.abs(box.bottom-parseFloat(cat.bottom)-edge)<=1.5) &&
+            const sleeping=cat.content!=='none' && el.closest('.stn-hcard').matches(':nth-child(4n+1)');
+            const drop=sleeping ? parseFloat(cat.height)*.30 : 0;
+            const paws=box.bottom-parseFloat(cat.bottom)+(sleeping ? parseFloat(cat.translate.split(' ')[1])*parseFloat(cat.height)/100 : 0)-drop;
+            return (!sleeping || (parseFloat(cat.width)>=Math.min(box.width*.45,142)-1 && drop<parseFloat(getComputedStyle(el.closest('.stn-home-grid')).rowGap))) &&
+                (cat.content==='none'||Math.abs(paws-edge)<=1.5) &&
                 [...el.children].filter(child=>child.offsetWidth).every(child=>{
                     const r=child.getBoundingClientRect();
                     return Math.abs((r.left+r.right)/2-center)<1 && getComputedStyle(child).textAlign==='center';
