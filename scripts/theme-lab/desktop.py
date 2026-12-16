@@ -30,6 +30,20 @@ def check_desktop(tab, transitions, photo):
     result=measure()
     if not transitions:
         return result
+    tab.evaluate("""()=>{
+        const row=document.createElement('div');
+        row.className='stn-gen';row.dataset.s='done';
+        row.innerHTML='<i class="stn-gen-bird fa-solid fa-compass"></i><span>写完了 · 1 分 9 秒 · 5,619 字 · 8,091 tokens</span>';
+        document.querySelector('#chat').append(row);
+        row.scrollIntoView({block:'end'});
+    }""")
+    assert tab.evaluate("""()=>getComputedStyle(document.querySelector('#chat>.stn-gen')).color===
+        getComputedStyle(document.querySelector('#chat')).color"""), '生成状态颜色未跟随纸面正文'
+    for pose in ['happy','fail','wait','typing']:
+        tab.locator('#send_form').evaluate('(e,p)=>e.dataset.pose=p',pose)
+        tab.screenshot(path=photo('-pose-'+pose))
+    tab.evaluate("""()=>{document.querySelector('#chat>.stn-gen').remove();
+        delete document.querySelector('#send_form').dataset.pose}""")
     result['inks']=check_inks(tab,'left')
     start=tab.evaluate('document.documentElement.dataset.fufuPaper')
     for ink in ['warm','twilight','seasalt',start]:

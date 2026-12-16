@@ -20,6 +20,12 @@
   --page-primary:var(--stn-brush,linear-gradient(var(--page-accent),var(--page-accent))) center/100% 100% no-repeat;
   --page-search:var(--stn-search-lens,none) 11px center/16px 16px no-repeat,var(--stn-search-frame,linear-gradient(var(--page-field),var(--page-field))) center/100% 100% no-repeat;
 
+  & #chat > .stn-gen{
+    --stnd-text1:var(--page-accent);--stnd-accent:var(--page-accent);
+    font-family:var(--page-type);text-shadow:none;
+    &:not([data-s=stall]){color:var(--page-ink)}
+  }
+
   /* Match late host palettes only inside Starport and its portals. */
   & :is(.stn-left,.stn-nav,.stn-panel,.stn-scope,.stn-sheet,.stn-sheet-main,.stm-navb-bar,.stm-navb-row2,.stm-sheet-dock-host,.stm-home-gallery,.stn-home-gallery,.stn-asheet,.stn-menu,.stn-float-menu,.stm-drawer-sheet,.stm-gtab-drawer,.stm-gtab-cust-dialog,.stm-hub-switch-popover,.sp-compass,dialog.sp-im-sheet,.stm-navb-search-drop,.stm-nb-modal,.stm-pquick-card,.stn-menu-portal,.stm-current-sheet,.stm-fsp-overlay,.stm-modal-card,.stm-rsp-modal,.st-ps-flat-popover,.st-ps-window,.st-ps-async-dialog,.stm-api-v5,.ff-choices,#stm_pw_wardrobe_modal,
    #select_chat_popup,#top-settings-holder .drawer-content,#character_popup,#completion_prompt_manager_popup,

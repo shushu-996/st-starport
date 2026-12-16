@@ -7523,6 +7523,8 @@ html.stm-slider-peeking .stn-panel {
 }
 
 .stm-fate-filter-row {
+  user-select: none;
+  overscroll-behavior-x: contain;
   display: flex;
   align-items: center;
   gap: 6px;

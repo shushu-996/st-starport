@@ -470,6 +470,35 @@ def check_tavern_controls(tab,page):
             && e.scrollWidth<=e.clientWidth+1}"""),'底部控件溢出或被芙芙挡住'
 
 
+def check_filter_scroll(tab, dialog):
+    rail=dialog.locator('[aria-label=角色分类]')
+    old=rail.evaluate("""e=>{const prev=e.style.maxWidth;e.style.maxWidth='240px';return prev}""")
+    box=rail.bounding_box()
+    x,y=box['x']+box['width']*.78,box['y']+box['height']/2
+    def reset():
+        rail.evaluate("e=>e.scrollLeft=0")
+    reset()
+    if tab.evaluate('navigator.maxTouchPoints'):
+        session=tab.context.new_cdp_session(tab)
+        for step in range(7):
+            session.send('Input.dispatchTouchEvent',dict(type='touchMove' if step else 'touchStart',
+                touchPoints=[dict(x=x-step*18,y=y)]))
+            tab.wait_for_timeout(18)
+        session.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        session.detach()
+        tab.wait_for_timeout(350)
+    else:
+        tab.mouse.move(x,y)
+        tab.mouse.wheel(0,90)
+        tab.wait_for_function("document.querySelector('.stm-fate-filter-row[aria-label=角色分类]').scrollLeft>0")
+        reset()
+        tab.mouse.down()
+        tab.mouse.move(x-100,y,steps=8)
+        tab.mouse.up()
+    assert rail.evaluate('e=>e.scrollLeft>0 && e.firstElementChild.classList.contains("active")'), '分组没有横滑或误选'
+    rail.evaluate("(e,w)=>{e.style.maxWidth=w;e.scrollLeft=0}",old)
+
+
 def check_draw(tab,page,transitions):
     if page in ('gacha','solo'):
         dialog=tab.locator('.stm-fate-dialog')
@@ -488,6 +517,7 @@ def check_draw(tab,page,transitions):
         assert images.count()==3,'三连没有重置'
         if not transitions:
             return
+        check_filter_scroll(tab,dialog)
         images.last.click()
         assert images.last.get_attribute('aria-pressed')=='true'
         dialog.locator('.stm-fate-foot button').first.click()
