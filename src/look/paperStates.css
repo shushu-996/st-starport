@@ -80,6 +80,16 @@
    & .stm-api-v5-icon-button:is(:hover,:active){background:none!important;box-shadow:none!important;color:var(--page-accent)!important}
    & :is(.stm-api-v5-field,.sp-fields) select{color:var(--page-ink)!important}
   }
+  /* Retain functional glyphs and step numbers without a filled icon disc. */
+  & :is([data-stn-part=icon],.stm-api-v5-plug,.stm-voice-play,.sp-v-listen,
+    .stm-start-guide button i,.stm-guide-step-badge,.stm-mem-guide-num,
+    :is(#stm-theme-delete-confirm,#stm-theme-delete-result) .td-mark){
+   background-color:transparent!important;border-radius:0!important;box-shadow:none!important;
+  }
+  & :is(.stm-voice-play,.sp-v-listen,.stm-start-guide button i,.stm-guide-step-badge,.stm-mem-guide-num){
+   border:none!important;color:var(--page-accent)!important;background:var(--page-tab-mark)!important;
+  }
+  & :is(.stm-voice-play,.sp-v-listen){background:none!important}
   & .stm-ft-tabs>button{min-height:32px;justify-content:center;text-align:center}
   & .stm-ft-tile[aria-pressed=true]{
    background:var(--page-wash);outline:1px dashed var(--page-accent);outline-offset:-2px;

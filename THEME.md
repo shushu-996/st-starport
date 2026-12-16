@@ -66,6 +66,7 @@
 <button type="button" data-stn-action="choice" aria-expanded="false">选择位置</button>
 ```
 
+- 纯图标可标记 `data-stn-part="icon"`，纸张模式下去掉圆底和阴影。插画放在图标本身，用 `background-image` 和 `contain` 保持比例。色板、开关、头像和状态灯保留功能样式。
 - 普通行和图标使用透明底。选中页签用 `--page-tab-mark`，当前卡片用 `--page-focus-outline`。内层轻染用 `--page-field`，只叠一层。需要挡住背后文字的区域用完整的 `--page-paper` 或 `--page-control`。
 - 一组无独立边框的折叠行用 `data-stn-part="group"` 包裹。每个直接子卡片用 `data-stn-part="card"`。只画共同的外圈和行间虚线。标题栏和列表分别滚动时，上下边框只在各自的外角保留切片。
 - 搜索框和图标共用一层时，把 `data-stn-part="search-box"` 标在外层，内层沿用 SearchField。避免两套放大镜同时出现。

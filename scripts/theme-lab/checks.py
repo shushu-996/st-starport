@@ -115,6 +115,12 @@ def check_keyboard(tab,w,h):
         tab.set_viewport_size({'width':w,'height':h})
 
 def check_chat(tab,page):
+    if page=='chat':
+        assert tab.locator('#chat>.mes .mesAvatarWrapper .avatar').first.evaluate("""e=>{
+            const b=e.getBoundingClientRect(), img=e.querySelector('img');
+            return Math.abs(b.height-Math.min(410,b.width/1.55))<2 &&
+              getComputedStyle(img).objectPosition==='50% 21%' && getComputedStyle(img).objectFit==='cover';
+        }"""),'对话头像高度或取景错误'
     icon=tab.locator('.stn-nav-phone .fa-book-bookmark')
     assert icon.evaluate("""e=>{let s=getComputedStyle(e);return s.opacity==='1'&&s.backgroundImage!=='none'&&e.clientWidth>=24}"""),'目录书签图标不可见'
     assert tab.locator('#nonQRFormItems').evaluate("""e=>{

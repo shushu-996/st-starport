@@ -14,9 +14,9 @@ STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'
         'voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
         'theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
-CHILD = ['dependencies','remarks','card-world','persona-menu','usage','rotation']
+CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
-CHAT = [*NATIVE_CHAT,'chat','rail','rail-edit','options','extensions','typing','waiting','reading','catalog','native-preset','native-card',*SAVES]
+CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','catalog','native-preset','native-card',*SAVES]
 EXTRA = ['left-choices','right-choices','shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
 
 
@@ -130,7 +130,7 @@ def studio_scene(tab,page):
 
 
 def show_scene(tab,page,host):
-    scene={'drawer':'regex','rail-edit':'rail','rail':'rail','toast':'presets'}.get(page,'chat' if page in CHAT else page)
+    scene={'drawer':'regex','compass':'rail','rail-edit':'rail','rail':'rail','toast':'presets'}.get(page,'chat' if page in CHAT else page)
     if page in ('left-choices','right-choices'):
         scene=page.split('-')[0]
     if page in WORKBENCH:

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.249.js",
-  "css": "dist/style-3.5.11-test.249.css",
+  "js": "dist/entry-3.5.11-test.250.js",
+  "css": "dist/style-3.5.11-test.250.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.249",
+  "version": "3.5.11-test.250",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星港单选下拉统一使用星港菜单，长列表可搜索。芙芙修正拿铁等配色串色、加粗字形、思维链选中线和当前对话图标。左右栏自选精简，左栏大图标与纸带自动去重，聊天顶栏排版移至主题美化的布局设置。"
+  "stn_whats_new": "芙芙抱罗盘替换悬浮入口，支持拖动、吸附和编辑。对话相框加高并调整取景，找功能、星绘引导与星声试听统一图标底色。"
 }

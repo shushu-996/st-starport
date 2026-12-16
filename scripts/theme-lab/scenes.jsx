@@ -144,7 +144,7 @@ window.lab = {
     panelOpen.value=key==='right';
     if(tools){
       setNavOpen(key==='left');
-      render(<><Shell/><PureReadingHost/>{draw&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<Compass shell prefs={{enabled:true,left:false,y:.52,items:['hub','regex','presets','models','worlds','looks','scripts','plugins']}} onChange={()=>{}} onOpen={()=>{}}/>}</>,root);
+      render(<><Shell/><PureReadingHost/>{draw&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<Compass shell prefs={{enabled:true,left:false,y:.52,items:['hub','regex','presets','models','worlds','looks','scripts','plugins']}} onChange={v=>window.lab.drop=v} onOpen={()=>{}}/>}</>,root);
       renderAll();
     } else {
       setGlobalTab(key);

@@ -64,6 +64,30 @@
    display:block;width:30px;height:30px;opacity:1!important;background:var(--fv-book) center/contain no-repeat;
    &::before{content:none!important}
   }
+  /* Keep the shell's original drag target and menu. The kitten faces
+     forward on either edge, so the compass needle never flips. */
+  & .sp-compass .sp-pin{
+   background:none!important;box-shadow:none!important;
+   & .sp-dial{display:none}
+   &::before{
+    content:"";display:block;pointer-events:none;width:100%;height:100%;
+    background:url("./fufuCompass.webp") center/contain no-repeat;
+    filter:drop-shadow(0 1px 1px #452e242a)
+   }
+   @media(prefers-reduced-motion:no-preference){
+    &::before{transition:scale .14s}
+    &:active::before{scale:.95}
+   }
+  }
+  & .stm-current-lane>button i:first-child{
+   background:var(--lane-art) center/contain no-repeat!important;border-radius:0;
+   &.fa-user{--lane-art:var(--fv-frameIcon)}
+   &.fa-sliders{--lane-art:var(--fv-i0)}
+   &.fa-image{--lane-art:var(--fv-photo)}
+   &.fa-book-bookmark{--lane-art:var(--fv-book)}
+   &.fa-layer-group{--lane-art:var(--fv-layers)}
+   &:is(.fa-user,.fa-sliders,.fa-image,.fa-book-bookmark,.fa-layer-group)::before{content:none}
+  }
   & .sp-compass :is(.sp-minus,.sp-options) span{background:none;box-shadow:none}
   & .stm-rsp-sec-dot{
    width:13px;height:13px;border-radius:0;background:var(--ff-paper-paw) center/contain no-repeat

@@ -185,8 +185,8 @@
   & .stn-hcard-text .stn-hcard-name:after{pointer-events:none}
   /* Keep the face in frame without stretching the photo or moving it when typing. */
   &.stn-mes-layout #chat>.mes:not(.smallSysMes,[type]:not([type=""]),[data-stm-small-avatar])>.mes_block>.ch_name>.mesAvatarWrapper>.avatar{
-   aspect-ratio:1.8!important;max-height:350px;
-   & img{object-position:center 18%!important;object-fit:cover!important}
+   aspect-ratio:1.55!important;max-height:410px;
+   & img{object-position:center 21%!important;object-fit:cover!important}
   }
   & :is(.stn-hcard-img,.stm-current-cover img,.stn-avatar-rotation-grid img,.stn-avatar-rotation-target img,.st-pw-active-avatar,.stn-title-who){
    object-fit:cover!important;object-position:center var(--ff-photo-focus)!important

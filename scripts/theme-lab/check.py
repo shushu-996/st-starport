@@ -120,6 +120,7 @@ def run(args):
                             if not body.inner_text().strip() or body.evaluate('e=>e.scrollWidth-e.clientWidth')>1:
                                 errors.append('模块为空或出现横向溢出')
                         if label=='fufu' and tab.evaluate('lab.ready()'):
+                            entry['discs']=tab.evaluate(read(HERE/'round-icons.js'))
                             entry['surfaceReview']=tab.evaluate(read(HERE/'paper-surfaces.js'))
                             if args.transitions and page!='thought-select':
                                 entry['checkedSelects']=check_selects(tab)
@@ -129,6 +130,22 @@ def run(args):
                                 check_segment(tab)
                             if page=='api-mvu':
                                 check_mvu(tab)
+                            if page=='compass':
+                                pin=tab.locator('.sp-pin')
+                                assert pin.evaluate('''e=>getComputedStyle(e,'::before').backgroundImage.includes('image/webp') &&
+                                  getComputedStyle(e.querySelector('.sp-dial')).display==='none' && e.offsetHeight>=44''')
+                                if args.transitions:
+                                    box=pin.bounding_box()
+                                    tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+                                    tab.mouse.down()
+                                    tab.mouse.move(2,box['y']-30,steps=4)
+                                    tab.mouse.up()
+                                    assert tab.evaluate('lab.drop?.left===true && lab.drop.x===undefined') and pin.is_visible(),'拖动未吸附或误开菜单'
+                                pin.click()
+                                tab.locator('.sp-rail').wait_for()
+                            if page=='find':
+                                assert tab.locator('.stm-current-lane>button i:first-child').evaluate_all('''es=>es.length===5 &&
+                                  es.every(e=>getComputedStyle(e).backgroundImage!=='none' && getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')''')
                             if page=='right':
                                 check_header(tab)
                             if page in ('left-choices','right-choices') and args.transitions:

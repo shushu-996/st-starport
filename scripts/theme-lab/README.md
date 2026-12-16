@@ -36,7 +36,7 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 104 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 106 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
@@ -67,7 +67,7 @@ python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out 
 ```
 
 - `--transitions` 会在同一页切换配色、模拟按住按钮、改变可视高度和偏移、调整排版。头像用例包括旧版关闭标记、切换版式、来源变化、原图失败、旧缓存升级、并发去重和离屏加载。查报告里的 `pressed`、`palette`、`imageCache` 和 `photos`。
-- `paper-surfaces.js` 在测试浏览器读取计算样式。报告里的 `surfaceReview` 会列出相对纸面与墨色差距超过 5% 的底色。按面积、类名和状态核实，重点看条目、筛选、数值和按钮。开关、色板与遮罩按功能保留。图片、阴影和伪元素仍须看截图，颜色扫描不会替代人工检查。
+- `paper-surfaces.js` 在测试浏览器读取计算样式。报告里的 `surfaceReview` 会列出相对纸面与墨色差距超过 5% 的底色。新加的 `discs` 列出圆形底色，包括伪元素。复查 `compass`、`find` 和 `api-mvu` 时留意图标背后是否另有色块。按面积、类名和状态核实，重点看条目、筛选、数值和按钮。开关、色板与遮罩按功能保留。图片、阴影和伪元素仍须看截图，颜色扫描不会替代人工检查。
 - 高分屏比较用同一批有授权的头像、相同视口与像素倍率。对照 PNG 的实际宽度约等于视口宽度乘以 DPR。先看正常尺寸，再按屏幕原始像素查看。图像本身没有的细节无法靠放大恢复。
 
 | 检查面 | 必看的状态 |
