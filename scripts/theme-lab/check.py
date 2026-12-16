@@ -57,8 +57,8 @@ def run(args):
             return r.fulfill(body=data)
         if path=='https://preview.invalid/dist/style.css':
             return r.fulfill(body=css,content_type='text/css;charset=utf-8')
-        if path in ('https://preview.invalid/fonts/FufuCloudASoft.woff2','https://preview.invalid/fonts/FufuCloudInk.woff2'):
-            return r.fulfill(path=ROOT/'fonts'/path.split('/')[-1],content_type='font/woff2')
+        if path.partition('?')[0] in ('https://preview.invalid/fonts/FufuCloudASoft.woff2','https://preview.invalid/fonts/FufuCloudInk.woff2'):
+            return r.fulfill(path=ROOT/'fonts'/path.partition('?')[0].split('/')[-1],content_type='font/woff2')
         if path.startswith('https://preview.invalid/api/worldinfo/get'):
             return r.fulfill(json=world)
         if path.endswith('/characters/unavailable.png') or '/thumbnail?type=avatar&file=missing-thumb.png' in path:
@@ -108,7 +108,12 @@ def run(args):
                               const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
                         tab.evaluate('document.fonts.ready')
+                        entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
+                        if page in ('world-entry','paint-connect','paint-director','illust') and label=='fufu':
+                            assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
                         tab.screenshot(path=out/(title+'.png'))
+                        if page=='typography':
+                            tab.evaluate('lab.resetStudioTypo()')
                         if page=='shop-update':
                             exercise_store(tab)
                         if page=="custom-css":
@@ -204,7 +209,7 @@ def run(args):
                                 assert row.locator('[data-paper-field]:visible').count()==3, '猫爪后的楼数、Token 或时间缺失'
                                 if args.transitions and not args.mouse:
                                     check_transitions(tab,w,h)
-                                    check_reading_controls(tab)
+                                    check_reading_controls(tab,out/(title+'-bold.png'))
                                     check_keyboard(tab,w,h)
                             if page=='drawer':
                                 assert tab.locator('.stm-paper-module-art:visible').count()>15,'目录图标缺失'

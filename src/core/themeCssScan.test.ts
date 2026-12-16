@@ -95,6 +95,11 @@ describe('themeCssScan utilities', () => {
     expect(css).toContain('--stn-chat-line-height: 1.9 !important;');
     expect(css).toContain('.TH-streaming > div');
     expect(css).not.toContain('--stn-chat-letter-spacing');
+    expect(css).not.toContain('font-weight');
+    const bold = buildTypographyCss({ ...DEFAULT_TYPOGRAPHY, boldBody: true });
+    expect(bold).toContain('--stn-chat-font-weight: 700 !important;');
+    expect(bold).toContain('.TH-streaming');
+    expect(bold).not.toContain('font-size');
     expect(buildTypographyCss(DEFAULT_TYPOGRAPHY)).not.toContain('--stn-chat-');
   });
 

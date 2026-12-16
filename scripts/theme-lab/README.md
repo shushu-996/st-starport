@@ -36,7 +36,7 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 109 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 110 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"

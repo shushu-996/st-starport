@@ -1,3 +1,4 @@
+import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
 import { DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
@@ -380,6 +381,7 @@ export function FontsTypoPanel() {
     typo.lineHeight > 0 ||
     typo.paraGap >= 0 ||
     typo.letterSpacing > -10 ||
+    typo.boldBody ||
     typo.firstLineIndent ||
     typo.justifyText ||
     typo.uprightItalics ||
@@ -405,7 +407,7 @@ export function FontsTypoPanel() {
           <label class="stm-slider-item">
             <div class="stm-slider-head">
               <span>正文字号</span>
-              <b>{typo.fontSize >= 12 ? `${typo.fontSize}px` : '跟随主题'}</b>
+              <b>{typo.fontSize >= 12 ? `${typo.fontSize}px` : fufuReady.value ? '跟随主题 · 20px' : '跟随主题'}</b>
             </div>
             <input
               type="range"
@@ -484,6 +486,14 @@ export function FontsTypoPanel() {
         </div>
 
         <div class="stm-folder-pills" style={{ marginTop: '10px' }}>
+          <button
+            type="button"
+            class={`stm-pill ${typo.boldBody ? 'active' : ''}`}
+            aria-pressed={!!typo.boldBody}
+            onClick={() => updateStudioTypo({ boldBody: !typo.boldBody })}
+          >
+            <i class="fa-solid fa-bold" aria-hidden="true" /> 正文加粗：{typo.boldBody ? '开' : '关'}
+          </button>
           <button
             type="button"
             class={`stm-pill ${typo.firstLineIndent ? 'active' : ''}`}

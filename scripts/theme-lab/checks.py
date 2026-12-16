@@ -32,8 +32,16 @@ def set_size(tab,value):
     slider.evaluate("(s,v)=>{s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}))}",value)
     tab.wait_for_timeout(110)
 
-def check_reading_controls(tab):
-    tab.evaluate("""()=>{lab.readingControls();
+def check_reading_controls(tab, preview):
+    tab.evaluate('lab.resetStudioTypo();lab.readingControls()')
+    toggle=tab.locator('#lab-typography button').filter(has_text='正文加粗')
+    toggle.evaluate('b=>b.click()')
+    tab.wait_for_function("getComputedStyle(document.querySelector('#chat .mes_text')).fontWeight==='700'")
+    tab.evaluate('document.fonts.ready')
+    tab.screenshot(path=preview)
+    toggle.evaluate('b=>b.click()')
+    tab.wait_for_function("getComputedStyle(document.querySelector('#chat .mes_text')).fontWeight==='400'")
+    tab.evaluate("""()=>{
       const text=document.querySelector('#chat .mes_text');
       text.innerHTML='<p>正文 <q>引文</q> <em>强调</em></p><pre><code>example</code></pre>';
       const copy=document.createElement('div');copy.className='TH-streaming';
@@ -42,12 +50,24 @@ def check_reading_controls(tab):
     sizes="es=>es.map(e=>getComputedStyle(e).fontSize)"
     fixed=controls.evaluate_all(sizes)
     body=tab.locator('#chat .mes_text,#chat .mes_text :is(p,q,em),#chat .TH-streaming,#chat .TH-streaming>div,#chat .TH-streaming p')
-    for value,expected in [(21.5,'21.5px'),(24,'24px'),(13,'13px'),(11,'18px')]:
+    for value,expected in [(21.5,'21.5px'),(24,'24px'),(13,'13px'),(11,'20px')]:
         set_size(tab,value)
         actual=body.evaluate_all(sizes)
         assert len(actual)>=7 and set(actual)=={expected},'正文字号未响应 '+repr((value,actual))
         assert controls.evaluate_all(sizes)==fixed,'修改字号影响了输入框或楼层'
-    tab.evaluate('lab.resetStudioTypo()')
+    weights="es=>es.map(e=>getComputedStyle(e).fontWeight)"
+    other=tab.locator('#chat .mes_text code,#send_textarea,.stn-mes-meta [data-paper-field=number]')
+    initial=other.evaluate_all(weights)
+    for enabled in (True,False,True):
+        toggle.evaluate('b=>b.click()')
+        tab.wait_for_timeout(120)
+        assert toggle.get_attribute('aria-pressed')==str(enabled).lower(),repr(toggle.evaluate('b=>b.outerHTML'))
+        assert set(body.evaluate_all(weights))==({'700'} if enabled else {'400'}),repr(body.evaluate_all(weights))
+        assert other.evaluate_all(weights)==initial,'加粗影响了代码、输入框或楼层'
+    set_size(tab,21)
+    assert set(body.evaluate_all(weights))=={'700'} and set(body.evaluate_all(sizes))=={'21px'}
+    tab.locator('#lab-typography button').filter(has_text='恢复默认排版').evaluate('b=>b.click()')
+    assert set(body.evaluate_all(weights))=={'400'} and set(body.evaluate_all(sizes))=={'20px'},repr((body.evaluate_all(weights),body.evaluate_all(sizes)))
 
 def check_avatar_quality(tab):
     """Exercise the studio runtime and native image load/error events, not just CSS."""
@@ -330,6 +350,12 @@ def check_workbench(tab,page,w):
             assert managed.locator('.st-ps-manage-right textarea:visible').count(),'横屏详情没有载入'
         else:
             assert managed.locator('.is-expanded textarea:visible').count(),'未在条目下方展开编辑区'
+            assert managed.locator('.is-wb-3col:visible').first.evaluate('''row=>{
+                const order=row.querySelector('[aria-label=Order]').getBoundingClientRect();
+                const title=row.firstElementChild.getBoundingClientRect();
+                const editor=row.closest('.st-ps-inline-editor').getBoundingClientRect();
+                return editor.right-order.right>=8 && Math.abs((editor.right-order.right)-(title.left-editor.left))<2;
+            }'''),'世界书 Order 与标题留白不对称'
     if page not in ('world-select','presets'):
         assert managed.locator('.st-ps-tk-row[data-sub]').first.evaluate("""e=>{
           const s=getComputedStyle(e);return s.backgroundImage==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'}"""),'Token 数字背后仍有块状底色'

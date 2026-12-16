@@ -12,7 +12,7 @@ MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
 STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
         'voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
-        'custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
+        'typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
 CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
@@ -87,7 +87,12 @@ def memory_scene(tab,page):
 
 
 def studio_scene(tab,page):
-    if page=='custom-css':
+    if page=='typography':
+        tab.get_by_role('tab',name='样式调整',exact=True).click()
+        tab.get_by_role('tab',name='字体排版',exact=True).click()
+        tab.get_by_role('button',name='正文加粗：关').click()
+        tab.get_by_role('button',name='正文加粗：开').wait_for()
+    elif page=='custom-css':
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.locator('.stm-extra-css summary').click()
         tab.locator('.stm-extra-css textarea').fill('#chat .mes_text p {\n  line-height: 1.8 !important;\n}')

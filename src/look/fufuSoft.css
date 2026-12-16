@@ -1,8 +1,8 @@
-@font-face{font-family:FufuCloudASoft;src:url("../fonts/FufuCloudASoft.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:FufuCloudASoft;src:url("../fonts/FufuCloudASoft.woff2?v=254") format("woff2");font-weight:400;font-display:swap}
 /* The browser can hollow out dense glyphs when simulating bold on thinned
    outlines. Match regular text with the same cached source and fall through
    to the original family for bold glyphs outside the small ink subset. */
-@font-face{font-family:FufuCloudInk;src:url("../fonts/FufuCloudASoft.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:FufuCloudInk;src:url("../fonts/FufuCloudASoft.woff2?v=254") format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:FufuCloudInk;src:url("../fonts/FufuCloudInk.woff2") format("woff2");font-weight:600 900;font-display:swap}
 @media(max-width:1440px){
  html[data-stm-fufu] body.stn-shell.stn-compact,
@@ -14,9 +14,9 @@
     Never scale the composer, message controls, embedded cards or code. */
  html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat>.mes:not(.smallSysMes)>.mes_block{
   &>:is(.mes_text,.TH-streaming),&>.TH-streaming>div{
-   -webkit-text-stroke:0!important;font-weight:400!important;
+   -webkit-text-stroke:0!important;font-weight:var(--stn-chat-font-weight,400)!important;
    font-family:var(--ff-hand)!important;
-   font-size:var(--stn-chat-font-size,var(--fufu-text-size,18px))!important;
+   font-size:var(--stn-chat-font-size,var(--fufu-text-size,20px))!important;
    line-height:var(--stn-chat-line-height,1.68)!important;
    letter-spacing:var(--stn-chat-letter-spacing,.025em)!important;
   }

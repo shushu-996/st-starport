@@ -23,6 +23,7 @@ export interface TypographyConfig {
   scope: 'chat' | 'all';
   /** 首行缩进 2 字符（同时覆盖 <p> 与单换行 <br> 软分段） */
   firstLineIndent?: boolean;
+  boldBody?: boolean;
   /** 微信读书级中文两端对齐 */
   justifyText?: boolean;
   /** 将中文斜体（*心理/旁白*）转为端正正体防发虚 */
@@ -146,6 +147,7 @@ export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
   fontFamily: '',
   scope: 'chat',
   firstLineIndent: false,
+  boldBody: false,
   justifyText: false,
   uprightItalics: false,
   quoteDeco: 'none',
@@ -606,6 +608,12 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
     const props = typoDecls.map(decl => '--stn-chat-' + decl);
     rules.push(`#chat { ${props.join(' ')} }`);
     rules.push(`#chat ${body}, #chat ${body} :is(p, li) { ${typoDecls.join(' ')} }`);
+  }
+  if (cfg.boldBody) {
+    const text = '#chat .mes:not(.smallSysMes) .mes_block > :is(.mes_text, .TH-streaming, .TH-streaming > div)';
+    rules.push('#chat { --stn-chat-font-weight: 700 !important; }');
+    rules.push(`${text}, ${text} :is(p, li, q, em, span):not([class], [style*="font-weight"], pre *, code *, kbd *, samp *, details *, button *, table *, svg *, .stm-illust-mount *) { font-weight: 700 !important; }`);
+    rules.push(`${text} :where(pre, code, kbd, samp, details, table, .stm-illust-mount) { font-weight: 400; }`);
   }
   if (cfg.paraGap >= 0) {
     rules.push(`#chat .mes_text p + p { margin-top: ${cfg.paraGap}em !important; }`);

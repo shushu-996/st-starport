@@ -67,6 +67,10 @@
   & .stn-nav-phone:has(.stm-chat-id-group)::after{
    background:linear-gradient(color-mix(in srgb,var(--ff-paper-ink) 17%,transparent),color-mix(in srgb,var(--ff-paper-ink) 7%,transparent) 55%,transparent)!important
   }
+  /* A studio fold removes native padding. Restore it with the paper frame. */
+  & .stm-studio-fold > .stn-card-section:not(.stn-subsec):has(.stn-field,[data-stn-part="search-box"]){
+   padding:10px 11px!important;box-sizing:border-box;min-width:0
+  }
   & .sp-compass{--sp-hit:52px}
   /* Only mirror the peeking pose. The free compass always faces forward. */
   & .sp-compass:not(.is-free) .sp-pin:not([data-dragging])::before{

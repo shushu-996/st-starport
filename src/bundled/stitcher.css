@@ -5664,6 +5664,19 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
   gap: 6px;
 }
 
+/* Keep title, position and Order within their own tracks at every width. */
+.st-ps-flat-manage .st-ps-editor-row.is-wb-3col > * {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+}
+
+.st-ps-flat-manage .st-ps-editor-row.is-wb-3col > .st-ps-order-input {
+  padding-inline: 3px !important;
+  text-align: center;
+}
+
 .st-ps-wb-atd-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
