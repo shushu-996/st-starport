@@ -1,0 +1,94 @@
+/* Density follows the space in the desktop shell. Keep drawer geometry, the
+   reading pane, and any explicit menu text size under their own controls. */
+body.stn-shell:not(.stn-compact) {
+  --desk-label:clamp(15px,calc(12px + .25vw),18px);
+  --desk-tool:clamp(13px,calc(10px + .25vw),16px);
+  --desk-note:clamp(12px,calc(9px + .22vw),14px);
+  --desk-window:min(calc(100dvw - 80px),clamp(1320px,76vw,1840px));
+  --desk-height:min(91dvh,1360px);
+  --desk-card:clamp(190px,9vw,260px);
+  --stn-nav-h:clamp(48px,3vw,62px);
+  &:not(.stn-shell-lcollapsed){--stn-L:clamp(260px,calc(145px + 9.6vw),410px)}
+  & .stm-left-head {gap:4px}
+  & .stm-left-head-acts,& .stn-left-brand .stm-brand {flex:none;white-space:nowrap}
+  & .stn-left-brand .stm-shell-ver {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  & .stn-left :is(.stm-left-nav-label,.stn-recent-name,.stm-left-sec-title){font-size:var(--desk-label)}
+  & .stn-left :is(.stm-topbar-tile-lbl,.stm-ext-mini-pill,.stn-foot-btn,.stm-left-mode-pills button,.stm-gacha-chip,.stm-left-search input){font-size:var(--desk-tool)}
+  & .stn-left :is(.stn-recent-time,.stn-recent-preview,.stm-left-nav-count,.stm-shell-ver,.stn-recent-group h4){font-size:var(--desk-note)}
+  & .stm-ext-mini-pill {height:auto;min-height:28px;max-width:100%}
+  & .stm-ext-mini-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & .stn-left .stm-topbar-tile-ico{font-size:clamp(16px,1vw,22px)}
+  & .stn-left .stn-recent-avatar{width:clamp(36px,2vw,52px);height:auto;aspect-ratio:1}
+  & .stn-nav :is(.stn-stat,.stn-gbtn){font-size:var(--desk-tool)}
+  & .stn-nav .stn-nav-name{font-size:var(--desk-label)}
+
+  /* The shelf's title, filters and tools start together even on very wide screens. */
+  & .stn-home-gallery {
+    container:bookshelf / inline-size;
+    & .stm-home-title-row{align-items:center;gap:12px}
+    & .stm-home-title-row .stn-home-actions{margin:0;order:1}
+    & .stm-home-quick-tabs{overflow-x:auto;max-width:100%;scrollbar-width:thin}
+    & .stm-home-quick-tabs button{white-space:nowrap}
+    & .stm-group-track{flex:0 1 auto}
+    & .stm-home-toolbar{justify-content:flex-start;gap:12px 18px}
+    & .stm-home-search{margin:0;max-width:100%}
+    & .stn-home-tools{max-width:100%;flex-wrap:wrap}
+    & .stm-home-head :is(.stn-home-btn,.stm-home-quick-tabs button,.stm-home-search input,.stn-home-select,.stm-group-rail button,.stn-home-picker-text){font-size:var(--desk-tool)}
+    & .stm-home-head :is(.stm-home-quick-tabs button,.stn-home-btn,.stn-home-select,.stm-group-rail button){min-height:2.25em}
+    & .stm-home-head small{font-size:var(--desk-note)}
+    & .stn-home-grid:not(.list){grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--desk-card)),1fr))}
+    & .stn-hcard-name{font-size:max(16px,var(--desk-label))}
+    & :is(.stn-hcard-meta,.stn-hcard-tags,.stn-hcard-note){font-size:var(--desk-note)}
+  }
+  /* Keep the expand button and temporary-chat title when present. */
+  &.stn-home:not(.stn-shell-lcollapsed):has(.stm-nav-home .stm-home-crumb:empty):not(:has(.stm-nav-home :is(button,.stn-nav-progress))) {
+    & .stm-nav-home{display:none}
+    & .stn-home-gallery{top:0;height:100dvh}
+  }
+
+  & .stn-sheet.stn-scope:has(.stm-atlas-rail):not(.stm-sheet-standalone,.stn-wardrobe-resizable){
+    width:var(--desk-window);height:var(--desk-height);max-height:var(--desk-height)
+  }
+  & .stn-sheet-rail.stm-atlas-rail{
+    width:clamp(152px,10vw,222px);
+    & .stm-rail-group-title{font-size:var(--desk-note)}
+    & button{font-size:var(--desk-tool);min-height:clamp(36px,3.8vh,48px);height:auto}
+    & button i{font-size:var(--desk-tool)}
+  }
+  & .stn-sheet-body {
+    & :is(.stm-scope-tabs.stn-scope-seg,.stm-resource-tabs){align-self:flex-start;width:fit-content;max-width:100%;overflow-x:auto}
+    & .stm-scope-tabs.stn-scope-seg button{flex:0 0 auto;min-height:34px;padding-inline:1em}
+    & .stm-rsp-filter-row:not(.stm-looks-segments){justify-content:flex-start;gap:14px}
+    & :is([data-stn-part=search-box],input[data-stn-part=search]:not([data-stn-part=search-box]>input),.stm-studio-search,.stn-ct-quick-search,.stm-catmgr-search,.mem-find,.st-ps-flat-search,.stm-nb-search){
+      max-width:min(100%,clamp(360px,28vw,460px))
+    }
+    & :is(.stn-ct-table,.stn-navrow-title,.stn-card-section-title,.stm-lib-card-title,.stm-rsp-row-title,.stn-field-label,.stn-check-text>span,.stm-api-v5-info>b,.st-ps-row-title,.st-ps-group-title,.st-pw-item-name,.stm-mem-card-title>span){font-size:var(--desk-label)}
+    & :is(.stn-ct-table th,.stn-ct-messages,.stn-ct-pill,.stn-ct-add,.stn-btn,.stn-navrow-sub,.stn-card-section-hint,.stm-rsp-btn,.stm-scope-tabs button,.stm-resource-tabs button,.stn-input,.stn-ct-trigger,.stm-group-rail button,.stn-ct-link,.stn-tabs button,.stn-switch-text>span){font-size:var(--desk-tool)}
+    & :is(.stn-ct-th-g,.stn-field-hint,.stn-check-text small,.stn-tag,.stn-ct-count,.stm-rsp-muted-sm,.stm-group-rail button small){font-size:var(--desk-note)}
+    & .stn-ct-table :is(th,td){vertical-align:middle;padding-block:clamp(9px,1vh,14px)}
+    & .stn-ct-avatar{width:clamp(32px,1.8vw,46px);height:auto;aspect-ratio:1}
+    & .stn-ct-th-g{margin-top:.2em}
+    & .stn-ct-scan{font-size:var(--desk-note)}
+    & .stn-navrow-img{width:clamp(30px,1.65vw,42px);height:auto;aspect-ratio:1}
+    & .stm-rsp-scope-seg button {font-size:var(--desk-tool)!important}
+  }
+  /* The preset and character pickers share the same row component. Preserve
+     keyboard order and the full-width paging button below the last row. */
+  @container (min-width: 920px){
+    & .stn-sheet-body .stn-page:has(>.stm-scope-tabs) .stn-card-section:has(>.stn-navrow + .stn-navrow){
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;row-gap:0;
+      & > :not(.stn-navrow){grid-column:1/-1;margin-block-end:12px}
+      & > .stn-navrow{min-width:0;margin:0!important;width:100%;padding-block:12px}
+      & > .stn-navrow:nth-child(2 of .stn-navrow)::before{content:none}
+    }
+  }
+}
+
+@media(min-width:1001px) and (max-width:1280px){
+  body.stn-shell:not(.stn-compact) {
+    & .stm-left-head{padding-inline:8px 4px}
+    & .stn-left-brand{gap:3px}
+    & .stn-left-brand .stm-shell-ver{font-size:10px;padding-inline:3px}
+    & .stn-left .stn-foot-btn{padding-inline:3px;white-space:nowrap}
+  }
+}

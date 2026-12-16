@@ -90,3 +90,73 @@ def check_desktop_shelf(tab, photo):
     tab.screenshot(path=photo('-multi'))
     toggle.click()
     assert not grid.locator('.stn-hcard.selected').count()
+
+
+def check_workspace(tab, page, paper, transitions, photo):
+    """Measure the same desktop components under host and paper styles."""
+    state=tab.evaluate("""()=>{
+      const q=s=>document.querySelector(s), box=s=>q(s)?.getBoundingClientRect();
+      const out={};
+      if(q('.stn-left')){
+        const brand=q('.stm-brand>span:last-child'),r=new Range();
+        r.selectNodeContents(brand);
+        const icons=[...document.querySelectorAll('.stm-ext-mini-pill:not([data-side-id]) i')];
+        out.left=box('.stn-left').width;
+        out.brandLines=r.getClientRects().length;
+        out.version=box('.stm-shell-ver')?.width||0;
+        out.drawn=icons.filter(e=>e.offsetWidth && getComputedStyle(e).backgroundImage!=='none').length;
+      }
+      if(q('.stm-home-head')){
+        const gap=(a,b)=>box(a).top>box(b).bottom-2?0:box(a).left-box(b).right;
+        out.actions=gap('.stn-home-actions','.stm-home-quick-tabs');
+        out.tools=gap('.stn-home-tools','.stm-home-search');
+        out.header=box('.stn-home-gallery').top;
+        out.art=['.stm-home-head','.stm-home-title-row h1'].some(s=>getComputedStyle(q(s),'::after').backgroundImage!=='none');
+        out.sticker=Math.max(0,...[...document.querySelectorAll('.stn-hcard-text')].slice(0,8)
+          .map(e=>parseFloat(getComputedStyle(e,'::after').width)||0));
+      }
+      if(q('.stm-atlas-rail')){
+        out.sheet=box('.stn-sheet').width;
+        out.railFont=parseFloat(getComputedStyle(q('.stm-atlas-rail button')).fontSize);
+        out.focus=[...document.querySelectorAll('.stn-sheet-body [data-stn-part=search]')].filter(e=>e.offsetWidth>501).map(e=>[e.className,e.offsetWidth]);
+      }
+      if(q('.stm-scope-tabs'))out.scope=box('.stm-scope-tabs').width;
+      return out;
+    }""")
+    if 'left' in state:
+        assert state['brandLines']==1 and state['version']>30, state
+        if paper:
+            assert state['drawn']==4, state
+        if tab.viewport_size['width']>=2400:
+            assert state['left']>=360, state
+    if page=='shelf':
+        assert state['header']<1 and max(state['tools'],state['actions'])<40, state
+        if paper:
+            assert state['art'] and state['sticker']>=60, state
+    if 'sheet' in state and tab.viewport_size['width']>=1920:
+        assert state['sheet']>1400 and state['railFont']>=14, state
+    if 'scope' in state:
+        assert state['scope']<620, state
+    if page in ('regex-cards','regex-presets','scripts-list'):
+        assert not state.get('focus'), state
+    if page=='cards' and tab.locator('.stn-ct-scroll').count():
+        table=tab.locator('.stn-ct-scroll').first
+        state['table']=table.evaluate("""el=>{
+          const cells=[...el.querySelectorAll('thead th,tbody tr:not(.current):nth-child(-n+4) td:is(:first-child,:last-child)')];
+          return {pinned:cells.every(e=>lab.paperSurface(e)),count:cells.length,
+            x:el.scrollWidth-el.clientWidth,y:el.scrollHeight-el.clientHeight,rank:!!el.querySelector('.stn-ct-messages')};
+        }""")
+        t=state['table']
+        assert t['count']>8 and t['rank'] and (not paper or t['pinned']), state
+        if transitions:
+            table.evaluate("e=>e.scrollTo(e.scrollWidth/2,260)")
+            tab.wait_for_timeout(140)
+            assert table.evaluate("""e=>{
+              const header=e.querySelector('thead'),rect=e.getBoundingClientRect(),last=header.querySelector('th:last-child');
+              return Math.abs(header.getBoundingClientRect().top-rect.top)<2 &&
+               Math.abs(header.querySelector('th').getBoundingClientRect().left-rect.left)<2 &&
+               Math.abs(last.getBoundingClientRect().right-rect.left-e.clientWidth)<2;
+            }"""),state
+            tab.screenshot(path=photo('-scroll'))
+            table.evaluate('e=>e.scrollTo(0,0)')
+    return state

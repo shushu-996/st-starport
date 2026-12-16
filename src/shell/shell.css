@@ -3159,12 +3159,12 @@ body.stn-shell .stn-nav.stm-nav-home {
   }
   .stn-sheet.stn-wardrobe-resizable:not([style*="--stn-wardrobe-width:"]) {
     left: 50dvw;
-    width: min(1320px, calc(100dvw - 96px));
+    width: var(--desk-window, min(1320px, calc(100dvw - 96px)));
     translate: -50% 0;
   }
   .stn-sheet.stn-wardrobe-resizable:not([style*="--stn-wardrobe-height:"]) {
     top: 50dvh;
-    height: min(90dvh, 1040px);
+    height: var(--desk-height, min(90dvh, 1040px));
     transform: translateY(-50%);
   }
   .stn-wardrobe-resize-edge {

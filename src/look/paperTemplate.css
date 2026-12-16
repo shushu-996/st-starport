@@ -125,6 +125,19 @@
   & :is(.stn-menu-portal,.stm-hub-switch-popover,.stm-current-sheet,.stm-current.is-child) :is(.stn-menu-t small,.stn-menu-head,small,.stn-card-section-hint,.stn-fold-sum:not(.warn,.ok)){
    color:var(--page-sub)!important;opacity:1
   }
+  /* Sticky cells need opaque paper so a scrolled value cannot show through.
+     Keep the base colour available separately for edge gradients. */
+  & .stn-ct-table :is(th,td:first-child,td:last-child),
+  & :is(.stn-ct-ranked,.stn-ct-scan,.stn-selbar,.stn-manage-bar,.stm-org-topbar,.stm-org-bottombar,.stm-api-v5-selection,.stm-rsp-batch-dock){
+   background:var(--page-paper);color:var(--page-ink)
+  }
+  & .stn-hcard-tag.stm-hcard-folder{background:none!important;color:var(--page-accent)!important}
+  & .stn-ct-table tr.current td,& .stn-ct-ranked:has(.current){background:var(--page-wash)}
+  & .stn-ct-table :is(th,td){border-color:var(--page-rule)}
+  & .stn-ct-table :is(.stn-more-trigger,.stn-ct-messages):is(:hover,[aria-expanded=true]){
+   background:none;color:var(--page-accent)
+  }
+  & .stn-ct-table .stn-more-trigger:is(:hover,[aria-expanded=true]) .stn-ct-name{background:var(--page-highlight)}
   & .stn-menu-opt:not(:disabled){color:var(--page-ink)}
   /* Small pickers and nested sheets use the same selection cue as the
      current-theme card. Keep the paper continuous under the list. */

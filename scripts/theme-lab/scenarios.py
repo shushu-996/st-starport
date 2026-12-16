@@ -164,7 +164,7 @@ def studio_scene(tab,page):
     elif page in ('theme-controls','theme-layout'):
         tab.get_by_role('tab',name='布局设置' if page=='theme-layout' else '样式调整',exact=True).click()
     elif page=='scripts-list':
-        tab.locator('.stm-sheet-dock-host button:visible').nth(1).click()
+        tab.locator('.stm-scope-tabs button:visible').nth(1).click()
     else:
         i={'voice-library':1,'voice-options':3,'paint-connect':1,'paint-director':2}[page]
         tab.locator('.stm-sheet-dock-host button:visible').nth(i).click()

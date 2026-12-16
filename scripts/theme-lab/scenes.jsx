@@ -44,7 +44,8 @@ const c=ctx(), root=document.querySelector('#stn-shell-root');
 loaded.openai={openai_setting_names:{'日常叙事':0},openai_settings:c.getPresetManager().getPresetList().presets,oai_settings:c.chatCompletionSettings};
 loaded.worldInfo={loadWorldInfo:c.loadWorldInfo,world_names:['海边小镇'],selected_world_info:['海边小镇']};
 loaded.personas={user_avatar:'example.png'};
-loaded.extensions={extension_settings:c.extensionSettings};
+loaded.extensions={extension_settings:c.extensionSettings,extensionNames:['third-party/st-starport'],
+  getExtensionManifest:()=>({version:'3.5.12-test.268',generate_interceptor:'stmThinkInterceptor'})};
 stThemes.value=c.themes.list();
 lookOn.value=false;
 settings().shellEnabled=shellOn.value=shellActive.value=true;
@@ -182,6 +183,25 @@ window.lab = {
       }};
     }
     const draw=key==='gacha';
+    if(!compact.value && ['cards','shelf','regex-cards'].includes(detail)){
+      // Include a version badge, tags, folders and enough rows for sticky columns.
+      const seed=c.characters.slice();
+      const folders=['海边小镇','长篇故事','夏日来信','沿途风景'];
+      settings().charFolders=folders;
+      settings().cards={};
+      c.tags=[{id:'t1',name:'旅行'},{id:'t2',name:'日常'}];
+      c.characters=Array.from({length:204},(_,i)=>{
+        const item=seed[i%seed.length],avatar=i+'.png',name=item.name+(i>7?' '+i:'');
+        if(i%4===0)c.tagMap[avatar]=['t1','t2'];
+        if(i<4)settings().cards[avatar]={cardName:name,notes:'',links:[],extensions:[],folders:[folders[i]]};
+        return {...item,avatar,name,date_last_chat:i>=198?0:Date.now()-i*86400000,fav:i===0};
+      });
+    }
+    if(!compact.value && detail==='cards'){
+      const totals=c.characters.map((ch,i)=>[ch.avatar,{lastChat:ch.date_last_chat,total:Math.ceil(10598/(1+i*.6))}]);
+      c.accountStorage={getItem:key=>key==='stn-card-floors-v1'?JSON.stringify(totals):null,setItem:()=>{}};
+      localStorage.setItem('stn-ct-sort','most');
+    }
     if(draw) {
       localStorage.setItem('stm-fate-mode','trio');
       const originals=c.characters.slice();

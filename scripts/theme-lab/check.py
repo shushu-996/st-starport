@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 from notices import luker_files, show_deck, check_deck
 from gallery import write_gallery
-from desktop import check_desktop, check_desktop_shelf
+from desktop import check_desktop, check_desktop_shelf, check_workspace
 from shop_test import install_store,show_store,exercise_store
 from controls import check_host_dialog, check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
@@ -162,6 +162,8 @@ def run(args):
                         if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
                         tab.screenshot(path=photo())
+                        if not compact and args.mouse and (desk or label=='native') and (page in MODULES or page in ('shelf','desktop','regex-cards','regex-presets','scripts-list')):
+                            entry['workspace']=check_workspace(tab,page,desk,args.transitions,photo)
                         if desk and page=='desktop':
                             entry['desktop']=check_desktop(tab,args.transitions,photo)
                         if desk and page=='shelf' and args.transitions:

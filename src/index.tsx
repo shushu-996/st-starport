@@ -22,6 +22,7 @@ import './ui/personaWeaver.css';
 import './ui/starmem.css';
 import './ui/studioMobile.css';
 // Load the shared template independently of the pet controller. Keep the cascade explicit.
+import './shell/desktop.css';
 import './look/fufuSurfaces.css';
 import './look/paperTemplate.css';
 import './look/paperLayout.css';
