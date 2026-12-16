@@ -1,3 +1,4 @@
+import { AppearanceFold } from './AppearanceFold';
 import { SearchField } from '../SearchField';
 import { themeGroupState, toggleThemeGroup } from '../../core/themeGroupPick';
 import './ThemeGroupPick.css';
@@ -2201,20 +2202,13 @@ export function ChatBackgroundSection() {
   };
 
   return (
-    <div class="stm-bg-section-wrap">
-      <section class="stm-flat-card">
-        <div class="stm-lib-card-head">
-          <div class="stm-lib-card-title-wrap">
-            <h3 class="stm-lib-card-title">聊天背景图</h3>
-            <span class="stm-lib-card-count">{allItems.length} 张</span>
-          </div>
-          {allItems.length > 0 && (
-            <button type="button" class="stm-text-btn" onClick={() => setGalleryOpen(true)}>
-              全部 {allItems.length} 张 ›
-            </button>
-          )}
-        </div>
-
+    <div class="stm-bg-section-wrap stm-studio-stack">
+      <AppearanceFold id="chatBackground" className="stm-flat-card" title="聊天背景图" summary={allItems.length + ' 张'}
+        actions={allItems.length > 0 && (
+          <button type="button" class="stm-text-btn" onClick={() => setGalleryOpen(true)}>
+            全部 {allItems.length} 张 ›
+          </button>
+        )}>
         <div class="stm-bg-hero">
           <div class="stm-bg-hero-thumb">
             {cur.thumb ? (
@@ -2270,10 +2264,10 @@ export function ChatBackgroundSection() {
           </div>
         )}
 
-        <div class="stm-bg-shade-divider">
-          <BgShadeRow />
-        </div>
-      </section>
+      </AppearanceFold>
+      <AppearanceFold id="shade" className="stm-flat-card" title="背景遮罩">
+        <BgShadeRow />
+      </AppearanceFold>
 
       <FullScreenBgGallery
         open={galleryOpen}

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.299.js",
-  "css": "dist/style-3.6.0-test.299.css",
+  "js": "dist/entry-3.6.0-test.300.js",
+  "css": "dist/style-3.6.0-test.300.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.299",
+  "version": "3.6.0-test.300",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "调色和字体排版支持手写 HEX、RGB 色号。点试读段落选择正文、旁白或对白，拖动调色板实时预览。宽面板左右对照，窄面板上下排列。酒馆主题颜色新增段落试色入口。"
+  "stn_whats_new": "样式调整的调色、字体排版、材质效果、背景与换图支持分区折叠。首次默认收起，点标题单独开合，或一键展开、收起当前页。开合状态保存在本机。"
 }

@@ -734,13 +734,13 @@ def check_fold(tab,busy):
 
 def check_reading_numbers(tab,preview):
     # Pointer events cover mouse and touch. Other controls must leave the
-    # panel opaque, including controls that open a native colour picker.
+    # panel opaque, including the inline color spectrum and hex fields.
     assert tab.evaluate("""()=>{
       const root=document.documentElement, peeking=()=>root.classList.contains('stm-slider-peeking');
-      const inputs=document.querySelectorAll('.stm-studio-stack input:is([type=range],[type=color])');
+      const inputs=document.querySelectorAll('.stm-studio-stack input:is([type=range],[type=color],.stm-color-code)');
       const size=document.querySelector('[aria-label=正文字号滑杆]');
       const fire=(el,type,id=1)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:id,isPrimary:true,pointerType:'touch'}));
-      if(!size||inputs.length<8)return false;
+      if(!size||inputs.length<10||document.querySelectorAll('.stm-studio-stack .stm-color-code').length!==3)return false;
       for(const input of inputs){
         fire(input,'pointerdown');
         const during=peeking();
@@ -915,3 +915,46 @@ def check_host_dialog(tab,touch,preview):
     assert not modal.count() and field.input_value()=='120' and field.evaluate('e=>e===document.activeElement')
     popup.get_by_role('button',name='取消').click()
     assert not popup.count() and not modal.count(),'取消后还留有选择器或父弹窗'
+
+
+def check_appearance_folds(tab, photo):
+    page = tab.locator('.stm-looks-subpage')
+    def switch(name):
+        page.get_by_role('tab', name=name, exact=True).click()
+    def opened():
+        return page.locator('details[data-studio-fold][open]').evaluate_all('els=>els.map(e=>e.dataset.studioFold)')
+    def toggle(key):
+        page.locator(f'[data-studio-fold="{key}"] > summary').click()
+    def all_folds(want):
+        page.get_by_role('button', name='全部展开' if want else '全部收起', exact=True).click()
+        assert len(opened()) == (page.locator('details[data-studio-fold]').count() if want else 0)
+    all_folds(False)
+    toggle('ink')
+    toggle('accent')
+    assert opened()==['ink','accent']
+    toggle('ink')
+    assert opened()==['accent']
+    switch('字体排版')
+    all_folds(False)
+    tab.screenshot(path=photo('-folds'))
+    toggle('type')
+    toggle('fonts')
+    page.get_by_role('button',name='网络字体',exact=True).click()
+    draft=page.locator('.stm-font-web input[type=url]')
+    draft.fill('https://example.invalid/draft')
+    toggle('fonts')
+    assert opened()==['type']
+    toggle('fonts')
+    assert draft.input_value()=='https://example.invalid/draft'
+    switch('调色')
+    assert opened()==['accent']
+    all_folds(True)
+    all_folds(False)
+    for name in ['材质效果','背景与换图']:
+        switch(name)
+        all_folds(True)
+        all_folds(False)
+    switch('字体排版')
+    assert opened()==['type','fonts']
+    all_folds(False)
+    switch('调色')

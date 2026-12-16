@@ -40,6 +40,7 @@ def set_size(tab,value):
 
 def check_reading_controls(tab, preview):
     tab.evaluate('lab.resetStudioTypo();lab.readingControls()')
+    tab.locator('#lab-typography [data-studio-fold=type]').evaluate('el=>el.open=true')
     toggle=tab.locator('#lab-typography button').filter(has_text='正文加粗')
     toggle.evaluate('b=>b.click()')
     tab.wait_for_function("getComputedStyle(document.querySelector('#chat .mes_text')).fontWeight==='700'")
@@ -98,6 +99,7 @@ def check_body_layout(tab):
       const copy=document.createElement('div');copy.className='TH-streaming';
       copy.innerHTML='<div><p>正在回复</p></div>';text.after(copy);
     }""")
+    tab.locator('#lab-typography [data-studio-fold=layout]').evaluate('el=>el.open=true')
     panel=tab.locator('#lab-typography .stm-body-layout')
     def pick(group,name):
         panel.locator('[aria-label="'+group+'"] button').filter(has_text=name).evaluate('e=>e.click()')

@@ -1,7 +1,8 @@
+import { AppearanceFold } from './AppearanceFold';
 import { useState } from 'preact/hooks';
 import { readExtra, saveExtra } from '../../look/themeExtras';
 
-export function ThemeCssEditor({id,name}:{id:string;name:string}) {
+export function ThemeCssEditor({id,name,tab}:{id:string;name:string;tab:string}) {
   const saved=readExtra(id);
   const [draft,setDraft]=useState(saved.css);
   const [message,setMessage]=useState('');
@@ -10,8 +11,8 @@ export function ThemeCssEditor({id,name}:{id:string;name:string}) {
     saveExtra(id,draft,true);
     setMessage(draft.trim()?'已保存并应用':'已移除附加样式');
   }
-  return <details class="stm-flat-card stm-extra-css">
-    <summary>自定义 CSS <small>{dirty?'待保存':saved.enabled?'已启用':saved.css?'已暂停':'未设置'}</small></summary>
+  return <AppearanceFold id={'css.'+tab} className="stm-flat-card stm-extra-css" title="自定义 CSS"
+    summary={dirty?'待保存':saved.enabled?'已启用':saved.css?'已暂停':'未设置'}>
     <p>仅对「{name}」生效，保留原主题。清空后保存可移除附加样式。</p>
     <textarea aria-label="自定义 CSS" class="text_pole" value={draft} rows={8}
       spellcheck={false} autoCapitalize="off" autoComplete="off" dir="ltr"
@@ -26,5 +27,5 @@ export function ThemeCssEditor({id,name}:{id:string;name:string}) {
       <button type="button" class="stn-btn stn-btn-primary" disabled={!dirty} onClick={commit}>保存并应用</button>
     </div>
     <small role="status">{message}</small>
-  </details>;
+  </AppearanceFold>;
 }

@@ -115,16 +115,22 @@ def studio_scene(tab,page):
         tab.evaluate('lab.sampleFonts()')
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.get_by_role('tab',name='字体排版',exact=True).click()
+        if not tab.locator('[data-studio-fold=fonts][open]').count():
+            tab.locator('[data-studio-fold=fonts] > summary').click()
         tab.locator('.stm-font-library').evaluate("e=>e.closest('section').scrollIntoView({block:'start'})")
     elif page=='typography':
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.get_by_role('tab',name='字体排版',exact=True).click()
+        for key in ('type','layout'):
+            if not tab.locator(f'[data-studio-fold={key}][open]').count():
+                tab.locator(f'[data-studio-fold={key}] > summary').click()
         tab.get_by_role('button',name='正文加粗：关').click()
         tab.get_by_role('button',name='正文加粗：开').wait_for()
         tab.locator('.stm-reading-grid').evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
     elif page=='custom-css':
         tab.get_by_role('tab',name='样式调整',exact=True).click()
-        tab.locator('.stm-extra-css summary').click()
+        if not tab.locator('.stm-extra-css[open]').count():
+            tab.locator('.stm-extra-css summary').click()
         tab.locator('.stm-extra-css textarea').fill('#chat .mes_text p {\n  line-height: 1.8 !important;\n}')
     elif page=='api-mvu':
         tab.get_by_role('tab',name='MVU 副 API',exact=True).click()

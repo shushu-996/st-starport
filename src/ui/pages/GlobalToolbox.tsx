@@ -1,3 +1,4 @@
+import { AppearanceFoldActions } from './AppearanceFold';
 import { isIosTrt } from '../browserFullscreen';
 import { extraKey } from '../../look/themeExtras';
 import { ThemeCssEditor } from './ThemeCssEditor';
@@ -1912,7 +1913,7 @@ function LooksPage() {
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
       <BuiltInLooksPicker />
-      <InkGallery paper={fufuActive.value}/>
+      <InkGallery paper={fufuActive.value} library/>
       {fufuActive.value && <CheckRow label="流畅模式"
         detail="关闭纸纹，减少阴影和动效，保留配色、插画和猫咪。仅在本机生效。"
         checked={smoothPaper.value} onChange={on=>setSmoothPaper(document,on)} />}
@@ -2077,6 +2078,7 @@ function LooksPage() {
             </div>
           </div>
 
+          <AppearanceFoldActions />
           {styleTab === 'palette' && (
             <div class="stm-looks-section-stack">
               <ReadingPalette />
@@ -2084,19 +2086,13 @@ function LooksPage() {
             </div>
           )}
 
-          <ThemeCssEditor key={extraKey()} id={extraKey()} name={builtIn ? curLook.label : cur || '酒馆默认'}/>
+          <ThemeCssEditor key={extraKey()} tab={styleTab} id={extraKey()} name={builtIn ? curLook.label : cur || '酒馆默认'}/>
           {styleTab === 'typo' && <FontsTypoPanel />}
           {styleTab === 'material' && <MaterialLabPanel />}
           {styleTab === 'bg_cover' && (
             <div class="stm-looks-section-stack">
               <ChatBackgroundSection />
-              <div class="stm-covers-group-wrap">
-                <div class="stm-covers-group-note">
-                  <strong>第三方主题 CSS 插图替换 & 装饰文案</strong>
-                  <small>仅作用于第三方主题 CSS 中的 url(...) 装饰插图，与上方酒馆聊天背景图相互独立。</small>
-                </div>
-                <CoversAndTextsPanel />
-              </div>
+              {!builtIn && <CoversAndTextsPanel />}
             </div>
           )}
         </div>

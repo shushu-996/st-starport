@@ -1,3 +1,4 @@
+import { AppearanceFold } from './AppearanceFold';
 import { ColorCodeField } from './ColorCodeField';
 import { parseColorCode } from '../../core/colorCode';
 import { ReadingInkPanel, resetPalette } from './ReadingPalette';
@@ -501,7 +502,7 @@ function BodyLayout() {
   ] as const;
   const reset = () => updateStudioTypo({bodyLeft:undefined,bodyRight:undefined});
   return (
-    <Section title="正文位置" hint="调整整块正文在消息中的位置。满屏会用足可用宽度，保留主题外框。"
+    <AppearanceFold id="layout" title="正文位置" hint="调整整块正文在消息中的位置。满屏会用足可用宽度，保留主题外框。"
       actions={<button type="button" class="stm-ghost-pill" disabled={!insets} onClick={reset}>跟随主题</button>}>
       <div class="stm-body-layout">
         <div class="stm-rsp-scope-seg stm-body-options" data-stn-part="segments" role="group" aria-label="正文位置">
@@ -543,7 +544,7 @@ function BodyLayout() {
             onClick={() => updateStudioTypo({bodyAlign:id === 'justify' ? undefined : id,justifyText:id === 'justify'})}>{label}</button>)}
         </div>
       </div>
-    </Section>
+    </AppearanceFold>
   );
 }
 
@@ -577,8 +578,8 @@ export function FontsTypoPanel() {
 
   return (
     <div class="stm-studio-stack">
-      <Section
-        title="字号与排版"
+      <AppearanceFold id="type"
+        title="字号与排版" summary={typo.fontSize ? typo.fontSize + " px" : "跟随主题"}
         hint={`正在调整${compact.value ? '手机和平板' : '电脑'}字号，切换布局时自动切换字号。间距等排版设置共用。` +
           (paperLayout.value
             ? `思维链跟随正文。菜单字号控制书架、侧栏、聊天信息和工具面板，清空后跟随正文（最高 ${readingControlSpec('menuFontSize', compact.value).max}px）。`
@@ -621,12 +622,16 @@ export function FontsTypoPanel() {
             <i class="fa-solid fa-font" aria-hidden="true" /> 斜体转端正汉字：{typo.uprightItalics ? '开' : '关'}
           </button>
         </div>
-      </Section>
+      </AppearanceFold>
 
       <BodyLayout />
 
-      <Section
-        title="对话与内心「重点字装饰配方」"
+      <AppearanceFold id="fontInk" title="文字颜色与段落试读">
+        <ReadingInkPanel />
+      </AppearanceFold>
+
+      <AppearanceFold id="decorations"
+        title="对白与旁白装饰"
         hint="无需更换主题即可给引号对话（“…”）与内心旁白（*…*）叠加半截荧光笔、细虚线、波浪线或柔雾底框，或一键套用深/浅底经典书卷配方。"
         actions={(typo.customBodyColor || typo.customQuoteColor || typo.customEmColor || (typo.quoteDeco && typo.quoteDeco !== 'none') || (typo.emDeco && typo.emDeco !== 'none')) ? (
           <button
@@ -656,7 +661,6 @@ export function FontsTypoPanel() {
           })}
         </div>
 
-        <ReadingInkPanel />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
           <div class="stm-folder-pills">
@@ -686,9 +690,9 @@ export function FontsTypoPanel() {
             ))}
           </div>
         </div>
-      </Section>
+      </AppearanceFold>
 
-      <Section title="自定义字体库" bookmark>
+      <AppearanceFold id="fonts" title="自定义字体库" summary={fonts.find(f => f.id === curFont)?.name || "跟随主题"} bookmark>
         <div class="stm-font-library">
           <div class="stm-font-pair stm-font-scope" data-stn-part="segments" role="group" aria-label="字体作用范围">
             {(['chat', 'all'] as const).map(scope => (
@@ -774,7 +778,7 @@ export function FontsTypoPanel() {
           )}
           <small class="stn-muted">排版和字体自动同步到酒馆。上传超限时，字体只保存在当前浏览器。</small>
         </div>
-      </Section>
+      </AppearanceFold>
     </div>
   );
 }
@@ -832,8 +836,8 @@ export function PaletteRemapPanel() {
 
   return (
     <div class="stm-studio-stack">
-      <Section
-        title={`主题调色盘 · ${tName}`}
+      <AppearanceFold id="themePalette"
+        title="主题调色盘" summary={tName}
         hint="无损覆盖当前美化的五大核心色值（不破坏原主题文件），可随时一键还原或导出为新主题。"
         actions={
           <>
@@ -890,10 +894,10 @@ export function PaletteRemapPanel() {
             <small>开启后即使把酒馆改成高饱和彩色主题，星港面板也保持干净好读的素色底。</small>
           </span>
         </label>
-      </Section>
+      </AppearanceFold>
 
-      <Section
-        title={`CSS 写死色彩深度扫描与整套换色相（检出 ${scannedHardcoded.length} 组特征色）`}
+      <AppearanceFold id="scan"
+        title="CSS 色彩替换与色相" summary={scannedHardcoded.length + " 组"}
         hint="不少第三方美化将粉色/金色直接写死在 CSS 里。拖动「全局色相旋转」可一键将整套主题平滑换色（黑白灰正文自动保护不变色），也可单独点选某块写死颜色精准替换。"
         actions={(hueShift !== 0 || Object.keys(colorMap).length > 0) ? (
           <button type="button" class="stm-ghost-pill" onClick={() => updateThemePalette(tName, { hueShift: 0, colorMap: {} })}>
@@ -935,7 +939,7 @@ export function PaletteRemapPanel() {
             })}
           </div>
         )}
-      </Section>
+      </AppearanceFold>
     </div>
   );
 }
@@ -945,8 +949,8 @@ export function MaterialLabPanel() {
 
   return (
     <div class="stm-studio-stack">
-      <Section
-        title="液态玻璃与柔雾材质实验室"
+      <AppearanceFold id="materials"
+        title="玻璃与柔雾材质" summary={lab.enabled ? "已开启" : "已关闭"}
         hint="对星港内置主题和第三方酒馆美化均生效：一键给消息卡片、底部输入栏与快捷回复栏赋予 135° 斜向折射液态毛玻璃或柔雾磨砂质感，支持穿透底色直看壁纸与三色弥散极光底景。"
         actions={lab.enabled ? (
           <button type="button" class="stm-ghost-pill" onClick={resetStudioMaterialLab}>
@@ -993,6 +997,8 @@ export function MaterialLabPanel() {
           </button>
         </div>
 
+      </AppearanceFold>
+      <AppearanceFold id="materialValues" title="模糊、浓度与圆角">
         <div class="stm-slider-grid" style={{ marginTop: '10px' }}>
           <label class="stm-slider-item">
             <div class="stm-slider-head">
@@ -1055,6 +1061,8 @@ export function MaterialLabPanel() {
           </label>
         </div>
 
+      </AppearanceFold>
+      <AppearanceFold id="materialScope" title="底景与材质作用范围">
         <div class="stm-folder-pills" style={{ marginTop: '10px' }}>
           <button type="button" class={`stm-pill ${lab.pierceBg ? 'active' : ''}`} onClick={() => updateStudioMaterialLab({ enabled: true, pierceBg: !lab.pierceBg })}>
             穿透聊天遮罩直看壁纸：{lab.pierceBg ? '开' : '关'}
@@ -1084,7 +1092,7 @@ export function MaterialLabPanel() {
             作用：酒馆抽屉与弹窗
           </button>
         </div>
-      </Section>
+      </AppearanceFold>
     </div>
   );
 }
@@ -1378,8 +1386,8 @@ export function CoversAndTextsPanel() {
 
   return (
     <div class="stm-studio-stack">
-      <Section
-        title={`主题插图替换（共扫出 ${slots.length} 处图片）`}
+      <AppearanceFold id="covers"
+        title="主题插图替换" summary={slots.length + " 张"}
         hint="自动提取当前美化 CSS 中的背景图、贴纸与装饰框；点「换图」可直接选用酒馆背景库、绑定跟随酒馆当前背景，或从本地相册上传（默认自动压成高清 WebP）。"
         actions={
           <>
@@ -1440,7 +1448,7 @@ export function CoversAndTextsPanel() {
             })}
           </div>
         )}
-      </Section>
+      </AppearanceFold>
 
       {activeModalSlot && (
         <ThemeCoverPickerModal
@@ -1451,8 +1459,8 @@ export function CoversAndTextsPanel() {
         />
       )}
 
-      <Section
-        title={`装饰文案改写（共扫出 ${texts.length} 处）`}
+      <AppearanceFold id="texts"
+        title="装饰文案改写" summary={texts.length + " 处"}
         hint="直接改写当前美化里的英文标语、署名角标或顶部装饰字，编辑框随字数自动撑高。"
       >
         {!texts.length ? (
@@ -1485,7 +1493,7 @@ export function CoversAndTextsPanel() {
             })}
           </div>
         )}
-      </Section>
+      </AppearanceFold>
     </div>
   );
 }
