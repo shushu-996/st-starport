@@ -1,3 +1,4 @@
+import { resolveNaiAccess } from '../studio/naiConnection';
 import { requestNai } from '../../core/naiTransport';
 /**
  * NovelAI Vibe 氛围参考运行时存储、`/ai/encode-vibe` 编码器、`.naiv4vibe` 导入导出，
@@ -315,11 +316,12 @@ export async function removeVibePayloadFile(dataPath: string): Promise<void> {
 
 /** 调用 NovelAI `/ai/encode-vibe` 将参考图编码为目标 V4/V4.5 模型的 Vibe 向量（带并发限流与 429 重试保护） */
 export async function encodeVibeViaNovelAI(
-  cfg: Pick<IllustConfig, 'naiApiUrl' | 'naiApiKey' | 'naiTransport' | 'concurrency'>,
+  selected: Pick<IllustConfig, 'naiApiRef' | 'naiApiUrl' | 'naiApiKey' | 'naiTransport' | 'concurrency'>,
   imageBase64: string,
   model: string,
   infoExtracted = 1,
 ): Promise<string> {
+  const { cfg, assertCurrent } = await resolveNaiAccess(selected);
   const token = String(cfg.naiApiKey || '').trim();
   if (!token) {
     throw new Error('编码 Vibe 需要先在「NovelAI 模型与连接」中填写 API Key / Token');
@@ -331,6 +333,7 @@ export async function encodeVibeViaNovelAI(
   return runWithIllustRateLimit(
     gateKey,
     async () => {
+      assertCurrent();
       const { response: res, route } = await requestNai(cfg, 'Vibe 编码', endpoint, () => JSON.stringify({
         image: stripDataUrlPrefix(imageBase64),
         information_extracted: clampInfoExtracted(infoExtracted, 1),

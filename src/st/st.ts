@@ -355,6 +355,7 @@ export interface IllustPresetProfile {
   cfgScale: number;
   sampler: string;
   seed: number;
+  naiApiRef?: string;
   naiMode?: 'st-proxy' | 'direct';
   naiApiUrl?: string;
   naiModel?: string;
@@ -453,6 +454,8 @@ export interface IllustConfig {
   seed: number;
   /** 全局发送偏好，切换接入点或角色方案时保持不变。naiMode 仅保留旧版接入点信息。 */
   naiTransport: 'auto' | 'server' | 'direct';
+  /** 只存连接引用，连接库的密钥不写入星绘。 */
+  naiApiRef?: string;
   naiMode: 'st-proxy' | 'direct';
   naiApiUrl: string;
   naiApiKey: string;

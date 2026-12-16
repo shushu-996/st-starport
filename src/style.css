@@ -13836,6 +13836,25 @@ html.stn-look .stn-theme-undo-bar {
   border-radius: 14px;
 }
 .stm-api-v5-card > header + * { margin-top: 10px; }
+.stm-api-v5 .stm-api-subtabs-row.stm-connection-modes { flex-wrap: wrap; row-gap: 5px; }
+.stm-nai-library { container-type: inline-size; }
+.stm-connection-modes .stm-chip-btn { white-space: nowrap; }
+.stm-nai-library .stm-api-v5-caption { line-height: 1.5; margin-block: 8px; }
+.stm-nai-library .stm-api-v5-info small { overflow-wrap: anywhere; }
+.stm-nai-library .stm-api-v5-actions { max-width:100%; }
+.stm-nai-library summary { cursor: pointer; padding: 9px 0; font-weight: 600; }
+.stm-nai-library .stm-api-v5-row { flex-wrap: wrap; }
+.stm-nai-library .stm-api-v5-info { flex: 1 1 145px; }
+.stm-nai-library .stm-api-v5-row > .stm-api-v5-actions { margin-inline-start:auto; }
+.stm-nai-binding { display: grid; gap: 5px; min-width: 0; margin-block: .5em; overflow-wrap: anywhere; }
+.stm-nai-binding > .stm-api-v5-between { flex-wrap: wrap; }
+.stm-nai-binding > small { line-height: 1.55; color: var(--t2, inherit); }
+.stm-nai-binding > .stm-nai-key-hint { color: inherit; padding: 7px 10px; border-radius: 8px;
+  background: color-mix(in srgb, var(--warn, #e5a93c) 12%, transparent); }
+@container (max-width: 300px) {
+  .stm-nai-library .stm-api-v5-row > .stm-api-v5-info { flex-basis: 100%; }
+  .stm-nai-library .stm-api-v5-row { gap: 4px; }
+}
 .stm-api-v5-card > .stm-sub-tabs { --t2: var(--api-muted); --hair: var(--api-line); }
 .stm-api-v5-card :is(b, strong), .stm-api-v5-dialog :is(b, strong) { color: inherit; }
 .stm-api-v5-card small, .stm-api-v5-dialog small, .stm-api-v5-caption { color: var(--api-muted); }
@@ -14018,7 +14037,8 @@ html.stn-look .stn-theme-undo-bar {
   margin: auto;
   border: 1px solid var(--api-border);
   border-radius: 15px;
-  background: var(--api-panel);
+  /* A host's secondary tint can be translucent before its surface palette loads. */
+  background: linear-gradient(var(--api-panel),var(--api-panel)), var(--stm-surface-1, var(--stnd-bg1, #181f2c));
   color: var(--api-text);
   text-shadow: none;
 }

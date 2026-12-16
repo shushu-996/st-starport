@@ -97,3 +97,75 @@ it('encodes Vibe via the server without forwarding a tavern key to a third party
   expect(init.headers.Authorization).toBe('Bearer ' + token);
   expect(JSON.parse(init.body).image).toBe('QUJD');
 });
+
+function libraryAccount() {
+  const profile = { id:'nai:alpha', name:'A', url:api, secretId:'dedicated', updatedAt:1 };
+  Object.assign(room.extensionSettings, { starmap_api_connections_v5:{ naiProfiles:[profile],profiles:{},legacyIds:{} } });
+  Object.assign(settings().illust!, { naiApiRef:'vault:nai:alpha', naiApiKey:'old-key-should-never-be-used' });
+  const fetcher = vi.fn(async (path:string, init:RequestInit) => {
+    if (path === '/api/secrets/settings') return Response.json({allowKeysExposure:false});
+    if (path === '/api/secrets/read') return Response.json({api_key_novel:[{id:'dedicated',active:false},{id:'other',active:true}]});
+    if (path === '/api/novelai/generate-image') return new Response('iVBORw0KGgo=');
+    if (path.endsWith('subscription')) return Response.json({trainingStepsLeft:{fixedTrainingStepsLeft:100}});
+    if (path.endsWith('encode-vibe')) return new Response(new Uint8Array(120));
+    if (path===postUrl) return new Response(new Uint8Array(zip));
+    throw new Error('Unexpected route: '+path);
+  });
+  vi.stubGlobal('fetch',fetcher);
+  vi.stubGlobal('Luker',{});
+  return {profile,fetcher};
+}
+
+it('uses the exact saved secret ID for standard Luker requests and never queries another account', async()=>{
+  const {fetcher}=libraryAccount();
+  settings().illust!.naiModel='nai-diffusion-4-5-full';
+  const result=await engine.generateRawIllustration(sample);
+  expect(result.imageUrl).toMatch(/^data:image\/png/);
+  const sent=fetcher.mock.calls.filter(([url])=>!url.startsWith('/api/secrets/'));
+  expect(sent.map(c=>c[0])).toEqual(['/api/novelai/generate-image']);
+  expect(JSON.parse(String(sent[0][1].body))).toMatchObject({secret_id:'dedicated',novel_url:api});
+  expect(fetcher.mock.calls.some(c=>c[0].endsWith('/write'))).toBe(false);
+  expect(JSON.stringify(fetcher.mock.calls)).not.toContain('old-key-should-never-be-used');
+});
+
+it('stops before generation without readable V5 credentials, then uses the page key for all three operations',async()=>{
+  const {fetcher}=libraryAccount();
+  const {rememberSharedKey,sharedEntry}=await import('../studio/sharedApi');
+  const {encodeVibeViaNovelAI}=await import('./vibeRuntime');
+  await expect(engine.generateRawIllustration(sample)).rejects.toThrow('补填');
+  expect(fetcher.mock.calls.every(c=>c[0].startsWith('/api/secrets/'))).toBe(true);
+  const entry=sharedEntry('vault:nai:alpha','nai')!;
+  rememberSharedKey(entry,'page-supplied-only','nai');
+  resetIllustGatesForTest();
+  await engine.generateRawIllustration(sample);
+  resetIllustGatesForTest();
+  await encodeVibeViaNovelAI(engine.getIllustConfig(),'QUJD','nai-diffusion-4-5-full');
+  const sent=fetcher.mock.calls.filter(([url])=>!url.startsWith('/api/secrets/'));
+  expect(sent.map(c=>decodeURIComponent(c[0]).replace('/proxy/','').replace(api,'')))
+    .toEqual(['/user/subscription','/ai/generate-image','/user/subscription','/ai/encode-vibe']);
+  for (const [,init] of sent) expect(new Headers(init.headers).get('Authorization')).toBe('Bearer page-supplied-only');
+  expect(engine.getIllustConfig().naiApiKey).toBe('');
+  expect(JSON.stringify(room.extensionSettings)).not.toContain('page-supplied-only');
+});
+
+it('does not switch to native credentials when the selected NAI entry disappears',async()=>{
+  const {profile,fetcher}=libraryAccount();
+  profile.id='different';
+  await expect(engine.generateRawIllustration(sample)).rejects.toThrow('已删除');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('keeps a reference in a reusable image preset and lets independent settings unlink it',async()=>{
+  libraryAccount();
+  Object.assign(room,{saveSettingsDebounced:vi.fn(),saveSettings:vi.fn()});
+  const {rememberSharedKey,sharedEntry}=await import('../studio/sharedApi');
+  rememberSharedKey(sharedEntry('vault:nai:alpha','nai')!,'private-page','nai');
+  const preset=engine.saveCurrentAsIllustProfile('NAI sample');
+  expect(preset.naiApiRef).toBe('vault:nai:alpha');
+  expect(preset).not.toHaveProperty('naiApiKey');
+  engine.updateIllustConfig({naiApiUrl:'https://other.example',naiApiKey:'standalone'});
+  expect(engine.getIllustConfig().naiApiRef).toBeFalsy();
+  engine.applyIllustProfile(preset.id,true);
+  expect(engine.getIllustConfig()).toMatchObject({naiApiUrl:api,naiApiKey:'',naiApiRef:'vault:nai:alpha'});
+  expect(JSON.stringify(room.extensionSettings)).not.toContain('private-page');
+});

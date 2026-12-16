@@ -1,6 +1,6 @@
 import { useId, useState } from 'preact/hooks';
 import { toast } from '../../st/st';
-import { sharedUrl, type SharedUse } from '../../tools/studio/sharedApi';
+import { rememberSharedKey, sharedUrl, type SharedUse } from '../../tools/studio/sharedApi';
 import { parseApiPaste } from '../../tools/studio/apiImport';
 import {
   apiModelHistory, applyApiVaultEntry, probeChatConfiguration, saveApiVaultEntry,
@@ -93,6 +93,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         }
         if (apply && onApplyMvu && !entry.apiKey.trim()) throw new Error('请填写 MVU 副 API 的密钥');
         const saved = await saveApiVaultEntry({ ...entry, mode }, { activate: apply && !onApplyMvu });
+        if (chat && saved.source === 'custom') rememberSharedKey(saved, entry.apiKey, 'stored');
         setEntry({...saved,apiKey:entry.apiKey}); // A failed downstream apply must not create a duplicate on retry.
         // A new or edited connection only gets its final profile/secret IDs when saved.
         if (pendingList) apiModelHistory(saved).remember(models, entry.apiKey);

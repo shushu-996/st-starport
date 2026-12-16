@@ -1,3 +1,4 @@
+import { naiCredentialVersion } from '../tools/studio/sharedApi';
 import { naiReady } from '../core/naiTransport';
 /**
  * NovelAI 账户额度（Anlas 赠送/永久点数 + V5 免费电池剩余百分比）与上次生图花费速览条：
@@ -12,6 +13,7 @@ import {
   formatNaiTierLabel,
 } from '../core/naiQuota';
 import {
+  clearStaleNaiQuota,
   fetchNaiSubscriptionQuota,
   getIllustConfig,
   illustTick,
@@ -30,15 +32,17 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
 
   const isNai = cfg.backend === 'novelai';
   const ready = isNai && naiReady(cfg);
+  const credential = naiCredentialVersion(cfg.naiApiRef);
 
   useEffect(() => {
     if (!ready) return;
+    clearStaleNaiQuota(cfg);
     const cur = naiQuotaSnap.value;
     if (!cur || Date.now() - cur.fetchedAt > 60_000) {
       const timer = setTimeout(() => void fetchNaiSubscriptionQuota(cfg), 500);
       return () => clearTimeout(timer);
     }
-  }, [ready, cfg.naiTransport, cfg.naiMode, cfg.naiApiUrl, cfg.naiApiKey]);
+  }, [ready, credential, cfg.naiApiRef, cfg.naiTransport, cfg.naiMode, cfg.naiApiUrl, cfg.naiApiKey]);
 
   if (!isNai) return null;
 

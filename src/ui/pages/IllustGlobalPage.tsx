@@ -1,3 +1,4 @@
+import { NaiServiceBinding } from './NaiConnections';
 import { NaiTransportSelect } from '../NaiTransportSelect';
 import { naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
 import { SheetDock } from '../SheetDock';
@@ -1182,7 +1183,7 @@ export function IllustGlobalPage() {
       .filter((ch) => ch?.avatar)
       .map((ch) => [String(ch.avatar), String(ch.name ?? ch.avatar)]),
   );
-  const naiConnMeta = `${naiTransportNames[cfg.naiTransport]}${cfg.naiApiKey ? ' · 已填密钥' : ''}`;
+  const naiConnMeta = `${naiTransportNames[cfg.naiTransport]}${cfg.naiApiRef ? ' · 跟随副 API' : cfg.naiApiKey ? ' · 已填密钥' : ''}`;
   const samplingMeta = `${cfg.steps}步 · CFG ${cfg.cfgScale} · ${cfg.portraitWidth || 832}×${cfg.portraitHeight || 1216}`;
   const showOrientSelect = !isGptMode || (cfg.oaiSizeMode && cfg.oaiSizeMode !== 'square');
   const cardOverride = currentCardIllustOverrideInfo();
@@ -1542,7 +1543,7 @@ export function IllustGlobalPage() {
                           </button>
                         </div>
                       )}
-                      {prCaps.supported && !cfg.naiApiKey.trim() && (
+                      {prCaps.supported && !cfg.naiApiRef && !cfg.naiApiKey.trim() && (
                         <small class="stn-muted" style={{ display: 'block', color: 'var(--warn, #e5a93c)' }}>
                           精准参考需要在此填写 NovelAI 密钥。酒馆代发使用 Base64，浏览器直连使用分包上传。
                         </small>
@@ -2321,35 +2322,7 @@ export function IllustGlobalPage() {
               title="NovelAI 连接与模型"
               hint="填好密钥后，可以点右上角「试画样图」看看连接是否正常"
             >
-              {bbi.found && bbi.naiEndpoints.length > 0 && (
-                <div class="stm-baibai-plans">
-                  <small class="stn-muted">从柏宝绘已存接入点填入地址与密钥：</small>
-                  <div class="stm-size-pills">
-                    {bbi.naiEndpoints.map((ep) => {
-                      const cleanEpUrl = ep.url.replace(/\/+$/, '');
-                      const activeEp = cfg.naiApiUrl.replace(/\/+$/, '') === cleanEpUrl && (!ep.key || cfg.naiApiKey === ep.key);
-                      return (
-                        <button
-                          key={ep.id}
-                          type="button"
-                          class={`stn-btn stn-btn-small ${activeEp ? 'stn-btn-primary' : ''}`}
-                          onClick={() => {
-                            const isOfficial = cleanEpUrl === 'https://image.novelai.net';
-                            updateIllustConfig({
-                              naiApiUrl: cleanEpUrl,
-                              naiApiKey: ep.key || '',
-                              naiMode: ep.key || !isOfficial ? 'direct' : 'st-proxy',
-                            });
-                            toast('success', `已切换至接入点「${ep.name}」`);
-                          }}
-                        >
-                          {ep.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <NaiServiceBinding cfg={cfg} endpoints={bbi.naiEndpoints} />
 
               <div class="stm-illust-editor-grid">
                 <label class="stn-field">
@@ -2362,7 +2335,7 @@ export function IllustGlobalPage() {
                 <NaiTransportSelect value={cfg.naiTransport} />
               </div>
 
-              <div class="stm-illust-editor-grid">
+              {!cfg.naiApiRef && <div class="stm-illust-editor-grid">
                 <label class="stn-field">
                   <span class="stn-field-head">
                     <span class="stn-field-label">NovelAI 密钥</span>
@@ -2381,7 +2354,7 @@ export function IllustGlobalPage() {
                   <span class="stn-field-head"><span class="stn-field-label">接口地址</span><small class="stn-field-hint">用反代时可替换</small></span>
                   <input class="text_pole" value={cfg.naiApiUrl} placeholder="https://image.novelai.net" onChange={(e) => updateIllustConfig({ naiApiUrl: e.currentTarget.value.trim() })} />
                 </label>
-              </div>
+              </div>}
 
               <NaiQuotaBar />
 

@@ -1,3 +1,4 @@
+import { NaiServiceBinding } from './pages/NaiConnections';
 import { NaiTransportSelect } from './NaiTransportSelect';
 import { naiReady } from '../core/naiTransport';
 /**
@@ -535,6 +536,9 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                   </div>
 
                   {cfg.backend === 'novelai' && (
+                    <NaiServiceBinding cfg={cfg} endpoints={bbi.naiEndpoints} />
+                  )}
+                  {cfg.backend === 'novelai' && (
                     <div class="stm-illust-editor-grid">
                       <label class="stn-field">
                         <span class="stn-field-head"><span class="stn-field-label">NovelAI 模型版本</span></span>
@@ -547,30 +551,6 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                         </select>
                       </label>
                       <NaiTransportSelect value={cfg.naiTransport} />
-                      {bbi.naiEndpoints.length > 1 && (
-                        <label class="stn-field">
-                          <span class="stn-field-head"><span class="stn-field-label">NAI 接入点</span></span>
-                          <select
-                            class="text_pole stn-select"
-                            value={bbi.naiEndpoints.find((ep) => cfg.naiApiUrl.replace(/\/+$/, '') === ep.url.replace(/\/+$/, '') && (!ep.key || cfg.naiApiKey === ep.key))?.id ?? ''}
-                            onChange={(e) => {
-                              const ep = bbi.naiEndpoints.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value);
-                              if (!ep) return;
-                              const cleanEpUrl = ep.url.replace(/\/+$/, '');
-                              const isOfficial = cleanEpUrl === 'https://image.novelai.net';
-                              updateIllustConfig({
-                                naiApiUrl: cleanEpUrl,
-                                ...(ep.key ? { naiApiKey: ep.key } : {}),
-                                naiMode: ep.key || !isOfficial ? 'direct' : 'st-proxy',
-                              }, { syncCardOverride: true });
-                              toast('success', `已切换接入点「${ep.name}」`);
-                            }}
-                          >
-                            <option value="">当前：{cfg.naiApiUrl || 'NovelAI 官方'}</option>
-                            {bbi.naiEndpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.name}</option>)}
-                          </select>
-                        </label>
-                      )}
                     </div>
                   )}
 

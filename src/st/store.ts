@@ -23,6 +23,7 @@ function localSnapshot(): StoreSnapshot {
   const rawIllust = s.illust && typeof s.illust === 'object' && Object.keys(s.illust as object).length > 0
     ? { ...(s.illust as Record<string, unknown>) }
     : undefined;
+  if (rawIllust?.naiApiRef) delete rawIllust.naiApiKey;
   let rawTts: Record<string, unknown> | undefined;
   if (s.tts && typeof s.tts === 'object' && Object.keys(s.tts as object).length > 0) {
     rawTts = { ...(s.tts as Record<string, unknown>) };

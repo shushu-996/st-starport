@@ -65,7 +65,11 @@ interface ModelListSnapshot {
   ids: string[];
 }
 
+export type NaiVaultProfile = Pick<ApiVaultEntry, 'id' | 'name' | 'url' | 'updatedAt' | 'secretId'>;
+
 interface VaultMetadata {
+  // Luker doesn't have a native NAI image profile mode. Keep these out of chat selectors.
+  naiProfiles?: NaiVaultProfile[];
   modelLists?: ModelListSnapshot[];
   detachedLiveList?: ModelListSnapshot;
   profiles: Record<string, ConnectionMeta>;
@@ -269,7 +273,7 @@ export async function canReadApiKeys(signal?: AbortSignal): Promise<boolean> {
 export async function readApiEntryKey(entry: Pick<ApiVaultEntry, 'apiKey' | 'secretId' | 'source' | 'mode'>, signal?: AbortSignal): Promise<string> {
   if (entry.apiKey) return entry.apiKey;
   if (!entry.secretId) return '';
-  const key = getApiSourceMeta(entry.source, entry.mode).secretKey;
+  const key = entry.source === 'novelai' ? 'api_key_novel' : getApiSourceMeta(entry.source, entry.mode).secretKey;
   if (!key || !await canReadApiKeys(signal)) return '';
   try {
     const response = await secretRequest('find', { key, id: entry.secretId }, signal);
@@ -286,7 +290,7 @@ async function getSecretState(signal?: AbortSignal): Promise<SecretState> {
 }
 
 export async function verifyApiSecretBinding(source: string, id: string, signal?: AbortSignal): Promise<string> {
-  const key = getApiSourceMeta(source).secretKey;
+  const key = source === 'novelai' ? 'api_key_novel' : getApiSourceMeta(source).secretKey;
   const state = await getSecretState(signal);
   if (key && state[key]?.some((item) => item.id === id)) return key;
   if (source === 'vertexai' && state.vertexai_service_account_json?.some((item) => item.id === id)) {
@@ -329,6 +333,130 @@ async function writeSecretKey(key: string, value: string, label: string, activat
   }
   sessionKeys.set(id, value);
   return id;
+}
+
+export const NAI_OFFICIAL_URL = 'https://image.novelai.net';
+const NATIVE_NAI = 'nai:host:';
+
+export function naiConnectionUrl(value: string): string {
+  const url = value.trim().replace(/\/+$/, '');
+  if (!isHttpApiUrl(url)) return '';
+  const address = new URL(url);
+  if (address.search || address.hash || /[?#\\\s]/.test(url) || !/^https?:\/\//i.test(url)) return '';
+  if (/\/(?:chat\/completions|completions|messages|responses|models|embeddings|rerank|generateContent|images\/(?:edits|generations)|audio\/speech|user\/subscription|encode-vibe)$/i.test(address.pathname)) return '';
+  return url;
+}
+
+function naiEntry({ id, name, url, secretId, updatedAt }: NaiVaultProfile): ApiVaultEntry {
+  return { id, name, url, secretId, updatedAt, source:'novelai', apiKey:'', group:'NAI 生图', model:'' };
+}
+
+export function listNaiConnections(): ApiVaultEntry[] {
+  void apiLiveTick.value;
+  return (metadata()?.naiProfiles ?? []).map(naiEntry);
+}
+
+export function findNaiConnection(id: string): ApiVaultEntry | undefined {
+  if (id.startsWith(NATIVE_NAI)) {
+    const secretId = id.slice(NATIVE_NAI.length);
+    if (!/^[\w-]+$/.test(secretId)) return;
+    return naiEntry({ id, name:'酒馆原生 · NovelAI 官方', url:NAI_OFFICIAL_URL, secretId, updatedAt:0 });
+  }
+  return listNaiConnections().find(item => item.id === id);
+}
+
+/** Pin the current ID on explicit selection. Later rotations must not switch accounts silently. */
+export async function currentNativeNaiConnection(): Promise<ApiVaultEntry> {
+  const owner = ctx().extensionSettings;
+  const active = (await getSecretState()).api_key_novel?.find(item => item.active);
+  if (owner !== ctx().extensionSettings) throw new Error('酒馆账号已切换，请重新选择。');
+  const entry = active?.id && findNaiConnection(NATIVE_NAI + active.id);
+  if (!entry) throw new Error('酒馆没有正在使用的 NovelAI 密钥。请新建 NAI 连接，或在星绘独立填写。');
+  return entry;
+}
+
+async function writeNaiSecret(value: string, label: string): Promise<string> {
+  const key = 'api_key_novel';
+  const previous = (await getSecretState())[key]?.find(item => item.active)?.id;
+  const result = await secretRequest('write', { key, value, label, activate:false });
+  if (!result.ok) throw new Error('酒馆未保存 NAI 密钥，请检查酒馆连接。');
+  const id = String((await result.json()).id ?? '');
+  if (!id) throw new Error('酒馆没有返回 NAI 密钥编号。');
+  // Older hosts may ignore activate:false. Never leave the relay key active for native use.
+  const current = (await getSecretState())[key] ?? [];
+  if (!current.some(item => item.id === id)) throw new Error('酒馆未确认新密钥，请重新检查密钥库。');
+  if (current.some(item => item.id === id && item.active)) {
+    if (!previous || !await secretRequest('rotate', { key, id:previous }).then(r => r.ok, () => false)) {
+      await secretRequest('delete', { key, id }).catch(() => undefined);
+      throw new Error('此酒馆无法单独保存非当前密钥。请先在酒馆配置原生密钥，或使用星绘独立填写。');
+    }
+  }
+  return id;
+}
+
+async function persistNaiProfiles(owner: Any, state: VaultMetadata, next: NaiVaultProfile[]) {
+  const host = typeof ctx().saveSettings === 'function' ? ctx() : await stModule('/script.js');
+  if (!host?.saveSettings || ctx().extensionSettings !== owner || state !== metadata()) {
+    throw new Error('酒馆连接库未就绪或账号已切换，请重新打开。');
+  }
+  const previous = state.naiProfiles;
+  state.naiProfiles = next;
+  let acknowledged = false;
+  try {
+    const result = await host.saveSettings(0, { onSaved: () => { acknowledged = true; } });
+    const snapshot = result?.payload?.extension_settings;
+    if (result === false || result?.ok === false || ((globalThis as Any).Luker && !acknowledged && result?.ok !== true)
+      || (snapshot && JSON.stringify(snapshot[META_KEY]?.naiProfiles) !== JSON.stringify(next))) {
+      acknowledged = false;
+      throw new Error();
+    }
+  } catch {
+    if (!acknowledged) {
+      if (state.naiProfiles === next) state.naiProfiles = previous;
+      throw new Error('酒馆未确认保存，NAI 连接未更新。若已填写密钥，请检查酒馆密钥库。');
+    }
+  } finally {
+    apiLiveTick.value++;
+  }
+  if (ctx().extensionSettings !== owner) throw new Error('酒馆账号已切换，请重新打开连接库。');
+}
+
+export async function saveNaiConnection(input: { id?: string; name: string; url: string; apiKey: string; updatedAt?: number }) {
+  const owner = ctx().extensionSettings;
+  return serializeMutation(async () => {
+    if (owner !== ctx().extensionSettings) throw new Error('酒馆账号已切换，请重新操作。');
+    const state = metadata(true)!;
+    const profiles = state.naiProfiles ?? [];
+    const old = profiles.find(item => item.id === input.id);
+    const url = naiConnectionUrl(input.url);
+    const name = input.name.trim();
+    const token = input.apiKey.trim();
+    if (!name) throw new Error('请填写连接名称。');
+    if (!url) throw new Error('请填写 NAI 的 HTTP(S) 接口地址，不能包含账号、密钥参数或聊天接口路径。');
+    if (input.id && (!old || (input.updatedAt !== undefined && old.updatedAt !== input.updatedAt))) {
+      throw new Error('这条 NAI 连接已变更或删除，请重新打开。');
+    }
+    if (profiles.some(item => item.id !== old?.id && item.name === name)) throw new Error('已有同名 NAI 连接，请换个名称。');
+    if (!token && (!old?.secretId || old.url !== url)) throw new Error('请为当前地址填写 NAI 密钥，不能沿用其他站点的密钥。');
+    if (token && (name.includes(token) || url.includes(token))) throw new Error('请勿把密钥填在连接名称或地址中。');
+    const id = old?.id ?? 'nai:' + (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'));
+    const secretId = token ? await writeNaiSecret(token, '星港 NAI · ' + name) : old!.secretId;
+    const profile = { id, name, url, secretId, updatedAt:Math.max(Date.now(), (old?.updatedAt ?? 0) + 1) };
+    const next = old ? profiles.map(item => item === old ? profile : item) : [...profiles, profile];
+    await persistNaiProfiles(owner, state, next);
+    return naiEntry(profile);
+  });
+}
+
+export async function deleteNaiConnection(id: string): Promise<void> {
+  const owner = ctx().extensionSettings;
+  return serializeMutation(async () => {
+    if (owner !== ctx().extensionSettings) throw new Error('酒馆账号已切换，请重新操作。');
+    const state = metadata();
+    if (!state?.naiProfiles?.some(entry => entry.id === id)) throw new Error('找不到这条 NAI 连接。');
+    if (getApiDeletionBlocks([id]).length) throw new Error('星绘或已保存的生图方案仍在使用这条连接，请先解除绑定。');
+    await persistNaiProfiles(owner, state, state.naiProfiles.filter(entry => entry.id !== id));
+  });
 }
 
 function nativeOption(id: string): HTMLOptionElement | undefined {
@@ -748,7 +876,7 @@ export function getApiDeletionBlocks(ids: string[]): string[] {
   for (const [key, value] of Object.entries(extensions)) {
     if (key !== META_KEY && key !== 'connectionManager') scanReference(value, references, seen);
   }
-  const entries = [...apiVaultEntries.value, ...auxiliaryApiEntries.value];
+  const entries = [...apiVaultEntries.value, ...auxiliaryApiEntries.value, ...listNaiConnections()];
   return ids.flatMap((id) => {
     const entry = entries.find((item) => item.id === id);
     if (!entry) return [];

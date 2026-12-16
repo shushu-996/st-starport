@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.257.js",
-  "css": "dist/style-3.5.12-test.257.css",
+  "js": "dist/entry-3.5.12-test.258.js",
+  "css": "dist/style-3.5.12-test.258.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.257",
+  "version": "3.5.12-test.258",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星绘新增 NAI 发送方式。自动优先酒馆代发，可指定仅代发或仅浏览器直连。支持 V5 多图精准参考，提示失败通道和处理建议。同步上游 3.5.12 的副 API、多人站位与预设导入修复。"
+  "stn_whats_new": "模型与 API 新增「NAI 生图」连接库。星绘可选用酒馆原生密钥、NAI 连接或兼容的自定义副 API，生图方案可复用同一连接。无法读取密钥时可仅在本页补填，不切换主聊天。"
 }

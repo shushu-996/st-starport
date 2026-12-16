@@ -1,3 +1,4 @@
+import { isNaiV5 } from './illust';
 import type { IllustConfig } from '../st/st';
 import { IllustHttpError, isAbortError, parseRetryHintMs } from './illustRateLimit';
 import { buildNaiGenerateRequestInit } from './naiPreciseRef';
@@ -5,19 +6,20 @@ import { buildNaiRootUrl } from './naiQuota';
 import { isServerInternalEndpointUrl } from './oaiImageProxy';
 
 export type NaiTransport = IllustConfig['naiTransport'];
-type Connection = Pick<IllustConfig, 'naiApiUrl' | 'naiApiKey' | 'naiTransport'>;
+type Connection = Pick<IllustConfig, 'naiApiUrl' | 'naiApiKey' | 'naiTransport' | 'naiApiRef'>;
 export const naiTransportNames = { auto: '自动 · 酒馆优先', server: '仅酒馆代发', direct: '仅浏览器直连' };
 
 export function naiOfficial(cfg: Pick<Connection, 'naiApiUrl'>): boolean {
   return buildNaiRootUrl(cfg.naiApiUrl) === 'https://image.novelai.net';
 }
 
-export function naiReady(cfg: Connection): boolean {
-  return Boolean(cfg.naiApiKey.trim()) || (cfg.naiTransport !== 'direct' && naiOfficial(cfg));
+export function naiReady(cfg: Connection & {naiModel?:string}): boolean {
+  if (cfg.naiApiRef) return Boolean(cfg.naiApiUrl.trim());
+  return Boolean(cfg.naiApiKey.trim()) || (cfg.naiTransport !== 'direct' && !isNaiV5(cfg.naiModel || '') && naiOfficial(cfg));
 }
 
 export function naiNativeGeneration(cfg: Connection & Pick<IllustConfig, 'naiMode'>, needsFullProtocol: boolean): boolean {
-  if (cfg.naiTransport === 'direct' || !naiOfficial(cfg) || needsFullProtocol) return false;
+  if (cfg.naiApiRef || cfg.naiTransport === 'direct' || !naiOfficial(cfg) || needsFullProtocol) return false;
   // Preserve the existing official, standard-model connection and saved tavern credentials.
   return !cfg.naiApiKey.trim() || cfg.naiMode === 'st-proxy';
 }

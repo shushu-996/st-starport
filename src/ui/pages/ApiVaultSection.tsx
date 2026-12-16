@@ -1,3 +1,4 @@
+import { NaiConnectionLibrary } from './NaiConnections';
 import { useEffect, useState } from 'preact/hooks';
 import { sharedUrl } from '../../tools/studio/sharedApi';
 import { currentCharacter, toast } from '../../st/st';
@@ -5,7 +6,7 @@ import { heldByCard, modelHolder } from '../../tools/env/setup';
 import { activeConnection, modelsApply, type ModelChoice } from '../../tools/model';
 import { apiAddressLabel, scanPluginApis, type ScannedApi } from '../../tools/studio/apiImport';
 import {
-  apiLiveTick, apiVaultEntries, applyApiVaultEntry, auxiliaryApiEntries, deleteApiVaultEntries,
+  apiLiveTick, apiVaultEntries, applyApiVaultEntry, auxiliaryApiEntries, deleteApiVaultEntries, listNaiConnections,
   canApplyApiEntryWithoutKey, ensureApiVaultLoaded, getActiveApiEntry, getApiDeletionBlocks, getApiDeletionSnapshotWarnings, getApiLibrarySort, getApiSourceMeta, getLiveApiSecretId, getLiveApiState, readApiEntryKey,
   inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, reconnectLiveApi, saveApiVaultEntry, setApiLibrarySort,
   type ApiLibrarySort, type ApiMode, type ApiVaultEntry,
@@ -50,6 +51,7 @@ export function ApiVaultSection(props: VaultProps) {
   const { libraryOnly } = props;
   const local = useCardLocal();
   void apiLiveTick.value;
+  const [nai, setNai] = useState(false);
   const [mode, setMode] = useState<ApiMode>(libraryOnly ?? 'cc');
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
@@ -95,7 +97,7 @@ export function ApiVaultSection(props: VaultProps) {
     setApiLibrarySort(mode, choice);
   }
   function selectMode(next: ApiMode) {
-    setMode(next); setQuery(''); setGroup(''); setSort(getApiLibrarySort(next)); setSelected([]); setEditingList(false);
+    setNai(false); setMode(next); setQuery(''); setGroup(''); setSort(getApiLibrarySort(next)); setSelected([]); setEditingList(false);
   }
   const toggle = (id: string) => setSelected((old) => old.includes(id) ? old.filter((value) => value !== id) : [...old, id]);
   const close = () => { setDialog(null); setProblem(''); setProxyKey(''); setRevealKey(false); };
@@ -157,15 +159,18 @@ export function ApiVaultSection(props: VaultProps) {
   }
 
   return <section class="stm-api-v5">
-    {!libraryOnly && (!local || isLukerApiHost()) && <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="连接类型">
-      {isLukerApiHost() && (['cc', 'embed', 'rerank'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
-        aria-selected={mode === value} onClick={() => selectMode(value)}>
+    {!libraryOnly && <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row stm-connection-modes" role="tablist" aria-label="连接类型">
+      {(isLukerApiHost() ? ['cc', 'embed', 'rerank'] as const : ['cc'] as const).map((value) => <button key={value} type="button" class="stm-chip-btn" role="tab"
+        aria-selected={!nai && mode === value} onClick={() => selectMode(value)}>
         {MODE_NAMES[value]} {value === 'cc' ? apiVaultEntries.value.length : aux.filter((entry) => entry.mode === value).length}
       </button>)}
+      <button type="button" class="stm-chip-btn" role="tab" aria-selected={nai}
+        onClick={()=>{close();setNai(true);}}>NAI 生图 {listNaiConnections().length}</button>
       {!local && <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
         原生面板 ↗
       </button>}
     </div>}
+    {nai ? <NaiConnectionLibrary /> : <>
     {!libraryOnly && (chat ? <div class="stm-api-v5-card">
       <div class="stm-api-v5-live" data-stn-bookmark="current">
         <Plug active />
@@ -343,5 +348,6 @@ export function ApiVaultSection(props: VaultProps) {
       </> : <p class="stm-api-v5-empty">没有新的副 API 可导入。</p>}
       {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
     </ApiDialog>}
+    </>}
   </section>;
 }
