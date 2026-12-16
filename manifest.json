@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.295.js",
-  "css": "dist/style-3.6.0-test.295.css",
+  "js": "dist/entry-3.6.0-test.296.js",
+  "css": "dist/style-3.6.0-test.296.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.295",
+  "version": "3.6.0-test.296",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "12 套旁白改用同色系浓墨，午夜深海对白默认冰川蓝，也可切换浅海青和月光紫。主题库可展开同段试读。样式调整 → 调色可恢复强调色跟随主题，按配色保存和应用多套调色方案。"
+  "stn_whats_new": "午夜深海和星海暮紫改用柔白正文与银白旁白，对白分别使用珍珠白和月白。调色页可切换三种白色，已保存的配色保持不变。"
 }

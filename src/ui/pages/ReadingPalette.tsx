@@ -116,8 +116,8 @@ export function ReadingPalette() {
           <div class="stm-palette-picker-meta"><b>{label}</b><code>{ink[key]}</code></div>
         </label>)}</div>
       {roles.some(([key]) => contrast(ink[key],c.canvas) < 4.5) && <small>在试读底色上偏淡的文字有{roles.filter(([key]) => contrast(ink[key],c.canvas) < 4.5).map(r => r[1]).join('、')}。</small>}
-      {c.id === 'dark' && <div class="stn-ink-actions">
-        {Object.entries({ '冰川蓝': '#88caff', '浅海青': '#83dcd2', '月光紫': '#c0b2ff' }).map(([label, color]) =>
+      {(c.id === 'dark' || c.id === 'twilight') && <div class="stn-ink-actions">
+        {Object.entries({ '珍珠白': '#f3efe9', '月白': '#f2eff4', '柔白': '#e6e5e4', '冰川蓝': '#88caff', '浅海青': '#83dcd2', '月光紫': '#c0b2ff' }).map(([label, color]) =>
           <button key={label} type="button" class={'stm-ghost-pill' + (ink.quote === color ? ' primary' : '')}
             aria-pressed={ink.quote === color} onClick={() => edit('quote', color)}>
             <i style={{display:'inline-block', background:color, marginRight:6}}/>{label}

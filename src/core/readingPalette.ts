@@ -29,8 +29,8 @@ export const readingInks: Record<string, ReadingInk> = {
   seasalt:     { body: '#243446', em: '#204d72', quote: '#125f9b' },
   frost:       { body: '#28313c', em: '#214865', quote: '#096673' },
   moonmist:    { body: '#272e46', em: '#303f82', quote: '#414db0' },
-  dark:        { body: '#e2e9f3', em: '#b9d7ff', quote: '#88caff' },
-  twilight:    { body: '#eee7f5', em: '#dac6ff', quote: '#ffafcd' },
+  dark:        { body: '#dcdde1', em: '#c7c8d2', quote: '#f3efe9' },
+  twilight:    { body: '#e1dee4', em: '#cec6d6', quote: '#f2eff4' },
 };
 export const wallpaperInk = { body: '#ececf1', em: '#b9d7ff', quote: '#88caff' };
 

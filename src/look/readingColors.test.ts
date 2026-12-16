@@ -10,9 +10,10 @@ it('keeps all three inks readable and separated on both sets of twelve surfaces'
   expect(Object.keys(readingInks)).toEqual(LOOKS.map(l => l.id));
   expect(LOOKS.map(l => readingInks[l.id].em)).toEqual([
     '#234a78', '#68401e', '#733b2b', '#74203d', '#285337', '#732b4e',
-    '#513675', '#204d72', '#214865', '#303f82', '#b9d7ff', '#dac6ff',
+    '#513675', '#204d72', '#214865', '#303f82', '#c7c8d2', '#cec6d6',
   ]);
-  expect(readingInks.dark.quote).toBe('#88caff');
+  expect(readingInks.dark).toEqual({body:'#dcdde1', em:'#c7c8d2', quote:'#f3efe9'});
+  expect(readingInks.twilight).toEqual({body:'#e1dee4', em:'#cec6d6', quote:'#f2eff4'});
   for (const look of LOOKS) {
     const colors = Object.values(readingInks[look.id]);
     for (const bg of [look.preview.canvas, papers[look.id].paper]) {

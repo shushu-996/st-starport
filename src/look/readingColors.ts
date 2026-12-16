@@ -18,7 +18,7 @@ export const readingContext = computed(() => {
   const key = built ? 'look:' + id + (photo ? ':photo' : '') : paper ? 'paper:' + id : 'theme:' + theme;
   const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? '芙芙 · ' + look.label : theme || '酒馆默认';
   const canvas = photo ? '#202633' : paper ? papers[id].paper : look.preview.canvas;
-  const defaults = photo ? wallpaperInk : readingInks[id];
+  const defaults = photo && !look.dark ? wallpaperInk : readingInks[id];
   return { key, label, theme, built, paper, photo, canvas, defaults, id };
 });
 
