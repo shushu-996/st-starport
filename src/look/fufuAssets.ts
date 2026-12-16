@@ -1,5 +1,5 @@
 import { PAPER_MEDIA } from '../core/paperViewport';
-import {fufuReady,tintWrap,paintBrush,noteArt,accentArt,cottonGrain,papers} from './fufuPalette';
+import {fufuReady,tintWrap,paintBrush,noteArt,accentArt,shelfGrid,cottonGrain,papers} from './fufuPalette';
 // Keep the plain WebP declarations usable even without the Starport runtime.
 const plain = /--fv-(\w+):url\((data:image\/webp;base64,[\w+/=]+)\)/g;
 const tinted = /--fv-(\w+):url\("(data:image\/svg\+xml,[^"]*?)(data:image\/webp;base64,[\w+/=]+)([^"]*)"\);/g;
@@ -129,6 +129,8 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
    const art=accentArt(values.getPropertyValue(prop).trim(),choice);
    if(art)updates.push([prop,art]);
   }
+  const grid=shelfGrid(values.getPropertyValue('--draw-banner').trim(),choice);
+  if(grid)updates.push(['--draw-banner',grid]);
   const grain=cottonGrain(values.getPropertyValue('--fv-cotton').trim(),papers[choice]?.base===4);
   if(grain)updates.push(['--ff-cotton-grain',grain]);
   const brush=paintBrush(values.getPropertyValue('--fv-paint'),choice);

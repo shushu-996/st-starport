@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,accentArt,cottonGrain,setPaper} from './fufuPalette';
+import {clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,accentArt,shelfGrid,cottonGrain,setPaper} from './fufuPalette';
 
 function fixture(){
  const storage=new Map<string,string>(),style=new Map<string,string>();
@@ -89,6 +89,16 @@ it('recolours borrowed outlines while keeping paper and star colours',()=>{
  expect(accentArt(raw,'sage')).toBe('');
  expect(accentArt('none','warm')).toBe('');
  expect(accentArt(raw,'__proto__')).toBe('');
+});
+
+it('keeps the shelf grid inside the original edge and leaves custom art alone',()=>{
+ const raw=(fill:string)=>'url("data:image/svg+xml;base64,'+btoa('<svg viewBox="0 0 345 80"><g stroke="none"><path d="M1 1L2 4" fill="'+fill+'"/></g></svg>')+'")';
+ const paper=shelfGrid(raw('#fffaf1'),'warm');
+ const svg=atob(paper.split(',')[1].slice(0,-2));
+ expect(svg).toContain('d="M1 1L2 4" fill="url(#ff-grid)"');
+ expect(svg).toContain(papers.warm.accent);
+ expect(shelfGrid(paper,'warm')).toBe('');
+ expect(shelfGrid(raw('#ab1212'),'warm')).toBe('');
 });
 
 it('uses the same packaged cotton in both modes with opposite ink polarity',()=>{

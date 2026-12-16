@@ -185,6 +185,21 @@ export function accentArt(raw:string,id:string){
  }catch{return ''}
 }
 
+// Paint inside the original torn path, under every sticker and binding ring.
+export function shelfGrid(raw:string,id:string){
+ const src=raw.match(/^url\(["']?data:image\/svg\+xml;base64,([\w+/=]+)["']?\)$/)?.[1];
+ if(!src||src.length>12000||!Object.hasOwn(papers,id))return '';
+ try{
+  const svg=atob(src);
+  if(!svg.includes('viewBox="0 0 345 80"')||!svg.includes('fill="#fffaf1"')||svg.includes('<pattern'))return '';
+  const {base,accent}=papers[id];
+  const night=base===4;
+  const grid=`<defs><pattern id="ff-grid" patternUnits="userSpaceOnUse" width="11" height="10"><rect width="11" height="10" fill="#fffaf1"/><path d="M0 5H11M5.5 0V10" fill="none" stroke="${night?'#92714f':accent}" stroke-opacity=".21" stroke-width=".66"/></pattern></defs>`;
+  const paper=svg.replace('fill="#fffaf1"','fill="url(#ff-grid)"').replace('</svg>',grid+'</svg>');
+  return 'url("data:image/svg+xml;base64,'+btoa(paper)+'")';
+ }catch{return ''}
+}
+
 // A single reusable transparent tile from the actual packaged cotton. Its
 // luminance becomes opacity so the fibres do not hide the selected paper tone.
 export function cottonGrain(value:string,night:boolean){
