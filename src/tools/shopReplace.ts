@@ -1,9 +1,10 @@
 import {ctx,saveSettings} from '../st/st';
-import {currentAccount,directory,snapshot,supportsNamedThemeQueue} from './lukerThemeBatch';
+import {currentAccount,directory,snapshot} from './lukerThemeBatch';
 import {begin,builtins,fileKey,isTrtHost,normalName} from './trtThemeBatch';
 import {withThemeDeleteLock} from './nativeThemeTrash';
 import {canonical,parseThemeBackup} from './themeBackup';
-import {shopSnapshot} from '../look/shopSnapshot';
+import {backupKey,shopSnapshot} from '../look/shopSnapshot';
+import {isClassicThemeHost,classicTheme} from './classicThemes';
 
 // Update only the stylesheet. Never delete/recreate a theme with character bindings.
 export async function replaceShopCss(name:string,expected:string,css:string,guard:()=>void,
@@ -12,13 +13,14 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
  const changed=()=>Error('主题或账号已变化，请刷新目录后再试。');
  const locked=await withThemeDeleteLock(async()=>{
   const trt=isTrtHost()?begin():null;
-  if(!store||!active||!normalName(name)||(!trt&&!supportsNamedThemeQueue()))throw changed();
-  const account=trt?'local':await currentAccount();
+  const classic=isClassicThemeHost();
+  if(!normalName(name)||(!classic&&(!store||!active)))throw changed();
+  const account=trt||classic?'':await currentAccount();
   const key=fileKey(name);
   const check=()=>{
    guard();trt?.check();
    const c=ctx();
-   if(c.accountStorage!==store||c.powerUserSettings?.theme!==active||!!trt!==isTrtHost())throw changed();
+   if(classic!==isClassicThemeHost()||c.accountStorage!==store||c.powerUserSettings?.theme!==active||!!trt!==isTrtHost())throw changed();
    if(active===name){
     const live=c.themes?.getActive?.();
     if(live&&(live.name!==name||live.source==='builtin'))throw changed();
@@ -29,7 +31,9 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   async function read(){
    check();
    let data:Record<string,unknown>|undefined;
-   if(trt){
+   if(classic){
+    data=await classicTheme(name);
+   }else if(trt){
     const live=await trt.read();
     if(builtins.some(n=>fileKey(n)===key))throw changed();
     data=live.docs.get(key);
@@ -42,13 +46,13 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
    check();
    if(!data||data.name!==name||typeof data.custom_css!=='string')throw changed();
    parseThemeBackup({stnDeleted:'theme',at:new Date().toISOString(),items:[{name,data}]});
-   if(!trt)for(const field of ['builtin','_summary','source','builtin_stylesheet'])delete data[field];
+   if(!trt&&!classic)for(const field of ['builtin','_summary','source','builtin_stylesheet'])delete data[field];
    return data;
   }
   let old=await read();
   if(old.custom_css!==expected)throw changed();
   if(backup){
-   if(backup.key!==JSON.stringify([trt?'trt':'luker',account,name]))throw changed();
+   if(!backup.key||backup.key!==await backupKey(name))throw changed();
    const saved=await shopSnapshot(backup.key,{css:expected,at:Date.now(),target:backup.target});
    if(saved?.css!==expected)throw Error('未能保留上一版，更新已暂停');
    old=await read();
@@ -69,7 +73,7 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
    power.custom_css=css;
    const sheet=document.getElementById('custom-style');
    if(sheet)sheet.textContent=css;
-   const editor=document.querySelector<HTMLTextAreaElement>('#custom_css');
+   const editor=document.querySelector<HTMLTextAreaElement>('#custom_css, #customCSS');
    if(editor&&editor.value===expected)editor.value=css;
    saveSettings();
   }

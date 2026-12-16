@@ -1,4 +1,4 @@
-import { ctx } from '../st/st';
+import { ctx, saveSettings } from '../st/st';
 
 const DELETE_MARK = '[data-i18n="Are you sure you want to delete the theme?"]';
 const themeSelect = () => document.querySelector<HTMLSelectElement>('#themes');
@@ -139,7 +139,7 @@ export async function deleteNativeTheme(name: string): Promise<'deleted' | 'canc
         const previous = Array.from(select.options).find(
           (o) => themeName(o) === beforeName && o.dataset.themeSource === beforeSource,
         );
-        if (previous && select.selectedOptions[0] !== previous) {
+        if (previous && (select.selectedOptions[0] !== previous || ctx().powerUserSettings?.theme !== beforeName)) {
           // Failure to restore the prior appearance does not undo a successful
           // native deletion, and must not suppress its recovery action.
           try { await selectNative(previous); }
@@ -156,11 +156,24 @@ export async function importNativeThemeBackup(name: string, data: object): Promi
   if (userOption(name)) return false;
   const input = document.querySelector<HTMLInputElement>('#ui_preset_import_file');
   if (!input) return false;
+  const power = ctx().powerUserSettings;
+  const previous = power?.theme;
+  const picker = themeSelect();
   const dt = new DataTransfer();
   dt.items.add(new File([JSON.stringify({ ...data, name })], `${name}.json`, { type: 'application/json' }));
   input.files = dt.files;
   const stopSuccess = muteThemeSuccess('Theme imported', 'toast-title', name);
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-  try { return !!await until(() => userOption(name), 15000); }
+  try {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const imported = await until(() => userOption(name), 15000);
+    // Classic ST's saveTheme changes the preference during import even though
+    // the picker and applied CSS still refer to the previous theme.
+    if (imported && !imported.dataset.themeSource && previous && power === ctx().powerUserSettings &&
+        power.theme === name && picker === themeSelect() && picker?.value === previous) {
+      power.theme = previous;
+      saveSettings();
+    }
+    return !!imported;
+  }
   finally { setTimeout(stopSuccess, 300); }
 }

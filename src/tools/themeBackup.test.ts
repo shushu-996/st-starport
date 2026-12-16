@@ -13,8 +13,8 @@ const storage = () => {
   return { getItem: (k: string) => data.get(k), setItem: (k: string, v:string) => data.set(k,v) };
 };
 afterEach(() => vi.unstubAllGlobals());
-describe.each(['luker','trt'])('%s backup manager', host => {
-  const trt = host === 'trt';
+describe.each(['luker','trt','classic'])('%s backup manager', host => {
+  const trt = host === 'trt', classic = host === 'classic';
   let calls: string[], writes: string[], docs: Map<string, ReturnType<typeof copy>['data']>;
   let account: string, bad: string;
   let env: ReturnType<typeof getContext>;
@@ -29,6 +29,7 @@ describe.each(['luker','trt'])('%s backup manager', host => {
     calls = []; writes = []; bad = ''; account = 'test + &';
     env = getContext();
     docs = new Map(['当前','同名'].map(n => [n,copy(n).data]));
+    if (classic) docs.set('Azure',copy('Azure').data);
     let persisted = '';
     flush.mockReset().mockImplementation(async () => {
       await Promise.resolve();
@@ -36,7 +37,7 @@ describe.each(['luker','trt'])('%s backup manager', host => {
     });
     ctx.mockReturnValue(env); warn.mockReset().mockResolvedValue(true); mark.mockReset();
     vi.stubGlobal('window', trt ? {__TAURITAVERN__:{abiVersion:2}} : {});
-    const list = { value:'当前', options:[{value:'当前',dataset:trt?{}:{themeSource:'user'}}] };
+    const list = { value:'当前', options:[{value:'当前',dataset:trt||classic?{}:{themeSource:'user'}}] };
     vi.stubGlobal('document', {querySelector: () => list});
     vi.stubGlobal('fetch', async (url:string, init:RequestInit) => {
       const {pathname,searchParams} = new URL(url,'https://example.invalid');
@@ -60,6 +61,7 @@ describe.each(['luker','trt'])('%s backup manager', host => {
         settings:JSON.stringify({accountStorage:{'stn-theme-backups-v1':persisted},power_user:env.powerUserSettings,extension_settings:env.extensionSettings}),
         themes:bad === 'list' ? undefined : [...docs.values()],
       });
+      if (classic) throw Error('Unexpected classic host endpoint: ' + pathname);
       if (!trt && pathname === '/api/bootstrap/metadata') return Response.json({account});
       if (!trt && searchParams.get('account') === account) {
         if (pathname === '/api/themes/list') return Response.json({user:bad === 'list' ? null : [...docs.keys()],builtin:['Azure']});
@@ -67,6 +69,12 @@ describe.each(['luker','trt'])('%s backup manager', host => {
       }
       throw Error('unexpected endpoint');
     });
+  });
+  if (classic) it('restores a local file without requiring native account storage', async () => {
+    Reflect.deleteProperty(env,'accountStorage');
+    const result = await restoreThemeBackup(pack('春'));
+    expect(result.restored).toEqual(['春']);
+    expect(calls).not.toContain('/api/bootstrap/metadata');
   });
   it('reads only exact indexed server backups and reports missing files', async () => {
     expect(await listThemeBackups()).toEqual([]);
@@ -109,6 +117,7 @@ describe.each(['luker','trt'])('%s backup manager', host => {
     expect(result.restored).toEqual(['夏']);
     expect(writes).toEqual(['夏']);
     expect(docs.get('夏')).toEqual(copy('夏').data);
+    if (classic) expect(calls.every(path => ['/api/settings/get','/api/themes/save'].includes(path))).toBe(true);
     expect(mark).toHaveBeenCalledTimes(1);
     expect(mark).toHaveBeenCalledWith('theme','夏',{importedAt:expect.any(Number)});
     expect(env.powerUserSettings.theme).toBe('当前');
@@ -133,7 +142,7 @@ describe.each(['luker','trt'])('%s backup manager', host => {
     warn.mockResolvedValueOnce(false);
     await restoreThemeBackup(raw);
     expect(warn).toHaveBeenCalledOnce(); expect(writes).toEqual([]);
-    warn.mockImplementationOnce(() => { bad = 'scope'; account = 'changed'; return true; });
+    warn.mockImplementationOnce(() => { bad = 'scope'; account = 'changed'; if (classic) env.accountStorage = storage(); return true; });
     await restoreThemeBackup(raw);
     expect(writes).toEqual([]);
   });

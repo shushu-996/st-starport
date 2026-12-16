@@ -1,7 +1,20 @@
+import {ctx} from '../st/st';
+import {isClassicThemeHost} from '../tools/classicThemes';
 import {currentAccount} from '../tools/lukerThemeBatch';
 import {isTrtHost} from '../tools/trtThemeBatch';
 
-export async function backupKey(name:string){
+export async function backupKey(name:string,create=false){
+ if(isClassicThemeHost()){
+  // Keep optional undo snapshots isolated by the native account's own storage.
+  const store=ctx().accountStorage, key='stn-shop-rollback-id';
+  let id=store?.getItem?.(key);
+  if(!id&&create){
+   if(!store?.setItem)throw Error('当前酒馆不支持本机备份，请取消勾选保留上一版。');
+   id=crypto.randomUUID();
+   store.setItem(key,id);
+  }
+  return id?JSON.stringify(['st',id,name]):'';
+ }
  return JSON.stringify([isTrtHost()?'trt':'luker',isTrtHost()?'local':await currentAccount(),name]);
 }
 export type Previous={css:string;at:number;target:string};

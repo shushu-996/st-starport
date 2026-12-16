@@ -3,16 +3,12 @@ import { effect, untracked } from '@preact/signals';
 import { currentStTheme, lookShown, themeTick, stThemeHasCss } from './look';
 import { appliedCardTheme } from './cardLook';
 import { ctx, settings } from '../st/st';
-import { shellOn, setShellEnabled } from '../shell/Shell';
+import { shellOn } from '../shell/Shell';
 import { applyBigAvatarToDom } from '../tools/studio/themeStudio';
 import { syncCustomPaper } from './paperLayout';
-import { registerShellGate, policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
+import { policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
 
 export function installStorePolicy(){
-  registerShellGate(()=>{
-    if(!shellOn.peek())setShellEnabled(true);
-    return shellOn.peek()&&document.body.classList.contains('stn-shell');
-  });
   const c=ctx();
   const refresh=()=>{themeTick.value++};
   for(const key of ['UI_THEME_CHANGED','APP_READY','SETTINGS_LOADED_AFTER']){
@@ -45,7 +41,6 @@ export function installStorePolicy(){
       selectedPaperTheme.value=next.fufu?name:'';
       fufuActive.value=next.fufu;
       if(next.fufu)document.dispatchEvent?.(new Event('stm-fufu-refresh'));
-      if(next.fufu&&!enabled)setShellEnabled(true);
       if(changedPet||next.avatar!==pauseAvatars.peek()){pauseAvatars.value=next.avatar;applyBigAvatarToDom()}
       if(changedPet||next.thought!==pauseThoughts.peek()){
         pauseThoughts.value=next.thought;

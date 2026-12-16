@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {policy,prepareTheme,registerShellGate} from './storePolicy';
+import {policy} from './storePolicy';
 import {hasExternalStyle,parseShop,unpackTheme} from './themePackages';
 it('only pauses presentation for ordinary external themes and retains preferences',()=>{
  const prefs={pauseExternalAvatar:false,pauseExternalThought:true};
@@ -9,15 +9,12 @@ it('only pauses presentation for ordinary external themes and retains preference
  expect(policy('原生',false,{},false)).toEqual({avatar:false,thought:false,fufu:false});
  expect(prefs.pauseExternalThought).toBe(true);
 });
-it('requires shell for both variants only',()=>{
+it('recognizes both Fufu variants without changing the shell',()=>{
  for(const v of ['轻量版','清晰版']){
   const n='芙芙的手账 · '+v;
   expect(policy(n,false,{pauseExternalAvatar:true})).toEqual({avatar:false,thought:false,fufu:true});
   expect(policy(n,false,{pauseExternalAvatar:false}).avatar).toBe(false);
-  registerShellGate(()=>false);expect(prepareTheme(n)).toBe(false);
-  registerShellGate(()=>true);expect(prepareTheme(n)).toBe(true);
  }
- expect(prepareTheme('其他')).toBe(true);
 });
 it('accepts future entries without new code and rejects foreign download paths',async()=>{
  const v={variant:'轻量版',file:'new/a.stheme',bytes:10,installed:90,sha256:'a'.repeat(64),cssSha256:'b'.repeat(64)};

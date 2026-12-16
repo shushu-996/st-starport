@@ -4,7 +4,6 @@
  * 工具箱、三栏界面和美化后的酒馆界面都用它。
  */
 import {shopOption,waitForShopTheme} from './shopActivation';
-import { prepareTheme } from './storePolicy';
 import { signal } from '@preact/signals';
 import { stThemes, themesLoading, loadThemes, loadThemeDocument, themeDocument, watchThemeCatalogue } from './themeCatalog';
 export { stThemes, themesLoading, loadThemes, syncThemeCatalogue } from './themeCatalog';
@@ -478,7 +477,6 @@ export async function activateShopTheme(name:string,guard:(started:boolean)=>voi
   if(!doc||doc.name!==name||doc.builtin)throw Error('无法读取已保存的主题，请刷新酒馆后重试。');
   if(!await warnThirdParty(name))return false;
   check();
-  if(!prepareTheme(name))throw Error('请先开启三栏模式。');
   const picker=document.querySelector<HTMLSelectElement>('#themes');
   if(!picker)throw Error('找不到酒馆主题选择器，请刷新酒馆页面后重试。');
   const {option,added}=shopOption(picker,name,doc.source==='user');
@@ -512,7 +510,7 @@ export async function useStTheme(name: string): Promise<void> {
   const $ = window.jQuery;
   if (!$) return;
   const selection = ++themeSelection;
-  if (!(await warnThirdParty(name)) || selection !== themeSelection || !prepareTheme(name)) return;
+  if (!(await warnThirdParty(name)) || selection !== themeSelection) return;
   switching = true;
   try {
     const options = document.querySelector<HTMLSelectElement>('#themes')?.options;

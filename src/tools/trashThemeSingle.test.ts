@@ -63,12 +63,27 @@ it('respects a cancelled native dialog',async()=>{
 it('保留旧 ST 的原生确认和备份，并只在整理流程成功后提示刷新', async () => {
   m.themes.value=[{name:m.name,custom_css:'body{}'}];
   vi.stubGlobal('document',{querySelector:()=>({options:[{dataset:{}}]})});
-  const removed=vi.fn();
+  const removed=vi.fn(), index=vi.fn().mockResolvedValue(undefined);
+  m.prepare.mockResolvedValue(index);
   await trashOrganizedThemes([m.name,'受保护的主题'], removed, ['受保护的主题']);
   expect(events).toEqual(['backup','native']);
   expect(removed).toHaveBeenCalledWith([m.name]);
+  expect(index).toHaveBeenCalledWith(expect.stringMatching(/^stn-deleted-theme-/),1,expect.any(String));
   expect(m.notice).toHaveBeenCalledOnce();
   expect(toast).toHaveBeenCalledWith('info','请刷新酒馆页面。','主题整理');
+});
+
+it('原生酒馆没有备份索引时也能删除，备份上传失败则停止', async () => {
+  m.themes.value=[{name:m.name,custom_css:'body{}'}];
+  vi.stubGlobal('document',{querySelector:()=>({options:[{dataset:{}}]})});
+  m.prepare.mockRejectedValue(new Error('no accountStorage'));
+  fail=true;
+  expect(await trash('theme',[m.name])).toBe(0);
+  expect(m.native).not.toHaveBeenCalled();
+  fail=false;
+  expect(await trash('theme',[m.name])).toBe(1);
+  expect(events).toEqual(['backup','native']);
+  expect(m.notice).toHaveBeenCalledOnce();
 });
 
 it.each([true, false])('新版 Luker 详情按名称删除，备份与撤销开关 %s', async backup => {

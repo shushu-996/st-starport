@@ -2,18 +2,18 @@ import {fufuReady} from '../../look/fufuPalette';
 import {compactFufu} from '../../look/fufuAssets';
 import { useEffect,useState,useRef } from 'preact/hooks';
 import { base,mirror,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
-import { shellOn,setShellEnabled } from '../../shell/Shell';
+import { shellOn } from '../../shell/Shell';
 import {label,versionOf,inspectShop,shopUpdates,remember,cssHash} from '../../look/shopUpdates';
 import {backupKey,shopSnapshot} from '../../look/shopSnapshot';
 import {replaceShopCss} from '../../tools/shopReplace';
 import {loadThemeDocument} from '../../look/themeCatalog';
 import { confirmText,ctx,settings,saveSettings } from '../../st/st';
-import { restoreThemeBackup } from '../../tools/themeBackup';
+import { installShopTheme } from '../../tools/shopInstall';
 import { currentStTheme,loadThemes,stThemes,activateShopTheme,lookShown,lookSuspended,lookOverride } from '../../look/look';
 import './themeShop.css';
 
 const mb=(v:number)=>(v/1e6).toFixed(2)+' MB';
-const three=()=>shellOn.peek()&&document.body.classList.contains('stn-shell');
+const shellReminder='使用前请先开启星港三栏界面。';
 
 
 function Preview({file,index,zoom}:{file:string;index:number;zoom:(url:string)=>void}){
@@ -44,7 +44,8 @@ export function ThemeShop(){
   const available=new Map<string,number>();
   for(const [name,state] of shopUpdates.peek()){
    try{
-    const copy=await shopSnapshot(await backupKey(name));
+    const key=await backupKey(name);
+    const copy=key?await shopSnapshot(key):undefined;
     if(copy?.target===state.hash)available.set(name,copy.at);
    }catch{/* A missing local backup must not prevent browsing. */}
   }
@@ -64,7 +65,7 @@ export function ThemeShop(){
   check();
   setMessage(rollback?'正在恢复上一版…':'正在下载…');
   try{
-   const key=rollback||backup?await backupKey(name):'';
+   const key=rollback||backup?await backupKey(name,!rollback):'';
    let css:string;
    if(rollback){
     const copy=await shopSnapshot(key);
@@ -93,17 +94,16 @@ export function ThemeShop(){
   const [data]=await Promise.all([getShop(),loadThemes(true)]);await scan(data);setItems(data);setOpen('');setRetry('');setMessage('目录已更新 · '+data.length+' 款主题');
  });
  useEffect(()=>{alive.current=true;void refresh();return ()=>{alive.current=false}},[]);
- const enabled=shellOn.value&&document.body.classList.contains('stn-shell');
  async function install(t:Listing,v:Pack,installed:boolean){
   const name=label(t,v),account=ctx().accountStorage;
   const check=(started=false)=>{
    if((!started&&!alive.current)||account!==ctx().accountStorage)throw Error('页面或账号已切换，操作已停止');
-   if(t.requiresThreeColumns&&!three())throw Error('请先开启三栏模式');
   };
   check();
   if(installed){
    setMessage('正在启用「'+name+'」…');
    if(!await activateShopTheme(name,check)){setMessage('已取消启用。');return}
+   if(t.requiresThreeColumns&&!shellOn.peek()){setMessage('已选中「'+name+'」。');return}
    if(t.id==='fufu'&&!lookSuspended.peek()&&!lookOverride.peek()){
     for(let i=0;i<25&&!fufuReady.peek();i++)await new Promise(resolve=>setTimeout(resolve,100));
     if(!fufuReady.peek()){setMessage('已选中主题，但手账样式尚未加载。可点「重新启用」重试。');return}
@@ -111,15 +111,15 @@ export function ThemeShop(){
    setMessage(lookSuspended.peek()||lookOverride.peek()?'全局主题已切换，当前角色仍有单独绑定的美化。':'已启用「'+name+'」。关闭商店即可查看。');
    return;
   }
-  if(!await confirmText('下载「'+name+'」？',(t.requiresThreeColumns?'仅适配三栏模式，启用后将保持三栏开启。':'')+(t.id==='fufu'?'手机和平板使用紧凑手账，电脑使用桌面三栏。已配荆南麦圆「轻柔」，字体随星港提供。':'')+'下载 '+mb(v.bytes)+'。保存到当前酒馆账号，不会自动切换。','确认下载'))return;
+  if(!await confirmText('下载「'+name+'」？',(t.id==='fufu'?'手机和平板使用紧凑手账，电脑使用桌面三栏。已配荆南麦圆「轻柔」，字体随星港提供。':'')+'下载 '+mb(v.bytes)+'。保存到当前酒馆账号，不会自动切换。','确认下载'))return;
   check();setMessage('正在下载…');
   const css=await getPackage(v);check();
   const data={name,custom_css:t.id==='fufu'?compactFufu(css):css};
   const installedBytes=new TextEncoder().encode(JSON.stringify(data)).length;
   if(installedBytes>8*1024*1024)throw Error('主题超过导出上限');
-  const result=await restoreThemeBackup({stnDeleted:'theme',at:new Date().toISOString(),items:[{name,data}]},undefined,check);
-  if(!result.restored.length)throw Error(result.skipped.get(name)||result.failed.get(name)||'保存失败，请重试');
-  setMessage('已下载。点「启用」切换主题。');
+  const ready=await installShopTheme(data,check);
+  check(true);
+  setMessage(ready?'已下载。点「启用」切换主题。':'已下载，请刷新酒馆同步主题列表后启用。');
   remember(t,v);await loadThemes(true);await scan(items);
  }
  return <div class="stm-shop">
@@ -131,8 +131,7 @@ export function ThemeShop(){
    </button>
    {open===t.id&&<div>
     <div class="stm-shop-images">{t.previews.map((file,i)=><Preview key={file} file={file} index={i} zoom={setZoom}/>)}</div>
-    {t.requiresThreeColumns&&<div class="stm-shop-row"><small>{enabled?'已开启三栏。启用主题后，如需关闭三栏，请先切换主题。':'未开启三栏，无法下载或启用。'}</small>
-     {!enabled&&<button class="stn-btn" onClick={()=>setShellEnabled(true)}>开启三栏</button>}</div>}
+    {t.requiresThreeColumns&&<small>{shellReminder}</small>}
     <small role="status" style={{overflowWrap:'anywhere'}}>{message||(busy?'正在处理…':'')}</small>
     {t.variants.map(v=>{
      const name=label(t,v),installed=stThemes.value.some(x=>x.name===name&&x.source!=='builtin'&&!x.builtin),selected=installed&&currentStTheme()===name&&!lookShown()&&!busy;
@@ -145,7 +144,7 @@ export function ThemeShop(){
      return <section class="stm-shop-version" key={v.file}>
       <div class="stm-shop-row"><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
       {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'换成商店版':'↑ 更新'}</button>}
-      <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered||(t.requiresThreeColumns&&!enabled)} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button></div>
+      <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button></div>
       {info?.state==='newer'&&<small>本地版本较新</small>}
       {info?.state==='different'&&<small>本地样式与商店版不同</small>}
       {installed&&!info&&<small>未能读取本地版本，请刷新目录</small>}

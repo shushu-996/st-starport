@@ -219,8 +219,11 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
     return 0;
   }
   let file = '';
+  const classic = kind === 'theme' && !isTrtHost() && !supportsNamedThemeQueue();
+  const at = new Date().toISOString();
+  const index = classic ? await prepareThemeBackupIndex().catch(() => null) : null;
   try {
-    file = await backup(kind, items, !!account);
+    file = await backup(kind, items, !!account || classic, at);
     if (account) {
       for (const item of items) {
         const latest = await snapshot(item.name, account);
@@ -247,6 +250,11 @@ export async function trash(kind: TrashKind, ids: string[], onRemoved?: (ids: st
   const what = done.length === 1 ? `「${done[0].name}」` : `${done.length} 个${label}`;
   if (kind === 'theme') {
     offerThemeUndo(done, what, failed);
+    if (classic) {
+      const warn = () => toast('warning', '备份已保存到酒馆 user/files/' + file + '，可从备份管理导入。', '美化备份');
+      if (index) void index(file, items.length, at).catch(warn);
+      else warn();
+    }
     const removed = new Set(done.map((item) => item.id));
     // Native deletion has already succeeded. Neither a slow settings response
     // nor refreshing auxiliary views should hold up the undo bar or the button.

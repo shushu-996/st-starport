@@ -7,7 +7,7 @@ const prefs={pauseExternalAvatar:true,pauseExternalThought:true};
 const calls=vi.fn();
 vi.mock('./look',()=>({lookShown:()=>built.value,currentStTheme:()=>name.value,themeTick:signal(0),stThemeHasCss:()=>true}));
 vi.mock('./cardLook',()=>({appliedCardTheme:signal(null)}));
-vi.mock('../shell/Shell',()=>({shellOn:on,setShellEnabled:(v:boolean)=>{on.value=v}}));
+vi.mock('../shell/Shell',()=>({shellOn:on}));
 vi.mock('../tools/studio/themeStudio',()=>({applyBigAvatarToDom:()=>calls()}));
 vi.mock('../st/st',()=>({ctx:()=>({eventTypes:{}}),settings:()=>prefs}));
 it('restores both preferences on return, including after an opt-out and Fufu',async()=>{
@@ -52,7 +52,10 @@ it('restores both preferences on return, including after an opt-out and Fufu',as
  expect([pauseAvatars.value,pauseThoughts.value]).toEqual([false,true]);
  built.value=true;expect(pauseThoughts.value).toBe(false);
  name.value='芙芙的手账 · 清晰版';built.value=false;
- expect([on.value,fufuActive.value,pauseAvatars.value,pauseThoughts.value]).toEqual([true,true,false,false]);
+ expect([on.value,fufuActive.value,pauseAvatars.value,pauseThoughts.value]).toEqual([false,true,false,false]);
+ on.value=true;
+ on.value=false;
+ expect(on.value).toBe(false);
  expect(document.documentElement.dataset.stnTemplate).toBe('paper');
  prefs.pauseExternalAvatar=true;policyTick.value++;
  expect([pauseAvatars.value,pauseThoughts.value]).toEqual([false,false]);

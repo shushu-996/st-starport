@@ -43,3 +43,23 @@ it('does not apply or retry an unverified save',async()=>{
  expect(f.writes).toHaveLength(1);
  expect(f.sheet.textContent).toBe('old');
 });
+
+it('updates classic ST without the Luker metadata endpoint and retains non-CSS fields',async()=>{
+ const f=fixture();
+ Reflect.deleteProperty(f.host,'themes');
+ Reflect.deleteProperty(f.host,'accountStorage');
+ const paths:string[]=[];
+ vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{
+  paths.push(url);
+  if(url==='/api/settings/get')return Response.json({themes:[f.data]});
+  if(url==='/api/themes/save'){
+   Object.assign(f.data,JSON.parse(String(init.body)));
+   return new Response('OK');
+  }
+  throw Error(url);
+ });
+ await f.update();
+ expect(paths).toEqual(['/api/settings/get','/api/themes/save','/api/settings/get']);
+ expect(f.data).toMatchObject({font_scale:1.25,custom_css:'new'});
+ expect(f.sheet.textContent).toBe('new');
+});

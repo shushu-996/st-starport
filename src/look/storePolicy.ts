@@ -15,8 +15,3 @@ export function policy(name:string, builtIn:boolean, preferences:{pauseExternalA
   const pause=!builtIn && external && !fufu;
   return {fufu,avatar:pause && (preferences.pauseExternalAvatar??true),thought:pause && (preferences.pauseExternalThought??true)};
 }
-
-// Registered after the shell is mounted to avoid a look.ts ↔ Shell.tsx cycle.
-let enable: (()=>boolean)|undefined;
-export function registerShellGate(ensure:()=>boolean){enable=ensure}
-export function prepareTheme(name:string){return !isFufu(name)||!!enable?.()}

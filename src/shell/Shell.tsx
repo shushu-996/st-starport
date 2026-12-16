@@ -1,7 +1,6 @@
 import { watchCompactViewport, compactViewport } from '../core/paperViewport';
 import { pet } from '../look/fufuPet';
 import { paperLayout } from '../look/paperLayout';
-import { fufuActive } from '../look/storePolicy';
 import { SideChoices } from '../ui/SideChoices';
 import { usePickerViewport } from '../ui/PickerSheet';
 import type { ComponentChildren } from 'preact';
@@ -140,10 +139,6 @@ function applyBodyClasses(): void {
 }
 
 export function setShellEnabled(on: boolean): void {
-  if (!on && fufuActive.peek()) {
-    toast('info','芙芙的手账仅适配三栏模式，请先切换其他主题。','三栏界面');
-    return;
-  }
   shellOn.value = on;
   settings().shellEnabled = on;
   saveSettings();

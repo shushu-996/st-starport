@@ -1,8 +1,9 @@
 /** StarPort's own deleted-theme envelopes. No directory scan, runtime apply or automatic retry. */
 import { ctx, confirmText, flushSettingsNow } from '../st/st';
-import { currentAccount, directory, snapshot, supportsNamedThemeQueue, ThemeBatchError, type ThemeCopy } from './lukerThemeBatch';
+import { currentAccount, directory, snapshot, ThemeBatchError, type ThemeCopy } from './lukerThemeBatch';
 import { isTrtHost, begin as trtSession, fileKey, normalName, builtins } from './trtThemeBatch';
 import { withThemeDeleteLock } from './nativeThemeTrash';
+import { classicTheme, isClassicThemeHost } from './classicThemes';
 import { updateSource } from './sources';
 
 export interface ThemeBackup { stnDeleted: 'theme'; at: string; items: ThemeCopy[]; invalid?: string[] }
@@ -46,16 +47,27 @@ export function parseThemeBackup(raw: unknown): ThemeBackup {
 // accountStorage belongs to the logged-in host user. Never fall back to shared localStorage.
 const owners = new WeakMap<object, string>();
 const bindings = new WeakMap<ThemeBackup, () => Promise<void>>();
-async function scope() {
+async function scope(localRestore = false) {
   const c = ctx(), store = c.accountStorage;
   const trt = isTrtHost();
-  if (!store || typeof store !== 'object' || (!trt && !supportsNamedThemeQueue())) throw unsupported();
-  const owner = trt ? 'trt' : 'luker:' + await currentAccount();
+  const classic = isClassicThemeHost();
+  // An older ST host may have no accountStorage. A user-selected local
+  // backup still belongs to the current session and needs no server index.
+  if (classic && localRestore && !store) {
+    const power = c.powerUserSettings;
+    const check = async () => {
+      if (!isClassicThemeHost() || ctx().powerUserSettings !== power || ctx().accountStorage !== store) throw unsupported();
+    };
+    return { store, check, list: (): ThemeBackupRef[] => [], trt, classic, account: '' };
+  }
+  if (!store || typeof store !== 'object') throw unsupported();
+  const owner = classic ? 'native' : trt ? 'trt' : 'luker:' + await currentAccount();
   if (trt) trtSession().check();
   if (store !== ctx().accountStorage || (owners.has(store) && owners.get(store) !== owner)) throw unsupported();
   owners.set(store, owner);
   const check = async () => {
-    if (!trt) await currentAccount(owner.slice(6));
+    if (classic !== isClassicThemeHost()) throw unsupported();
+    if (!trt && !classic) await currentAccount(owner.slice(6));
     if (trt !== isTrtHost() || ctx().accountStorage !== store) throw unsupported();
   };
   const list = (): ThemeBackupRef[] => {
@@ -64,7 +76,7 @@ async function scope() {
     return rows.filter(r => object(r) && typeof r.file === 'string' && filename.test(r.file) && timestamp(r.at)
       && typeof r.count === 'number' && Number.isSafeInteger(r.count) && r.count > 0);
   };
-  return { store, check, list, trt, account: owner.slice(6) };
+  return { store, check, list, trt, classic, account: owner.slice(6) };
 }
 
 export async function listThemeBackups(): Promise<ThemeBackupRef[]> {
@@ -124,13 +136,13 @@ export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[
   const out: ThemeRestoreResult = { restored: [], skipped: new Map(), failed: new Map() };
   const acquired = await withThemeDeleteLock(async () => {
     await bindings.get(bundle)?.();
-    const s = await scope();
+    const s = await scope(!bindings.has(bundle));
     const parsed = parseThemeBackup(JSON.parse(JSON.stringify(bundle)));
     const wanted = selected && new Set(selected);
     const rows = parsed.items.filter(r => !wanted || wanted.has(r.name));
     for (const name of [...(parsed.invalid ?? []), ...(bundle.invalid ?? [])]) out.skipped.set(name, '名称冲突或格式不完整');
     const active = ctx().powerUserSettings?.theme;
-    if (!active || typeof active !== 'string') throw unsupported();
+    if (!s.classic && (!active || typeof active !== 'string')) throw unsupported();
     const trt = s.trt ? trtSession() : null;
     const external = rows.some(r => typeof r.data.custom_css === 'string' && /@import/i.test(r.data.custom_css));
     if (external && !await confirmText('部分美化包含外部样式', '启用后可能从外部网站加载资源。只恢复你信任的美化。', '继续恢复')) {
@@ -139,7 +151,8 @@ export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[
     }
     const check = () => {
       trt?.check();
-      if (s.store !== ctx().accountStorage || ctx().powerUserSettings?.theme !== active || s.trt !== isTrtHost()) throw unsupported();
+      if (s.store !== ctx().accountStorage || ctx().powerUserSettings?.theme !== active ||
+          s.trt !== isTrtHost() || s.classic !== isClassicThemeHost()) throw unsupported();
     };
     for (const [i, {name, data}] of rows.entries()) {
       let sent = false;
@@ -150,7 +163,12 @@ export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[
         }
         const key = fileKey(name);
         let taken: boolean;
-        if (trt) {
+        if (s.classic) {
+          await s.check();
+          const existing = await classicTheme(name);
+          taken = !!existing || Array.from(document.querySelector<HTMLSelectElement>('#themes')?.options ?? [])
+            .some(o => fileKey(o.value) === key);
+        } else if (trt) {
           const live = await trt.read();
           taken = builtins.some(n => fileKey(n) === key) || live.docs.has(key);
         } else {
@@ -159,11 +177,11 @@ export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[
           taken = [...live.user, ...live.builtin].some(n => fileKey(n) === key);
         }
         check();
-        if (taken || fileKey(active) === key) {
+        if (taken || (typeof active === 'string' && fileKey(active) === key)) {
           out.skipped.set(name, '内置、正在使用或已有同名美化');
           continue;
         }
-        // Both hosts expose only an upsert. Keep the last fresh directory check
+        // Hosts expose only an upsert. Keep the last fresh directory check
         // adjacent to the dispatch, never overwrite deliberately and never retry.
         beforeWrite?.();
         sent = true;
@@ -172,7 +190,8 @@ export async function restoreThemeBackup(bundle: ThemeBackup, selected?: string[
           redirect: 'error', signal: AbortSignal.timeout(30000), body: JSON.stringify(data),
         });
         if (res.status !== 200 || res.redirected || (trt && (await res.json())?.ok !== true)) throw unsupported();
-        const saved = trt ? (await trt.read()).docs.get(key) : (await snapshot(name, s.account))?.data;
+        const saved = s.classic ? await classicTheme(name)
+          : trt ? (await trt.read()).docs.get(key) : (await snapshot(name, s.account))?.data;
         check();
         if (!saved || canonical(saved) !== canonical(data)) throw unsupported();
         out.restored.push(name);
