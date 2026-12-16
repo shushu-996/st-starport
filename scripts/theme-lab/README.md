@@ -2,7 +2,9 @@
 
 给下一位 AI 的第一条指令可以直接复制这段。
 
-> 在 st-starport 工作目录阅读 AGENTS.md、THEME.md 和 scripts/theme-lab/README.md。先查当前分支、版本、改动和可用浏览器。使用原生酒馆加星港三栏作为基线，让同一组真实组件先后加载原生和候选主题。先做无插画的最小主题，验证颜色、数字和控件的共用规则，再按设计替换素材。设计稿没有展开的地方沿用共用控件。逐页查看截图和交互，输出对照页、失败记录和未验证项。只在用户授权的目标发布，保留其他成员的工作。
+> 在星港仓库读适用的 AGENTS.md、[主题约定](../../THEME.md)、本页和[交互与宿主验收表](REGRESSIONS.md)。先记录分支、提交、宿主和目标设备。用同一批组件对照酒馆原生加三栏与候选主题，先用通用模板查漏，再装真实包。逐类检查按下、松手、残留悬停、切回、关闭和重开。设计稿没展开的地方使用同类控件。检查 body 和 dialog 里的酒馆原生窗口。交付可打开的前后截图、失败与跳过清单、实机未验项和复测命令。只向用户指定的目标发布。
+
+如果只接手一个缺陷，先复现旧版，再走表中同一行的所有入口。把能重现的状态加进脚本，复测时让旧样式触发失败、修复版通过。最后跑新主题全量检查。仅登记截图上的单个按钮，下一套主题仍会漏掉同类入口。
 
 ## 1. 建立可重复的基线
 
@@ -16,15 +18,23 @@
 ```bash
 git status -sb
 git log -1 --oneline
-OUT="$FASTCTX_SCRATCH/theme-lab"
+# 普通 Git Bash 可先把 OUT 指向仓库外的可写目录。
+OUT="${OUT:-${FASTCTX_SCRATCH:?请先指定 OUT}/theme-lab}"
 mkdir -p "$OUT"
 npm run typecheck
 STARMAP_EDITION=public node node_modules/vite/bin/vite.js build --outDir "$OUT/build"
-python scripts/theme-lab/check.py --dist "$OUT/build" --out "$OUT/base" --pages looks shelf chat right options toast
-python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/starter.css --compare --out "$OUT/try"
+THEME=scripts/theme-lab/starter.css
+run_theme_lab() {
+  python -B scripts/theme-lab/check.py --dist "$OUT/build" --theme "$THEME" --require-paper --transitions "$@"
+}
+run_theme_lab --compare --mobile --sizes 361x800 --out "$OUT/first" --pages theme-layout thought-select host-dialog native-preset native-card options extensions history floor-edit commands chat-tools delete-bar saves save-menu backups merge toast toast-stack toast-deck paint-model voice-model presets world-entry mem-jump
 ```
 
-每个输出目录有 index.html、PNG 与 report.json。打开 HTML 逐张检查，JSON 记录字体、颜色、背景图是否存在、元素尺寸和横向溢出。每个场景在隔离页面运行，网络由 Playwright 本地拦截。原生对照指同一份酒馆样式和星港组件不叠加候选 CSS。菜单和通知是样例结构，宿主数据和部分异步服务为模拟，图标字体只含快照子集。脚本不连接用户账号。缺失场景、运行错误和断言失败会返回非零退出码。
+这条命令先跑原生，再在同宽、同宿主上跑通用纸张主题。上面的变量与函数在同一个 Git Bash 会话内使用。换了窗口就重跑准备段。另开工作树时请把 `THEME` 指向主题文件的实际路径。并行开发时使用独立分支、工作树和输出目录，交接记录基点，合入后用新分支的源码重新构建。
+
+每个输出目录有 `index.html`、PNG 和 `report.json`。可以筛选失败、跳过和有交互截图的页面，点状态切换画面，再点图看原尺寸。报告中 `mode` 区分普通布局、通用纸张、芙芙和桌面。`--require-paper` 让预期接入纸张却未生效的候选主题报错，防止只出图就算通过。测不使用纸张模板的主题时去掉它，并为该主题另写视觉断言。脚本失败或全跳过时会返回非零退出码。
+
+每页重新载入离线宿主，使用模拟数据与真实星港组件。原生对照保留酒馆样式和星港三栏，去掉候选 CSS。快照图标字体仅有子集，网络请求被本地拦截。菜单、弹窗和通知默认使用样例结构，可另接[本地 Luker 通知脚本](REGRESSIONS.md#luker)。不接入用户账号。
 
 ## 2. 做一套主题
 
@@ -36,15 +46,26 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 116 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认检查 16 个星航台模块及其子窗口、星忆、左右栏、书架、聊天与宿主控件。当前有 118 条场景路径，见 [scenarios.py](scenarios.py)。TRT 缺少 Luker 的合并、当前聊天工具与堆叠通知。左右栏自选仅在芙芙紧凑布局出现。报告会注明跳过原因，交付时分开列出。
+
+将 `THEME` 改成候选 CSS 或保持 `catalog.json` 目录结构的 `.stheme`。后者使用生产解包与校验逻辑。主题提供多种规格时各跑一次。正式交付前用打包后的文件替换 CSS 再跑。`--portraits` 仅传有使用权限的样例 WebP 目录。
+
+```bash
+# 保留上面的 run_theme_lab。每个主题和规格使用单独的 OUT。
+run_theme_lab --mobile --sizes 361x800 --out "$OUT/phone"
+run_theme_lab --mobile --sizes 320x566 430x932 --out "$OUT/edges" --pages left shelf right theme-layout host-dialog options history chat floor-edit toast-stack toast-deck gacha pairing world-entry api-mvu
+run_theme_lab --sizes 768x1024 1180x820 --out "$OUT/tablet" --pages left shelf right theme-layout thought-select native-preset host-dialog chat saves toast-deck memory worlds
+run_theme_lab --mobile --host trt --sizes 361x800 --out "$OUT/trt" --pages chat floor-edit delete-bar commands history options extensions saves save-menu backups native-preset native-card host-dialog theme-layout thought-select toast toast-stack
+run_theme_lab --mouse --sizes 920x810 1440x900 --out "$OUT/mouse" --pages host-dialog theme-layout thought-select chat right shelf
+```
+
+检查桌面时看 `mode=desktop`，验证三栏和宿主交互可用、紧凑模板退出。触屏平板与宽屏鼠标使用不同断点。未显式指定 `--mouse` 时按触控测试，`--mobile` 还会启用移动视口。不要把桌面基础截图计成紧凑主题通过。
+
+以下命令复测芙芙专有机制。`--fufu` 仅用于未打包的芙芙 CSS。`--ink` 只切换芙芙预置配色，其他主题应装入各自的浅深色 CSS 或走其实际换色入口。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
-python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/phone" --compare --transitions --sizes 361x844
-python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/dark" --ink twilight --sizes 320x566 430x932 --pages shelf left right chat options extensions rail toast looks personas drawer
-python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/tablet" --sizes 768x1024 1180x820 --ink sage
-python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/trt" --host trt --pages chat shelf right
-python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/desktop" --mouse --sizes 1440x900 --pages chat shelf
+run_theme_lab --out "$OUT/fufu-dark" --mobile --ink twilight --sizes 320x566 430x932 --pages shelf left right chat options extensions rail toast toast-stack toast-deck looks personas drawer
 ```
 
 ### 复查侧栏、字形与统一下拉
@@ -54,12 +75,12 @@ python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out 
 python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/controls" --ink warm --transitions --pages left recent right chat shelf left-choices right-choices thought thought-library thought-select theme-layout typography font-library thinking reasoning paint-model voice-model api-mvu models native-preset native-card
 ```
 
-`controls.py` 在左右栏、书架及聊天页切换十二种配色，比较文字的实际颜色，检查大图标与纸带互斥、旧配置去重、取消和恢复默认。还会核对共用标题、分段笔触、MVU 插图与加粗字形。启用 `--transitions` 时，`checkedSelects` 记录每页实际打开并取消的单选字段数量。`physicalSelects` 记录其中直接用触屏或鼠标点中的字段数，屏幕外控件通过 DOM 点击。嵌套弹窗另测搜索、键盘、动态选项、列表缩短、关闭父窗口与事件次数。
+`controls.py` 在左右栏、书架及聊天页切换十二种配色，比较文字的实际颜色，检查大图标与纸带互斥、旧配置去重、取消和恢复默认。还会核对共用标题、分段笔触、MVU 插图与加粗字形。启用 `--transitions` 时，`checkedSelects` 记录每页实际打开并取消的单选字段数量。`physicalSelects` 记录其中直接用触屏或鼠标点中的字段数，会先滚到屏幕内尝试实际命中，仍被遮挡才用 DOM 点击。两个数字不相等时，核对遮挡来源，再回到没有遮挡的入口实点。嵌套弹窗另测搜索、键盘、动态选项、列表缩短、关闭父窗口与事件次数。
 
-- `selectedControls` 记录实际按钮的选中图层。在 Chromium 里分别强制「按住加悬停」和「只悬停」，核对标记是否丢失。布局设置另做真实点按，来回切换星港系列、经典版式、角色、我、最新两楼、连续对话、大头像和思维链，验收前不要点空白。
+- `selectedControls` 记录实际按钮的选中图层。在 Chromium 里分别检查按住加悬停、松手残留悬停、移开三个阶段，比较按钮与伪元素的图层和笔触位置。布局设置另做真实点按，来回切换星港系列、经典版式、角色、我、最新两楼、连续对话、大头像和思维链，验收前不要点空白。
 - 加上 `--mobile` 可模拟手机视口，验证在下拉区域起手滑动、连续轻触、点空白返回和关闭按钮。浏览器模拟无法代替实际设备与第三方插件组合的验证。
 - `searchFields` 核对表单历史与浏览器候选。聊天顶栏排版和搭配头像还会监听宿主是否提前收到开启事件，并检查浏览器原生下拉状态。星绘与星声同时验证手输、候选回填、重新打开和取消。
-- `typography` 验证数值输入、滑杆、清空、撤销、读写缓存、菜单跟随和独立字号。`reasoning` 与 `thinking` 检查两种思考折叠、毛球实际帧变化和减少动态效果。`toast-stack` 用插画像素确认爪子与纸边相交并避开通知文字。
+- `typography` 验证数值输入、滑杆、清空、撤销、读写缓存、菜单跟随和独立字号。`reasoning` 与 `thinking` 检查两种思考折叠、毛球实际帧变化和减少动态效果。`toast-stack` 与 `toast-deck` 分别验证普通通知与 Luker 的内层纸面，量出爪子与纸边的交叠、首行留白及图标位置。
 
 ### 复查高亮、输入和清晰度
 
@@ -85,11 +106,11 @@ python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out 
 | 消息 | 用户与角色、首楼末楼、滑动替换、思考展开收起、输入等待和失败、长草稿、楼数和时间、真实及估算 Token、隐藏全部统计 |
 | 生命周期 | 初次下载、取消、安装即启用、重复启用、重启、按卡绑定、切换配色、切回原生、清理残留、无网络重新打开已安装主题 |
 
-脚本覆盖基础场景和部分断言。需要宿主真实逻辑的项目在授权的测试酒馆中单独检查。逐张看图，不能用退出码代替视觉验收。发现问题时记录复现入口、视口、最终样式、修复文件、前后截图和复测结果。没跑的项目明确写待验。
+每轮按[交互与宿主验收表](REGRESSIONS.md)逐行核对。脚本覆盖基础场景和部分断言。需要宿主真实逻辑的项目在授权的测试酒馆中单独检查。逐张看图，不能用退出码代替视觉验收。发现问题时记录复现入口、视口、最终样式、修复文件、前后截图和复测结果。没跑的项目明确写待验。
 
 ## 4. 打包和交付
 
-1. 先运行 npm test。需要发插件时执行 npm run build:test -- 新的测试版本号。核对 manifest.json、版本化 JS/CSS、所有动态 chunk、fonts 和 LICENSE。确认仓库和分支，检查暂存区，只提交本次文件。
+1. 检查活动仓库、当前分支、未跟踪和暂存文件。区分插件、主题商店及独立设计稿的引用，旧预览的字体和脚本放在消费它的目录。先运行 npm test。需要发插件时执行 npm run build:test -- 新的测试版本号。核对 manifest.json、版本化 JS/CSS、所有动态 chunk、fonts 和 LICENSE。确认仓库和分支，检查暂存区，只提交本次文件。
 2. 新主题在本地主题仓库用「新主题打包.py」生成，参数为标识、名称、--mini、可选 --clear、--preview 和需要三栏时的 --three。这个命令会写 catalog.json，先在测试副本执行，已有名称不会覆盖。按客户端限制检查安装体积、预览、素材内嵌和校验值。
 3. 使用生成后的真实包再跑以上检查。在测试酒馆确认目录刷新能发现新主题，展开才加载预览，确认才下载，安装、切换与重启均可用。发布授权按当前任务核对。
 4. 交接写清分支与提交、主题与插件版本、对照页入口、测试范围、模拟与实机边界、尚未验证的情况，以及是否需要重新下载。留下可执行脚本，便于下一位 AI 用同一条命令复测。

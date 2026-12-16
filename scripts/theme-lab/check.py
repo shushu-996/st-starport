@@ -1,10 +1,12 @@
 """Build an offline Starport component comparison. No running tavern or user data."""
-import argparse, base64, html, json, re, subprocess
+import argparse, base64, json, re, subprocess, traceback
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+from notices import luker_files, show_deck, check_deck
+from gallery import write_gallery
 from shop_test import install_store,show_store,exercise_store
-from controls import check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
+from controls import check_host_dialog, check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
@@ -39,6 +41,9 @@ def run(args):
     css = read((args.dist or ROOT/'dist')/'style.css')
     host_css = read(FIX/(args.host+'.css.txt')) + read(FIX/'extraSymbols.css.txt')
     host_html = read(FIX/(args.host+'.html.txt'))
+    luker = luker_files(args.luker_public)
+    if luker and args.host!='luker':
+        raise ValueError('--luker-public 只用于 Luker 快照')
     data,variant,name,theme=source(args.theme)
     if not 1 <= args.dpr <= 4:
         raise ValueError('DPR 需在 1 到 4 之间')
@@ -64,6 +69,8 @@ def run(args):
             return r.fulfill(json=world)
         if path.endswith('/characters/unavailable.png') or '/thumbnail?type=avatar&file=missing-thumb.png' in path:
             return r.fulfill(status=404)
+        if path in luker and path.endswith('.js'):
+            return r.fulfill(body=luker[path],content_type='text/javascript')
         if path.endswith('.js'):
             return r.fulfill(body='export default {};',content_type='application/javascript')
         if path.partition('?')[0].endswith(('.png','.webp','.jpg')) or '/thumbnail' in path:
@@ -82,11 +89,22 @@ def run(args):
                 errors=[]
                 tab.on('pageerror', lambda e:errors.append(str(e)[:200]))
                 for page in args.pages:
-                    if page in ('merge','chat-tools') and args.host!='luker':
-                        continue # Only the Luker snapshot has these tools.
                     errors.clear()
-                    title=f'{label}-{args.ink}-{size}-{page}'
-                    entry={'name':title,'dpr':args.dpr,'cssSize':[w,h],'errors':errors.copy()}
+                    prefix=f'fufu-{args.ink}' if label=='fufu' else label
+                    title=f'{prefix}-{size}-{page}'
+                    entry={'name':title,'page':page,'theme':label,'host':args.host,'dpr':args.dpr,
+                           'cssSize':[w,h],'pointer':'mouse' if args.mouse else 'mobile' if args.mobile else 'touch',
+                           'transitions':args.transitions,'errors':[],'images':[]}
+                    if page in ('merge','chat-tools','toast-deck') and args.host!='luker':
+                        entry['skipped']='该入口仅在 Luker 快照提供'
+                        results.append(entry)
+                        print(title,'SKIP',entry['skipped'],flush=True)
+                        continue
+                    pending={}
+                    def photo(state=''):
+                        path=out/(title+state+'.png')
+                        pending[path]=path.stat().st_mtime_ns if path.exists() else None
+                        return path
                     try:
                         tab.goto('https://preview.invalid/')
                         tab.evaluate("""css=>{const el=document.createElement('style');el.textContent=css;document.head.prepend(el);
@@ -95,8 +113,24 @@ def run(args):
                         tab.evaluate(read(HERE/'host.js'),dict(pics=portraits,world=world,flavor=args.host,name=name if label!='native' else '原生',host=host_html if page in CHAT else ''))
                         tab.add_script_tag(content=bundle)
                         tab.evaluate("a=>lab.start(a)",dict(variant=variant if label!='native' else None,theme=label,ink=args.ink))
-                        if label=='fufu' and tab.evaluate("document.body.classList.contains('stn-compact')"):
+                        compact,paper=tab.evaluate('''()=>{
+                          const compact=document.body.classList.contains('stn-compact');
+                          return [compact,compact && document.documentElement.dataset.stnTemplate==='paper'];
+                        }''')
+                        fufu=label=='fufu' and paper
+                        entry['mode']='desktop' if not compact else 'fufu' if fufu else 'paper' if paper else 'base'
+                        if args.require_paper and label!='native':
+                            expected=w<=1000 or (not args.mouse and w<=1440)
+                            assert paper==expected,'纸张模板未按指针和视口启用，请检查 --stn-template 和断点'
+                        if paper:
+                            assert tab.evaluate("!!getComputedStyle(document.body).getPropertyValue('--page-paper').trim()"),'未加载纸张模板样式'
+                        if fufu:
                             tab.wait_for_function('lab.ready()')
+                        if page in ('left-choices','right-choices') and not fufu:
+                            entry['skipped']='左右栏自选仅在芙芙紧凑布局提供'
+                            results.append(entry)
+                            print(title,'SKIP',entry['skipped'],flush=True)
+                            continue
                         if page=='shop-update':
                             install_store(tab)
                             show_scene(tab,'looks',args.host)
@@ -104,39 +138,48 @@ def run(args):
                         else:
                             show_scene(tab,page,args.host)
                         tab.wait_for_timeout(240)
-                        if page=='shelf' and label=='fufu' and tab.evaluate('lab.ready()'):
+                        if page=='toast-deck':
+                            entry['noticeHost']=show_deck(tab,luker,photo('-stacked') if luker else None)
+                        if page=='shelf' and fufu:
                             tab.wait_for_function('''()=>[...document.querySelectorAll('.stn-hcard-img')].filter(e=>{
                               const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
                         tab.evaluate('document.fonts.ready')
                         entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
-                        if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and label=='fufu':
+                        if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
-                        tab.screenshot(path=out/(title+'.png'))
+                        tab.screenshot(path=photo())
                         if page in ('paint-model','voice-model') and args.transitions:
-                            check_suggestions(tab,page,not args.mouse,out/(title+'-choice.png'))
+                            check_suggestions(tab,page,not args.mouse,photo('-choice'))
                         if page=='typography':
                             if args.transitions:
-                                check_reading_numbers(tab,out/(title+'-values.png'))
+                                check_reading_numbers(tab,photo('-values'))
                             tab.evaluate('lab.resetStudioTypo()')
-                        if args.transitions and label=='fufu' and tab.evaluate('lab.ready()'):
-                            if page in ('reasoning','thinking'):
+                        if args.transitions and paper:
+                            if fufu and page in ('reasoning','thinking'):
                                 check_fold(tab,page=='thinking')
                             if page=='theme-layout':
-                                check_paper_checkboxes(tab,out/(title+'-mixed.png'))
-                                anchor=tab.locator('select[aria-label=聊天顶栏排版]')
-                                if args.mobile:
-                                    check_picker_gestures(tab,anchor)
-                                check_single_picker(tab,anchor,not args.mouse,out/(title+'-single.png'))
-                                check_layout_tabs(tab,not args.mouse,out/(title+'-classic.png'))
+                                check_paper_checkboxes(tab,photo('-mixed'))
+                                if fufu:
+                                    anchor=tab.locator('select[aria-label=聊天顶栏排版]')
+                                    if args.mobile:
+                                        check_picker_gestures(tab,anchor)
+                                    check_single_picker(tab,anchor,not args.mouse,photo('-single'),layout=True)
+                                check_layout_tabs(tab,not args.mouse,photo('-classic'))
                             if page=='font-library':
                                 check_font_cards(tab)
                         if page=='shop-update':
                             exercise_store(tab)
                         if page=="custom-css":
                             check_css_editor(tab)
-                        if page=="toast-stack" and label=="fufu" and tab.evaluate("lab.ready()"):
-                            check_toast_cats(tab)
+                        if page in ('toast-stack','toast-deck'):
+                            if paper:
+                                assert tab.locator('#toast-container>.toast').evaluate_all('''es=>es.length===4&&es.every(e=>
+                                  lab.paperSurface(e) || (e.querySelector('.luker-toast-surface') && lab.paperSurface(e.querySelector('.luker-toast-surface'))))'''),'通知没有使用主题纸面'
+                            if fufu:
+                                entry['notices']=check_toast_cats(tab,page=='toast-deck')
+                            if page=='toast-deck' and args.transitions and luker:
+                                check_deck(tab,photo('-mini'),photo('-modal'))
                         entry['nodes']=tab.evaluate("""()=>Array.from(document.querySelectorAll(
                          '.stn-sheet-body,.stn-panel,.stn-home-gallery,.stn-hcard,.stm-save-pill>span,.stn-mes-meta,.stn-recent-time,.stn-recent-preview,.stm-gtab-drawer,.sp-rail button,[data-stn-action],[data-stn-part=search],#options,#extensionsMenu,#toast-container>.toast,.st-pw-view-seg,.st-pw-view-seg-btn.active,.stm-current-bottom nav'
                         )).slice(0,60).map(n=>{let s=getComputedStyle(n);return {node:n.id||n.className,visible:!!n.getClientRects().length,box:[n.offsetWidth,n.offsetHeight],font:s.fontFamily,ink:s.color,base:s.backgroundColor,image:s.backgroundImage!=='none',overflow:n.scrollWidth-n.clientWidth}})""")
@@ -146,14 +189,14 @@ def run(args):
                             entry['portal']=tab.locator(sel).evaluate("""e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,body:document.body.clientHeight,html:document.documentElement.clientHeight,opacity:getComputedStyle(e).opacity,front:e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}}""")
                             assert entry['portal']['front'], '弹层不在窗口内或被遮挡'
                         if page=='thought-select' and args.transitions:
-                            check_picker(tab,label=='fufu' and tab.evaluate('lab.ready()'),not args.mouse)
+                            check_picker(tab,paper,not args.mouse)
                         if page=='chat' and args.transitions:
                             check_avatar_quality(tab)
                         if page in MODULES:
                             body=tab.locator('.stn-sheet-body')
                             if not body.inner_text().strip() or body.evaluate('e=>e.scrollWidth-e.clientWidth')>1:
                                 errors.append('模块为空或出现横向溢出')
-                        if label=='fufu' and tab.evaluate('lab.ready()'):
+                        if paper:
                             if args.transitions:
                                 entry['selectedControls']=check_marks(tab)
                                 entry['searchFields']=tab.locator('input:is([type=search],[data-stn-part=search],.st-pw-themed-search):visible').evaluate_all('''es=>es.filter(e=>!e.closest('[inert],#chat') && e.closest('.stn-scope,.stn-sheet,.stn-left,.stn-panel,.stm-mem-root,.mem-window,.st-ps-window,#stm_pw_wardrobe_modal,.sp-compass')).map(e=>[e.placeholder,e.autocomplete,!!e.list])''')
@@ -162,10 +205,37 @@ def run(args):
                             entry['surfaceReview']=tab.evaluate(read(HERE/'paper-surfaces.js'))
                             if args.transitions and page!='thought-select':
                                 entry['checkedSelects'],entry['physicalSelects']=check_selects(tab,not args.mouse)
-                            if page in ('right','left','shelf','chat') and args.transitions:
-                                entry['inks']=check_inks(tab,page)
+                            surface={'left':'.stn-left','recent':'.stn-left','right':'.stn-panel','shelf':'.stn-home-gallery'}.get(page)
+                            if page in DRAW:
+                                surface='.stn-home-gallery'
+                            if surface:
+                                assert tab.locator(surface).first.evaluate('e=>lab.paperSurface(e)'), '底纸与当前主题不一致 '+surface
                             if page=='thought':
                                 check_segment(tab)
+                            if page=='host-dialog':
+                                check_host_dialog(tab,not args.mouse,photo('-native-list') if args.transitions else None)
+                            if page in NATIVE_CHAT:
+                                check_tavern_controls(tab,page)
+                            if page in DRAW:
+                                check_draw(tab,page,args.transitions)
+                            if page in CHILD:
+                                check_child(tab,page)
+                            if page in ('worlds','presets') or page in WORKBENCH:
+                                check_workbench(tab,page,w)
+                            if page=='memory' or page in MEMORY:
+                                check_memory(tab,page,entry['surfaceReview'])
+                            if page in ('options','extensions','toast'):
+                                assert tab.locator(sel).evaluate("e=>lab.paperSurface(e)"),'宿主弹层没有使用主题纸面'
+                            if page in SAVES or page in ('native-preset','native-card','catalog'):
+                                check_host_window(tab,page)
+                            if args.transitions:
+                                preview=photo if page in ('rail','options','extensions','memory','regex','drawer') else None
+                                state=check_pressed(tab,page,preview)
+                                if state:
+                                    entry['pressed']=state
+                        if fufu:
+                            if page in ('right','left','shelf','chat') and args.transitions:
+                                entry['inks']=check_inks(tab,page)
                             if page=='api-mvu':
                                 check_mvu(tab)
                             if page=='compass':
@@ -182,7 +252,7 @@ def run(args):
                                     assert pin.evaluate(art)!=docked,'拖出时没有换图'
                                     tab.mouse.up()
                                     assert tab.evaluate('lab.drop.x>0 && lab.drop.x<1') and pin.evaluate(art)!=docked
-                                    tab.screenshot(path=out/(title+'-free.png'))
+                                    tab.screenshot(path=photo('-free'))
                                     box=pin.bounding_box()
                                     tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
                                     tab.mouse.down()
@@ -190,7 +260,7 @@ def run(args):
                                     tab.mouse.up()
                                     assert tab.evaluate('lab.drop?.left===true && lab.drop.x===undefined') and pin.is_visible(),'拖动未吸附或误开菜单'
                                     assert pin.evaluate(art)==docked
-                                    tab.screenshot(path=out/(title+'-left.png'))
+                                    tab.screenshot(path=photo('-left'))
                                 pin.click()
                                 tab.locator('.sp-rail').wait_for()
                             if page=='find':
@@ -200,25 +270,11 @@ def run(args):
                                 check_header(tab)
                             if page in ('left-choices','right-choices') and args.transitions:
                                 check_shortcuts(tab,page=='left-choices')
-                            if page in NATIVE_CHAT:
-                                check_tavern_controls(tab,page)
-                            if page in DRAW:
-                                check_draw(tab,page,args.transitions)
-                            if page in CHILD:
-                                check_child(tab,page)
-                            if page in ('worlds','presets') or page in WORKBENCH:
-                                check_workbench(tab,page,w)
-                            if page=='memory' or page in MEMORY:
-                                check_memory(tab,page,entry['surfaceReview'])
                             if page in ('chat','left','recent'):
                                 selector='.stm-save-pill>span' if page=='chat' else '.stn-recent-time,.stn-recent-preview'
                                 assert tab.locator(selector).evaluate_all("els=>els.length>0&&els.every(e=>getComputedStyle(e).fontFamily.includes('FufuCloudASoft'))"),'数字字体不统一'
-                            if page in ('options','extensions','toast'):
-                                assert tab.locator(sel).evaluate("e=>getComputedStyle(e).backgroundImage!=='none'"),'宿主弹层没有纸纹'
                             if page in ('rail','rail-edit'):
                                 check_icons(tab,page)
-                            if page in SAVES or page in ('native-preset','native-card','catalog'):
-                                check_host_window(tab,page)
                             if page in ('left','recent'):
                                 check_left(tab,w,h,args.transitions)
                             if page in ('chat','typing','waiting','reading'):
@@ -230,7 +286,7 @@ def run(args):
                                 assert row.locator('[data-paper-field]:visible').count()==3, '猫爪后的楼数、Token 或时间缺失'
                                 if args.transitions and not args.mouse:
                                     check_transitions(tab,w,h)
-                                    check_reading_controls(tab,out/(title+'-bold.png'))
+                                    check_reading_controls(tab,photo('-bold'))
                                     check_keyboard(tab,w,h)
                             if page=='drawer':
                                 assert tab.locator('.stm-paper-module-art:visible').count()>15,'目录图标缺失'
@@ -245,22 +301,25 @@ def run(args):
                                 if args.transitions:
                                     check_large_menu(tab)
                                 assert tab.locator('[data-pick-key="对话模型"]').count(),'本卡模型未加载'
-                            if args.transitions:
-                                if page=='memory':
-                                    entry['palette']=check_palette(tab)
-                                state=check_pressed(tab,page)
-                                if state:
-                                    entry['pressed']=state
+                            if args.transitions and page=='memory':
+                                entry['palette']=check_palette(tab)
                     except Exception as ex:
-                        errors.append(str(ex)[:240] or type(ex).__name__+' at '+page)
+                        frame=traceback.extract_tb(ex.__traceback__)[-1]
+                        errors.append(str(ex)[:360] or f'{frame.name} 第 {frame.lineno} 行检查失败')
+                        try:
+                            tab.screenshot(path=photo('-failure'),timeout=1800)
+                        except Exception:
+                            pass # Keep the original failure if the browser closed.
                     entry['errors']=list(errors)
+                    entry['images']=[p.name for p,old in pending.items() if p.is_file() and p.stat().st_mtime_ns!=old]
                     results.append(entry)
                     print(title,errors or 'OK',flush=True)
                 tab.close()
         browser.close()
     (out/'report.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf8')
-    cards=''.join('<figure><figcaption>'+html.escape(r['name'])+(' ⚠' if r['errors'] else '')+'</figcaption><a href="'+html.escape(r['name'])+'.png"><img loading="lazy" src="'+html.escape(r['name'])+'.png"></a></figure>' for r in results)
-    (out/'index.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>星港主题检查</title><style>body{background:#f7f4ed;color:#36493e;font:15px system-ui;margin:24px}main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}figure{margin:0}img{width:100%}figcaption{padding-block:10px}</style><h2>星港组件与宿主样例</h2>本地示例，菜单和通知为模拟。点图查看原尺寸。<main>'+cards+'</main>',encoding='utf8')
+    write_gallery(out,results)
+    if not any('skipped' not in r for r in results):
+        raise SystemExit('所选场景全部跳过，见 report.json')
     if any(r['errors'] for r in results):
         raise SystemExit('存在未通过的场景，见 report.json')
 
@@ -271,9 +330,11 @@ if __name__=='__main__':
     ap.add_argument('--out',type=Path,required=True)
     ap.add_argument('--dist',type=Path)
     ap.add_argument('--portraits',type=Path)
+    ap.add_argument('--luker-public',type=Path,help='在 toast-deck 中使用指定本地 Luker public 的通知脚本和样式')
     ap.add_argument('--host',choices=['luker','trt'],default='luker')
     ap.add_argument('--ink',choices='seasalt sage sakura twilight dark warm peach light pomegranate frost moonmist lilac'.split(),default='sakura')
     ap.add_argument('--compare',action='store_true')
+    ap.add_argument('--require-paper',action='store_true',help='校验候选主题在预期的触屏和窄屏断点已接入纸张模板')
     pointer=ap.add_mutually_exclusive_group()
     pointer.add_argument('--mouse',action='store_true')
     pointer.add_argument('--mobile',action='store_true',help='启用浏览器移动视口，额外验证滑动与连续触摸')
@@ -282,4 +343,7 @@ if __name__=='__main__':
     ap.add_argument('--dpr',type=float,default=1,help='截图像素倍率，手机 3，平板 2')
     ap.add_argument('--pages',nargs='+',choices=MODULES+EXTRA,default=MODULES+EXTRA)
     ap.add_argument('--sizes',nargs='+',default=['361x844'])
-    run(ap.parse_args())
+    args=ap.parse_args()
+    if args.require_paper and not args.theme:
+        ap.error('--require-paper 需要指定 --theme')
+    run(args)

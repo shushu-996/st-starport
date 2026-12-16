@@ -254,7 +254,7 @@ def check_host_window(tab,page):
     target=tab.locator(sel).first
     assert target.is_visible(),'宿主窗口没有打开 '+sel
     assert target.evaluate("""e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""),'宿主窗口被盖住 '+sel
-    assert target.evaluate("e=>getComputedStyle(e).backgroundImage!=='none'"),'宿主窗口未使用纸底 '+sel
+    assert target.evaluate("e=>lab.paperSurface(e)"),'宿主窗口未使用纸底 '+sel
     if page in ('saves','merge','catalog','backups'):
         assert target.evaluate("e=>e.scrollWidth<=e.clientWidth+2"),'宿主窗口超宽 '+sel
     if page=='merge':
@@ -268,23 +268,30 @@ def check_tavern_controls(tab,page):
     el=tab.locator(selector).first
     assert el.is_visible() and el.evaluate("""e=>{
       const r=e.getBoundingClientRect(),s=getComputedStyle(e);
-      return r.y+r.height>0 && r.y<innerHeight && r.width<=innerWidth+1 && s.backgroundImage!=='none'
+      return r.y+r.height>0 && r.y<innerHeight && r.width<=innerWidth+1 && lab.paperSurface(e)
         && s.textShadow==='none' && s.color!=='rgba(0, 0, 0, 0)' }"""),'酒馆控件缺少纸张或越界 '+selector
     if page=='history':
         assert '326 楼' in el.inner_text()
         el.hover()
         assert el.evaluate("""e=>{const s=getComputedStyle(e);return s.filter==='none' &&
-             s.borderImageSource!=='none' && s.backgroundColor!=='rgb(23, 23, 23)' &&
+             lab.paperFrame(e) && s.backgroundColor!=='rgb(23, 23, 23)' &&
              e.scrollWidth<=e.clientWidth+1}"""),'历史加载条仍有色块或字被裁掉'
         el.click()
         assert tab.locator('#chat>.mes').first.get_attribute('mesid')=='298','宿主点击事件失效'
     if page=='floor-edit':
         assert tab.locator('#chat').evaluate("e=>e.scrollWidth-e.clientWidth<=1"),'编辑时姓名被挤出屏幕'
-        assert tab.locator('.stn-edit-save').is_visible() and tab.locator('.stn-edit-cancel').is_visible()
+        wrapped=tab.evaluate("document.body.classList.contains('stn-mes-layout')")
+        for command,button in [('done','save'),('cancel','cancel')]:
+            native=tab.locator('#chat .mes_edit_buttons .mes_edit_'+command).first
+            custom=tab.locator('#chat .stn-edit-bar .stn-edit-'+button).first
+            assert custom.is_visible()==wrapped and native.is_visible()!=wrapped, '楼层编辑按钮缺失或重复 '+command
+            (custom if wrapped else native).click()
+        assert tab.evaluate('lab.editClicks')==['done','cancel'],'楼层编辑事件丢失或重复'
     if page in ('chat-tools','delete-bar'):
         assert el.evaluate("""e=>{
           const form=document.querySelector('#nonQRFormItems');
-          return e.getBoundingClientRect().bottom<form.getBoundingClientRect().top+parseFloat(getComputedStyle(form,'::after').top)+2
+          const art=lab.ready()?parseFloat(getComputedStyle(form,'::after').top):0;
+          return e.getBoundingClientRect().bottom<form.getBoundingClientRect().top+art+2
             && e.scrollWidth<=e.clientWidth+1}"""),'底部控件溢出或被芙芙挡住'
 
 
@@ -337,7 +344,7 @@ def check_workbench(tab,page,w):
     assert managed.is_visible(),'工作台未加载'
     if page!='world-select':
         assert managed.locator('.st-ps-tokens').first.evaluate("""e=>{
-           const s=getComputedStyle(e);return s.backgroundImage!=='none'&&s.borderImageSource!=='none'}"""),'统计块没有纸面和钢笔线'
+           return lab.paperSurface(e) && lab.paperFrame(e)}"""),'统计块没有纸面和钢笔线'
     if w<900:
         assert managed.evaluate("""e=>{
            const a=e.querySelector('.st-ps-flat-toolbar'),b=e.querySelector('.st-ps-mobile-list-card');
@@ -346,7 +353,7 @@ def check_workbench(tab,page,w):
              getComputedStyle(a).borderImageWidth.endsWith(' 0')&&getComputedStyle(b).borderImageWidth.startsWith('0 ')}"""),'排序栏和条目没有连成一个框'
     row=managed.locator('.st-ps-group-card:not(.is-desktop-selected)>.st-ps-group-head,.st-ps-row:not(.is-desktop-selected)>.st-ps-row-head').first
     if page=='order-menu':
-        assert tab.locator('.st-ps-flat-popover').last.evaluate("e=>getComputedStyle(e).backgroundImage!=='none'")
+        assert tab.locator('.st-ps-flat-popover').last.evaluate("e=>lab.paperSurface(e)")
         return
     if page in ('presets','worlds'):
         row.hover()
@@ -381,7 +388,7 @@ def check_memory(tab,page,review):
         dialogs=tab.locator('dialog[open]')
         assert dialogs.count()>=(2 if page in ('mem-inject','mem-save-as') else 1), '星忆弹窗没有打开'
         assert dialogs.last.evaluate("""e=>{const r=e.getBoundingClientRect();return r.x>=-1&&r.right<=innerWidth+1&&
-          e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).backgroundImage!=='none'}"""),'星忆窗口横向溢出或没有纸底'
+          e.scrollWidth<=e.clientWidth+1&&lab.paperSurface(e)}"""),'星忆窗口横向溢出或没有纸底'
     assert tab.locator('.stm-mem-root').first.evaluate("""e=>[...e.querySelectorAll(
         '.stm-mem-row,.mem-jump-row,.mem-person-results button,.mem-window>header,.mem-model-row,.mem-list-row')].every(r=>{
           const s=getComputedStyle(r);return parseFloat(s.borderTopWidth)<=1&&parseFloat(s.borderBottomWidth)<=1})"""),'记忆列表分隔线过粗'
@@ -397,12 +404,12 @@ def check_child(tab,page):
         tabs=tab.locator('.stn-menu-scope .stn-tabs')
         tabs.locator('button').last.click()
         assert tabs.evaluate("""e=>getComputedStyle(e).backgroundImage==='none'&&
-          getComputedStyle(e.querySelector('[aria-selected=true]')).borderImageSource!=='none'"""),'选择器分段底色残留'
+          lab.paperFrame(e.querySelector('[aria-selected=true]'))"""),'选择器分段底色残留'
     if page=='dependencies':
         assert tab.locator('.stm-current-rules').first.evaluate("e=>getComputedStyle(e).backgroundImage==='none'&&e.querySelectorAll('.stn-fold').length>=3")
     if page in ('card-world','remarks'):
         control='.stn-book-diff' if page=='card-world' else '.stn-card-sub .stn-pre'
-        assert tab.locator(control).first.evaluate("e=>getComputedStyle(e).borderImageSource!=='none'"),'小卡片缺少钢笔描边'
+        assert tab.locator(control).first.evaluate("e=>lab.paperFrame(e)"),'小卡片缺少钢笔描边'
 
 def check_palette(tab):
     # Switch in a single mounted panel to catch persisting brushes or stale state.
@@ -425,7 +432,7 @@ def check_palette(tab):
     return seen
 
 
-def check_pressed(tab,page):
+def check_pressed(tab,page,photo):
     # Check a real pointer down without invoking a command or making a selection.
     target={
         'memory':'.stm-mem-seg button:nth-child(2)','mem-config':'.mem-interval button:first-child',
@@ -435,6 +442,7 @@ def check_pressed(tab,page):
         'mem-model':'.mem-model-row','mem-position':'.mem-window .mem-action',
         'voice':'.sp-v-seg button','gacha':'.stm-mini-seg button','rail':'.sp-rail button[data-entry=regex]',
         'drawer':'.stm-gtab-mod-chip:not(.active):not(:disabled)','left':'.stn-recent-row',
+        'options':'#options .options-content a','extensions':'#extensionsMenu .extension_container>div',
         'scripts':'.stm-sheet-dock-host button','regex':'.stm-rsp-scope-seg button',
     }.get(page)
     if not target:
@@ -446,10 +454,8 @@ def check_pressed(tab,page):
         window.blockLabActivation=e=>{e.preventDefault();e.stopImmediatePropagation()};
         window.addEventListener('click',window.blockLabActivation,true);
     }''')
-    tab.mouse.down()
-    try:
-        tab.wait_for_timeout(170)
-        status=el.evaluate("""e=>{
+    def read_state():
+        return el.evaluate("""e=>{
           const style=getComputedStyle(e),cs=getComputedStyle(document.body);
           const ctx=document.createElement('canvas').getContext('2d');
           function pixel(color){
@@ -459,8 +465,19 @@ def check_pressed(tab,page):
           return {active:e.matches(':active'),diff:Math.max(...[0,1,2].map(i=>Math.abs(base[i]-color[i])))*color[3]/255,
              tap:style.webkitTapHighlightColor,shadow:style.boxShadow,background:style.backgroundColor};
         }""")
+    tab.mouse.down()
+    try:
+        tab.wait_for_timeout(170)
+        status=read_state()
+        if photo:
+            tab.screenshot(path=photo('-pressed'))
     finally:
         tab.mouse.up()
         tab.evaluate("window.removeEventListener('click',window.blockLabActivation,true)")
+    tab.wait_for_timeout(170)
+    released=read_state()
+    if photo:
+        tab.screenshot(path=photo('-released'))
     assert status['active'] and status['diff']<13 and status['tap']=='rgba(0, 0, 0, 0)', '按下时出现重色 '+repr((target,status))
-    return status
+    assert not released['active'] and released['diff']<13,'松手后残留重色 '+repr((target,released))
+    return {**status,'released':released}
