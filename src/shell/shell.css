@@ -968,18 +968,6 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
 /* 「＋ 新建」和它的菜单 */
 .stn-home-new { position: relative; }
 .stn-home-new-chev { font-size: 9px !important; opacity: 0.6 !important; margin-left: 2px; }
-.stn-home-newmenu {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
-  display: flex; flex-direction: column; min-width: 160px; padding: var(--stnd-s-1);
-  border-radius: var(--stnd-r-m); background: var(--stnd-bg1, #1e1e21);
-  box-shadow: 0 0 0 1px var(--stnd-line, rgba(255, 255, 255, 0.1)), 0 12px 32px rgba(0, 0, 0, 0.35);
-}
-.stn-home-newmenu button {
-  display: flex; align-items: center; gap: var(--stnd-s-2); height: 34px; padding: 0 var(--stnd-s-2);
-  border: 0; border-radius: var(--stnd-r-s); background: none; color: var(--SmartThemeBodyColor); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
-}
-.stn-home-newmenu button:hover { background: var(--stnd-bg2-hover, color-mix(in srgb, var(--stnd-text1) 12%, transparent)); }
-.stn-home-newmenu button i { font-size: 12px; opacity: 0.75; }
 .stn-home-btn i { font-size: 12px; opacity: 0.85; }
 
 /* 电脑：筛选、排序、管理在搜索框下面，靠右 */
@@ -1097,22 +1085,6 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
 }
 .stn-hcard-act:hover { background: rgba(12, 16, 26, 0.9); }
 .stn-hcard-act.on { color: #ffd45e; }
-/* 「⋯」菜单使用同主题的实底，保证覆盖卡面和书架时文字清楚。 */
-.stn-hcard-menu {
-  position: absolute; top: 48px; right: 12px; z-index: 3;
-  display: flex; flex-direction: column; min-width: 140px; padding: var(--stnd-s-1);
-  border-radius: var(--stnd-r-m);
-  background: var(--stm-surface-2, var(--stnd-bg1, #1e1e21));
-  border: 1px solid var(--stnd-hairline);
-  box-shadow: 0 8px 20px rgb(0 0 0 / 0.2);
-}
-.stn-hcard-menu button {
-  display: flex; align-items: center; gap: var(--stnd-s-2); height: 32px; padding: 0 var(--stnd-s-2);
-  border: 0; border-radius: var(--stnd-r-s); background: none; color: var(--stm-ink-1, var(--stnd-text1, #fff)); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
-}
-.stn-hcard-menu button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
-.stn-hcard-menu button i { font-size: 12px; opacity: 0.8; }
-.stn-hcard-menu button.danger { color: color-mix(in srgb, #d54b48 70%, var(--stm-ink-1, var(--stnd-text1, #fff))); }
 /* 管理模式：卡片不再浮起，点一下是选择；左上角一个圆形勾选 */
 .stn-hcard.managing:hover { transform: none; }
 .stn-hcard.managing:hover .stn-hcard-img { transform: none; }
@@ -1186,7 +1158,6 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
 .stn-home-grid.list .stn-hcard-acts { top: 50%; right: 8px; transform: translateY(-50%); }
 .stn-home-grid.list .stn-hcard-act { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--stnd-text2, #9ca1aa); }
 .stn-home-grid.list .stn-hcard-act:hover { background: var(--stnd-hairline, rgba(127, 127, 127, 0.15)); color: var(--stnd-text1, inherit); }
-.stn-home-grid.list .stn-hcard-menu { top: calc(50% + 24px); right: 8px; }
 .stn-home-grid.list .stn-hcard-check { top: 50%; left: 19px; transform: translateY(-50%); }
 /* 手机：名字和最近聊天一行，简介一行，标签和提醒一行 */
 @media (max-width: 1000px) {
@@ -1220,19 +1191,6 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
 .stn-foot-more { position: relative; margin-left: auto; }
 .stn-foot-more .stn-foot-btn { margin: 0; padding: 6px 8px; }
 .stn-foot-btn.active { color: var(--SmartThemeBodyColor); background: var(--stnd-bg2, color-mix(in srgb, var(--stnd-text1) 5%, transparent)); }
-/* 电脑上：⋯ 的菜单往上弹，样式和「＋ 新建」的菜单一样 */
-.stn-foot-menu {
-  position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 30;
-  display: flex; flex-direction: column; min-width: 180px; padding: var(--stnd-s-1);
-  border-radius: var(--stnd-r-m); background: var(--stnd-bg1, #1e1e21);
-  box-shadow: 0 0 0 1px var(--stnd-line, rgba(255, 255, 255, 0.1)), 0 12px 32px rgba(0, 0, 0, 0.35);
-}
-.stn-foot-menu a {
-  display: flex; align-items: center; gap: var(--stnd-s-2); height: 34px; padding: 0 var(--stnd-s-2);
-  border-radius: var(--stnd-r-s); color: var(--SmartThemeBodyColor); font-size: 13px; text-decoration: none;
-}
-.stn-foot-menu a:hover { background: var(--stnd-bg2-hover, color-mix(in srgb, var(--stnd-text1) 12%, transparent)); }
-.stn-foot-menu a i { font-size: 12px; opacity: 0.75; }
 .stn-menu-caption { padding: 6px var(--stnd-s-2) 4px; font-size: 11.5px; color: var(--stnd-text3, #6b707a); }
 .stn-asheet-items .stn-menu-caption { padding: 12px 16px; text-align: center; font-size: 13px; }
 .stn-asheet-items a {
@@ -1983,12 +1941,6 @@ body.stn-shell .stn-nav-progress::before {
 /* ============================================================ 管理：批量标签 ===
    电脑上从「标签」按钮往上弹出；手机上是底部菜单（Menu 组件）。每行整行可点，勾选框大一点。 */
 .stn-tag-anchor { position: relative; display: inline-flex; }
-.stn-tag-menu {
-  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 10;
-  display: flex; flex-direction: column; gap: var(--stnd-s-2); width: 260px; max-height: 360px; padding: var(--stnd-s-2);
-  border-radius: var(--stnd-r-m); background: var(--stnd-bg1, #1e1e21);
-  box-shadow: 0 0 0 1px var(--stnd-hairline, rgba(255, 255, 255, 0.08)), 0 12px 32px rgba(0, 0, 0, 0.45);
-}
 .stn-tag-new { display: flex; gap: var(--stnd-s-2); }
 .stn-tag-new .stn-input { flex: 1; min-width: 0; margin: 0; }
 .stn-tag-list { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
@@ -2196,6 +2148,29 @@ body.stn-shell #select_chat_div .stn-chat-more:hover { opacity: 1; background: v
   border: 0; border-radius: var(--stnd-r-s); background: none; color: var(--stnd-text1, inherit); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
 }
 .stn-float-menu button:hover { background: var(--stnd-bg2, rgba(255, 255, 255, 0.08)); }
+/* Desktop shell actions share one viewport-level menu, including external links. */
+.stn-float-menu.stn-action-pop {
+  box-sizing: border-box; width: max-content; max-width: min(24em, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain;
+  font: var(--page-compact, var(--desk-tool, 14px))/1.4 var(--page-type, var(--stnd-font, sans-serif));
+  padding: 5px; border: 1px solid var(--stnd-line); border-radius: 12px;
+  box-shadow: 0 5px 18px rgb(0 0 0 / 16%);
+}
+.stn-action-pop > :is(button,a)[role=menuitem], .stn-action-pop .stn-tag-row {
+  display: flex; flex: none; align-items: center; justify-content: flex-start; gap: .6em;
+  box-sizing: border-box; width: 100%; height: auto; min-height: max(34px,2.25em);
+  margin: 0; padding: .35em .7em; border: 0; border-radius: 7px; background: none;
+  font: inherit; color: var(--stnd-text1); text-align: left; text-decoration: none;
+  white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+}
+.stn-action-pop [role=menuitem] > i { flex: none; width: 1.2em; font-size: .9em; text-align: center; }
+.stn-action-pop [role=menuitem]:is(:hover,:focus-visible), .stn-action-pop .stn-tag-row:hover { background: var(--stnd-bg2-hover); }
+.stn-action-pop > button[role=menuitem].danger { color: var(--danger, #cc4141); }
+.stn-action-pop .stn-menu-caption { border-top: 1px dashed var(--stnd-line); padding: .45em .75em; }
+.stn-action-pop:has(.stn-tag-new) { width: min(21em, calc(100vw - 16px)); gap: 6px; padding: 10px; }
+.stn-action-pop.stn-float-menu > .stn-tag-new { flex-direction: row; align-items: center; }
+.stn-action-pop .stn-tag-new button { flex: none; height: auto; min-height: 2em; }
+.stn-action-pop .stn-tag-list { max-height: 55dvh; }
 .stn-float-menu button.danger { color: #ff453a; }
 .stn-float-asheet { z-index: 2147483640; }
 /* The body-mounted chat save menu must sit above the native chat popup
