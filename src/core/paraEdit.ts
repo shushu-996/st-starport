@@ -15,7 +15,10 @@ export interface LocatedParagraph {
   confidence: number;
 }
 
+export const PARAGRAPH_TAP_MS = 500;
+
 const PROTECTED_PATTERNS: RegExp[] = [
+  /<(bbi_image|image)>[\s\S]*?<\/\1>|image###[\s\S]*?###/gi,
   /<!--[\s\S]*?(?:-->|<\/!-->|$)/gi,
   /<\/!-->/gi,
   /```[\s\S]*?(?:```|$)/g,

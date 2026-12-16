@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.304.js",
-  "css": "dist/style-3.6.0-test.304.css",
+  "js": "dist/entry-3.6.0-test.308.js",
+  "css": "dist/style-3.6.0-test.308.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.304",
+  "version": "3.6.0-test.308",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "快捷回复分组可点标题独立开合，支持全部展开或收起，按分组名在本机记忆。搜索和收藏会临时展开匹配项，退出筛选后恢复原来的开合状态。"
+  "stn_whats_new": "芙芙等回复时，戳一下会醒，连戳三下会炸毛！修复柏宝书跟随酒馆时摘要、原生快捷回复和第三方控件的底色与文字反差，芙芙快捷回复从输入框左下方开始向上换行，右侧留给猫咪。正文统计排除常用生图标签。改进双击精修段落、选区与轻触纯享阅读的手势识别。"
 }

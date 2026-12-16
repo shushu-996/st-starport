@@ -11,6 +11,8 @@ import {
   type RawChatFloorLike,
 } from '../core/readingTools';
 import { ctx, saveSettings, settings, toast } from '../st/st';
+import { paraEditorOpen } from '../tools/paraEdit';
+import { PARAGRAPH_TAP_MS } from '../core/paraEdit';
 import { jumpToChatFloor } from '../tools/perfEngine';
 
 const BOOKMARK_META_KEY = 'stm_bookmarks';
@@ -378,14 +380,21 @@ export function installReadingExperience(): void {
   tapPureReadingOn.value = Boolean(settings().tapPureReading);
   ensurePureReadingCss();
 
+  let pendingRead: ReturnType<typeof setTimeout> | undefined;
+  let multiTap = false;
+  let hadSelection = false;
   let downState: { x: number; y: number; t: number; btn: number } | null = null;
   document.addEventListener('pointerdown', (e) => {
+    hadSelection = tapPureReadingOn.value && !!window.getSelection()?.toString().trim();
+    multiTap = pendingRead !== undefined;
+    clearTimeout(pendingRead);
+    pendingRead = undefined;
     if (e.isPrimary === false) { downState = null; return; }
     downState = { x: e.clientX, y: e.clientY, t: Date.now(), btn: e.button ?? 0 };
   }, { capture: true, passive: true });
 
   document.addEventListener('click', (e) => {
-    if (!tapPureReadingOn.value || floorCatalogOpen.value) { downState = null; return; }
+    if (!tapPureReadingOn.value || floorCatalogOpen.value || hadSelection || paraEditorOpen()) { downState = null; return; }
     if (document.body.classList.contains('stn-home')) { downState = null; return; }
     const c = ctx();
     if ((c.characterId === undefined || c.characterId === null) && !c.groupId) { downState = null; return; }
@@ -398,7 +407,17 @@ export function installReadingExperience(): void {
     let sel = '';
     try { sel = String(window.getSelection?.()?.toString() || ''); } catch { /* ignore */ }
     if (isSafePureReadingTapTarget(e.target as Element | null, gesture, sel)) {
-      setPureReading(!pureReadingActive.value);
+      const mode = settings().paraEditTrigger;
+      if ((e.target as Element).closest('.mes_text') && (mode === 'dblclick' || mode === 'triple' || multiTap)) {
+        if (multiTap || e.detail > 1) return;
+        const target = e.target as Element;
+        const active = pureReadingActive.value;
+        pendingRead = setTimeout(() => {
+          pendingRead = undefined;
+          if (target.isConnected && tapPureReadingOn.value && !floorCatalogOpen.value
+            && !paraEditorOpen() && active === pureReadingActive.value && !window.getSelection()?.toString().trim()) setPureReading(!active);
+        }, PARAGRAPH_TAP_MS);
+      } else setPureReading(!pureReadingActive.value);
     }
   });
 

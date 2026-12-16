@@ -19,7 +19,7 @@ import { floorStats, fmtDuration, fmtMoney, parseUsage, phaseOf, readSide, readT
 import { cacheBreak, type Price } from '../../core/costSplit';
 import { captures, flowFocus, mainPromptAt } from './capture';
 import { openView } from '../../ui/views';
-import { completedCharCount, floorStatsValues } from '../../core/floorUsage';
+import { completedCharCount, floorStatsValues, readingText } from '../../core/floorUsage';
 import { USAGE_COPY as T } from '../../ui/copy';
 import { ctx, loaded, saveSettings, settings, type Any } from '../../st/st';
 import { slow } from '../../st/perf';
@@ -63,6 +63,7 @@ interface Gen {
   requestFailed?: boolean;
   usage: Promise<ReplyUsage | null> | null;
   textLen: number;
+  streamBody?: string;
   thinkLen: number;
   endAt: number | null;
   type: string;
@@ -243,6 +244,7 @@ function onToken(text: unknown): void {
   const now = Date.now();
   const raw = typeof text === 'string' ? text : '';
   const body = raw.replace(THINK_HEAD, '').trim();
+  g.streamBody = body;
   const len = body.length;
   const i = genIndex(g);
   const m = i >= 0 ? ctx().chat[i] : null;
@@ -505,7 +507,7 @@ function paintRow(): void {
     const phase = phaseOf(g.clock);
     const stalled = phase !== 'wait' && now - g.clock.lastAt >= STALL_MS;
     const label = phase === 'wait' ? T.liveWait : phase === 'think' ? T.liveThink : T.liveWrite;
-    const chars = phase === 'think' ? g.thinkLen : phase === 'write' ? g.textLen : 0;
+    const chars = phase === 'think' ? g.thinkLen : phase === 'write' ? readingText(g.streamBody ?? '', true).length : 0;
     const totalStreamChars = g.thinkLen + g.textLen;
     const estTokens = !stalled && chars > 0 ? Math.max(1, Math.round(totalStreamChars * g.ratio)) : 0;
     const cost = stalled ? null : liveCost(g);

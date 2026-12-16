@@ -20,6 +20,27 @@
   --page-primary:var(--stn-brush,linear-gradient(var(--page-accent),var(--page-accent))) center/100% 100% no-repeat;
   --page-search:var(--stn-search-lens,none) 11px center/16px 16px no-repeat,var(--stn-search-frame,linear-gradient(var(--page-field),var(--page-field))) center/100% 100% no-repeat;
 
+  /* 原生控件与跟随酒馆的第三方组件共用同一套前景、底色和边框。
+     自定义属性也能传入 Shadow DOM，不改插件的独立主题。 */
+  & :is(#qr--bar,#qr--popout,.menu_button,.text_pole,.inline-drawer,.drawer-content,
+        .list-group,.popup-body,.popup-controls,.bbs-fp-host,#bbs-app-host){
+    --SmartThemeBodyColor:var(--page-ink);
+    --SmartThemeBlurTintColor:var(--page-base);
+    --SmartThemeFastUIBGColor:var(--page-base);
+    --SmartThemeChatTintColor:var(--page-soft);
+    --SmartThemeBorderColor:var(--page-rule);
+    --SmartThemeQuoteColor:var(--page-accent);
+    --SmartThemeEmColor:var(--page-sub);
+    --SmartThemeShadowColor:transparent;
+    color-scheme:var(--stn-scheme,light);
+  }
+  & #qr--bar{opacity:1}
+  & :is(#qr--bar,#qr--popout) :is(.qr--button,.menu_button){
+    color:var(--page-ink);border-color:var(--page-rule);
+    background-color:var(--page-soft);text-shadow:none;filter:none;
+    &:is(:hover,:focus-visible,:active){background-color:var(--page-hover);border-color:var(--page-accent)}
+  }
+
   & #chat > .stn-gen{
     --stnd-text1:var(--page-accent);--stnd-accent:var(--page-accent);
     font-family:var(--page-type);text-shadow:none;

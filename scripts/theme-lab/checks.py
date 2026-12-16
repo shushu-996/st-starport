@@ -243,6 +243,18 @@ def check_chat(tab,page):
         assert tab.locator('#send_form').get_attribute('data-pose')=='typing','没有进入打字状态'
     if page=='waiting':
         assert tab.locator('.stm-fufu-zzz').is_visible(),'缺少等待动画'
+        form=tab.locator('#send_form')
+        poke=tab.get_by_role('button',name='戳醒芙芙')
+        assert poke.count()==1
+        poke.click()
+        assert form.get_attribute('data-pose')=='wait' and form.get_attribute('data-fufu-awake') is not None
+        assert not tab.locator('.stm-fufu-zzz').is_visible()
+        poke.click()
+        assert form.get_attribute('data-fufu-awake')=='curious'
+        poke.click()
+        assert form.get_attribute('data-fufu-awake')=='startled' and form.get_attribute('data-pose')=='wait'
+        tab.locator('.stm-fufu-zzz').wait_for(state='visible',timeout=2100)
+        assert form.get_attribute('data-fufu-awake') is None
     if page=='reading':
         assert tab.locator('#chat .mes_text').first.evaluate("e=>getComputedStyle(e).fontSize==='21.5px'"),'字号预览失败'
 

@@ -242,3 +242,9 @@ describe('paraEdit core', () => {
     expect(rectsOverlapWithPad(narrowPill, narrowObs, 4)).toBe(false);
   });
 });
+
+it('skips image prompts when locating repeated prose for editing', () => {
+  const raw = '<bbi_image>雨夜</bbi_image>\n<image>雨夜</image>\nimage###雨夜###\n雨夜';
+  expect(locateUnprotectedSubstring(raw, '雨夜')?.start).toBe(raw.lastIndexOf('雨夜'));
+  expect(locateParagraphInRawMessage(raw, '雨夜')?.start).toBe(raw.lastIndexOf('雨夜'));
+});

@@ -19,6 +19,39 @@ export function decorateComposer(form:HTMLElement,input:HTMLTextAreaElement){
  };
 }
 
+// Only the sleeping cat responds. The generation controller owns data-pose.
+export function installFufuPoke(form:HTMLElement){
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ let taps=0;
+ function reset(){
+  taps=0;
+  clearTimeout(timer);
+  timer=undefined;
+  form.removeAttribute('data-fufu-awake');
+ }
+ function poke(event:MouseEvent){
+  event.stopPropagation();
+  if(form.dataset.pose!=='wait'||taps>=3)return;
+  taps++;
+  clearTimeout(timer);
+  if(taps===1)form.setAttribute('data-fufu-awake','curious');
+  if(taps===3)form.setAttribute('data-fufu-awake','startled');
+  timer=setTimeout(reset,taps===3?1200:800);
+ }
+ // The cat is drawn on different containing blocks on mobile and desktop.
+ const buttons=[form,form.querySelector('#nonQRFormItems')].map(parent=>{
+  const button=form.ownerDocument.createElement('button');
+  button.type='button';
+  button.className='stm-fufu-poke';
+  button.setAttribute('aria-label','戳醒芙芙');
+  button.addEventListener('mousedown',e=>e.preventDefault());
+  button.addEventListener('click',poke);
+  parent?.append(button);
+  return button;
+ });
+ return {reset,dispose(){reset();for(const button of buttons)button.remove()}};
+}
+
 // Keep the clock across streamed DOM replacements of the same message.
 // Use the host's measured duration when available, never total generation time.
 export function thoughtClock(){

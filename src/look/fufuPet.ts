@@ -3,7 +3,7 @@ import {readMissingPaper} from './fufuRecovery';
 import {fufuActive,selectedPaperTheme} from './storePolicy';
 import {loadPaper,clearPaper,fufuReady} from './fufuPalette';
 import {mountFufuAssets} from './fufuAssets';
-import {decorateComposer} from './fufuMotion';
+import {decorateComposer,installFufuPoke} from './fufuMotion';
 import {effect} from '@preact/signals';
 
 type Pose='idle'|'typing'|'wait'|'happy'|'fail';
@@ -77,8 +77,10 @@ export function installFufuPet(){
   const form=document.getElementById('send_form'),input=document.querySelector<HTMLTextAreaElement>('#send_textarea');
   if(!form||!input)return;
   const removeArt=decorateComposer(form,input);
+  const poke=installFufuPoke(form);
   const previous=form.getAttribute('data-pose');
   const controller=petController(pose=>{
+   poke.reset();
    if(pose==='idle')form.removeAttribute('data-pose');
    else form.setAttribute('data-pose',pose);
   },()=>!!input.value);
@@ -87,6 +89,7 @@ export function installFufuPet(){
   input.addEventListener('input',controller.input);
   return ()=>{
    input.removeEventListener('input',controller.input);
+   poke.dispose();
    controller.dispose();pet=undefined;removeArt();
    if(previous!==null)form.setAttribute('data-pose',previous);
   };

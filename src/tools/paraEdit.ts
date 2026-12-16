@@ -8,6 +8,7 @@
 import { effect, signal } from '@preact/signals';
 import { MAX_MULTI_SELECTION_PASSAGES } from '../core/illust';
 import {
+  PARAGRAPH_TAP_MS,
   buildParagraphRewritePrompt,
   cleanRewrittenParagraph,
   computeSelectionPillPosition,
@@ -238,25 +239,46 @@ export function closeSelectionIllust(): void {
 
 const IGNORE_SELECTOR = [
   'a', 'button', 'input', 'textarea', 'select', 'label',
-  'summary', 'details', 'code', 'pre', 'img', 'svg', 'canvas', 'audio', 'video', 'iframe',
+  '[contenteditable=true]', '[role=button]', '.bbs-fp-host', 'summary', 'details', 'code', 'pre', 'img', 'svg', 'canvas', 'audio', 'video', 'iframe',
   '.stm-illust-mount', '.custom-stn-think', '.stn-think', '.stn-bird', '.mes_buttons', '.mes_edit_buttons', '.stm-sel-pill', '.stm-multisel-bar',
 ].join(', ');
 
 function findProseBlock(target: HTMLElement, mesText: HTMLElement): HTMLElement | null {
-  const p = target.closest<HTMLElement>('p, li, blockquote');
-  if (p && mesText.contains(p)) return p;
-  let cur: HTMLElement | null = target;
-  while (cur && cur !== mesText) {
-    if (['DIV', 'SECTION', 'SPAN', 'FONT', 'Q', 'EM', 'I', 'B', 'STRONG'].includes(cur.tagName)) {
-      const txt = (cur.innerText || cur.textContent || '').trim();
-      if (txt && txt.length <= 1600 && !cur.querySelector('p')) return cur;
-    }
-    cur = cur.parentElement;
-  }
-  return null;
+  const block = target.closest<HTMLElement>('.mes_text, p, li, blockquote, div, section');
+  return block && mesText.contains(block) ? block : null;
 }
 
-function openForTextOrBlock(mesEl: HTMLElement, mesText: HTMLElement, blockEl: HTMLElement | null, explicitText?: string): void {
+// 有些渲染器直接输出文本与 <br>。只取落点所在的行，不能将整楼当作一段。
+function tappedLine(block: HTMLElement, e: PointerEvent) {
+  const doc = document as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  const pos = doc.caretPositionFromPoint?.(e.clientX, e.clientY);
+  const range = document.createRange();
+  if (pos) range.setStart(pos.offsetNode, pos.offset);
+  else {
+    const hit = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (!hit) return null;
+    range.setStart(hit.startContainer, hit.startOffset);
+  }
+  if (!block.contains(range.startContainer)) return null;
+  const before = range.cloneRange(), after = range.cloneRange();
+  before.setStart(block, 0);
+  after.setEnd(block, block.childNodes.length);
+  const lines = (r: Range) => {
+    const fragment = r.cloneContents();
+    fragment.querySelectorAll('br,p,div,section,li,blockquote,details,pre').forEach(el => el.replaceWith('\n'));
+    return (fragment.textContent || '').split(/\r?\n/);
+  };
+  const preceding = lines(before);
+  const text = ((preceding.pop() || '') + lines(after)[0]).trim();
+  if (!text) return null;
+  const norm = normalizeProseForMatch(text);
+  const occurrence = preceding.filter(line => normalizeProseForMatch(line) === norm).length;
+  return { text, occurrence };
+}
+
+function openForTextOrBlock(mesEl: HTMLElement, mesText: HTMLElement, blockEl: HTMLElement | null, explicitText?: string, occurrenceIndex = 0): void {
   const mesId = Number(mesEl.getAttribute('mesid'));
   if (!Number.isFinite(mesId) || mesId < 0) return;
   const c = ctx();
@@ -269,16 +291,15 @@ function openForTextOrBlock(mesEl: HTMLElement, mesText: HTMLElement, blockEl: H
   const targetNorm = normalizeProseForMatch(renderedText);
   if (!targetNorm) return;
 
-  let occurrenceIndex = 0;
   if (blockEl && !explicitText) {
-    const candidates = Array.from(mesText.querySelectorAll<HTMLElement>('p, li, blockquote'));
+    const candidates = Array.from(mesText.querySelectorAll<HTMLElement>('p, li, blockquote, div, section'));
     let seen = 0;
     for (const el of candidates) {
       if (el === blockEl) {
         occurrenceIndex = seen;
         break;
       }
-      if (normalizeProseForMatch(el.innerText || el.textContent || '') === targetNorm) {
+      if (!el.querySelector('p,li,blockquote,div,section') && normalizeProseForMatch(el.innerText || el.textContent || '') === targetNorm) {
         seen++;
       }
     }
@@ -289,7 +310,7 @@ function openForTextOrBlock(mesEl: HTMLElement, mesText: HTMLElement, blockEl: H
   // 若用户只框选了某一段里的一小句话，进一步尝试定位受保护区域外的原文字面子串或完整自然段
   if (!located && explicitText) {
     located = locateUnprotectedSubstring(rawMes, explicitText);
-    if (!located && blockEl) {
+    if (!located && blockEl && blockEl !== mesText && !blockEl.querySelector('br,p,div,li,section')) {
       const fullBlockText = (blockEl.innerText || blockEl.textContent || '').trim();
       if (fullBlockText) located = locateParagraphInRawMessage(rawMes, fullBlockText, 0);
     }
@@ -636,7 +657,7 @@ export function installParagraphQuickEdit(): void {
     if (!startNode) return null;
     const mesText = startNode.closest<HTMLElement>('#chat .mes .mes_text');
     const mesEl = mesText?.closest<HTMLElement>('.mes');
-    if (!mesText || !mesEl || startNode.closest(IGNORE_SELECTOR)) return null;
+    if (!mesText || !mesEl || !mesText.contains(range.endContainer) || startNode.closest(IGNORE_SELECTOR)) return null;
     const blockEl = findProseBlock(startNode, mesText);
     return { mesEl, mesText, blockEl, text };
   };
@@ -899,90 +920,64 @@ export function installParagraphQuickEdit(): void {
     if (pendingSelection || followObstacleTimers.length || (pillEl && !pillEl.hidden)) hidePill(0);
   }, { capture: true, passive: true });
 
-  // 2. 连点触发：
-  //    - 默认模式（select）：用户先框选（勾选）一段话，随后连点两下（双击）或点悬浮胶囊，100% 按选区精准打开；
-  //    - 快捷模式（dblclick / triple）：免框选，直接在段落上双击或三击即可打开。
-  let downX = 0;
-  let downY = 0;
-  let lastTapTime = 0;
-  let lastTapX = 0;
-  let lastTapY = 0;
-  let lastBlock: HTMLElement | null = null;
-  let tapStreak = 0;
-
+  // 用第一次按下前的选区，避免浏览器在第二下自动选词、第三下自动选段。
+  let down: PointerEvent | null = null;
+  let streak: { block: HTMLElement; line: string | null; at: number; x: number; y: number;
+    kind: string; count: number; selection: SelectionSnap | null } | null = null;
+  let initialSelection: SelectionSnap | null = null;
+  const resetGesture = () => { down = null; streak = null; initialSelection = null; };
+  const capture = { capture: true, passive: true };
+  document.addEventListener('pointercancel', resetGesture, capture);
+  window.addEventListener('blur', resetGesture);
   document.addEventListener('pointerdown', (e) => {
-    downX = e.clientX;
-    downY = e.clientY;
-    // 在浏览器因第一下轻点收起选区之前，提前抓取当前实时选区快照，确保「选中后双击」无论手速快慢都能 100% 命中
-    const live = captureLiveSelection();
-    if (live) {
-      recentSelection = { ...live, expiresAt: performance.now() + 900 };
+    const target = e.target;
+    if (!e.isPrimary || e.button !== 0 || !(target instanceof HTMLElement)
+      || !target.closest('#chat .mes .mes_text') || target.closest(IGNORE_SELECTOR)) return resetGesture();
+    down = e;
+    initialSelection = captureLiveSelection();
+    if (initialSelection) {
+      const rects = window.getSelection()?.getRangeAt(0).getClientRects();
+      if (!rects || !Array.from(rects).some(r => e.clientX >= r.left - 8 && e.clientX <= r.right + 8
+        && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8)) initialSelection = null;
     }
-  }, { passive: true });
+  }, capture);
 
   document.addEventListener('pointerup', (e) => {
-    const mode = getParaEditTrigger();
-    if (mode === 'off') return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (paraEditorOpen() || selectionIllustOpen() || chatBusy()) return;
-
-    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 14) {
-      tapStreak = 0;
-      lastBlock = null;
-      return;
-    }
-
-    const target = e.target as HTMLElement | null;
-    if (!target || target.closest('.stm-sel-pill')) return;
+    const start = down;
+    down = null;
+    if (!start || start.pointerId !== e.pointerId || e.timeStamp - start.timeStamp > PARAGRAPH_TAP_MS
+      || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 14) return resetGesture();
+    const target = e.target;
+    if (!(target instanceof HTMLElement) || target.closest(IGNORE_SELECTOR)) return resetGesture();
     const mesText = target.closest<HTMLElement>('#chat .mes .mes_text');
-    if (!mesText || target.closest(IGNORE_SELECTOR)) {
-      tapStreak = 0;
-      lastBlock = null;
-      return;
-    }
-
-    const mesEl = mesText.closest<HTMLElement>('.mes');
+    const mesEl = mesText?.closest<HTMLElement>('.mes');
+    if (!mesText || !mesEl || !mesText.contains(start.target as Node)) return resetGesture();
+    const mode = getParaEditTrigger();
+    if (mode === 'off' || paraEditorOpen() || selectionIllustOpen() || chatBusy()) return resetGesture();
     const block = findProseBlock(target, mesText);
-    if (!mesEl) {
-      tapStreak = 0;
-      lastBlock = null;
-      return;
+    if (!block || !block.contains(start.target as Node)) return resetGesture();
+    const needLine = block === mesText || !!block.querySelector('br,p,div,li,section,details,pre');
+    const hit = needLine ? tappedLine(block, e) : null;
+    const line = hit?.text ?? null;
+    if (needLine && !line) return resetGesture();
+    if (streak && streak.block === block && streak.line === line && streak.kind === e.pointerType
+      && e.timeStamp - streak.at <= PARAGRAPH_TAP_MS
+      && Math.hypot(e.clientX - streak.x, e.clientY - streak.y) <= (e.pointerType === 'touch' ? 36 : 26)) {
+      streak.count++;
+      streak.at = e.timeStamp;
+    } else {
+      const selection = initialSelection?.mesText === mesText && initialSelection.blockEl === block
+        && initialSelection.text.length <= 2400 ? initialSelection : null;
+      streak = { block, line, kind: e.pointerType, at: e.timeStamp, x: e.clientX, y: e.clientY, count: 1, selection };
     }
-
-    const now = performance.now();
-    const sameTarget = (block && block === lastBlock) || (!block && !lastBlock);
-    const nearPrev = sameTarget
-      && (now - lastTapTime) <= 420
-      && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) <= 26;
-
-    tapStreak = nearPrev ? tapStreak + 1 : 1;
-    lastTapTime = now;
-    lastTapX = e.clientX;
-    lastTapY = e.clientY;
-    lastBlock = block;
-
-    // 已经选中（勾选）文字时，连点两下（双击）直接精准编辑所选内容（哪怕第一下点击刚刚触发了浏览器收起选区也能命中）
-    const activeSel = pendingSelection
-      ?? (recentSelection && now <= recentSelection.expiresAt ? recentSelection : null);
-    if (activeSel && activeSel.text.length <= 2400 && activeSel.mesEl === mesEl && tapStreak >= 2) {
-      tapStreak = 0;
-      lastBlock = null;
-      recentSelection = null;
-      hidePill(0);
-      openForTextOrBlock(activeSel.mesEl, activeSel.mesText, activeSel.blockEl, activeSel.text);
-      return;
-    }
-
-    if (mode === 'select' || !block) return;
-    const needed = mode === 'triple' ? 3 : 2;
-    if (tapStreak >= needed) {
-      tapStreak = 0;
-      lastBlock = null;
-      recentSelection = null;
-      hidePill(0);
-      openForTextOrBlock(mesEl, mesText, block);
-    }
-  }, { passive: true });
+    const selected = streak.selection;
+    if (mode === 'select' && !selected) return;
+    if (streak.count < (!selected && mode === 'triple' ? 3 : 2)) return;
+    resetGesture();
+    recentSelection = null;
+    hidePill(0);
+    openForTextOrBlock(mesEl, mesText, block, selected?.text ?? line ?? undefined, selected ? 0 : hit?.occurrence);
+  }, capture);
 
   // 3. 同楼多段划线待生图悬浮篮（自动高亮已选段落，支持一键单次 API 批量拆解全部生图词或直接批量出图）
   const syncMultiSelectionDom = () => {

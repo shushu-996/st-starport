@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorStatsValues, completedCharCount } from './floorUsage';
+import { floorStatsValues, completedCharCount, readingText } from './floorUsage';
 
 const times = { gen_started: '2026-12-08T04:00:00Z', gen_finished: '2026-12-08T04:02:18Z' };
 
@@ -37,5 +37,28 @@ describe('history floor statistics', () => {
   it('does not guess data for empty replies or invalid times', () => {
     expect(floorStatsValues({ mes: '<think>未完成' })).toEqual({ duration: null, tokens: null, estimated: false });
     expect(floorStatsValues({ gen_started: times.gen_finished, gen_finished: times.gen_started })).toEqual({ duration: null, tokens: null, estimated: false });
+  });
+});
+
+describe('reading character counts', () => {
+  it('excludes inserted prompts and bonus cards without changing usage or swipes', () => {
+    const scene = '<bbi_image>rain<nl>雨</nl><size>portrait</size></bbi_image>';
+    const bonus = '<bbi_image>rain<size>landscape</size><bonus>{"title":"雨"}</bonus></bbi_image>';
+    const raw = '上文\r\n' + scene + '\r\n下文\n\n' + bonus;
+    const m = { mes: raw, extra: { stn_usage: { output: 3744 } } };
+    expect(completedCharCount(m)).toBe('上文\r\n下文'.length);
+    expect(floorStatsValues(m).tokens).toBe(3744);
+    expect(m.mes).toBe(raw);
+    m.mes = '另一版';
+    expect(completedCharCount(m)).toBe(3);
+  });
+
+  it('handles inline, multiline and streaming image prompts', () => {
+    expect(readingText('甲<image>rain\nsky</image>乙image###cat###丙')).toBe('甲乙丙');
+    expect(readingText('<image>sky</image>\n甲')).toBe('甲');
+    expect(readingText('甲\n<bbi_image>rain', true)).toBe('甲');
+    expect(readingText('甲<image>残缺')).toBe('甲<image>残缺');
+    expect(readingText('甲<status>其他</status>')).toBe('甲<status>其他</status>');
+    expect(completedCharCount({ mes: '<image>rain</image>', extra: { reasoning: '思考' } })).toBe(0);
   });
 });
