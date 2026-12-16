@@ -261,6 +261,80 @@ def check_host_window(tab,page):
         assert tab.locator('.cms-dialog').evaluate("e=>e.scrollWidth<=e.clientWidth+2"),'合并聊天横向溢出'
 
 
+def _activate(locator,touch):
+    locator.evaluate("e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})")
+    if touch:
+        locator.tap()
+    else:
+        locator.click()
+
+
+def check_save_menu(tab,touch):
+    menu=tab.locator('body>.stn-chat-save-menu')
+    assert menu.count()==1 and menu.is_visible(), '聊天存档菜单未单独打开'
+    # Only the local fixture handles these clicks. Never rename a real save.
+    tab.locator('#select_chat_div .select_chat_block').evaluate_all("""rows=>{
+        window.saveActions=[];
+        rows.forEach((row,i)=>{
+            row.addEventListener('click',()=>window.saveActions.push('switch'+i));
+            const rename=document.createElement('button');
+            rename.className='renameChatButton';
+            rename.hidden=true;
+            rename.onclick=event=>{event.stopPropagation();window.saveActions.push('rename'+i)};
+            row.append(rename);
+        })
+    }""")
+    cancel=menu.locator('.stn-asheet-cancel')
+    if cancel.is_visible():
+        _activate(cancel,touch)
+    else:
+        tab.keyboard.press('Escape')
+    assert not menu.count() and tab.locator('#select_chat_popup').is_visible(), '取消菜单后未回到聊天存档'
+    _activate(tab.locator('#select_chat_div .select_chat_block .stn-chat-more').nth(1),touch)
+    assert menu.count()==1, '重开菜单时层数异常'
+    _activate(menu.get_by_role('menuitem',name='改底层文件名'),touch)
+    assert not menu.count() and tab.evaluate('window.saveActions')==['rename1'], '存档操作错行、重复或误切换聊天'
+
+
+def check_preset_copy(tab,touch,photo):
+    rows=tab.locator('.st-ps-flat-manage .st-ps-group-body [data-target-preset-id]:visible')
+    def ids():
+        return rows.evaluate_all('es=>es.map(e=>e.dataset.targetPresetId)')
+    def content(key):
+        return tab.locator(f'textarea[data-input=edit-draft-preset-content][data-item-id="{key}"]:visible').first
+    before=ids()
+    assert len(before)>=2, '缺少用于检查分组顺序的条目'
+    switch=rows.first.locator('[role=switch]').first
+    if switch.get_attribute('aria-checked')=='true':
+        _activate(switch,touch)
+    _activate(rows.first.locator('.st-ps-row-title').first,touch)
+    button=tab.locator(f'[data-action=duplicate-draft-preset-item][data-item-id="{before[0]}"]:visible').first
+    button.scroll_into_view_if_needed()
+    tab.screenshot(path=photo('-opened'))
+    assert button.evaluate("""e=>{
+        const bar=e.parentElement,r=bar.getBoundingClientRect();
+        return bar.scrollWidth<=bar.clientWidth+2 && r.left>=-1 && r.right<=innerWidth+1 &&
+            [...bar.querySelectorAll('button')].every(b=>{
+                const rect=b.getBoundingClientRect();
+                return rect.left>=r.left-1 && rect.right<=r.right+1;
+            })
+    }"""),'预设编辑操作超出栏宽'
+    original=content(before[0]).input_value()
+    _activate(button,touch)
+    rows.nth(len(before)).wait_for()
+    after=ids()
+    assert after[:1]==before[:1] and after[1] not in before and after[2:]==before[1:], '副本没有紧跟原条目'
+    assert rows.nth(1).locator('[role=switch]').first.get_attribute('aria-checked')=='false', '副本未保留禁用状态'
+    copied=content(after[1])
+    assert original and copied.input_value()==original, '副本正文不一致'
+    copied.fill('仅更新测试副本')
+    tab.screenshot(path=photo('-copy'))
+    if not content(before[0]).count():
+        _activate(rows.first.locator('.st-ps-row-title').first,touch)
+    assert content(before[0]).input_value()==original, '编辑副本改变了原文'
+    assert tab.locator('button[data-manage-save]:visible').first.is_enabled(), '复制后不能保存'
+
+
 def check_tavern_controls(tab,page):
     selector={'history':'#chat>#show_more_messages','floor-edit':'textarea.edit_textarea',
         'delete-bar':'#dialogue_del_mes_cancel','chat-tools':'#current_chat_tools_panel',

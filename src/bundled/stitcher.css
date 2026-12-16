@@ -3548,6 +3548,29 @@ dialog.st-ps-async-dialog.st-ps-preset-content-dialog {
   gap: 2px;
 }
 
+/* The inline preset editor has two groups of three actions. At narrow
+   widths keep whole labels and leave a gutter after the last action. */
+.st-ps-flat-editor-actions:has(> [data-action="duplicate-draft-preset-item"]) {
+  flex-wrap: wrap;
+}
+
+.st-ps-inline-editor .st-ps-preset-content-expand {
+  white-space: nowrap;
+}
+
+@media (max-width: 379px) {
+  .st-ps-inline-editor .st-ps-flat-editor-actions:has(> [data-action="duplicate-draft-preset-item"]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .st-ps-inline-editor .st-ps-flat-editor-actions:has(> [data-action="duplicate-draft-preset-item"]) > .st-ps-subbar-spacer {
+    display: none;
+  }
+  .st-ps-inline-editor .st-ps-flat-editor-actions:has(> [data-action="duplicate-draft-preset-item"]) > .st-ps-preset-content-expand {
+    justify-content: center;
+  }
+}
+
 .st-ps-flat-manage .st-ps-flat-footer {
   position: sticky;
   bottom: 0;
@@ -4845,6 +4868,7 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
 
 :where(.st-ps-flat-stitch-window) .st-ps-ed-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

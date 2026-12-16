@@ -11,7 +11,8 @@ from controls import check_css_editor, check_toast_cats, check_selects, check_in
 from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
                     check_palette, check_pressed, check_reading_controls, check_shelf,
-                    check_tavern_controls, check_transitions, check_workbench)
+                    check_tavern_controls, check_transitions, check_workbench,
+                    check_preset_copy, check_save_menu)
 from scenarios import (CHAT, CHILD, DRAW, EXTRA, MEMORY, MODULES, NATIVE_CHAT, SAVES, WORKBENCH, show_scene)
 
 HERE = Path(__file__).resolve().parent
@@ -303,6 +304,10 @@ def run(args):
                                 assert tab.locator('[data-pick-key="对话模型"]').count(),'本卡模型未加载'
                             if args.transitions and page=='memory':
                                 entry['palette']=check_palette(tab)
+                        if args.transitions and page=='save-menu':
+                            check_save_menu(tab,not args.mouse)
+                        if args.transitions and page=='preset-group':
+                            check_preset_copy(tab,not args.mouse,photo)
                     except Exception as ex:
                         frame=traceback.extract_tb(ex.__traceback__)[-1]
                         errors.append(str(ex)[:360] or f'{frame.name} 第 {frame.lineno} 行检查失败')

@@ -248,7 +248,7 @@ def show_scene(tab,page,host):
         sel='#left-nav-panel' if page=='native-preset' else '#right-nav-panel'
         tab.locator(sel).evaluate("e=>{e.classList.add('openDrawer');e.style.display='block'}")
     if page in SAVES:
-        tab.locator('.stm-save-pill').click()
+        tab.locator('.stm-save-pill:visible,.stn-nav-save:visible').first.click()
         tab.locator('#select_chat_popup').wait_for()
         if page=='save-menu':
             tab.locator('.stn-chat-more').first.click()
