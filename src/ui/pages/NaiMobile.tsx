@@ -27,7 +27,6 @@ export function NaiFields({endpoints}: {endpoints: {url:string; key?:string; nam
     <NaiServiceBinding cfg={cfg} endpoints={endpoints} />
     <NaiQuotaBar strip />
     <div class="sp-fields">
-      <div><label for="sp-nai-mode">NAI 发送方式</label></div>
       <NaiTransportSelect mobile value={cfg.naiTransport} />
       {!cfg.naiApiRef && <>
       <div><label for="sp-nai-url">接口地址</label></div>

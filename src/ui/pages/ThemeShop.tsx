@@ -59,16 +59,16 @@ export function ThemeShop(){
   const doc=await loadThemeDocument(stThemes.peek().find(x=>x.name===name&&x.source!=='builtin'));
   check();
   if(!info||typeof doc?.custom_css!=='string'||await cssHash(t.id,doc.custom_css)!==info.hash)throw Error('请先刷新目录');
-  if(rollback&&!await confirmText('回退「'+name+'」？','用本机上次备份的主题样式替换当前版本。星港自定义 CSS 和个人设置保留。','回退'))return;
-  if(!rollback&&info.state==='different'&&!await confirmText('本地样式与商店不同','无法确认是否为旧版。继续会覆盖同名主题内的 CSS，星港单独保存的自定义 CSS 不受影响。'+(backup?'将先在本机备份。':'未开启备份。'),'替换为商店版'))return;
+  if(rollback&&!await confirmText('回退「'+name+'」？','恢复上一版主题样式，保留个人设置。','回退'))return;
+  if(!rollback&&info.state==='different'&&!await confirmText('替换为商店版？','将替换「'+name+'」的本地样式，保留星港自定义 CSS 和个人设置。','替换'))return;
   check();
-  setMessage(rollback?'正在读取备份…':'正在下载并校验…');
+  setMessage(rollback?'正在恢复上一版…':'正在下载…');
   try{
    const key=rollback||backup?await backupKey(name):'';
    let css:string;
    if(rollback){
     const copy=await shopSnapshot(key);
-    if(!copy||copy.target!==info.hash)throw Error('未找到匹配的本机备份');
+    if(!copy||copy.target!==info.hash)throw Error('这台设备上没有可回退的版本');
     css=copy.css;
    }else{
     const raw=await getPackage(v);
@@ -82,7 +82,7 @@ export function ThemeShop(){
    setRetry('');
    await loadThemes(true);
    await scan(items);
-   setMessage((rollback?'已回退':'已更新')+'「'+name+'」。若酒馆仍显示旧版，请刷新页面。');
+   setMessage((rollback?'已回退':'已更新')+'「'+name+'」。');
   }catch(e){setRetry(rollback?'':name);throw e}
  }
  async function run(fn:()=>Promise<void>){
@@ -111,22 +111,19 @@ export function ThemeShop(){
    setMessage(lookSuspended.peek()||lookOverride.peek()?'全局主题已切换，当前角色仍有单独绑定的美化。':'已启用「'+name+'」。关闭商店即可查看。');
    return;
   }
-  if(!await confirmText('下载「'+name+'」？',(t.requiresThreeColumns?'仅适配三栏模式，启用后将保持三栏开启。':'')+(t.id==='fufu'?'手机和平板使用紧凑手账，电脑使用桌面三栏。已配荆南麦圆「轻柔」，字体随星港提供。':'')+'下载 '+mb(v.bytes)+(t.id==='fufu'?'，校验后去重保存':'，解包约 '+mb(v.installed))+'。保存到当前酒馆账号，不会自动切换。','确认下载'))return;
-  check();setMessage('正在下载并校验…');
+  if(!await confirmText('下载「'+name+'」？',(t.requiresThreeColumns?'仅适配三栏模式，启用后将保持三栏开启。':'')+(t.id==='fufu'?'手机和平板使用紧凑手账，电脑使用桌面三栏。已配荆南麦圆「轻柔」，字体随星港提供。':'')+'下载 '+mb(v.bytes)+'。保存到当前酒馆账号，不会自动切换。','确认下载'))return;
+  check();setMessage('正在下载…');
   const css=await getPackage(v);check();
   const data={name,custom_css:t.id==='fufu'?compactFufu(css):css};
   const installedBytes=new TextEncoder().encode(JSON.stringify(data)).length;
   if(installedBytes>8*1024*1024)throw Error('主题超过导出上限');
   const result=await restoreThemeBackup({stnDeleted:'theme',at:new Date().toISOString(),items:[{name,data}]},undefined,check);
-  if(!result.restored.length)throw Error(result.skipped.get(name)||result.failed.get(name)||'保存失败，未自动重试');
-  setMessage('已保存到酒馆 · '+mb(installedBytes)+'。点击「启用」切换主题。');
+  if(!result.restored.length)throw Error(result.skipped.get(name)||result.failed.get(name)||'保存失败，请重试');
+  setMessage('已下载。点「启用」切换主题。');
   remember(t,v);await loadThemes(true);await scan(items);
  }
  return <div class="stm-shop">
   <div class="stm-shop-row"><small>展开查看预览，确认后下载</small><button class="stn-btn" disabled={busy} onClick={refresh}>刷新目录</button></div>
-  <label class="stm-shop-backup"><input type="checkbox" checked={backup} disabled={busy} onChange={e=>{
-   const value=e.currentTarget.checked;setBackup(value);settings().shopBackup=value;saveSettings();
-  }}/>更新前自动备份<small>每款主题的轻量版和清晰版各保留一份本机备份</small></label>
   {!open&&<small role="status">{message||(busy?'正在处理…':'')}</small>}
   {items.map(t=><section key={t.id} class="stm-flat-card">
    <button class="stm-shop-row stm-shop-title" aria-expanded={open===t.id} onClick={()=>setOpen(open===t.id?'':t.id)}>
@@ -147,19 +144,24 @@ export function ThemeShop(){
      const published=versionOf(t.id,v);
      return <section class="stm-shop-version" key={v.file}>
       <div class="stm-shop-row"><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
-      {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'查看差异提示':'↑ 更新'}</button>}
+      {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'换成商店版':'↑ 更新'}</button>}
       <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered||(t.requiresThreeColumns&&!enabled)} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button></div>
       {info?.state==='newer'&&<small>本地版本较新</small>}
-      {info?.state==='different'&&<small>本地样式不同，可能已手动修改</small>}
+      {info?.state==='different'&&<small>本地样式与商店版不同</small>}
       {installed&&!info&&<small>未能读取本地版本，请刷新目录</small>}
-      <details><summary>更新日志 · {published?'v'+published:'构建 '+v.cssSha256.slice(0,8)}</summary>
+      <details><summary>更新日志{published?' · v'+published:''}</summary>
        <small>{v.changelog||(t.id==='fufu'&&published==='1.0'?'芙芙的手账首发版本。':'作者未附更新说明')}</small>
       </details>
-      {date&&<button type="button" class="stn-btn" disabled={busy} onClick={()=>run(()=>update(t,v,true))}>回退到 {new Date(date).toLocaleDateString()} 的备份</button>}
+      {date&&<button type="button" class="stn-btn" disabled={busy} onClick={()=>run(()=>update(t,v,true))}>回退到 {new Date(date).toLocaleDateString()} 的版本</button>}
      </section>
     })}
    </div>}
   </section>)}
+  <details class="stm-shop-options"><summary>更新选项</summary>
+  <label class="stm-shop-backup"><input type="checkbox" checked={backup} disabled={busy} onChange={e=>{
+   const value=e.currentTarget.checked;setBackup(value);settings().shopBackup=value;saveSettings();
+  }}/>在这台设备上保留上一版</label>
+  </details>
   {zoom&&<button class="stm-shop-zoom" aria-label="收起预览" onClick={()=>setZoom('')}><img src={zoom} referrerPolicy="no-referrer" alt="主题大图"/></button>}
  </div>
 }

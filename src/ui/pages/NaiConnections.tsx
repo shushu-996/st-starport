@@ -26,7 +26,7 @@ function useInPaint(entry: ApiVaultEntry, key = '') {
   naiQuotaSnap.value = null;
   naiLastSpend.value = null;
   updateIllustConfig({ backend:'novelai', ...naiBinding(entry) });
-  toast('success', '星绘已选用 NAI 连接，模型和发送方式保持不变。');
+  toast('success', '已选用 NAI 连接。');
 }
 
 function KeyField({ value, set, placeholder }: { value:string; set:(value:string)=>void; placeholder:string }) {
@@ -57,8 +57,8 @@ function Supplement({ entry, onClose, onDone, replacing }: { entry:ApiVaultEntry
     <div class="stm-api-v5-fields">
       <div class="stm-api-v5-info"><b>{entry.name}</b><small>{entry.url}</small></div>
       <p class="stm-api-v5-note">{replacing ? '只替换这个页面使用的密钥，不会修改酒馆密钥库。'
-        : '酒馆未提供明文密钥。使用 V5、精准参考、Vibe 编码或浏览器直连时，请在这里补填。刷新页面后需要重新填写。'}</p>
-      {standard && <small>普通生图可以只用 Luker 原生代发，无法自动改用直连。</small>}
+        : '填入生图站的密钥，本页即可使用。刷新后需重新填写。'}</p>
+      {standard && <small>普通生图可直接点「只用原生代发」。</small>}
       <KeyField value={key} set={setKey} placeholder="填写这个站点的密钥" />
       {error && <small role="alert">{error}</small>}
     </div>
@@ -221,21 +221,19 @@ export function NaiServiceBinding({ cfg, endpoints }: { cfg:IllustConfig; endpoi
     return ()=>{disposed = true;};
   },[ref, current?.secretId, current?.url, revision]);
   const missing = current ? state === 'missing' : !ref && !cfg.naiApiKey.trim();
-  const nativeOnly = !ref && naiOfficial(cfg) && cfg.naiTransport !== 'direct';
-  const needKey = isNaiV5(cfg.naiModel) || cfg.naiTransport === 'direct' || cfg.naiPreciseRefEnabled;
+  const nativeKey = !ref ? naiOfficial(cfg) : current?.secretId && supportsNaiSecretId();
+  const needKey = !nativeKey || isNaiV5(cfg.naiModel) || cfg.naiTransport === 'direct'
+    || cfg.naiPreciseRefEnabled || Boolean(cfg.activeVibeIds?.length);
   return <div class="stm-nai-binding">
     <div class="stm-api-v5-between">
       <b>{current?.name || (ref ? 'NAI 连接不可用' : '独立接口')}</b>
       <button class="stn-btn stn-btn-small" type="button" onClick={()=>show('list')}>选择 NAI 副 API ›</button>
     </div>
     {current && <small>{current.url} · {state === 'ready' ? '密钥可用' : state === 'session' ? '本页已填密钥' :
-      state === 'checking' ? '正在检查密钥…' : '需补填密钥'}</small>}
+      state === 'checking' ? '正在检查密钥…' : needKey ? '请补填密钥' : '使用酒馆已存密钥'}</small>}
     {ref && !current && <small role="alert">{missingShared}</small>}
-    {missing && <small class="stm-nai-key-hint" role="status">
-      {current ? '酒馆未提供明文密钥。' : nativeOnly ? '普通生图可用酒馆已存密钥。' : ''}
-      {needKey ? (isNaiV5(cfg.naiModel) ? '使用 V5 请补填 NovelAI 密钥。' : '当前设置需要补填 NovelAI 密钥。')
-        : nativeOnly || current ? 'V5、精准参考和浏览器直连需要补填密钥。' : '请填写当前站点的 NovelAI 密钥。'}
-      {cfg.naiTransport === 'auto' && '未补填时无法自动转直连。'}
+    {missing && !current && needKey && <small class="stm-nai-key-hint" role="status">
+      请填写当前站点的密钥，或选择已保存的 NAI 副 API。
     </small>}
     {ref && <div class="stm-api-v5-actions">
       {current && (state === 'missing' || state === 'session') && <button type="button" class="stn-linkbtn"

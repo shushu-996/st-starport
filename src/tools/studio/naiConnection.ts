@@ -4,7 +4,7 @@ import { matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecr
 import { naiCredentialVersion, resolveSharedApi, sharedEntry, sharedUrl, vaultRef, missingShared } from './sharedApi';
 
 type NaiConfig = Pick<IllustConfig, 'naiApiRef' | 'naiApiUrl' | 'naiApiKey' | 'naiTransport'>;
-export const naiKeyHint = '请在「星绘 › 生图接口」补填 NovelAI 密钥。V5、精准参考、Vibe 编码和浏览器直连都需要这一步。';
+export const naiKeyHint = '请在星绘的 NovelAI 连接里补填密钥。';
 
 export function naiBinding(entry: ApiVaultEntry): Partial<IllustConfig> {
   const url = sharedUrl(entry, 'nai');

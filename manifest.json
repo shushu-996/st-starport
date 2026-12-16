@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.268.js",
-  "css": "dist/style-3.5.12-test.268.css",
+  "js": "dist/entry-3.5.12-test.270.js",
+  "css": "dist/style-3.5.12-test.270.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.268",
+  "version": "3.5.12-test.270",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙的手账支持电脑三栏了。原有清晰版、轻量版均可直接使用，手机和平板继续使用紧凑布局。桌面书架、聊天、右栏、星航台和酒馆常用弹窗共用纸张配色，猫爪旁显示楼层、Token 和时间。同步改进纸张主题的控件状态、菜单字号、高清书架与画风库。保留正文位置、左右留白和段落对齐设置。"
+  "stn_whats_new": "星绘新增 NAI 发送方式教程，点问号即可选择浏览器直连或 VPS 代发。自动切换不再弹窗，兼容更多图片格式。主题商店的旧版保留开关移入「更新选项」。"
 }

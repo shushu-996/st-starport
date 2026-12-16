@@ -1,6 +1,6 @@
 import { fetchDirectApi, proxyLoginConflict } from '../../core/tavernProxyAuth';
 import { naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
-import { NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNativeNai } from '../../core/naiTransport';
+import { NaiImageUnconfirmed, NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNaiImage, requestNativeNai } from '../../core/naiTransport';
 import { resolveScene } from '../../core/sceneRules';
 import { BonusBatch, captureIllustrationTarget, stillOnIllustrationTarget, type BonusResult, type IllustrationTarget } from './bonusRun';
 import { bonusPlanMatches, bonusOutputMatches } from '../../core/bonusScene';
@@ -83,7 +83,6 @@ import {
   directorModeLabel,
   extractAllEntriesFromZip,
   extractBaiBaiMigrationData,
-  extractFirstImageFromZip,
   extractGeneratedImageFromApiPayload,
   extractStoryBodyForDirector,
   findDuplicatePersonaAnchorKeys,
@@ -4234,7 +4233,7 @@ export async function fetchNaiSubscriptionQuota(
     assertCurrent();
     if (!snap && opts?.reportError) {
       throw new Error(connection.naiApiKey.trim()
-        ? '站点未返回额度信息。请核对密钥及站点是否支持 /user/subscription。'
+        ? '站点未返回额度，请确认密钥和查询权限。'
         : '酒馆原生额度查询失败，请检查酒馆当前的 NovelAI 密钥及服务器网络。');
     }
     if (snap && sameNaiAccount(cfg,getIllustConfig())) {
@@ -4261,7 +4260,7 @@ export async function refreshNaiSubscriptionQuota(opts?: { quiet?: boolean }): P
   } catch (err) {
     if (!sameNaiAccount(cfg,getIllustConfig())) return null;
     naiQuotaError.value = isAbortError(err) ? 'NAI 额度查询超时，请检查站点和网络。' : err instanceof SyntaxError
-      ? 'NAI 额度查询未返回有效 JSON，请检查接入点。' : (err as Error).message;
+      ? '站点未返回额度，请确认该站点支持查询。' : (err as Error).message;
     toast('warning', naiQuotaError.value);
     return null;
   }
@@ -4270,7 +4269,7 @@ export async function refreshNaiSubscriptionQuota(opts?: { quiet?: boolean }): P
       const bat = snap.batteryPercent !== null ? ` · V5 电量 ${snap.batteryPercent}%` : '';
       toast('success', `可用 ${snap.totalAnlas.toLocaleString('zh-CN')} Anlas（赠 ${snap.fixedAnlas.toLocaleString('zh-CN')} + 永 ${snap.purchasedAnlas.toLocaleString('zh-CN')}）${bat}`);
     } else {
-      toast('warning', '未能获取 NovelAI 订阅额度（请确认已填写有效 pst- 密钥，或当前反代支持 /user/subscription）');
+      toast('warning', '暂时查不到额度，请确认站点支持查询。');
     }
   }
   return snap;
@@ -4343,9 +4342,9 @@ async function generateViaNovelAIStProxy(
   }, signal);
   const rawB64 = (await res.text().catch(err => {
     if (signal?.aborted || isAbortError(err)) throw err;
-    throw new Error('NAI 酒馆原生代发返回途中断线，未重发，请先核对站点记录。');
+    throw new NaiImageUnconfirmed();
   })).trim().replace(/^data:image\/[^;]+;base64,/, '');
-  if (!/^(iVBOR|\/9j\/|UklGR)/.test(rawB64)) throw new Error('NAI 酒馆原生代发未返回有效图片，未重发，请先核对站点记录。');
+  if (!/^(iVBOR|\/9j\/|UklGR)/.test(rawB64)) throw new NaiImageUnconfirmed();
   return { base64: rawB64, mime: 'image/png', model, naiHistory };
 }
 
@@ -4471,26 +4470,17 @@ async function generateViaNovelAIFull(
     }).applied
     : [];
   const body = { input: assembled.basePrompt, model, action: 'generate', parameters };
-  const { response, route } = await requestNai(
-    cfg, '生图', endpointUrl,
+  const { base64, mime, route } = await requestNaiImage(
+    ctx().extensionSettings, cfg, endpointUrl,
     direct => {
       assertCurrent?.();
       return naiGenerationBody(direct, body, prResult.pngBase64s, token);
     },
-    signal, reason => toast('info', reason + '，本次生图改用浏览器直连。', APP_NAME, { preventDuplicates: true }),
+    signal,
   );
   const naiHistory = snapshotNaiRequest(route === 'direct' ? 'direct' : 'proxy',
     model, parameters, applied, vibeBundle?.dataById, prResult.applied);
-  let unpacked;
-  try {
-    unpacked = await extractFirstImageFromZip(new Uint8Array(await response.arrayBuffer()));
-    if (!unpacked.bytes.length) throw new Error('empty');
-  } catch (err) {
-    if (signal?.aborted || isAbortError(err)) throw err;
-    const source = route === 'direct' ? '浏览器直连' : '酒馆通用代发';
-    throw new Error('NAI ' + source + '未收到有效的 ZIP 图片，可能已扣点。未自动重发，请先核对站点记录。');
-  }
-  return { base64: uint8ToBase64(unpacked.bytes), mime: unpacked.mime, model, naiHistory };
+  return { base64, mime, model, naiHistory };
 }
 
 async function generateViaNovelAI(
@@ -4517,7 +4507,7 @@ async function generateViaNovelAI(
   const { cfg: connection, secretId, assertCurrent } = await resolveNaiAccess(cfg, !full, signal);
   const hasKey = Boolean(connection.naiApiKey.trim());
   const native = naiNativeGeneration(cfg, full);
-  if (!native && !hasKey && !secretId) throw new Error(naiKeyHint + ' 已停止生图。');
+  if (!native && !hasKey && !secretId) throw new Error(naiKeyHint);
   const quotaBefore = await fetchNaiSubscriptionQuota(cfg, { timeoutMs: 2500 });
   assertCurrent();
   const generate = async () => {
@@ -5857,9 +5847,7 @@ async function generateViaOpenAIImage(
     }
 
     if (isInternalUrl) {
-      throw new Error(
-        `当前生图接口地址（${cfg.oaiApiUrl}）是服务端本机/内网地址（如 CPA），浏览器无法直连。若使用原版酒馆，请在「星绘 › ① 生图接口」将协议切换为「对话生图 (/chat/completions)」走服务端转发，或在酒馆 config.yaml 开启 enableCorsProxy: true。`,
-      );
+      throw new Error('无法连接酒馆所在的生图服务。请检查站点地址，或在生图接口中选择「对话生图」。');
     }
 
     const r = await fetchDirectApi(endpoint, reqInit);
@@ -7136,7 +7124,7 @@ export async function generateIllustrationForMessage(
               break;
             }
             const failedTheme = planBonusThemes[idx];
-            if (failedTheme) batch?.record(failedTheme.id, 'failed');
+            if (failedTheme) batch?.record(failedTheme.id, err instanceof NaiImageUnconfirmed ? 'unconfirmed' : 'failed');
             else failedStoryCount++;
             failedCount++;
             if (!firstError) firstError = err instanceof Error ? err : new Error(String(err));
@@ -7157,12 +7145,15 @@ export async function generateIllustrationForMessage(
       return lastRecord;
     }
 
-    if (batch && firstError) bonusError = (firstError as Error).message;
+    if (batch && firstError && !((firstError as Error) instanceof NaiImageUnconfirmed)) bonusError = (firstError as Error).message;
     if (completedCount === 0 && firstError) {
       throw firstError;
     }
     if (batch && failedStoryCount) {
       setErr(`正文插图中有 ${failedStoryCount} 张未成功。`);
+    }
+    if (!batch && cfg.backend === 'novelai' && completedCount > 0 && completedCount === plans.length && !firstError) {
+      toast('success', completedCount === 1 ? '图片已生成。' : '已生成 ' + completedCount + ' 张图片。', APP_NAME, { timeOut: 2000 });
     }
     if (!batch && failedCount > 0 && firstError) {
       const partialErr = firstError as Error;
@@ -7178,11 +7169,12 @@ export async function generateIllustrationForMessage(
       if (!bonusPlansReceived) {
         for (const theme of batch.themes) batch.record(theme.id, 'director');
       }
-      bonusError = msg;
+      if (!(e instanceof NaiImageUnconfirmed)) bonusError = msg;
       return null;
     }
     setErr(msg);
-    toast('error', msg, `${APP_NAME} · 生图失败`, { timeOut: 9000 });
+    if (e instanceof NaiImageUnconfirmed) toast('warning', msg, APP_NAME);
+    else toast('error', msg, APP_NAME, { timeOut: 9000 });
     return null;
   } finally {
     try {
@@ -7199,9 +7191,9 @@ export async function generateIllustrationForMessage(
               themes: retry,
             },
           });
-          const summary = result.summary + (bonusError ? '。' + bonusError : '');
-          setErr(summary);
-          toast('warning', summary, APP_NAME, { timeOut: 9000, escapeHtml: true });
+          if (bonusError) result.summary = result.requested === 1 ? bonusError : result.summary + '。' + bonusError;
+          setErr(result.summary);
+          if (!opts.onBonusResult) toast('warning', result.summary, APP_NAME, { timeOut: 6000, escapeHtml: true });
         }
         if (result.cards.length) {
           try {

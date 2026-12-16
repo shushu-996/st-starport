@@ -16,7 +16,7 @@
 .stm-shop .stm-shop-preview img{position:absolute;inset:0;height:100%;object-fit:contain}
 .stm-shop-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c34242;margin:0 3px;vertical-align:super}
 .stm-shop-backup{display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
-.stm-shop-backup small{flex-basis:100%}
+.stm-shop-options summary{cursor:pointer;font-size:13px;padding:6px 0}
 .stm-shop-version{border-top:1px dashed var(--stnd-hairline);padding:6px 0;min-width:0}
 .stm-shop-version .stm-shop-row{flex-wrap:wrap;gap:6px}
 .stm-shop-version .stm-shop-row span{flex:1 1 105px}

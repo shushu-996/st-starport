@@ -1,3 +1,4 @@
+import { naiUnconfirmedHint } from '../../core/naiTransport';
 import { stripBaiBaiImageLines, type BonusIllustrationMeta, type BonusThemePreset, type DirectorScenePlan } from '../../core/illust';
 
 // A room may reuse its chat array as well as its floor numbers across swipes and chats.
@@ -59,8 +60,8 @@ export interface BonusResult {
   summary: string;
 }
 
-type Outcome = 'director' | 'missing' | 'mismatch' | 'failed' | 'stopped' | BonusIllustrationMeta;
-const labels = { director: '分镜请求失败', missing: '未返回对应分镜', mismatch: '画面与主题不符', failed: '绘制失败', stopped: '已停止' };
+type Outcome = 'director' | 'missing' | 'mismatch' | 'failed' | 'unconfirmed' | 'stopped' | BonusIllustrationMeta;
+const labels = { director: '分镜请求失败', missing: '未返回对应分镜', mismatch: '画面与主题不符', failed: '绘制失败', unconfirmed: '暂未收到图片', stopped: '已停止' };
 
 // Each requested ID gets exactly one outcome. Don't count story illustrations or
 // concurrent cards simply because they appeared on the same floor.
@@ -96,10 +97,14 @@ export class BonusBatch {
       grouped.set(label, [...(grouped.get(label) ?? []), t.name]);
     }
     const requested = this.themes.length;
-    const summary = [
-      `盲盒完成 ${cards.length}/${requested} 张`,
-      ...[...grouped].map(([label, names]) => label + '：' + names.join('、')),
-    ].join('。');
+    const uncertain = grouped.get(labels.unconfirmed)?.length ?? 0;
+    const summary = uncertain === requested && requested > 0
+      ? naiUnconfirmedHint
+      : [
+          `盲盒完成 ${cards.length}/${requested} 张`,
+          ...[...grouped].map(([label, names]) => label + '：' + names.join('、')),
+          ...(uncertain ? ['请先查看生图记录'] : []),
+        ].join('。');
     return { requested, cards, summary, retry };
   }
 }

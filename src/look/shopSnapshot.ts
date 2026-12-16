@@ -10,7 +10,7 @@ export async function shopSnapshot(key:string,value?:Previous):Promise<Previous|
  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
   const req=indexedDB.open('StarportThemeRollback',1);
   req.onupgradeneeded=()=>req.result.createObjectStore('versions');
-  req.onerror=()=>reject(Error('无法打开本机备份库'));
+  req.onerror=()=>reject(Error('暂时读不到本机的旧版本'));
   req.onsuccess=()=>resolve(req.result);
  });
  try{
@@ -20,7 +20,7 @@ export async function shopSnapshot(key:string,value?:Previous):Promise<Previous|
    if(value)store.put(value,key);
    const read=store.get(key);
    tx.oncomplete=()=>resolve(read.result);
-   tx.onabort=()=>reject(Error('无法完成本机备份，请检查可用空间'));
+   tx.onabort=()=>reject(Error('无法保留上一版，请检查本机可用空间'));
   });
  }finally{db.close()}
 }

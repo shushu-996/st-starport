@@ -1,3 +1,4 @@
+import { naiUnconfirmedHint } from '../../core/naiTransport';
 import { VersionCompare } from '../../ui/VersionCompare';
 import { bonusPromptChanged, captureIllustrationTarget, stillOnIllustrationTarget } from './bonusRun';
 import { staleBonusRedraw } from '../../core/bonusScene';
@@ -1041,6 +1042,7 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
   const cfg = getIllustConfig();
   const busy = generatingFloors.value[messageId];
   const err = floorErrors.value[messageId];
+  const unconfirmed = err === naiUnconfirmedHint;
   const retryCount = pendingBonusCount(messageId);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualScene, setManualScene] = useState('upper body, looking at viewer, detailed background');
@@ -1049,7 +1051,7 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
   if (!busy && !err) return null;
 
   return (
-    <div class={`stm-floor-status ${err ? 'is-error' : 'is-busy'}`}>
+    <div class={`stm-floor-status ${unconfirmed ? 'is-notice' : err ? 'is-error' : 'is-busy'}`}>
       {busy && (
         <div class="stm-floor-busy-line">
           <div class="stm-floor-busy-main">
@@ -1081,8 +1083,8 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
       {!busy && err && (
         <div class="stm-floor-err-box">
           <div class="stm-floor-err-main">
-            <i class="fa-solid fa-triangle-exclamation" />
-            <span>生图未完成：{err}</span>
+            {!unconfirmed && <i class="fa-solid fa-triangle-exclamation" />}
+            <span>{unconfirmed ? err : '生图未完成：' + err}</span>
           </div>
           <div class="stm-floor-err-btns">
             <button type="button" class="stn-btn stn-btn-small stn-btn-primary"
