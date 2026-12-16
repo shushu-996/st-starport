@@ -5,7 +5,7 @@ import { fufuActive } from '../../look/storePolicy';
 import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
-import { activeAvatarMode, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
+import { activeAvatarMode, avatarForTheme, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
 import { CheckRow } from '../common';
 import { SearchField } from '../SearchField';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -94,8 +94,7 @@ export function BigAvatarStudioCard() {
   void studioTick.value;
   const applied = studioBigAvatar.value;
   const fufu = fufuActive.value && fufuReady.value;
-  const exclusive = fufu && applied.fufuPortrait;
-  const small = !!exclusive || applied.alwaysSmall;
+  const {fufuPortrait:exclusive, alwaysSmall:small} = avatarForTheme(applied,fufu);
   const [cfg, setDraft] = useState(applied);
   useEffect(() => setDraft(applied), [applied]);
   const change = (patch: Partial<BigAvatarConfig>) => setDraft(old => normalizeBigAvatarConfig({...old,...patch}));
@@ -117,7 +116,7 @@ export function BigAvatarStudioCard() {
       actions={!previewSmall && <button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft({...DEFAULT_BIG_AVATAR,smallMode:cfg.smallMode,fufuPortrait:cfg.fufuPortrait},cfg.mode))}>恢复默认</button>}
     >
       <CheckRow label="始终使用小头像" checked={small}
-        detail="所有楼层都用下方选的小头像款式。关闭后恢复原版式。"
+        detail={fufu ? '未选过小头像款式时默认用芙芙的拍立得。关闭后恢复原版式。' : '所有楼层都用下方选的小头像款式。关闭后恢复原版式。'}
         onChange={alwaysSmall => updateStudioBigAvatar(exclusive ? {alwaysSmall,fufuPortrait:undefined} : {alwaysSmall})}/>
       <PortraitPicker key={String(fufu)} fufu={fufu} cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
         choose={mode => setDraft(switchAvatarDraft(cfg,mode))} description={activeMeta.desc}

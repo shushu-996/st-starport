@@ -296,6 +296,11 @@ def check_layout_tabs(tab,touch,photo):
     library=tab.locator('.stm-portrait-library')
     tiles=library.locator('.stm-portrait-tiles button')
     assert switches.count()==1 and tiles.count()==5
+    exclusive=library.get_by_role('button',name='芙芙的拍立得',exact=True)
+    if fufu:
+        assert exclusive.get_attribute('aria-pressed')=='true'
+        tab.locator('.stm-portrait-row small').filter(has_text='使用中 · 芙芙的拍立得').wait_for()
+        assert tab.locator('.stm-portraits .stn-btn-primary').is_disabled()
     def choose(name,selector,slug):
         choice=tiles.filter(has_text=name)
         choice.click()
@@ -315,8 +320,9 @@ def check_layout_tabs(tab,touch,photo):
     assert switches.count()==2 and library.get_by_text('跟随当前主题').evaluate("e=>e.classList.contains('active')")
     toggle.check()
     assert tiles.filter(has_text='拍立得手账贴').get_attribute('aria-pressed')=='true'
+    if fufu:
+        assert exclusive.get_attribute('aria-pressed')=='false'
     toggle.uncheck()
-    exclusive=library.get_by_role('button',name='芙芙的拍立得',exact=True)
     if fufu:
         exclusive.click()
         tab.locator('.stm-portrait-sample [data-stm-small-avatar]').wait_for()

@@ -224,7 +224,7 @@ export type BigAvatarMode = Series | 'off' | 'poster' | 'polaroid' | 'side-portr
 
 export interface BigAvatarConfig {
   alwaysSmall: boolean;
-  /** 全楼小头像独立选款。旧设置首次开启时沿用当前版式。 */
+  /** 仅存用户选过的小头像款式。未选择时由当前主题决定，off 是明确选择跟随主题。 */
   smallMode?: BigAvatarMode;
   /** Per-theme override. Never replace the regular portrait preferences. */
   fufuPortrait?: FufuPortrait;
@@ -300,8 +300,10 @@ export function activeAvatarMode(cfg: BigAvatarConfig): BigAvatarMode {
 }
 
 export function avatarForTheme(cfg: BigAvatarConfig, fufu: boolean): BigAvatarConfig {
-  if (fufu && cfg.fufuPortrait) {
-    return {...cfg, mode:'top-left', smallMode:'top-left', alwaysSmall:true};
+  // Resolve the default at display time only. A saved choice (including
+  // "off") takes precedence, even if it matches the previous default.
+  if (fufu && (cfg.fufuPortrait || (cfg.alwaysSmall && cfg.smallMode === undefined))) {
+    return {...cfg, mode:'top-left', smallMode:'top-left', alwaysSmall:true, fufuPortrait:'photo'};
   }
   return {...cfg, mode:activeAvatarMode(cfg), fufuPortrait:undefined};
 }
@@ -315,7 +317,7 @@ export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null):
     ...(typeof raw.fufuPortrait==='string' && Object.hasOwn(fufuPortraits, raw.fufuPortrait)
       ? {fufuPortrait:raw.fufuPortrait} : {}),
     ...(raw.smallMode && VALID_BIG_AVATAR_MODES.has(raw.smallMode)
-      ? { smallMode: raw.smallMode } : raw.alwaysSmall === true ? { smallMode: mode } : {}),
+      ? { smallMode: raw.smallMode } : {}),
     labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
     characterCrop: crop(raw.characterCrop),
     userCrop: crop(raw.userCrop),

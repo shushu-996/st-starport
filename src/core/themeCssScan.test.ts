@@ -37,6 +37,20 @@ describe('small portrait selection', () => {
     expect(activeAvatarMode({...saved, smallMode:'off'})).toBe('off');
   });
 
+  it('uses the Fufu photo only for an unchosen small style, without persisting the default', () => {
+    const cfg=normalizeBigAvatarConfig({mode:'letter',alwaysSmall:true});
+    expect(avatarForTheme(cfg,true)).toMatchObject({mode:'top-left',fufuPortrait:'photo'});
+    expect(avatarForTheme(cfg,false)).toMatchObject({mode:'letter',fufuPortrait:undefined});
+    expect(avatarForTheme({...cfg,alwaysSmall:false},true).mode).toBe('letter');
+    expect(normalizeBigAvatarConfig(JSON.parse(JSON.stringify(cfg))).smallMode).toBeUndefined();
+  });
+
+  it.each(['off','letter','top-left','polaroid'] as const)('respects a saved %s selection on returning to Fufu', smallMode => {
+    const saved=normalizeBigAvatarConfig({mode:'letter',alwaysSmall:false,smallMode});
+    const on=normalizeBigAvatarConfig({...saved,alwaysSmall:true});
+    expect(avatarForTheme(on,true)).toMatchObject({mode:smallMode,fufuPortrait:undefined});
+  });
+
   it('keeps the Fufu override out of other themes and leaves the original style intact', () => {
     const saved=normalizeBigAvatarConfig({mode:'letter',smallMode:'issue',fufuPortrait:'photo'});
     expect(avatarForTheme(saved,true)).toMatchObject({mode:'top-left',alwaysSmall:true,fufuPortrait:'photo'});
