@@ -93,16 +93,7 @@ body.stn-shell:not(.stn-compact) {
   }
 }
 
-/* Commands size to their label. Rows, tab tracks, pickers and toggles retain
-   their full hit areas. Scope to the shell's desktop layout, not viewport alone. */
 body.stn-shell:not(.stn-compact) {
-  & :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal)
-    button:is(.stn-btn,.stn-linkbtn,.stm-solid-btn,.stm-rsp-btn.primary,.sp-im-btn.primary,.st-ps-btn-pri,[data-stn-action=primary]):not([role=tab],[role=switch],.stn-navrow){
-    width:fit-content!important;max-width:min(100%,18em,400px)!important;flex:0 1 auto!important;
-    box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4;
-    height:auto;min-height:2em;justify-self:start;align-self:center
-  }
-  & .stn-card-section>button:is(.stn-btn,.stn-linkbtn){align-self:flex-start}
   & :is(.stm-voice-studio,.stm-illust-studio) {
     & .stm-studio-segbar,& .stm-backend-segbar {
       display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px 14px;

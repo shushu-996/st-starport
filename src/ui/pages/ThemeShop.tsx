@@ -143,8 +143,11 @@ export function ThemeShop(){
      const published=versionOf(t.id,v);
      return <section class="stm-shop-version" key={v.file}>
       <div class="stm-shop-row"><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
-      {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'换成商店版':'↑ 更新'}</button>}
-      <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button></div>
+       <div class="stm-shop-actions">
+        {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'换成商店版':'↑ 更新'}</button>}
+        <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button>
+       </div>
+      </div>
       {info?.state==='newer'&&<small>本地版本较新</small>}
       {info?.state==='different'&&<small>本地样式与商店版不同</small>}
       {installed&&!info&&<small>未能读取本地版本，请刷新目录</small>}

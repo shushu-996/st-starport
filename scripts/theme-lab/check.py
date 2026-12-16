@@ -146,6 +146,15 @@ def run(args):
                             continue
                         if page=='shop-native':
                             exercise_native_store(tab)
+                        elif page=='shop-buttons':
+                            install_store(tab,'buttons')
+                            show_scene(tab,'looks',args.host)
+                            tab.get_by_role('button',name='主题商店').first.click()
+                            tab.locator('.stm-shop-title').click()
+                            tab.locator('.stm-shop-actions button:disabled').wait_for()
+                            sizes=tab.locator('.stm-shop-actions button').evaluate_all('''els=>els.map(e=>[e.innerText,e.offsetWidth,e.offsetHeight,e.scrollWidth-e.clientWidth])''')
+                            assert [s[0] for s in sizes]==['下载','使用中'] and all(80<=w<=150 and h>=40 and x<=1 for _,w,h,x in sizes), sizes
+                            entry['shopButtons']=sizes
                         elif page=='shop-update':
                             install_store(tab, args.host)
                             show_scene(tab,'looks',args.host)
@@ -167,6 +176,9 @@ def run(args):
                         entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
                         if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
+                        if compact:
+                            entry['longCommands']=tab.locator('.stn-sheet-body, .stm-drawer-sheet, .sp-im-sheet').locator('button:is(.stn-btn-primary,.mem-primary,.stm-solid-btn,.sp-im-btn.primary,[data-stn-action=primary]):visible').evaluate_all('''els=>els.filter(e=>e.offsetWidth>Math.min(240,13*parseFloat(getComputedStyle(e).fontSize))+2).map(e=>[e.className,e.offsetWidth])''')
+                            assert not entry['longCommands'], '触屏操作按钮过宽 '+repr(entry['longCommands'])
                         if not compact and args.mouse:
                             commands=tab.locator('.stn-sheet-body button:is(.stn-btn,.stn-linkbtn,.stm-solid-btn,[data-stn-action=primary]):visible')
                             entry['longCommands']=commands.evaluate_all('''els=>els.filter(e=>e.offsetWidth>Math.min(400,18*parseFloat(getComputedStyle(e).fontSize))+2)

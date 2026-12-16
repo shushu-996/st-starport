@@ -11,6 +11,12 @@ def install_store(tab, host='luker'):
                sha256=sha(blob), cssSha256=sha(new.encode()), previous=[sha(old.encode())],
                version='1.1', changelog='更新插画和纸纹')
     catalogue = [dict(id='demo', name='纸上旅行', requiresThreeColumns=False, previews=[], variants=[row])]
+    if host=='buttons':
+        catalogue[0].update(name='芙芙的手账',requiresThreeColumns=True,
+            variants=[row,dict(row,variant='清晰版',file='demo/full.stheme')])
+        name='芙芙的手账 · 清晰版'
+        old=new
+        tab.evaluate('name=>SillyTavern.getContext().powerUserSettings.theme=name',name)
     data = dict(name=name, custom_css=old, font_scale=1.25)
     tab.route('**/catalog.json?*', lambda r: r.fulfill(json=catalogue))
     tab.route('**/mini.stheme?*', lambda r: r.fulfill(body=blob))

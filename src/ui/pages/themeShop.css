@@ -1,7 +1,12 @@
-.stm-shop{padding:8px 12px 20px;display:grid;gap:8px;min-width:0;overflow:auto;max-height:76dvh}
+.stm-shop{padding:8px 12px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;overflow:auto;max-height:76dvh}
 .stm-shop .stm-shop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;text-align:left;width:100%}
 .stm-shop small{display:block;font-size:12px;color:var(--stnd-text2);line-height:1.6;overflow-wrap:anywhere}
-.stm-shop .stm-shop-row .stn-btn{flex:none;min-width:70px}
+.stm-shop .stm-shop-row .stn-btn{flex:none;min-width:min(100%,76px);min-height:40px;width:fit-content}
+.stm-shop .stm-shop-row>small{min-width:0}
+.stm-shop .stm-shop-version>.stm-shop-row{justify-content:flex-end;flex-wrap:wrap;gap:6px 10px}
+.stm-shop-version .stm-shop-row>span{flex:1 1 96px;min-width:0;overflow-wrap:anywhere}
+.stm-shop-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;max-width:100%;gap:6px}
+.stm-shop .stm-shop-actions button.stn-btn{min-width:max(80px,5.5em)!important;padding-inline:1.1em;white-space:normal;overflow-wrap:anywhere}
 .stm-shop button:disabled{opacity:.48;cursor:not-allowed}
 .stm-shop .stm-shop-title,.stm-shop-images button{color:inherit;background:none;border:0;box-shadow:none;cursor:pointer}
 .stm-shop-title b{font-size:16px;overflow-wrap:anywhere}
@@ -18,11 +23,5 @@
 .stm-shop-backup{display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
 .stm-shop-options summary{cursor:pointer;font-size:13px;padding:6px 0}
 .stm-shop-version{border-top:1px dashed var(--stnd-hairline);padding:6px 0;min-width:0}
-.stm-shop-version .stm-shop-row{flex-wrap:wrap;gap:6px}
-.stm-shop-version .stm-shop-row span{flex:1 1 105px}
 .stm-shop-version summary{cursor:pointer;font-size:13px;padding:6px 0}
 .stm-shop-version details small{white-space:pre-wrap}
-@media(max-width:360px){
- .stm-shop-version .stm-shop-row span{flex-basis:100%}
- .stm-shop-version .stm-shop-row .stn-btn{flex:1 1 auto}
-}

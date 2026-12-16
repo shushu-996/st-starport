@@ -1,0 +1,18 @@
+/* Keep action labels compact even in a stretching flex/grid row. Navigation,
+   paired actions, switches and search fields own their layout and hit areas. */
+body.stn-shell {
+  --stn-command-limit:min(18em,400px);
+  &.stn-compact{--stn-command-limit:min(13em,240px)}
+  & :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal,.sp-im-sheet,.stm-shop)
+    button:is(.stn-btn,.stm-solid-btn,.stm-rsp-btn.primary,.sp-im-btn.primary,.st-ps-btn-pri,.mem-primary,[data-stn-action=primary]):not([role=tab],[role=switch],.stn-navrow,[data-stn-action=paired],[data-stn-part=paired-actions]>button),
+  &:not(.stn-compact) :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal) button.stn-linkbtn:not([role=tab],[role=switch],.stn-navrow){
+    width:fit-content!important;max-width:min(100%,var(--stn-command-limit))!important;flex:0 1 auto!important;
+    box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;line-height:1.4;
+    height:auto;min-height:2em;justify-self:start;align-self:center
+  }
+  &.stn-compact :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.sp-im-sheet,.stm-shop)
+    button:is(.stn-btn-primary,.stm-solid-btn,.sp-im-btn.primary,.mem-primary,[data-stn-action=primary]):not([role=tab],[role=switch]){
+    min-height:max(40px,2em)!important;justify-self:center
+  }
+  &:not(.stn-compact) .stn-card-section>button:is(.stn-btn,.stn-linkbtn){align-self:flex-start}
+}
