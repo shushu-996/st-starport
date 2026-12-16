@@ -74,11 +74,17 @@ describe('floor display preferences', () => {
   });
 });
 
-it('keeps journal toggles local and restores native preferences unchanged', async()=>{
+it.each(['fufu','starter'])('keeps %s toggles local and restores native preferences unchanged', async(theme)=>{
+  const { customPaperLayout }=await import('../../look/storePolicy');
   const { fufuReady }=await import('../../look/fufuPalette');
   env.prefs={};env.builtIn=false;env.pu={timestamps_enabled:false,mesIDDisplay_enabled:false,message_token_count_enabled:false};
   try {
-    fufuReady.value=true;
+    if(theme==='fufu')fufuReady.value=true;
+    else customPaperLayout.value=true;
+    env.prefs.floorDisplay={timestamp:true};
+    restoreFloorDisplay();
+    expect(env.pu.timestamps_enabled).toBe(false);
+    delete env.prefs.floorDisplay;
     expect(['number','timestamp','tokens','timer'].map(k=>floorVisible(k as FloorField))).toEqual([true,true,true,false]);
     setFloorVisible('tokens',false);
     setFloorVisible('timer',true);
@@ -86,6 +92,6 @@ it('keeps journal toggles local and restores native preferences unchanged', asyn
     expect(floorVisible('timer')).toBe(true);
     expect(env.prefs.floorDisplay).toBeUndefined();
     expect(env.pu.timer_enabled).toBeUndefined();
-  } finally { fufuReady.value=false; }
+  } finally { fufuReady.value=false;customPaperLayout.value=false; }
   expect(floorVisible('timestamp')).toBe(false);
 });

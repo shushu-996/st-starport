@@ -21,6 +21,17 @@ import './ui/navigationRefresh.css';
 import './ui/personaWeaver.css';
 import './ui/starmem.css';
 import './ui/studioMobile.css';
+// Load the shared template independently of the pet controller. Keep the cascade explicit.
+import './look/fufuSurfaces.css';
+import './look/paperTemplate.css';
+import './look/paperLayout.css';
+import './look/paperControls.css';
+import './look/paperHost.css';
+import './look/fufuModules.css';
+import './look/paperStates.css';
+import './look/fufuMotion.css';
+import './look/fufuSoft.css';
+import './look/paperTypography.css';
 import { LOOK_COPY } from './ui/copy';
 import { installLongTaskLog, slow, withTimeout } from './st/perf';
 import { applyLook, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSurface } from './look/look';

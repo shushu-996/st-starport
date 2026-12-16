@@ -174,7 +174,7 @@ export function ParagraphEditorDialog() {
   return (
     <>
       <div class="stm-para-backdrop" onMouseDown={() => { if (!rewriting && !saving) closeParaEditor(); }} />
-      <section class="stm-para-sheet stn-scope" role="dialog" aria-label="局部段落精修">
+      <section data-stn-part="panel" class="stm-para-sheet stn-scope" role="dialog" aria-label="局部段落精修">
         <TitleBar
           icon="fa-pen-nib"
           title={`段落精修 · #${st.mesId} ${st.charName || ''}`}

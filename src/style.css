@@ -8284,7 +8284,7 @@ html.stm-slider-peeking .stn-panel {
 }
 .stm-font-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
 .stm-font-web .stn-field, .stm-font-web .text_pole { min-width: 0; max-width: 100%; box-sizing: border-box; }
-.stm-font-library { gap: 12px; --font-action: var(--ff-compact, 13px); }
+.stm-font-library { gap: 12px; --font-action: var(--page-compact, 13px); }
 .stm-font-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stm-font-library button {
   min-width: 0; color: inherit; background: none; border: 0; font: inherit;
@@ -8310,9 +8310,9 @@ html.stm-slider-peeking .stn-panel {
 .stm-font-name {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden; width: fit-content; max-width: 100%;
-  font-size: var(--ff-menu, 15px); padding-bottom: 3px;
+  font-size: var(--page-menu, 15px); padding-bottom: 3px;
 }
-.stm-font-meta small { display: block; margin-top: 2px; color: var(--t2); font-size: var(--ff-caption, 12px); }
+.stm-font-meta small { display: block; margin-top: 2px; color: var(--t2); font-size: var(--page-caption, 12px); }
 .stm-font-state { text-align: center; color: var(--accent); white-space: nowrap; }
 .stm-font-row button.stm-font-delete { width: 38px; height: 40px; padding: 0; color: var(--t3); }
 .stm-font-row button.stm-font-delete:is(:hover,:focus-visible) { color: var(--stnd-danger, #bd4655); }

@@ -1,5 +1,5 @@
 import { compactViewport } from '../core/paperViewport';
-import { fufuReady } from '../look/fufuPalette';
+import { paperLayout } from '../look/paperLayout';
 import { SideChoices } from './SideChoices';
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
 import { batch, signal } from '@preact/signals';
@@ -87,7 +87,7 @@ export function Panel() {
   const overlay = isOverlay(top) ? top : undefined;
   const page = overlay ? stack.findLast((p) => !isOverlay(p)) : top;
   const root = !page && !global;
-  const journalRoot = root && fufuReady.value;
+  const journalRoot = root && paperLayout.value;
   const body = useRef<HTMLDivElement>(null);
   const mobile = useStudioMobile();
   const scroll = useRef(new Map<CurrentPage | TabId, number>());

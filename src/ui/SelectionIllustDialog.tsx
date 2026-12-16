@@ -1136,7 +1136,7 @@ export function SelectionIllustDialog() {
   return (
     <>
       <div class="stm-para-backdrop" onMouseDown={() => { if (!loading) handleClose(); }} />
-      <section class="stm-para-sheet stm-sel-illust-sheet stn-scope" role="dialog" aria-label="划线生词微调">
+      <section data-stn-part="panel" class="stm-para-sheet stm-sel-illust-sheet stn-scope" role="dialog" aria-label="划线生词微调">
         <TitleBar
           icon="fa-palette"
           title={`划线生词微调 · #${st.mesId + 1} ${st.charName || ''}`}

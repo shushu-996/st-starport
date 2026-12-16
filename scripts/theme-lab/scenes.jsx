@@ -1,3 +1,5 @@
+import {ParagraphEditorDialog} from '../../src/ui/ParagraphEditorDialog';
+import {paraEditorState} from '../../src/tools/paraEdit';
 import {syncQuickVisionButton} from '../../src/tools/chatVision';
 import {recentChats} from '../../src/shell/recent';
 import {installThoughtLook} from '../../src/look/thoughtLook';
@@ -27,7 +29,8 @@ import {Compass} from '../../src/shell/Compass';
 import {HubMastheadSwitcher} from '../../src/ui/HubSwitcher';
 import {shellActive,sheetOpen,setGlobalTab,configureViews} from '../../src/ui/views';
 import {setPaper,fufuReady} from '../../src/look/fufuPalette';
-import {fufuActive,customPaperLayout,selectedPaperTheme,pauseAvatars} from '../../src/look/storePolicy';
+import {syncCustomPaper,paperLayout,paperStats,paperShortcuts} from '../../src/look/paperLayout';
+import {fufuActive,selectedPaperTheme,pauseAvatars} from '../../src/look/storePolicy';
 import {loaded,ctx,settings} from '../../src/st/st';
 import {lookOn,stThemes} from '../../src/look/look';
 import {compactViewport} from '../../src/core/paperViewport';
@@ -55,6 +58,7 @@ function DrawHost() {
   return <><SheetHost/>{gachaOpen.value&&<GachaDialog/>}</>;
 }
 window.lab = {
+  paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>paperShortcuts.value,
   ready:()=>fufuReady.value, setPaper:id=>setPaper(document,id,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
   sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo,
   // Compare against this theme's rendered tokens. A solid paper is valid
@@ -110,7 +114,7 @@ window.lab = {
       const mobile=compactViewport();
       document.body.classList.toggle('stn-compact',mobile);
       compact.value=mobile;
-      customPaperLayout.value=!fufu&&paper&&mobile;
+      syncCustomPaper(!fufu&&paper&&mobile,document.documentElement);
     }
     layout();
     addEventListener('resize',layout);
@@ -128,18 +132,26 @@ window.lab = {
   },
   show(key,detail) {
     if(detail==='chat-title')c.characters[0].name=c.characters[4].name;
+    const choicesKey=(fufuReady.value?'st-starport':'st-starport.paper')+'.choices.v1.left';
+    if(detail==='paragraph-editor'){
+      paraEditorState.value={open:true,mesId:0,charName:'林彻',isUser:false,
+        renderedPreview:'晚风吹过灯塔。',located:{rawSlice:'晚风吹过灯塔。'}};
+    }
+    if(detail==='paint-library'){
+      settings().stylePresets={coast:{id:'coast',name:'晨光',source:'custom',tags:['海边'],prefixTags:'sunlight',suffixTags:''}};
+    }
     if(key==='left'){
       recentChats.value=c.characters.map(({name,avatar,chat},i)=>({
         key:'sample'+i,avatar,group:'',fileName:chat+'.jsonl',chatId:chat,name,
         thumb:c.getThumbnailUrl('avatar',avatar),preview:['今天去海边走走吧。','明天见。','窗外的雨刚刚停了。'][i%3],
         time:Date.now()-(i+1)*86400000,pinned:false,messages:12+i,
       }));
-      localStorage.removeItem('st-starport.choices.v1.left');
-      localStorage.removeItem('st-starport.choices.v1.left.strip');
+      localStorage.removeItem(choicesKey);
+      localStorage.removeItem(choicesKey+'.strip');
     }
     if(detail==='left-choices'){
       // Exercise a pre-migration save with the same shortcut on both rows.
-      localStorage.setItem('st-starport.choices.v1.left.strip',JSON.stringify(['api','星航台']));
+      localStorage.setItem(choicesKey+'.strip',JSON.stringify(['api','星航台']));
     }
     if(detail.startsWith('thought'))settings().thoughtOptions={design:'cat',duration:true,titles:{}};
     if(detail==='api-mvu'){
@@ -192,7 +204,7 @@ window.lab = {
     panelOpen.value=key==='right';
     if(tools){
       setNavOpen(key==='left');
-      render(<><Shell/><PureReadingHost/>{draw&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<LabCompass/>}</>,root);
+      render(<><Shell/><PureReadingHost/>{detail==='paragraph-editor'&&<ParagraphEditorDialog/>}{draw&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<LabCompass/>}</>,root);
       renderAll();
     } else {
       setGlobalTab(key);

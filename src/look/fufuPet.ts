@@ -2,16 +2,8 @@ import {watchToastCats} from './toastCats';
 import {readMissingPaper} from './fufuRecovery';
 import {fufuActive,selectedPaperTheme} from './storePolicy';
 import {loadPaper,clearPaper,fufuReady} from './fufuPalette';
-import './fufuSurfaces.css';
-import './paperTemplate.css';
-import './paperControls.css';
-import './paperHost.css';
-import './fufuModules.css';
-import './paperStates.css';
 import {mountFufuAssets} from './fufuAssets';
 import {decorateComposer} from './fufuMotion';
-import './fufuMotion.css';
-import './fufuSoft.css';
 import {effect} from '@preact/signals';
 
 type Pose='idle'|'typing'|'wait'|'happy'|'fail';

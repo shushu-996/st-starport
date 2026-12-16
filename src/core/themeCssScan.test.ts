@@ -142,7 +142,7 @@ describe('themeCssScan utilities', () => {
     expect(body).not.toContain('--stn-menu-size');
     expect(body).toContain('.mes_reasoning_details, .custom-stn-think');
     const menu=buildTypographyCss({...DEFAULT_TYPOGRAPHY,menuFontSize:20});
-    expect(menu).toContain('html[data-stm-fufu] { --stn-menu-size: 20px; }');
+    expect(menu).toContain('html[data-stn-template="paper"] { --stn-menu-size: 20px; }');
     expect(menu).not.toContain('#chat');
     expect(parseReadingValue('menuFontSize','')).toBe(0);
     expect(parseReadingValue('menuFontSize','24.1')).toBeUndefined();

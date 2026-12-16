@@ -25,7 +25,7 @@
       .stm-api-v5-filters select,.stm-pin-search>button,.stm-group-tools>button,.stm-group-rail>button,.ms-current>button,.ms-library,
       .stm-studio-line>button,.sp-more>button,.sp-status-pills>button,.sp-v-link,.sp-save-profile,
       .stm-lib-card-acts>.stm-icon-32,.st-ps-btn-sec,.st-ps-flat-actions>.st-ps-flat-btn,.st-ps-ed-select,
-      select.stn-select,:where(.stn-scope,.stn-sheet,.stn-panel,.st-ps-window,.stm-rsp-modal,.stm-drawer-sheet,.stm-gtab-drawer) select.text_pole,.sp-im-input:not([type=search])):not(.stn-btn-primary,.primary,.danger,.stn-danger,.stn-btn-danger,.is-danger,.is-primary,.link,.icon,.is-icon,.filled,.is-stop,.warn,.active,.stn-btn-ghost,.stn-btn-quiet,[role=switch],[data-stn-action=primary],[data-action^="add-draft-"],[data-manage-save]){
+      select.stn-select,:where(.stn-scope,.stn-sheet,.stn-panel,.st-ps-window,.stm-rsp-modal,.stm-drawer-sheet,.stm-gtab-drawer) select.text_pole,.sp-im-input:not([type=search],[data-stn-part=search])):not(.stn-btn-primary,.primary,.danger,.stn-danger,.stn-btn-danger,.is-danger,.is-primary,.link,.icon,.is-icon,.filled,.is-stop,.warn,.active,.stn-btn-ghost,.stn-btn-quiet,[role=switch],[data-stn-action=primary],[data-action^="add-draft-"],[data-manage-save]){
    color:var(--page-ink)!important;background:var(--page-control)!important;border:var(--stn-action-border,1px dashed var(--page-dash))!important;
    border-radius:10px 11px 10px 12px!important;box-shadow:none!important;box-sizing:border-box;
    font-family:var(--page-type)!important;font-weight:400;text-shadow:none!important;
@@ -166,8 +166,8 @@
    Selected tabs with text and destructive commands retain separate treatments. */
 @media(max-width:1440px){
  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact {
-  & :is(.stn-scope,.stn-left,.stn-nav-phone,.sp-compass,.stm-home-gallery,#stm_pw_wardrobe_modal,.stm-gtab-drawer)
-   :is(.sp-rail button,.stm-topbar-tile,.stm-navb-icon-btn,.stm-gtab-mod-chip,.stm-hub-switch-item,.stn-icon-btn,
+  & :is(.stn-scope,.stn-left,.stn-nav-phone,.sp-compass,.stm-home-gallery,#stm_pw_wardrobe_modal,.stm-gtab-drawer,dialog.sp-im-sheet)
+   :is(.sp-rail button,.sp-im-btn.icon:not(.danger,.primary,.is-stop),.stm-topbar-tile,.stm-navb-icon-btn,.stm-gtab-mod-chip,.stm-hub-switch-item,.stn-icon-btn,
      .stn-titlebar-btn,.stn-titlebar-x,.stn-titlebar-back,.stm-current-icon,.stn-hcard-act,.stm-icon-32,.stn-iconbtn,
      .stn-home-view button,.st-pw-view-seg-btn,.stm-group-more,.stm-rsp-srch-ico,.stm-paper-index-head button) {
    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
@@ -257,7 +257,7 @@
 /* Tavern owns positioning, visibility, scroll and menu events. */
 @media(max-width:1440px){
  html[data-stn-template=paper] body.stn-shell.stn-compact{
-  & :is(#options,#extensionsMenu){
+  & :is(#options,#extensionsMenu,#export_format_popup){
    --SmartThemeBlurTintColor:var(--page-base);--SmartThemeBodyColor:var(--page-ink);
    --SmartThemeBorderColor:var(--page-rule);--mainFontFamily:var(--page-type);
    background:var(--page-paper)!important;color:var(--page-ink)!important;
@@ -271,7 +271,7 @@
    & :is(i,.extensionsMenuExtensionButton){color:var(--page-accent);text-shadow:none!important;transition:translate .14s,scale .14s}
    & :is(a,.list-group-item,#option_impersonate_settings):focus-visible{outline:1px dashed var(--page-accent);outline-offset:-2px}
   }
-  & :is(#options .options-content a,#options #option_impersonate_settings,#extensionsMenu>.extension_container>div,#extensionsMenu>div:not(.extension_container),#extensionsMenu .list-group-item){
+  & :is(#options .options-content a,#options #option_impersonate_settings,#extensionsMenu>.extension_container>div,#extensionsMenu>div:not(.extension_container),#extensionsMenu .list-group-item,#export_format_popup .list-group-item){
    color:var(--page-ink)!important;background:none!important;box-shadow:none!important;
    text-shadow:none!important;min-height:32px;box-sizing:border-box;align-items:center;
    padding:6px 9px;-webkit-tap-highlight-color:transparent;

@@ -1,4 +1,4 @@
-import { fufuReady } from '../../look/fufuPalette';
+import { paperStats } from '../../look/paperLayout';
 import { renderPaperFloor } from './paperFloor';
 import { installFufuPet, pet } from '../../look/fufuPet';
 import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay, type FloorField } from './floorDisplay';
@@ -41,7 +41,7 @@ export const costOn = (): boolean => settings().showCost !== false;
 
 function setDisplay(key: FloorField, value: boolean) {
   setFloorVisible(key, value);
-  if (fufuReady.peek() || key === 'timer' || key === 'tokens') renderAll();
+  if (paperStats.peek() || key === 'timer' || key === 'tokens') renderAll();
   usageTick.value++;
 }
 
@@ -575,7 +575,7 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
   // The last reply may have a bottom status bar instead of a usage button.
   // Publish the value before that branch, also when the native counter is disabled.
   const builtIn = lookShown();
-  if (fufuReady.peek() && !system) {
+  if (paperStats.peek() && !system) {
     el.removeAttribute('data-stm-count');
     if (old && !old.hasAttribute('data-paper-field')) old.remove();
     renderPaperFloor(el, id, m, busy);
@@ -699,7 +699,7 @@ export function installUsage(): void {
   // 换了美化（星航适配美化 ↔ 别人做的）：每楼那一行和星航状态栏换位置
   let previousLayout = '';
   effect(() => {
-    const layout = fufuReady.value ? 'paper' : lookShown() ? 'builtin' : 'external';
+    const layout = paperStats.value ? 'paper' : lookShown() ? 'builtin' : 'external';
     if (layout === previousLayout) return;
     previousLayout = layout;
     untracked(() => {

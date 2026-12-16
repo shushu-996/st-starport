@@ -9,7 +9,7 @@
   --page-sub:var(--stn-pencil,var(--page-ink));
   --page-field:color-mix(in srgb,var(--page-accent) 2.5%,transparent);
   --page-wash:linear-gradient(var(--page-field),var(--page-field)),var(--page-paper);
-  --page-type:var(--stn-hand,system-ui,sans-serif);
+  --page-type:var(--stn-ui-family,var(--stn-hand,system-ui,sans-serif));
   --page-base:var(--stn-paper-color,#fffaf5);
   --page-soft:var(--stn-control-color,color-mix(in srgb,var(--page-base) 97.5%,var(--page-accent)));
   --page-hover:var(--stn-hover,color-mix(in srgb,var(--page-base) 96%,var(--page-accent)));

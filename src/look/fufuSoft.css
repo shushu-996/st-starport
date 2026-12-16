@@ -75,91 +75,10 @@
  html[data-stm-fufu] body.stn-shell.stn-compact dialog.ff-choices[open]{font-family:var(--ff-hand)!important}
 }
 
-/* Scale labels at their point of use. Icons, card markup and chat chrome
-   stay independent of reading typography. Keep the hierarchy in tight rows. */
 @media(max-width:1440px){
  html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
-  --ff-menu:clamp(12px,var(--stn-menu-size,var(--stn-reading-size,var(--fufu-text-size,17px))),24px);
-  --ff-compact:clamp(12px,calc(var(--ff-menu) * .88),18px);
-  --ff-caption:clamp(12px,calc(var(--ff-menu) * .78),16px);
-  --ff-dense:clamp(12px,min(var(--ff-compact),4.4vw),17px);
-  & :is(.stn-asheet-items>button,.stn-asheet-items>a,.stn-asheet-title,.stn-asheet-cancel,
-   .stn-menu-t,.stn-menu-title,.stn-menu-title>b,.stn-menu-opt,.stm-hub-switch-row b,
-   .stm-drawer-title,.stm-masthead-compact,.stn-titlebar-text,.stm-gtabs-track .stm-gtab-item,
-   .stm-paper-index-head strong,.stm-gtab-cat-title,.stm-lib-card-title,.stn-card-section-title,
-   .stn-navrow-title,.stn-check-text>span,.stn-switch-text>span,.stn-field-label,
-   .stm-api-card-main b,.stm-extra-css>summary,.stm-fold-lead,
-   .stm-left-nav-label,.stn-recent-name,.stm-current-section>b,.stm-current-tabs>button,
-   .stm-current .stn-pick-k,.stm-current-label,.stm-mem-card-title>span,
-   .stm-rsp-row-title,.st-ps-row-title,.st-ps-group-title,.st-pw-item-name,.stm-api-v5-info>b){
-   font-size:var(--ff-menu)!important;
-  }
-  & :is(.stm-hub-switch-text small,.stn-menu-t small,.stn-menu-scope small,.stn-menu-caption,.stn-menu-head,
-   .stn-navrow-sub,.stn-check-text>small,.stn-switch-text>small,.stn-field-hint,.stn-card-section-hint,
-   .stm-flat-card>small,.stm-extra-css>p,.stm-looks-subpage .stn-muted,.stm-shop small,.stm-fold-meta,
-   .stm-menu-head,.stm-current-label>small,.stm-current-credit,.stm-current-tags,.stm-current-section>button,
-   .stn-left.stm-left-sidebar .stn-recent-row .stn-recent-time,.stn-recent-preview,.stm-left-nav-count,
-   .stm-gtab-drawer-foot,.stm-api-v5-info small,.stm-data-note,.stm-rsp-muted-sm,.mem-now p,.mem-heading small){
-   font-size:var(--ff-caption)!important;
-  }
-  & :is(.stn-menu-foot-t,.stn-tabs button,.stm-looks-segments button,.stm-resource-tabs button,
-   .stm-current-acts button,.stm-current-bottom nav button,.stm-current-value,.stm-current .stn-pick-v,
-   .stm-topbar-tile-lbl,.stm-left-mode-pills button,.stm-gacha-chip,.stm-shop-backup,.stm-shop-version summary,
-   .stm-folder-pills .stm-pill,.stn-card-section-actions .stm-ghost-pill,.stn-frow-k,.stn-fold-sum,
-   .stm-api-v5-model-line b,.stm-rsp-card-title strong,.st-ps-trig-name,.stm-home-quick-tabs button,
-   .mem-action,.mem-model-row,.stm-mem-link-btn,.mem-main-action .stn-btn){
-   font-size:var(--ff-compact)!important;
-  }
-  & :is(.stm-gtab-cat-grid .stm-gtab-mod-chip,.stm-gtab-manage-link,.stn-left-foot .stn-foot-btn,
-   .stm-sheet-dock-host button,.stm-studio-dock button,.stm-scope-tabs button,.stm-rsp-scope-seg button,
-   .stm-mem-seg button,.stm-mem-mseg button,.stm-api-subtabs-row button,.stm-api-v5-actions button,
-   .stm-rsp-head-acts .stm-rsp-btn,.stm-rsp-link-btn,.stm-fate-chip,.stm-fate-btn span,.stm-mini-seg button,
-   .st-ps-flat-toolbar .st-ps-flat-btn,.st-ps-flat-popover button,.st-pw-mini-btn,.stn-home-picker-text,
-   .stm-look-hero-jumps .stn-btn,.stm-lib-card-acts .stn-btn,.ff-palette-info button){
-   font-size:var(--ff-dense)!important;
-  }
-  & .stn-left .stm-left-sec-title{font-size:min(var(--ff-menu),4.8vw,19px)!important}
-  & .stn-look-orb-short{font-size:var(--ff-caption)!important}
-  & .sp-compass .sp-rail button{font-size:min(var(--ff-caption),15px)!important;line-height:1.2}
-  & :is(#options .options-content a,#options #option_impersonate_settings,#extensionsMenu .extension_container>div,#extensionsMenu .list-group-item){
-   font-size:var(--ff-compact)!important;line-height:1.35;
-  }
-  & #toast-container>:is(.toast,.luker-toast,.toast-info,.toast-warning,.toast-error,.toast-success):not(.luker-toast-minimized){
-   font-size:var(--ff-compact)!important
-  }
-  & :is(.stm-folder-pills .stm-pill,.stn-card-section-actions .stm-ghost-pill,.stm-shop-version summary){
-   height:auto;min-height:30px;line-height:1.4;white-space:normal;overflow-wrap:anywhere
-  }
-  & .stn-card-section-top{flex-wrap:wrap}
-  & .stn-field-head{
-   height:auto;min-height:1.4em;flex-wrap:wrap;gap:3px 8px;
-   & :is(.stn-field-label,.stn-field-hint){line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:start}
-  }
-  & .stm-api-v5-live .stm-api-v5-info{min-width:min(100%,calc(var(--ff-menu) * 6.3))}
-  & .stm-api-v5-live .stm-api-v5-info>b{text-wrap:balance}
-  & .stm-fate-filter-row[aria-label="聊天进度"]>.stm-fate-chip{padding-inline:4px!important;font-size:min(var(--ff-dense),4vw)!important}
-  & .stm-portrait-tiles button{
-   display:flex;flex-direction:column;align-items:stretch;white-space:normal;text-wrap:balance;
-   font-size:clamp(12px,min(4.75cqw,var(--ff-compact)),18px)!important;line-height:1.3;
-  }
-  & .stm-sheet-dock-host>:is(.stm-resource-tabs,.stm-scope-tabs):has(>button:nth-child(4))>button{
-   padding-inline:clamp(3px,1vw,9px)!important;min-width:0;font-size:min(var(--ff-dense),4.2vw)!important;
-  }
-  & .stm-sheet-dock-host>.stm-studio-dock>button{padding-inline:1px!important;font-size:min(var(--ff-dense),4.02vw,16.5px)!important}
-  & :is(.stm-scene-settings,.sp-v-card,.stm-studio-card) :is(summary,strong,.sp-v-summary,.sp-v-between>b,.stm-studio-line>b),
-  & :is(.stn-scope,.stn-menu-portal,.sp-compass,.stm-mem-root,.mem-window) :is(input[type=search],input[data-stn-part=search],.st-pw-themed-search),
-  & :is(.stm-scene-settings,.stm-illust-editor-grid,.stm-api-v5,.stm-looks-subpage) :is(input.text_pole:not([type=range],[type=checkbox],[type=radio],[type=number]),select.text_pole){
-   font-size:var(--ff-compact)!important
-  }
-  & :is(.stm-voice-studio,.stm-illust-studio) :is(.sp-v-card small,.sp-v-tip,.sp-v-connection-note,.sp-v-link,.stm-scene-settings small,.stm-scene-settings label,.stm-route-model,.stm-quick-pill,.stm-studio-line>button:not([role=switch])){font-size:var(--ff-caption)!important}
-  & :is(.stm-looks-subpage,.stm-illust-editor-grid,.stm-scene-settings,.stm-ft-row) select{min-width:0;max-width:100%;text-overflow:ellipsis}
-  & .stm-scope-tabs:has(>button:nth-child(4)),& .stm-resource-tabs:has(>button:nth-child(4)){gap:2px}
-
-  & :is(.stm-slider-head,.stm-portraits .stm-portrait-library>.stm-pill,.stm-looks-subpage .stn-frow select,.stm-ft-row select,.stm-ft-row .stm-ghost-pill){
-   font-size:var(--ff-compact)!important;
-  }
-  & .stm-reading-control .stm-slider-head input.stm-reading-number{font-size:max(16px,var(--ff-compact))!important}
-  & .stm-reading-control .stm-reading-number::placeholder{font-size:var(--ff-caption);color:var(--page-sub);opacity:1}
+  --stn-menu-default:var(--fufu-text-size,17px);
+  & .ff-palette-info button{font-size:var(--page-dense)!important}
   /* The title and link need two real lines, even in landscape. */
   & .stm-current-home>.stm-current-section:has(>button){
    display:grid!important;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:auto auto;
@@ -167,14 +86,6 @@
    padding-block:5px!important;height:auto!important;min-height:var(--r-cat);
    &>button{position:static!important;grid-column:1;grid-row:2;justify-self:start}
    &::after{grid-column:2;grid-row:1;width:100%;max-width:34%!important}
-  }
-  & .stm-current-home .stm-current-box :is(.stn-pick-row,.stm-current-line):has(.stn-pick-v,.stm-current-value)>:is(.stn-pick-k,.stm-current-label){
-   flex-basis:max(25.5%,4.85em)!important;font-size:min(var(--ff-menu),5.6vw,23px)!important;
-  }
-  & .stm-current .stm-current-box .stn-pick-row .stn-pick-k,
-  & .stm-current .stm-current-line .stm-current-label{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
-  & .stm-current .stm-current-line .stm-current-value,& .stm-current .stn-pick-row .stn-pick-v{
-   max-height:none;line-height:1.35
   }
  }
 }

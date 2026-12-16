@@ -16,7 +16,7 @@ export type TextDecoStyle = 'none' | 'marker' | 'dashed' | 'wavy' | 'mist';
 
 export interface TypographyConfig {
   fontSize: number;      // 0 = unset
-  menuFontSize?: number; // Fufu only, 0 = follow the reading size
+  menuFontSize?: number; // Compact paper themes, 0 = follow the reading size
   lineHeight: number;    // 0 = unset, unitless multiplier
   paraGap: number;       // -1 = unset, em
   letterSpacing: number; // -99 = unset, px
@@ -651,7 +651,7 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
     const fam = cfg.fontFamily.replace(/[;{}]/g, '').trim();
     const stack = `"${fam}", system-ui, -apple-system, "PingFang SC", sans-serif`;
     // The paper theme uses its own font shorthands, including in portalled menus.
-    rules.push(`html[data-stm-fufu] { --stn-chat-family: ${stack};${cfg.scope === 'all' ? ' --stn-ui-family: ' + stack + ';' : ''} }`);
+    rules.push(`html[data-stn-template="paper"] { --stn-chat-family: ${stack};${cfg.scope === 'all' ? ' --stn-ui-family: ' + stack + ';' : ''} }`);
     if (cfg.scope === 'all') {
       rules.push(`body, #chat .mes_text, #chat .mes_text :not(:is(pre, code, kbd, samp, .fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands, i[class*="fa-"])), #send_textarea { font-family: ${stack} !important; }`);
     } else {
@@ -664,7 +664,7 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   const paperSizes: string[] = [];
   if (cfg.fontSize >= readingFields.fontSize.min) paperSizes.push(`--stn-reading-size: ${cfg.fontSize}px;`);
   if (menuSize >= readingFields.menuFontSize.min) paperSizes.push(`--stn-menu-size: ${menuSize}px;`);
-  if (paperSizes.length) rules.push(`html[data-stm-fufu] { ${paperSizes.join(' ')} }`);
+  if (paperSizes.length) rules.push(`html[data-stn-template="paper"] { ${paperSizes.join(' ')} }`);
   const typoDecls: string[] = [];
   if (cfg.fontSize >= readingFields.fontSize.min) typoDecls.push(`font-size: ${cfg.fontSize}px !important;`);
   if (cfg.lineHeight >= readingFields.lineHeight.min) typoDecls.push(`line-height: ${cfg.lineHeight} !important;`);

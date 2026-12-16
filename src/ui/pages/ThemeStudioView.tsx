@@ -1,3 +1,4 @@
+import { paperLayout } from '../../look/paperLayout';
 import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
@@ -563,8 +564,8 @@ export function FontsTypoPanel() {
     <div class="stm-studio-stack">
       <Section
         title="字号与排版"
-        hint={fufuReady.value
-          ? '拖动正文字号可预览聊天。思维链跟随正文。菜单字号可单独调，清空后跟随正文（最高 24px）。'
+        hint={paperLayout.value
+          ? '点数值可输入小数，拖动正文字号可预览聊天。思维链跟随正文。菜单字号可单独调，清空后跟随正文（最高 24px）。'
           : '点数值可输入小数，清空后跟随主题。拖动正文字号可预览聊天。'}
         actions={hasTypoMod ? (
           <button type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>
@@ -574,7 +575,7 @@ export function FontsTypoPanel() {
       >
         <div class="stm-slider-grid stm-reading-grid">
           {(Object.keys(readingFields) as ReadingField[]).map(field =>
-            (field !== 'menuFontSize' || fufuReady.value) && <ReadingControl key={field} field={field}/>
+            (field !== 'menuFontSize' || paperLayout.value) && <ReadingControl key={field} field={field}/>
           )}
         </div>
 

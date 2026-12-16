@@ -132,10 +132,6 @@
   & .stn-look-orb-item.on .stn-look-orb{box-shadow:none!important}
   & .stm-shop .stm-shop-preview small{text-wrap:balance}
   & .stm-shop .stm-shop-preview img{background:var(--ff-field-paper)}
-  & .stm-left-sidebar .stm-master-shelf-main{
-   & .stm-left-nav-label{flex:0 1 auto}
-   & .stm-left-nav-count{flex:1 0 auto;text-align:center;white-space:nowrap}
-  }
   & .stn-sheet .stm-api-v5-live .stm-api-v5-info b{font-size:14px;font-weight:400}
  }
 }
@@ -299,17 +295,7 @@
    --ink:var(--ff-ink)!important;--paper:var(--ff-page)!important
   }
   & .stn-left.stm-left-sidebar{
-   /* Anchor header and footer outside the scroller, including after the
-      mobile address bar or keyboard changes only the visual viewport. */
-   top:var(--stn-picker-top,0px)!important;height:var(--stn-picker-height,100dvh)!important;
-   overflow:clip!important;overscroll-behavior:none;container:ff-sidebar / size;
-   & .stn-left-main{
-    flex:1 1 0;display:flex;flex-direction:column;min-height:0;
-    overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
-   }
-   & .stn-left-main>.stn-recent{min-height:0;overscroll-behavior:contain}
    @container ff-sidebar (max-height:690px){
-    & .stn-left-main>.stn-recent{flex:none;overflow:visible}
     & .stm-left-search-wrap:before{max-height:80px}
     & .stn-left-main:has(.stm-dsearch) .stm-left-search-wrap::before{display:none!important}
    }
@@ -415,20 +401,9 @@
   }
   & .stn-left.stm-left-sidebar .stn-recent-row .stn-recent-time{font-size:14px!important;line-height:1.28;color:var(--ff-muted)!important}
   & #chat>.mes>.mes_block>.ch_name .stn-mes-meta[data-paper-fields]{
-   display:flex!important;align-items:center;flex-wrap:wrap;gap:4px 7px;min-width:0;
-   &[data-paper-fields=empty]{display:none!important}
-   &>:is(.timestamp,.mesIDDisplay,.mes_timer,.tokenCounterDisplay){display:none!important}
-   &>[data-paper-field]{display:inline-flex!important;align-items:center;font:14px/1.5 var(--ff-hand)!important;
-    color:var(--ff-muted)!important;background:none!important;border:0!important;
-    margin:0!important;padding:0!important;box-shadow:none!important;min-height:22px;white-space:nowrap;text-shadow:none!important}
-   &>[data-paper-field=number]{order:1;color:var(--ff-ink)!important}
-   &>[data-paper-field=tokens]{order:2}
-   &>[data-paper-field=timer]{order:3}
-   &>[data-paper-field=timestamp]{order:6;margin-left:auto!important}
    &::before{background:var(--ff-paper-paw) center/contain no-repeat!important}
    &::after{opacity:.72;mask-image:linear-gradient(90deg,transparent,#000 16% 84%,transparent)}
   }
-  & #chat>.mes>.mes_block:has(>.stn-edit-bar)>.ch_name .stn-mes-meta[data-paper-fields]{display:none!important}
  }
 }
 

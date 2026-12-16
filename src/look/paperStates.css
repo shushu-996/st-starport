@@ -191,6 +191,11 @@
    color:var(--page-accent)!important;background:var(--page-control)!important;
    border:1px dashed var(--page-rule);box-shadow:none;
   }
+  & .stm-guide-step.is-current{
+   background:var(--page-wash)!important;border-color:var(--page-dash);border-image:var(--page-focus-outline);
+   box-shadow:none;
+   & .stm-guide-step-text b{background:var(--page-highlight);padding-bottom:3px}
+  }
   & :is(.stm-style-card,.stm-style-row):is(.current,.selected){
    background-color:var(--page-field)!important;border-color:var(--page-dash)!important;box-shadow:none!important;
   }

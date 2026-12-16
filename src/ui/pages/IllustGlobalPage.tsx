@@ -4682,9 +4682,10 @@ export function IllustGlobalPage() {
               /* NAI / SD / ComfyUI 画师串预设库 */
               <>
                 <div class="stm-style-src-bar">
-                  <div class="stm-style-src-pills" role="tablist" aria-label="画师串来源筛选">
+                  <div class="stm-style-src-pills" data-stn-part="segments" role="group" aria-label="画师串来源筛选">
                     <button
                       type="button"
+                      aria-pressed={effectiveSrcFilter === 'all'}
                       class={`stm-src-pill ${effectiveSrcFilter === 'all' ? 'active' : ''}`}
                       onClick={() => setStyleSrcFilter('all')}
                     >
@@ -4692,6 +4693,7 @@ export function IllustGlobalPage() {
                     </button>
                     <button
                       type="button"
+                      aria-pressed={effectiveSrcFilter === 'custom'}
                       class={`stm-src-pill ${effectiveSrcFilter === 'custom' ? 'active' : ''}`}
                       onClick={() => setStyleSrcFilter('custom')}
                     >
@@ -4700,6 +4702,7 @@ export function IllustGlobalPage() {
                     {srcCounts.baibai > 0 && (
                       <button
                         type="button"
+                        aria-pressed={effectiveSrcFilter === 'baibai'}
                         class={`stm-src-pill ${effectiveSrcFilter === 'baibai' ? 'active' : ''}`}
                         onClick={() => setStyleSrcFilter('baibai')}
                       >
@@ -4709,6 +4712,7 @@ export function IllustGlobalPage() {
                     {srcCounts.chatu8 > 0 && (
                       <button
                         type="button"
+                        aria-pressed={effectiveSrcFilter === 'chatu8'}
                         class={`stm-src-pill ${effectiveSrcFilter === 'chatu8' ? 'active' : ''}`}
                         onClick={() => setStyleSrcFilter('chatu8')}
                       >
@@ -4717,6 +4721,7 @@ export function IllustGlobalPage() {
                     )}
                     <button
                       type="button"
+                      aria-pressed={effectiveSrcFilter === 'builtin'}
                       class={`stm-src-pill ${effectiveSrcFilter === 'builtin' ? 'active' : ''}`}
                       onClick={() => setStyleSrcFilter('builtin')}
                     >
@@ -4726,9 +4731,10 @@ export function IllustGlobalPage() {
                 </div>
 
                 {allStyleTags.length > 0 && (
-                  <div class="stm-home-folder-strip" role="tablist" aria-label="画风分类标签筛选">
+                  <div class="stm-home-folder-strip" data-stn-part="segments" role="group" aria-label="画风分类标签筛选">
                     <button
                       type="button"
+                      aria-pressed={!effectiveTagFilter}
                       class={`stm-folder-chip ${!effectiveTagFilter ? 'active' : ''}`}
                       onClick={() => setStyleTagFilter('')}
                     >
@@ -4738,6 +4744,7 @@ export function IllustGlobalPage() {
                       <button
                         key={tag}
                         type="button"
+                        aria-pressed={effectiveTagFilter === tag}
                         class={`stm-folder-chip ${effectiveTagFilter === tag ? 'active' : ''}`}
                         onClick={() => setStyleTagFilter(effectiveTagFilter === tag ? '' : tag)}
                       >
@@ -4754,9 +4761,10 @@ export function IllustGlobalPage() {
                     value={styleQuery}
                     onSearch={setStyleQuery}
                   />
-                  <div class="stm-style-view-seg" role="group" aria-label="画风库显示样式">
+                  <div class="stm-style-view-seg" data-stn-part="segments" role="group" aria-label="画风库显示样式">
                     <button
                       type="button"
+                      aria-pressed={viewMode === 'list'}
                       class={viewMode === 'list' ? 'active' : ''}
                       title="清爽紧凑列表"
                       onClick={() => updateIllustConfig({ styleViewMode: 'list' })}
@@ -4765,6 +4773,7 @@ export function IllustGlobalPage() {
                     </button>
                     <button
                       type="button"
+                      aria-pressed={viewMode === 'grid'}
                       class={viewMode === 'grid' ? 'active' : ''}
                       title="样图封面网格"
                       onClick={() => updateIllustConfig({ styleViewMode: 'grid' })}

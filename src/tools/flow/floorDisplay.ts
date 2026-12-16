@@ -1,5 +1,5 @@
 import { ctx, settings, flushSettingsNow } from '../../st/st';
-import { fufuReady } from '../../look/fufuPalette';
+import { paperStats } from '../../look/paperLayout';
 import { lookShown } from '../../look/look';
 
 const fields = {
@@ -20,7 +20,7 @@ function ownKey(key: FloorField) {
 }
 
 export function floorVisible(key: FloorField): boolean {
-  if (fufuReady.value) return settings().paperFloorDisplay?.[key] ?? (key !== 'timer');
+  if (paperStats.value) return settings().paperFloorDisplay?.[key] ?? (key !== 'timer');
   const own = ownKey(key);
   if (own) return settings()[own] !== false;
   const saved = settings().floorDisplay?.[key];
@@ -41,7 +41,7 @@ function applyNative(key: FloorField, enabled: boolean) {
 export function setFloorVisible(key: FloorField, enabled: boolean) {
   const s = settings();
   const own = ownKey(key);
-  if (fufuReady.value) s.paperFloorDisplay = { ...s.paperFloorDisplay, [key]: enabled };
+  if (paperStats.value) s.paperFloorDisplay = { ...s.paperFloorDisplay, [key]: enabled };
   else if (own) s[own] = enabled;
   else {
     s.floorDisplay = { ...s.floorDisplay, [key]: enabled };
@@ -53,6 +53,7 @@ export function setFloorVisible(key: FloorField, enabled: boolean) {
 // ST applies the theme's own defaults during startup. Restore only switches
 // explicitly changed by the user, without firing input events or saving again.
 export function restoreFloorDisplay() {
+  if (paperStats.peek()) return;
   const saved = settings().floorDisplay;
   if (!saved) return;
   for (const key of keys) {

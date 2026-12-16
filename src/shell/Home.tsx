@@ -5,7 +5,7 @@ import { SearchField } from '../ui/SearchField';
  * 左栏只放最近的聊天；挑角色、新建 / 导入都在这里。
  */
 import { paperCardWidth, sharpImage, sharpNow } from './sharpImg';
-import { fufuReady } from '../look/fufuPalette';
+import { paperLayout } from '../look/paperLayout';
 import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -259,7 +259,7 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
 }
 
 function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
-  const { src, ref: imgRef } = useCardImage(it, !isList && fufuReady.value);
+  const { src, ref: imgRef } = useCardImage(it, !isList && paperLayout.value);
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
   const [broken, setBroken] = useState(false);
   const [menu, setMenu] = useState(false);

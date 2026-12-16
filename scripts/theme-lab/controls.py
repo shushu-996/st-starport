@@ -54,7 +54,8 @@ def check_large_menu(tab):
             assert title.evaluate("""(e,value)=>{
                 const b=e.querySelector('b'), a=e.querySelector('button');
                 return parseFloat(getComputedStyle(b).fontSize)===value &&
-                    b.getBoundingClientRect().bottom<=a.getBoundingClientRect().top;
+                    (b.getBoundingClientRect().bottom<=a.getBoundingClientRect().top ||
+                     (!lab.ready() && b.getBoundingClientRect().right<=a.getBoundingClientRect().left));
             }""",value),'对话设置压住全部设置 '+str(value)
             assert tab.locator('[data-pick-key=用户人设] .stn-pick-k').first.evaluate("""e=>{
               const s=getComputedStyle(e);
@@ -698,7 +699,7 @@ def check_reading_numbers(tab,preview):
     tab.screenshot(path=preview)
     font=fields.first
     menu=tab.locator('.stm-reading-number[aria-label=菜单字号]')
-    if tab.evaluate('lab.ready()'):
+    if tab.evaluate('lab.paper()'):
         assert menu.count()==1
         def size(px):
             tab.wait_for_function("""size=>{

@@ -5,7 +5,8 @@ import { appliedCardTheme } from './cardLook';
 import { ctx, settings } from '../st/st';
 import { shellOn, setShellEnabled } from '../shell/Shell';
 import { applyBigAvatarToDom } from '../tools/studio/themeStudio';
-import { customPaperLayout, registerShellGate, policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
+import { syncCustomPaper } from './paperLayout';
+import { registerShellGate, policy, policyTick, selectedPaperTheme, fufuActive, pauseAvatars, pauseThoughts } from './storePolicy';
 
 export function installStorePolicy(){
   registerShellGate(()=>{
@@ -52,7 +53,7 @@ export function installStorePolicy(){
       }
       const media=paper && !next.fufu && enabled && typeof matchMedia==='function'
         ? matchMedia(PAPER_MEDIA) : null;
-      const syncLayout=()=>{ customPaperLayout.value=!!media?.matches };
+      const syncLayout=()=>syncCustomPaper(!!media?.matches,root);
       syncLayout();
       media?.addEventListener('change',syncLayout);
       return ()=>media?.removeEventListener('change',syncLayout);

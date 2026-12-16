@@ -246,12 +246,12 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       <div class="sp-im-row" style={{gap:6}}>
         <SearchField class="sp-im-input" style={{background:'var(--im-card)'}} type="search" aria-label="搜索画风" placeholder="搜索画师串、标签、正面词…"
           value={query} onSearch={setQuery} />
-        <div class="sp-im-seg blue" style={{width:94,flexShrink:0}}>
+        <div class="sp-im-seg blue" data-stn-part="segments" role="group" aria-label="画风库显示样式" style={{width:94,flexShrink:0}}>
           <button type="button" aria-pressed={list} onClick={() => setList(true)}>列表</button>
           <button type="button" aria-pressed={!list} onClick={() => setList(false)}>画廊</button>
         </div>
       </div>
-      <div class="sp-im-seg blue" role="group" aria-label="筛选画风">
+      <div class="sp-im-seg blue" data-stn-part="segments" role="group" aria-label="筛选画风">
         {filterTabs.map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}
       </div>
       {(libraryMenu || otherFilter) && <div class="sp-im-row">
