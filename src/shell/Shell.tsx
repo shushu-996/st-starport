@@ -614,7 +614,7 @@ function FootMore({ version }: { version: string }) {
         <i class="fa-solid fa-ellipsis fa-fw" />
       </button>
       {open && (
-        <Menu title="更多选项" cls="stn-foot-menu" menuRef={menuRef} onClose={() => setOpen(false)}>
+        <Menu title="更多选项" cls="stn-foot-menu" anchor={ref} menuRef={menuRef} onClose={() => setOpen(false)}>
           {(['settings', 'backgrounds'] as const).map(key => (
             <button key={key} type="button" role="menuitem" onClick={() => {
               setOpen(false);

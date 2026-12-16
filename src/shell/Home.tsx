@@ -183,7 +183,7 @@ function NewMenu() {
         <i class="fa-solid fa-plus" aria-hidden="true" /> 新建 <i class="fa-solid fa-chevron-down stn-home-new-chev" aria-hidden="true" />
       </button>
       {open && (
-        <Menu title="新建" cls="stn-home-newmenu" menuRef={menuRef} onClose={() => setOpen(false)}>
+        <Menu title="新建" cls="stn-home-newmenu" anchor={ref} menuRef={menuRef} onClose={() => setOpen(false)}>
           <button type="button" role="menuitem" onClick={run(createCharacter)}><i class="fa-solid fa-user-plus fa-fw" /> 新建角色</button>
           <button type="button" role="menuitem" onClick={run(createGroup)}><i class="fa-solid fa-users fa-fw" /> 新建群组</button>
         </Menu>
@@ -193,12 +193,12 @@ function NewMenu() {
 }
 
 /** 「⋯」菜单：卡片上唯一的按钮，电脑和手机一样（置顶、编辑、所有存档、导出、复制、删除）。 */
-function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
+function CardMenu({ it, anchor, onClose }: { it: CharItem; anchor: preact.RefObject<HTMLButtonElement>; onClose: () => void }) {
   void charFoldersTick.value;
   const ref = useRef<HTMLDivElement>(null);
   const [pickingFolder, setPickingFolder] = useState(false);
   useEffect(() => {
-    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', esc);
@@ -214,14 +214,14 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
       <FolderAssignMenu
         picked={[it]}
         menuRef={ref}
-        cls="stn-hcard-menu"
+        anchor={anchor} cls="stn-hcard-menu"
         onClose={onClose}
       />
     );
   }
 
   return (
-    <Menu title={it.name} cls="stn-hcard-menu" menuRef={ref} onClose={onClose}>
+    <Menu title={it.name} anchor={anchor} cls="stn-hcard-menu" menuRef={ref} onClose={onClose}>
       {avatar && (
         <button type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架'))}>
           <i class="fa-solid fa-sliders fa-fw" /> 本卡配套
@@ -272,6 +272,7 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
   const [broken, setBroken] = useState(false);
   const [menu, setMenu] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const onLoad = (e: Event) => {
     if (!needsTint || tints.has(it.key)) return;
@@ -366,20 +367,20 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
             <i class="fa-solid fa-pen" />
           </button>}
           {it.kind === 'character' && (
-            <button type="button" class="stn-hcard-act stn-hcard-act-more" title="置顶、编辑、所有存档、导出、复制、删除" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            <button type="button" ref={menuButton} class="stn-hcard-act stn-hcard-act-more" title="置顶、编辑、所有存档、导出、复制、删除" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
               <i class="fa-solid fa-ellipsis" />
             </button>
           )}
         </span>
       )}
-      {menu && !managing && <CardMenu it={it} onClose={() => setMenu(false)} />}
+      {menu && !managing && <CardMenu anchor={menuButton} it={it} onClose={() => setMenu(false)} />}
       
     </article>
   );
 }
 
 /** 「标签」：给选中的卡一起加、减标签。每个标签前的勾选框：全都有 / 有的有 / 都没有，点一下全加或全去掉。 */
-function TagMenu({ picked, onClose }: { picked: CharItem[]; onClose: () => void }) {
+function TagMenu({ picked, anchor, onClose }: { picked: CharItem[]; anchor: preact.RefObject<HTMLButtonElement>; onClose: () => void }) {
   void charsTick.value;
   const ref = useRef<HTMLDivElement>(null);
   const [name, setName] = useState('');
@@ -396,7 +397,7 @@ function TagMenu({ picked, onClose }: { picked: CharItem[]; onClose: () => void 
     if (id) { await setTagOn(picked, id, true); setName(''); }
   };
   return (
-    <Menu title={`给 ${picked.length} 张卡加减标签`} cls="stn-tag-menu" menuRef={ref} onClose={onClose} closeLabel="完成">
+    <Menu title={`给 ${picked.length} 张卡加减标签`} cls="stn-tag-menu" anchor={anchor} menuRef={ref} onClose={onClose} closeLabel="完成">
       <div class="stn-tag-new">
         <input class="text_pole stn-input" placeholder="新标签" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} />
         <button type="button" class="stn-btn stn-btn-small" disabled={!name.trim()} onClick={() => { void add(); }}>添加</button>
@@ -422,10 +423,12 @@ function FolderAssignMenu({
   picked,
   onClose,
   menuRef: extRef,
+  anchor,
   cls = 'stn-tag-menu',
 }: {
   picked: CharItem[];
   onClose: () => void;
+  anchor: preact.RefObject<HTMLButtonElement>;
   menuRef?: preact.RefObject<HTMLDivElement>;
   cls?: string;
 }) {
@@ -435,7 +438,7 @@ function FolderAssignMenu({
   const [name, setName] = useState('');
   useEffect(() => {
     const away = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.stm-folder-assign-btn')) onClose();
+      if (!ref.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose();
     };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('pointerdown', away, true);
@@ -454,7 +457,7 @@ function FolderAssignMenu({
   };
 
   return (
-    <Menu title={picked.length === 1 ? `分类 · ${picked[0].name}` : `给 ${avatars.length} 张卡设分类`} cls={cls} menuRef={ref} onClose={onClose} closeLabel="完成">
+    <Menu title={picked.length === 1 ? `分类 · ${picked[0].name}` : `给 ${avatars.length} 张卡设分类`} cls={cls} anchor={anchor} menuRef={ref} onClose={onClose} closeLabel="完成">
       <div class="stn-tag-new">
         <input
           class="text_pole stn-input"
@@ -497,23 +500,25 @@ function ManageBar({ picked, total, onAll, onDone }: { picked: CharItem[]; total
   const exportAll = () => exportCharacters(picked, 'png');
   const [tagsOpen, setTagsOpen] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
+  const folderButton = useRef<HTMLButtonElement>(null);
+  const tagButton = useRef<HTMLButtonElement>(null);
   return (
     <div class="stn-manage-bar" role="toolbar" aria-label="批量管理">
       <span class="stn-manage-count">{n ? `已选 ${n} 张` : '点卡片来选择'}</span>
       <button type="button" class="stn-home-btn" onClick={onAll}>{n === total && total > 0 ? '全不选' : '全选'}</button>
       <span class="stn-manage-gap" />
       <span class="stn-tag-anchor">
-        <button type="button" class="stn-home-btn stm-folder-assign-btn" disabled={!n} aria-expanded={foldersOpen} onClick={() => { setTagsOpen(false); setFoldersOpen(!foldersOpen); }}>
+        <button type="button" ref={folderButton} class="stn-home-btn stm-folder-assign-btn" disabled={!n} aria-expanded={foldersOpen} onClick={() => { setTagsOpen(false); setFoldersOpen(!foldersOpen); }}>
           <i class="fa-solid fa-folder-plus" /> 分类
         </button>
-        {foldersOpen && n > 0 && <FolderAssignMenu picked={picked} onClose={() => setFoldersOpen(false)} />}
+        {foldersOpen && n > 0 && <FolderAssignMenu anchor={folderButton} picked={picked} onClose={() => setFoldersOpen(false)} />}
       </span>
       <button type="button" class="stn-home-btn" disabled={!n} onClick={() => { void setFavorite(picked, !allFav); }}>
         <i class="fa-solid fa-thumbtack" /> {allFav ? '取消置顶' : '置顶'}
       </button>
       <span class="stn-tag-anchor">
-        <button type="button" class="stn-home-btn stn-tag-btn" disabled={!n} aria-expanded={tagsOpen} onClick={() => { setFoldersOpen(false); setTagsOpen(!tagsOpen); }}><i class="fa-solid fa-tags" /> 原卡标签</button>
-        {tagsOpen && n > 0 && <TagMenu picked={picked} onClose={() => setTagsOpen(false)} />}
+        <button type="button" ref={tagButton} class="stn-home-btn stn-tag-btn" disabled={!n} aria-expanded={tagsOpen} onClick={() => { setFoldersOpen(false); setTagsOpen(!tagsOpen); }}><i class="fa-solid fa-tags" /> 原卡标签</button>
+        {tagsOpen && n > 0 && <TagMenu anchor={tagButton} picked={picked} onClose={() => setTagsOpen(false)} />}
       </span>
       <button type="button" class="stn-home-btn" disabled={!n} onClick={() => { void exportAll(); }}><i class="fa-solid fa-download" /> 导出</button>
       <button type="button" class="stn-home-btn danger" disabled={!n} onClick={() => { void deleteCharacters(picked).then((ok) => { if (ok) onDone(); }); }}><i class="fa-solid fa-trash-can" /> 删除…</button>

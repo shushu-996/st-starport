@@ -43,9 +43,11 @@ def run(args):
     css = read((args.dist or ROOT/'dist')/'style.css')
     host_css = read(FIX/(args.host+'.css.txt')) + read(FIX/'extraSymbols.css.txt')
     if args.icons_public:
-        # Supply only the missing host icon classes and solid face, entirely offline.
+        # Supply only the missing host icon classes and local faces, entirely offline.
         # Host visibility rules (e.g. hidden message actions) must still win.
         icons = read(args.icons_public/'css/fontawesome.min.css') + read(args.icons_public/'css/solid.min.css')
+        if (args.icons_public/'css/brands.min.css').is_file():
+            icons += read(args.icons_public/'css/brands.min.css')
         host_css = icons + host_css + '.fa-solid,.fas{font-family:"Font Awesome 6 Free","StarPort Symbols"}'
     host_html = read(FIX/(args.host+'.html.txt'))
     luker = luker_files(args.luker_public)
@@ -68,6 +70,8 @@ def run(args):
             return r.fulfill(body='<!doctype html><html data-stm-surface="dark" style="--SmartThemeBodyColor:white;--SmartThemeBlurTintColor:#171717;--SmartThemeBorderColor:#353535;--stnd-bg1:#171717;--stnd-text1:#eee;--stnd-accent:orange;--shadowWidth:2"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style id="custom-style"></style></head><body class="stn-shell stn-shell-ready stn-ink-light no-timestamps no-tokenCount no-mesIDDisplay"><div id="stn-shell-root"></div></body></html>',content_type='text/html;charset=utf-8')
         if args.icons_public and path.partition('?')[0]=='https://preview.invalid/webfonts/fa-solid-900.woff2':
             return r.fulfill(path=args.icons_public/'webfonts/fa-solid-900.woff2',content_type='font/woff2')
+        if args.icons_public and path.partition('?')[0]=='https://preview.invalid/webfonts/fa-brands-400.woff2':
+            return r.fulfill(path=args.icons_public/'webfonts/fa-brands-400.woff2',content_type='font/woff2')
         if path=='https://preview.invalid/candidate':
             return r.fulfill(body=data)
         if path=='https://preview.invalid/dist/style.css':
@@ -200,6 +204,9 @@ def run(args):
                             entry['desktop']=check_desktop(tab,args.transitions,photo)
                         if desk and page=='shelf' and args.transitions:
                             check_desktop_shelf(tab,photo)
+                        if label=='native' and not compact and args.mouse and page=='shelf' and args.transitions:
+                            from desktop import check_shell_menus
+                            check_shell_menus(tab,photo)
                         if desk and page in MODULES:
                             assert tab.locator('.stm-atlas-rail button[data-module]').evaluate_all('''buttons=>buttons.length>=12 &&
                               buttons.every(b=>getComputedStyle(b.querySelector('i')).backgroundImage!=='none')'''), '桌面模块缺少图标'

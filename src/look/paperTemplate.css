@@ -196,7 +196,11 @@
    background:var(--page-highlight);color:var(--page-ink)!important;font-family:var(--page-type)!important;
    padding-bottom:3px;font-weight:500
   }
-  & :is([data-stn-part="card"],.stm-current-box,.stm-current-sheet,.stm-mvu-drawer-card,.sp-im-card){
+  & .stn-action-pop .stn-tag-new input.stn-input{
+   font:inherit!important;min-height:2.1em;padding:.35em .6em;box-sizing:border-box;
+   &::placeholder{color:var(--page-sub)!important;opacity:1}
+  }
+  & :is([data-stn-part="card"],.stm-current-box,.stm-current-sheet,.stm-mvu-drawer-card,.sp-im-card,.stn-action-pop){
    & :is(input.text_pole:not([type=search],[data-stn-part=search],[type=checkbox],[type=range],[type=color],[type=radio]),textarea.text_pole,select.text_pole){
     color:var(--page-ink)!important;background:var(--page-wash)!important;
     border:1px dashed var(--page-rule)!important;box-shadow:none!important;

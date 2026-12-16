@@ -4,7 +4,7 @@ import { compactViewport } from '../core/paperViewport';
  * 电脑上贴着按钮弹出；手机上从底部弹出：顶上写这是谁的菜单，最下面一个「取消」。
  * 点菜单外面、按 Esc 关掉，由调用方处理（menuRef 指向菜单本身）。
  */
-import type { ComponentChildren, Ref } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
@@ -15,8 +15,43 @@ export const isPhone = (): boolean => compactViewport();
  * 小菜单。电脑上贴着按钮弹出；手机上是底部弹出的面板：顶上写这是什么的菜单，最下面一个「取消」。
  * 点菜单外面、按 Esc 都会关掉（由调用方处理）。
  */
-export function Menu({ title, img, cls, menuRef, onClose, children, closeLabel = '取消', style }: { title: string; /** 手机：标题上面放这张图（角色头像），标题写全、不截断 */ img?: string; cls: string; menuRef: Ref<HTMLDivElement>; onClose: () => void; children: ComponentChildren; /** 改了马上生效的菜单写「完成」 */ closeLabel?: string; /** 电脑上：按钮在会滚动、会裁切的容器里时，用 fixed 坐标贴着按钮弹出 */ style?: Record<string, string | number> }) {
-  if (!isPhone()) return <div class={cls} ref={menuRef} role="menu" style={style}>{children}</div>;
+export function Menu({ title, img, cls, anchor, menuRef, onClose, children, closeLabel = '取消', style }: { title: string; /** 手机：标题上面放这张图（角色头像），标题写全、不截断 */ img?: string; cls: string; anchor?: RefObject<HTMLElement>; menuRef: RefObject<HTMLDivElement>; onClose: () => void; children: ComponentChildren; /** 改了马上生效的菜单写「完成」 */ closeLabel?: string; /** 电脑上：按钮在会滚动、会裁切的容器里时，用 fixed 坐标贴着按钮弹出 */ style?: Record<string, string | number> }) {
+  const phone = isPhone();
+  useLayoutEffect(() => {
+    const trigger = anchor?.current;
+    const menu = menuRef.current;
+    if (phone || !trigger || !menu) return;
+    const place = () => {
+      const rect = trigger.getBoundingClientRect();
+      const { width, height } = menu.getBoundingClientRect();
+      const below = rect.bottom + 6;
+      const above = rect.top - 6 - height;
+      const fitsBelow = below + height <= innerHeight - 8;
+      const moreRoomBelow = innerHeight - rect.bottom >= rect.top;
+      const y = fitsBelow || (above < 8 && moreRoomBelow) ? below : above;
+      menu.style.left = Math.max(8, Math.min(rect.right - width, innerWidth - width - 8)) + 'px';
+      menu.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + 'px';
+    };
+    const scroll = (e: Event) => {
+      if (!menu.contains(e.target as Node)) onClose();
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(trigger);
+    resize.observe(menu);
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', scroll, true);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener('resize', place);
+      document.removeEventListener('scroll', scroll, true);
+    };
+  }, [phone, anchor, menuRef, onClose]);
+  if (!phone && anchor) return createPortal(
+    <div class={`stn-float-menu stn-action-pop ${cls}`} data-stn-part="menu" ref={menuRef} role="menu" aria-label={title}>{children}</div>,
+    document.body,
+  );
+  if (!phone) return <div class={cls} ref={menuRef} role="menu" style={style}>{children}</div>;
   return createPortal(
     <div class="stn-asheet-wrap">
       <div class="stn-asheet" ref={menuRef} role="menu" aria-label={title} data-lint-spacing="ok">
