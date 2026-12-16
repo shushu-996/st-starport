@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.284.js",
-  "css": "dist/style-3.6.0-test.284.css",
+  "js": "dist/entry-3.6.0-test.285.js",
+  "css": "dist/style-3.6.0-test.285.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.284",
+  "version": "3.6.0-test.285",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙配色新增本机流畅模式，可关闭纸纹并减少阴影和动效。优化手机翻阅与长聊天楼层休眠，主题更新失败时在重试按钮旁显示原因。调整触屏按钮、主题商店、星声、星忆和桌面布局，更新芙芙手绘书架并适配超宽屏。"
+  "stn_whats_new": "芙芙桌面书架的角色名和标签居中，放大睡姿并让前爪贴边，恢复原搜索框和下划线。统一抽卡票根，分组可用鼠标拖动、滚轮或触屏横滑。宽屏聊天顶栏放大头像、展开更多文字，修复纸面生成统计过淡和输入框芙芙悬空。"
 }
