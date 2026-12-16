@@ -365,26 +365,25 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       &::before,&::after{
         content:"";grid-area:1/1/2/-1;align-self:end;pointer-events:none
       }
-      /* The 2172 × 110 strip is sliced at x=240,636,1536,1932. Keep the
+      /* The 4292 × 220 strip is sliced at x=480,1246,3046,3812. Keep the
          outer corners and fold at their original aspect ratio at any width. */
       &::before{
         --cap:calc(var(--leaf-height) * 240 / 110);
         --fold:calc(var(--leaf-height) * 900 / 110);
-        --wing:calc(50% - var(--cap) - var(--fold) / 2 + 1px);
-        height:var(--leaf-height);translate:0 40%;filter:contrast(1.12);
+        --wing:calc(50% - var(--cap) - var(--fold) / 2 + 3px);
+        height:var(--leaf-height);translate:0 40%;
         background:
           url('./book/fold.webp') center/var(--fold) 100% no-repeat,
           url('./book/left.webp') left center/var(--cap) 100% no-repeat,
           url('./book/right.webp') right center/var(--cap) 100% no-repeat,
-          url('./book/leftPaper.webp') left calc(var(--cap) - .5px) center/var(--wing) 100% no-repeat,
-          url('./book/rightPaper.webp') right calc(var(--cap) - .5px) center/var(--wing) 100% no-repeat
+          url('./book/leftPaper.webp') left calc(var(--cap) - 1.5px) center/var(--wing) 100% no-repeat,
+          url('./book/rightPaper.webp') right calc(var(--cap) - 1.5px) center/var(--wing) 100% no-repeat
       }
       @container bookshelf (width < 1200px){
-        &::before{height:5.06cqw;background:url('./book/compact.webp') center/100% auto no-repeat}
+        &::before{height:5.125cqw;background:url('./book/compact.webp') center/100% auto no-repeat}
       }
       &::after{
         width:clamp(26px,2.65cqw,46px);aspect-ratio:210/185;justify-self:center;translate:-7% 49%;
-        filter:saturate(.82) blur(.42px);
         background:url('./book/ribbon.webp') center/contain no-repeat
       }
     }
