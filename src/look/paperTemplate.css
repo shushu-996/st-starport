@@ -41,6 +41,7 @@
    --SmartThemeBodyColor:var(--page-ink)!important;
    --SmartThemeBlurTintColor:var(--page-base)!important;
    --SmartThemeBorderColor:var(--page-rule)!important;
+   --stnd-canvas-solid:var(--page-base)!important;
    --stnd-bg1:var(--page-base)!important;
    --stnd-bg2:var(--page-base)!important;
    --stnd-bg2-hover:var(--page-hover)!important;
@@ -102,6 +103,9 @@
    font-family:var(--page-type)!important;text-shadow:none!important
   }
 
+  /* A translucent grain alone still shows the host's dark canvas. */
+  & :is(.stn-home-gallery,.stn-left,.stn-nav-phone){background:var(--page-paper)}
+
   /* Portal shells must be opaque. Keep scrims, the drag area and lightboxes clear. */
   & :is([data-stn-part="panel"],[data-stn-part="menu"],[data-stn-part="drawer"],[data-stn-part="rail"],
     .stn-sheet-main,.stm-current-sheet,.stn-float-menu,.stm-modal-card,.stm-rsp-modal,.stm-navb-search-drop,
@@ -141,7 +145,7 @@
    }
   }
   & .stn-panel.stm-current :is(.stm-current-tabs,.stn-page>.stm-studio-segbar,.stn-page>.stm-studio-dock)>button[aria-selected=true]{
-   background:var(--page-highlight)!important;background-position:center bottom 3px!important;
+   background:var(--page-tab-mark)!important;background-position:center bottom 3px!important;
    color:var(--page-ink)!important;
    &::after{content:none!important}
   }
@@ -165,6 +169,10 @@
    background:var(--page-paper)!important;color:var(--page-ink)!important;
    border:1px solid var(--page-rule)!important;border-image:var(--page-outline)!important;
    border-radius:13px;box-shadow:none!important;
+  }
+  /* A studio fold removes native padding. Restore it with the paper frame. */
+  & .stm-studio-fold > .stn-card-section:not(.stn-subsec):has(.stn-field,[data-stn-part="search-box"]){
+   padding:10px 11px!important;box-sizing:border-box;min-width:0
   }
   & :is([data-stn-part="card"],.stm-studio-card,.sp-im-card) :is(.stn-card-section-title,.sp-im-card-title){
    background:var(--page-highlight);color:var(--page-ink)!important;font-family:var(--page-type)!important;
@@ -423,6 +431,9 @@
     background:none!important;box-shadow:none!important;color:var(--page-sub)!important;
    }
    & .st-ps-group-ratio{padding-inline:3px}
+   & .st-ps-order-chip{
+    background:var(--page-field);border-color:var(--page-rule);color:var(--page-ink)
+   }
    & :is(.st-ps-row,.st-ps-group-card,.st-ps-group-body,.st-ps-row-head,.st-ps-group-head,.st-ps-tk-row):not(.is-drop-before,.is-drop-after,.is-drop-into,.is-dragging){
     background:none!important;box-shadow:none!important;border-radius:0!important;
    }

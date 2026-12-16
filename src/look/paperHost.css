@@ -66,6 +66,21 @@
    &:focus-visible{outline:1px dashed var(--page-accent);outline-offset:2px}
   }
   & #chat>.mes>.mes_block{
+   /* A paper theme may keep the tavern's original edit commands.
+      Leave visibility to the owner, including when the sticky bar takes over. */
+   & .ch_name .mes_edit_buttons{
+    flex-wrap:wrap;column-gap:3px;max-width:100%;filter:none;
+    & .menu_button{
+     flex:0 0 clamp(24px,9vw,32px);min-width:0;box-sizing:border-box;
+     &:not(.disabled,[aria-disabled=true]){opacity:.85}
+     background:none!important;box-shadow:none!important;border-color:transparent!important;
+     color:var(--page-sub)!important;text-shadow:none!important;-webkit-tap-highlight-color:transparent;
+     &:is(:hover,:active,:focus-visible){opacity:1;color:var(--page-ink)!important}
+     &:focus-visible{outline:1px dashed currentColor;outline-offset:-1px}
+    }
+    & .mes_edit_done{color:var(--page-accent)!important;opacity:1}
+    & :is(.mes_edit_cancel,.mes_edit_delete){color:light-dark(#9c3043,#ffb1ba)!important;color-scheme:var(--stn-scheme,light)}
+   }
    &>.stn-edit-bar{
     background:var(--page-paper)!important;border-bottom:1px dashed var(--page-rule)!important;
     & button{font-family:var(--page-type)!important;text-shadow:none!important}
