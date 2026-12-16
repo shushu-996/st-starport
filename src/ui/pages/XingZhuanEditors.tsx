@@ -78,7 +78,7 @@ function CommaListInput({
 
   return (
     <input
-      class="stm-xz-input"
+      data-stn-part="field" class="stm-xz-input"
       value={text}
       placeholder={placeholder}
       onFocus={() => {
@@ -188,7 +188,7 @@ export function MetaModuleEditor({
       />
       <button
         type="button"
-        class="stm-xz-btn"
+        data-stn-action="secondary" class="stm-xz-btn"
         onClick={() => fileRef.current?.click()}
       >
         <i class="fa-solid fa-upload" aria-hidden="true" />
@@ -196,7 +196,7 @@ export function MetaModuleEditor({
       </button>
       <button
         type="button"
-        class="stm-xz-btn"
+        data-stn-action="secondary" class="stm-xz-btn"
         onClick={() => setShowPaintBox((v) => !v)}
       >
         <i class="fa-solid fa-palette" aria-hidden="true" />
@@ -220,7 +220,7 @@ export function MetaModuleEditor({
         <div class="stm-xz-field">
           <span class="stm-xz-field-label">作者署名</span>
           <input
-            class="stm-xz-input"
+            data-stn-part="field" class="stm-xz-input"
             value={draft.meta.creator}
             placeholder="选填"
             onInput={(e) => setMetaField('creator', e.currentTarget.value)}
@@ -229,7 +229,7 @@ export function MetaModuleEditor({
         <div class="stm-xz-field">
           <span class="stm-xz-field-label">卡片版本</span>
           <input
-            class="stm-xz-input"
+            data-stn-part="field" class="stm-xz-input"
             value={draft.meta.character_version}
             placeholder="例如 1.0"
             onInput={(e) => setMetaField('character_version', e.currentTarget.value)}
@@ -255,7 +255,7 @@ export function MetaModuleEditor({
   );
 
   return (
-    <div class="stm-xz-card">
+    <div data-stn-part="card" class="stm-xz-card">
       <div class="stm-xz-cover-layout">
         <div class="stm-xz-cover-frame">
           {coverUrl ? (
@@ -273,7 +273,7 @@ export function MetaModuleEditor({
           <div class="stm-xz-field">
             <span class="stm-xz-field-label">角色名称</span>
             <input
-              class="stm-xz-input"
+              data-stn-part="field" class="stm-xz-input"
               value={draft.meta.name}
               placeholder="输入角色名（即对话中的 {{char}}）"
               onInput={(e) => setMetaField('name', e.currentTarget.value)}
@@ -295,7 +295,7 @@ export function MetaModuleEditor({
           <div class="stm-xz-field">
             <span class="stm-xz-field-label">{ILLUSTRATION_NAME}直出竖版封面回填</span>
             <input
-              class="stm-xz-input"
+              data-stn-part="field" class="stm-xz-input"
               value={paintPrompt}
               placeholder="输入角色外貌、服饰与画面光影（自动沿用当前星绘画风）"
               onInput={(e) => setPaintPrompt(e.currentTarget.value)}
@@ -303,7 +303,7 @@ export function MetaModuleEditor({
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <button
                 type="button"
-                class="stm-xz-btn sm primary"
+                data-stn-action="primary" class="stm-xz-btn sm primary"
                 disabled={painting}
                 onClick={async () => {
                   setPainting(true);
@@ -368,7 +368,7 @@ export function MetaModuleEditor({
         />
         {mobile && <span class="stm-xz-hint">仅玩家可见，不占对话上下文。</span>}
         <textarea
-          class="stm-xz-textarea"
+          data-stn-part="field" class="stm-xz-textarea"
           value={draft.meta.creator_notes}
           placeholder="写给玩家的背景导览、推荐扮演身份、多开场白路线介绍…"
           onInput={(e) => setMetaField('creator_notes', e.currentTarget.value)}
@@ -458,7 +458,7 @@ export function CharacterModuleEditor({
   return (
     <>
       {/* 实时 Token 占比条 */}
-      <div class="stm-xz-card">
+      <div data-stn-part="card" class="stm-xz-card">
         <div class="stm-xz-token-meter">
           <div class="stm-xz-field-head">
             <span class="stm-xz-field-label">常驻上下文实时占用</span>
@@ -508,7 +508,7 @@ export function CharacterModuleEditor({
       </div>
 
       {/* 人物生境五维引导面板 */}
-      <div class="stm-xz-card is-flush">
+      <div data-stn-part="card" class="stm-xz-card is-flush">
         <details class="stm-xz-fold">
           <summary>
             人物生境五维引导
@@ -524,7 +524,7 @@ export function CharacterModuleEditor({
               <div class="stm-xz-field">
                 <span class="stm-xz-field-label">生境所属角色名</span>
                 <input
-                  class="stm-xz-input"
+                  data-stn-part="field" class="stm-xz-input"
                   value={draft.habitat.characterName || draft.meta.name}
                   placeholder="主角色或多角色姓名"
                   onInput={(e) =>
@@ -537,9 +537,10 @@ export function CharacterModuleEditor({
               </div>
               <div class="stm-xz-field">
                 <span class="stm-xz-field-label">打包写入落点</span>
-                <div class="stm-xz-seg">
+                <div data-stn-part="segments" class="stm-xz-seg">
                   <button
                     type="button"
+                    aria-pressed={draft.habitat.target === 'description'}
                     class={draft.habitat.target === 'description' ? 'is-active' : ''}
                     onClick={() =>
                       mutateActiveDraft((prev) => ({
@@ -552,6 +553,7 @@ export function CharacterModuleEditor({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={draft.habitat.target === 'worldbook'}
                     class={draft.habitat.target === 'worldbook' ? 'is-active' : ''}
                     onClick={() =>
                       mutateActiveDraft((prev) => ({
@@ -591,7 +593,7 @@ export function CharacterModuleEditor({
                     }
                   />
                   <textarea
-                    class="stm-xz-textarea"
+                    data-stn-part="field" class="stm-xz-textarea"
                     style={{ minHeight: '78px' }}
                     value={val}
                     placeholder={dim.placeholder}
@@ -613,7 +615,7 @@ export function CharacterModuleEditor({
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 type="button"
-                class="stm-xz-btn primary"
+                data-stn-action="primary" class="stm-xz-btn primary"
                 onClick={() => applyActiveHabitatGuide()}
               >
                 <i class="fa-solid fa-arrow-down-to-line" aria-hidden="true" />
@@ -625,7 +627,7 @@ export function CharacterModuleEditor({
       </div>
 
       {/* 主角色描述 */}
-      <div class="stm-xz-card">
+      <div data-stn-part="card" class="stm-xz-card">
         <div class="stm-xz-field">
           <FieldHeader
             label="角色核心描述"
@@ -648,7 +650,7 @@ export function CharacterModuleEditor({
             }
           />
           <textarea
-            class="stm-xz-textarea is-tall"
+            data-stn-part="field" class="stm-xz-textarea is-tall"
             value={draft.character.description}
             placeholder="编写角色的核心身份、生活肌理、内在性情、说话习惯与外貌细节…"
             onInput={(e) => setCharField('description', e.currentTarget.value)}
@@ -657,7 +659,7 @@ export function CharacterModuleEditor({
       </div>
 
       {/* 其余 5 个标准字段（44px 细线折叠收纳，有内容或被体检定位时自动展开） */}
-      <div class="stm-xz-card is-flush">
+      <div data-stn-part="card" class="stm-xz-card is-flush">
         {secondaryFields.map((f) => {
           const val = draft.character[f.key];
           const tok = tokenStats.byField[f.key];
@@ -690,7 +692,7 @@ export function CharacterModuleEditor({
                   }
                 />
                 <textarea
-                  class="stm-xz-textarea"
+                  data-stn-part="field" class="stm-xz-textarea"
                   value={val}
                   placeholder={f.placeholder}
                   onInput={(e) => setCharField(f.key, e.currentTarget.value)}
@@ -805,12 +807,12 @@ export function WorldbookModuleEditor({
 
   return (
     <>
-      <div class="stm-xz-card">
+      <div data-stn-part="card" class="stm-xz-card">
         <div class="stm-xz-grid-2">
           <div class="stm-xz-field">
             <span class="stm-xz-field-label">世界书名称</span>
             <input
-              class="stm-xz-input"
+              data-stn-part="field" class="stm-xz-input"
               value={draft.worldbook.bookName}
               placeholder={`${draft.meta.name || '角色'}的世界书`}
               onInput={(e) =>
@@ -840,11 +842,11 @@ export function WorldbookModuleEditor({
               placeholder="搜索条目标题、触发词或正文…"
             />
           </div>
-          <button type="button" class="stm-xz-btn" onClick={() => addEntry('keyword')}>
+          <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => addEntry('keyword')}>
             <i class="fa-solid fa-plus" aria-hidden="true" />
             新建绿灯
           </button>
-          <button type="button" class="stm-xz-btn" onClick={() => addEntry('always')}>
+          <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => addEntry('always')}>
             <i class="fa-solid fa-plus" aria-hidden="true" />
             新建蓝灯
           </button>
@@ -866,9 +868,10 @@ export function WorldbookModuleEditor({
         </div>
 
         <WorldbookRefine key={draft.draftId} entries={draft.worldbook.entries} visible={visibleEntries} history={history}/>
-        <div class="stm-xz-seg">
+        <div data-stn-part="segments" class="stm-xz-seg">
           <button
             type="button"
+            aria-pressed={filterMode === 'all'}
             class={filterMode === 'all' ? 'is-active' : ''}
             onClick={() => setFilterMode('all')}
           >
@@ -876,6 +879,7 @@ export function WorldbookModuleEditor({
           </button>
           <button
             type="button"
+            aria-pressed={filterMode === 'always'}
             class={filterMode === 'always' ? 'is-active' : ''}
             onClick={() => setFilterMode('always')}
           >
@@ -883,6 +887,7 @@ export function WorldbookModuleEditor({
           </button>
           <button
             type="button"
+            aria-pressed={filterMode === 'keyword'}
             class={filterMode === 'keyword' ? 'is-active' : ''}
             onClick={() => setFilterMode('keyword')}
           >
@@ -891,7 +896,7 @@ export function WorldbookModuleEditor({
         </div>
       </div>
 
-      <div class="stm-xz-card" style={{ gap: '8px' }}>
+      <div data-stn-part="card" class="stm-xz-card" style={{ gap: '8px' }}>
         {visibleEntries.length === 0 ? (
           <p class="stm-xz-hint">
             当前筛选下还没有世界书条目，可点击上方「新建绿灯 / 新建蓝灯」或找{WRITER_ASSISTANT_NAME}一起规划起草。
@@ -939,7 +944,7 @@ export function WorldbookModuleEditor({
                       <div class="stm-xz-field">
                         <span class="stm-xz-field-label">条目标题 (comment)</span>
                         <input
-                          class="stm-xz-input"
+                          data-stn-part="field" class="stm-xz-input"
                           value={entry.comment}
                           placeholder="例如：南城医馆格局"
                           onInput={(e) => updateEntry(entry.id, { comment: e.currentTarget.value })}
@@ -947,9 +952,10 @@ export function WorldbookModuleEditor({
                       </div>
                       <div class="stm-xz-field">
                         <span class="stm-xz-field-label">触发策略</span>
-                        <div class="stm-xz-seg">
+                        <div data-stn-part="segments" class="stm-xz-seg">
                           <button
                             type="button"
+                            aria-pressed={entry.mode === 'always'}
                             class={entry.mode === 'always' ? 'is-active' : ''}
                             onClick={() => updateEntry(entry.id, { mode: 'always' })}
                           >
@@ -957,6 +963,7 @@ export function WorldbookModuleEditor({
                           </button>
                           <button
                             type="button"
+                            aria-pressed={entry.mode === 'keyword'}
                             class={entry.mode === 'keyword' ? 'is-active' : ''}
                             onClick={() => updateEntry(entry.id, { mode: 'keyword' })}
                           >
@@ -990,11 +997,12 @@ export function WorldbookModuleEditor({
                     {entry.mode === 'keyword' && entry.secondaryKeys.length > 0 && (
                       <div class="stm-xz-field">
                         <span class="stm-xz-field-label">次关键词组合逻辑</span>
-                        <div class="stm-xz-seg">
+                        <div data-stn-part="segments" class="stm-xz-seg">
                           {LOGIC_OPTIONS.map((opt) => (
                             <button
                               key={opt.value}
                               type="button"
+                              aria-pressed={entry.selectiveLogic === opt.value}
                               class={entry.selectiveLogic === opt.value ? 'is-active' : ''}
                               onClick={() => updateEntry(entry.id, { selectiveLogic: opt.value })}
                             >
@@ -1008,11 +1016,12 @@ export function WorldbookModuleEditor({
                     <div class="stm-xz-grid-2">
                       <div class="stm-xz-field">
                         <span class="stm-xz-field-label">插入位置</span>
-                        <div class="stm-xz-seg">
+                        <div data-stn-part="segments" class="stm-xz-seg">
                           {POSITION_OPTIONS.map((pos) => (
                             <button
                               key={pos.value}
                               type="button"
+                              aria-pressed={entry.position === pos.value}
                               class={entry.position === pos.value ? 'is-active' : ''}
                               onClick={() => updateEntry(entry.id, { position: pos.value })}
                             >
@@ -1025,7 +1034,7 @@ export function WorldbookModuleEditor({
                         <span class="stm-xz-field-label">排序权重 (order，越小越靠前)</span>
                         <input
                           type="number"
-                          class="stm-xz-input"
+                          data-stn-part="field" class="stm-xz-input"
                           value={entry.order}
                           onInput={(e) =>
                             updateEntry(entry.id, {
@@ -1044,7 +1053,7 @@ export function WorldbookModuleEditor({
                             type="number"
                             min={0}
                             max={999}
-                            class="stm-xz-input"
+                            data-stn-part="field" class="stm-xz-input"
                             value={entry.depth}
                             onInput={(e) =>
                               updateEntry(entry.id, {
@@ -1055,11 +1064,12 @@ export function WorldbookModuleEditor({
                         </div>
                         <div class="stm-xz-field">
                           <span class="stm-xz-field-label">消息身份 (Role)</span>
-                          <div class="stm-xz-seg">
+                          <div data-stn-part="segments" class="stm-xz-seg">
                             {ROLE_OPTIONS.map((r) => (
                               <button
                                 key={r.value}
                                 type="button"
+                                aria-pressed={entry.role === r.value}
                                 class={entry.role === r.value ? 'is-active' : ''}
                                 onClick={() => updateEntry(entry.id, { role: r.value })}
                               >
@@ -1116,7 +1126,7 @@ export function WorldbookModuleEditor({
                         }
                       />
                       <textarea
-                        class="stm-xz-textarea"
+                        data-stn-part="field" class="stm-xz-textarea"
                         value={entry.content}
                         placeholder="写清该场景下模型需要知道的具体事实、规矩与因果…"
                         onInput={(e) => updateEntry(entry.id, { content: e.currentTarget.value }, true)}
@@ -1154,14 +1164,14 @@ export function RulesModuleEditor({
 }) {
   return (
     <>
-      <div class="stm-xz-card">
+      <div data-stn-part="card" class="stm-xz-card">
         <p class="stm-xz-hint">
           只有打开开关的规则模块才会打包写进角色卡；关掉的模块不会写入卡片，但会保留在星撰本地草稿里方便随时重开对比。
         </p>
       </div>
 
       {draft.rules.map((rule) => (
-        <div class="stm-xz-card" key={rule.id}>
+        <div data-stn-part="card" class="stm-xz-card" key={rule.id}>
           <div class="stm-xz-row-line" style={{ minHeight: '34px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Toggle
@@ -1177,9 +1187,10 @@ export function RulesModuleEditor({
               <b>{rule.label}</b>
             </div>
 
-            <div class="stm-xz-seg">
+            <div data-stn-part="segments" class="stm-xz-seg">
               <button
                 type="button"
+                aria-pressed={rule.target === 'worldbook'}
                 class={rule.target === 'worldbook' ? 'is-active' : ''}
                 onClick={() =>
                   mutateActiveDraft((prev) => ({
@@ -1194,6 +1205,7 @@ export function RulesModuleEditor({
               </button>
               <button
                 type="button"
+                aria-pressed={rule.target === 'system_prompt'}
                 class={rule.target === 'system_prompt' ? 'is-active' : ''}
                 onClick={() =>
                   mutateActiveDraft((prev) => ({
@@ -1231,7 +1243,7 @@ export function RulesModuleEditor({
               }
             />
             <textarea
-              class="stm-xz-textarea"
+              data-stn-part="field" class="stm-xz-textarea"
               style={{ minHeight: '84px' }}
               value={rule.content}
               placeholder={RULE_HINTS[rule.id] || '输入直接约束模型的明确指令…'}
@@ -1350,28 +1362,29 @@ export function GreetingsModuleEditor({
   };
 
   return (
-    <div class="stm-xz-card">
+    <div data-stn-part="card" class="stm-xz-card">
       <div class="stm-xz-chips">
         {all.map((_, idx) => (
           <button
             key={idx}
             type="button"
-            class={`stm-xz-chip ${idx === safeIdx ? 'is-active' : ''}`}
+            data-stn-action="choice" class={`stm-xz-chip ${idx === safeIdx ? 'is-active' : ''}`}
             onClick={() => setActiveIdx(idx)}
           >
             {idx === 0 ? '主开场白' : `备选 #${idx}`}
           </button>
         ))}
-        <button type="button" class="stm-xz-chip" onClick={addAlternate}>
+        <button type="button" data-stn-action="choice" class="stm-xz-chip" onClick={addAlternate}>
           <i class="fa-solid fa-plus" aria-hidden="true" />
           新增备选
         </button>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-        <div class="stm-xz-seg">
+        <div data-stn-part="segments" class="stm-xz-seg">
           <button
             type="button"
+            aria-pressed={!previewMode}
             class={!previewMode ? 'is-active' : ''}
             onClick={() => setPreviewMode(false)}
           >
@@ -1379,6 +1392,7 @@ export function GreetingsModuleEditor({
           </button>
           <button
             type="button"
+            aria-pressed={previewMode}
             class={previewMode ? 'is-active' : ''}
             onClick={() => setPreviewMode(true)}
           >
@@ -1388,7 +1402,7 @@ export function GreetingsModuleEditor({
 
         <button
           type="button"
-          class="stm-xz-btn sm"
+          data-stn-action="secondary" class="stm-xz-btn sm"
           disabled={safeIdx === 0}
           onClick={() => moveGreeting(-1)}
         >
@@ -1396,14 +1410,14 @@ export function GreetingsModuleEditor({
         </button>
         <button
           type="button"
-          class="stm-xz-btn sm"
+          data-stn-action="secondary" class="stm-xz-btn sm"
           disabled={safeIdx >= all.length - 1}
           onClick={() => moveGreeting(1)}
         >
           后移
         </button>
         {safeIdx > 0 && (
-          <button type="button" class="stm-xz-btn sm" onClick={promoteToPrimary}>
+          <button type="button" data-stn-action="secondary" class="stm-xz-btn sm" onClick={promoteToPrimary}>
             设为主开场白
           </button>
         )}
@@ -1457,7 +1471,7 @@ export function GreetingsModuleEditor({
 
         {previewMode ? (
           <div
-            class="stm-xz-input"
+            data-stn-part="field" class="stm-xz-input"
             style={{ minHeight: '200px', whiteSpace: 'pre-wrap', lineHeight: '1.7' }}
           >
             {(currentText || '(当前开场白为空)').replace(
@@ -1467,7 +1481,7 @@ export function GreetingsModuleEditor({
           </div>
         ) : (
           <textarea
-            class="stm-xz-textarea is-tall"
+            data-stn-part="field" class="stm-xz-textarea is-tall"
             style={{ minHeight: '220px' }}
             value={currentText}
             placeholder="构建开局现场氛围与感官细节，末尾留给玩家接话的空间（不要替 {{user}} 写出台词）…"
@@ -1533,11 +1547,11 @@ export function RegexModuleEditor({
 
   return (
     <>
-      <div class="stm-xz-card">
+      <div data-stn-part="card" class="stm-xz-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
           <span class="stm-xz-field-label">本卡绑定正则（共 {draft.regexScripts.length} 条）</span>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button type="button" class="stm-xz-btn sm" onClick={addRule}>
+            <button type="button" data-stn-action="secondary" class="stm-xz-btn sm" onClick={addRule}>
               <i class="fa-solid fa-plus" aria-hidden="true" />
               新建正则
             </button>
@@ -1603,7 +1617,7 @@ export function RegexModuleEditor({
                     <div class="stm-xz-field">
                       <span class="stm-xz-field-label">规则名称</span>
                       <input
-                        class="stm-xz-input"
+                        data-stn-part="field" class="stm-xz-input"
                         value={rx.scriptName}
                         onInput={(e) => updateRule(rx.id, { scriptName: e.currentTarget.value })}
                       />
@@ -1611,9 +1625,10 @@ export function RegexModuleEditor({
 
                     <div class="stm-xz-field">
                       <span class="stm-xz-field-label">生效时机</span>
-                      <div class="stm-xz-seg">
+                      <div data-stn-part="segments" class="stm-xz-seg">
                         <button
                           type="button"
+                          aria-pressed={rx.markdownOnly && !rx.promptOnly}
                           class={rx.markdownOnly && !rx.promptOnly ? 'is-active' : ''}
                           onClick={() => updateRule(rx.id, { markdownOnly: true, promptOnly: false })}
                         >
@@ -1621,6 +1636,7 @@ export function RegexModuleEditor({
                         </button>
                         <button
                           type="button"
+                          aria-pressed={rx.promptOnly && !rx.markdownOnly}
                           class={rx.promptOnly && !rx.markdownOnly ? 'is-active' : ''}
                           onClick={() => updateRule(rx.id, { markdownOnly: false, promptOnly: true })}
                         >
@@ -1628,6 +1644,7 @@ export function RegexModuleEditor({
                         </button>
                         <button
                           type="button"
+                          aria-pressed={rx.markdownOnly && rx.promptOnly}
                           class={rx.markdownOnly && rx.promptOnly ? 'is-active' : ''}
                           onClick={() => updateRule(rx.id, { markdownOnly: true, promptOnly: true })}
                         >
@@ -1635,6 +1652,7 @@ export function RegexModuleEditor({
                         </button>
                         <button
                           type="button"
+                          aria-pressed={!rx.markdownOnly && !rx.promptOnly}
                           class={!rx.markdownOnly && !rx.promptOnly ? 'is-active' : ''}
                           title="直接改写落盘消息原文（无临时隔离）"
                           onClick={() => updateRule(rx.id, { markdownOnly: false, promptOnly: false })}
@@ -1676,7 +1694,7 @@ export function RegexModuleEditor({
                         </button>
                       </div>
                       <input
-                        class="stm-xz-input is-mono"
+                        data-stn-part="field" class="stm-xz-input is-mono"
                         value={rx.findRegex}
                         placeholder="例如：/<status>[\s\S]*?<\/status>/gi"
                         onInput={(e) => updateRule(rx.id, { findRegex: e.currentTarget.value })}
@@ -1686,7 +1704,7 @@ export function RegexModuleEditor({
                     <div class="stm-xz-field">
                       <span class="stm-xz-field-label">替换内容 (replaceString，留空表示删除匹配块)</span>
                       <textarea
-                        class="stm-xz-textarea is-mono"
+                        data-stn-part="field" class="stm-xz-textarea is-mono"
                         style={{ minHeight: '72px' }}
                         value={rx.replaceString}
                         placeholder="支持 $1、$2 分组与 {{match}} 占位符"
@@ -1702,12 +1720,13 @@ export function RegexModuleEditor({
       </div>
 
       {/* 离线替换试跑台 */}
-      <div class="stm-xz-card">
+      <div data-stn-part="card" class="stm-xz-card">
         <div class="stm-xz-field-head">
           <span class="stm-xz-field-label">离线替换试跑</span>
-          <div class="stm-xz-seg">
+          <div data-stn-part="segments" class="stm-xz-seg">
             <button
               type="button"
+              aria-pressed={trialScope === 'all'}
               class={trialScope === 'all' ? 'is-active' : ''}
               onClick={() => setTrialScope('all')}
             >
@@ -1715,6 +1734,7 @@ export function RegexModuleEditor({
             </button>
             <button
               type="button"
+              aria-pressed={trialScope === 'selected'}
               class={trialScope === 'selected' ? 'is-active' : ''}
               onClick={() => setTrialScope('selected')}
             >
@@ -1727,7 +1747,7 @@ export function RegexModuleEditor({
           <div class="stm-xz-field">
             <span class="stm-xz-hint">输入测试文本：</span>
             <textarea
-              class="stm-xz-textarea is-mono"
+              data-stn-part="field" class="stm-xz-textarea is-mono"
               value={sampleText}
               onInput={(e) => setSampleText(e.currentTarget.value)}
             />
@@ -1735,7 +1755,7 @@ export function RegexModuleEditor({
           <div class="stm-xz-field">
             <span class="stm-xz-hint">替换后输出：</span>
             <textarea
-              class="stm-xz-textarea is-mono"
+              data-stn-part="field" class="stm-xz-textarea is-mono"
               readOnly
               value={previewResult.output}
             />

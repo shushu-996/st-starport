@@ -38,14 +38,28 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  doc.head.append(sheet);
  const rule=sheet.sheet?.cssRules[0] as CSSStyleRule|undefined;
  const media=doc.defaultView!.matchMedia(PAPER_MEDIA);
- const phone=doc.defaultView!.matchMedia('(max-width:600px)');
  // Adjust CSSOM only. Do not rewrite the saved theme, hash, or editor.
  const savedMedia = new Map<MediaList,string>();
  let expanded = new WeakSet<CSSStyleSheet>();
- function adaptTablet(style: HTMLElement | null | undefined) {
+ // Published phone themes put their frame on the same header node used
+ // by "top-left". Scope only their photo rules to follow-theme mode.
+ const photoRules = new Map<CSSStyleRule,string>();
+ function scopePhotos(sheet: CSSGroupingRule | CSSStyleSheet) {
+  for (const rule of Array.from(sheet.cssRules)) {
+   if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) scopePhotos(rule);
+   else if (rule instanceof CSSStyleRule) {
+    const before=rule.selectorText;
+    if (!before.includes('#chat') || !before.includes('[data-stm-small-avatar]')) continue;
+    photoRules.set(rule,before);
+    rule.selectorText=before.replaceAll('#chat','#chat:where(:not([data-stn-portrait]))');
+   }
+  }
+ }
+ function adaptCompact(style: HTMLElement | null | undefined) {
   const css=(style as HTMLStyleElement | null)?.sheet;
   if (!css || expanded.has(css) || !style?.textContent?.includes('--fv-hero:')) return;
   expanded.add(css);
+  scopePhotos(css);
   for (const rule of Array.from(css.cssRules)) {
    if (rule.type !== CSSRule.MEDIA_RULE) continue;
    const media=(rule as CSSMediaRule).media;
@@ -59,6 +73,8 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  function restoreMedia() {
   for (const [list,text] of savedMedia) list.mediaText=text;
   savedMedia.clear();
+  for(const [rule,before] of photoRules)rule.selectorText=before;
+  photoRules.clear();
   expanded=new WeakSet();
  }
  // Replace only the two published legacy banners. Keep a later package's
@@ -115,10 +131,10 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   rule.style.cssText='';
   clearTimeout(retry);
   const mobile=media.matches&&doc.body.matches('.stn-shell.stn-compact');
-  if (mobile && !phone.matches) {
-   adaptTablet(doc.getElementById('stn-card-look'));
-   adaptTablet(doc.getElementById('custom-style'));
-   adaptTablet(fallback);
+  if (mobile) {
+   adaptCompact(doc.getElementById('stn-card-look'));
+   adaptCompact(doc.getElementById('custom-style'));
+   adaptCompact(fallback);
   }
   const desktop=!media.matches && doc.body.matches('.stn-shell:not(.stn-compact)');
   const ready=(mobile||desktop) && !missing();
@@ -194,13 +210,11 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  });
  headObserver.observe(doc.head,{childList:true});
  media.addEventListener('change',changed);
- phone.addEventListener('change',schedule);
  doc.addEventListener('stm-fufu-refresh',refresh);
  schedule();
  return ()=>{
   closed=true;clearTimeout(retry);cancelAnimationFrame(frame);
   observer.disconnect();headObserver.disconnect();sourceObserver.disconnect();
-  phone.removeEventListener('change',schedule);
   media.removeEventListener('change',changed);doc.removeEventListener('stm-fufu-refresh',refresh);
   restoreMedia();removeFallback();sheet.remove();
   doc.body.classList.remove('stn-paper-desktop');fufuReady.value=false;

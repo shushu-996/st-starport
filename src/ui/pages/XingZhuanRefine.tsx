@@ -51,40 +51,40 @@ export function WorldbookRefine({ entries, visible, history }: {
     }
   }
 
-  return <details class="stm-xz-card">
+  return <details data-stn-part="card" class="stm-xz-card">
     <summary>批量精修与世界书历史 · 已选 {selected.length} 条</summary>
     {!proposals.length && <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
       <div class="stm-xz-chips">
-        <button type="button" class="stm-xz-btn" onClick={() => select(visible.map(e => e.id))}>只选筛选结果</button>
-        <button type="button" class="stm-xz-btn" onClick={() => select([])}>清空</button>
+        <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => select(visible.map(e => e.id))}>只选筛选结果</button>
+        <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => select([])}>清空</button>
       </div>
       <div style={{maxHeight:'15rem', overflowY:'auto'}}>
         {visible.map(e => <label key={e.id} style={{display:'block',padding:'6px',overflowWrap:'anywhere'}}>
           <input type="checkbox" checked={ids.includes(e.id)} onChange={() => select(toggle(ids,e.id))}/> #{e.uid} {e.comment || e.content.slice(0,40)}
         </label>)}
       </div>
-      <textarea class="stm-xz-textarea" value={instruction} onInput={e=>edit(e.currentTarget.value)}
+      <textarea data-stn-part="field" class="stm-xz-textarea" value={instruction} onInput={e=>edit(e.currentTarget.value)}
         placeholder="例如，统一三人的时间线，保留各自对失踪案的误解。"/>
       <label><input type="checkbox" checked={keys} onChange={()=>changeKeys(!keys)}/> 允许修改主关键词</label>
       <p class="stm-xz-hint">仅将要求和已选条目发给副 API。切换模块会放弃未采纳的预览。</p>
-      <button type="button" class="stm-xz-btn primary" disabled={!instruction.trim() || !selected.length}
+      <button type="button" data-stn-action="primary" class="stm-xz-btn primary" disabled={!instruction.trim() || !selected.length}
         onClick={generate}>预览 {selected.length} 条改写</button>
     </fieldset>}
-    {busy && <button class="stm-xz-btn" type="button" onClick={()=>request.current?.abort()}>停止生成</button>}
+    {busy && <button data-stn-action="secondary" class="stm-xz-btn" type="button" onClick={()=>request.current?.abort()}>停止生成</button>}
     {proposals.map(({before,content,keys}) => <div class="stm-xz-item-card" key={before.id} style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
       <label><input type="checkbox" checked={accepted.includes(before.id)} onChange={()=>accept(toggle(accepted,before.id))}/> #{before.uid} {before.comment}</label>
       <p>原文 · {before.keys.join('、')}{'\n'}{before.content}</p>
       <p>改写 · {keys.join('、')}{'\n'}{content}</p>
     </div>)}
     {proposals.length>0 && <div class="stm-xz-chips">
-      <button type="button" class="stm-xz-btn" onClick={()=>accept(proposals.map(p=>p.before.id))}>全选</button>
-      <button type="button" class="stm-xz-btn primary" disabled={!accepted.length} onClick={apply}>仅采纳勾选的 {accepted.length} 条</button>
-      <button type="button" class="stm-xz-btn" onClick={()=>show([])}>放弃预览</button>
+      <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>accept(proposals.map(p=>p.before.id))}>全选</button>
+      <button type="button" data-stn-action="primary" class="stm-xz-btn primary" disabled={!accepted.length} onClick={apply}>仅采纳勾选的 {accepted.length} 条</button>
+      <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>show([])}>放弃预览</button>
     </div>}
     {notice && <p role="status">{notice}</p>}
     {!!revisions.length && <details>
       <summary>世界书历史 · {revisions.length} 版</summary>
-      {revisions.map(r => <button key={r.id} type="button" disabled={busy} class="stm-xz-btn" onClick={()=>{
+      {revisions.map(r => <button key={r.id} type="button" disabled={busy} data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{
         if (!confirm('恢复这一版的全部世界书条目？当前版本也会保留在历史中。')) return;
         rollbackActiveField('wb_entries',JSON.stringify(entries),(value,draft)=>({
           ...draft,worldbook:{...draft.worldbook,entries:JSON.parse(value)},

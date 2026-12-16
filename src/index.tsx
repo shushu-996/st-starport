@@ -31,6 +31,7 @@ import './look/paperLayout.css';
 import './look/paperControls.css';
 import './look/paperHost.css';
 import './look/fufuModules.css';
+import './look/paperWriter.css';
 import './look/paperStates.css';
 import './look/fufuMotion.css';
 import './look/fufuSoft.css';

@@ -184,7 +184,7 @@
   &.stn-home .stm-home-gallery{background:var(--ff-page)!important}
   & .stn-hcard-text .stn-hcard-name:after{pointer-events:none}
   /* Keep the face in frame without stretching the photo or moving it when typing. */
-  &.stn-mes-layout #chat>.mes:not(.smallSysMes,[type]:not([type=""]),[data-stm-small-avatar])>.mes_block>.ch_name>.mesAvatarWrapper>.avatar{
+  &.stn-mes-layout #chat:not([data-stn-portrait])>.mes:not(.smallSysMes,[type]:not([type=""]),[data-stm-small-avatar])>.mes_block>.ch_name>.mesAvatarWrapper>.avatar{
    aspect-ratio:1.55!important;max-height:410px;
    & img{object-position:center 21%!important;object-fit:cover!important}
   }

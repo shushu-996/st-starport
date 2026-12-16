@@ -1744,7 +1744,7 @@ function LooksPage() {
   const [shopOpen,setShopOpen]=useState(false);
   useEffect(()=>{void autoCheckShop().catch(()=>{/* Offline: manual refresh remains available. */})},[]);
   const hasShopUpdate=Array.from(shopUpdates.value.values()).some(s=>s.state==='update');
-  const [appearance,setAppearance]=useState('大头像');
+  const [appearance,setAppearance]=useState('头像选择和设置');
   void policyTick.value;
   const [styleTab, setStyleTabState] = useState<LooksStyleTab>(initRoute.style);
   const setTopTab = (next: LooksTopTab) => {
@@ -2163,8 +2163,8 @@ function LooksPage() {
           {layoutTab === '消息外观' && <>
             <section class="stm-flat-card">
               <h3 class="stm-lib-card-title">第三方主题兼容</h3>
-              <small>仅暂停星港的美化，切回原生配色后恢复。芙芙保留手账相框和专用思考样式。</small>
-              <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'使用第三方主题时生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
+              <small>这里的暂停设置不影响芙芙。使用芙芙时可直接选择头像版式，思考框沿用手账样式。</small>
+              <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'仅对其他第三方主题生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
             </section>
             {fufuReady.value && compact.value && <label class="stn-frow">
@@ -2174,8 +2174,8 @@ function LooksPage() {
                 {Object.entries(headerLayouts).map(([id,label])=><option key={id} value={id}>{label}</option>)}
               </select>
             </label>}
-            <div class="stm-rsp-scope-seg">{['大头像','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
-            {appearance==='大头像'?<BigAvatarStudioCard/>:<ThoughtPicker/>}
+            <div class="stm-rsp-scope-seg">{['头像选择和设置','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
+            {appearance==='头像选择和设置'?<BigAvatarStudioCard/>:<ThoughtPicker/>}
           </>}
           {layoutTab === '正文阅读' && <section class="stm-flat-card stm-reading-card">
             <div class="stm-lib-card-head">

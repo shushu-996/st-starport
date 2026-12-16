@@ -5,12 +5,6 @@ html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-paper-desktop:not(.stn-c
   --stn-menu-default:var(--fufu-text-size);
   --fd-mark:var(--stn-mark) center bottom/100% 5px no-repeat;
   --ff-note:var(--page-soft);
-  /* Match the compact shelf. Keep the drawing and the wire binding at their
-     own proportions instead of stretching the cat with the sheet. */
-  --fd-shelf:var(--fv-tape) 10% 2%/15% auto no-repeat,
-    var(--draw-bind) left center/9% 84% no-repeat,
-    var(--fv-wide) 72% center/auto 100% no-repeat,
-    var(--draw-banner) center/96% 96% no-repeat;
   --fd-slip:var(--ff-strip-edge,none) center/100% 100% no-repeat,var(--page-wash);
   --ff-ruling:color-mix(in srgb,var(--page-ink) 16%,transparent);
   background:var(--page-paper)!important;
@@ -220,7 +214,7 @@ html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-paper-desktop:not(.stn-c
   & #sheld,& #sheld #chat,& #form_sheld{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   & #sheld #chat{padding:10px 3% 0!important;scrollbar-color:var(--page-rule) transparent}
   & #sheld #chat>.mes:not(.smallSysMes){border:0!important;border-bottom:1px dashed var(--page-rule)!important;background:none!important;padding-block:21px}
-  & #chat>.mes .mesAvatarWrapper .avatar img{border-radius:16%;outline:1px solid var(--page-rule);border:2px solid #fffaf1;box-shadow:0 2px 4px #3510241a;rotate:-3deg}
+  & #chat:not([data-stn-portrait])>.mes>.mesAvatarWrapper .avatar img{border-radius:16%;outline:1px solid var(--page-rule);border:2px solid #fffaf1;box-shadow:0 2px 4px #3510241a;rotate:-3deg}
   & #chat .mes .name_text{font:600 18px/1.65 var(--page-type);background:var(--fd-mark);color:var(--page-ink)!important;text-shadow:none!important}
   & #chat .mes .mes_buttons{color:var(--page-sub)}
 
@@ -244,13 +238,21 @@ html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-paper-desktop:not(.stn-c
   & #sheld #chat::after{content:"";display:block;flex:0 0 50px;pointer-events:none}
   & #sheld #chat{scroll-padding-bottom:50px}
   & #sheld #chat .mes details[data-stm-fold=fufu]{
-    position:relative;background:var(--page-wash);border:1px dashed var(--page-rule);border-radius:10px;
-    color:var(--page-ink);margin:10px 0;
-    &>summary{padding:8px 14px 8px 73px;cursor:pointer}
+    position:relative;color:var(--page-ink);margin:16px 1px 10px;
+    &:not(:has(.reasoning_edit_textarea)){
+      background:var(--draw-punch) left 6px top/13px 21px no-repeat round,var(--page-wash);
+      border:1px solid var(--page-rule);border-image:var(--draw-looseleaf) 10 / 10px / 0 stretch round;
+      border-radius:10px;overflow:visible;box-shadow:none;
+      &::after{content:"";position:absolute;right:16px;top:-10px;width:58px;height:19px;
+        background:var(--fv-tape) center/contain no-repeat;rotate:10deg;pointer-events:none}
+      &>summary{padding:3px 14px 3px 73px!important;min-height:46px;cursor:pointer;background:none!important}
+      &>summary:before{top:calc(50% - 13px)!important}
+      &>.mes_reasoning,&>.custom-stn-think-body{margin:0 16px 12px 30px;padding:3px 0}
+    }
     &>summary::before{content:"";position:absolute;background:var(--ff-paper-ball) center/contain no-repeat;pointer-events:none}
     & .stm-fold-bar .chev{display:block;width:8px;height:8px;rotate:45deg;border:solid currentColor;border-width:0 1.5px 1.5px 0}
     &[open] .stm-fold-bar .chev{rotate:225deg}
-    &>:is(.mes_reasoning,.custom-stn-think-body){padding:10px 20px;color:var(--page-ink)}
+    &>:is(.mes_reasoning,.custom-stn-think-body){color:var(--page-ink)}
   }
   & #form_sheld{padding:0 12px 14px;box-sizing:border-box}
   & .stn-left-foot .stn-foot-btn{display:flex;align-items:center;justify-content:center}
@@ -344,35 +346,44 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
 
   /* Keep desktop filters and multi-select available above the portrait grid. */
   & .stn-home-gallery.stm-home-gallery{
-    padding:24px clamp(20px,3vw,56px) 36px;scrollbar-color:var(--page-rule) transparent;
-    & .stm-home-head{border-bottom:1px dashed var(--page-rule);padding-bottom:14px}
-    & .stm-home-title-row h1{font:600 max(23px,calc(var(--page-menu) * 1.35))/1.4 var(--page-type);background:var(--page-highlight)}
-    & .stn-home-actions{align-items:center}
-    & .stn-home-actions .stn-home-btn{height:auto;line-height:1.35}
-    & .stn-home-actions .stn-home-btn[data-stn-action=primary]{padding-inline:.65em!important}
-    & .stm-home-title-row h1 small{color:var(--page-sub);font-size:var(--page-compact)}
-    @container bookshelf (min-width:1020px){
-      & .stm-home-head{
-        display:grid;grid-template-columns:minmax(0,min(74%,calc(54 * var(--page-menu)))) minmax(0,1fr);
-        align-items:center;column-gap:clamp(20px,3cqw,60px);
-        & > *{grid-column:1}
-        &::after{
-          content:"";pointer-events:none;background:var(--fd-shelf);
-          grid-column:2;grid-row:1/4;width:min(100%,clamp(400px,27cqw,580px));aspect-ratio:3.9;align-self:center
-        }
-        &:not(:has(>.stm-group-rail))::after{grid-row:1/3}
+    padding:12px clamp(20px,2.3vw,52px) 36px;scrollbar-color:var(--page-rule) transparent;
+    & .stm-home-head{
+      --book-rise:clamp(58px,5.1cqw,98px);
+      margin-bottom:clamp(16px,1.4cqw,30px);
+      &::before,&::after{
+        content:"";grid-area:1/1/2/-1;align-self:end;pointer-events:none
+      }
+      &::before{height:clamp(29px,2.6cqw,46px);background:url('./fufuBookEdge.svg') center/100% 100% no-repeat}
+      &::after{
+        width:clamp(14px,1.3cqw,23px);height:clamp(18px,1.65cqw,30px);justify-self:center;
+        translate:0 43%;rotate:7deg;clip-path:polygon(8% 0,98% 0,95% 100%,52% 71%,0 91%);
+        background:var(--page-primary);border:1px solid var(--page-accent);box-shadow:inset 0 0 0 2px var(--page-rule)
       }
     }
-    @container bookshelf (width < 1020px){
-      & .stm-home-title-row h1{display:flex;align-items:center;gap:4px}
-      & .stm-home-title-row h1::after{content:"";margin-left:10px;width:clamp(165px,24cqw,226px);aspect-ratio:3.9;background:var(--fd-shelf)}
+    & .stm-home-title-row h1{
+      z-index:1;gap:.28em;min-height:var(--book-rise);padding:0 0 10px .25em;
+      font:600 clamp(26px,max(2.25cqw,1.5 * var(--page-menu)),52px)/1.25 var(--page-type);
+      color:var(--page-ink);letter-spacing:.04em;
+      &::before{
+        content:"";height:var(--book-rise);aspect-ratio:1.27;align-self:flex-end;
+        background:var(--fv-openCat,var(--fv-peek)) center bottom/contain no-repeat;pointer-events:none;
+        margin-bottom:-10px
+      }
+      & small{color:var(--page-sub);font-size:var(--page-menu);letter-spacing:0}
+    }
+    & .stn-home-actions{padding-bottom:18px;z-index:1}
+    & .stn-home-actions .stn-home-btn{height:auto;line-height:1.35}
+    & .stn-home-actions .stn-home-btn[data-stn-action=primary]{padding-inline:.65em!important}
+    @container bookshelf (width < 850px){
+      & .stm-home-title-row h1{font-size:clamp(22px,3.4cqw,27px);gap:3px}
+      & .stm-home-title-row h1 small{font-size:var(--page-caption)}
     }
     & .stn-home-btn:not(.primary,.danger),& .stn-home-select{
       background:none!important;border:1px dashed var(--page-dash);color:var(--page-ink);box-shadow:none;
     }
     & .stm-home-search{
-      background:var(--ff-paper-search) center/100% 100% no-repeat!important;border:none;
-      height:max(38px,calc(var(--page-compact) * 2.3));width:clamp(260px,30vw,410px);color:var(--page-ink);box-shadow:none;
+      background:none!important;border:1.5px solid var(--page-ink);border-radius:32px 30px 33px 31px;
+      height:max(38px,calc(var(--page-compact) * 2.3));color:var(--page-ink);box-shadow:none;
       & input{color:var(--page-ink);font:var(--page-compact) var(--page-type);background:none}
     }
     & .stn-hcard-name{text-shadow:none}
@@ -437,7 +448,7 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
   & .stn-left .stm-ext-pill-strip{padding-inline:5px}
   & .stn-left .stm-ext-mini-pill:not([data-side-id]) i{width:13px}
   & .stn-left .stm-topbar-tile-cnt{font-size:12px}
-  & #sheld #chat>.mes:not(.smallSysMes,[type]:not([type=""])):has(>.mesAvatarWrapper){
+  & #sheld #chat:not([data-stn-portrait])>.mes:not(.smallSysMes,[type]:not([type=""])):has(>.mesAvatarWrapper){
     position:relative;padding:14px 5px;
     &>.mesAvatarWrapper{position:absolute;inset:14px auto auto 6px;padding:0;margin:0}
     &>.mesAvatarWrapper :is(.avatar,.avatar img){width:38px;height:38px}
@@ -447,4 +458,39 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
     &>.mes_block>.ch_name .stn-mes-meta>[data-paper-field=timestamp]{margin-left:0!important}
   }
  }
+}
+
+/* The frame follows the width of the chat, even when the inspector is dragged.
+   Keep the original clickable avatar, the editor and the message controls. */
+html[data-stm-fufu] body.stn-shell.stn-paper-desktop #sheld #chat:not([data-stn-portrait]){
+  container:ff-chat / inline-size;
+  &>.mes:nth-last-child(-n+2 of .mes:not(.smallSysMes,[type]:not([type=""]),[hidden],[style*="display: none"],[style*="display:none"])):has(>.mesAvatarWrapper){
+    --photo-width:clamp(130px,20cqw,212px);
+    position:relative;align-items:flex-start;padding:24px 6px;
+    &>.mes_block{min-width:0;flex:1 1 0;padding-left:16px}
+    &>.mes_block>.ch_name{padding-left:0;min-height:38px}
+    &>.mesAvatarWrapper{
+      position:relative;inset:auto;flex:0 0 var(--photo-width);width:var(--photo-width);
+      margin:0;padding:0;overflow:visible;
+      &>.avatar{
+        width:100%!important;height:auto!important;aspect-ratio: .91;display:block;position:relative;
+        padding:5px;box-sizing:border-box;border:1px solid var(--page-rule);border-image:var(--page-focus-outline);
+        background:var(--page-paper);border-radius:10px;overflow:visible;box-shadow:none
+      }
+      &>.avatar img{
+        display:block;width:100%!important;height:100%!important;max-height:none!important;
+        object-fit:cover;object-position:50% 21%;border:0;border-radius:8px;box-shadow:none;outline:0;rotate:none
+      }
+      &::before,&::after{content:"";position:absolute;z-index:1;pointer-events:none}
+      &::before{left:-6px;top:-7px;width:min(42%,86px);height:22px;background:var(--fv-tape) center/contain no-repeat;rotate:-14deg}
+      &::after{right:-3px;bottom:-6px;width:clamp(54px,42%,98px);aspect-ratio:1.26;background:var(--fv-laughCat) right bottom/contain no-repeat}
+    }
+    &[is_user=true]>.mesAvatarWrapper::after{background-image:var(--fv-openCat)}
+    @container ff-chat (max-width:660px){
+      flex-direction:column;
+      &>.mesAvatarWrapper{flex:none;width:100%;margin-bottom:8px}
+      &>.mesAvatarWrapper>.avatar{aspect-ratio:1.65;max-height:320px}
+      &>.mes_block{width:100%;flex:auto;padding-left:0}
+    }
+  }
 }

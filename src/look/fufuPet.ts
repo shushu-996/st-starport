@@ -8,29 +8,37 @@ import {effect} from '@preact/signals';
 
 type Pose='idle'|'typing'|'wait'|'happy'|'fail';
 export function petController(draw:(pose:Pose)=>void,hasDraft:()=>boolean){
- let active:object|undefined,settle:ReturnType<typeof setTimeout>|undefined,reset:ReturnType<typeof setTimeout>|undefined;
- let shown:Pose='idle';
+ let active:object|undefined, pending:object|undefined;
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ let shown:Pose='idle', chatted=false;
  const show=(pose:Pose)=>{if(shown!==pose){shown=pose;draw(pose)}};
- const clear=()=>{clearTimeout(settle);clearTimeout(reset)};
- const rest=()=>{clear();active=undefined;show(hasDraft()?'typing':'idle')};
- function finish(round:object,ok:boolean){
-  if(active!==round)return;
-  clear();active=undefined;
-  if(hasDraft()){show('typing');return}
-  show(ok?'happy':'fail');
-  reset=setTimeout(rest,ok?1600:3000);
+ const rest=()=>{clearTimeout(timer);show(hasDraft()?'typing':chatted?'happy':'idle')};
+ const cancel=()=>{active=pending=undefined;rest()};
+ function received(round:object){
+  if(round!==active && round!==pending)return;
+  chatted=true;cancel();
  }
  return {
-  start(round:object){clear();active=round;show('wait')},
-  end(round:object,failed:boolean){
+  start(round:object){clearTimeout(timer);pending=undefined;active=round;show('wait')},
+  end(round:object,failed:boolean,hasReply=false){
    if(round!==active)return;
-   clearTimeout(settle);
-   settle=setTimeout(()=>finish(round,false),failed?250:1200);
+   // GENERATION_ENDED can precede STOPPED or the actual message. An absent
+   // receipt isn't a failure. Keep accepting a late reply until the next round.
+   clearTimeout(timer);
+   timer=setTimeout(()=>{
+    if(active!==round)return;
+    if(hasReply){received(round);return}
+    pending=round;active=undefined;
+    if(!failed||hasDraft()){rest();return}
+    show('fail');
+    timer=setTimeout(rest,3000);
+   },failed?350:100);
   },
-  received(round:object,valid:boolean){if(valid)finish(round,true);else this.end(round,true)},
+  received,
   input(){if(!active)rest()},
-  cancel:rest,
-  dispose(){clear();active=undefined;show('idle')}
+  cancel,
+  enterChat(){chatted=false;cancel()},
+  dispose(){clearTimeout(timer);active=pending=undefined;show('idle')}
  };
 }
 export let pet:ReturnType<typeof petController>|undefined;

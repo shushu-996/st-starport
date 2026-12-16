@@ -12,7 +12,7 @@ it('only pauses presentation for ordinary external themes and retains preference
 it('requires shell for both variants only',()=>{
  for(const v of ['轻量版','清晰版']){
   const n='芙芙的手账 · '+v;
-  expect(policy(n,false,{})).toEqual({avatar:true,thought:false,fufu:true});
+  expect(policy(n,false,{pauseExternalAvatar:true})).toEqual({avatar:false,thought:false,fufu:true});
   expect(policy(n,false,{pauseExternalAvatar:false}).avatar).toBe(false);
   registerShellGate(()=>false);expect(prepareTheme(n)).toBe(false);
   registerShellGate(()=>true);expect(prepareTheme(n)).toBe(true);

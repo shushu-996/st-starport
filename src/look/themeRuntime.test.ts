@@ -55,7 +55,7 @@ it('restores both preferences on return, including after an opt-out and Fufu',as
  expect([on.value,fufuActive.value,pauseAvatars.value,pauseThoughts.value]).toEqual([true,true,false,false]);
  expect(document.documentElement.dataset.stnTemplate).toBe('paper');
  prefs.pauseExternalAvatar=true;policyTick.value++;
- expect([pauseAvatars.value,pauseThoughts.value]).toEqual([true,false]);
+ expect([pauseAvatars.value,pauseThoughts.value]).toEqual([false,false]);
  document.documentElement.dataset.fufuInk='松叶绿';built.value=true;expect(fufuActive.value).toBe(false);expect(document.documentElement.dataset.fufuInk).toBeUndefined();
  expect(document.documentElement.dataset.stnTemplate).toBeUndefined();
  expect(pauseAvatars.value).toBe(false);

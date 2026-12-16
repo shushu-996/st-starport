@@ -46,7 +46,7 @@ export function installStorePolicy(){
       fufuActive.value=next.fufu;
       if(next.fufu)document.dispatchEvent?.(new Event('stm-fufu-refresh'));
       if(next.fufu&&!enabled)setShellEnabled(true);
-      if(next.avatar!==pauseAvatars.peek()){pauseAvatars.value=next.avatar;applyBigAvatarToDom()}
+      if(changedPet||next.avatar!==pauseAvatars.peek()){pauseAvatars.value=next.avatar;applyBigAvatarToDom()}
       if(changedPet||next.thought!==pauseThoughts.peek()){
         pauseThoughts.value=next.thought;
         document.getElementById('chat')?.dispatchEvent(new Event('stm-thought-apply'));

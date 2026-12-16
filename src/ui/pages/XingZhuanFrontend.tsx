@@ -73,14 +73,14 @@ export function FrontendWorkbench({draft,state}:{draft:XingZhuanDraft; state?:St
   },[open,template,state,input.text]);
   const scale=Math.min(1,available/width);
   const height=width===390?580:600;
-  return <details class="stm-xz-card" onToggle={e=>setOpen(e.currentTarget.open)}>
+  return <details data-stn-part="card" class="stm-xz-card" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>前端工作台 · 状态栏与消息预览</summary>
     <p class="stm-xz-hint">{state?'已连接本次 MVU 试跑值。':'请先在上方校验初值，当前变量为空。'}模板随草稿保存。支持同步 EJS、HTML 和 CSS，禁用页面脚本与外部资源。</p>
     <div class="stm-xz-chips">
-      {(['status','message'] as const).map(key=><button type="button" class={'stm-xz-chip'+(mode===key?' is-active':'')} aria-pressed={key===mode} onClick={()=>setMode(key)}>{key==='status'?'状态栏':'消息前端'}</button>)}
-      <button class="stm-xz-btn" type="button" onClick={()=>replace(samples[mode])}>载入模板示例</button>
+      {(['status','message'] as const).map(key=><button type="button" data-stn-action="choice" class={'stm-xz-chip'+(mode===key?' is-active':'')} aria-pressed={key===mode} onClick={()=>setMode(key)}>{key==='status'?'状态栏':'消息前端'}</button>)}
+      <button data-stn-action="secondary" class="stm-xz-btn" type="button" onClick={()=>replace(samples[mode])}>载入模板示例</button>
     </div>
-    {!!(draft.regexScripts.length || draft.worldbook.entries.length) && <select class="stm-xz-input" aria-label="读取模板" value="" onChange={e=>{
+    {!!(draft.regexScripts.length || draft.worldbook.entries.length) && <select data-stn-part="field" class="stm-xz-input" aria-label="读取模板" value="" onChange={e=>{
       const value=e.currentTarget.value;
       e.currentTarget.value='';
       if(!value) return;
@@ -91,13 +91,13 @@ export function FrontendWorkbench({draft,state}:{draft:XingZhuanDraft; state?:St
       {draft.regexScripts.map((r,i)=><option value={'r'+i}>正则 · {r.scriptName}</option>)}
       {draft.worldbook.entries.map((t,i)=><option value={'w'+i}>世界书 · #{t.uid} {t.comment}</option>)}
     </select>}
-    <textarea aria-label="前端模板" spellcheck={false} class="stm-xz-textarea" style={{minHeight:'170px',fontFamily:'monospace'}} value={template}
+    <textarea aria-label="前端模板" spellcheck={false} data-stn-part="field" class="stm-xz-textarea" style={{minHeight:'170px',fontFamily:'monospace'}} value={template}
       onInput={e=>update({[mode]:e.currentTarget.value})} placeholder={samples[mode]}/>
     <label class="stm-xz-field-label" for="xz-preview-text">模拟消息</label>
-    <textarea id="xz-preview-text" class="stm-xz-textarea" value={input.text} placeholder="可用 <%= message %> 输出本楼文本" onInput={e=>update({text:e.currentTarget.value})}/>
-    {trial && <button type="button" class="stm-xz-btn" onClick={()=>{if (!input.text || input.text===trial.replyText || confirm('替换手写的模拟消息？')) update({text:trial.replyText});}}>填入上轮回复</button>}
+    <textarea id="xz-preview-text" data-stn-part="field" class="stm-xz-textarea" value={input.text} placeholder="可用 <%= message %> 输出本楼文本" onInput={e=>update({text:e.currentTarget.value})}/>
+    {trial && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{if (!input.text || input.text===trial.replyText || confirm('替换手写的模拟消息？')) update({text:trial.replyText});}}>填入上轮回复</button>}
     <div class="stm-xz-chips">
-      {[390,1024].map(n=><button type="button" class={'stm-xz-chip'+(width===n?' is-active':'')} aria-pressed={width===n} onClick={()=>setWidth(n)}>{n===390?'手机':'桌面'} · {n}px</button>)}
+      {[390,1024].map(n=><button type="button" data-stn-action="choice" class={'stm-xz-chip'+(width===n?' is-active':'')} aria-pressed={width===n} onClick={()=>setWidth(n)}>{n===390?'手机':'桌面'} · {n}px</button>)}
       <small>{Math.round(scale*100)}%</small>
     </div>
     {output?.missing.map(path=><div key={path} style={{color:'var(--xz-red)',overflowWrap:'anywhere'}}>缺失变量 · {path}</div>)}

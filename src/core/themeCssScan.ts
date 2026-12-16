@@ -222,6 +222,7 @@ export function resetLayoutTypography(cfg: TypographyConfig, compact: boolean): 
 export type BigAvatarMode = Series | 'off' | 'poster' | 'polaroid' | 'side-portrait' | 'banner' | 'top-center' | 'top-left';
 
 export interface BigAvatarConfig {
+  alwaysSmall: boolean;
   mode: BigAvatarMode;
   labels: Labels;
   characterCrop: Crop;
@@ -259,6 +260,7 @@ export interface BigAvatarConfig {
 }
 
 export const DEFAULT_BIG_AVATAR: BigAvatarConfig = {
+  alwaysSmall: false,
   mode: 'off',
   labels: normalizeLabels(),
   characterCrop: crop(),
@@ -293,6 +295,7 @@ export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null):
   const mode = VALID_BIG_AVATAR_MODES.has(raw.mode as BigAvatarMode) ? (raw.mode as BigAvatarMode) : 'off';
   return {
     mode,
+    alwaysSmall: raw.alwaysSmall === true,
     labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
     characterCrop: crop(raw.characterCrop),
     userCrop: crop(raw.userCrop),

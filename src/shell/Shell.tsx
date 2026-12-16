@@ -994,12 +994,12 @@ export function initShellState(): void {
   setTimeout(() => document.body.classList.add('stn-shell-ready'), 800);
   const c = ctx();
   const bump = () => {
-    pet?.cancel();
     inTempChat = false;
     chatTick.value++;
     applyBodyClasses();
     if (shellActive.value && document.body.classList.contains('stn-home')) panelOpen.value = false;
   };
+  if (c.eventTypes.CHAT_CHANGED) c.eventSource.on(c.eventTypes.CHAT_CHANGED, () => pet?.enterChat());
   for (const ev of [c.eventTypes.CHAT_CHANGED, c.eventTypes.CHARACTER_RENAMED, c.eventTypes.CHAT_RENAMED]) {
     if (ev) c.eventSource.on(ev, bump);
   }

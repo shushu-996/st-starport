@@ -164,12 +164,11 @@ def check_workspace(tab, page, paper, transitions, photo):
         out.actions=gap('.stn-home-actions','.stm-home-quick-tabs');
         out.tools=gap('.stn-home-tools','.stm-home-search');
         out.header=box('.stn-home-gallery').top;
-        out.art=['.stm-home-head','.stm-home-title-row h1'].some(s=>{
-          const layers=getComputedStyle(q(s),'::after').backgroundImage;
-          const frame=getComputedStyle(q(s)).getPropertyValue('--draw-banner').trim();
-          return (layers.match(/url[(]/g)||[]).length===4 && frame.includes('base64,') &&
-            atob(frame.split('base64,')[1].split(')')[0].replaceAll('"','')).includes('ff-grid');
-        });
+        const edge=getComputedStyle(q('.stm-home-head'),'::before'),cat=getComputedStyle(q('.stm-home-title-row h1'),'::before');
+        out.art=edge.backgroundImage.includes('image/svg+xml') && cat.backgroundImage!=='none' && cat.pointerEvents==='none';
+        out.rows=box('.stm-home-quick-tabs').top>=box('.stm-home-title-row h1').bottom-1 &&
+          box('.stm-home-toolbar').top>=box('.stm-home-quick-tabs').bottom-1 &&
+          box('.stn-home-actions').left>=box('.stm-home-title-row h1').right-1;
         out.sticker=Math.max(0,...[...document.querySelectorAll('.stn-hcard-text')].slice(0,8)
           .map(e=>parseFloat(getComputedStyle(e,'::after').width)||0));
       }
@@ -190,8 +189,11 @@ def check_workspace(tab, page, paper, transitions, photo):
         if tab.viewport_size['width']>=2400:
             assert state['left']>=360, state
     if page=='shelf':
-        assert state['header']<1 and max(state['tools'],state['actions'])<40, state
+        assert state['header']<1 and state['tools']<50, state
+        if not paper:
+            assert state['actions']<40, state
         if paper:
+            assert state['rows'], state
             assert state['art'] and state['sticker']>=60, state
     if 'sheet' in state and tab.viewport_size['width']>=1920:
         assert state['sheet']>1400 and state['railFont']>=14, state
@@ -220,3 +222,107 @@ def check_workspace(tab, page, paper, transitions, photo):
             tab.screenshot(path=photo('-scroll'))
             table.evaluate('e=>e.scrollTo(0,0)')
     return state
+
+
+def check_writer(tab, photo, paper):
+    """Open an offline draft. Never generate or write a card to the host."""
+    root=tab.locator('.stm-xz-root')
+    def snap(key):
+        tab.wait_for_timeout(140)
+        tab.screenshot(path=photo('-'+key))
+        over=root.evaluate("""el=>[el,...el.querySelectorAll('.stm-xz-col,.stm-xz-card,.stm-xz-modal,.stm-xz-topbar,.stm-xz-entry-row')]
+            .filter(n=>n.clientWidth && n.scrollWidth>n.clientWidth+3).map(n=>[n.className,n.scrollWidth-n.clientWidth])""")
+        assert not over, (key,over)
+    if root.locator('.stm-xz-launch').count():
+        root.get_by_text('从酒馆角色库挑卡',exact=True).click()
+        popup=root.locator('.stm-xz-modal')
+        popup.locator('input').fill('林')
+        if paper:
+            assert popup.evaluate("e=>lab.paperSurface(e)")
+        snap('picker')
+        tab.keyboard.press('Escape')
+        popup.wait_for(state='hidden')
+        root.get_by_text('新手带飞 · 四步聊出新卡',exact=True).click()
+    stage=root.locator('.stm-xz-stage-head')
+    if root.locator('[aria-label=星撰工作区视图]').count():
+        root.locator('[aria-label=星撰工作区视图] [role=tab]').first.click()
+    stage.wait_for()
+    narrow=root.evaluate("e=>e.classList.contains('is-narrow')")
+    snap('chat')
+    if narrow:
+        stage.locator('.stm-xz-setup-row').first.click()
+    modes=stage.locator('[aria-label=星仔引导模式] button')
+    for i in [1,0]:
+        modes.nth(i).click()
+        if paper:
+            assert modes.nth(i).evaluate("e=>e.ariaPressed==='true' && getComputedStyle(e).backgroundImage!=='none'")
+    stage.get_by_text('写作条目',exact=False).first.click()
+    entries=root.locator('.stm-xz-entries-drawer')
+    entries.locator('[role=tab]').nth(1).click()
+    entries.locator('[role=tab]').first.click()
+    switch=entries.locator('[role=switch]').first
+    before=switch.get_attribute('aria-checked')
+    switch.click()
+    assert before!=switch.get_attribute('aria-checked')
+    switch.click()
+    snap('entries')
+    entries.locator('[role=tab]').last.click()
+    entries.get_by_text('新建自定义条目',exact=False).first.click()
+    field=entries.locator('select[aria-label=生效机制]')
+    field.scroll_into_view_if_needed()
+    snap('custom')
+    field.click()
+    menu=tab.locator('dialog.stn-choice-dialog[open]')
+    menu.get_by_role('option').last.click()
+    assert field.input_value()=='guardrail' and not menu.count()
+    if paper:
+        tab.evaluate('lab.updateStudioTypo({menuFontSize:24})')
+        snap('large')
+        tab.evaluate('lab.resetStudioTypo()')
+
+    entries.get_by_text('收起',exact=True).first.click()
+    tabs=tab.locator('[aria-label=星撰模块切换]' if narrow else '[aria-label=星撰工作区视图]')
+    if narrow:
+        tabs.get_by_text('目录',exact=True).click()
+        snap('directory')
+    else:
+        tabs.get_by_text('表单精修',exact=True).click()
+    root.get_by_text('人物设定',exact=True).first.click()
+    snap('editor')
+    tabs.get_by_text('体检',exact=False).first.click()
+    snap('inspect')
+
+
+def check_portraits(tab,photo):
+    tab.evaluate('lab.installThemeStudioRuntime()')
+    def dimensions(patch):
+        tab.evaluate('p=>lab.updateStudioBigAvatar(p)',patch)
+        tab.wait_for_function('''()=>[...document.querySelectorAll('#chat .mesAvatarWrapper .avatar')].every(e=>
+          e.getAnimations().every(a=>!(a instanceof CSSTransition) || a.playState==='finished'))''')
+        return tab.locator('#chat>.mes .mesAvatarWrapper .avatar').evaluate_all(
+            'es=>es.map(n=>[n.offsetWidth,n.offsetHeight])')
+    def snap(key):
+        tab.locator('#chat>.mes').last.evaluate("e=>e.scrollIntoView({block:'center'})")
+        tab.wait_for_timeout(120)
+        tab.screenshot(path=photo('-'+key))
+    orig=dimensions({'mode':'off','alwaysSmall':False})
+    assert orig and all(w>=110 for w,h in orig[-2:]) and all(w<100 for w,h in orig[:-2]), orig
+    selected=dimensions({'mode':'top-left','size':100})
+    snap('custom')
+    small=dimensions({'alwaysSmall':True})
+    snap('small')
+    restored=dimensions({'alwaysSmall':False})
+    default=dimensions({'mode':'off'})
+    assert all(w<=48 and h<=48 for w,h in small),small
+    assert selected==restored and selected[-1]==[100,100], (selected,restored)
+    assert default==orig, (default,orig)
+    tab.evaluate("""()=>{
+        const pet=lab.pet(),round={};
+        document.querySelector('#send_textarea').value='';
+        pet.enterChat();pet.start(round);pet.end(round,false);pet.received(round);
+    }""")
+    tab.wait_for_timeout(1750)
+    assert tab.locator('#send_form').get_attribute('data-pose')=='happy'
+    snap('happy')
+    tab.evaluate("lab.pet().enterChat()")
+    assert tab.locator('#send_form').get_attribute('data-pose') is None

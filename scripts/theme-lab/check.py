@@ -151,6 +151,8 @@ def run(args):
                         else:
                             show_scene(tab,page,args.host)
                         tab.wait_for_timeout(240)
+                        if page in ('writer','writer-solo'):
+                            tab.locator('.stm-xz-root').wait_for()
                         if page=='toast-deck':
                             entry['noticeHost']=show_deck(tab,luker,photo('-stacked') if luker else None)
                         if page=='shelf' and paper:
@@ -164,6 +166,9 @@ def run(args):
                         tab.screenshot(path=photo())
                         if not compact and args.mouse and (desk or label=='native') and (page in MODULES or page in ('shelf','desktop','regex-cards','regex-presets','scripts-list')):
                             entry['workspace']=check_workspace(tab,page,desk,args.transitions,photo)
+                        if page in ('writer','writer-solo') and args.transitions:
+                            from desktop import check_writer
+                            check_writer(tab,photo,paper)
                         if desk and page=='desktop':
                             entry['desktop']=check_desktop(tab,args.transitions,photo)
                         if desk and page=='shelf' and args.transitions:
@@ -185,7 +190,7 @@ def run(args):
                                 tab.screenshot(path=photo('-body'))
                             tab.evaluate('lab.resetStudioTypo()')
                         if args.transitions and paper:
-                            if fufu and page in ('reasoning','thinking'):
+                            if (fufu or desk) and page in ('reasoning','thinking'):
                                 check_fold(tab,page=='thinking')
                             if page=='theme-layout':
                                 check_paper_checkboxes(tab,photo('-mixed'))
@@ -219,6 +224,9 @@ def run(args):
                             assert entry['portal']['front'], '弹层不在窗口内或被遮挡'
                         if page=='thought-select' and args.transitions:
                             check_picker(tab,paper,not args.mouse)
+                        if page in ('chat','desktop') and args.transitions and (desk or fufu):
+                            from desktop import check_portraits
+                            check_portraits(tab,photo)
                         if page=='chat' and args.transitions:
                             assert not tab.locator('#chat .mes:not([is_system=true]) .mes_ghost:visible').count(), '普通消息露出隐藏标记'
                             check_avatar_quality(tab)

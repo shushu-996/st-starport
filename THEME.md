@@ -40,7 +40,7 @@
 
 ## 新增页面
 
-优先使用 TitleBar、Section、FoldSection 和 SearchField。自绘组件在实际绘制底板的元素上标记 `data-stn-part`，可选 panel、drawer、menu、rail、titlebar、card。独立搜索框在 input 上标记 search，有图标的外层容器标记 search-box，内部 input 仍标记 search。不要把含其他按钮的整行标成 search-box，也不要把遮罩和图片预览层标成 panel。
+优先使用 TitleBar、Section、FoldSection 和 SearchField。星撰等独立工作台也复用同一套标记。输入框、多行编辑框和单选下拉在控件上标记 `data-stn-part="field"`，搜索框继续用 SearchField。工作台特有的列宽和滚动在各自的布局中处理。自绘组件在实际绘制底板的元素上标记 `data-stn-part`，可选 panel、drawer、menu、rail、titlebar、card。独立搜索框在 input 上标记 search，有图标的外层容器标记 search-box，内部 input 仍标记 search。不要把含其他按钮的整行标成 search-box，也不要把遮罩和图片预览层标成 panel。
 
 共享规则在 src/look/paperTemplate.css。芙芙的配色、猫咪和纸张素材映射在 src/look/fufuSurfaces.css 与 src/look/fufuPalette.ts。聊天头像取景、贴纸动画和角色内容不属于通用模板。
 

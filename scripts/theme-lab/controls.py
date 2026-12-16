@@ -287,7 +287,12 @@ def check_layout_tabs(tab,touch,preview):
     for group in switches.all():
         switch(group.locator('button').nth(1))
         switch(group.locator('button').first)
-    for title in ['思维链','大头像']:
+    toggle=tab.get_by_role('checkbox',name='始终使用小头像')
+    toggle.check()
+    assert not tab.locator('.stm-portrait-switch').count()
+    toggle.uncheck()
+    tab.locator('.stm-portrait-switch').first.wait_for()
+    for title in ['思维链','头像选择和设置']:
         switch(tab.locator('.stm-rsp-scope-seg button').filter(has_text=title).first)
 
 
@@ -582,9 +587,10 @@ def check_fold(tab,busy):
     if busy:
         icon=fold.locator('summary')
         assert icon.evaluate("""e=>{
-          const s=getComputedStyle(e,'::before');
-          return s.width==='50px' && s.transform==='none' && s.backgroundImage.includes('animateTransform')
-           && !s.backgroundImage.includes('scaleX') && s.clipPath==='none';
+          const yarn=e.querySelector('.stm-yarn'),disk=getComputedStyle(yarn,'::before');
+          return disk.animationName==='stmYarnRoll' && disk.width===disk.height &&
+            getComputedStyle(yarn,'::after').animationName==='stmYarnPull' &&
+            !getComputedStyle(e,'::before').backgroundImage.includes('animateTransform');
         }"""),'收线动画没有使用固定比例的线圈'
         icon.evaluate("e=>e.scrollIntoView({block:'center'})")
         tab.wait_for_timeout(160)
@@ -595,6 +601,24 @@ def check_fold(tab,busy):
             frames.add(tab.screenshot(clip=clip))
             tab.wait_for_timeout(330)
         assert len(frames)>1,'毛线球未滚动'
+        # Replace a live tagged fold repeatedly, as happens during streaming.
+        assert tab.evaluate('''async()=>{
+          const host=document.querySelector('#chat .mes_text');
+          const ticks=[];
+          for(let i=0;i<9;i++){
+            const node=document.createElement('details');
+            node.className='custom-stn-think';node.dataset.stnMesid='34';
+            node.innerHTML='<summary><span class="custom-stn-thought-head" data-stn-thought-state="thinking"></span></summary>';
+            host.replaceChildren(node);
+            await new Promise(requestAnimationFrame);
+            const y=node.querySelector('.stm-yarn');
+            if(!y||y.offsetWidth!==35)return false;
+            ticks.push(-parseFloat(y.style.getPropertyValue('--yarn-delay')));
+            await new Promise(ok=>setTimeout(ok,40));
+          }
+          host.replaceChildren();
+          return ticks.every((v,i)=>!i || (v-ticks[i-1]+2500)%2500>=30);
+        }'''),'流式重建时毛球相位丢失'
         try:
             tab.emulate_media(reduced_motion='reduce')
             assert icon.evaluate("""e=>{
@@ -610,14 +634,21 @@ def check_fold(tab,busy):
       document.querySelector('#chat .mes_text').prepend(t);
     }""")
     sizes=tab.locator('#chat .stm-fold-text,#chat .mes_reasoning>p,#chat .custom-stn-think-body>p,#chat .mes_text')
+    default_size=20 if tab.locator('body.stn-paper-desktop').count() else 17
     for body,menu in [(0,0),(16,21),(17.5,14),(24,16),(32,16),(0,0)]:
         tab.evaluate('([fontSize,menuFontSize])=>lab.updateStudioTypo({fontSize,menuFontSize})',[body,menu])
         tab.wait_for_timeout(90)
         actual=sizes.evaluate_all('els=>els.map(e=>parseFloat(getComputedStyle(e).fontSize))')
-        assert len(actual)>=5 and set(actual)=={body or 17},repr((body,menu,actual))
+        assert len(actual)>=5 and set(actual)=={body or default_size},repr((body,menu,actual))
         assert fold.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),'思维链超出纸面 '+str(body)
     if busy:
         return
+    assert fold.locator('.mes_reasoning').is_visible()
+    toggle=fold.locator('.mes_reasoning_header')
+    toggle.click()
+    fold.locator('.mes_reasoning').wait_for(state='hidden')
+    toggle.click()
+    fold.locator('.mes_reasoning').wait_for()
     tab.evaluate("""()=>{
       const text='<p>'+('码头的灯塔亮了，海风吹来。'.repeat(8))+'</p><p>另一段</p><ul><li>列表</li><li>第二条</li></ul><blockquote><p>引文</p></blockquote><p>末行</p>';
       for(const e of document.querySelectorAll('#chat :is(.mes_reasoning,.custom-stn-think-body)'))e.innerHTML=text;

@@ -73,7 +73,7 @@
   & :is(.stm-wish-cats,.stm-nb-subtabs,.stm-mem-seg)>button.active::after{content:none!important}
   &.stn-compact .stm-rsp-scope-seg{flex:1}
   &.stn-compact .stm-rsp-scope-seg button{flex:1;justify-content:center;text-align:center;min-height:32px}
-  & .stm-wish-compose .stn-field :is(input,textarea),& :is(.stn-field,.stm-rsp-field,.stm-mem-field,.stm-api-v5-field) :is(textarea,input[type=text],input[type=number],input[type=password]):not([data-stn-part=search]){
+  & :is(input,textarea,select)[data-stn-part=field],& .stm-wish-compose .stn-field :is(input,textarea),& :is(.stn-field,.stm-rsp-field,.stm-mem-field,.stm-api-v5-field) :is(textarea,input[type=text],input[type=number],input[type=password]):not([data-stn-part=search]){
    background:var(--page-control)!important;border:var(--stn-action-border,1px dashed var(--page-dash))!important;
    color:var(--page-ink)!important;border-radius:10px!important;box-shadow:none!important;
    &::placeholder{color:var(--page-sub)!important;opacity:.8}

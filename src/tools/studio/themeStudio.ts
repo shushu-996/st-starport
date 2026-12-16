@@ -44,7 +44,7 @@ import {
 import { bgTick, currentChatBg } from '../../look/chatBg';
 import { loadThemeDocument, themeDocument } from '../../look/themeCatalog';
 import { currentStTheme, lookOn, stThemes, refreshSurface, themeTick } from '../../look/look';
-import { bigAvatarLayoutMode, portraitDates } from '../../shell/mesActions';
+import { alwaysSmallAvatars, bigAvatarLayoutMode, portraitDates } from '../../shell/mesActions';
 import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
 import { invalidatePerfFloorHeights } from '../perfEngine';
 import { idbGet, idbSet } from './idb';
@@ -96,10 +96,11 @@ export const studioFonts = signal<StoredFontRecord[]>([]);
 export const activeFontId = signal<string>('');
 export const studioTypo = signal<TypographyConfig>({ ...DEFAULT_TYPOGRAPHY });
 export const currentTypography = computed(() => typographyForLayout(studioTypo.value, compact.value));
-import { pauseAvatars } from '../../look/storePolicy';
+import { fufuActive, pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
   const cfg=normalizeBigAvatarConfig(studioBigAvatar.value);
-  return pauseAvatars.value ? {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50} : cfg;
+  if (cfg.alwaysSmall || pauseAvatars.value) return {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50};
+  return fufuActive.value ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
 }
 export const studioBigAvatar = signal<BigAvatarConfig>({ ...DEFAULT_BIG_AVATAR });
 export const studioMaterialLab = signal<MaterialLabConfig>({ ...DEFAULT_MATERIAL_LAB });
@@ -553,11 +554,12 @@ function syncPortraits(cfg: BigAvatarConfig) {
 export function applyBigAvatarToDom(): void {
   const cfg = runtimeAvatar();
   portraitDates.value = cfg.showDate;
+  alwaysSmallAvatars.value = cfg.alwaysSmall;
   bigAvatarLayoutMode.value = cfg.mode;
   syncPortraits(cfg);
   ensureStyleTag('stm-studio-big-avatar-style').textContent = buildBigAvatarCss(cfg);
   ensureStyleTag('stm-studio-ext-avatar-style').textContent = buildExternalAvatarAssistCss(cfg, !lookOn.value);
-  const perfKey = `${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
+  const perfKey = `${cfg.alwaysSmall}:${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
   if (perfKey !== lastBigAvatarPerfKey) {
     lastBigAvatarPerfKey = perfKey;
     invalidatePerfFloorHeights(estimateBigAvatarFloorHeight(cfg));

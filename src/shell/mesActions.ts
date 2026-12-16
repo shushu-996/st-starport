@@ -45,7 +45,8 @@ const phoneOn = computed(() => shellOn.value && compact.value && mesLayoutActive
 /** 大头美化模式：开启时统一把楼层/时间归拢到名字下方，并在顶置居左模式下将大头像并入标题行 */
 export const bigAvatarLayoutMode = signal<BigAvatarMode>('off');
 export const portraitDates = signal(false);
-const needMesLayout = computed(() => phoneOn.value || bigAvatarLayoutMode.value !== 'off');
+export const alwaysSmallAvatars = signal(false);
+const needMesLayout = computed(() => phoneOn.value || paperStats.value || alwaysSmallAvatars.value || bigAvatarLayoutMode.value !== 'off');
 
 const ROW = 'stn-mes-actions';
 
@@ -223,10 +224,16 @@ function layoutAll(): void {
   const t0 = performance.now();
   const mode = bigAvatarLayoutMode.value;
   const messages = portraitDates.value && mode !== 'off' ? ctx().chat : undefined;
+  const small = alwaysSmallAvatars.value;
+  const chat = document.getElementById('chat');
+  if (chat) {
+    if (small || mode !== 'off') chat.dataset.stnPortrait = small ? 'small' : mode;
+    else delete chat.dataset.stnPortrait;
+  }
   const classic = mode !== 'off' && !isSeries(mode);
   const recent = classic ? latestTwo(Array.from(document.querySelectorAll('#chat > ' + portraitSelector))) : null;
   for (const mes of document.querySelectorAll('#chat > .mes')) {
-    layout(mes, !!recent && !recent.has(mes) && mes.matches(portraitSelector), messages);
+    layout(mes, (small || (!!recent && !recent.has(mes))) && mes.matches(portraitSelector), messages);
   }
   syncEditBars();
   slow('排消息', t0);
@@ -282,6 +289,7 @@ export function installMesActions(): void {
   // nodes on theme exit even when phoneOn stays false.
   computed(() => phoneOn.value ? 'compact' : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
   bigAvatarLayoutMode.subscribe(layoutAll);
+  alwaysSmallAvatars.subscribe(layoutAll);
   portraitDates.subscribe(layoutAll);
   // 新消息、删消息、换聊天：酒馆会往 #chat 里加、删消息，「最后一条」也跟着变。
   // 只看消息本身的增删（星航状态栏那一行、别的插件放的东西不算），没在排的时候不看

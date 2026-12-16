@@ -62,6 +62,16 @@ export function installThoughtLook(): void {
         head.removeAttribute('aria-label');
       }
       if(fold.dataset.stmFold!=='fufu')fold.dataset.stmFold='fufu';
+      // The host can replace the summary on every token. Start the new
+      // layers at the same phase and never touch them on ordinary ticks.
+      const summary=header.closest('summary');
+      if (thinking && summary && !summary.querySelector(':scope > .stm-yarn')) {
+        const yarn=document.createElement('span');
+        yarn.className='stm-yarn';
+        yarn.setAttribute('aria-hidden','true');
+        yarn.style.setProperty('--yarn-delay',-(performance.now()%2500)+'ms');
+        summary.append(yarn);
+      } else if (!thinking) summary?.querySelector(':scope > .stm-yarn')?.remove();
       fold.toggleAttribute('data-busy',thinking);
       clock.update((tagged?'tag:':'native:')+id,head.querySelector<HTMLElement>('.stm-fold-text')!,state||'',text);
       return;
@@ -84,9 +94,9 @@ export function installThoughtLook(): void {
         for (const node of record.addedNodes) {
           if (!(node instanceof Element)) continue;
           if (node.matches(FOLD)) dirty.add(node);
-          else if (node.matches('.mes_reasoning_header, .mes_reasoning_header_block, .custom-stn-thought-head')) {
+          else if (node.matches('.mes_reasoning_header, .mes_reasoning_header_block, '+HEAD)) {
             const owner=node.closest(FOLD);
-            if(owner) dirty.add(owner);
+            if(owner && !nativeHeads.has(node)) dirty.add(owner);
           }
           else if (node.matches('.mes, .mes_block, summary, .mes_text, .TH-streaming')) {
             node.querySelectorAll(FOLD).forEach((fold) => dirty.add(fold));
@@ -98,7 +108,9 @@ export function installThoughtLook(): void {
         }
       }
     }
-    for (const head of nativeHeads) if (!chat.contains(head)) nativeHeads.delete(head);
+    if (records.some(r=>r.removedNodes.length)) {
+      for (const head of nativeHeads) if (!chat.contains(head)) nativeHeads.delete(head);
+    }
     dirty.forEach(render);
   });
   chat.addEventListener('stn-thought-timing', (event) => {
@@ -129,7 +141,10 @@ export function installThoughtLook(): void {
     header.click();
   });
   const sync = () => {
-    if(!fufuActive.peek())clock.clear();
+    if(!fufuActive.peek()){
+      clock.clear();
+      chat.querySelectorAll('summary > .stm-yarn').forEach(el=>el.remove());
+    }
     const next = !pauseThoughts.value && (fufuActive.peek() || root.classList.contains('stn-look') || !!settings().thoughtOptions);
     if (next === on) return; // Switching between built-in styles is CSS-only.
     on = next;

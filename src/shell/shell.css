@@ -3238,3 +3238,9 @@ body > .zoomed_avatar[forchar] .dragClose {
   cursor:pointer; background:#10172699; border-radius:50%; color:#fff!important;
   font-size:20px!important; opacity:1!important; touch-action:manipulation;
 }
+
+/* Opting out of portraits also covers the latest two messages. */
+body.stn-shell #chat[data-stn-portrait=small]>.mes[data-stm-small-avatar] .mesAvatarWrapper>.avatar,
+body.stn-shell #chat[data-stn-portrait=small]>.mes[data-stm-small-avatar] .mesAvatarWrapper>.avatar img{
+  width:42px!important;height:42px!important;object-fit:cover;flex:none
+}

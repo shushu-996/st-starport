@@ -197,7 +197,10 @@ function wrapFetch(): void {
     const main = cur && !cur.claimed && mainPromptAt >= cur.clock.start ? cur : null;
     if (main) {
       main.claimed = true;
-      if (pet) void p.then(r=>{main.requestFailed=!r.ok},()=>{main.requestFailed=true});
+      if (pet) void p.then(r => { main.requestFailed = !r.ok; }, error => {
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+        main.requestFailed = !signal?.aborted && error?.name !== 'AbortError';
+      });
     }
     const plugin = main ? '' : callerPlugin();
     const t0 = Date.now();
@@ -265,9 +268,15 @@ function onEnd(): void {
   if (!cur || cur.endAt) return;
   const g = cur;
   g.endAt = Date.now();
-  if (!g.stopped) pet?.end(g,!!g.requestFailed);
   stopTicker();
   const i = genIndex(g);
+  if (!g.stopped && pet) {
+    // A completed stream may already be on screen before MESSAGE_RECEIVED.
+    // Don't treat the old text of a swipe or continue as a new result.
+    const fresh = i >= g.startLen ? String(ctx().chat?.[i]?.mes ?? '').trim() : '';
+    const answered = !!fresh && fresh !== '...' && fresh !== '…';
+    pet.end(g, !!g.requestFailed, answered || (!g.requestFailed && g.textLen > 0));
+  }
   if (i >= 0) renderOne(i);
   paintRow();
   // 过一会儿还没收到这一楼（出错了，或者别的插件让酒馆等很久）：星航状态栏那一行不再等它。
@@ -282,7 +291,10 @@ async function onReceived(id: unknown, type: unknown): Promise<void> {
   const m = ctx().chat?.[i];
   // 只认这一轮写的那一楼（新加的，或者重新生成 / 继续的那一楼）
   if (!m || m.is_user || !(i >= g.startLen || ['swipe', 'regenerate', 'continue'].includes(g.type))) return;
-  if(!g.stopped)pet?.received(g,!m.is_system && !!String(m.mes??'').trim() && !g.requestFailed);
+  if (!g.stopped && pet) {
+    if (!m.is_system && String(m.mes ?? '').trim()) pet.received(g);
+    else pet.end(g, !!g.requestFailed);
+  }
   cur = null;
   stopTicker();
   const end = g.endAt ?? Date.now();

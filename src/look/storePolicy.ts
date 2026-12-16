@@ -12,8 +12,8 @@ export function isFufu(name:string) {
 }
 export function policy(name:string, builtIn:boolean, preferences:{pauseExternalAvatar?:boolean;pauseExternalThought?:boolean}, external=true) {
   const fufu=!builtIn && isFufu(name);
-  const pause=!builtIn && (external||fufu);
-  return {fufu,avatar:pause && (preferences.pauseExternalAvatar??true),thought:pause && !fufu && (preferences.pauseExternalThought??true)};
+  const pause=!builtIn && external && !fufu;
+  return {fufu,avatar:pause && (preferences.pauseExternalAvatar??true),thought:pause && (preferences.pauseExternalThought??true)};
 }
 
 // Registered after the shell is mounted to avoid a look.ts ↔ Shell.tsx cycle.

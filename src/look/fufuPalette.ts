@@ -58,7 +58,7 @@ export function setPaper(doc:Document,id:string,save=true){
  // Keep the wound ball and the paw prints at a fixed aspect ratio. Only
  // the thread connecting them can stretch with the available panel width.
  root.style.setProperty('--ff-paper-ball',yarnArt(choice));
- root.style.setProperty('--ff-paper-rolling',rollingYarn(choice));
+ root.style.setProperty('--ff-paper-loop',yarnLoop(choice));
  root.style.setProperty('--ff-paper-string',pen(196,26,p.ink,'<path d="M1 13C17 12 24 4 32 13C41 24 21 24 27 13C34 2 52 22 81 15S117 9 138 14S168 18 168 10C168 1 151 10 161 14S184 13 195 13"/>'));
  root.style.setProperty('--ff-paper-paw',pen(24,24,p.ink,`
   <g stroke-width="1.35" fill="${p.paper}" transform="rotate(-10 12 12)">
@@ -95,7 +95,7 @@ export function loadPaper(doc:Document){
 export function clearPaper(doc:Document){
  const root=doc.documentElement;
  delete root.dataset.fufuPaper;delete root.dataset.fufuInk;delete root.dataset.fufuHeader;
- for(const k of ['tone','ink','accent','search','lens','ball','rolling','string','paw','heart','check','checked','tick',...Object.keys(iconPaths)])root.style.removeProperty('--ff-paper-'+k);
+ for(const k of ['tone','ink','accent','search','lens','ball','loop','string','paw','heart','check','checked','tick',...Object.keys(iconPaths)])root.style.removeProperty('--ff-paper-'+k);
  fufuReady.value=false;
 }
 
@@ -120,36 +120,12 @@ function yarnArt(choice:string){
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="192" height="128" viewBox="0 0 192 128"><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix values="${inkMatrix(rgb)}"/></filter><image width="192" height="128" filter="url(#ink)" xlink:href="YARN"/></svg>`;
  return 'url("data:image/svg+xml,'+encodeURIComponent(svg).replace('YARN',yarn)+'")';
 }
-// One shared animated image. Only the connecting strand changes length.
-// The loop stays fixed and the disk rotates by distance / radius.
-function rollingYarn(choice:string){
- const {accent,ink}=papers[choice],rgb=yarnPigment[choice];
- const timing='dur="2.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".37 0 .63 1;.37 0 .63 1"';
- const long='M14.2 24 Q18.86 25.6 24.685 24.1 C30.044 22.5 32.84 24 37.5 24';
- const short='M28.8 24 Q30.54 25.1 32.715 24.1 C34.716 22.7 35.76 24 37.5 24';
- const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="216" height="120" viewBox="0 0 54 30">
-  <defs>
-   <clipPath id="disc"><circle r="10.27"/></clipPath>
-   ${rgb?`<filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix values="${inkMatrix(rgb)}"/></filter>`:''}
-   <g id="thread">
-    <path d="${long}"><animate attributeName="d" values="${long};${short};${long}" ${timing}/></path>
-    <path d="M37.5 24 Q41.1 24 43.5 21.5 C47 17.8 42.5 16.8 40.6 19.4 C37 24.1 46 28.2 50.8 21.9"/>
-   </g>
-  </defs>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-   <use xlink:href="#thread" stroke="${accent}" stroke-width="1.55"/>
-   <use xlink:href="#thread" stroke="#fff" stroke-opacity=".48" stroke-width=".68"/>
-  </g>
-  <g transform="translate(12 14.5)">
-   <animateTransform attributeName="transform" type="translate" values="12 14.5;26.6 14.5;12 14.5" ${timing}/>
-   <g clip-path="url(#disc)">
-    <animateTransform attributeName="transform" type="rotate" values="-38.2;41.47;-38.2" ${timing}/>
-    <image x="-12.7" y="-12.7" width="37.5" height="25" ${rgb?'filter="url(#ink)"':''} xlink:href="YARN"/>
-    <circle r="10.05" fill="none" stroke="${ink}" stroke-width=".37"/>
-   </g>
-  </g>
+// The loop is stationery. The separate disc and loose end move in CSS.
+function yarnLoop(choice:string){
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 30">
+  <path d="M37 24 Q41.1 24 43.5 21.5 C47 17.8 42.5 16.8 40.6 19.4 C37 24.1 46 28.2 50.8 21.9" fill="none" stroke="${papers[choice].accent}" stroke-linecap="round" stroke-width="1.1"/>
  </svg>`;
- return 'url("data:image/svg+xml,'+encodeURIComponent(svg).replace('YARN',yarn)+'")';
+ return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
 }
 
 export function tintWrap(wrap:string,choice:string,key:string){

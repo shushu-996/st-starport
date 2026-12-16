@@ -75,17 +75,17 @@ export function MvuWorkbench({draft}:{draft:XingZhuanDraft}) {
       stop(String(err));
     }
   }
-  return <><details class="stm-xz-card">
+  return <><details data-stn-part="card" class="stm-xz-card">
     <summary>MVU 变量工作台 · {result ? '第 '+round+' 轮' : '校验与试跑'}</summary>
     <p class="stm-xz-hint">四项输入随本卡草稿保存。运行值仅在当前面板保留，退出后清空。普通导出不含这些输入，需要时请用下方联合打包。</p>
     <p class="stm-xz-hint">支持常用声明式 Zod 和范围约束，跳过导入与注册回调。规则只核对路径和类型。每轮重放同一组指令，任一轮出错则整批回退。</p>
     <fieldset disabled={busy} style={{border:0,minWidth:0,padding:0,margin:0}}>
-      <button type="button" class="stm-xz-btn" onClick={()=>{
+      <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{
         if (!Object.values(input).some(Boolean) || confirm('用好感度示例替换当前四项输入？')) update(example);
       }}>载入示例</button>
       {(Object.keys(fields) as (keyof MvuDraft)[]).map(key=><div key={key} class="stm-xz-field">
         <label class="stm-xz-field-label" for={'xz-mvu-'+key}>{fields[key]}</label>
-        {draft.worldbook.entries.length>0 && <select class="stm-xz-input" aria-label={'从世界书读取'+fields[key]} value="" onChange={e=>{
+        {draft.worldbook.entries.length>0 && <select data-stn-part="field" class="stm-xz-input" aria-label={'从世界书读取'+fields[key]} value="" onChange={e=>{
           const entry=draft.worldbook.entries.find(t=>t.id===e.currentTarget.value);
           e.currentTarget.value='';
           if(entry && (!input[key] || confirm('替换这项输入？世界书原文保持不变。'))) update({[key]:entry.content});
@@ -93,20 +93,20 @@ export function MvuWorkbench({draft}:{draft:XingZhuanDraft}) {
           <option value="">从本卡世界书读取…</option>
           {draft.worldbook.entries.map(t=><option key={t.id} value={t.id}>#{t.uid} {t.comment}</option>)}
         </select>}
-        <textarea id={'xz-mvu-'+key} class="stm-xz-textarea" style={{minHeight:'96px',fontFamily:'monospace'}}
+        <textarea id={'xz-mvu-'+key} data-stn-part="field" class="stm-xz-textarea" style={{minHeight:'96px',fontFamily:'monospace'}}
           value={input[key]} placeholder={example[key]} spellcheck={false}
           onInput={e=>update({[key]:e.currentTarget.value})}/>
       </div>)}
-      {trial && <button type="button" class="stm-xz-btn" onClick={()=>{
+      {trial && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{
         if(!input.patch || confirm('用上轮试跑回复替换更新指令？')) update({patch:trial.replyText});
       }}>读取上轮试跑回复</button>}
       <div class="stm-xz-chips">
-        <button type="button" class="stm-xz-btn" onClick={()=>run(0)}>校验并重置</button>
-        <button type="button" class="stm-xz-btn primary" onClick={()=>run(1)}>执行一轮</button>
-        <button type="button" class="stm-xz-btn" onClick={()=>run(100)}>连续 100 轮</button>
+        <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>run(0)}>校验并重置</button>
+        <button type="button" data-stn-action="primary" class="stm-xz-btn primary" onClick={()=>run(1)}>执行一轮</button>
+        <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>run(100)}>连续 100 轮</button>
       </div>
     </fieldset>
-    {busy && <button type="button" class="stm-xz-btn" onClick={()=>stop('已停止，保留原值。')}>停止</button>}
+    {busy && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>stop('已停止，保留原值。')}>停止</button>}
     {error && <p role="alert" style={{color:'var(--xz-red)',overflowWrap:'anywhere'}}>{error}</p>}
     {!busy && ((error && !error.startsWith('已停止')) || result?.warnings.length) ? <RepairField issue={error || result!.warnings.join('；')} fields={{...input}}
       apply={(key,value)=>{
