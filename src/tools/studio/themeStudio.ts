@@ -141,20 +141,6 @@ function revokeBlobKey(key: string): void {
   }
 }
 
-/** 拖动排版或调色滑块时自动让弹窗半透明透视，松手恢复。 */
-export function startSliderPeek(): void {
-  document.documentElement.classList.add('stm-slider-peeking');
-  const end = () => {
-    document.documentElement.classList.remove('stm-slider-peeking');
-    window.removeEventListener('pointerup', end, true);
-    window.removeEventListener('pointercancel', end, true);
-    window.removeEventListener('touchend', end, true);
-  };
-  window.addEventListener('pointerup', end, true);
-  window.addEventListener('pointercancel', end, true);
-  window.addEventListener('touchend', end, true);
-}
-
 export function setCompressCoversDefault(v: boolean, persist = true): void {
   compressCoversDefault.value = v;
   try { localStorage.setItem('stm-cover-webp', v ? '1' : '0'); } catch { /* ignore */ }

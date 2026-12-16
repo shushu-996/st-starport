@@ -652,6 +652,29 @@ def check_fold(tab,busy):
 
 
 def check_reading_numbers(tab,preview):
+    # Pointer events cover mouse and touch. Other controls must leave the
+    # panel opaque, including controls that open a native colour picker.
+    assert tab.evaluate("""()=>{
+      const root=document.documentElement, peeking=()=>root.classList.contains('stm-slider-peeking');
+      const inputs=document.querySelectorAll('.stm-studio-stack input:is([type=range],[type=color])');
+      const size=document.querySelector('[aria-label=正文字号滑杆]');
+      const fire=(el,type,id=1)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:id,isPrimary:true,pointerType:'touch'}));
+      if(!size||inputs.length<8)return false;
+      for(const input of inputs){
+        fire(input,'pointerdown');
+        const during=peeking();
+        fire(window,'pointerup');
+        if(during!==(input===size)||peeking())return false;
+      }
+      for(const type of ['pointercancel','lostpointercapture','blur','pagehide']){
+        fire(size,'pointerdown');
+        fire(window,'pointerup',2);
+        if(!peeking())return false;
+        fire(window,type);
+        if(peeking())return false;
+      }
+      return true;
+    }"""),'仅正文字号滑杆可以透出聊天，松手、取消或失焦必须恢复'
     fields=tab.locator('.stm-reading-number:not([aria-label="菜单字号"])')
     assert fields.count()==4
     for field,text in zip(fields.all(),['32.25','2.75','2.35','4.5']):

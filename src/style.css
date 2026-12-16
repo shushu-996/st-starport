@@ -7349,7 +7349,7 @@ html.stn-look .stm-sel-pill-act > :is(.stm-sel-pill-star, .stm-sel-pill-pal, .st
  * 星港 v2.3：开场白瞬切、角色随机抽卡、API连接库、同屏正则开关、主题改装工坊与排版透视滑块
  * ========================================================================== */
 
-/* 拖动排版/调色滑块时：弹窗自动半透明透视，直看底层酒馆聊天排版与色板变化 */
+/* 仅拖动正文字号时临时透出聊天，便于预览字号 */
 html.stm-slider-peeking .stn-sheet-backdrop {
   opacity: 0 !important;
   backdrop-filter: none !important;

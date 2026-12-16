@@ -47,7 +47,6 @@ import {
   setNativeStAvatarStyle,
   switchAvatarDraft,
   setThemeCoverFollowStBg,
-  startSliderPeek,
   studioBigAvatar,
   studioFonts,
   studioMaterialLab,
@@ -367,6 +366,29 @@ const TEXT_DECO_CHOICES: { id: TextDecoStyle; label: string }[] = [
   { id: 'mist', label: '柔雾底框' },
 ];
 
+// Only the body-size slider needs the chat behind the sheet. Use one pointer
+// lifecycle for mouse, pen and touch, even when the gesture ends off-screen.
+function previewBodySize(event: PointerEvent): () => void {
+  const pointerId = event.pointerId;
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal };
+  const root = document.documentElement;
+  const end = () => {
+    if (listeners.signal.aborted) return;
+    listeners.abort();
+    root.classList.remove('stm-slider-peeking');
+  };
+  const release = (e: PointerEvent) => { if (e.pointerId === pointerId) end(); };
+  root.classList.add('stm-slider-peeking');
+  window.addEventListener('pointerup', release, options);
+  window.addEventListener('pointercancel', release, options);
+  window.addEventListener('lostpointercapture', release, options);
+  window.addEventListener('blur', end, { signal: listeners.signal });
+  window.addEventListener('pagehide', end, options);
+  document.addEventListener('visibilitychange', end, options);
+  return end;
+}
+
 function ReadingControl({field}: {field: ReadingField}) {
   const {label, unit, min, max, rangeMin, rangeMax, step} = readingFields[field];
   const value = studioTypo.value[field] ?? 0;
@@ -375,6 +397,8 @@ function ReadingControl({field}: {field: ReadingField}) {
   const fallback = field === 'fontSize' && fufuReady.value ? '主题 17' : follow;
   const [draft, setDraft] = useState<string | null>(null);
   const original = useRef(value);
+  const stopPreview = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stopPreview.current?.(), []);
   const invalid = draft !== null && parseReadingValue(field, draft) === undefined;
   function apply(next: number) {
     if (next !== studioTypo.peek()[field]) updateStudioTypo({[field]: next});
@@ -414,7 +438,11 @@ function ReadingControl({field}: {field: ReadingField}) {
         type="range" min={rangeMin} max={rangeMax} step={step}
         value={automatic ? rangeMin : Math.min(value,rangeMax)}
         aria-label={label+'滑杆'} aria-valuetext={automatic ? fallback : value+unit}
-        onPointerDown={startSliderPeek} onTouchStart={startSliderPeek}
+        onPointerDown={field === 'fontSize' ? e => {
+          if (!e.isPrimary || e.button !== 0) return;
+          stopPreview.current?.();
+          stopPreview.current = previewBodySize(e);
+        } : undefined}
         onInput={e=>{
           const next=Number(e.currentTarget.value);
           setDraft(null);
@@ -479,7 +507,7 @@ function BodyLayout() {
             return <label key={side} class="stm-body-inset">
               <span>{label}</span>
               <input type="range" min="0" max="25" step="0.5" value={value} aria-label={label}
-                aria-valuetext={insets ? value+'%' : '跟随主题'} onPointerDown={startSliderPeek} onTouchStart={startSliderPeek}
+                aria-valuetext={insets ? value+'%' : '跟随主题'}
                 onInput={e => {
                   const n = Number(e.currentTarget.value);
                   updateStudioTypo({bodyLeft:side === 'left' ? n : left,bodyRight:side === 'right' ? n : right});
@@ -536,8 +564,8 @@ export function FontsTypoPanel() {
       <Section
         title="字号与排版"
         hint={fufuReady.value
-          ? '点数值可输入小数。思维链跟随正文。菜单可单独调，清空后跟随正文（最高 24px）。'
-          : '点数值可输入小数，清空后跟随主题。拖动滑杆可预览正文。'}
+          ? '拖动正文字号可预览聊天。思维链跟随正文。菜单字号可单独调，清空后跟随正文（最高 24px）。'
+          : '点数值可输入小数，清空后跟随主题。拖动正文字号可预览聊天。'}
         actions={hasTypoMod ? (
           <button type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>
             <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 恢复默认排版
@@ -616,7 +644,6 @@ export function FontsTypoPanel() {
             <input
               type="color"
               value={typo.customBodyColor || '#ece8df'}
-              onPointerDown={startSliderPeek}
               onInput={(e) => updateStudioTypo({ customBodyColor: (e.currentTarget as HTMLInputElement).value })}
             />
             <div class="stm-palette-picker-meta">
@@ -628,7 +655,6 @@ export function FontsTypoPanel() {
             <input
               type="color"
               value={typo.customQuoteColor || '#d4b98c'}
-              onPointerDown={startSliderPeek}
               onInput={(e) => updateStudioTypo({ customQuoteColor: (e.currentTarget as HTMLInputElement).value })}
             />
             <div class="stm-palette-picker-meta">
@@ -640,7 +666,6 @@ export function FontsTypoPanel() {
             <input
               type="color"
               value={typo.customEmColor || '#a6a095'}
-              onPointerDown={startSliderPeek}
               onInput={(e) => updateStudioTypo({ customEmColor: (e.currentTarget as HTMLInputElement).value })}
             />
             <div class="stm-palette-picker-meta">
@@ -865,7 +890,6 @@ export function PaletteRemapPanel() {
                 <input
                   type="color"
                   value={toHex6(curVal)}
-                  onPointerDown={startSliderPeek}
                   onInput={(e) => updateThemePalette(tName, { [f.key]: (e.currentTarget as HTMLInputElement).value })}
                 />
                 <div class="stm-palette-picker-meta">
@@ -912,8 +936,6 @@ export function PaletteRemapPanel() {
               max="180"
               step="2"
               value={hueShift}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
               onInput={(e) => updateThemePalette(tName, { hueShift: Number((e.currentTarget as HTMLInputElement).value) })}
             />
           </label>
@@ -931,7 +953,6 @@ export function PaletteRemapPanel() {
                   <input
                     type="color"
                     value={mapped}
-                    onPointerDown={startSliderPeek}
                     onInput={(e) => {
                       const nextHex = (e.currentTarget as HTMLInputElement).value;
                       updateThemePalette(tName, {
@@ -1018,8 +1039,6 @@ export function MaterialLabPanel() {
               max="32"
               step="1"
               value={lab.blur}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
               onInput={(e) => updateStudioMaterialLab({ enabled: true, blur: Number((e.currentTarget as HTMLInputElement).value) })}
             />
           </label>
@@ -1035,8 +1054,6 @@ export function MaterialLabPanel() {
               max="92"
               step="2"
               value={lab.opacity}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
               onInput={(e) => updateStudioMaterialLab({ enabled: true, opacity: Number((e.currentTarget as HTMLInputElement).value) })}
             />
           </label>
@@ -1052,8 +1069,6 @@ export function MaterialLabPanel() {
               max="100"
               step="2"
               value={lab.specular}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
               onInput={(e) => updateStudioMaterialLab({ enabled: true, specular: Number((e.currentTarget as HTMLInputElement).value) })}
             />
           </label>
@@ -1069,8 +1084,6 @@ export function MaterialLabPanel() {
               max="28"
               step="1"
               value={lab.radius}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
               onInput={(e) => updateStudioMaterialLab({ enabled: true, radius: Number((e.currentTarget as HTMLInputElement).value) })}
             />
           </label>
