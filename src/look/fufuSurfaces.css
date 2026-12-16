@@ -132,7 +132,10 @@
   & .stn-look-orb-item.on .stn-look-orb{box-shadow:none!important}
   & .stm-shop .stm-shop-preview small{text-wrap:balance}
   & .stm-shop .stm-shop-preview img{background:var(--ff-field-paper)}
-  & .stm-left-sidebar .stm-master-shelf-main .stm-left-nav-count{margin-left:4px;flex:none}
+  & .stm-left-sidebar .stm-master-shelf-main{
+   & .stm-left-nav-label{flex:0 1 auto}
+   & .stm-left-nav-count{flex:1 0 auto;text-align:center;white-space:nowrap}
+  }
   & .stn-sheet .stm-api-v5-live .stm-api-v5-info b{font-size:14px;font-weight:400}
  }
 }

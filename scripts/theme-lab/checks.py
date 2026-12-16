@@ -167,6 +167,18 @@ def check_chat(tab,page):
         assert tab.locator('#chat .mes_text').first.evaluate("e=>getComputedStyle(e).fontSize==='21.5px'"),'字号预览失败'
 
 def check_left(tab,w,h,resize):
+    assert tab.locator('.stm-master-shelf-main').evaluate("""button=>{
+        const label=button.querySelector('.stm-left-nav-label');
+        const count=button.querySelector('.stm-left-nav-count');
+        const range=document.createRange();
+        range.selectNodeContents(label);
+        const start=range.getBoundingClientRect().right;
+        range.selectNodeContents(count);
+        const number=range.getBoundingClientRect();
+        const end=button.getBoundingClientRect().right;
+        return number.left>=start && number.right<=end+1 &&
+          Math.abs(number.left-start-(end-number.right))<=9;
+    }"""),'书架数量未居中或挤压标题'
     def verify():
         assert tab.locator('.stn-left').evaluate("""e=>{
           const v=visualViewport,b=e.getBoundingClientRect(),f=e.querySelector('.stn-left-foot').getBoundingClientRect();
