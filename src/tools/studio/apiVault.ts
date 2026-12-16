@@ -283,7 +283,7 @@ export async function readApiEntryKey(entry: Pick<ApiVaultEntry, 'apiKey' | 'sec
   } catch { return ''; }
 }
 
-type SecretState = Record<string, Array<{ id: string; active: boolean }> | null>;
+type SecretState = Record<string, Array<{ id: string; active: boolean; value?: string }> | null>;
 async function getSecretState(signal?: AbortSignal): Promise<SecretState> {
   const response = await secretRequest('read', {}, signal);
   if (!response.ok) throw new Error('读取酒馆密钥状态失败');
@@ -364,6 +364,15 @@ export function findNaiConnection(id: string): ApiVaultEntry | undefined {
     return naiEntry({ id, name:'酒馆原生 · NovelAI 官方', url:NAI_OFFICIAL_URL, secretId, updatedAt:0 });
   }
   return listNaiConnections().find(item => item.id === id);
+}
+
+// Luker returns the full value only when permitted. Never match masked suffixes.
+export async function matchesActiveNaiSecret(id: string, token: string, signal: AbortSignal): Promise<boolean> {
+  const active = (await getSecretState(signal)).api_key_novel?.find(item => item.active);
+  if (!active) return false;
+  if (id && id === active.id) return true;
+  const value = active.value?.trim();
+  return !!value && !value.includes('*') && value === token.trim();
 }
 
 /** Pin the current ID on explicit selection. Later rotations must not switch accounts silently. */

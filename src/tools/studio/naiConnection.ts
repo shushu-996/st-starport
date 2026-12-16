@@ -1,6 +1,6 @@
 import { buildNaiEndpointUrl, buildNaiRootUrl } from '../../core/illust';
 import { ctx, type IllustConfig } from '../../st/st';
-import { currentNativeNaiConnection, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
+import { matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
 import { naiCredentialVersion, resolveSharedApi, sharedEntry, sharedUrl, vaultRef, missingShared } from './sharedApi';
 
 type NaiConfig = Pick<IllustConfig, 'naiApiRef' | 'naiApiUrl' | 'naiApiKey' | 'naiTransport'>;
@@ -27,29 +27,30 @@ export function supportsNaiSecretId(): boolean {
 // /status only knows the active NovelAI account. Never use it with a relay
 // or an unrelated key, even if an independent connection has the same URL.
 export async function resolveNaiQuotaAccess<T extends NaiConfig>(cfg:T, signal:AbortSignal) {
-  if (!cfg.naiApiRef || cfg.naiTransport === 'direct' || buildNaiRootUrl(cfg.naiApiUrl) !== NAI_OFFICIAL_URL) {
+  if (cfg.naiTransport === 'direct' || buildNaiRootUrl(cfg.naiApiUrl) !== NAI_OFFICIAL_URL
+      || (!cfg.naiApiRef && !cfg.naiApiKey.trim())) {
     return resolveNaiAccess(cfg, false, signal);
   }
   const owner = ctx().extensionSettings;
   const version = naiCredentialVersion(cfg.naiApiRef);
-  const result = await resolveSharedApi(cfg.naiApiRef, 'nai', true, signal);
-  if (result.entry.source === 'novelai' && (!result.temporary || result.stored)) {
-    const current = await currentNativeNaiConnection(signal).catch(() => null);
-    if (current && current.secretId === result.entry.secretId) {
-      const assertCurrent = () => {
-        signal.throwIfAborted();
-        if (owner !== ctx().extensionSettings || naiCredentialVersion(cfg.naiApiRef) !== version)
-          throw new Error('NAI 连接已更换，请重新查询。');
-      };
-      assertCurrent();
-      return { cfg:{...cfg,naiApiKey:''}, assertCurrent };
-    }
-  }
-  return resolveNaiAccess(cfg, false, signal);
+  const selected = cfg.naiApiRef ? await resolveSharedApi(cfg.naiApiRef, 'nai', true, signal) : null;
+  if (selected && selected.url !== cfg.naiApiUrl) throw new Error('NAI 连接地址已变化，请重新选择后再试。');
+  const id = selected?.entry.source === 'novelai' && (!selected.temporary || selected.stored)
+    ? selected.entry.secretId || '' : '';
+  const token = (selected?.apiKey ?? cfg.naiApiKey).trim();
+  const native = await matchesActiveNaiSecret(id, token, signal).catch(() => false);
+  const assertCurrent = () => {
+    signal.throwIfAborted();
+    if (owner !== ctx().extensionSettings || naiCredentialVersion(cfg.naiApiRef) !== version)
+      throw new Error('NAI 连接已更换，请重新查询。');
+  };
+  assertCurrent();
+  if (!native && !token) throw new Error(naiKeyHint);
+  return { cfg:{...cfg, naiApiKey:native ? '' : token}, assertCurrent };
 }
 
 /** Resolve just before use. Only Luker's standard generation endpoint honors a specific secret_id.
- * Quota, Vibe, V5, references and direct requests always require this connection's own token.
+ * Non-native quota, Vibe, V5, references and direct requests always require this connection's own token.
  */
 export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, standardImage = false, signal?: AbortSignal) {
   if (!cfg.naiApiRef) return { cfg, secretId:'', assertCurrent:()=>signal?.throwIfAborted() };

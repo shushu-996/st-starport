@@ -215,3 +215,36 @@ it('reports an unsupported subscription reply in the panel and allows another ma
   expect((await engine.refreshNaiSubscriptionQuota())?.totalAnlas).toBe(9);
   expect(engine.naiQuotaError.value).toBe('');
 });
+
+it.each(['independent','library','override','masked','different','direct'])('routes official quota safely: %s',async kind=>{
+  const official='https://image.novelai.net';
+  const key='pst-example-123';
+  if (kind==='library') {
+    libraryAccount().profile.url=official;
+  } else {
+    settings().illust={...defaultIllustConfig(),naiApiKey:key,naiTransport:kind==='direct'?'direct':'auto'};
+  }
+  if (kind==='override') {
+    settings().illust!.naiApiRef='vault:nai:host:active';
+    const {rememberSharedKey,sharedEntry}=await import('../studio/sharedApi');
+    rememberSharedKey(sharedEntry('vault:nai:host:active','nai')!,key,'nai');
+  }
+  vi.stubGlobal('location',{origin:'https://tavern.invalid'});
+  const f=vi.fn(async(path:string,init:RequestInit)=>{
+    if(path==='/') return new Response(null,{status:401});
+    if(path.endsWith('/settings')) return Response.json({allowKeysExposure:true});
+    if(path.endsWith('/find')) return Response.json({value:key});
+    if(path.endsWith('/read')) return Response.json({api_key_novel:[{active:true,id:'active',
+      value:kind==='masked'?'*******123':['different','override'].includes(kind)?'pst-another-123':key}]});
+    return Response.json({trainingStepsLeft:{fixedTrainingStepsLeft:42}});
+  });
+  vi.stubGlobal('fetch',f);
+  expect((await engine.refreshNaiSubscriptionQuota())?.totalAnlas).toBe(42);
+  const native=kind==='library'||kind==='independent';
+  const calls=f.mock.calls.filter(([path])=>!path.startsWith('/api/secrets/'));
+  expect(calls.map(([path])=>path)).toEqual(native?['/api/novelai/status']:
+    [...(kind==='direct'?[]:['/']),official+'/user/subscription']);
+  expect(new Headers(calls.at(-1)![1].headers).get('Authorization')).toBe(native?null:'Bearer '+key);
+  if(native) expect(JSON.stringify(f.mock.calls)).not.toContain(key);
+  if(kind==='direct') expect(f).toHaveBeenCalledTimes(1);
+});
