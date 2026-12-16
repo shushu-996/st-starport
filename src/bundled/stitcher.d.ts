@@ -68,3 +68,5 @@ export function getWbViewUids(draft: {
   previewOrderDir?: 'asc' | 'desc' | null;
 }, view?: 'stitch' | 'manage'): number[];
 export function ensureValidWorldbookObject(raw: unknown): { entries: Record<string, Record<string, unknown>>; [key: string]: unknown };
+
+export function duplicatePresetDraftPrompt(presetData: unknown, sourceId: string): string | null;

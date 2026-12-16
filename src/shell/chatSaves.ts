@@ -187,7 +187,7 @@ function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void 
     { label: '导出 JSONL', icon: 'fa-file-export', run: () => press(block.querySelector('.exportRawChatButton')) },
     { label: '导出 TXT', icon: 'fa-file-lines', run: () => press(block.querySelector('.exportChatButton')) },
     { label: '删除…', icon: 'fa-trash-can', danger: true, run: () => press(block.querySelector('.PastChat_cross')) },
-  ]);
+  ], 'stn-chat-save-menu');
 }
 
 // ------------------------------------------------------------- 每一条 ---
