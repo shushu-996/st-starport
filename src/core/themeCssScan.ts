@@ -1,3 +1,4 @@
+import { fufuPortraits, fufuPortraitCss, type FufuPortrait } from './fufuPortrait';
 import { series, isSeries, crop, normalizeLabels, type Series, type Crop, type Labels } from './portraitSeries';
 export interface ScannedCssImage {
   url: string;
@@ -225,6 +226,8 @@ export interface BigAvatarConfig {
   alwaysSmall: boolean;
   /** 全楼小头像独立选款。旧设置首次开启时沿用当前版式。 */
   smallMode?: BigAvatarMode;
+  /** Per-theme override. Never replace the regular portrait preferences. */
+  fufuPortrait?: FufuPortrait;
   mode: BigAvatarMode;
   labels: Labels;
   characterCrop: Crop;
@@ -296,12 +299,21 @@ export function activeAvatarMode(cfg: BigAvatarConfig): BigAvatarMode {
   return cfg.alwaysSmall ? cfg.smallMode ?? cfg.mode : cfg.mode;
 }
 
+export function avatarForTheme(cfg: BigAvatarConfig, fufu: boolean): BigAvatarConfig {
+  if (fufu && cfg.fufuPortrait) {
+    return {...cfg, mode:'top-left', smallMode:'top-left', alwaysSmall:true};
+  }
+  return {...cfg, mode:activeAvatarMode(cfg), fufuPortrait:undefined};
+}
+
 export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null): BigAvatarConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_BIG_AVATAR };
   const mode = VALID_BIG_AVATAR_MODES.has(raw.mode as BigAvatarMode) ? (raw.mode as BigAvatarMode) : 'off';
   return {
     mode,
     alwaysSmall: raw.alwaysSmall === true,
+    ...(typeof raw.fufuPortrait==='string' && Object.hasOwn(fufuPortraits, raw.fufuPortrait)
+      ? {fufuPortrait:raw.fufuPortrait} : {}),
     ...(raw.smallMode && VALID_BIG_AVATAR_MODES.has(raw.smallMode)
       ? { smallMode: raw.smallMode } : raw.alwaysSmall === true ? { smallMode: mode } : {}),
     labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
@@ -790,7 +802,7 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   return rules.join('\n');
 }
 
-export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): string {
+export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false, portrait?: FufuPortrait): string {
   const cfg = normalizeBigAvatarConfig(rawCfg);
   const design = cfg.mode;
   if (compact) { cfg.mode='top-left'; cfg.size=44; cfg.cardFrame=false; cfg.watermarkOpacity=0; }
@@ -1019,9 +1031,10 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false): str
   }
 
   if (cfg.showDate) rules.push(`${M}:not(body.no-timestamps *) .stn-mes-meta[data-stm-day]::before {content:attr(data-stm-day);font:11px Georgia;opacity:.75}`);
-  if (!compact) rules.push(buildBigAvatarCss(cfg, true));
+  if (!compact) rules.push(buildBigAvatarCss(cfg, true, portrait));
   else {
     const H=`${M} > .mes_block > .ch_name`, W=`${H} > .mesAvatarWrapper`, A=`${W} > .avatar`;
+    if (portrait) return [...rules, fufuPortraitCss(portrait, M)].join('\n');
     const accent='var(--stnd-accent,var(--SmartThemeQuoteColor,#7892ad))';
     const [w,h]=design==='banner'?[78,48]:design==='poster'?[68,56]:design==='side-portrait'?[54,64]:design==='polaroid'?[42,44]:design==='top-center'?[40,40]:[44,44];
     rules.push(`${H}{gap:6px 10px!important;padding-block:7px!important}

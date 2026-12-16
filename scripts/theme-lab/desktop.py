@@ -325,7 +325,18 @@ def check_portraits(tab,photo):
         assert not tab.locator('#chat>.mes>.stm-portrait[data-size=large],#chat>.mes .mesAvatarWrapper:visible').count(),mode
         snap(mode)
     restored=dimensions({'alwaysSmall':False})
-    default=dimensions({'mode':'off'})
+    if tab.evaluate('lab.ready()'):
+        for design in ('photo','yarn','grid'):
+            dims=dimensions({'fufuPortrait':design})
+            assert len(dims)==len(orig) and all(40<=w<=60 and h<=60 for w,h in dims), (design,dims)
+            snap('fufu-'+design)
+        tab.evaluate('lab.toggleFufu(false)')
+        assert dimensions({})==selected
+        tab.evaluate('lab.toggleFufu(true)')
+        tab.wait_for_function('lab.ready()')
+        assert dimensions({})==dims
+    default=dimensions({'mode':'off','fufuPortrait':None})
+    tab.evaluate('lab.refresh()')
     assert all(w<=48 and h<=48 for w,h in small),small
     assert selected==restored and selected[-1]==[100,100], (selected,restored)
     assert default==orig, (default,orig)

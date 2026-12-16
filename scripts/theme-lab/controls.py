@@ -280,7 +280,9 @@ def check_layout_tabs(tab,touch,photo):
     if not touch:
         tab.mouse.move(1,1)
     tab.wait_for_timeout(220)
-    assert group.evaluate_all("""es=>es.length===2 && es.every((e,i)=>
+    fufu=tab.evaluate('lab.ready()')
+    assert group.count()==(3 if fufu else 2)
+    assert group.evaluate_all("""es=>es.every((e,i)=>
       e.getAttribute('aria-pressed')===String(i===1) && (getComputedStyle(e).backgroundImage!=='none')===(i===1))"""),'切换完成后笔触丢失或残留'
     switch(group.first)
     switches=tab.locator('.stm-portrait-switch .stm-folder-pills')
@@ -306,7 +308,7 @@ def check_layout_tabs(tab,touch,photo):
         tab.locator('.stm-portraits').get_by_role('button',name='应用款式').click()
         tab.locator('.stm-portrait-row small').filter(has_text='使用中 · '+name).wait_for()
     choose('港口来信','main.short','series')
-    switch(library.locator('.stm-folder-pills button').last)
+    switch(library.locator('.stm-folder-pills button').nth(1))
     assert tiles.count()==6
     choose('拍立得手账贴','[data-stm-small-avatar]','classic')
     toggle.uncheck()
@@ -314,6 +316,21 @@ def check_layout_tabs(tab,touch,photo):
     toggle.check()
     assert tiles.filter(has_text='拍立得手账贴').get_attribute('aria-pressed')=='true'
     toggle.uncheck()
+    exclusive=library.get_by_role('button',name='芙芙专属')
+    if fufu:
+        switch(exclusive)
+        assert tiles.count()==3
+        choose('毛线小憩','[data-stm-small-avatar]','fufu')
+        assert toggle.is_checked()
+        tab.evaluate('lab.toggleFufu(false)')
+        exclusive.wait_for(state='detached')
+        assert not tiles.filter(has_text='毛线小憩').count()
+        tab.evaluate('lab.toggleFufu(true)')
+        exclusive.wait_for()
+        assert tiles.filter(has_text='毛线小憩').get_attribute('aria-pressed')=='true'
+        toggle.uncheck()
+    else:
+        assert not exclusive.count()
     for title in ['思维链','头像选择和设置']:
         switch(tab.locator('.stm-rsp-scope-seg button').filter(has_text=title).first)
 

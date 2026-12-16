@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeAvatarMode,
+  avatarForTheme,
   bodyInsets,
   bodyPresets,
   buildBigAvatarCss,
@@ -34,6 +35,14 @@ describe('small portrait selection', () => {
     expect(activeAvatarMode(normal)).toBe('letter');
     expect(activeAvatarMode({...normal, mode:'poster', alwaysSmall:true})).toBe('polaroid');
     expect(activeAvatarMode({...saved, smallMode:'off'})).toBe('off');
+  });
+
+  it('keeps the Fufu override out of other themes and leaves the original style intact', () => {
+    const saved=normalizeBigAvatarConfig({mode:'letter',smallMode:'issue',fufuPortrait:'yarn'});
+    expect(avatarForTheme(saved,true)).toMatchObject({mode:'top-left',alwaysSmall:true,fufuPortrait:'yarn'});
+    expect(avatarForTheme(saved,false)).toMatchObject({mode:'letter',alwaysSmall:false,fufuPortrait:undefined});
+    expect(avatarForTheme({...saved,alwaysSmall:true},false).mode).toBe('issue');
+    expect(normalizeBigAvatarConfig(JSON.parse('{"fufuPortrait":"other"}')).fufuPortrait).toBeUndefined();
   });
 
   it('discards invalid small styles from imported settings', () => {

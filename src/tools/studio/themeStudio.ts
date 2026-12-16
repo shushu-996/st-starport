@@ -33,7 +33,7 @@ import {
   encodeCssAssetUrl,
   escapeCssString,
   INSTANT_SLICED_FONTS,
-  activeAvatarMode,
+  avatarForTheme,
   normalizeBigAvatarConfig,
   resolveHighResAvatarUrl,
   type BigAvatarConfig,
@@ -99,9 +99,8 @@ export const studioTypo = signal<TypographyConfig>({ ...DEFAULT_TYPOGRAPHY });
 export const currentTypography = computed(() => typographyForLayout(studioTypo.value, compact.value));
 import { fufuActive, pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
-  const cfg=normalizeBigAvatarConfig(studioBigAvatar.value);
+  const cfg=avatarForTheme(normalizeBigAvatarConfig(studioBigAvatar.value), fufuActive.value);
   if (pauseAvatars.value) return {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50};
-  cfg.mode = activeAvatarMode(cfg);
   return cfg.alwaysSmall || fufuActive.value ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
 }
 export const studioBigAvatar = signal<BigAvatarConfig>({ ...DEFAULT_BIG_AVATAR });
@@ -559,9 +558,9 @@ export function applyBigAvatarToDom(): void {
   alwaysSmallAvatars.value = cfg.alwaysSmall;
   bigAvatarLayoutMode.value = cfg.mode;
   syncPortraits(cfg);
-  ensureStyleTag('stm-studio-big-avatar-style').textContent = buildBigAvatarCss(cfg);
+  ensureStyleTag('stm-studio-big-avatar-style').textContent = buildBigAvatarCss(cfg,false,cfg.fufuPortrait);
   ensureStyleTag('stm-studio-ext-avatar-style').textContent = buildExternalAvatarAssistCss(cfg, !lookOn.value);
-  const perfKey = `${cfg.alwaysSmall}:${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
+  const perfKey = `${cfg.fufuPortrait ?? ""}:${cfg.alwaysSmall}:${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
   if (perfKey !== lastBigAvatarPerfKey) {
     lastBigAvatarPerfKey = perfKey;
     invalidatePerfFloorHeights(estimateBigAvatarFloorHeight(cfg));
@@ -1012,6 +1011,7 @@ export function setStudioBigAvatarMode(nextMode: BigAvatarMode): void {
 }
 
 export function switchAvatarDraft(cur: BigAvatarConfig, nextMode: BigAvatarMode): BigAvatarConfig {
+  if (fufuActive.peek() && cur.fufuPortrait) return {...cur, fufuPortrait:undefined, alwaysSmall:true, smallMode:nextMode};
   if (cur.alwaysSmall) return {...cur, smallMode: nextMode};
   let nextRadius = cur.radius;
   const presetR = MODE_DEFAULT_RADIUS[nextMode];

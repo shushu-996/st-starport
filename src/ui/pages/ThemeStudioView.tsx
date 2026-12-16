@@ -1,5 +1,7 @@
 import { paperLayout } from '../../look/paperLayout';
 import { compact } from '../../shell/Shell';
+import { fufuPortraits } from '../../core/fufuPortrait';
+import { fufuActive } from '../../look/storePolicy';
 import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
@@ -91,10 +93,14 @@ const ST_AVATAR_STYLES: { code: number; label: string }[] = [
 export function BigAvatarStudioCard() {
   void studioTick.value;
   const applied = studioBigAvatar.value;
+  const fufu = fufuActive.value && fufuReady.value;
+  const exclusive = fufu && applied.fufuPortrait;
+  const small = !!exclusive || applied.alwaysSmall;
   const [cfg, setDraft] = useState(applied);
   useEffect(() => setDraft(applied), [applied]);
   const change = (patch: Partial<BigAvatarConfig>) => setDraft(old => normalizeBigAvatarConfig({...old,...patch}));
   const changed = JSON.stringify(applied) !== JSON.stringify(cfg);
+  const previewSmall = small || (fufu && !!cfg.fufuPortrait);
   const activeMeta = BIG_AVATAR_MODES.find((m) => m.id === activeAvatarMode(cfg)) ?? BIG_AVATAR_MODES[0];
   const isBanner = cfg.mode === 'banner';
   const isPoster = cfg.mode === 'poster';
@@ -108,16 +114,16 @@ export function BigAvatarStudioCard() {
     <Section
       title="头像选择和设置"
       hint="默认仅放大最新两楼。高清原图防糊始终开启，原图加载失败时保留缩略图。"
-      actions={!applied.alwaysSmall && <button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft({...DEFAULT_BIG_AVATAR,smallMode:cfg.smallMode},cfg.mode))}>恢复默认</button>}
+      actions={!previewSmall && <button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft({...DEFAULT_BIG_AVATAR,smallMode:cfg.smallMode,fufuPortrait:cfg.fufuPortrait},cfg.mode))}>恢复默认</button>}
     >
-      <CheckRow label="始终使用小头像" checked={applied.alwaysSmall}
+      <CheckRow label="始终使用小头像" checked={small}
         detail="所有楼层都用下方选的小头像款式。关闭后恢复原版式。"
-        onChange={alwaysSmall => updateStudioBigAvatar({alwaysSmall})}/>
-      <PortraitPicker cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
+        onChange={alwaysSmall => updateStudioBigAvatar(exclusive ? {alwaysSmall,fufuPortrait:undefined} : {alwaysSmall})}/>
+      <PortraitPicker key={String(fufu)} fufu={fufu} cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
         choose={mode => setDraft(switchAvatarDraft(cfg,mode))} description={activeMeta.desc}
-        applied={BIG_AVATAR_MODES.find(m => m.id===activeAvatarMode(applied))?.label ?? ''} changed={changed}
+        applied={exclusive ? fufuPortraits[exclusive] : BIG_AVATAR_MODES.find(m => m.id===activeAvatarMode(applied))?.label ?? ''} changed={changed}
         apply={()=>updateStudioBigAvatar(cfg)} cancel={()=>setDraft(applied)} />
-      {!applied.alwaysSmall && cfg.mode === 'off' && externalThemeOn && (
+      {!previewSmall && cfg.mode === 'off' && externalThemeOn && (
         <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div class="stm-folder-pills">
             <button
@@ -187,7 +193,7 @@ export function BigAvatarStudioCard() {
         </div>
       )}
 
-      {!applied.alwaysSmall && cfg.mode !== 'off' && !isSeries(cfg.mode) && (
+      {!previewSmall && cfg.mode !== 'off' && !isSeries(cfg.mode) && (
         <>
           <div class="stm-slider-grid" style={{ marginTop: '10px' }}>
             {isPoster ? (
