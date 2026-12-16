@@ -4,6 +4,7 @@
  * Views (see ui/views.ts): 信息流 / 变量 live in the right-side dock; 这张卡 / 全局 / 维护 open as
  * large overlays when the three-column shell is active, and as dock tabs otherwise.
  */
+import { installThemeExtras } from './look/themeExtras';
 import { installChatGuard } from './st/chatGuard';
 import { installUploadProgress } from './st/upload';
 import { installSlowLoadNotice } from './tools/diag';
@@ -531,6 +532,7 @@ async function init(): Promise<void> {
   installStarSelect();
   installLongTaskLog();
   applyLook();
+  installThemeExtras();
   watchStThemeSwitch();
   // 别人的主题底色是半透明的时候，三栏界面的底色垫一层实色（见 look.ts）
   watchSurface();

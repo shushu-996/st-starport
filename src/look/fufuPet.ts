@@ -1,3 +1,4 @@
+import {watchToastCats} from './toastCats';
 import {readMissingPaper} from './fufuRecovery';
 import {fufuActive,selectedPaperTheme} from './storePolicy';
 import {loadPaper,clearPaper,fufuReady} from './fufuPalette';
@@ -55,6 +56,10 @@ export function installFufuPet(){
    removeAssets();clearPaper(document);
    document.documentElement.removeAttribute('data-stm-fufu');
   };
+ });
+ effect(()=>{
+  if(!fufuReady.value)return;
+  return watchToastCats(document);
  });
  effect(()=>{
   if(!fufuReady.value)return;

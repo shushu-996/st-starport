@@ -1,3 +1,5 @@
+import { extraKey } from '../../look/themeExtras';
+import { ThemeCssEditor } from './ThemeCssEditor';
 import { ThemeShop } from './ThemeShop';
 import { openCurrent, resetCurrent } from '../current/navigation';
 import { fufuReady, headerLayout, headerLayouts, setHeaderLayout, paperId,setPaper } from '../../look/fufuPalette';
@@ -2067,6 +2069,7 @@ function LooksPage() {
             </div>
           </div>
 
+          <ThemeCssEditor key={extraKey()} id={extraKey()} name={builtIn ? curLook.label : cur || '酒馆默认'}/>
           {styleTab === 'palette' && (
             <div class="stm-looks-section-stack">
               <section class="stm-flat-card">

@@ -3,7 +3,7 @@ import argparse, base64, html, json, re, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-from controls import check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
+from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
                     check_palette, check_pressed, check_reading_controls, check_shelf,
@@ -103,6 +103,10 @@ def run(args):
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
                         tab.evaluate('document.fonts.ready')
                         tab.screenshot(path=out/(title+'.png'))
+                        if page=="custom-css":
+                            check_css_editor(tab)
+                        if page=="toast-stack" and label=="fufu" and tab.evaluate("lab.ready()"):
+                            check_toast_cats(tab)
                         entry['nodes']=tab.evaluate("""()=>Array.from(document.querySelectorAll(
                          '.stn-sheet-body,.stn-panel,.stn-home-gallery,.stn-hcard,.stm-save-pill>span,.stn-mes-meta,.stn-recent-time,.stn-recent-preview,.stm-gtab-drawer,.sp-rail button,[data-stn-action],[data-stn-part=search],#options,#extensionsMenu,#toast-container>.toast,.st-pw-view-seg,.st-pw-view-seg-btn.active,.stm-current-bottom nav'
                         )).slice(0,60).map(n=>{let s=getComputedStyle(n);return {node:n.id||n.className,visible:!!n.getClientRects().length,box:[n.offsetWidth,n.offsetHeight],font:s.fontFamily,ink:s.color,base:s.backgroundColor,image:s.backgroundImage!=='none',overflow:n.scrollWidth-n.clientWidth}})""")

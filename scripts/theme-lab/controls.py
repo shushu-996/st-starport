@@ -184,3 +184,55 @@ def check_inks(tab,page):
     mismatch=[row for row in rows if row[1]!=row[2]]
     assert not mismatch,'图稿配色覆盖文字 '+repr((page,mismatch))
     return len(rows)
+
+
+def check_css_editor(tab):
+    box = tab.locator('.stm-extra-css')
+    field = box.locator('textarea')
+    def click(name):
+        box.get_by_role('button', name=name, exact=True).click()
+    def active(expected):
+        tab.wait_for_function("v=>getComputedStyle(document.body).getPropertyValue('--lab-extra').trim()===v", arg=expected)
+    before = tab.locator('#custom-style').text_content()
+    css = 'body { --lab-extra: yes; }'
+    field.fill(css)
+    click('保存并应用')
+    active('yes')
+    assert tab.locator('#custom-style').text_content() == before
+    click('暂停')
+    active('')
+    click('启用')
+    active('yes')
+    tab.evaluate('lab.lookOn.value=true')
+    active('')
+    tab.evaluate('lab.lookOn.value=false')
+    active('yes')
+    if not field.is_visible():
+        box.locator('summary').click()
+    field.fill('/* draft */')
+    click('撤销修改')
+    assert field.input_value() == css
+    field.fill('')
+    click('保存并应用')
+    active('')
+
+
+def check_toast_cats(tab):
+    notices = tab.locator('#toast-container > .toast')
+    ids = notices.evaluate_all("""items=>items.map((node,i)=>{
+      const art=getComputedStyle(node,'::after');
+      if(art.backgroundImage==='none'||art.pointerEvents!=='none')throw Error('通知装饰缺失或挡住点击');
+      if(i && node.getBoundingClientRect().top-items[i-1].getBoundingClientRect().bottom<parseFloat(art.height)-3)
+        throw Error('通知装饰重叠');
+      return node.dataset.ffNotice;
+    })""")
+    assert set(ids)=={'wait','peek','flower','scope'}
+    tab.evaluate("document.getElementById('toast-container').remove()")
+    tab.evaluate("hostPortal('toast')")
+    assert notices.first.get_attribute('data-ff-notice')=='wait'
+    tab.evaluate("""()=>{
+      const parent=document.getElementById('toast-container');
+      parent.prepend(parent.firstElementChild.cloneNode(true));
+    }""")
+    assert notices.evaluate_all('ns=>ns.map(n=>n.dataset.ffNotice)')==['peek','wait']
+    assert not tab.locator('dialog [data-ff-notice]').count()

@@ -584,6 +584,7 @@ export interface StnSettings {
   toastOnCardSwitch: boolean;
   /** 三栏外壳（左栏 + 导航条）是否开启。只在宽于 1000px 的屏幕上生效。 */
   shellEnabled: boolean;
+  themeExtras?: Record<string,{css:string;enabled:boolean}>;
   pauseExternalAvatar?: boolean;
   pauseExternalThought?: boolean;
   compass?: import('../core/compass').CompassPrefs;

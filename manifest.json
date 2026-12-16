@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.251.js",
-  "css": "dist/style-3.5.11-test.251.css",
+  "js": "dist/entry-3.5.11-test.252.js",
+  "css": "dist/style-3.5.11-test.252.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.251",
+  "version": "3.5.11-test.252",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙书架横幅换成淡格纹手账纸，保留原插画、装订环与撕边。"
+  "stn_whats_new": "主题美化的样式调整新增自定义 CSS，可按主题保存、暂停和恢复。酒馆通知条轮换四只书架芙芙。"
 }

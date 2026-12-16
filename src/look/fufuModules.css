@@ -147,3 +147,19 @@
   }
  }
 }
+
+@media(max-width:1440px){
+ html[data-stm-fufu] body.stn-shell.stn-compact #toast-container>[data-ff-notice]:not(.luker-toast-minimized){
+  position:relative;overflow:visible!important;margin-top:41px!important;
+  &[data-ff-notice=wait]{--notice-art:var(--fv-wait)}
+  &[data-ff-notice=peek]{--notice-art:var(--fv-peek)}
+  &[data-ff-notice=flower]{--notice-art:var(--fv-flower)}
+  &[data-ff-notice=scope]{--notice-art:var(--fv-scope)}
+  &::after{
+   content:"";position:absolute;pointer-events:none;bottom:calc(100% - 3px);left:50%;
+   transform:translateX(-50%);width:80px;height:43px;
+   background:var(--notice-art) center bottom/contain no-repeat;
+  }
+  & .toast-progress{border-radius:10px;max-width:100%}
+ }
+}

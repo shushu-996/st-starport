@@ -1,3 +1,4 @@
+import {installThemeExtras} from '../../src/look/themeExtras';
 import {render} from 'preact';
 import {installStarSelect} from '../../src/ui/StarSelect';
 import {SheetHost} from '../../src/shell/Sheet';
@@ -80,6 +81,7 @@ window.lab = {
     pauseAvatars.value=fufu;
     fufuActive.value=fufu;
     installStarSelect();
+    installThemeExtras();
     installFufuPet();
     if(fufu)setPaper(document,ink,false);
     if(document.querySelector('#chat'))installMesActions();

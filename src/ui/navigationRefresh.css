@@ -1607,3 +1607,11 @@ input::placeholder {
   color: var(--stm-night-ui-hint) !important;
   opacity: 1;
 }
+
+.stm-looks-subpage details.stm-extra-css{display:block;margin:8px 0;padding:10px 12px}
+.stm-extra-css summary{cursor:pointer;font-weight:600}
+.stm-extra-css summary small{float:right;font-weight:400;color:var(--t2)}
+.stm-extra-css p{font-size:13px;color:var(--t2);margin:8px 0}
+.stm-extra-css textarea.text_pole{display:block;width:100%;box-sizing:border-box;resize:vertical;min-height:145px;padding:9px;tab-size:2;margin:8px 0;font:14px/1.6 monospace}
+.stm-extra-css .stn-row{justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.stm-extra-css [role=status]{color:var(--t2)}
