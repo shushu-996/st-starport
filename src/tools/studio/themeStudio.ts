@@ -1,6 +1,6 @@
 import { setWallpaperColors } from '../../look/bgShade';
 import type { PaletteChanges } from '../../core/readingPalette';
-import { readingContext, readingOverrides, resolvedReading, scopedTypography } from '../../look/readingColors';
+import { readingContext, readingOverrides, resolvedReading, scopedTypography, watchPaletteContext } from '../../look/readingColors';
 import { isSeries } from '../../core/portraitSeries';
 import { compact } from '../../shell/Shell';
 import { computed, effect, signal } from '@preact/signals';
@@ -1348,6 +1348,7 @@ export async function installThemeStudioRuntime(): Promise<void> {
     previousLayout = next;
     previewNextFrame(applyReadingStyle);
   });
+  watchPaletteContext();
   effect(() => {
     void readingContext.value;
     void quoteId.value;

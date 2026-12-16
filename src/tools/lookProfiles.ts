@@ -20,6 +20,7 @@ import {
   quoteId,
   readWidth,
   setLook,
+  setThemeColors,
   stThemes,
   themeTick,
   useBuiltInLook,
@@ -135,8 +136,6 @@ export async function applyStoredLookProfile(profileId: string, quiet = false): 
   const s = settings();
   s.look = applied.settings.look;
   s.lookId = applied.settings.lookId;
-  s.accent = applied.settings.accent;
-  if (applied.settings.quoteColor) s.quoteColor = applied.settings.quoteColor; else delete s.quoteColor;
   s.readWidth = applied.settings.readWidth;
   s.bgShade = applied.settings.bgShade;
   if (applied.settings.bgShadePercent === undefined) delete s.bgShadePercent;
@@ -200,6 +199,7 @@ export async function applyStoredLookProfile(profileId: string, quiet = false): 
   applyLook();
   applyActiveThemeModsToDom();
   if (applied.settings.chatBgFile) await setChatBg(applied.settings.chatBgFile);
+  setThemeColors(applied.settings.accent, applied.settings.quoteColor ?? null);
   themeTick.value++;
   lookProfilesTick.value++;
   if (!quiet) toast('success', `已切换美化方案「${profile.name}」`);

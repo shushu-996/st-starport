@@ -8,9 +8,12 @@ export type PaletteChanges = Partial<HarmonyPalette> & {
 
 export interface ColorScheme {
   name: string;
+  /** Source context, retained when a scheme is shared or rebound. */
   scope: string;
+  boundTo?: string;
   accent: string;
   ink: ReadingPatch;
+  nativeInk?: ReadingPatch;
   palette?: PaletteChanges;
 }
 
@@ -41,4 +44,47 @@ export function validInks(patch?: ReadingPatch): ReadingPatch {
     if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) result[key] = color;
   }
   return result;
+}
+
+// A wallpaper has its own readable inks, but belongs to the same built-in theme.
+export function bindingKey(scope: string) {
+  return scope.startsWith('look:') ? scope.replace(/:photo$/, '') : scope;
+}
+
+export function availableSchemes(list: ColorScheme[], scope: string) {
+  return list.filter(item => !item.boundTo || item.boundTo === bindingKey(scope));
+}
+
+// Old versions used (source, name) as the identifier. Keep both copies when
+// two formerly private libraries have the same name. Never mutate a snapshot.
+export function uniqueSchemeNames(items: ColorScheme[]): ColorScheme[] {
+  const names = new Set<string>();
+  return items.map(item => {
+    let name = item.name;
+    for (let i = 2; names.has(name); i++) name = item.name + ' (' + i + ')';
+    names.add(name);
+    return name === item.name ? item : { ...item, name };
+  });
+}
+
+export function schemeInks(scheme: ColorScheme): ReadingPatch {
+  const p = scheme.palette;
+  return {
+    ...validInks(scheme.nativeInk),
+    ...validInks({ body: p?.mainText, em: p?.italicsText, quote: p?.quoteText }),
+    ...validInks(scheme.ink),
+  };
+}
+
+export function paletteForTarget(scheme: ColorScheme, key: string, current?: PaletteChanges) {
+  if (scheme.scope === key) return { ink: validInks(scheme.ink), palette: scheme.palette ?? null };
+  const ink = schemeInks(scheme);
+  if (!key.startsWith('theme:') || key === 'theme:') return { ink };
+  // Route portable text colors through the destination's own editable palette.
+  // A built-in scheme has no native panel colors, so keep the destination's.
+  const palette = { ...(scheme.palette ?? current) };
+  if (ink.body) palette.mainText = ink.body;
+  if (ink.em) palette.italicsText = ink.em;
+  if (ink.quote) palette.quoteText = ink.quote;
+  return { ink: {}, palette };
 }

@@ -1,3 +1,5 @@
+import { fufuActive } from './storePolicy';
+import { paperId } from './fufuPalette';
 /**
  * StarMap 美化的开关和强调色（样式在 look.css）。
  * 开着时 <html> 上有 stn-look 这个 class；强调色写在 <html> 的 --stnd-accent 上，
@@ -13,7 +15,7 @@ import { quoteColor, type LookKind } from '../core/quote';
 import { deriveThemeAccent } from '../core/themeAccent';
 import { bgShadeMode, clampBgShadePercent, type BgShade } from '../core/bgShade';
 import { scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
-import { currentBgShadePercent, queueShadeRefresh, refreshShade } from './bgShade';
+import { hasWallpaper, currentBgShadePercent, queueShadeRefresh, refreshShade } from './bgShade';
 
 export const ACCENTS: { id: string; label: string; color: string }[] = [
   { id: 'starsea', label: '午夜星蓝', color: '#5b8def' },
@@ -108,7 +110,6 @@ export function onAccent(accent: string): string {
 export function applyLook(): void {
   const s = settings();
   lookOn.value = !!s.look;
-  accentId.value = s.accent ?? AUTO_ACCENT_ID;
   lookId.value = LOOKS.some((l) => l.id === s.lookId) ? s.lookId! : 'dark';
   // 这张卡专用星航自带美化的某一套：页面上用它，设置里的 lookId 不动
   const eff = effectiveLookId();
@@ -121,7 +122,10 @@ export function applyLook(): void {
     const enabled = l.id === 'light' ? kind === 'light' : l.id === eff && l.id !== 'dark';
     root.classList.toggle(`stn-look-${l.id}`, shown && enabled);
   }
-  quoteId.value = s.quoteColor ?? null;
+  const colors = themeColors();
+  if (accentId.value !== colors.accent) lastSolid = '';
+  accentId.value = colors.accent;
+  quoteId.value = colors.quote;
   const qc = shown ? quoteColor(quoteId.value, kind) : null;
   if (qc) root.style.setProperty('--stnd-quote', qc); else root.style.removeProperty('--stnd-quote');
   // 有背景图时聊天区用深色那套的字，对白也用深色那套调好的值（look.css「有背景图」）
@@ -431,18 +435,34 @@ export function setLook(on: boolean): void {
   applyLook();
 }
 
-export function setQuoteColor(id: string | null): void {
-  if (id) settings().quoteColor = id; else delete settings().quoteColor;
-  saveSettings();
-  applyLook();
+export function activePaletteKey(): string {
+  if (lookShown()) return 'look:' + effectiveLookId() + (hasWallpaper.value ? ':photo' : '');
+  if (fufuActive.value) return 'paper:' + paperId.value;
+  return 'theme:' + currentStTheme();
 }
 
-export function setAccent(id: string): void {
-  if (!id || id === AUTO_ACCENT_ID) delete settings().accent;
-  else settings().accent = id;
+function themeColors() {
+  const s = settings();
+  // Unedited themes keep the colors in use before per-theme memory was added.
+  return s.themeColors?.[activePaletteKey()] ?? {
+    accent: s.accent || AUTO_ACCENT_ID, quote: s.quoteColor ?? null,
+  };
+}
+
+export function setThemeColors(accent: string, quote: string | null): void {
+  const s = settings();
+  (s.themeColors ??= {})[activePaletteKey()] = { accent: accent || AUTO_ACCENT_ID, quote };
   saveSettings();
   lastSolid = '';
   applyLook();
+}
+
+export function setQuoteColor(id: string | null): void {
+  setThemeColors(themeColors().accent, id);
+}
+
+export function setAccent(id: string): void {
+  setThemeColors(id, themeColors().quote);
 }
 
 const WARN = LOOK_COPY.othersRisk;

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.296.js",
-  "css": "dist/style-3.6.0-test.296.css",
+  "js": "dist/entry-3.6.0-test.297.js",
+  "css": "dist/style-3.6.0-test.297.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.296",
+  "version": "3.6.0-test.297",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "午夜深海和星海暮紫改用柔白正文与银白旁白，对白分别使用珍珠白和月白。调色页可切换三种白色，已保存的配色保持不变。"
+  "stn_whats_new": "调色方案默认通用，可跨主题应用，也可在保存时或保存后绑定当前主题。解除绑定即可恢复通用。各主题独立记住文字颜色和强调色，旧方案自动共享，同名方案分别保留。"
 }

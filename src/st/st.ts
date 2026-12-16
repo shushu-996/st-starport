@@ -628,6 +628,7 @@ export interface StnSettings {
   /** StarMap 美化 (look.css) on/off, and its accent colour id. */
   look: boolean;
   accent?: string;
+  themeColors?: Record<string, { accent: string; quote: string | null }>;
   colorSchemes?: import('../core/readingPalette').ColorScheme[];
   /** Which built-in look: dark / light / warm. */
   lookId?: string;

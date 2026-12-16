@@ -4,7 +4,7 @@ import type { TypographyConfig } from '../core/themeCssScan';
 import { quoteColor } from '../core/quote';
 import { hasWallpaper } from './bgShade';
 import { paperId, papers } from './fufuPalette';
-import { currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
+import { activePaletteKey, applyLook, currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
 import { fufuActive } from './storePolicy';
 
 export const readingContext = computed(() => {
@@ -15,7 +15,7 @@ export const readingContext = computed(() => {
   const look = LOOKS.find(l => l.id === id) ?? LOOKS[0];
   const photo = built && hasWallpaper.value;
   const theme = built ? '' : currentStTheme();
-  const key = built ? 'look:' + id + (photo ? ':photo' : '') : paper ? 'paper:' + id : 'theme:' + theme;
+  const key = activePaletteKey();
   const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? '芙芙 · ' + look.label : theme || '酒馆默认';
   const canvas = photo ? '#202633' : paper ? papers[id].paper : look.preview.canvas;
   const defaults = photo && !look.dark ? wallpaperInk : readingInks[id];
@@ -47,4 +47,15 @@ export function resolvedReading(cfg: TypographyConfig) {
   const override = readingOverrides(cfg, c.key);
   const quote = c.built ? quoteColor(quoteId.value, c.photo ? 'dark' : quoteLookKind(c.id)) : null;
   return { ...(c.built || c.paper ? c.defaults : {}), ...(quote ? { quote } : {}), ...override };
+}
+
+// Paper, wallpaper and native theme switches can happen without calling applyLook.
+// Wait for the host to finish changing both theme and paper before reading settings.
+export function watchPaletteContext() {
+  const key = computed(() => readingContext.value.key);
+  let active = true;
+  const stop = key.subscribe(next => queueMicrotask(() => {
+    if (active && next === key.peek()) applyLook();
+  }));
+  return () => { active = false; stop(); };
 }

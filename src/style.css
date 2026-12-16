@@ -16281,6 +16281,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
 
 .stn-ink-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .stn-ink-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.stn-ink-scheme { display:grid; gap:8px; padding:10px 0; border-bottom:1px solid var(--hair); }
 .stn-ink-actions strong { margin-right:auto; overflow-wrap:anywhere; }
 .stn-ink-actions i { width:14px; height:14px; border-radius:50%; }
 .stn-ink-gallery summary { padding:12px 0; cursor:pointer; font-weight:600; }

@@ -1,8 +1,9 @@
+import { useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { contrast, QUOTE_COLORS } from '../../core/quote';
-import { readingInks, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
+import { availableSchemes, bindingKey, paletteForTarget, readingInks, schemeInks, uniqueSchemeNames, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
 import { papers } from '../../look/fufuPalette';
-import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, quoteLookKind, setAccent, setQuoteColor } from '../../look/look';
+import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
 import { readingContext, readingOverrides, resolvedReading } from '../../look/readingColors';
 import { askText, confirmText, saveSettings, settings, toast } from '../../st/st';
 import { studioTypo, themeModsMap, updateStudioTypo, updateThemePalette } from '../../tools/studio/themeStudio';
@@ -35,8 +36,21 @@ export function resetPalette(theme: string) {
   if (theme) updateThemePalette(theme, null);
   if (theme !== c.theme) return;
   changeInk({});
-  if (c.built) setQuoteColor(null);
-  setAccent(AUTO_ACCENT_ID);
+  setThemeColors(AUTO_ACCENT_ID, null);
+}
+
+function library() {
+  return uniqueSchemeNames(settings().colorSchemes ?? []);
+}
+
+function nativeInk(): ReadingPatch {
+  const style = getComputedStyle(document.getElementById('chat') ?? document.documentElement);
+  const read = (token: string) => {
+    const value = style.getPropertyValue(token).trim();
+    const rgb = value && rgba(value);
+    return rgb ? '#' + rgb.slice(0,3).map(n => Math.round(n).toString(16).padStart(2,'0')).join('') : undefined;
+  };
+  return { body: read('--SmartThemeBodyColor'), em: read('--SmartThemeEmColor'), quote: read('--SmartThemeQuoteColor') };
 }
 
 function saveList(list: ColorScheme[]) {
@@ -53,47 +67,78 @@ export function ReadingPalette() {
   const ink = { ...c.defaults, ...resolvedReading(cfg) };
   const hasSample = c.built || c.paper;
   const accent = ACCENTS.find(a => a.id === accentId.value);
-  const list = (settings().colorSchemes ?? []).filter(s => s.scope === c.key);
+  const scope = bindingKey(c.key);
+  const [bindOnSave, setBindOnSave] = useState('');
+  const bound = bindOnSave === scope;
+  const list = availableSchemes(library(), c.key);
   const kind = c.photo ? 'dark' : quoteLookKind(c.id);
   const edit = (key: keyof ReadingInk, value: string) => {
-    if (key === 'quote' && c.built && settings().quoteColor) setQuoteColor(null);
+    if (key === 'quote' && c.built && quoteId.value) setQuoteColor(null);
     changeInk({ ...readingOverrides(studioTypo.value, c.key), [key]: value });
   };
   const save = async () => {
-    const scheme = { scope: c.key, accent: accentId.value, ink: hasSample ? ink : patch,
-      palette: c.theme ? structuredClone(themeModsMap.value[c.theme]?.palette) : undefined };
-    const name = (await askText('保存当前调色方案', c.label + ' ' + (list.length + 1), '保存'))?.trim();
+    const scheme = {
+      scope: c.key, boundTo: bound ? scope : undefined, accent: accentId.value,
+      ink: hasSample ? ink : patch,
+      nativeInk: hasSample ? undefined : nativeInk(),
+      palette: c.theme ? structuredClone(themeModsMap.value[c.theme]?.palette) : undefined,
+    };
+    const title = bound ? '保存并绑定「' + c.label + '」' : '保存通用调色方案';
+    const name = (await askText(title, c.label + ' ' + (list.length + 1), '保存'))?.trim();
     if (!name) return;
-    const matches = (s: ColorScheme) => s.scope === c.key && s.name === name;
-    if (settings().colorSchemes?.some(matches) && !await confirmText('覆盖「' + name + '」？', '已有同名调色方案。', '覆盖')) return;
-    saveList([{ ...scheme, name }, ...(settings().colorSchemes ?? []).filter(s => !matches(s))]);
-    toast('success', '已保存「' + name + '」');
+    const existing = library().find(item => item.name === name);
+    if (existing && existing.boundTo === scheme.boundTo) {
+      if (!await confirmText('覆盖「' + name + '」？', '已有同名调色方案。', '覆盖')) return;
+    }
+    const keep = library().filter(item => item.name !== name || item.boundTo !== scheme.boundTo);
+    const next = uniqueSchemeNames([...keep, { ...scheme, name }]);
+    const saved = next.pop()!;
+    saveList([saved, ...next]);
+    setBindOnSave('');
+    toast('success', '已保存「' + saved.name + '」');
   };
   const apply = (s: ColorScheme) => {
-    if (c.theme) updateThemePalette(c.theme, s.palette ?? null, true);
-    changeInk(s.ink);
-    if (c.built) setQuoteColor(null);
-    setAccent(s.accent);
+    const target = paletteForTarget(s, c.key, themeModsMap.value[c.theme]?.palette);
+    if (c.theme && target.palette !== undefined) updateThemePalette(c.theme, target.palette, true);
+    changeInk(target.ink);
+    setThemeColors(s.accent, null);
     toast('success', '已应用「' + s.name + '」');
   };
   return <section class="stm-flat-card stn-ink-editor">
     <div class="stm-lib-card-head"><h3 class="stm-lib-card-title">调色 · {c.label}</h3></div>
+    <label class="stn-ink-actions">
+      <input type="checkbox" checked={bound} onChange={e => setBindOnSave(e.currentTarget.checked ? scope : '')}/>
+      保存时仅绑定当前主题
+    </label>
     <div class="stn-ink-actions">
       <button type="button" class="stm-ghost-pill primary" onClick={save}>保存调色方案</button>
       <button type="button" class="stm-ghost-pill" onClick={() => resetPalette(c.theme)}>还原全部颜色</button>
     </div>
-    <small class="stn-muted">方案按当前配色保存。还原包含全局强调色，保留已存方案。</small>
-    {list.map(s => <div class="stn-ink-actions" key={s.name}>
-      <strong>{s.name}</strong>
-      {roles.map(([key,label]) => s.ink[key] && <i title={label} style={{background:s.ink[key]}}/>)}
-      <button type="button" class="stm-ghost-pill" onClick={() => apply(s)}>应用</button>
-      <button type="button" class="stm-ghost-pill" onClick={async () => {
-        if (await confirmText('删除「' + s.name + '」？','当前颜色保持不变。','删除'))
-          saveList((settings().colorSchemes ?? []).filter(item => item !== s));
-      }}>删除</button>
-    </div>)}
+    <small class="stn-muted">默认通用，可跨主题应用。每套主题单独记住上次的颜色。还原不会删除方案。</small>
+    {list.map(s => {
+      const colors = schemeInks(s);
+      return <div class="stn-ink-scheme" key={s.name}>
+        <div class="stn-ink-actions">
+          <strong>{s.name}</strong>
+          <small>{s.boundTo ? '本主题专用' : '通用'}</small>
+          {roles.map(([key,label]) => colors[key] && <i key={key} title={label} style={{background:colors[key]}}/>)}
+        </div>
+        <div class="stn-ink-actions">
+          <button type="button" class="stm-ghost-pill" onClick={() => apply(s)}>应用</button>
+          <button type="button" class="stm-ghost-pill" onClick={() => {
+            const boundTo = s.boundTo ? undefined : scope;
+            saveList(library().map(item => item.name === s.name ? { ...item, boundTo } : item));
+            toast('success', boundTo ? '已绑定「' + c.label + '」' : '已改为通用方案');
+          }}>{s.boundTo ? '解除绑定' : '绑定当前主题'}</button>
+          <button type="button" class="stm-ghost-pill" onClick={async () => {
+            if (await confirmText('删除「' + s.name + '」？','各主题当前颜色保持不变。','删除'))
+              saveList(library().filter(item => item.name !== s.name));
+          }}>删除</button>
+        </div>
+      </div>;
+    })}
     <div class="stn-ink-actions">
-      <strong>全局强调色 · {accent?.label ?? '自动跟随'}</strong>
+      <strong>当前主题强调色 · {accent?.label ?? '自动跟随'}</strong>
       <button type="button" class="stm-ghost-pill" onClick={() => setAccent(AUTO_ACCENT_ID)}>恢复跟随主题</button>
     </div>
     <div class="stn-look-accents">{ACCENTS.map(a =>
