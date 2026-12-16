@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.278.js",
-  "css": "dist/style-3.6.0-test.278.css",
+  "js": "dist/entry-3.6.0-test.279.js",
+  "css": "dist/style-3.6.0-test.279.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.278",
+  "version": "3.6.0-test.279",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "启用芙芙后，可在「主题美化 → 布局设置 → 头像选择和设置」选择「芙芙的拍立得」。所有楼层都用小相片，切换主题后恢复原设置。「始终使用小头像」支持独立选择和预览 11 款通用样式。「暂停大头像」更名为「暂停头像款式」。"
+  "stn_whats_new": "在芙芙主题下开启「始终使用小头像」，未选款时默认使用「芙芙的拍立得」，保留已选款式。优化芙芙角色书架滚动，保留高清头像和纸纹。"
 }
