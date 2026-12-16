@@ -11,7 +11,9 @@ def check_desktop(tab, transitions, photo):
           const overflow=['.stn-left','#sheld','#chat','#send_form','.stn-nav','.stn-dock','.stm-current-bottom nav']
             .filter(s=>q(s) && q(s).scrollWidth>q(s).clientWidth+2);
           const rows=[...document.querySelectorAll('#chat>.mes')];
-          return {overflow,left:left.width,mid:mid.width,right:right.width,
+          const slip=getComputedStyle(q('.stm-current-bottom nav'),'::before');
+          const stationery=slip.maskImage!=='none' && getComputedStyle(q('#send_form')).borderImageSource!=='none';
+          return {overflow,stationery,left:left.width,mid:mid.width,right:right.width,
             clear:mid.left>=left.right-1 && mid.right<=right.left+1 && foot.bottom<=innerHeight+1 &&
               box('.stn-dock>.stn-body').bottom<=foot.top+1 && box('#send_form').bottom<=innerHeight+1,
             fields:rows.map(row=>row.querySelectorAll('[data-paper-field]').length),
@@ -19,7 +21,7 @@ def check_desktop(tab, transitions, photo):
             paper:['.stn-dock','.stn-nav'].every(s=>lab.paperSurface(q(s))) && (left.width?lab.paperSurface(q('.stn-left')):document.body.classList.contains('stn-shell-lcollapsed'))};
         }""")
         assert not state['overflow'] and state['clear'] and state['mid']>=235, repr(state)
-        assert state['avatars'] and state['paper'] and state['fields']==[3]*5, repr(state)
+        assert state['avatars'] and state['paper'] and state['stationery'] and state['fields']==[3]*5, repr(state)
         return state
     result=measure()
     if not transitions:
@@ -105,13 +107,28 @@ def check_workspace(tab, page, paper, transitions, photo):
         out.brandLines=r.getClientRects().length;
         out.version=box('.stm-shell-ver')?.width||0;
         out.drawn=icons.filter(e=>e.offsetWidth && getComputedStyle(e).backgroundImage!=='none').length;
+        if(document.body.classList.contains('stn-paper-desktop')){
+          const strip=q('.stm-ext-pill-strip'), slip=getComputedStyle(strip,'::before');
+          const top=strip.getBoundingClientRect().top+parseFloat(slip.top);
+          const bottom=top+parseFloat(slip.height);
+          out.insets=icons.map(i=>{
+            const text=i.nextElementSibling.getBoundingClientRect();
+            return [Math.round(text.top-top),Math.round(bottom-text.bottom)];
+          });
+          out.letter=slip.maskImage!=='none' && getComputedStyle(q('.stn-left-foot')).backgroundImage.includes('image/webp');
+        }
       }
       if(q('.stm-home-head')){
         const gap=(a,b)=>box(a).top>box(b).bottom-2?0:box(a).left-box(b).right;
         out.actions=gap('.stn-home-actions','.stm-home-quick-tabs');
         out.tools=gap('.stn-home-tools','.stm-home-search');
         out.header=box('.stn-home-gallery').top;
-        out.art=['.stm-home-head','.stm-home-title-row h1'].some(s=>getComputedStyle(q(s),'::after').backgroundImage!=='none');
+        out.art=['.stm-home-head','.stm-home-title-row h1'].some(s=>{
+          const layers=getComputedStyle(q(s),'::after').backgroundImage;
+          const frame=getComputedStyle(q(s)).getPropertyValue('--draw-banner').trim();
+          return (layers.match(/url[(]/g)||[]).length===4 && frame.includes('base64,') &&
+            atob(frame.split('base64,')[1].split(')')[0].replaceAll('"','')).includes('ff-grid');
+        });
         out.sticker=Math.max(0,...[...document.querySelectorAll('.stn-hcard-text')].slice(0,8)
           .map(e=>parseFloat(getComputedStyle(e,'::after').width)||0));
       }
@@ -126,7 +143,8 @@ def check_workspace(tab, page, paper, transitions, photo):
     if 'left' in state:
         assert state['brandLines']==1 and state['version']>30, state
         if paper:
-            assert state['drawn']==4, state
+            assert state['drawn']==4 and state['letter'], state
+            assert all(min(a,b)>=6 and abs(a-b)<=2 for a,b in state['insets']), state
         if tab.viewport_size['width']>=2400:
             assert state['left']>=360, state
     if page=='shelf':
