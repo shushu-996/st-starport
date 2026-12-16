@@ -233,11 +233,24 @@ def check_desktop_menu(tab, page):
     if not selectors:
         return
     tab.evaluate("lab.installThemeStudioRuntime()")
+    def check_dividers():
+        if page!='shelf':
+            return
+        assert tab.locator('.stm-home-head .stm-group-track > button + button').evaluate_all("""buttons=>
+            buttons.length>0 && buttons.every(button=>{
+                const left=button.previousElementSibling.getBoundingClientRect().right;
+                const right=button.getBoundingClientRect().left;
+                const line=getComputedStyle(button,'::before');
+                const center=right+parseFloat(line.left)+parseFloat(line.borderLeftWidth)/2;
+                return center>left && center<right && Math.abs(center-(left+right)/2)<1;
+            })"""), '书架分类分隔线未居中或压住计数'
+    check_dividers()
     samples = []
     try:
         for n in [16,24,32]:
             tab.evaluate('n=>lab.updateStudioTypo({menuFontSize:n})',n)
             tab.wait_for_timeout(190)
+            check_dividers()
             sizes = tab.evaluate("""selectors=>selectors.map(s=>{
                 const e=[...document.querySelectorAll(s)].find(el=>el.getClientRects().length);
                 return e ? parseFloat(getComputedStyle(e).fontSize) : 0;
