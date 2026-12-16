@@ -205,6 +205,9 @@ describe('themeCssScan utilities', () => {
     expect(menu).not.toContain('#chat');
     expect(parseReadingValue('menuFontSize','')).toBe(0);
     expect(parseReadingValue('menuFontSize','24.1')).toBeUndefined();
+    expect(parseReadingValue('menuFontSize','32', false)).toBe(32);
+    expect(parseReadingValue('menuFontSize','32.1', false)).toBeUndefined();
+    expect(parseReadingValue('menuFontSize','32', true)).toBeUndefined();
   });
 
   it('shares only explicit reading settings with the paper theme and streaming copy', () => {

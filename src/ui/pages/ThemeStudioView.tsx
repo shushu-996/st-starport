@@ -17,7 +17,7 @@ import {
   encodeCssAssetUrl,
   generateHarmonyPalette,
   INSTANT_SLICED_FONTS,
-  DEFAULT_TYPOGRAPHY, bodyInsets, bodyPresets, parseReadingValue, readingFields, type ReadingField,
+  DEFAULT_TYPOGRAPHY, bodyInsets, bodyPresets, parseReadingValue, readingControlSpec, readingFields, type ReadingField,
   scanCssDecorTexts,
   scanCssImages,
   TEXT_STYLE_RECIPES,
@@ -402,8 +402,8 @@ function previewBodySize(event: PointerEvent): () => void {
 }
 
 function ReadingControl({field}: {field: ReadingField}) {
-  const {label, unit, min, max, rangeMin, rangeMax, step} = readingFields[field];
   const layout = compact.value;
+  const {label, unit, min, max, rangeMin, rangeMax, step} = readingControlSpec(field, layout);
   const value = currentTypography.value[field] ?? 0;
   const automatic = value < min;
   const follow = field === 'menuFontSize' ? '跟随正文' : '跟随主题';
@@ -412,13 +412,13 @@ function ReadingControl({field}: {field: ReadingField}) {
   const original = useRef(value);
   const stopPreview = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => stopPreview.current?.(), []);
-  const invalid = draft !== null && parseReadingValue(field, draft) === undefined;
+  const invalid = draft !== null && parseReadingValue(field, draft, layout) === undefined;
   function apply(next: number) {
     if (layout === compact.peek() && next !== currentTypography.peek()[field]) updateStudioTypo({[field]: next});
   }
   function edit(text: string) {
     setDraft(text);
-    const next = parseReadingValue(field, text);
+    const next = parseReadingValue(field, text, layout);
     if (text.trim() && next !== undefined) apply(next);
   }
   return (
@@ -433,7 +433,7 @@ function ReadingControl({field}: {field: ReadingField}) {
           onFocus={e=>{original.current=value; e.currentTarget.select()}}
           onInput={e=>edit(e.currentTarget.value)}
           onBlur={e=>{
-            apply(parseReadingValue(field,e.currentTarget.value) ?? original.current);
+            apply(parseReadingValue(field,e.currentTarget.value, layout) ?? original.current);
             setDraft(null);
           }}
           onKeyDown={e=>{
@@ -578,7 +578,7 @@ export function FontsTypoPanel() {
         title="字号与排版"
         hint={`正在调整${compact.value ? '手机和平板' : '电脑'}字号，切换布局时自动切换字号。间距等排版设置共用。` +
           (paperLayout.value
-            ? '思维链跟随正文。菜单字号也控制书架和侧栏，清空后跟随正文（最高 24px）。'
+            ? `思维链跟随正文。菜单字号控制书架、侧栏、聊天信息和工具面板，清空后跟随正文（最高 ${readingControlSpec('menuFontSize', compact.value).max}px）。`
             : '点数值可输入小数，清空后跟随主题。拖动正文字号可预览聊天。')}
         actions={hasTypoMod ? (
           <button type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>

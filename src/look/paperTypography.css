@@ -8,8 +8,102 @@
   /* Desktop components consume these same three levels in the shell, in
      lists and in the workspace. Keep the tighter caps for touch layouts. */
   &.stn-paper-desktop{
-   --page-compact:max(12px,calc(var(--page-menu) * .9));
-   --page-caption:max(12px,calc(var(--page-menu) * .82));
+   --page-menu:clamp(12px,var(--stn-menu-size,var(--stn-reading-size,var(--stn-menu-default,20px))),32px);
+   --page-compact:max(12px,calc(var(--page-menu) * .94));
+   --page-caption:max(12px,calc(var(--page-menu) * .84));
+   --page-dense:var(--page-compact);
+   /* Legacy component declarations mapped by scripts/paperMenu.ts. */
+   --stn-paper-label:var(--page-menu);
+   --stn-paper-tool:var(--page-compact);
+   --stn-paper-note:var(--page-caption);
+
+   & :is(.stm-folder-title,.stm-look-hero-name,.stm-api-v5-library-head strong,
+     .stm-current-name b,.stm-modal-title>b,.stm-pw-heading,.stm-pw-modal-head b,
+     .stm-xz-card-title,.stm-voice-item-title,.stm-nb-card-title,.stm-mem-ctrl-title,
+     .st-ps-desktop-title-in,.st-ps-ed-section-label,.st-ps-desktop-ed-textarea){
+     font-size:var(--page-menu)!important
+   }
+   & :is(.stm-look-hero-jumps>button.stn-btn,.stm-paper-profiles,.ff-palette-info>span,
+     .stm-inline-apply-btn,.stm-table-head-acts .stm-ghost-pill,.stm-api-v5-filters select,
+     .stn-field select.stn-select,.stm-rsp-grp-trigger,.stm-rsp-sec-left,.stm-home-more .stn-home-btn,
+     .stm-sheet-dock-host>.stm-studio-dock>button,.stm-portrait-tiles button,
+     .stn-float-menu button,.stn-home-gallery .stn-home-picker-menu button,
+     .st-ps-flat-btn,.st-ps-ed-field :is(input,select),.st-ps-ed-select,.st-ps-wb-adv-left,
+     .st-ps-preset-content-expand,.stm-xz-field-label,.stm-xz-btn,.stm-xz-nav-item,
+     .stm-nb-field>span,.stm-illust-field>span,.sp-v-seg>button,.stm-mem-set-text){
+     font-size:var(--page-compact)!important
+   }
+   & :is(.stm-look-hero-sub,.stm-paper-info,.ff-palette-info button,.stm-lib-card-count,
+     .stm-lib-subhead,.stm-lib-subhead button,.stm-folder-cnt,.stm-current-credit button span,
+     .stm-api-v5-model-line>:is(span,small),.stm-api-v5-active,.stm-api-v5-library-head small,
+     .stm-rsp-scope-badge,.stm-rsp-sec-chev,.stn-recent-group h4,.stm-shell-ver,
+     .st-ps-order-chip,.st-ps-tk-foot,.st-ps-tk-foot button,.st-ps-meta-tag,
+     .st-ps-tk-row,.st-ps-ed-stats,.st-ps-ed-field>label,
+     .stm-nb-badge,.stm-voice-player-meta,.stm-mem-ctrl-sub){
+     font-size:var(--page-caption)!important
+   }
+   & :is(.st-ps-group-ratio,.stm-table-head-acts .stm-ghost-pill,.stn-recent-showmore,.stm-rsp-ver-pill,.stm-portrait-row .stm-ghost-pill){
+     height:auto!important;min-height:1.6em;line-height:1.35
+   }
+   & .st-ps-ed-field input.st-ps-order-input{width:100%!important;max-width:100%!important}
+   & .st-ps-tk-row::after{font-size:var(--page-caption)!important}
+   & :is(.stm-paper-info,.stm-look-hero-sub,.stm-folder-title,.stm-lib-subhead){line-height:1.4}
+   & :is(.stm-lib-card-head,.stm-lib-card-acts,.stm-table-head-acts,.stm-look-hero-sub,.ff-palette-info,
+     .st-ps-flat-search,.st-ps-flat-toolbar,.st-ps-tk-foot,.st-ps-ed-card-acts){flex-wrap:wrap}
+   & .stm-rsp-grp-trigger{max-width:min(100%,12em)}
+   & .stn-look-orbs{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(46px,calc(2.3 * var(--page-caption)))),1fr))}
+   & .stm-lib-left,& .st-ps-flat-manage.is-desktop-split .st-ps-manage-left{
+     flex-basis:min(44%,max(360px,calc(21 * var(--page-menu))));min-width:0
+   }
+   & .st-ps-flat-manage.is-desktop-split .st-ps-manage-left{
+     overflow-y:auto;
+     &>.st-ps-list{min-height:160px}
+   }
+   & .st-ps-desktop-editor-wrap{flex-shrink:0}
+   & .st-ps-ed-card{flex-shrink:0}
+   & .st-ps-ed-props-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(8 * var(--page-menu))),1fr))}
+   & :is(.st-ps-flat-search,.st-ps-ed-field,.st-ps-ed-card-head) :is(input,select),
+   & :is(.st-ps-flat-btn,.stm-nb-scope-strip button,.stn-field select.stn-select){
+     height:auto!important;min-height:2em!important;line-height:1.35
+   }
+   & .st-ps-flat-manage .st-ps-order-chip .st-ps-order-input{height:1.5em!important;width:4.5ch!important}
+   & .st-ps-flat-manage .st-ps-tk-row{width:auto;min-width:4ch;line-height:1.35}
+   & .st-ps-flat-manage .st-ps-flat-search select{width:auto;max-width:100%;min-width:7em}
+   & .st-ps-flat-manage .st-ps-flat-search .st-ps-search{flex:1 1 7em}
+   & .stn-sheet-rail.stm-atlas-rail{width:max(152px,calc(5.5 * var(--page-compact) + 66px))}
+   & .stn-sheet-body .stn-navrow-sub{white-space:normal;overflow-wrap:anywhere}
+   & .stm-ft-copy{font-size:var(--page-menu)}
+   & .stm-ft .stm-fold-bar time{font-size:var(--page-caption)!important}
+   & .stm-ft .stm-ft-tabs{flex-wrap:wrap}
+   & .stm-ft .stm-ft-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(10 * var(--page-menu))),1fr))}
+   & :is(.stm-body-inset,.stm-palette-picker-card input,.stm-color-seed input,.stm-top-mode-pick select,
+     .st-pw-avatar-rotation-btn,.st-pw-persona-add,.st-pw-active-edit,.st-pw-active-label,
+     .st-pw-action-menu summary,.st-pw-editor-tabs button,.st-pw-block-title){
+     font-size:var(--page-compact)!important
+   }
+   & #stm_pw_wardrobe_modal .st-pw-group-tabs.st-pw-four-filters{
+     grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(4.6 * var(--page-compact))),1fr));
+     &>button.st-pw-filter-pill{font-size:var(--page-compact)!important;height:auto!important;min-height:1.85em}
+   }
+   & #stm_pw_wardrobe_modal :is(.st-pw-active-status,.st-pw-active-bio,.st-pw-block-summary-pill,
+     .st-pw-hero-statline,.st-pw-current-pill,.st-pw-muted){font-size:var(--page-caption)!important}
+   & #stm_pw_wardrobe_modal .st-pw-detail-name>strong,& .mem-cover h2{font-size:calc(1.15 * var(--page-menu))!important}
+   & :is(.stm-top-mode-pick select,.st-pw-persona-add,.st-pw-editor-tabs button,.stm-palette-picker-meta code){
+     height:auto!important;line-height:1.4;min-height:1.6em
+   }
+   & :is(.st-pw-editor-tabs,.st-pw-active-head,.st-pw-hero-switch,.st-pw-right-block-toggle){flex-wrap:wrap}
+   & .mem-initial,& .mem-help.mem-question{min-width:1.5em;min-height:1.5em;line-height:1.35}
+   & :is(#select_chat_popup,#top-settings-holder .drawer-content,#current_chat_tools_panel,
+     .popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container))) :is(
+     .popup-content,.popup-body,.inline-drawer-header,.range-block-title,label,.text_pole,.popup-input,
+     .menu_button,.chat_tools_button,.chatBackupsListItemInfo,select):not([class*="fa-"],.fa,.fas,.far){
+     font-size:var(--page-compact)!important;line-height:1.4
+   }
+   & :is(.popup-controls,.popup-header) :is(.menu_button,button,h3,h4):not([class*="fa-"]),
+   & .select2-container :is(.select2-selection__rendered,.select2-results__option,.select2-search__field){
+     font-size:var(--page-compact)!important;line-height:1.4
+   }
+   & .select2-container .select2-selection{height:auto;min-height:calc(1.8 * var(--page-compact))}
    --desk-label:var(--page-menu);
    --desk-tool:var(--page-compact);
    --desk-note:var(--page-caption);
@@ -32,10 +126,10 @@
    }
    & .stn-left .stm-left-sec-title{font-size:var(--page-menu)!important}
    & .stn-left .stm-ext-mini-pill{
-    font-size:min(var(--page-compact),max(12px,calc((var(--stn-L) - 115px) / 12)))!important
+    font-size:min(var(--page-caption),max(12px,calc((var(--stn-L) - 42px) / 11)))!important
    }
    & .stn-left .stn-left-foot .stn-foot-btn{
-    font-size:min(var(--page-compact),max(12px,calc((var(--stn-L) - 74px) / 12)))!important
+    font-size:min(var(--page-caption),max(12px,calc((var(--stn-L) - 44px) / 12)))!important
    }
   }
   & :is(.stn-asheet-items>button,.stn-asheet-items>a,.stn-asheet-title,.stn-asheet-cancel,
@@ -116,7 +210,7 @@
   & .stm-reading-control .stm-slider-head input.stm-reading-number{font-size:max(16px,var(--page-compact))!important}
   & .stm-reading-control .stm-reading-number::placeholder{font-size:var(--page-caption);color:var(--page-sub);opacity:1}
   & .stm-current-home .stm-current-box :is(.stn-pick-row,.stm-current-line):has(.stn-pick-v,.stm-current-value)>:is(.stn-pick-k,.stm-current-label){
-   flex-basis:max(25.5%,4.85em)!important;font-size:min(var(--page-menu),5.6vw,23px)!important;
+   flex-basis:max(25.5%,4.85em)!important;font-size:var(--stn-paper-label,min(var(--page-menu),5.6vw,23px))!important;
   }
   & .stm-current .stm-current-box .stn-pick-row .stn-pick-k,
   & .stm-current .stm-current-line .stm-current-label{white-space:normal;overflow-wrap:anywhere;line-height:1.3}

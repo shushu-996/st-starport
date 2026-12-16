@@ -159,12 +159,17 @@ export const readingFields = {
 } as const;
 export type ReadingField = keyof typeof readingFields;
 
-export function parseReadingValue(field: ReadingField, input: string): number | undefined {
+export function readingControlSpec(field: ReadingField, compact: boolean) {
+  const spec = readingFields[field];
+  return field === 'menuFontSize' && !compact ? { ...spec, max: 32, rangeMax: 32 } : spec;
+}
+
+export function parseReadingValue(field: ReadingField, input: string, compact = true): number | undefined {
   const text = input.trim().normalize('NFKC').replace(/[,。]/g, '.').replace('−', '-');
   if (!text) return DEFAULT_TYPOGRAPHY[field];
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return;
   const value = Number(text);
-  const { min, max } = readingFields[field];
+  const { min, max } = readingControlSpec(field, compact);
   return value >= min && value <= max ? value : undefined;
 }
 
@@ -1078,7 +1083,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false, port
       `);
     }
     if(design==='banner') rules.push(`
-      ${H}{box-sizing:border-box!important;min-height:100px!important;isolation:isolate;padding:13px 12px 13px 41%!important;
+      ${H}{box-sizing:border-box!important;min-height:100px!important;isolation:isolate;padding:var(--stn-paper-banner-inset,13px) 12px var(--stn-paper-banner-inset,13px) 41%!important;
         border-radius:12px;background:#202939!important;color:#fff!important;--page-ink:#fff;--page-sub:#e3eaf7}
       ${W}{position:absolute!important;inset:0!important;z-index:-1;overflow:hidden!important;border-radius:inherit;
         background:#1a2438}

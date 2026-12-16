@@ -167,7 +167,7 @@ def studio_scene(tab,page):
         tab.locator('.stm-scope-tabs button:visible').nth(1).click()
     else:
         i={'voice-library':1,'voice-options':3,'paint-connect':1,'paint-director':2}[page]
-        tab.locator('.stm-sheet-dock-host button:visible').nth(i).click()
+        tab.locator('.stm-sheet-dock-host button:visible, .stn-sheet-body .stm-studio-segbar button:visible').nth(i).click()
 
 
 def show_scene(tab,page,host):

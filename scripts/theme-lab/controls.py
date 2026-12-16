@@ -786,7 +786,7 @@ def check_reading_numbers(tab,preview):
               const node=document.querySelector('.stm-reading-grid').closest('.stn-card-section').querySelector('.stn-card-section-title');
               return getComputedStyle(node).fontSize===size;
             }""",arg=px)
-        size('24px')
+        size('32px' if tab.locator('body.stn-paper-desktop').count() else '24px')
         for field,value,wanted in [(font,'17.5','17.5px'),(menu,'19.5','19.5px'),(font,'16','19.5px'),(menu,'','16px')]:
             field.fill(value)
             field.press('Enter')

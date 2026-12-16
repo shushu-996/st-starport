@@ -139,6 +139,9 @@ window.lab = {
     }
   },
   show(key,detail) {
+    if(detail==='looks' && !compact.value){
+      settings().themeInfo={...settings().themeInfo,'海边日记':{series:'海边小镇'},'纸上旅行':{series:'海边小镇'}};
+    }
     if(detail==='chat-title')c.characters[0].name=c.characters[4].name;
     const choicesKey=(fufuReady.value?'st-starport':'st-starport.paper')+'.choices.v1.left';
     if(detail==='paragraph-editor'){

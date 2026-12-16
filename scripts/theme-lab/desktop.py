@@ -2,6 +2,10 @@
 from controls import check_inks
 
 
+def default_desktop_menu(tab):
+    return min(24,max(20,14+tab.viewport_size['width']/320))
+
+
 def check_desktop(tab, transitions, photo):
     original=tab.viewport_size
     def measure():
@@ -58,7 +62,7 @@ def check_desktop(tab, transitions, photo):
     def check_sizes(body, menu):
         tab.wait_for_function('''([body,menu])=>{
           const px=s=>getComputedStyle(document.querySelector(s)).fontSize;
-          return px('#chat .mes_text')===body+'px' && px('.stm-current-label')===menu+'px';
+          return px('#chat .mes_text')===body+'px' && Math.abs(parseFloat(px('.stm-current-label'))-menu)<.01;
         }''',arg=[body,menu])
     tab.evaluate('lab.updateStudioTypo({fontSize:21,menuFontSize:22})')
     check_sizes(21,22)
@@ -72,7 +76,7 @@ def check_desktop(tab, transitions, photo):
     tab.wait_for_function("document.body.matches('.stn-paper-desktop:not(.stn-compact)')")
     check_sizes(21,22)
     tab.evaluate('lab.resetStudioTypo()')
-    check_sizes(20,20)
+    check_sizes(20,default_desktop_menu(tab))
     tab.wait_for_timeout(200)
     measure()
     assert field.input_value()=='明天出发'
@@ -92,11 +96,11 @@ def check_desktop_shelf(tab, photo):
     count=grid.locator('.stn-hcard').count()
     def name_size():
         return grid.locator('.stn-hcard-name').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')
-    assert name_size()==20
+    assert abs(name_size()-default_desktop_menu(tab))<.01
     assert count and grid.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
     tab.get_by_role('button', name='列表视图').click()
     tab.locator('.stn-home-grid.list').first.wait_for()
-    assert name_size()==20
+    assert abs(name_size()-default_desktop_menu(tab))<.01
     assert grid.locator('.stn-hcard').count()==count and grid.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
     tab.screenshot(path=photo('-list'))
     tab.get_by_role('button', name='画廊视图').click()
@@ -133,6 +137,47 @@ def check_desktop_shelf(tab, photo):
     assert not grid.locator('.stn-hcard.selected').count()
 
 
+def check_desktop_menu(tab, page):
+    # Sample real labels after a settings change, including panels with their own CSS.
+    selectors = {
+        'shelf': ['.stn-hcard-name','.stm-home-quick-tabs button','.stm-home-search input','.stn-home-actions .stn-home-btn','.stm-ext-mini-pill span'],
+        'desktop': ['#chat .ch_name .name_text','#chat .stn-mes-meta [data-paper-field]','.stm-current-label','.stn-nav-name'],
+        'looks': ['.stm-look-hero-name','.stm-look-hero-jumps button','.stm-folder-title','.stm-folder-cnt'],
+        'world-entry': ['.st-ps-ed-field label','.st-ps-order-chip','.st-ps-desktop-ed-textarea','.st-ps-tk-foot button'],
+        'presets': ['.st-ps-ed-section-label','.st-ps-desktop-ed-textarea','.st-ps-flat-btn'],
+        'personas': ['.st-pw-active-status','.st-pw-filter-pill','.st-pw-detail-name strong'],
+        'models': ['.stm-api-v5-filters select','.stm-api-v5-model-line span'],
+        'regex': ['.stm-rsp-scope-badge','.stm-rsp-grp-trigger'],
+        'writer': ['.stm-xz-card-title'],
+        'illust': ['.stm-studio-segbar button'],
+        'voice': ['.stm-studio-segbar button'],
+        'notebook': ['.stm-nb-top-acts button','.stm-nb-scope-strip button'],
+        'memory': ['.mem-cover h2'],
+        'settings': ['.stn-field .stn-select'],
+        'scripts': ['.stm-rsp-card-title strong','.stm-rsp-count-pill'],
+        'cards': ['.stm-table-head-acts .stm-ghost-pill'],
+    }.get(page)
+    if not selectors:
+        return
+    tab.evaluate("lab.installThemeStudioRuntime()")
+    samples = []
+    try:
+        for n in [16,24,32]:
+            tab.evaluate('n=>lab.updateStudioTypo({menuFontSize:n})',n)
+            tab.wait_for_timeout(190)
+            sizes = tab.evaluate("""selectors=>selectors.map(s=>{
+                const e=[...document.querySelectorAll(s)].find(el=>el.getClientRects().length);
+                return e ? parseFloat(getComputedStyle(e).fontSize) : 0;
+            })""",selectors)
+            samples.append(sizes)
+        for selector, values in zip(selectors,zip(*samples)):
+            assert 0 < values[0] < values[1] < values[2], (page,selector,values)
+        return dict(zip(selectors,zip(*samples)))
+    finally:
+        tab.evaluate('lab.resetStudioTypo()')
+        tab.wait_for_timeout(180)
+
+
 def check_workspace(tab, page, paper, transitions, photo):
     """Measure the same desktop components under host and paper styles."""
     state=tab.evaluate("""()=>{
@@ -153,8 +198,8 @@ def check_workspace(tab, page, paper, transitions, photo):
           const top=strip.getBoundingClientRect().top+parseFloat(slip.top);
           const bottom=top+parseFloat(slip.height);
           out.insets=icons.map(i=>{
-            const text=i.nextElementSibling.getBoundingClientRect();
-            return [Math.round(text.top-top),Math.round(bottom-text.bottom)];
+            const text=i.nextElementSibling.getBoundingClientRect(), icon=i.getBoundingClientRect();
+            return [Math.round(Math.min(icon.top,text.top)-top),Math.round(bottom-Math.max(icon.bottom,text.bottom))];
           });
           out.letter=slip.maskImage!=='none' && getComputedStyle(q('.stn-left-foot')).backgroundImage.includes('image/webp');
         }
