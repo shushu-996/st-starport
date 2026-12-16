@@ -66,7 +66,7 @@
   & .stm-mem-root .stm-mem-seg+.stm-mem-card{margin-top:0}
   & .stm-api-v5-library-head>.stm-api-v5-actions{margin-left:auto}
   & :is(.stm-wish-cats,.stm-nb-subtabs,.stm-nb-scope-strip,.stm-mem-seg,.stm-group-track,.sp-v-seg,.sp-im-seg,.stm-rsp-scope-seg,.stm-plugin-seg){
-   padding:3px 0;gap:4px;background:none!important;box-shadow:none!important;border:none!important;
+   padding:3px 0;gap:var(--page-segment-gap,4px);background:none!important;box-shadow:none!important;border:none!important;
    & button:not(.on,.active,[aria-pressed=true],[aria-selected=true]){background:none!important;color:var(--page-ink)!important;box-shadow:none!important}
   }
   & :is(.stm-wish-cats,.stm-nb-subtabs,.stm-mem-seg)>button{height:34px!important}

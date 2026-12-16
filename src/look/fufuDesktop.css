@@ -420,10 +420,10 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       background:var(--page-tab-mark)!important
     }
     & .stm-group-rail{box-sizing:border-box}
-    & .stm-group-track{gap:clamp(8px,2cqw,46px)}
+    & .stm-group-track{--page-segment-gap:clamp(8px,calc(var(--page-menu) * .65),18px)}
     & .stm-group-track>button+button{position:relative}
     & .stm-group-track>button+button::before{
-      content:"";position:absolute;top:30%;height:40%;left:clamp(-23px,-1cqw,-4px);border-left:1px solid var(--page-rule)
+      content:"";position:absolute;top:30%;height:40%;left:calc((var(--page-segment-gap) + 1px) / -2);pointer-events:none;border-left:1px solid var(--page-rule)
     }
     & .stn-home-actions .stn-home-btn[data-stn-action=primary]{padding-inline:.65em!important}
     @container bookshelf (width < 850px){
