@@ -1028,4 +1028,22 @@ def check_composer(tab, photo):
     assert tab.locator('#rightSendForm #stn-composer-entry').count()==1
     tab.screenshot(path=photo('-qr-settings'))
     dialog.get_by_role('button',name='关闭',exact=True).click()
+    if tab.evaluate('lab.paper() && !!lab.pet()'):
+        device='手机端' if tab.viewport_size['width']<=1000 else '电脑端'
+        def toggle_symbols():
+            tab.locator('#stn-composer-entry').click()
+            action('设置')
+            dialog.get_by_text(device+'在输入框上方显示符号栏',exact=True).click()
+            action('关闭')
+        toggle_symbols()
+        tab.evaluate('lab.pet().start({})')
+        assert tab.get_by_role('button',name='戳醒芙芙').evaluate('''cat=>{
+          const buttons=[...document.querySelectorAll('#stn-composer-bar button')];
+          const left=cat.getBoundingClientRect().left;
+          return buttons.length>0 && buttons.every(b=>b.getBoundingClientRect().right<=left)
+            && buttons[0].offsetTop>=buttons.at(-1).offsetTop;
+        }'''),'输入助手符号栏遮挡芙芙或换行方向错误'
+        tab.screenshot(path=photo('-symbol-bar'))
+        tab.evaluate('lab.pet().enterChat()')
+        toggle_symbols()
     tab.evaluate('delete window.quickReplyApi')

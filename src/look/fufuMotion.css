@@ -145,12 +145,20 @@
 }
 
 /* 芙芙输入栏：先填靠近输入框的左下行，后续按钮向上换行。 */
-html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld #send_form #qr--bar:has(.qr--button,.qr--buttons .menu_button){
+html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld #send_form :is(#qr--bar:has(.qr--button,.qr--buttons .menu_button),#stn-composer-bar:not(:empty)){
   --qr-room:calc(100% - clamp(36px,17%,175px) - 123px);
   box-sizing:border-box;align-self:flex-start;margin:0 auto 4px 0!important;
   width:var(--qr-room)!important;max-width:var(--qr-room)!important;
   flex-wrap:wrap-reverse!important;align-content:flex-start;justify-content:flex-start!important;
   overflow-x:hidden;overflow-y:auto;max-height:min(120px,22dvh);
+  &#stn-composer-bar{
+    flex:0 0 auto;gap:3px;padding:2px 4px;
+    & > button.stn-btn{
+      box-sizing:border-box;min-width:0;max-width:100%;min-height:26px;height:26px;
+      padding:2px 4px!important;font-size:12px;line-height:20px;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+  }
   & > .qr--buttons{display:contents}
   & :is(.qr--button,.qr--buttons .menu_button){
     box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;padding-inline:5px!important;
@@ -160,7 +168,7 @@ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld #s
   & > .qr--buttons.qr--borderColor > .qr--button{border-inline-color:var(--qr--color)}
   & #qr--popoutTrigger{position:static;order:1}
 }
-html[data-stm-fufu] body.stn-shell.stn-compact #sheld #send_form #qr--bar:has(.qr--button,.qr--buttons .menu_button){
+html[data-stm-fufu] body.stn-shell.stn-compact #sheld #send_form :is(#qr--bar:has(.qr--button,.qr--buttons .menu_button),#stn-composer-bar:not(:empty)){
   --qr-room:calc(64% - var(--ff-size,120px) * .5 - 6px);
   margin-bottom:7px!important;
 }
