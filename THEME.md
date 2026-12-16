@@ -72,4 +72,12 @@
 - 酒馆原生面板、历史条、编辑工具、删除确认和聊天管理位于不同的挂载点。用 `src/look/paperHost.css` 局部映射颜色和字体，保留宿主事件、显隐和滚动。禁止把背景清理规则扩到角色自带的消息 HTML。
 - 正文排版优先读取用户的 `--stn-chat-font-size`、`--stn-chat-line-height` 和 `--stn-chat-letter-spacing`。聊天头像的清晰度跟版式分开，切换主题和暂停大头像都不会停用高清原图。头像进入可见区域附近时升级，原图失败时沿用缩略图。
 
+## 星港单选菜单
+
+星港范围内的普通单选框由 `src/ui/StarSelect.tsx` 统一展开。表单保留原来的 `select`、选项和 `onChange`。手机和平板显示底部菜单，电脑在字段附近打开。列表超过八项时显示搜索。选中项、分组和搜索框与星港已有菜单共用组件。请为字段提供 `label` 或 `aria-label`，供菜单标题和读屏使用。
+
+在 `.stn-scope` 内无需额外代码。独立挂载的新字段可标记 `data-stn-select`。菜单挂在 body 下，外壳为 `dialog.stn-choice-dialog`，内容使用 `[data-stn-part="menu"]`、`.stn-menu-opt`、`.cur` 与 `[data-stn-part="search-box"]`。自定义主题应从共享变量设置文字和底色，避免给整个 dialog 画实底。
+
+纸张模式同时接管常用酒馆抽屉和弹窗中的普通单选。带 `multiple`、多行列表、Select2 以及标记 `data-stn-native` 的字段保留自己的交互。纸纹主题为这些列表提供选项颜色。验证时覆盖键盘、触屏、分组、动态选项、取消、禁用、嵌套弹窗和重复值，保证只在实际改变时派发一次 input 和 change。
+
 下一套主题请从 [工作流与复测命令](scripts/theme-lab/README.md) 和 [独立样式起点](scripts/theme-lab/starter.css) 开始。

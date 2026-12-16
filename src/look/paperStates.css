@@ -5,7 +5,7 @@
  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
   --page-tab-mark:var(--stn-mark,linear-gradient(var(--page-accent),var(--page-accent))) center bottom 2px/min(76%,5.5em) 4px no-repeat;
   & :is([data-stn-part=segments],.stm-sheet-dock-host,.stm-studio-dock,.stm-sub-tabs,.stm-api-subtabs-row,
-    .stm-resource-tabs,.stm-scope-tabs,.stm-looks-segments,.stm-rsp-scope-seg,.stm-plugin-seg,
+    .stm-ft-tabs,.stm-resource-tabs,.stm-scope-tabs,.stm-looks-segments,.stm-rsp-scope-seg,.stm-plugin-seg,
     .stm-mem-seg,.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.mem-inject-nav,
     .stm-group-track,.stm-nb-scope-strip,.stm-nb-subtabs,.stm-wish-cats,.sp-v-seg,.sp-im-seg,
     .sp-backends,.sp-director-tabs,.sp-vibe-search [role=group],.sp-triggers nav,.ms-quick nav,.stm-vibe-groups){
@@ -22,7 +22,7 @@
     }
    }
   }
-  & :is([data-stn-part=segments],.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.sp-director-tabs,
+  & :is([data-stn-part=segments],.stm-ft-tabs,.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.sp-director-tabs,
     .stm-sub-tabs,.stm-vibe-groups,.sp-backends,.sp-vibe-search [role=group]){
    background:none!important;box-shadow:none!important;
    &>button:not(.danger,[role=switch]){
@@ -79,6 +79,11 @@
    }
    & .stm-api-v5-icon-button:is(:hover,:active){background:none!important;box-shadow:none!important;color:var(--page-accent)!important}
    & :is(.stm-api-v5-field,.sp-fields) select{color:var(--page-ink)!important}
+  }
+  & .stm-ft-tabs>button{min-height:32px;justify-content:center;text-align:center}
+  & .stm-ft-tile[aria-pressed=true]{
+   background:var(--page-wash);outline:1px dashed var(--page-accent);outline-offset:-2px;
+   &::after{color:var(--page-accent);background:none}
   }
   & .stn-left .stn-recent-row:is(.current,:active,:hover){
    background:none!important;box-shadow:none!important;

@@ -10,14 +10,14 @@ MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus
           'mem-manage mem-dream mem-exclude mem-config mem-model mem-advanced mem-prompts mem-filter '
           'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
-STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models',
+STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
         'voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
         'theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
 CHILD = ['dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
 CHAT = [*NATIVE_CHAT,'chat','rail','rail-edit','options','extensions','typing','waiting','reading','catalog','native-preset','native-card',*SAVES]
-EXTRA = ['shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
+EXTRA = ['left-choices','right-choices','shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
 
 
 def memory_scene(tab,page):
@@ -87,7 +87,28 @@ def memory_scene(tab,page):
 
 
 def studio_scene(tab,page):
-    if page in ('api-menu','api-edit'):
+    if page=='api-mvu':
+        tab.get_by_role('tab',name='MVU 副 API',exact=True).click()
+        tab.locator('.stm-api-v5-mvu-connection').wait_for()
+    elif page.startswith('thought'):
+        tab.get_by_role('tab',name='布局设置',exact=True).click()
+        btn=tab.locator('.stm-rsp-scope-seg button').filter(has_text='思维链').first
+        btn.click()
+        btn.evaluate("e=>e.scrollIntoView({block:'start'})")
+        if tab.evaluate('lab.ready()'):
+            assert tab.locator('.stm-ft-row select').first.input_value()==tab.evaluate('document.documentElement.dataset.fufuPaper')
+        else:
+            tab.locator('.stm-ft-row select').first.select_option('warm')
+        tab.locator('select[aria-label=搭配头像]').select_option('celestial')
+        if page=='thought-library':
+            jump=tab.locator('.stm-ft-jump')
+            if jump.is_visible():
+                jump.click()
+            else:
+                tab.locator('.stm-ft-library').evaluate("e=>e.scrollIntoView({block:'start'})")
+        if page=='thought-select':
+            tab.locator('select[aria-label=搭配头像]').click()
+    elif page in ('api-menu','api-edit'):
         tab.locator('.stm-api-v5-row .stm-api-v5-icon-button').first.click()
         if page=='api-edit':
             tab.get_by_text('编辑 API 配置',exact=True).click()
@@ -110,6 +131,8 @@ def studio_scene(tab,page):
 
 def show_scene(tab,page,host):
     scene={'drawer':'regex','rail-edit':'rail','rail':'rail','toast':'presets'}.get(page,'chat' if page in CHAT else page)
+    if page in ('left-choices','right-choices'):
+        scene=page.split('-')[0]
     if page in WORKBENCH:
         scene=WORKBENCH[page]
     if page in MEMORY:
@@ -127,6 +150,9 @@ def show_scene(tab,page,host):
         tab.evaluate("()=>{hostDrawers(); lab.showHost()}")
     tab.evaluate('([m,p])=>lab.show(m,p)',[scene,page])
     tab.wait_for_timeout(400)
+    if page in ('left-choices','right-choices') and tab.evaluate('lab.ready()'):
+        tab.locator('.ff-personalize:visible').first.click()
+        tab.locator('dialog.ff-choices[open]').wait_for()
     if page in ('options','extensions','toast'):
         tab.evaluate('m=>hostPortal(m)',page)
     if page in MEMORY:

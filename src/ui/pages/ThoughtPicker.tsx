@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { choices, decorateFold, designs, normalizeThought, type Design, type ThoughtOptions } from '../../look/thoughtDesign';
+import { fufuReady, paperId } from '../../look/fufuPalette';
 import { LOOKS, lookId } from '../../look/look';
 import { currentCharacter, saveSettings, settings } from '../../st/st';
 import { normalizeBigAvatarConfig, type BigAvatarMode } from '../../core/themeCssScan';
@@ -48,7 +49,7 @@ export function ThoughtPicker(){
   const [draft,setDraft]=useState(saved);
   const [group,setGroup]=useState(+(choices.indexOf(saved.design)>=6));
   const [phase,setPhase]=useState(0);
-  const [theme,setTheme]=useState(lookId.value);
+  const [theme,setTheme]=useState(()=>fufuReady.value ? paperId.value : lookId.value);
   const [portrait,setPortrait]=useState<BigAvatarMode>(studioBigAvatar.value.mode);
   const [size,setSize]=useState(0);
   const [person]=useState(()=>{
@@ -87,7 +88,7 @@ export function ThoughtPicker(){
   };
   return <div class="stm-ft">
     <div class="stm-ft-row"><strong>思维链样式</strong>
-      <label>预览主题　<select class="text_pole" value={theme} onChange={e=>setTheme(e.currentTarget.value)}>
+      <label>预览主题　<select aria-label="预览主题" class="text_pole" value={theme} onChange={e=>setTheme(e.currentTarget.value)}>
         {LOOKS.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}
       </select></label>
     </div>

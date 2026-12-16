@@ -1,6 +1,6 @@
+import { SearchField } from './SearchField';
 import { PAPER_MEDIA } from '../core/paperViewport';
 import {createPortal} from "preact/compat";
-import {inks,originalPaper,setPaper} from '../look/fufuPalette';
 import { fufuActive } from '../look/storePolicy';
 import {cloneElement, isValidElement, toChildArray, type ComponentChildren, type VNode} from 'preact';
 import {useState,useEffect,useRef,useLayoutEffect} from 'preact/hooks';
@@ -41,9 +41,6 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
  const [query,setQuery]=useState('');
  const [stars,setStars]=useState(false);
  const [tip,setTip]=useState('');
- const [header,setHeader]=useState('center');
- const [ink,setDraftInk]=useState(inks[0]);
- const [changedInk,markInk]=useState(false);
  const [slot,setSlot]=useState<HTMLElement|null>(null);
  const anchor=useRef<HTMLSpanElement>(null);
  const modal=useRef<HTMLDialogElement>(null);
@@ -68,38 +65,45 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
   setSlot(parent?.querySelector<HTMLElement>('.ff-pen-slot')??null);
  },[active,visible]);
  if(!active)return <>{children}</>;
- const entries=(raw as Node[]).filter(n=>!n.props.hidden).map((node,i)=>{
+ const items=(raw as Node[]).filter(n=>!n.props.hidden).map((node,i)=>{
   const p=node.props;
   const name=p['data-side-name']||text(p.children).replace(/\s+\d+$/,'')||p.title||'模块 '+(i+1);
   const id=p['data-side-id']||String(node.key??name);
   return {name,id,node};
  });
- const map=new Map(entries.map(e=>[e.id,e]));
+ const map=new Map(items.map(e=>[e.id,e]));
+ const entries=[...map.values()];
  const defaults=initial[side].map(n=>entries.find(e=>e.name===n)?.id).filter((id):id is string=>!!id);
  const available=(ids:string[],limit=max)=>ids.flatMap(id=>{const e=map.get(id);return e?[e]:[]}).slice(0,limit);
  const selected=available(saved??defaults,left?8:5),editing=available(lower?stripDraft:draft??[]);
- const strip=available(stripSaved,5);
+ // Older saves may have the same shortcut on both rows. Keep the large
+ // icon and release its duplicate slot without touching unrelated settings.
+ const mainIds=new Set(selected.map(e=>e.id));
+ const strip=available(stripSaved.filter(id=>!mainIds.has(id)),5);
  const setDraft=lower?editStrip:setMain;
  function switchZone(value:boolean){zone(value);setQuery('');setTip('');setStars(false);modal.current?.querySelector('.ff-choice-scroll')?.scrollTo(0,0)}
  const ids=editing.map(e=>e.id);
- function start(){markInk(false);setHeader(viewport.document.documentElement.dataset.fufuHeader||"center");setDraftInk(inks[originalPaper.indexOf(viewport.document.documentElement.dataset.fufuPaper||'seasalt')]||'');setTip('');setStars(false);setQuery('');switchZone(false);editStrip(strip.map(e=>e.id));setMain(selected.map(e=>e.id))}
+ function start(){
+  switchZone(false);editStrip(strip.map(e=>e.id));setMain(selected.map(e=>e.id));
+ }
  function save(){
-  if(changedInk)setPaper(viewport.document,originalPaper[inks.indexOf(ink)]);
-  viewport.document.documentElement.dataset.fufuHeader=header;
-  try{viewport.localStorage.setItem('st-starport.ff.ink.header.v2',header)}catch{}
   function persist(k:string,v:string[]){
    remembered.set(k,v);
    try{localStorage.setItem(k,JSON.stringify(v))}catch{}
   }
   const main=draft??[];
   persist(key,main);setSaved(main);
-  if(left){persist(stripKey,stripDraft);storeStrip(stripDraft)}
+  if(left){
+   const next=stripDraft.filter(id=>!main.includes(id));
+   persist(stripKey,next);storeStrip(next);
+  }
   setMain(null);
  }
  function move(i:number,step:number){
   const next=ids.slice();next.splice(i+step,0,...next.splice(i,1));setDraft(next);setTip('');
  }
- const all=entries.filter(e=>!ids.includes(e.id));
+ const inUse=new Set([...(draft??[]),...stripDraft]);
+ const all=entries.filter(e=>!inUse.has(e.id));
  const optional=(s:string)=>/^星[绘声忆撰航]/.test(s);
  const candidates=all.filter(e=>query.trim()? (e.name+' '+(e.node.props.title||'')).toLowerCase().includes(query.trim().toLowerCase()):stars||!optional(e.name));
  const button=(e:typeof entries[number])=>{
@@ -120,8 +124,6 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
    <header><strong>{left?'左栏':'右栏'}自选</strong><small>{ids.length} / {max}</small><button type="button" aria-label="取消" onClick={()=>setMain(null)}>×</button></header>
    {left&&<div class="ff-zones"><button type="button" aria-pressed={!lower} onClick={()=>switchZone(false)}>大图标 {draft?.length}/8</button><button type="button" aria-pressed={lower} onClick={()=>switchZone(true)}>下方纸带 {stripDraft.length}/5</button></div>}
    <div class="ff-choice-scroll">
-    <div class="ff-inks" aria-label="手账配色">{inks.map(n=><button type="button" key={n} aria-pressed={ink===n} onClick={()=>{markInk(originalPaper[inks.indexOf(n)]!==viewport.document.documentElement.dataset.fufuPaper);setDraftInk(n)}}>{n}</button>)}</div>
-    <div class="ff-zones ff-header-options"><button type="button" aria-pressed={header==='center'} onClick={()=>setHeader('center')}>居中页眉</button><button type="button" aria-pressed={header==='row'} onClick={()=>setHeader('row')}>顶栏横排</button><button type="button" aria-pressed={header==='stack'} onClick={()=>setHeader('stack')}>日期放下方</button></div>
     {editing.map((e,i)=><div class="ff-picked-tool" key={e.id}>
      <i data-side-art={e.name}/><b>{e.name}</b>
      <button type="button" disabled={!i} aria-label={'上移'+e.name} onClick={()=>move(i,-1)}>↑</button>
@@ -129,16 +131,17 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
      <button type="button" aria-label={'收起'+e.name} onClick={()=>{setDraft(ids.filter(id=>id!==e.id));setTip('')}}>−</button>
     </div>)}
     {!ids.length&&<p>{lower?'选好入口并保存，纸带就会出现在最近对话上方。':'点小铅笔，随时可以加回来。'}</p>}
-    <input type="search" aria-label="搜索入口" placeholder="搜索可添加的入口…" value={query} onCompositionEnd={e=>setQuery(e.currentTarget.value)} onInput={e=>{if(!e.isComposing)setQuery(e.currentTarget.value)}}/>
+    <SearchField type="search" aria-label="搜索入口" placeholder="搜索可添加的入口…" value={query} onSearch={setQuery}/>
     <div class="ff-available">{candidates.map(e=><button type="button" key={e.id} aria-label={'添加'+e.name} onClick={()=>{
+     if(inUse.has(e.id))return;
      if(ids.length>=max){setTip('已放满，先点减号收起一项。');return}
      setDraft([...ids,e.id]);setQuery('');setTip('')
     }}>＋ {e.name}</button>)}</div>
     {!query&&all.some(e=>optional(e.name))&&<button class="ff-tucked" type="button" aria-expanded={stars} onClick={()=>setStars(!stars)}>{stars?'收起其他模块 ▴':'显示其他模块 ▾'}</button>}
     {query&&!candidates.length&&<p>没有匹配的入口</p>}
    </div>
-   <small role="status">{tip||'用箭头调整顺序，减号只收起入口。'}</small>
-   <footer><button type="button" onClick={()=>{setDraft(lower?[]:defaults);setTip('');setStars(false);setQuery('')}}>恢复默认</button><button type="button" onClick={save}>保存</button></footer>
+   <small role="status">{tip||(left?'换位置时，先用减号收起，再去另一栏添加。':'用箭头调整顺序，减号只收起入口。')}</small>
+   <footer><button type="button" onClick={()=>{setDraft(lower?[]:defaults.filter(id=>!stripDraft.includes(id)));setTip('');setStars(false);setQuery('')}}>恢复默认</button><button type="button" onClick={save}>保存</button></footer>
   </dialog>}
  </>;
 }

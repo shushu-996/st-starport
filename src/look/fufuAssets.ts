@@ -1,5 +1,5 @@
 import { PAPER_MEDIA } from '../core/paperViewport';
-import {fufuReady,tintWrap,paintBrush,noteArt,cottonGrain,papers} from './fufuPalette';
+import {fufuReady,tintWrap,paintBrush,noteArt,accentArt,cottonGrain,papers} from './fufuPalette';
 // Keep the plain WebP declarations usable even without the Starport runtime.
 const plain = /--fv-(\w+):url\((data:image\/webp;base64,[\w+/=]+)\)/g;
 const tinted = /--fv-(\w+):url\("(data:image\/svg\+xml,[^"]*?)(data:image\/webp;base64,[\w+/=]+)([^"]*)"\);/g;
@@ -118,10 +118,16 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
    }).catch(()=>{/* An older host can keep displaying its packaged banner. */});
   }
   if(oldShelf&&shelf)updates.push(['--fv-wide','url("'+shelf+'")']);
-  for(const part of ['punch','looseleaf','strip','quietframe','inkframe','chalk','line'] as const){
+  for(const part of ['punch','looseleaf','strip','quietframe','inkframe','chalk','line','curl','matte','write'] as const){
    const prop='--draw-'+part;
    const art=noteArt(values.getPropertyValue(prop).trim(),choice,part);
    if(art)updates.push([part==='strip'?'--ff-strip-edge':prop,art]);
+  }
+  for(const prop of ['--draw-under','--draw-wash','--draw-active','--draw-bind','--draw-spark',
+   '--draw-card','--draw-deck','--draw-calendar','--draw-plane','--draw-tag','--draw-bluepaw',
+   '--fline-30','--fline-31','--fline-32','--fline-33','--fline-34','--fline-35','--fline-36','--fline-37']){
+   const art=accentArt(values.getPropertyValue(prop).trim(),choice);
+   if(art)updates.push([prop,art]);
   }
   const grain=cottonGrain(values.getPropertyValue('--fv-cotton').trim(),papers[choice]?.base===4);
   if(grain)updates.push(['--ff-cotton-grain',grain]);

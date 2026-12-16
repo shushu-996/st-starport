@@ -3,6 +3,7 @@ import argparse, base64, html, json, re, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+from controls import check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
                     check_palette, check_pressed, check_reading_controls, check_shelf,
@@ -55,8 +56,8 @@ def run(args):
             return r.fulfill(body=data)
         if path=='https://preview.invalid/dist/style.css':
             return r.fulfill(body=css,content_type='text/css;charset=utf-8')
-        if path=='https://preview.invalid/fonts/FufuCloudASoft.woff2':
-            return r.fulfill(path=ROOT/'fonts/FufuCloudASoft.woff2',content_type='font/woff2')
+        if path in ('https://preview.invalid/fonts/FufuCloudASoft.woff2','https://preview.invalid/fonts/FufuCloudInk.woff2'):
+            return r.fulfill(path=ROOT/'fonts'/path.split('/')[-1],content_type='font/woff2')
         if path.startswith('https://preview.invalid/api/worldinfo/get'):
             return r.fulfill(json=world)
         if path.endswith('/characters/unavailable.png') or '/thumbnail?type=avatar&file=missing-thumb.png' in path:
@@ -110,6 +111,8 @@ def run(args):
                             assert tab.locator(sel).is_visible(), '弹层未显示'
                             entry['portal']=tab.locator(sel).evaluate("""e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,body:document.body.clientHeight,html:document.documentElement.clientHeight,opacity:getComputedStyle(e).opacity,front:e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}}""")
                             assert entry['portal']['front'], '弹层不在窗口内或被遮挡'
+                        if page=='thought-select' and args.transitions:
+                            check_picker(tab,label=='fufu' and tab.evaluate('lab.ready()'),not args.mouse)
                         if page=='chat' and args.transitions:
                             check_avatar_quality(tab)
                         if page in MODULES:
@@ -118,6 +121,18 @@ def run(args):
                                 errors.append('模块为空或出现横向溢出')
                         if label=='fufu' and tab.evaluate('lab.ready()'):
                             entry['surfaceReview']=tab.evaluate(read(HERE/'paper-surfaces.js'))
+                            if args.transitions and page!='thought-select':
+                                entry['checkedSelects']=check_selects(tab)
+                            if page in ('right','left','shelf','chat') and args.transitions:
+                                entry['inks']=check_inks(tab,page)
+                            if page=='thought':
+                                check_segment(tab)
+                            if page=='api-mvu':
+                                check_mvu(tab)
+                            if page=='right':
+                                check_header(tab)
+                            if page in ('left-choices','right-choices') and args.transitions:
+                                check_shortcuts(tab,page=='left-choices')
                             if page in NATIVE_CHAT:
                                 check_tavern_controls(tab,page)
                             if page in DRAW:

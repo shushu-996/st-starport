@@ -64,6 +64,15 @@
    display:block;width:30px;height:30px;opacity:1!important;background:var(--fv-book) center/contain no-repeat;
    &::before{content:none!important}
   }
+  & .sp-compass :is(.sp-minus,.sp-options) span{background:none;box-shadow:none}
+  & .stm-rsp-sec-dot{
+   width:13px;height:13px;border-radius:0;background:var(--ff-paper-paw) center/contain no-repeat
+  }
+  & .sp-v-seg>button[aria-pressed=true]::before{content:none}
+  & .stm-mem-root :is(.stm-mem-trunk-node.is-active .stm-mem-trunk-dot,.stm-mem-tree-leaf.is-open .stm-mem-leaf-dot){
+   border:0;border-radius:0;box-shadow:none;
+   background:var(--ff-paper-paw) center/contain no-repeat,var(--ff-page);transform:scale(1.45)
+  }
   & .stm-navb-actions .stm-navb-icon-btn.is-active{border:none!important;background:var(--draw-chalk) bottom 3px center/75% 4px no-repeat!important}
   & :is(.ms-styles,.sp-v-card,.stm-rsp-ver-card,.stm-nb-card,.stm-nb-quote-card,.stm-nb-empty,.stn-ct-pop,
     .stn-ct-drawer,.stm-studio-editor-box,.stm-draw-lead,.stm-nb-modal,.sp-more>div,.mem-wizard,.mem-options,.mem-management){

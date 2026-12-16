@@ -1,4 +1,5 @@
 import {render} from 'preact';
+import {installStarSelect} from '../../src/ui/StarSelect';
 import {SheetHost} from '../../src/shell/Sheet';
 import GachaDialog from '../../src/ui/GachaDialog';
 import {gachaOpen} from '../../src/ui/views';
@@ -78,11 +79,26 @@ window.lab = {
     selectedPaperTheme.value=fufu?c.powerUserSettings.theme:'';
     pauseAvatars.value=fufu;
     fufuActive.value=fufu;
+    installStarSelect();
     installFufuPet();
     if(fufu)setPaper(document,ink,false);
     if(document.querySelector('#chat'))installMesActions();
   },
   show(key,detail) {
+    if(key==='left'){
+      localStorage.removeItem('st-starport.choices.v1.left');
+      localStorage.removeItem('st-starport.choices.v1.left.strip');
+    }
+    if(detail==='left-choices'){
+      // Exercise a pre-migration save with the same shortcut on both rows.
+      localStorage.setItem('st-starport.choices.v1.left.strip',JSON.stringify(['api','星航台']));
+    }
+    if(detail.startsWith('thought'))settings().thoughtOptions={design:'cat',duration:true,titles:{}};
+    if(detail==='api-mvu'){
+      c.extensionSettings.mvu_settings={更新方式:'额外模型解析',额外模型解析配置:{
+        模型来源:'自定义',api方案列表:[{名称:'默认'}],当前api方案:'默认',模型名称:'example-model-long-name-preview',
+      }};
+    }
     const draw=key==='gacha';
     if(draw) {
       localStorage.setItem('stm-fate-mode','trio');

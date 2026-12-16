@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,cottonGrain,setPaper} from './fufuPalette';
+import {clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,accentArt,cottonGrain,setPaper} from './fufuPalette';
 
 function fixture(){
  const storage=new Map<string,string>(),style=new Map<string,string>();
@@ -79,6 +79,16 @@ it('keeps both pen lines of the action strip without its old solid night fill',(
   expect(edge.match(/stroke="#/g)).toHaveLength(2);
   expect(edge).not.toContain('#25334c');
  }
+});
+
+it('recolours borrowed outlines while keeping paper and star colours',()=>{
+ const svg='<svg><path stroke="#2c604d" fill="#ffdf8a"/><path fill="#fffaf2"/></svg>';
+ const raw='url("data:image/svg+xml;base64,'+btoa(svg)+'")';
+ const tinted=atob(accentArt(raw,'warm').split(',')[1].slice(0,-2));
+ expect(tinted).toBe(svg.replace('#2c604d',papers.warm.ink));
+ expect(accentArt(raw,'sage')).toBe('');
+ expect(accentArt('none','warm')).toBe('');
+ expect(accentArt(raw,'__proto__')).toBe('');
 });
 
 it('uses the same packaged cotton in both modes with opposite ink polarity',()=>{

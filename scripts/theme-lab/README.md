@@ -36,7 +36,7 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 98 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 104 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
@@ -46,6 +46,14 @@ python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$O
 python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/trt" --host trt --pages chat shelf right
 python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/desktop" --mouse --sizes 1440x900 --pages chat shelf
 ```
+
+### 复查侧栏、字形与统一下拉
+
+```bash
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/controls" --ink warm --transitions --pages left right chat shelf left-choices right-choices thought thought-library thought-select api-mvu models native-preset native-card
+```
+
+`controls.py` 在左右栏、书架及聊天页切换十二种配色，比较文字的实际颜色，检查大图标与纸带互斥、旧配置去重、取消和恢复默认。还会核对共用标题、分段笔触、MVU 插图与加粗字形。启用 `--transitions` 时，`checkedSelects` 记录每页实际打开并取消的单选字段数量。嵌套弹窗用例另测搜索、键盘、动态选项与事件次数。
 
 ### 复查高亮、输入和清晰度
 

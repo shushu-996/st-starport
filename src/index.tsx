@@ -9,6 +9,7 @@ import { installUploadProgress } from './st/upload';
 import { installSlowLoadNotice } from './tools/diag';
 import { Component, render, type ComponentChildren } from 'preact';
 import './style.css';
+import { closeStarSelect, installStarSelect } from './ui/StarSelect';
 import './shell/shell.css';
 import './look/look.css';
 import './look/thoughtLook.css';
@@ -462,6 +463,7 @@ function installTauriTavernBackBridge(): void {
   const g = globalThis as unknown as { __TAURITAVERN_HANDLE_BACK__?: () => boolean };
   const prev = g.__TAURITAVERN_HANDLE_BACK__;
   g.__TAURITAVERN_HANDLE_BACK__ = (): boolean => {
+    if (closeStarSelect()) return true;
     const preview = document.querySelector<HTMLDialogElement>('dialog[data-stn-theme-preview][open]');
     if (preview) { preview.dispatchEvent(new Event('cancel', {cancelable:true})); return true; }
     const stitcherCancel = document.querySelector<HTMLElement>(
@@ -526,6 +528,7 @@ function addSlashCommand(): void {
 
 async function init(): Promise<void> {
   await Promise.all([preloadModules(), loadInstalledManifest()]);
+  installStarSelect();
   installLongTaskLog();
   applyLook();
   watchStThemeSwitch();

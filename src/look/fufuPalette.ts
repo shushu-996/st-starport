@@ -56,6 +56,14 @@ export function setPaper(doc:Document,id:string,save=true){
   doc.defaultView?.localStorage.setItem(key+'.paper',choice);
  }catch{}
 }
+export const headerLayouts={center:'居中双行',row:'姓名日期同行',stack:'靠左双行'};
+export const headerLayout=signal<keyof typeof headerLayouts>('center');
+export function setHeaderLayout(doc:Document,value:string,save=true){
+ const layout=value==='row'||value==='stack'?value:'center';
+ doc.documentElement.dataset.fufuHeader=layout;
+ headerLayout.value=layout;
+ if(save)try{doc.defaultView?.localStorage.setItem(key+'.header.v2',layout)}catch{}
+}
 export function loadPaper(doc:Document){
  let id='seasalt',header='center';
  try{
@@ -63,7 +71,7 @@ export function loadPaper(doc:Document){
   id=storage?.getItem(key+'.paper')||originalPaper[inks.indexOf(storage?.getItem(key)||'')]||id;
   header=storage?.getItem(key+'.header.v2')||header;
  }catch{}
- doc.documentElement.dataset.fufuHeader=header;
+ setHeaderLayout(doc,header,false);
  setPaper(doc,id,false);
 }
 export function clearPaper(doc:Document){
@@ -119,7 +127,7 @@ export function paintBrush(value:string,choice:string){
 
 // Reuse the exported SVG paths. Only the stationery colours change, never
 // portraits, character markup, or the warm colours in the kitten paintings.
-export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'|'quietframe'|'inkframe'|'chalk'|'line'){
+export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'|'quietframe'|'inkframe'|'chalk'|'line'|'curl'|'matte'|'write'){
  const src=raw.match(/^url\(["']?data:image\/svg\+xml;base64,([\w+/=]+)["']?\)$/)?.[1];
  if(!src||src.length>12000||!Object.hasOwn(papers,id))return '';
  const {paper,accent,base}=papers[id];
@@ -132,7 +140,7 @@ export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'|'q
  // and frame corners, rather than borrowing a blue line on plum paper.
  const stationery=part==='looseleaf'||part==='punch'||part==='strip';
  if(!stationery && originalPaper[base]===id)return '';
- const strength=part==='chalk' ? .54 : part==='looseleaf' ? .49 : part==='line' ? .83 : base===4 ? .76 : .94;
+ const strength=part==='chalk'||part==='curl' ? .54 : part==='looseleaf' ? .49 : part==='line' ? .83 : base===4 ? .76 : .94;
  const colors=part==='punch'?[shade(.30),paper,base===4?paper:'#ffffff',shade(.35)]:[shade(strength)];
  try{
   const svg=atob(src);
@@ -147,6 +155,33 @@ export function noteArt(raw:string,id:string,part:'punch'|'looseleaf'|'strip'|'q
   if(!slots.length||slots.length>colors.length)return '';
   const painted=svg.replace(/#[\da-f]{6}\b/gi,c=>colors[slots.indexOf(c)]);
   return 'url("data:image/svg+xml;base64,'+btoa(painted)+'")';
+ }catch{return ''}
+}
+
+// The first five papers include matching outlines. Their extra variants
+// share those paths, but never their blue, pink or green stroke colours.
+// Restrict replacements to opaque SVG paint attributes, preserving the
+// cream paper, golden stars, clip paths and all raster illustrations.
+export function accentArt(raw:string,id:string){
+ const src=raw.match(/^url\(["']?data:image\/svg\+xml;base64,([\w+/=]+)["']?\)$/)?.[1];
+ if(!src||src.length>12000||!Object.hasOwn(papers,id))return '';
+ const {base,ink,paper,accent}=papers[id];
+ if(originalPaper[base]===id)return '';
+ try{
+  const input=atob(src);
+  const tinted=input.replace(/((?:stroke|fill|stop-color)=["'])#([a-f0-9]{6})(?=["'])/gi,(all,key,hex)=>{
+   const [r,g,b]=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
+   if(r>g && g>b && base!==4)return all;
+   if(r>230 && g>180 && b<170)return all;
+   const light=(r+g+b)/765;
+   const level=base===4?1-light:light;
+   const weight=Math.min(1,Math.max(0,(level-.4)/.58));
+   const color=level<.32?ink:accent;
+   const out=[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*(1-weight)+
+     parseInt(paper.slice(i,i+2),16)*weight).toString(16).padStart(2,'0')).join('');
+   return key+'#'+out;
+  });
+  return input===tinted?'':'url("data:image/svg+xml;base64,'+btoa(tinted)+'")';
  }catch{return ''}
 }
 

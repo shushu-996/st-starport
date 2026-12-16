@@ -1,3 +1,5 @@
+import { MenuHead, MenuOpt } from '../MenuOption';
+export { MenuHead, MenuOpt } from '../MenuOption';
 import { SearchField } from '../SearchField';
 import { ApiSearch } from './ApiV5Parts';
 /**
@@ -182,17 +184,6 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
   );
 }
 
-export function MenuOpt({ title, sub, lead, wideLead, trail, selected, disabled, onPick }: { title: ComponentChildren; sub?: string; lead?: string; wideLead?: boolean; trail?: ComponentChildren; selected?: boolean; disabled?: boolean; onPick: () => void }) {
-  return (
-    <button type="button" role="option" aria-selected={!!selected} aria-disabled={disabled || undefined} disabled={disabled} class={`stn-menu-opt ${selected ? 'cur' : ''}`} onClick={onPick}>
-      <span class="stn-menu-tick">{selected && <i class="fa-solid fa-check" aria-hidden="true" />}</span>
-      {lead && <img class={`stn-pick-lead ${wideLead ? 'wide' : ''}`} src={lead} alt="" />}
-      <span class="stn-menu-t">{title}{sub && <small>{sub}</small>}</span>
-      {trail}
-    </button>
-  );
-}
-export const MenuHead = ({ children }: { children: ComponentChildren }) => <div class="stn-menu-head">{children}</div>;
 const MenuLine = () => <div class="stn-menu-line" />;
 /** 菜单里的一个动作（不是选项）：左边灰色图标。 */
 export function MenuAct({ icon, title, sub, onPick }: { icon: string; title: string; sub?: string; onPick: () => void }) {

@@ -1,0 +1,66 @@
+/* The portal uses the same menu, options, search and paper hooks as PickRow.
+   A modal dialog can sit above an existing editor without changing its parent. */
+html body dialog.stn-choice-dialog.stn-menu-portal[open] {
+  position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;
+  margin:0;padding:0;border:0;background:transparent!important;box-shadow:none;
+  overflow:hidden;box-sizing:border-box;pointer-events:auto;text-shadow:none;
+}
+dialog.stn-choice-dialog::backdrop{background:rgba(18,19,23,.32)}
+dialog.stn-choice-dialog.is-anchored::backdrop{background:transparent}
+dialog.stn-choice-dialog.stn-menu-portal .stn-menu{
+  position:absolute;box-sizing:border-box;
+  bottom:calc(100dvh - var(--stn-picker-top,0px) - var(--stn-picker-height,100dvh));
+  max-height:min(76dvh,calc(var(--stn-picker-height,100dvh) - 12px));
+  width:min(100%,560px);margin-inline:auto;
+  background:var(--page-paper,var(--stnd-bg1,#1e1e21));color:var(--page-ink,var(--t1));
+  border:1px solid var(--page-rule,var(--hair));box-shadow:0 4px 16px #13172228;
+}
+dialog.stn-choice-dialog.is-anchored.stn-menu-portal .stn-menu{
+  inset:var(--list-y,8px) auto auto var(--list-x,8px);width:min(352px,calc(100vw - 16px));
+  max-height:min(440px,calc(100dvh - 16px));border-radius:13px;
+}
+dialog.stn-choice-dialog .stn-menu-title{gap:12px;flex:none;min-width:0}
+dialog.stn-choice-dialog .stn-menu-title b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+dialog.stn-choice-dialog .stn-menu-title button{font-size:21px;flex:none;width:34px;height:34px}
+dialog.stn-choice-dialog .stn-menu-opt{font-family:inherit;min-height:42px}
+dialog.stn-choice-dialog .stn-menu-opt:focus-visible{outline:1px dashed currentColor;outline-offset:-3px}
+dialog.stn-choice-dialog .stn-menu-opt:disabled{opacity:.56}
+dialog.stn-choice-dialog .stn-menu-scroll{scrollbar-width:thin}
+dialog.stn-choice-dialog .stm-api-v5-search{
+  flex:none;--api-soft:var(--stnd-bg3,var(--g3));--api-muted:var(--t2);--api-text:var(--t1);
+}
+@media(max-width:1440px){
+ html[data-stn-template=paper] body.stn-shell.stn-compact{
+  & :is(.stn-scope,.stn-menu,.drawer-content,.popup,.st-ps-window,#stm_pw_wardrobe_modal) select{
+   color-scheme:var(--stn-scheme,light)!important;
+   & :is(option,optgroup){background:var(--page-base)!important;color:var(--page-ink)!important;text-shadow:none}
+   & option:disabled{color:var(--page-faint)!important}
+   & option:checked{color:var(--page-accent)!important;background:var(--page-soft)!important}
+  }
+  /* Existing Select2 widgets manage remote queries and chips themselves.
+     Their result portal is mounted on body outside the settings drawer. */
+  & :is(#top-settings-holder .drawer-content,.popup,.stn-scope) .select2-container .select2-selection,
+  & > .select2-container--open .select2-dropdown{
+   background:var(--page-paper)!important;color:var(--page-ink)!important;
+   font-family:var(--page-type)!important;text-shadow:none!important;
+   border:1px solid var(--page-rule)!important;box-shadow:none!important;
+  }
+  & :is(#top-settings-holder .drawer-content,.popup,.stn-scope) .select2-container .select2-selection__choice{
+   background:var(--page-field)!important;color:var(--page-ink)!important;border-color:var(--page-rule)!important;
+  }
+  & > .select2-container--open .select2-dropdown{
+   & :is(.select2-results__option,.select2-search__field,.select2-search){
+    background:transparent!important;color:var(--page-ink)!important;text-shadow:none!important;
+    font-family:inherit!important;
+   }
+   & .select2-results__option[aria-disabled=true]{opacity:.55}
+   & .select2-results__option:is(.select2-results__option--highlighted,[aria-selected=true]){
+    background:var(--page-highlight)!important;color:var(--page-accent)!important;
+   }
+   & .select2-search__field{border:1px dashed var(--page-rule)!important;border-radius:10px}
+  }
+  & dialog.stn-choice-dialog .stn-menu{background:var(--page-paper)!important}
+  & dialog.stn-choice-dialog .stn-menu-opt.cur{color:var(--page-accent)!important;background:none!important}
+  & dialog.stn-choice-dialog .stn-menu-opt.cur .stn-menu-t{flex:0 1 auto;background:var(--page-highlight);padding-bottom:4px}
+ }
+}

@@ -18,6 +18,38 @@
   --ff-field:color-mix(in srgb,var(--ff-sheet-color) 97.5%,var(--accent-pen));
   --ff-edge:color-mix(in srgb,var(--accent-pen) 31%,transparent);
   --ff-button:var(--accent-pen);
+  --fink-c0d7ff4d:var(--page-field);--fink-d2e0ff6b:var(--page-field);
+  --fink-ccdefb65:var(--page-field);--fink-d5dffa69:var(--page-field);
+  --fink-fffbf7:var(--ff-sheet-color);--fink-fffaf3:var(--ff-sheet-color);--fink-fffaf4:var(--ff-sheet-color);
+  --fink-65779696:var(--ff-edge);--fink-97a8c690:var(--ff-edge);
+  --fink-7693b77a:var(--ff-edge);--fink-7793ba8c:var(--ff-edge);
+  /* Old packages generate --fink-<source hex> on html for five drawing
+     palettes. Bind the text and rule aliases here, before each panel resolves
+     its own --ink. This keeps artwork selection independent of text colour. */
+  --fink-21365c:var(--ff-ink);--fink-1e3358:var(--ff-ink);--fink-203759:var(--ff-ink);
+  --fink-263c5e:var(--ff-ink);--fink-375780:var(--ff-ink);--fink-405878:var(--ff-ink);
+  --fink-364d72:var(--ff-ink);--fink-415975:var(--ff-ink);--fink-374f70:var(--ff-ink);
+  --fink-647794:var(--ff-muted);--fink-394e70:var(--ff-muted);--fink-617596:var(--ff-muted);
+  --fink-516380:var(--ff-muted);--fink-4b6587:var(--ff-muted);--fink-475f80:var(--ff-muted);
+  --fink-7b92b3:var(--ff-muted);--fink-546e96:var(--ff-muted);--fink-395376:var(--ff-muted);
+  --fink-425976:var(--ff-muted);--fink-395782:var(--ff-muted);--fink-425f83:var(--ff-muted);
+  --fink-476387:var(--ff-muted);--fink-46638d:var(--ff-muted);--fink-49648c:var(--ff-muted);
+  --fink-536886:var(--ff-muted);--fink-405572:var(--ff-muted);--fink-415c80:var(--ff-muted);
+  --fink-577292:var(--ff-muted);--fink-435879:var(--ff-muted);
+  --fink-32649e:var(--accent-pen);--fink-3767a0:var(--accent-pen);--fink-255f9a:var(--accent-pen);
+  --fink-2f5583:var(--accent-pen);--fink-315f99:var(--accent-pen);--fink-416599:var(--accent-pen);
+  --fink-396eb0:var(--accent-pen);--fink-44638d:var(--accent-pen);--fink-174b83:var(--accent-pen);
+  --fink-38649b:var(--accent-pen);--fink-3467a2:var(--accent-pen);--fink-386799:var(--accent-pen);
+  --fink-2c5991:var(--accent-pen);--fink-365e91:var(--accent-pen);--fink-2d5b95:var(--accent-pen);
+  --fink-326cb0:var(--accent-pen);--fink-3568a3:var(--accent-pen);--fink-426299:var(--accent-pen);
+  --fink-386ca7:var(--accent-pen);--fink-356397:var(--accent-pen);--fink-467db8:var(--accent-pen);
+  --fink-8aa3c5:var(--soft-pen);--fink-7290b8:var(--soft-pen);--fink-7595bb:var(--soft-pen);
+  --fink-7797c3:var(--soft-pen);--fink-728bb1:var(--soft-pen);--fink-56739a:var(--soft-pen);
+  --fink-9bb1cf:var(--soft-pen);--fink-90a9c7:var(--soft-pen);--fink-8ca1c2:var(--soft-pen);
+  --fink-879bbc:var(--soft-pen);--fink-a8b7cc:var(--soft-pen);--fink-50678d:var(--soft-pen);
+  --fink-485b76:var(--soft-pen);--fink-687899:var(--soft-pen);--fink-526788:var(--soft-pen);
+  --fink-5a6b87:var(--soft-pen);--fink-586d8d:var(--soft-pen);--fink-8198b8:var(--soft-pen);
+  --fink-7890b4:var(--soft-pen);
   --stn-paper:var(--ff-page);
   --stn-search-frame:var(--ff-paper-search);
   --stn-search-lens:var(--ff-paper-lens);
@@ -59,8 +91,12 @@
   & .stm-shop .stm-shop-title{color:var(--ff-ink)!important}
   & .stm-shop small{color:var(--ff-muted)!important}
   & .stm-api-v5-live{gap:7px}
-  & .stm-api-v5-live .stm-api-v5-plug{width:31px;height:31px;background:var(--fv-i1) center/contain no-repeat}
-  & .stm-api-v5-live .stm-api-v5-plug svg{visibility:hidden}
+  & .stm-api-v5-plug{
+   width:31px;height:31px;border-radius:0;background:var(--fv-i1) center/contain no-repeat!important;
+   & :is(svg,i){visibility:hidden}
+  }
+  & .stm-api-v5-mvu-status::before,& .sp-v-badge::before{background:var(--ff-paper-paw) center/contain no-repeat;width:13px;height:13px;border-radius:0}
+  & .stm-api-v5-mvu-status.is-running::before{background-image:var(--fv-chatIcon)}
   & .stm-api-v5-live .stm-api-v5-info{min-width:0;flex:1}
   & .stm-api-v5-live .stm-api-v5-info small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   & .stm-api-v5-actions>button:not(.primary,.danger){padding-inline:6px}
@@ -203,10 +239,10 @@
    border-bottom:0!important;
    --action-size:clamp(32px,10vw,38px);
    display:flex;align-items:center;gap:1px!important;padding-inline:6px!important;
-   & .stm-masthead-btn[data-stn-hub=chat]::before{display:none!important}
+   & .stm-masthead-btn[data-stn-hub=chat]{gap:4px;padding:0;--stn-icon-size:clamp(23px,7vw,29px)}
+   & .stm-masthead-caret{flex:none}
    & .stn-titlebar-title{flex:1;min-width:0;margin:0}
    & .stn-titlebar-text{min-width:0}
-   & .stm-masthead-btn b{font-size:clamp(16px,5vw,19px)!important;line-height:1.25}
    &>.ff-pen-slot:not(:empty),& .ff-pen-slot button.ff-personalize,&>:is(.stn-titlebar-back,.stn-titlebar-btn,.stn-titlebar-x){
     display:inline-flex!important;flex:0 0 var(--action-size);width:var(--action-size)!important;height:38px!important;
     align-items:center;justify-content:center;box-sizing:border-box;line-height:1;
@@ -256,7 +292,9 @@
   & :is(.ff-filter-summary button,.stn-hcard-tag,.stn-hcard-pill,.ff-menu .ff-field,dialog.ff-choices[open] input){
    background:var(--ff-field-paper)!important;color:var(--ff-ink)!important;
   }
-  & :is(.stm-current.is-root,.stn-left,.stn-home-gallery){--paper:var(--ff-page)!important}
+  & :is(.stm-current,.stn-left,.stn-home-gallery,.stn-nav-phone,.ff-menu,.ff-choices){
+   --ink:var(--ff-ink)!important;--paper:var(--ff-page)!important
+  }
   & .stn-left.stm-left-sidebar{
    /* Anchor header and footer outside the scroller, including after the
       mobile address bar or keyboard changes only the visual viewport. */
@@ -283,7 +321,14 @@
    background:var(--ff-field-paper)!important;color:var(--ff-ink)!important;border-color:var(--soft-pen)!important;
   }
  }
- html[data-stm-fufu][data-fufu-paper=twilight] body.stn-shell.stn-compact{
+ html[data-stm-fufu][data-fufu-paper=twilight]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+  & :is(.stn-left.stm-left-sidebar .stn-left-foot>.stn-foot-btn,.stm-gacha-chip,.ff-mini-link,
+      .ff-shelf-foot button,.stm-current-bottom nav>button,.stm-current-acts button){
+   --ink:var(--ff-ink)!important;color:var(--ff-ink)!important
+  }
+  & :is(.stn-left.stm-left-sidebar .stn-left-foot>.stn-foot-btn:first-child,.ff-shelf-foot button:first-child,.stm-current-bottom nav>button[aria-current=page]){
+   color:var(--accent-pen)!important
+  }
   & :is(.stm-current-bottom nav,.ff-mini-strip,.stm-ext-pill-strip)::before{
    background:var(--ff-stock),linear-gradient(transparent 20%,#50335e88 40% 88%,transparent);
   }
@@ -292,6 +337,20 @@
 
 @media(max-width:1440px){
  html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+  & .stn-titlebar .stm-masthead-btn[data-stn-hub] b.stm-masthead-compact{
+   font-size:16px!important;line-height:1.25!important;letter-spacing:.015em!important;white-space:nowrap;
+  }
+  & dialog.ff-choices[open]{
+   & .ff-available button{
+    background:var(--page-control)!important;color:var(--page-ink)!important;
+    border:1px dashed var(--page-dash)!important;border-radius:9px!important;font-weight:400!important;
+   }
+   & .ff-zones button[aria-pressed=true]{
+    background:var(--page-tab-mark)!important;color:var(--page-ink)!important;box-shadow:none!important
+   }
+   & .ff-choice-scroll input[type=search]{background:var(--page-search)!important;color:var(--page-ink)!important}
+   & .ff-choice-scroll input::placeholder{color:var(--page-sub)!important}
+  }
   & .stm-current-home [data-pick-key="对话模型"]>.stn-pick-icon{--row-art:var(--fv-i1)!important}
   & .stn-panel.stm-current.is-root>.stm-current-bottom nav{
    background:none!important;position:relative;isolation:isolate;

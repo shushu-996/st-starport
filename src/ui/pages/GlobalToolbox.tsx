@@ -1,6 +1,6 @@
 import { ThemeShop } from './ThemeShop';
 import { openCurrent, resetCurrent } from '../current/navigation';
-import { fufuReady, paperId,setPaper } from '../../look/fufuPalette';
+import { fufuReady, headerLayout, headerLayouts, setHeaderLayout, paperId,setPaper } from '../../look/fufuPalette';
 import { customPaperLayout, fufuActive, policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
 import { floorOn, setFloorOn, timestampsOn, setTimestampsOn, timerOn, setTimerOn, tokensOn, setTokensOn, usageTick } from '../../tools/flow/usage';
@@ -2146,6 +2146,13 @@ function LooksPage() {
               <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'使用第三方主题时生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
             </section>
+            {fufuReady.value && <label class="stn-frow">
+              <span class="stn-frow-k">聊天顶栏排版</span>
+              <select class="text_pole stn-select" aria-label="聊天顶栏排版" value={headerLayout.value}
+                onChange={e=>setHeaderLayout(document,e.currentTarget.value)}>
+                {Object.entries(headerLayouts).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>}
             <div class="stm-rsp-scope-seg">{['大头像','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
             {appearance==='大头像'?<BigAvatarStudioCard/>:<ThoughtPicker/>}
           </>}

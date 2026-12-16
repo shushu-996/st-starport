@@ -27,3 +27,17 @@ export function SearchField({ value, onSearch, inputRef, ...attrs }: Props) {
       else commit(e.currentTarget.value);
     }} />;
 }
+
+export function ApiSearch({ value, onChange, placeholder, disabled = false }: {
+  value: string; onChange: (value: string) => void; placeholder: string; disabled?: boolean;
+}) {
+  return (
+    <label data-stn-part="search-box" class="stm-api-v5-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4.5 4.5" />
+      </svg>
+      <SearchField type="search" aria-label={placeholder} placeholder={placeholder} value={value}
+        disabled={disabled} onSearch={onChange} />
+    </label>
+  );
+}

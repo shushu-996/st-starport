@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.248.js",
-  "css": "dist/style-3.5.11-test.248.css",
+  "js": "dist/entry-3.5.11-test.249.js",
+  "css": "dist/style-3.5.11-test.249.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.248",
+  "version": "3.5.11-test.249",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙统一星忆、预设、世界书、抽卡和酒馆聊天工具的纸纹与选中标记。修复历史条黑底、键盘弹出后芙芙消失、左栏留白和侧栏图标。书架换成长卡和新插画，正文可调字号。聊天头像始终按需加载高清原图。"
+  "stn_whats_new": "星港单选下拉统一使用星港菜单，长列表可搜索。芙芙修正拿铁等配色串色、加粗字形、思维链选中线和当前对话图标。左右栏自选精简，左栏大图标与纸带自动去重，聊天顶栏排版移至主题美化的布局设置。"
 }
