@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.303.js",
-  "css": "dist/style-3.6.0-test.303.css",
+  "js": "dist/entry-3.6.0-test.304.js",
+  "css": "dist/style-3.6.0-test.304.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.303",
+  "version": "3.6.0-test.304",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "合入上游 3.6.7，点输入框旁的键盘可搜索、收藏回复，使用输入助手或发图片。快捷回复弹窗、分段选择和编辑控件沿用当前主题。样式调整支持分区折叠与本机记忆。芙芙统一文字操作的悬停和按下反馈，移除额外亮底。"
+  "stn_whats_new": "快捷回复分组可点标题独立开合，支持全部展开或收起，按分组名在本机记忆。搜索和收藏会临时展开匹配项，退出筛选后恢复原来的开合状态。"
 }

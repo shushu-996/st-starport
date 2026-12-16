@@ -985,11 +985,39 @@ def check_composer(tab, photo):
     if tab.evaluate('lab.paper()'):
         assert tabs.locator('button.on').evaluate('e=>getComputedStyle(e).backgroundImage!=="none"')
         assert tabs.locator('button:not(.on)').evaluate_all("es=>es.every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')")
-    dialog.get_by_role('button',name='收藏继续',exact=True).click()
+    def action(label):
+        dialog.get_by_role('button', name=label, exact=True).click()
+    def opened():
+        return dialog.locator('details[open] > summary .stn-card-section-title').all_text_contents()
+    def group(label):
+        return dialog.locator('details > summary').filter(has_text=label)
+    action('全部收起')
+    assert opened()==[]
+    action('全部展开')
+    assert opened()==['日常对话','场景']
+    group('场景').click()
+    assert opened()==['日常对话']
+    action('收藏继续')
     dialog.get_by_role('button',name='取消收藏继续',exact=True).wait_for()
     tab.screenshot(path=photo('-qr'))
-    dialog.get_by_role('button',name='收藏',exact=True).click()
-    assert dialog.locator('.stn-composer-grid>div').count()==1
+    action('关闭')
+    entry.click()
+    dialog.locator('details').first.wait_for()
+    assert opened()==['日常对话'], '重新打开后分组开合状态改变'
+    field=dialog.get_by_placeholder('搜索回复或分组')
+    field.fill('时间推进')
+    dialog.get_by_role('button',name='时间推进',exact=True).wait_for()
+    assert opened()==['场景']
+    action('全部收起')
+    field.fill('')
+    assert opened()==['日常对话']
+    action('全部收起')
+    action('收藏')
+    assert dialog.locator('.stn-composer-grid>div').count()==1 and opened()==['日常对话']
+    action('收藏')
+    assert opened()==[], '退出收藏后应恢复原来的分组状态'
+    group('场景').press('Enter')
+    assert opened()==['场景']
     dialog.get_by_role('button',name='输入助手',exact=True).click()
     dialog.get_by_role('button',name='新增短语',exact=True).wait_for()
     tab.screenshot(path=photo('-input'))

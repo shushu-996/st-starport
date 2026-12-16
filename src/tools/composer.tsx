@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { ctx, settings, saveSettings, toast } from '../st/st';
 import { collectReplies, defaultComposer, insertion, type KeyItem, type Reply } from '../core/composer';
 import { ApiDialog, ApiSearch } from '../ui/pages/ApiV5Parts';
+import { AppearanceFold, AppearanceFoldActions } from '../ui/pages/AppearanceFold';
 import { Section } from '../ui/pages/parts';
 import { CheckRow, SegmentChoices } from '../ui/common';
 import './composer.css';
@@ -117,6 +118,7 @@ function Composer({ initial }: { initial: Tab }) {
   const replies = tab === '输入助手' ? [] : collectReplies(window as Parameters<typeof collectReplies>[0],
     id => c.eventSource.emit(id), c.extensionSettings.LittleWhiteBox);
   const groups = [...new Set([...p.order, ...replies.map(r => r.group)])].filter(g => replies.some(r => r.group === g));
+  const filtering = onlyStars || !!query.trim();
   const shown = replies.filter(r => !p.hiddenGroups.includes(r.group) && (!onlyStars || p.favorites.includes(r.id))
     && (r.group + ' ' + r.label).toLowerCase().includes(query.trim().toLowerCase()));
   function toggle(list: string[], id: string) {
@@ -145,18 +147,20 @@ function Composer({ initial }: { initial: Tab }) {
       onClick={() => { close(); openImagePicker(); }}>
       <i class="fa-solid fa-image" aria-hidden="true" /> 发图片
     </button>}>
-    <div class="stn-composer">
+    <div class="stn-composer" data-fold-scope="replies">
       <SegmentChoices label="输入与快捷回复分类" options={tabs} value={tab} onSelect={setTab}/>
       {tab === '快捷回复' && <>
         <div class="stn-composer-line">
           <ApiSearch value={query} onChange={search} placeholder="搜索回复或分组" />
           <button class={'stm-pill' + (onlyStars ? ' active' : '')} data-stn-action="choice" aria-pressed={onlyStars} onClick={() => filterStars(!onlyStars)}>收藏</button>
         </div>
+        {shown.length > 0 && <AppearanceFoldActions/>}
         {!shown.length && <Section title={query ? '没有匹配的回复' : onlyStars ? '还没有收藏' : '暂无可用回复'}
           hint={onlyStars ? '点击回复旁的星标即可收藏。' : '检查分组显示设置，或在酒馆启用快捷回复集。'}>{null}</Section>}
         {groups.map(g => {
           const rows = shown.filter(r => r.group === g).sort((a,b) => Number(p.favorites.includes(b.id)) - Number(p.favorites.includes(a.id)));
-          return rows.length > 0 && <Section key={g} title={g} tag={<small> · {rows.length} 项</small>}>
+          return rows.length > 0 && <AppearanceFold key={g} id={'qr:' + g}
+            title={g} summary={rows.length + ' 项'} temporary={filtering}>
             <div class="stn-composer-grid">{rows.map(r => {
               const star = p.favorites.includes(r.id);
               return <div key={r.id}>
@@ -165,7 +169,7 @@ function Composer({ initial }: { initial: Tab }) {
                  aria-pressed={star} onClick={() => toggle(p.favorites, r.id)}>{star ? '★' : '☆'}</button>
               </div>;
             })}</div>
-          </Section>;
+          </AppearanceFold>;
         })}
       </>}
       {tab === '输入助手' && <>
