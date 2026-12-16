@@ -1,6 +1,6 @@
 // Offline review aid. Score painted controls against the actual ink/paper
 // distance. Never export text, images, inline styles or account data.
-() => {
+(wideOnly=false) => {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -26,7 +26,11 @@
     if(cs.visibility!=='visible'||Number(cs.opacity)===0)continue;
     const c=rgba(cs.backgroundColor);
     const tint=Math.round(distance(c)*100/range);
-    if(tint<=5)continue;
+    if(wideOnly){
+      // Opaque fills close to the paper colour can still erase all of its grain.
+      if(c[3]<230 || cs.backgroundImage!=='none' || b.width<Math.min(275,innerWidth*.6) ||
+         b.height<18 || !e.closest('.stn-sheet-body,.stn-panel,.stm-drawer-sheet'))continue;
+    }else if(tint<=5)continue;
     const surface=key(e.parentElement)+' > '+key(e);
     const record={surface,size:[e.offsetWidth,e.offsetHeight],tint,color:c,
       state:e.getAttribute('aria-pressed')||e.getAttribute('aria-selected')||e.getAttribute('aria-expanded')||'',

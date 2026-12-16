@@ -92,6 +92,16 @@ function ConnTab({ mobile }: { mobile: boolean }) {
   const endpoint = buildOpenAiSpeechEndpointUrl(cfg.apiUrl);
   const activePreset = TTS_ENDPOINT_PRESETS.find(p => endpoint === buildOpenAiSpeechEndpointUrl(p.apiUrl));
 
+  const audition = voice ? (
+    <div class="stm-voice-actions stm-voice-audition">
+      <button type="button" class="stn-btn stn-btn-primary" aria-label={'试听 · ' + voice.name}
+        onClick={() => void auditionTtsVoice(voice.id)}>
+        <i class="fa-solid fa-play" aria-hidden="true" /> 试听
+      </button>
+      <span>{voice.name}</span>
+    </div>
+  ) : <small class="stn-muted">{unavailableVoiceText(catalog)}</small>;
+
   const formatField = (
     <label class="stn-field">
       <span class="stn-field-head"><span class="stn-field-label">音频格式</span></span>
@@ -186,13 +196,7 @@ function ConnTab({ mobile }: { mobile: boolean }) {
       </label>
 
       </StudioFold>
-      {!mobile && (
-        <div class="stm-voice-actions">
-          {voice ? <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void auditionTtsVoice(voice.id); }}>
-            <i class="fa-solid fa-play" aria-hidden="true" /> 试听 · {voice.name}
-          </button> : <small class="stn-muted">{unavailableVoiceText(catalog)}</small>}
-        </div>
-      )}
+      {!mobile && audition}
     </Section>
   );
 
@@ -222,9 +226,7 @@ function ConnTab({ mobile }: { mobile: boolean }) {
         {cfg.provider === 'browser' && (
           <>
             <p class="stn-muted">{catalog.hint}</p>
-            {voice ? <button type="button" class="stn-btn stn-btn-primary" onClick={() => void auditionTtsVoice(voice.id)}>
-              试听 · {voice.name}
-            </button> : <small class="stn-muted">{unavailableVoiceText(catalog)}</small>}
+            {audition}
           </>
         )}
       </Section>

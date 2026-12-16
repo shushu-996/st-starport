@@ -357,9 +357,18 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       &::before,&::after{
         content:"";grid-area:1/1/2/-1;align-self:end;pointer-events:none
       }
-      &::before{height:clamp(36px,3.2cqw,62px);background:url('./fufuBookEdge.svg') center/100% 100% no-repeat}
+      /* Keep the fold at book scale. Only the thin page edges extend on a panoramic display. */
+      &::before{
+        --spread:min(100%,1360px);
+        --wing:max(0px,calc((100% - 1260px) / 2));
+        --leaves:linear-gradient(transparent 45%,#bf885881 47%,#fff2df 49% 53%,#ba85577d 54% 56%,#fff4e7 57% 60%,#a5724980 61% 63%,#cc9b6930 65%,transparent 76%);
+        height:clamp(34px,4cqw,55px);
+        background:url('./fufuBookEdge.svg') center/var(--spread) 100% no-repeat,
+          var(--leaves) left center/var(--wing) 100% no-repeat,var(--leaves) right center/var(--wing) 100% no-repeat;
+        mask-image:linear-gradient(to right,transparent,#000 3%,#000 97%,transparent)
+      }
       &::after{
-        width:clamp(26px,2.35cqw,44px);aspect-ratio:44/45;justify-self:center;translate:0 48%;
+        width:clamp(26px,2.35cqw,40px);aspect-ratio:44/45;justify-self:center;translate:0 35%;
         background:url('./fufuBookmark.svg') center/contain no-repeat
       }
     }

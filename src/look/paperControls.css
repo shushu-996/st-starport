@@ -369,3 +369,12 @@
    & .stm-fate-chip:focus-visible{outline:1px dashed var(--page-accent);outline-offset:-2px}
   }
  }
+
+html[data-stn-template=paper] body.stn-shell.stn-paper-desktop {
+  & .stm-mem-root .mem-no-chat,& .stm-wish-page .stm-wish-compose {
+    background:var(--page-wash)!important;border:1px solid var(--page-rule);
+    border-image:var(--page-outline);box-shadow:none
+  }
+  & .stm-mem-root .mem-no-chat .mem-cover {background:none!important}
+  & .stm-wish-compose .stm-wish-submit-bar .stm-wish-submit-btn {padding-inline:1.25em!important}
+}

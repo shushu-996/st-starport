@@ -40,7 +40,7 @@
    }
   }
   & :is([data-stn-part=segments],.stm-ft-tabs,.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.sp-director-tabs,
-    .stm-sub-tabs,.stm-vibe-groups,.sp-backends,.sp-vibe-search [role=group]){
+    .stm-sub-tabs,.stm-vibe-groups,.sp-backends,.stm-backend-segbar,.stm-studio-segbar,.stm-prompt-mod-seg,.sp-vibe-search [role=group]){
    background:none!important;box-shadow:none!important;
    &>button:not(.danger,[role=switch]){
     color:var(--page-sub);background:none;box-shadow:none;border-color:transparent
@@ -117,6 +117,19 @@
    background:var(--page-control)!important;border:1px solid var(--page-rule)!important;
    border-image:var(--page-outline)!important;box-shadow:none!important;border-radius:11px;
   }
+  /* Shared by settings, both studios and any sheet using the same folds. */
+  & :is(.stn-sheet-body,.stn-panel,.stm-drawer-sheet) :is(
+    details.stm-fold,.stm-field-box,.stm-nai-quota-card,.stm-wish-hist-row,
+    .stm-illust-top-bar:has(>.stm-illust-top-row),.stm-guide-step:not(.is-current,.is-warn),
+    .stm-voice-preset-row .stm-quick-pill:not(.on,.active),.stm-top-mode-pick){
+   background:var(--page-control)!important;
+   border-color:var(--page-rule);box-shadow:none
+  }
+  & details.stm-fold>summary:hover,& .stm-guide-step:not(.is-current):hover{
+   background:var(--page-field)!important;color:var(--page-accent)
+  }
+  & details.stm-fold[open]>summary{border-bottom:1px dashed var(--page-rule)}
+  & .stm-backend-segbar{border:0;border-bottom:1px dashed var(--page-rule);border-radius:0}
   & .stm-voice-studio .sp-v-connection{
    & .stn-card-section:not(.stn-subsec){
     padding:8px 0!important;border:0!important;border-image:none!important;background:none!important;

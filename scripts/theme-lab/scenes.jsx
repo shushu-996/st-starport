@@ -233,6 +233,17 @@ window.lab = {
     const tools=draw||['left','shelf','chat','right','rail'].includes(key);
     homeActive.value=draw||key==='shelf';
     c.characterId=homeActive.value?undefined:0;
+    if(detail==='voice-system'){
+      settings().tts={...settings().tts,provider:'browser'};
+      Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[
+        {name:'Microsoft Huihui - Chinese (Simplified, PRC)',voiceURI:'example',lang:'zh-CN',localService:true,default:true}
+      ]}});
+    }
+    if(detail==='mem-empty')c.getCurrentChatId=()=>'';
+    if(key==='wishes')localStorage.setItem('stn-wish-history-v1',JSON.stringify([
+      {id:'a',category:'bug',title:'希望世界书支持按标签批量开关',imageCount:2,createdAt:new Date().toISOString()},
+      {id:'b',category:'wish',title:'为角色书架添加快捷筛选',imageCount:0,createdAt:new Date(Date.now()-86400000).toISOString()}
+    ]));
     if(key==='memory'||detail==='mem-dock') {
       const people=['林彻','贺明舒','沈知夏','陆屿','林澄'];
       const facts=['旧船坞里有一张最早的地图','灯塔每晚七点准时亮灯','退潮可步行过海'];

@@ -73,7 +73,7 @@ body.stn-shell:not(.stn-compact) {
     & .stm-rsp-scope-seg button {font-size:var(--desk-tool)!important}
   }
   /* The preset and character pickers share the same row component. Preserve
-     keyboard order and the full-width paging button below the last row. */
+     keyboard order and a separate paging row after the last result. */
   @container (min-width: 920px){
     & .stn-sheet-body .stn-page:has(>.stm-scope-tabs) .stn-card-section:has(>.stn-navrow + .stn-navrow){
       display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;row-gap:0;
@@ -90,5 +90,59 @@ body.stn-shell:not(.stn-compact) {
     & .stn-left-brand{gap:3px}
     & .stn-left-brand .stm-shell-ver{font-size:10px;padding-inline:3px}
     & .stn-left .stn-foot-btn{padding-inline:3px;white-space:nowrap}
+  }
+}
+
+/* Commands size to their label. Rows, tab tracks, pickers and toggles retain
+   their full hit areas. Scope to the shell's desktop layout, not viewport alone. */
+body.stn-shell:not(.stn-compact) {
+  & :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal)
+    button:is(.stn-btn,.stn-linkbtn,.stm-solid-btn,.stm-rsp-btn.primary,.sp-im-btn.primary,.st-ps-btn-pri,[data-stn-action=primary]):not([role=tab],[role=switch],.stn-navrow){
+    width:fit-content!important;max-width:min(100%,18em,400px)!important;flex:0 1 auto!important;
+    box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4;
+    height:auto;min-height:2em;justify-self:start;align-self:center
+  }
+  & .stn-card-section>button:is(.stn-btn,.stn-linkbtn){align-self:flex-start}
+  & :is(.stm-voice-studio,.stm-illust-studio) {
+    & .stm-studio-segbar,& .stm-backend-segbar {
+      display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px 14px;
+      &>button {flex:0 1 auto;min-width:0;max-width:100%;padding:.4em .7em;white-space:normal;height:auto;line-height:1.4}
+    }
+    & .stm-illust-master,& .stm-illust-pills {min-width:0;max-width:100%}
+    & .stm-illust-top-picks {min-width:0;max-width:100%}
+    & .stm-voice-audition {align-items:center;gap:.8em;min-width:0}
+    & .stm-voice-audition span {flex:1 1 12em;overflow-wrap:anywhere;font-size:var(--desk-tool)}
+    & .stm-voice-audition button.stn-btn-primary {padding:.4em 1.2em}
+    & .stm-fold>summary {flex-wrap:wrap;gap:6px 14px;height:auto}
+    & .stm-guide-step-text>small {white-space:normal;overflow-wrap:anywhere}
+  }
+  & .stm-wish-page {
+    width:100%;max-width:1040px;box-sizing:border-box;margin-inline:auto;
+    & .stm-wish-compose {max-width:none;margin:0;padding:16px 20px}
+    & .stm-wish-cats>button.stm-wish-cat-btn {height:auto!important;min-height:2.2em}
+    & .stm-wish-submit-bar {display:flex;flex-wrap:wrap;gap:12px}
+    & .stm-wish-submit-bar button {height:auto;min-height:2.3em;padding:.4em 1em}
+    & .stm-wish-textarea {min-height:clamp(190px,24vh,360px)}
+    & .stm-wish-hist-row {flex-direction:column;align-items:stretch;padding:.75em;gap:.4em}
+    & .stm-wish-hist-main {flex:none;align-items:baseline}
+    & .stm-wish-hist-main b {white-space:normal;overflow-wrap:anywhere}
+    & .stm-wish-drop-head {flex-wrap:wrap}
+  }
+  @container (min-width:940px){
+    & .stm-wish-page:has(.stm-wish-history){
+      display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start;
+      gap:clamp(18px,2cqw,36px);max-width:1580px;
+      &>.stm-wish-receipt,&>details {grid-column:1/-1}
+      &>.stn-card-section {min-width:0;margin:0}
+    }
+  }
+  & .stm-mem-root .mem-no-chat{
+    width:min(100%,680px);margin:clamp(20px,6vh,72px) auto;box-sizing:border-box;
+    padding:clamp(16px,3vw,36px);border:1px solid var(--hair);border-radius:18px;background:var(--g2);
+    & .mem-cover {align-items:center;text-align:center;background:none;padding:0;min-height:0}
+    & .mem-cover>svg {position:static;order:-1;width:154px;height:auto;z-index:auto;margin:0 0 12px}
+    & .mem-cover h2 {font-family:inherit;max-width:100%;font-size:calc(var(--desk-label) * 1.35)}
+    & .stn-empty {padding:10px 0 0;line-height:1.65;font-size:var(--desk-tool);text-wrap:balance}
+    & .stn-empty button {margin-top:8px}
   }
 }

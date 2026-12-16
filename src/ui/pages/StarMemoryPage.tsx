@@ -6009,7 +6009,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     </>;
 
   const archiveWorkspace = !chatKey ? (
-    <>
+    <div class="mem-no-chat">
       <div class="mem-cover"><MemoryOrbit /><small>当前剧情</small><h2>故事现场</h2></div>
       {guideManualOpen && (
         <MemoryWindow title="新手指南" close={closeGuideCard}>
@@ -6039,7 +6039,7 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
           )}
         </div>
       </Empty>
-    </>
+    </div>
   ) : !archive || archive.chatKey !== chatKey ? (
     <Empty>正在读取本存档的星忆数据…</Empty>
   ) : (

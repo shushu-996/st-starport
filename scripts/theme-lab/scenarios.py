@@ -6,12 +6,12 @@ HERE=Path(__file__).resolve().parent
 MODULES = 'looks regex models cards writer illust voice notebook wishes settings backup scripts plugins memory personas presets worlds'.split()
 DRAW = ['gacha','solo','pairing','rules']
 SAVES = ['saves','save-menu','backups','merge']
-MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus mem-thread '
+MEMORY = ('mem-empty mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus mem-thread '
           'mem-manage mem-dream mem-exclude mem-config mem-model mem-advanced mem-prompts mem-filter '
           'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
 STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
-        'voice-model':'voice','paint-library':'illust','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
+        'voice-system':'voice','voice-model':'voice','paint-library':'illust','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
         'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex','regex-presets':'regex','regex-cards':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
 CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
@@ -36,7 +36,7 @@ def memory_scene(tab,page):
         tab.locator('button.mem-begin').first.click()
         tab.locator('.mem-wizard').first.wait_for()
         return
-    if page=='mem-start':
+    if page in ('mem-start','mem-empty'):
         return
     manage={'mem-repair':'重修总结','mem-search':'搜索当前档案','mem-dream':'睡眠整理','mem-exclude':'排除记忆楼层'}
     advanced={'mem-prompts':'提示词管理','mem-filter':'正文清洗与过滤','mem-save-as':'正文清洗与过滤',
@@ -87,6 +87,9 @@ def memory_scene(tab,page):
 
 
 def studio_scene(tab,page):
+    if page=='voice-system':
+        tab.locator('.stm-voice-audition button, .stm-voice-studio.is-narrow').first.wait_for()
+        return
     if page in ('voice-model','paint-model'):
         if page=='paint-model':
             tab.get_by_role('tab').filter(has_text='画风').first.click()
