@@ -21,7 +21,7 @@ export const taskGroups: Group[] = [
   { name: '对话设置', desc: '人设、预设、模型、世界书', icon: 'fa-sliders', entries: [
     task('我的人设', { id: 'pick', field: '用户人设' }, '用户人设 用户 UU USER 玩家 主控'),
     task('预设与模型', { id: 'conversation' }, 'API 站点 连接'),
-    task('世界书', { id: 'worlds' }, '绑定 附加 角色卡 世界书'),
+    task('世界书', { id: 'worlds' }, '绑定 解绑 换绑 主世界书 附加 角色卡 世界书'),
     task('正则、脚本与插件', { id: 'rules' }, '依赖 开关'),
     task('主题与聊天背景', { id: 'appearance' }, '美化 背景图 绑定'),
     task('本卡全部设置', { id: 'all' }, '衣柜快照 龙血模板 剧情推进 恢复跟随全局 本卡配套 副API'),

@@ -227,6 +227,11 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
         </button>
       )}
       {avatar && (
+        <button type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架', '世界书'))}>
+          <i class="fa-solid fa-book-open fa-fw" /> 角色世界书
+        </button>
+      )}
+      {avatar && (
         <button
           type="button"
           role="menuitem"

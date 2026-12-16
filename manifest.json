@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.263.js",
-  "css": "dist/style-3.5.12-test.263.css",
+  "js": "dist/entry-3.5.12-test.264.js",
+  "css": "dist/style-3.5.12-test.264.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.263",
+  "version": "3.5.12-test.264",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "重排自定义字体库，统一字体行和导入按钮。纸张主题的正则等列表改为单道虚线。芙芙左栏图标和底栏收紧，最近对话空间更大。长标题会收起放不下的卷线，避免挤压变形。"
+  "stn_whats_new": "从角色总表或书架的「角色世界书」可直接绑定、换绑或解绑主世界书，不用进入聊天。右栏同步支持管理主书与附加书。解绑保留原稿和世界书文件，不再自动绑回。"
 }

@@ -286,6 +286,7 @@ function RowMenu({ r, children }: { r: Row; children?: preact.ComponentChildren 
   return (
     <MoreMenu title={r.name} img={thumbnailUrl(r.avatar)} items={[
       { icon: 'fa-id-card', text: '打开角色档案', onClick: () => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards) },
+      { icon: 'fa-book-open', text: '角色世界书', onClick: () => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards, '世界书') },
       ...(r.has ? [{ icon: 'fa-rotate-left', text: '清除专用设置', danger: true, onClick: () => { void unbindAll(r); } }] : []),
     ]}>{children}</MoreMenu>
   );
@@ -776,6 +777,13 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
         <button ref={close} type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
       </header>
       <div class="stn-ct-drawer-body">
+        {r && <div class="stn-ct-config">
+          <div class="stn-ct-config-head"><b>角色世界书</b><small>主世界书与附加世界书</small></div>
+          <button type="button" class="stn-ct-config-pick" aria-label="管理角色世界书" disabled={busy} onClick={() => {
+            onClose();
+            openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards, '世界书');
+          }}><span aria-hidden="true">›</span></button>
+        </div>}
         {(Object.keys(fields) as ConfigKey[]).map((key) => {
           const bindings = fieldsWithValues?.[key];
           const defaultValue = key === 'worlds' || key === 'regex' ? '跟随酒馆全局开关' : defaults[key] || '—';

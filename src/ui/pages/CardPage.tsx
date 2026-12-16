@@ -8,7 +8,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { APP_NAME, confirmBox, confirmText, ctx, currentCharacter, loaded, toast } from '../../st/st';
 import { panelOpen } from '../Panel';
 import { bgFiles, chatUploads, currentChatBg, CUSTOM_BG, AVATAR_BG, loadBgFiles, lockedFile, setChatBg, uploadChatBg } from '../../look/chatBg';
-import { apiLabel, archiveTarget, archiveVersion, cardInfo, checkWorld, ensureFullCharacter, findChar, formatWorldBookCountText, getWorldBookCounts, importCardWorld, invalidateWorldBookCounts, presetApi, setCardTheme, thumbnailUrl, updateCardBook, worldNames, type CardInfo } from '../../tools/cards/cards';
+import { apiLabel, archiveTarget, archiveVersion, cardInfo, checkWorld, ensureFullCharacter, findChar, importCardWorld, invalidateWorldBookCounts, presetApi, setCardTheme, thumbnailUrl, updateCardBook, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { decodeWardrobeSnapKey } from '../../core/ecosystem';
 import { globalValue, liveValue, overriddenKeys, profileOf, regexName, revertCard, setCardItem } from '../../tools/env/setup';
 import {
@@ -85,7 +85,6 @@ function AttentionBox({ char }: { char: unknown }) {
 
 /** 卡自带的那本：没有方框（和这张卡聊天时一直用）；没导入、找不到、和卡里不一样时给按钮。 */
 function CardBook({ info }: { info: CardInfo }) {
-  const nav = useContext(CardLocalNav);
   const [diff, setDiff] = useState<BookDiff | null | 'loading'>('loading');
   const [busy, setBusy] = useState(false);
   const w = info.world;
@@ -121,11 +120,10 @@ function CardBook({ info }: { info: CardInfo }) {
   const n = w.embedded !== null ? ` · ${w.embedded} 条` : '';
   const taken = worldNames().includes(w.importName);
   const differs = w.state === 'ok' && !!d && (d.onlyCard.length > 0 || d.onlyWorld.length > 0);
-  const bookCounts = w.state === 'ok' ? getWorldBookCounts(w.name) : null;
   return (
     <>
-      {w.state === 'ok' && <UseRow name={w.name} on sub={formatWorldBookCountText(bookCounts, w.embedded)} onEdit={() => nav ? nav.onOpen({ kind: 'world', name: w.name }) : openStarPortWorldbook(w.name, { asSheet: true })} />}
-      {w.state === 'missing' && <UseRow name={w.name} on={false} sub="卡上绑了这本，但它已经不在了" />}
+      {w.state === 'detached' && <UseRow name={w.importName} on={false} sub={'卡内原稿已保留，进卡时不会自动绑定' + n}
+        action={!taken ? { label: '导入并绑定', onClick: () => void run(() => importCardWorld(info.avatar)) } : undefined} />}
       {w.state === 'unbound' && <UseRow name={w.importName} on={false} sub={`卡里自带的还没导入${n}`} />}
       {(w.state === 'missing' || w.state === 'unbound') && w.embedded !== null && (
         <div class="stn-pick-hint">
@@ -695,7 +693,7 @@ export function CardPage({ avatar: forced, embedded, page }: { avatar?: string; 
       <div class="stm-insp-block">
         <div class="stm-insp-eyebrow" data-stn-part="group-title">世界书与规则</div>
         <div class="stm-insp-surface stm-insp-rules" data-stn-part="group">
-          <WorldSetupSection info={info} openWorld={(name) => openStarPortWorldbook(name, { asSheet: true })} cardBook={<CardBook info={info} />} />
+          <WorldSetupSection key={info.avatar} info={info} openWorld={(name) => openStarPortWorldbook(name, { asSheet: true })} cardBook={<CardBook info={info} />} />
           <RegexSetupSection info={info} openScoped={() => {
             if (info.isCurrent) {
               openStarPortRegex('character');
@@ -808,7 +806,7 @@ function CurrentCard({ info, page }: LocalProps) {
     case 'manage': case 'cover': return <CardActionsMenu info={info} inline={page.id}
       onAvatarRotation={() => openCurrent({ id: 'rotation' })} />;
     case 'worlds': return <div class="stm-current-box stm-current-rules">
-      <WorldSetupSection info={info} defaultOpen openWorld={(name) => openCardLocal({ kind: 'world', name })} cardBook={<CardBook info={info} />} />
+      <WorldSetupSection key={info.avatar} info={info} defaultOpen openWorld={(name) => openCardLocal({ kind: 'world', name })} cardBook={<CardBook info={info} />} />
     </div>;
     case 'rules': return <div class="stm-current-box stm-current-rules">
       <RegexSetupSection info={info} openScoped={() => openCardLocal({ kind: 'regex', scope: 'character' })} />

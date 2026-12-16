@@ -35,7 +35,7 @@ import {
 } from '../../core/cards';
 import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, runSlash, saveSettings, settings, slashQuote, thCharacterScriptsEnabled, toast, type Any, type CardFacts, type EnvProfile, confirmText } from '../../st/st';
 import { refreshEnv, thScripts } from '../env/env';
-import { profileEmpty } from '../env/setup';
+import { attachedBooks, detachBook, profileEmpty } from '../env/setup';
 import { setCardDirectorChoice } from '../illust/engine';
 import { markDeleted, syncStore } from '../../st/store';
 
@@ -119,7 +119,7 @@ const TAVERN_HELPER: RequiredExt = { name: 'JS-Slash-Runner', url: 'https://gith
 
 // ---------------------------------------------------------- card info ---
 
-export type WorldState = 'ok' | 'missing' | 'unbound' | 'none';
+export type WorldState = 'ok' | 'missing' | 'unbound' | 'detached' | 'none';
 
 export interface CardInfo {
   avatar: string;
@@ -161,16 +161,18 @@ export function worldNameSet(): Set<string> {
   return set;
 }
 
-let charLoreCache: { ref: unknown; len: number; map: Map<string, string[]> } | null = null;
+let charLoreCache: { ref: unknown; len: number; revision: number; map: Map<string, string[]> } | null = null;
 function getCharLoreMap(): Map<string, string[]> {
   const list = (loaded.worldInfo?.world_info?.charLore ?? []) as Any[];
   const len = list.length;
-  if (charLoreCache && charLoreCache.ref === list && charLoreCache.len === len) return charLoreCache.map;
+  // Luker replaces a card's extraBooks in place without changing the list length.
+  const revision = archiveVersion.peek();
+  if (charLoreCache && charLoreCache.ref === list && charLoreCache.len === len && charLoreCache.revision === revision) return charLoreCache.map;
   const map = new Map<string, string[]>();
   for (const e of list) {
     if (e?.name) map.set(String(e.name), Array.isArray(e.extraBooks) ? e.extraBooks : []);
   }
-  charLoreCache = { ref: list, len, map };
+  charLoreCache = { ref: list, len, revision, map };
   return map;
 }
 
@@ -242,7 +244,7 @@ function buildCardInfo(char: Any, fast?: FastLookup): CardInfo {
   const bound: string = ext.world ?? '';
   const facts = cardFacts(char, fast?.deferFactsSave);
   const hasBound = fast ? fast.worldSet.has(bound) : worldNameSet().has(bound);
-  const state: WorldState = bound ? (hasBound ? 'ok' : 'missing') : facts?.book ? 'unbound' : 'none';
+  const state: WorldState = bound ? (hasBound ? 'ok' : 'missing') : facts?.book ? (settings().cards[char.avatar]?.worldDetached ? 'detached' : 'unbound') : 'none';
   const loreKey = charaFileName(char.avatar);
   const extra: string[] = fast
     ? (fast.charLoreMap.get(loreKey) ?? [])
@@ -668,29 +670,76 @@ export async function updateCardBook(avatar: string): Promise<boolean> {
   }
 }
 
-/**
- * 把一本世界书设成这张卡自己的（酒馆的「主要世界书」），并写进卡里，之后导出、分享这张卡会带上它。
- * 和在酒馆角色编辑里「链接到世界书」选「主要世界书」一样。只在这张卡还没有自己的世界书时用。
- */
-export async function bindCardWorld(avatar: string, name: string): Promise<boolean> {
-  await ensureFullCharacter(avatar);
-  const f = findChar(avatar);
-  const data = await loaded.worldInfo?.loadWorldInfo?.(name);
-  if (!f || !data?.entries) { toast('error', `没能绑定世界书「${name}」，因为读不到它。请刷新后再试。`, '角色档案'); return false; }
+const savingWorld = new Set<string>();
+
+/** Only the first binding on an empty card embeds a copy. Changing the link preserves the original. */
+export async function setPrimaryWorld(avatar: string, previous: string, name: string): Promise<boolean> {
+  if (savingWorld.has(avatar) || previous === name) return false;
+  savingWorld.add(avatar);
   try {
-    await ctx().writeExtensionField(f.chid, 'world', name);
-    const book = worldToCharacterBook(name, data.entries);
-    const res = await fetch('/api/characters/merge-attributes', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ avatar, data: { character_book: book } }) });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    if (f.char.data) f.char.data.character_book = book;
+    await ensureFullCharacter(avatar);
+    const char = findChar(avatar)?.char;
+    if (!char?.data || char.shallow) throw new Error('未能读取完整角色卡，请刷新后再试。');
+    const wi = loaded.worldInfo;
+    const patch: Any = { extensions: { world: name } };
+    if (name && !previous && !char.data.character_book) {
+      const data = await wi?.loadWorldInfo?.(name);
+      if (!data?.entries) throw new Error('无法读取选中的世界书。');
+      patch.character_book = worldToCharacterBook(name, data.entries);
+    }
+    if (name && !worldNames().includes(name)) throw new Error('选中的世界书已不存在。');
+    if (findChar(avatar)?.char !== char || (char.data.extensions?.world ?? '') !== previous)
+      throw new Error('角色或绑定已变化，请重新选择。');
+    // Luker accepts a specific live card. Older hosts only edit the active chat in this helper.
+    const luker = Boolean((globalThis as Any).Luker || document.getElementById('luker_update_controls'));
+    const native = luker && currentCharacter()?.avatar === avatar && !patch.character_book && typeof wi?.charUpdatePrimaryWorld === 'function';
+    if (native) {
+      if (!await wi!.charUpdatePrimaryWorld(name, char)) throw new Error('酒馆未确认绑定，请刷新后重试。');
+    } else {
+      const res = await fetch('/api/characters/merge-attributes', {
+        method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ avatar, data: patch }),
+      });
+      if (!res.ok) throw new Error('酒馆保存失败（HTTP ' + res.status + '）。');
+    }
+    const target = findChar(avatar);
+    if (!target?.char.data) throw new Error('已保存，请刷新角色列表。');
+    const live = target.char;
+    const current = currentCharacter()?.avatar === avatar;
+    if (!native) {
+      const apply = (data: Any) => {
+        Object.assign(data.extensions ??= {}, patch.extensions);
+        if (patch.character_book) data.character_book = patch.character_book;
+      };
+      apply(live.data);
+      const snapshot = live.json_data;
+      if (snapshot) {
+        try {
+          const raw = JSON.parse(snapshot);
+          apply(raw.data);
+          live.json_data = JSON.stringify(raw);
+        } catch { /* Some hosts keep a read-only snapshot. */ }
+      }
+      if (current) {
+        const field = document.querySelector<HTMLInputElement>('#character_world');
+        const json = document.querySelector<HTMLInputElement>('#character_json_data');
+        if (field && field.value === previous) field.value = name;
+        if (json && snapshot && json.value === snapshot) json.value = live.json_data;
+        wi?.setWorldInfoButtonClass?.(target.chid);
+      }
+    }
+    if (name && attachedBooks(avatar).includes(name)) detachBook(avatar, name);
+    if ((!name && live.data.character_book) || settings().cards[avatar]?.worldDetached)
+      updateRecord(avatar, live.name, { worldDetached: !name || undefined });
     skipWorldPrompt(avatar);
-    toast('success', `已把世界书「${name}」绑定给「${f.char.name}」。`, '角色档案');
-    refreshEnv();
     bump();
+    if (current) refreshEnv();
+    toast('success', name ? '已将「' + name + '」设为「' + live.name + '」的主世界书。' : '已解绑「' + live.name + '」的主世界书。', '角色档案');
     return true;
   } catch (e) {
-    toast('error', `没能把世界书「${name}」绑定给「${f.char.name}」。请再试一次。（${String((e as Error)?.message ?? e)}）`, '角色档案');
+    toast('error', '主世界书绑定：' + String((e as Error)?.message ?? e), '角色档案');
     return false;
+  } finally {
+    savingWorld.delete(avatar);
   }
 }
 
@@ -722,6 +771,7 @@ export async function importCardWorld(avatar: string, { overwrite = false, quiet
     await wi.saveWorldInfo(name, wi.convertCharacterBook(structuredClone(book)), true);
     await wi.updateWorldInfoList();
     if (f.char.data?.extensions?.world !== name) await ctx().writeExtensionField(f.chid, 'world', name);
+    if (settings().cards[avatar]?.worldDetached) updateRecord(avatar, f.char.name, { worldDetached: undefined });
     skipWorldPrompt(avatar);
     if (!quiet) {
       toast('success', exists
@@ -747,7 +797,7 @@ export function cardsMissingWorld(): CardInfo[] {
     const d = char.data ?? {};
     const bound: string = d.extensions?.world ?? '';
     const facts = cardFacts(char, deferSave);
-    if (!facts?.book) continue;
+    if (!facts?.book || (!bound && settings().cards[char.avatar]?.worldDetached)) continue;
     const importName = bound || facts.bookName || `${char.name}'s Lorebook`;
     const isMissing = bound ? !fast.worldSet.has(bound) : !fast.worldSet.has(importName);
     if (isMissing) out.push(buildCardInfo(char, fast));

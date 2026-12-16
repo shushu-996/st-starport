@@ -349,6 +349,7 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
     })} />;
   const content = (open || inline) && <div class="stm-card-more-content">
     {inline && <>
+      {item('fa-book-open', '角色世界书', () => openCurrent({ id: 'worlds' }))}
       {item('fa-note-sticky', '备注与来源', () => openCurrent({ id: 'remarks' }))}
       {item('fa-folder-open', '分类与标签', () => openCharFolderManager(foldersOfCard(info.avatar)[0]))}
       {onAvatarRotation && item('fa-images', '头像轮换', onAvatarRotation)}

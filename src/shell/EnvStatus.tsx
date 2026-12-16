@@ -85,7 +85,7 @@ function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
       action: info.world.embedded ? { label: '从卡里导入', run: async () => { await importCardWorld(info.avatar); bump(); } } : undefined });
   } else if (w.state === 'unbound') {
     wb.push({ level: 'warn', text: `卡里自带的世界书还没导入`, detail: `${w.embedded} 条`, action: { label: '导入并绑定', run: async () => { await importCardWorld(info.avatar); bump(); } } });
-  } else wb.push({ level: 'info', text: '这张卡没有绑定世界书' });
+  } else wb.push({ level: 'info', text: w.state === 'detached' ? '主世界书已解绑，卡内原稿已保留' : '这张卡没有绑定主世界书' });
   for (const b of w.extra) wb.push({ level: 'ok', text: `「${b}」已加载`, detail: '附加世界书，也绑在这张卡上' });
   for (const b of scopes.chat) wb.push({ level: 'ok', text: `「${b}」已加载`, detail: '绑在当前这个聊天上' });
   for (const b of scopes.persona) wb.push({ level: 'info', text: `「${b}」`, detail: '绑在你的用户人设上，所有卡都会用' });

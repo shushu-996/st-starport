@@ -13,10 +13,10 @@ import { CardLocalNav, CardPickerField, useCardLocalHost } from './CardLocalNav'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { isPhone } from '../Menu';
-import { APP_NAME, ctx, loaded, settings, toast, type Any } from '../../st/st';
-import { apiLabel, archiveVersion, bindCardWorld, currentPresetName, formatWorldBookCountText, getWorldBookCounts, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
+import { APP_NAME, confirmBox, ctx, loaded, settings, toast, type Any } from '../../st/st';
+import { apiLabel, archiveVersion, setPrimaryWorld, currentPresetName, formatWorldBookCountText, getWorldBookCounts, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { currentModel, modelLabel, modelsApply, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
-import { attachBook, attachedBooks, bookOwners, cardUses, detachBook, globalRegex, globalValue, makeGlobal, presetModel, profileOf, setCardItem, setCardUse, worldFacts } from '../../tools/env/setup';
+import { attachBook, attachedBooks, bookOwners, cardUses, detachBook, globalRegex, globalValue, makeGlobal, ownBooks, presetModel, profileOf, setCardItem, setCardUse, worldFacts } from '../../tools/env/setup';
 import { decodeWardrobeSnapKey, encodeWardrobeSnapKey } from '../../core/ecosystem';
 import { unnamedRegex } from '../../core/setup';
 import {
@@ -626,32 +626,66 @@ export function cardWorldCount(info: CardInfo): number {
 export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { info: CardInfo; openWorld: (name: string) => void; cardBook: ComponentChildren; defaultOpen?: boolean }) {
   const nav = useContext(CardLocalNav);
   void archiveVersion.value;
-  const [open, setOpen] = useState(false);
+  const [picker, setPicker] = useState<'primary' | 'extra' | null>(null);
+  const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const importing = useRef<'primary' | 'extra'>('primary');
   const { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount } = worldSetup(info);
+  const primary = info.world.name;
+  const changePrimary = async (name: string) => {
+    if (busy || primary === name) return;
+    const promote = name && attached.includes(name);
+    const note = '保留世界书文件和卡内原稿。' + (promote ? '选中的书将从附加列表移到主世界书。' : '')
+      + (primary && facts.global.has(primary) ? '原书仍可能通过全局设置启用。' : '');
+    if ((primary || promote) && !await confirmBox(name ? '更换主世界书？' : '解绑主世界书？',
+      name ? '将「' + info.name + '」的主世界书' + (primary ? '从「' + primary + '」改为' : '设为') + '「' + name + '」。'
+        : '解除「' + info.name + '」与「' + primary + '」的主绑定。', note, name ? '确认换绑' : '确认解绑')) return;
+    setBusy(true);
+    try { await setPrimaryWorld(avatar, primary, name); } finally { setBusy(false); }
+  };
   const detach = (w: string) => {
     detachBook(avatar, w);
-    toast('success', `已从「${info.name}」移除世界书「${w}」。点这里撤销。`, APP_NAME, { onclick: () => attachBook(avatar, w), timeOut: 8000 });
+    toast('success', `已从「${info.name}」移除世界书「${w}」。点这里撤销。`, APP_NAME, { onclick: () => { if (!ownBooks(avatar).has(w)) attachBook(avatar, w); }, timeOut: 8000 });
   };
-  // 所有书都列出来，不能附加的灰掉、写原因（不然看着像列表不全）
-  // 这张卡还没有自己的世界书：绑的这本就设成它自己的（导出时一起打包）；已经有了，再绑的算附加
-  const own = info.world.state === 'none';
-  const bind = (w: string) => { if (own) void bindCardWorld(avatar, w); else attachBook(avatar, w); };
-  const whyNot = (w: string) => (attached.includes(w) ? '已绑定' : facts.mine.has(w) ? '这张卡自带' : !own && facts.global.has(w) ? '已是全局' : '');
-  const addOpts: Opt[] = [...known].sort((a, b) => a.localeCompare(b, 'zh')).map((w) => {
-    const why = whyNot(w);
-    return { key: w, title: w, sub: why || undefined, disabled: !!why, onPick: () => { setOpen(false); bind(w); } };
-  });
-  // 从文件导入并绑定：用酒馆自己的导入（同名时酒馆会问要不要覆盖；文件不对时酒馆自己报错），导进来的那本绑给这张卡
-  const importAndBind = async (file: File) => {
+  const bind = (name: string, kind: 'primary' | 'extra') => {
+    setPicker(null);
+    if (kind === 'primary') void changePrimary(name);
+    else if (!ownBooks(avatar).has(name) && !facts.global.has(name)) attachBook(avatar, name);
+    else toast('warning', '这本世界书已经绑定或全局启用。', APP_NAME);
+  };
+  const options = (kind: 'primary' | 'extra'): Opt[] => !picker || picker !== kind ? [] :
+    [...known].sort((a, b) => a.localeCompare(b, 'zh')).map(w => {
+      const sub = w === primary ? '当前主世界书' : attached.includes(w) ? (kind === 'primary' ? '移为主世界书' : '已附加')
+        : facts.global.has(w) ? '全局启用' : undefined;
+      return { key:w, title:w, sub, selected:w === primary, disabled:w === primary || (kind === 'extra' && !!sub), onPick:() => bind(w, kind) };
+    });
+  const importAndBind = async (file: File, kind: 'primary' | 'extra') => {
     const before = new Set(worldNames());
     if ((await loaded.worldInfo?.importWorldInfo?.(file)) === false) return;
     const base = file.name.replace(/\.[^.]*$/, '');
-    const name = worldNames().find((w) => !before.has(w)) ?? (worldNames().includes(base) ? base : undefined);
-    if (name) bind(name);
+    const name = worldNames().find(w => !before.has(w)) ?? (worldNames().includes(base) ? base : undefined);
+    if (name) bind(name, kind);
+    else toast('warning', '未能确认导入的书名，请从列表选择。', APP_NAME);
   };
-  // 导入卡时没绑上：世界书和卡同名、又没绑给别的卡，多半就是这张卡的
-  const guess = own ? known.find((w) => (w === info.name || w === info.world.importName) && !attached.includes(w) && !owners.get(w)) : undefined;
+  const bookPicker = (kind: 'primary' | 'extra') => {
+    const main = kind === 'primary';
+    const label = main ? (primary ? '换绑' : '绑定主世界书') : '添加附加世界书';
+    return <Popup title={main ? '选择主世界书' : label} placeholder="搜索世界书" open={picker === kind}
+      onClose={() => setPicker(null)} wide options={options(kind)}
+      bottom={<>
+        {known.length ? <MenuLine /> : <div class="stn-menu-empty">还没有世界书。</div>}
+        <MenuAct icon="fa-plus" title="从文件导入并绑定" onPick={() => { importing.current = kind; setPicker(null); fileRef.current?.click(); }} />
+      </>}>
+      <div class="stn-btn-row stn-use-add">
+        <button type="button" class="stn-btn stn-btn-small" disabled={busy || info.shallow} aria-expanded={picker === kind} onClick={() => setPicker(picker === kind ? null : kind)}>
+          <i class={'fa-solid ' + (main && primary ? 'fa-arrows-rotate' : 'fa-plus')} aria-hidden="true" /> {label}
+        </button>
+        {main && primary && <button type="button" class="stn-btn stn-btn-small" disabled={busy || info.shallow} onClick={() => void changePrimary('')}>解绑</button>}
+      </div>
+    </Popup>;
+  };
+  const guess = info.world.state === 'none' ? known.find(w => (w === info.name || w === info.world.importName)
+    && !attached.includes(w) && !owners.get(w)) : undefined;
   const preferredCardBook =
     (info.world.state === 'ok' && info.world.name) ||
     attached.find(exists) ||
@@ -663,21 +697,25 @@ export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { 
     <FoldSection title="世界书" summary={onCount ? `${onCount} 本启用` : '没有'} defaultOpen={defaultOpen ?? (info.world.state === 'missing' || info.world.state === 'unbound')} action={<>
       <PanelBtn label="工作台" onClick={() => nav ? nav.onOpen({ kind: 'world', name: preferredCardBook }) : openStarPortWorldbook(preferredCardBook, { asSheet: true })} />
     </>}>
-      {info.world.state !== 'none' && <div class="stn-use-group"><GroupHead title="角色卡自带" />{cardBook}</div>}
-      {guess && (
-        <div class="stn-use-guess">
-          <span>世界书「{guess}」看起来是这张卡的，绑定给它？</span>
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => bind(guess)}>绑定</button>
-        </div>
-      )}
-      {attached.length > 0 && <div class="stn-use-group">
-        <GroupHead title="另外绑定的" count={attached.length} unit="本" />
+      <div class="stn-use-group">
+        <GroupHead title="主世界书" note={primary ? undefined : '未绑定'} />
+        {primary && <UseRow name={primary} on={info.world.state === 'ok'}
+          sub={info.world.state === 'ok' ? formatWorldBookCountText(getWorldBookCounts(primary), info.world.embedded) : '找不到这本书，可以换绑或解绑'}
+          onEdit={info.world.state === 'ok' ? () => openWorld(primary) : undefined} />}
+        {guess && <div class="stn-use-guess"><span>发现同名世界书「{guess}」</span>
+          <button type="button" disabled={busy || info.shallow} class="stn-btn stn-btn-small" onClick={() => void changePrimary(guess)}>设为主书</button></div>}
+        {bookPicker('primary')}
+        {cardBook}
+      </div>
+      <div class="stn-use-group">
+        <GroupHead title="附加世界书" count={attached.length} unit="本" />
         {attached.map((w) => {
           const ok = exists(w);
           const sub = ok ? formatWorldBookCountText(getWorldBookCounts(w)) : '这本已经不在了';
-          return <UseRow key={`x${w}`} name={w} on={ok} sub={sub} action={{ label: '移除', onClick: () => detach(w) }} onEdit={ok ? () => openWorld(w) : undefined} />;
+          return <UseRow key={w} name={w} on={ok} sub={sub} action={{ label: '移除', onClick: () => detach(w) }} onEdit={ok ? () => openWorld(w) : undefined} />;
         })}
-      </div>}
+        {bookPicker('extra')}
+      </div>
       {globals.length > 0 && <div class="stn-use-group">
         <GroupHead title="全局" count={globals.length} unit="本" note="所有卡共用" />
         {globals.map((w) => {
@@ -693,19 +731,11 @@ export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { 
       </div>}
       {chat.length > 0 && <div class="stn-use-group"><GroupHead title="这个存档的" />{chat.map((w) => <UseRow key={`c${w}`} name={w} on sub={formatWorldBookCountText(getWorldBookCounts(w))} onEdit={() => openWorld(w)} />)}</div>}
       {persona.length > 0 && <div class="stn-use-group"><GroupHead title={`人设「${personaName(String(loaded.personas?.user_avatar ?? ''))}」的`} />{persona.map((w) => <UseRow key={`p${w}`} name={w} on sub={formatWorldBookCountText(getWorldBookCounts(w))} onEdit={() => openWorld(w)} />)}</div>}
-      <Popup title="绑定世界书" open={open} onClose={() => setOpen(false)} wide
-        options={addOpts}
-        bottom={<>
-          {addOpts.length ? <MenuLine /> : <div class="stn-menu-empty">还没有世界书。</div>}
-          <MenuAct icon="fa-plus" title="从文件导入并绑定" onPick={() => { setOpen(false); fileRef.current?.click(); }} />
-        </>}>
-        <div class="stn-use-add"><button type="button" class="stn-btn stn-btn-small" aria-expanded={open} onClick={() => setOpen(!open)}><i class="fa-solid fa-plus" aria-hidden="true" /> 绑定世界书</button></div>
-      </Popup>
       <input ref={fileRef} type="file" accept=".json,.png,application/json,image/png" style={{ display: 'none' }} onChange={(e) => {
         const input = e.currentTarget as HTMLInputElement;
         const file = input.files?.[0];
         input.value = '';
-        if (file) void importAndBind(file);
+        if (file) void importAndBind(file, importing.current);
       }} />
     </FoldSection>
   );
