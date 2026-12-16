@@ -1,3 +1,4 @@
+import { requestNai } from '../../core/naiTransport';
 /**
  * NovelAI Vibe 氛围参考运行时存储、`/ai/encode-vibe` 编码器、`.naiv4vibe` 导入导出，
  * 以及「柏宝绘 (`baibai_image`)」与「智绘姬 (`st-chatu8`)」Vibe 库无损只读迁移。
@@ -11,9 +12,7 @@ import {
   type BaiBaiVibeCandidate,
 } from '../../core/illust';
 import {
-  IllustHttpError,
   normalizeConcurrency,
-  parseRetryHintMs,
   runWithIllustRateLimit,
 } from '../../core/illustRateLimit';
 import {
@@ -316,7 +315,7 @@ export async function removeVibePayloadFile(dataPath: string): Promise<void> {
 
 /** 调用 NovelAI `/ai/encode-vibe` 将参考图编码为目标 V4/V4.5 模型的 Vibe 向量（带并发限流与 429 重试保护） */
 export async function encodeVibeViaNovelAI(
-  cfg: Pick<IllustConfig, 'naiApiUrl' | 'naiApiKey' | 'concurrency'>,
+  cfg: Pick<IllustConfig, 'naiApiUrl' | 'naiApiKey' | 'naiTransport' | 'concurrency'>,
   imageBase64: string,
   model: string,
   infoExtracted = 1,
@@ -332,35 +331,21 @@ export async function encodeVibeViaNovelAI(
   return runWithIllustRateLimit(
     gateKey,
     async () => {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          image: stripDataUrlPrefix(imageBase64),
-          information_extracted: clampInfoExtracted(infoExtracted, 1),
-          model,
-        }),
-      });
-      if (!res.ok) {
-        const rawTxt = await res.text().catch(() => '');
-        throw new IllustHttpError(
-          `Vibe 编码失败（HTTP ${res.status}）${rawTxt ? `：${rawTxt.slice(0, 160)}` : ''}`,
-          res.status,
-          parseRetryHintMs(res.headers.get('retry-after'), rawTxt),
-        );
-      }
+      const { response: res, route } = await requestNai(cfg, 'Vibe 编码', endpoint, () => JSON.stringify({
+        image: stripDataUrlPrefix(imageBase64),
+        information_extracted: clampInfoExtracted(infoExtracted, 1),
+        model,
+      }), undefined, reason => toast('info', reason + '，本次 Vibe 编码改用浏览器直连。'));
       const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length < 100) {
-        throw new Error(`Vibe 编码返回异常（仅 ${bytes.length} 字节），请检查接入点是否支持 /ai/encode-vibe`);
+      if (bytes.length < 100 || /text\/html|application\/json/.test(res.headers.get('content-type') ?? '')) {
+        throw new Error(`${route === 'direct' ? '浏览器直连' : '酒馆代发'} Vibe 编码返回异常（仅 ${bytes.length} 字节），请检查接入点是否支持 /ai/encode-vibe`);
       }
       return uint8ToBase64(bytes);
     },
     {
       concurrency: normalizeConcurrency(cfg.concurrency),
       minIntervalMs: 1500,
+      retryOnlyRateLimit: true,
     },
   );
 }

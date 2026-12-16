@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.256.js",
-  "css": "dist/style-3.5.12-test.256.css",
+  "js": "dist/entry-3.5.12-test.257.js",
+  "css": "dist/style-3.5.12-test.257.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.256",
+  "version": "3.5.12-test.257",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复星绘副 API 调用、分镜模式和原图下载后缀，支持多人独立负面词与站位控制，导入预设时仅在勾选后切换。"
+  "stn_whats_new": "星绘新增 NAI 发送方式。自动优先酒馆代发，可指定仅代发或仅浏览器直连。支持 V5 多图精准参考，提示失败通道和处理建议。同步上游 3.5.12 的副 API、多人站位与预设导入修复。"
 }

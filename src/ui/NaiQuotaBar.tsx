@@ -1,3 +1,4 @@
+import { naiReady } from '../core/naiTransport';
 /**
  * NovelAI 账户额度（Anlas 赠送/永久点数 + V5 免费电池剩余百分比）与上次生图花费速览条：
  * - 在聊天侧栏「星绘」以紧凑单栏展示，在全局「星绘 › ① 生图接口」以完整详情卡展示；
@@ -28,7 +29,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
   const lastSpend = naiLastSpend.value;
 
   const isNai = cfg.backend === 'novelai';
-  const ready = isNai && (cfg.naiMode === 'st-proxy' || Boolean(cfg.naiApiKey.trim()));
+  const ready = isNai && naiReady(cfg);
 
   useEffect(() => {
     if (!ready) return;
@@ -37,7 +38,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
       const timer = setTimeout(() => void fetchNaiSubscriptionQuota(cfg), 500);
       return () => clearTimeout(timer);
     }
-  }, [ready, cfg.naiMode, cfg.naiApiUrl, cfg.naiApiKey]);
+  }, [ready, cfg.naiTransport, cfg.naiMode, cfg.naiApiUrl, cfg.naiApiKey]);
 
   if (!isNai) return null;
 

@@ -1,3 +1,5 @@
+import { NaiTransportSelect } from '../NaiTransportSelect';
+import { naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
 import { SheetDock } from '../SheetDock';
 import { SearchField } from '../SearchField';
 import { emptyRosterFields } from '../../core/charRoster';
@@ -427,7 +429,7 @@ export function IllustGlobalPage() {
     .slice(0, 14);
   const connReady =
     cfg.backend === 'novelai'
-      ? cfg.naiMode === 'st-proxy' || Boolean(cfg.naiApiKey.trim())
+      ? naiReady(cfg)
       : cfg.backend === 'openai'
         ? Boolean(cfg.oaiApiUrl.trim() && (cfg.oaiApiKey.trim() || cfg.oaiApiRef))
         : cfg.backend === 'sdwebui'
@@ -435,7 +437,7 @@ export function IllustGlobalPage() {
           : Boolean(cfg.comfyApiUrl.trim());
   const connSummary =
     cfg.backend === 'novelai'
-      ? (!connReady ? '还没填密钥' : `NAI ${naiShortLabel} · ${cfg.naiMode === 'st-proxy' ? '代理' : '直连'}`)
+      ? (!connReady ? '还没填密钥' : `NAI ${naiShortLabel} · ${naiTransportNames[cfg.naiTransport]}`)
       : cfg.backend === 'openai'
         ? (!connReady ? '还没填密钥' : `GPT · ${cfg.oaiModel || 'image-2'}`)
         : cfg.backend === 'sdwebui'
@@ -1180,7 +1182,7 @@ export function IllustGlobalPage() {
       .filter((ch) => ch?.avatar)
       .map((ch) => [String(ch.avatar), String(ch.name ?? ch.avatar)]),
   );
-  const naiConnMeta = `${cfg.naiMode === 'st-proxy' ? '酒馆代理' : '直连/反代'}${cfg.naiApiKey ? ' · 已填密钥' : ''}`;
+  const naiConnMeta = `${naiTransportNames[cfg.naiTransport]}${cfg.naiApiKey ? ' · 已填密钥' : ''}`;
   const samplingMeta = `${cfg.steps}步 · CFG ${cfg.cfgScale} · ${cfg.portraitWidth || 832}×${cfg.portraitHeight || 1216}`;
   const showOrientSelect = !isGptMode || (cfg.oaiSizeMode && cfg.oaiSizeMode !== 'square');
   const cardOverride = currentCardIllustOverrideInfo();
@@ -1542,7 +1544,7 @@ export function IllustGlobalPage() {
                       )}
                       {prCaps.supported && !cfg.naiApiKey.trim() && (
                         <small class="stn-muted" style={{ display: 'block', color: 'var(--warn, #e5a93c)' }}>
-                          提示：启用精准参考垫图需填写 NovelAI 密钥（老式酒馆后端代理不支持转发二进制参考图分包）。
+                          精准参考需要在此填写 NovelAI 密钥。酒馆代发使用 Base64，浏览器直连使用分包上传。
                         </small>
                       )}
                       <div class="stm-illust-editor-grid">
@@ -2357,16 +2359,7 @@ export function IllustGlobalPage() {
                   </select>
                 </label>
 
-                <label class="stn-field">
-                  <span class="stn-field-head">
-                    <span class="stn-field-label">连接方式</span>
-                    <small class="stn-field-hint">{cfg.naiMode === 'st-proxy' ? '官方地址推荐' : '自定义反代用'}</small>
-                  </span>
-                  <select class="text_pole stn-select" value={cfg.naiMode} onChange={(e) => updateIllustConfig({ naiMode: (e.currentTarget as HTMLSelectElement).value as 'st-proxy' | 'direct' })}>
-                    <option value="st-proxy">走酒馆后端代理</option>
-                    <option value="direct">直连或自定义反代</option>
-                  </select>
-                </label>
+                <NaiTransportSelect value={cfg.naiTransport} />
               </div>
 
               <div class="stm-illust-editor-grid">
@@ -2379,14 +2372,14 @@ export function IllustGlobalPage() {
                     type={showKey ? 'text' : 'password'}
                     class="text_pole"
                     value={cfg.naiApiKey}
-                    placeholder={cfg.naiMode === 'st-proxy' ? 'pst-...（酒馆里填过可留空）' : '填入 pst-... 或反代密钥'}
+                    placeholder={naiOfficial(cfg) && cfg.naiTransport !== 'direct' ? '普通生图可用酒馆已存密钥' : '填入 pst-... 或反代密钥'}
                     onInput={(e) => updateIllustConfig({ naiApiKey: (e.currentTarget as HTMLInputElement).value })}
                   />
                 </label>
 
                 <label class="stn-field">
                   <span class="stn-field-head"><span class="stn-field-label">接口地址</span><small class="stn-field-hint">用反代时可替换</small></span>
-                  <input class="text_pole" value={cfg.naiApiUrl} placeholder="https://image.novelai.net" onInput={(e) => updateIllustConfig({ naiApiUrl: (e.currentTarget as HTMLInputElement).value })} />
+                  <input class="text_pole" value={cfg.naiApiUrl} placeholder="https://image.novelai.net" onChange={(e) => updateIllustConfig({ naiApiUrl: e.currentTarget.value.trim() })} />
                 </label>
               </div>
 

@@ -495,6 +495,7 @@ export function defaultIllustConfig(): IllustConfig {
     sampler: 'k_euler_ancestral',
     seed: -1,
     naiMode: 'st-proxy',
+    naiTransport: 'auto',
     naiApiUrl: 'https://image.novelai.net',
     naiApiKey: '',
     naiModel: 'nai-diffusion-4-5-full',
@@ -609,6 +610,7 @@ export function resolveIllustConfig(raw: Partial<IllustConfig> | undefined): Ill
     directorPresetMode,
     directorPresets,
     directorTransport,
+    naiTransport: merged.naiTransport === 'direct' || merged.naiTransport === 'server' ? merged.naiTransport : 'auto',
     naiPreciseRefEnabled: Boolean(merged.naiPreciseRefEnabled),
     naiPreciseRefType: normalizeNaiPreciseRefType(merged.naiPreciseRefType),
     naiPreciseRefPreferOutfit: Boolean(merged.naiPreciseRefPreferOutfit),
@@ -851,6 +853,7 @@ export function buildNaiEndpointUrl(rawUrl: string, path = 'generate-image'): st
   const base = String(rawUrl || 'https://image.novelai.net').trim().replace(/\/+$/, '');
   const seg = path.replace(/^\/+/, '');
   if (base.endsWith(`/ai/${seg}`) || base.endsWith(`/${seg}`)) return base;
+  if (/\/ai\/(?:generate-image|encode-vibe)$/i.test(base)) return base.replace(/[^/]+$/, seg);
   if (base.endsWith('/ai')) return `${base}/${seg}`;
   return `${base}/ai/${seg}`;
 }

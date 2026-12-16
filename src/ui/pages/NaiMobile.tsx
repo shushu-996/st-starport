@@ -1,3 +1,5 @@
+import { NaiTransportSelect } from '../NaiTransportSelect';
+import { naiOfficial } from '../../core/naiTransport';
 import { useState } from 'preact/hooks';
 import { NAI_MODELS, isNaiV5Medium, naiSamplerOptions, resolveNaiSampler } from '../../core/illust';
 import { getIllustConfig, updateIllustConfig } from '../../tools/illust/engine';
@@ -26,12 +28,10 @@ export function NaiFields({endpoints}: {endpoints: {url:string; key?:string; nam
   return <>
     <NaiQuotaBar strip />
     <div class="sp-fields">
-      <div><label for="sp-nai-mode">接入点方式</label>
-        <button type="button" onClick={()=>setPicking(true)}>{endpoint?.name || (cfg.naiMode==='st-proxy'?'酒馆代理':'自定义')} ›</button>
+      <div><label for="sp-nai-mode">NAI 发送方式</label>
+        <button type="button" onClick={()=>setPicking(true)}>{endpoint?.name || (naiOfficial(cfg)?'NovelAI 官方':'自定义')} ›</button>
       </div>
-      <select id="sp-nai-mode" value={cfg.naiMode} onChange={e=>updateIllustConfig({naiMode:e.currentTarget.value as 'direct'|'st-proxy'})}>
-        <option value="st-proxy">酒馆代理</option><option value="direct">直连 / 反代</option>
-      </select>
+      <NaiTransportSelect mobile value={cfg.naiTransport} />
       <div><label for="sp-nai-url">接口地址</label></div>
       <input id="sp-nai-url" value={cfg.naiApiUrl} placeholder="https://image.novelai.net"
         onChange={e=>{ const url=e.currentTarget.value.trim(); if(url!==cfg.naiApiUrl) apply(url); }} />
@@ -39,14 +39,14 @@ export function NaiFields({endpoints}: {endpoints: {url:string; key?:string; nam
         <button type="button" class="sp-key" aria-label={show?'隐藏密钥':'显示密钥'} onClick={()=>setShow(!show)}>{show?'隐藏':cfg.naiApiKey?'已填':'未填'}</button>
       </div>
       <input id="sp-nai-key" type={show?'text':'password'} autoComplete="off" value={cfg.naiApiKey}
-        placeholder={cfg.naiMode==='st-proxy'?'酒馆已填可留空':'填写密钥'} onChange={e=>updateIllustConfig({naiApiKey:e.currentTarget.value.trim()})} />
+        placeholder={naiOfficial(cfg) && cfg.naiTransport !== 'direct'?'普通生图可用酒馆密钥':'填写当前接入点密钥'} onChange={e=>updateIllustConfig({naiApiKey:e.currentTarget.value.trim()})} />
       <div><label for="sp-nai-model">生图模型</label></div>
       <select id="sp-nai-model" value={cfg.naiModel} onChange={e=>updateIllustConfig({naiModel:e.currentTarget.value})}>
         {NAI_MODELS.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
       </select>
     </div>
     {picking && <StudioPicker kind="nai" onClose={()=>setPicking(false)} onPick={entry=>apply(entry.url,entry.apiKey)}
-      special={[{name:'NovelAI 官方',detail:'酒馆代理',select:()=>apply('https://image.novelai.net')},
+      special={[{name:'NovelAI 官方',detail:'可使用酒馆已存密钥',select:()=>apply('https://image.novelai.net')},
         ...endpoints.map(ep=>({name:ep.name,detail:'柏宝绘 · '+ep.url,select:()=>apply(ep.url,ep.key)}))]} />}
   </>;
 }

@@ -1,3 +1,4 @@
+import type { NaiTransport } from './naiTransport';
 /**
  * NovelAI V4.5 / V5 精准参考（Precise Reference / Director Reference）纯协议与图像几何预处理：
  * 1. V4.5 采用等比缩放 + 居中黑边填充（contain letterbox）至官方 3 档画布（1024x1536 / 1536x1024 / 1472x1472）；
@@ -401,7 +402,7 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-async function fetchRefSourceAsBlob(rawSource: string | Blob, signal?: AbortSignal): Promise<Blob | null> {
+async function fetchRefSourceAsBlob(rawSource: string | Blob, transport: NaiTransport, signal?: AbortSignal): Promise<Blob | null> {
   if (rawSource instanceof Blob) return rawSource;
   const s = String(rawSource || '').trim();
   if (!s) return null;
@@ -412,16 +413,18 @@ async function fetchRefSourceAsBlob(rawSource: string | Blob, signal?: AbortSign
     return new Blob([buf], { type: mime });
   }
   const fetchUrl = /^https?:\/\//i.test(s) || s.startsWith('/') ? s : `/${s}`;
-  try {
-    const r = await fetch(fetchUrl, { signal });
-    if (r.ok) return await r.blob();
-  } catch (err) {
-    if (signal?.aborted) throw err;
-  }
-  if (/^https?:\/\//i.test(s)) {
+  const origin = globalThis.location?.origin || 'https://tavern.invalid';
+  const resolved = new URL(fetchUrl, origin);
+  const remote = resolved.origin !== origin;
+  const proxy = '/proxy/' + encodeURIComponent(resolved.href);
+  const urls = !remote || transport === 'direct' ? [fetchUrl] : transport === 'server' ? [proxy] : [proxy, fetchUrl];
+  for (const url of urls) {
     try {
-      const pr = await fetch(`/proxy/${encodeURIComponent(s)}`, { signal });
-      if (pr.ok) return await pr.blob();
+      const response = await fetch(url, { signal, redirect: transport === 'server' ? 'error' : 'follow' });
+      if (response.ok && !response.headers.get('content-type')?.includes('text/html')) {
+        const blob = await response.blob();
+        if (blob.size) return blob;
+      }
     } catch (err) {
       if (signal?.aborted) throw err;
     }
@@ -436,6 +439,7 @@ export async function preparePreciseRefPngBase64FromSource(
   rawSource: string | Blob,
   mode: 'v45' | 'v5',
   signal?: AbortSignal,
+  transport: NaiTransport = 'auto',
 ): Promise<string> {
   const cacheKey =
     typeof rawSource === 'string' && rawSource.length > 0 && rawSource.length < 512
@@ -446,7 +450,7 @@ export async function preparePreciseRefPngBase64FromSource(
     if (hit) return hit;
   }
 
-  const blob = await fetchRefSourceAsBlob(rawSource, signal);
+  const blob = await fetchRefSourceAsBlob(rawSource, transport, signal);
   if (!blob) return '';
 
   if (typeof document === 'undefined' || typeof Image === 'undefined') {

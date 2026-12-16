@@ -1,3 +1,5 @@
+import { NaiTransportSelect } from './NaiTransportSelect';
+import { naiReady } from '../core/naiTransport';
 /**
  * 聊天工具箱 › 「插图」页签：
  * 1. 顶部高频配图台：通道状态速览 + 一键为最新楼出图 + 画风/方案快切 + 张数/并发/自动配图；
@@ -204,7 +206,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
       {chatSubTab === 'draw' && (() => {
         const missingBackendKey =
           (isGptMode && (!cfg.oaiApiUrl.trim() || (!cfg.oaiApiKey.trim() && !cfg.oaiApiRef))) ||
-          (cfg.backend === 'novelai' && cfg.naiMode === 'direct' && !cfg.naiApiKey.trim());
+          (cfg.backend === 'novelai' && !naiReady(cfg));
         return (
           <div class="stm-draw-face">
             <section class="stm-current-box stm-current-pad stm-draw-lead">
@@ -533,7 +535,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                   </div>
 
                   {cfg.backend === 'novelai' && (
-                    <div class={bbi.naiEndpoints.length > 1 ? 'stm-illust-editor-grid' : ''}>
+                    <div class="stm-illust-editor-grid">
                       <label class="stn-field">
                         <span class="stn-field-head"><span class="stn-field-label">NovelAI 模型版本</span></span>
                         <select
@@ -544,6 +546,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                           {NAI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                         </select>
                       </label>
+                      <NaiTransportSelect value={cfg.naiTransport} />
                       {bbi.naiEndpoints.length > 1 && (
                         <label class="stn-field">
                           <span class="stn-field-head"><span class="stn-field-label">NAI 接入点</span></span>
@@ -563,7 +566,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                               toast('success', `已切换接入点「${ep.name}」`);
                             }}
                           >
-                            <option value="">当前：{cfg.naiMode === 'st-proxy' ? '酒馆代理' : cfg.naiApiUrl}</option>
+                            <option value="">当前：{cfg.naiApiUrl || 'NovelAI 官方'}</option>
                             {bbi.naiEndpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.name}</option>)}
                           </select>
                         </label>

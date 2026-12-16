@@ -297,6 +297,8 @@ export async function runWithIllustRateLimit<T>(
     concurrency?: number;
     minIntervalMs?: number;
     maxAttempts?: number;
+    /** 已提交的计费请求遇到断线、超时或 5xx 时可能已扣费。 */
+    retryOnlyRateLimit?: boolean;
     signal?: AbortSignal;
     onRetry?: (info: IllustRetryNotice) => void;
     now?: () => number;
@@ -334,7 +336,7 @@ export async function runWithIllustRateLimit<T>(
         noteIllustRateLimited(gateId, normalizedHint, nowFn());
       }
 
-      if (attempt >= maxAttempts || !shouldRetryIllustError(err)) {
+      if (attempt >= maxAttempts || (opts.retryOnlyRateLimit && status !== 429) || !shouldRetryIllustError(err)) {
         throw err;
       }
 

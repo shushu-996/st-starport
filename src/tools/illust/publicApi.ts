@@ -1,3 +1,4 @@
+import { naiReady } from '../../core/naiTransport';
 /**
  * 星港 · 星绘公开外部生图接口 (`window.StarPortIllust`) 与 STScript 斜杠命令 (`/starport-illust`)：
  * - 供前端美化角色卡（状态栏、弹窗 CG、道具卡面、`parent.StarPortIllust` 或 `postMessage`）、酒馆助手 (Tavern Helper) 脚本与快捷回复 (QR) 直接调用；
@@ -118,7 +119,7 @@ export function createStarPortIllustApi(): StarPortIllustPublicApi {
 
     isReady() {
       const cfg = getIllustConfig();
-      if (cfg.backend === 'novelai') return cfg.naiMode === 'st-proxy' || Boolean(cfg.naiApiKey.trim());
+      if (cfg.backend === 'novelai') return naiReady(cfg);
       if (cfg.backend === 'openai') return Boolean(cfg.oaiApiUrl.trim() && (cfg.oaiApiKey.trim() || cfg.oaiApiRef));
       if (cfg.backend === 'sdwebui') return Boolean(cfg.sdApiUrl.trim());
       return Boolean(cfg.comfyApiUrl.trim());

@@ -451,6 +451,8 @@ export interface IllustConfig {
   cfgScale: number;
   sampler: string;
   seed: number;
+  /** 全局发送偏好，切换接入点或角色方案时保持不变。naiMode 仅保留旧版接入点信息。 */
+  naiTransport: 'auto' | 'server' | 'direct';
   naiMode: 'st-proxy' | 'direct';
   naiApiUrl: string;
   naiApiKey: string;
