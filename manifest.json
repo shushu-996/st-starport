@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.290.js",
-  "css": "dist/style-3.6.0-test.290.css",
+  "js": "dist/entry-3.6.0-test.291.js",
+  "css": "dist/style-3.6.0-test.291.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.290",
+  "version": "3.6.0-test.291",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "统一桌面书架和侧栏操作菜单，修复卡片菜单被裁切的问题，适配芙芙纸面控件。Vertex AI 支持服务账号 JSON、使用酒馆已启用账号和设置地区。聊天连接可手动添加、移除模型 ID，在线拉取失败时也能保存和切换。芙芙更新高清分段手绘书页和蓝书签。iOS TRT 纯享保留系统全屏，点「上一屏」可回看。系统下滑仍可能退出全屏，此时保留纯享，点「恢复全屏」即可重新申请。尚待 iPhone 真机验证。角色总表的对话统计改为显示添加日期和陪伴天数，添加当天算第 1 天。保留总楼数和各对话楼数，取消逐档核算双方发言。"
+  "stn_whats_new": "修复芙芙电脑版角色书架分类分隔线压住数量的问题。分类间距跟随菜单字号调整，分隔线居中显示。"
 }
