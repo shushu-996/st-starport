@@ -2,7 +2,7 @@
 import gzip, hashlib, json
 
 
-def install_store(tab):
+def install_store(tab, host='luker'):
     name = '纸上旅行 · 轻量版'
     old, new = 'body{--lab:old}', 'body{--lab:new}'
     blob = gzip.compress(json.dumps(dict(format='starport-css-1', template=new, assets={})).encode())
@@ -29,6 +29,24 @@ def install_store(tab):
       c.themes={list:()=>[{name,source:'user'}],getActive:()=>null,delete:()=>{throw Error('unexpected delete')}};
       c.Popup={show:{confirm:async()=>true}};
     }""",name)
+    if host == 'trt':
+        active = tab.evaluate("""name=>{
+          window.__TAURITAVERN__={abiVersion:2};
+          const c=SillyTavern.getContext();
+          delete c.themes;
+          const active=c.powerUserSettings.theme;
+          const select=document.createElement('select');
+          select.id='themes';
+          select.hidden=true;
+          select.add(new Option(active,active));
+          select.add(new Option(name,name));
+          document.body.append(select);
+          return active;
+        }""", name)
+        settings = json.dumps(dict(extension_settings={}, power_user=dict(theme=active)))
+        tab.route('**/api/settings/get', lambda r: r.fulfill(json=dict(
+            enable_accounts=False, settings=settings, themes=[dict(name=active), data],
+            tauritavern_settings_revision=dict(hash_algorithm='lab', settings_hash='same'))))
 
 
 def show_store(tab):
@@ -42,6 +60,8 @@ def exercise_store(tab):
     def button(name):
         return tab.locator('.stm-shop').get_by_role('button',name=name)
     opt=tab.locator('.stm-shop-backup input')
+    assert not opt.is_visible() and '备份' not in tab.locator('.stm-shop').inner_text()
+    tab.locator('.stm-shop-options summary').click()
     assert not opt.is_checked()
     opt.check()
     button('↑ 更新').click()

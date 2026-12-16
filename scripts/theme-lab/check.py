@@ -145,7 +145,7 @@ def run(args):
                             results.append(entry)
                             continue
                         if page=='shop-update':
-                            install_store(tab)
+                            install_store(tab, args.host)
                             show_scene(tab,'looks',args.host)
                             show_store(tab)
                         else:

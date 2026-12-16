@@ -50,7 +50,7 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   if(backup){
    if(backup.key!==JSON.stringify([trt?'trt':'luker',account,name]))throw changed();
    const saved=await shopSnapshot(backup.key,{css:expected,at:Date.now(),target:backup.target});
-   if(saved?.css!==expected)throw Error('本机备份失败，未更新');
+   if(saved?.css!==expected)throw Error('未能保留上一版，更新已暂停');
    old=await read();
    if(old.custom_css!==expected)throw changed();
   }

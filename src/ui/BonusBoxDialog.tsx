@@ -1103,7 +1103,7 @@ export default function BonusBoxDialog() {
       </BonusSheet>}
 
       {mobileResult && <BonusSheet title={mobileResult.cards
-        ? `番外盲盒开盒结果 (${mobileResult.cards.length}/${mobileResult.requested} 张)`
+        ? mobileResult.cards.length === 0 ? '番外盲盒' : `番外盲盒开盒结果 (${mobileResult.cards.length}/${mobileResult.requested} 张)`
         : `正在绘制番外盲盒 (${mobileResult.requested} 张)`} onClose={() => setMobileResult(null)}
         footer={mobileResult.cards?.length === 0
           ? <button class="bb-primary bb-fill" onClick={() => setMobileResult(null)}>返回工坊</button>
@@ -1111,7 +1111,7 @@ export default function BonusBoxDialog() {
             {mobileResult.cards ? '收下' : '后台绘制，关闭工坊'}
           </button>}>
         <div class="bb-card" aria-live="polite">
-          <small>挂载目标：{mobileResult.floor} · 出镜：{mobileResult.cast}</small>
+          <small>{mobileResult.floor} · 出镜：{mobileResult.cast}</small>
           {mobileResult.summary && mobileResult.cards && mobileResult.cards.length < mobileResult.requested &&
             <small>{mobileResult.summary}</small>}
           {!mobileResult.cards ? <small>正在处理，关闭工坊不会中止绘制。</small>

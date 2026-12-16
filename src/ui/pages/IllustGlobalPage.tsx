@@ -1,6 +1,6 @@
 import { NaiServiceBinding } from './NaiConnections';
 import { NaiTransportSelect } from '../NaiTransportSelect';
-import { naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
+import { NaiImageUnconfirmed, naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
 import { SheetDock } from '../SheetDock';
 import { SearchField } from '../SearchField';
 import { emptyRosterFields } from '../../core/charRoster';
@@ -1218,7 +1218,8 @@ export function IllustGlobalPage() {
       setSampleResult(sample);
       toast('success', '样图生成成功！接口连接与当前画风均正常');
     } catch (err) {
-      toast('error', `试画未通过：${(err as Error).message}`);
+      if (err instanceof NaiImageUnconfirmed) toast('warning', err.message);
+      else toast('error', (err as Error).message);
     } finally {
       setTestingSample(false);
     }
@@ -1545,7 +1546,7 @@ export function IllustGlobalPage() {
                       )}
                       {prCaps.supported && !cfg.naiApiRef && !cfg.naiApiKey.trim() && (
                         <small class="stn-muted" style={{ display: 'block', color: 'var(--warn, #e5a93c)' }}>
-                          精准参考需要在此填写 NovelAI 密钥。酒馆代发使用 Base64，浏览器直连使用分包上传。
+                          使用精准参考时，请先填写当前站点的密钥。
                         </small>
                       )}
                       <div class="stm-illust-editor-grid">

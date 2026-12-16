@@ -7,7 +7,8 @@ const api = 'https://relay.example.org/v1';
 const image = api + '/ai/generate-image';
 const postUrl = '/proxy/' + encodeURIComponent(image);
 const token = 'test-only';
-const bytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const bytes = Uint8Array.from(atob(png), c=>c.charCodeAt(0));
 const zip = buildZipArchive([{ path: 'image.png', data: bytes }]);
 const sample = { prompt: 'forest', cast: 'scenery', persistToServer: false, useActiveStyle: false } as const;
 const room = { extensionSettings: {}, chat: [], chatMetadata: {}, getRequestHeaders: () => ({ 'X-CSRF-Token': 'tavern-only', 'Content-Type': 'application/json' }) };
@@ -43,7 +44,9 @@ it.each(['auto','server','direct'] as const)('uses the selected route for actual
     .map(url => mode === 'direct' ? url : '/proxy/' + encodeURIComponent(url)));
 });
 
-it('rebuilds direct headers after an explicit disabled-proxy response', async () => {
+it('rebuilds direct headers silently after an explicit disabled-proxy response', async () => {
+  const info = vi.fn();
+  window.toastr = {info};
   const f = vi.fn(async (url: string, init: RequestInit) => {
     if (url.startsWith('/proxy/')) return new Response('CORS proxy is disabled.', {status: 404});
     if (init.method === 'GET') return Response.json({});
@@ -53,6 +56,7 @@ it('rebuilds direct headers after an explicit disabled-proxy response', async ()
   await engine.generateRawIllustration(sample);
   const posts = f.mock.calls.filter(x => x[1].method === 'POST');
   expect(posts.map(x => x[0])).toEqual([postUrl, image]);
+  expect(info).not.toHaveBeenCalled();
   expect(new Headers(posts[0][1].headers).get('X-CSRF-Token')).toBe('tavern-only');
   expect(new Headers(posts[1][1].headers).has('X-CSRF-Token')).toBe(false);
 });
@@ -60,8 +64,38 @@ it('rebuilds direct headers after an explicit disabled-proxy response', async ()
 it('does not switch routes or repeat billed work after a malformed ZIP', async () => {
   const f = vi.fn(async (_url: string, init: RequestInit) => init.method === 'GET' ? Response.json({}) : new Response('invalid'));
   vi.stubGlobal('fetch', f);
-  await expect(engine.generateRawIllustration(sample)).rejects.toThrow(/酒馆.*ZIP.*未自动重发/);
+  await expect(engine.generateRawIllustration(sample)).rejects.toThrow(/暂未收到图片.*生图记录/);
   expect(f.mock.calls.filter(x => x[1].method === 'POST').map(x => x[0])).toEqual([postUrl]);
+});
+
+it.each(['png','json','base64'])('uses an image returned without a ZIP (%s) without resending',async kind=>{
+  const f=vi.fn(async (_url:string,init:RequestInit)=>{
+    if(init.method==='GET') return Response.json({});
+    if(kind==='json') return Response.json({data:[{b64_json:png}]});
+    return new Response(kind==='png'?new Uint8Array(bytes):png);
+  });
+  vi.stubGlobal('fetch',f);
+  expect((await engine.generateRawIllustration(sample)).imageUrl).toBe('data:image/png;base64,'+png);
+  expect(f.mock.calls.filter(x=>x[1].method==='POST').map(x=>x[0])).toEqual([postUrl]);
+});
+
+it('does not resend a billed job, but uses direct for the next auto job only on the affected connection',async()=>{
+  const f=vi.fn(async (url:string,init:RequestInit)=>{
+    if(init.method==='GET')return Response.json({});
+    return url===postUrl ? new Response('<html>login</html>') : new Response(new Uint8Array(zip));
+  });
+  vi.stubGlobal('fetch',f);
+  const draw=()=>{resetIllustGatesForTest();return engine.generateRawIllustration(sample);};
+  const posts=()=>f.mock.calls.filter(x=>x[1].method==='POST').map(x=>x[0]);
+  await expect(draw()).rejects.toThrow('暂未收到图片');
+  expect(posts()).toEqual([postUrl]);
+  settings().illust!.naiTransport='server';
+  await expect(draw()).rejects.toThrow('暂未收到图片');
+  settings().illust!.naiTransport='auto';
+  expect((await draw()).imageUrl).toBe('data:image/png;base64,'+png);
+  settings().illust!.naiApiKey='other';
+  await expect(draw()).rejects.toThrow('暂未收到图片');
+  expect(posts()).toEqual([postUrl,postUrl,image,postUrl]);
 });
 
 it('keeps standard official generation with a key already saved in the tavern', async () => {
@@ -81,7 +115,7 @@ it('does not submit a generation twice on network loss or a proxy gateway timeou
       return new Response('timeout', { status: 504 });
     });
     vi.stubGlobal('fetch', f);
-    await expect(engine.generateRawIllustration(sample)).rejects.toThrow(/酒馆.*未自动重发/);
+    await expect(engine.generateRawIllustration(sample)).rejects.toThrow(/暂未收到图片.*生图记录/);
     expect(f.mock.calls.filter(x => x[1].method === 'POST').map(x => x[0])).toEqual([postUrl]);
   }
 });
@@ -186,9 +220,38 @@ it('checks HTTP auth without credentials before proxying and queries via the pub
   expect(new Headers(f.mock.calls[1][1].headers).get('Authorization')).toBe('Bearer '+token);
   settings().illust!.naiTransport='server';
   expect(await engine.refreshNaiSubscriptionQuota()).toBeNull();
-  expect(engine.naiQuotaError.value).toContain('无需重输');
-  await expect(engine.generateRawIllustration(sample)).rejects.toThrow('HTTP 登录');
+  expect(engine.naiQuotaError.value).toContain('NAI 发送方式');
+  await expect(engine.generateRawIllustration(sample)).rejects.toThrow('未发送');
   expect(f).toHaveBeenCalledTimes(2);
+});
+
+it('does not announce switching or success after HTTP login plus a dropped image response', async()=>{
+  const notice=vi.fn();
+  window.toastr={info:notice,success:notice};
+  vi.stubGlobal('location',{origin:'https://tavern.invalid'});
+  const f=vi.fn(async(path:string)=>{
+    if(path==='/') return new Response(null,{status:401,headers:{'WWW-Authenticate':'Basic realm="Luker"'}});
+    if(path.endsWith('/user/subscription')) return Response.json({});
+    throw new TypeError('Failed to fetch');
+  });
+  vi.stubGlobal('fetch',f);
+  const result=engine.generateRawIllustration(sample);
+  await expect(result).rejects.toThrow('暂未收到图片');
+  await expect(result).rejects.not.toThrow(/HTTP|代理|直连|跨域|成功/);
+  expect(f.mock.calls.map(([url])=>url)).toEqual(['/',api+'/user/subscription',image]);
+  expect(notice).not.toHaveBeenCalled();
+});
+
+it('silently encodes Vibe when the proxy is disabled',async()=>{
+  const info=vi.fn();
+  window.toastr={info};
+  const {encodeVibeViaNovelAI}=await import('./vibeRuntime');
+  const f=vi.fn().mockResolvedValueOnce(new Response('CORS proxy is disabled.',{status:404}))
+    .mockResolvedValueOnce(new Response(new Uint8Array(120)));
+  vi.stubGlobal('fetch',f);
+  await encodeVibeViaNovelAI(engine.getIllustConfig(),'QUJD','nai-diffusion-4-5-full');
+  expect(f).toHaveBeenCalledTimes(2);
+  expect(info).not.toHaveBeenCalled();
 });
 
 it('checks the pinned official account against the active ID and uses native status even without exposing the key',async()=>{

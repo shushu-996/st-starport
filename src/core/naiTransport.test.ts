@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildNaiEndpointUrl, resolveIllustConfig } from './illust';
 import { resetIllustGatesForTest, runWithIllustRateLimit } from './illustRateLimit';
 import { applyPreciseRefsToNaiParameters } from './naiPreciseRef';
-import { naiGenerationBody, naiNativeGeneration, naiReady, requestNai, requestNativeNai } from './naiTransport';
+import { NaiImageUnconfirmed, naiGenerationBody, naiNativeGeneration, naiReady, requestNai, requestNaiImage, requestNativeNai } from './naiTransport';
 
 const endpoint = 'https://nai.example.org/v1/ai/generate-image';
 const proxy = '/proxy/' + encodeURIComponent(endpoint);
@@ -57,10 +57,9 @@ describe('NAI 发送方式', () => {
     expect(parameters).toHaveProperty('director_reference_images_cached');
   });
 
-  it('rebuilds original multipart on explicit proxy refusal and reports the fallback', async () => {
+  it('rebuilds original multipart silently on explicit proxy refusal', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(disabled()).mockResolvedValueOnce(ok());
     vi.stubGlobal('fetch', fetcher);
-    const notify = vi.fn();
     const model = 'nai-diffusion-5-curated';
     const parameters = {};
     const { pngBase64s } = applyPreciseRefsToNaiParameters(parameters, {
@@ -68,10 +67,9 @@ describe('NAI 发送方式', () => {
     });
     const sent = await requestNai(cfg, '生图', endpoint, direct =>
       naiGenerationBody(direct, { parameters, input: 'test', action: 'generate', model }, pngBase64s, cfg.naiApiKey),
-    undefined, notify);
+    );
     expect(sent.route).toBe('direct');
     expect(fetcher.mock.calls.map(x => x[0])).toEqual([proxy, endpoint]);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('enableCorsProxy'));
     const init = fetcher.mock.calls[1][1];
     expect(init.headers['Content-Type']).toBeUndefined();
     expect(init.body).toBeInstanceOf(FormData);
@@ -84,7 +82,7 @@ describe('NAI 发送方式', () => {
     const f = vi.fn().mockResolvedValueOnce(disabled()).mockResolvedValueOnce(ok());
     vi.stubGlobal('fetch', f);
     const body = () => op === '额度查询' ? undefined : '{}';
-    await expect(requestNai({ ...cfg, naiTransport: 'server' }, op, endpoint, body)).rejects.toThrow('enableCorsProxy');
+    await expect(requestNai({ ...cfg, naiTransport: 'server' }, op, endpoint, body)).rejects.toThrow('NAI 发送方式');
     await requestNai({ ...cfg, naiTransport: 'direct' }, op, endpoint, body);
     expect(f.mock.calls.map(x => x[0])).toEqual([proxy, endpoint]);
     expect(f.mock.calls[1][1].method).toBe(op === '额度查询' ? 'GET' : 'POST');
@@ -94,7 +92,8 @@ describe('NAI 发送方式', () => {
     const f = vi.fn().mockImplementation(() => Promise.resolve(new Response('demo-key', { status })));
     vi.stubGlobal('fetch', f);
     const result = runWithIllustRateLimit('nai', send, { retryOnlyRateLimit: true, sleep: async () => {} });
-    await expect(result).rejects.toThrow('酒馆通用代发');
+    await expect(result).rejects.toMatchObject({status});
+    await expect(result).rejects.not.toThrow(/HTTP|浏览器直连|通用代理|enableCorsProxy/);
     await expect(result).rejects.not.toThrow('demo-key');
     expect(f).toHaveBeenCalledTimes(1);
   });
@@ -104,7 +103,7 @@ describe('NAI 发送方式', () => {
     vi.stubGlobal('fetch', f);
     await expect(requestNai(cfg, '生图', endpoint, () => '{}', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
     await expect(requestNai({ ...cfg, naiApiKey: '' }, '生图', endpoint, () => '{}')).rejects.toThrow('密钥');
-    await expect(send()).rejects.toThrow('未自动重发');
+    await expect(send()).rejects.toBeInstanceOf(NaiImageUnconfirmed);
     expect(f).toHaveBeenCalledTimes(1);
   });
 
@@ -119,18 +118,41 @@ describe('NAI 发送方式', () => {
     expect(time).toBeGreaterThanOrEqual(4500);
   });
 
-  it('reports direct failure together with the original fallback reason', async () => {
+  it('keeps switching details out of the player message when delivery is uncertain', async () => {
     const f = vi.fn().mockResolvedValueOnce(new Response('', { status: 413 })).mockRejectedValueOnce(new TypeError());
     vi.stubGlobal('fetch', f);
-    await expect(send()).rejects.toThrow(/413.*浏览器直连.*跨域/);
+    const result = send();
+    await expect(result).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+    await expect(result).rejects.toThrow('请先查看生图记录');
+    await expect(result).rejects.not.toThrow(/413|直连|跨域|HTTP|已改用|成功/);
     expect(f).toHaveBeenCalledTimes(2);
   });
 
   it('does not auto-send a VPS internal address to the browser', async () => {
     const f = vi.fn().mockResolvedValueOnce(disabled());
     vi.stubGlobal('fetch', f);
-    await expect(requestNai(cfg, '生图', 'http://localhost:8080/ai/generate-image', () => '{}')).rejects.toThrow('enableCorsProxy');
+    await expect(requestNai(cfg, '生图', 'http://localhost:8080/ai/generate-image', () => '{}')).rejects.toThrow('NAI 发送方式');
     expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('limits temporary bypass to the same page, endpoint and key and expires it after ten minutes', async () => {
+    const owner = {};
+    const f = vi.fn(async () => new Response('<html>not an image</html>'));
+    vi.stubGlobal('fetch', f);
+    const draw = (account:object, url = endpoint) => requestNaiImage(account,cfg,url,()=> '{}');
+    const local = 'http://localhost:8800/ai/generate-image';
+    const now = vi.spyOn(Date,'now').mockReturnValue(100);
+    try {
+      await expect(draw(owner)).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+      await expect(draw({})).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+      await expect(draw(owner)).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+      now.mockReturnValue(600101);
+      await expect(draw(owner)).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+      await expect(draw(owner,local)).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+      await expect(draw(owner,local)).rejects.toBeInstanceOf(NaiImageUnconfirmed);
+      const localProxy = '/proxy/' + encodeURIComponent(local);
+      expect(vi.mocked(fetch).mock.calls.map(([url])=>url)).toEqual([proxy,proxy,endpoint,proxy,localProxy,localProxy]);
+    } finally { now.mockRestore(); }
   });
 
   it('keeps the native response path separate from the generic proxy', async () => {

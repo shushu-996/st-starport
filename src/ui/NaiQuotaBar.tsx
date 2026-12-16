@@ -128,7 +128,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
       </div>
 
       {problem || (!ready ? (
-        <small class="stn-muted">填写上方 `pst-...` 密钥后即可查询剩余 Anlas、V5 免费电池百分比及每次生图实际扣点。</small>
+        <small class="stn-muted">选择连接或填写密钥后可查询额度。</small>
       ) : !snap ? (
         <small class="stn-muted">
           {loading ? '正在向 NovelAI 查询账户订阅额度…' : '点击右上角「查询额度」可读取剩余赠送/永久 Anlas 与 V5 电池百分比。'}

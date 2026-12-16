@@ -46,6 +46,16 @@ describe('illustration task ownership', () => {
     expect(result.cards).toEqual([card]);
   });
 
+  it('keeps an unconfirmed draw available for manual retry without calling it a failure', () => {
+    const batch = new BonusBatch([a]);
+    batch.record(a.id, 'unconfirmed');
+    const result = batch.result();
+    expect(result.retry).toEqual([a]);
+    expect(result.summary).toContain('请先查看生图记录');
+    expect(result.summary).not.toMatch(/ZIP|失败|0\/1/);
+    expect(result.summary).not.toContain(a.name);
+  });
+
   it('preserves completed cards on stop; distinct IDs with duplicate names never collapse', () => {
     const batch = new BonusBatch([a, { ...b, name: a.name }]);
     batch.record(a.id, card);
