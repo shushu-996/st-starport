@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.280.js",
-  "css": "dist/style-3.6.0-test.280.css",
+  "js": "dist/entry-3.6.0-test.281.js",
+  "css": "dist/style-3.6.0-test.281.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.280",
+  "version": "3.6.0-test.281",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙电脑版的书架、聊天楼层信息、主题库、世界书和工具面板等跟随菜单字号，可手动调至 32px。大屏默认字号随窗口放大，手机和电脑分别记忆。书架页眉增加手绘书页、折角书签和星光。"
+  "stn_whats_new": "修复原生酒馆主题商店下载、更新与删除备份恢复，三栏改为使用提醒。电脑版菜单字号最高可调到 32px，书架、聊天楼层信息、主题库、世界书和工具面板同步缩放。细化芙芙书架的手绘书页、书签和星光。"
 }
