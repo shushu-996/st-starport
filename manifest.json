@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.267.js",
-  "css": "dist/style-3.5.12-test.267.css",
+  "js": "dist/entry-3.5.12-test.268.js",
+  "css": "dist/style-3.5.12-test.268.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.267",
+  "version": "3.5.12-test.268",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复调整菜单字号、留白、调色和材质时面板透出聊天的问题。仅拖动正文字号时预览聊天，松手或中断即恢复。「主题美化 → 样式调整 → 字体排版」新增正文位置。可一键偏左、居中、偏右或满屏，也能分别调节左右留白与段落对齐。芙芙默认正文更宽，自动补偿滚动条占位。"
+  "stn_whats_new": "芙芙的手账支持电脑三栏了。原有清晰版、轻量版均可直接使用，手机和平板继续使用紧凑布局。桌面书架、聊天、右栏、星航台和酒馆常用弹窗共用纸张配色，猫爪旁显示楼层、Token 和时间。同步改进纸张主题的控件状态、菜单字号、高清书架与画风库。保留正文位置、左右留白和段落对齐设置。"
 }
