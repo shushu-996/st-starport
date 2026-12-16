@@ -210,7 +210,9 @@ def check_workspace(tab, page, paper, transitions, photo):
         out.tools=gap('.stn-home-tools','.stm-home-search');
         out.header=box('.stn-home-gallery').top;
         const edge=getComputedStyle(q('.stm-home-head'),'::before'),cat=getComputedStyle(q('.stm-home-title-row h1'),'::before');
-        out.art=edge.backgroundImage.includes('image/svg+xml') && cat.backgroundImage!=='none' && cat.pointerEvents==='none';
+        const bookmark=getComputedStyle(q('.stm-home-head'),'::after');
+        out.art=edge.backgroundImage.split("image/webp").length===(q('.stm-home-head').clientWidth<1200?2:6) &&
+          [cat,bookmark].every(s=>s.backgroundImage.includes('image/webp')&&s.pointerEvents==='none');
         out.rows=box('.stm-home-quick-tabs').top>=box('.stm-home-title-row h1').bottom-1 &&
           box('.stm-home-toolbar').top>=box('.stm-home-quick-tabs').bottom-1 &&
           box('.stn-home-actions').left>=box('.stm-home-title-row h1').right-1;
