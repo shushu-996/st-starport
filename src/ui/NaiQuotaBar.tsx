@@ -1,9 +1,9 @@
 import { naiCredentialVersion } from '../tools/studio/sharedApi';
-import { naiReady } from '../core/naiTransport';
+import { canQueryNaiQuota } from '../core/naiTransport';
 /**
  * NovelAI 账户额度（Anlas 赠送/永久点数 + V5 免费电池剩余百分比）与上次生图花费速览条：
  * - 在聊天侧栏「星绘」以紧凑单栏展示，在全局「星绘 › ① 生图接口」以完整详情卡展示；
- * - 首次打开自动静默查询一次，每次生图完成后自动刷新并计算单张插图实际花费。
+ * - 打开面板只读缓存，点击查询时刷新，每次生图完成后自动刷新并计算单张插图实际花费。
  */
 import { useEffect } from 'preact/hooks';
 import {
@@ -14,7 +14,7 @@ import {
 } from '../core/naiQuota';
 import {
   clearStaleNaiQuota,
-  fetchNaiSubscriptionQuota,
+  naiQuotaError,
   getIllustConfig,
   illustTick,
   naiLastSpend,
@@ -31,17 +31,13 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
   const lastSpend = naiLastSpend.value;
 
   const isNai = cfg.backend === 'novelai';
-  const ready = isNai && naiReady(cfg);
+  const ready = isNai && canQueryNaiQuota(cfg);
+  const problem = naiQuotaError.value && <small role="alert" style={{ display:'block', overflowWrap:'anywhere' }}>{naiQuotaError.value}</small>;
   const credential = naiCredentialVersion(cfg.naiApiRef);
 
   useEffect(() => {
     if (!ready) return;
     clearStaleNaiQuota(cfg);
-    const cur = naiQuotaSnap.value;
-    if (!cur || Date.now() - cur.fetchedAt > 60_000) {
-      const timer = setTimeout(() => void fetchNaiSubscriptionQuota(cfg), 500);
-      return () => clearTimeout(timer);
-    }
   }, [ready, credential, cfg.naiApiRef, cfg.naiTransport, cfg.naiMode, cfg.naiApiUrl, cfg.naiApiKey]);
 
   if (!isNai) return null;
@@ -52,6 +48,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
     <header><b>实时额度</b>{tierLabel && <small>{tierLabel}</small>}
       <button type="button" disabled={!ready || loading} onClick={()=>void refreshNaiSubscriptionQuota({quiet:false})}>{loading?'查询中…':'↻ 查询'}</button>
     </header>
+    {problem}
     <div>
       <span><b>{ready && snap ? snap.totalAnlas.toLocaleString('zh-CN') : '—'}</b>可用 Anlas</span>
       <span><b>{ready && snap?.batteryPercent != null ? fmtPct1(snap.batteryPercent)+'%' : '—'}</b>V5 电池</span>
@@ -106,6 +103,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
         >
           <i class={`fa-solid fa-rotate ${loading ? 'fa-spin' : ''}`} />
         </button>
+        {problem}
       </div>
     );
   }
@@ -129,7 +127,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
         </button>
       </div>
 
-      {!ready ? (
+      {problem || (!ready ? (
         <small class="stn-muted">填写上方 `pst-...` 密钥后即可查询剩余 Anlas、V5 免费电池百分比及每次生图实际扣点。</small>
       ) : !snap ? (
         <small class="stn-muted">
@@ -181,7 +179,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
             )}
           </div>
         </div>
-      )}
+      ))}
     </div>
   );
 }

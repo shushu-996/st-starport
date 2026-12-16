@@ -169,3 +169,49 @@ it('keeps a reference in a reusable image preset and lets independent settings u
   expect(engine.getIllustConfig()).toMatchObject({naiApiUrl:api,naiApiKey:'',naiApiRef:'vault:nai:alpha'});
   expect(JSON.stringify(room.extensionSettings)).not.toContain('private-page');
 });
+
+it('checks HTTP auth without credentials before proxying and queries via the public endpoint without login prompts', async()=>{
+  vi.stubGlobal('location', {origin:'https://tavern.invalid'});
+  const f=vi.fn(async (path:string, init:RequestInit)=>{
+    if (path==='/') return new Response(null,{status:401,headers:{'WWW-Authenticate':'Basic realm="Luker"'}});
+    return Response.json({trainingStepsLeft:{fixedTrainingStepsLeft:57}});
+  });
+  vi.stubGlobal('fetch', f);
+  const result=await engine.refreshNaiSubscriptionQuota();
+  expect(result?.totalAnlas).toBe(57);
+  expect(f.mock.calls.map(c=>c[0])).toEqual(['/',api+'/user/subscription']);
+  expect(f.mock.calls[0][1]).toMatchObject({method:'HEAD', credentials:'omit'});
+  expect(f.mock.calls[0][1].headers).toBeUndefined();
+  expect(f.mock.calls[1][1].credentials).toBe('omit');
+  expect(new Headers(f.mock.calls[1][1].headers).get('Authorization')).toBe('Bearer '+token);
+  settings().illust!.naiTransport='server';
+  expect(await engine.refreshNaiSubscriptionQuota()).toBeNull();
+  expect(engine.naiQuotaError.value).toContain('无需重输');
+  await expect(engine.generateRawIllustration(sample)).rejects.toThrow('HTTP 登录');
+  expect(f).toHaveBeenCalledTimes(2);
+});
+
+it('checks the pinned official account against the active ID and uses native status even without exposing the key',async()=>{
+  settings().illust={...defaultIllustConfig(),naiApiRef:'vault:nai:host:active',naiModel:'nai-diffusion-5-full'};
+  const f=vi.fn(async(path:string,init:RequestInit)=>{
+    if(path.endsWith('/settings')) return Response.json({allowKeysExposure:false});
+    if(path.endsWith('/read')) return Response.json({api_key_novel:[{active:true,id:'active'}]});
+    return Response.json({trainingStepsLeft:{purchasedTrainingSteps:73}});
+  });
+  vi.stubGlobal('fetch',f);
+  expect((await engine.refreshNaiSubscriptionQuota())?.totalAnlas).toBe(73);
+  expect(f.mock.calls.map(c=>c[0])).toEqual(['/api/secrets/settings','/api/secrets/read','/api/novelai/status']);
+  expect(new Headers(f.mock.calls[2][1].headers).has('Authorization')).toBe(false);
+  expect(engine.naiQuotaError.value).toBe('');
+});
+
+it('reports an unsupported subscription reply in the panel and allows another manual query',async()=>{
+  const f=vi.fn().mockResolvedValueOnce(Response.json({error:true}))
+    .mockResolvedValueOnce(Response.json({trainingStepsLeft:{fixedTrainingStepsLeft:9}}));
+  vi.stubGlobal('fetch',f);
+  expect(await engine.refreshNaiSubscriptionQuota()).toBeNull();
+  expect(engine.naiQuotaError.value).toContain('未返回额度');
+  expect(engine.naiQuotaLoading.value).toBe(false);
+  expect((await engine.refreshNaiSubscriptionQuota())?.totalAnlas).toBe(9);
+  expect(engine.naiQuotaError.value).toBe('');
+});

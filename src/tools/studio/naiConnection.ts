@@ -1,6 +1,6 @@
 import { buildNaiEndpointUrl, buildNaiRootUrl } from '../../core/illust';
 import { ctx, type IllustConfig } from '../../st/st';
-import { isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
+import { currentNativeNaiConnection, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
 import { naiCredentialVersion, resolveSharedApi, sharedEntry, sharedUrl, vaultRef, missingShared } from './sharedApi';
 
 type NaiConfig = Pick<IllustConfig, 'naiApiRef' | 'naiApiUrl' | 'naiApiKey' | 'naiTransport'>;
@@ -22,6 +22,30 @@ export function projectNaiConnection<T extends NaiConfig>(cfg: T): T {
 export function supportsNaiSecretId(): boolean {
   return isLukerApiHost() || Boolean(globalThis.document?.getElementById?.('luker_update_controls')
     || globalThis.document?.querySelector?.('script[src*="luker-toast"],link[href*="luker-"]'));
+}
+
+// /status only knows the active NovelAI account. Never use it with a relay
+// or an unrelated key, even if an independent connection has the same URL.
+export async function resolveNaiQuotaAccess<T extends NaiConfig>(cfg:T, signal:AbortSignal) {
+  if (!cfg.naiApiRef || cfg.naiTransport === 'direct' || buildNaiRootUrl(cfg.naiApiUrl) !== NAI_OFFICIAL_URL) {
+    return resolveNaiAccess(cfg, false, signal);
+  }
+  const owner = ctx().extensionSettings;
+  const version = naiCredentialVersion(cfg.naiApiRef);
+  const result = await resolveSharedApi(cfg.naiApiRef, 'nai', true, signal);
+  if (result.entry.source === 'novelai' && (!result.temporary || result.stored)) {
+    const current = await currentNativeNaiConnection(signal).catch(() => null);
+    if (current && current.secretId === result.entry.secretId) {
+      const assertCurrent = () => {
+        signal.throwIfAborted();
+        if (owner !== ctx().extensionSettings || naiCredentialVersion(cfg.naiApiRef) !== version)
+          throw new Error('NAI 连接已更换，请重新查询。');
+      };
+      assertCurrent();
+      return { cfg:{...cfg,naiApiKey:''}, assertCurrent };
+    }
+  }
+  return resolveNaiAccess(cfg, false, signal);
 }
 
 /** Resolve just before use. Only Luker's standard generation endpoint honors a specific secret_id.

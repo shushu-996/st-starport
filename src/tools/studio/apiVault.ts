@@ -366,9 +366,9 @@ export function findNaiConnection(id: string): ApiVaultEntry | undefined {
 }
 
 /** Pin the current ID on explicit selection. Later rotations must not switch accounts silently. */
-export async function currentNativeNaiConnection(): Promise<ApiVaultEntry> {
+export async function currentNativeNaiConnection(signal?:AbortSignal): Promise<ApiVaultEntry> {
   const owner = ctx().extensionSettings;
-  const active = (await getSecretState()).api_key_novel?.find(item => item.active);
+  const active = (await getSecretState(signal)).api_key_novel?.find(item => item.active);
   if (owner !== ctx().extensionSettings) throw new Error('酒馆账号已切换，请重新选择。');
   const entry = active?.id && findNaiConnection(NATIVE_NAI + active.id);
   if (!entry) throw new Error('酒馆没有正在使用的 NovelAI 密钥。请新建 NAI 连接，或在星绘独立填写。');

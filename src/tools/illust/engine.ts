@@ -1,5 +1,6 @@
-import { naiKeyHint, projectNaiConnection, resolveNaiAccess } from '../studio/naiConnection';
-import { NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, naiReady, requestNai, requestNativeNai } from '../../core/naiTransport';
+import { proxyLoginConflict } from '../../core/tavernProxyAuth';
+import { naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
+import { NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNativeNai } from '../../core/naiTransport';
 import { resolveScene } from '../../core/sceneRules';
 import { BonusBatch, captureIllustrationTarget, stillOnIllustrationTarget, type BonusResult, type IllustrationTarget } from './bonusRun';
 import { bonusPlanMatches, bonusOutputMatches } from '../../core/bonusScene';
@@ -464,6 +465,7 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
     naiQuotaSnap.value = null;
     naiLastSpend.value = null;
     naiQuotaLoading.value = false;
+    naiQuotaError.value = '';
   }
   if (!opts.fromAutoApply && patch.activeStyleId && patch.activeStyleId !== previous.activeStyleId) {
     const shortcuts = s.styleShortcuts ??= { favorites: [], recent: [] };
@@ -4197,6 +4199,7 @@ function sameNaiAccount(a: IllustConfig, b: IllustConfig) {
 export const naiQuotaSnap = signal<NaiQuotaSnapshot | null>(null);
 let naiQuotaVersion = '';
 export const naiQuotaLoading = signal(false);
+export const naiQuotaError = signal('');
 export const naiLastSpend = signal<NaiGenerationSpend | null>(null);
 
 export function clearStaleNaiQuota(cfg: IllustConfig) {
@@ -4215,13 +4218,13 @@ export async function fetchNaiSubscriptionQuota(
   if (!opts?.force && cached && Date.now() - cached.fetchedAt < 10_000) {
     return cached;
   }
-  if (!naiReady(cfg)) return null;
+  if (!canQueryNaiQuota(cfg)) return null;
   const baseHost = buildNaiRootUrl(cfg.naiApiUrl);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts?.timeoutMs ?? 4500);
   if (sameNaiAccount(cfg,getIllustConfig())) naiQuotaLoading.value = true;
   try {
-    const { cfg: connection, assertCurrent } = await resolveNaiAccess(cfg, false, ctrl.signal);
+    const { cfg: connection, assertCurrent } = await resolveNaiQuotaAccess(cfg, ctrl.signal);
     const res = connection.naiApiKey.trim()
       ? (await requestNai(connection, '额度查询', baseHost + '/user/subscription', () => undefined, ctrl.signal)).response
       : await requestNativeNai('额度查询', '/api/novelai/status', {
@@ -4229,7 +4232,13 @@ export async function fetchNaiSubscriptionQuota(
         }, ctrl.signal);
     const snap = parseNaiSubscriptionResponse(await res.json());
     assertCurrent();
+    if (!snap && opts?.reportError) {
+      throw new Error(connection.naiApiKey.trim()
+        ? '站点未返回额度信息。请核对密钥及站点是否支持 /user/subscription。'
+        : '酒馆原生额度查询失败，请检查酒馆当前的 NovelAI 密钥及服务器网络。');
+    }
     if (snap && sameNaiAccount(cfg,getIllustConfig())) {
+      naiQuotaError.value = '';
       naiQuotaVersion = version;
       naiQuotaSnap.value = snap;
     }
@@ -4245,11 +4254,15 @@ export async function fetchNaiSubscriptionQuota(
 
 export async function refreshNaiSubscriptionQuota(opts?: { quiet?: boolean }): Promise<NaiQuotaSnapshot | null> {
   let snap: NaiQuotaSnapshot | null;
+  const cfg = getIllustConfig();
+  naiQuotaError.value = '';
   try {
-    snap = await fetchNaiSubscriptionQuota(getIllustConfig(), { force: true, timeoutMs: 6000, reportError: !opts?.quiet });
+    snap = await fetchNaiSubscriptionQuota(cfg, { force: true, timeoutMs: 6000, reportError: !opts?.quiet });
   } catch (err) {
-    toast('warning', isAbortError(err) ? 'NAI 额度查询超时。' : err instanceof SyntaxError
-      ? 'NAI 额度查询未返回有效 JSON，请检查接入点。' : (err as Error).message);
+    if (!sameNaiAccount(cfg,getIllustConfig())) return null;
+    naiQuotaError.value = isAbortError(err) ? 'NAI 额度查询超时，请检查站点和网络。' : err instanceof SyntaxError
+      ? 'NAI 额度查询未返回有效 JSON，请检查接入点。' : (err as Error).message;
+    toast('warning', naiQuotaError.value);
     return null;
   }
   if (!opts?.quiet) {
@@ -5384,6 +5397,7 @@ async function resolveRemoteGeneratedImageOrThrow(
   }
 
   try {
+    if (await proxyLoginConflict()) throw new Error('酒馆登录方式与通用代理冲突');
     const proxyRes = await fetch(`/proxy/${encodeURIComponent(cleanUrl)}`, { signal });
     if (proxyRes.ok) {
       const ct = proxyRes.headers.get('content-type') || '';
@@ -5830,7 +5844,7 @@ async function generateViaOpenAIImage(
     }
 
     // 内网地址（如 CPA 127.0.0.1:8317）或跨域拦截时尝试酒馆服务端 `/proxy/` 转发
-    if (hasStServer) {
+    if (hasStServer && !await proxyLoginConflict()) {
       try {
         const proxyRes = await fetch(`/proxy/${encodeURIComponent(endpoint)}`, reqInit);
         const proxyTxt = await proxyRes.text();

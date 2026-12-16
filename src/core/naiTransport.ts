@@ -1,3 +1,4 @@
+import { proxyLoginConflict } from './tavernProxyAuth';
 import { isNaiV5 } from './illust';
 import type { IllustConfig } from '../st/st';
 import { IllustHttpError, isAbortError, parseRetryHintMs } from './illustRateLimit';
@@ -16,6 +17,10 @@ export function naiOfficial(cfg: Pick<Connection, 'naiApiUrl'>): boolean {
 export function naiReady(cfg: Connection & {naiModel?:string}): boolean {
   if (cfg.naiApiRef) return Boolean(cfg.naiApiUrl.trim());
   return Boolean(cfg.naiApiKey.trim()) || (cfg.naiTransport !== 'direct' && !isNaiV5(cfg.naiModel || '') && naiOfficial(cfg));
+}
+
+export function canQueryNaiQuota(cfg: Connection): boolean {
+  return naiReady(cfg) || (!cfg.naiApiRef && cfg.naiTransport !== 'direct' && naiOfficial(cfg));
 }
 
 export function naiNativeGeneration(cfg: Connection & Pick<IllustConfig, 'naiMode'>, needsFullProtocol: boolean): boolean {
@@ -64,6 +69,17 @@ async function request(
   signal?.throwIfAborted();
   const label = previous + 'NAI ' + labels[route] + ' · ' + operation;
   const url = route === 'proxy' ? '/proxy/' + encodeURIComponent(endpoint) : endpoint;
+  if (route === 'proxy') {
+    const conflict = await proxyLoginConflict();
+    signal?.throwIfAborted();
+    if (conflict) {
+      if (fallback && !isServerInternalEndpointUrl(endpoint)) {
+        fallback(conflict);
+        return request(operation, 'direct', endpoint, init, signal, undefined, conflict + '，已改用');
+      }
+      throw new Error(label + '未发送。' + conflict + '。无需重输酒馆密码。请选用酒馆原生连接或可直连的站点。');
+    }
+  }
   const options = init(route);
   // With the proxy disabled, Luker still checks CSRF before returning its 404.
   // Never copy tavern headers into the fallback request to the external site.
@@ -74,7 +90,7 @@ async function request(
   }
   let response: Response;
   try {
-    response = await fetch(url, { ...options, signal, redirect: 'error' });
+    response = await fetch(url, { ...options, signal, redirect: 'error', credentials: route === 'direct' ? 'omit' : 'same-origin' });
   } catch (err) {
     if (signal?.aborted || isAbortError(err)) throw err;
     const hint = route === 'direct' ? '请检查本机网络和跨域设置。' : '请检查酒馆连接及 VPS 网络。';

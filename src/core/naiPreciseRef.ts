@@ -1,3 +1,4 @@
+import { proxyLoginConflict } from './tavernProxyAuth';
 import type { NaiTransport } from './naiTransport';
 /**
  * NovelAI V4.5 / V5 精准参考（Precise Reference / Director Reference）纯协议与图像几何预处理：
@@ -419,8 +420,9 @@ async function fetchRefSourceAsBlob(rawSource: string | Blob, transport: NaiTran
   const proxy = '/proxy/' + encodeURIComponent(resolved.href);
   const urls = !remote || transport === 'direct' ? [fetchUrl] : transport === 'server' ? [proxy] : [proxy, fetchUrl];
   for (const url of urls) {
+    if (url === proxy && await proxyLoginConflict()) continue;
     try {
-      const response = await fetch(url, { signal, redirect: transport === 'server' ? 'error' : 'follow' });
+      const response = await fetch(url, { signal, credentials: remote && url !== proxy ? 'omit' : 'same-origin', redirect: transport === 'server' ? 'error' : 'follow' });
       if (response.ok && !response.headers.get('content-type')?.includes('text/html')) {
         const blob = await response.blob();
         if (blob.size) return blob;

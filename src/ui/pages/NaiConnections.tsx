@@ -57,7 +57,7 @@ function Supplement({ entry, onClose, onDone, replacing }: { entry:ApiVaultEntry
     <div class="stm-api-v5-fields">
       <div class="stm-api-v5-info"><b>{entry.name}</b><small>{entry.url}</small></div>
       <p class="stm-api-v5-note">{replacing ? '只替换这个页面使用的密钥，不会修改酒馆密钥库。'
-        : '酒馆未提供明文密钥。使用 V5、精准参考、Vibe 编码、查额度或浏览器直连时，请在这里补填。刷新页面后需要重新填写。'}</p>
+        : '酒馆未提供明文密钥。使用 V5、精准参考、Vibe 编码或浏览器直连时，请在这里补填。刷新页面后需要重新填写。'}</p>
       {standard && <small>普通生图可以只用 Luker 原生代发，无法自动改用直连。</small>}
       <KeyField value={key} set={setKey} placeholder="填写这个站点的密钥" />
       {error && <small role="alert">{error}</small>}
