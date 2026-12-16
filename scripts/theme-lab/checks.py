@@ -80,6 +80,58 @@ def check_reading_controls(tab, preview):
     tab.locator('#lab-typography button').filter(has_text='恢复默认排版').evaluate('b=>b.click()')
     assert set(body.evaluate_all(weights))=={'400'} and set(body.evaluate_all(sizes))=={'17px'},repr((body.evaluate_all(weights),body.evaluate_all(sizes)))
 
+def check_body_layout(tab):
+    """Drive the real controls on a message, then load a competing theme rule."""
+    tab.evaluate("""()=>{
+      lab.resetStudioTypo();
+      if(!document.querySelector('#lab-typography'))lab.readingControls();
+      const text=document.querySelector('#chat>.mes .mes_text');
+      text.innerHTML='<p>风吹过海岸，灯塔亮了。</p><p style="text-align:center">居中标题</p>';
+      const block=text.closest('.mes_block');
+      block.querySelector('.TH-streaming')?.remove();
+      const copy=document.createElement('div');copy.className='TH-streaming';
+      copy.innerHTML='<div><p>正在回复</p></div>';text.after(copy);
+    }""")
+    panel=tab.locator('#lab-typography .stm-body-layout')
+    def pick(group,name):
+        panel.locator('[aria-label="'+group+'"] button').filter(has_text=name).evaluate('e=>e.click()')
+        tab.wait_for_timeout(100)
+    def measure(left,right):
+        result=tab.evaluate("""()=>[...document.querySelectorAll('#chat>.mes .mes_block>:is(.mes_text,.TH-streaming)')].slice(0,2).map(n=>{
+          const b=n.getBoundingClientRect(),p=n.querySelector('p').getBoundingClientRect();
+          const shift=parseFloat(getComputedStyle(n).getPropertyValue('--ff-scroll-shift'))||0;
+          return [b.width,p.left-b.left,b.right-p.right,shift,n.scrollWidth-n.clientWidth];
+        })""")
+        assert len(result)==2 and all(w>0 and overflow<2 and
+            abs(a-w*left/100-(shift if left==right and left else 0))<1 and
+            abs(b-w*right/100+(shift if left==right and left else 0))<1
+            for w,a,b,shift,overflow in result),repr((left,right,result))
+    text=tab.locator('#chat .mes_text').first
+    initial=text.evaluate('e=>getComputedStyle(e).paddingRight')
+    pick('正文位置','居中')
+    late=tab.add_style_tag(content="""html body #sheld #chat#chat .mes .mes_block > :is(.mes_text,.TH-streaming){
+      padding-inline:17px 34px!important;max-width:72%!important;margin-inline:7px!important}
+      #chat .mes_text>p:not([style]){margin-left:13px!important;text-align:left!important}""")
+    measure(2,2)
+    for name,left,right in [('偏左',0,10),('偏右',10,0),('满屏',0,0)]:
+        pick('正文位置',name)
+        measure(left,right)
+    for side,value in [('左',3.5),('右',8)]:
+        panel.locator('[aria-label="'+side+'留白"]').evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}",value)
+    tab.wait_for_timeout(110)
+    measure(3.5,8)
+    for label,value in [('居中','center'),('右对齐','right'),('两端对齐','justify'),('左对齐','left')]:
+        pick('段落对齐',label)
+        assert tab.locator('#chat .mes_text>p').first.evaluate('p=>getComputedStyle(p).textAlign')==value,label
+        assert tab.locator('#chat .mes_text>p[style]').first.evaluate('p=>getComputedStyle(p).textAlign')=='center'
+    measure(3.5,8)
+    panel.locator('..').get_by_role('button',name='跟随主题',exact=True).evaluate('e=>e.click()')
+    tab.wait_for_timeout(120)
+    assert text.evaluate('e=>getComputedStyle(e).paddingRight')=='34px','未恢复第三方主题边距'
+    late.evaluate('e=>e.remove()')
+    assert text.evaluate('e=>getComputedStyle(e).paddingRight')==initial,'未恢复原始主题边距'
+    tab.evaluate('lab.resetStudioTypo()')
+
 def check_avatar_quality(tab):
     """Exercise the studio runtime and native image load/error events, not just CSS."""
     tab.evaluate("lab.installThemeStudioRuntime()")

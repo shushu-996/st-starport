@@ -47,6 +47,12 @@
    & :is(strong,em,b,q,a,code:not(pre code)){line-height:inherit!important}
   }
  }
+ /* Split the default 10px inset around a classic scrollbar. Explicit
+    reading preferences take precedence over these paper defaults. */
+ html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat>.mes:not(.smallSysMes)>.mes_block>:where(.mes_text,.TH-streaming){
+  padding-left:calc(5px + var(--ff-scroll-shift,0px))!important;
+  padding-right:calc(5px - var(--ff-scroll-shift,0px))!important;
+ }
  /* Keep the user’s reading controls above the package's font shorthand.
     Never scale the composer, message controls, embedded cards or code. */
  html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat>.mes:not(.smallSysMes)>.mes_block{

@@ -8,7 +8,7 @@ from gallery import write_gallery
 from shop_test import install_store,show_store,exercise_store
 from controls import check_host_dialog, check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
-from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
+from checks import (check_body_layout, check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
                     check_palette, check_pressed, check_reading_controls, check_shelf,
                     check_tavern_controls, check_transitions, check_workbench,
@@ -155,6 +155,13 @@ def run(args):
                         if page=='typography':
                             if args.transitions:
                                 check_reading_numbers(tab,photo('-values'))
+                                layout=tab.locator('.stm-body-layout')
+                                layout.evaluate("e=>e.closest('section').scrollIntoView({block:'center'})")
+                                layout.get_by_role('button',name='偏右',exact=True).click()
+                                layout.get_by_role('button',name='两端对齐',exact=True).click()
+                                tab.wait_for_timeout(180)
+                                assert layout.evaluate('e=>[e,...e.querySelectorAll("button,[role=group]")].every(n=>n.scrollWidth<=n.clientWidth+2)'),'正文位置控件溢出'
+                                tab.screenshot(path=photo('-body'))
                             tab.evaluate('lab.resetStudioTypo()')
                         if args.transitions and paper:
                             if fufu and page in ('reasoning','thinking'):
@@ -322,6 +329,8 @@ def run(args):
                                 assert tab.locator('[data-pick-key="对话模型"]').count(),'本卡模型未加载'
                             if args.transitions and page=='memory':
                                 entry['palette']=check_palette(tab)
+                        if args.transitions and page=='chat':
+                            check_body_layout(tab)
                         if args.transitions and page=='save-menu':
                             check_save_menu(tab,not args.mouse)
                         if args.transitions and page=='preset-group':

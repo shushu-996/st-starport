@@ -25,6 +25,10 @@ export interface TypographyConfig {
   /** 首行缩进 2 字符（同时覆盖 <p> 与单换行 <br> 软分段） */
   firstLineIndent?: boolean;
   boldBody?: boolean;
+  /** Horizontal insets as percentages of the message body. Missing = theme layout. */
+  bodyLeft?: number;
+  bodyRight?: number;
+  bodyAlign?: 'left' | 'center' | 'right';
   /** 微信读书级中文两端对齐 */
   justifyText?: boolean;
   /** 将中文斜体（*心理/旁白*）转为端正正体防发虚 */
@@ -607,8 +611,42 @@ function buildTextDecoDecl(style: TextDecoStyle | undefined): string {
   return `background-color: transparent !important; background-image: none !important; text-decoration-line: underline !important; text-decoration-style: ${style} !important; text-decoration-thickness: 1px !important; text-underline-offset: ${style === 'wavy' ? '3px' : '4px'} !important; text-decoration-skip-ink: none !important; text-decoration-color: color-mix(in srgb, currentColor 62%, transparent) !important;`;
 }
 
+export const bodyPresets = [
+  { label: '偏左', left: 0, right: 10 },
+  { label: '居中', left: 2, right: 2 },
+  { label: '偏右', left: 10, right: 0 },
+  { label: '满屏', left: 0, right: 0 },
+] as const;
+
+export function bodyInsets(cfg: TypographyConfig) {
+  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 25;
+  if (!valid(cfg.bodyLeft) || !valid(cfg.bodyRight)) return null;
+  return { left: cfg.bodyLeft, right: cfg.bodyRight };
+}
+
 export function buildTypographyCss(cfg: TypographyConfig): string {
   const rules: string[] = [];
+  // Restrict the override to the actual reading column. Do not move the
+  // avatar, editor, system notices, or apply insets twice to streamed text.
+  const reading = 'html :is(body,#sheld) #chat > .mes:not(.smallSysMes):not([is_system="true"]) > .mes_block:not(:has(> .stn-edit-bar)) > :is(.mes_text,.TH-streaming):not(:has(> .edit_textarea))';
+  // Important rules in a layer beat unlayered theme !important shorthands,
+  // even when the host installs a third-party stylesheet after StarPort.
+  const layout: string[] = [];
+  const insets = bodyInsets(cfg);
+  if (insets) {
+    const { left, right } = insets;
+    const balance = left === right && left > 0 ? `clamp(-${left}%,var(--ff-scroll-shift,0px),${right}%)` : '0px';
+    layout.push(`${reading} {
+      box-sizing: border-box !important; min-width: 0 !important; max-width: 100% !important; width: 100% !important;
+      margin-inline: 0 !important; padding-left: calc(${left}% + ${balance}) !important; padding-right: calc(${right}% - ${balance}) !important;
+      overflow-wrap: anywhere;
+    }`);
+    layout.push(`${reading} > p:not([class],[style]), ${reading}.TH-streaming > div:not([class]),
+      ${reading}.TH-streaming > div:not([class]) > p:not([class],[style]) {
+      box-sizing: border-box !important; max-width: 100% !important; width: 100% !important;
+      margin-inline: 0 !important; padding-inline: 0 !important;
+    }`);
+  }
   if (cfg.fontFamily.trim()) {
     const fam = cfg.fontFamily.replace(/[;{}]/g, '').trim();
     const stack = `"${fam}", system-ui, -apple-system, "PingFang SC", sans-serif`;
@@ -655,17 +693,24 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
     rules.push(`${paragraphs} + p { margin-top: ${cfg.paraGap}em !important; }`);
     rules.push(`${paragraphs} { margin-bottom: ${cfg.paraGap}em !important; }`);
   }
-  if (cfg.firstLineIndent) {
+  const align = cfg.justifyText ? 'justify' : cfg.bodyAlign;
+  const centeredOrRight = align === 'center' || align === 'right';
+  if (cfg.firstLineIndent && !centeredOrRight) {
     rules.push(
       `#chat .mes:not(.smallSysMes) .mes_text p:not(:is(blockquote p, details p, li p, td p, th p, .stm-illust-mount p)) { text-indent: 2em !important; }`,
       `#chat .mes:not(.smallSysMes) .mes_text .stm-br-indent { display: inline-block !important; width: 2em !important; height: 0 !important; line-height: 0 !important; user-select: none !important; -webkit-user-select: none !important; pointer-events: none !important; }`,
     );
   }
-  if (cfg.justifyText) {
-    rules.push(
-      `#chat .mes:not(.smallSysMes) .mes_text p:not([align]):not([style*="text-align"]):not(:is(blockquote p, details p, td p, th p)) { text-align: justify !important; text-justify: inter-ideograph; }`,
-    );
+  if (align === 'justify' || align === 'left' || align === 'center' || align === 'right') {
+    const plain = ':not([align],[style*="text-align"])';
+    // A two-character indent would push the first line off the chosen axis.
+    if (centeredOrRight) layout.push(`${reading} .stm-br-indent { display:none !important; }`);
+    layout.push(`${reading}${plain}, ${reading}.TH-streaming > div${plain},
+      ${reading} p${plain}:not(:is(blockquote p, details p, td p, th p, li p, .stm-illust-mount p, [align] p, [style*="text-align"] p)) {
+        text-align: ${align} !important;${align === 'justify' ? ' text-justify: inter-ideograph;' : centeredOrRight ? ' text-indent: 0 !important;' : ''}
+      }`);
   }
+  if (layout.length) rules.push(`@layer stnReading { ${layout.join('\n')} }`);
   if (cfg.uprightItalics) {
     rules.push(
       `#chat .mes:not(.smallSysMes) .mes_text :is(em, i):not(q *):not([class*="fa-"]):not(.fa):not(.fas):not(.far):not(.fab) { font-style: normal !important; }`,

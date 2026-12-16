@@ -210,6 +210,7 @@ describe('Theme Studio cross-link server sync', () => {
           fontSize: 18,
           lineHeight: 1.95,
           firstLineIndent: true,
+          bodyLeft: 3.5, bodyRight: 0, bodyAlign: 'right',
           customQuoteColor: '#e2a86b',
         },
         bigAvatar: { ...DEFAULT_BIG_AVATAR, mode: 'side-portrait', size: 108 },
@@ -249,6 +250,7 @@ describe('Theme Studio cross-link server sync', () => {
     expect(hydrated.fonts.map((f) => f.id)).toEqual(['zs_wenkai']);
     expect(hydrated.studioTypo.fontSize).toBe(18);
     expect(hydrated.studioTypo.firstLineIndent).toBe(true);
+    expect(hydrated.studioTypo).toMatchObject({bodyLeft:3.5,bodyRight:0,bodyAlign:'right'});
     expect(hydrated.studioTypo.customQuoteColor).toBe('#e2a86b');
     expect(hydrated.bigAvatar.mode).toBe('side-portrait');
     expect(hydrated.materialLab.enabled).toBe(true);

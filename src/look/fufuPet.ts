@@ -59,7 +59,18 @@ export function installFufuPet(){
  });
  effect(()=>{
   if(!fufuReady.value)return;
-  return watchToastCats(document);
+  const stopCats=watchToastCats(document);
+  const chat=document.getElementById('chat');
+  if(!chat||typeof ResizeObserver==='undefined')return stopCats;
+  const observer=new ResizeObserver(()=>{
+   const style=getComputedStyle(chat);
+   const left=chat.clientLeft-parseFloat(style.borderLeftWidth);
+   const right=chat.offsetWidth-chat.clientWidth-chat.clientLeft-parseFloat(style.borderRightWidth);
+   const shift=Math.max(-5,Math.min(5,(right-left)/2));
+   chat.style.setProperty('--ff-scroll-shift',shift+'px');
+  });
+  observer.observe(chat);
+  return ()=>{observer.disconnect();chat.style.removeProperty('--ff-scroll-shift');stopCats()};
  });
  effect(()=>{
   if(!fufuReady.value)return;

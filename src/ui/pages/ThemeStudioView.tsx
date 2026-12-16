@@ -12,7 +12,7 @@ import {
   encodeCssAssetUrl,
   generateHarmonyPalette,
   INSTANT_SLICED_FONTS,
-  DEFAULT_TYPOGRAPHY, parseReadingValue, readingFields, type ReadingField,
+  DEFAULT_TYPOGRAPHY, bodyInsets, bodyPresets, parseReadingValue, readingFields, type ReadingField,
   scanCssDecorTexts,
   scanCssImages,
   TEXT_STYLE_RECIPES,
@@ -446,6 +446,63 @@ function FontRow({ name, source, active, onSelect, onRemove }: {
   );
 }
 
+function BodyLayout() {
+  const typo = studioTypo.value;
+  const insets = bodyInsets(typo);
+  const align = typo.justifyText ? 'justify' : typo.bodyAlign;
+  const left = insets?.left ?? 2;
+  const right = insets?.right ?? 2;
+  const lineChoices = [
+    ['left','左对齐'], ['center','居中'], ['right','右对齐'], ['justify','两端对齐'],
+  ] as const;
+  const reset = () => updateStudioTypo({bodyLeft:undefined,bodyRight:undefined});
+  return (
+    <Section title="正文位置" hint="调整整块正文在消息中的位置。满屏会用足可用宽度，保留主题外框。"
+      actions={<button type="button" class="stm-ghost-pill" disabled={!insets} onClick={reset}>跟随主题</button>}>
+      <div class="stm-body-layout">
+        <div class="stm-rsp-scope-seg stm-body-options" data-stn-part="segments" role="group" aria-label="正文位置">
+          {bodyPresets.map(p => {
+            const active = insets?.left === p.left && insets.right === p.right;
+            return <button key={p.label} type="button" class={active ? 'on' : ''} aria-pressed={active}
+              onClick={() => updateStudioTypo({bodyLeft:p.left, bodyRight:p.right})}>{p.label}</button>;
+          })}
+        </div>
+        <div class="stm-body-sample" aria-hidden="true">
+          <div style={{marginLeft:left+'%',marginRight:right+'%',textAlign:align ?? 'left'}}>
+            <i/><i/><i/>
+          </div>
+        </div>
+        <div class="stm-slider-item">
+          {(['left','right'] as const).map(side => {
+            const label = side === 'left' ? '左留白' : '右留白';
+            const value = side === 'left' ? left : right;
+            return <label key={side} class="stm-body-inset">
+              <span>{label}</span>
+              <input type="range" min="0" max="25" step="0.5" value={value} aria-label={label}
+                aria-valuetext={insets ? value+'%' : '跟随主题'} onPointerDown={startSliderPeek} onTouchStart={startSliderPeek}
+                onInput={e => {
+                  const n = Number(e.currentTarget.value);
+                  updateStudioTypo({bodyLeft:side === 'left' ? n : left,bodyRight:side === 'right' ? n : right});
+                }} />
+              <b>{insets ? value+'%' : '自动'}</b>
+            </label>;
+          })}
+        </div>
+        <div class="stm-slider-head">
+          <b data-stn-part="group-title">段落对齐</b>
+          <button type="button" class="stm-ghost-pill" disabled={!align} onClick={() => updateStudioTypo({bodyAlign:undefined,justifyText:false})}>默认对齐</button>
+        </div>
+        {typo.firstLineIndent && (align === 'center' || align === 'right') &&
+          <small class="stn-muted">居中或右对齐时暂不缩进，切回后恢复。</small>}
+        <div class="stm-rsp-scope-seg stm-body-options" data-stn-part="segments" role="group" aria-label="段落对齐">
+          {lineChoices.map(([id,label]) => <button key={id} type="button" class={align === id ? 'on' : ''} aria-pressed={align === id}
+            onClick={() => updateStudioTypo({bodyAlign:id === 'justify' ? undefined : id,justifyText:id === 'justify'})}>{label}</button>)}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 export function FontsTypoPanel() {
   const fonts = studioFonts.value;
   const available = INSTANT_SLICED_FONTS.filter(p => !fonts.some(f => f.id === p.id || f.url === p.url));
@@ -465,7 +522,7 @@ export function FontsTypoPanel() {
     typo.letterSpacing > -10 ||
     typo.boldBody ||
     typo.firstLineIndent ||
-    typo.justifyText ||
+    bodyInsets(typo) || typo.bodyAlign || typo.justifyText ||
     typo.uprightItalics ||
     (typo.quoteDeco && typo.quoteDeco !== 'none') ||
     (typo.emDeco && typo.emDeco !== 'none') ||
@@ -512,14 +569,6 @@ export function FontsTypoPanel() {
           </button>
           <button
             type="button"
-            class={`stm-pill ${typo.justifyText ? 'active' : ''}`}
-            onClick={() => updateStudioTypo({ justifyText: !typo.justifyText })}
-            title="消除右侧换行余白锯齿，呈现电子书般整齐版心"
-          >
-            <i class="fa-solid fa-align-justify" aria-hidden="true" /> 中文两端对齐：{typo.justifyText ? '开' : '关'}
-          </button>
-          <button
-            type="button"
             class={`stm-pill ${typo.uprightItalics ? 'active' : ''}`}
             onClick={() => updateStudioTypo({ uprightItalics: !typo.uprightItalics })}
             title="将 *内心独白/动作旁白* 的斜体汉字转为端正正体，避免手机屏倾斜发虚"
@@ -528,6 +577,8 @@ export function FontsTypoPanel() {
           </button>
         </div>
       </Section>
+
+      <BodyLayout />
 
       <Section
         title="对话与内心「重点字装饰配方」"

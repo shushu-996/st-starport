@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bodyInsets,
+  bodyPresets,
   buildBigAvatarCss,
   buildExternalAvatarAssistCss,
   buildTypographyCss,
@@ -102,6 +104,36 @@ describe('themeCssScan utilities', () => {
     expect(parseReadingValue('letterSpacing','')).toBe(-99);
     for(const bad of ['abc','Infinity','1e3','30px','-1','100','1.2.3'])expect(parseReadingValue('fontSize',bad)).toBeUndefined();
     expect(buildTypographyCss({...DEFAULT_TYPOGRAPHY,lineHeight:1.05})).toContain('line-height: 1.05 !important');
+  });
+
+  it('keeps legacy theme spacing until the user chooses body margins, including zero', () => {
+    expect(bodyInsets(DEFAULT_TYPOGRAPHY)).toBeNull();
+    expect(buildTypographyCss(DEFAULT_TYPOGRAPHY)).not.toContain('stnReading');
+    for (const {left,right} of bodyPresets) {
+      const cfg={...DEFAULT_TYPOGRAPHY, bodyLeft:left, bodyRight:right};
+      expect(bodyInsets(cfg)).toEqual({left,right});
+      const css=buildTypographyCss(cfg);
+      expect(css).toContain('padding-left: calc('+left+'%');
+      expect(css).toContain('padding-right: calc('+right+'%');
+      expect(css).not.toContain('text-align:');
+      expect(css).toContain('.TH-streaming');
+      expect(css).not.toContain('#send_textarea');
+    }
+    for (const n of [-1,25.5,Infinity,NaN,undefined]) {
+      expect(bodyInsets({...DEFAULT_TYPOGRAPHY,bodyLeft:0,bodyRight:n})).toBeNull();
+    }
+  });
+
+  it('keeps alignment independent, including previous two-sided justification settings', () => {
+    for(const bodyAlign of ['left','center','right'] as const){
+      const css=buildTypographyCss({...DEFAULT_TYPOGRAPHY,bodyAlign});
+      expect(css).toContain('text-align: '+bodyAlign+' !important');
+      expect(css).not.toContain('padding-left');
+    }
+    const centered=buildTypographyCss({...DEFAULT_TYPOGRAPHY,bodyAlign:'center',firstLineIndent:true});
+    expect(centered).not.toContain('text-indent: 2em');
+    expect(centered).toContain('text-indent: 0');
+    expect(buildTypographyCss({...DEFAULT_TYPOGRAPHY,justifyText:true})).toContain('text-align: justify !important');
   });
 
   it('shares the reading size with folds but allows an independent paper menu size', () => {
