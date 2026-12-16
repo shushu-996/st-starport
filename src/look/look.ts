@@ -122,6 +122,18 @@ export function applyLook(): void {
     const enabled = l.id === 'light' ? kind === 'light' : l.id === eff && l.id !== 'dark';
     root.classList.toggle(`stn-look-${l.id}`, shown && enabled);
   }
+  bgShade.value = s.bgShade ?? 'auto';
+  readWidth.value = s.readWidth ?? 'normal';
+  root.classList.toggle('stn-read-wide', readWidth.value === 'wide');
+  root.classList.toggle('stn-read-full', readWidth.value === 'full');
+  syncThemeColors();
+}
+
+// Switching a paper or a card must not re-enable a suspended built-in layout.
+export function syncThemeColors(): void {
+  const root = document.documentElement;
+  const shown = lookShown();
+  const kind = quoteLookKind();
   const colors = themeColors();
   if (accentId.value !== colors.accent) lastSolid = '';
   accentId.value = colors.accent;
@@ -131,11 +143,7 @@ export function applyLook(): void {
   // 有背景图时聊天区用深色那套的字，对白也用深色那套调好的值（look.css「有背景图」）
   const qd = quoteColor(quoteId.value, 'dark');
   if (qd) root.style.setProperty('--stnd-quote-onbg', qd); else root.style.removeProperty('--stnd-quote-onbg');
-  bgShade.value = s.bgShade ?? 'auto';
   refreshShade();
-  readWidth.value = s.readWidth ?? 'normal';
-  root.classList.toggle('stn-read-wide', readWidth.value === 'wide');
-  root.classList.toggle('stn-read-full', readWidth.value === 'full');
   solidSurface();
   if (shown && kind === 'warm' && accentId.value === AUTO_ACCENT_ID) root.style.setProperty('--stnd-accent-ink', WARM_ACCENT_INK);
   else root.style.removeProperty('--stnd-accent-ink');
@@ -454,7 +462,7 @@ export function setThemeColors(accent: string, quote: string | null): void {
   (s.themeColors ??= {})[activePaletteKey()] = { accent: accent || AUTO_ACCENT_ID, quote };
   saveSettings();
   lastSolid = '';
-  applyLook();
+  syncThemeColors();
 }
 
 export function setQuoteColor(id: string | null): void {

@@ -1,9 +1,9 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readingInks } from '../core/readingPalette';
 import { contrast } from '../core/quote';
-import { LOOKS } from './look';
+import { LOOKS, lookOn } from './look';
 import { papers } from './fufuPalette';
-import { readingOverrides, scopedTypography } from './readingColors';
+import { readingOverrides, scopedTypography, watchPaletteContext } from './readingColors';
 import { DEFAULT_TYPOGRAPHY } from '../core/themeCssScan';
 
 it('keeps all three inks readable and separated on both sets of twelve surfaces', () => {
@@ -34,4 +34,22 @@ it('isolates edits, legacy overrides, resets and saved copies across surfaces', 
   expect(readingOverrides(reset,'look:warm')).toEqual({});
   expect(readingOverrides(reset,'paper:warm')).toEqual({body:'#abcdef'});
   expect(readingOverrides(copy,'look:warm')).toEqual({body:'#abcdef',quote:'#123456'});
+});
+
+it('refreshes colors without restoring the saved layout over a temporarily active theme', async () => {
+  const host = { extensionSettings:{starmap_tools:{look:true}}, powerUserSettings:{theme:'Paper'} };
+  const root = {dataset:{},style:{setProperty:vi.fn(), removeProperty:vi.fn()},classList:{toggle:vi.fn()}};
+  vi.stubGlobal('window',{SillyTavern:{getContext:()=>host}});
+  vi.stubGlobal('document',{documentElement:root,getElementById:()=>null});
+  lookOn.value=false;
+  const stop=watchPaletteContext();
+  try {
+    await Promise.resolve();
+    expect(root.style.setProperty).toHaveBeenCalledWith('--stnd-accent',expect.any(String));
+    expect(lookOn.value).toBe(false);
+    expect(root.classList.toggle).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+  }
 });

@@ -4,7 +4,7 @@ import type { TypographyConfig } from '../core/themeCssScan';
 import { quoteColor } from '../core/quote';
 import { hasWallpaper } from './bgShade';
 import { paperId, papers } from './fufuPalette';
-import { activePaletteKey, applyLook, currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
+import { activePaletteKey, syncThemeColors, currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
 import { fufuActive } from './storePolicy';
 
 export const readingContext = computed(() => {
@@ -55,7 +55,7 @@ export function watchPaletteContext() {
   const key = computed(() => readingContext.value.key);
   let active = true;
   const stop = key.subscribe(next => queueMicrotask(() => {
-    if (active && next === key.peek()) applyLook();
+    if (active && next === key.peek()) syncThemeColors();
   }));
   return () => { active = false; stop(); };
 }

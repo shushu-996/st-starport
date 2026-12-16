@@ -554,6 +554,9 @@ async function init(): Promise<void> {
   applyLook();
   installThemeExtras();
   watchStThemeSwitch();
+  if (document.getElementById('color-picker-block')) {
+    void import('./ui/pages/HostInkEditor').then(m => m.installHostInkEditor()).catch(e => console.warn('[StarPort] 段落试色未加载', e));
+  }
   // 别人的主题底色是半透明的时候，三栏界面的底色垫一层实色（见 look.ts）
   watchSurface();
   // 有背景图时聊天区盖多深（星航自带美化）

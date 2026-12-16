@@ -1,4 +1,6 @@
-import { resetPalette } from './ReadingPalette';
+import { ColorCodeField } from './ColorCodeField';
+import { parseColorCode } from '../../core/colorCode';
+import { ReadingInkPanel, resetPalette } from './ReadingPalette';
 import { paperLayout } from '../../look/paperLayout';
 import { compact } from '../../shell/Shell';
 import { fufuPortraits } from '../../core/fufuPortrait';
@@ -654,41 +656,7 @@ export function FontsTypoPanel() {
           })}
         </div>
 
-        <div class="stm-palette-edit-grid" style={{ marginTop: '10px' }}>
-          <label class="stm-palette-picker-card">
-            <input
-              type="color"
-              value={typo.customBodyColor || '#ece8df'}
-              onInput={(e) => updateStudioTypo({ customBodyColor: (e.currentTarget as HTMLInputElement).value })}
-            />
-            <div class="stm-palette-picker-meta">
-              <b>叙述正文色</b>
-              <code>{typo.customBodyColor || '跟随主题'}</code>
-            </div>
-          </label>
-          <label class="stm-palette-picker-card">
-            <input
-              type="color"
-              value={typo.customQuoteColor || '#d4b98c'}
-              onInput={(e) => updateStudioTypo({ customQuoteColor: (e.currentTarget as HTMLInputElement).value })}
-            />
-            <div class="stm-palette-picker-meta">
-              <b>引号对话色 (“…”)</b>
-              <code>{typo.customQuoteColor || '跟随主题'}</code>
-            </div>
-          </label>
-          <label class="stm-palette-picker-card">
-            <input
-              type="color"
-              value={typo.customEmColor || '#a6a095'}
-              onInput={(e) => updateStudioTypo({ customEmColor: (e.currentTarget as HTMLInputElement).value })}
-            />
-            <div class="stm-palette-picker-meta">
-              <b>内心旁白色 (*…*)</b>
-              <code>{typo.customEmColor || '跟随主题'}</code>
-            </div>
-          </label>
-        </div>
+        <ReadingInkPanel />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
           <div class="stm-folder-pills">
@@ -845,6 +813,8 @@ export function PaletteRemapPanel() {
   ];
 
   const toHex6 = (raw: string): string => {
+    const parsed = parseColorCode(raw);
+    if (parsed) return parsed;
     const m = raw.trim().match(/^#([0-9a-f]{6})/i);
     if (m) return `#${m[1]}`;
     const rgb = raw.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
@@ -901,17 +871,9 @@ export function PaletteRemapPanel() {
           {fields.map((f) => {
             const curVal = pal[f.key] || f.fallback;
             return (
-              <label key={f.key} class="stm-palette-picker-card">
-                <input
-                  type="color"
-                  value={toHex6(curVal)}
-                  onInput={(e) => updateThemePalette(tName, { [f.key]: (e.currentTarget as HTMLInputElement).value })}
-                />
-                <div class="stm-palette-picker-meta">
-                  <b>{f.label}</b>
-                  <code>{curVal}</code>
-                </div>
-              </label>
+              <ColorCodeField key={tName + f.key} label={f.label} value={toHex6(curVal)}
+                note={curVal.startsWith('#') && curVal.length === 7 ? undefined : curVal}
+                onChange={hex => updateThemePalette(tName, { [f.key]: hex })} />
             );
           })}
         </div>
@@ -964,22 +926,11 @@ export function PaletteRemapPanel() {
               const mapped = colorMap[item.hex] || item.hex;
               const isEdited = Boolean(colorMap[item.hex]);
               return (
-                <label key={item.hex} class="stm-palette-picker-card" title={`原色 ${item.hex} · 共出现 ${item.count} 次`}>
-                  <input
-                    type="color"
-                    value={mapped}
-                    onInput={(e) => {
-                      const nextHex = (e.currentTarget as HTMLInputElement).value;
-                      updateThemePalette(tName, {
-                        colorMap: { ...colorMap, [item.hex]: nextHex },
-                      });
-                    }}
-                  />
-                  <div class="stm-palette-picker-meta">
-                    <b>{item.category} <small class="stn-muted">×{item.count}</small></b>
-                    <code>{isEdited ? `${item.hex} → ${mapped}` : item.hex}</code>
-                  </div>
-                </label>
+                <ColorCodeField key={tName + item.hex} label={item.category + ' ×' + item.count}
+                  value={mapped} note={isEdited ? '原色 ' + item.hex : undefined}
+                  onChange={hex => updateThemePalette(tName, {
+                    colorMap: { ...colorMap, [item.hex]: hex },
+                  })} />
               );
             })}
           </div>

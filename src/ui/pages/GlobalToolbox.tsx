@@ -2077,7 +2077,6 @@ function LooksPage() {
             </div>
           </div>
 
-          <ThemeCssEditor key={extraKey()} id={extraKey()} name={builtIn ? curLook.label : cur || '酒馆默认'}/>
           {styleTab === 'palette' && (
             <div class="stm-looks-section-stack">
               <ReadingPalette />
@@ -2085,6 +2084,7 @@ function LooksPage() {
             </div>
           )}
 
+          <ThemeCssEditor key={extraKey()} id={extraKey()} name={builtIn ? curLook.label : cur || '酒馆默认'}/>
           {styleTab === 'typo' && <FontsTypoPanel />}
           {styleTab === 'material' && <MaterialLabPanel />}
           {styleTab === 'bg_cover' && (

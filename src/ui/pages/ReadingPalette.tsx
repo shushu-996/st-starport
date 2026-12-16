@@ -1,12 +1,15 @@
-import { useState } from 'preact/hooks';
+import { CheckRow } from '../common';
+import { InkWorkbench } from './InkWorkbench';
+import { useMemo, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { contrast, QUOTE_COLORS } from '../../core/quote';
-import { availableSchemes, bindingKey, paletteForTarget, readingInks, schemeInks, uniqueSchemeNames, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
+import { validInks, availableSchemes, bindingKey, paletteForTarget, readingInks, schemeInks, uniqueSchemeNames, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
+import { stThemes, themeDocument } from '../../look/themeCatalog';
 import { papers } from '../../look/fufuPalette';
 import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
 import { readingContext, readingOverrides, resolvedReading } from '../../look/readingColors';
 import { askText, confirmText, saveSettings, settings, toast } from '../../st/st';
-import { studioTypo, themeModsMap, updateStudioTypo, updateThemePalette } from '../../tools/studio/themeStudio';
+import { activeFontId, currentTypography, studioTypo, themeModsMap, updateStudioTypo, updateThemePalette } from '../../tools/studio/themeStudio';
 
 const savedTick = signal(0);
 const roles = [['body','正文'],['em','斜体旁白'],['quote','引号对白']] as const;
@@ -43,14 +46,20 @@ function library() {
   return uniqueSchemeNames(settings().colorSchemes ?? []);
 }
 
-function nativeInk(): ReadingPatch {
+function nativeInk(doc: ReturnType<typeof themeDocument>) {
   const style = getComputedStyle(document.getElementById('chat') ?? document.documentElement);
-  const read = (token: string) => {
-    const value = style.getPropertyValue(token).trim();
+  const read = (token: string, original?: string) => {
+    const value = original || style.getPropertyValue(token).trim();
     const rgb = value && rgba(value);
-    return rgb ? '#' + rgb.slice(0,3).map(n => Math.round(n).toString(16).padStart(2,'0')).join('') : undefined;
+    if (!rgb || rgb[3] < .5) return undefined;
+    return '#' + rgb.slice(0,3).map(n => Math.round(n).toString(16).padStart(2,'0')).join('');
   };
-  return { body: read('--SmartThemeBodyColor'), em: read('--SmartThemeEmColor'), quote: read('--SmartThemeQuoteColor') };
+  return {
+    body: read('--SmartThemeBodyColor',doc?.main_text_color),
+    em: read('--SmartThemeEmColor',doc?.italics_text_color),
+    quote: read('--SmartThemeQuoteColor',doc?.quote_text_color),
+    canvas: read('--SmartThemeChatTintColor',doc?.chat_tint_color),
+  };
 }
 
 function saveList(list: ColorScheme[]) {
@@ -59,28 +68,54 @@ function saveList(list: ColorScheme[]) {
   savedTick.value++;
 }
 
-export function ReadingPalette() {
-  void savedTick.value;
+function useReadingEditor(typography = false) {
   const c = readingContext.value;
   const cfg = studioTypo.value;
   const patch = readingOverrides(cfg, c.key);
-  const ink = { ...c.defaults, ...resolvedReading(cfg) };
   const hasSample = c.built || c.paper;
+  const doc = hasSample ? undefined : themeDocument(stThemes.value.find(t => t.name === c.theme));
+  const native = useMemo(() => hasSample ? undefined : nativeInk(doc), [c.key,doc]);
+  const pal = themeModsMap.value[c.theme]?.palette;
+  const ink = { ...c.defaults, ...validInks(native),
+    ...(!hasSample ? validInks({body:pal?.mainText, em:pal?.italicsText, quote:pal?.quoteText}) : {}),
+    ...resolvedReading(cfg) };
+  const canvas = hasSample ? c.canvas : pal?.chatTint || native?.canvas ||
+    (contrast(native?.body ?? ink.body,'#181b24') > contrast(native?.body ?? ink.body,'#fafafa') ? '#181b24' : '#fafafa');
+  const edit = (key: keyof ReadingInk, value: string) => {
+    if (key === 'quote' && c.built && quoteId.value) setQuoteColor(null);
+    if (!typography && !hasSample && c.theme) {
+      const field = {body:'mainText',em:'italicsText',quote:'quoteText'}[key];
+      updateThemePalette(c.theme, { [field]: value || undefined });
+      if (!patch[key]) return;
+      value = '';
+    }
+    changeInk({ ...readingOverrides(studioTypo.value, c.key), [key]: value });
+  };
+  const typo = currentTypography.value;
+  const fontKey = [activeFontId.value,typo.fontSize,typo.lineHeight,typo.letterSpacing,typo.boldBody].join('/');
+  return {c,cfg,patch,hasSample,ink,canvas,edit,native,fontKey};
+}
+
+export function ReadingInkPanel() {
+  const {c,cfg,ink,canvas,edit,fontKey}=useReadingEditor(true);
+  return <InkWorkbench key={c.key} ink={ink} canvas={canvas} upright={cfg.uprightItalics}
+    fontKey={fontKey} onChange={edit} onReset={key => edit(key,'')}/>;
+}
+
+export function ReadingPalette() {
+  void savedTick.value;
+  const {c,cfg,patch,hasSample,ink,canvas,edit,native,fontKey}=useReadingEditor();
   const accent = ACCENTS.find(a => a.id === accentId.value);
   const scope = bindingKey(c.key);
   const [bindOnSave, setBindOnSave] = useState('');
   const bound = bindOnSave === scope;
   const list = availableSchemes(library(), c.key);
   const kind = c.photo ? 'dark' : quoteLookKind(c.id);
-  const edit = (key: keyof ReadingInk, value: string) => {
-    if (key === 'quote' && c.built && quoteId.value) setQuoteColor(null);
-    changeInk({ ...readingOverrides(studioTypo.value, c.key), [key]: value });
-  };
   const save = async () => {
     const scheme = {
       scope: c.key, boundTo: bound ? scope : undefined, accent: accentId.value,
       ink: hasSample ? ink : patch,
-      nativeInk: hasSample ? undefined : nativeInk(),
+      nativeInk: hasSample ? undefined : validInks(native),
       palette: c.theme ? structuredClone(themeModsMap.value[c.theme]?.palette) : undefined,
     };
     const title = bound ? '保存并绑定「' + c.label + '」' : '保存通用调色方案';
@@ -106,10 +141,44 @@ export function ReadingPalette() {
   };
   return <section class="stm-flat-card stn-ink-editor">
     <div class="stm-lib-card-head"><h3 class="stm-lib-card-title">调色 · {c.label}</h3></div>
-    <label class="stn-ink-actions">
-      <input type="checkbox" checked={bound} onChange={e => setBindOnSave(e.currentTarget.checked ? scope : '')}/>
-      保存时仅绑定当前主题
-    </label>
+    <InkWorkbench key={c.key} ink={ink} canvas={canvas} upright={cfg.uprightItalics}
+      fontKey={fontKey} onChange={edit} onReset={key => edit(key,'')}/>
+    {!hasSample && <small class="stn-muted">按主题色模拟底色，背景图和自定义 CSS 可能影响实际效果。</small>}
+    {c.photo && <small class="stn-muted">背景图单独调色，试读使用模拟暗底。</small>}
+    <div class="stn-ink-actions">
+      <small class="stn-muted">点段落选文字，拖动试色，松手应用。也可输入色号。</small>
+      <button type="button" class="stm-ghost-pill" onClick={() => {
+        changeInk({});
+        if (!hasSample && c.theme) updateThemePalette(c.theme,{mainText:undefined,italicsText:undefined,quoteText:undefined});
+        if (c.built) setQuoteColor(null);
+      }}>还原文字颜色</button>
+    </div>
+    <details class="stm-ink-fold"><summary>对白快捷色</summary>
+      {hasSample && (c.id === 'dark' || c.id === 'twilight') && <div class="stn-ink-actions">
+        {Object.entries({ '珍珠白': '#f3efe9', '月白': '#f2eff4', '柔白': '#e6e5e4', '冰川蓝': '#88caff', '浅海青': '#83dcd2', '月光紫': '#c0b2ff' }).map(([label, color]) =>
+          <button key={label} type="button" class={'stm-ghost-pill' + (ink.quote === color ? ' primary' : '')}
+            aria-pressed={ink.quote === color} onClick={() => edit('quote', color)}>
+            <i style={{display:'inline-block', background:color, marginRight:6}}/>{label}
+          </button>)}
+      </div>}
+      <div class="stn-look-accents">{QUOTE_COLORS.map(q =>
+        <button key={q.id} type="button" title={q.label} aria-label={q.label} aria-pressed={ink.quote === q[kind]}
+          class={'stn-accent-dot ' + (ink.quote === q[kind] ? 'on' : '')} style={{'--c':q[kind]}} onClick={() => edit('quote',q[kind])}/>)}
+        <button type="button" class="stm-ghost-pill" onClick={() => edit('quote','')}>还原对白</button>
+      </div>
+    </details>
+    <details class="stm-ink-fold"><summary>强调色 · {accent?.label ?? '自动跟随'}</summary>
+    <div class="stn-ink-actions">
+      <small>仅影响当前主题的选中项与按钮</small>
+      <button type="button" class="stm-ghost-pill" onClick={() => setAccent(AUTO_ACCENT_ID)}>恢复跟随主题</button>
+    </div>
+    <div class="stn-look-accents">{ACCENTS.map(a =>
+      <button key={a.id} type="button" class={'stn-accent-dot ' + (accent?.id === a.id ? 'on' : '')}
+        title={a.label} aria-label={a.label} aria-pressed={accent?.id === a.id} style={{'--c':a.color}}
+        onClick={() => setAccent(accent?.id === a.id ? AUTO_ACCENT_ID : a.id)}/>)}</div>
+    </details>
+    <div class="stn-ink-actions"><strong>我的调色方案 · {list.length}</strong></div>
+    <CheckRow label="保存时仅绑定当前主题" checked={bound} onChange={on => setBindOnSave(on ? scope : '')}/>
     <div class="stn-ink-actions">
       <button type="button" class="stm-ghost-pill primary" onClick={save}>保存调色方案</button>
       <button type="button" class="stm-ghost-pill" onClick={() => resetPalette(c.theme)}>还原全部颜色</button>
@@ -137,43 +206,6 @@ export function ReadingPalette() {
         </div>
       </div>;
     })}
-    <div class="stn-ink-actions">
-      <strong>当前主题强调色 · {accent?.label ?? '自动跟随'}</strong>
-      <button type="button" class="stm-ghost-pill" onClick={() => setAccent(AUTO_ACCENT_ID)}>恢复跟随主题</button>
-    </div>
-    <div class="stn-look-accents">{ACCENTS.map(a =>
-      <button key={a.id} type="button" class={'stn-accent-dot ' + (accent?.id === a.id ? 'on' : '')}
-        title={a.label} aria-label={a.label} aria-pressed={accent?.id === a.id} style={{'--c':a.color}}
-        onClick={() => setAccent(accent?.id === a.id ? AUTO_ACCENT_ID : a.id)}/>)}</div>
-    {hasSample && <>
-      <div class="stn-ink-actions">
-        <strong>正文 · 斜体旁白 · 引号对白</strong>
-        <button type="button" class="stm-ghost-pill" onClick={() => {
-          changeInk({});
-          if (c.built) setQuoteColor(null);
-        }}>还原文字颜色</button>
-      </div>
-      <Sample ink={ink} canvas={c.canvas} upright={cfg.uprightItalics}/>
-      {c.photo && <small class="stn-muted">背景图单独调色，试读使用模拟暗底。</small>}
-      <div class="stm-palette-edit-grid">{roles.map(([key,label]) =>
-        <label key={key} class="stm-palette-picker-card">
-          <input type="color" aria-label={label} value={ink[key]} onInput={e => edit(key,e.currentTarget.value)}/>
-          <div class="stm-palette-picker-meta"><b>{label}</b><code>{ink[key]}</code></div>
-        </label>)}</div>
-      {roles.some(([key]) => contrast(ink[key],c.canvas) < 4.5) && <small>在试读底色上偏淡的文字有{roles.filter(([key]) => contrast(ink[key],c.canvas) < 4.5).map(r => r[1]).join('、')}。</small>}
-      {(c.id === 'dark' || c.id === 'twilight') && <div class="stn-ink-actions">
-        {Object.entries({ '珍珠白': '#f3efe9', '月白': '#f2eff4', '柔白': '#e6e5e4', '冰川蓝': '#88caff', '浅海青': '#83dcd2', '月光紫': '#c0b2ff' }).map(([label, color]) =>
-          <button key={label} type="button" class={'stm-ghost-pill' + (ink.quote === color ? ' primary' : '')}
-            aria-pressed={ink.quote === color} onClick={() => edit('quote', color)}>
-            <i style={{display:'inline-block', background:color, marginRight:6}}/>{label}
-          </button>)}
-      </div>}
-      <div class="stn-look-accents"><small>对白快捷色</small>{QUOTE_COLORS.map(q =>
-        <button key={q.id} type="button" title={q.label} aria-label={q.label} aria-pressed={ink.quote === q[kind]}
-          class={'stn-accent-dot ' + (ink.quote === q[kind] ? 'on' : '')} style={{'--c':q[kind]}} onClick={() => edit('quote',q[kind])}/>)}
-        <button type="button" class="stm-ghost-pill" onClick={() => edit('quote','')}>还原对白</button>
-      </div>
-      <InkGallery paper={c.paper}/>
-    </>}
+    <InkGallery paper={c.paper}/>
   </section>;
 }
