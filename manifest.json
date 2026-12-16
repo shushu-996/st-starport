@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.271.js",
-  "css": "dist/style-3.5.12-test.271.css",
+  "js": "dist/entry-3.5.12-test.272.js",
+  "css": "dist/style-3.5.12-test.272.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.271",
+  "version": "3.5.12-test.272",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "电脑版左栏和星航台随窗口加宽，书架操作靠拢，正则和脚本长列表支持双列。芙芙补回书架格纹信纸、纸带图标和三栏底部手绘纸边，修复纸条文字贴边、角色总表固定列底色不一致。 星绘新增 NAI 发送方式教程，点问号即可选择浏览器直连或 VPS 代发。自动切换不再弹窗，兼容更多图片格式。主题商店的旧版保留开关移入「更新选项」。"
+  "stn_whats_new": "电脑版左栏和星航台随窗口加宽，书架操作靠拢，正则和脚本长列表支持双列。芙芙补回书架格纹信纸、纸带图标和三栏底部手绘纸边，修复纸条文字贴边、角色总表固定列底色不一致。 星绘的 VPS 代发教程已移到问号最上方，点开即可查看代发开关和密码登录设置。自动切换不再弹窗，兼容更多图片格式。主题商店的旧版保留开关移入「更新选项」。"
 }
