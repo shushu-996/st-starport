@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { normalizeUrl } from '../core/cards';
 import { charaFileName, ctx, loaded, settings, stModule, toast } from '../st/st';
 import { setStGlobalWorldBook } from '../st/worldInfoGlobal';
-import { presetNames, skipWorldPrompt, setCardTheme, setRecommendedPreset, switchPreset, updateRecord, worldNames, archiveVersion } from '../tools/cards/cards';
+import { skipWorldPrompt, setCardTheme, setRecommendedPreset, switchPreset, updateRecord, worldNames, archiveVersion } from '../tools/cards/cards';
 import { KIND_LABEL, KIND_TAB, markSameName, prepareImport, runImport, type ImportItem } from '../tools/importer';
 import { updateSource } from '../tools/sources';
 import { refreshStatus } from '../shell/EnvStatus';
@@ -402,7 +402,7 @@ export function ImportDialog() {
     try {
       const script = usable.some((i) => i.replace) ? await stModule('/script.js') : null;
       const done = await runImport(usable.map((it) => ({ ...it, ...src })), {
-        presetNames, worldNames,
+        worldNames,
         characterAvatars: () => (ctx().characters ?? []).map((c: { avatar: string }) => c.avatar),
         switchPreset,
         setWorldGlobal: async (n) => { await setStGlobalWorldBook(n, true); },

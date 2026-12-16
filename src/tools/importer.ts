@@ -1,9 +1,10 @@
 /**
  * 全局工具箱的快速导入：拖进来或选几个文件，自动认出是预设、世界书、正则还是角色卡，
- * 交给酒馆自己的导入功能（和在酒馆面板里点「导入」完全一样，酒馆的提示和确认都照常出现）。
+ * 聊天预设通过酒馆的预设管理器保存，只有勾选启用时才切换。
  * 插件用 Git 链接安装，走酒馆自己的安装流程（会先弹酒馆的第三方插件提醒）。
  */
-import { loaded, toast } from '../st/st';
+import { importChatPreset } from './importChatPreset';
+import { ctx, loaded, toast } from '../st/st';
 import { refreshEnv } from './env/env';
 import type { GlobalTab } from '../ui/views';
 
@@ -265,7 +266,6 @@ async function importReply(url: RegExp, start: () => void): Promise<unknown> {
  * UI / cards imports (they are passed in by the dialog).
  */
 export async function runImport(items: ImportItem[], hooks: {
-  presetNames: () => string[];
   worldNames: () => string[];
   characterAvatars: () => string[];
   switchPreset: (n: string) => Promise<unknown>;
@@ -312,9 +312,17 @@ export async function runImport(items: ImportItem[], hooks: {
     done.push({ item: it, name });
   }
   for (const it of items.filter((i) => i.kind === 'preset')) {
-    const before = new Set(hooks.presetNames());
-    if (!feed('openai_preset_import_file', [it.file], 'input')) { toast('error', '预设没有导入。导入预设要先在「API 设置」里选 Chat Completion。', '导入'); break; }
-    const name = await waitForNew(hooks.presetNames, before, baseName(it.file));
+    const name = baseName(it.file);
+    try {
+      if (!await importChatPreset(ctx(), name, JSON.parse(await it.file.text()))) {
+        done.push({ item: it, name: null });
+        continue;
+      }
+    } catch (error) {
+      toast('error', '预设「' + name + '」导入失败：' + String(error), '导入');
+      done.push({ item: it, name: null, failed: true });
+      continue;
+    }
     if (name && hasExtra(it)) hooks.saveSource('preset', name, { author: it.author.trim(), links: linksOf(it), notes: it.notes.trim() });
     if (name && it.activate) await hooks.switchPreset(name);
     if (name && it.toCard) toCardPreset = name;

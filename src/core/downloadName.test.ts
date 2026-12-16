@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDownloadFileName, sanitizeDownloadStem, truncateUtf8ByBytes } from './downloadName';
+import { originalImageName, sanitizeDownloadFileName, sanitizeDownloadStem, truncateUtf8ByBytes } from './downloadName';
 
 describe('downloadName', () => {
   it('strips control characters, forbidden symbols, and trailing dots/spaces', () => {
@@ -21,4 +21,10 @@ describe('downloadName', () => {
     expect(stem.length).toBeGreaterThan(10);
     expect(truncateUtf8ByBytes('🌸✨测试表情包截断', 11)).toBe('🌸✨测');
   });
+});
+
+it('原图下载按数据类型和路径命名，不让标题或查询参数覆盖格式', () => {
+  expect(originalImageName('data:image/jpeg;base64,abcd', '雨.png')).toBe('雨.jpeg');
+  expect(originalImageName('/a.WebP?token=b.png', '雨')).toBe('雨.webp');
+  expect(originalImageName('/a', '雨.jpg')).toBe('雨.jpg');
 });

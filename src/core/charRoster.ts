@@ -93,6 +93,8 @@ export type CharacterFormMode =
   | 'full_animal';
 
 export interface SceneCharacterAppearance {
+  negativeTags?: string;
+  center?: { x: number; y: number };
   name: string;
   dynamicTags?: string;
   /** 该角色分区专属的英文自然语言动作/站位/局部描述句（NAI V4.5 / V5 开启自然语言时拼入 char_caption） */
@@ -101,7 +103,7 @@ export interface SceneCharacterAppearance {
   form?: CharacterFormMode;
 }
 
-export interface ResolvedSceneCharacter {
+export interface ResolvedSceneCharacter extends Pick<SceneCharacterAppearance, 'negativeTags' | 'center'> {
   entry: RosterCharacterEntry;
   dynamicTags: string;
   nl?: string;
@@ -1183,6 +1185,11 @@ export function normalizePresentCharacters(raw: unknown): SceneCharacterAppearan
       const form = normalizeCharacterFormMode(obj.form ?? obj.formMode ?? obj.morphState);
       const entryObj: SceneCharacterAppearance = { name };
       if (dyn) entryObj.dynamicTags = dyn;
+      if (typeof obj.negativeTags === 'string' && obj.negativeTags.trim()) entryObj.negativeTags = cleanSingleLine(obj.negativeTags);
+      if (obj.center && typeof obj.center === 'object') {
+        const { x, y } = obj.center as Record<string, unknown>;
+        if (typeof x === 'number' && typeof y === 'number' && x >= 0 && x <= 1 && y >= 0 && y <= 1) entryObj.center = { x, y };
+      }
       if (nl) entryObj.nl = nl;
       if (form) entryObj.form = form;
       out.push(entryObj);
@@ -1263,6 +1270,8 @@ export function resolveSceneCharacters(opts: {
     picked.set(hit.id, {
       entry: hit,
       dynamicTags: dyn,
+      ...(pc.negativeTags ? { negativeTags: pc.negativeTags } : {}),
+      ...(pc.center ? { center: pc.center } : {}),
       ...(cleanNl ? { nl: cleanNl } : {}),
       ...(pc.form ? { form: pc.form } : {}),
     });

@@ -41,3 +41,9 @@ export function sanitizeDownloadFileName(rawName: string, defaultExt = 'png', fa
   const stem = sanitizeDownloadStem(cleanedRaw, fallbackStem, 120);
   return `${stem}.${ext}`;
 }
+
+export function originalImageName(url: string, title: string): string {
+  const ext = /^data:image\/(png|webp|jpe?g|gif|bmp)[;,]/i.exec(url)?.[1]
+    ?? /\.(png|webp|jpe?g|gif|bmp)$/i.exec(url.split(/[?#]/, 1)[0])?.[1];
+  return ext ? sanitizeDownloadStem(title) + '.' + ext.toLowerCase() : sanitizeDownloadFileName(title, 'png');
+}

@@ -2412,8 +2412,10 @@ export function IllustGlobalPage() {
             const pullOaiModels = async () => {
               setFetchingOaiModels(true);
               try {
-                const conn = cfg.oaiApiRef ? await resolveSharedApi(cfg.oaiApiRef, 'image') : null;
-                const list = await fetchOpenAiImageModels(conn?.url ?? cfg.oaiApiUrl, conn?.apiKey ?? cfg.oaiApiKey);
+                const canUseServerSecret = typeof ctx()?.getRequestHeaders === 'function';
+                const conn = cfg.oaiApiRef ? await resolveSharedApi(cfg.oaiApiRef, 'image', canUseServerSecret) : null;
+                const connSecretId = conn && !conn.apiKey && conn.entry.source === 'custom' ? conn.entry.secretId : undefined;
+                const list = await fetchOpenAiImageModels(conn?.url ?? cfg.oaiApiUrl, conn?.apiKey ?? cfg.oaiApiKey, connSecretId);
                 if (!list.length) {
                   toast('warning', '该接口未返回模型列表，可直接手动输入模型名（如 image-2）');
                 } else {

@@ -1756,6 +1756,7 @@ export function validateAndAssemblePrompts(opts: {
     subj: '1girl' | '1boy' | '1other' | 'animal';
     tags: string[];
     neg: string[];
+    appearance?: Pick<SceneCharacterAppearance, 'negativeTags' | 'center'>;
     isUser: boolean;
     hasHorns: boolean;
     nl?: string;
@@ -1767,7 +1768,7 @@ export function validateAndAssemblePrompts(opts: {
   };
 
   const buildActorPartitionNegative = (actor: SceneActorSlot): string => {
-    return splitCleanTags(actor.neg.join(', ')).join(', ');
+    return splitCleanTags([...actor.neg, actor.appearance?.negativeTags].join(', ')).join(', ');
   };
 
   const resolveMultiActorCountHeader = (actors: readonly SceneActorSlot[]): string[] => {
@@ -1862,6 +1863,7 @@ export function validateAndAssemblePrompts(opts: {
       subj,
       tags: [...staticPart, ...outfitPart, ...legacyFallback, ...dynPart],
       neg: isUser ? userNeg : isMainChar ? charNeg : [],
+      appearance: sc,
       isUser,
       hasHorns: entryHasHorns,
       ...(actorNl ? { nl: actorNl } : {}),
@@ -1891,6 +1893,7 @@ export function validateAndAssemblePrompts(opts: {
             ...(charFormMode === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(rawFallbackDyn) : rawFallbackDyn),
           ],
           neg: charNeg,
+          appearance: matchedCharPc,
           isUser: false,
           hasHorns: charHasInnateHorns,
           ...(fallbackNl ? { nl: fallbackNl } : {}),
@@ -1928,6 +1931,7 @@ export function validateAndAssemblePrompts(opts: {
             ...(userFormMode === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(rawFallbackDyn) : rawFallbackDyn),
           ],
           neg: userNeg,
+          appearance: matchedUserPc,
           isUser: true,
           hasHorns: userHasInnateHorns,
           ...(fallbackNl ? { nl: fallbackNl } : {}),
@@ -1994,6 +1998,7 @@ export function validateAndAssemblePrompts(opts: {
             subj: pcSubj,
             tags: [...filteredUserBase, ...combinedDyn],
             neg: userNeg,
+            appearance: pc,
             isUser: true,
             hasHorns: userHasInnateHorns,
             ...(pcNl ? { nl: pcNl } : {}),
@@ -2010,6 +2015,7 @@ export function validateAndAssemblePrompts(opts: {
             subj: pcSubj,
             tags: pcDyn,
             neg: [],
+            appearance: pc,
             isUser: false,
             hasHorns: explicitExtraHornRequest,
             ...(pcNl ? { nl: pcNl } : {}),
@@ -2028,6 +2034,7 @@ export function validateAndAssemblePrompts(opts: {
               ...(fbForm === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(charDyn) : charDyn),
             ],
             neg: charNeg,
+            appearance: matchedCharPc,
             isUser: false,
             hasHorns: charHasInnateHorns,
           });
@@ -2041,6 +2048,7 @@ export function validateAndAssemblePrompts(opts: {
               ...(fbForm === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(userDyn) : userDyn),
             ],
             neg: userNeg,
+            appearance: matchedUserPc,
             isUser: true,
             hasHorns: userHasInnateHorns,
           });
@@ -2095,6 +2103,7 @@ export function validateAndAssemblePrompts(opts: {
             ...(pcFormMode === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(cleanedPcTags) : cleanedPcTags),
           ],
           neg: isUserPc ? userNeg : isCharPc ? charNeg : [],
+          appearance: pc,
           isUser: isUserPc,
           hasHorns,
           ...(pcNl ? { nl: pcNl } : {}),
@@ -2131,6 +2140,7 @@ export function validateAndAssemblePrompts(opts: {
             ...(charForm0 === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(dyn0) : dyn0),
           ],
           neg: charNeg,
+          appearance: matchedCharPc,
           isUser: false,
           hasHorns: charHasInnateHorns,
           ...(nl0 ? { nl: nl0 } : {}),
@@ -2142,6 +2152,7 @@ export function validateAndAssemblePrompts(opts: {
             ...(userForm1 === 'full_animal' ? stripHumanSubjectWordsForFullAnimal(dyn1) : dyn1),
           ],
           neg: userNeg,
+          appearance: matchedUserPc,
           isUser: true,
           hasHorns: userHasInnateHorns,
           ...(nl1 ? { nl: nl1 } : {}),
@@ -2150,13 +2161,14 @@ export function validateAndAssemblePrompts(opts: {
     }
 
     countHeader = resolveMultiActorCountHeader(actors);
+    const positioned = actors.every(actor => actor.appearance?.center);
     for (const actor of actors) {
       mergedPeopleTags.push(...actor.tags);
       if (usePartition) {
         characterPrompts.push({
           prompt: buildActorPartitionPrompt(actor),
           negativePrompt: buildActorPartitionNegative(actor),
-          center: { x: 0.5, y: 0.5 },
+          center: positioned ? actor.appearance!.center! : { x: 0.5, y: 0.5 },
           ...(actor.nl ? { nl: actor.nl } : {}),
         });
       }
@@ -2634,6 +2646,7 @@ export function buildDirectorPrompt(opts: {
     '{',
     '  "cast": "char" | "user" | "both" | "scenery", // 画面登场人物：仅角色(char)、仅玩家(user)、双人或含局部触碰入镜(both)、纯环境空镜(scenery)',
     presentCharItemLine,
+    isNaiBackend ? '  // presentCharacters 每人可选 negativeTags（仅该人要排除的英文标签）。仅当多人站位明确时，为每人提供 center 对象，x 从左到右、y 从上到下均为 0 到 1 的数字，表示人物中心。站位不明则全部省略。' : '',
     orientationSchemaLine,
     standalone ? '  "presetId": "对应特典的原始 ID", "anchorText": "",' : isMultiPassageFocus
       ? '  "anchorText": "原样摘抄本张画面所对应的那一段[片段 k]中的核心原句（10~40个字）",'
@@ -2942,7 +2955,7 @@ function normalizeSinglePlanObject(
     : mappedCast;
 
   const rawModeId = typeof parsed.directorModeId === 'string' ? normalizeLegacyBuiltinModeId(parsed.directorModeId) : '';
-  const effectiveModeHint = rawModeId || (defaultModeId ? normalizeLegacyBuiltinModeId(defaultModeId) : '');
+  const effectiveModeHint = defaultModeId ? normalizeLegacyBuiltinModeId(defaultModeId) : rawModeId;
   const gazePortraitDefault = cast !== 'scenery' && isGazeModeId(effectiveModeHint);
 
   const rawOrient = String(parsed.orientation ?? parsed.size ?? '').trim().toLowerCase();
@@ -3012,7 +3025,7 @@ function normalizeSinglePlanObject(
     interactionTags: String(parsed.interactionTags ?? parsed.composition_tags ?? (baseTagFromBbi || cast === 'scenery' ? '' : 'upper body')).trim(),
     sceneTags: String(parsed.sceneTags ?? parsed.scene_tags ?? (baseTagFromBbi || 'detailed background')).trim(),
     ...(nlSummary ? { nlSummary } : {}),
-    ...(rawModeId ? { directorModeId: rawModeId } : {}),
+    ...(effectiveModeHint ? { directorModeId: effectiveModeHint } : {}),
     ...(presentCharacters.length > 0 ? { presentCharacters } : {}),
   };
 }

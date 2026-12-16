@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.255.js",
-  "css": "dist/style-3.5.11-test.255.css",
+  "js": "dist/entry-3.5.12-test.256.js",
+  "css": "dist/style-3.5.12-test.256.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.255",
+  "version": "3.5.12-test.256",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复选择器双层弹出和点按后下划线消失。排版可手输，菜单可单独调，思维链字号跟随正文。芙芙通知贴边、毛线球收线、左栏留白与勾选框一起更新。"
+  "stn_whats_new": "修复星绘副 API 调用、分镜模式和原图下载后缀，支持多人独立负面词与站位控制，导入预设时仅在勾选后切换。"
 }

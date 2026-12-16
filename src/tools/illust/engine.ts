@@ -2408,24 +2408,29 @@ export async function extractVisualCharacterFieldsFromImage(
   extraText = '',
 ): Promise<RosterCharacterEntry | null> {
   const cfg = getIllustConfig();
-  const subEp = await directorEndpoint('auto-sub');
+  const canUseServerSecret = typeof ctx()?.getRequestHeaders === 'function';
+  const subEp = await directorEndpoint('auto-sub', canUseServerSecret);
   let rawBaseUrl = '';
   let endpoint = '';
   let apiKey = '';
+  let customSecretId = '';
   let model = '';
 
   if (subEp) {
     rawBaseUrl = subEp.rawUrl;
     endpoint = `${trimSlash(subEp.rawUrl)}/chat/completions`;
     apiKey = subEp.apiKey.trim();
+    customSecretId = !apiKey && subEp.vaultEntry?.source === 'custom' ? subEp.vaultEntry.secretId || '' : '';
+    if (customSecretId) await verifyApiSecretBinding('custom', customSecretId);
     model = subEp.model.trim() || 'gpt-4o-mini';
   } else if (cfg.oaiApiRef || (cfg.oaiApiUrl.trim() && cfg.oaiApiKey.trim())) {
-    const {cfg} = await imageCredentials(getIllustConfig());
-    rawBaseUrl = normalizeOpenAiBaseUrl(cfg.oaiApiUrl);
-    endpoint = buildOpenAiImageEndpointUrl(cfg.oaiApiUrl, 'chat');
-    apiKey = cfg.oaiApiKey.trim();
-    model = resolveOpenAiProtocol(cfg.oaiApiUrl, cfg.oaiModel, cfg.oaiProtocol) === 'chat'
-      ? (cfg.oaiModel.trim() || 'gpt-4o-mini')
+    const creds = await imageCredentials(getIllustConfig());
+    rawBaseUrl = normalizeOpenAiBaseUrl(creds.cfg.oaiApiUrl);
+    endpoint = buildOpenAiImageEndpointUrl(creds.cfg.oaiApiUrl, 'chat');
+    apiKey = creds.cfg.oaiApiKey.trim();
+    customSecretId = !apiKey ? creds.secretId.trim() : '';
+    model = resolveOpenAiProtocol(creds.cfg.oaiApiUrl, creds.cfg.oaiModel, creds.cfg.oaiProtocol) === 'chat'
+      ? (creds.cfg.oaiModel.trim() || 'gpt-4o-mini')
       : 'gpt-4o-mini';
   }
   if (!endpoint) return null;
@@ -2450,18 +2455,29 @@ export async function extractVisualCharacterFieldsFromImage(
     let handledByServer = false;
     if (rawBaseUrl && typeof c?.getRequestHeaders === 'function') {
       try {
+        const proxyBody = !apiKey && customSecretId
+          ? {
+              chat_completion_source: 'custom',
+              custom_url: rawBaseUrl,
+              secret_id: customSecretId,
+              model,
+              temperature: 0.25,
+              tool_choice: 'none',
+              messages,
+            }
+          : {
+              chat_completion_source: 'openai',
+              reverse_proxy: rawBaseUrl,
+              proxy_password: apiKey,
+              model,
+              temperature: 0.25,
+              tool_choice: 'none',
+              messages,
+            };
         const proxyRes = await fetch('/api/backends/chat-completions/generate', {
           method: 'POST',
           headers: c.getRequestHeaders(),
-          body: JSON.stringify({
-            chat_completion_source: 'openai',
-            reverse_proxy: rawBaseUrl,
-            proxy_password: apiKey,
-            model,
-            temperature: 0.25,
-            tool_choice: 'none',
-            messages,
-          }),
+          body: JSON.stringify(proxyBody),
         });
         if (proxyRes.status !== 404) {
           handledByServer = true;
@@ -2474,7 +2490,7 @@ export async function extractVisualCharacterFieldsFromImage(
         // 无酒馆后端时回退浏览器直连
       }
     }
-    if (!handledByServer && !isServerInternalEndpointUrl(endpoint)) {
+    if (!handledByServer && apiKey && !isServerInternalEndpointUrl(endpoint)) {
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -3920,7 +3936,11 @@ export async function callDirectorModel(
   const card = cardDirectorChoice(String(currentCharacter()?.avatar || ''));
   const choice = opts?.channelChoiceId !== undefined ? opts.channelChoiceId || 'auto-sub'
     : card || (cfg.directorSource === 'custom' ? 'illust-custom' : 'st-main');
-  const subEndpoint = await directorEndpoint(choice, !usePreset, opts?.signal);
+  const allowServerSecret =
+    !usePreset ||
+    typeof ctx()?.getRequestHeaders === 'function' ||
+    typeof (globalThis as { TavernHelper?: { generate?: unknown } }).TavernHelper?.generate === 'function';
+  const subEndpoint = await directorEndpoint(choice, allowServerSecret, opts?.signal);
   const transport = normalizeDirectorTransport(cfg.directorTransport);
   const applyTransport = !opts?.disableToolTransport;
 
@@ -4274,6 +4294,10 @@ async function detectStProxySupportsCharacterPrompts(): Promise<boolean> {
   return stProxySupportsCharacterPromptsCache;
 }
 
+function usesCharacterPositions({ characterPrompts }: AssembledPrompt): boolean {
+  return characterPrompts.length > 1 && characterPrompts.some(({ center }) => center.x !== 0.5 || center.y !== 0.5);
+}
+
 async function generateViaNovelAIStProxy(
   cfg: IllustConfig,
   assembled: AssembledPrompt,
@@ -4286,6 +4310,7 @@ async function generateViaNovelAIStProxy(
     assembled.characterPrompts.length > 0 ? await detectStProxySupportsCharacterPrompts() : true;
   // 若宿主为原版上游 SillyTavern（后端 /api/novelai/generate-image 不读取 characterPrompts 字段），自动回退发送含全部人物与微调词的 fullPrompt，杜绝人物分区词被静默丢弃！
   const effectiveBasePrompt = proxySupportsCharPartitions ? assembled.basePrompt : assembled.fullPrompt;
+  const positioned = proxySupportsCharPartitions && usesCharacterPositions(assembled);
   const request = {
     prompt: effectiveBasePrompt,
     negative_prompt: assembled.negativePrompt,
@@ -4300,10 +4325,11 @@ async function generateViaNovelAIStProxy(
     sm_dyn: cfg.naiDyn,
     variety_boost: cfg.naiVarietyBoost,
     novel_url: trimSlash(cfg.naiApiUrl) || 'https://image.novelai.net',
-    // 不传 center（避免 Luker novel-image.js 检测到数字坐标后强制开启 use_coords: true 把人物挤到单侧），并将 1girl/1boy 转为单数主体词
+    // Luker 收到数字坐标即开启定位，自动布局时必须省略。
     characterPrompts: assembled.characterPrompts.map((cp) => ({
       prompt: toNaiCharCaptionPrompt(cp.prompt, cfg.naiNaturalLanguage ? cp.nl : undefined),
       negativePrompt: isNaiV5Medium(model) ? '' : cp.negativePrompt,
+      ...(positioned ? { center: cp.center } : {}),
     })),
   };
   const naiHistory = snapshotNaiRequest('proxy', model, request);
@@ -4341,6 +4367,7 @@ async function generateViaNovelAIDirect(
   const v5 = isNaiV5(model);
   const v5Medium = isNaiV5Medium(model);
   const v4 = isNaiV4Family(model);
+  const positioned = v4 && usesCharacterPositions(assembled);
   const sampler = resolveNaiSampler(model, cfg.sampler);
   const steps = v5Medium ? 14 : cfg.steps;
   const skipCfg = naiSkipCfgAboveSigma(cfg.width, cfg.height, model, cfg.naiVarietyBoost);
@@ -4366,7 +4393,7 @@ async function generateViaNovelAIDirect(
     legacy_v3_extend: false,
     seed,
     negative_prompt: assembled.negativePrompt,
-    use_coords: false,
+    use_coords: positioned,
   };
 
   if (!v4) {
@@ -4379,10 +4406,10 @@ async function generateViaNovelAIDirect(
         base_caption: assembled.basePrompt,
         char_captions: assembled.characterPrompts.map((cp) => ({
           char_caption: toNaiCharCaptionPrompt(cp.prompt, cfg.naiNaturalLanguage ? cp.nl : undefined),
-          centers: [{ x: 0.5, y: 0.5 }],
+          centers: [cp.center],
         })),
       },
-      use_coords: false,
+      use_coords: positioned,
       use_order: true,
     };
     parameters.v4_negative_prompt = {
@@ -4390,7 +4417,7 @@ async function generateViaNovelAIDirect(
         base_caption: assembled.negativePrompt,
         char_captions: assembled.characterPrompts.map((cp) => ({
           char_caption: v5Medium ? '' : cp.negativePrompt,
-          centers: [{ x: 0.5, y: 0.5 }],
+          centers: [cp.center],
         })),
       },
       legacy_uc: false,
@@ -4923,9 +4950,10 @@ async function directorProbe(cfg: IllustConfig, draft?: { vaultRef?: string; url
 /** 拉取导演渠道的模型列表（支持传入表单当前未保存的草稿 url/key 直接拉取） */
 export async function fetchDirectorModels(override?: { url?: string; key?: string; vaultRef?: string }): Promise<string[]> {
   const cfg = getIllustConfig();
-  const {url,key} = await directorProbe(cfg, override, false);
+  const canUseServerSecret = typeof ctx()?.getRequestHeaders === 'function';
+  const {url,key,customSecretId} = await directorProbe(cfg, override, canUseServerSecret);
   if (!url) throw new Error('请先填写导演 Base URL');
-  return fetchModelsFromEndpoint(url, key, 'openai');
+  return fetchModelsFromEndpoint(url, key, customSecretId ? 'custom' : 'openai', undefined, customSecretId);
 }
 
 /** 用当前导演渠道（或正在编辑的表单草稿）发一句极短请求，确认地址、Key、模型都能用，并返回上游详细报错 */
@@ -5149,11 +5177,13 @@ export async function testDirectorToolTransport(override?: {
   return `工具 ${built.resolvedToolName || 'tool'} 解包成功（生成「${plans[0]?.captionZh || '分镜'}」）· ${ms}ms`;
 }
 
-export async function fetchOpenAiImageModels(rawUrl: string, apiKey: string): Promise<string[]> {
+export async function fetchOpenAiImageModels(rawUrl: string, apiKey: string, customSecretId?: string): Promise<string[]> {
   const key = apiKey.trim();
-  if (!key) throw new Error('请先填写生图接口的 API Key');
+  const secretId = String(customSecretId ?? '').trim();
+  if (!key && !secretId) throw new Error('请先填写生图接口的 API Key');
+  if (!key && secretId) await verifyApiSecretBinding('custom', secretId);
   const fallbackUrl = String(rawUrl || '').trim() || 'https://img.pipiwangcom.com/api/v1/images/generations';
-  return fetchModelsFromEndpoint(fallbackUrl, key, 'openai');
+  return fetchModelsFromEndpoint(fallbackUrl, key, !key && secretId ? 'custom' : 'openai', undefined, !key ? secretId : undefined);
 }
 
 /** 记录当前会话中明确返回 404/405/501 不支持 `/images/edits` 垫图端点的网关，后续自动跳过免多余探测 */
@@ -5439,9 +5469,11 @@ async function resolveRemoteGeneratedImageOrThrow(
 
 async function imageCredentials(cfg: IllustConfig, signal?: AbortSignal) {
   if (!cfg.oaiApiRef) return {cfg, secretId:''};
-  const {url, apiKey, entry, temporary} = await resolveSharedApi(cfg.oaiApiRef, 'image', false, signal);
+  const allowServerSecret = Boolean(typeof ctx()?.getRequestHeaders === 'function' && isLukerServerHost());
+  const {url, apiKey, entry, temporary} = await resolveSharedApi(cfg.oaiApiRef, 'image', allowServerSecret, signal);
   // Luker 可直接读已有的 custom secret。临时输入和其它类型不写进酒馆密钥槽。
   const secretId = !temporary && entry.source === 'custom' && !entry.apiKey ? entry.secretId || '' : '';
+  if (!apiKey && secretId) await verifyApiSecretBinding('custom', secretId);
   return {cfg:{...cfg, oaiApiUrl:url, oaiApiKey:apiKey}, secretId};
 }
 
@@ -5455,7 +5487,8 @@ async function generateViaOpenAIImage(
   const credentials = await imageCredentials(cfg, signal);
   cfg = credentials.cfg;
   const key = cfg.oaiApiKey.trim();
-  if (!key) throw new Error('请先在「星航台 › 剧情生图」填写 GPT / OpenAI 生图接口的 API Key');
+  const serverSecretId = credentials.secretId.trim();
+  if (!key && !serverSecretId) throw new Error('请先在「星航台 › 剧情生图」填写 GPT / OpenAI 生图接口的 API Key');
   const model = cfg.oaiModel.trim() || 'image-2';
   const protocol = resolveOpenAiProtocol(cfg.oaiApiUrl, model, cfg.oaiProtocol);
   const endpoint = buildOpenAiImageEndpointUrl(cfg.oaiApiUrl, protocol);
@@ -5585,22 +5618,34 @@ async function generateViaOpenAIImage(
 
     const postChatServerFirst = async (payload: Record<string, unknown>) => {
       if (hasStServer) {
+        const proxyBody = !key && serverSecretId
+          ? {
+              chat_completion_source: 'custom',
+              custom_url: serverApiBaseUrl,
+              secret_id: serverSecretId,
+              tool_choice: 'none',
+              ...payload,
+            }
+          : {
+              chat_completion_source: 'openai',
+              reverse_proxy: serverApiBaseUrl,
+              proxy_password: key,
+              tool_choice: 'none',
+              ...payload,
+            };
         const proxyRes = await fetch('/api/backends/chat-completions/generate', {
           method: 'POST',
           headers: c.getRequestHeaders(),
-          body: JSON.stringify({
-            chat_completion_source: 'openai',
-            reverse_proxy: serverApiBaseUrl,
-            proxy_password: key,
-            tool_choice: 'none',
-            ...payload,
-          }),
+          body: JSON.stringify(proxyBody),
           signal,
         });
         const proxyText = await proxyRes.text();
         if (!(proxyRes.status === 404 && /Cannot POST \/api\/backends\/chat-completions\/generate/i.test(proxyText))) {
           return { res: proxyRes, text: proxyText };
         }
+      }
+      if (!key) {
+        throw new Error('此副 API 的密钥不可读取，请重新选择并补填密钥或更换连接。');
       }
       if (isInternalUrl) {
         throw new Error(
@@ -5753,6 +5798,9 @@ async function generateViaOpenAIImage(
   }
 
   // 非 Luker 环境下的标准图像接口（支持服务端 /proxy/ 代转发内网/跨域请求 + 浏览器直连）
+  if (!key) {
+    throw new Error('此副 API 的密钥不可读取，请重新选择并补填密钥或更换连接。');
+  }
   if (resolvedRefs.length > 0 && !isDalleLegacy && !isInternalUrl) {
     if (!unsupportedEditsEndpoints.has(editsCacheKey)) {
       const refBlob = await buildCompositeRefSheetBlob(resolvedRefs, 1280);

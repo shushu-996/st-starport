@@ -1156,7 +1156,13 @@ function extractModelIds(payload: Any): string[] {
  * - 优先走酒馆服务端 `/api/backends/chat-completions/status` 代转发，彻底绕开火山方舟、天翼云等国内云厂商浏览器的 CORS 预检 404 与 `Access-Control-Allow-Origin: *,*` 拦截，且不会改写酒馆当前聊天配置或全局密钥；
  * - 若处于无酒馆后端的离线预览环境，再回退浏览器直连 `GET <base>/models`。
  */
-export async function fetchModelsFromEndpoint(rawUrl: string, apiKey: string, source = 'openai', signal = AbortSignal.timeout(12000)): Promise<string[]> {
+export async function fetchModelsFromEndpoint(
+  rawUrl: string,
+  apiKey: string,
+  source = 'openai',
+  signal = AbortSignal.timeout(12000),
+  customSecretId?: string,
+): Promise<string[]> {
   const base = normalizeOpenAiBaseUrl(rawUrl);
   if (!base) throw new Error('请先填写接口地址（如 https://.../v1）');
   const cleanKey = apiKey.trim();
@@ -1175,6 +1181,7 @@ export async function fetchModelsFromEndpoint(rawUrl: string, apiKey: string, so
           ? {
               chat_completion_source: 'custom',
               custom_url: base,
+              ...(customSecretId ? { secret_id: customSecretId } : {}),
             }
           : {
               chat_completion_source: source || 'openai',
@@ -2037,6 +2044,22 @@ export async function requestChatViaStPreset(opts: {
       }
       if (typeof payload.assistant_prefill === 'string' && payload.assistant_prefill.length > 0) {
         payload.assistant_prefill = '';
+      }
+
+      // TavernHelper.generate 的 custom_api 不会转发 secret_id，且无明文 key 时会残留主聊天的 custom_include_headers；
+      // 在发往酒馆服务端前显式补齐副连接自身的 secret_id 并隔离请求头，避免退回主聊天密钥或串头。
+      if (opts.customChannel) {
+        const chBase = normalizeOpenAiBaseUrl(opts.customChannel.rawUrl);
+        if (chBase) {
+          payload.chat_completion_source = 'custom';
+          payload.custom_url = chBase;
+        }
+        const chKey = opts.customChannel.apiKey.trim();
+        if (opts.customChannel.customSecretId && !chKey) {
+          payload.secret_id = opts.customChannel.customSecretId;
+          const extraHdrs = opts.customChannel.customHeaders ?? {};
+          payload.custom_include_headers = Object.keys(extraHdrs).length > 0 ? JSON.stringify(extraHdrs) : '';
+        }
       }
 
       const activeModelForCap = String(payload.model ?? opts.customChannel?.model ?? '');

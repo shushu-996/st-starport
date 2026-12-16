@@ -1454,3 +1454,17 @@ describe('GPT / Image-2 image generation protocol & prompt assembly', () => {
     expect(resolveAutoIllustTargetFloor({ chat, rawMesId: 990, source: 'received', session: contSession, currentChatScopeKey: scope })).toBe(990);
   });
 });
+
+it.each([0.8, 2])('三人负面词独立，仅全员坐标有效时使用构图 x=%s', x => {
+  const plan = parseDirectorResponse(JSON.stringify({ cast: 'both', sceneTags: 'library', presentCharacters: [
+    { name: '阿遥', dynamicTags: 'smiling', negativeTags: 'hat', center: { x: 0.2, y: 0.5 } },
+    { name: '小青', dynamicTags: 'reading', negativeTags: 'glasses', center: { x: 0.5, y: 0.3 } },
+    { name: '林风', dynamicTags: 'standing', negativeTags: 'scarf', center: { x, y: 0.5 } },
+  ] }));
+  const result = validateAndAssemblePrompts({ plan, style: BUILTIN_STYLE_PRESETS[0], backend: 'novelai',
+    naiModel: 'nai-diffusion-4-5-full', naiUseCharPrompts: true });
+  expect(result.characterPrompts.map(c => c.negativePrompt)).toEqual(['hat', 'glasses', 'scarf']);
+  expect(result.negativePrompt).not.toMatch(/\b(hat|glasses|scarf)\b/);
+  expect(result.characterPrompts.map(c => [c.center.x, c.center.y])).toEqual(x <= 1
+    ? [[0.2, 0.5], [0.5, 0.3], [0.8, 0.5]] : [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]);
+});

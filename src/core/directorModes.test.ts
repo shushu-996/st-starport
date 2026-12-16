@@ -859,3 +859,9 @@ describe('negative prompt conflict stripping & faceless observer trait isolation
     expect(finalGallery.map((g) => g.item.imageUrl)).toEqual(['/user/images/谢怜/new_lantern.png']);
   });
 });
+
+it('普通分镜忽略模型擅自指定的凝视模式和默认竖图', () => {
+  const [plan] = parseDirectorPlans(JSON.stringify({ cast: 'both', sceneTags: 'indoors', directorModeId: 'gaze_c' }), '', { defaultModeId: 'default' });
+  expect(plan.directorModeId).toBe('default');
+  expect(plan.orientation).toBe('landscape');
+});

@@ -6,18 +6,18 @@
  * 3. 编码为无损 PNG 后再执行 `stripPngMetadataChunks` 字节级过滤，确保任何浏览器扩展或宿主注入的 `tEXt/iTXt/zTXt/eXIf` 块一并清空。
  */
 
-import { sanitizeDownloadFileName, sanitizeDownloadStem } from '../../core/downloadName';
+import { originalImageName, sanitizeDownloadStem } from '../../core/downloadName';
 import { stripPngMetadataChunks, wipeStealthFromRgbaInPlace } from '../../core/naiMeta';
 import { saveSingleBlob, triggerBlobDownload } from '../../st/saveFile';
 import { toast } from '../../st/st';
 
 /** 原图直下（保留完整生图参数与隐写水印；对超长 Data URL 自动转 Blob 防止 Android Chrome >2MB 导航上限报错） */
 export function downloadOriginalImage(url: string, baseName: string): void {
-  const safeFileName = sanitizeDownloadFileName(baseName, 'png', 'illust');
+  const safeFileName = originalImageName(url, baseName);
   if (url.startsWith('data:')) {
     void fetch(url)
       .then((r) => r.blob())
-      .then((blob) => triggerBlobDownload(blob, safeFileName, 'png'))
+      .then((blob) => triggerBlobDownload(blob, safeFileName))
       .catch(() => {
         const a = document.createElement('a');
         a.href = url;

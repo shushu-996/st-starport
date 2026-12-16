@@ -6,12 +6,24 @@ const dependency = vi.hoisted(() => ({
   legacy: [] as unknown[],
 }));
 
-vi.mock('../../st/st', () => ({
+vi.mock('../../st/st', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../st/st')>()),
   ctx: () => dependency.context,
+  settings: () => {
+    const es = (dependency.context.extensionSettings ??= {});
+    const s = (es.starmap_tools ??= {});
+    s.illust ??= {};
+    s.profiles ??= {};
+    s.cardLockPrefs ??= {};
+    return s;
+  },
+  currentCharacter: () => undefined,
   loaded: {},
   chatBusy: () => dependency.busy,
   stModule: async () => null,
   toast: vi.fn(),
+  saveSettings: vi.fn(),
+  flushSettingsNow: vi.fn(async () => undefined),
 }));
 vi.mock('../model', () => ({
   withoutModelGuard: (run: () => Promise<unknown>) => run(),
@@ -624,5 +636,121 @@ describe('director preset tool transport boundaries', () => {
       customChannel: { rawUrl: 'https://fixture.invalid/v1', apiKey: '', model: 'mock' },
     })).resolves.toBe(reply);
     expect(post).toHaveBeenCalledOnce();
+  });
+
+  it('forwards customSecretId into payload.secret_id and isolates headers when TavernHelper runs under preset mode', async () => {
+    const { requestChatViaStPreset } = await import('./apiVault');
+    const events = new Map<string, (arg: unknown) => void>();
+    dependency.context.eventSource = {
+      on: (name: string, fn: (arg: unknown) => void) => events.set(name, fn),
+      off: (name: string) => events.delete(name),
+    };
+    vi.stubGlobal('fetch', vi.fn());
+    let capturedPayload: Record<string, unknown> | null = null;
+    vi.stubGlobal('TavernHelper', {
+      generate: async ({ user_input, custom_api }: { user_input: string; custom_api?: Record<string, unknown> }) => {
+        expect(custom_api?.secret_id).toBe('sec-vault-sub');
+        const chat = [
+          { role: 'system', content: '预设前文' },
+          { role: 'user', content: user_input },
+        ];
+        events.get('chat_completion_prompt_ready')!({ chat });
+        // 模拟 JS-Slash-Runner 忽略 secret_id 且残留主聊天 custom_include_headers 的真实行为
+        const payload: Record<string, unknown> = {
+          messages: chat,
+          chat_completion_source: 'custom',
+          custom_url: 'https://main-chat.invalid/v1',
+          custom_include_headers: 'Authorization: Bearer leaked-main-key',
+          tools: [],
+        };
+        events.get('chat_completion_settings_ready')!(payload);
+        capturedPayload = payload;
+        return '{"scenes":[]}';
+      },
+    });
+    await expect(
+      requestChatViaStPreset({
+        presetMode: 'current-preset',
+        messages,
+        customChannel: {
+          rawUrl: 'https://sub-director.example/v1',
+          apiKey: '',
+          customSecretId: 'sec-vault-sub',
+          model: 'gemini-2.5-flash',
+        },
+      }),
+    ).resolves.toBe('{"scenes":[]}');
+    expect(capturedPayload).toMatchObject({
+      chat_completion_source: 'custom',
+      custom_url: 'https://sub-director.example/v1',
+      secret_id: 'sec-vault-sub',
+      custom_include_headers: '',
+    });
+  });
+
+  it('lets callDirectorModel use a Luker vault sub-API under current-preset mode when allowKeysExposure is false', async () => {
+    const subProfile = {
+      id: 'sub-fast',
+      name: '黄金乡快渠道',
+      mode: 'cc',
+      api: 'custom',
+      'api-url': 'https://sub-director.example/v1',
+      model: 'gemini-2.5-flash',
+      'secret-id': 'sub-secret-uuid',
+    };
+    dependency.context.extensionSettings.connectionManager.profiles.push(subProfile);
+    const events = new Map<string, (arg: unknown) => void>();
+    dependency.context.eventSource = {
+      on: (name: string, fn: (arg: unknown) => void) => events.set(name, fn),
+      off: (name: string) => events.delete(name),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/api/secrets/settings')) return Response.json({ allowKeysExposure: false });
+        if (url.endsWith('/api/secrets/read')) {
+          return Response.json({
+            api_key_custom: [
+              { id: 'active-key', active: true },
+              { id: 'sub-secret-uuid', active: false },
+            ],
+          });
+        }
+        throw new Error(`Unexpected fetch ${url}`);
+      }),
+    );
+    let sentPayload: Record<string, unknown> | null = null;
+    vi.stubGlobal('TavernHelper', {
+      generate: async ({ user_input }: { user_input: string }) => {
+        const chat = [{ role: 'user', content: user_input }];
+        events.get('chat_completion_prompt_ready')!({ chat });
+        const payload: Record<string, unknown> = {
+          messages: chat,
+          chat_completion_source: 'custom',
+          custom_url: 'https://sub-director.example/v1',
+          custom_include_headers: 'Authorization: Bearer wrong-main-header',
+          tools: [],
+        };
+        events.get('chat_completion_settings_ready')!(payload);
+        sentPayload = payload;
+        return '{"scenes":[{"captionZh":"通过"}]}';
+      },
+    });
+    const { callDirectorModel, updateIllustConfig } = await import('../illust/engine');
+    updateIllustConfig({
+      directorSource: 'custom',
+      directorPresetMode: 'current-preset',
+      directorApiRef: 'vault:sub-fast',
+      directorApiUrl: 'https://sub-director.example/v1',
+      directorApiKey: '',
+      directorModel: 'gemini-2.5-flash',
+    });
+    await expect(callDirectorModel('导演系统指令', '剧情正文')).resolves.toContain('通过');
+    expect(sentPayload).toMatchObject({
+      chat_completion_source: 'custom',
+      custom_url: 'https://sub-director.example/v1',
+      secret_id: 'sub-secret-uuid',
+      custom_include_headers: '',
+    });
   });
 });
