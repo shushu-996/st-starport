@@ -23,6 +23,13 @@ it('round-trips all twelve papers, clearing only mounted values on exit',()=>{
   const ball=style.get('--ff-paper-ball')!;
   expect(ball).toContain('fufuYarn.webp');
   balls.add(ball);
+  const motion=decodeURIComponent(style.get('--ff-paper-rolling')!);
+  expect(motion).toContain('fufuYarn.webp');
+  expect(motion).toContain('stroke="'+p.accent+'"');
+  expect(motion).not.toContain('scale');
+  expect(motion.match(/<animateTransform /g)).toHaveLength(2);
+  expect(motion.match(/<animate attributeName="d"/g)).toHaveLength(1);
+  expect(motion).toContain('<path d="M37.5 24 Q41.1');
   for(const key of ['string','paw','heart']){
    expect(decodeURIComponent(style.get('--ff-paper-'+key)!)).toContain('stroke="'+p.ink+'"');
   }

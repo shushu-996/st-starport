@@ -7414,7 +7414,7 @@ function renderResourcePickerPopoverHtml() {
             </button>
           </div>
 
-          <input type="search"
+          <input type="search" autocomplete="off"
                  class="text_pole st-ps-picker-search"
                  placeholder="输入名称搜索哪个预设、哪个世界书…"
                  value="${escapeAttr(state.pickerSearch)}"
@@ -8007,7 +8007,7 @@ function renderInsertPositionPickerPopoverHtml(rowsOnly = false) {
 
           ${macroGuardHtml}
 
-          <input type="search"
+          <input type="search" autocomplete="off"
                  class="text_pole st-ps-picker-search"
                  placeholder="搜索 B 里的条目名称，点右侧「插在它前面 / 后面」…"
                  value="${escapeAttr(state.insertPickerSearch)}"
@@ -8595,7 +8595,7 @@ function renderPresetSourcePaneHtml() {
       <div class="st-ps-flat-controls">
         <div class="st-ps-search-zone">
           <div class="st-ps-search-row">
-            <input type="search" class="st-ps-search-in" placeholder="搜索 A 的提示词或正则…" value="${escapeAttr(state.presetSourceSearch)}" data-input="preset-source-search" />
+            <input type="search" autocomplete="off" class="st-ps-search-in" placeholder="搜索 A 的提示词或正则…" value="${escapeAttr(state.presetSourceSearch)}" data-input="preset-source-search" />
             <select class="st-ps-filter-sel" data-change="preset-filter-select" title="筛选提示词、正则与脚本">
               <option value="custom" ${state.presetSourceFilter === 'custom' ? 'selected' : ''}>全部组件</option>
               ${
@@ -8759,7 +8759,7 @@ function renderWorldbookSourcePaneHtml() {
       <div class="st-ps-flat-controls">
         <div class="st-ps-search-zone">
           <div class="st-ps-search-row">
-            <input type="search" class="st-ps-search-in" placeholder="搜索 A 的标题、触发词或内容…" value="${escapeAttr(state.wbSourceSearch)}" data-input="wb-source-search" />
+            <input type="search" autocomplete="off" class="st-ps-search-in" placeholder="搜索 A 的标题、触发词或内容…" value="${escapeAttr(state.wbSourceSearch)}" data-input="wb-source-search" />
             <select class="st-ps-filter-sel" data-change="wb-filter-select" title="筛选条目">
               <option value="all" ${state.wbSourceFilter === 'all' ? 'selected' : ''}>全部条目</option>
               <option value="constant" ${state.wbSourceFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>
@@ -10914,7 +10914,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
           ${historyDrawerHtml}
 
           <div class="st-ps-flat-search">
-            <input type="search" data-stn-part="search" class="text_pole st-ps-search" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+            <input type="search" autocomplete="off" data-stn-part="search" class="text_pole st-ps-search" placeholder="搜索条目、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
             <select class="text_pole st-ps-ed-select" data-change="manage-preset-filter">
               <option value="all_ordered" ${state.managePresetFilter === 'all_ordered' ? 'selected' : ''}>全部条目</option>
               <option value="custom_only" ${state.managePresetFilter === 'custom_only' ? 'selected' : ''}>只看自定义条目</option>
@@ -11153,7 +11153,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
         ${historyDrawerHtml}
 
         <div class="st-ps-flat-search">
-          <input type="search" data-stn-part="search" class="text_pole st-ps-search" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
+          <input type="search" autocomplete="off" data-stn-part="search" class="text_pole st-ps-search" placeholder="搜索标题、触发词、内容或 #行号" value="${escapeAttr(state.manageSearch)}" data-input="manage-search" />
           <select class="text_pole st-ps-ed-select" data-change="manage-wb-filter">
             <option value="all" ${state.manageWbFilter === 'all' ? 'selected' : ''}>全部条目 (${orderedItems.length})</option>
             <option value="constant" ${state.manageWbFilter === 'constant' ? 'selected' : ''}>常驻蓝灯</option>

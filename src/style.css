@@ -8005,14 +8005,10 @@ html.stm-slider-peeking .stn-panel {
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
-.stm-greet-card.is-now {
-  border-color: color-mix(in srgb, var(--acc, #5b8def) 46%, transparent);
-  background: color-mix(in srgb, var(--acc, #5b8def) 5%, var(--g2));
-}
-
+.stm-greet-card.is-now,
 .stm-api-card.is-active {
-  border-color: color-mix(in srgb, #2fbf8f 52%, transparent);
-  background: color-mix(in srgb, #2fbf8f 7%, var(--g2));
+  border-color: color-mix(in srgb, var(--accent, var(--acc, currentColor)) 46%, transparent);
+  background: color-mix(in srgb, var(--accent, var(--acc, currentColor)) 5%, var(--g2));
 }
 
 .stm-regex-card.is-off {
@@ -8105,8 +8101,8 @@ html.stm-slider-peeking .stn-panel {
 .stm-greet-now {
   padding: 1px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, #2fbf8f 18%, transparent);
-  color: #2fbf8f;
+  background: color-mix(in srgb, var(--accent, currentColor) 18%, transparent);
+  color: var(--accent, currentColor);
   font-size: 11px;
   font-weight: 600;
 }
@@ -8282,6 +8278,20 @@ html.stm-slider-peeking .stn-panel {
   font-variant-numeric: tabular-nums;
 }
 
+.stm-slider-grid.stm-reading-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+.stm-reading-control { min-width: 0; }
+.stm-reading-control .stm-slider-head { gap: 6px; flex-wrap: wrap; }
+.stm-reading-control .stm-slider-head > span:first-child { flex: 1; white-space: nowrap; }
+.stm-reading-control .stm-slider-head > span:last-child { width: 1.6em; }
+.stm-reading-control .stm-slider-head input.stm-reading-number {
+  box-sizing: border-box; width: 6em !important; max-width: 52%; min-width: 0;
+  height: 34px; padding: 4px 6px !important; margin: 0; border-radius: 9px;
+  text-align: center; font-size: 16px; font-variant-numeric: tabular-nums;
+}
+.stm-reading-number::placeholder { font-size: 13px; color: var(--t2); }
+.stm-reading-control [role="alert"] { color: var(--stnd-danger, #bd4655); }
 .stm-slider-item input[type="range"] {
   -webkit-appearance: none !important;
   appearance: none !important;

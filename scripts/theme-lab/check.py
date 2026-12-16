@@ -4,6 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from shop_test import install_store,show_store,exercise_store
+from controls import check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
@@ -52,7 +53,7 @@ def run(args):
     def route(r):
         path=r.request.url
         if path=='https://preview.invalid/':
-            return r.fulfill(body='<!doctype html><html data-stm-surface="dark" style="--SmartThemeBodyColor:white;--SmartThemeBlurTintColor:#171717;--SmartThemeBorderColor:#353535;--stnd-bg1:#171717;--stnd-text1:#eee;--stnd-accent:orange;--shadowWidth:2"><head><meta charset="utf-8"><style id="custom-style"></style></head><body class="stn-shell stn-shell-ready stn-ink-light no-timestamps no-tokenCount no-mesIDDisplay"><div id="stn-shell-root"></div></body></html>',content_type='text/html;charset=utf-8')
+            return r.fulfill(body='<!doctype html><html data-stm-surface="dark" style="--SmartThemeBodyColor:white;--SmartThemeBlurTintColor:#171717;--SmartThemeBorderColor:#353535;--stnd-bg1:#171717;--stnd-text1:#eee;--stnd-accent:orange;--shadowWidth:2"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style id="custom-style"></style></head><body class="stn-shell stn-shell-ready stn-ink-light no-timestamps no-tokenCount no-mesIDDisplay"><div id="stn-shell-root"></div></body></html>',content_type='text/html;charset=utf-8')
         if path=='https://preview.invalid/candidate':
             return r.fulfill(body=data)
         if path=='https://preview.invalid/dist/style.css':
@@ -75,7 +76,7 @@ def run(args):
         for size in args.sizes:
             w,h=map(int,size.split('x'))
             for label in (['native',theme] if args.compare and theme!='native' else [theme]):
-                tab=browser.new_page(viewport={'width':w,'height':h},device_scale_factor=args.dpr,has_touch=not args.mouse,service_workers='block')
+                tab=browser.new_page(viewport={'width':w,'height':h},device_scale_factor=args.dpr,has_touch=not args.mouse,is_mobile=args.mobile,service_workers='block')
                 tab.route('**/*',route)
                 tab.set_default_timeout(4000)
                 errors=[]
@@ -109,11 +110,27 @@ def run(args):
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
                         tab.evaluate('document.fonts.ready')
                         entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
-                        if page in ('world-entry','paint-connect','paint-director','illust') and label=='fufu':
+                        if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and label=='fufu':
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
                         tab.screenshot(path=out/(title+'.png'))
+                        if page in ('paint-model','voice-model') and args.transitions:
+                            check_suggestions(tab,page,not args.mouse,out/(title+'-choice.png'))
                         if page=='typography':
+                            if args.transitions:
+                                check_reading_numbers(tab,out/(title+'-values.png'))
                             tab.evaluate('lab.resetStudioTypo()')
+                        if args.transitions and label=='fufu' and tab.evaluate('lab.ready()'):
+                            if page in ('reasoning','thinking'):
+                                check_fold(tab,page=='thinking')
+                            if page=='theme-layout':
+                                check_paper_checkboxes(tab,out/(title+'-mixed.png'))
+                                anchor=tab.locator('select[aria-label=聊天顶栏排版]')
+                                if args.mobile:
+                                    check_picker_gestures(tab,anchor)
+                                check_single_picker(tab,anchor,not args.mouse,out/(title+'-single.png'))
+                                check_layout_tabs(tab,not args.mouse,out/(title+'-classic.png'))
+                            if page=='font-library':
+                                check_font_cards(tab)
                         if page=='shop-update':
                             exercise_store(tab)
                         if page=="custom-css":
@@ -137,10 +154,14 @@ def run(args):
                             if not body.inner_text().strip() or body.evaluate('e=>e.scrollWidth-e.clientWidth')>1:
                                 errors.append('模块为空或出现横向溢出')
                         if label=='fufu' and tab.evaluate('lab.ready()'):
+                            if args.transitions:
+                                entry['selectedControls']=check_marks(tab)
+                                entry['searchFields']=tab.locator('input:is([type=search],[data-stn-part=search],.st-pw-themed-search):visible').evaluate_all('''es=>es.filter(e=>!e.closest('[inert],#chat') && e.closest('.stn-scope,.stn-sheet,.stn-left,.stn-panel,.stm-mem-root,.mem-window,.st-ps-window,#stm_pw_wardrobe_modal,.sp-compass')).map(e=>[e.placeholder,e.autocomplete,!!e.list])''')
+                                assert all(a=='off' and not l for _,a,l in entry['searchFields']), '原生搜索建议仍开启 '+repr(entry['searchFields'])
                             entry['discs']=tab.evaluate(read(HERE/'round-icons.js'))
                             entry['surfaceReview']=tab.evaluate(read(HERE/'paper-surfaces.js'))
                             if args.transitions and page!='thought-select':
-                                entry['checkedSelects']=check_selects(tab)
+                                entry['checkedSelects'],entry['physicalSelects']=check_selects(tab,not args.mouse)
                             if page in ('right','left','shelf','chat') and args.transitions:
                                 entry['inks']=check_inks(tab,page)
                             if page=='thought':
@@ -189,7 +210,7 @@ def run(args):
                                 check_workbench(tab,page,w)
                             if page=='memory' or page in MEMORY:
                                 check_memory(tab,page,entry['surfaceReview'])
-                            if page in ('chat','left'):
+                            if page in ('chat','left','recent'):
                                 selector='.stm-save-pill>span' if page=='chat' else '.stn-recent-time,.stn-recent-preview'
                                 assert tab.locator(selector).evaluate_all("els=>els.length>0&&els.every(e=>getComputedStyle(e).fontFamily.includes('FufuCloudASoft'))"),'数字字体不统一'
                             if page in ('options','extensions','toast'):
@@ -198,7 +219,7 @@ def run(args):
                                 check_icons(tab,page)
                             if page in SAVES or page in ('native-preset','native-card','catalog'):
                                 check_host_window(tab,page)
-                            if page=='left':
+                            if page in ('left','recent'):
                                 check_left(tab,w,h,args.transitions)
                             if page in ('chat','typing','waiting','reading'):
                                 check_chat(tab,page)
@@ -221,6 +242,8 @@ def run(args):
                             if page=='personas':
                                 assert tab.locator('.st-pw-view-seg:visible,.st-pw-view-seg-btn.active:visible').evaluate_all('''es=>es.every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e).backgroundImage==='none')'''),'衣柜按钮仍有实底'
                             if page=='right':
+                                if args.transitions:
+                                    check_large_menu(tab)
                                 assert tab.locator('[data-pick-key="对话模型"]').count(),'本卡模型未加载'
                             if args.transitions:
                                 if page=='memory':
@@ -251,7 +274,9 @@ if __name__=='__main__':
     ap.add_argument('--host',choices=['luker','trt'],default='luker')
     ap.add_argument('--ink',choices='seasalt sage sakura twilight dark warm peach light pomegranate frost moonmist lilac'.split(),default='sakura')
     ap.add_argument('--compare',action='store_true')
-    ap.add_argument('--mouse',action='store_true')
+    pointer=ap.add_mutually_exclusive_group()
+    pointer.add_argument('--mouse',action='store_true')
+    pointer.add_argument('--mobile',action='store_true',help='启用浏览器移动视口，额外验证滑动与连续触摸')
     ap.add_argument('--transitions',action='store_true',help='实测按下反馈、配色切换、头像缓存、排版、键盘及横竖屏切换')
     ap.add_argument('--channel',default='chrome')
     ap.add_argument('--dpr',type=float,default=1,help='截图像素倍率，手机 3，平板 2')

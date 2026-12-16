@@ -1,3 +1,5 @@
+import {recentChats} from '../../src/shell/recent';
+import {installThoughtLook} from '../../src/look/thoughtLook';
 import {installThemeExtras} from '../../src/look/themeExtras';
 import {useState} from 'preact/hooks';
 import {render} from 'preact';
@@ -9,7 +11,7 @@ import {installDrawers} from '../../src/shell/drawers';
 import {installChatSaves} from '../../src/shell/chatSaves';
 import {PureReadingHost} from '../../src/ui/FloorCatalogDialog';
 import {FontsTypoPanel} from '../../src/ui/pages/ThemeStudioView';
-import {resetStudioTypo,installThemeStudioRuntime,updateStudioBigAvatar,studioTypo} from '../../src/tools/studio/themeStudio';
+import {activeFontId,studioFonts,resetStudioTypo,updateStudioTypo,installThemeStudioRuntime,updateStudioBigAvatar,studioTypo} from '../../src/tools/studio/themeStudio';
 import {allItems} from '../../src/core/compass';
 import SheetBody from '../../src/shell/SheetBody';
 import {sharpImage} from '../../src/shell/sharpImg';
@@ -53,7 +55,11 @@ function DrawHost() {
 }
 window.lab = {
   ready:()=>fufuReady.value, setPaper:id=>setPaper(document,id,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
-  sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo,
+  sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo,
+  sampleFonts(){
+    studioFonts.value=[{id:'sample',name:'试阅字体',family:'Sample',kind:'local'},{id:'online',name:'在线字体示例',family:'Online',kind:'url'}];
+    activeFontId.value='';
+  },
   readingControls() {
     const holder=document.createElement('div');
     holder.id='lab-typography';
@@ -97,6 +103,11 @@ window.lab = {
   },
   show(key,detail) {
     if(key==='left'){
+      recentChats.value=c.characters.map(({name,avatar,chat},i)=>({
+        key:'sample'+i,avatar,group:'',fileName:chat+'.jsonl',chatId:chat,name,
+        thumb:c.getThumbnailUrl('avatar',avatar),preview:['今天去海边走走吧。','明天见。','窗外的雨刚刚停了。'][i%3],
+        time:Date.now()-(i+1)*86400000,pinned:false,messages:12+i,
+      }));
       localStorage.removeItem('st-starport.choices.v1.left');
       localStorage.removeItem('st-starport.choices.v1.left.strip');
     }

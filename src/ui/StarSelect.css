@@ -1,3 +1,7 @@
+.stn-suggested-input{display:flex;align-items:center;position:relative;min-width:0;max-width:100%}
+.stn-scope .stn-suggested-input input.text_pole{width:100%;min-width:0;min-height:36px;box-sizing:border-box;padding-inline-end:38px!important}
+.stn-suggested-input>.stn-iconbtn{position:absolute;inset-inline-end:1px;width:36px;height:36px;display:grid;place-items:center;padding:0}
+.stn-suggested-input>.stn-iconbtn svg{display:block}
 /* The portal uses the same menu, options, search and paper hooks as PickRow.
    A modal dialog can sit above an existing editor without changing its parent. */
 html body dialog.stn-choice-dialog.stn-menu-portal[open] {

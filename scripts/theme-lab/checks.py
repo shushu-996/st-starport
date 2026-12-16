@@ -55,6 +55,17 @@ def check_reading_controls(tab, preview):
         actual=body.evaluate_all(sizes)
         assert len(actual)>=7 and set(actual)=={expected},'正文字号未响应 '+repr((value,actual))
         assert controls.evaluate_all(sizes)==fixed,'修改字号影响了输入框或楼层'
+    for field,value in zip(tab.locator('#lab-typography .stm-reading-number:not([aria-label="菜单字号"])').all(),['30.25','2.75','2.25','4.5']):
+        field.fill(value)
+        field.press('Enter')
+    tab.wait_for_timeout(140)
+    paragraphs=tab.locator('#chat .mes_text p,#chat .TH-streaming p')
+    actual=paragraphs.evaluate_all('''els=>els.map(e=>{
+      const s=getComputedStyle(e);
+      return [s.fontSize,s.lineHeight,s.marginBottom,s.letterSpacing].map(parseFloat)
+    })''')
+    assert len(actual)>=2 and all(all(abs(a-b)<.02 for a,b in zip(row,[30.25,83.1875,68.0625,4.5])) for row in actual),repr(actual)
+    tab.evaluate('lab.resetStudioTypo()')
     weights="es=>es.map(e=>getComputedStyle(e).fontWeight)"
     other=tab.locator('#chat .mes_text code,#send_textarea,.stn-mes-meta [data-paper-field=number]')
     initial=other.evaluate_all(weights)
@@ -160,7 +171,8 @@ def check_left(tab,w,h,resize):
         assert tab.locator('.stn-left').evaluate("""e=>{
           const v=visualViewport,b=e.getBoundingClientRect(),f=e.querySelector('.stn-left-foot').getBoundingClientRect();
           return e.scrollTop===0&&Math.abs(b.y-v.offsetTop)<1.2&&Math.abs(f.bottom-v.offsetTop-v.height)<1.2
-            &&f.height>=60&&f.bottom<=b.bottom+1}"""),'左栏或底部操作脱离可见区域'
+            &&f.height>=58&&f.bottom<=b.bottom+1&&f.width>=b.width*.92
+            &&Array.from(e.querySelectorAll('.stn-left-foot .stn-foot-btn')).every(n=>n.getBoundingClientRect().height>=34)}"""),'左栏或底部操作脱离可见区域'
     verify()
     if resize:
         try:

@@ -36,7 +36,7 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 110 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 116 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
@@ -50,10 +50,16 @@ python scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$O
 ### 复查侧栏、字形与统一下拉
 
 ```bash
-python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/controls" --ink warm --transitions --pages left right chat shelf left-choices right-choices thought thought-library thought-select api-mvu models native-preset native-card
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/gestures" --mobile --dpr 2 --ink twilight --sizes 360x752 412x870 --transitions --pages theme-layout thought-select
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/controls" --ink warm --transitions --pages left recent right chat shelf left-choices right-choices thought thought-library thought-select theme-layout typography font-library thinking reasoning paint-model voice-model api-mvu models native-preset native-card
 ```
 
-`controls.py` 在左右栏、书架及聊天页切换十二种配色，比较文字的实际颜色，检查大图标与纸带互斥、旧配置去重、取消和恢复默认。还会核对共用标题、分段笔触、MVU 插图与加粗字形。启用 `--transitions` 时，`checkedSelects` 记录每页实际打开并取消的单选字段数量。嵌套弹窗用例另测搜索、键盘、动态选项与事件次数。
+`controls.py` 在左右栏、书架及聊天页切换十二种配色，比较文字的实际颜色，检查大图标与纸带互斥、旧配置去重、取消和恢复默认。还会核对共用标题、分段笔触、MVU 插图与加粗字形。启用 `--transitions` 时，`checkedSelects` 记录每页实际打开并取消的单选字段数量。`physicalSelects` 记录其中直接用触屏或鼠标点中的字段数，屏幕外控件通过 DOM 点击。嵌套弹窗另测搜索、键盘、动态选项、列表缩短、关闭父窗口与事件次数。
+
+- `selectedControls` 记录实际按钮的选中图层。在 Chromium 里分别强制「按住加悬停」和「只悬停」，核对标记是否丢失。布局设置另做真实点按，来回切换星港系列、经典版式、角色、我、最新两楼、连续对话、大头像和思维链，验收前不要点空白。
+- 加上 `--mobile` 可模拟手机视口，验证在下拉区域起手滑动、连续轻触、点空白返回和关闭按钮。浏览器模拟无法代替实际设备与第三方插件组合的验证。
+- `searchFields` 核对表单历史与浏览器候选。聊天顶栏排版和搭配头像还会监听宿主是否提前收到开启事件，并检查浏览器原生下拉状态。星绘与星声同时验证手输、候选回填、重新打开和取消。
+- `typography` 验证数值输入、滑杆、清空、撤销、读写缓存、菜单跟随和独立字号。`reasoning` 与 `thinking` 检查两种思考折叠、毛球实际帧变化和减少动态效果。`toast-stack` 用插画像素确认爪子与纸边相交并避开通知文字。
 
 ### 复查高亮、输入和清晰度
 

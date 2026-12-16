@@ -15,10 +15,11 @@ export interface ScannedDecorText {
 export type TextDecoStyle = 'none' | 'marker' | 'dashed' | 'wavy' | 'mist';
 
 export interface TypographyConfig {
-  fontSize: number;      // 0 = unset, else 12..26 px
-  lineHeight: number;    // 0 = unset, else 1.2..2.4
-  paraGap: number;       // -1 = unset, else 0..2.0 em
-  letterSpacing: number; // -99 = unset, else -0.5..3 px
+  fontSize: number;      // 0 = unset
+  menuFontSize?: number; // Fufu only, 0 = follow the reading size
+  lineHeight: number;    // 0 = unset, unitless multiplier
+  paraGap: number;       // -1 = unset, em
+  letterSpacing: number; // -99 = unset, px
   fontFamily: string;
   scope: 'chat' | 'all';
   /** 首行缩进 2 字符（同时覆盖 <p> 与单换行 <br> 软分段） */
@@ -139,8 +140,28 @@ export const INSTANT_SLICED_FONTS: SlicedCloudFontPreset[] = [
   },
 ];
 
+// Manual values can exceed the convenient drag range without rounding to a slider step.
+export const readingFields = {
+  fontSize:      { label: '正文字号', unit: 'px', min: 12, max: 96, rangeMin: 11,   rangeMax: 48, step: 0.5 },
+  menuFontSize:  { label: '菜单字号', unit: 'px', min: 12, max: 24, rangeMin: 11.5, rangeMax: 24, step: 0.5 },
+  lineHeight:    { label: '行间距',   unit: '倍', min: 1,  max: 8,  rangeMin: 0.95, rangeMax: 4,  step: 0.05 },
+  paraGap:       { label: '段落间距', unit: 'em', min: 0,  max: 12, rangeMin: -0.1, rangeMax: 6,  step: 0.1 },
+  letterSpacing: { label: '字间距',   unit: 'px', min: -4, max: 32, rangeMin: -4.1, rangeMax: 8,  step: 0.1 },
+} as const;
+export type ReadingField = keyof typeof readingFields;
+
+export function parseReadingValue(field: ReadingField, input: string): number | undefined {
+  const text = input.trim().normalize('NFKC').replace(/[,。]/g, '.').replace('−', '-');
+  if (!text) return DEFAULT_TYPOGRAPHY[field];
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return;
+  const value = Number(text);
+  const { min, max } = readingFields[field];
+  return value >= min && value <= max ? value : undefined;
+}
+
 export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
   fontSize: 0,
+  menuFontSize: 0,
   lineHeight: 0,
   paraGap: -1,
   letterSpacing: -99,
@@ -597,10 +618,17 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
       rules.push(`#chat .mes_text, #chat .mes_text :not(:is(pre, code, kbd, samp, .fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands, i[class*="fa-"])), #send_textarea { font-family: ${stack} !important; }`);
     }
   }
+  // The shell and portalled menus are siblings of #chat. Share only the
+  // two size tokens, never the message's line height or paragraph spacing.
+  const menuSize = cfg.menuFontSize ?? 0;
+  const paperSizes: string[] = [];
+  if (cfg.fontSize >= readingFields.fontSize.min) paperSizes.push(`--stn-reading-size: ${cfg.fontSize}px;`);
+  if (menuSize >= readingFields.menuFontSize.min) paperSizes.push(`--stn-menu-size: ${menuSize}px;`);
+  if (paperSizes.length) rules.push(`html[data-stm-fufu] { ${paperSizes.join(' ')} }`);
   const typoDecls: string[] = [];
-  if (cfg.fontSize >= 12) typoDecls.push(`font-size: ${cfg.fontSize}px !important;`);
-  if (cfg.lineHeight >= 1.1) typoDecls.push(`line-height: ${cfg.lineHeight} !important;`);
-  if (cfg.letterSpacing > -10) typoDecls.push(`letter-spacing: ${cfg.letterSpacing}px !important;`);
+  if (cfg.fontSize >= readingFields.fontSize.min) typoDecls.push(`font-size: ${cfg.fontSize}px !important;`);
+  if (cfg.lineHeight >= readingFields.lineHeight.min) typoDecls.push(`line-height: ${cfg.lineHeight} !important;`);
+  if (cfg.letterSpacing >= readingFields.letterSpacing.min) typoDecls.push(`letter-spacing: ${cfg.letterSpacing}px !important;`);
   if (typoDecls.length) {
     // A host may hide .mes_text and display its live copy instead. Expose
     // explicit values to themes which set their own font shorthand, too.
@@ -609,6 +637,11 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
     rules.push(`#chat { ${props.join(' ')} }`);
     rules.push(`#chat ${body}, #chat ${body} :is(p, li) { ${typoDecls.join(' ')} }`);
   }
+  if (cfg.fontSize >= readingFields.fontSize.min) {
+    const fold = '#chat .mes:not(.smallSysMes) details:is(.mes_reasoning_details, .custom-stn-think)';
+    const content = `${fold} > :is(.mes_reasoning, .custom-stn-think-body)`;
+    rules.push(`${fold} > summary :is(.stm-fold-text, .stm-fold-value, .mes_reasoning_header_title, .custom-stn-think-legacy), ${content}, ${content} > :is(p, li) { font-size: var(--stn-chat-font-size) !important; }`);
+  }
   if (cfg.boldBody) {
     const text = '#chat .mes:not(.smallSysMes) .mes_block > :is(.mes_text, .TH-streaming, .TH-streaming > div)';
     rules.push('#chat { --stn-chat-font-weight: 700 !important; }');
@@ -616,8 +649,9 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
     rules.push(`${text} :where(pre, code, kbd, samp, details, table, .stm-illust-mount) { font-weight: 400; }`);
   }
   if (cfg.paraGap >= 0) {
-    rules.push(`#chat .mes_text p + p { margin-top: ${cfg.paraGap}em !important; }`);
-    rules.push(`#chat .mes_text p { margin-bottom: ${cfg.paraGap}em !important; }`);
+    const paragraphs = '#chat :is(.mes_text, .TH-streaming, .TH-streaming > div) p';
+    rules.push(`${paragraphs} + p { margin-top: ${cfg.paraGap}em !important; }`);
+    rules.push(`${paragraphs} { margin-bottom: ${cfg.paraGap}em !important; }`);
   }
   if (cfg.firstLineIndent) {
     rules.push(

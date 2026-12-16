@@ -280,7 +280,7 @@ function PersonPicker({people,selected,choose,close,title}:{people:Array<[string
   const [query,filter]=useState('');
   const results=people.filter(([id,label])=>id.startsWith('__')?!query.trim():label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <MemoryWindow title={title} close={close}>
-    <label class="mem-find"><MemoryIcon name="search"/><input type="search" placeholder="搜索人物姓名" aria-label="搜索人物姓名" onInput={e=>{if(!e.isComposing)filter(e.currentTarget.value)}} onCompositionEnd={e=>filter(e.currentTarget.value)}/></label>
+    <label class="mem-find"><MemoryIcon name="search"/><input type="search" autoComplete="off" placeholder="搜索人物姓名" aria-label="搜索人物姓名" onInput={e=>{if(!e.isComposing)filter(e.currentTarget.value)}} onCompositionEnd={e=>filter(e.currentTarget.value)}/></label>
     <div class="mem-person-results">
       {!results.length&&<small>没找到这个人，换个名字试试。</small>}
       {results.map(([id,label,count])=><button type="button" key={id} aria-pressed={id===selected} onClick={()=>{choose(id);close()}}>

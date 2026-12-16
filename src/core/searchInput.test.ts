@@ -43,3 +43,19 @@ it('checks search inputs across pages and dialogs for IME handling', () => {
   expect(Object.keys(files).length).toBeGreaterThan(20);
   expect(missing).toEqual([]);
 });
+
+it('keeps Starport results as the only suggestions in search fields and editable pickers', () => {
+  const files = import.meta.glob<string>(['../**/*.tsx','../bundled/stitcher.js','../bundled/wardrobe.js','../shell/drawerPolish.ts'],
+    { eager:true, query:'?raw', import:'default' });
+  const missing: string[] = [];
+  for (const [file, source] of Object.entries(files)) {
+    if (/<datalist\b/i.test(source)) missing.push(file + ' native list');
+    for (const match of source.matchAll(/<input\b[\s\S]*?>/g)) {
+      const tag = match[0];
+      if (!/type=["']search["']|data-stn-part=["']search["']|placeholder=["'][^"']*(?:搜|查找|筛选|过滤)/.test(tag)) continue;
+      if (!/autocomplete=["']off["']/i.test(tag)) missing.push(file + ':' + source.slice(0, match.index).split('\n').length);
+    }
+  }
+  expect(Object.keys(files)).toContain('../bundled/stitcher.js');
+  expect(missing).toEqual([]);
+});

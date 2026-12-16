@@ -1,3 +1,4 @@
+import { SuggestedInput } from '../StarSelect';
 import { SheetDock } from '../SheetDock';
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
 import { IllustMobileSheet } from '../IllustMobileSheet';
@@ -158,22 +159,15 @@ function ConnTab({ mobile }: { mobile: boolean }) {
       </div>
 
       <div class="stm-illust-editor-grid">
-        <label class="stn-field">
+        <div class="stn-field">
           <span class="stn-field-head">
             <span class="stn-field-label">语音模型</span>
             <small class="stn-field-hint">音色里单独写了模型时以音色为准</small>
           </span>
-          <input
-            class="text_pole"
-            list="stm-tts-model-list"
-            value={cfg.model}
-            placeholder="gpt-4o-mini-tts"
-            onChange={(e) => updateTtsConfig({ model: (e.currentTarget as HTMLInputElement).value.trim() })}
-          />
-          <datalist id="stm-tts-model-list">
-            {TTS_ENDPOINT_PRESETS.flatMap((p) => p.models).map((m) => <option key={m} value={m} />)}
-          </datalist>
-        </label>
+          <SuggestedInput title="语音模型" value={cfg.model} placeholder="gpt-4o-mini-tts"
+            options={TTS_ENDPOINT_PRESETS.flatMap(p=>p.models)}
+            onValue={model=>updateTtsConfig({model:model.trim()})}/>
+        </div>
         {!mobile && formatField}
       </div>
       <StudioFold mobile={mobile} title="进阶连接" meta={cfg.responseFormat.toUpperCase() + ' · ' + ({auto:'自动代发',server:'服务端',browser:'浏览器'})[cfg.transportMode]}>

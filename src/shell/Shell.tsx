@@ -642,7 +642,7 @@ function DrawerInput({ query, commit }: { query: string; commit: (value: string)
     setDraft(value);
     commit(value);
   };
-  return <input type="search" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索"
+  return <input type="search" autoComplete="off" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索"
     value={draft} onCompositionStart={() => { composing.current = true; }}
     onCompositionEnd={e => finish(e.currentTarget.value)}
     onInput={e => {

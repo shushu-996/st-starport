@@ -11,13 +11,13 @@ MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus
           'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
 STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
-        'voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
-        'typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
+        'voice-model':'voice','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
+        'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
 CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
-CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','catalog','native-preset','native-card',*SAVES]
-EXTRA = ['shop-update','toast-stack','left-choices','right-choices','shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
+CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','reasoning','thinking','catalog','native-preset','native-card',*SAVES]
+EXTRA = ['shop-update','toast-stack','left-choices','right-choices','shelf','left','recent','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
 
 
 def memory_scene(tab,page):
@@ -87,7 +87,24 @@ def memory_scene(tab,page):
 
 
 def studio_scene(tab,page):
-    if page=='typography':
+    if page in ('voice-model','paint-model'):
+        if page=='paint-model':
+            tab.get_by_role('tab').filter(has_text='画风').first.click()
+            tab.locator('.stm-scene-settings>summary').first.click()
+            tab.locator('.stm-route-row select').first.select_option('openai')
+        else:
+            reveal=tab.locator('.sp-v-connection button.sp-v-summary[aria-expanded=false]')
+            if reveal.count():
+                reveal.first.click()
+            if not tab.locator('.stn-suggested-input').count():
+                tab.locator('.stm-voice-studio button').filter(has_text='OpenAI 兼容接口').first.click()
+        tab.locator('.stn-suggested-input').first.evaluate("e=>e.scrollIntoView({block:'center'})")
+    elif page=='font-library':
+        tab.evaluate('lab.sampleFonts()')
+        tab.get_by_role('tab',name='样式调整',exact=True).click()
+        tab.get_by_role('tab',name='字体排版',exact=True).click()
+        tab.locator('.stm-api-vault-grid').first.evaluate("e=>e.scrollIntoView({block:'center'})")
+    elif page=='typography':
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.get_by_role('tab',name='字体排版',exact=True).click()
         tab.get_by_role('button',name='正文加粗：关').click()
@@ -130,16 +147,17 @@ def studio_scene(tab,page):
         tab.locator('.stm-rsp-grp-trigger').first.click()
     elif page=='persona-filter':
         tab.locator('.st-pw-four-filters button').nth(1).click()
+    elif page in ('theme-controls','theme-layout'):
+        tab.get_by_role('tab',name='布局设置' if page=='theme-layout' else '样式调整',exact=True).click()
     elif page=='scripts-list':
         tab.locator('.stm-sheet-dock-host button:visible').nth(1).click()
     else:
-        i={'voice-library':1,'voice-options':3,'paint-connect':1,'paint-director':2,
-           'theme-controls':1,'theme-layout':2}[page]
+        i={'voice-library':1,'voice-options':3,'paint-connect':1,'paint-director':2}[page]
         tab.locator('.stm-sheet-dock-host button:visible').nth(i).click()
 
 
 def show_scene(tab,page,host):
-    scene={'toast-stack':'presets','drawer':'regex','compass':'rail','rail-edit':'rail','rail':'rail','toast':'presets'}.get(page,'chat' if page in CHAT else page)
+    scene={'recent':'left','toast-stack':'presets','drawer':'regex','compass':'rail','rail-edit':'rail','rail':'rail','toast':'presets'}.get(page,'chat' if page in CHAT else page)
     if page in ('left-choices','right-choices'):
         scene=page.split('-')[0]
     if page in WORKBENCH:
@@ -156,12 +174,20 @@ def show_scene(tab,page,host):
         tab.evaluate((HERE/'host-windows.js').read_text('utf8'),host)
         tab.evaluate('lab.showHost()')
     if page in ('native-preset','native-card'):
-        tab.evaluate("()=>{hostDrawers(); lab.showHost()}")
+        tab.evaluate("""()=>{
+          hostDrawers();lab.showHost();
+          // Snapshot elements are inert. Only enable the single selects in
+          // these two disposable drawers to test host event ownership.
+          document.querySelectorAll('#top-settings-holder select:not([multiple])').forEach(e=>e.inert=false);
+        }""")
     tab.evaluate('([m,p])=>lab.show(m,p)',[scene,page])
     tab.wait_for_timeout(400)
     if page in ('left-choices','right-choices') and tab.evaluate('lab.ready()'):
         tab.locator('.ff-personalize:visible').first.click()
         tab.locator('dialog.ff-choices[open]').wait_for()
+    if page=='recent':
+        tab.locator('.stm-left-mode-pills [role=tab]').first.click()
+        tab.locator('.stn-recent-item .stn-recent-row').first.wait_for()
     if page=='toast-stack':
         tab.evaluate('''()=>{
           hostPortal('toast');
@@ -231,6 +257,18 @@ def show_scene(tab,page,host):
     if page=='catalog':
         tab.locator('.stn-nav-phone [aria-label="楼层剧情目录"]').click()
         tab.locator('.stm-catalog-sheet').wait_for()
+    if page in ('reasoning','thinking'):
+        tab.evaluate("""busy=>{
+          const f=document.querySelector('#chat .mes_reasoning_details');
+          f.closest('.mes').classList.add('reasoning');
+          f.dataset.hasContent='true';f.dataset.state=busy?'thinking':'done';
+          f.dataset.duration='249.9';
+          f.querySelector('.mes_reasoning').innerHTML='<p>码头、灯塔，还有一封写在潮汐表背面的信。</p>';
+          f.open=!busy;
+          lab.installThoughtLook();
+          f.scrollIntoView({block:'center'});
+        }""",page=='thinking')
+        tab.wait_for_timeout(250)
     if page in ('typing','waiting','reading'):
         tab.locator('#chat .mes_text').first.evaluate("e=>e.textContent=e.textContent.repeat(24)")
         if page=='typing':

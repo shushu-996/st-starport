@@ -12,6 +12,7 @@ import {
   encodeCssAssetUrl,
   generateHarmonyPalette,
   INSTANT_SLICED_FONTS,
+  DEFAULT_TYPOGRAPHY, parseReadingValue, readingFields, type ReadingField,
   scanCssDecorTexts,
   scanCssImages,
   TEXT_STYLE_RECIPES,
@@ -366,6 +367,64 @@ const TEXT_DECO_CHOICES: { id: TextDecoStyle; label: string }[] = [
   { id: 'mist', label: '柔雾底框' },
 ];
 
+function ReadingControl({field}: {field: ReadingField}) {
+  const {label, unit, min, max, rangeMin, rangeMax, step} = readingFields[field];
+  const value = studioTypo.value[field] ?? 0;
+  const automatic = value < min;
+  const follow = field === 'menuFontSize' ? '跟随正文' : '跟随主题';
+  const fallback = field === 'fontSize' && fufuReady.value ? '主题 20' : follow;
+  const [draft, setDraft] = useState<string | null>(null);
+  const original = useRef(value);
+  const invalid = draft !== null && parseReadingValue(field, draft) === undefined;
+  function apply(next: number) {
+    if (next !== studioTypo.peek()[field]) updateStudioTypo({[field]: next});
+  }
+  function edit(text: string) {
+    setDraft(text);
+    const next = parseReadingValue(field, text);
+    if (text.trim() && next !== undefined) apply(next);
+  }
+  return (
+    <div class="stm-slider-item stm-reading-control">
+      <label class="stm-slider-head">
+        <span>{label}</span>
+        <input
+          class="text_pole stm-reading-number" type="text" inputMode="decimal" enterKeyHint="done"
+          aria-label={label} aria-invalid={invalid} autoComplete="off" spellcheck={false}
+          placeholder={fallback} title={`${min} 至 ${max} ${unit}，清空${follow}`}
+          value={draft ?? (automatic ? '' : String(value))}
+          onFocus={e=>{original.current=value; e.currentTarget.select()}}
+          onInput={e=>edit(e.currentTarget.value)}
+          onBlur={e=>{
+            apply(parseReadingValue(field,e.currentTarget.value) ?? original.current);
+            setDraft(null);
+          }}
+          onKeyDown={e=>{
+            if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') e.currentTarget.value=String(original.current);
+            e.currentTarget.blur();
+          }}
+        />
+        <span>{unit}</span>
+      </label>
+      {invalid && <small role="alert">请输入 {min} 至 {max} 之间的数字</small>}
+      <input
+        type="range" min={rangeMin} max={rangeMax} step={step}
+        value={automatic ? rangeMin : Math.min(value,rangeMax)}
+        aria-label={label+'滑杆'} aria-valuetext={automatic ? fallback : value+unit}
+        onPointerDown={startSliderPeek} onTouchStart={startSliderPeek}
+        onInput={e=>{
+          const next=Number(e.currentTarget.value);
+          setDraft(null);
+          apply(next < min ? DEFAULT_TYPOGRAPHY[field] ?? 0 : next);
+        }}
+      />
+    </div>
+  );
+}
+
 export function FontsTypoPanel() {
   const fonts = studioFonts.value;
   const curFont = activeFontId.value;
@@ -378,6 +437,7 @@ export function FontsTypoPanel() {
 
   const hasTypoMod = Boolean(
     typo.fontSize > 0 ||
+    (typo.menuFontSize ?? 0) > 0 ||
     typo.lineHeight > 0 ||
     typo.paraGap >= 0 ||
     typo.letterSpacing > -10 ||
@@ -395,94 +455,20 @@ export function FontsTypoPanel() {
   return (
     <div class="stm-studio-stack">
       <Section
-        title="正文排版实时调节（拖动滑块自动半透明透视预览）"
-        hint="按住滑块左右拖动时，此窗口会自动变淡透明，方便你直接看清后方聊天气泡的字号与行距变化。"
+        title="字号与排版"
+        hint={fufuReady.value
+          ? '点数值可输入小数。思维链跟随正文。菜单可单独调，清空后跟随正文（最高 24px）。'
+          : '点数值可输入小数，清空后跟随主题。拖动滑杆可预览正文。'}
         actions={hasTypoMod ? (
           <button type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>
             <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 恢复默认排版
           </button>
         ) : undefined}
       >
-        <div class="stm-slider-grid">
-          <label class="stm-slider-item">
-            <div class="stm-slider-head">
-              <span>正文字号</span>
-              <b>{typo.fontSize >= 12 ? `${typo.fontSize}px` : fufuReady.value ? '跟随主题 · 20px' : '跟随主题'}</b>
-            </div>
-            <input
-              type="range"
-              min="11"
-              max="24"
-              step="0.5"
-              value={typo.fontSize >= 12 ? typo.fontSize : 11}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
-              onInput={(e) => {
-                const v = Number((e.currentTarget as HTMLInputElement).value);
-                updateStudioTypo({ fontSize: v < 12 ? 0 : v });
-              }}
-            />
-          </label>
-
-          <label class="stm-slider-item">
-            <div class="stm-slider-head">
-              <span>行间距</span>
-              <b>{typo.lineHeight >= 1.1 ? typo.lineHeight.toFixed(2) : '跟随主题'}</b>
-            </div>
-            <input
-              type="range"
-              min="1.15"
-              max="2.4"
-              step="0.05"
-              value={typo.lineHeight >= 1.2 ? typo.lineHeight : 1.15}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
-              onInput={(e) => {
-                const v = Number((e.currentTarget as HTMLInputElement).value);
-                updateStudioTypo({ lineHeight: v < 1.2 ? 0 : v });
-              }}
-            />
-          </label>
-
-          <label class="stm-slider-item">
-            <div class="stm-slider-head">
-              <span>段落间距</span>
-              <b>{typo.paraGap >= 0 ? `${typo.paraGap.toFixed(1)}em` : '跟随主题'}</b>
-            </div>
-            <input
-              type="range"
-              min="-0.1"
-              max="2.0"
-              step="0.1"
-              value={typo.paraGap >= 0 ? typo.paraGap : -0.1}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
-              onInput={(e) => {
-                const v = Number((e.currentTarget as HTMLInputElement).value);
-                updateStudioTypo({ paraGap: v < 0 ? -1 : v });
-              }}
-            />
-          </label>
-
-          <label class="stm-slider-item">
-            <div class="stm-slider-head">
-              <span>字间距</span>
-              <b>{typo.letterSpacing > -10 ? `${typo.letterSpacing.toFixed(1)}px` : '跟随主题'}</b>
-            </div>
-            <input
-              type="range"
-              min="-0.6"
-              max="3.0"
-              step="0.1"
-              value={typo.letterSpacing > -10 ? typo.letterSpacing : -0.6}
-              onPointerDown={startSliderPeek}
-              onTouchStart={startSliderPeek}
-              onInput={(e) => {
-                const v = Number((e.currentTarget as HTMLInputElement).value);
-                updateStudioTypo({ letterSpacing: v <= -0.55 ? -99 : v });
-              }}
-            />
-          </label>
+        <div class="stm-slider-grid stm-reading-grid">
+          {(Object.keys(readingFields) as ReadingField[]).map(field =>
+            (field !== 'menuFontSize' || fufuReady.value) && <ReadingControl key={field} field={field}/>
+          )}
         </div>
 
         <div class="stm-folder-pills" style={{ marginTop: '10px' }}>

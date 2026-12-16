@@ -11,6 +11,7 @@ import {
   generateHarmonyPalette,
   INSTANT_SLICED_FONTS,
   normalizeBigAvatarConfig,
+  parseReadingValue,
   resolveHighResAvatarUrl,
   scanCssDecorTexts,
   scanCssImages,
@@ -87,6 +88,29 @@ describe('themeCssScan utilities', () => {
     expect(css).toContain('font-style: normal !important;');
     expect(TEXT_STYLE_RECIPES.length).toBeGreaterThanOrEqual(8);
     expect(INSTANT_SLICED_FONTS.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('accepts decimal reading values beyond the old sliders and clears each setting independently', () => {
+    expect(parseReadingValue('fontSize','３２．２５')).toBe(32.25);
+    expect(parseReadingValue('lineHeight','2,75')).toBe(2.75);
+    expect(parseReadingValue('letterSpacing','−.25')).toBe(-0.25);
+    expect(parseReadingValue('paraGap','0')).toBe(0);
+    expect(parseReadingValue('paraGap',' ')).toBe(-1);
+    expect(parseReadingValue('letterSpacing','')).toBe(-99);
+    for(const bad of ['abc','Infinity','1e3','30px','-1','100','1.2.3'])expect(parseReadingValue('fontSize',bad)).toBeUndefined();
+    expect(buildTypographyCss({...DEFAULT_TYPOGRAPHY,lineHeight:1.05})).toContain('line-height: 1.05 !important');
+  });
+
+  it('shares the reading size with folds but allows an independent paper menu size', () => {
+    const body=buildTypographyCss({...DEFAULT_TYPOGRAPHY,fontSize:16.5});
+    expect(body).toContain('--stn-reading-size: 16.5px;');
+    expect(body).not.toContain('--stn-menu-size');
+    expect(body).toContain('.mes_reasoning_details, .custom-stn-think');
+    const menu=buildTypographyCss({...DEFAULT_TYPOGRAPHY,menuFontSize:20});
+    expect(menu).toContain('html[data-stm-fufu] { --stn-menu-size: 20px; }');
+    expect(menu).not.toContain('#chat');
+    expect(parseReadingValue('menuFontSize','')).toBe(0);
+    expect(parseReadingValue('menuFontSize','24.1')).toBeUndefined();
   });
 
   it('shares only explicit reading settings with the paper theme and streaming copy', () => {

@@ -63,7 +63,7 @@ export function MemoryTimelineJump({ entries, allSelected, close, choose, showAl
     </div>
     <div class="mem-find mem-jump-search">
       <MemoryIcon name="search"/>
-      <input ref={input} type="search" placeholder={placeholders[mode]} aria-label={placeholders[mode]}
+      <input ref={input} type="search" autoComplete="off" placeholder={placeholders[mode]} aria-label={placeholders[mode]}
         onInput={event=>{if (!event.isComposing) search(event.currentTarget.value);}}
         onCompositionEnd={event=>search(event.currentTarget.value)}/>
       {query && <button type="button" aria-label="清空搜索" onClick={()=>{

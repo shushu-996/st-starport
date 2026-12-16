@@ -161,17 +161,43 @@
 }
 
 @media(max-width:1440px){
- html[data-stm-fufu] body.stn-shell.stn-compact #toast-container>[data-ff-notice]:not(.luker-toast-minimized){
-  position:relative;overflow:visible!important;margin-top:41px!important;
-  &[data-ff-notice=wait]{--notice-art:var(--fv-wait)}
-  &[data-ff-notice=peek]{--notice-art:var(--fv-peek)}
-  &[data-ff-notice=flower]{--notice-art:var(--fv-flower)}
-  &[data-ff-notice=scope]{--notice-art:var(--fv-scope)}
-  &::after{
-   content:"";position:absolute;pointer-events:none;bottom:calc(100% - 3px);left:50%;
-   transform:translateX(-50%);width:80px;height:43px;
-   background:var(--notice-art) center bottom/contain no-repeat;
+ html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact #toast-container{
+  /* The sleeper's tail hangs below its paws. Align the visible paws with
+     the paper edge, keeping the lowest pixel clear of the first line. */
+  & > :is([data-ff-notice],.luker-toast):not(.luker-toast-minimized){
+   --ff-cat-height:43px;
+   --ff-cat-overlap:11px;
+   --ff-cat-above:calc(var(--ff-cat-height) - var(--ff-cat-overlap));
+   --ff-notice-pad:calc(var(--ff-cat-overlap) + 7px);
+   &[data-ff-notice=wait]{--notice-art:var(--fv-wait);--ff-cat-overlap:21px}
+   &[data-ff-notice=peek]{--notice-art:var(--fv-peek);--ff-cat-overlap:9px}
+   &[data-ff-notice=flower]{--notice-art:var(--fv-flower)}
+   &[data-ff-notice=scope]{--notice-art:var(--fv-scope)}
+   &[data-ff-notice]:not([data-toast-behind=true])::after{
+    content:"";position:absolute;pointer-events:none;top:calc(var(--ff-card-top,0px) - var(--ff-cat-above));
+    left:50%;transform:translateX(-50%);width:80px;height:var(--ff-cat-height);
+    background:var(--notice-art) center bottom/contain no-repeat;
+   }
+   &:not(.luker-toast){
+    overflow:visible!important;margin-top:calc(var(--ff-cat-above) + 7px)!important;
+    padding-top:var(--ff-notice-pad)!important;
+    &::before{top:var(--ff-notice-pad)!important}
+    & .toast-close-button{top:calc(var(--ff-notice-pad) - 4px)!important}
+   }
+   /* Luker measures cards before the observer assigns a pose. Keep its
+      anchor, drag coordinates and deck height stable across all four poses. */
+   &.luker-toast:has(>.luker-toast-surface){
+    --ff-card-top:35px;
+    background:none!important;box-shadow:none!important;border:0!important;
+    backdrop-filter:none!important;padding:var(--ff-card-top) 0 0!important;
+    &:not(.luker-toast-deck-clipped){overflow:visible}
+    &>.luker-toast-surface{
+     box-sizing:border-box;position:relative;overflow:hidden;padding:26px 12px 12px;
+     border-radius:13px;border:1px solid var(--page-rule);
+     background:var(--page-paper);box-shadow:0 4px 14px #27122321;
+    }
+   }
+   & .toast-progress{border-radius:10px;max-width:100%}
   }
-  & .toast-progress{border-radius:10px;max-width:100%}
  }
 }

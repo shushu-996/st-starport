@@ -1,5 +1,5 @@
 // Toastr recreates its container after the last notice. Observe only its
-// children and body-level mounts, never message content or dialog changes.
+// direct children and mount points, never the chat or entire DOM subtree.
 export function watchToastCats(doc:Document) {
   let next=0;
   const drawings=['wait','peek','flower','scope'];
@@ -25,9 +25,21 @@ export function watchToastCats(doc:Document) {
     notices.observe(container,{childList:true});
   };
   const roots=new MutationObserver(bind);
-  roots.observe(doc.body,{childList:true});
-  bind();
+  // Luker can create its very first toast inside an already-open modal.
+  // Track its direct children only, without decorating the dialog itself.
+  function mounts(event?:Event){
+    if(event && !(event.target instanceof HTMLDialogElement))return;
+    roots.disconnect();
+    roots.observe(doc.body,{childList:true});
+    doc.querySelectorAll('dialog[open]').forEach(dialog=>roots.observe(dialog,{childList:true}));
+    bind();
+  }
+  doc.addEventListener('toggle',mounts,true);
+  doc.addEventListener('close',mounts,true);
+  mounts();
   return ()=>{
+    doc.removeEventListener('toggle',mounts,true);
+    doc.removeEventListener('close',mounts,true);
     roots.disconnect();notices.disconnect();
     container?.querySelectorAll('[data-ff-notice]').forEach(el=>el.removeAttribute('data-ff-notice'));
   };

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.254.js",
-  "css": "dist/style-3.5.11-test.254.css",
+  "js": "dist/entry-3.5.11-test.255.js",
+  "css": "dist/style-3.5.11-test.255.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.254",
+  "version": "3.5.11-test.255",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙聊天正文默认字号调至 20px。主题美化的字体排版新增正文加粗开关，保留手动字号。修正瑕等汉字的偏旁粗细、世界书和星绘控件贴边。"
+  "stn_whats_new": "修复选择器双层弹出和点按后下划线消失。排版可手输，菜单可单独调，思维链字号跟随正文。芙芙通知贴边、毛线球收线、左栏留白与勾选框一起更新。"
 }

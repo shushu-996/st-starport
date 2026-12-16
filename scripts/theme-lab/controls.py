@@ -45,6 +45,25 @@ def check_shortcuts(tab, left):
     assert before==tab.evaluate('document.documentElement.dataset.fufuPaper')
 
 
+def check_large_menu(tab):
+    title=tab.locator('.stm-current-home>.stm-current-section:has(>button)').first
+    try:
+        for value in [16,20,24]:
+            tab.evaluate('n=>lab.updateStudioTypo({fontSize:16,menuFontSize:n})',value)
+            tab.wait_for_timeout(100)
+            assert title.evaluate("""(e,value)=>{
+                const b=e.querySelector('b'), a=e.querySelector('button');
+                return parseFloat(getComputedStyle(b).fontSize)===value &&
+                    b.getBoundingClientRect().bottom<=a.getBoundingClientRect().top;
+            }""",value),'对话设置压住全部设置 '+str(value)
+            assert tab.locator('[data-pick-key=用户人设] .stn-pick-k').first.evaluate("""e=>{
+              const s=getComputedStyle(e);
+              return e.getBoundingClientRect().height<parseFloat(s.fontSize)*1.6 && e.scrollWidth<=e.clientWidth+1;
+            }"""),'我的人设被挤到第二行'
+    finally:
+        tab.evaluate('lab.resetStudioTypo()')
+
+
 def check_header(tab):
     label=tab.locator('.stm-masthead-btn[data-stn-hub=chat]')
     assert label.evaluate("""e=>{
@@ -84,6 +103,164 @@ def check_segment(tab):
     }"""),'思维链标签偏离选中笔触'
 
 
+def check_picker_gestures(tab,anchor):
+    dialog=tab.locator('dialog.stn-choice-dialog[open]')
+    anchor.evaluate("e=>e.scrollIntoView({behavior:'instant',block:'center'})")
+    session=tab.context.new_cdp_session(tab)
+    try:
+        box=anchor.bounding_box()
+        x=box['x']+box['width']/2
+        y=box['y']+box['height']/2
+        room=anchor.evaluate("""e=>{
+          for(let p=e.parentElement;p;p=p.parentElement){
+            if(p.scrollHeight>p.clientHeight && ['scroll','auto'].includes(getComputedStyle(p).overflowY))
+              return p.scrollHeight-p.clientHeight-p.scrollTop;
+          }
+          return 0;
+        }""")
+        for kind,dy in [('touchStart',0),('touchMove',20),('touchMove',45),('touchMove',80),('touchEnd',None)]:
+            points=[] if dy is None else [dict(x=x,y=y-dy,id=1)]
+            session.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=points))
+            tab.wait_for_timeout(36)
+        tab.wait_for_timeout(350)
+        assert not dialog.count(),'滑动错误地打开了选择列表'
+        if room>35:
+            assert anchor.bounding_box()['y']<box['y']-8,'从下拉起手时无法滚动'
+    finally:
+        session.detach()
+    anchor.evaluate("e=>e.scrollIntoView({behavior:'instant',block:'center'})")
+    for i in range(4):
+        anchor.tap()
+        tab.wait_for_timeout(125)
+        assert dialog.count()==1
+        if i%2==0:
+            tab.touchscreen.tap(8,12)
+        else:
+            dialog.locator('button[aria-label=关闭]').tap()
+        assert not dialog.count()
+
+
+def check_single_picker(tab,anchor,touch,preview=None):
+    # In addition to the browser default, simulate an app that starts a
+    # second picker on press, click, keyboard activation or restored focus.
+    anchor.evaluate("""field=>{
+      window.hostPickerEvents=[];
+      window.pickerAudit=new AbortController();
+      for(const event of ['pointerdown','pointerup','touchstart','touchend','mousedown','mouseup','click','keydown','focus','focusin']){
+        document.addEventListener(event,e=>{
+          if(e.target===field)hostPickerEvents.push(event);
+        },{capture:true,signal:pickerAudit.signal});
+      }
+      window.pickerChanges=[];
+      for(const type of ['input','change'])field.addEventListener(type,()=>pickerChanges.push(type),{signal:pickerAudit.signal});
+    }""")
+    dialog=tab.locator('dialog.stn-choice-dialog[open]')
+    initial=anchor.input_value()
+    def verify():
+        assert dialog.count()==1 and dialog.locator('[role=listbox]').count()==1
+        assert anchor.evaluate("e=>!CSS.supports('selector(:open)') || !e.matches(':open')"),'浏览器列表也打开了'
+        assert tab.evaluate('hostPickerEvents')==[],repr(tab.evaluate('hostPickerEvents'))
+    def activate(element):
+        element.evaluate("e=>e.scrollIntoView({block:'center'})")
+        if touch:
+            element.tap()
+        else:
+            element.click()
+        verify()
+    try:
+        activate(anchor)
+        if preview:
+            tab.screenshot(path=preview)
+        dialog.get_by_role('button',name='关闭',exact=True).click()
+        assert not dialog.count() and anchor.input_value()==initial
+        anchor.press('ArrowDown')
+        verify()
+        tab.keyboard.press('Escape')
+        assert not dialog.count() and anchor.input_value()==initial
+        if preview:
+            activate(tab.locator('label.stn-frow .stn-frow-k').filter(has_text='聊天顶栏排版'))
+            dialog.get_by_role('option',name='姓名日期同行').click()
+            assert not dialog.count() and anchor.input_value()=='row'
+            assert tab.evaluate('pickerChanges')==['input','change']
+            activate(anchor)
+            dialog.get_by_role('option',name='居中双行').click()
+            assert not dialog.count() and anchor.input_value()=='center'
+            assert tab.evaluate('pickerChanges')==['input','change']*2
+        assert tab.evaluate('hostPickerEvents')==[],repr(tab.evaluate('hostPickerEvents'))
+    finally:
+        tab.evaluate('pickerAudit.abort()')
+
+
+def check_marks(tab):
+    # Force both phases of a tap on real active controls, including those
+    # below the fold, without activating commands or changing the data.
+    nodes=tab.evaluate("""()=>{
+      const list=Array.from(document.querySelectorAll('button:is(.active,.on,.is-active,[aria-pressed=true],[aria-selected=true])')).filter(e=>
+        !e.matches(':disabled,[role=switch]') && e.getClientRects().length && !e.closest('#chat,.mes_text'));
+      list.forEach((e,i)=>e.dataset.labProbe=String(i));
+      window.markState=()=>list.map(e=>{
+        const s=getComputedStyle(e);
+        const layer=p=>getComputedStyle(e,p).backgroundImage!=='none';
+        return {parent:e.parentElement.className,cls:e.className,txt:e.innerText.trim().slice(0,24),
+          tab:e.matches('[role=tab],.stm-pill,.stm-ft-tabs>button,.stm-rsp-scope-seg>button'),
+          image:s.backgroundImage!=='none',before:layer('::before'),after:layer('::after'),color:s.backgroundColor};
+      });
+      return markState();
+    }""")
+    if not nodes:
+        return []
+    session=tab.context.new_cdp_session(tab)
+    try:
+        session.send('DOM.enable')
+        session.send('CSS.enable')
+        root=session.send('DOM.getDocument',{'depth':0})['root']['nodeId']
+        ids=session.send('DOM.querySelectorAll',{'nodeId':root,'selector':'[data-lab-probe]'})['nodeIds']
+        assert len(ids)==len(nodes)
+        for item in nodes:
+            if item['tab'] and not (item['image'] or item['before'] or item['after']):
+                raise AssertionError('选中页签没有标识 '+str(item))
+        for phase in [['hover','active'],['hover']]:
+            for node in ids:
+                session.send('CSS.forcePseudoState',{'nodeId':node,'forcedPseudoClasses':phase})
+            current=tab.evaluate('markState()')
+            for before,after in zip(nodes,current):
+                if before['image'] and not after['image']:
+                    raise AssertionError('选中图层丢失 '+str((phase,before)))
+                if before['tab'] and before['color']=='rgba(0, 0, 0, 0)' and after['color']!=before['color']:
+                    raise AssertionError('选中项底色异常 '+str((phase,after)))
+        return nodes
+    finally:
+        session.detach()
+        tab.evaluate("document.querySelectorAll('[data-lab-probe]').forEach(e=>delete e.dataset.labProbe);delete window.markState")
+
+
+def check_layout_tabs(tab,touch,preview):
+    def switch(button):
+        button.evaluate("e=>e.scrollIntoView({block:'center'})")
+        if touch:
+            button.tap()
+        else:
+            button.click()
+        # Inspect before touching anything else. Touch Chrome leaves :hover
+        # on the activated button after the finger leaves the screen.
+        assert button.evaluate("""e=>{
+          const hasMark=node=>getComputedStyle(node).backgroundImage!=='none';
+          const siblings=Array.from(e.parentElement.querySelectorAll(':scope>button'));
+          return e.getAttribute('aria-pressed')==='true' && hasMark(e) &&
+            siblings.filter(hasMark).length===1 && getComputedStyle(e).backgroundPositionX==='50%';
+        }"""),'点击后选中笔触消失或重复 '+button.inner_text()
+    group=tab.locator('.stm-portrait-library .stm-folder-pills button')
+    switch(group.nth(1))
+    assert tab.locator('.stm-portrait-library .stm-portrait-tiles button').count()==6
+    tab.screenshot(path=preview)
+    switch(group.first)
+    for group in tab.locator('.stm-portrait-switch .stm-folder-pills').all():
+        switch(group.locator('button').nth(1))
+        switch(group.locator('button').first)
+    for title in ['思维链','大头像']:
+        switch(tab.locator('.stm-rsp-scope-seg button').filter(has_text=title).first)
+
+
 def check_picker(tab, paper, touch):
     dialog=tab.locator('dialog.stn-choice-dialog[open]')
     anchor=tab.locator('select[aria-label=搭配头像]')
@@ -92,6 +269,7 @@ def check_picker(tab, paper, touch):
     if paper:
         assert dialog.locator('.stn-menu').evaluate("e=>getComputedStyle(e).backgroundImage!=='none'"),'列表缺少纸纹'
     anchor.evaluate("""e=>{window.notices=[];for(const t of ['input','change'])e.addEventListener(t,()=>notices.push(t))}""")
+    assert dialog.locator('input').get_attribute('autocomplete')=='off'
     dialog.locator('input').fill('黑胶')
     dialog.get_by_role('option',name='黑胶夜曲').click()
     assert anchor.input_value()=='vinyl' and tab.evaluate('notices')==['input','change']
@@ -112,6 +290,7 @@ def check_picker(tab, paper, touch):
     tab.keyboard.press('Enter')
     assert anchor.input_value()=='premiere'
     assert tab.evaluate('notices')==['input','change']*2
+    check_single_picker(tab,anchor,touch)
     # A parent dialog stays open. A grouped option can be disabled by its
     # group, have the same value as a neighbour, or arrive after opening.
     tab.evaluate("""()=>{
@@ -130,6 +309,22 @@ def check_picker(tab, paper, touch):
     tab.keyboard.press('Escape')
     assert tab.locator('#lab-host[open]').count()==1 and not dialog.count()
     tab.evaluate("document.querySelector('#lab-host').remove()")
+    # Closing the owner or shrinking the list must not leave a hidden
+    # filter, stale overlay, or an unreachable result.
+    tab.evaluate("""()=>{
+      const d=document.createElement('dialog');d.id='lab-choices';d.className='stn-scope';
+      const s=document.createElement('select');
+      for(let i=0;i<12;i++)s.add(new Option('第'+i+'项'));
+      d.append(s);document.body.append(d);d.showModal();s.click();
+    }""")
+    dialog.locator('input').fill('第11项')
+    tab.locator('#lab-choices select').evaluate('e=>e.length=2')
+    dialog.get_by_role('status').wait_for()
+    dialog.locator('input').fill('')
+    assert dialog.get_by_role('option').count()==2
+    tab.evaluate("document.querySelector('#lab-choices').close()")
+    dialog.wait_for(state='detached')
+    tab.evaluate("document.querySelector('#lab-choices').remove()")
     # Preserve intentionally native lists and third-party controls.
     assert tab.evaluate("""()=>{
       const d=document.createElement('div');document.body.append(d);
@@ -139,19 +334,40 @@ def check_picker(tab, paper, touch):
     }""")
 
 
-def check_selects(tab):
+def check_selects(tab,touch):
     # Open every rendered, ordinary single-select with the actual shared
     # picker. Do not change the host field. Controls behind another dialog
     # can be present in the DOM but are inert and cannot be clicked.
     fields=tab.locator('select:visible:not(:disabled,[multiple],[data-stn-native],.select2-hidden-accessible,[aria-hidden=true])')
-    total=0
+    total=physical=0
     for field in fields.element_handles():
         if not field.evaluate("""e=>e.options.length && e.size<=1 && !e.closest('[inert]') &&
             (!document.querySelector('dialog:modal') || e.closest('dialog:modal'))"""):
             continue
         initial=field.evaluate('e=>e.selectedIndex')
-        field.evaluate("e=>e.click()")
+        assert field.evaluate("""e=>{
+           let leaked=false;
+           const hit=()=>{leaked=true};
+           document.addEventListener('pointerdown',hit,true);
+           const uncancelled=e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0}));
+           document.removeEventListener('pointerdown',hit,true);
+           return !leaked && !uncancelled;
+        }"""),'宿主提前收到下拉按压动作'
+        point=field.evaluate("""e=>{
+          const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          return document.elementFromPoint(x,y)===e?[x,y]:null;
+        }""")
+        if point:
+            physical+=1
+            if touch:
+                tab.touchscreen.tap(*point)
+            else:
+                tab.mouse.click(*point)
+        else:
+            # Offscreen fields are also checked, leaving the view in place.
+            field.evaluate('e=>e.click()')
         dialog=tab.locator('dialog.stn-choice-dialog[open]')
+        assert field.evaluate("e=>!CSS.supports('selector(:open)') || !e.matches(':open')"),'浏览器与星港同时展开'
         assert dialog.count()==1, '仍使用宿主下拉 '+field.evaluate("e=>e.id||e.className||e.parentElement.className")
         assert dialog.locator('.stn-menu').evaluate("""e=>{
           const b=e.getBoundingClientRect();
@@ -160,7 +376,7 @@ def check_selects(tab):
         tab.keyboard.press('Escape')
         assert not dialog.count() and field.evaluate('e=>e.selectedIndex')==initial
         total+=1
-    return total
+    return total,physical
 
 
 def check_inks(tab,page):
@@ -228,13 +444,27 @@ def check_css_editor(tab):
 
 def check_toast_cats(tab):
     notices = tab.locator('#toast-container > .toast')
-    ids = notices.evaluate_all("""items=>items.map((node,i)=>{
-      const art=getComputedStyle(node,'::after');
+    ids = notices.evaluate_all('''async items=>Promise.all(items.map(async(node,i)=>{
+      const art=getComputedStyle(node,'::after'), rect=node.getBoundingClientRect();
+      const top=rect.top+node.clientTop+parseFloat(art.top);
+      const w=parseFloat(art.width), h=parseFloat(art.height);
       if(art.backgroundImage==='none'||art.pointerEvents!=='none')throw Error('通知装饰缺失或挡住点击');
-      if(i && node.getBoundingClientRect().top-items[i-1].getBoundingClientRect().bottom<parseFloat(art.height)-3)
-        throw Error('通知装饰重叠');
+      if(i && top<items[i-1].getBoundingClientRect().bottom+2)throw Error('通知装饰重叠');
+      const first=node.querySelector('.toast-title,.toast-message').getBoundingClientRect();
+      if(first.top < top+h+4)throw Error('插画没有给文字留白');
+      // Check visible pixels, not just the transparent asset rectangle.
+      const im=new Image();
+      im.src=art.backgroundImage.slice(5,-2);
+      await im.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d'),k=Math.min(w/im.width,h/im.height);
+      ctx.drawImage(im,(w-k*im.width)/2,h-k*im.height,k*im.width,k*im.height);
+      const edge=Math.round(rect.top-top);
+      const coverage=ctx.getImageData(0,edge+2,w,1).data.filter((alpha,n)=>n%4===3&&alpha>128).length;
+      if(!Number.isFinite(edge)||edge<8||edge>h-6||coverage<14)throw Error('爪子未贴住纸边 '+node.dataset.ffNotice+' '+coverage);
       return node.dataset.ffNotice;
-    })""")
+    }))''')
     assert set(ids)=={'wait','peek','flower','scope'}
     tab.evaluate("document.getElementById('toast-container').remove()")
     tab.evaluate("hostPortal('toast')")
@@ -244,4 +474,193 @@ def check_toast_cats(tab):
       parent.prepend(parent.firstElementChild.cloneNode(true));
     }""")
     assert notices.evaluate_all('ns=>ns.map(n=>n.dataset.ffNotice)')==['peek','wait']
-    assert not tab.locator('dialog [data-ff-notice]').count()
+    tab.evaluate('''()=>{
+      document.getElementById('toast-container').remove();
+      const dlg=document.createElement('dialog');dlg.id='lab-notice-modal';
+      document.body.append(dlg);dlg.showModal();
+    }''')
+    tab.wait_for_timeout(60)
+    tab.evaluate('''()=>{
+      const box=document.createElement('div');box.id='toast-container';
+      box.innerHTML='<div class="toast toast-warning"><div class="toast-message">测试</div></div>';
+      document.querySelector('#lab-notice-modal').append(box);
+    }''')
+    tab.locator('#lab-notice-modal .toast[data-ff-notice=flower]').wait_for(state='attached')
+    assert not tab.locator('dialog[data-ff-notice]').count()
+    tab.evaluate("document.querySelector('#lab-notice-modal').remove()")
+
+
+def check_suggestions(tab,page,touch,preview):
+    control=tab.locator('.stn-suggested-input').first
+    entry=control.locator('input')
+    button=control.locator('button')
+    assert entry.evaluate("e=>!e.list && e.autocomplete==='off'")
+    sample='gpt-image-1' if page=='paint-model' else 'tts-1-hd'
+    custom='local.example/voice-or-image'
+    entry.fill(custom)
+    entry.press('Tab')
+    assert entry.input_value()==custom
+    if touch:
+        button.tap()
+    else:
+        button.click()
+    dialog=tab.locator('.stn-choice-dialog[open]')
+    assert dialog.count()==1
+    dialog.locator('input').fill(sample)
+    tab.screenshot(path=preview)
+    dialog.get_by_role('option',name=sample,exact=True).click()
+    assert not dialog.count() and entry.input_value()==sample
+    entry.press('ArrowDown')
+    assert dialog.count()==1
+    tab.keyboard.press('Escape')
+    assert not dialog.count() and entry.input_value()==sample
+    entry.fill(custom)
+    entry.press('Tab')
+    assert entry.input_value()==custom
+
+
+def check_fold(tab,busy):
+    fold=tab.locator('#chat details.mes_reasoning_details').first
+    assert fold.is_visible() and fold.locator('.stm-fold-text').is_visible()
+    if busy:
+        icon=fold.locator('summary')
+        assert icon.evaluate("""e=>{
+          const s=getComputedStyle(e,'::before');
+          return s.width==='50px' && s.transform==='none' && s.backgroundImage.includes('animateTransform')
+           && !s.backgroundImage.includes('scaleX') && s.clipPath==='none';
+        }"""),'收线动画没有使用固定比例的线圈'
+        icon.evaluate("e=>e.scrollIntoView({block:'center'})")
+        tab.wait_for_timeout(160)
+        rect=icon.bounding_box()
+        clip={'x':rect['x']+20,'y':rect['y']+rect['height']/2-12,'width':46,'height':24}
+        frames=set()
+        for _ in range(3):
+            frames.add(tab.screenshot(clip=clip))
+            tab.wait_for_timeout(330)
+        assert len(frames)>1,'毛线球未滚动'
+        try:
+            tab.emulate_media(reduced_motion='reduce')
+            assert icon.evaluate("""e=>{
+              const s=getComputedStyle(e,'::before');
+              return !s.backgroundImage.includes('animateTransform') && s.animationName==='none' && s.backgroundImage!=='none';
+            }"""),'减少动态效果时未显示静态毛线球'
+        finally:
+            tab.emulate_media(reduced_motion='no-preference')
+    tab.evaluate("""()=>{
+      const t=document.createElement('details');
+      t.className='custom-stn-think';t.open=true;
+      t.innerHTML='<summary><span class="custom-stn-thought-head"></span></summary><div class="custom-stn-think-body"><p>另一种折叠样式</p></div>';
+      document.querySelector('#chat .mes_text').prepend(t);
+    }""")
+    sizes=tab.locator('#chat .stm-fold-text,#chat .mes_reasoning>p,#chat .custom-stn-think-body>p,#chat .mes_text')
+    for body,menu in [(0,0),(16,21),(17.5,14),(24,16),(32,16),(0,0)]:
+        tab.evaluate('([fontSize,menuFontSize])=>lab.updateStudioTypo({fontSize,menuFontSize})',[body,menu])
+        tab.wait_for_timeout(90)
+        actual=sizes.evaluate_all('els=>els.map(e=>parseFloat(getComputedStyle(e).fontSize))')
+        assert len(actual)>=5 and set(actual)=={body or 20},repr((body,menu,actual))
+        assert fold.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),'思维链超出纸面 '+str(body)
+
+
+def check_reading_numbers(tab,preview):
+    fields=tab.locator('.stm-reading-number:not([aria-label="菜单字号"])')
+    assert fields.count()==4
+    for field,text in zip(fields.all(),['32.25','2.75','2.35','4.5']):
+        field.fill(text)
+        field.press('Enter')
+        assert field.input_value()==text
+    tab.wait_for_function("""async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('StarNavStudioDB');req.onsuccess=()=>resolve(req.result);req.onerror=reject;
+      });
+      try{
+        const saved=await new Promise((resolve,reject)=>{
+          const req=db.transaction('kv').objectStore('kv').get('stm_studio_typo_v1');
+          req.onsuccess=()=>resolve(req.result);req.onerror=reject;
+        });
+        return saved?.fontSize===32.25&&saved.lineHeight===2.75&&saved.paraGap===2.35&&saved.letterSpacing===4.5;
+      }finally{db.close()}
+    }""")
+    tab.locator('.stm-reading-grid').evaluate("e=>e.scrollIntoView({block:'center'})")
+    tab.wait_for_timeout(220)
+    tab.screenshot(path=preview)
+    font=fields.first
+    menu=tab.locator('.stm-reading-number[aria-label=菜单字号]')
+    if tab.evaluate('lab.ready()'):
+        assert menu.count()==1
+        def size(px):
+            tab.wait_for_function("""size=>{
+              const node=document.querySelector('.stm-reading-grid').closest('.stn-card-section').querySelector('.stn-card-section-title');
+              return getComputedStyle(node).fontSize===size;
+            }""",arg=px)
+        size('24px')
+        for field,value,wanted in [(font,'17.5','17.5px'),(menu,'19.5','19.5px'),(font,'16','19.5px'),(menu,'','16px')]:
+            field.fill(value)
+            field.press('Enter')
+            size(wanted)
+        assert menu.get_attribute('placeholder')=='跟随正文'
+    else:
+        assert not menu.count()
+    font.fill('68.5')
+    font.press('Tab')
+    assert font.input_value()=='68.5'
+    font.fill('18')
+    font.press('Escape')
+    assert font.input_value()=='68.5'
+    font.fill('999')
+    assert font.get_attribute('aria-invalid')=='true'
+    font.press('Tab')
+    assert font.input_value()=='68.5'
+    font.fill('')
+    font.press('Enter')
+    assert tab.evaluate('lab.studioTypo.value.fontSize===0 && lab.studioTypo.value.paraGap===2.35')
+    fields.last.fill('-0.75')
+    fields.last.press('Enter')
+    assert tab.evaluate('lab.studioTypo.value.letterSpacing===-0.75')
+    tab.locator('.stm-reading-grid input[type=range]').first.evaluate("e=>{e.value=27.5;e.dispatchEvent(new Event('input',{bubbles:true}))}")
+    assert font.input_value()=='27.5'
+
+
+def check_font_cards(tab):
+    cards=tab.locator('.stm-api-vault-grid .stm-api-card')
+    assert cards.count()==3
+    for index in [0,1,2,0]:
+        card=cards.nth(index)
+        if not card.evaluate("e=>e.classList.contains('is-active')"):
+            card.get_by_role('button',name='启用' if index else '切回默认',exact=True).click()
+        assert cards.evaluate_all("""(nodes,index)=>nodes.every((node,i)=>{
+          const s=getComputedStyle(node);
+          const test=document.createElement('div');
+          test.style.borderImage=i===index?'var(--page-focus-outline)':'var(--page-outline)';
+          test.style.background=i===index?'var(--page-wash)':'var(--page-paper)';
+          node.append(test);
+          const expected=getComputedStyle(test);
+          const ok=s.borderImageSource!=='none'&&s.borderImageSource===expected.borderImageSource&&
+              s.backgroundColor===expected.backgroundColor&&s.backgroundImage===expected.backgroundImage;
+          test.remove();
+          return ok && node.classList.contains('is-active')===(i===index);
+        })""",index),'字体卡片没有跟随纸面和选中描边'
+
+
+def check_paper_checkboxes(tab,preview):
+    boxes=tab.locator('.stm-flat-card .stn-check-row input.stn-cb')
+    assert boxes.count()>=2
+    first=boxes.first
+    assert first.is_checked()
+    first.press('Space')
+    assert not first.is_checked()
+    assert first.evaluate("e=>getComputedStyle(e).outlineStyle!=='none'")
+    assert boxes.evaluate_all("""nodes=>nodes.slice(0,2).every((n,i)=>{
+      const box=getComputedStyle(n,'::before'),tick=getComputedStyle(n,'::after');
+      return box.maskImage!=='none' && tick.maskImage!=='none' && tick.opacity===String(i)
+        && getComputedStyle(n).backgroundImage!=='none' && n.getBoundingClientRect().width>=18;
+    })""")
+    first.blur()
+    tab.screenshot(path=preview)
+    first.locator('..').click()
+    assert first.is_checked()
+    assert first.evaluate("""e=>{
+      e.indeterminate=true;
+      const s=getComputedStyle(e,'::after'),ok=s.opacity==='1'&&s.maskImage==='none';
+      e.indeterminate=false;
+      return ok;
+    }""")

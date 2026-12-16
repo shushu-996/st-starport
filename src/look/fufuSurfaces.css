@@ -310,10 +310,23 @@
     & .stm-left-search-wrap:before{max-height:80px}
     & .stn-left-main:has(.stm-dsearch) .stm-left-search-wrap::before{display:none!important}
    }
+   /* Shorten the artwork itself so the recent list gains usable space. */
+   & .stm-left-search-wrap::before{width:106%!important;margin:0 -3%!important}
+   & .stm-master-nav{margin:clamp(4px,.85dvh,9px) 0 1px!important}
+   & .stm-master-shelf-main::before{width:21px;height:20px;translate:0 -1px}
+   & .stm-topbar-bento{row-gap:clamp(4px,.8dvh,8px)!important}
+   & .stm-topbar-tile-ico{height:clamp(40px,min(16.2cqw,7.4dvh),68px)!important}
+   @media(max-height:710px){
+    & .stm-topbar-tile-ico{height:6.5dvh!important}
+   }
    & .stn-left-foot{
+    --ff-foot-paper:55px;
     position:relative!important;bottom:auto!important;flex:none!important;
-    min-height:calc(70px + env(safe-area-inset-bottom,0px));
-    background:var(--ff-stock),var(--fv-panel) center top/100% 67px no-repeat!important;
+    min-height:calc(58px + env(safe-area-inset-bottom,0px));
+    padding:3px 4% calc(16px + env(safe-area-inset-bottom,0px))!important;
+    background:var(--ff-stock),var(--fv-panel) center top/100% var(--ff-foot-paper) no-repeat!important;
+    &::before{height:var(--ff-foot-paper)}
+    &::after{top:29px;width:26px;height:26px}
    }
   }
   & .stn-home-gallery .ff-shelf-foot{background:var(--ff-stock),var(--fv-panel) center top/100% 63px no-repeat!important}

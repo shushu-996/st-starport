@@ -82,7 +82,7 @@ export function PortraitPicker({cfg,modes,description,applied,changed,choose,cha
       <div class="stm-portrait-library">
         <button type="button" class={`stm-pill ${mode==='off'?'active':''}`} onClick={()=>select('off')}>跟随当前主题</button>
         <div class="stm-folder-pills">
-          {['星港系列','经典版式'].map((v,i)=><button type="button" key={v} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
+          {['星港系列','经典版式'].map((v,i)=><button type="button" key={v} aria-pressed={tab===i} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
         </div>
         <div class="stm-portrait-tiles">
           {items.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} title={m.desc} onClick={()=>select(m.id)}>

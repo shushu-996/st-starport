@@ -33,21 +33,17 @@
   & .stm-fold-text{letter-spacing:.035em;white-space:nowrap;font-variant-numeric:tabular-nums}
   & .stm-fold-bar>time{margin-left:auto!important}
   &:is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{
-   animation:stmFufuRoll 1.25s ease-in-out infinite alternate!important;clip-path:circle(10.75px at 12.8px 12.6px);transform-origin:12.8px 12.6px;z-index:2
-  }
-  &:is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{
-   display:block!important;content:"";position:absolute;left:34px;top:24px;width:34px;height:8px;
-   background:var(--ff-ink);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 4Q6 1 13 4T25 4C31 -1 21 0 24 5Q27 8 31 4' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") center/100% 100% no-repeat;transform-origin:right center;animation:stmFufuThread 1.25s ease-in-out infinite alternate;pointer-events:none
+   animation:none!important;transform:none!important;
+   @media(prefers-reduced-motion:no-preference){
+    left:19px!important;top:calc(50% - 14px)!important;width:50px!important;height:28px!important;
+    background:var(--ff-paper-rolling) center/contain no-repeat!important;
+   }
   }
  }
 }
 @keyframes stmFufuDoze{0%,100%{transform:translateY(1px);opacity:.24}45%{transform:translateY(-4px);opacity:1}}
-@keyframes stmFufuRoll{from{transform:translateX(-6px) rotate(-35deg)}to{transform:translateX(14px) rotate(76deg)}}
-@keyframes stmFufuThread{from{transform:scaleX(.9)}to{transform:scaleX(.31)}}
 @media(prefers-reduced-motion:reduce){
  html[data-stm-fufu] body.stn-shell.stn-compact #send_form .stm-fufu-zzz i{animation:none}
- html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:before{animation:none!important;clip-path:none}
- html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details):is([data-busy],[data-state=thinking]):not(:has(.reasoning_edit_textarea))>summary:after{display:none!important}
 }
 
 /* Only the paper slip takes space under #chat. The pet overlaps the scroll
@@ -85,7 +81,7 @@
    filter:drop-shadow(0 1px 1px color-mix(in srgb,var(--ff-ink) 12%,transparent))!important;
    box-shadow:none!important;
    &[open]>:is(.mes_reasoning,.custom-stn-think-body){
-    background:repeating-linear-gradient(transparent 0 24px,var(--ff-ruling) 24px 25px)!important;
+    background:repeating-linear-gradient(transparent 0 calc(1lh - 1px),var(--ff-ruling) calc(1lh - 1px) 1lh)!important;
     border-top:1px solid var(--ff-ruling)!important;color:var(--ff-ink)!important
    }
   }

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { NAI_MODELS, OAI_IMAGE_MODELS } from '../../core/illust';
 import { resolveScene, type SceneSettings, type SceneRule, type SceneRoute } from '../../core/sceneRules';
 import type { IllustConfig, StylePreset } from '../../st/st';
+import { SuggestedInput } from '../StarSelect';
 import './sceneSettings.css';
 
 const labels = { novelai: 'NovelAI', openai: 'GPT / 兼容接口', sdwebui: 'SD WebUI', comfyui: 'ComfyUI' };
@@ -48,11 +49,13 @@ export function SceneSettingsPanel({cfg, styles, save}: {
           {NAI_MODELS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
       </label> : target?.backend === 'comfyui' ? <small>使用当前工作流指定的模型</small> : target &&
-        <label>{target.backend === 'openai' ? '模型 ID' : 'Checkpoint 名称'}
-          <input class="text_pole" list={target.backend === 'openai' ? 'stm-image-models' : undefined} value={target.model}
-            placeholder={target.backend === 'openai' ? cfg.oaiModel : '沿用服务端当前模型'}
-            onInput={e => patch({[key]: {...target, model: e.currentTarget.value}})} />
-        </label>}
+        <div class="stm-route-model">{target.backend === 'openai' ? '模型 ID' : 'Checkpoint 名称'}
+          {target.backend === 'openai' ?
+            <SuggestedInput title="生图模型" options={OAI_IMAGE_MODELS.map(m=>m.id)} value={target.model}
+              placeholder={cfg.oaiModel} live onValue={model=>patch({[key]: {...target,model}})}/> :
+            <input class="text_pole" aria-label="Checkpoint 名称" value={target.model} placeholder="沿用服务端当前模型"
+              onInput={e=>patch({[key]: {...target, model:e.currentTarget.value}})}/>}
+        </div>}
     </div>;
   };
   return <details class="stm-scene-settings">
@@ -61,7 +64,6 @@ export function SceneSettingsPanel({cfg, styles, save}: {
       <strong>按分镜选择生图模型</strong>
       <small>仅对楼层配图、选段、重绘与特典生效。先在连接页配好对应接口。切换后会把这张图的提示词和适用的参考图交给所选服务。不会更换聊天模型。</small>
       {route('sfw')}{route('nsfw')}
-      <datalist id="stm-image-models">{OAI_IMAGE_MODELS.map(m => <option key={m.id} value={m.id} />)}</datalist>
       <label>额外 NSFW 关键词
         <input class="text_pole" value={settings.nsfwWords ?? ''} placeholder="多个词用逗号隔开" onInput={e => patch({nsfwWords: e.currentTarget.value})}/>
       </label>
@@ -85,7 +87,7 @@ export function SceneSettingsPanel({cfg, styles, save}: {
     <section>
       <details><summary>随机画师串 · 已选 {pool.length} 套</summary>
         <small>勾选即启用。每张从兼容画风中抽取，多套时避免连续重复，重绘优先沿用。只换画风词，不切换绑定配方或 Vibe。</small>
-        <input class="text_pole" placeholder="搜索画风" aria-label="搜索画风" value={query} onCompositionEnd={e => setQuery(e.currentTarget.value)}
+        <input autoComplete="off" class="text_pole" placeholder="搜索画风" aria-label="搜索画风" value={query} onCompositionEnd={e => setQuery(e.currentTarget.value)}
           onInput={e => { if (!(e as InputEvent).isComposing) setQuery(e.currentTarget.value); }}/>
         <div class="stm-pool">{styles.filter(s=>s.name.toLowerCase().includes(query.toLowerCase())).map(s =>
           <label key={s.id}><input type="checkbox" checked={pool.includes(s.id)} onChange={e =>
