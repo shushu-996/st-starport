@@ -4,6 +4,7 @@
  * 2. 第 0 楼 <style> 驻留守护：当长对话把第 0 楼开场白折叠卸载出 DOM 时，自动提取其中的全局 <style> 驻留 <head>，确保角色卡自带美化永不崩坏；
  * 3. 离屏楼层休眠与手机温和限帧：最新 8 楼保持全活跃，上方历史楼层启用 content-visibility:auto 渲染隔离与图片异步解码；手机端流式重排限帧 15fps 防发烫。
  */
+import { installChatResume } from './chatResume';
 import { installChatReading, readingChat, readingRevision } from './chatReading';
 import { signal } from '@preact/signals';
 import { extractSafeStyleCss, partitionChatFloors } from '../core/readingTools';
@@ -39,8 +40,8 @@ function isMobileScreen(): boolean {
 function currentChatIdentity(): string {
   try {
     const c = ctx();
-    const chatId = c.chatId ?? c.getCurrentChatId?.() ?? '';
-    const entity = c.groupId || c.characterId || '';
+    const chatId = c.getCurrentChatId?.() || c.chatId || '';
+    const entity = c.groupId ? 'group:' + c.groupId : 'character:' + (c.characterId ?? '');
     return `${entity}::${chatId}`;
   } catch {
     return '';
@@ -199,13 +200,16 @@ function syncOffscreenHibernation(chatEl: HTMLElement, mesNodes: HTMLElement[]):
   }
 }
 
+let deferredSync = false;
 function runPerfSync(): void {
   syncHostPerfParams();
   const chat = document.getElementById('chat');
   if (!chat) return;
   const floors = Array.from(chat.querySelectorAll<HTMLElement>(':scope > .mes'));
   syncFloorZeroStyleGuard(floors);
-  syncOffscreenHibernation(chat, floors);
+  // A hidden viewport can report zero or temporary heights. Sample when visible.
+  deferredSync = document.hidden;
+  if (!deferredSync) syncOffscreenHibernation(chat, floors);
 }
 
 function schedulePerfSync(): void {
@@ -316,8 +320,12 @@ export function installPerfEngine(): void {
   perfFloorWindowOn.value = s.perfFloorWindowEnabled !== false;
 
   installChatReading(chat);
+  installChatResume(chat, currentChatIdentity, isMobileScreen);
   ensureHibernateCss();
   runPerfSync();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && deferredSync) schedulePerfSync();
+  });
 
   new MutationObserver((records) => {
     const relevant = (node: Node) => node instanceof Element && node.matches('.mes, #show_more_messages');

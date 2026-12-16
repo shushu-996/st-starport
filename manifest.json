@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.291.js",
-  "css": "dist/style-3.6.0-test.291.css",
+  "js": "dist/entry-3.6.0-test.292.js",
+  "css": "dist/style-3.6.0-test.292.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.291",
+  "version": "3.6.0-test.292",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复芙芙电脑版角色书架分类分隔线压住数量的问题。分类间距跟随菜单字号调整，分隔线居中显示。"
+  "stn_whats_new": "修复手机从后台切回酒馆时长聊天向上跳的问题。离开时在底部，回来后仍停在底部，手动翻阅时不打断。电脑版「芙芙的手账」正式适配！优化桌面书架和侧栏菜单，修复分类分隔线遮挡数量的问题。已启用芙芙的用户更新星港后刷新即可，无需重新下载 CSS。"
 }
