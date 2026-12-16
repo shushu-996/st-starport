@@ -16,7 +16,7 @@ STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
 CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
-CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','reasoning','thinking','catalog','native-preset','native-card',*SAVES]
+CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','reasoning','thinking','host-dialog','catalog','native-preset','native-card',*SAVES]
 EXTRA = ['shop-update','toast-stack','toast-deck','left-choices','right-choices','shelf','left','recent','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
 
 
@@ -206,6 +206,8 @@ def show_scene(tab,page,host):
         memory_scene(tab,page)
     if page in STUDIO:
         studio_scene(tab,page)
+    if page=='host-dialog':
+        tab.evaluate((HERE/'host-dialog.js').read_text('utf8'))
     if page in NATIVE_CHAT:
         tab.evaluate((HERE/'chat-controls.js').read_text('utf8'),page)
     if page in CHILD:

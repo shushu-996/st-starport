@@ -25,6 +25,9 @@ def show_deck(tab,files,preview):
         tab.evaluate(Path(__file__).with_name('toast-deck.js').read_text('utf8'),MESSAGES)
         tab.wait_for_function('document.querySelectorAll(".luker-toast-surface").length===4')
         return 'fixture'
+    # A pointer left over a previous dialog across navigation can expand
+    # the new deck on mouseenter before the collapsed state is measured.
+    tab.mouse.move(0,0)
     tab.evaluate("""async ([css,messages])=>{
       const style=document.createElement('style');
       style.textContent=css;
@@ -36,9 +39,11 @@ def show_deck(tab,files,preview):
     }""",[files[ROOT+CSS],MESSAGES])
     badge=tab.locator('.luker-toast-stack-badge')
     badge.wait_for()
+    tab.locator('.luker-toast-stack-badge[aria-expanded=false]').wait_for()
     tab.wait_for_timeout(300)
     behind=tab.locator('#toast-container>.toast[data-toast-behind=true]')
-    assert behind.count()==3 and behind.evaluate_all("""rows=>rows.every(e=>
+    assert behind.count()==3,'Luker 通知未进入四张折叠状态'
+    assert behind.evaluate_all("""rows=>rows.every(e=>
       ['none','normal'].includes(getComputedStyle(e,'::after').content))"""),'堆叠后的通知仍显示多份装饰'
     tab.screenshot(path=preview)
     badge.evaluate('e=>e.click()')

@@ -140,7 +140,7 @@ def check_picker_gestures(tab,anchor):
         assert not dialog.count()
 
 
-def check_single_picker(tab,anchor,touch,preview=None):
+def check_single_picker(tab,anchor,touch,preview=None,*,layout=False):
     # In addition to the browser default, simulate an app that starts a
     # second picker on press, click, keyboard activation or restored focus.
     anchor.evaluate("""field=>{
@@ -177,7 +177,7 @@ def check_single_picker(tab,anchor,touch,preview=None):
         verify()
         tab.keyboard.press('Escape')
         assert not dialog.count() and anchor.input_value()==initial
-        if preview:
+        if layout:
             activate(tab.locator('label.stn-frow .stn-frow-k').filter(has_text='聊天顶栏排版'))
             dialog.get_by_role('option',name='姓名日期同行').click()
             assert not dialog.count() and anchor.input_value()=='row'
@@ -192,17 +192,28 @@ def check_single_picker(tab,anchor,touch,preview=None):
 
 
 def check_marks(tab):
-    # Force both phases of a tap on real active controls, including those
+    # Force press, lingering hover and release on selected controls, including those
     # below the fold, without activating commands or changing the data.
     nodes=tab.evaluate("""()=>{
-      const list=Array.from(document.querySelectorAll('button:is(.active,.on,.is-active,[aria-pressed=true],[aria-selected=true])')).filter(e=>
+      const list=Array.from(document.querySelectorAll('button:is(.active,.on,.is-active,[aria-pressed=true],[aria-selected=true],[aria-current=page],[data-stn-action=choice][aria-expanded=true])')).filter(e=>
         !e.matches(':disabled,[role=switch]') && e.getClientRects().length && !e.closest('#chat,.mes_text'));
       list.forEach((e,i)=>e.dataset.labProbe=String(i));
       window.markState=()=>list.map(e=>{
         const s=getComputedStyle(e);
-        const layer=p=>getComputedStyle(e,p).backgroundImage!=='none';
-        return {parent:e.parentElement.className,cls:e.className,txt:e.innerText.trim().slice(0,24),
-          tab:e.matches('[role=tab],.stm-pill,.stm-ft-tabs>button,.stm-rsp-scope-seg>button'),
+        const layer=p=>{
+          const a=getComputedStyle(e,p);
+          return !['none','normal'].includes(a.content) && a.display!=='none' &&
+            a.visibility==='visible' && a.opacity!=='0' && a.backgroundImage!=='none';
+        };
+        const extraLine=['::before','::after'].some(p=>{
+          const a=getComputedStyle(e,p);
+          return !['none','normal'].includes(a.content) && a.display!=='none' &&
+            a.visibility==='visible' && a.opacity!=='0' && parseFloat(a.height)>0 &&
+            parseFloat(a.height)<=6 && parseFloat(a.width)>10 && a.backgroundColor!=='rgba(0, 0, 0, 0)';
+        });
+        return {parent:e.parentElement.className,cls:e.className,txt:e.innerText.trim().slice(0,24),extraLine,
+          tab:e.matches('[role=tab],.stm-pill,.stm-ft-tabs>button,.stm-rsp-scope-seg>button,[data-stn-part=segments]>button'),
+          position:s.backgroundPositionX,
           image:s.backgroundImage!=='none',before:layer('::before'),after:layer('::after'),color:s.backgroundColor};
       });
       return markState();
@@ -217,15 +228,19 @@ def check_marks(tab):
         ids=session.send('DOM.querySelectorAll',{'nodeId':root,'selector':'[data-lab-probe]'})['nodeIds']
         assert len(ids)==len(nodes)
         for item in nodes:
-            if item['tab'] and not (item['image'] or item['before'] or item['after']):
-                raise AssertionError('选中页签没有标识 '+str(item))
-        for phase in [['hover','active'],['hover']]:
+            if item['tab']:
+                layers=sum(item[k] for k in ('image','before','after'))
+                if layers!=1 or item['extraLine']:
+                    raise AssertionError('选中标识缺失或重复 '+str(item))
+        for phase in [['hover','active'],['hover'],[]]:
             for node in ids:
                 session.send('CSS.forcePseudoState',{'nodeId':node,'forcedPseudoClasses':phase})
-            current=tab.evaluate('markState()')
+            current=tab.evaluate('new Promise(resolve=>requestAnimationFrame(()=>resolve(markState())))')
             for before,after in zip(nodes,current):
                 if before['image'] and not after['image']:
                     raise AssertionError('选中图层丢失 '+str((phase,before)))
+                if before['tab'] and any(before[key]!=after[key] for key in ('image','before','after','extraLine','position')):
+                    raise AssertionError('按下、停留或松手后选中标识换层或偏移 '+str((phase,before)))
                 if before['tab'] and before['color']=='rgba(0, 0, 0, 0)' and after['color']!=before['color']:
                     raise AssertionError('选中项底色异常 '+str((phase,after)))
         return nodes
@@ -243,18 +258,32 @@ def check_layout_tabs(tab,touch,preview):
             button.click()
         # Inspect before touching anything else. Touch Chrome leaves :hover
         # on the activated button after the finger leaves the screen.
-        assert button.evaluate("""e=>{
+        assert button.evaluate("""async e=>{
           const hasMark=node=>getComputedStyle(node).backgroundImage!=='none';
-          const siblings=Array.from(e.parentElement.querySelectorAll(':scope>button'));
-          return e.getAttribute('aria-pressed')==='true' && hasMark(e) &&
-            siblings.filter(hasMark).length===1 && getComputedStyle(e).backgroundPositionX==='50%';
+          const correct=()=>{
+            const siblings=Array.from(e.parentElement.querySelectorAll(':scope>button'));
+            return e.getAttribute('aria-pressed')==='true' && hasMark(e) &&
+              siblings.filter(hasMark).length===1 && getComputedStyle(e).backgroundPositionX==='50%';
+          };
+          if(!correct())return false;
+          await new Promise(requestAnimationFrame);
+          return correct();
         }"""),'点击后选中笔触消失或重复 '+button.inner_text()
     group=tab.locator('.stm-portrait-library .stm-folder-pills button')
     switch(group.nth(1))
     assert tab.locator('.stm-portrait-library .stm-portrait-tiles button').count()==6
     tab.screenshot(path=preview)
     switch(group.first)
-    for group in tab.locator('.stm-portrait-switch .stm-folder-pills').all():
+    switch(group.nth(1))
+    if not touch:
+        tab.mouse.move(1,1)
+    tab.wait_for_timeout(220)
+    assert group.evaluate_all("""es=>es.length===2 && es.every((e,i)=>
+      e.getAttribute('aria-pressed')===String(i===1) && (getComputedStyle(e).backgroundImage!=='none')===(i===1))"""),'切换完成后笔触丢失或残留'
+    switch(group.first)
+    switches=tab.locator('.stm-portrait-switch .stm-folder-pills')
+    assert switches.count()==2,'角色和楼层切换组未完整加载'
+    for group in switches.all():
         switch(group.locator('button').nth(1))
         switch(group.locator('button').first)
     for title in ['思维链','大头像']:
@@ -267,7 +296,7 @@ def check_picker(tab, paper, touch):
     assert dialog.count()==1 and dialog.get_by_role('listbox').is_visible()
     assert dialog.locator('.stn-menu-opt.cur').inner_text().strip()=='星月同港'
     if paper:
-        assert dialog.locator('.stn-menu').evaluate("e=>getComputedStyle(e).backgroundImage!=='none'"),'列表缺少纸纹'
+        assert dialog.locator('.stn-menu').evaluate("e=>lab.paperSurface(e)"),'列表缺少纸纹'
     anchor.evaluate("""e=>{window.notices=[];for(const t of ['input','change'])e.addEventListener(t,()=>notices.push(t))}""")
     assert dialog.locator('input').get_attribute('autocomplete')=='off'
     dialog.locator('input').fill('黑胶')
@@ -354,8 +383,17 @@ def check_selects(tab,touch):
            return !leaked && !uncancelled;
         }"""),'宿主提前收到下拉按压动作'
         point=field.evaluate("""e=>{
-          const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-          return document.elementFromPoint(x,y)===e?[x,y]:null;
+          const center=()=>{
+            const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+            return document.elementFromPoint(x,y)===e?[x,y]:null;
+          };
+          const visible=center();
+          if(visible)return visible;
+          const parents=[];
+          for(let p=e.parentElement;p;p=p.parentElement)parents.push([p,p.scrollTop,p.scrollLeft]);
+          e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+          lab.restoreFieldScroll=()=>parents.forEach(([p,top,left])=>p.scrollTo({top,left,behavior:'instant'}));
+          return center();
         }""")
         if point:
             physical+=1
@@ -364,17 +402,18 @@ def check_selects(tab,touch):
             else:
                 tab.mouse.click(*point)
         else:
-            # Offscreen fields are also checked, leaving the view in place.
+            # Record separately when no point is exposed even after scrolling.
             field.evaluate('e=>e.click()')
         dialog=tab.locator('dialog.stn-choice-dialog[open]')
         assert field.evaluate("e=>!CSS.supports('selector(:open)') || !e.matches(':open')"),'浏览器与星港同时展开'
         assert dialog.count()==1, '仍使用宿主下拉 '+field.evaluate("e=>e.id||e.className||e.parentElement.className")
         assert dialog.locator('.stn-menu').evaluate("""e=>{
           const b=e.getBoundingClientRect();
-          return b.width>0 && b.top>=-1 && b.bottom<=innerHeight+1 && getComputedStyle(e).backgroundImage!=='none';
+          return b.width>0 && b.top>=-1 && b.bottom<=innerHeight+1 && lab.paperSurface(e);
         }"""),'选择器位置或纸面错误'
         tab.keyboard.press('Escape')
         assert not dialog.count() and field.evaluate('e=>e.selectedIndex')==initial
+        tab.evaluate('lab.restoreFieldScroll?.();delete lab.restoreFieldScroll')
         total+=1
     return total,physical
 
@@ -651,7 +690,7 @@ def check_font_cards(tab):
           test.style.background=i===index?'var(--page-wash)':'var(--page-paper)';
           node.append(test);
           const expected=getComputedStyle(test);
-          const ok=s.borderImageSource!=='none'&&s.borderImageSource===expected.borderImageSource&&
+          const ok=lab.paperFrame(node)&&s.borderImageSource===expected.borderImageSource&&
               s.backgroundColor===expected.backgroundColor&&s.backgroundImage===expected.backgroundImage;
           test.remove();
           return ok && node.classList.contains('is-active')===(i===index);
@@ -669,7 +708,7 @@ def check_paper_checkboxes(tab,preview):
     assert boxes.evaluate_all("""nodes=>nodes.slice(0,2).every((n,i)=>{
       const box=getComputedStyle(n,'::before'),tick=getComputedStyle(n,'::after');
       return box.maskImage!=='none' && tick.maskImage!=='none' && tick.opacity===String(i)
-        && getComputedStyle(n).backgroundImage!=='none' && n.getBoundingClientRect().width>=18;
+        && lab.paperSurface(n) && n.getBoundingClientRect().width>=18;
     })""")
     first.blur()
     tab.screenshot(path=preview)
@@ -681,3 +720,39 @@ def check_paper_checkboxes(tab,preview):
       e.indeterminate=false;
       return ok;
     }""")
+
+
+def check_host_dialog(tab,touch,preview):
+    popup=tab.locator('dialog#lab-tavern[open]')
+    assert popup.evaluate("""e=>{
+      const b=e.getBoundingClientRect();
+      return lab.paperSurface(e) && !e.dataset.ffNotice && b.left>=-1 && b.right<=innerWidth+1 &&
+        e.scrollWidth<=e.clientWidth+1 && e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+    }"""),'酒馆原生弹窗未使用纸面或被遮住'
+    if not preview:
+        return
+    boxes=popup.get_by_role('checkbox')
+    assert boxes.last.is_disabled() and boxes.first.is_checked()
+    boxes.first.press('Space')
+    assert not boxes.first.is_checked()
+    assert boxes.first.evaluate("""e=>getComputedStyle(e).outlineStyle!=='none' &&
+        getComputedStyle(e,'::before').maskImage!=='none' && getComputedStyle(e,'::after').opacity==='0'""")
+    boxes.first.locator('..').click()
+    assert boxes.first.is_checked()
+    field=popup.locator('select')
+    check_single_picker(tab,field,touch,preview)
+    assert popup.is_visible() and field.input_value()=='10'
+    modal=tab.locator('dialog.stn-choice-dialog[open]')
+    label=popup.locator('label[for=lab-native-list]')
+    if touch:
+        label.tap()
+    else:
+        label.click()
+    assert modal.count()==1 and modal.locator('.stn-menu').evaluate('e=>lab.paperSurface(e)')
+    search=modal.get_by_role('searchbox')
+    assert search.evaluate("e=>!e.list && e.autocomplete==='off'")
+    search.fill('120')
+    modal.get_by_role('option',name='120 条',exact=True).click()
+    assert not modal.count() and field.input_value()=='120' and field.evaluate('e=>e===document.activeElement')
+    popup.get_by_role('button',name='取消').click()
+    assert not popup.count() and not modal.count(),'取消后还留有选择器或父弹窗'

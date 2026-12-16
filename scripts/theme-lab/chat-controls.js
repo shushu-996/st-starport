@@ -21,6 +21,17 @@ page => {
     const text=floor.querySelector('.mes_text');
     box.value=text.innerText;
     text.replaceChildren(box);
+    // Tavern switches the action rows while editing. Some layouts wrap
+    // the native commands in Starport's sticky toolbar, others keep them.
+    floor.querySelector('.mes_buttons').style.display='none';
+    const buttons=floor.querySelector('.mes_edit_buttons');
+    buttons.style.display='flex';
+    window.lab.editClicks=[];
+    for(const action of ['done','cancel']){
+      const button=buttons.querySelector('.mes_edit_'+action);
+      button.inert=false;
+      button.onclick=()=>lab.editClicks.push(action);
+    }
   } else if(page==='commands'){
     const el=document.createElement('div');
     el.className='autoComplete-wrap';

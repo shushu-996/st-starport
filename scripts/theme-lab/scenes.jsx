@@ -56,6 +56,27 @@ function DrawHost() {
 window.lab = {
   ready:()=>fufuReady.value, setPaper:id=>setPaper(document,id,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
   sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo,
+  // Compare against this theme's rendered tokens. A solid paper is valid
+  // when the author did not supply a texture or a nine-slice border.
+  paperSurface(node){
+    const current=getComputedStyle(node);
+    const probe=document.createElement('div');
+    probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none';
+    document.body.append(probe);
+    try{
+      return ['--page-paper','--page-control','--page-wash'].some(key=>{
+        probe.style.background='var('+key+')';
+        const ref=getComputedStyle(probe);
+        return current.backgroundColor===ref.backgroundColor && current.backgroundImage===ref.backgroundImage &&
+          (ref.backgroundImage!=='none' || ref.backgroundColor!=='rgba(0, 0, 0, 0)');
+      });
+    }finally{probe.remove()}
+  },
+  paperFrame(node){
+    const css=getComputedStyle(node);
+    if(css.getPropertyValue('--stn-frame').trim())return css.borderImageSource!=='none';
+    return parseFloat(css.borderTopWidth)>0 && css.borderTopColor!=='rgba(0, 0, 0, 0)';
+  },
   sampleFonts(){
     studioFonts.value=[{id:'sample',name:'试阅字体',family:'Sample',kind:'local'},{id:'online',name:'在线字体示例',family:'Online',kind:'url'}];
     activeFontId.value='';
