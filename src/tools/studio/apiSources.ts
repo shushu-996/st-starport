@@ -127,3 +127,12 @@ export function getAvailableApiSources(mode: ApiMode): ApiSourceDef[] {
   const supported = new Set(Array.from(select.options, (option) => option.value));
   return sources.filter(({ value }) => supported.has(value));
 }
+
+// The host's /model command can silently pick a similar ID. Register the exact
+// value on this provider's own select before the native profile command runs.
+export function ensureModelOption(source: string, model: string) {
+  if (!model || !isRegisteredApiSource(source, 'cc') || source === 'custom') return;
+  const select = document.querySelector<HTMLSelectElement>(getApiSourceMeta(source).modelSel);
+  if (!select?.options || Array.from(select.options).some(o => o.value === model)) return;
+  select.add(new Option(model, model));
+}

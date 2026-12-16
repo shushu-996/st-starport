@@ -845,3 +845,75 @@ describe('Astra secondary connections', () => {
     expect(wire).not.toMatch(/main-only|main-id|astraDirectorId|STM_DIR_REQ/);
   });
 });
+
+describe('Vertex service accounts and manual models', () => {
+  const account = JSON.stringify({
+    type: 'service_account', project_id: 'test-project', client_id: '123', client_email: 'example@example.invalid',
+    private_key: '-----BEGIN PRIVATE KEY-----\nfake-test-material\n-----END PRIVATE KEY-----',
+  });
+  const draft = {
+    name: 'Vertex', source: 'vertexai', vertexAuth: 'full' as const, vertexRegion: 'global',
+    url: '', apiKey: '', model: 'gemini-example', group: '', manualModels: [' gemini-example ', 'other-id', 'other-id'],
+  };
+
+  it.each(['TRT', 'Luker', 'ST'])('%s stores only the secret ID and applies mode, region and manual model', async host => {
+    const c = dependency.context;
+    c.getRequestHeaders = () => ({});
+    if (host === 'Luker') vi.stubGlobal('Luker', { getContext: () => c });
+    else {
+      delete c.connectionProfiles;
+      if (host === 'TRT') vi.stubGlobal('__TAURITAVERN__', { abiVersion: 2 });
+      const select = { options: [] as any[], append(option: any) { this.options.push(option); } };
+      vi.stubGlobal('Option', class { constructor(public text: string, public value: string) {} });
+      vi.stubGlobal('document', { createElement: () => ({}), querySelector: (sel: string) => sel === '#connection_profiles' ? select : null });
+    }
+    let saved = false;
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      if (path.endsWith('/read')) return Response.json({vertexai_service_account_json: saved ? [{id:'account-id',active:true}] : []});
+      if (path.endsWith('/write')) {
+        expect(body).toMatchObject({key:'vertexai_service_account_json', value:account});
+        saved = true;
+        return Response.json({id:'account-id'});
+      }
+      expect(path).toMatch(/chat-completions\/status$/);
+      expect(body).toMatchObject({secret_id:'account-id',vertexai_region:'global',vertexai_auth_mode:'full'});
+      expect(JSON.stringify(body)).not.toContain('fake-test-material');
+      return Response.json({publisherModels:[{name:'publishers/google/models/gemini-example'}]});
+    }));
+    const v = await import('./apiVault');
+    const entry = await v.saveApiVaultEntry(draft, {serviceAccountJson: account});
+    expect(entry).toMatchObject({secretId:'account-id', apiKey:'', vertexAuth:'full', vertexRegion:'global', manualModels:['gemini-example','other-id']});
+    expect(JSON.stringify(c.extensionSettings)).not.toContain('fake-test-material');
+    expect(await v.activeVertexAccountId()).toBe('account-id');
+    c.SlashCommandParser = { commands: { profile: { callback: () => {
+      c.extensionSettings.connectionManager.selectedProfile = entry.nativeProfileId;
+      return entry.name;
+    } } } };
+    expect(await v.switchNativeProfile(entry.nativeProfileId!)).toBe(true);
+    expect(c.chatCompletionSettings).toMatchObject({vertexai_model:draft.model, vertexai_region:'global', vertexai_auth_mode:'full',proxy_password:''});
+    expect(await v.probeChatConfiguration(entry,'models')).toEqual(['gemini-example']);
+    v.apiModelHistory(entry).remember(['from-site']);
+    expect(v.findApiVaultEntry(entry.id)?.manualModels).toEqual(['gemini-example','other-id']);
+  });
+
+  it('rejects malformed accounts and proxy mixing before any network request', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const v = await import('./apiVault');
+    await expect(v.saveApiVaultEntry(draft,{serviceAccountJson:'{broken'})).rejects.toThrow('格式');
+    await expect(v.saveApiVaultEntry({...draft,url:'https://example.invalid'},{serviceAccountJson:account})).rejects.toThrow('直连');
+    await expect(v.probeChatConfiguration({...draft,apiKey:account},'models')).rejects.toThrow('服务账号');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('uses the Gemini host root and normalizes only Google model names', async () => {
+    dependency.context.getRequestHeaders = () => ({});
+    const request = vi.fn(async (_path: string, init: RequestInit) => {
+      expect(JSON.parse(String(init.body)).reverse_proxy).toBe('https://generativelanguage.googleapis.com');
+      return Response.json({models:[{name:'models/gemini-test'},{name:'models/embed',supportedGenerationMethods:['embedContent']}]});
+    });
+    vi.stubGlobal('fetch',request);
+    const v = await import('./apiVault');
+    expect(await v.probeChatConfiguration({...draft,source:'makersuite',apiKey:'fake'},'models')).toEqual(['gemini-test']);
+  });
+});

@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
-import { countChatLines, daysSinceFirstChat, readChatFloors } from './cardChatStats';
+import { countChatLines, companionDays, readChatFloors } from './cardChatStats';
 
 const card = { name: '同名', avatar: '角色1.png', lastChat: 9000, chatSize: 65536 };
 
-it('按本地自然日计算相识天数，跨年过零点即进入第二天', () => {
+it('按本地自然日计算陪伴天数，跨年过零点即进入第二天', () => {
   const start = new Date(2025, 11, 31, 23, 59).getTime();
-  expect(daysSinceFirstChat(start, start)).toBe(1);
-  expect(daysSinceFirstChat(start, new Date(2026, 0, 1).getTime())).toBe(2);
+  for (const invalid of [0, NaN, start + 1]) expect(companionDays(invalid, start)).toBeNull();
+  expect(companionDays(start, start)).toBe(1);
+  expect(companionDays(start, new Date(2026, 0, 1).getTime())).toBe(2);
 });
 
 it('保留每个存档的楼数和日期，不保留正文，不把未知楼数当作零', () => {
@@ -24,12 +25,12 @@ it('保留每个存档的楼数和日期，不保留正文，不把未知楼数�
   expect(() => readChatFloors([{}, { file_name: 'a' }], card)).toThrow();
 });
 
-it('从现存存档核算双方发言和最早日期，忽略重抽与文件头，系统消息只计楼数', () => {
+it('补算楼数时忽略重抽与文件头，保留系统消息', () => {
   const chat = [{ user_name: 'A' }, { mes: '开场', is_user: false, swipes: ['开场', '候选'] },
     { mes: '嗯', is_user: true, send_date: 200 }, { mes: '嗯', is_user: true, send_date: 150 },
     { mes: '系统', is_system: true }];
   for (const raw of [chat, { chat }, { messages: chat.slice(1) }]) {
-    expect(countChatLines(raw, Number)).toEqual({ sent: 2, replies: 1, total: 4, first: 150 });
+    expect(countChatLines(raw)).toBe(4);
   }
-  expect(() => countChatLines({}, Number)).toThrow();
+  expect(() => countChatLines({})).toThrow();
 });

@@ -1,4 +1,4 @@
-import { enterFullscreen, leaveReadingFullscreen } from './browserFullscreen';
+import { enterFullscreen, isIosTrt, leaveReadingFullscreen, readingFullscreenLost } from './browserFullscreen';
 import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享阅读控制器
@@ -106,11 +106,15 @@ body.stn-pure-reading:not(.stn-compact) .stn-left {
   pointer-events: none !important;
   transition: opacity 0.22s ease !important;
 }
-.stm-pure-exit-pill {
+.stm-pure-controls {
   position: fixed;
   top: max(10px, env(safe-area-inset-top, 10px));
   right: 12px;
   z-index: 2147483634;
+  display: flex;
+  gap: 6px;
+}
+.stm-pure-exit-pill {
   height: 28px;
   padding: 0 11px;
   border-radius: 999px;
@@ -406,20 +410,26 @@ export function installReadingExperience(): void {
   });
 }
 
+function previousReadingPage() {
+  const chat = document.getElementById('chat');
+  if (chat) chat.scrollBy({ top: -Math.round(chat.clientHeight * 0.8), behavior: 'smooth' });
+}
+
 export function PureReadingHost() {
   const active = pureReadingActive.value;
   const open = floorCatalogOpen.value;
   return (
     <>
       {active && (
-        <button
-          type="button"
-          class="stm-pure-exit-pill"
-          title="退出纯享阅读（也可轻点正文空白处或按 Esc）"
-          onClick={exitPureReading}
-        >
-          ✦ 退出纯享
-        </button>
+        <div class="stm-pure-controls">
+          {isIosTrt() && (readingFullscreenLost.value
+            ? <button type="button" class="stm-pure-exit-pill" onClick={() => void enterFullscreen()}>恢复全屏</button>
+            : <button type="button" class="stm-pure-exit-pill" onClick={previousReadingPage}>↑ 上一屏</button>)}
+          <button type="button" class="stm-pure-exit-pill" onClick={exitPureReading}
+            title="退出纯享阅读（也可轻点正文空白处或按 Esc）">
+            ✦ 退出纯享
+          </button>
+        </div>
       )}
       {open && <FloorCatalogModal />}
     </>

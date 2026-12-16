@@ -1,3 +1,4 @@
+import { looksLikeServiceAccount, validateVertexAccount, vertexAccountKey } from './vertex';
 import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { signal } from '@preact/signals';
 import { astraRelay, hasAstraRelay } from './astraRelay';
@@ -20,7 +21,7 @@ import {
 } from '../../core/presetToolUnwrap';
 import { chatBusy, ctx, loaded, stModule, toast, type Any } from '../../st/st';
 import { withoutModelGuard } from '../model';
-import { API_SOURCES, getApiSourceMeta, isRegisteredApiSource, type ApiMode } from './apiSources';
+import { ensureModelOption, API_SOURCES, getApiSourceMeta, isRegisteredApiSource, type ApiMode } from './apiSources';
 import { idbDel, idbGet } from './idb';
 
 export { API_SOURCES, getApiSourceMeta } from './apiSources';
@@ -29,7 +30,13 @@ export type { ApiMode, ApiSourceDef } from './apiSources';
 const LEGACY_VAULT_KEY = 'starmap_api_vault_v1';
 const META_KEY = 'starmap_api_connections_v5';
 
-export interface ApiVaultEntry {
+interface VertexSettings {
+  vertexAuth?: 'express' | 'full';
+  vertexRegion?: string;
+}
+
+export interface ApiVaultEntry extends VertexSettings {
+  manualModels?: string[];
   id: string;
   name: string;
   group: string;
@@ -49,7 +56,8 @@ export interface ApiVaultEntry {
   lastUsedAt?: number;
 }
 
-interface ConnectionMeta {
+interface ConnectionMeta extends VertexSettings {
+  manualModels?: string[];
   group?: string;
   notes?: string;
   tags?: string[];
@@ -61,7 +69,7 @@ interface ConnectionMeta {
 export type ApiLibrarySort = 'default' | 'name' | 'recent';
 
 type ModelListTarget = Pick<ApiVaultEntry, 'source' | 'url' | 'apiKey' | 'mode' | 'nativeProfileId'
-  | 'secretId' | 'azureDeployment' | 'azureApiVersion' | 'workersAccountId'>;
+  | 'secretId' | 'azureDeployment' | 'azureApiVersion' | 'workersAccountId' | 'vertexAuth' | 'vertexRegion'>;
 interface ModelListSnapshot {
   profileId?: string;
   binding: string;
@@ -177,7 +185,11 @@ function syncEntries(): void {
       url: profileUrl(profile, source, mode),
       apiKey: (mode !== 'cc' && def.proxyKey) || (mode === 'cc' && def.urlMode === 'proxy')
         ? String(profile['proxy-password'] ?? proxy?.password ?? '').trim() : '',
+      manualModels: extra?.manualModels,
       group: extra?.group || inferApiGroup(source, model, profile.name),
+      ...(source === 'vertexai' && mode === 'cc' ? {
+        vertexAuth: extra?.vertexAuth, vertexRegion: extra?.vertexRegion,
+      } : {}),
       ...(source === 'azure_openai' ? {
         azureDeployment: String(profile['azure-deployment-name'] ?? ''),
         azureApiVersion: String(profile['azure-api-version'] ?? ''),
@@ -297,6 +309,10 @@ export async function subApiAuth(endpoint: { apiKey: string; vaultEntry?: ApiVau
 }
 
 type SecretState = Record<string, Array<{ id: string; active: boolean; value?: string }> | null>;
+export async function activeVertexAccountId() {
+  return (await getSecretState())[vertexAccountKey]?.find(item => item.active)?.id;
+}
+
 async function getSecretState(signal?: AbortSignal): Promise<SecretState> {
   const response = await secretRequest('read', {}, signal);
   if (!response.ok) throw new Error('读取酒馆密钥状态失败');
@@ -325,7 +341,8 @@ function serializeMutation<T>(action: () => Promise<T>): Promise<T> {
 async function writeSecretKey(key: string, value: string, label: string, activate: boolean): Promise<string> {
   const live = getLiveApiState();
   const settings = ctx();
-  const sameSource = settings.mainApi === 'openai' && live.meta.secretKey === key;
+  const sameSource = settings.mainApi === 'openai' && (live.meta.secretKey === key ||
+    (live.source === 'vertexai' && key === vertexAccountKey && live.vertexAuth === 'full'));
   const previous = (await getSecretState())[key]?.find((item) => item.active)?.id;
   if (sameSource && (chatBusy() || (!activate && !previous && settings.onlineStatus && settings.onlineStatus !== 'no_connection'))) {
     throw new Error(chatBusy() ? '当前接口正在使用密钥，请等回复完成后再保存' : '当前接口未绑定密钥。请切换到其他服务来源，再保存此密钥');
@@ -345,7 +362,7 @@ async function writeSecretKey(key: string, value: string, label: string, activat
       throw new Error('酒馆未能恢复原密钥，连接配置未保存');
     }
   }
-  sessionKeys.set(id, value);
+  if (key !== vertexAccountKey) sessionKeys.set(id, value);
   return id;
 }
 
@@ -585,7 +602,7 @@ async function nativeWriteTarget(mode: ApiMode, source: string) {
 }
 
 type SaveEntry = Omit<ApiVaultEntry, 'id' | 'updatedAt'> & { id?: string };
-interface SaveOptions { activate?: boolean; legacyId?: string; }
+interface SaveOptions { serviceAccountJson?: string; activate?: boolean; legacyId?: string; }
 
 export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions = {}): Promise<ApiVaultEntry> {
   await ensureApiVaultLoaded();
@@ -609,9 +626,30 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
     const name = uniqueName(input.name.trim() || '未命名接口', cm.profiles, id);
     const previous = old ? { ...old } : undefined;
     const model = input.model.trim() || (mode === 'cc' ? '' : def.defaultModel ?? '');
+    const manualModels = [...new Set((input.manualModels ?? []).map(id => id.trim()).filter(Boolean))];
+    for (const id of [model, ...manualModels]) {
+      if (looksLikeServiceAccount(id) || /[\r\n]/.test(id) || id.length > 512 || (id && id === input.apiKey.trim())) {
+        throw new Error('请检查模型 ID，勿填入密钥或配置内容');
+      }
+    }
     const patch: NativeProfile = { ...old, id, mode, name, model };
     const sameSource = old ? resolveSource(old, mode) === input.source : true;
-    const rawKey = input.apiKey.trim();
+    const vertex = mode === 'cc' && input.source === 'vertexai';
+    const account = vertex && input.vertexAuth === 'full';
+    if (looksLikeServiceAccount(input.apiKey)) throw new Error('请使用 Vertex AI 的服务账号 JSON 输入框');
+    if (vertex && existing?.vertexAuth === 'full' && input.vertexAuth === 'express' && !input.apiKey.trim() && !input.secretId) {
+      throw new Error('切换到 Express 模式时请填写 API Key');
+    }
+    if (account && (url || input.apiKey.trim())) throw new Error('服务账号请使用官方直连，勿混用反代或 API Key');
+    const rawKey = account && options.serviceAccountJson?.trim()
+      ? validateVertexAccount(options.serviceAccountJson) : input.apiKey.trim();
+    const credential = account ? vertexAccountKey : def.secretKey;
+    if (vertex && !rawKey && input.secretId) {
+      const actual = await verifyApiSecretBinding(input.source, input.secretId);
+      if (input.vertexAuth && actual !== credential) throw new Error('验证模式与已存密钥不匹配，请重新选择密钥');
+    }
+    if (account && !rawKey && !input.secretId) throw new Error('请导入服务账号 JSON 或使用酒馆已启用的服务账号');
+    if (vertex && input.vertexRegion && !/^[a-z0-9-]+$/.test(input.vertexRegion.trim())) throw new Error('请填写有效的 Vertex 地区');
     const sameAddress = sameSource && (!old || url === profileUrl(old, input.source, mode));
 
     if (mode === 'cc') {
@@ -643,11 +681,11 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
       if (!account) throw new Error('请填写 Cloudflare 账户 ID');
       patch[field] = account;
     }
-    if (!sameAddress) delete patch['secret-id'];
+    if (!sameAddress || (vertex && input.vertexAuth && !input.secretId)) delete patch['secret-id'];
     if (def.secretKey && rawKey) {
       const knownId = sameAddress && input.secretId && sessionKeys.get(input.secretId) === rawKey ? input.secretId : '';
-      patch['secret-id'] = knownId || await writeSecretKey(def.secretKey, rawKey, name, Boolean(options.activate && mode === 'cc'));
-    } else if (def.secretKey && sameAddress && input.secretId) {
+      patch['secret-id'] = knownId || await writeSecretKey(credential, rawKey, name, Boolean(options.activate && mode === 'cc'));
+    } else if (def.secretKey && (sameAddress || account) && input.secretId) {
       patch['secret-id'] = input.secretId;
     }
     if (manager() !== cm || (old && (!cm.profiles.includes(old) || Object.keys({...old, ...previous}).some(k=>old[k] !== previous![k])))) {
@@ -669,6 +707,8 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
       tags: input.tags?.filter(Boolean),
       updatedAt: Date.now(),
       lastUsedAt: state.profiles[id]?.lastUsedAt,
+      manualModels: manualModels.length ? manualModels : undefined,
+      ...(vertex ? { vertexAuth: input.vertexAuth, vertexRegion: input.vertexRegion?.trim() } : {}),
       managed: true,
     };
     if (options.legacyId) state.legacyIds[options.legacyId] = id;
@@ -762,6 +802,10 @@ export function getLiveApiState(provider?: string) {
   const apiKey = url && meta.urlMode === 'proxy' && source === currentSource ? String(oai.proxy_password ?? '').trim() : '';
   return {
     source, meta, url, model, apiKey,
+    ...(source === 'vertexai' ? {
+      vertexAuth: oai.vertexai_auth_mode === 'full' ? 'full' as const : 'express' as const,
+      vertexRegion: String(oai.vertexai_region || 'us-central1'),
+    } : {}),
     azureDeployment: source === 'azure_openai' ? String(oai.azure_deployment_name ?? '') : undefined,
     azureApiVersion: source === 'azure_openai' ? String(oai.azure_api_version ?? '') : undefined,
     workersAccountId: source === 'workers_ai' ? String(oai.workers_ai_account_id ?? '') : undefined,
@@ -801,7 +845,7 @@ function modelEndpoint(url: string): string {
 // can contain credentials), headers, key values or whole API entries into history.
 function modelBinding(entry: ModelListTarget): string {
   const identity = JSON.stringify([entry.mode ?? 'cc', entry.source, modelEndpoint(entry.url),
-    entry.secretId || '', entry.azureDeployment || '', entry.azureApiVersion || '', entry.workersAccountId || '']);
+    entry.secretId || '', entry.azureDeployment || '', entry.azureApiVersion || '', entry.workersAccountId || '', ...(entry.source === 'vertexai' ? [entry.vertexAuth, entry.vertexRegion] : [])]);
   let hash = 0xcbf29ce484222325n;
   for (let i = 0; i < identity.length; i++) {
     hash = BigInt.asUintN(64, (hash ^ BigInt(identity.charCodeAt(i))) * 0x100000001b3n);
@@ -1006,7 +1050,8 @@ function managedApiFields(entry: ApiVaultEntry, proxyKey: string, secretKey: str
   else if (def.urlField && def.urlSel && def.urlField !== 'reverse_proxy') {
     fields.push([def.urlField, entry.url, def.urlSel]);
   }
-  if (entry.source === 'vertexai' && secretKey) {
+  if (entry.source === 'vertexai' && (secretKey || entry.vertexAuth)) {
+    if (entry.vertexRegion) fields.push(['vertexai_region', entry.vertexRegion, '#vertexai_region']);
     fields.push(['vertexai_auth_mode', secretKey === 'vertexai_service_account_json' ? 'full' : 'express', '#vertexai_auth_mode']);
   }
   if (entry.source === 'azure_openai') {
@@ -1058,14 +1103,16 @@ export async function switchNativeProfile(profileId: string, suppliedKey = ''): 
     let selected = false;
     try {
       const def = getApiSourceMeta(entry?.source ?? '');
+      if (looksLikeServiceAccount(suppliedKey)) throw new Error('请在编辑连接时导入服务账号 JSON');
       if (entry && managed && oai) {
+        const key = entry.secretId ? await verifyApiSecretBinding(entry.source, entry.secretId) : '';
+        if (key === vertexAccountKey && entry.url) throw new Error('服务账号请使用官方直连');
         const proxyKey = entry.url && def.urlMode === 'proxy'
           ? suppliedKey || (entry.secretId && sessionKeys.get(entry.secretId)) || await readApiEntryKey(entry)
           : '';
         if (entry.secretId && entry.url && def.urlMode === 'proxy' && !proxyKey) {
           throw new Error('此反代首次使用需填 API Key');
         }
-        const key = entry.secretId ? await verifyApiSecretBinding(entry.source, entry.secretId) : '';
         const fields = managedApiFields(entry, proxyKey, key);
         if (key && entry.secretId) {
           const state = await getSecretState();
@@ -1084,6 +1131,7 @@ export async function switchNativeProfile(profileId: string, suppliedKey = ''): 
         // Native profile commands can start model discovery before they reach their secret-id step.
         // Stage the target URL and credential together before allowing the host to connect.
         undoFields = stageManagedApiFields(oai, fields, def.keySel);
+        ensureModelOption(entry.source, entry.model);
         await selectNativeProfile(profile, false);
         selected = String(manager()?.selectedProfile ?? '') === profileId;
         if (!selected) throw new Error('酒馆未切换到所选连接');
@@ -1104,7 +1152,7 @@ export async function switchNativeProfile(profileId: string, suppliedKey = ''): 
         selected = String(manager()?.selectedProfile ?? '') === profileId;
         if (!selected) throw new Error('酒馆未切换到所选连接');
       }
-      if (entry?.secretId && suppliedKey.trim()) sessionKeys.set(entry.secretId, suppliedKey.trim());
+      if (entry?.secretId && suppliedKey.trim() && !looksLikeServiceAccount(suppliedKey)) sessionKeys.set(entry.secretId, suppliedKey.trim());
       const state = metadata(true)!;
       delete state.detachedLiveList;
       (state.profiles[profileId] ??= {}).lastUsedAt = Date.now();
@@ -1152,7 +1200,7 @@ const COMPATIBLE_TEST_URLS: Record<string, string> = {
   aimlapi: 'https://api.aimlapi.com/v1', ai21: 'https://api.ai21.com/studio/v1',
 };
 
-type ChatProbeConfig = Pick<ApiVaultEntry, 'source' | 'url' | 'apiKey' | 'model' | 'secretId' | 'nativeProfileId' | 'azureDeployment' | 'azureApiVersion' | 'workersAccountId'>;
+type ChatProbeConfig = Pick<ApiVaultEntry, 'source' | 'url' | 'apiKey' | 'model' | 'secretId' | 'nativeProfileId' | 'azureDeployment' | 'azureApiVersion' | 'workersAccountId' | 'vertexAuth' | 'vertexRegion'>;
 type ChatProbeAction = 'models' | 'test';
 
 function getChatProbe(entry: ChatProbeConfig, key: string, useActiveCredentials: boolean): Record<string, unknown> | undefined {
@@ -1184,7 +1232,7 @@ function getChatProbe(entry: ChatProbeConfig, key: string, useActiveCredentials:
     return { ...native, responses_url: entry.url || OFFICIAL_TEST_URLS.openai_responses, proxy_password: key };
   }
   if (def.urlMode === 'proxy' && (entry.url || (key && OFFICIAL_TEST_URLS[entry.source]))) {
-    return { ...native, reverse_proxy: entry.url || OFFICIAL_TEST_URLS[entry.source], proxy_password: key };
+    return { ...native, reverse_proxy: entry.url || (entry.source === 'makersuite' ? 'https://generativelanguage.googleapis.com' : OFFICIAL_TEST_URLS[entry.source]), proxy_password: key };
   }
   if (key && COMPATIBLE_TEST_URLS[entry.source]) return undefined;
   if (key) throw new Error('请先保存密钥，再测试此配置');
@@ -1204,6 +1252,8 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = cancelSignal ? AbortSignal.any([deadline, cancelSignal]) : deadline;
   let key = entry.apiKey.trim();
+  if (looksLikeServiceAccount(key)) throw new Error('服务账号 JSON 请通过 Vertex AI 验证模式保存');
+  if (entry.source === 'vertexai' && key && !entry.url) throw new Error('请先保存 Vertex 密钥，再拉取或测试。可直接手填模型 ID');
   try {
     const proxy = manager()?.profiles.find(p => p.id === entry.nativeProfileId)?.['network-proxy'];
     const kind = action === 'models' ? 'models' : 'chat';
@@ -1220,6 +1270,12 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
       return [];
     }
     const storedSecretKey = (!key && entry.secretId) ? await verifyApiSecretBinding(entry.source, entry.secretId, signal) : '';
+    // Some hosts authenticate with the active Vertex secret even when secret_id is supplied.
+    if (entry.source === 'vertexai' && storedSecretKey && !entry.url &&
+        !(await getSecretState(signal))[storedSecretKey]?.some(item => item.active && item.id === entry.secretId)) {
+      throw new Error('请先切换到此 Vertex 连接，避免使用其他账号测试');
+    }
+    if (storedSecretKey === vertexAccountKey && entry.url) throw new Error('服务账号请使用官方直连');
     if (!key && entry.secretId && entry.url && def.urlMode === 'proxy') key = await readApiEntryKey(entry, signal);
     signal.throwIfAborted();
     const nativePayload = getChatProbe(entry, key, useActiveCredentials);
@@ -1233,8 +1289,8 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
     if (nativePayload) {
       if (networkProxy) nativePayload.network_proxy = networkProxy;
       if (entry.source === 'vertexai') {
-        nativePayload.vertexai_auth_mode = storedSecretKey === 'vertexai_service_account_json' || (live && oai.vertexai_auth_mode === 'full') ? 'full' : 'express';
-        nativePayload.vertexai_region = oai.vertexai_region;
+        nativePayload.vertexai_auth_mode = storedSecretKey === 'vertexai_service_account_json' || (!storedSecretKey && !key && (entry.vertexAuth === 'full' || (live && oai.vertexai_auth_mode === 'full'))) ? 'full' : 'express';
+        nativePayload.vertexai_region = entry.vertexRegion || oai.vertexai_region;
         nativePayload.vertexai_express_project_id = oai.vertexai_express_project_id;
       }
       if (live) {
@@ -1256,10 +1312,12 @@ export async function probeChatConfiguration(entry: ChatProbeConfig, action: Cha
       const response = await fetch('/api/backends/chat-completions/status', {
         method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify(nativePayload), signal,
       });
+      if (!response.ok && entry.source === 'vertexai') throw new Error(`酒馆未能提供 Vertex 模型列表（HTTP ${response.status}），可选酒馆模型或手填 ID`);
       if (!response.ok) throw new Error(`拉取模型失败（HTTP ${response.status}）`);
       const payload = await response.json();
+      if (payload?.error && entry.source === 'vertexai') throw new Error('酒馆未提供 Vertex 在线列表，可选酒馆模型或手填 ID');
       if (payload?.error) throw new Error('接口拒绝拉取模型，请检查地址与 API Key');
-      return extractModelIds(payload);
+      return extractModelIds(payload, entry.source);
     }
     await requestChatViaStProxy({
       rawUrl, apiKey: key, model: entry.model,
@@ -1297,7 +1355,8 @@ export async function reconnectLiveApi(): Promise<string> {
   return `连接成功 · 站点返回 ${models.length} 个模型`;
 }
 
-function extractModelIds(payload: Any): string[] {
+function extractModelIds(payload: Any, source = ''): string[] {
+  if (source === 'vertexai' && Array.isArray(payload?.publisherModels)) payload = payload.publisherModels;
   const list = Array.isArray(payload?.data)
     ? payload.data
     : Array.isArray(payload?.models)
@@ -1308,7 +1367,11 @@ function extractModelIds(payload: Any): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of list) {
-    const id = String(typeof item === 'string' ? item : item?.id ?? item?.name ?? '').trim();
+    let id = String(typeof item === 'string' ? item : item?.id ?? item?.name ?? '').trim();
+    if (source === 'vertexai' || source === 'makersuite') {
+      if (Array.isArray(item?.supportedGenerationMethods) && !item.supportedGenerationMethods.includes('generateContent')) continue;
+      id = id.replace(/^(?:.*?publishers\/google\/)?models\//, '');
+    }
     if (id && !seen.has(id)) {
       seen.add(id);
       out.push(id);

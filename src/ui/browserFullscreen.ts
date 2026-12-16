@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { toast } from '../st/st';
 
 type WebKitDocument = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
@@ -7,18 +8,36 @@ let installed = false;
 let phase: 'idle' | 'entering' | 'reading' | 'leaving' = 'idle';
 let wanted = false;
 
+// iOS WebKit 将快速下滑识别为原生退出全屏。保留阅读布局，等用户主动恢复全屏。
+export const readingFullscreenLost = signal(false);
+
+export function isIosTrt(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window as Window & { __TAURITAVERN__?: unknown; __TAURI_RUNNING__?: boolean };
+  const nav = host.navigator;
+  const ios = /iPhone|iPad|iPod/.test(nav?.userAgent ?? '') ||
+    (nav?.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  return ios && Boolean(host.__TAURITAVERN__ || host.__TAURI_RUNNING__ || host.location?.protocol === 'tauri:');
+}
+
+function entered() {
+  phase = 'reading';
+  readingFullscreenLost.value = false;
+  if (!wanted) leaveReadingFullscreen();
+}
+
 export function installFullscreenSync(onExit: () => void) {
   if (installed) return;
   installed = true;
   const sync = () => {
     if (current() === document.documentElement && phase === 'entering') {
-      phase = 'reading';
-      if (!wanted) leaveReadingFullscreen();
+      entered();
     } else if (!current() && (phase === 'reading' || phase === 'leaving')) {
       const nativeExit = phase === 'reading';
       phase = 'idle';
       wanted = false;
-      if (nativeExit) onExit();
+      if (nativeExit && isIosTrt()) readingFullscreenLost.value = true;
+      else if (nativeExit) onExit();
     }
   };
   document.addEventListener('fullscreenchange', sync);
@@ -39,8 +58,7 @@ export async function enterFullscreen() {
     else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
     else throw Error();
     if (phase === 'entering' && current() === root) {
-      phase = 'reading';
-      if (!wanted) leaveReadingFullscreen();
+      entered();
     }
   } catch {
     phase = 'idle';
@@ -49,6 +67,7 @@ export async function enterFullscreen() {
 }
 
 export function leaveReadingFullscreen() {
+  readingFullscreenLost.value = false;
   wanted = false;
   if (phase !== 'reading' || current() !== document.documentElement) return;
   phase = 'leaving';

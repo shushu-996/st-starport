@@ -8,7 +8,7 @@
 import type { ModelChoice } from '../core/cards';
 import { ctx, loaded, runSlash, slashQuote, toast, type Any } from '../st/st';
 import { track } from '../st/busy';
-import { getApiSourceMeta } from './studio/apiSources';
+import { ensureModelOption, getApiSourceMeta, isRegisteredApiSource } from './studio/apiSources';
 
 export type { ModelChoice };
 
@@ -139,6 +139,24 @@ async function switchModel(m: ModelChoice): Promise<boolean> {
     $('#chat_completion_source').val(m.source).trigger('change');
     await wait(600);
   }
+  if (oai()?.chat_completion_source === m.source && isRegisteredApiSource(m.source, 'cc') && m.model.trim()) {
+    const def = getApiSourceMeta(m.source);
+    const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(
+      m.source === 'custom' ? '#custom_model_id' : def.modelSel);
+    if (control) {
+      ensureModelOption(m.source, m.model);
+      control.value = m.model;
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+      const settings = oai();
+      if (settings?.chat_completion_source === m.source) {
+        settings[def.modelField] = m.model;
+        control.value = m.model;
+        ctx().saveSettingsDebounced?.();
+        if (sameModel(currentModel(), m)) return true;
+      }
+    }
+  }
   // /model picks the closest-named model when there is no exact one, so only run it once the
   // exact model is in the list. Model lists load asynchronously after an API change: try a few times.
   for (let i = 0; i < 8; i++) {
@@ -160,9 +178,7 @@ async function switchModel(m: ModelChoice): Promise<boolean> {
 /** Whether the model list of the API in use has exactly this model (custom endpoints take any id). */
 function hasModelOption(m: ModelChoice): boolean {
   if (m.source === 'custom') return true;
-  const want = m.model.trim().toLowerCase();
-  return [...document.querySelectorAll<HTMLOptionElement>('#openai_api select[id^="model_"] option')]
-    .some((o) => o.value.trim().toLowerCase() === want);
+  return stModelList(m.source).some(o => o.id === m.model);
 }
 
 const MAIN_API_LABEL: Record<string, string> = { textgenerationwebui: 'Text Completion', novel: 'NovelAI', koboldhorde: 'AI Horde', kobold: 'KoboldAI' };

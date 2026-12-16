@@ -5,13 +5,6 @@ export interface ScanCard {
   chatSize?: number;
 }
 
-export interface ChatCounts {
-  sent: number;
-  replies: number;
-  first: number | null;
-  total: number;
-}
-
 export interface ChatFloors {
   id: string;
   floors: number | null;
@@ -24,13 +17,14 @@ function count(value: unknown): number | null {
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
-/** 按本地自然日计日，首次聊天当天算第 1 天。 */
-export function daysSinceFirstChat(first: number, now = Date.now()): number {
+/** 按本地自然日计日，添加当天算第 1 天。 */
+export function companionDays(addedAt: number, now = Date.now()): number | null {
+  if (!Number.isFinite(addedAt) || addedAt <= 0 || addedAt > now) return null;
   const day = (t: number) => {
     const d = new Date(t);
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   };
-  return (day(now) - day(first)) / 86400000 + 1;
+  return (day(now) - day(addedAt)) / 86400000 + 1;
 }
 
 /** 兼容按文件名索引的旧版响应。不可辨认的存档不静默丢弃，避免部分楼数进入榜单。 */
@@ -50,22 +44,17 @@ export function readChatFloors(raw: unknown, card: ScanCard): ChatFloors[] {
   });
 }
 
-/** 只计当前楼，重抽候选不另计。系统楼保留在楼数里，不计入任一方发言。 */
-export function countChatLines(raw: unknown, parseTime: (v: unknown) => number, now = Date.now()): ChatCounts {
+/** 旧版宿主缺少楼数时只计楼层，跳过存档头。 */
+export function countChatLines(raw: unknown): number {
   const lines = Array.isArray(raw) ? raw : raw && typeof raw === 'object'
     ? ('messages' in raw ? raw.messages : 'chat' in raw ? raw.chat : null) : null;
   if (!Array.isArray(lines) || !lines.length) throw Error('无法读取存档');
-  let sent = 0, replies = 0, total = 0, first: number | null = null;
+  let total = 0;
   for (const [i, line] of lines.entries()) {
     if (!line || typeof line !== 'object') throw Error('存档格式未知');
     if (i === 0 && !('mes' in line) && ('chat_metadata' in line || 'user_name' in line || 'character_name' in line)) continue;
     if (!('mes' in line)) throw Error('缺少消息');
     total++;
-    if (line.is_system) continue;
-    if (!line.is_user) { replies++; continue; }
-    sent++;
-    const time = parseTime(line.send_date);
-    if (time > 0 && time <= now && (first === null || time < first)) first = time;
   }
-  return { sent, replies, total, first };
+  return total;
 }

@@ -1,18 +1,16 @@
 import { signal } from '@preact/signals';
-import { countChatLines, readChatFloors, type ScanCard, type ChatCounts } from '../../core/cardChatStats';
+import { countChatLines, readChatFloors, type ScanCard } from '../../core/cardChatStats';
 import { parseTime, recentChats } from '../../shell/recent';
 import { ctx, currentCharacter } from '../../st/st';
 
 const KEY = 'stn-card-floors-v1';
 type Saved = { total: number; lastChat: number; chatSize?: number; dirty?: boolean };
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
-type Chat = { id: string; floors: number; time: number; counts?: ChatCounts };
+type Chat = { id: string; floors: number; time: number };
 
-async function post(path: string, body: object, signal?: AbortSignal): Promise<unknown> {
+async function post(path: string, body: object): Promise<unknown> {
   const ac = new AbortController();
   const abort = () => ac.abort();
-  if (signal?.aborted) throw Error('已关闭');
-  signal?.addEventListener('abort', abort);
   const timer = setTimeout(abort, 90000);
   try {
     const res = await fetch(path, {
@@ -23,15 +21,14 @@ async function post(path: string, body: object, signal?: AbortSignal): Promise<u
     return await res.json();
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
   }
 }
 
-async function readLines(card: ScanCard, id: string, signal?: AbortSignal) {
+async function readLines(card: ScanCard, id: string) {
   const raw = await post('/api/chats/get', {
     avatar_url: card.avatar, ch_name: card.name, file_name: id, allow_not_found: true,
-  }, signal);
-  return countChatLines(raw, parseTime);
+  });
+  return countChatLines(raw);
 }
 
 export async function loadCardChats(card: ScanCard): Promise<Chat[]> {
@@ -39,28 +36,9 @@ export async function loadCardChats(card: ScanCard): Promise<Chat[]> {
   const chats: Chat[] = [];
   for (const { id, floors, last } of readChatFloors(raw, card)) {
     // 只有宿主没给 chat_items 才读该存档，不能把未知楼数记成零。
-    const counts = floors === null ? await readLines(card, id) : undefined;
-    chats.push({ id, floors: floors ?? counts!.total, time: parseTime(last), counts });
+    chats.push({ id, floors: floors ?? await readLines(card, id), time: parseTime(last) });
   }
   return chats.sort((a, b) => b.time - a.time);
-}
-
-/** 只为正在查看的卡逐档核算，读完一档立即丢弃正文。 */
-export async function readConversationCounts(card: ScanCard, chats: Chat[], signal: AbortSignal, progress: (done: number) => void) {
-  const result: ChatCounts = { sent: 0, replies: 0, total: 0, first: null };
-  for (const [i, chat] of chats.entries()) {
-    if (signal.aborted) throw Error('已关闭');
-    if (chat.floors) {
-      const part = chat.counts ?? await readLines(card, chat.id, signal);
-      if (part.total !== chat.floors) throw Error('存档已变化');
-      result.sent += part.sent;
-      result.replies += part.replies;
-      result.total += part.total;
-      if (part.first && (!result.first || part.first < result.first)) result.first = part.first;
-    }
-    progress(i + 1);
-  }
-  return result;
 }
 
 /** 总榜和明细共用同一份结果。离开总表后任务仍可继续，最多两张卡并行。 */

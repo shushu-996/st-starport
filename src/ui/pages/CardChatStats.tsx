@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { daysSinceFirstChat, type ChatCounts, type ScanCard } from '../../core/cardChatStats';
-import { currentCardScan, readConversationCounts, type CardScan } from '../../tools/cards/chatScan';
+import { companionDays, type ScanCard } from '../../core/cardChatStats';
+import { currentCardScan, type CardScan } from '../../tools/cards/chatScan';
 import { getChatAlias } from '../../tools/chatNotes';
 import { thumbnailUrl } from '../../tools/cards/cards';
 import { IllustMobileSheet } from '../IllustMobileSheet';
@@ -11,8 +11,10 @@ const number = new Intl.NumberFormat('zh-CN');
 const date = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
 export type RankCell = { total?: number; stale: boolean; failed: boolean; open: () => void };
 
-export function useCardRanking(enabled: boolean, cards: ScanCard[]) {
-  const [selected, select] = useState<ScanCard | null>(null);
+type RankedCard = ScanCard & { addedAt: number };
+
+export function useCardRanking(enabled: boolean, cards: RankedCard[]) {
+  const [selected, select] = useState<RankedCard | null>(null);
   const scan = enabled ? currentCardScan() : null;
   const version = scan?.revision.value;
   const stats = useMemo(() => {
@@ -56,7 +58,7 @@ export function useCardRanking(enabled: boolean, cards: ScanCard[]) {
 export function CardMessageCount({ name, stats }: { name: string; stats: RankCell }) {
   const label = stats.total !== undefined ? number.format(stats.total) + ' 楼' : stats.failed ? '重试' : '待扫描';
   return <button type="button" class="stn-ct-messages" aria-haspopup="dialog" onClick={stats.open}
-    title={stats.stale ? '上次统计的楼数，点击更新' : '查看相识天数、双方消息和各对话楼数'}
+    title={stats.stale ? '上次统计的楼数，点击更新' : '查看添加日期、陪伴天数和各对话楼数'}
     aria-label={name + '，' + (stats.stale ? '待更新，上次统计 ' : '') + label + '，查看对话统计'}>
     {stats.stale && <i class="fa-solid fa-rotate-right" aria-hidden="true" />}
     {label}<span aria-hidden="true">›</span>
@@ -65,49 +67,38 @@ export function CardMessageCount({ name, stats }: { name: string; stats: RankCel
 
 type ChatList = Awaited<ReturnType<CardScan['inspect']>>;
 
-function ChatDetails({ card, scan, onClose }: { card: ScanCard; scan: CardScan; onClose: () => void }) {
+function ChatDetails({ card, scan, onClose }: { card: RankedCard; scan: CardScan; onClose: () => void }) {
   const { avatar, name } = card;
   const [attempt, retry] = useState(0);
   const [chats, setChats] = useState<ChatList | null>(null);
-  const [counts, setCounts] = useState<ChatCounts | null>(null);
   const [failed, fail] = useState(false);
-  const [done, progress] = useState(0);
   useEffect(() => {
-    const ac = new AbortController();
-    fail(false); setCounts(null); setChats(null); progress(0);
-    void (async () => {
-      // 先回填总榜，关闭明细只中止后续逐档发言统计。
-      const list = await scan.inspect(card);
-      if (ac.signal.aborted) return;
-      setChats(list);
-      const result = await readConversationCounts(card, list, ac.signal, n => { if (!ac.signal.aborted) progress(n); });
-      if (!ac.signal.aborted) setCounts(result);
-    })().catch(() => { if (!ac.signal.aborted) fail(true); });
-    return () => ac.abort();
+    let closed = false;
+    fail(false);
+    scan.inspect(card).then(
+      list => { if (!closed) setChats(list); },
+      () => { if (!closed) fail(true); },
+    );
+    return () => { closed = true; };
   }, [attempt, card, scan]);
 
-  const first = counts?.first;
+  const days = companionDays(card.addedAt);
   const max = chats?.reduce((m, chat) => Math.max(m, chat.floors), 1) ?? 1;
   const total = chats?.reduce((sum, chat) => sum + chat.floors, 0);
   return <IllustMobileSheet title={name + ' · 对话统计'} className="stn-ct-chat-sheet" onClose={onClose}>
     <div class="stn-ct-summary">
       <img src={thumbnailUrl(avatar)} alt="" />
-      <div>{first ? <>
-        <b>相识第 <strong>{number.format(daysSinceFirstChat(first))}</strong> 天</b>
-        <small>首次发言于 {date.format(first)}</small>
-      </> : <b>{counts ? '暂无首次发言日期' : failed ? '统计未完成' : '正在读取存档…'}</b>}
-        {!counts && !failed && !!chats?.length && <small>核算发言 {done} / {chats.length}</small>}
-      </div>
+      <div>{days !== null ? <>
+        <b>已陪伴你 <strong>{number.format(days)}</strong> 天</b>
+        <small>添加于 {date.format(card.addedAt)}</small>
+      </> : <b>添加日期未知</b>}</div>
     </div>
-    {total !== undefined && <div class="stn-ct-totals">
-      {([['存档总楼数', total], ['你发的', counts?.sent], ['角色回复', counts?.replies]] as const).map(([label, count]) =>
-        <div key={label}>{label}<b>{count === undefined ? '—' : number.format(count)}</b></div>)}
-    </div>}
+    {!chats && !failed && <div class="stn-ct-stats-notice" role="status">正在读取对话列表…</div>}
     {failed && <div class="stn-ct-stats-notice" role="status">
-      {chats ? '楼数已更新，未能核算全部发言。' : '未能读取对话列表。'}
+      未能读取对话列表。
       <button type="button" class="sp-im-link" onClick={() => retry(n => n + 1)}>重试</button>
     </div>}
-    <div class="stn-ct-chat-head"><b>对话{chats && ' · ' + chats.length}</b><span>楼数</span></div>
+    <div class="stn-ct-chat-head"><b>对话{chats && ' · ' + chats.length}</b><span>{total === undefined ? '楼数' : '共 ' + number.format(total) + ' 楼'}</span></div>
     {chats?.length === 0 && <div class="stn-ct-stats-notice">暂无对话</div>}
     {chats?.map(({ id, floors, time }) => {
       const alias = getChatAlias({ avatar, chatId: id });
@@ -117,6 +108,6 @@ function ChatDetails({ card, scan, onClose }: { card: ScanCard; scan: CardScan; 
           <span class="stn-ct-meter" aria-hidden="true"><i style={{ width: (floors / max * 100) + '%' }} /></span></div>
       </div>;
     })}
-    <div class="stn-ct-chat-note">总榜按各存档楼数相加，分支共有的前文会分别计入。系统楼不计入双方发言，重抽不另计。</div>
+    <div class="stn-ct-chat-note">总榜按各存档楼数相加，分支共有的前文会分别计入。重抽不另计。</div>
   </IllustMobileSheet>;
 }

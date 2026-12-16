@@ -146,7 +146,8 @@ export function ApiVaultSection(props: VaultProps) {
         name: active ? `${active.name} (副本)` : `${live.meta.short} · ${live.model || '当前接口'}`,
         source: live.source, model: live.model, url: live.url,
         group: active?.group || inferApiGroup(live.source, live.model, ''),
-        secretId, apiKey: live.apiKey, azureDeployment: live.azureDeployment, azureApiVersion: live.azureApiVersion, workersAccountId: live.workersAccountId,
+        secretId, vertexAuth: live.vertexAuth, vertexRegion: live.vertexRegion,
+        apiKey: live.apiKey, azureDeployment: live.azureDeployment, azureApiVersion: live.azureApiVersion, workersAccountId: live.workersAccountId,
       } });
     });
   }

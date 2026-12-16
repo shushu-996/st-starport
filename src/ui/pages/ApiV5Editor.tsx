@@ -1,9 +1,11 @@
-import { useId, useState } from 'preact/hooks';
+import { stModelList } from '../../tools/model';
+import { looksLikeServiceAccount, validateVertexAccount, vertexAccountKey } from '../../tools/studio/vertex';
+import { useEffect, useId, useState } from 'preact/hooks';
 import { toast } from '../../st/st';
 import { rememberSharedKey, sharedUrl, type SharedUse } from '../../tools/studio/sharedApi';
 import { parseApiPaste } from '../../tools/studio/apiImport';
 import {
-  apiModelHistory, applyApiVaultEntry, probeChatConfiguration, saveApiVaultEntry,
+  activeVertexAccountId, verifyApiSecretBinding, apiModelHistory, applyApiVaultEntry, probeChatConfiguration, saveApiVaultEntry,
   type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { API_SOURCES, COMMON_API_SOURCE_COUNT, getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
@@ -35,6 +37,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
     name: '', group: '', model: '', url: '', apiKey: '',
     source: sources[0]?.value ?? '', ...initial,
   });
+  const [accountJson, setAccountJson] = useState('');
   const [apply, setApply] = useState(Boolean(onApplyMvu));
   const [visible, setVisible] = useState(false);
   const [raw, setRaw] = useState('');
@@ -44,25 +47,56 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   const def = getApiSourceMeta(entry.source, mode);
   const chat = mode === 'cc';
   const [models, setModels] = useState(() => chat ? apiModelHistory({ ...entry, mode }).ids : []);
+  const vertex = chat && entry.source === 'vertexai';
+  const full = vertex && entry.vertexAuth === 'full';
+  const nativeModels = chat && !models.length && entry.source !== 'custom' ? stModelList(entry.source).map(o => o.id) : [];
+  const manual = entry.manualModels ?? [];
+  const choices = models.length ? models : nativeModels;
+  const listLabel = models.length ? '接口模型' : '酒馆模型（未验证可用性）';
+  useEffect(() => {
+    if (!vertex || entry.vertexAuth || !entry.secretId) return;
+    let cancelled = false;
+    void verifyApiSecretBinding('vertexai', entry.secretId).then(key => {
+      if (!cancelled) setEntry(old => ({ ...old, vertexAuth: key === vertexAccountKey ? 'full' : 'express' }));
+    }).catch(() => { if (!cancelled) setStatus({ text: '无法确认原密钥类型，请重新选择验证模式和密钥', error: true }); });
+    return () => { cancelled = true; };
+  }, [vertex, entry.secretId, entry.vertexAuth]);
   const [pendingList, setPendingList] = useState(false);
   const sourceSupported = sources.some(({ value }) => value === entry.source);
   const changedAddress = Boolean((initial?.id || initial?.secretId || initial?.apiKey) && (entry.source !== initial.source || entry.url.trim() !== (initial.url || '').trim()));
   const keyHint = changedAddress ? '地址已变，需重新填写密钥' : entry.secretId || entry.id ? '留空保留现有密钥' : '输入密钥';
   const patch = (values: Partial<ApiVaultEntry>) => {
+    if (values.source && values.source !== entry.source) {
+      setAccountJson('');
+      values = { vertexAuth: undefined, vertexRegion: undefined, ...values };
+    }
     if (('url' in values && values.url !== entry.url) || ('source' in values && values.source !== entry.source)) {
       // An automatic parse or paste can also change the endpoint. Never reuse the previous site's credential.
-      values = {secretId:undefined, ...((initial?.secretId || initial?.apiKey) ? {apiKey:''} : {}), ...values};
+      values = {manualModels: [], secretId:undefined, ...((initial?.secretId || initial?.apiKey) ? {apiKey:''} : {}), ...values};
     }
     setEntry((old) => ({ ...old, ...values }));
     setStatus(null);
-    const connectionFields = ['url', 'source', 'apiKey', 'secretId', 'azureDeployment', 'azureApiVersion', 'workersAccountId'] as const;
+    const connectionFields = ['url', 'source', 'apiKey', 'secretId', 'vertexAuth', 'vertexRegion', 'azureDeployment', 'azureApiVersion', 'workersAccountId'] as const;
     if (chat && connectionFields.some((key) => Object.hasOwn(values, key) && values[key] !== entry[key])) {
       setModels(apiModelHistory({ ...entry, ...values, mode }).ids);
       setPendingList(false);
     }
   };
 
+  const importAccount = (text: string) => {
+    try {
+      if (!chat || !sources.some(s => s.value === 'vertexai')) throw new Error('此处不支持 Vertex AI 服务账号');
+      const json = validateVertexAccount(text);
+      patch({ source: 'vertexai', vertexAuth: 'full', vertexRegion: entry.vertexRegion || 'global',
+        secretId: undefined, apiKey: '', url: '', model: vertex ? entry.model : '' });
+      setVisible(false);
+      setAccountJson(json);
+      setRaw('');
+      setStatus({ text: 'JSON 格式检查通过，保存后可测试连通' });
+    } catch (e) { setStatus({ text: (e as Error).message, error: true }); }
+  };
   const parse = () => {
+    if (looksLikeServiceAccount(raw)) { importAccount(raw); return; }
     const result = parseApiPaste(raw);
     if (!Object.keys(result).length) { setStatus({ text: '未识别到地址、密钥或模型', error: true }); return; }
     if (!chat || !sources.some(({ value }) => value === result.source)) delete result.source;
@@ -88,12 +122,13 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           throw new Error('该地址或来源不支持当前功能，请使用兼容的副 API。');
         }
         if (!entry.name.trim()) throw new Error('请填写连接名称');
-        if (changedAddress && (initial?.secretId || initial?.apiKey) && (def.secretKey || def.proxyKey) && !entry.apiKey.trim()) {
+        if (!full && changedAddress && (initial?.secretId || initial?.apiKey) && (def.secretKey || def.proxyKey) && !entry.apiKey.trim()) {
           throw new Error('接口地址或来源已变，请为新地址重新填写密钥，避免沿用旧站的认证。');
         }
         if (apply && onApplyMvu && !entry.apiKey.trim()) throw new Error('请填写 MVU 副 API 的密钥');
-        const saved = await saveApiVaultEntry({ ...entry, mode }, { activate: apply && !onApplyMvu });
+        const saved = await saveApiVaultEntry({ ...entry, mode }, { activate: apply && !onApplyMvu, serviceAccountJson: full ? accountJson : undefined });
         if (chat && saved.source === 'custom') rememberSharedKey(saved, entry.apiKey, 'stored');
+        setAccountJson('');
         setEntry({...saved,apiKey:entry.apiKey}); // A failed downstream apply must not create a duplicate on retry.
         // A new or edited connection only gets its final profile/secret IDs when saved.
         if (pendingList) apiModelHistory(saved).remember(models, entry.apiKey);
@@ -104,9 +139,10 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         toast('success', chat ? '已保存到酒馆' : '已保存到 Luker');
         onClose();
       } else {
+        if (full && (accountJson || !entry.secretId)) throw new Error('在线请求需先保存并启用账号。现在可选酒馆模型或手填 ID');
         const history = apiModelHistory({ ...entry, mode });
-        const found = await probeChatConfiguration(entry, action, {
-          useActiveCredentials: Boolean(initial?.nativeProfileId && initial.source === entry.source && initial.url === entry.url),
+        const found = await probeChatConfiguration({ ...entry, model: entry.model.trim() }, action, {
+          useActiveCredentials: Boolean(!vertex && initial?.nativeProfileId && initial.source === entry.source && initial.url === entry.url),
         });
         if (action === 'models' && found.length) {
           setPendingList(!history.remember(found));
@@ -117,7 +153,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           : models.length ? '接口未返回模型，已保留上次列表' : '接口未返回模型列表，可手动填写模型 ID' });
       }
     } catch (error) {
-      const message = (error as Error).message;
+      const message = (error as Error).message + (action === 'models' && !vertex ? '。可直接手填模型 ID 并保存。' : '');
       setStatus({ text: entry.apiKey.trim() ? message.replaceAll(entry.apiKey.trim(), '••••') : message, error: true });
     } finally { setBusy(''); }
   }
@@ -126,6 +162,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   const modeName = mode === 'embed' ? '嵌入配置' : '重排序配置';
   const chooseSource = (source: string) => {
     patch({ source, apiKey: '', secretId: undefined, url: '', model: '',
+      ...(source === 'vertexai' ? { vertexAuth: 'express' as const, vertexRegion: 'global' } : {}),
       azureDeployment: undefined, azureApiVersion: undefined, workersAccountId: undefined });
     setVisible(false);
   };
@@ -192,7 +229,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
               {busy==='models'?'拉取中…':models.length?'重新拉取':'从接口拉取模型'}
             </button>
           </div>
-          <input class="sp-im-input" id={`${fieldId}-model`} value={entry.model} placeholder={def.defaultModel?`默认：${def.defaultModel}`:'如 deepseek-chat / gemini-2.5-flash'}
+          <input class="sp-im-input" id={`${fieldId}-model`} autoCapitalize="off" autocorrect="off" spellcheck={false} value={entry.model} placeholder={def.defaultModel?`默认：${def.defaultModel}`:'如 deepseek-chat / gemini-2.5-flash'}
             onInput={e=>patch({model:e.currentTarget.value})}/>
           {models.length>0 && <div class="sp-im-chips" aria-label="已拉取的模型" style={{maxHeight:144,overflowY:'auto'}}>
             {models.map(model=><button key={model} type="button" class="sp-im-chip" aria-pressed={model===entry.model} title={model}
@@ -238,7 +275,54 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           </div> : <label>{chat ? '聊天补全来源' : '服务来源'}{sourceSelect}</label>}
           {chat && <label>分组标签<input value={entry.group} placeholder="Claude / Gemini / DeepSeek" onInput={(event) => patch({ group: event.currentTarget.value })} /></label>}
         </div>
-        {def.urlMode !== 'hidden' && <label>{def.urlMode === 'required' ? '接口地址（必填）' : '反代地址（选填，留空直连官方）'}
+        {vertex && <>
+          <div class="stm-api-v5-form-grid">
+            <label>验证模式<select value={entry.vertexAuth ?? (entry.secretId ? '' : 'express')}
+              onChange={e => {
+                const auth = e.currentTarget.value === 'full' ? 'full' : 'express';
+                setAccountJson(''); setVisible(false);
+                patch({ vertexAuth: auth, apiKey: '', secretId: undefined, url: '' });
+              }}>
+              {!entry.vertexAuth && entry.secretId && <option value="" disabled>原有密钥</option>}
+              <option value="express">API Key（Express）</option>
+              <option value="full">服务账号 JSON</option>
+            </select></label>
+            <label>地区<input value={entry.vertexRegion ?? ''} placeholder="沿用酒馆地区" autoCapitalize="off"
+              onInput={e => patch({ vertexRegion: e.currentTarget.value })}/></label>
+          </div>
+          {full && <div class="stm-api-v5-field">
+            <label>服务账号 JSON
+              <textarea autocomplete="off" spellcheck={false} style={{ WebkitTextSecurity: visible ? 'none' : 'disc' }} value={accountJson}
+                placeholder={entry.secretId ? '已关联酒馆密钥，留空保留' : '粘贴完整的服务账号 JSON，或从文件导入'}
+                onInput={e => { setAccountJson(e.currentTarget.value); setStatus(null); }}/>
+            </label>
+            <div class="stm-api-v5-actions">
+              <button type="button" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
+              <button type="button" class="link" onClick={() => document.getElementById(fieldId + '-json')?.click()}>导入 JSON 文件</button>
+              <input hidden style={{ display: 'none' }} id={fieldId + '-json'} type="file" accept=".json,application/json"
+                onChange={async e => {
+                  const file = e.currentTarget.files?.[0]; e.currentTarget.value = '';
+                  if (!file) return;
+                  setBusy('file');
+                  try { importAccount(await file.text()); }
+                  catch { setStatus({ text: '无法读取 JSON 文件', error: true }); }
+                  finally { setBusy(''); }
+                }}/>
+              <button type="button" class="link" onClick={async () => {
+                setBusy('account');
+                try {
+                  const secretId = await activeVertexAccountId();
+                  if (!secretId) throw new Error('酒馆未启用服务账号，请导入 JSON');
+                  patch({ secretId, apiKey: '', url: '' }); setAccountJson('');
+                  setStatus({ text: '已关联酒馆当前启用的服务账号' });
+                } catch (error) { setStatus({ text: (error as Error).message, error: true }); }
+                finally { setBusy(''); }
+              }}>使用酒馆已启用的账号</button>
+            </div>
+            <small>服务账号仅用于官方直连，保存到酒馆密钥库。请勿分享 JSON 或私钥截图。</small>
+          </div>}
+        </>}
+        {!full && def.urlMode !== 'hidden' && <label>{def.urlMode === 'required' ? '接口地址（必填）' : '反代地址（选填，留空直连官方）'}
           <input type="url" value={entry.url} placeholder="https://api.example.com/v1" onInput={(event) => patch({ url: event.currentTarget.value })} />
         </label>}
         {entry.source === 'azure_openai' && <details>
@@ -253,7 +337,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         {entry.source === 'workers_ai' && <label>Cloudflare 账户 ID
           <input value={entry.workersAccountId ?? ''} onInput={(event) => patch({ workersAccountId: event.currentTarget.value })} />
         </label>}
-        {(def.secretKey || def.proxyKey) && <div class="stm-api-v5-field">
+        {!full && (def.secretKey || def.proxyKey) && <div class="stm-api-v5-field">
           <div class="stm-api-v5-between"><label htmlFor={`${fieldId}-key`}>API Key</label>
             <button type="button" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
           </div>
@@ -269,16 +353,30 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
               <button type="button" class="link" disabled={!entry.model.trim()} onClick={() => void run('test')}>{busy === 'test' ? '测试中…' : '测试连通'}</button>
             </div>}
           </div>
-          <input id={`${fieldId}-model`} value={entry.model} placeholder={def.defaultModel ? `默认：${def.defaultModel}` : '输入或点右侧拉取'}
+          <input id={`${fieldId}-model`} autoCapitalize="off" autocorrect="off" spellcheck={false} value={entry.model} placeholder={def.defaultModel ? `默认：${def.defaultModel}` : '可直接手填模型 ID，无需先拉取'}
             onInput={(event) => patch({ model: event.currentTarget.value })} />
         </div>
-        {models.length > 0 && (searchable
-          ? <ApiChoiceField title="已拉取的模型" options={models.map(value => ({ value, label: value }))}
-              value={entry.model} placeholder={`从 ${models.length} 个模型中选择`} onPick={model => patch({ model })}/>
-          : <select aria-label="已拉取的模型" value={entry.model} onChange={(event) => patch({ model: event.currentTarget.value })}>
-          {!models.includes(entry.model) && <option value={entry.model}>从已拉取的模型中选择</option>}
-          {models.map((model) => <option key={model} value={model}>{model}</option>)}
-        </select>)}
+        {chat && <div class="stm-api-v5-field">
+          <div class="stm-api-v5-between">
+            <small>手动模型 · 随此连接保存</small>
+            <button type="button" class="link" disabled={!entry.model.trim() || manual.includes(entry.model.trim())}
+              onClick={() => patch({ manualModels: [...manual, entry.model.trim()] })}>＋ 添加到列表</button>
+          </div>
+          {manual.map(id => <div key={id} class="stm-api-v5-between">
+            <button type="button" class="link" style={{overflowWrap:'anywhere', whiteSpace:'normal', minWidth:0}}
+              aria-pressed={entry.model.trim() === id} onClick={() => patch({ model: id })}>{id}</button>
+            <button type="button" class="link" aria-label={'从列表移除 ' + id}
+              onClick={() => patch({ manualModels: manual.filter(m => m !== id) })}>移除</button>
+          </div>)}
+        </div>}
+        {chat && <small>只用一个模型时，手填 ID 后直接保存即可。{vertex && '部分酒馆不提供 Vertex 在线模型列表。'}</small>}
+        {choices.length > 0 && (searchable
+          ? <ApiChoiceField title={listLabel} options={choices.map(value => ({ value, label: value }))}
+              value={entry.model} placeholder={listLabel + ' · ' + choices.length} onPick={model => patch({ model })}/>
+          : <label>{listLabel}<select value={choices.includes(entry.model) ? entry.model : ''} onChange={event => patch({ model: event.currentTarget.value })}>
+          <option value="" disabled>从 {choices.length} 个模型中选择</option>
+          {choices.map(model => <option key={model} value={model}>{model}</option>)}
+        </select></label>)}
         {status && <p class={`stm-api-v5-feedback ${status.error ? 'is-error' : 'is-success'}`}
           role={status.error ? 'alert' : 'status'}>{status.text}</p>}
         {chat && !onSaved && !onStored && <div class="stm-api-v5-divider">

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { CardScan, currentCardScan, installCardScanWatch, loadCardChats, readConversationCounts } from './chatScan';
+import { CardScan, currentCardScan, installCardScanWatch, loadCardChats } from './chatScan';
 
 const host = vi.hoisted(() => ({
   active: null as { avatar: string } | null,
@@ -68,20 +68,15 @@ it('跨分页扫描全部，最多并行两张，失败可单独重试，重扫�
   expect(scan.total(cards[86])).toBe(2);
 });
 
-it('缺 chat_items 仅补读该档，明细复用计数；对话中途变化不冒充精确发言数', async () => {
+it('缺 chat_items 仅补读该档，已有楼数的存档不读正文', async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json([{file_name:'单独.jsonl'}, {file_name:'正常.jsonl',chat_items:1}]))
-    .mockResolvedValueOnce(Response.json([{chat_metadata:{}},{is_user:true,mes:'x',send_date:300}]))
-    .mockResolvedValueOnce(Response.json([{is_user:false,mes:'y'}]));
+    .mockResolvedValueOnce(Response.json([{chat_metadata:{}},{is_user:true,mes:'x',send_date:300}]));
   vi.stubGlobal('fetch', fetch);
   const list = await loadCardChats(cards[0]);
   expect(list.map(c => c.floors)).toEqual([1, 1]);
   expect(fetch).toHaveBeenCalledTimes(2);
-  const signal = new AbortController().signal;
-  expect(await readConversationCounts(cards[0], list, signal, () => {})).toEqual({total:2,sent:1,replies:1,first:300});
-  expect(fetch).toHaveBeenCalledTimes(3);
-  fetch.mockResolvedValueOnce(Response.json([{mes:'y'}]));
-  await expect(readConversationCounts(cards[0], [chat(8)], signal, () => {})).rejects.toThrow();
+  expect(JSON.parse(fetch.mock.calls[1][1].body).file_name).toBe('单独');
 });
 
 it('沿用 243 的两千张卡缓存，未变时零读取，新增、元数据和消息变更只重读五张', async () => {

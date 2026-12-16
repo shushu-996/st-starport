@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, settings, toast, type Any } from '../../st/st';
 import { archiveVersion, presetNames, thumbnailUrl } from '../../tools/cards/cards';
 import { globalValue, heldByCard, presetModel, setCardItem, setGlobalModel, setPresetModel } from '../../tools/env/setup';
-import { currentModel, modelsApply, presetBindsConnection, sameModel, withoutModelGuard, type ModelChoice } from '../../tools/model';
+import { stModelList, currentModel, modelsApply, presetBindsConnection, sameModel, withoutModelGuard, type ModelChoice } from '../../tools/model';
 import { apiLiveTick, apiModelHistory, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, probeChatConfiguration } from '../../tools/studio/apiVault';
 import { getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { MvuApiConfigCard } from '../MvuApiConfigCard';
@@ -45,7 +45,9 @@ function ModelPicker({ target, onClose, onUse, saving }: {
 
   const model = query.trim() || selected;
   const q = query.trim().toLocaleLowerCase();
-  const options = models.filter((id) => id.toLocaleLowerCase().includes(q));
+  const local = !models.length && source !== 'custom' ? stModelList(source).map(o => o.id) : [];
+  const manual = active?.source === source && active.url === live.url ? active.manualModels ?? [] : [];
+  const options = [...new Set([...manual, ...(models.length ? models : local)])].filter((id) => id.toLocaleLowerCase().includes(q));
 
   const selectModel = (id: string) => {
     setSelected(id);
@@ -86,13 +88,6 @@ function ModelPicker({ target, onClose, onUse, saving }: {
 
   function useModel() {
     if (!model || !source) return;
-    // Supply the selected exact ID to the host's model picker if its list is stale.
-    if (models.includes(model)) {
-      const control = document.querySelector(getApiSourceMeta(source).modelSel);
-      if (control instanceof HTMLSelectElement && !Array.from(control.options).some((option) => option.value === model)) {
-        control.add(new Option(model, model));
-      }
-    }
     onUse({ source, model });
   }
 
@@ -125,7 +120,9 @@ function ModelPicker({ target, onClose, onUse, saving }: {
       </label>}
       <ApiSearch value={query} disabled={Boolean(busy) || saving} onChange={(value) => { setQuery(value); setStatus(null); }} placeholder="搜索模型 ID，或直接输入模型…" />
       {model && <div class="stm-api-v5-model-candidate"><small>待使用模型</small> <b>{model}</b></div>}
-      {options.length > 0 && <div class="stm-api-v5-picker-list stm-api-v5-site-models" aria-label="站点返回的模型">
+      {!!manual.length && <small>当前连接的手动模型排在前面。</small>}
+      {!!local.length && <small>酒馆内置模型，实际可用性以测试为准。也可直接手填 ID。</small>}
+      {options.length > 0 && <div class="stm-api-v5-picker-list stm-api-v5-site-models" aria-label={local.length ? '酒馆模型' : '站点返回的模型'}>
         {options.map((id) => <button type="button" class="stm-api-v5-row stm-api-v5-picker-option" key={id}
           aria-pressed={id === selected && !query} disabled={Boolean(busy) || saving}
           onClick={() => selectModel(id)}>{id}</button>)}
@@ -240,7 +237,7 @@ export function ApiModelsPage() {
     </section>}
     {tab === 'mvu' && <MvuApiConfigCard />}
     {target && <ModelPicker key={JSON.stringify([target.kind, target.name, active?.id, active?.secretId, live.source, live.url,
-      live.azureDeployment, live.azureApiVersion, live.workersAccountId])} target={target} saving={saving} onClose={() => setTarget(null)}
+      live.vertexAuth, live.vertexRegion, live.azureDeployment, live.azureApiVersion, live.workersAccountId])} target={target} saving={saving} onClose={() => setTarget(null)}
       onUse={(model) => void assign(target, model)} />}
   </div>;
 }

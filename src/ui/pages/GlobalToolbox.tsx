@@ -1,3 +1,4 @@
+import { isIosTrt } from '../browserFullscreen';
 import { extraKey } from '../../look/themeExtras';
 import { ThemeCssEditor } from './ThemeCssEditor';
 import { autoCheckShop,shopUpdates } from '../../look/shopUpdates';
@@ -2204,7 +2205,9 @@ function LooksPage() {
             {shellOn.value && <CheckRow label={LOOK_COPY.mesLayoutLabel} detail={LOOK_COPY.mesLayoutDesc} checked={mesLayoutOn.value} onChange={setMesLayout} />}
             <CheckRow
               label="轻触正文进入纯享全屏阅读"
-              detail="轻点正文收起浏览器地址栏、顶栏和输入框。再点正文、按返回键或 Esc 全部恢复。"
+              detail={isIosTrt()
+                ? '轻点正文进入全屏。回看时点「上一屏」可避开系统下滑退出手势。滑出全屏后可点「恢复全屏」。'
+                : '轻点正文收起浏览器地址栏、顶栏和输入框。再点正文、按返回键或 Esc 全部恢复。'}
               checked={tapPureReadingOn.value}
               onChange={setTapPureReadingEnabled}
             />
