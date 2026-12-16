@@ -108,6 +108,18 @@ def check_desktop(tab, transitions, photo):
 def check_desktop_shelf(tab, photo):
     grid=tab.locator('.stn-home-grid').first
     count=grid.locator('.stn-hcard').count()
+    def check_captions():
+        assert grid.locator('.stn-hcard-text').evaluate_all("""items=>items.slice(0,8).every(el=>{
+            const css=getComputedStyle(el),cat=getComputedStyle(el,'::after'),box=el.getBoundingClientRect();
+            const center=(box.left+parseFloat(css.paddingLeft)+box.right-parseFloat(css.paddingRight))/2;
+            const edge=el.closest('.stn-hcard').getBoundingClientRect().bottom;
+            return (cat.content==='none'||Math.abs(box.bottom-parseFloat(cat.bottom)-edge)<=1.5) &&
+                [...el.children].filter(child=>child.offsetWidth).every(child=>{
+                    const r=child.getBoundingClientRect();
+                    return Math.abs((r.left+r.right)/2-center)<1 && getComputedStyle(child).textAlign==='center';
+                });
+        })"""), '角色卡文字偏离可用区域中心或芙芙未贴底'
+    check_captions()
     def name_size():
         return grid.locator('.stn-hcard-name').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')
     assert abs(name_size()-default_desktop_menu(tab))<.01
@@ -132,6 +144,7 @@ def check_desktop_shelf(tab, photo):
         tab.evaluate('n=>lab.updateStudioTypo({fontSize:17,menuFontSize:n})',n)
         tab.wait_for_timeout(250)
         sizes=measure()
+        check_captions()
         assert sizes['name']==n and not sizes['clipped'] and sizes['overflow']<=2, sizes
         samples.append(sizes)
     assert samples[1]['date']>samples[0]['date'], samples
@@ -146,6 +159,7 @@ def check_desktop_shelf(tab, photo):
     assert grid.locator('.stn-hcard.selected').count()==1
     assert grid.locator('.stn-hcard-check').evaluate_all("""es=>es.length>0 && es.every(e=>
         getComputedStyle(e).borderRadius!=='50%' && getComputedStyle(e.closest('.stn-hcard').querySelector('img')).filter==='none')""")
+    check_captions()
     tab.screenshot(path=photo('-multi'))
     toggle.click()
     assert not grid.locator('.stn-hcard.selected').count()

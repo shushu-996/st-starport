@@ -468,17 +468,20 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       & .stn-hcard{
         background:var(--page-paper);border:1px solid var(--page-rule);border-radius:12px;
         border-image:var(--page-focus-outline);box-shadow:none;aspect-ratio:.76;
-        --caption:max(54px,calc(var(--page-menu) * 3.35));--sticker:34%;
+        --caption:max(54px,calc(var(--page-menu) * 3.35));--sticker:34%;--action-space:30px;
+        &.managing{--action-space:0px}
+        &:has(.stn-hcard-act-edit){--action-space:61px}
         &.selected{outline:2px dashed var(--page-accent);outline-offset:3px}
       }
       /* Let long titles and metadata take their actual height. The photo
          fills the remaining space without a label covering its lower edge. */
-      & .stn-hcard-hit{display:flex;flex-direction:column;box-sizing:border-box;padding:6px 6px 3px}
+      & .stn-hcard-hit{display:flex;flex-direction:column;box-sizing:border-box;padding:6px 6px 0}
       & .stn-hcard-img{position:static;min-height:0;flex:1;width:100%;height:0;border-radius:8px;object-position:center 21%;transform:none}
       & .stn-hcard-shade{inset:0 auto auto 0;width:53px;height:20px;rotate:-15deg;background:var(--fv-tape) center/contain no-repeat}
       & .stn-hcard-text{
-        position:relative;inset:auto;flex:none;width:100%;min-height:var(--caption);padding:5px 35px 5px 5px;justify-content:center;box-sizing:border-box;
-        background:var(--page-paper);color:var(--page-ink);gap:1px;overflow-wrap:anywhere;
+        position:relative;inset:auto;flex:none;width:100%;min-height:var(--caption);padding:5px calc(5px + var(--action-space)) 5px 5px;
+        justify-content:center;align-items:center;text-align:center;box-sizing:border-box;
+        background:transparent;color:var(--page-ink);gap:1px;overflow-wrap:anywhere;
         & .stn-hcard-name{max-width:100%;text-wrap:balance}
         & :is(.stn-hcard-meta,.stn-hcard-tags){color:var(--page-sub);font-size:var(--page-caption)}
         & .stn-hcard-meta.added{color:var(--page-accent)}
@@ -486,13 +489,17 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       }
       & .stn-hcard-acts{top:auto;bottom:8px;right:6px;gap:2px}
       & .stn-hcard-act{color:var(--page-ink);background:transparent}
-      & .stn-hcard:has(.stn-hcard-act-edit) .stn-hcard-text{padding-right:66px}
-      & .stn-hcard:not(.ff-two-line,.ff-wide-name,:has(.stn-hcard-act-edit,.stn-hcard-pill,.stn-hcard-meta.added)) .stn-hcard-text::after{
-        content:"";width:var(--sticker);height:calc(var(--caption) - 3px);position:absolute;bottom:2px;right:31px;
-        background:var(--desk-sticker,var(--fv-peek)) center bottom/contain no-repeat;pointer-events:none
+      /* Keep the label centered between the left edge and the actual controls.
+         Anchor the artwork to the frame, including its transparent margin. */
+      & .stn-hcard:not(.ff-two-line,.ff-wide-name,:has(.stn-hcard-act-edit,.stn-hcard-pill,.stn-hcard-meta.added)) .stn-hcard-text{
+        padding-right:calc(var(--sticker) + var(--action-space) + 5px);
+        &::after{
+          content:"";width:var(--sticker);height:var(--caption);position:absolute;
+          bottom:-2px;right:calc(var(--action-space) + 1px);
+          background:var(--desk-sticker,var(--fv-peek)) center bottom/contain no-repeat;pointer-events:none
+        }
       }
-      & .stn-hcard:not(.ff-two-line,.ff-wide-name,:has(.stn-hcard-act-edit,.stn-hcard-pill,.stn-hcard-meta.added)) .stn-hcard-text{padding-right:calc(var(--sticker) + 34px)}
-      & .stn-hcard:nth-child(4n+1){--desk-sticker:var(--fv-wait)}
+      & .stn-hcard:nth-child(4n+1){--desk-sticker:var(--fv-shortcat)}
       & .stn-hcard:nth-child(4n+2){--desk-sticker:var(--fv-flower)}
       & .stn-hcard:nth-child(4n+3){--desk-sticker:var(--fv-scope)}
     }
