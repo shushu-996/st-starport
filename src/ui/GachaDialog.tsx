@@ -77,7 +77,62 @@ function TrioCard({
   );
 }
 
+// Keep touch and trackpad panning native. Capture the mouse only after a drag,
+// so a normal press still reaches its original filter button.
+function useFilterRail() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const rail = element;
+    let start: { id: number; x: number; left: number } | undefined;
+    let dragged = false;
+    function down(e: PointerEvent) {
+      dragged = false;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      start = { id: e.pointerId, x: e.clientX, left: rail.scrollLeft };
+    }
+    function move(e: PointerEvent) {
+      if (!start || start.id !== e.pointerId || !(e.buttons & 1)) return;
+      const dx = start.x - e.clientX;
+      if (!dragged) {
+        if (Math.abs(dx) < 5 || rail.scrollWidth <= rail.clientWidth) return;
+        rail.setPointerCapture(e.pointerId);
+        dragged = true;
+      }
+      rail.scrollLeft = start.left - dx;
+    }
+    function stop() { start = undefined; }
+    function click(e: MouseEvent) {
+      if (dragged && e.detail) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      dragged = false;
+    }
+    function wheel(e: WheelEvent) {
+      if (e.ctrlKey || e.shiftKey || e.deltaX || !e.deltaY) return;
+      const before = rail.scrollLeft;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rail.clientWidth : 1;
+      rail.scrollLeft += e.deltaY * unit;
+      if (rail.scrollLeft !== before) e.preventDefault();
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    rail.addEventListener('pointerdown', down, { signal });
+    rail.addEventListener('pointermove', move, { signal });
+    rail.addEventListener('pointerup', stop, { signal });
+    rail.addEventListener('pointercancel', stop, { signal });
+    rail.addEventListener('click', click, { signal, capture: true });
+    rail.addEventListener('wheel', wheel, { signal, passive: false });
+    return () => controller.abort();
+  }, []);
+  return ref;
+}
+
 export default function GachaDialog() {
+  const progressRail = useFilterRail();
+  const folderRail = useFilterRail();
   void charsTick.value;
   void charFoldersTick.value;
 
@@ -232,7 +287,7 @@ export default function GachaDialog() {
 
         <div class="stm-fate-body">
           {/* 第一排：按聊天进度筛选（精准解决屯卡开荒痛点） */}
-          <div class="stm-fate-filter-row" role="group" aria-label="聊天进度">
+          <div ref={progressRail} class="stm-fate-filter-row" role="group" aria-label="聊天进度">
             <button type="button" class={`stm-fate-chip ${statusPool === 'all' ? 'active' : ''}`} onClick={() => setStatusPool('all')}>
               全部 ({statusCounts.all})
             </button>
@@ -254,7 +309,7 @@ export default function GachaDialog() {
           </div>
 
           {/* 第二排：按星航自建角色分类文件夹筛选 */}
-          <div class="stm-fate-filter-row" role="group" aria-label="角色分类">
+          <div ref={folderRail} class="stm-fate-filter-row" role="group" aria-label="角色分类">
             <button type="button" class={`stm-fate-chip subtle ${folderPool === 'ALL' ? 'active' : ''}`} onClick={() => setFolderPool('ALL')}>
               不限分类
             </button>

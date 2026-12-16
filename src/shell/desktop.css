@@ -21,6 +21,20 @@ body.stn-shell:not(.stn-compact) {
   & .stn-left .stn-recent-avatar{width:clamp(36px,2vw,52px);height:auto;aspect-ratio:1}
   & .stn-nav :is(.stn-stat,.stn-gbtn){font-size:var(--desk-tool)}
   & .stn-nav .stn-nav-name{font-size:var(--desk-label)}
+  /* Base spacing on the middle pane after both sidebars have taken their share. */
+  @container (min-width:760px){
+    & .stn-nav .stn-nav-avatar{width:clamp(32px,3.4cqw,46px);height:auto;aspect-ratio:1}
+    & .stn-nav .stn-stat-img{width:clamp(25px,2.8cqw,38px);height:auto;aspect-ratio:1}
+    & .stn-nav .stn-stat{height:calc(var(--stn-nav-h) - 8px);gap:clamp(6px,.65cqw,12px)}
+    & .stn-nav .stn-stat>i:first-child{width:1em;font-size:1em}
+  }
+  @container (min-width:1050px){
+    & .stn-nav :is(.stn-nav-title,.stn-nav-actions,.stn-statusbar){gap:clamp(8px,1cqw,22px)}
+    & .stn-nav .stn-statusbar{max-width:52%}
+    & .stn-nav .stn-stat-text{max-width:clamp(6em,14cqw,20em)}
+    & .stn-nav .stn-nav-who{max-width:min(28cqw,55%)}
+    & .stn-nav .stn-nav-who-text{max-width:100%}
+  }
 
   /* The shelf's title, filters and tools start together even on very wide screens. */
   & .stn-home-gallery {
