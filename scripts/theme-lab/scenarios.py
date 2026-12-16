@@ -118,6 +118,7 @@ def studio_scene(tab,page):
         tab.get_by_role('tab',name='字体排版',exact=True).click()
         tab.get_by_role('button',name='正文加粗：关').click()
         tab.get_by_role('button',name='正文加粗：开').wait_for()
+        tab.locator('.stm-reading-grid').evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
     elif page=='custom-css':
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.locator('.stm-extra-css summary').click()

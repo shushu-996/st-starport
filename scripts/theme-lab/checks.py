@@ -340,6 +340,8 @@ def check_shelf(tab):
       return s.backgroundSize==='100% auto'&&s.display!=='none'&&parseFloat(s.left)>=0&&
         parseFloat(s.left)+parseFloat(s.width)<t.clientWidth-24
     })"""),'书架插画横向裁切或挡住菜单'
+
+def shelf_photos(tab):
     return tab.locator('.stn-hcard-img').evaluate_all("""es=>es.slice(0,4).map(e=>({
       natural:e.naturalWidth,width:e.clientWidth,pixels:Math.ceil(e.clientWidth*devicePixelRatio),sharp:e.src.startsWith('blob:')
     }))""")

@@ -1,6 +1,10 @@
 /* The same component roles with no Fufu images or runtime dependencies. */
 :root {
   --stn-template: paper;
+  /* 可选，分别保留原有快捷入口或楼层排版。 */
+  /* --stn-shortcuts: native; */
+  /* --stn-floor: native; */
+  --stn-menu-default: 16px;
   --stn-scheme: light;
   --stn-paper-color: #fffaf1;
   --stn-paper-ink: #483a30;

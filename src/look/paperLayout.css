@@ -44,6 +44,16 @@
  }
  html[data-stn-template=paper]:not([data-stm-fufu]) body.stn-shell.stn-compact{
   & .ff-picked-tool i{display:none}
+  & .ff-personal-grid .stm-topbar-tile{padding-inline:2px}
+  & .ff-personal-grid .stm-topbar-tile-lbl{font-size:min(var(--page-compact),4.2vw)!important}
+  & .ff-personal-grid .stm-topbar-tile-cnt{font-size:.76em}
+  & .stm-current-acts button:not(.danger){border-radius:0;background:none!important;box-shadow:none!important}
+  & .stm-current-acts{border-block:1px dashed var(--page-dash)}
+  & .stm-current-acts button + button{border-inline-start:1px dashed var(--page-dash)}
+  & .stm-current-home .stm-current-box>:is(.stn-pick,.stm-current-line) + :is(.stn-pick,.stm-current-line){
+   border-top:1px dashed var(--page-dash)
+  }
+
   & .stm-current-bottom nav:has(.ff-anchor)>button[aria-current=page]{
    background:var(--page-tab-mark)!important;color:var(--page-ink)!important;font-weight:600
   }

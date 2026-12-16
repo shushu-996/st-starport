@@ -20,6 +20,20 @@
 - `--stn-search-frame` 和 `--stn-search-lens` 接收图片值。前者随搜索框伸缩，后者固定为 16 像素。
 - 为星港、星航台、星绘、星声、星忆和当前对话分别提供 `--stn-port-icon`、`--stn-hub-icon`、`--stn-paint-icon`、`--stn-voice-icon`、`--stn-memory-icon`、`--stn-chat-icon`。它们接收完整的 CSS background 值。六张配齐后设置 `--stn-native-hub:hidden` 和 `--stn-icon-size:29px`。
 
+## 紧凑布局的通用功能
+
+只要声明纸张模板并启用星港三栏，手机和触控平板就能共用下列行为。新包无需声明芙芙的名字，也不需要随包复制插件样式。
+
+| 位置 | 默认行为 | 主题可以调整的部分 |
+|---|---|---|
+| 左栏 | 头部和底栏贴着可见视口，键盘或地址栏改变高度时，中间内容可滚动。角色书架数量在标题和操作区之间居中。 | 在中间内容区添加横幅，保留底栏安全区和滚动层。 |
+| 左右栏自选 | 左栏大图标与下方纸带互斥。右栏可换入口。通用模板之间共用本机自选记录，单独保留芙芙的旧记录。 | 在根元素声明 `--stn-shortcuts: native` 可保留星港原有入口。 |
+| 楼层信息 | 默认显示楼号、Token 和时间，可另开耗时，缺少用量时以「约」标注估算。显示开关由纸张主题共用，酒馆设置保持独立。 | 已有消息排版时用 `--stn-floor: native` 保留宿主布局和统计。此选项与自选入口互相独立。 |
+| 字体排版 | 菜单字号可单设，清空后跟随正文。正文也未指定时，通用模板菜单默认 16px，芙芙沿用主题字号。说明文字与紧凑操作行按比例缩放。 | 用 `--stn-menu-default` 设置默认值，菜单范围为 12 至 24px。自定义字体选择全局范围时才覆盖菜单字体。 |
+| 书架 | 网格照片按实际宽度和屏幕像素倍率请求清晰图，沿用离屏延迟加载和失败回退。 | 照片比例、取景、角标和装饰仍由主题决定。 |
+
+在 `src/look/paperLayout.ts` 读取模板开关。组件使用 `paperLayout`、`paperStats` 或 `paperShortcuts`。布局和字号规则分别放在 `paperLayout.css`、`paperTypography.css`。颜色、状态、操作和宿主窗口分别查 `paperTemplate.css`、`paperStates.css`、`paperControls.css`、`paperHost.css`。主题专属素材由各包提供。切换主题、取消三栏和跨过断点时都要验证旧状态已退出。
+
 ## 新增页面
 
 优先使用 TitleBar、Section、FoldSection 和 SearchField。自绘组件在实际绘制底板的元素上标记 `data-stn-part`，可选 panel、drawer、menu、rail、titlebar、card。独立搜索框在 input 上标记 search，有图标的外层容器标记 search-box，内部 input 仍标记 search。不要把含其他按钮的整行标成 search-box，也不要把遮罩和图片预览层标成 panel。
@@ -85,7 +99,7 @@
 
 纸张主题的分段栏优先在按钮父级使用 `data-stn-part="segments"`，按钮用 `aria-selected` 或 `aria-pressed` 标出当前项。选中时使用 `--page-tab-mark`。触屏会在点按结束后保留悬停状态，悬停规则的优先级要低于选中规则。快速来回切换时，背景位置和字重应当立即更新。
 
-芙芙从 `--stn-reading-size` 读取手动正文字号，思维链的收起提示和展开内容共用这项设置。菜单优先取 `--stn-menu-size`，清空后跟随正文。图标、说明文字和紧凑导航各自保留大小层级。
+纸张模板从 `--stn-reading-size` 读取手动正文字号，思维链的收起提示和展开内容共用这项设置。菜单优先取 `--stn-menu-size`，清空后跟随正文。图标、说明文字和紧凑导航各自保留大小层级。
 
 ## 换主题前复测
 

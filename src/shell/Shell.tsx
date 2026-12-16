@@ -658,8 +658,8 @@ function DrawerInput({ query, commit }: { query: string; commit: (value: string)
     }} />;
 }
 
-// Preserve the original child structure for other themes. The illustrated
-// drawer needs a scrollable middle when its artwork is taller than the screen.
+// Paper drawers keep the header and footer outside the scrollable middle.
+// Other themes may target the original direct children.
 function LeftBody({ children }: { children: ComponentChildren }) {
   return compact.value && paperLayout.value ? <div class="stn-left-main">{children}</div> : <>{children}</>;
 }

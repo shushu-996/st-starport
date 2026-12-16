@@ -10,7 +10,7 @@ from controls import check_host_dialog, check_picker_gestures, check_large_menu,
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_body_layout, check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
-                    check_palette, check_pressed, check_reading_controls, check_shelf,
+                    check_palette, check_pressed, check_reading_controls, check_shelf, shelf_photos,
                     check_tavern_controls, check_transitions, check_workbench,
                     check_preset_copy, check_save_menu)
 from scenarios import (CHAT, CHILD, DRAW, EXTRA, MEMORY, MODULES, NATIVE_CHAT, SAVES, WORKBENCH, show_scene)
@@ -43,7 +43,9 @@ def run(args):
     host_css = read(FIX/(args.host+'.css.txt')) + read(FIX/'extraSymbols.css.txt')
     if args.icons_public:
         # Supply only the missing host icon classes and solid face, entirely offline.
-        host_css += read(args.icons_public/'css/fontawesome.min.css') + read(args.icons_public/'css/solid.min.css')
+        # Host visibility rules (e.g. hidden message actions) must still win.
+        icons = read(args.icons_public/'css/fontawesome.min.css') + read(args.icons_public/'css/solid.min.css')
+        host_css = icons + host_css + '.fa-solid,.fas{font-family:"Font Awesome 6 Free","StarPort Symbols"}'
     host_html = read(FIX/(args.host+'.html.txt'))
     luker = luker_files(args.luker_public)
     if luker and args.host!='luker':
@@ -146,7 +148,7 @@ def run(args):
                         tab.wait_for_timeout(240)
                         if page=='toast-deck':
                             entry['noticeHost']=show_deck(tab,luker,photo('-stacked') if luker else None)
-                        if page=='shelf' and fufu:
+                        if page=='shelf' and paper:
                             tab.wait_for_function('''()=>[...document.querySelectorAll('.stn-hcard-img')].filter(e=>{
                               const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
@@ -204,6 +206,7 @@ def run(args):
                         if page=='thought-select' and args.transitions:
                             check_picker(tab,paper,not args.mouse)
                         if page=='chat' and args.transitions:
+                            assert not tab.locator('#chat .mes:not([is_system=true]) .mes_ghost:visible').count(), '普通消息露出隐藏标记'
                             check_avatar_quality(tab)
                         if page in MODULES:
                             body=tab.locator('.stn-sheet-body')
@@ -223,6 +226,13 @@ def run(args):
                                 surface='.stn-home-gallery'
                             if surface:
                                 assert tab.locator(surface).first.evaluate('e=>lab.paperSurface(e)'), '底纸与当前主题不一致 '+surface
+                            if page=='shelf':
+                                assert tab.locator('.stn-hcard:visible').count()>0,'书架未加载'
+                                if fufu:
+                                    check_shelf(tab)
+                                entry['photos']=shelf_photos(tab)
+                                if args.transitions:
+                                    entry['imageCache']=check_image_cache(tab)
                             if page=='paragraph-editor':
                                 pane=tab.locator('.stm-para-sheet')
                                 save=pane.get_by_role('button',name='保存修改')
@@ -361,11 +371,6 @@ def run(args):
                                     check_keyboard(tab,w,h)
                             if page=='drawer':
                                 assert tab.locator('.stm-paper-module-art:visible').count()>15,'目录图标缺失'
-                            if page=='shelf':
-                                assert tab.locator('.stn-hcard:visible').count()>0,'书架未加载'
-                                entry['photos']=check_shelf(tab)
-                                if args.transitions:
-                                    entry['imageCache']=check_image_cache(tab)
                             if page=='personas':
                                 assert tab.locator('.st-pw-view-seg:visible,.st-pw-view-seg-btn.active:visible').evaluate_all('''es=>es.every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e).backgroundImage==='none')'''),'衣柜按钮仍有实底'
                             if page=='right':
