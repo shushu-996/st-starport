@@ -69,12 +69,14 @@ run_theme_lab --mobile --host trt --sizes 361x800 --out "$OUT/trt" --pages chat 
 run_theme_lab --mouse --sizes 920x810 1440x900 --out "$OUT/mouse" --pages host-dialog theme-layout thought-select chat right shelf
 ```
 
-检查桌面时看 `mode=desktop`，验证三栏和宿主交互可用、紧凑模板退出。触屏平板与宽屏鼠标使用不同断点。未显式指定 `--mouse` 时按触控测试，`--mobile` 还会启用移动视口。不要把桌面基础截图计成紧凑主题通过。
+普通桌面显示 `mode=desktop`，芙芙桌面显示 `mode=fufu-desktop`。两者都要保留桌面三栏与原生编辑工具栏。芙芙额外检查三栏纸色、头像与消息统计、底栏和输入框。触屏平板与宽屏鼠标使用不同断点。未显式指定 `--mouse` 时按触控测试，`--mobile` 还会启用移动视口。不要把桌面基础截图计成紧凑主题通过。
 
 以下命令复测芙芙专有机制。`--fufu` 仅用于未打包的芙芙 CSS。`--ink` 只切换芙芙预置配色，其他主题应装入各自的浅深色 CSS 或走其实际换色入口。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
+run_theme_lab --mouse --sizes 1520x920 --pages desktop shelf compass rail floor-edit host-dialog --out "$OUT/fufu-desk"
+run_theme_lab --mouse --sizes 1001x650 1180x760 1920x1080 3840x2160 --pages desktop --out "$OUT/fufu-desk-sizes"
 run_theme_lab --out "$OUT/fufu-dark" --mobile --ink twilight --sizes 320x566 430x932 --pages shelf left right chat options extensions rail toast toast-stack toast-deck looks personas drawer
 ```
 

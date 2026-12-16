@@ -1,7 +1,6 @@
 /* Control roles are shared by the inline tools, drawers and portalled editors.
    A link, switch, destructive action or result row is not a secondary button. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --page-dash:var(--stn-action-edge,color-mix(in srgb,var(--page-accent) 46%,transparent));
   --page-quiet:var(--page-field);
   --page-pressed:color-mix(in srgb,var(--page-accent) 4%,transparent);
@@ -160,12 +159,10 @@
    & .stm-gtab-manage-link{min-height:31px}
   }
  }
-}
 
 /* Icon-only commands keep their full hit area. Move the drawing, not the target.
    Selected tabs with text and destructive commands retain separate treatments. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact {
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop) {
   & :is(.stn-scope,.stn-left,.stn-nav-phone,.sp-compass,.stm-home-gallery,#stm_pw_wardrobe_modal,.stm-gtab-drawer,dialog.sp-im-sheet)
    :is(.sp-rail button,.sp-im-btn.icon:not(.danger,.primary,.is-stop),.stm-topbar-tile,.stm-navb-icon-btn,.stm-gtab-mod-chip,.stm-hub-switch-item,.stn-icon-btn,
      .stn-titlebar-btn,.stn-titlebar-x,.stn-titlebar-back,.stm-current-icon,.stn-hcard-act,.stm-icon-32,.stn-iconbtn,
@@ -252,11 +249,9 @@
    & .toast-progress{background:var(--toast-ink)!important;height:2px;opacity:.47}
   }
  }
-}
 
 /* Tavern owns positioning, visibility, scroll and menu events. */
-@media(max-width:1440px){
- html[data-stn-template=paper] body.stn-shell.stn-compact{
+ html[data-stn-template=paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   & :is(#options,#extensionsMenu,#export_format_popup){
    --SmartThemeBlurTintColor:var(--page-base);--SmartThemeBodyColor:var(--page-ink);
    --SmartThemeBorderColor:var(--page-rule);--mainFontFamily:var(--page-type);
@@ -283,12 +278,10 @@
   }
   & #options #option_delete_mes{color:light-dark(#993e46,#ffb6ba)!important;color-scheme:var(--stn-scheme,light)}
  }
-}
 
 /* A group has one paper outline. Folded rows can also appear independently
    as cards, so only the direct children lose their extra frame and tape. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   & [data-stn-part=group]{
    min-width:0;box-sizing:border-box;background:var(--page-paper)!important;
    border:1px solid var(--page-rule)!important;border-image:var(--page-outline)!important;
@@ -376,4 +369,3 @@
    & .stm-fate-chip:focus-visible{outline:1px dashed var(--page-accent);outline-offset:-2px}
   }
  }
-}

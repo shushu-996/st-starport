@@ -32,6 +32,7 @@ import './look/paperStates.css';
 import './look/fufuMotion.css';
 import './look/fufuSoft.css';
 import './look/paperTypography.css';
+import './look/fufuDesktop.css';
 import { LOOK_COPY } from './ui/copy';
 import { installLongTaskLog, slow, withTimeout } from './st/perf';
 import { applyLook, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSurface } from './look/look';

@@ -70,23 +70,45 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  let retry:ReturnType<typeof setTimeout>|undefined;
  function removeFallback(){fallback?.remove();fallback=undefined}
  function missing(){
+  // Published packages declare their bitmaps on :root, but --ff-idle lives
+  // inside the compact media block. The desk reads the original asset.
   return !getComputedStyle(root).getPropertyValue('--fv-hero').trim() ||
-    !getComputedStyle(doc.body).getPropertyValue('--ff-idle').trim();
+    !getComputedStyle(doc.body).getPropertyValue(media.matches?'--ff-idle':'--fv-idle').trim();
  }
  async function restore(){
-  if(!recover||closed||reading||!media.matches||!missing())return;
+  if(!recover||closed||reading||!doc.body.classList.contains('stn-shell')||!missing())return;
   reading=true;
   attempts++;
   const current=revision;
   try{
    const css=await recover();
-   if(!css||current!==revision||closed||!media.matches||!missing())return;
+   if(!css||current!==revision||closed||!doc.body.classList.contains('stn-shell')||!missing())return;
    removeFallback();
    fallback=doc.createElement('style');
    fallback.textContent=css;
    doc.head.insertBefore(fallback,doc.getElementById('custom-style')?.parentElement===doc.head?doc.getElementById('custom-style'):sheet);
   }catch{ /* A host may not have the document ready at startup. */ }
   finally{reading=false;if(!closed)schedule()}
+ }
+ // Older theme packages keep the palette's artwork inside their phone
+ // media queries. Copy only this ink's asset tokens, never mobile selectors.
+ function desktopInk(source:HTMLElement|null|undefined,target:CSSStyleDeclaration){
+  const css=(source as HTMLStyleElement|null)?.sheet;
+  if(!css||css.disabled||!source?.textContent?.includes('--fv-hero:'))return;
+  if(css.media.mediaText&&!doc.defaultView!.matchMedia(css.media.mediaText).matches)return;
+  const selector='html[data-fufu-ink="'+root.dataset.fufuInk+'"]';
+  for(const group of Array.from(css.cssRules)){
+   if(group.type!==CSSRule.MEDIA_RULE)continue;
+   for(const entry of Array.from((group as CSSMediaRule).cssRules)){
+    if(entry.type!==CSSRule.STYLE_RULE)continue;
+    const {selectorText,style}=entry as CSSStyleRule;
+    if(selectorText!==selector)continue;
+    for(const key of Array.from(style)){
+     if(/^--(?:ff-tint-\w+|fv-\w+|fline-\d+)$/.test(key))
+      target.setProperty(key,style.getPropertyValue(key),'important');
+    }
+   }
+  }
  }
  function paint(){
   if(!rule)return;
@@ -98,13 +120,21 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
    adaptTablet(doc.getElementById('custom-style'));
    adaptTablet(fallback);
   }
-  fufuReady.value=mobile&&!missing();
-  if(!mobile)return;
+  const desktop=!media.matches && doc.body.matches('.stn-shell:not(.stn-compact)');
+  const ready=(mobile||desktop) && !missing();
+  doc.body.classList.toggle('stn-paper-desktop',desktop && ready);
+  fufuReady.value=ready;
+  if(!mobile&&!desktop)return;
   if(!fufuReady.peek()){
    if(recover&&!reading&&attempts<delays.length)retry=setTimeout(restore,delays[attempts]);
    return;
   }
   attempts=0;
+  if(desktop){
+   desktopInk(fallback,rule.style);
+   desktopInk(doc.getElementById('custom-style'),rule.style);
+   desktopInk(doc.getElementById('stn-card-look'),rule.style);
+  }
   const values=getComputedStyle(root);
   const choice=root.dataset.fufuPaper||'';
   const keys=values.getPropertyValue('--ff-asset-keys').trim().split(/\s+/);
@@ -172,6 +202,7 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   observer.disconnect();headObserver.disconnect();sourceObserver.disconnect();
   phone.removeEventListener('change',schedule);
   media.removeEventListener('change',changed);doc.removeEventListener('stm-fufu-refresh',refresh);
-  restoreMedia();removeFallback();sheet.remove();fufuReady.value=false;
+  restoreMedia();removeFallback();sheet.remove();
+  doc.body.classList.remove('stn-paper-desktop');fufuReady.value=false;
  };
 }

@@ -110,7 +110,7 @@ export function ShowInChat({ expanded }: { expanded?: boolean }) {
       </summary>
       <div class="stn-show-body">
       <div class="stn-show-block">
-      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{journal ? (fufuReady.value ? '消息下方 · 猫爪旁' : '消息信息栏') : U.showUnderAvatar(phone || ours)}</div>
+      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{journal ? (fufuReady.value ? '猫爪旁的消息信息' : '消息信息栏') : U.showUnderAvatar(phone || ours)}</div>
       <div class="stn-show-list">
         <ShowRow label={U.showFloor} sample={journal ? '第 23 楼' : '#23'} checked={floor} onChange={setFloorOn} />
         {journal && <ShowRow label="发送时间" sample="19:39" checked={timestampsOn()} onChange={setTimestampsOn} />}

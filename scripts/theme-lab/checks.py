@@ -16,7 +16,9 @@ def check_transitions(tab,w,h):
             tab.set_viewport_size({'width':width,'height':height})
             tab.wait_for_timeout(280)
             ready=tab.evaluate('lab.stats()')
-            assert ready==(width<=1440), '切换宽度失败 '+str(width)
+            fufu=tab.evaluate('document.documentElement.hasAttribute("data-stm-fufu")')
+            assert ready==(width<=1440 or fufu), '切换宽度失败 '+str(width)
+            assert tab.evaluate('document.body.classList.contains("stn-paper-desktop")')==(width>1440 and fufu)
             if ready:
                 tab.evaluate('lab.refresh()')
                 assert tab.locator('[data-paper-field=tokens]:visible').count()==1
@@ -462,7 +464,8 @@ def check_tavern_controls(tab,page):
     if page in ('chat-tools','delete-bar'):
         assert el.evaluate("""e=>{
           const form=document.querySelector('#nonQRFormItems');
-          const art=lab.ready()?parseFloat(getComputedStyle(form,'::after').top):0;
+          const desk=document.body.classList.contains('stn-paper-desktop');
+          const art=desk?-43:lab.ready()?parseFloat(getComputedStyle(form,'::after').top):0;
           return e.getBoundingClientRect().bottom<form.getBoundingClientRect().top+art+2
             && e.scrollWidth<=e.clientWidth+1}"""),'底部控件溢出或被芙芙挡住'
 
@@ -612,10 +615,10 @@ def check_pressed(tab,page,photo):
         'mem-people':'.stm-mem-chip.is-char:not(.is-active)','mem-thread':'.stm-mem-mseg button',
         'mem-focus':'.stm-mem-leaf-head','mem-knowing':'.stm-mem-form .stm-mem-mseg button',
         'mem-model':'.mem-model-row','mem-position':'.mem-window .mem-action',
-        'voice':'.sp-v-seg button','gacha':'.stm-mini-seg button','rail':'.sp-rail button[data-entry=regex]',
+        'voice':'.sp-v-seg button,[aria-label=星声配置步骤] button','gacha':'.stm-mini-seg button','rail':'.sp-rail button[data-entry=regex]',
         'drawer':'.stm-gtab-mod-chip:not(.active):not(:disabled)','left':'.stn-recent-row',
         'export-format':'#export_format_popup .export_format','options':'#options .options-content a','extensions':'#extensionsMenu .extension_container>div',
-        'scripts':'.stm-sheet-dock-host button','regex':'.stm-rsp-scope-seg button',
+        'scripts':'.stm-sheet-dock-host button,.stm-scope-tabs button','regex':'.stm-rsp-scope-seg button',
     }.get(page)
     if not target:
         return None

@@ -26,7 +26,8 @@
   & .stm-fufu-zzz i:nth-child(3){animation-delay:-1.2s;margin-bottom:4px}
   & .stm-fufu-zzz i:nth-child(4){animation-delay:-.85s;margin-bottom:6px}
  }
- html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details){
+}
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact.stn-mes-layout,.stn-paper-desktop) #chat .mes details:is([data-stm-fold="fufu"],.ff-feed details.mes_reasoning_details){
   &>summary{display:flex;align-items:center;position:relative;list-style:none}
   &>summary:before{width:37.5px!important;height:25px!important;top:8px!important;left:27px!important}
   & .stm-fold-bar{display:flex!important;align-items:center;flex:1;gap:0!important;min-width:0;font:16px/1.4 var(--ff-hand)!important;color:var(--ff-ink)!important}
@@ -40,7 +41,6 @@
    }
   }
  }
-}
 @keyframes stmFufuDoze{0%,100%{transform:translateY(1px);opacity:.24}45%{transform:translateY(-4px);opacity:1}}
 @media(prefers-reduced-motion:reduce){
  html[data-stm-fufu] body.stn-shell.stn-compact #send_form .stm-fufu-zzz i{animation:none}

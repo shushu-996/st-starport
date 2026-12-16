@@ -23,7 +23,7 @@ function eligible(target: EventTarget | null): target is HTMLSelectElement {
       !target.options.length || !target.isConnected) return false;
   if (target.closest(owned)) return true;
   return document.documentElement.dataset.stnTemplate === 'paper' &&
-    document.body.matches('.stn-shell.stn-compact') && !!target.closest(tavern);
+    document.body.matches('.stn-shell:is(.stn-compact,.stn-paper-desktop)') && !!target.closest(tavern);
 }
 
 // A label can activate its control even if the original click did not

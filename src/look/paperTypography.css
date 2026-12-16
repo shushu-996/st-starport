@@ -1,7 +1,6 @@
 /* Scale labels at their point of use. Icons, card markup and chat chrome
    stay independent of reading typography. Keep the hierarchy in tight rows. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --page-menu:clamp(12px,var(--stn-menu-size,var(--stn-reading-size,var(--stn-menu-default,16px))),24px);
   --page-compact:clamp(12px,calc(var(--page-menu) * .88),18px);
   --page-caption:clamp(12px,calc(var(--page-menu) * .78),16px);
@@ -92,4 +91,3 @@
    max-height:none;line-height:1.35
   }
  }
-}

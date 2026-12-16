@@ -1,7 +1,6 @@
-/* Mobile paper template. Existing packages opt in with --stn-template:paper.
+/* Shared paper template. Existing packages opt in with --stn-template:paper.
    The component hooks stay stable when a module changes its surrounding layout. */
-@media(max-width:1440px){
- html[data-stn-template="paper"] body.stn-shell.stn-compact{
+ html[data-stn-template="paper"] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --page-paper:var(--stn-paper,var(--stn-paper-color,#fffaf5));
   --page-ink:var(--stn-paper-ink,#253f5c);
   --page-accent:var(--stn-tint,var(--page-ink));
@@ -199,10 +198,8 @@
   & .stm-current.is-child .stn-fold-body{border-top:1px dashed var(--page-rule)}
   & .stm-current.is-child .stn-fold-head .stn-setup-acts{margin-inline-start:auto}
  }
-}
 
-@media(max-width:1440px){
- html[data-stn-template="paper"] body.stn-shell.stn-compact{
+ html[data-stn-template="paper"] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   /* Select the part that owns the outline. A mixed toolbar keeps its actions outside. */
   & :is(.stn-scope,.stn-panel,.sp-compass,.stm-rsp-modal,#stm_pw_wardrobe_modal) :is([data-stn-part="search-box"],.stm-current-search,.stm-pquick-search,.stn-ct-quick-search,.stm-studio-search,.mem-find,.stm-catmgr-search,.sp-filter){
    border:none!important;border-radius:24px!important;box-shadow:none!important;
@@ -270,12 +267,10 @@
    & .sp-compass-add-section{border-top:1px dashed var(--page-rule)}
   }
  }
-}
 
 /* The embedded wardrobe has a split toolbar and list. Visually join them
    without moving either element or changing their independent scroll model. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact #stm_pw_wardrobe_modal.stm-embedded-wardrobe{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop) #stm_pw_wardrobe_modal.stm-embedded-wardrobe{
   --pw-mob-border:var(--page-rule);--st-pw-em:var(--page-sub);
   --st-pw-text:var(--page-ink);--st-pw-accent:var(--page-accent);
   --st-pw-dialog-bg:var(--page-base);--pw-quiet-divider:var(--page-rule);
@@ -340,12 +335,10 @@
    & .st-pw-folder-count{background:none!important;border:0!important;color:var(--page-sub)!important}
   }
  }
-}
 
 /* The embedded sorter, stitcher and detached dialogs each own a palette.
    Keep the host's semantic title, secondary and disabled states distinct. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   & :is(.st-ps-window,.st-ps-async-dialog,.st-ps-flat-popover){
    --ps-bg-canvas:var(--page-base)!important;
    --ps-bg-card:var(--page-base)!important;
@@ -470,4 +463,3 @@
   & .st-ps-flat-manage .st-ps-mobile-save-btn:enabled .st-ps-save-svg{display:inline-block}
   & :is(.stm-rsp-row-title,.stm-lib-card-title,.st-pw-item-name,.stm-look-hero-name,.stm-api-v5-info b){color:var(--page-ink)!important}
  }
-}

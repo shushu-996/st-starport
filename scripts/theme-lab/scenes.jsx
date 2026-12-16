@@ -58,7 +58,13 @@ function DrawHost() {
   return <><SheetHost/>{gachaOpen.value&&<GachaDialog/>}</>;
 }
 window.lab = {
-  paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>paperShortcuts.value,
+  toggleFufu(on){
+    if(on)document.documentElement.dataset.stnTemplate='paper';
+    else delete document.documentElement.dataset.stnTemplate;
+    fufuActive.value=on;
+    renderAll();
+  },
+  paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
   ready:()=>fufuReady.value, setPaper:id=>setPaper(document,id,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
   sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo,
   // Compare against this theme's rendered tokens. A solid paper is valid
@@ -140,7 +146,23 @@ window.lab = {
     if(detail==='paint-library'){
       settings().stylePresets={coast:{id:'coast',name:'晨光',source:'custom',tags:['海边'],prefixTags:'sunlight',suffixTags:''}};
     }
-    if(key==='left'){
+    if(detail==='desktop'){
+      const messages=['昨晚海风太大，渡船停在了码头。清晨我去取信，发现信箱里多了一张手绘的小岛地图。','是你说的那座有灯塔的小岛吗？','嗯。沿着海岸一直往北走，路过一片白色的风车，就能看见那座红顶灯塔。地图背面还写着一行小字。','写了什么？','“退潮之后，沿着礁石上的猫爪印走。” 他笑了一下，从口袋里摸出两张船票。“明天一起去看看？”'];
+      const first=document.querySelector('#chat>.mes');
+      c.chat=messages.map((mes,i)=>{
+        const el=i?first.cloneNode(true):first;
+        const name=i%2?c.name1:c.name2;
+        el.setAttribute('mesid',String(i));
+        el.setAttribute('is_user',String(!!(i%2)));
+        el.classList.toggle('last_mes',i===messages.length-1);
+        el.querySelector('.mes_text').textContent=mes;
+        el.querySelector('.name_text').textContent=name;
+        el.querySelector('.avatar img').src=c.getThumbnailUrl('avatar',c.characters[i%2].avatar);
+        if(i)first.parentElement.append(el);
+        return {...c.chat[0],mes,name,is_user:!!(i%2),send_date:'2026-12-09 @19h '+(35+i)+'m 00s',extra:{token_count:Math.ceil(mes.length*1.3)}};
+      });
+    }
+    if(key==='left'||!compact.value){
       recentChats.value=c.characters.map(({name,avatar,chat},i)=>({
         key:'sample'+i,avatar,group:'',fileName:chat+'.jsonl',chatId:chat,name,
         thumb:c.getThumbnailUrl('avatar',avatar),preview:['今天去海边走走吧。','明天见。','窗外的雨刚刚停了。'][i%3],

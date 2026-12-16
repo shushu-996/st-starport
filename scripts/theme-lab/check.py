@@ -5,6 +5,7 @@ from playwright.sync_api import sync_playwright
 
 from notices import luker_files, show_deck, check_deck
 from gallery import write_gallery
+from desktop import check_desktop, check_desktop_shelf
 from shop_test import install_store,show_store,exercise_store
 from controls import check_host_dialog, check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
@@ -121,23 +122,27 @@ def run(args):
                         tab.evaluate(read(HERE/'host.js'),dict(pics=portraits,world=world,flavor=args.host,name=name if label!='native' else '原生',host=host_html if page in CHAT else ''))
                         tab.add_script_tag(content=bundle)
                         tab.evaluate("a=>lab.start(a)",dict(variant=variant if label!='native' else None,theme=label,ink=args.ink))
-                        compact,paper=tab.evaluate('''()=>{
-                          const compact=document.body.classList.contains('stn-compact');
-                          return [compact,compact && document.documentElement.dataset.stnTemplate==='paper'];
-                        }''')
-                        fufu=label=='fufu' and paper
-                        entry['mode']='desktop' if not compact else 'fufu' if fufu else 'paper' if paper else 'base'
+                        compact=tab.evaluate("document.body.classList.contains('stn-compact')")
+                        if label=='fufu':
+                            tab.wait_for_function('lab.ready()')
+                        desk=tab.evaluate("document.body.classList.contains('stn-paper-desktop')")
+                        paper=tab.evaluate('lab.paper()')
+                        fufu=label=='fufu' and compact
+                        entry['mode']='fufu-desktop' if desk else 'desktop' if not compact else 'fufu' if fufu else 'paper' if paper else 'base'
                         if args.require_paper and label!='native':
                             expected=w<=1000 or (not args.mouse and w<=1440)
-                            assert paper==expected,'纸张模板未按指针和视口启用，请检查 --stn-template 和断点'
+                            assert compact==expected and desk==(label=='fufu' and not expected), '桌面 / 紧凑断点异常'
+                            assert paper==(expected or desk), '主题未按约定启用'
                         if paper:
                             assert tab.evaluate("!!getComputedStyle(document.body).getPropertyValue('--page-paper').trim()"),'未加载纸张模板样式'
-                        if fufu:
-                            tab.wait_for_function('lab.ready()')
                         if page in ('left-choices','right-choices') and not tab.evaluate('lab.shortcuts()'):
                             entry['skipped']='当前布局未启用纸张自选'
                             results.append(entry)
                             print(title,'SKIP',entry['skipped'],flush=True)
+                            continue
+                        if page=='desktop' and (compact or not args.mouse):
+                            entry['skipped']='仅检查宽屏鼠标三栏'
+                            results.append(entry)
                             continue
                         if page=='shop-update':
                             install_store(tab)
@@ -157,6 +162,13 @@ def run(args):
                         if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
                         tab.screenshot(path=photo())
+                        if desk and page=='desktop':
+                            entry['desktop']=check_desktop(tab,args.transitions,photo)
+                        if desk and page=='shelf' and args.transitions:
+                            check_desktop_shelf(tab,photo)
+                        if desk and page in MODULES:
+                            assert tab.locator('.stm-atlas-rail button[data-module]').evaluate_all('''buttons=>buttons.length>=12 &&
+                              buttons.every(b=>getComputedStyle(b.querySelector('i')).backgroundImage!=='none')'''), '桌面模块缺少图标'
                         if page in ('paint-model','voice-model') and args.transitions:
                             check_suggestions(tab,page,not args.mouse,photo('-choice'))
                         if page=='typography':
@@ -275,15 +287,15 @@ def run(args):
                                         tab.screenshot(path=photo('-grid'))
                             if page in ('left-choices','right-choices') and args.transitions:
                                 check_shortcuts(tab,page=='left-choices')
-                            if page in ('left','recent'):
+                            if compact and page in ('left','recent'):
                                 check_left(tab,w,h,args.transitions,photo('-keyboard') if args.transitions and page=='left' else None)
-                            if page=='right' and args.transitions:
+                            if compact and page=='right' and args.transitions:
                                 check_large_menu(tab)
                             if page=='chat':
                                 fields=tab.locator('.stn-mes-meta [data-paper-field]:visible')
                                 if tab.evaluate('lab.stats()'):
                                     assert fields.count()==3, '楼层、Token 或时间缺失'
-                                    if args.transitions and not args.mouse:
+                                    if compact and args.transitions and not args.mouse:
                                         check_transitions(tab,w,h)
                                 else:
                                     assert not fields.count(), '未启用纸张统计却出现额外信息'
@@ -333,31 +345,32 @@ def run(args):
                                 }'''),'长标题与卷线相互挤压'
                             if page=='api-mvu':
                                 check_mvu(tab)
-                            if page=='compass':
-                                pin=tab.locator('.sp-pin')
-                                assert pin.evaluate('''e=>getComputedStyle(e,'::before').backgroundImage.includes('image/webp') &&
-                                  getComputedStyle(e.querySelector('.sp-dial')).display==='none' && e.offsetHeight>=44''')
-                                if args.transitions:
-                                    box=pin.bounding_box()
-                                    tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
-                                    tab.mouse.down()
-                                    art="e=>getComputedStyle(e,'::before').backgroundImage"
-                                    docked=pin.evaluate(art)
-                                    tab.mouse.move(w/2,box['y'],steps=4)
-                                    assert pin.evaluate(art)!=docked,'拖出时没有换图'
-                                    tab.mouse.up()
-                                    assert tab.evaluate('lab.drop.x>0 && lab.drop.x<1') and pin.evaluate(art)!=docked
-                                    tab.screenshot(path=photo('-free'))
-                                    box=pin.bounding_box()
-                                    tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
-                                    tab.mouse.down()
-                                    tab.mouse.move(2,box['y']-30,steps=4)
-                                    tab.mouse.up()
-                                    assert tab.evaluate('lab.drop?.left===true && lab.drop.x===undefined') and pin.is_visible(),'拖动未吸附或误开菜单'
-                                    assert pin.evaluate(art)==docked
-                                    tab.screenshot(path=photo('-left'))
-                                pin.click()
-                                tab.locator('.sp-rail').wait_for()
+                        if (fufu or desk) and page=='compass':
+                            pin=tab.locator('.sp-pin')
+                            assert pin.evaluate('''e=>getComputedStyle(e,'::before').backgroundImage.includes('image/webp') &&
+                              getComputedStyle(e.querySelector('.sp-dial')).display==='none' && e.offsetHeight>=44''')
+                            if args.transitions:
+                                box=pin.bounding_box()
+                                tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+                                tab.mouse.down()
+                                art="e=>getComputedStyle(e,'::before').backgroundImage"
+                                docked=pin.evaluate(art)
+                                tab.mouse.move(w/2,box['y'],steps=4)
+                                assert pin.evaluate(art)!=docked,'拖出时没有换图'
+                                tab.mouse.up()
+                                assert tab.evaluate('lab.drop.x>0 && lab.drop.x<1') and pin.evaluate(art)!=docked
+                                tab.screenshot(path=photo('-free'))
+                                box=pin.bounding_box()
+                                tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+                                tab.mouse.down()
+                                tab.mouse.move(2,box['y']-30,steps=4)
+                                tab.mouse.up()
+                                assert tab.evaluate('lab.drop?.left===true && lab.drop.x===undefined') and pin.is_visible(),'拖动未吸附或误开菜单'
+                                assert pin.evaluate(art)==docked
+                                tab.screenshot(path=photo('-left'))
+                            pin.click()
+                            tab.locator('.sp-rail').wait_for()
+                        if fufu:
                             if page=='find':
                                 assert tab.locator('.stm-current-lane>button i:first-child').evaluate_all('''es=>es.length===5 &&
                                   es.every(e=>getComputedStyle(e).backgroundImage!=='none' && getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')''')

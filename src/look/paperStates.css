@@ -1,8 +1,7 @@
 /* Paper selections. Tabs get one short stroke, options an ink frame and
    list rows a check or a title mark. Preserve primary actions, warning ink,
    switch knobs, drag targets and the host's keyboard focus indicators. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --page-tab-mark:var(--stn-mark,linear-gradient(var(--page-accent),var(--page-accent))) center bottom 2px/min(76%,5.5em) 4px no-repeat;
   /* Fallback for the shell’s own tabs. Allow a package to provide a
      painted pill or a wave in place of the default short stroke. */
@@ -319,4 +318,3 @@
    background:var(--page-control)!important;border:1px dashed var(--page-rule);color:var(--page-accent);
   }
  }
-}

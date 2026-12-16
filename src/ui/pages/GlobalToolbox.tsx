@@ -2153,7 +2153,7 @@ function LooksPage() {
               <CheckRow label="暂停大头像" detail={pauseAvatars.value?'当前已暂停':'使用第三方主题时生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
             </section>
-            {fufuReady.value && <label class="stn-frow">
+            {fufuReady.value && compact.value && <label class="stn-frow">
               <span class="stn-frow-k">聊天顶栏排版</span>
               <select class="text_pole stn-select" aria-label="聊天顶栏排版" value={headerLayout.value}
                 onChange={e=>setHeaderLayout(document,e.currentTarget.value)}>
@@ -3310,7 +3310,7 @@ export function GlobalTabs({
                 <div class="stm-rail-group-title">{g.label}</div>
                 {shown.map((t) => (
                   <button
-                    key={t}
+                    key={t} data-module={t}
                     type="button"
                     role="tab"
                     aria-selected={cur === t}

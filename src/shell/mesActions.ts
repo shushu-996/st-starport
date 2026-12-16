@@ -38,8 +38,8 @@ export function setMesLayout(on: boolean): void {
   mesLayoutOn.value = on;
 }
 
-/** 纸张统计依赖紧凑消息排版，离开主题后恢复用户偏好。 */
-const mesLayoutActive = computed(() => paperStats.value || (mesLayoutOn.value && lookShown()));
+/** 紧凑纸张需要手机排版。桌面只挂载统计，保留原来的头像与工具栏。 */
+const mesLayoutActive = computed(() => (compact.value && paperStats.value) || (mesLayoutOn.value && lookShown()));
 /** 现在手机上的消息按工具箱排：三栏、手机布局、沉浸阅读生效 */
 const phoneOn = computed(() => shellOn.value && compact.value && mesLayoutActive.value);
 /** 大头美化模式：开启时统一把楼层/时间归拢到名字下方，并在顶置居左模式下将大头像并入标题行 */
@@ -201,7 +201,7 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
   // 关的时候先放回按钮，再放回头像（头像原来在左箭头前面）
   editInMenu(mes, phone && !last);
   lastRow(mes, phone && last);
-  metaLine(mes, phone || bigMode !== 'off');
+  metaLine(mes, phone || bigMode !== 'off' || (paperStats.peek() && !isSys));
   if (messages && bigMode !== 'off' && mes.hasAttribute('mesid')) {
     const m = messages[Number(mes.getAttribute('mesid'))];
     const stamp = mes.querySelector('.timestamp')?.textContent ?? '';
@@ -278,7 +278,9 @@ export function installMesActions(): void {
   // CSS 只在打开时生效（body.stn-mes-layout）
   mesLayoutActive.subscribe((v) => document.body.classList.toggle('stn-mes-layout', v));
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
-  phoneOn.subscribe(layoutAll);
+  // Desktop keeps the host avatar and toolbar. Restore native metadata
+  // nodes on theme exit even when phoneOn stays false.
+  computed(() => phoneOn.value ? 'compact' : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
   bigAvatarLayoutMode.subscribe(layoutAll);
   portraitDates.subscribe(layoutAll);
   // 新消息、删消息、换聊天：酒馆会往 #chat 里加、删消息，「最后一条」也跟着变。

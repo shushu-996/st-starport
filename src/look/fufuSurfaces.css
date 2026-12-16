@@ -1,7 +1,6 @@
 /* Luker computes --stm-surface-* from its previous UI theme. Keep Fufu's
    paper and ink paired even in sheets portalled directly into body. */
-@media(max-width:1440px){
- html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-compact{
+ html[data-stm-fufu][data-fufu-paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --ff-ink:var(--ff-paper-ink)!important;
   --ink:var(--ff-ink)!important;
   --accent-pen:var(--ff-paper-accent)!important;
@@ -109,7 +108,7 @@
   & .stn-look-orb-item{color:var(--ff-ink)!important}
   & .stn-look-orb-item.on .stn-look-orb-short{color:var(--accent-pen)!important;background:var(--draw-chalk) center bottom/100% 4px no-repeat}
  }
- html[data-stm-fufu][data-fufu-paper][data-fufu-ink="月夜蓝"] body.stn-shell.stn-compact{
+ html[data-stm-fufu][data-fufu-paper][data-fufu-ink="月夜蓝"] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --ff-sheet-color:var(--ff-paper-tone);
   --ff-toggle:var(--accent-pen)!important;
   & .stn-panel.stm-current.is-root:has(.stm-current-home) .stm-current-home .stm-current-hero .stm-current-tags{
@@ -121,7 +120,6 @@
   & :is(.stn-scope,.stn-panel,.stn-asheet,.ff-choices) :is(.stn-btn-primary,button.primary){background-color:var(--ff-button);color:white}
   & .stm-api-v5-live .stm-api-v5-info small{color:var(--ff-muted)!important}
  }
-}
 @media(max-width:1440px){
  html[data-stm-fufu] body.stn-shell.stn-compact .stm-home-gallery .stm-home-title-row h1{font:18px/1.4 var(--ff-hand);color:var(--ff-ink)}
  html[data-stm-fufu] body.stn-shell.stn-compact .stm-home-gallery .stn-home-btn:not(.primary,.danger){font-family:var(--ff-hand);color:var(--ff-ink)}

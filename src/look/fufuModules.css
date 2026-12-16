@@ -1,6 +1,5 @@
 /* Notebook artwork is a theme choice. The shared control roles work without it. */
-@media(max-width:1440px){
- html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --stn-primary-radius:0px;
   --stn-bookmark-content:"";
   --stn-bookmark-gap:21px;
@@ -20,7 +19,7 @@
   & .stm-gtab-drawer[data-journal] :is([data-group=prompt],[data-group=data]) .stm-gtab-cat-title::after{background:var(--ff-heart-rule)}
   /* Module picker, user-configured shortcuts and their editor share the
      same artwork by module id, regardless of ordering or translated label. */
-  & :is(.stm-gtab-drawer[data-journal],.sp-compass){
+  & :is(.stm-gtab-drawer[data-journal],.stm-atlas-rail,.sp-compass){
    & [data-module=cards]{--stn-module-art:var(--fv-frameIcon)}
    & [data-module=personas]{--stn-module-art:var(--fv-i3)}
    & :is([data-module=illust],[data-module=paint]){--stn-module-art:var(--fv-i8)}
@@ -154,10 +153,8 @@
    border-image-repeat:stretch!important;
   }
  }
-}
 
-@media(max-width:1440px){
- html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact #toast-container{
+ html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop) #toast-container{
   /* The sleeper's tail hangs below its paws. Align the visible paws with
      the paper edge, keeping the lowest pixel clear of the first line. */
   & > :is([data-ff-notice],.luker-toast):not(.luker-toast-minimized){
@@ -197,4 +194,3 @@
    & .toast-progress{border-radius:10px;max-width:100%}
   }
  }
-}

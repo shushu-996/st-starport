@@ -4,19 +4,18 @@
    to the original family for bold glyphs outside the small ink subset. */
 @font-face{font-family:FufuCloudInk;src:url("../fonts/FufuCloudASoft.woff2?v=254") format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:FufuCloudInk;src:url("../fonts/FufuCloudInk.woff2") format("woff2");font-weight:600 900;font-display:swap}
-@media(max-width:1440px){
- html[data-stm-fufu] body.stn-shell.stn-compact,
- html[data-stm-fufu] body.stn-shell.stn-compact :is(.stm-left-sidebar,.stm-home-gallery,.stn-nav-phone,.stm-current.is-root,#send_form,#chat){
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop),
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) :is(.stm-left-sidebar,.stm-home-gallery,.stn-nav-phone,.stm-current.is-root,#send_form,#chat){
   --ff-ui-font:var(--stn-ui-family,FufuCloudInk,FufuCloudASoft,"Kaiti SC",KaiTi,STKaiti,"Songti SC",serif);
   --ff-hand:var(--ff-ui-font)!important;
   --pen:var(--ff-hand)!important;
  }
- html[data-stm-fufu] body.stn-shell.stn-compact #sheld :is(#send_textarea,#chat .mes:not(.smallSysMes) :is(.mes_text,.TH-streaming,.mes_reasoning,.custom-stn-think-body)){
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld :is(#send_textarea,#chat .mes:not(.smallSysMes) :is(.mes_text,.TH-streaming,.mes_reasoning,.custom-stn-think-body)){
   --ff-hand:var(--stn-chat-family,var(--ff-ui-font))!important;
   --pen:var(--ff-hand)!important;
   font-family:var(--ff-hand)!important;
  }
- html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat .mes:not(.smallSysMes) details:is(.mes_reasoning_details,.custom-stn-think){
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld #chat .mes:not(.smallSysMes) details:is(.mes_reasoning_details,.custom-stn-think){
   --ff-fold-size:var(--stn-chat-font-size,var(--fufu-text-size,17px));
   &>summary :is(.stm-fold-text,.stm-fold-value,.mes_reasoning_header_title,.custom-stn-think-legacy){
    font-size:var(--ff-fold-size)!important;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;line-height:1.35!important;
@@ -49,13 +48,13 @@
  }
  /* Split the default 10px inset around a classic scrollbar. Explicit
     reading preferences take precedence over these paper defaults. */
- html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat>.mes:not(.smallSysMes)>.mes_block>:where(.mes_text,.TH-streaming){
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld #chat>.mes:not(.smallSysMes)>.mes_block>:where(.mes_text,.TH-streaming){
   padding-left:calc(5px + var(--ff-scroll-shift,0px))!important;
   padding-right:calc(5px - var(--ff-scroll-shift,0px))!important;
  }
  /* Keep the user’s reading controls above the package's font shorthand.
     Never scale the composer, message controls, embedded cards or code. */
- html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat>.mes:not(.smallSysMes)>.mes_block{
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) #sheld #chat>.mes:not(.smallSysMes)>.mes_block{
   &>:is(.mes_text,.TH-streaming),&>.TH-streaming>div{
    -webkit-text-stroke:0!important;font-weight:var(--stn-chat-font-weight,400)!important;
    font-family:var(--ff-hand)!important;
@@ -69,11 +68,10 @@
    font-size:var(--stn-chat-font-size,inherit)!important;line-height:var(--stn-chat-line-height,inherit)!important;
   }
  }
- html[data-stm-fufu] body.stn-shell.stn-compact.stn-mes-layout #chat .ch_name .name_text,
- html[data-stm-fufu] body.stn-shell.stn-compact .stn-nav-phone .stn-nav-who .stn-nav-name{font-synthesis:none}
- html[data-stm-fufu] body.stn-shell.stn-compact dialog.ff-choices[open] :is(button,input,small),
- html[data-stm-fufu] body.stn-shell.stn-compact dialog.ff-choices[open]{font-family:var(--ff-hand)!important}
-}
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop).stn-mes-layout #chat .ch_name .name_text,
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) .stn-nav-phone .stn-nav-who .stn-nav-name{font-synthesis:none}
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) dialog.ff-choices[open] :is(button,input,small),
+ html[data-stm-fufu] body.stn-shell:is(.stn-compact,.stn-paper-desktop) dialog.ff-choices[open]{font-family:var(--ff-hand)!important}
 
 @media(max-width:1440px){
  html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{

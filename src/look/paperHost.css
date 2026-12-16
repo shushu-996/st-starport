@@ -1,7 +1,6 @@
 /* Native Tavern surfaces opened from Starport. Keep portal backdrops, media
    previews, character HTML, and the host's open/closed state untouched. */
-@media(max-width:1440px){
- html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   & :is(#select_chat_popup,#top-settings-holder .drawer-content,#character_popup,#completion_prompt_manager_popup,
     #current_chat_tools_panel,#dialogue_popup,#export_format_popup,.popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container)),.stm-catalog-sheet){
    --SmartThemeQuoteColor:var(--page-accent);--SmartThemeEmColor:var(--page-sub);
@@ -264,4 +263,3 @@
    & .stm-catalog-star.on{color:var(--page-accent)!important}
   }
  }
-}

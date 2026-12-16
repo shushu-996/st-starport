@@ -1,4 +1,5 @@
 import { compactViewport } from '../core/paperViewport';
+import { compact } from '../shell/Shell';
 import { paperLayout } from '../look/paperLayout';
 import { SideChoices } from './SideChoices';
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
@@ -87,7 +88,7 @@ export function Panel() {
   const overlay = isOverlay(top) ? top : undefined;
   const page = overlay ? stack.findLast((p) => !isOverlay(p)) : top;
   const root = !page && !global;
-  const journalRoot = root && paperLayout.value;
+  const journalRoot = root && paperLayout.value && compact.value;
   const body = useRef<HTMLDivElement>(null);
   const mobile = useStudioMobile();
   const scroll = useRef(new Map<CurrentPage | TabId, number>());

@@ -2,7 +2,7 @@ import { batch, computed, signal } from '@preact/signals';
 import { fufuReady } from './fufuPalette';
 import { customPaperLayout } from './storePolicy';
 
-// Package-specific drawings are independent of these compact layout features.
+// Package-specific drawings are independent of the shared controls and layout.
 const shortcuts = signal(true);
 const stats = signal(true);
 export const paperLayout = computed(() => customPaperLayout.value || fufuReady.value);

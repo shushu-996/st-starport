@@ -2,10 +2,10 @@
 import html
 from pathlib import Path
 
-STATES={'':'初始画面','keyboard':'模拟键盘与大字号','pressed':'按住','released':'松手停留','classic':'点按经典版式','single':'顶栏下拉','native-list':'酒馆内的星港下拉',
+STATES={'':'初始画面','list':'列表视图','multi':'多选','dock':'收窄右栏','collapsed':'收起左栏','typing':'输入草稿','warm':'燕麦拿铁','twilight':'暮紫','seasalt':'海盐蓝','keyboard':'模拟键盘与大字号','pressed':'按住','released':'松手停留','classic':'点按经典版式','single':'顶栏下拉','native-list':'酒馆内的星港下拉',
         'font-form':'网络字体','font-large':'长名称与大字号','opened':'预设操作栏','copy':'编辑副本','choice':'搜索候选','mixed':'勾选对照','values':'手输数值','body':'留白与对齐','grid':'标签筛选与画廊','bold':'正文加粗',
         'free':'拖出','left':'左侧吸附','stacked':'通知收起','mini':'最小化','modal':'弹窗内通知','failure':'失败现场'}
-MODES={'fufu':'芙芙纸张','paper':'通用纸张','base':'普通布局','desktop':'桌面布局'}
+MODES={'fufu-desktop':'芙芙桌面三栏','fufu':'芙芙纸张','paper':'通用纸张','base':'普通布局','desktop':'桌面布局'}
 
 
 def write_gallery(out,results):
