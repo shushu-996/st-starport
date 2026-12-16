@@ -159,14 +159,22 @@
    & .stn-recent-name{color:var(--page-accent)!important}
    &.current .stn-recent-name{background:var(--page-highlight);padding-block-end:3px}
   }
+  /* Reuse the shell's inset separator. Drawing a second border on the
+     rounded button itself leaves two lines between adjacent rows. */
+  & .stn-card-section>.stn-navrow + .stn-navrow{margin-block-start:calc(-1 * var(--stnd-s-3))}
+  & :is(.stn-navrow,.stn-pickrow,.stn-folder) + :is(.stn-navrow,.stn-pickrow)::before{
+   display:block;border-top:1px dashed var(--page-dash);pointer-events:none;
+  }
+  & :is(.stn-navrow,.stn-pickrow,.stn-folder) + .stn-folder{border-top:1px dashed var(--page-dash)}
+  & :is(.stn-navrow,.stn-pickrow):hover:not(.is-selected,.on){background:transparent;color:var(--page-accent)}
   /* A selected resource is marked in the current ink, not a success status. */
-  & :is(.stm-api-card,.stm-greet-card,.stm-cover-quick-card,.stm-cover-lib-item,.stm-decor-text-card){
+  & :is(.stm-font-row,.stm-api-card,.stm-greet-card,.stm-cover-quick-card,.stm-cover-lib-item,.stm-decor-text-card){
    background:var(--page-paper)!important;border:1px solid var(--page-rule)!important;
    border-image:var(--page-outline)!important;color:var(--page-ink)!important;box-shadow:none!important;
    transition:none;
    &:is(.is-active,.is-now){
     background:var(--page-wash)!important;border-image:var(--page-focus-outline)!important;
-    & :is(.stm-api-card-main b,.stm-greet-title,.stm-cover-quick-main b,.stm-cover-lib-name){
+    & :is(.stm-font-name,.stm-api-card-main b,.stm-greet-title,.stm-cover-quick-main b,.stm-cover-lib-name){
      background:var(--page-highlight);padding-bottom:3px;color:var(--page-ink);
     }
    }

@@ -111,7 +111,7 @@
    background:var(--ff-page)!important;border:1px solid var(--ff-edge)!important;border-radius:13px!important;
    border-image:var(--stn-frame) 14 / 14px / 0 stretch!important;color:var(--ff-ink)!important;box-shadow:none!important
   }
-  & :is(.sp-v-status>.sp-v-between,.ms-current,.stm-nb-subtabs,.stm-wish-cats,.stm-rsp-ver-top,.stn-ct-card-row,.stn-navrow,.sp-triggers button[role=switch]){
+  & :is(.sp-v-status>.sp-v-between,.ms-current,.stm-nb-subtabs,.stm-wish-cats,.stm-rsp-ver-top,.stn-ct-card-row,.sp-triggers button[role=switch]){
    border-bottom:1px dashed var(--ff-edge)!important}
   & :is(.sp-v-foot,.ms-tools,.mem-rec-row,.mem-quick,.mem-management .mem-list-row,.stm-draw-buttons){
    border-top:1px dashed var(--ff-edge)!important}

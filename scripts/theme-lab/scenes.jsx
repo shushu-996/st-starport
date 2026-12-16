@@ -123,6 +123,7 @@ window.lab = {
     if(document.querySelector('#chat'))installMesActions();
   },
   show(key,detail) {
+    if(detail==='chat-title')c.characters[0].name=c.characters[4].name;
     if(key==='left'){
       recentChats.value=c.characters.map(({name,avatar,chat},i)=>({
         key:'sample'+i,avatar,group:'',fileName:chat+'.jsonl',chatId:chat,name,

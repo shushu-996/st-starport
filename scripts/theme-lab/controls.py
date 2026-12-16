@@ -676,13 +676,22 @@ def check_reading_numbers(tab,preview):
     assert font.input_value()=='27.5'
 
 
-def check_font_cards(tab):
-    cards=tab.locator('.stm-api-vault-grid .stm-api-card')
+def check_font_cards(tab,photo):
+    cards=tab.locator('.stm-font-list .stm-font-row')
     assert cards.count()==3
+    panel=tab.locator('.stm-font-library')
+    assert cards.evaluate_all("""rows=>{
+        const boxes=rows.map(e=>e.getBoundingClientRect());
+        return boxes.every(b=>Math.abs(b.height-boxes[0].height)<1 && Math.abs(b.width-boxes[0].width)<1)
+    }"""),'字体库默认、本地、网络三行大小不一'
+    panel.get_by_role('button',name='网络字体',exact=True).click()
+    assert panel.get_by_role('button',name='添加并启用').is_disabled()
+    tab.screenshot(path=photo('-font-form'))
+    panel.get_by_role('button',name='取消').click()
     for index in [0,1,2,0]:
         card=cards.nth(index)
         if not card.evaluate("e=>e.classList.contains('is-active')"):
-            card.get_by_role('button',name='启用' if index else '切回默认',exact=True).click()
+            card.locator('.stm-font-select').click()
         assert cards.evaluate_all("""(nodes,index)=>nodes.every((node,i)=>{
           const s=getComputedStyle(node);
           const test=document.createElement('div');
@@ -695,6 +704,18 @@ def check_font_cards(tab):
           test.remove();
           return ok && node.classList.contains('is-active')===(i===index);
         })""",index),'字体卡片没有跟随纸面和选中描边'
+    panel.locator('.stm-font-cloud button').first.click()
+    assert cards.count()==4 and cards.nth(1).locator('.stm-font-select').get_attribute('aria-pressed')=='true'
+    assert panel.locator('.stm-font-cloud button').count()==2, '已添加的云字体在列表中重复出现'
+    cards.nth(1).locator('.stm-font-delete').click()
+    assert cards.count()==3 and cards.first.locator('.stm-font-select').get_attribute('aria-pressed')=='true'
+    panel.locator('.stm-font-scope button').last.click()
+    assert panel.locator('.stm-font-scope button[aria-pressed=true]').inner_text()=='全局界面'
+    tab.evaluate('lab.updateStudioTypo({menuFontSize:24})')
+    cards.nth(1).locator('.stm-font-name').evaluate("e=>e.textContent='星港手写字体 · 试阅版 ExtraLongFontName2026'")
+    tab.wait_for_timeout(100)
+    assert panel.evaluate('''e=>[e,...e.querySelectorAll('.stm-font-row,.stm-font-pair,button')].every(n=>n.scrollWidth<=n.clientWidth+1)'''),'大字号下字体库横向溢出'
+    tab.screenshot(path=photo('-font-large'))
 
 
 def check_paper_checkboxes(tab,preview):

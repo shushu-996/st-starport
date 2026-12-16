@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.262.js",
-  "css": "dist/style-3.5.12-test.262.css",
+  "js": "dist/entry-3.5.12-test.263.js",
+  "css": "dist/style-3.5.12-test.263.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.262",
+  "version": "3.5.12-test.263",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "官方 NAI 查额度时，星绘独立密钥或副 API 密钥与酒馆当前完整密钥一致即可走原生代发。隐藏密钥时仍可绑定酒馆当前账号。修复星绘打开「接口与出图」时反复弹出酒馆登录框的问题。额度改为手动查询，生图前后仍会更新。酒馆原生账号可通过原生接口查询，其他站点遇到 HTTP 登录冲突时按发送方式处理，并在额度栏提示失败原因。副 API、星忆、星声和绘图直连使用独立认证时也会避免触发酒馆登录框。芙芙主题默认正文字号改为 17px，保留自定义字号。"
+  "stn_whats_new": "重排自定义字体库，统一字体行和导入按钮。纸张主题的正则等列表改为单道虚线。芙芙左栏图标和底栏收紧，最近对话空间更大。长标题会收起放不下的卷线，避免挤压变形。"
 }

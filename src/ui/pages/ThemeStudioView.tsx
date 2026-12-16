@@ -425,8 +425,30 @@ function ReadingControl({field}: {field: ReadingField}) {
   );
 }
 
+function FontRow({ name, source, active, onSelect, onRemove }: {
+  name: string; source: string; active: boolean; onSelect: () => void; onRemove?: () => void;
+}) {
+  return (
+    <div class={`stm-font-row${active ? ' is-active' : ''}`}>
+      <button type="button" class="stm-font-select" title={name} aria-pressed={active} onClick={() => { if (!active) onSelect(); }}>
+        <span class="stm-font-meta">
+          <b class="stm-font-name">{name}</b>
+          <small>{source}</small>
+        </span>
+        <span class="stm-font-state">{active ? <><i class="fa-solid fa-check" aria-hidden="true" /> 在用</> : '启用'}</span>
+      </button>
+      {onRemove && (
+        <button type="button" class="stm-font-delete" aria-label={`删除字体「${name}」`} onClick={onRemove}>
+          <i class="fa-solid fa-trash-can" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function FontsTypoPanel() {
   const fonts = studioFonts.value;
+  const available = INSTANT_SLICED_FONTS.filter(p => !fonts.some(f => f.id === p.id || f.url === p.url));
   const curFont = activeFontId.value;
   const typo = studioTypo.value;
   const fileRef = useRef<HTMLInputElement>(null);
@@ -607,11 +629,17 @@ export function FontsTypoPanel() {
         </div>
       </Section>
 
-      <Section
-        title="自定义字体库"
-        hint="排版滑块、在线字体与上传的 .ttf / .otf / .woff2 字体文件都会自动同步到酒馆后台（切链接、换设备不丢；若超大字体被反代限额拦截则自动回退保存在当前浏览器）。"
-        actions={
-          <>
+      <Section title="自定义字体库" bookmark>
+        <div class="stm-font-library">
+          <div class="stm-font-pair stm-font-scope" data-stn-part="segments" role="group" aria-label="字体作用范围">
+            {(['chat', 'all'] as const).map(scope => (
+              <button key={scope} type="button" aria-pressed={typo.scope === scope}
+                onClick={() => updateStudioTypo({ scope })}>
+                {scope === 'chat' ? '仅聊天正文' : '全局界面'}
+              </button>
+            ))}
+          </div>
+          <div class="stm-font-pair">
             <input
               ref={fileRef}
               type="file"
@@ -623,117 +651,69 @@ export function FontsTypoPanel() {
                 (e.currentTarget as HTMLInputElement).value = '';
               }}
             />
-            <button type="button" class="stm-ghost-pill" onClick={() => setAddingWeb(!addingWeb)}>
+            <button type="button" class="stm-ghost-pill" aria-expanded={addingWeb} onClick={() => setAddingWeb(!addingWeb)}>
               <i class="fa-solid fa-link" aria-hidden="true" /> 网络字体
             </button>
-            <button type="button" class="stm-ghost-pill primary" onClick={() => fileRef.current?.click()}>
-              <i class="fa-solid fa-upload" aria-hidden="true" /> 导入本地字体
+            <button type="button" class="stm-ghost-pill" onClick={() => fileRef.current?.click()}>
+              <i class="fa-solid fa-upload" aria-hidden="true" /> 导入本地
             </button>
-          </>
-        }
-      >
-        <div class="stm-folder-pills">
-          <button
-            type="button"
-            class={`stm-pill ${typo.scope === 'chat' ? 'active' : ''}`}
-            onClick={() => updateStudioTypo({ scope: 'chat' })}
-          >
-            仅作用于聊天正文
-          </button>
-          <button
-            type="button"
-            class={`stm-pill ${typo.scope === 'all' ? 'active' : ''}`}
-            onClick={() => updateStudioTypo({ scope: 'all' })}
-          >
-            作用于全局界面
-          </button>
-        </div>
-
-        <div class="stm-folder-pills" style={{ marginTop: '8px' }}>
-          <small class="stn-muted" style={{ alignSelf: 'center', marginRight: '4px' }}>分片秒开云字体：</small>
-          {INSTANT_SLICED_FONTS.map((pf) => {
-            const active = fonts.some((f) => f.id === curFont && f.url === pf.url);
-            return (
-              <button
-                key={pf.id}
-                type="button"
-                class={`stm-pill ${active ? 'active' : ''}`}
-                title={pf.desc}
-                onClick={() => void useInstantSlicedFont(pf)}
-              >
-                <i class="fa-solid fa-bolt" aria-hidden="true" /> {pf.name}
-              </button>
-            );
-          })}
-        </div>
-
-        {addingWeb && (
-          <div class="stm-studio-editor-box">
-            <div class="stm-greet-meta-grid">
-              <label class="stn-field">
-                <span class="stn-field-label">显示名称</span>
-                <input class="text_pole" type="text" placeholder="霞鹜文楷" value={webName} onInput={(e) => setWebName((e.currentTarget as HTMLInputElement).value)} />
-              </label>
-              <label class="stn-field">
-                <span class="stn-field-label">CSS font-family 名（若链接为 .css 必填）</span>
-                <input class="text_pole" type="text" placeholder="LXGW WenKai" value={webFam} onInput={(e) => setWebFam((e.currentTarget as HTMLInputElement).value)} />
-              </label>
-            </div>
-            <label class="stn-field">
-              <span class="stn-field-label">字体文件或 CSS 地址 (URL)</span>
-              <input class="text_pole" type="url" placeholder="https://.../result.css 或 .woff2" value={webUrl} onInput={(e) => setWebUrl((e.currentTarget as HTMLInputElement).value)} />
-            </label>
-            <div class="stm-greet-foot">
-              <button type="button" class="stm-ghost-pill" onClick={() => setAddingWeb(false)}>取消</button>
-              <button
-                type="button"
-                class="stn-btn stn-btn-small stn-btn-primary"
-                onClick={async () => {
-                  await addCloudFontUrl(webName, webUrl, webFam);
-                  setWebName('');
-                  setWebUrl('');
-                  setWebFam('');
-                  setAddingWeb(false);
-                }}
-              >
-                添加并启用
-              </button>
-            </div>
           </div>
-        )}
-
-        <div class="stm-api-vault-grid">
-          <div class={`stm-api-card ${!curFont ? 'is-active' : ''}`}>
-            <div class="stm-api-card-main">
-              <b>默认字体（跟随酒馆与当前美化）</b>
-            </div>
-            {curFont && (
-              <button type="button" class="stm-ghost-pill" onClick={() => void selectStudioFont('')}>切回默认</button>
-            )}
-          </div>
-          {fonts.map((f) => {
-            const on = curFont === f.id;
-            return (
-              <div key={f.id} class={`stm-api-card ${on ? 'is-active' : ''}`}>
-                <div class="stm-api-card-main">
-                  <div class="stm-greet-title-row">
-                    <b>{f.name}</b>
-                    <span class="stm-greet-grp">{f.kind === 'local' ? (f.serverPath ? '本地上传 · 已同步后台' : '本地上传 · 仅当前链接') : '在线字体'}</span>
-                  </div>
-                </div>
-                <div class="stm-greet-acts">
-                  {!on && (
-                    <button type="button" class="stm-ghost-pill primary" onClick={() => void selectStudioFont(f.id)}>
-                      启用
-                    </button>
-                  )}
-                  <button type="button" class="stm-ghost-pill danger" onClick={() => void deleteStudioFont(f.id)}>
-                    <i class="fa-solid fa-trash-can" aria-hidden="true" />
-                  </button>
-                </div>
+          {addingWeb && (
+            <div class="stm-studio-editor-box stm-font-web">
+              <div class="stm-font-fields">
+                <label class="stn-field">
+                  <span class="stn-field-label">显示名称</span>
+                  <input class="text_pole" type="text" placeholder="霞鹜文楷" value={webName} onInput={(e) => setWebName((e.currentTarget as HTMLInputElement).value)} />
+                </label>
+                <label class="stn-field">
+                  <span class="stn-field-label">字体族名（CSS 链接需填写）</span>
+                  <input class="text_pole" type="text" placeholder="LXGW WenKai" value={webFam} onInput={(e) => setWebFam((e.currentTarget as HTMLInputElement).value)} />
+                </label>
               </div>
-            );
-          })}
+              <label class="stn-field">
+                <span class="stn-field-label">字体文件或 CSS 地址</span>
+                <input class="text_pole" type="url" placeholder="https://.../result.css 或 .woff2" value={webUrl} onInput={(e) => setWebUrl((e.currentTarget as HTMLInputElement).value)} />
+              </label>
+              <div class="stm-font-pair">
+                <button type="button" class="stm-ghost-pill" onClick={() => setAddingWeb(false)}>取消</button>
+                <button
+                  type="button"
+                  class="stm-ghost-pill"
+                  disabled={!webUrl.trim()}
+                  onClick={async () => {
+                    await addCloudFontUrl(webName, webUrl, webFam);
+                    setWebName('');
+                    setWebUrl('');
+                    setWebFam('');
+                    setAddingWeb(false);
+                  }}
+                >
+                  添加并启用
+                </button>
+              </div>
+            </div>
+          )}
+          <div class="stm-font-list">
+            <FontRow name="默认字体" source="跟随酒馆与主题" active={!curFont} onSelect={() => void selectStudioFont('')} />
+            {fonts.map(f => (
+              <FontRow key={f.id} name={INSTANT_SLICED_FONTS.some(p => p.id === f.id) ? f.name.replace(/（分片秒开）$/, '') : f.name} active={curFont === f.id}
+                source={f.kind === 'local' ? (f.serverPath ? '本地 · 已同步' : '本地 · 仅当前浏览器') : '网络字体'}
+                onSelect={() => void selectStudioFont(f.id)} onRemove={() => void deleteStudioFont(f.id)} />
+            ))}
+          </div>
+          {available.length > 0 && (
+            <div class="stm-font-cloud">
+              <b data-stn-part="group-title">按需加载的云字体</b>
+              {available.map(pf => (
+                <button type="button" key={pf.id} title={pf.desc} onClick={() => void useInstantSlicedFont(pf)}>
+                  <i class="fa-solid fa-bolt" aria-hidden="true" />
+                  <span>{pf.name.replace(/（分片秒开）$/, '')}</span>
+                  <span>启用</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <small class="stn-muted">排版和字体自动同步到酒馆。上传超限时，字体只保存在当前浏览器。</small>
         </div>
       </Section>
     </div>

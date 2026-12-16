@@ -171,8 +171,8 @@ def check_left(tab,w,h,resize):
         assert tab.locator('.stn-left').evaluate("""e=>{
           const v=visualViewport,b=e.getBoundingClientRect(),f=e.querySelector('.stn-left-foot').getBoundingClientRect();
           return e.scrollTop===0&&Math.abs(b.y-v.offsetTop)<1.2&&Math.abs(f.bottom-v.offsetTop-v.height)<1.2
-            &&f.height>=58&&f.bottom<=b.bottom+1&&f.width>=b.width*.92
-            &&Array.from(e.querySelectorAll('.stn-left-foot .stn-foot-btn')).every(n=>n.getBoundingClientRect().height>=34)}"""),'左栏或底部操作脱离可见区域'
+            &&f.height>=53&&f.bottom<=b.bottom+1&&Math.abs(f.width-b.width*.97)<1.2
+            &&Array.from(e.querySelectorAll('.stn-left-foot .stn-foot-btn')).every(n=>n.getBoundingClientRect().height>=39)}"""),'左栏或底部操作脱离可见区域'
     verify()
     if resize:
         try:

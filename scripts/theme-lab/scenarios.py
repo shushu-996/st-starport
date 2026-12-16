@@ -12,11 +12,11 @@ MEMORY = ('mem-start mem-people mem-find mem-knowing mem-tree mem-jump mem-focus
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
 STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
         'voice-model':'voice','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
-        'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex'}
+        'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex','regex-presets':'regex','regex-cards':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
 CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
-CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','reasoning','thinking','host-dialog','catalog','native-preset','native-card',*SAVES]
+CHAT = [*NATIVE_CHAT,'chat','chat-title','compass','rail','rail-edit','options','extensions','typing','waiting','reading','reasoning','thinking','host-dialog','catalog','native-preset','native-card',*SAVES]
 EXTRA = ['shop-update','toast-stack','toast-deck','left-choices','right-choices','shelf','left','recent','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
 
 
@@ -103,7 +103,7 @@ def studio_scene(tab,page):
         tab.evaluate('lab.sampleFonts()')
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.get_by_role('tab',name='字体排版',exact=True).click()
-        tab.locator('.stm-api-vault-grid').first.evaluate("e=>e.scrollIntoView({block:'center'})")
+        tab.locator('.stm-font-library').evaluate("e=>e.closest('section').scrollIntoView({block:'start'})")
     elif page=='typography':
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         tab.get_by_role('tab',name='字体排版',exact=True).click()
@@ -143,6 +143,10 @@ def studio_scene(tab,page):
     elif page=='api-batch':
         tab.locator('.stm-api-v5-library-head [aria-pressed]').first.click()
         tab.locator('.stm-api-v5-row:not(.is-current) .stm-api-v5-row-button').first.click()
+    elif page in ('regex-presets','regex-cards'):
+        label='预设正则' if page=='regex-presets' else '角色卡正则'
+        tab.get_by_role('tab',name=label).click()
+        tab.locator('.stn-navrow + .stn-navrow').first.wait_for()
     elif page=='regex-filter':
         tab.locator('.stm-rsp-grp-trigger').first.click()
     elif page=='persona-filter':

@@ -168,7 +168,7 @@ def run(args):
                                     check_single_picker(tab,anchor,not args.mouse,photo('-single'),layout=True)
                                 check_layout_tabs(tab,not args.mouse,photo('-classic'))
                             if page=='font-library':
-                                check_font_cards(tab)
+                                check_font_cards(tab,photo)
                         if page=='shop-update':
                             exercise_store(tab)
                         if page=="custom-css":
@@ -221,6 +221,14 @@ def run(args):
                                 check_draw(tab,page,args.transitions)
                             if page in CHILD:
                                 check_child(tab,page)
+                            if page in ('regex-presets','regex-cards'):
+                                rows=tab.locator('.stn-navrow + .stn-navrow')
+                                assert rows.count() and rows.evaluate_all('''rows=>rows.every(row=>{
+                                    const line=getComputedStyle(row,'::before');
+                                    return line.display!=='none' && line.borderTopStyle==='dashed' &&
+                                        getComputedStyle(row.previousElementSibling).borderBottomWidth==='0px' &&
+                                        getComputedStyle(row).borderTopWidth==='0px';
+                                })'''),'相邻行之间应仅有一道虚线'
                             if page in ('worlds','presets') or page in WORKBENCH:
                                 check_workbench(tab,page,w)
                             if page=='memory' or page in MEMORY:
@@ -237,6 +245,16 @@ def run(args):
                         if fufu:
                             if page in ('right','left','shelf','chat') and args.transitions:
                                 entry['inks']=check_inks(tab,page)
+                            if page=='chat-title':
+                                chat_title=tab.locator('.stn-nav-phone .stn-nav-title')
+                                assert chat_title.evaluate('''el=>{
+                                    const box=el.getBoundingClientRect(),group=el.querySelector('.stm-chat-id-group').getBoundingClientRect();
+                                    const left=getComputedStyle(el,'::before'),right=getComputedStyle(el,'::after');
+                                    return Math.abs(group.left+group.right-box.left-box.right)<2 &&
+                                        group.width<=box.width+1 && left.backgroundSize===right.backgroundSize &&
+                                        parseFloat(left.width)<=36 && parseFloat(right.width)<=36 &&
+                                        !left.backgroundSize.includes('100% 100%');
+                                }'''),'长标题与卷线相互挤压'
                             if page=='api-mvu':
                                 check_mvu(tab)
                             if page=='compass':

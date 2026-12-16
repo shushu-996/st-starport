@@ -312,21 +312,21 @@
    }
    /* Shorten the artwork itself so the recent list gains usable space. */
    & .stm-left-search-wrap::before{width:106%!important;margin:0 -3%!important}
-   & .stm-master-nav{margin:clamp(4px,.85dvh,9px) 0 1px!important}
-   & .stm-master-shelf-main::before{width:21px;height:20px;translate:0 -1px}
-   & .stm-topbar-bento{row-gap:clamp(4px,.8dvh,8px)!important}
-   & .stm-topbar-tile-ico{height:clamp(40px,min(16.2cqw,7.4dvh),68px)!important}
+   & .stm-master-nav{margin:clamp(2px,.4dvh,5px) 0 0!important}
+   & .stm-master-shelf-main::before{width:19px;height:18px;translate:0 -2px}
+   & .stm-topbar-bento{row-gap:clamp(3px,.55dvh,6px)!important}
+   & .stm-topbar-tile-ico{height:clamp(36px,min(14.6cqw,6.7dvh),61px)!important}
    @media(max-height:710px){
-    & .stm-topbar-tile-ico{height:6.5dvh!important}
+    & .stm-topbar-tile-ico{height:5.9dvh!important}
    }
    & .stn-left-foot{
-    --ff-foot-paper:55px;
+    --ff-foot-paper:50px;
     position:relative!important;bottom:auto!important;flex:none!important;
-    min-height:calc(58px + env(safe-area-inset-bottom,0px));
-    padding:3px 4% calc(16px + env(safe-area-inset-bottom,0px))!important;
+    min-height:calc(53px + env(safe-area-inset-bottom,0px));
+    padding:1px 4% calc(13px + env(safe-area-inset-bottom,0px))!important;
     background:var(--ff-stock),var(--fv-panel) center top/100% var(--ff-foot-paper) no-repeat!important;
     &::before{height:var(--ff-foot-paper)}
-    &::after{top:29px;width:26px;height:26px}
+    &::after{top:26px;width:24px;height:24px}
    }
   }
   & .stn-home-gallery .ff-shelf-foot{background:var(--ff-stock),var(--fv-panel) center top/100% 63px no-repeat!important}
@@ -430,10 +430,22 @@
  }
 }
 
+/* Keep a matching pair of full-size curls or give the title all the room.
+   Each flex slot gets half the space remaining after the name and date. */
+@media(max-width:1440px){
+ html[data-stm-fufu][data-fufu-paper]:not([data-fufu-header="row"],[data-fufu-header="stack"])
+ body.stn-shell.stn-compact #stn-shell-root .stn-nav-phone .stn-nav-title:has(>.stm-chat-id-group){
+  &>.stm-chat-id-group{max-width:100%!important;padding-inline:5px!important;box-sizing:border-box}
+  &::before,&::after{
+   max-width:36px;height:15px;background-size:0 0!important;
+   background-size:round(down,100%,34px) 15px!important;
+  }
+ }
+}
+
 /* Keep tablet artwork at a natural size while letting the shelf use the extra columns. */
 @media(min-width:601px) and (max-width:1440px){
  html[data-stm-fufu][data-fufu-paper]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
-  & .stn-nav-phone .stn-nav-title::before,& .stn-nav-phone .stn-nav-title::after{max-width:120px}
   & .stm-home-gallery.stn-home-gallery .stn-home-grid:not(.list){
    grid-template-columns:repeat(auto-fill,minmax(182px,1fr))!important;gap:16px 12px!important;
    max-width:1160px;margin-inline:auto;

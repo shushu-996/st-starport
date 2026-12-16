@@ -27,7 +27,7 @@
   };
   const c={
     getPresetManager:()=>({getSelectedPresetName:()=>preset.name,
-      getPresetList:()=>({presets:[preset],preset_names:{[preset.name]:0}})}),
+      getPresetList:()=>({presets:[preset,{name:'海边日记'},{name:'雨夜短篇'}],preset_names:{[preset.name]:0,'海边日记':1,'雨夜短篇':2}})}),
     getWorldInfoNames:()=>['海边小镇'],loadWorldInfo:async()=>world,
     extensionSettings:{regex},eventSource:{on:noop,off:noop,emit:noop},eventTypes:{},
     chatCompletionSettings:{...structuredClone(preset),preset_settings_openai:'日常叙事',chat_completion_source:'openai',openai_model:'示例模型'},

@@ -8278,6 +8278,54 @@ html.stm-slider-peeking .stn-panel {
   font-variant-numeric: tabular-nums;
 }
 
+/* Font library: uniform rows and fixed action columns at any panel width. */
+.stm-font-library, .stm-font-list, .stm-font-fields {
+  display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 8px;
+}
+.stm-font-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.stm-font-web .stn-field, .stm-font-web .text_pole { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.stm-font-library { gap: 12px; --font-action: var(--ff-compact, 13px); }
+.stm-font-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stm-font-library button {
+  min-width: 0; color: inherit; background: none; border: 0; font: inherit;
+  font-size: var(--font-action); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.stm-font-library button:focus-visible { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.stm-font-library button:disabled { opacity: .55; cursor: default; }
+.stm-font-library button:hover:not(:disabled) { color: var(--accent); }
+.stm-font-pair > button { padding: 4px; justify-content: center; min-height: 36px; height: auto; white-space: normal; }
+.stm-font-pair > .stm-ghost-pill { border: 1px dashed var(--hair); border-radius: 9px; }
+.stm-font-scope button[aria-pressed=true] { color: var(--accent); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.stm-font-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center;
+  border: 1px solid var(--hair); border-radius: 10px; background: var(--g1); color: var(--t1);
+}
+.stm-font-row.is-active { border-color: var(--accent); background: var(--accent-soft); }
+.stm-font-select {
+  display: grid; grid-template-columns: minmax(0,1fr) 3.6em; align-items: center;
+  padding: 7px 0 7px 12px; gap: 6px; text-align: start; min-height: 60px;
+}
+.stm-font-meta { min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.stm-font-select:only-child { grid-column: 1 / -1; padding-inline-end: 38px; }
+.stm-font-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; width: fit-content; max-width: 100%;
+  font-size: var(--ff-menu, 15px); padding-bottom: 3px;
+}
+.stm-font-meta small { display: block; margin-top: 2px; color: var(--t2); font-size: var(--ff-caption, 12px); }
+.stm-font-state { text-align: center; color: var(--accent); white-space: nowrap; }
+.stm-font-row button.stm-font-delete { width: 38px; height: 40px; padding: 0; color: var(--t3); }
+.stm-font-row button.stm-font-delete:is(:hover,:focus-visible) { color: var(--stnd-danger, #bd4655); }
+.stm-font-cloud > b { display: block; font-size: var(--font-action); margin-bottom: 4px; }
+.stm-font-cloud button {
+  display: flex; align-items: center; text-align: start; width: 100%; min-height: 38px;
+  padding: 6px 10px; gap: 9px; overflow-wrap: anywhere;
+}
+.stm-font-cloud button + button { border-top: 1px dashed var(--page-dash, var(--hair)); }
+.stm-font-cloud button span:last-child { margin-inline-start: auto; flex: none; color: var(--accent); }
+.stm-font-cloud button i { color: var(--accent); font-size: .8em; }
+.stm-font-library > small { line-height: 1.5; }
+
 .stm-slider-grid.stm-reading-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
 }
