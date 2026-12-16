@@ -1,5 +1,6 @@
 import { isSeries } from '../../core/portraitSeries';
-import { effect, signal } from '@preact/signals';
+import { compact } from '../../shell/Shell';
+import { computed, effect, signal } from '@preact/signals';
 import {
   buildMaterialLabCss,
   DEFAULT_MATERIAL_LAB,
@@ -22,6 +23,9 @@ import {
   buildBigAvatarCss,
   buildExternalAvatarAssistCss,
   buildTypographyCss,
+  typographyForLayout,
+  updateLayoutTypography,
+  resetLayoutTypography,
   classifyAvatarFrameMismatch,
   DEFAULT_BIG_AVATAR,
   DEFAULT_TYPOGRAPHY,
@@ -91,6 +95,7 @@ export interface ThemeModRecord {
 export const studioFonts = signal<StoredFontRecord[]>([]);
 export const activeFontId = signal<string>('');
 export const studioTypo = signal<TypographyConfig>({ ...DEFAULT_TYPOGRAPHY });
+export const currentTypography = computed(() => typographyForLayout(studioTypo.value, compact.value));
 import { pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
   const cfg=normalizeBigAvatarConfig(studioBigAvatar.value);
@@ -241,7 +246,7 @@ function applyReadingStyle(): void {
   }
 
   const typoCss = buildTypographyCss({
-    ...studioTypo.value,
+    ...currentTypography.value,
     fontFamily: fontRec ? fontRec.family : '',
   });
   ensureStyleTag('stm-studio-font-style').textContent = `${faceCss}${typoCss}`;
@@ -971,14 +976,14 @@ function previewNextFrame(apply: () => void): void {
 }
 
 export function updateStudioTypo(patch: Partial<TypographyConfig>): void {
-  studioTypo.value = { ...studioTypo.value, ...patch };
+  studioTypo.value = updateLayoutTypography(studioTypo.value, patch, compact.peek());
   previewNextFrame(applyReadingStyle);
   if (typoSaveTimer) window.clearTimeout(typoSaveTimer);
   typoSaveTimer = window.setTimeout(() => { void persistTypoState(); }, 260);
 }
 
 export function resetStudioTypo(): void {
-  studioTypo.value = { ...DEFAULT_TYPOGRAPHY, scope: studioTypo.value.scope };
+  studioTypo.value = resetLayoutTypography(studioTypo.value, compact.peek());
   applyFontsAndTypoToDom();
   void persistTypoState();
 }
@@ -1321,6 +1326,14 @@ export async function installThemeStudioRuntime(): Promise<void> {
     applyFontsAndTypoToDom();
   }
 
+  // The shell owns the breakpoint. Resizing only changes the rendered CSS,
+  // never the saved preference or the sync timestamp.
+  let previousLayout = compact.peek();
+  compact.subscribe(next => {
+    if (next === previousLayout) return;
+    previousLayout = next;
+    previewNextFrame(applyReadingStyle);
+  });
   studioBootReady = true;
   const latestServer = readServerStudioSync();
   if (latestServer && latestServer.updatedAt > lastSyncedStamp) {

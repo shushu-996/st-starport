@@ -5,6 +5,39 @@
   --page-compact:clamp(12px,calc(var(--page-menu) * .88),18px);
   --page-caption:clamp(12px,calc(var(--page-menu) * .78),16px);
   --page-dense:clamp(12px,min(var(--page-compact),4.4vw),17px);
+  /* Desktop components consume these same three levels in the shell, in
+     lists and in the workspace. Keep the tighter caps for touch layouts. */
+  &.stn-paper-desktop{
+   --page-compact:max(12px,calc(var(--page-menu) * .9));
+   --page-caption:max(12px,calc(var(--page-menu) * .82));
+   --desk-label:var(--page-menu);
+   --desk-tool:var(--page-compact);
+   --desk-note:var(--page-caption);
+   & .stn-home-gallery .stn-hcard-name{font-size:var(--page-menu)}
+   & .stn-home-gallery :is(.stn-hcard-aux,.stn-hcard-tag,.stn-hcard-pill,.stn-hcard-note,.stn-hcard-tags,.stn-hcard-meta){
+    font-size:var(--page-caption);line-height:1.35
+   }
+   & .stn-home-gallery .stm-home-head :is(.stn-home-picker-text,.stn-home-btn,.stn-home-select){
+    font-size:var(--page-compact)!important
+   }
+   & .stn-home-gallery .stm-home-head :is(.stn-home-btn,.stn-home-select){min-height:2.25em}
+   & .stn-left .stm-master-shelf-main .stm-left-nav-label{
+    font-size:min(var(--page-menu),calc((var(--stn-L) - 142px) / 5.3))!important
+   }
+   & .stn-left .stm-master-shelf-row .stm-gacha-chip{
+    font-size:min(var(--page-compact),calc((var(--stn-L) - 72px) / 10))!important
+   }
+   & .stn-left .stm-topbar-tile-lbl{
+    font-size:min(var(--page-compact),calc((var(--stn-L) - 54px) / 12))!important
+   }
+   & .stn-left .stm-left-sec-title{font-size:var(--page-menu)!important}
+   & .stn-left .stm-ext-mini-pill{
+    font-size:min(var(--page-compact),max(12px,calc((var(--stn-L) - 115px) / 12)))!important
+   }
+   & .stn-left .stn-left-foot .stn-foot-btn{
+    font-size:min(var(--page-compact),max(12px,calc((var(--stn-L) - 74px) / 12)))!important
+   }
+  }
   & :is(.stn-asheet-items>button,.stn-asheet-items>a,.stn-asheet-title,.stn-asheet-cancel,
    .stn-menu-t,.stn-menu-title,.stn-menu-title>b,.stn-menu-opt,.stm-hub-switch-row b,
    .stm-drawer-title,.stm-masthead-compact,.stn-titlebar-text,.stm-gtabs-track .stm-gtab-item,

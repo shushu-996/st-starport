@@ -16,7 +16,11 @@ export type TextDecoStyle = 'none' | 'marker' | 'dashed' | 'wavy' | 'mist';
 
 export interface TypographyConfig {
   fontSize: number;      // 0 = unset
-  menuFontSize?: number; // Compact paper themes, 0 = follow the reading size
+  menuFontSize?: number; // Paper themes, 0 = follow the reading size
+  // Legacy records supplied one pair to both layouts. Keep that pair for
+  // compact screens and snapshot it for desktop on the first size edit.
+  desktopFontSize?: number;
+  desktopMenuFontSize?: number;
   lineHeight: number;    // 0 = unset, unitless multiplier
   paraGap: number;       // -1 = unset, em
   letterSpacing: number; // -99 = unset, px
@@ -181,6 +185,39 @@ export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
   customQuoteColor: '',
   customEmColor: '',
 };
+
+export function typographyForLayout(cfg: TypographyConfig, compact: boolean): TypographyConfig {
+  if (compact) return cfg;
+  return {
+    ...cfg,
+    fontSize: cfg.desktopFontSize ?? cfg.fontSize,
+    menuFontSize: cfg.desktopMenuFontSize ?? cfg.menuFontSize ?? 0,
+  };
+}
+
+export function updateLayoutTypography(cfg: TypographyConfig, patch: Partial<TypographyConfig>, compact: boolean): TypographyConfig {
+  const { fontSize, menuFontSize, ...shared } = patch;
+  if (fontSize === undefined && menuFontSize === undefined) return { ...cfg, ...shared };
+  const desktop = typographyForLayout(cfg, false);
+  const target = compact ? cfg : desktop;
+  const updated = {
+    fontSize: fontSize ?? target.fontSize,
+    menuFontSize: menuFontSize ?? target.menuFontSize ?? 0,
+  };
+  const wide = compact ? desktop : updated;
+  return {
+    ...cfg, ...shared,
+    ...(compact ? updated : {}),
+    desktopFontSize: wide.fontSize,
+    desktopMenuFontSize: wide.menuFontSize,
+  };
+}
+
+export function resetLayoutTypography(cfg: TypographyConfig, compact: boolean): TypographyConfig {
+  const other = typographyForLayout(cfg, !compact);
+  return updateLayoutTypography({ ...DEFAULT_TYPOGRAPHY, scope: cfg.scope },
+    { fontSize: other.fontSize, menuFontSize: other.menuFontSize }, !compact);
+}
 
 export type BigAvatarMode = Series | 'off' | 'poster' | 'polaroid' | 'side-portrait' | 'banner' | 'top-center' | 'top-left';
 

@@ -5,6 +5,9 @@ import {
   buildBigAvatarCss,
   buildExternalAvatarAssistCss,
   buildTypographyCss,
+  typographyForLayout,
+  updateLayoutTypography,
+  resetLayoutTypography,
   classifyAvatarFrameMismatch,
   DEFAULT_BIG_AVATAR,
   DEFAULT_TYPOGRAPHY,
@@ -19,6 +22,20 @@ import {
   scanCssImages,
   TEXT_STYLE_RECIPES,
 } from './themeCssScan';
+
+describe('layout typography', () => {
+  const legacy = { ...DEFAULT_TYPOGRAPHY, fontSize: 16, menuFontSize: 17.5 };
+  it.each([true, false])('keeps both sizes from a legacy record on the other layout (compact=%s)', compact => {
+    const changed = updateLayoutTypography(legacy, { fontSize: 22, lineHeight: 2 }, compact);
+    expect(typographyForLayout(changed, !compact)).toMatchObject({fontSize: 16, menuFontSize: 17.5, lineHeight: 2});
+    const both = updateLayoutTypography(changed, { menuFontSize: 0 }, !compact);
+    expect(typographyForLayout(both, compact)).toMatchObject({fontSize: 22, menuFontSize: 17.5});
+    expect(typographyForLayout(both, !compact)).toMatchObject({fontSize: 16, menuFontSize: 0});
+    const reset = resetLayoutTypography(both, !compact);
+    expect(typographyForLayout(reset, !compact)).toMatchObject({fontSize: 0, menuFontSize: 0});
+    expect(typographyForLayout(reset, compact)).toMatchObject({fontSize: 22, menuFontSize: 17.5, lineHeight: 0});
+  });
+});
 
 describe('themeCssScan utilities', () => {
   it('scans theme background images while skipping @font-face urls and extracts :root CSS variable labels', () => {

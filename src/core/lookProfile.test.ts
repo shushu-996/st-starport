@@ -207,7 +207,7 @@ describe('Theme Studio cross-link server sync', () => {
         activeFontId: 'zs_wenkai',
         studioTypo: {
           ...DEFAULT_TYPOGRAPHY,
-          fontSize: 18,
+          fontSize: 18, desktopFontSize: 21, desktopMenuFontSize: 23,
           lineHeight: 1.95,
           firstLineIndent: true,
           bodyLeft: 3.5, bodyRight: 0, bodyAlign: 'right',
@@ -248,7 +248,7 @@ describe('Theme Studio cross-link server sync', () => {
     const hydrated = hydrateThemeStudioFromSync([], {}, parsed, 1700000000000);
     expect(hydrated.activeFontId).toBe('zs_wenkai');
     expect(hydrated.fonts.map((f) => f.id)).toEqual(['zs_wenkai']);
-    expect(hydrated.studioTypo.fontSize).toBe(18);
+    expect(hydrated.studioTypo).toMatchObject({fontSize: 18, desktopFontSize: 21, desktopMenuFontSize: 23});
     expect(hydrated.studioTypo.firstLineIndent).toBe(true);
     expect(hydrated.studioTypo).toMatchObject({bodyLeft:3.5,bodyRight:0,bodyAlign:'right'});
     expect(hydrated.studioTypo.customQuoteColor).toBe('#e2a86b');

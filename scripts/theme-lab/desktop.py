@@ -54,11 +54,25 @@ def check_desktop(tab, transitions, photo):
     tab.screenshot(path=photo('-collapsed'))
     tab.locator('button[title=展开侧栏]').click()
     tab.locator('.stn-left').wait_for()
+    tab.evaluate('lab.installThemeStudioRuntime()')
+    def check_sizes(body, menu):
+        tab.wait_for_function('''([body,menu])=>{
+          const px=s=>getComputedStyle(document.querySelector(s)).fontSize;
+          return px('#chat .mes_text')===body+'px' && px('.stm-current-label')===menu+'px';
+        }''',arg=[body,menu])
+    tab.evaluate('lab.updateStudioTypo({fontSize:21,menuFontSize:22})')
+    check_sizes(21,22)
     tab.set_viewport_size({'width':850,'height':820})
     tab.wait_for_function("document.body.matches('.stn-compact:not(.stn-paper-desktop)') && lab.ready()")
     assert tab.locator('.stn-nav-phone').count()==1
+    tab.wait_for_function("getComputedStyle(document.querySelector('#chat .mes_text')).fontSize==='17px'")
+    tab.evaluate('lab.updateStudioTypo({fontSize:16,menuFontSize:18})')
+    tab.wait_for_function("getComputedStyle(document.querySelector('#chat .mes_text')).fontSize==='16px'")
     tab.set_viewport_size(original)
     tab.wait_for_function("document.body.matches('.stn-paper-desktop:not(.stn-compact)')")
+    check_sizes(21,22)
+    tab.evaluate('lab.resetStudioTypo()')
+    check_sizes(20,20)
     tab.wait_for_timeout(200)
     measure()
     assert field.input_value()=='明天出发'
@@ -76,13 +90,38 @@ def check_desktop(tab, transitions, photo):
 def check_desktop_shelf(tab, photo):
     grid=tab.locator('.stn-home-grid').first
     count=grid.locator('.stn-hcard').count()
+    def name_size():
+        return grid.locator('.stn-hcard-name').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')
+    assert name_size()==20
     assert count and grid.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
     tab.get_by_role('button', name='列表视图').click()
     tab.locator('.stn-home-grid.list').first.wait_for()
+    assert name_size()==20
     assert grid.locator('.stn-hcard').count()==count and grid.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
     tab.screenshot(path=photo('-list'))
     tab.get_by_role('button', name='画廊视图').click()
     tab.locator('.stn-home-grid:not(.list)').first.wait_for()
+    def measure():
+        return tab.evaluate("""()=>{
+          const q=s=>document.querySelector(s), px=s=>parseFloat(getComputedStyle(q(s)).fontSize);
+          const clipped=[...document.querySelectorAll('.stm-ext-mini-pill span,.stn-left-foot .stn-foot-btn,.stm-topbar-tile-lbl,.stm-master-shelf-main .stm-left-nav-label')]
+            .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent);
+          return {name:px('.stn-hcard-name'), date:px('.stn-hcard-meta.added'), ribbon:px('.stm-ext-mini-pill span'),
+            foot:px('.stn-left-foot .stn-foot-btn'), clipped, overflow:q('.stn-home-gallery').scrollWidth-q('.stn-home-gallery').clientWidth};
+        }""")
+    samples=[]
+    for n in [16,24]:
+        tab.evaluate('n=>lab.updateStudioTypo({fontSize:17,menuFontSize:n})',n)
+        tab.wait_for_timeout(250)
+        sizes=measure()
+        assert sizes['name']==n and not sizes['clipped'] and sizes['overflow']<=2, sizes
+        samples.append(sizes)
+    assert samples[1]['date']>samples[0]['date'], samples
+    if tab.viewport_size['width']>=1920:
+        assert all(samples[1][k]>samples[0][k] for k in ('ribbon','foot')), samples
+    tab.screenshot(path=photo('-large'))
+    tab.evaluate('lab.resetStudioTypo()')
+    tab.wait_for_timeout(160)
     toggle=tab.locator('.stn-home-manage')
     toggle.click()
     grid.locator('.stn-hcard-hit').first.click()

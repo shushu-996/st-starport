@@ -14,7 +14,7 @@ import {installDrawers} from '../../src/shell/drawers';
 import {installChatSaves} from '../../src/shell/chatSaves';
 import {PureReadingHost} from '../../src/ui/FloorCatalogDialog';
 import {FontsTypoPanel} from '../../src/ui/pages/ThemeStudioView';
-import {activeFontId,studioFonts,resetStudioTypo,updateStudioTypo,installThemeStudioRuntime,updateStudioBigAvatar,studioTypo} from '../../src/tools/studio/themeStudio';
+import {activeFontId,studioFonts,resetStudioTypo,updateStudioTypo,installThemeStudioRuntime,updateStudioBigAvatar,studioTypo,currentTypography} from '../../src/tools/studio/themeStudio';
 import {allItems} from '../../src/core/compass';
 import SheetBody from '../../src/shell/SheetBody';
 import {sharpImage} from '../../src/shell/sharpImg';
@@ -67,7 +67,7 @@ window.lab = {
   },
   paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
   ready:()=>fufuReady.value, setPaper:id=>setPaper(document,id,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
-  sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo,
+  sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo, currentTypography,
   // Compare against this theme's rendered tokens. A solid paper is valid
   // when the author did not supply a texture or a nine-slice border.
   paperSurface(node){

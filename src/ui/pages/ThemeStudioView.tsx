@@ -1,4 +1,5 @@
 import { paperLayout } from '../../look/paperLayout';
+import { compact } from '../../shell/Shell';
 import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
@@ -53,6 +54,7 @@ import {
   studioMaterialLab,
   studioTick,
   studioTypo,
+  currentTypography,
   themeModsMap,
   updateStudioBigAvatar,
   updateStudioMaterialLab,
@@ -392,17 +394,18 @@ function previewBodySize(event: PointerEvent): () => void {
 
 function ReadingControl({field}: {field: ReadingField}) {
   const {label, unit, min, max, rangeMin, rangeMax, step} = readingFields[field];
-  const value = studioTypo.value[field] ?? 0;
+  const layout = compact.value;
+  const value = currentTypography.value[field] ?? 0;
   const automatic = value < min;
   const follow = field === 'menuFontSize' ? '跟随正文' : '跟随主题';
-  const fallback = field === 'fontSize' && fufuReady.value ? '主题 17' : follow;
+  const fallback = field === 'fontSize' && fufuReady.value ? (layout ? '主题 17' : '主题 20') : follow;
   const [draft, setDraft] = useState<string | null>(null);
   const original = useRef(value);
   const stopPreview = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => stopPreview.current?.(), []);
   const invalid = draft !== null && parseReadingValue(field, draft) === undefined;
   function apply(next: number) {
-    if (next !== studioTypo.peek()[field]) updateStudioTypo({[field]: next});
+    if (layout === compact.peek() && next !== currentTypography.peek()[field]) updateStudioTypo({[field]: next});
   }
   function edit(text: string) {
     setDraft(text);
@@ -536,7 +539,7 @@ export function FontsTypoPanel() {
   const fonts = studioFonts.value;
   const available = INSTANT_SLICED_FONTS.filter(p => !fonts.some(f => f.id === p.id || f.url === p.url));
   const curFont = activeFontId.value;
-  const typo = studioTypo.value;
+  const typo = currentTypography.value;
   const fileRef = useRef<HTMLInputElement>(null);
   const [addingWeb, setAddingWeb] = useState(false);
   const [webName, setWebName] = useState('');
@@ -564,9 +567,10 @@ export function FontsTypoPanel() {
     <div class="stm-studio-stack">
       <Section
         title="字号与排版"
-        hint={paperLayout.value
-          ? '点数值可输入小数，拖动正文字号可预览聊天。思维链跟随正文。菜单字号可单独调，清空后跟随正文（最高 24px）。'
-          : '点数值可输入小数，清空后跟随主题。拖动正文字号可预览聊天。'}
+        hint={`正在调整${compact.value ? '手机和平板' : '电脑'}字号，切换布局时自动切换字号。间距等排版设置共用。` +
+          (paperLayout.value
+            ? '思维链跟随正文。菜单字号也控制书架和侧栏，清空后跟随正文（最高 24px）。'
+            : '点数值可输入小数，清空后跟随主题。拖动正文字号可预览聊天。')}
         actions={hasTypoMod ? (
           <button type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>
             <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 恢复默认排版
@@ -575,7 +579,7 @@ export function FontsTypoPanel() {
       >
         <div class="stm-slider-grid stm-reading-grid">
           {(Object.keys(readingFields) as ReadingField[]).map(field =>
-            (field !== 'menuFontSize' || paperLayout.value) && <ReadingControl key={field} field={field}/>
+            (field !== 'menuFontSize' || paperLayout.value) && <ReadingControl key={field + compact.value} field={field}/>
           )}
         </div>
 

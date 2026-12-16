@@ -691,7 +691,7 @@ def check_reading_numbers(tab,preview):
           const req=db.transaction('kv').objectStore('kv').get('stm_studio_typo_v1');
           req.onsuccess=()=>resolve(req.result);req.onerror=reject;
         });
-        return saved?.fontSize===32.25&&saved.lineHeight===2.75&&saved.paraGap===2.35&&saved.letterSpacing===4.5;
+        return (document.body.classList.contains('stn-compact')?saved?.fontSize:saved?.desktopFontSize)===32.25&&saved.lineHeight===2.75&&saved.paraGap===2.35&&saved.letterSpacing===4.5;
       }finally{db.close()}
     }""")
     tab.locator('.stm-reading-grid').evaluate("e=>e.scrollIntoView({block:'center'})")
@@ -726,7 +726,7 @@ def check_reading_numbers(tab,preview):
     assert font.input_value()=='68.5'
     font.fill('')
     font.press('Enter')
-    assert tab.evaluate('lab.studioTypo.value.fontSize===0 && lab.studioTypo.value.paraGap===2.35')
+    assert tab.evaluate('lab.currentTypography.value.fontSize===0 && lab.studioTypo.value.paraGap===2.35')
     fields.last.fill('-0.75')
     fields.last.press('Enter')
     assert tab.evaluate('lab.studioTypo.value.letterSpacing===-0.75')
