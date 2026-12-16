@@ -1,6 +1,6 @@
 export const base='https://raw.githubusercontent.com/shushu-996/starport-themes/main/';
 export const mirror='https://cdn.jsdelivr.net/gh/shushu-996/starport-themes@main/';
-export interface Pack {variant:string;file:string;bytes:number;installed:number;sha256:string;cssSha256:string}
+export interface Pack {version?:string;changelog?:string;previous?:string[];variant:string;file:string;bytes:number;installed:number;sha256:string;cssSha256:string}
 export interface Listing {id:string;name:string;requiresThreeColumns:boolean;previews:string[];variants:Pack[]}
 const safeFile=(s:string,ext:string)=>typeof s==='string' && /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\.[a-z]+$/.test(s) && s.endsWith('.'+ext);
 const maxSize=8*1024*1024;
@@ -12,6 +12,11 @@ export function parseShop(data:unknown):Listing[]{
    typeof t.requiresThreeColumns!=='boolean'||!Array.isArray(t.previews)||t.previews.length>6||!t.previews.every(x=>safeFile(x,'webp'))||
    !Array.isArray(t.variants)||!t.variants.length||t.variants.length>2||new Set(t.variants.map(v=>v.variant)).size!==t.variants.length||
    !t.variants.every(v=>['轻量版','清晰版'].includes(v.variant)&&safeFile(v.file,'stheme')&&[v.sha256,v.cssSha256].every(x=>/^[a-f0-9]{64}$/.test(x))&&[v.bytes,v.installed].every(x=>Number.isSafeInteger(x)&&x>0&&x<=maxSize)))throw Error('主题目录不完整，请稍后刷新');
+  for(const v of t.variants){
+   if((v.version!==undefined&&(typeof v.version!=='string'||!/^\d{1,6}(?:\.\d{1,6}){0,3}$/.test(v.version)))||
+      (v.changelog!==undefined&&(typeof v.changelog!=='string'||v.changelog.length>2000))||
+      (v.previous!==undefined&&(!Array.isArray(v.previous)||v.previous.length>500||!v.previous.every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)))))throw Error('主题版本信息无效');
+  }
   seen.add(t.id);
   return {...t,requiresThreeColumns:t.id==='fufu'||t.requiresThreeColumns};
  });
@@ -34,7 +39,7 @@ async function read(path:string,max:number){
 export async function getShop(){
  return parseShop(JSON.parse(new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),512*1024))));
 }
-async function digest(bytes:Uint8Array){
+export async function digest(bytes:Uint8Array){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes))),x=>x.toString(16).padStart(2,'0')).join('');
 }
 // Font files only. No remote stylesheet, unversioned URL, query or arbitrary CDN path.
@@ -55,4 +60,4 @@ export async function unpackTheme(v:Pack,bytes:Uint8Array){
  if(css.includes('@@asset:')||hasExternalStyle(css)||await digest(new TextEncoder().encode(css))!==v.cssSha256)throw Error('样式校验失败，未安装');
  return css;
 }
-export async function getPackage(v:Pack){return unpackTheme(v,await read(v.file,v.bytes))}
+export async function getPackage(v:Pack){return unpackTheme(v,await read(v.file+'?rev='+v.sha256,v.bytes))}

@@ -173,6 +173,7 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
         if (!d || e.pointerId !== d.id) return;
         const x = e.clientX - d.x, y = e.clientY - d.y;
         if (!d.moved && Math.hypot(x, y) < (e.pointerType === 'touch' ? 12 : 7)) return;
+        if (!d.moved) e.currentTarget.dataset.dragging = 'true';
         d.moved = true;
         const dx = Math.max(d.area.left - d.pin.left, Math.min(x, d.area.right - d.pin.right));
         const dy = Math.max(d.area.top - d.pin.top, Math.min(y, d.area.bottom - d.pin.bottom));
@@ -181,12 +182,14 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
       onLostPointerCapture={e => {
         if (drag.current?.id !== e.pointerId) return;
         drag.current = undefined;
+        delete e.currentTarget.dataset.dragging;
         e.currentTarget.style.translate = '';
       }}
       onPointerUp={e => {
         const d = drag.current;
         if (!d || e.pointerId !== d.id) return;
         drag.current = undefined;
+        delete e.currentTarget.dataset.dragging;
         e.currentTarget.style.translate = '';
         if (d.moved) {
           ignoreClick.current = true;

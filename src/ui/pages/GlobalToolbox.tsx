@@ -1,5 +1,6 @@
 import { extraKey } from '../../look/themeExtras';
 import { ThemeCssEditor } from './ThemeCssEditor';
+import { autoCheckShop,shopUpdates } from '../../look/shopUpdates';
 import { ThemeShop } from './ThemeShop';
 import { openCurrent, resetCurrent } from '../current/navigation';
 import { fufuReady, headerLayout, headerLayouts, setHeaderLayout, paperId,setPaper } from '../../look/fufuPalette';
@@ -1726,6 +1727,8 @@ function LooksPage() {
   const [topTab, setTopTabState] = useState<LooksTopTab>(() => reqTop ?? initRoute.top);
   const [layoutTab, setLayoutTab] = useState('消息外观');
   const [shopOpen,setShopOpen]=useState(false);
+  useEffect(()=>{void autoCheckShop().catch(()=>{/* Offline: manual refresh remains available. */})},[]);
+  const hasShopUpdate=Array.from(shopUpdates.value.values()).some(s=>s.state==='update');
   const [appearance,setAppearance]=useState('大头像');
   void policyTick.value;
   const [styleTab, setStyleTabState] = useState<LooksStyleTab>(initRoute.style);
@@ -1905,7 +1908,7 @@ function LooksPage() {
     <section class="stm-flat-card stm-builtin-looks-card">
       <div class="stm-lib-card-head">
         <h3 class="stm-lib-card-title">{fufuActive.value?'芙芙配色':'主题配色'}</h3>
-        <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店 ›</button>
+        <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
       <BuiltInLooksPicker />
     </section>

@@ -1,0 +1,78 @@
+import {ctx,saveSettings} from '../st/st';
+import {currentAccount,directory,snapshot,supportsNamedThemeQueue} from './lukerThemeBatch';
+import {begin,builtins,fileKey,isTrtHost,normalName} from './trtThemeBatch';
+import {withThemeDeleteLock} from './nativeThemeTrash';
+import {canonical,parseThemeBackup} from './themeBackup';
+import {shopSnapshot} from '../look/shopSnapshot';
+
+// Update only the stylesheet. Never delete/recreate a theme with character bindings.
+export async function replaceShopCss(name:string,expected:string,css:string,guard:()=>void,
+ backup?:{key:string;target:string}){
+ const host=ctx(),store=host.accountStorage,active=host.powerUserSettings?.theme;
+ const changed=()=>Error('主题或账号已变化，请刷新目录后再试。');
+ const locked=await withThemeDeleteLock(async()=>{
+  const trt=isTrtHost()?begin():null;
+  if(!store||!active||!normalName(name)||(!trt&&!supportsNamedThemeQueue()))throw changed();
+  const account=trt?'local':await currentAccount();
+  const key=fileKey(name);
+  const check=()=>{
+   guard();trt?.check();
+   const c=ctx();
+   if(c.accountStorage!==store||c.powerUserSettings?.theme!==active||!!trt!==isTrtHost())throw changed();
+   if(active===name){
+    const live=c.themes?.getActive?.();
+    if(live&&(live.name!==name||live.source==='builtin'))throw changed();
+    const raw=c.powerUserSettings?.custom_css;
+    if(raw&&raw!==expected&&raw!==css)throw Error('酒馆编辑器里还有其他 CSS，请先保存并重新载入主题。');
+   }
+  };
+  async function read(){
+   check();
+   let data:Record<string,unknown>|undefined;
+   if(trt){
+    const live=await trt.read();
+    if(builtins.some(n=>fileKey(n)===key))throw changed();
+    data=live.docs.get(key);
+   }else{
+    await currentAccount(account);
+    const dir=await directory(account);
+    if(!dir.user.has(name)||[...dir.builtin,...dir.user].filter(n=>fileKey(n)===key).length!==1)throw changed();
+    data=(await snapshot(name,account))?.data;
+   }
+   check();
+   if(!data||data.name!==name||typeof data.custom_css!=='string')throw changed();
+   parseThemeBackup({stnDeleted:'theme',at:new Date().toISOString(),items:[{name,data}]});
+   if(!trt)for(const field of ['builtin','_summary','source','builtin_stylesheet'])delete data[field];
+   return data;
+  }
+  let old=await read();
+  if(old.custom_css!==expected)throw changed();
+  if(backup){
+   if(backup.key!==JSON.stringify([trt?'trt':'luker',account,name]))throw changed();
+   const saved=await shopSnapshot(backup.key,{css:expected,at:Date.now(),target:backup.target});
+   if(saved?.css!==expected)throw Error('本机备份失败，未更新');
+   old=await read();
+   if(old.custom_css!==expected)throw changed();
+  }
+  const next={...old,custom_css:css};
+  const body=JSON.stringify(next);
+  if(new TextEncoder().encode(body).length>8*1024*1024)throw Error('主题超过 8 MiB，未保存');
+  check();
+  try{
+   const response=await fetch('/api/themes/save',{method:'POST',headers:host.getRequestHeaders(),body,
+    credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+   if(response.status!==200||response.redirected||(trt&&!(await response.json())?.ok))throw changed();
+   if(canonical(await read())!==canonical(next))throw changed();
+  }catch{throw Error('无法核实保存结果，请刷新目录核对后再试。')}
+  if(active===name){
+   const power=ctx().powerUserSettings!;
+   power.custom_css=css;
+   const sheet=document.getElementById('custom-style');
+   if(sheet)sheet.textContent=css;
+   const editor=document.querySelector<HTMLTextAreaElement>('#custom_css');
+   if(editor&&editor.value===expected)editor.value=css;
+   saveSettings();
+  }
+ });
+ if(!locked)throw Error('正在整理主题，请稍后重试。');
+}

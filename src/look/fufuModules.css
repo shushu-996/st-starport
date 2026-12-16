@@ -64,8 +64,16 @@
    display:block;width:30px;height:30px;opacity:1!important;background:var(--fv-book) center/contain no-repeat;
    &::before{content:none!important}
   }
-  /* Keep the shell's original drag target and menu. The kitten faces
-     forward on either edge, so the compass needle never flips. */
+  & .stn-nav-phone:has(.stm-chat-id-group)::after{
+   background:linear-gradient(color-mix(in srgb,var(--ff-paper-ink) 17%,transparent),color-mix(in srgb,var(--ff-paper-ink) 7%,transparent) 55%,transparent)!important
+  }
+  & .sp-compass{--sp-hit:52px}
+  /* Only mirror the peeking pose. The free compass always faces forward. */
+  & .sp-compass:not(.is-free) .sp-pin:not([data-dragging])::before{
+   background:url("./fufuPeek.webp") center/auto 104% no-repeat;
+   background-position:calc(100% + var(--sp-hit) * .12) top;
+  }
+  & .sp-compass.is-left .sp-pin:not([data-dragging])::before{transform:scaleX(-1)}
   & .sp-compass .sp-pin{
    background:none!important;box-shadow:none!important;
    & .sp-dial{display:none}

@@ -1,4 +1,5 @@
 import {installThemeExtras} from '../../src/look/themeExtras';
+import {useState} from 'preact/hooks';
 import {render} from 'preact';
 import {installStarSelect} from '../../src/ui/StarSelect';
 import {SheetHost} from '../../src/shell/Sheet';
@@ -43,6 +44,10 @@ lookOn.value=false;
 settings().shellEnabled=shellOn.value=shellActive.value=true;
 settings().showBird=false;
 configureViews({openInDock:v=>window.dock=v,beforeSheet:()=>{}});
+function LabCompass(){
+ const [prefs,set]=useState({enabled:true,left:false,y:.52,items:['hub','regex','presets','models','worlds','looks','scripts','plugins']});
+ return <Compass shell prefs={prefs} onChange={v=>{window.lab.drop=v;set({...prefs,...v})}} onOpen={()=>{}}/>;
+}
 function DrawHost() {
   return <><SheetHost/>{gachaOpen.value&&<GachaDialog/>}</>;
 }
@@ -67,6 +72,10 @@ window.lab = {
     const fufu=theme==='fufu';
     style.textContent=fufu?compactFufu(css):css;
     c.powerUserSettings.custom_css=style.textContent;
+    if(fufu&&variant){
+      const {cssHash}=await import('../../src/look/shopUpdates');
+      if(await cssHash('fufu',style.textContent)!==variant.cssSha256)throw Error('安装版哈希不同');
+    }
     const paper=fufu||getComputedStyle(document.documentElement).getPropertyValue('--stn-template').trim()==='paper';
     if(paper)document.documentElement.dataset.stnTemplate='paper';
     function layout(){
@@ -146,7 +155,7 @@ window.lab = {
     panelOpen.value=key==='right';
     if(tools){
       setNavOpen(key==='left');
-      render(<><Shell/><PureReadingHost/>{draw&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<Compass shell prefs={{enabled:true,left:false,y:.52,items:['hub','regex','presets','models','worlds','looks','scripts','plugins']}} onChange={v=>window.lab.drop=v} onOpen={()=>{}}/>}</>,root);
+      render(<><Shell/><PureReadingHost/>{draw&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<LabCompass/>}</>,root);
       renderAll();
     } else {
       setGlobalTab(key);

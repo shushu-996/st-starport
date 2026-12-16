@@ -3,6 +3,7 @@ import argparse, base64, html, json, re, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+from shop_test import install_store,show_store,exercise_store
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
@@ -95,7 +96,12 @@ def run(args):
                         tab.evaluate("a=>lab.start(a)",dict(variant=variant if label!='native' else None,theme=label,ink=args.ink))
                         if label=='fufu' and tab.evaluate("document.body.classList.contains('stn-compact')"):
                             tab.wait_for_function('lab.ready()')
-                        show_scene(tab,page,args.host)
+                        if page=='shop-update':
+                            install_store(tab)
+                            show_scene(tab,'looks',args.host)
+                            show_store(tab)
+                        else:
+                            show_scene(tab,page,args.host)
                         tab.wait_for_timeout(240)
                         if page=='shelf' and label=='fufu' and tab.evaluate('lab.ready()'):
                             tab.wait_for_function('''()=>[...document.querySelectorAll('.stn-hcard-img')].filter(e=>{
@@ -103,6 +109,8 @@ def run(args):
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
                         tab.evaluate('document.fonts.ready')
                         tab.screenshot(path=out/(title+'.png'))
+                        if page=='shop-update':
+                            exercise_store(tab)
                         if page=="custom-css":
                             check_css_editor(tab)
                         if page=="toast-stack" and label=="fufu" and tab.evaluate("lab.ready()"):
@@ -142,9 +150,21 @@ def run(args):
                                     box=pin.bounding_box()
                                     tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
                                     tab.mouse.down()
+                                    art="e=>getComputedStyle(e,'::before').backgroundImage"
+                                    docked=pin.evaluate(art)
+                                    tab.mouse.move(w/2,box['y'],steps=4)
+                                    assert pin.evaluate(art)!=docked,'拖出时没有换图'
+                                    tab.mouse.up()
+                                    assert tab.evaluate('lab.drop.x>0 && lab.drop.x<1') and pin.evaluate(art)!=docked
+                                    tab.screenshot(path=out/(title+'-free.png'))
+                                    box=pin.bounding_box()
+                                    tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+                                    tab.mouse.down()
                                     tab.mouse.move(2,box['y']-30,steps=4)
                                     tab.mouse.up()
                                     assert tab.evaluate('lab.drop?.left===true && lab.drop.x===undefined') and pin.is_visible(),'拖动未吸附或误开菜单'
+                                    assert pin.evaluate(art)==docked
+                                    tab.screenshot(path=out/(title+'-left.png'))
                                 pin.click()
                                 tab.locator('.sp-rail').wait_for()
                             if page=='find':

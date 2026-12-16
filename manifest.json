@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.11-test.252.js",
-  "css": "dist/style-3.5.11-test.252.css",
+  "js": "dist/entry-3.5.11-test.253.js",
+  "css": "dist/style-3.5.11-test.253.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.11-test.252",
+  "version": "3.5.11-test.253",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题美化的样式调整新增自定义 CSS，可按主题保存、暂停和恢复。酒馆通知条轮换四只书架芙芙。"
+  "stn_whats_new": "主题商店新增更新提醒、日志和可选本机备份回退。芙芙罗盘贴边探头、拖出换姿势，修复燕麦拿铁顶栏泛绿。"
 }

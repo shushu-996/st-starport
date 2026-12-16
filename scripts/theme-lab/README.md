@@ -36,7 +36,7 @@ python scripts/theme-lab/check.py --dist "$OUT/build" --theme scripts/theme-lab/
 
 ## 3. 逐页验收
 
-默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 108 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
+默认运行 16 个星航台模块，并打开星忆各分区、模块弹窗、书架、抽卡与配套、左右栏、聊天工具和存档管理等状态。Luker 快照有 109 个场景，TRT 快照缺少合并和当前聊天工具，跳过这两项。--pages 可指定子集。--theme 可用本地 CSS 或与 catalog.json 同目录结构的 .stheme。后者用生产 unpackTheme 校验并解包。--fufu 仅用于尚未打包的芙芙 CSS，--ink 仅切换芙芙配色。--portraits 可传仅含已获授权样例 WebP 的目录。
 
 ```bash
 THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
@@ -87,3 +87,9 @@ python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out 
 2. 新主题在本地主题仓库用「新主题打包.py」生成，参数为标识、名称、--mini、可选 --clear、--preview 和需要三栏时的 --three。这个命令会写 catalog.json，先在测试副本执行，已有名称不会覆盖。按客户端限制检查安装体积、预览、素材内嵌和校验值。
 3. 使用生成后的真实包再跑以上检查。在测试酒馆确认目录刷新能发现新主题，展开才加载预览，确认才下载，安装、切换与重启均可用。发布授权按当前任务核对。
 4. 交接写清分支与提交、主题与插件版本、对照页入口、测试范围、模拟与实机边界、尚未验证的情况，以及是否需要重新下载。留下可执行脚本，便于下一位 AI 用同一条命令复测。
+
+### 主题包更新验证
+
+运行 `--pages shop-update compass chat --transitions`。商店场景使用离线模拟账号与临时主题，测试入口红点、日志、勾选备份更新、回退和不勾选更新。罗盘场景检查从右侧拖出、松手、吸附左侧和点击展开。聊天页轮换十二种纸色，检查标题墨色和撕纸边渐变。
+
+发布新主题包时，保留 catalog.json 中的 id、name 和 variant。每种规格分别重新计算 bytes、installed、sha256 与 cssSha256。将旧版 cssSha256 追加到对应规格的 previous 字符串数组，保留更早的记录。每个规格的 version 使用递增的数字版本号，例如 1.1.0，changelog 用纯文本写更新说明。包文件与目录一起发布。商店根据解包后的 CSS 校验值识别更新，单改版本号或重新压缩不会触发更新。旧目录缺省这些字段仍可使用。

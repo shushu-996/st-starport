@@ -116,7 +116,7 @@ export async function readThemeBackup(file: string): Promise<ThemeBackup> {
 }
 
 // Rust settings serialization may reorder object fields, but never accept dropped values or modified CSS.
-function canonical(v: unknown): string {
+export function canonical(v: unknown): string {
   return JSON.stringify(v, (_, x) => object(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 }
 

@@ -176,6 +176,15 @@ def check_inks(tab,page):
           ctx.fillStyle=style.color;
           const actual=ctx.fillStyle;
           ctx.fillStyle=style.getPropertyValue('--ff-paper-ink').trim();
+          if(e.closest('.stn-nav-phone')){
+            const edge=getComputedStyle(e.closest('.stn-nav-phone'),'::after').backgroundImage;
+            const probe=document.createElement('div');
+            probe.style.backgroundImage='linear-gradient(color-mix(in srgb,'+ctx.fillStyle+' 17%,transparent),color-mix(in srgb,'+ctx.fillStyle+' 7%,transparent) 55%,transparent)';
+            document.body.append(probe);
+            const expected=getComputedStyle(probe).backgroundImage;
+            probe.remove();
+            if(edge!==expected)throw Error(id+' 撕纸边颜色异常 '+edge);
+          }
           colors.push([id,actual,ctx.fillStyle]);
         }
       }finally{lab.setPaper(before)}

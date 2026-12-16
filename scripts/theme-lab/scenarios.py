@@ -17,7 +17,7 @@ WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'world
 CHILD = ['find','dependencies','remarks','card-world','persona-menu','usage','rotation']
 NATIVE_CHAT = ['history','floor-edit','delete-bar','chat-tools','commands']
 CHAT = [*NATIVE_CHAT,'chat','compass','rail','rail-edit','options','extensions','typing','waiting','reading','catalog','native-preset','native-card',*SAVES]
-EXTRA = ['toast-stack','left-choices','right-choices','shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
+EXTRA = ['shop-update','toast-stack','left-choices','right-choices','shelf','left','right','toast','drawer',*CHAT,*DRAW,*CHILD,*WORKBENCH,*MEMORY,*STUDIO]
 
 
 def memory_scene(tab,page):
