@@ -16,6 +16,7 @@ export interface ScannedDecorText {
 export type TextDecoStyle = 'none' | 'marker' | 'dashed' | 'wavy' | 'mist';
 
 export interface TypographyConfig {
+  readingColors?: Record<string, import('./readingPalette').ReadingPatch>;
   fontSize: number;      // 0 = unset
   menuFontSize?: number; // Paper themes, 0 = follow the reading size
   // Legacy records supplied one pair to both layouts. Keep that pair for
@@ -783,21 +784,20 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
       `#chat .mes:not(.smallSysMes) .mes_text :is(em, i):not(q *):not([class*="fa-"]):not(.fa):not(.fas):not(.far):not(.fab) { font-style: normal !important; }`,
     );
   }
-  if (cfg.customBodyColor && /^#[0-9a-fA-F]{6}$/.test(cfg.customBodyColor)) {
-    rules.push(
-      `#chat .mes:not(.smallSysMes) .mes_text, #chat .mes:not(.smallSysMes) .mes_text > :is(p, ul, ol):not([style*="color"]) { color: ${cfg.customBodyColor} !important; }`,
-    );
+  // Keep streamed and completed prose in sync, including paper packages with !important ink.
+  const prose = '#chat .mes:not(.smallSysMes) :is(.mes_text,.TH-streaming,.TH-streaming > div)';
+  const plain = ':not([style*="color"],pre *,code *,details *,button *,svg *,table *,.stm-illust-mount *)';
+  const colors: string[] = [];
+  for (const [selector, color] of [
+    [prose + plain + ', ' + prose + ' > :is(p,ul,ol)' + plain, cfg.customBodyColor],
+    [prose + ' q' + plain, cfg.customQuoteColor],
+    [prose + ' :is(em,i):not(q *,[class*="fa-"],.fa,.fas,.far,.fab)' + plain, cfg.customEmColor],
+  ] as const) {
+    if (color && /^#[0-9a-f]{6}$/i.test(color)) {
+      colors.push(selector + ' { color: ' + color + ' !important; -webkit-text-fill-color: currentColor !important; }');
+    }
   }
-  if (cfg.customQuoteColor && /^#[0-9a-fA-F]{6}$/.test(cfg.customQuoteColor)) {
-    rules.push(
-      `#chat .mes:not(.smallSysMes) .mes_text q:not([style*="color"]) { color: ${cfg.customQuoteColor} !important; }`,
-    );
-  }
-  if (cfg.customEmColor && /^#[0-9a-fA-F]{6}$/.test(cfg.customEmColor)) {
-    rules.push(
-      `#chat .mes:not(.smallSysMes) .mes_text :is(em, i):not(q *):not([class*="fa-"]):not(.fa):not(.fas):not(.far):not(.fab):not([style*="color"]) { color: ${cfg.customEmColor} !important; }`,
-    );
-  }
+  if (colors.length) rules.push('@layer stnReading { ' + colors.join('\n') + ' }');
   const qDeco = buildTextDecoDecl(cfg.quoteDeco);
   if (qDeco) {
     rules.push(`#chat .mes:not(.smallSysMes) .mes_text q:not([style*="background"]) { ${qDeco} }`);

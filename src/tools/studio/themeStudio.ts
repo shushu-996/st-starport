@@ -1,3 +1,6 @@
+import { setWallpaperColors } from '../../look/bgShade';
+import type { PaletteChanges } from '../../core/readingPalette';
+import { readingContext, readingOverrides, resolvedReading, scopedTypography } from '../../look/readingColors';
 import { isSeries } from '../../core/portraitSeries';
 import { compact } from '../../shell/Shell';
 import { computed, effect, signal } from '@preact/signals';
@@ -38,13 +41,12 @@ import {
   resolveHighResAvatarUrl,
   type BigAvatarConfig,
   type BigAvatarMode,
-  type HarmonyPalette,
   type SlicedCloudFontPreset,
   type TypographyConfig,
 } from '../../core/themeCssScan';
 import { bgTick, currentChatBg } from '../../look/chatBg';
 import { loadThemeDocument, themeDocument } from '../../look/themeCatalog';
-import { currentStTheme, lookOn, stThemes, refreshSurface, themeTick } from '../../look/look';
+import { quoteId, currentStTheme, lookOn, stThemes, refreshSurface, themeTick } from '../../look/look';
 import { alwaysSmallAvatars, bigAvatarLayoutMode, portraitDates } from '../../shell/mesActions';
 import { ctx, flushSettingsNow, saveSettings, settings, toast } from '../../st/st';
 import { invalidatePerfFloorHeights } from '../perfEngine';
@@ -82,11 +84,7 @@ export interface ReplacedCoverSlot {
 }
 
 export interface ThemeModRecord {
-  palette?: Partial<HarmonyPalette> & {
-    lockSidebarNeutral?: boolean;
-    hueShift?: number;
-    colorMap?: Record<string, string>;
-  };
+  palette?: PaletteChanges;
   covers?: Record<string, ReplacedCoverSlot>;
   /** 本地已上传插图缓存池（切到不含该插图的方案时不丢弃底层图片文件，切回时可原地恢复） */
   vaultCovers?: Record<string, ReplacedCoverSlot>;
@@ -96,7 +94,11 @@ export interface ThemeModRecord {
 export const studioFonts = signal<StoredFontRecord[]>([]);
 export const activeFontId = signal<string>('');
 export const studioTypo = signal<TypographyConfig>({ ...DEFAULT_TYPOGRAPHY });
-export const currentTypography = computed(() => typographyForLayout(studioTypo.value, compact.value));
+export const currentTypography = computed(() => {
+  const cfg = typographyForLayout(studioTypo.value, compact.value);
+  const ink = readingOverrides(cfg, readingContext.value.key);
+  return { ...cfg, customBodyColor: ink.body, customEmColor: ink.em, customQuoteColor: ink.quote };
+});
 import { fufuActive, pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
   const cfg=avatarForTheme(normalizeBigAvatarConfig(studioBigAvatar.value), fufuActive.value);
@@ -247,8 +249,11 @@ function applyReadingStyle(): void {
     linkEl.href = '';
   }
 
+  const ink = resolvedReading(studioTypo.value);
+  setWallpaperColors(readingContext.value.photo ? ink : {});
   const typoCss = buildTypographyCss({
     ...currentTypography.value,
+    customBodyColor: ink.body, customEmColor: ink.em, customQuoteColor: ink.quote,
     fontFamily: fontRec ? fontRec.family : '',
   });
   ensureStyleTag('stm-studio-font-style').textContent = `${faceCss}${typoCss}`;
@@ -979,14 +984,17 @@ function previewNextFrame(apply: () => void): void {
 }
 
 export function updateStudioTypo(patch: Partial<TypographyConfig>): void {
-  studioTypo.value = updateLayoutTypography(studioTypo.value, patch, compact.peek());
+  studioTypo.value = updateLayoutTypography(studioTypo.value, scopedTypography(studioTypo.value, patch, readingContext.value.key), compact.peek());
   previewNextFrame(applyReadingStyle);
   if (typoSaveTimer) window.clearTimeout(typoSaveTimer);
   typoSaveTimer = window.setTimeout(() => { void persistTypoState(); }, 260);
 }
 
 export function resetStudioTypo(): void {
-  studioTypo.value = resetLayoutTypography(studioTypo.value, compact.peek());
+  const cfg = studioTypo.value;
+  studioTypo.value = { ...resetLayoutTypography(cfg, compact.peek()), readingColors: {
+    ...cfg.readingColors, [readingContext.value.key]: {},
+  }};
   applyFontsAndTypoToDom();
   void persistTypoState();
 }
@@ -1054,14 +1062,15 @@ export function resetStudioMaterialLab(): void {
 let paletteSaveTimer: number | null = null;
 export function updateThemePalette(
   themeName: string,
-  patch: (Partial<HarmonyPalette> & { lockSidebarNeutral?: boolean; hueShift?: number; colorMap?: Record<string, string> }) | null,
+  patch: PaletteChanges | null,
+  replace = false,
 ): void {
   const map = { ...themeModsMap.value };
   const cur = { ...(map[themeName] ?? {}) };
   if (patch === null) {
     delete cur.palette;
   } else {
-    cur.palette = { ...(cur.palette ?? {}), ...patch };
+    cur.palette = { ...(replace ? {} : cur.palette), ...patch };
   }
   map[themeName] = cur;
   themeModsMap.value = map;
@@ -1337,6 +1346,11 @@ export async function installThemeStudioRuntime(): Promise<void> {
   compact.subscribe(next => {
     if (next === previousLayout) return;
     previousLayout = next;
+    previewNextFrame(applyReadingStyle);
+  });
+  effect(() => {
+    void readingContext.value;
+    void quoteId.value;
     previewNextFrame(applyReadingStyle);
   });
   studioBootReady = true;

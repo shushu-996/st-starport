@@ -148,7 +148,7 @@ import { trash, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { isBuiltinOnlyTheme } from '../../tools/nativeThemeTrash';
 import { charsTick } from '../../shell/characters';
 import { bindPersona, NotesSection, organizing, personaTick, Section, unbindPersona, useOrganize, watchPersonas } from './parts';
-import { QUOTE_COLORS } from '../../core/quote';
+import { InkGallery, ReadingPalette, resetPalette } from './ReadingPalette';
 import { personaStatus } from '../../shell/StatusBar';
 import { CardsTablePage } from './CardsTable';
 import { openStarPortRegex, scopeSegment, ScopePage, ScopeRows, useScopeData } from './scope';
@@ -205,7 +205,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  ACCENTS, AUTO_ACCENT_ID, accentColor, accentId, currentStTheme, quoteLookKind, loadThemes, LOOKS, lookId, lookOn, quoteId, READ_WIDTHS, readWidth, setAccent, setQuoteColor, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  currentStTheme, loadThemes, LOOKS, lookId, lookOn, READ_WIDTHS, readWidth, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1642,21 +1642,6 @@ function ChatWidthRow() {
   );
 }
 
-/** 对白（引号里的话）的颜色：不上色，或者六种颜色之一。圆点画的是现在这套美化上的颜色，选中的名字写在标签里。 */
-function QuoteColorRow() {
-  const look = quoteLookKind();
-  const cur = quoteId.value;
-  return (
-    <div class="stn-look-accents stn-quote-row">
-      <small>对白颜色</small>
-      <button type="button" class={`stn-accent-dot stn-quote-none ${cur ? '' : 'on'}`} title="不上色" aria-label="不上色" aria-pressed={!cur} onClick={() => setQuoteColor(null)} />
-      {QUOTE_COLORS.map((q) => (
-        <button key={q.id} type="button" class={`stn-accent-dot ${cur === q.id ? 'on' : ''}`} title={q.label} aria-label={q.label} aria-pressed={cur === q.id} style={{ '--c': q[look] }} onClick={() => setQuoteColor(q.id)} />
-      ))}
-    </div>
-  );
-}
-
 /** 把主题里可能出现的 #rgb / rgb() / rgba() 安全转为 <input type="color"> 需要的 #rrggbb */
 function toColorPickerHex(raw: string | undefined, fallback = '#5975a8'): string {
   const s = String(raw ?? '').trim();
@@ -1927,6 +1912,7 @@ function LooksPage() {
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
       <BuiltInLooksPicker />
+      <InkGallery paper={fufuActive.value}/>
       {fufuActive.value && <CheckRow label="流畅模式"
         detail="关闭纸纹，减少阴影和动效，保留配色、插画和猫咪。仅在本机生效。"
         checked={smoothPaper.value} onChange={on=>setSmoothPaper(document,on)} />}
@@ -2094,45 +2080,8 @@ function LooksPage() {
           <ThemeCssEditor key={extraKey()} id={extraKey()} name={builtIn ? curLook.label : cur || '酒馆默认'}/>
           {styleTab === 'palette' && (
             <div class="stm-looks-section-stack">
-              <section class="stm-flat-card">
-                <div class="stm-lib-card-head">
-                  <h3 class="stm-lib-card-title">星港强调色与对白染色</h3>
-                </div>
-                <div class="stn-look-accents">
-                  <small>强调色</small>
-                  <button
-                    type="button"
-                    class={`stn-accent-dot stn-accent-auto ${accentId.value === AUTO_ACCENT_ID ? 'on' : ''}`}
-                    title="自动跟随当前主题色调"
-                    aria-label="自动跟随当前主题色调"
-                    aria-pressed={accentId.value === AUTO_ACCENT_ID}
-                    style={{ '--c': accentColor(AUTO_ACCENT_ID) }}
-                    onClick={() => setAccent(AUTO_ACCENT_ID)}
-                  >
-                    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />
-                  </button>
-                  {ACCENTS.map((a) => {
-                    const isOn = accentId.value === a.id;
-                    return (
-                      <button
-                        key={a.id}
-                        type="button"
-                        class={`stn-accent-dot ${isOn ? 'on' : ''}`}
-                        title={a.label}
-                        aria-label={a.label}
-                        aria-pressed={isOn}
-                        style={{ '--c': a.color }}
-                        onClick={() => setAccent(a.id)}
-                      />
-                    );
-                  })}
-                </div>
-                {builtIn && <QuoteColorRow />}
-                {!builtIn && (
-                  <small class="stn-muted">星港面板已自动跟随「{cur || '当前主题'}」的底面对比度与主题色调，也可手动指定强调色。</small>
-                )}
-              </section>
-              <PaletteRemapPanel />
+              <ReadingPalette />
+              {!builtIn && <PaletteRemapPanel />}
             </div>
           )}
 
@@ -2540,7 +2489,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
                 type="button"
                 class="stm-text-btn"
                 onClick={() => {
-                  updateThemePalette(name, null);
+                  resetPalette(name);
                   toast('info', `已还原「${name}」的原主题配色`);
                 }}
               >

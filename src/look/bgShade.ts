@@ -6,12 +6,14 @@
 import { signal } from '@preact/signals';
 import { resolveBgShade } from '../core/bgShade';
 import { scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
-import { ON_IMAGE_TEXT, quoteColor, relLum, SHADE_UNKNOWN, shadeFor } from '../core/quote';
+import { wallpaperInk, type ReadingPatch } from '../core/readingPalette';
+import { quoteColor, relLum, SHADE_UNKNOWN, shadeFor } from '../core/quote';
 import { settings } from '../st/st';
 
 /** 酒馆自带的透明、纯黑、纯白「背景」：当成没有背景图。 */
 const PLAIN = /(?:^|\/)(?:__transparent\.png|_black\.jpg|_white\.jpg)$/i;
 
+export const hasWallpaper = signal(false);
 let lastUrl: string | null = null;
 let lastAvg: number[] | null = null; // 图里偏亮那部分的颜色
 
@@ -52,6 +54,12 @@ function averageColor(url: string): Promise<number[] | null> {
 /** Current configured percentage, including automatic and legacy presets. */
 export const currentBgShadePercent = signal(SHADE_UNKNOWN * 100);
 
+let wallpaperColors: ReadingPatch = {};
+export function setWallpaperColors(colors: ReadingPatch): void {
+  wallpaperColors = colors;
+  if (lastUrl) refreshShade();
+}
+
 let queuedPaintActive = false;
 
 function runQueuedShadeRefresh(): void {
@@ -71,7 +79,7 @@ export function refreshShade(): void {
   queuedPaintActive = false;
   const s = settings();
   const q = quoteColor(s.quoteColor, 'dark');
-  const base = lastAvg ? shadeFor(lastAvg, q ? [ON_IMAGE_TEXT, q] : [ON_IMAGE_TEXT]) : SHADE_UNKNOWN;
+  const base = lastAvg ? shadeFor(lastAvg, [wallpaperColors.body ?? wallpaperInk.body, wallpaperColors.em ?? wallpaperInk.em, wallpaperColors.quote ?? q ?? wallpaperInk.quote]) : SHADE_UNKNOWN;
   const alpha = resolveBgShade(s.bgShade, s.bgShadePercent, base);
   currentBgShadePercent.value = Math.round(alpha * 100);
   // #bg1::after is the only consumer. Avoid invalidating an inherited variable across the chat.
@@ -89,6 +97,7 @@ async function check(): Promise<void> {
   const url = bgUrl();
   if (url === lastUrl) return;
   lastUrl = url;
+  hasWallpaper.value = !!url;
   document.documentElement.classList.toggle('stn-has-bg', !!url);
   lastAvg = null;
   refreshShade();

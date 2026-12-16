@@ -1,14 +1,14 @@
 {
-  "display_name": "星港 · 芙芙流畅模式测试",
+  "display_name": "星港 · 阅读配色测试",
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.292.js",
-  "css": "dist/style-3.6.0-test.292.css",
+  "js": "dist/entry-3.6.0-test.295.js",
+  "css": "dist/style-3.6.0-test.295.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.292",
+  "version": "3.6.0-test.295",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复手机从后台切回酒馆时长聊天向上跳的问题。离开时在底部，回来后仍停在底部，手动翻阅时不打断。电脑版「芙芙的手账」正式适配！优化桌面书架和侧栏菜单，修复分类分隔线遮挡数量的问题。已启用芙芙的用户更新星港后刷新即可，无需重新下载 CSS。"
+  "stn_whats_new": "12 套旁白改用同色系浓墨，午夜深海对白默认冰川蓝，也可切换浅海青和月光紫。主题库可展开同段试读。样式调整 → 调色可恢复强调色跟随主题，按配色保存和应用多套调色方案。"
 }

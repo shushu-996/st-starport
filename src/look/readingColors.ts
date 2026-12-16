@@ -1,0 +1,50 @@
+import { computed } from '@preact/signals';
+import { readingInks, validInks, wallpaperInk, type ReadingPatch } from '../core/readingPalette';
+import type { TypographyConfig } from '../core/themeCssScan';
+import { quoteColor } from '../core/quote';
+import { hasWallpaper } from './bgShade';
+import { paperId, papers } from './fufuPalette';
+import { currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
+import { fufuActive } from './storePolicy';
+
+export const readingContext = computed(() => {
+  void themeTick.value;
+  const built = lookShown();
+  const paper = !built && fufuActive.value;
+  const id = paper ? paperId.value : effectiveLookId();
+  const look = LOOKS.find(l => l.id === id) ?? LOOKS[0];
+  const photo = built && hasWallpaper.value;
+  const theme = built ? '' : currentStTheme();
+  const key = built ? 'look:' + id + (photo ? ':photo' : '') : paper ? 'paper:' + id : 'theme:' + theme;
+  const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? '芙芙 · ' + look.label : theme || '酒馆默认';
+  const canvas = photo ? '#202633' : paper ? papers[id].paper : look.preview.canvas;
+  const defaults = photo ? wallpaperInk : readingInks[id];
+  return { key, label, theme, built, paper, photo, canvas, defaults, id };
+});
+
+export function readingOverrides(cfg: TypographyConfig, key: string): ReadingPatch {
+  return validInks(cfg.readingColors?.[key] ?? {
+    body: cfg.customBodyColor, em: cfg.customEmColor, quote: cfg.customQuoteColor,
+  });
+}
+
+export function scopedTypography(cfg: TypographyConfig, patch: Partial<TypographyConfig>, key: string) {
+  const next = { ...patch };
+  const ink = readingOverrides(cfg, key);
+  let changed = false;
+  for (const [field, role] of [['customBodyColor','body'],['customEmColor','em'],['customQuoteColor','quote']] as const) {
+    if (!(field in patch)) continue;
+    changed = true;
+    ink[role] = patch[field];
+    delete next[field];
+  }
+  if (changed) next.readingColors = { ...cfg.readingColors, [key]: validInks(ink) };
+  return next;
+}
+
+export function resolvedReading(cfg: TypographyConfig) {
+  const c = readingContext.value;
+  const override = readingOverrides(cfg, c.key);
+  const quote = c.built ? quoteColor(quoteId.value, c.photo ? 'dark' : quoteLookKind(c.id)) : null;
+  return { ...(c.built || c.paper ? c.defaults : {}), ...(quote ? { quote } : {}), ...override };
+}

@@ -16278,3 +16278,12 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
 .stm-orbit-pins summary { cursor: pointer; line-height: 32px; }
 .stm-orbit-pins label { display:flex; justify-content: space-between; align-items:center; margin-bottom:10px; }
 .stm-orbit-pins select { width: 55%; }
+
+.stn-ink-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.stn-ink-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.stn-ink-actions strong { margin-right:auto; overflow-wrap:anywhere; }
+.stn-ink-actions i { width:14px; height:14px; border-radius:50%; }
+.stn-ink-gallery summary { padding:12px 0; cursor:pointer; font-weight:600; }
+.stn-ink-gallery > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:14px; }
+.stn-ink-sample { margin-top:6px; padding:14px 16px; border-radius:12px; font-size:17px; line-height:1.9; text-shadow:none; border:1px solid #81889838; }
+.stn-ink-sample,.stn-ink-sample span { -webkit-text-fill-color:currentColor; }

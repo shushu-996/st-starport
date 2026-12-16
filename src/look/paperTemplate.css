@@ -3,7 +3,7 @@
  html[data-stn-template="paper"] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --page-paper:var(--stn-paper,var(--stn-paper-color,#fffaf5));
   --page-ink:var(--stn-paper-ink,#253f5c);
-  --page-accent:var(--stn-tint,var(--page-ink));
+  --page-accent:var(--stn-manual-accent,var(--stn-tint,var(--page-ink)));
   --page-rule:var(--stn-edge,color-mix(in srgb,var(--page-ink) 25%,transparent));
   --page-sub:var(--stn-pencil,var(--page-ink));
   --page-field:color-mix(in srgb,var(--page-accent) 2.5%,transparent);

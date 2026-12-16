@@ -80,8 +80,8 @@ html.stn-look {
   --stm-gold: #c9a255;
   /* 正文里的斜体（动作、旁白）浅一级，引号里的话（对白）用正文色。
      聊天内容区全是中性色：强调色只用在工具栏、面板这些「可以点」的地方 */
-  --stnd-em: #a9bbd7;
-  --stnd-quote: #eef5ff;
+  --stnd-em: #b9d7ff;
+  --stnd-quote: #88caff;
 }
 /* 浅色：纯净浅昼，中性雪白 */
 html.stn-look.stn-look-light {
@@ -98,8 +98,8 @@ html.stn-look.stn-look-light {
   --stnd-line: rgba(0, 0, 0, 0.12);
   --stnd-user-tint: rgba(0, 0, 0, 0.025);
   --stm-gold: #9b6d17;
-  --stnd-em: #788496;
-  --stnd-quote: #1b3668;
+  --stnd-em: #234a78;
+  --stnd-quote: #145da5;
   /* 酒馆把「浅一点的字、图标、边框」写死成半透明白色（关掉的提示词、提示词列表的图标……），只适合深色底。
      浅底上换成半透明的正文色，透明度不变 */
   --white20a: rgba(26, 26, 26, 0.2);
@@ -123,8 +123,8 @@ html.stn-look.stn-look-warm {
   --stnd-line: rgba(108, 82, 54, 0.16);
   --stnd-user-tint: rgba(143, 100, 62, 0.045);
   --stm-gold: #8f643e;
-  --stnd-em: #917a6b;
-  --stnd-quote: #3d2210;
+  --stnd-em: #68401e;
+  --stnd-quote: #98451d;
   --white20a: rgba(46, 37, 30, 0.2);
   --white30a: rgba(46, 37, 30, 0.3);
   --white50a: rgba(46, 37, 30, 0.5);
@@ -147,8 +147,8 @@ html.stn-look.stn-look-peach {
   --stnd-line: rgba(120, 74, 56, 0.16);
   --stnd-user-tint: rgba(192, 104, 77, 0.045);
   --stm-gold: #b06243;
-  --stnd-em: #96746a;
-  --stnd-quote: #4a1d12;
+  --stnd-em: #733b2b;
+  --stnd-quote: #a93e2b;
   --white20a: rgba(48, 36, 31, 0.2);
   --white30a: rgba(48, 36, 31, 0.3);
   --white50a: rgba(48, 36, 31, 0.5);
@@ -171,8 +171,8 @@ html.stn-look.stn-look-sage {
   --stnd-line: rgba(54, 82, 56, 0.16);
   --stnd-user-tint: rgba(74, 124, 82, 0.045);
   --stm-gold: #5d7a46;
-  --stnd-em: #768f7b;
-  --stnd-quote: #143d20;
+  --stnd-em: #285337;
+  --stnd-quote: #096749;
   --white20a: rgba(35, 47, 36, 0.2);
   --white30a: rgba(35, 47, 36, 0.3);
   --white50a: rgba(35, 47, 36, 0.5);
@@ -195,8 +195,8 @@ html.stn-look.stn-look-seasalt {
   --stnd-line: rgba(46, 74, 106, 0.16);
   --stnd-user-tint: rgba(63, 112, 168, 0.045);
   --stm-gold: #3f70a8;
-  --stnd-em: #7289a1;
-  --stnd-quote: #112f52;
+  --stnd-em: #204d72;
+  --stnd-quote: #125f9b;
   --white20a: rgba(30, 42, 56, 0.2);
   --white30a: rgba(30, 42, 56, 0.3);
   --white50a: rgba(30, 42, 56, 0.5);
@@ -219,8 +219,8 @@ html.stn-look.stn-look-sakura {
   --stnd-line: rgba(112, 62, 78, 0.16);
   --stnd-user-tint: rgba(173, 89, 110, 0.045);
   --stm-gold: #ad596e;
-  --stnd-em: #967481;
-  --stnd-quote: #4d192b;
+  --stnd-em: #732b4e;
+  --stnd-quote: #a52b5b;
   --white20a: rgba(48, 34, 39, 0.2);
   --white30a: rgba(48, 34, 39, 0.3);
   --white50a: rgba(48, 34, 39, 0.5);
@@ -243,8 +243,8 @@ html.stn-look.stn-look-lilac {
   --stnd-line: rgba(78, 62, 116, 0.16);
   --stnd-user-tint: rgba(109, 88, 156, 0.045);
   --stm-gold: #6d589c;
-  --stnd-em: #85789e;
-  --stnd-quote: #2c1952;
+  --stnd-em: #513675;
+  --stnd-quote: #703ca4;
   --white20a: rgba(40, 34, 54, 0.2);
   --white30a: rgba(40, 34, 54, 0.3);
   --white50a: rgba(40, 34, 54, 0.5);
@@ -267,8 +267,8 @@ html.stn-look.stn-look-pomegranate {
   --stnd-line: rgba(128, 38, 66, 0.16);
   --stnd-user-tint: rgba(190, 38, 76, 0.045);
   --stm-gold: #be264c;
-  --stnd-em: #946d7b;
-  --stnd-quote: #4d1124;
+  --stnd-em: #74203d;
+  --stnd-quote: #aa1644;
   --white20a: rgba(38, 23, 29, 0.2);
   --white30a: rgba(38, 23, 29, 0.3);
   --white50a: rgba(38, 23, 29, 0.5);
@@ -291,8 +291,8 @@ html.stn-look.stn-look-frost {
   --stnd-line: rgba(42, 58, 82, 0.16);
   --stnd-user-tint: rgba(61, 90, 128, 0.045);
   --stm-gold: #3d5a80;
-  --stnd-em: #788699;
-  --stnd-quote: #16253b;
+  --stnd-em: #214865;
+  --stnd-quote: #096673;
   --white20a: rgba(28, 36, 48, 0.2);
   --white30a: rgba(28, 36, 48, 0.3);
   --white50a: rgba(28, 36, 48, 0.5);
@@ -315,8 +315,8 @@ html.stn-look.stn-look-moonmist {
   --stnd-line: rgba(52, 64, 118, 0.16);
   --stnd-user-tint: rgba(76, 95, 213, 0.045);
   --stm-gold: #4c5fd5;
-  --stnd-em: #747fa6;
-  --stnd-quote: #172157;
+  --stnd-em: #303f82;
+  --stnd-quote: #414db0;
   --white20a: rgba(29, 34, 56, 0.2);
   --white30a: rgba(29, 34, 56, 0.3);
   --white50a: rgba(29, 34, 56, 0.5);
@@ -339,8 +339,8 @@ html.stn-look.stn-look-twilight {
   --stnd-line: rgba(196, 198, 245, 0.16);
   --stnd-user-tint: rgba(155, 135, 245, 0.055);
   --stm-gold: #b8a4ff;
-  --stnd-em: #bab0d7;
-  --stnd-quote: #f6f2ff;
+  --stnd-em: #dac6ff;
+  --stnd-quote: #ffafcd;
 }
 /* 浅底上，提醒 / 正常 / 出错这几个状态色要深一点才看得清 */
 html.stn-look:is(.stn-look-light, .stn-look-warm) .stn-scope,
@@ -398,8 +398,8 @@ html.stn-look.stn-has-bg #chat {
   --stnd-hairline: rgba(255, 255, 255, 0.07);
   --stnd-line: rgba(255, 255, 255, 0.1);
   --stnd-user-tint: rgba(255, 255, 255, 0.022);
-  --stnd-em: #b9b9c3;
-  --stnd-quote: var(--stnd-quote-onbg, #f5f5f7);
+  --stnd-em: #b9d7ff;
+  --stnd-quote: var(--stnd-quote-onbg, #88caff);
   --white20a: rgba(255, 255, 255, 0.2);
   --white30a: rgba(255, 255, 255, 0.3);
   --white50a: rgba(255, 255, 255, 0.5);
@@ -407,9 +407,9 @@ html.stn-look.stn-has-bg #chat {
   --white70a: rgba(255, 255, 255, 0.7);
   /* 酒馆的颜色变量在 <html> 上就算好了，往下传的是算好的值：这里要重新写一遍才会变 */
   --SmartThemeBodyColor: #ececf1 !important;
-  --SmartThemeEmColor: #b9b9c3 !important;
+  --SmartThemeEmColor: #b9d7ff !important;
   --SmartThemeUnderlineColor: #ececf1 !important;
-  --SmartThemeQuoteColor: var(--stnd-quote-onbg, #f5f5f7) !important;
+  --SmartThemeQuoteColor: var(--stnd-quote-onbg, #88caff) !important;
 }
 html.stn-look.stn-has-bg #chat .mes :is(.mes_text, .TH-streaming, .name_text, .mes_reasoning) { text-shadow: 0 0 2px rgba(0, 0, 0, 0.8), 0 0 8px rgba(0, 0, 0, 0.5); }
 html.stn-look ::selection { background-color: color-mix(in srgb, var(--stnd-accent) 40%, transparent); }

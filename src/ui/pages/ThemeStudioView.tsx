@@ -1,3 +1,4 @@
+import { resetPalette } from './ReadingPalette';
 import { paperLayout } from '../../look/paperLayout';
 import { compact } from '../../shell/Shell';
 import { fufuPortraits } from '../../core/fufuPortrait';
@@ -866,7 +867,7 @@ export function PaletteRemapPanel() {
         hint="无损覆盖当前美化的五大核心色值（不破坏原主题文件），可随时一键还原或导出为新主题。"
         actions={
           <>
-            <button type="button" class="stm-ghost-pill" onClick={() => updateThemePalette(tName, null)}>
+            <button type="button" class="stm-ghost-pill" onClick={() => resetPalette(tName)}>
               <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 还原原色
             </button>
             <button type="button" class="stm-ghost-pill primary" onClick={() => void exportModifiedStTheme(tName)}>

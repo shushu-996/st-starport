@@ -73,7 +73,7 @@ export const derivedAccent = signal<string | null>(null);
 /** 对白颜色（core/quote.ts 的 id），null = 不上色。 */
 export const quoteId = signal<string | null>(null);
 
-function effectiveLookId(): string {
+export function effectiveLookId(): string {
   const ov = lookOverride.value;
   return ov && LOOKS.some((l) => l.id === ov) ? ov : lookId.value;
 }
@@ -136,6 +136,8 @@ export function applyLook(): void {
   if (shown && kind === 'warm' && accentId.value === AUTO_ACCENT_ID) root.style.setProperty('--stnd-accent-ink', WARM_ACCENT_INK);
   else root.style.removeProperty('--stnd-accent-ink');
   const accent = accentColor();
+  if (accentId.value === AUTO_ACCENT_ID) root.style.removeProperty('--stn-manual-accent');
+  else root.style.setProperty('--stn-manual-accent', accent);
   root.style.setProperty('--stnd-accent', accent);
   root.style.setProperty('--stnd-on-accent', onAccent(accent));
 }

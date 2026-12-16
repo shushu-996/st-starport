@@ -3,7 +3,7 @@
  html[data-stm-fufu][data-fufu-paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   --ff-ink:var(--ff-paper-ink)!important;
   --ink:var(--ff-ink)!important;
-  --accent-pen:var(--ff-paper-accent)!important;
+  --accent-pen:var(--stn-manual-accent,var(--ff-paper-accent))!important;
   --soft-pen:color-mix(in srgb,var(--accent-pen) 52%,var(--ff-paper-tone))!important;
   --wash-pen:color-mix(in srgb,var(--accent-pen) 13%,var(--ff-paper-tone))!important;
   --ff-stock:var(--ff-cotton-grain,var(--draw-fiber,none));
