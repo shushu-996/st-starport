@@ -1,7 +1,7 @@
 .stm-portraits{container-type:inline-size;display:grid;gap:12px;min-width:0}
 .stm-portrait-grid,.stm-portrait-library,.stm-portrait-inspect{display:grid;gap:10px;min-width:0;align-content:start;grid-template-columns:minmax(0,1fr)}
 .stm-portrait-grid{gap:16px}
-.stm-portrait-library>button{justify-self:start}
+.stm-portrait-choices{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .stm-portrait-row,.stm-portrait-switch{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .stm-portrait-tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .stm-portrait-tiles button{min-width:0;grid-column:span 2;background:var(--g2);color:var(--t1);border:1px solid var(--hair);border-radius:var(--stnd-r-m,10px);overflow:hidden;padding:0 0 7px;font-size:12px;cursor:pointer}

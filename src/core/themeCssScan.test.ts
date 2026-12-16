@@ -38,8 +38,8 @@ describe('small portrait selection', () => {
   });
 
   it('keeps the Fufu override out of other themes and leaves the original style intact', () => {
-    const saved=normalizeBigAvatarConfig({mode:'letter',smallMode:'issue',fufuPortrait:'yarn'});
-    expect(avatarForTheme(saved,true)).toMatchObject({mode:'top-left',alwaysSmall:true,fufuPortrait:'yarn'});
+    const saved=normalizeBigAvatarConfig({mode:'letter',smallMode:'issue',fufuPortrait:'photo'});
+    expect(avatarForTheme(saved,true)).toMatchObject({mode:'top-left',alwaysSmall:true,fufuPortrait:'photo'});
     expect(avatarForTheme(saved,false)).toMatchObject({mode:'letter',alwaysSmall:false,fufuPortrait:undefined});
     expect(avatarForTheme({...saved,alwaysSmall:true},false).mode).toBe('issue');
     expect(normalizeBigAvatarConfig(JSON.parse('{"fufuPortrait":"other"}')).fufuPortrait).toBeUndefined();

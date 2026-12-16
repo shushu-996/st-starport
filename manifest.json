@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.277.js",
-  "css": "dist/style-3.6.0-test.277.css",
+  "js": "dist/entry-3.6.0-test.278.js",
+  "css": "dist/style-3.6.0-test.278.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.277",
+  "version": "3.6.0-test.278",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "电脑和手机分别记住正文与菜单字号。桌面角色书架换用书页页眉，芙芙补齐聊天相框和思考信纸。布局设置新增「头像选择和设置」，可始终使用小头像。星撰写卡台统一纸张主题控件。优化思考中的毛球动画，修复回复结束误炸毛，芙芙在本次聊天成功后保持开心。"
+  "stn_whats_new": "启用芙芙后，可在「主题美化 → 布局设置 → 头像选择和设置」选择「芙芙的拍立得」。所有楼层都用小相片，切换主题后恢复原设置。「始终使用小头像」支持独立选择和预览 11 款通用样式。「暂停大头像」更名为「暂停头像款式」。"
 }

@@ -326,10 +326,11 @@ def check_portraits(tab,photo):
         snap(mode)
     restored=dimensions({'alwaysSmall':False})
     if tab.evaluate('lab.ready()'):
-        for design in ('photo','yarn','grid'):
-            dims=dimensions({'fufuPortrait':design})
-            assert len(dims)==len(orig) and all(40<=w<=60 and h<=60 for w,h in dims), (design,dims)
-            snap('fufu-'+design)
+        dims=dimensions({'fufuPortrait':'photo'})
+        assert dims==[[54,54]]*len(orig),dims
+        assert tab.locator('#chat>.mes .ch_name>.mesAvatarWrapper').evaluate_all('''els=>els.every(e=>
+          getComputedStyle(e,'::before').backgroundImage!=='none' && getComputedStyle(e,'::after').backgroundImage!=='none')''')
+        snap('fufu-photo')
         tab.evaluate('lab.toggleFufu(false)')
         assert dimensions({})==selected
         tab.evaluate('lab.toggleFufu(true)')

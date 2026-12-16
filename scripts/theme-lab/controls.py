@@ -281,7 +281,7 @@ def check_layout_tabs(tab,touch,photo):
         tab.mouse.move(1,1)
     tab.wait_for_timeout(220)
     fufu=tab.evaluate('lab.ready()')
-    assert group.count()==(3 if fufu else 2)
+    assert group.count()==2
     assert group.evaluate_all("""es=>es.every((e,i)=>
       e.getAttribute('aria-pressed')===String(i===1) && (getComputedStyle(e).backgroundImage!=='none')===(i===1))"""),'切换完成后笔触丢失或残留'
     switch(group.first)
@@ -316,18 +316,22 @@ def check_layout_tabs(tab,touch,photo):
     toggle.check()
     assert tiles.filter(has_text='拍立得手账贴').get_attribute('aria-pressed')=='true'
     toggle.uncheck()
-    exclusive=library.get_by_role('button',name='芙芙专属')
+    exclusive=library.get_by_role('button',name='芙芙的拍立得',exact=True)
     if fufu:
-        switch(exclusive)
-        assert tiles.count()==3
-        choose('毛线小憩','[data-stm-small-avatar]','fufu')
+        exclusive.click()
+        tab.locator('.stm-portrait-sample [data-stm-small-avatar]').wait_for()
+        assert exclusive.get_attribute('aria-pressed')=='true'
+        tab.locator('.stm-portraits').get_by_role('button',name='应用款式').click()
+        tab.locator('.stm-portrait-row small').filter(has_text='使用中 · 芙芙的拍立得').wait_for()
         assert toggle.is_checked()
+        library.evaluate("e=>e.scrollIntoView({block:'center'})")
+        tab.screenshot(path=photo('-small-fufu'))
         tab.evaluate('lab.toggleFufu(false)')
         exclusive.wait_for(state='detached')
-        assert not tiles.filter(has_text='毛线小憩').count()
+        assert not toggle.is_checked()
         tab.evaluate('lab.toggleFufu(true)')
         exclusive.wait_for()
-        assert tiles.filter(has_text='毛线小憩').get_attribute('aria-pressed')=='true'
+        assert exclusive.get_attribute('aria-pressed')=='true'
         toggle.uncheck()
     else:
         assert not exclusive.count()

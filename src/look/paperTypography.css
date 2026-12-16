@@ -110,7 +110,7 @@
   & :is(.stm-looks-subpage,.stm-illust-editor-grid,.stm-scene-settings,.stm-ft-row) select{min-width:0;max-width:100%;text-overflow:ellipsis}
   & .stm-scope-tabs:has(>button:nth-child(4)),& .stm-resource-tabs:has(>button:nth-child(4)){gap:2px}
 
-  & :is(.stm-slider-head,.stm-portraits .stm-portrait-library>.stm-pill,.stm-looks-subpage .stn-frow select,.stm-ft-row select,.stm-ft-row .stm-ghost-pill){
+  & :is(.stm-slider-head,.stm-portraits .stm-portrait-choices>.stm-pill,.stm-looks-subpage .stn-frow select,.stm-ft-row select,.stm-ft-row .stm-ghost-pill){
    font-size:var(--page-compact)!important;
   }
   & .stm-reading-control .stm-slider-head input.stm-reading-number{font-size:max(16px,var(--page-compact))!important}

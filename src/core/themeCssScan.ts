@@ -1034,7 +1034,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false, port
   if (!compact) rules.push(buildBigAvatarCss(cfg, true, portrait));
   else {
     const H=`${M} > .mes_block > .ch_name`, W=`${H} > .mesAvatarWrapper`, A=`${W} > .avatar`;
-    if (portrait) return [...rules, fufuPortraitCss(portrait, M)].join('\n');
+    if (portrait) return [...rules, fufuPortraitCss(M)].join('\n');
     const accent='var(--stnd-accent,var(--SmartThemeQuoteColor,#7892ad))';
     const [w,h]=design==='banner'?[78,48]:design==='poster'?[68,56]:design==='side-portrait'?[54,64]:design==='polaroid'?[42,44]:design==='top-center'?[40,40]:[44,44];
     rules.push(`${H}{gap:6px 10px!important;padding-block:7px!important}

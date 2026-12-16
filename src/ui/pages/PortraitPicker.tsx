@@ -26,7 +26,7 @@ function source(user:boolean) {
 
 // A miniature of the actual compact header, including classic layouts with
 // fixed pixel sizes. Only the selected style needs to track live slider edits.
-function SmallThumbnail({mode,user,src,name,portrait}:{portrait?:FufuPortrait;mode:BigAvatarMode;user:boolean;src:string;name:string}) {
+function SmallThumbnail({mode,user,src,name}:{mode:BigAvatarMode;user:boolean;src:string;name:string}) {
   const host=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
     const target=host.current!;
@@ -37,11 +37,11 @@ function SmallThumbnail({mode,user,src,name,portrait}:{portrait?:FufuPortrait;mo
     let cleanup:(()=>void)|undefined;
     void import('../../tools/studio/portraits/render').then(({paint,release})=>{
       if(!active)return;
-      paint(target,{...DEFAULT_BIG_AVATAR,mode},{user,small:true,fufuPortrait:portrait,src,name,no:'42',clock:'19:26',count:'386'});
+      paint(target,{...DEFAULT_BIG_AVATAR,mode},{user,small:true,src,name,no:'42',clock:'19:26',count:'386'});
       cleanup=()=>release(target);
     });
     return ()=>{active=false;size.disconnect();cleanup?.()};
-  },[mode,user,src,name,portrait]);
+  },[mode,user,src,name]);
   return <span class="stm-small-thumbnail" aria-hidden="true"><span ref={host}/></span>;
 }
 
@@ -59,7 +59,7 @@ interface Props {
 }
 export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choose,change,cancel,apply}:Props) {
   const {mode,labels,alwaysSmall,fufuPortrait}=avatarForTheme(cfg,fufu);
-  const currentTab=fufuPortrait?2:mode==='off'||isSeries(mode)?0:1;
+  const currentTab=fufuPortrait||mode==='off'||isSeries(mode)?0:1;
   const [user,setUser]=useState(false);
   const [compactPreview,setSmall]=useState(false);
   const small=alwaysSmall || compactPreview;
@@ -102,7 +102,7 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
     ...(alwaysSmall ? [] : [{value:small,set:setSmall,titles:['最新两楼','连续对话']}]),
   ];
   const select=(id:BigAvatarMode|FufuPortrait)=>{
-    if(id==='photo'||id==='grid'||id==='yarn')change({fufuPortrait:id});
+    if(id==='photo')change({fufuPortrait:id});
     else choose(id);
     if(preview.current && getComputedStyle(preview.current.parentElement!).gridTemplateColumns.split(' ').length===1)
       preview.current.scrollIntoView({block:'nearest'});
@@ -110,17 +110,16 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
   return <div class="stm-portraits">
     <div class="stm-portrait-grid">
       <div class="stm-portrait-library">
-        <button type="button" class={`stm-pill ${mode==='off'?'active':''}`} onClick={()=>select('off')}>跟随当前主题</button>
+        <div class="stm-portrait-choices">
+          <button type="button" class={`stm-pill ${mode==='off'?'active':''}`} onClick={()=>select('off')}>跟随当前主题</button>
+          {fufu && <button type="button" class={`stm-pill ${fufuPortrait?'active':''}`} aria-pressed={!!fufuPortrait}
+            onClick={()=>select('photo')}>{fufuPortraits.photo}</button>}
+        </div>
         <div class="stm-folder-pills">
-          {(fufu?['星港系列','经典版式','芙芙专属']:['星港系列','经典版式']).map((v,i)=><button type="button" key={v} aria-pressed={tab===i} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
+          {['星港系列','经典版式'].map((v,i)=><button type="button" key={v} aria-pressed={tab===i} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
         </div>
         <div class="stm-portrait-tiles">
-          {tab===2 && fufu ? (Object.keys(fufuPortraits) as FufuPortrait[]).map(id=>
-            <button type="button" key={id} aria-pressed={id===fufuPortrait} onClick={()=>select(id)}>
-              <SmallThumbnail mode="top-left" portrait={id} user={user} src={files[+user]||people[+user].src} name={people[+user].name}/>
-              {fufuPortraits[id]}
-            </button>
-          ) : items.map(m=><button type="button" key={m.id} aria-pressed={!fufuPortrait && mode===m.id} title={alwaysSmall?m.label+' · 小头像':m.desc} onClick={()=>select(m.id)}>
+          {items.map(m=><button type="button" key={m.id} aria-pressed={!fufuPortrait && mode===m.id} title={alwaysSmall?m.label+' · 小头像':m.desc} onClick={()=>select(m.id)}>
             {alwaysSmall
               ? <SmallThumbnail mode={m.id} user={user} src={files[+user]||people[+user].src} name={people[+user].name}/>
               : <span>{pairs[m.id]?.map(i=><img key={i} loading="lazy" src={thumbs[i]} alt="" />)}</span>}
@@ -149,7 +148,7 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
         </div>
       </div>
     </div>
-    {tab===2 ? <small class="stn-muted">芙芙专属款在所有楼层使用小头像。切换主题后恢复原来的头像设置。</small>
+    {fufuPortrait ? <small class="stn-muted">芙芙的拍立得会用于所有楼层。切换主题后恢复原来的头像设置。</small>
       : !alwaysSmall && <small class="stn-muted">{description}</small>}
     {mode!=='off' && <label><input type="checkbox" checked={cfg.showDate} onChange={e=>change({showDate:e.currentTarget.checked})}/> 在发送时间旁显示年月日</label>}
     {isSeries(mode) && <>
