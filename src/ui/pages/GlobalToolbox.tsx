@@ -140,7 +140,7 @@ import {
 import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWindowEnabled } from '../../tools/perfEngine';
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
 import { openFloorCatalog, tapPureReadingOn, setTapPureReadingEnabled } from '../FloorCatalogDialog';
-import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
+import { chatVisionOn, setChatVisionEnabled } from '../../tools/chatVision';
 import { DropHint, ImportButton, installWindowDrop, openImport, useDropImport, windowDrag } from '../quickImport';
 import { getCompatStorage, STN_LOOK } from '../../core/legacyCompat';
 import { CardPage } from './CardPage';

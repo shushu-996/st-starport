@@ -8,7 +8,7 @@ from gallery import write_gallery
 from desktop import check_desktop_menu, check_desktop, check_desktop_shelf, check_workspace
 from shop_test import install_store,show_store,exercise_store,exercise_native_store
 from controls import check_host_dialog, check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
-from controls import check_appearance_folds, check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
+from controls import check_composer, check_appearance_folds, check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_body_layout, check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
                     check_palette, check_pressed, check_reading_controls, check_shelf, shelf_photos,
@@ -450,6 +450,8 @@ def run(args):
                                 entry['palette']=check_palette(tab)
                         if args.transitions and page=='chat':
                             check_body_layout(tab)
+                        if args.transitions and page in ('desktop','chat'):
+                            check_composer(tab,photo)
                         if args.transitions and page=='save-menu':
                             check_save_menu(tab,not args.mouse)
                         if args.transitions and page=='preset-group':

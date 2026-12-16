@@ -66,7 +66,7 @@ export function AppearanceFoldActions() {
     });
   };
   return <div class="stm-fold-actions" role="group" aria-label="当前页分区">
-    <button type="button" class="stm-text-btn" onClick={e=>change(e.currentTarget,true)}>全部展开</button>
-    <button type="button" class="stm-text-btn" onClick={e=>change(e.currentTarget,false)}>全部收起</button>
+    <button type="button" class="stm-text-btn" data-stn-action="text" onClick={e=>change(e.currentTarget,true)}>全部展开</button>
+    <button type="button" class="stm-text-btn" data-stn-action="text" onClick={e=>change(e.currentTarget,false)}>全部收起</button>
   </div>;
 }

@@ -27,7 +27,7 @@ it('round-trips all twelve papers, clearing only mounted values on exit',()=>{
   expect(loop).toContain('stroke="'+p.accent+'"');
   expect(loop).toContain('M37 24 Q41.1');
   expect(loop+decodeURIComponent(ball)).not.toContain('<animate');
-  for(const key of ['string','paw','heart','options','extensions','vision','clear','folder','pin','check']){
+  for(const key of ['string','paw','heart','options','extensions','keyboard','clear','folder','pin','check']){
    expect(decodeURIComponent(style.get('--ff-paper-'+key)!)).toContain('stroke="'+p.ink+'"');
   }
   for(const key of ['checked','tick']){

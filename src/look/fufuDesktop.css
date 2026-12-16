@@ -271,11 +271,11 @@ html[data-stm-fufu][data-fufu-paper] body.stn-shell.stn-paper-desktop:not(.stn-c
   & .stn-nav-actions .fa-book-bookmark{width:21px;height:21px;font-size:0;background:var(--fv-book) center/contain no-repeat}
   & .stn-nav .stn-stat-model>i::before{content:none}
   & .stn-nav .stn-stat-model>i{font-size:0;width:24px;height:19px;background:var(--fv-i1) center/contain no-repeat}
-  & #leftSendForm #options_button,& #leftSendForm #extensionsMenuButton,& #rightSendForm #stm_chat_vision_btn{background:var(--fd-tool) center/22px 22px no-repeat!important}
+  & #leftSendForm #options_button,& #leftSendForm #extensionsMenuButton,& #send_form #stn-composer-entry{background:var(--fd-tool) center/22px 22px no-repeat!important}
   & #options_button{--fd-tool:var(--ff-paper-options)}
   & #extensionsMenuButton{--fd-tool:var(--ff-paper-extensions)}
-  & #stm_chat_vision_btn{--fd-tool:var(--ff-paper-vision)}
-  & #send_form :is(#options_button,#extensionsMenuButton,#stm_chat_vision_btn)::before{content:none!important}
+  & #stn-composer-entry{--fd-tool:var(--ff-paper-keyboard)}
+  & #send_form :is(#options_button,#extensionsMenuButton,#stn-composer-entry)::before{content:none!important}
   & #send_form{
     --desk-cat:var(--fv-shortcat);
     position:relative;overflow:visible!important;box-sizing:border-box;

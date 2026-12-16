@@ -587,6 +587,7 @@ export interface CardFaceLockPrefs {
 }
 
 export interface StnSettings {
+  composer?: import('../core/composer').ComposerPrefs;
   toastOnCardSwitch: boolean;
   /** 三栏外壳（左栏 + 导航条）是否开启。只在宽于 1000px 的屏幕上生效。 */
   shellEnabled: boolean;
@@ -712,7 +713,7 @@ export interface StnSettings {
   lockLatestOnDelete?: boolean;
   /** 粘贴/选图自动防 413 压缩、开启多模态识图与缩略图预览（默认开启） */
   chatVisionEnabled?: boolean;
-  /** 在输入栏右侧显示快捷发图/表情包按钮（默认开启） */
+  /** 快捷回复弹窗显示发图片按钮，沿用原输入栏图标的显隐设置。 */
   chatVisionQuickBtn?: boolean;
   /** 用户在「同类与重复插件体检」中选择保留不再提示的插件目录名 */
   ignoredOverlapPlugins?: string[];

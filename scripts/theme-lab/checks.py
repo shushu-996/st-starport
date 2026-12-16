@@ -207,10 +207,10 @@ def check_keyboard(tab,w,h):
 
 def check_composer_icons(tab):
     # Model a WebView that accepts the mask but leaves the entire ink layer visible.
-    reset=tab.add_style_tag(content="""#send_form #nonQRFormItems :is(#options_button,#extensionsMenuButton,#stm_chat_vision_btn)::before{
+    reset=tab.add_style_tag(content="""#send_form #nonQRFormItems :is(#options_button,#extensionsMenuButton,#stn-composer-entry)::before{
       -webkit-mask:none!important;mask:none!important}""")
     try:
-        icons=tab.evaluate("""async()=>Promise.all(['options_button','extensionsMenuButton','stm_chat_vision_btn'].map(async id=>{
+        icons=tab.evaluate("""async()=>Promise.all(['options_button','extensionsMenuButton','stn-composer-entry'].map(async id=>{
           const button=document.getElementById(id);
           if(!button || !button.offsetWidth) return false;
           const style=getComputedStyle(button,'::before');

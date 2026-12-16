@@ -10,7 +10,7 @@ import { fufuReady } from '../../look/fufuPalette';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
 import { activeAvatarMode, avatarForTheme, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
-import { CheckRow } from '../common';
+import { CheckRow, SegmentChoices } from '../common';
 import { SearchField } from '../SearchField';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -539,10 +539,8 @@ function BodyLayout() {
         </div>
         {typo.firstLineIndent && (align === 'center' || align === 'right') &&
           <small class="stn-muted">居中或右对齐时暂不缩进，切回后恢复。</small>}
-        <div class="stm-rsp-scope-seg stm-body-options" data-stn-part="segments" role="group" aria-label="段落对齐">
-          {lineChoices.map(([id,label]) => <button key={id} type="button" class={align === id ? 'on' : ''} aria-pressed={align === id}
-            onClick={() => updateStudioTypo({bodyAlign:id === 'justify' ? undefined : id,justifyText:id === 'justify'})}>{label}</button>)}
-        </div>
+        <SegmentChoices label="段落对齐" options={lineChoices} value={align}
+          onSelect={id => updateStudioTypo({bodyAlign:id === 'justify' ? undefined : id,justifyText:id === 'justify'})}/>
       </div>
     </AppearanceFold>
   );

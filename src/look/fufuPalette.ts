@@ -36,7 +36,7 @@ const iconPaths = {
  folder:'M2 5h8l2 2h10v13H2ZM2 10h20',
  options:'M12 2a10 10 0 1 0 .01 0 M12 7v10M7 12h10',
  extensions:'M4 16 16 4Q19 1 22 6L9 19 3 21Z M14 6l5 5M4 16l5 3',
- vision:'M3 5h18v15H3Z M3 17l6-6 4 4 3-2 5 4M16 8a1 1 0 1 0 .01 0',
+ keyboard:'M4 5.5Q2 5.5 2 7.5V17Q2 19 4 19H20Q22 19 22 17V7.5Q22 5.5 20 5.5Z M5.5 9h.3m3 0h.3m3 0h.3m3 0h.3m3 0h.3 M5.5 12h.3m3 0h.3m3 0h.3m3 0h.3m3 0h.3 M7.5 15.4h9',
 };
 export function setPaper(doc:Document,id:string,save=true){
  const choice=Object.hasOwn(papers,id)?id:'seasalt';

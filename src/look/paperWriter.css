@@ -47,7 +47,7 @@ html[data-stn-template=paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop)
   & :is(.stm-xz-btn.ghost,.stm-xz-btn.danger,.stm-xz-icon-btn,.stm-xz-welcome-cover,.stm-xz-mode-tag,
         .stm-xz-msg-mode-pill,.stm-xz-entry-tab-count,.stm-xz-step-num,.stm-xz-active-wf-strip){background:none;box-shadow:none}
   & :is(.stm-xz-btn,.stm-xz-chip,.stm-xz-opt-edit,.stm-xz-opt-chip,.stm-xz-nav-item,.stm-xz-lint-row,.stm-xz-live-entry):not(.primary,.danger):is(:hover,:active):not(:disabled){
-    color:var(--page-accent);background:var(--page-pressed)
+    color:var(--page-accent);background:var(--stn-writer-hover,var(--page-pressed))
   }
   & .stm-xz-card-title,& .stm-xz-modal-head>span,& .stm-xz-nav-item.is-active .stm-xz-nav-left>span{
     width:fit-content;background:var(--page-highlight);padding-bottom:4px

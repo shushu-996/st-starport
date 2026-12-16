@@ -1,6 +1,6 @@
 import {ParagraphEditorDialog} from '../../src/ui/ParagraphEditorDialog';
 import {paraEditorState} from '../../src/tools/paraEdit';
-import {syncQuickVisionButton} from '../../src/tools/chatVision';
+import {installComposer} from '../../src/tools/composer';
 import {recentChats} from '../../src/shell/recent';
 import {installThoughtLook} from '../../src/look/thoughtLook';
 import {installThemeExtras} from '../../src/look/themeExtras';
@@ -144,7 +144,7 @@ window.lab = {
     if(fufu)setPaper(document,ink,false);
     if(document.querySelector('#chat')){
       installMesActions();
-      syncQuickVisionButton();
+      installComposer();
     }
   },
   show(key,detail) {

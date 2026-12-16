@@ -331,3 +331,32 @@
    background:var(--page-control)!important;border:1px dashed var(--page-rule);color:var(--page-accent);
   }
  }
+
+/* 芙芙的文字操作只换墨色，按下也不铺底。触屏松手后仍可能命中 :hover。
+   不动选中笔迹、纸面主按钮、危险操作、色板和消息里的角色 HTML。 */
+html[data-stm-fufu][data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop) {
+  --stn-press-surface:var(--page-control);
+  --stn-writer-hover:transparent;
+  & :is(.stn-panel,.stn-sheet,.stn-scope,.stm-drawer-sheet,.stn-left,.stn-nav,.stn-nav-phone,
+         .stn-home-gallery,.stm-home-gallery,.stn-menu,.stn-float-menu,.stn-action-pop,.stm-gtab-drawer)
+    :is([data-stn-action=text],.stm-text-btn,.stm-inline-apply-btn,.stm-rsp-link-btn,.stn-ver,
+        .stn-nav-who,.stm-rsp-sec-bar,.stm-rsp-picker-item,.stm-appearance-fold>summary,
+        details.stm-fold>summary,.stn-menu-opt,.stm-overflow-item,.stn-tag-row,.stn-float-menu button,
+        .stn-action-pop [role=menuitem],.stn-home-btn:not(:has(.fa-dice-five)),.stn-home-select,
+        .stn-linkitem-main,.stn-linkitem-more,.stm-navb-search-item,.stn-picker-back,.stn-row-edit):not(
+        :disabled,[aria-disabled=true],.cur,.current,.on,.active,.is-active,.is-selected,
+        [aria-pressed=true],[aria-current=page],[aria-selected=true],[aria-expanded=true],
+        .danger,.is-danger,.primary,.is-primary,.stn-btn-primary,[data-stn-action=primary],.mes_text *) {
+    background:none!important;box-shadow:none!important;filter:none!important;
+    -webkit-tap-highlight-color:transparent;transition-property:color,opacity!important;
+    &:is(:hover,:active){color:var(--page-accent)!important}
+    &:focus-visible{outline:1px dashed var(--page-accent);outline-offset:1px}
+  }
+  /* Keep the warning ink on destructive text commands. */
+  & .st-ps-flat-btn.is-danger:not(:disabled):is(:hover,:active) {
+    background:none!important;box-shadow:none!important;
+  }
+  & #send_form #stn-composer-entry:is(:hover,:active) {
+    filter:none!important;box-shadow:none!important;color:var(--page-accent)!important;
+  }
+}

@@ -9,7 +9,8 @@ import { shellOn, setShellEnabled } from '../../shell/Shell';
 import { nativeDrawersOn, setNativeDrawersEnabled } from '../../shell/nativeMode';
 import { compass, setCompassEnabled } from '../../shell/compassSettings';
 import { ctx, scheduleReloadChatSafe, saveSettings, settings, toast, type Any } from '../../st/st';
-import { chatVisionOn, chatVisionQuickBtnOn, setChatVisionEnabled, setChatVisionQuickBtnEnabled } from '../../tools/chatVision';
+import { openComposer } from '../../tools/composer';
+import { chatVisionOn, setChatVisionEnabled } from '../../tools/chatVision';
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
 import { getParaEditTrigger, setParaEditTrigger, type ParaEditTrigger } from '../../tools/paraEdit';
 import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWindowEnabled } from '../../tools/perfEngine';
@@ -193,14 +194,7 @@ export function GeneralSettingsPage({
               checked={compass.value.enabled}
               onChange={setCompassEnabled}
             />
-            <CheckRow
-              label="显示快捷发图图标"
-              detail={chatVisionOn.value
-                ? '显示在发送键左侧。关闭后仍可粘贴截图或使用酒馆附件，自动压图照常生效。'
-                : '压图与识图守护已关闭，图标暂不显示。重新开启守护后会沿用此选择。'}
-              checked={chatVisionQuickBtnOn.value}
-              onChange={setChatVisionQuickBtnEnabled}
-            />
+            <NavRow title="输入与快捷回复" sub="设置输入框旁的固定按钮、发图片、常用符号与快捷回复" onClick={() => openComposer('设置')} />
             <NavRow
               title="高级格式化设置"
               sub="打开酒馆原生面板，管理上下文模板、指令模板和系统提示词"

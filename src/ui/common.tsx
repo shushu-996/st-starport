@@ -132,3 +132,16 @@ export function NavRow({ title, sub, img, trailing, external, selected, onClick,
 export function Tag({ children, tone, title }: { children: ComponentChildren; tone?: 'ok' | 'warn' | 'bad' | 'accent'; title?: string }) {
   return <span class={`stn-tag ${tone ? `tone-${tone}` : ''}`} title={title}>{children}</span>;
 }
+
+/** Shared single-choice strip. Theme templates provide the selected stroke and focus state. */
+export function SegmentChoices<T extends string>({label, options, value, onSelect}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T | undefined;
+  onSelect: (value: T) => void;
+}) {
+  return <div class="stm-rsp-scope-seg stm-segment-choices" data-stn-part="segments" role="group" aria-label={label}>
+    {options.map(([id, text]) => <button key={id} type="button" class={id === value ? 'on' : ''}
+      aria-pressed={id === value} onClick={() => onSelect(id)}>{text}</button>)}
+  </div>;
+}

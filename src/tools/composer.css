@@ -1,0 +1,15 @@
+.stn-composer { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+.stn-composer .stn-card-section { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.stn-composer .stn-card-section .stn-btn { overflow-wrap: anywhere; white-space: normal; height: auto; min-height: 34px; }
+.stn-composer-line, .stn-composer-row, #stn-composer-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.stn-composer .stm-api-v5-search { flex: 1; min-width: 0; }
+.stn-composer-row .stn-check-row { flex: 1; min-width: 80px; overflow-wrap: anywhere; }
+.stn-composer-row + .stn-composer-row { border-top: 1px solid var(--hair, var(--stnd-hairline)); }
+.stn-composer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(152px,100%),1fr)); gap: 8px; }
+.stn-composer-grid > div { display: flex; align-items: center; gap: 3px; }
+.stn-composer-grid .stn-btn { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; min-height: 36px; height: auto; }
+#stn-composer-bar { flex: 0 0 100%; width: 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; padding: 4px; order: -1; }
+#stn-composer-bar .stn-btn { flex: none; }
+#send_form #stn-composer-entry { display: inline-flex; align-items: center; justify-content: center; flex: none; width: clamp(32px, 9vw, 40px); height: 38px; padding: 0; cursor: pointer; }
+#send_form:has(#stn-composer-entry.stn-collapse-replies) #qr--bar { display: none !important; }
+#stn-composer-bar:empty { display: none; }

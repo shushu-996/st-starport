@@ -926,7 +926,15 @@ def check_appearance_folds(tab, photo):
     def toggle(key):
         page.locator(f'[data-studio-fold="{key}"] > summary').click()
     def all_folds(want):
-        page.get_by_role('button', name='全部展开' if want else '全部收起', exact=True).click()
+        action = page.get_by_role('button', name='全部展开' if want else '全部收起', exact=True)
+        if tab.evaluate("matchMedia('(pointer:coarse)').matches"):
+            action.tap()
+        else:
+            action.click()
+        assert action.evaluate('''button=>{
+            const s=getComputedStyle(button);
+            return s.backgroundColor==='rgba(0, 0, 0, 0)' && s.backgroundImage==='none' && s.boxShadow==='none';
+        }'''), '折叠操作不应留下色块'
         assert len(opened()) == (page.locator('details[data-studio-fold]').count() if want else 0)
     all_folds(False)
     toggle('ink')
@@ -958,3 +966,38 @@ def check_appearance_folds(tab, photo):
     assert opened()==['type','fonts']
     all_folds(False)
     switch('调色')
+
+
+def check_composer(tab, photo):
+    # Offline fixtures only. Do not execute a real reply or send a message.
+    tab.evaluate('''()=>{
+      const sets=[['日常对话','继续','换个话题','回到上一幕'],['场景','时间推进','查看状态']];
+      window.quickReplyApi={settings:{config:{setList:sets.map(([name,...labels])=>({
+        isVisible:true,set:{name,qrList:labels.map(label=>({label}))}
+      }))}},executeQuickReply:()=>{throw Error('不应执行回复')}};
+    }''')
+    entry=tab.locator('#stn-composer-entry')
+    entry.click()
+    dialog=tab.get_by_role('dialog',name='输入与快捷回复')
+    tabs=dialog.locator('[data-stn-part=segments]').first
+    assert tabs.get_by_role('button').count()==3
+    assert dialog.get_by_role('button',name='发图片').count()==1
+    if tab.evaluate('lab.paper()'):
+        assert tabs.locator('button.on').evaluate('e=>getComputedStyle(e).backgroundImage!=="none"')
+        assert tabs.locator('button:not(.on)').evaluate_all("es=>es.every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')")
+    dialog.get_by_role('button',name='收藏继续',exact=True).click()
+    dialog.get_by_role('button',name='取消收藏继续',exact=True).wait_for()
+    tab.screenshot(path=photo('-qr'))
+    dialog.get_by_role('button',name='收藏',exact=True).click()
+    assert dialog.locator('.stn-composer-grid>div').count()==1
+    dialog.get_by_role('button',name='输入助手',exact=True).click()
+    dialog.get_by_role('button',name='新增短语',exact=True).wait_for()
+    tab.screenshot(path=photo('-input'))
+    dialog.get_by_role('button',name='设置',exact=True).click()
+    dialog.get_by_role('button',name='输入框左侧',exact=True).click()
+    assert tab.locator('#leftSendForm #stn-composer-entry').count()==1
+    dialog.get_by_role('button',name='输入框右侧',exact=True).click()
+    assert tab.locator('#rightSendForm #stn-composer-entry').count()==1
+    tab.screenshot(path=photo('-qr-settings'))
+    dialog.get_by_role('button',name='关闭',exact=True).click()
+    tab.evaluate('delete window.quickReplyApi')

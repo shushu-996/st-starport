@@ -116,6 +116,7 @@ import { installThemeStudioRuntime, reconcileThemeStudioFromServer } from './too
 import { installPerfEngine } from './tools/perfEngine';
 import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
+import { installComposer } from './tools/composer';
 import { installFullscreenSync } from './ui/browserFullscreen';
 import { closeFloorCatalog, exitPureReading, floorCatalogOpen, installReadingExperience, openFloorCatalog, PureReadingHost, pureReadingActive } from './ui/FloorCatalogDialog';
 import { installPersonaWeaverAutoWatch } from './tools/studio/personaWeaver';
@@ -737,6 +738,7 @@ async function init(): Promise<void> {
   safeInstall('fullscreenSync', () => installFullscreenSync(exitPureReading));
   safeInstall('readingExperience', installReadingExperience);
   safeInstall('chatVision', installChatVision);
+  safeInstall('composer', installComposer);
   // 回复开头的思考过程收进框里，也不再发给 AI（只改显示和发出去的那份）
   safeInstall('thinkFold', installThinkFold);
   safeInstall('thoughtLook', installThoughtLook);

@@ -1,6 +1,6 @@
 /**
  * 聊天输入栏「防 413 智能压图 + 多模态识图防呆守护 + 表情包快捷发图与缩略图预览」：
- * - 粘贴截图、点输入栏旁快捷发图图标、或走酒馆原生「附加文件」选图，均自动将超大图无感瘦身；
+ * - 粘贴截图、从快捷回复弹窗选图或使用酒馆原生附件时，自动压缩大图；
  * - 多模态模型被旧预设关掉 `media_inlining` 时自动开启；纯文本模型（如 DeepSeek R1/V3）不盲目强开并温和提醒防 400；
  * - 在 `#file_form` 实时展示小缩略图预览，支持不打字直接点发送键纯发表情包，零侵入 `#send_textarea` 高度。
  */
@@ -15,10 +15,8 @@ import { currentModel } from './model';
 import { ctx, saveSettings, settings, toast } from '../st/st';
 
 const VISION_STYLE_ID = 'stm-chat-vision-style';
-const VISION_BTN_ID = 'stm_chat_vision_btn';
 
 export const chatVisionOn = signal<boolean>(true);
-export const chatVisionQuickBtnOn = signal<boolean>(true);
 
 const processedFiles = new WeakSet<File>();
 const activePreviewUrls = new Set<string>();
@@ -31,14 +29,6 @@ export function setChatVisionEnabled(on: boolean): void {
   chatVisionOn.value = on;
   settings().chatVisionEnabled = on;
   saveSettings();
-  syncQuickVisionButton();
-}
-
-export function setChatVisionQuickBtnEnabled(on: boolean): void {
-  chatVisionQuickBtnOn.value = on;
-  settings().chatVisionQuickBtn = on;
-  saveSettings();
-  syncQuickVisionButton();
 }
 
 function ensureVisionCss(): void {
@@ -49,25 +39,6 @@ function ensureVisionCss(): void {
     document.head.appendChild(el);
   }
   el.textContent = `
-#${VISION_BTN_ID} {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.72;
-  transition: opacity 0.16s ease, color 0.16s ease, transform 0.16s ease;
-}
-#${VISION_BTN_ID}:hover {
-  opacity: 1;
-}
-#${VISION_BTN_ID}.has-attachment {
-  color: var(--stnd-accent, #6b9eff) !important;
-  opacity: 1;
-}
-#${VISION_BTN_ID}.is-busy {
-  opacity: 0.45;
-  pointer-events: none;
-}
 #file_form .stm-attached-thumbs {
   display: inline-flex;
   align-items: center;
@@ -93,7 +64,6 @@ function clearPreviewThumbs(): void {
   }
   activePreviewUrls.clear();
   document.querySelectorAll('#file_form .stm-attached-thumbs').forEach((n) => n.remove());
-  document.getElementById(VISION_BTN_ID)?.classList.remove('has-attachment');
 }
 
 function renderPreviewThumbs(files: File[]): void {
@@ -120,7 +90,6 @@ function renderPreviewThumbs(files: File[]): void {
   if (wrap.childElementCount > 0) {
     attached.prepend(wrap);
   }
-  document.getElementById(VISION_BTN_ID)?.classList.add('has-attachment');
 }
 
 /**
@@ -206,9 +175,7 @@ function writeFilesToHostInput(files: File[]): void {
 
 async function processAndAttachImages(incoming: File[], mode: 'append' | 'replace'): Promise<void> {
   if (busyCompressing || !incoming.length) return;
-  const btn = document.getElementById(VISION_BTN_ID);
   busyCompressing = true;
-  btn?.classList.add('is-busy');
 
   try {
     const isMobile = window.innerWidth <= 900 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
@@ -249,69 +216,37 @@ async function processAndAttachImages(incoming: File[], mode: 'append' | 'replac
     }
   } finally {
     busyCompressing = false;
-    btn?.classList.remove('is-busy');
   }
 }
 
-export function syncQuickVisionButton(): void {
-  const rightForm = document.getElementById('rightSendForm');
-  if (!rightForm) return;
-
-  let btn = document.getElementById(VISION_BTN_ID) as HTMLDivElement | null;
-  const wantShow = chatVisionOn.value && chatVisionQuickBtnOn.value;
-  if (!wantShow) {
-    // 部分主题强制显示输入栏子元素，移除入口也能避免留下占位。
-    btn?.remove();
+export function openImagePicker(): void {
+  if (!chatVisionOn.value) {
+    document.getElementById('file_form_input')!.click();
     return;
   }
-
-  if (!btn) {
-    btn = document.createElement('div');
-    btn.id = VISION_BTN_ID;
-    btn.className = 'fa-solid fa-image interactable';
-    btn.title = '发送图片 / 表情包（自动防 413 压图与开启模型识图）';
-    btn.setAttribute('role', 'button');
-    btn.setAttribute('aria-label', '发送图片或表情包');
-    btn.tabIndex = 0;
-    const openPicker = () => {
-      if (!hiddenPicker) {
-        hiddenPicker = document.createElement('input');
-        hiddenPicker.type = 'file';
-        hiddenPicker.accept = 'image/*';
-        hiddenPicker.multiple = true;
-        hiddenPicker.hidden = true;
-        hiddenPicker.addEventListener('change', () => {
-          const picked = hiddenPicker?.files ? Array.from(hiddenPicker.files) : [];
-          if (hiddenPicker) hiddenPicker.value = '';
-          if (picked.length > 0) void processAndAttachImages(picked, 'append');
-        });
-        document.body.appendChild(hiddenPicker);
-      }
-      hiddenPicker.click();
-    };
-    btn.addEventListener('click', openPicker);
-    btn.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
-        ev.preventDefault();
-        openPicker();
-      }
+  if (busyCompressing) return toast('info', '正在处理上一批图片，请稍候');
+  if (!hiddenPicker) {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = 'image/*';
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.addEventListener('change', () => {
+      const picked = Array.from(picker.files!);
+      picker.value = '';
+      if (picked.length) void processAndAttachImages(picked, 'append');
     });
-    const sendBut = document.getElementById('send_but');
-    if (sendBut && sendBut.parentElement === rightForm) {
-      rightForm.insertBefore(btn, sendBut);
-    } else {
-      rightForm.appendChild(btn);
-    }
+    document.body.appendChild(picker);
+    hiddenPicker = picker;
   }
+  hiddenPicker.click();
 }
 
 export function installChatVision(): void {
   const s = settings();
   chatVisionOn.value = s.chatVisionEnabled !== false;
-  chatVisionQuickBtnOn.value = s.chatVisionQuickBtn !== false;
 
   ensureVisionCss();
-  syncQuickVisionButton();
 
   // 1. 拦截输入框粘贴截图/表情包，先压图再挂入附件栏（防止酒馆原样上传数 MB 截图炸 413）
   document.addEventListener(
@@ -367,7 +302,6 @@ export function installChatVision(): void {
   const es = ctx().eventSource;
   const et = ctx().eventTypes;
   if (es && et) {
-    if (et.APP_READY) es.on(et.APP_READY, syncQuickVisionButton);
     if (et.MESSAGE_SENT) es.on(et.MESSAGE_SENT, clearPreviewThumbs);
     if (et.CHAT_CHANGED) es.on(et.CHAT_CHANGED, clearPreviewThumbs);
   }

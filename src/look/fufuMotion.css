@@ -5,13 +5,13 @@
   &[data-pose=wait]:has(#send_textarea){--cat:var(--ff-wait);--ff-paws:.381}
   & #nonQRFormItems{display:flex;gap:0;align-items:center;position:relative}
   & #nonQRFormItems :is(#leftSendForm,#rightSendForm){padding:0;gap:0;position:relative;display:flex;flex-wrap:nowrap;flex:none;width:auto!important}
-  & #nonQRFormItems :is(#leftSendForm,#rightSendForm)>:is(#options_button,#extensionsMenuButton,#stm_chat_vision_btn,#send_but,#mes_stop){
+  & #nonQRFormItems :is(#leftSendForm,#rightSendForm)>:is(#options_button,#extensionsMenuButton,#stn-composer-entry,#send_but,#mes_stop){
    padding:0!important;box-sizing:border-box;min-width:0!important;width:clamp(30px,8.9vw,38px);height:38px;margin:0;opacity:1;text-shadow:none!important;position:relative;color:var(--ff-ink)!important
   }
   & #options_button{--ff-shape:var(--ff-paper-options)}
   & #extensionsMenuButton{--ff-shape:var(--ff-paper-extensions)}
-  & #stm_chat_vision_btn{--ff-shape:var(--ff-paper-vision)}
-  & #nonQRFormItems :is(div#options_button,#extensionsMenuButton,#stm_chat_vision_btn:not(.is-busy)):before{
+  & #stn-composer-entry{--ff-shape:var(--ff-paper-keyboard)}
+  & #nonQRFormItems :is(div#options_button,#extensionsMenuButton,#stn-composer-entry):before{
    content:""!important;display:block;position:absolute;inset:0;pointer-events:none;background:transparent var(--ff-shape,none) center/23px 23px no-repeat!important
   }
   & #nonQRFormItems #send_but:not([aria-label="停止"]):before{content:none!important}
