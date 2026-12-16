@@ -3,6 +3,7 @@ import argparse, base64, html, json, re, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+from notices import luker_files, show_deck, check_deck
 from shop_test import install_store,show_store,exercise_store
 from controls import check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
 from controls import check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
@@ -39,6 +40,9 @@ def run(args):
     css = read((args.dist or ROOT/'dist')/'style.css')
     host_css = read(FIX/(args.host+'.css.txt')) + read(FIX/'extraSymbols.css.txt')
     host_html = read(FIX/(args.host+'.html.txt'))
+    luker = luker_files(args.luker_public)
+    if luker and args.host!='luker':
+        raise ValueError('--luker-public 只用于 Luker 快照')
     data,variant,name,theme=source(args.theme)
     if not 1 <= args.dpr <= 4:
         raise ValueError('DPR 需在 1 到 4 之间')
@@ -64,6 +68,8 @@ def run(args):
             return r.fulfill(json=world)
         if path.endswith('/characters/unavailable.png') or '/thumbnail?type=avatar&file=missing-thumb.png' in path:
             return r.fulfill(status=404)
+        if path in luker:
+            return r.fulfill(body=luker[path],content_type='text/javascript')
         if path.endswith('.js'):
             return r.fulfill(body='export default {};',content_type='application/javascript')
         if path.partition('?')[0].endswith(('.png','.webp','.jpg')) or '/thumbnail' in path:
@@ -82,7 +88,7 @@ def run(args):
                 errors=[]
                 tab.on('pageerror', lambda e:errors.append(str(e)[:200]))
                 for page in args.pages:
-                    if page in ('merge','chat-tools') and args.host!='luker':
+                    if page in ('merge','chat-tools','toast-deck') and args.host!='luker':
                         continue # Only the Luker snapshot has these tools.
                     errors.clear()
                     title=f'{label}-{args.ink}-{size}-{page}'
@@ -104,6 +110,8 @@ def run(args):
                         else:
                             show_scene(tab,page,args.host)
                         tab.wait_for_timeout(240)
+                        if page=='toast-deck':
+                            entry['noticeHost']=show_deck(tab,luker,out/(title+'-stacked.png'))
                         if page=='shelf' and label=='fufu' and tab.evaluate('lab.ready()'):
                             tab.wait_for_function('''()=>[...document.querySelectorAll('.stn-hcard-img')].filter(e=>{
                               const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight
@@ -135,8 +143,11 @@ def run(args):
                             exercise_store(tab)
                         if page=="custom-css":
                             check_css_editor(tab)
-                        if page=="toast-stack" and label=="fufu" and tab.evaluate("lab.ready()"):
-                            check_toast_cats(tab)
+                        if page in ('toast-stack','toast-deck'):
+                            if label=='fufu' and tab.evaluate('lab.ready()'):
+                                entry['notices']=check_toast_cats(tab,page=='toast-deck')
+                            if page=='toast-deck' and args.transitions and luker:
+                                check_deck(tab,out/(title+'-mini.png'),out/(title+'-modal.png'))
                         entry['nodes']=tab.evaluate("""()=>Array.from(document.querySelectorAll(
                          '.stn-sheet-body,.stn-panel,.stn-home-gallery,.stn-hcard,.stm-save-pill>span,.stn-mes-meta,.stn-recent-time,.stn-recent-preview,.stm-gtab-drawer,.sp-rail button,[data-stn-action],[data-stn-part=search],#options,#extensionsMenu,#toast-container>.toast,.st-pw-view-seg,.st-pw-view-seg-btn.active,.stm-current-bottom nav'
                         )).slice(0,60).map(n=>{let s=getComputedStyle(n);return {node:n.id||n.className,visible:!!n.getClientRects().length,box:[n.offsetWidth,n.offsetHeight],font:s.fontFamily,ink:s.color,base:s.backgroundColor,image:s.backgroundImage!=='none',overflow:n.scrollWidth-n.clientWidth}})""")
@@ -271,6 +282,7 @@ if __name__=='__main__':
     ap.add_argument('--out',type=Path,required=True)
     ap.add_argument('--dist',type=Path)
     ap.add_argument('--portraits',type=Path)
+    ap.add_argument('--luker-public',type=Path,help='在 toast-deck 中使用指定本地 Luker public 的通知脚本和样式')
     ap.add_argument('--host',choices=['luker','trt'],default='luker')
     ap.add_argument('--ink',choices='seasalt sage sakura twilight dark warm peach light pomegranate frost moonmist lilac'.split(),default='sakura')
     ap.add_argument('--compare',action='store_true')

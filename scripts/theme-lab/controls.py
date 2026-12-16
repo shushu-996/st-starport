@@ -442,16 +442,30 @@ def check_css_editor(tab):
     active('')
 
 
-def check_toast_cats(tab):
+def check_toast_cats(tab,deck):
     notices = tab.locator('#toast-container > .toast')
-    ids = notices.evaluate_all('''async items=>Promise.all(items.map(async(node,i)=>{
+    metrics = notices.evaluate_all('''async items=>Promise.all(items.map(async(node,i)=>{
       const art=getComputedStyle(node,'::after'), rect=node.getBoundingClientRect();
       const top=rect.top+node.clientTop+parseFloat(art.top);
       const w=parseFloat(art.width), h=parseFloat(art.height);
       if(art.backgroundImage==='none'||art.pointerEvents!=='none')throw Error('通知装饰缺失或挡住点击');
       if(i && top<items[i-1].getBoundingClientRect().bottom+2)throw Error('通知装饰重叠');
       const first=node.querySelector('.toast-title,.toast-message').getBoundingClientRect();
-      if(first.top < top+h+4)throw Error('插画没有给文字留白');
+      const surface=node.querySelector('.luker-toast-surface') || node;
+      const paper=surface.getBoundingClientRect(), gap=first.top-(top+h);
+      if(!(gap>=3.9 && gap<=8))throw Error('插画到首行的间隙异常 '+node.dataset.ffNotice+' '+gap);
+      const buttons=node.querySelectorAll('.toast-close-button,.luker-toast-minimize-button');
+      const icon=node.querySelector('.luker-toast-icon');
+      for(const e of [...buttons,icon].filter(Boolean)){
+        const b=e.getBoundingClientRect();
+        if(b.width<16||Math.abs(b.top-first.top)>5||b.left<paper.left||b.right>paper.right)
+          throw Error('通知图标、关闭或最小化未跟随首行');
+      }
+      if(surface!==node){
+        const pad=getComputedStyle(surface);
+        const total=parseFloat(pad.paddingTop)+parseFloat(pad.paddingBottom);
+        if(total!==30 || parseFloat(pad.paddingBottom)<8)throw Error('切换插画改变了通知堆叠高度或底部过窄');
+      }
       // Check visible pixels, not just the transparent asset rectangle.
       const im=new Image();
       im.src=art.backgroundImage.slice(5,-2);
@@ -460,12 +474,14 @@ def check_toast_cats(tab):
       canvas.width=w;canvas.height=h;
       const ctx=canvas.getContext('2d'),k=Math.min(w/im.width,h/im.height);
       ctx.drawImage(im,(w-k*im.width)/2,h-k*im.height,k*im.width,k*im.height);
-      const edge=Math.round(rect.top-top);
+      const edge=Math.round(paper.top-top);
       const coverage=ctx.getImageData(0,edge+2,w,1).data.filter((alpha,n)=>n%4===3&&alpha>128).length;
       if(!Number.isFinite(edge)||edge<8||edge>h-6||coverage<14)throw Error('爪子未贴住纸边 '+node.dataset.ffNotice+' '+coverage);
-      return node.dataset.ffNotice;
+      return {pose:node.dataset.ffNotice,coverage,clearance:gap,inset:first.top-paper.top};
     }))''')
-    assert set(ids)=={'wait','peek','flower','scope'}
+    assert len(metrics)==4 and {m['pose'] for m in metrics}=={'wait','peek','flower','scope'}
+    if deck:
+        return metrics
     tab.evaluate("document.getElementById('toast-container').remove()")
     tab.evaluate("hostPortal('toast')")
     assert notices.first.get_attribute('data-ff-notice')=='wait'
@@ -488,6 +504,7 @@ def check_toast_cats(tab):
     tab.locator('#lab-notice-modal .toast[data-ff-notice=flower]').wait_for(state='attached')
     assert not tab.locator('dialog[data-ff-notice]').count()
     tab.evaluate("document.querySelector('#lab-notice-modal').remove()")
+    return metrics
 
 
 def check_suggestions(tab,page,touch,preview):
