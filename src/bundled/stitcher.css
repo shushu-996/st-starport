@@ -142,7 +142,9 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* 1.5px 线性矢量图标 */
+/* On compact Fufu screens use the host's actual Font Awesome glyphs.
+   Unmasked solid backgrounds on these buttons obscure the entire icon. */
+:where(html:not([data-stm-fufu]),body:not(.stn-compact)) {
 .st-ps-window i.fa-solid,
 .st-ps-async-dialog i.fa-solid {
   display: inline-block;
@@ -250,6 +252,12 @@
 .st-ps-async-dialog .fa-trash-can {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'/%3E%3Cpath d='M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'/%3E%3Cline x1='10' x2='10' y1='11' y2='17'/%3E%3Cline x1='14' x2='14' y1='11' y2='17'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'/%3E%3Cpath d='M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'/%3E%3Cline x1='10' x2='10' y1='11' y2='17'/%3E%3Cline x1='14' x2='14' y1='11' y2='17'/%3E%3C/svg%3E");
+}
+
+}
+html[data-stm-fufu] body.stn-compact :is(.st-ps-window,.st-ps-async-dialog) i.fa-solid {
+  display:inline-flex; align-items:center; justify-content:center;
+  flex:none; font-size:13px; vertical-align:middle;
 }
 
 /* 按钮体系：深灰次级按钮 + Vercel 纯白高对比主按钮 */
@@ -6301,8 +6309,8 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
     .st-ps-step-btn.is-active { border-color:var(--psf-accent); color:var(--psf-accent) }
     .st-ps-flat-controls,.st-ps-list.is-flat { background:transparent }
     .st-ps-search-row { border-bottom:1px solid var(--psf-border); gap:5px }
-    .st-ps-search-row::before { content:''; flex:none; width:14px; height:14px; background:var(--psf-text-muted);
-      mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15L22 22'/%3E%3C/svg%3E") center/contain no-repeat }
+    .st-ps-search-row::before { content:'\f002'; flex:none; color:var(--psf-text-muted);
+      font:900 14px/1 "Font Awesome 6 Free","Font Awesome 5 Free",sans-serif }
     .st-ps-search-in { padding:0; text-overflow:ellipsis }
     .st-ps-filter-sel { max-width:34%; text-overflow:ellipsis }
     .st-ps-pick-btn { color:var(--psf-accent); padding:0 5px }

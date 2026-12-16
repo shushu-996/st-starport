@@ -390,8 +390,7 @@
      color:var(--ff-ink)!important;border-color:var(--soft-pen)!important;
     }
     & .stn-hcard-namefav::before{
-     content:"";width:13px;height:13px;background:currentColor;
-     mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.55' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 2h8l-1 2v4l2.5 3h-11L6 8V4ZM9 11v5'/%3E%3C/svg%3E") center/contain no-repeat;
+     content:"";width:13px;height:13px;background:var(--ff-paper-pin) center/contain no-repeat;
     }
     & .stn-hcard-meta.added{
      top:calc(var(--photo-top) + 9px)!important;left:-2px!important;right:auto!important;

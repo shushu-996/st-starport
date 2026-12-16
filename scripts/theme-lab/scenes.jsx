@@ -1,3 +1,4 @@
+import {syncQuickVisionButton} from '../../src/tools/chatVision';
 import {recentChats} from '../../src/shell/recent';
 import {installThoughtLook} from '../../src/look/thoughtLook';
 import {installThemeExtras} from '../../src/look/themeExtras';
@@ -77,9 +78,9 @@ window.lab = {
     if(css.getPropertyValue('--stn-frame').trim())return css.borderImageSource!=='none';
     return parseFloat(css.borderTopWidth)>0 && css.borderTopColor!=='rgba(0, 0, 0, 0)';
   },
-  sampleFonts(){
+  sampleFonts(id=''){
     studioFonts.value=[{id:'sample',name:'试阅字体',family:'Sample',kind:'local'},{id:'online',name:'在线字体示例',family:'Online',kind:'url'}];
-    activeFontId.value='';
+    activeFontId.value=id;
   },
   readingControls() {
     const holder=document.createElement('div');
@@ -120,7 +121,10 @@ window.lab = {
     installThemeExtras();
     installFufuPet();
     if(fufu)setPaper(document,ink,false);
-    if(document.querySelector('#chat'))installMesActions();
+    if(document.querySelector('#chat')){
+      installMesActions();
+      syncQuickVisionButton();
+    }
   },
   show(key,detail) {
     if(detail==='chat-title')c.characters[0].name=c.characters[4].name;

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.5.12-test.264.js",
-  "css": "dist/style-3.5.12-test.264.css",
+  "js": "dist/entry-3.5.12-test.265.js",
+  "css": "dist/style-3.5.12-test.265.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.5.12-test.264",
+  "version": "3.5.12-test.265",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "从角色总表或书架的「角色世界书」可直接绑定、换绑或解绑主世界书，不用进入聊天。右栏同步支持管理主书与附加书。解绑保留原稿和世界书文件，不再自动绑回。"
+  "stn_whats_new": "修复芙芙在部分设备上输入栏图标变成色块的问题，同步调整复选框、搜索、书架和工作台图标。思维链横线随字号与行距对齐。自定义字体可选仅聊天正文或全局界面，选回默认字体即可恢复芙芙原字。无需重装主题。"
 }

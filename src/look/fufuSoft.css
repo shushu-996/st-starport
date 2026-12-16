@@ -7,8 +7,14 @@
 @media(max-width:1440px){
  html[data-stm-fufu] body.stn-shell.stn-compact,
  html[data-stm-fufu] body.stn-shell.stn-compact :is(.stm-left-sidebar,.stm-home-gallery,.stn-nav-phone,.stm-current.is-root,#send_form,#chat){
-  --ff-hand:FufuCloudInk,FufuCloudASoft,"Kaiti SC",KaiTi,STKaiti,"Songti SC",serif!important;
+  --ff-ui-font:var(--stn-ui-family,FufuCloudInk,FufuCloudASoft,"Kaiti SC",KaiTi,STKaiti,"Songti SC",serif);
+  --ff-hand:var(--ff-ui-font)!important;
   --pen:var(--ff-hand)!important;
+ }
+ html[data-stm-fufu] body.stn-shell.stn-compact #sheld :is(#send_textarea,#chat .mes:not(.smallSysMes) :is(.mes_text,.TH-streaming,.mes_reasoning,.custom-stn-think-body)){
+  --ff-hand:var(--stn-chat-family,var(--ff-ui-font))!important;
+  --pen:var(--ff-hand)!important;
+  font-family:var(--ff-hand)!important;
  }
  html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat .mes:not(.smallSysMes) details:is(.mes_reasoning_details,.custom-stn-think){
   --ff-fold-size:var(--stn-chat-font-size,var(--fufu-text-size,17px));
@@ -18,8 +24,27 @@
   & .mes_reasoning_header_block{flex:1 1 max-content}
   & .mes_reasoning_actions{margin-inline-start:auto}
   &>:is(.mes_reasoning,.custom-stn-think-body){
-   font-size:var(--ff-fold-size)!important;line-height:var(--stn-chat-line-height,1.68)!important;
-   &>:is(p,li){font-size:inherit!important;line-height:inherit!important}
+   font-size:var(--ff-fold-size)!important;
+   --ff-step:calc(var(--ff-fold-size) * var(--stn-chat-line-height,1.68));
+   @supports (line-height:round(nearest,1.5em,1px)){
+    --ff-step:round(nearest,calc(var(--ff-fold-size) * var(--stn-chat-line-height,1.68)),1px);
+   }
+   line-height:var(--ff-step)!important;
+   &:not(:has(.reasoning_edit_textarea)){
+    --ff-rule:var(--ff-ruling,color-mix(in srgb,var(--accent-pen) 19%,transparent));
+    background:repeating-linear-gradient(transparent 0 calc(var(--ff-step) - 1px),var(--ff-rule) calc(var(--ff-step) - 1px) var(--ff-step)) local content-box!important;
+    &:has(:is(pre,table,img,video,iframe,hr,details,math,svg)){
+     background-image:linear-gradient(var(--ff-rule) 1px,transparent 1px),linear-gradient(90deg,var(--ff-rule) 1px,transparent 1px)!important;
+     background-size:var(--ff-step) var(--ff-step)!important;
+    }
+   }
+   /* Keep the notebook on a single baseline grid. Paragraph spacing in the
+      surrounding message must not shift subsequent lines inside a fold. */
+   &:not(:has(.reasoning_edit_textarea)) :is(p,ul,ol,li,blockquote,div,h1,h2,h3,h4,h5,h6):not(pre *,table *,button *,svg *){
+    margin-block:0!important;padding-block:0!important;border-block:0!important;
+    font-size:inherit!important;line-height:inherit!important;
+   }
+   & :is(strong,em,b,q,a,code:not(pre code)){line-height:inherit!important}
   }
  }
  /* Keep the user’s reading controls above the package's font shorthand.

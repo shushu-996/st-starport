@@ -28,6 +28,16 @@ function pen(width:number,height:number,ink:string,paths:string){
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" fill="none" stroke="${ink}" stroke-linecap="round">${paths}</svg>`;
  return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
 }
+// Draw transparent icons in the selected ink. Some WebViews ignore CSS masks
+// and otherwise paint a solid rectangle over each button.
+const iconPaths = {
+ pin:'M7 3h10l-1.3 2.7V11l3.3 4H5l3.3-4V5.7ZM12 15v7',
+ clear:'M6 6 18 18M18 6 6 18',
+ folder:'M2 5h8l2 2h10v13H2ZM2 10h20',
+ options:'M12 2a10 10 0 1 0 .01 0 M12 7v10M7 12h10',
+ extensions:'M4 16 16 4Q19 1 22 6L9 19 3 21Z M14 6l5 5M4 16l5 3',
+ vision:'M3 5h18v15H3Z M3 17l6-6 4 4 3-2 5 4M16 8a1 1 0 1 0 .01 0',
+};
 export function setPaper(doc:Document,id:string,save=true){
  const choice=Object.hasOwn(papers,id)?id:'seasalt';
  const p=papers[choice],root=doc.documentElement;
@@ -36,6 +46,13 @@ export function setPaper(doc:Document,id:string,save=true){
  root.style.setProperty('--ff-paper-tone',p.paper);
  root.style.setProperty('--ff-paper-ink',p.ink);
  root.style.setProperty('--ff-paper-accent',p.accent);
+ for(const [id,path] of Object.entries(iconPaths)){
+  root.style.setProperty('--ff-paper-'+id,pen(24,24,p.ink,'<path stroke-width="1.35" stroke-linejoin="round" d="'+path+'"/>'));
+ }
+ const frame='<path stroke-width="1.55" d="M6 2.4 Q12 1.8 18 2.3 Q21.7 2.2 21.5 6.3 L21.9 17.8 Q22 21.5 18.4 21.6 L6 21.9 Q2.2 22 2.4 18.2 L2 6 Q1.9 2.5 6.9 2.3"/><path opacity=".55" stroke-width=".7" d="M3.5 3.7 Q6 2.8 13 2.9 M20.7 12 L20.9 18.2 Q21 20.3 18 20.7 L10 21.2"/>';
+ root.style.setProperty('--ff-paper-check',pen(24,24,p.ink,frame));
+ root.style.setProperty('--ff-paper-checked',pen(24,24,p.accent,frame));
+ root.style.setProperty('--ff-paper-tick',pen(24,24,p.accent,'<g stroke-linejoin="round"><path stroke-width="2.5" d="M5.7 11.8 Q8.5 13.2 10.6 17.4 Q14.8 10.5 22.9 3.9"/><path stroke-width=".8" d="M5 11.1 Q9.1 13.1 10.9 16.3 Q15.1 9.7 23.4 3.1"/></g>'));
  root.style.setProperty('--ff-paper-search',pen(320,38,p.ink,`<path d="${outline}" stroke-width=".48" opacity=".42"/><path d="${outline}" stroke-width="1.18" stroke-dasharray="12 1.7 3 1 7 .7 22 2.3 1 1.3 8 .9 13 1.2 2 2.2"/>`));
  root.style.setProperty('--ff-paper-lens',pen(22,22,p.ink,'<path stroke-width="1.7" d="M10 2C.5 1 .1 16 9.6 16C19 16.4 19.5 2 10 2M15 14L20 19.5"/>'));
  // Keep the wound ball and the paw prints at a fixed aspect ratio. Only
@@ -78,7 +95,7 @@ export function loadPaper(doc:Document){
 export function clearPaper(doc:Document){
  const root=doc.documentElement;
  delete root.dataset.fufuPaper;delete root.dataset.fufuInk;delete root.dataset.fufuHeader;
- for(const k of ['tone','ink','accent','search','lens','ball','rolling','string','paw','heart'])root.style.removeProperty('--ff-paper-'+k);
+ for(const k of ['tone','ink','accent','search','lens','ball','rolling','string','paw','heart','check','checked','tick',...Object.keys(iconPaths)])root.style.removeProperty('--ff-paper-'+k);
  fufuReady.value=false;
 }
 

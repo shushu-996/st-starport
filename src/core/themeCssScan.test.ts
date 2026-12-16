@@ -82,7 +82,10 @@ describe('themeCssScan utilities', () => {
     });
     expect(css).toContain('font-size: 16px !important;');
     expect(css).toContain('line-height: 1.85 !important;');
-    expect(css).toContain('LXGW WenKai');
+    expect(css).toContain('--stn-chat-family: "LXGW WenKai"');
+    expect(css).not.toContain('--stn-ui-family');
+    expect(buildTypographyCss({...DEFAULT_TYPOGRAPHY,scope:'all',fontFamily:'Fufu Test'})).toContain('--stn-ui-family: "Fufu Test"');
+    expect(buildTypographyCss(DEFAULT_TYPOGRAPHY)).not.toContain('--stn-chat-family');
     expect(css).toContain('.stm-br-indent');
     expect(css).toContain('text-align: justify !important;');
     expect(css).toContain('font-style: normal !important;');

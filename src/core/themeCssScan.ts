@@ -612,6 +612,8 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   if (cfg.fontFamily.trim()) {
     const fam = cfg.fontFamily.replace(/[;{}]/g, '').trim();
     const stack = `"${fam}", system-ui, -apple-system, "PingFang SC", sans-serif`;
+    // The paper theme uses its own font shorthands, including in portalled menus.
+    rules.push(`html[data-stm-fufu] { --stn-chat-family: ${stack};${cfg.scope === 'all' ? ' --stn-ui-family: ' + stack + ';' : ''} }`);
     if (cfg.scope === 'all') {
       rules.push(`body, #chat .mes_text, #chat .mes_text :not(:is(pre, code, kbd, samp, .fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands, i[class*="fa-"])), #send_textarea { font-family: ${stack} !important; }`);
     } else {

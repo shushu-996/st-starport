@@ -8,11 +8,11 @@
   & #nonQRFormItems :is(#leftSendForm,#rightSendForm)>:is(#options_button,#extensionsMenuButton,#stm_chat_vision_btn,#send_but,#mes_stop){
    padding:0!important;box-sizing:border-box;min-width:0!important;width:clamp(30px,8.9vw,38px);height:38px;margin:0;opacity:1;text-shadow:none!important;position:relative;color:var(--ff-ink)!important
   }
-  & #options_button{--ff-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 .01 0 M12 7v10M7 12h10' fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
-  & #extensionsMenuButton{--ff-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 16 16 4Q19 1 22 6L9 19 3 21Z M14 6l5 5M4 16l5 3' fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
-  & #stm_chat_vision_btn{--ff-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h18v15H3Z M3 17l6-6 4 4 3-2 5 4M16 8a1 1 0 1 0 .01 0' fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
+  & #options_button{--ff-shape:var(--ff-paper-options)}
+  & #extensionsMenuButton{--ff-shape:var(--ff-paper-extensions)}
+  & #stm_chat_vision_btn{--ff-shape:var(--ff-paper-vision)}
   & #nonQRFormItems :is(div#options_button,#extensionsMenuButton,#stm_chat_vision_btn:not(.is-busy)):before{
-   content:""!important;display:block;position:absolute;inset:0;pointer-events:none;background:var(--ff-ink)!important;mask:var(--ff-shape) center/23px 23px no-repeat
+   content:""!important;display:block;position:absolute;inset:0;pointer-events:none;background:transparent var(--ff-shape,none) center/23px 23px no-repeat!important
   }
   & #nonQRFormItems #send_but:not([aria-label="停止"]):before{content:none!important}
   & #leftSendForm{order:1}
@@ -81,7 +81,6 @@
    filter:drop-shadow(0 1px 1px color-mix(in srgb,var(--ff-ink) 12%,transparent))!important;
    box-shadow:none!important;
    &[open]>:is(.mes_reasoning,.custom-stn-think-body){
-    background:repeating-linear-gradient(transparent 0 calc(1lh - 1px),var(--ff-ruling) calc(1lh - 1px) 1lh)!important;
     border-top:1px solid var(--ff-ruling)!important;color:var(--ff-ink)!important
    }
   }

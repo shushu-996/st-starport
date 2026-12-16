@@ -145,7 +145,27 @@ def check_keyboard(tab,w,h):
     finally:
         tab.set_viewport_size({'width':w,'height':h})
 
+def check_composer_icons(tab):
+    # Model a WebView that accepts the mask but leaves the entire ink layer visible.
+    reset=tab.add_style_tag(content="""#send_form #nonQRFormItems :is(#options_button,#extensionsMenuButton,#stm_chat_vision_btn)::before{
+      -webkit-mask:none!important;mask:none!important}""")
+    try:
+        icons=tab.evaluate("""async()=>Promise.all(['options_button','extensionsMenuButton','stm_chat_vision_btn'].map(async id=>{
+          const button=document.getElementById(id);
+          if(!button || !button.offsetWidth) return false;
+          const style=getComputedStyle(button,'::before');
+          if(style.backgroundColor!=='rgba(0, 0, 0, 0)' || !style.backgroundImage.startsWith('url("data:image/svg+xml,')) return false;
+          const img=new Image();
+          img.src=style.backgroundImage.slice(5,-2);
+          await img.decode();
+          return img.src;
+        }))""")
+        assert all(icons) and len(set(icons))==3,'输入框图标缺失、重复或出现不透明色块'
+    finally:
+        reset.evaluate('e=>e.remove()')
+
 def check_chat(tab,page):
+    check_composer_icons(tab)
     if page=='chat':
         assert tab.locator('#chat>.mes .mesAvatarWrapper .avatar').first.evaluate("""e=>{
             const b=e.getBoundingClientRect(), img=e.querySelector('img');

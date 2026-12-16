@@ -615,6 +615,40 @@ def check_fold(tab,busy):
         actual=sizes.evaluate_all('els=>els.map(e=>parseFloat(getComputedStyle(e).fontSize))')
         assert len(actual)>=5 and set(actual)=={body or 17},repr((body,menu,actual))
         assert fold.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),'思维链超出纸面 '+str(body)
+    if busy:
+        return
+    tab.evaluate("""()=>{
+      const text='<p>'+('码头的灯塔亮了，海风吹来。'.repeat(8))+'</p><p>另一段</p><ul><li>列表</li><li>第二条</li></ul><blockquote><p>引文</p></blockquote><p>末行</p>';
+      for(const e of document.querySelectorAll('#chat :is(.mes_reasoning,.custom-stn-think-body)'))e.innerHTML=text;
+      const stream=document.createElement('div');
+      stream.className='TH-streaming';stream.innerHTML='<div><p>正在回复</p></div>';
+      document.querySelector('#chat .mes_text').after(stream);
+    }""")
+    for size,scope,font in [(17.5,'chat','sample'),(23.5,'all','sample'),(32,'chat','')]:
+        tab.evaluate("""([fontSize,scope,font])=>{
+          lab.sampleFonts(font);lab.updateStudioTypo({scope,fontSize,lineHeight:1.65,paraGap:.9});
+        }""",[size,scope,font])
+        tab.wait_for_timeout(180)
+        tab.evaluate('document.fonts.ready')
+        result=tab.evaluate("""()=>{
+          const family=e=>getComputedStyle(e).fontFamily.split(',')[0];
+          const groups=document.querySelectorAll('#chat :is(.mes_reasoning,.custom-stn-think-body)');
+          const aligned=Array.from(groups,el=>{
+            const s=getComputedStyle(el),step=parseFloat(s.lineHeight);
+            const top=el.getBoundingClientRect().top+parseFloat(s.borderTopWidth)+parseFloat(s.paddingTop);
+            const onLine=v=>Math.abs(v-Math.round(v/step)*step)<.15;
+            return s.backgroundImage.startsWith('repeating-linear-gradient') && s.backgroundImage.endsWith(step+'px)')
+             && [...el.querySelectorAll('p,li,blockquote')].every(n=>{
+               const r=n.getBoundingClientRect();
+               return onLine(r.y-top)&&onLine(r.height)&&r.height>=step-.1;
+             });
+          });
+          const chat=[...document.querySelectorAll('#chat .mes_text,#send_textarea,#chat .TH-streaming p,#chat .mes_reasoning p,#chat .custom-stn-think-body p')];
+          return {aligned,chat:[...new Set(chat.map(family))],ui:family(document.querySelector('.stn-nav-name'))};
+        }""")
+        assert result['aligned']==[True,True],repr((size,result))
+        assert result['chat']==['Sample' if font else 'FufuCloudInk'],repr((size,result))
+        assert result['ui']==('Sample' if font and scope=='all' else 'FufuCloudInk'),repr((size,result))
 
 
 def check_reading_numbers(tab,preview):
@@ -728,7 +762,7 @@ def check_paper_checkboxes(tab,preview):
     assert first.evaluate("e=>getComputedStyle(e).outlineStyle!=='none'")
     assert boxes.evaluate_all("""nodes=>nodes.slice(0,2).every((n,i)=>{
       const box=getComputedStyle(n,'::before'),tick=getComputedStyle(n,'::after');
-      return box.maskImage!=='none' && tick.maskImage!=='none' && tick.opacity===String(i)
+      return (box.backgroundImage!=='none'||parseFloat(box.borderTopWidth)>0) && tick.backgroundImage!=='none' && tick.opacity===String(i)
         && lab.paperSurface(n) && n.getBoundingClientRect().width>=18;
     })""")
     first.blur()
@@ -757,7 +791,7 @@ def check_host_dialog(tab,touch,preview):
     boxes.first.press('Space')
     assert not boxes.first.is_checked()
     assert boxes.first.evaluate("""e=>getComputedStyle(e).outlineStyle!=='none' &&
-        getComputedStyle(e,'::before').maskImage!=='none' && getComputedStyle(e,'::after').opacity==='0'""")
+        (getComputedStyle(e,'::before').backgroundImage!=='none'||parseFloat(getComputedStyle(e,'::before').borderTopWidth)>0) && getComputedStyle(e,'::after').opacity==='0'""")
     boxes.first.locator('..').click()
     assert boxes.first.is_checked()
     field=popup.locator('select')

@@ -82,8 +82,11 @@
   /* Keep one clear affordance even if a host loses its external mask. */
   & :is(.stn-scope,.stn-sheet,.stn-panel,.stn-left,.sp-compass,.mem-window,.stm-mem-root,.st-ps-window,#stm_pw_wardrobe_modal) input[type=search]::-webkit-search-cancel-button{
    -webkit-appearance:none;width:18px;height:18px;cursor:pointer;
-   background:var(--page-ink)!important;border-radius:0!important;
-   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' d='M5 5Q10 10 15 15M15 5Q10 10 5 15'/%3E%3C/svg%3E") center/contain no-repeat!important;
+   --cross:transparent 45%,var(--page-ink) 45% 55%,transparent 55%;
+   --cross-art:linear-gradient(45deg,var(--cross)),linear-gradient(-45deg,var(--cross));
+   background:transparent!important;background-image:var(--ff-paper-clear,var(--cross-art))!important;
+   background-size:75% 75%!important;background-position:center!important;background-repeat:no-repeat!important;
+   border-radius:0!important;
   }
   & :is(.stm-ime-search-wrap,.stm-studio-search,.stn-ct-quick-search,.stm-catmgr-search,.mem-find,.stm-current-search,[data-stn-part=search-box]):has(>button) input[type=search]::-webkit-search-cancel-button{display:none}
   /* The host's late input reset has higher precedence than the generic search rule. */

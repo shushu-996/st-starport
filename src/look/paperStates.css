@@ -70,10 +70,8 @@
    }
    & .stn-ct-list-avatar{background:none}
   }
-  /* Keep the native input and label hit target. Stencil the two strokes
-     separately so even nested host controls follow this paper's ink. */
-  --page-check-frame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linecap='round'%3E%3Cpath stroke-width='1.55' d='M6 2.4 Q12 1.8 18 2.3 Q21.7 2.2 21.5 6.3 L21.9 17.8 Q22 21.5 18.4 21.6 L6 21.9 Q2.2 22 2.4 18.2 L2 6 Q1.9 2.5 6.9 2.3'/%3E%3Cpath opacity='.55' stroke-width='.7' d='M3.5 3.7 Q6 2.8 13 2.9 M20.7 12 L20.9 18.2 Q21 20.3 18 20.7 L10 21.2'/%3E%3C/svg%3E");
-  --page-check-tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.5' d='M5.7 11.8 Q8.5 13.2 10.6 17.4 Q14.8 10.5 22.9 3.9'/%3E%3Cpath stroke-width='.8' d='M5 11.1 Q9.1 13.1 10.9 16.3 Q15.1 9.7 23.4 3.1'/%3E%3C/svg%3E");
+  /* Use the native input for interaction. Themes may supply transparent
+     artwork for each state. The default outline and tick use currentColor. */
   & :is(.stn-panel,.stn-scope,.stn-sheet,.stn-menu,.stm-drawer-sheet,.st-ps-flat-popover,.st-ps-window,
      .sp-im-sheet,.sp-bb,.stm-api-v5-dialog,.stm-modal-card,.stm-mem-root,.mem-window,.mem-mini,
      #current_chat_tools_panel,#top-settings-holder .drawer-content,.popup:not(.transparent_dialogue_popup))
@@ -88,13 +86,22 @@
    &::before,&::after{
     position:absolute;inset:0;content:""!important;width:100%!important;height:100%!important;
     pointer-events:none;transform:none!important;clip-path:none!important;box-shadow:none!important;
-    background:currentColor!important;transition:none;
+    background:transparent!important;transition:none;box-sizing:border-box;
    }
-   &::before{color:var(--page-sub);mask:var(--page-check-frame) center/contain no-repeat}
-   &::after{color:var(--page-accent);mask:var(--page-check-tick) center/contain no-repeat;opacity:0}
+   &::before{color:var(--page-sub);border:1.5px solid currentColor;border-radius:5px}
+   &::after{
+    color:var(--page-accent);opacity:0;
+    background:linear-gradient(currentColor,currentColor) center/100% 100% no-repeat!important;
+    clip-path:polygon(18% 49%,27% 40%,43% 59%,80% 19%,89% 28%,43% 79%)!important;
+   }
    &:is(:checked,:indeterminate)::before{color:var(--page-accent)}
    &:is(:checked,:indeterminate)::after{opacity:1}
-   &:indeterminate::after{mask:none;inset:45% 24%;width:52%!important;height:11%!important;border-radius:2px}
+   &:where([data-stm-fufu] *){
+    &::before{background:var(--ff-paper-check) center/contain no-repeat!important;border:0}
+    &:is(:checked,:indeterminate)::before{background-image:var(--ff-paper-checked)!important}
+    &::after{background:var(--ff-paper-tick) center/contain no-repeat!important;clip-path:none!important}
+   }
+   &:indeterminate::after{background:var(--page-accent)!important;clip-path:none!important;inset:45% 24%;width:52%!important;height:11%!important;border-radius:2px}
    &:disabled{opacity:.48;cursor:not-allowed}
    @media(forced-colors:active){
     appearance:auto!important;-webkit-appearance:auto!important;

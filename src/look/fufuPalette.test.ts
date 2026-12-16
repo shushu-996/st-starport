@@ -30,8 +30,11 @@ it('round-trips all twelve papers, clearing only mounted values on exit',()=>{
   expect(motion.match(/<animateTransform /g)).toHaveLength(2);
   expect(motion.match(/<animate attributeName="d"/g)).toHaveLength(1);
   expect(motion).toContain('<path d="M37.5 24 Q41.1');
-  for(const key of ['string','paw','heart']){
+  for(const key of ['string','paw','heart','options','extensions','vision','clear','folder','pin','check']){
    expect(decodeURIComponent(style.get('--ff-paper-'+key)!)).toContain('stroke="'+p.ink+'"');
+  }
+  for(const key of ['checked','tick']){
+   expect(decodeURIComponent(style.get('--ff-paper-'+key)!)).toContain('stroke="'+p.accent+'"');
   }
   const brush=paintBrush('url(data:image/webp;base64,QUJD)',id);
   expect(brush).toContain('data:image/webp;base64,QUJD');
