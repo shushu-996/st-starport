@@ -384,7 +384,6 @@ html[data-stm-fufu] body.stn-shell.stn-paper-desktop:not(.stn-compact){
       }
       &::after{
         width:clamp(26px,2.65cqw,46px);aspect-ratio:210/185;justify-self:center;translate:-7% 49%;
-        filter:saturate(.82) blur(.42px);
         background:url('./book/ribbon.webp') center/contain no-repeat
       }
     }
