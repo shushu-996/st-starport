@@ -1,3 +1,4 @@
+import { readingChat } from '../chatReading';
 import { paperStats } from '../../look/paperLayout';
 import { renderPaperFloor } from './paperFloor';
 import { installFufuPet, pet } from '../../look/fufuPet';
@@ -541,7 +542,7 @@ function paintRow(): void {
   const lastMes = msgs?.[msgs.length - 1];
   if (chat && (lastMes ? row.previousElementSibling !== lastMes : row.parentElement !== chat)) {
     // 本来就看着最底下的话，挪完也滚到底，不然它在输入框下面看不到
-    const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160;
+    const atBottom = !readingChat() && chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160;
     if (lastMes) lastMes.after(row); else chat.append(row);
     if (atBottom) chat.scrollTop = chat.scrollHeight;
   }

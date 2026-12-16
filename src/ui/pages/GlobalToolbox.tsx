@@ -3,7 +3,7 @@ import { ThemeCssEditor } from './ThemeCssEditor';
 import { autoCheckShop,shopUpdates } from '../../look/shopUpdates';
 import { ThemeShop } from './ThemeShop';
 import { openCurrent, resetCurrent } from '../current/navigation';
-import { fufuReady, headerLayout, headerLayouts, setHeaderLayout, paperId,setPaper } from '../../look/fufuPalette';
+import { fufuReady, headerLayout, headerLayouts, setHeaderLayout, paperId,setPaper,smoothPaper,setSmoothPaper } from '../../look/fufuPalette';
 import { paperLayout, paperStats } from '../../look/paperLayout';
 import { fufuActive, policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
@@ -1926,6 +1926,9 @@ function LooksPage() {
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
       <BuiltInLooksPicker />
+      {fufuActive.value && <CheckRow label="流畅模式"
+        detail="关闭纸纹，减少阴影和动效，保留配色、插画和猫咪。仅在本机生效。"
+        checked={smoothPaper.value} onChange={on=>setSmoothPaper(document,on)} />}
     </section>
   );
 

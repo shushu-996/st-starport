@@ -4,6 +4,7 @@
  * 2. 第 0 楼 <style> 驻留守护：当长对话把第 0 楼开场白折叠卸载出 DOM 时，自动提取其中的全局 <style> 驻留 <head>，确保角色卡自带美化永不崩坏；
  * 3. 离屏楼层休眠与手机温和限帧：最新 8 楼保持全活跃，上方历史楼层启用 content-visibility:auto 渲染隔离与图片异步解码；手机端流式重排限帧 15fps 防发烫。
  */
+import { installChatReading, readingChat, readingRevision } from './chatReading';
 import { signal } from '@preact/signals';
 import { extractSafeStyleCss, partitionChatFloors } from '../core/readingTools';
 import { ctx, saveSettings, settings, stModule } from '../st/st';
@@ -72,7 +73,7 @@ function removeFloorZeroAnchor(): void {
   document.getElementById(FLOOR0_STYLE_ID)?.remove();
 }
 
-function syncFloorZeroStyleGuard(chatEl: HTMLElement): void {
+function syncFloorZeroStyleGuard(mesNodes: HTMLElement[]): void {
   if (!perfEngineOn.value) {
     removeFloorZeroAnchor();
     return;
@@ -84,7 +85,6 @@ function syncFloorZeroStyleGuard(chatEl: HTMLElement): void {
     cachedFloorZeroCss = '';
   }
 
-  const mesNodes = Array.from(chatEl.querySelectorAll<HTMLElement>(':scope > .mes'));
   if (!mesNodes.length) {
     removeFloorZeroAnchor();
     return;
@@ -164,23 +164,23 @@ function syncHostPerfParams(): void {
   } catch { /* ignore */ }
 }
 
-function syncOffscreenHibernation(chatEl: HTMLElement): void {
-  const mesNodes = Array.from(chatEl.querySelectorAll<HTMLElement>(':scope > .mes'));
-  if (!perfEngineOn.value) {
-    for (const m of mesNodes) m.classList.remove('stm-mes-hibernate');
-    return;
-  }
-
-  const { hibernate, awake } = partitionChatFloors(mesNodes, 8, 12);
+function syncOffscreenHibernation(chatEl: HTMLElement, mesNodes: HTMLElement[]): void {
+  const sleeping = 'stm-mes-hibernate';
+  const { hibernate, awake } = perfEngineOn.value
+    ? partitionChatFloors(mesNodes, 8, isMobileScreen() ? 9 : 12)
+    : { hibernate: [], awake: mesNodes };
+  // Read the entire batch before changing any class or style. A write between
+  // offsetHeight reads can force one layout per floor when loading history.
+  const entering = hibernate.filter(m => !m.classList.contains(sleeping));
+  const heights = entering.map(m => m.offsetHeight);
   for (const m of awake) {
-    m.classList.remove('stm-mes-hibernate');
+    if (m.classList.contains(sleeping)) m.classList.remove(sleeping);
   }
-  for (const m of hibernate) {
-    if (!m.classList.contains('stm-mes-hibernate')) {
-      const h = Math.round(m.offsetHeight || 0);
-      if (h >= 44) m.style.setProperty('--stm-floor-h', `${h}px`);
-    }
-    m.classList.add('stm-mes-hibernate');
+  if (!perfEngineOn.value) return;
+  for (const [i, m] of entering.entries()) {
+    const h = heights[i];
+    if (h >= 44) m.style.setProperty('--stm-floor-h', `${h}px`);
+    m.classList.add(sleeping);
     for (const img of Array.from(m.querySelectorAll<HTMLImageElement>('img:not([decoding])'))) {
       img.decoding = 'async';
     }
@@ -203,14 +203,16 @@ function runPerfSync(): void {
   syncHostPerfParams();
   const chat = document.getElementById('chat');
   if (!chat) return;
-  syncFloorZeroStyleGuard(chat);
-  syncOffscreenHibernation(chat);
+  const floors = Array.from(chat.querySelectorAll<HTMLElement>(':scope > .mes'));
+  syncFloorZeroStyleGuard(floors);
+  syncOffscreenHibernation(chat, floors);
 }
 
 function schedulePerfSync(): void {
   if (syncTimer) return;
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
+    if (readingChat()) { schedulePerfSync(); return; }
     runPerfSync();
   }, 160);
 }
@@ -240,16 +242,20 @@ export function invalidatePerfFloorHeights(defaultFloorHeight = 260): void {
   const chat = document.getElementById('chat');
   if (!chat) return;
   const clamped = Math.max(160, Math.min(1200, Math.round(defaultFloorHeight || 260)));
-  chat.style.setProperty('--stm-default-floor-h', `${clamped}px`);
+  const revision = readingRevision();
+  const chatKey = currentChatIdentity();
   const distFromBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
-  const stickBottom = distFromBottom <= 120;
+  const stickBottom = distFromBottom <= 120 && !readingChat();
+  chat.style.setProperty('--stm-default-floor-h', `${clamped}px`);
   for (const m of Array.from(chat.querySelectorAll<HTMLElement>(':scope > .mes'))) {
     m.style.removeProperty('--stm-floor-h');
     m.classList.remove('stm-mes-hibernate');
   }
   if (typeof window.requestAnimationFrame === 'function') {
     window.requestAnimationFrame(() => {
-      if (stickBottom) {
+      if (!chat.isConnected || chatKey !== currentChatIdentity()) return;
+      if (readingChat()) { schedulePerfSync(); return; }
+      if (stickBottom && revision === readingRevision()) {
         chat.scrollTop = Math.max(0, chat.scrollHeight - chat.clientHeight - distFromBottom);
       }
       runPerfSync();
@@ -309,11 +315,13 @@ export function installPerfEngine(): void {
   perfEngineOn.value = s.perfEngineEnabled !== false;
   perfFloorWindowOn.value = s.perfFloorWindowEnabled !== false;
 
+  installChatReading(chat);
   ensureHibernateCss();
   runPerfSync();
 
   new MutationObserver((records) => {
-    if (records.some((r) => r.addedNodes.length > 0 || r.removedNodes.length > 0)) {
+    const relevant = (node: Node) => node instanceof Element && node.matches('.mes, #show_more_messages');
+    if (records.some(r => Array.from(r.addedNodes).some(relevant) || Array.from(r.removedNodes).some(relevant))) {
       schedulePerfSync();
     }
   }).observe(chat, { childList: true });

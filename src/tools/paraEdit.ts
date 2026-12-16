@@ -647,7 +647,7 @@ export function installParagraphQuickEdit(): void {
       recentSelection = { ...pendingSelection, expiresAt: performance.now() + preserveRecentMs };
     }
     pendingSelection = null;
-    if (pillEl) pillEl.hidden = true;
+    if (pillEl && !pillEl.hidden) pillEl.hidden = true;
   };
 
   const consumeSnap = (): SelectionSnap | null => {
@@ -895,7 +895,9 @@ export function installParagraphQuickEdit(): void {
   };
   document.addEventListener('pointerup', recheckAfterPointerRelease, { passive: true });
   document.addEventListener('touchend', recheckAfterPointerRelease, { passive: true });
-  window.addEventListener('scroll', () => hidePill(0), true);
+  window.addEventListener('scroll', () => {
+    if (pendingSelection || followObstacleTimers.length || (pillEl && !pillEl.hidden)) hidePill(0);
+  }, { capture: true, passive: true });
 
   // 2. 连点触发：
   //    - 默认模式（select）：用户先框选（勾选）一段话，随后连点两下（双击）或点悬浮胶囊，100% 按选区精准打开；

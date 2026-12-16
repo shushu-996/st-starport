@@ -82,18 +82,29 @@ export function setHeaderLayout(doc:Document,value:string,save=true){
  headerLayout.value=layout;
  if(save)try{doc.defaultView?.localStorage.setItem(key+'.header.v2',layout)}catch{}
 }
+// Rendering cost depends on the device, not on the selected ink or account.
+export const smoothPaper=signal(false);
+export function setSmoothPaper(doc:Document,on:boolean,save=true){
+ if(on)doc.documentElement.dataset.fufuSmooth='on';
+ else delete doc.documentElement.dataset.fufuSmooth;
+ smoothPaper.value=on;
+ if(save)try{doc.defaultView?.localStorage.setItem(key+'.smooth',on?'1':'0')}catch{}
+}
 export function loadPaper(doc:Document){
- let id='seasalt',header='center';
+ let id='seasalt',header='center',smooth=false;
  try{
   const storage=doc.defaultView?.localStorage;
   id=storage?.getItem(key+'.paper')||originalPaper[inks.indexOf(storage?.getItem(key)||'')]||id;
   header=storage?.getItem(key+'.header.v2')||header;
+  smooth=storage?.getItem(key+'.smooth')==='1';
  }catch{}
+ setSmoothPaper(doc,smooth,false);
  setHeaderLayout(doc,header,false);
  setPaper(doc,id,false);
 }
 export function clearPaper(doc:Document){
  const root=doc.documentElement;
+ setSmoothPaper(doc,false,false);
  delete root.dataset.fufuPaper;delete root.dataset.fufuInk;delete root.dataset.fufuHeader;
  for(const k of ['tone','ink','accent','search','lens','ball','loop','string','paw','heart','check','checked','tick',...Object.keys(iconPaths)])root.style.removeProperty('--ff-paper-'+k);
  fufuReady.value=false;

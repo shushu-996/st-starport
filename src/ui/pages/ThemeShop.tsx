@@ -148,6 +148,7 @@ export function ThemeShop(){
         <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button>
        </div>
       </div>
+      {retry===name&&!busy&&message&&<small role="alert">{message}</small>}
       {info?.state==='newer'&&<small>本地版本较新</small>}
       {info?.state==='different'&&<small>本地样式与商店版不同</small>}
       {installed&&!info&&<small>未能读取本地版本，请刷新目录</small>}

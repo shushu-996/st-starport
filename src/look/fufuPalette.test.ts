@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,accentArt,shelfGrid,cottonGrain,setPaper} from './fufuPalette';
+import {smoothPaper,setSmoothPaper,clearPaper,loadPaper,paperId,papers,paintBrush,noteArt,accentArt,shelfGrid,cottonGrain,setPaper} from './fufuPalette';
 
 function fixture(){
  const storage=new Map<string,string>(),style=new Map<string,string>();
@@ -117,4 +117,22 @@ it('uses the same packaged cotton in both modes with opposite ink polarity',()=>
  }
  expect(day).not.toBe(night);
  expect(cottonGrain('none',false)).toBe('');
+});
+
+it('keeps smooth mode local across inks and remounts, and restores decorations on opt-out',()=>{
+ const {doc}=fixture();
+ loadPaper(doc);
+ expect(smoothPaper.value).toBe(false);
+ setSmoothPaper(doc,true);
+ setPaper(doc,'dark');
+ expect(doc.documentElement.dataset.fufuSmooth).toBe('on');
+ clearPaper(doc);
+ expect(doc.documentElement.dataset.fufuSmooth).toBeUndefined();
+ loadPaper(doc);
+ expect(smoothPaper.value).toBe(true);
+ expect(paperId.value).toBe('dark');
+ setSmoothPaper(doc,false);
+ loadPaper(doc);
+ expect(doc.documentElement.dataset.fufuSmooth).toBeUndefined();
+ expect(smoothPaper.value).toBe(false);
 });

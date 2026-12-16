@@ -177,7 +177,7 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
   }
   const grid=shelfGrid(values.getPropertyValue('--draw-banner').trim(),choice);
   if(grid)updates.push(['--draw-banner',grid]);
-  const grain=cottonGrain(values.getPropertyValue('--fv-cotton').trim(),papers[choice]?.base===4);
+  const grain=root.dataset.fufuSmooth==='on'?'':cottonGrain(values.getPropertyValue('--fv-cotton').trim(),papers[choice]?.base===4);
   if(grain)updates.push(['--ff-cotton-grain',grain]);
   const brush=paintBrush(values.getPropertyValue('--fv-paint'),choice);
   if(brush)updates.push(['--fv-paint',brush]);
@@ -194,7 +194,7 @@ export function mountFufuAssets(doc:Document, recover?:()=>Promise<string>){
  }
  function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(paint)}
  const observer=new MutationObserver(schedule);
- observer.observe(root,{attributes:true,attributeFilter:['data-fufu-ink','data-fufu-paper']});
+ observer.observe(root,{attributes:true,attributeFilter:['data-fufu-ink','data-fufu-paper','data-fufu-smooth']});
  const refresh=()=>{revision++;attempts=0;schedule()};
  const changed=()=>{restoreMedia();removeFallback();refresh()};
  const sourceObserver=new MutationObserver(changed);
