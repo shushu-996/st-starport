@@ -8,16 +8,20 @@ function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
     {mode === value ? '已选用' : '使用'}「{naiTransportNames[mode]}」
   </button>;
   return <aside class="stm-nai-help" id={id} aria-label="NAI 发送方式说明">
-    <b>VPS 代发怎么开？</b>
-    <p>先看酒馆怎么登录。VPS 能访问生图站、代发成功时，手机或电脑不用开梯子。</p>
-    <p><b>进酒馆前，浏览器先弹出账号密码框</b></p>
-    <p>保留密码框。普通生图可用酒馆原生代发。V5、精准参考或 Vibe 需要的密钥会和弹窗登录冲突，开下面的开关也解决不了。建议选「仅浏览器直连」，用本机网络生图。</p>
+    <b>1. VPS 代发有什么好处？</b>
+    <p>只要 VPS 能直接访问生图站并成功代发，手机和电脑就不用开梯子也能生图。</p>
+    <b>2. 打开酒馆时，浏览器先弹出账号和密码框怎么办？</b>
+    <p>保留这个弹窗时，V5、精准参考和 Vibe 编码所需的生图密钥会和弹窗登录冲突。建议选「仅浏览器直连」，用本机网络生图。</p>
+    <p>普通生图仍可用酒馆原生代发。在酒馆页面里登录的账号密码也可以保留。</p>
     {choose('direct')}
-    <p><b>在酒馆页面里登录，怎么用 VPS 代发？</b></p>
-    <p>保留原来的登录保护。只用酒馆原生普通生图可直接试画。</p>
-    <p>要代发 V5、精准参考或 Vibe，先确认只有可信用户能访问酒馆，且已限制代理访问内网。</p>
-    <p>打开酒馆目录下的 <code>config.yaml</code>（Luker 默认 Docker 部署用 <code>config/config.yaml</code>），把开关改为 <code>enableCorsProxy: true</code>，保存并重启酒馆。</p>
-    <p>回到星绘，选好 NAI 连接和「仅酒馆代发」。提示补填密钥时填生图站的密钥，再点「试画样图」。</p>
+    <p><b>3. 我的酒馆只有自己能访问，想关闭弹窗密码，怎么用 VPS 代发？</b></p>
+    <p><b>关闭后会失去这层密码保护。</b>请先确认即使没有弹窗，也只有你自己能访问酒馆，例如已用防火墙限制为自己的设备或 IP。公网能直接打开酒馆的话，请保留弹窗，选浏览器直连。</p>
+    <ol>
+      <li>打开 VPS 上酒馆目录里的 <code>config.yaml</code>。Luker 默认 Docker 部署用 <code>config/config.yaml</code>。</li>
+      <li>如果弹窗由酒馆开启，把 <code>basicAuthMode</code> 改为 <code>basicAuthMode: false</code>。没有弹窗就跳过这一步。若弹窗由反向代理提供，改酒馆配置不会关掉它。</li>
+      <li>限制代理访问内网后，把代发开关改为 <code>enableCorsProxy: true</code>，保存并重启酒馆。</li>
+      <li>回到星绘，选好 NAI 连接和「仅酒馆代发」。提示补填密钥时填生图站的密钥，再点「试画样图」。</li>
+    </ol>
     {choose('server')}
     <details>
       <summary>我用 TRT 或电脑本地酒馆</summary>
