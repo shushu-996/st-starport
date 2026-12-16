@@ -159,6 +159,8 @@ def run(args):
                             tab.wait_for_function('''()=>[...document.querySelectorAll('.stn-hcard-img')].filter(e=>{
                               const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight
                             }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
+                            if fufu or desk:
+                                assert not tab.locator('.stn-home-grid:not(.list) .stn-hcard[style*="--tint"]').count(), '芙芙纸面书架不应逐卡取色'
                         tab.evaluate('document.fonts.ready')
                         entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
                         if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:

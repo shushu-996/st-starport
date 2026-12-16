@@ -6,6 +6,7 @@ import { SearchField } from '../ui/SearchField';
  */
 import { paperCardWidth, sharpImage, sharpNow } from './sharpImg';
 import { paperLayout } from '../look/paperLayout';
+import { fufuReady } from '../look/fufuPalette';
 import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -265,12 +266,15 @@ function CardMenu({ it, onClose }: { it: CharItem; onClose: () => void }) {
 
 function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
   const { src, ref: imgRef } = useCardImage(it, !isList && paperLayout.value);
+  // Fufu paints the grid on paper. Sampling a colour for the hidden
+  // gradient would repaint each card when the sharp portrait arrives.
+  const needsTint = isList || !fufuReady.value;
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
   const [broken, setBroken] = useState(false);
   const [menu, setMenu] = useState(false);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const onLoad = (e: Event) => {
-    if (tints.has(it.key)) return;
+    if (!needsTint || tints.has(it.key)) return;
     const t = sampleTint(e.currentTarget as HTMLImageElement);
     if (t) { rememberTint(it.key, t); setTint(t); }
   };
@@ -279,7 +283,7 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
   const length = Array.from(it.name.trim()).length;
   const cls = 'stn-hcard' + (length > 8 ? ' ff-wide-name' : length > 4 ? ' ff-two-line' : '') + (managing ? ' managing' : '') + (selected ? ' selected' : '') + (managing && !selectable ? ' disabled' : '') + (menu ? ' menu-open' : '');
   return (
-    <article class={cls} style={tint ? { '--tint': tint } : undefined}>
+    <article class={cls} style={needsTint && tint ? { '--tint': tint } : undefined}>
       <button
         type="button" class="stn-hcard-hit"
         title={managing ? (selectable ? (selected ? '取消选择' : '选择') : '群组不能在这里管理') : `和「${it.name}」聊天`}
