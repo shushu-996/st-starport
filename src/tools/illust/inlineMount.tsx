@@ -70,6 +70,7 @@ import {
   illustTick,
   writtenIllustFloor,
   naiQuotaLoading,
+  naiQuotaError,
   naiQuotaSnap,
   openBonusBoxDialog,
   previewAssembledPromptForPlan,
@@ -684,6 +685,8 @@ function IllustCard({
       {quotaOpen && (
         <div class="stm-card-quota-pop" onClick={(e) => e.stopPropagation()}>
           <div class="stm-nai-quota-items">
+            {naiQuotaError.value ? <small role="alert">{naiQuotaError.value}</small>
+              : !quotaLoading && liveQuotaSnap?.routeLabel && <small class="stm-nai-q-muted">额度查询 · {liveQuotaSnap.routeLabel}</small>}
             {liveQuotaSnap ? (
               <>
                 <span class="stm-nai-q-pill">

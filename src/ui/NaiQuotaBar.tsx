@@ -42,13 +42,15 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
 
   if (!isNai) return null;
 
+  const route = ready && snap?.routeLabel && !loading && !problem
+    ? <small class="stm-nai-q-muted">额度查询 · {snap.routeLabel}</small> : null;
   const tierLabel = snap ? formatNaiTierLabel(snap.tier) : '';
 
   if (strip) return <div class="sp-balance">
     <header><b>实时额度</b>{tierLabel && <small>{tierLabel}</small>}
       <button type="button" disabled={!ready || loading} onClick={()=>void refreshNaiSubscriptionQuota({quiet:false})}>{loading?'查询中…':'↻ 查询'}</button>
     </header>
-    {problem}
+    {problem || route}
     <div>
       <span><b>{ready && snap ? snap.totalAnlas.toLocaleString('zh-CN') : '—'}</b>可用 Anlas</span>
       <span><b>{ready && snap?.batteryPercent != null ? fmtPct1(snap.batteryPercent)+'%' : '—'}</b>V5 电池</span>
@@ -79,12 +81,13 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
                 </span>
               )}
             </>
-          ) : (
+          ) : !problem && (
             <span class="stm-nai-q-muted">
               {loading ? '正在查询 NAI 额度…' : '点右侧刷新查看 Anlas 与 V5 电量'}
             </span>
           )}
 
+          {route}
           {lastSpend && (
             <span class="stm-nai-q-pill is-spend" title={formatNaiSpendTooltip(lastSpend)}>
               <i class="fa-solid fa-bolt" aria-hidden="true" />
@@ -127,6 +130,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
         </button>
       </div>
 
+      {route}
       {problem || (!ready ? (
         <small class="stn-muted">选择连接或填写密钥后可查询额度。</small>
       ) : !snap ? (

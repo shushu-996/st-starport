@@ -213,6 +213,7 @@ it('checks HTTP auth without credentials before proxying and queries via the pub
   vi.stubGlobal('fetch', f);
   const result=await engine.refreshNaiSubscriptionQuota();
   expect(result?.totalAnlas).toBe(57);
+  expect(engine.naiQuotaSnap.value?.routeLabel).toBe('浏览器直连');
   expect(f.mock.calls.map(c=>c[0])).toEqual(['/',api+'/user/subscription']);
   expect(f.mock.calls[0][1]).toMatchObject({method:'HEAD', credentials:'omit'});
   expect(f.mock.calls[0][1].headers).toBeUndefined();
@@ -221,6 +222,7 @@ it('checks HTTP auth without credentials before proxying and queries via the pub
   settings().illust!.naiTransport='server';
   expect(await engine.refreshNaiSubscriptionQuota()).toBeNull();
   expect(engine.naiQuotaError.value).toContain('NAI 发送方式');
+  expect(engine.naiQuotaError.value).toContain('酒馆登录检查');
   await expect(engine.generateRawIllustration(sample)).rejects.toThrow('未发送');
   expect(f).toHaveBeenCalledTimes(2);
 });
@@ -263,6 +265,7 @@ it('checks the pinned official account against the active ID and uses native sta
   });
   vi.stubGlobal('fetch',f);
   expect((await engine.refreshNaiSubscriptionQuota())?.totalAnlas).toBe(73);
+  expect(engine.naiQuotaSnap.value?.routeLabel).toBe('酒馆原生代发');
   expect(f.mock.calls.map(c=>c[0])).toEqual(['/api/secrets/settings','/api/secrets/read','/api/novelai/status']);
   expect(new Headers(f.mock.calls[2][1].headers).has('Authorization')).toBe(false);
   expect(engine.naiQuotaError.value).toBe('');
@@ -328,6 +331,7 @@ it('runs V5, quota and Vibe through Astra, retaining explicit direct mode', asyn
   expect((await engine.generateRawIllustration(sample)).imageUrl).toMatch(/^data:image\/png;base64,iVBOR/);
   const { encodeVibeViaNovelAI } = await import('./vibeRuntime');
   expect(await encodeVibeViaNovelAI(engine.getIllustConfig(),'abcd','nai-diffusion-4-5-full')).toBe(btoa('x'.repeat(105)));
+  expect(engine.naiQuotaSnap.value?.routeLabel).toBe('Astra 代发');
   expect(f.mock.calls.map(c=>JSON.parse(String(c[1].body)).action)).toEqual(['subscription',undefined,'subscription','encode-vibe']);
   settings().illust!.naiTransport = 'direct';
   const direct = vi.fn(async (_url:string, init:RequestInit)=>init.method === 'GET'? Response.json({}) : new Response(new Uint8Array(zip)));
@@ -485,4 +489,28 @@ it('uses an independent saved key for native Vibe and does not issue a browser e
     expect(JSON.parse(String(calls[0][1].body))).toMatchObject({secret_id:'slot',references:[{role:'style',strength:0.7}]});
     expect(f.mock.calls.some(([url])=>url.includes('encode-vibe'))).toBe(false);
   } finally {lukerNaiV5.value=false;}
+});
+
+it('labels the successful quota route and reports both routes only if the fallback fails', async()=>{
+  const ok=()=>Response.json({trainingStepsLeft:{fixedTrainingStepsLeft:5}});
+  const disabled=()=>new Response('CORS proxy is disabled.',{status:404});
+  const f=vi.fn().mockResolvedValueOnce(ok()).mockResolvedValueOnce(disabled()).mockResolvedValueOnce(ok())
+    .mockResolvedValueOnce(disabled()).mockResolvedValueOnce(new Response('private response',{status:403}));
+  vi.stubGlobal('fetch',f);
+  settings().illust!.naiTransport='auto';
+  expect((await engine.refreshNaiSubscriptionQuota())?.routeLabel).toBe('酒馆通用代理');
+  expect((await engine.refreshNaiSubscriptionQuota())?.routeLabel).toBe('浏览器直连');
+  expect(engine.naiQuotaError.value).toBe('');
+  expect(await engine.refreshNaiSubscriptionQuota()).toBeNull();
+  expect(engine.naiQuotaError.value).toContain('酒馆通用代理 → 浏览器直连 · HTTP 403');
+  expect(engine.naiQuotaError.value).not.toMatch(/private response|test-only|relay.example/);
+});
+
+it('explains opaque native failures without claiming an invalid key or retrying with an unknown key',async()=>{
+  settings().illust={...defaultIllustConfig(),naiTransport:'auto',naiApiKey:''};
+  const f=vi.fn().mockResolvedValue(Response.json({error:true}));
+  vi.stubGlobal('fetch',f);
+  expect(await engine.refreshNaiSubscriptionQuota()).toBeNull();
+  expect(engine.naiQuotaError.value).toContain('酒馆原生代发 · 酒馆只返回了失败标记');
+  expect(f).toHaveBeenCalledTimes(1);
 });

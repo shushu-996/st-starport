@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.327.js",
-  "css": "dist/style-3.6.0-test.327.css",
+  "js": "dist/entry-3.6.0-test.328.js",
+  "css": "dist/style-3.6.0-test.328.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.327",
+  "version": "3.6.0-test.328",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "管理预设工具栏新增「开关方案」，可保存和应用多套条目开关。预设刷新移至「⋯」菜单。"
+  "stn_whats_new": "星绘显示 NAI 额度查询的实际通道，失败时标明查询阶段和可用的状态码。"
 }

@@ -72,6 +72,7 @@ export function naiNativeGeneration(cfg: Connection & Pick<IllustConfig, 'naiMod
 export class NativeNaiUnavailable extends Error {}
 
 type Route = 'native' | 'proxy' | 'direct';
+type RouteObserver = (stage: Route | 'astra' | 'login') => void;
 type Operation = '生图' | 'Vibe 编码' | '额度查询';
 // Never treat an interrupted, potentially billable request as a confirmed failure.
 export const naiUnconfirmedHint = '暂未收到图片，请先查看生图记录。';
@@ -110,19 +111,22 @@ type Send = (route: Route) => RequestInit;
 
 async function request(
   operation: Operation, route: Route, endpoint: string, init: Send, signal?: AbortSignal,
-  allowDirect = false,
+  allowDirect = false, onRoute?: RouteObserver,
 ): Promise<{ response: Response; route: Route }> {
   signal?.throwIfAborted();
   const maySwitch = allowDirect && !isServerInternalEndpointUrl(endpoint);
   const url = route === 'proxy' ? '/proxy/' + encodeURIComponent(endpoint) : endpoint;
   if (route === 'proxy') {
+    onRoute?.('login');
     const conflict = await proxyLoginConflict();
     signal?.throwIfAborted();
     if (conflict) {
-      if (maySwitch) return request(operation, 'direct', endpoint, init, signal);
+      if (maySwitch) return request(operation, 'direct', endpoint, init, signal, false, onRoute);
+      if (operation === '额度查询') throw new Error(conflict + '。请查看「NAI 发送方式」旁的问号。');
       throw new Error(operation + '未发送。请查看「NAI 发送方式」旁的问号，检查酒馆设置。');
     }
   }
+  onRoute?.(route);
   const options = init(route);
   // With the proxy disabled, Luker still checks CSRF before returning its 404.
   // Never copy tavern headers into the fallback request to the external site.
@@ -147,7 +151,7 @@ async function request(
   }
   const reason = route === 'proxy' ? rejection(response, text) : '';
   // Only explicit rejection is safe to reroute. A generic 404/5xx may be from upstream.
-  if (reason && maySwitch) return request(operation, 'direct', endpoint, init, signal);
+  if (reason && maySwitch) return request(operation, 'direct', endpoint, init, signal, false, onRoute);
   if (operation === '生图' && (response.status === 408 || response.status >= 500)) {
     throw new NaiImageUnconfirmed(response.status);
   }
@@ -164,10 +168,11 @@ export async function requestNativeNai(operation: Operation, endpoint: string, i
 
 export async function requestNai(
   cfg: Pick<Connection, 'naiTransport' | 'naiApiKey'> & { naiRelayAuth?: { provider: string; secretId: string } }, operation: Operation, endpoint: string,
-  makeBody: (direct: boolean) => string | FormData | undefined, signal?: AbortSignal,
+  makeBody: (direct: boolean) => string | FormData | undefined, signal?: AbortSignal, onRoute?: RouteObserver,
 ) {
   const token = cfg.naiApiKey.trim();
   if (usesAstraNai(cfg)) {
+    onRoute?.('astra');
     const body = makeBody(true);
     const response = await astraRelay('novelai', {
       apiUrl: endpoint, ...cfg.naiRelayAuth, apiKey: token || undefined,
@@ -200,7 +205,7 @@ export async function requestNai(
       },
       body,
     };
-  }, signal, cfg.naiTransport === 'auto');
+  }, signal, cfg.naiTransport === 'auto', onRoute);
 }
 
 // Remember only a fingerprint in this account's page, never its key or URL.

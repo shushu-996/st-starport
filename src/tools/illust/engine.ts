@@ -4198,7 +4198,12 @@ function sameNaiAccount(a: IllustConfig, b: IllustConfig) {
     && a.naiMode === b.naiMode && a.naiTransport === b.naiTransport;
 }
 
-export const naiQuotaSnap = signal<NaiQuotaSnapshot | null>(null);
+const quotaStages = {
+  credentials:'连接与密钥检查', login:'酒馆登录检查', native:'酒馆原生代发',
+  proxy:'酒馆通用代理', direct:'浏览器直连', astra:'Astra 代发',
+} as const;
+type QuotaResult = NaiQuotaSnapshot & { routeLabel?: string };
+export const naiQuotaSnap = signal<QuotaResult | null>(null);
 let naiQuotaVersion = '';
 export const naiQuotaLoading = signal(false);
 export const naiQuotaError = signal('');
@@ -4213,7 +4218,7 @@ export function clearStaleNaiQuota(cfg: IllustConfig) {
 export async function fetchNaiSubscriptionQuota(
   cfg: IllustConfig = getIllustConfig(),
   opts?: { force?: boolean; timeoutMs?: number; reportError?: boolean },
-): Promise<NaiQuotaSnapshot | null> {
+): Promise<QuotaResult | null> {
   if (cfg.backend !== 'novelai') return null;
   const version = naiCredentialVersion(cfg.naiApiRef);
   const cached = sameNaiAccount(cfg,getIllustConfig()) && naiQuotaVersion === version ? naiQuotaSnap.value : null;
@@ -4225,20 +4230,33 @@ export async function fetchNaiSubscriptionQuota(
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts?.timeoutMs ?? 4500);
   if (sameNaiAccount(cfg,getIllustConfig())) naiQuotaLoading.value = true;
+  let stage: keyof typeof quotaStages = 'credentials';
+  const trace: string[] = [];
+  const record = (next: keyof typeof quotaStages) => {
+    stage = next;
+    if (next !== 'login') trace.push(quotaStages[next]);
+  };
   try {
     const { cfg: connection, assertCurrent } = await resolveNaiQuotaAccess(cfg, ctrl.signal);
-    const res = usesAstraNai(connection) || connection.naiApiKey.trim()
-      ? (await requestNai(connection, '额度查询', baseHost + '/user/subscription', () => undefined, ctrl.signal)).response
-      : await requestNativeNai('额度查询', '/api/novelai/status', {
-          method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ novel_url: baseHost }),
-        }, ctrl.signal);
-    const snap = parseNaiSubscriptionResponse(await res.json());
-    assertCurrent();
-    if (!snap && opts?.reportError) {
-      throw new Error(connection.naiApiKey.trim()
-        ? '站点未返回额度，请确认密钥和查询权限。'
-        : '酒馆原生额度查询失败，请检查酒馆当前的 NovelAI 密钥及服务器网络。');
+    let res: Response;
+    if (usesAstraNai(connection) || connection.naiApiKey.trim()) {
+      res = (await requestNai(connection, '额度查询', baseHost + '/user/subscription', () => undefined, ctrl.signal, record)).response;
+    } else {
+      record('native');
+      res = await requestNativeNai('额度查询', '/api/novelai/status', {
+        method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ novel_url: baseHost }),
+      }, ctrl.signal);
     }
+    const data = await res.json();
+    assertCurrent();
+    const snap: QuotaResult | null = parseNaiSubscriptionResponse(data);
+    if (!snap && opts?.reportError) {
+      if (data?.error === true && trace[0] === quotaStages.native) {
+        throw new Error('酒馆只返回了失败标记，请检查当前 NovelAI 密钥和酒馆服务器网络。');
+      }
+      throw new Error('站点未返回额度，请确认当前连接支持订阅查询。');
+    }
+    if (snap) snap.routeLabel = quotaStages[stage];
     if (snap && sameNaiAccount(cfg,getIllustConfig())) {
       naiQuotaError.value = '';
       naiQuotaVersion = version;
@@ -4246,7 +4264,16 @@ export async function fetchNaiSubscriptionQuota(
     }
     return snap;
   } catch (err) {
-    if (opts?.reportError) throw err;
+    if (opts?.reportError) {
+      const path = trace.length ? trace.join(' → ') : quotaStages[stage];
+      const status = err instanceof IllustHttpError && err.status ? ' · HTTP ' + err.status : '';
+      const reason = ctrl.signal.aborted || isAbortError(err) ? '查询超时，请检查网络后重试。'
+        : trace[0] === quotaStages.native && err instanceof IllustHttpError && err.status === 400
+          ? '请确认酒馆中已保存并选用 NovelAI 密钥。'
+        : err instanceof SyntaxError ? '返回内容不是有效的订阅数据，请核对站点地址。'
+        : err instanceof Error ? err.message : '查询失败，请检查连接设置。';
+      throw new Error(path + status + ' · ' + reason);
+    }
     return null;
   } finally {
     clearTimeout(timer);
@@ -4254,16 +4281,16 @@ export async function fetchNaiSubscriptionQuota(
   }
 }
 
-export async function refreshNaiSubscriptionQuota(opts?: { quiet?: boolean }): Promise<NaiQuotaSnapshot | null> {
-  let snap: NaiQuotaSnapshot | null;
+export async function refreshNaiSubscriptionQuota(opts?: { quiet?: boolean }): Promise<QuotaResult | null> {
+  let snap: QuotaResult | null;
   const cfg = getIllustConfig();
   naiQuotaError.value = '';
   try {
-    snap = await fetchNaiSubscriptionQuota(cfg, { force: true, timeoutMs: 6000, reportError: !opts?.quiet });
+    snap = await fetchNaiSubscriptionQuota(cfg, { force: true, timeoutMs: opts?.quiet ? 6000 : 12000, reportError: !opts?.quiet });
   } catch (err) {
     if (!sameNaiAccount(cfg,getIllustConfig())) return null;
-    naiQuotaError.value = isAbortError(err) ? 'NAI 额度查询超时，请检查站点和网络。' : err instanceof SyntaxError
-      ? '站点未返回额度，请确认该站点支持查询。' : (err as Error).message;
+    naiQuotaSnap.value = null;
+    naiQuotaError.value = err instanceof Error ? err.message : '额度查询失败，请检查连接设置。';
     toast('warning', naiQuotaError.value);
     return null;
   }
