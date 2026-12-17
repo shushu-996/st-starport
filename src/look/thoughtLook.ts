@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 import { thoughtClock } from './fufuMotion';
 import { pauseThoughts, fufuActive } from './storePolicy';
 import { decorateFold, normalizeThought } from './thoughtDesign';
@@ -145,7 +146,7 @@ export function installThoughtLook(): void {
       clock.clear();
       chat.querySelectorAll('summary > .stm-yarn').forEach(el=>el.remove());
     }
-    const next = !pauseThoughts.value && (fufuActive.peek() || root.classList.contains('stn-look') || !!settings().thoughtOptions);
+    const next = shellActive.peek() && !pauseThoughts.value && (fufuActive.peek() || root.classList.contains('stn-look') || !!settings().thoughtOptions);
     if (next === on) return; // Switching between built-in styles is CSS-only.
     on = next;
     if (on) {

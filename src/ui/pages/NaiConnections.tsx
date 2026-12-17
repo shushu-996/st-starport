@@ -1,3 +1,4 @@
+import { lukerNaiV5 } from '../../core/naiTransport';
 import { useEffect, useState } from 'preact/hooks';
 import { isNaiV5 } from '../../core/illust';
 import { naiOfficial, usesAstraNai } from '../../core/naiTransport';
@@ -44,8 +45,8 @@ function Supplement({ entry, onClose, onDone, replacing }: { entry:ApiVaultEntry
   const [key, setKey] = useState('');
   const [error, setError] = useState('');
   const cfg = getIllustConfig();
-  const standard = !replacing && entry.secretId && supportsNaiSecretId() && cfg.naiTransport !== 'direct'
-    && !isNaiV5(cfg.naiModel) && !cfg.naiPreciseRefEnabled && !cfg.activeVibeIds?.length;
+  const standard = !replacing && entry.secretId && (lukerNaiV5.value || supportsNaiSecretId()) && cfg.naiTransport !== 'direct'
+    && (lukerNaiV5.value || (!isNaiV5(cfg.naiModel) && !cfg.naiPreciseRefEnabled)) && (lukerNaiV5.value || isNaiV5(cfg.naiModel) || !cfg.activeVibeIds?.length);
   function finish(token:string) {
     try { useInPaint(entry, token); onDone(); }
     catch (err) { setError((err as Error).message); }
@@ -58,7 +59,7 @@ function Supplement({ entry, onClose, onDone, replacing }: { entry:ApiVaultEntry
       <div class="stm-api-v5-info"><b>{entry.name}</b><small>{entry.url}</small></div>
       <p class="stm-api-v5-note">{replacing ? '只替换这个页面使用的密钥，不会修改酒馆密钥库。'
         : '填入生图站的密钥，本页即可使用。刷新后需重新填写。'}</p>
-      {standard && <small>普通生图可直接点「只用原生代发」。</small>}
+      {standard && <small>当前配置可直接点「只用原生代发」。</small>}
       <KeyField value={key} set={setKey} placeholder="填写这个站点的密钥" />
       {error && <small role="alert">{error}</small>}
     </div>
@@ -222,9 +223,10 @@ export function NaiServiceBinding({ cfg, endpoints }: { cfg:IllustConfig; endpoi
     return ()=>{disposed = true;};
   },[ref, current?.secretId, current?.url, revision, cfg.naiTransport, relay]);
   const missing = current ? state === 'missing' : !ref && !cfg.naiApiKey.trim() && !(relay && naiOfficial(cfg));
-  const nativeKey = !ref ? naiOfficial(cfg) : current?.secretId && supportsNaiSecretId();
-  const needKey = !nativeKey || isNaiV5(cfg.naiModel) || cfg.naiTransport === 'direct'
-    || cfg.naiPreciseRefEnabled || Boolean(cfg.activeVibeIds?.length);
+  const nativeKey = !ref ? naiOfficial(cfg) : current?.secretId && (lukerNaiV5.value || supportsNaiSecretId());
+  const needKey = !nativeKey || cfg.naiTransport === 'direct'
+    || (!lukerNaiV5.value && (isNaiV5(cfg.naiModel) || cfg.naiPreciseRefEnabled))
+    || (!lukerNaiV5.value && !isNaiV5(cfg.naiModel) && Boolean(cfg.activeVibeIds?.length));
   return <div class="stm-nai-binding">
     <div class="stm-api-v5-between">
       <b>{current?.name || (ref ? 'NAI 连接不可用' : '独立接口')}</b>

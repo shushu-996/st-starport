@@ -1207,7 +1207,7 @@ function ThemeCoverPickerModal({
     candidates.push({
       key: `bg:${f}`,
       path: bgPath,
-      label: rawName,
+      label: f === TRANSPARENT_BG ? '透明背景' : rawName,
       thumb: ctx().getThumbnailUrl?.('bg', f) ?? encodeCssAssetUrl(bgPath),
     });
   }

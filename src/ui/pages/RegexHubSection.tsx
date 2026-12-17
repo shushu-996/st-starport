@@ -1,3 +1,5 @@
+import { exportBatch } from '../../tools/batchArchive';
+import { toNativeRegexPayload } from '../../tools/studio/regexHub';
 import { RuleImportButton, type ImportTarget } from './RuleImportButton';
 import { requestedDrawerRow } from '../views';
 import { drawerRowRef } from '../drawerRowRef';
@@ -1232,6 +1234,8 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
 
         {batchMode && (
           <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作正则">
+            <button type="button" class="stm-rsp-btn soft" disabled={batchBusy || !pickedItems.length}
+              onClick={() => void exportBatch('正则', pickedItems.map(it => ({name:it.name, read:()=>toNativeRegexPayload(it)})))}>导出 ZIP</button>
             <button type="button" class="stm-rsp-btn soft" disabled={batchBusy} onClick={() => void batchSetEnabled(true)}>
               启用
             </button>

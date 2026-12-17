@@ -1,3 +1,4 @@
+import { exportLibrary } from '../../tools/batchArchive';
 import { AppearanceFoldActions } from './AppearanceFold';
 import { isIosTrt } from '../browserFullscreen';
 import { extraKey } from '../../look/themeExtras';
@@ -513,6 +514,7 @@ function PresetsPage() {
   const presetFolderList = (
     <LazyFolderList
       kind="preset"
+      onExportSelected={names => exportLibrary('preset', names)}
       names={names}
       title="预设库"
       unit="套"
@@ -1113,6 +1115,7 @@ function WorldsPage() {
   const worldFolderList = (
     <LazyFolderList
       kind="world"
+      onExportSelected={names => exportLibrary('world', names)}
       names={names}
       title="世界书库"
       unit="本"
@@ -3406,7 +3409,7 @@ export function GlobalToolbox() {
   if (t === 'regex') return <RegexPage />;
   if (t === 'scripts') return <ScriptsPage />;
   if (t === 'plugins') return <PluginsPage />;
-  if (t === 'looks') return <LooksPage />;
+  if (t === 'looks') return shellOn.value ? <LooksPage /> : <Empty>开启三栏界面后可使用星港美化和大头像，已保存的设置会自动恢复。</Empty>;
   if (t === 'settings') {
     return (
       <GeneralSettingsPage

@@ -1,3 +1,4 @@
+import { FloatingQrSettings } from '../../tools/floatingQr';
 /**
  * 星航台 › 常规设置：
  * 收纳酒馆日常高频的对话发送、楼层显示、响应文本清理与星港入口接管开关。
@@ -194,6 +195,7 @@ export function GeneralSettingsPage({
               checked={compass.value.enabled}
               onChange={setCompassEnabled}
             />
+            <FloatingQrSettings />
             <NavRow title="输入与快捷回复" sub="设置输入框旁的固定按钮、发图片、常用符号与快捷回复" onClick={() => openComposer('设置')} />
             <NavRow
               title="高级格式化设置"

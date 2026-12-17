@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 /**
  * 卡的美化（试用）：给一张卡记一套酒馆主题（美化）。和这张卡聊天时，整个界面换成那套美化；
  * 回首页、换到没记美化的卡，就换回全局美化（全局工具箱 › 美化里选的那套）。
@@ -154,7 +155,7 @@ async function clear(): Promise<void> {
   const my = seq;
   lookApplying.value = '';
   try {
-    await afterPaint();
+    if (shellActive.peek()) await afterPaint();
     if (my !== seq) return;
     activate(null);
     ownCss(true);
@@ -178,7 +179,7 @@ async function apply(): Promise<void> {
   // 新的一次接手：上一次（被打断的）留下的进度条先拿掉，需要时下面再显示
   lookApplying.value = null;
   const ch = currentCharacter();
-  const name = ch ? cardThemeOf(String(ch.avatar)) : undefined;
+  const name = shellActive.value && ch ? cardThemeOf(String(ch.avatar)) : undefined;
   if (!name) { await clear(); return; }
   // 星航自带美化的某一套：不用盖酒馆主题，自带美化换成那一套；平时的自定义 CSS 先停用（和自带美化会打架）
   if (isBuiltInLookTag(name)) {

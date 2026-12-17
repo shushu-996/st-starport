@@ -1,3 +1,4 @@
+import { shellActive } from '../../ui/views';
 import { setWallpaperColors } from '../../look/bgShade';
 import type { PaletteChanges } from '../../core/readingPalette';
 import { readingContext, readingOverrides, resolvedReading, scopedTypography, watchPaletteContext } from '../../look/readingColors';
@@ -102,6 +103,7 @@ export const currentTypography = computed(() => {
 import { fufuActive, pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
   const cfg=avatarForTheme(normalizeBigAvatarConfig(studioBigAvatar.value), fufuActive.value);
+  if (!shellActive.peek()) return {...DEFAULT_BIG_AVATAR, mode:'off' as const, showDate:false, alwaysSmall:false, autoFitExternal:false};
   if (pauseAvatars.value) return {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50};
   return cfg.alwaysSmall || fufuActive.value ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
 }
@@ -214,6 +216,13 @@ export function applyFontsAndTypoToDom(): void {
 // A type slider can fire on every frame. Keep the portrait layout, image
 // requests and existing soft-break markers stable during those previews.
 function applyReadingStyle(): void {
+  if (!shellActive.peek()) {
+    document.getElementById('stm-studio-font-link')?.remove();
+    ensureStyleTag('stm-studio-font-style').textContent = '';
+    setWallpaperColors({});
+    if (brIndentMo) syncChatSoftBreakIndents(false);
+    return;
+  }
   const fontRec = studioFonts.value.find((f) => f.id === activeFontId.value) ?? null;
   const linkEl = document.getElementById('stm-studio-font-link') as HTMLLinkElement | null;
   let faceCss = '';
@@ -350,6 +359,11 @@ function watchChatPhotos(chat: HTMLElement): () => void {
 let chatRetryTimer: number | null = null;
 
 function syncHighResChatAvatars(): void {
+  if (!shellActive.peek()) {
+    visiblePhotos?.stop();
+    visiblePhotos = undefined;
+    return;
+  }
   const chat = document.getElementById('chat');
   if (chat === visiblePhotos?.chat) return;
   visiblePhotos?.stop();
@@ -405,9 +419,10 @@ export function applyMaterialLabToDom(): void {
       isLightHost = lum < 0.44;
     }
   } catch { /* ignore */ }
-  ensureStyleTag('stm-studio-material-lab-style').textContent = buildMaterialLabCss(cfg, isLightHost);
+  ensureStyleTag('stm-studio-material-lab-style').textContent = shellActive.peek() ? buildMaterialLabCss(cfg, isLightHost) : '';
 }
 
+let autoRectangle = false;
 let lastAutoBigTheme = '';
 let extFitTimer: number | null = null;
 
@@ -450,6 +465,9 @@ function runExternalAvatarFrameScan(resetFirst = false): void {
   const cfg = runtimeAvatar();
   const externalActive = !lookOn.value && cfg.mode === 'off' && cfg.autoFitExternal;
   if (!externalActive) {
+    if (autoRectangle && readNativeStAvatarStyle() !== 1) document.body.classList.remove('big-avatars');
+    autoRectangle = false;
+    lastAutoBigTheme = '';
     clearExternalAvatarFitClasses();
     return;
   }
@@ -465,8 +483,9 @@ function runExternalAvatarFrameScan(resetFirst = false): void {
   if (hints.needsBigAvatarsClass && lastAutoBigTheme !== curTheme) {
     lastAutoBigTheme = curTheme;
     if (readNativeStAvatarStyle() !== 1) {
-      setNativeStAvatarStyle(1);
-      toast('info', `检测到美化「${curTheme === '__custom__' ? '当前主题' : curTheme}」含大头样式，已自动开启「长方形」大头档位`);
+      document.body.classList.add('big-avatars');
+      autoRectangle = true;
+      toast('info', `检测到美化「${curTheme === '__custom__' ? '当前主题' : curTheme}」含大头样式，已临时适配长方形头像`);
       return;
     }
   }
@@ -563,8 +582,8 @@ export function applyBigAvatarToDom(): void {
   alwaysSmallAvatars.value = cfg.alwaysSmall;
   bigAvatarLayoutMode.value = cfg.mode;
   syncPortraits(cfg);
-  ensureStyleTag('stm-studio-big-avatar-style').textContent = buildBigAvatarCss(cfg,false,cfg.fufuPortrait);
-  ensureStyleTag('stm-studio-ext-avatar-style').textContent = buildExternalAvatarAssistCss(cfg, !lookOn.value);
+  ensureStyleTag('stm-studio-big-avatar-style').textContent = shellActive.peek() ? buildBigAvatarCss(cfg,false,cfg.fufuPortrait) : '';
+  ensureStyleTag('stm-studio-ext-avatar-style').textContent = shellActive.peek() ? buildExternalAvatarAssistCss(cfg, !lookOn.value) : '';
   const perfKey = `${cfg.fufuPortrait ?? ""}:${cfg.alwaysSmall}:${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
   if (perfKey !== lastBigAvatarPerfKey) {
     lastBigAvatarPerfKey = perfKey;
@@ -611,7 +630,7 @@ export function getThemeCoverPreviewUrl(themeName: string, origUrl: string, slot
 }
 
 export function applyActiveThemeModsToDom(): void {
-  const tName = !lookOn.value ? currentStTheme() : '';
+  const tName = shellActive.peek() && !lookOn.value ? currentStTheme() : '';
   const mod = tName ? themeModsMap.value[tName] : undefined;
 
   // 1. 调色重映射

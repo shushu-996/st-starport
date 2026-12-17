@@ -1,3 +1,6 @@
+import { shellActive } from '../ui/views';
+import { beforeEach } from 'vitest';
+beforeEach(()=>{shellActive.value=true;});
 import { afterEach, expect, it } from 'vitest';
 import { CANVAS, contrast } from '../core/quote';
 import { onAccent, ACCENTS, AUTO_ACCENT_ID, LOOKS, WARM_ACCENT_INK, quoteLookKind, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
@@ -31,6 +34,9 @@ it('follows the card override and restores third-party and other built-in accent
   expect(accentColor()).toBe('#123456');
   lookOverride.value = 'warm';
   expect(accentColor()).toBe('#8f643e');
+  shellActive.value=false;
+  expect(accentColor()).toBe('#123456');
+  shellActive.value=true;
   lookSuspended.value = true;
   expect(accentColor()).toBe('#123456');
   lookSuspended.value = false;

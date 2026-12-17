@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 import { fufuActive } from './storePolicy';
 import { paperId } from './fufuPalette';
 /**
@@ -62,7 +63,7 @@ export const lookSuspended = signal(false);
 export const lookOverride = signal<string | null>(null);
 /** 现在页面上真的在用自带美化吗（开着或者这张卡专用它，而且没被卡的美化暂时盖住） */
 export function lookShown(): boolean {
-  return (lookOn.value || !!lookOverride.value) && !lookSuspended.value;
+  return shellActive.value && (lookOn.value || !!lookOverride.value) && !lookSuspended.value;
 }
 /** Set while the toolbox itself switches ST's theme dropdown, so the watcher below ignores it. */
 let switching = false;
@@ -123,7 +124,7 @@ export function applyLook(): void {
     root.classList.toggle(`stn-look-${l.id}`, shown && enabled);
   }
   bgShade.value = s.bgShade ?? 'auto';
-  readWidth.value = s.readWidth ?? 'normal';
+  readWidth.value = shellActive.value ? s.readWidth ?? 'normal' : 'normal';
   root.classList.toggle('stn-read-wide', readWidth.value === 'wide');
   root.classList.toggle('stn-read-full', readWidth.value === 'full');
   syncThemeColors();
@@ -493,13 +494,37 @@ async function warnThirdParty(name: string): Promise<boolean> {
 
 let themeSelection = 0;
 
+// Keep the native picker choice across reloads. A manual host change wins.
+function rememberShellTheme(picker:HTMLSelectElement | null, next:string) {
+  if (!picker || !shellActive.peek() || picker.value === next) return;
+  const prefs = settings();
+  const pair = prefs.shellThemePair;
+  const native = pair?.shell === picker.value ? pair.native : picker.value;
+  prefs.shellThemePair = native !== next ? {native, shell:next} : undefined;
+  saveSettings();
+}
+
+export function syncShellTheme(enabled:boolean) {
+  ++themeSelection;
+  const pair = settings().shellThemePair;
+  const picker = document.querySelector<HTMLSelectElement>('#themes');
+  if (!pair || !picker || picker.value !== (enabled ? pair.native : pair.shell)) return;
+  const target = enabled ? pair.shell : pair.native;
+  if (!Array.from(picker.options).some(o=>!o.disabled && o.value===target)) return;
+  switching = true;
+  try {
+    picker.value = target;
+    picker.dispatchEvent(new Event('change',{bubbles:true}));
+  } finally { switching = false; themeTick.value++; }
+}
+
 /** Shop activation also handles a fresh server save missing from the native picker. */
 export async function activateShopTheme(name:string,guard:(started:boolean)=>void){
   let started=false;
   const selection=++themeSelection;
   const check=()=>{
     guard(started);
-    if(selection!==themeSelection)throw Error('已切换其他主题，本次启用已取消。');
+    if(!shellActive.peek() || selection!==themeSelection)throw Error('已切换其他主题，本次启用已取消。');
   };
   const row=stThemes.peek().find(t=>t.name===name&&t.source!=='builtin');
   const doc=await loadThemeDocument(row);
@@ -514,6 +539,7 @@ export async function activateShopTheme(name:string,guard:(started:boolean)=>voi
   try{
     switching=true;
     try{
+      rememberShellTheme(picker,option.value);
       picker.value=option.value;
       if(picker.selectedOptions[0]!==option)throw Error('主题名称冲突，请在酒馆主题列表中检查。');
       started=true;
@@ -537,6 +563,7 @@ export async function activateShopTheme(name:string,guard:(started:boolean)=>voi
 
 /** Switch ST's UI theme (美化) by name; two looks at once fight, so the toolbox's own goes off. */
 export async function useStTheme(name: string): Promise<void> {
+  if (!shellActive.peek()) { toast('info','请先开启三栏界面再应用美化。'); return; }
   const $ = window.jQuery;
   if (!$) return;
   const selection = ++themeSelection;
@@ -546,7 +573,9 @@ export async function useStTheme(name: string): Promise<void> {
     const options = document.querySelector<HTMLSelectElement>('#themes')?.options;
     const matching = Array.from(options ?? []).filter(o => !o.disabled && o.dataset.themeName === name);
     const named = matching.find(o => o.dataset.themeSource === 'user') ?? matching[0];
-    $('#themes').val(named?.value ?? name).trigger('change');
+    const target = named?.value ?? name;
+    rememberShellTheme(document.querySelector<HTMLSelectElement>('#themes'),target);
+    $('#themes').val(target).trigger('change');
   } finally { switching = false; }
   if (lookOn.value) setLook(false);
   themeTick.value++;
@@ -602,6 +631,7 @@ export function nativePlainTheme(options: ArrayLike<Pick<HTMLOptionElement, 'dat
 }
 
 export async function useBuiltInLook(id?: string): Promise<void> {
+  if (!shellActive.peek()) { toast('info','请先开启三栏界面再使用星港美化。'); return; }
   const selection = ++themeSelection;
   if (stThemeHasCss()) {
     const native = nativePlainTheme(document.querySelector<HTMLSelectElement>('#themes')?.options ?? []);
@@ -611,7 +641,9 @@ export async function useBuiltInLook(id?: string): Promise<void> {
     }
     const plain = native ?? plainTheme();
     const $ = window.jQuery;
-    if (plain && $) { switching = true; try { $('#themes').val(plain).trigger('change'); } finally { switching = false; } }
+    if (plain && $) {
+      rememberShellTheme(document.querySelector<HTMLSelectElement>('#themes'),plain);
+      switching = true; try { $('#themes').val(plain).trigger('change'); } finally { switching = false; } }
   }
   if (id) settings().lookId = id;
   setLook(true);
@@ -628,11 +660,15 @@ export function watchStThemeSwitch(): void {
   if (!$) return;
   $(document).on('change', '#themes', () => {
     if (switching) return;
+    if (settings().shellThemePair) {
+      delete settings().shellThemePair;
+      saveSettings();
+    }
     themeSelection++;
     themeTick.value++;
     // A preset can change the stylesheet without touching inline colors.
     queueSurfaceRefresh();
-    if (!lookOn.value) return;
+    if (!shellActive.value || !lookOn.value) return;
     setLook(false);
     const name = String($('#themes').val() ?? '');
     const css = stThemeHasCss();

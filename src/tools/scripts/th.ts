@@ -267,7 +267,7 @@ function isCurrentGroup(g: ThGroup): boolean {
 }
 
 /** 读取未截断的完整原始脚本正文（避免 `ThScript.content` 的 64KB 探测截断破坏前端脚本）。 */
-export function readFullScriptContent(g: ThGroup, id: string): string {
+export function readScriptTree(g: ThGroup): Any[] {
   let rawTrees: unknown = [];
   try {
     const th = TH();
@@ -282,7 +282,11 @@ export function readFullScriptContent(g: ThGroup, id: string): string {
   } catch {
     rawTrees = [];
   }
-  if (!Array.isArray(rawTrees)) return '';
+  return Array.isArray(rawTrees) ? rawTrees : [];
+}
+
+export function readFullScriptContent(g: ThGroup, id: string): string {
+  const rawTrees = readScriptTree(g);
   for (const node of rawTrees) {
     if (!node || typeof node !== 'object') continue;
     if ((node as Any).type === 'folder' && Array.isArray((node as Any).scripts)) {
@@ -431,12 +435,17 @@ export async function createScriptInGroup(
 
 /** 从指定脚本组中删除单个脚本。 */
 export async function deleteScriptInGroup(g: ThGroup, id: string): Promise<boolean> {
+  return deleteScriptsInGroup(g,[id]);
+}
+
+export async function deleteScriptsInGroup(g: ThGroup, ids:string[]): Promise<boolean> {
+  const picked = new Set(ids);
   return mutateGroupTrees(g, (trees) =>
     trees
-      .filter((n) => !(n?.type !== 'folder' && String(n?.id ?? '') === id))
+      .filter((n) => !(n?.type !== 'folder' && picked.has(String(n?.id ?? ''))))
       .map((n) =>
         n?.type === 'folder'
-          ? { ...n, scripts: (n.scripts ?? []).filter((s: Any) => String(s?.id ?? '') !== id) }
+          ? { ...n, scripts: (n.scripts ?? []).filter((s: Any) => !picked.has(String(s?.id ?? ''))) }
           : n,
       ),
   );

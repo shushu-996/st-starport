@@ -1466,7 +1466,7 @@ export function LazyFolderList({
           </button>}
           {onExportSelected && <button type="button" class="stn-btn stn-btn-small stn-btn-primary stm-org-export"
             disabled={!picked.length || busy || exporting} onClick={() => void exportPicked()}>
-            {exporting ? '导出中…' : exportOnly && picked.length ? (picked.length > 1 ? '导出 ZIP' : '导出 JSON') : '导出'}
+            {exporting ? '导出中…' : kind !== 'theme' ? '导出 ZIP' : exportOnly && picked.length ? (picked.length > 1 ? '导出 ZIP' : '导出 JSON') : '导出'}
           </button>}
           {!exportOnly && <button type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={!deletable.length || busy || exporting} onClick={() => void deletePicked()}>
             {busy ? '删除中…' : `删除(${deletable.length})`}

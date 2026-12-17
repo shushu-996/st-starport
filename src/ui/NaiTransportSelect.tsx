@@ -1,3 +1,4 @@
+import { lukerNaiV5 } from '../core/naiTransport';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { usesAstraNai, naiTransportNames, type NaiTransport } from '../core/naiTransport';
 import { updateIllustConfig } from '../tools/illust/engine';
@@ -11,17 +12,9 @@ function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
     <b>1. VPS 代发有什么好处？</b>
     <p>只要 VPS 能直接访问生图站并成功代发，手机和电脑就不用开梯子也能生图。</p>
     <b>2. 打开酒馆时，浏览器先弹出账号和密码框怎么办？</b>
-    <p>保留这个弹窗时，V5、精准参考和 Vibe 编码所需的生图密钥会和弹窗登录冲突。建议选「仅浏览器直连」，用本机网络生图。</p>
-    <p>普通生图仍可用酒馆原生代发。在酒馆页面里登录的账号密码也可以保留。</p>
+    <p>{lukerNaiV5.value ? '已识别支持 V5 的 Luker。使用酒馆已保存的 NovelAI 密钥，选「仅酒馆代发」即可使用 V5 和精准参考，保留登录弹窗。' : '尚未识别到支持 V5 的 Luker。普通生图可用酒馆原生代发，V5 和精准参考可更新 Luker 后重试，或填入密钥使用浏览器直连。'}</p>
+    <p>支持新版 Luker 代发时，V4.5 可在生图时由酒馆编码并缓存 Vibe。V5 不支持 Vibe。通用代理与弹窗登录冲突时，请保留登录保护，使用浏览器直连。</p>
     {choose('direct')}
-    <p><b>3. 我的酒馆只有自己能访问，想关闭弹窗密码，怎么用 VPS 代发？</b></p>
-    <p><b>关闭后会失去这层密码保护。</b>请先确认即使没有弹窗，也只有你自己能访问酒馆，例如已用防火墙限制为自己的设备或 IP。公网能直接打开酒馆的话，请保留弹窗，选浏览器直连。</p>
-    <ol>
-      <li>打开 VPS 上酒馆目录里的 <code>config.yaml</code>。Luker 默认 Docker 部署用 <code>config/config.yaml</code>。</li>
-      <li>如果弹窗由酒馆开启，把 <code>basicAuthMode</code> 改为 <code>basicAuthMode: false</code>。没有弹窗就跳过这一步。若弹窗由反向代理提供，改酒馆配置不会关掉它。</li>
-      <li>限制代理访问内网后，把代发开关改为 <code>enableCorsProxy: true</code>，保存并重启酒馆。</li>
-      <li>回到星绘，选好 NAI 连接和「仅酒馆代发」。提示补填密钥时填生图站的密钥，再点「试画样图」。</li>
-    </ol>
     {choose('server')}
     <details>
       <summary>我用 TRT 或电脑本地酒馆</summary>
@@ -51,7 +44,7 @@ export function NaiTransportSelect({ value, mobile = false }: { value: NaiTransp
       <label class={mobile ? undefined : 'stn-field-label'} for={fieldId}>NAI 发送方式</label>
       <button type="button" class="stn-linkbtn stm-nai-help-button" aria-label="NAI 发送方式帮助"
         aria-expanded={open} aria-controls={open ? helpId : undefined} onClick={() => setOpen(!open)}>
-        {astra ? 'Astra 代发说明' : '一般选浏览器直连 · VPS 教程'}<span aria-hidden="true">?</span>
+        {astra ? 'Astra 代发说明' : 'VPS 代发说明'}<span aria-hidden="true">?</span>
       </button>
     </div>
     <select class="text_pole stn-select" id={fieldId} aria-label="NAI 发送方式" value={value}

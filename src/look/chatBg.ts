@@ -72,7 +72,7 @@ export async function loadBgFiles(force = false): Promise<void> {
     const list: unknown[] = Array.isArray(j?.images) ? j.images : Array.isArray(j) ? j : [];
     bgFiles.value = list
       .map((x) => (typeof x === 'string' ? x : String((x as { filename?: string })?.filename ?? '')))
-      .filter((f) => Boolean(f) && f !== '__transparent.png');
+      .filter((f) => Boolean(f));
   } catch { /* 读不到就只显示现在这张 */ } finally {
     loading = false;
   }

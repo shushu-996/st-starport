@@ -1,3 +1,4 @@
+import { exportBatch } from '../../tools/batchArchive';
 import { RuleImportButton } from './RuleImportButton';
 import { requestedDrawerRow } from '../views';
 import { drawerRowRef } from '../drawerRowRef';
@@ -28,7 +29,7 @@ import {
   countScripts,
   createScriptInGroup,
   currentGroups,
-  deleteScriptInGroup,
+  deleteScriptInGroup, deleteScriptsInGroup, readScriptTree,
   moveScriptInGroup,
   oaiPresets,
   presetGroup,
@@ -830,6 +831,20 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
 
         {batchMode && (
           <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作脚本">
+            <button type="button" class="stm-rsp-btn soft" disabled={busy || !pickedIds.length} onClick={async () => {
+              const nodes = readScriptTree(g).flatMap(n => n.type === 'folder' ? n.scripts : [n]);
+              const byId = new Map(nodes.map(n => [String(n.id),n]));
+              setBusy(true);
+              try { await exportBatch('脚本', pickedIds.map(id => ({name:byId.get(id)?.name || '脚本', read:()=>byId.get(id)}))); }
+              finally { setBusy(false); }
+            }}>导出 ZIP</button>
+            <button type="button" class="stm-rsp-btn danger" disabled={busy || !pickedIds.length} onClick={async () => {
+              setBusy(true);
+              try {
+                if (!await confirmText('删除所选的 '+pickedIds.length+' 个脚本？','删除无法撤销，建议先导出 ZIP 备份。','确认删除')) return;
+                if (await deleteScriptsInGroup(g,pickedIds)) { setPickedIds([]); toast('success','已删除所选脚本'); }
+              } finally { setBusy(false); }
+            }}>删除</button>
             <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => void batchToggle(true)}>
               批量开启
             </button>

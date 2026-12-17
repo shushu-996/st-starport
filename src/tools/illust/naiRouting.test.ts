@@ -46,7 +46,7 @@ it.each(['auto','server','direct'] as const)('uses the selected route for actual
 
 it('rebuilds direct headers silently after an explicit disabled-proxy response', async () => {
   const info = vi.fn();
-  window.toastr = {info};
+  window.toastr = {info,warning:info,error:info};
   const f = vi.fn(async (url: string, init: RequestInit) => {
     if (url.startsWith('/proxy/')) return new Response('CORS proxy is disabled.', {status: 404});
     if (init.method === 'GET') return Response.json({});
@@ -384,4 +384,53 @@ it('packs a deduplicated NovelAI reference form for the host', async () => {
   expect(wire.files[0]).toEqual({name:'director_ref_0',type:'image/png',data:'YWJj'});
   expect(JSON.parse(atob(wire.files[1].data)).parameters.director_reference_images_cached)
     .toEqual([{data:'director_ref_0'},{data:'director_ref_0'}]);
+});
+
+it('routes V5 through the patched Luker host with its selected secret',async()=>{
+  const {lukerNaiV5,supportsLukerV5}=await import('../../core/naiTransport');
+  expect(supportsLukerV5({lukerVersion:'2.11.0-beta.1'})).toBe(false);
+  expect(supportsLukerV5({lukerVersion:'2.11.0-beta.1',gitRevision:'42533a0'})).toBe(true);
+  expect(supportsLukerV5({lukerVersion:'2.11.0'})).toBe(true);
+  const {fetcher}=libraryAccount();
+  lukerNaiV5.value=true;
+  try {
+    await engine.generateRawIllustration(sample);
+    const requests=fetcher.mock.calls.filter(([url])=>!url.startsWith('/api/secrets/'));
+    expect(requests.map(([url])=>url)).toEqual(['/api/novelai/generate-image']);
+    expect(JSON.parse(String(requests[0][1].body))).toMatchObject({model:'nai-diffusion-5-full',secret_id:'dedicated'});
+  } finally { lukerNaiV5.value=false; }
+});
+
+it('sends raw and previously encoded V4.5 styles through Luker with normalized strengths and no browser key', async()=>{
+  const {lukerNaiV5}=await import('../../core/naiTransport');
+  const {fetcher}=libraryAccount();
+  const previous=fetcher.getMockImplementation()!;
+  const model='nai-diffusion-4-5-full';
+  const path='/user/images/_style_references/starport_123456789abc.png';
+  fetcher.mockImplementation(async(url,init)=>{
+    if(url==='/raw.json')return Response.json({image:png,encodings:{}});
+    if(url==='/cached.json')return Response.json({image:'',encodings:{'v4-5full':{encoding:'cached',infoExtracted:1}}});
+    if(url==='/api/novelai/import-vibe'){
+      expect(JSON.parse(String(init.body)).content).toEqual({model,encoding:'cached'});
+      return Response.json({models:[model],imagePath:path});
+    }
+    return previous(url,init);
+  });
+  const ids=['raw','cached'];
+  settings().vibes=Object.fromEntries(ids.map(id=>[id,{id,name:id,dataPath:'/'+id+'.json',strength:0.8,hasImage:id==='raw',modelKeys:[],infoExtracted:id==='raw'?0.35:1,fingerprint:id,updatedAt:'2026-12-17'}]));
+  Object.assign(settings().illust!,{naiModel:model,activeVibeIds:ids,naiNormalizeVibeStrength:true});
+  lukerNaiV5.value=true;
+  try {
+    await engine.generateRawIllustration({...sample,useActiveStyle:true});
+    const calls=fetcher.mock.calls.filter(([url])=>url==='/api/novelai/generate-image');
+    expect(calls).toHaveLength(1);
+    const body=JSON.parse(String(calls[0][1].body));
+    expect(body.secret_id).toBe('dedicated');
+    expect(body.references).toEqual([
+      {role:'style',image:expect.stringMatching(/^iVBOR/),strength:0.5,informationExtracted:0.35},
+      {role:'style',imagePath:path,strength:0.5,informationExtracted:1},
+    ]);
+    expect(atob(body.references[0].image)).toContain('StarportVibe\x000.35');
+    expect(fetcher.mock.calls.some(([url])=>url.startsWith('/proxy/')||url.includes('encode-vibe'))).toBe(false);
+  } finally {lukerNaiV5.value=false;}
 });

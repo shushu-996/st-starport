@@ -70,7 +70,7 @@ async function collect(kind: TrashKind, ids: string[], account?: string): Promis
   const out: Removed[] = [];
   if (kind === 'preset') {
     for (const name of ids) {
-      const data = presetManager()?.getPresetSettings?.(name);
+      const data = presetManager()?.getCompletionPresetByName?.(name);
       if (data) out.push({ kind, id: name, name, data: structuredClone(data) });
     }
   } else if (kind === 'world') {

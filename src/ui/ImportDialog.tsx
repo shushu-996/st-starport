@@ -1,3 +1,4 @@
+import { expandArchives } from '../tools/batchArchive';
 /**
  * 导入窗口。按用户看到它时依次想知道的事情排层级：
  * 1. 这是什么（真实名字 + 类型，角色卡带头像）——最醒目；
@@ -52,7 +53,12 @@ const prepare = async (files: File[]) => markSameName(await prepareImport(files)
 export async function openImportImpl(files: File[] = []): Promise<void> {
   importModalActive.value = true;
   if (!files.length) { picking.value = true; return; }
-  draft.value = await prepare(files);
+  try { draft.value = await prepare(await expandArchives(files)); }
+  catch {
+    toast('warning','读取失败，请检查文件。支持未加密的单卷 ZIP、RAR，解压后最多 128 MB、1000 项。');
+    picking.value = !draft.value;
+    return;
+  }
   picking.value = false;
 }
 export const openImport = openImportImpl;
@@ -62,6 +68,8 @@ export const openImport = openImportImpl;
  * 同一个文件选两次只算一次。关系变了的文件（比如新加了一张卡）用新的建议。
  */
 async function addFiles(files: File[]): Promise<void> {
+  try { files = await expandArchives(files); }
+  catch { toast('warning','压缩包读取失败，请检查格式、大小及是否加密。'); return; }
   const old = draft.value ?? [];
   const same = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
   const fresh = files.filter((f) => !old.some((it) => same(it.file, f)));
@@ -91,7 +99,7 @@ export function closeImportImpl(): void {
 }
 export const closeImport = closeImportImpl;
 
-export const IMPORT_ACCEPT = '.json,.settings,.lorebook,.png,.webp,.charx,.byaf,.yaml,.yml';
+export const IMPORT_ACCEPT = '.zip,.rar,.json,.settings,.lorebook,.png,.webp,.charx,.byaf,.yaml,.yml';
 const canDrag = (): boolean => !window.matchMedia?.('(pointer: coarse)').matches;
 const hasFiles = (e: DragEvent): boolean => [...(e.dataTransfer?.types ?? [])].includes('Files');
 
@@ -139,7 +147,7 @@ function PickStep() {
             <i class="fa-solid fa-arrow-up-from-bracket stn-imp-drop-ico" />
             {drag && <b>{over.value ? '松开鼠标，开始导入' : '把文件拖到这里'}</b>}
             <button type="button" class="stn-btn stn-btn-primary" onClick={(e) => { e.stopPropagation(); pick(); }}>选择文件</button>
-            <small>可以多选。工具箱会识别每个文件的类型。</small>
+            <small>支持多选、ZIP 和 RAR。确认后才会导入。</small>
           </div>
           <div class="stn-imp-kinds">
             <span>支持</span>

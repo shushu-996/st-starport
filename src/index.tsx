@@ -1,3 +1,5 @@
+import { detectLukerNai } from './core/naiTransport';
+import { installFloatingQr } from './tools/floatingQr';
 /**
  * 星港 — SillyTavern extension entry.
  *
@@ -41,7 +43,7 @@ import './look/fufuDesktop.css';
 import './look/fufuSmooth.css';
 import { LOOK_COPY } from './ui/copy';
 import { installLongTaskLog, slow, withTimeout } from './st/perf';
-import { applyLook, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSurface } from './look/look';
+import { applyLook, syncShellTheme, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSurface } from './look/look';
 import { watchBackground } from './look/bgShade';
 import { installCardLook } from './look/cardLook';
 import { APP_NAME, ctx, preloadModules, reloadChatSafe, saveSettings, settings, toast } from './st/st';
@@ -112,7 +114,7 @@ import { Panel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
 import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
-import { installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
+import { applyActiveThemeModsToDom, applyMaterialLabToDom, applyFontsAndTypoToDom, installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
 import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
@@ -373,7 +375,7 @@ function addSettingsDrawer(): boolean {
   const lookCb = bind('stn_look_switch', () => lookOn.value, (v) => { if (v) void useBuiltInLook(); else setLook(false); });
   lookOn.subscribe((v) => { lookCb.checked = v; });
   const shellCb = bind('stn_shell_switch', () => shellOn.value, (v) => setShellEnabled(v));
-  shellOn.subscribe((v) => { shellCb.checked = v; });
+  shellOn.subscribe((v) => { shellCb.checked = v; lookCb.closest('label')?.toggleAttribute('hidden', !v); });
   const nativeCb = bind('stn_native_drawers', () => nativeDrawersOn.value, (v) => setNativeDrawersEnabled(v));
   nativeDrawersOn.subscribe((v) => { nativeCb.checked = v; });
   // 只在三栏界面里有用：三栏界面关着时不显示这一项
@@ -550,6 +552,7 @@ function addSlashCommand(): void {
 
 async function init(): Promise<void> {
   await Promise.all([preloadModules(), loadInstalledManifest()]);
+  void detectLukerNai();
   installStarSelect();
   installLongTaskLog();
   applyLook();
@@ -604,6 +607,15 @@ async function init(): Promise<void> {
 
   initNativeDrawerMode();
   initShellState();
+  shellActive.subscribe((enabled) => {
+    syncShellTheme(enabled);
+    applyLook();
+    applyActiveThemeModsToDom();
+    applyMaterialLabToDom();
+    applyFontsAndTypoToDom();
+    document.getElementById('chat')?.dispatchEvent(new Event('stm-thought-apply'));
+  });
+  safeInstall('floatingQr', installFloatingQr);
   safeInstall('themeStorePolicy', installStorePolicy);
   initCompass();
   const shellRoot = document.createElement('div');

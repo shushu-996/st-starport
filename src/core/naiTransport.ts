@@ -1,3 +1,24 @@
+import { signal } from '@preact/signals';
+import { compareVersion } from './version';
+
+export const lukerNaiV5 = signal(false);
+export function supportsLukerV5(info:{lukerVersion?:string; gitRevision?:string}) {
+  const version = String(info?.lukerVersion || '').replace(/^v/,'');
+  if (!/^\d+\.\d+\.\d+/.test(version)) return false;
+  const revision = String(info.gitRevision || '');
+  // The first two fixed release commits still advertised the unfixed beta.1 version.
+  if (/^[a-f0-9]{7,40}$/i.test(revision) && [
+    '42533a0c093c5f8ad8e6c528789d0b2e1eeafaf6','f75d9d38b67ae3105f02b1bba518f951b02c1020',
+  ].some(hash=>hash.startsWith(revision.toLowerCase()))) return true;
+  return compareVersion(version.split(/[+-]/)[0],'2.11.0') > 0 || /^2\.11\.0(?:$|\+|-rc\.|-beta\.(?:[2-9]|\d{2,})\b)/.test(version);
+}
+
+export async function detectLukerNai() {
+  try {
+    const res = await fetch('/version',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
+    if (res.ok) lukerNaiV5.value = supportsLukerV5(await res.json());
+  } catch { /* Unknown host keeps its existing route. */ }
+}
 import { astraRelay, hasAstraRelay } from '../tools/studio/astraRelay';
 import { proxyLoginConflict } from './tavernProxyAuth';
 import { extractFirstImageFromZip, extractGeneratedImageFromApiPayload, isNaiV5, uint8ToBase64 } from './illust';
@@ -21,7 +42,7 @@ export function naiOfficial(cfg: Pick<Connection, 'naiApiUrl'>): boolean {
 
 export function naiReady(cfg: Connection & {naiModel?:string}): boolean {
   if (cfg.naiApiRef) return Boolean(cfg.naiApiUrl.trim());
-  return Boolean(cfg.naiApiKey.trim()) || (cfg.naiTransport !== 'direct' && (usesAstraNai(cfg) || !isNaiV5(cfg.naiModel || '')) && naiOfficial(cfg));
+  return Boolean(cfg.naiApiKey.trim()) || (cfg.naiTransport !== 'direct' && (usesAstraNai(cfg) || lukerNaiV5.value || !isNaiV5(cfg.naiModel || '')) && naiOfficial(cfg));
 }
 
 export function canQueryNaiQuota(cfg: Connection): boolean {

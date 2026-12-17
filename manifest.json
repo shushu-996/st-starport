@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.310.js",
-  "css": "dist/style-3.6.0-test.310.css",
+  "js": "dist/entry-3.6.0-test.313.js",
+  "css": "dist/style-3.6.0-test.313.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.310",
+  "version": "3.6.0-test.313",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "芙芙手机端底部罗盘统计与正文左对齐。聊天补全在正文请求发出后开始计算等待时间，准备阶段单独显示，排除龙血数据库标记的内部召回请求。"
+  "stn_whats_new": "支持手动捕获悬浮球、扫描同源 iframe 和开放的 Shadow DOM。新版 Luker 可原生代发 V4.5 Vibe，支持原图与已有编码。自动切换到浏览器后成功出图不提示错误。"
 }

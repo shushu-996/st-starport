@@ -324,6 +324,15 @@ export interface ApplyVibesResult {
   skipped: { name: string; reason: string }[];
 }
 
+export function appliedVibeStrengths(picked:VibeItem[],normalize:boolean):AppliedVibeRecord[] {
+  const total = picked.reduce((sum,v)=>sum+clampVibeStrength(v.strength),0);
+  const scale = normalize && total>1 ? 1/total : 1;
+  return picked.map(({id,name,strength})=>{
+    const base = clampVibeStrength(strength);
+    return {id,name,strength:base,effectiveStrength:Math.round(base*scale*1000)/1000};
+  });
+}
+
 function makeCacheSecretUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -358,7 +367,6 @@ export function applyVibesToNaiParameters(
   }
 
   const normalize = Boolean(opts.normalizeStrength);
-  const applied: AppliedVibeRecord[] = [];
   const skipped: { name: string; reason: string }[] = [];
 
   if (isNaiV3Model(opts.model)) {
@@ -376,15 +384,8 @@ export function applyVibesToNaiParameters(
       infos.push(clampInfoExtracted(v.infoExtracted, 1));
       picked.push(v);
     }
-    const total = picked.reduce((s, v) => s + clampVibeStrength(v.strength), 0);
-    const scale = normalize && total > 1 ? 1 / total : 1;
-    const strengths: number[] = [];
-    for (const v of picked) {
-      const base = clampVibeStrength(v.strength);
-      const eff = Math.round(base * scale * 1000) / 1000;
-      strengths.push(eff);
-      applied.push({ id: v.id, name: v.name, strength: base, effectiveStrength: eff });
-    }
+    const applied = appliedVibeStrengths(picked,normalize);
+    const strengths = applied.map(row=>row.effectiveStrength);
     if (images.length > 0) {
       parameters.reference_image_multiple = images;
       parameters.reference_information_extracted_multiple = infos;
@@ -420,15 +421,8 @@ export function applyVibesToNaiParameters(
     picked.push(v);
   }
 
-  const total = picked.reduce((s, v) => s + clampVibeStrength(v.strength), 0);
-  const scale = normalize && total > 1 ? 1 / total : 1;
-  const strengths: number[] = [];
-  for (const v of picked) {
-    const base = clampVibeStrength(v.strength);
-    const eff = Math.round(base * scale * 1000) / 1000;
-    strengths.push(eff);
-    applied.push({ id: v.id, name: v.name, strength: base, effectiveStrength: eff });
-  }
+  const applied = appliedVibeStrengths(picked,normalize);
+  const strengths = applied.map(row=>row.effectiveStrength);
 
   if (cached.length > 0) {
     parameters.reference_image_multiple_cached = cached;

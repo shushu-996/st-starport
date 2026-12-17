@@ -5,7 +5,7 @@ import { createPortal, memo } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cardAddedAt, orderCardRows, type CardTableSort as Sort } from '../../core/cardTableOrder';
 import { unnamedRegex } from '../../core/setup';
-import { charsTick } from '../../shell/characters';
+import { charsTick, listCharacters, deleteCharacters, exportCharacters } from '../../shell/characters';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
 import { personaStatus } from '../../shell/StatusBar';
 import { searchKey } from '../../core/text';
@@ -417,6 +417,38 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
     return () => window.removeEventListener('keydown', escape, true);
   }, [popup]);
 
+  const [picking,setPicking] = useState(false);
+  const [picked,setPicked] = useState(new Set<string>());
+  const [busy,setBusy] = useState(false);
+  const selected = shown.filter(r => picked.has(r.avatar));
+  const runBatch = async (remove:boolean) => {
+    if (busy || !selected.length) return;
+    const keys = new Set(selected.map(r=>'c:'+r.avatar));
+    const cards = listCharacters().filter(c=>c.kind==='character' && keys.has(c.key) && ctx().characters?.[Number(c.ref)]?.avatar === c.key.slice(2));
+    if (cards.length !== selected.length) { toast('warning','角色列表有变化，请刷新后重选。'); return; }
+    setBusy(true);
+    try {
+      if (!remove) await exportCharacters(cards,'png',true);
+      else if (await deleteCharacters(cards)) setPicked(new Set());
+    } finally { setBusy(false); }
+  };
+  const toggle = <button type="button" class={phone?'stn-ct-trigger':'stm-ghost-pill'} disabled={busy}
+    onClick={()=>{setPicking(!picking);setPicked(new Set());}}>{picking?'完成':'多选'}</button>;
+  const batchBar = picking && <div class="stn-ct-batch">
+    <span>已选 {selected.length} / {shown.length}</span>
+    <button class="stn-btn stn-btn-small" disabled={busy} onClick={()=>setPicked(new Set(selected.length===shown.length ? [] : shown.map(r=>r.avatar)))}>
+      {selected.length===shown.length?'取消全选':'全选'}</button>
+    <button class="stn-btn stn-btn-small" disabled={busy || !selected.length} onClick={()=>void runBatch(false)}>导出 ZIP</button>
+    <button class="stn-btn stn-btn-small stn-btn-danger" disabled={busy || !selected.length} onClick={()=>void runBatch(true)}>删除</button>
+  </div>;
+  const choices = picking && visible.map(r=><label key={r.avatar} class="stn-ct-choice">
+    <input type="checkbox" checked={picked.has(r.avatar)} disabled={busy} onChange={e=>{
+      const next = new Set(picked);
+      if (e.currentTarget.checked) next.add(r.avatar); else next.delete(r.avatar);
+      setPicked(next);
+    }}/>
+    <CardAvatar row={r}/><b>{r.name}</b><small>{r.avatar}</small>
+  </label>);
   if (defaults) {
     return (
       <div class="stn-page stn-ct stn-ct-mobile">
@@ -435,6 +467,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
             </div>
             <div class="stn-ct-mobile-toolbar">
               <SearchBox label="搜索角色" value={q} onInput={search} />
+              {toggle}
               <button type="button" class="stn-ct-trigger stn-ct-sort-trigger" aria-expanded={popup === 'sort'} onClick={() => setPopup(popup === 'sort' ? null : 'sort')}>
                 <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /> {SHORT_SORT[sort]} <i class="fa-solid fa-angle-down" aria-hidden="true" />
               </button>
@@ -455,9 +488,10 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
             <span class="stn-ct-settings">设置 ›</span>
           </button>
           {notice}
+          {batchBar}
           <div class="stn-ct-list" ref={list}>
             {!visible.length && <Empty>没有符合的角色。</Empty>}
-            {visible.map((r) => <MobileCard key={r.avatar} row={r} onOpen={openCard} />)}
+            {picking ? choices : visible.map((r) => <MobileCard key={r.avatar} row={r} onOpen={openCard} />)}
             {remaining > 0 && <div class="stn-ct-more-cards" ref={sentinel}>
               <button type="button" class="stn-ct-trigger" onClick={() => setLimit((count) => count + MOBILE_PAGE)}>显示更多角色（还有 {remaining} 张）</button>
             </div>}
@@ -487,6 +521,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
           )}
         </div>
         <div class="stm-table-head-acts">
+          {toggle}
           <button type="button" class="stm-ghost-pill" title="打开星航台导入窗口" onClick={() => { void openImport(); }}>
             <i class="fa-solid fa-file-import" aria-hidden="true" /> 导入
           </button>
@@ -501,7 +536,8 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
       <Toolbar q={q} setQ={search} sort={sort} setSort={setSort} count={shown.length} />
       {notice}
       {!shown.length && <Empty>没有符合的角色。</Empty>}
-      {visible.length > 0 && <Table key={sort} rows={visible} />}
+      {batchBar}
+      {picking ? choices : visible.length > 0 && <Table key={sort} rows={visible} />}
       {remaining > 0 && (
         <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setLimit((count) => count + TABLE_PAGE * 2)}>
           显示更多角色（还有 {remaining} 张）

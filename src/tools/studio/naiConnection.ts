@@ -1,4 +1,4 @@
-import { usesAstraNai } from '../../core/naiTransport';
+import { lukerNaiV5, usesAstraNai } from '../../core/naiTransport';
 import { buildNaiEndpointUrl, buildNaiRootUrl } from '../../core/illust';
 import { ctx, type IllustConfig } from '../../st/st';
 import { matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
@@ -21,7 +21,7 @@ export function projectNaiConnection<T extends NaiConfig>(cfg: T): T {
 }
 
 export function supportsNaiSecretId(): boolean {
-  return isLukerApiHost() || Boolean(globalThis.document?.getElementById?.('luker_update_controls')
+  return lukerNaiV5.peek() || isLukerApiHost() || Boolean(globalThis.document?.getElementById?.('luker_update_controls')
     || globalThis.document?.querySelector?.('script[src*="luker-toast"],link[href*="luker-"]'));
 }
 

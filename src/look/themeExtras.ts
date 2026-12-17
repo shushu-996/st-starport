@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 import { effect, signal } from '@preact/signals';
 import { settings, saveSettings } from '../st/st';
 import { currentStTheme, lookId, lookOn } from './look';
@@ -24,7 +25,7 @@ export function installThemeExtras() {
   style.id='stn-user-css';
   return effect(()=>{
     const rule=readExtra(extraKey());
-    if(rule.enabled && rule.css){
+    if(shellActive.value && rule.enabled && rule.css){
       style.textContent=rule.css;
       document.head.append(style);
     }

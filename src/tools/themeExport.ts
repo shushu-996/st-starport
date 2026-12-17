@@ -158,7 +158,7 @@ export async function exportThemes(themes: readonly StTheme[]) {
     }
     result.exported = entries.length;
     const skipped = result.skipped.length ? '，跳过 ' + result.skipped.length + ' 套（同名、读取失败或内容异常）' : '';
-    toast(skipped ? 'warning' : 'success', '已准备 ' + entries.length + ' 套主题' + skipped + '。' + (chosen.length > 1 ? '解压后可多选 JSON 导入。' : ''));
+    toast(skipped ? 'warning' : 'success', '已准备 ' + entries.length + ' 套主题' + skipped + '。' + (chosen.length > 1 ? '可直接导入 ZIP。' : ''));
   } catch (e) {
     toast('error', e instanceof ExportTooLarge ? '文件过大，未导出。单套上限 8 MB，总计 64 MB，请减少选择后重试。' : '未能导出主题，请确认账号和连接后重试。');
   } finally {

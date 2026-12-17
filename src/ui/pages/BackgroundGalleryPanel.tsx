@@ -70,19 +70,19 @@ export function BackgroundGalleryPanel() {
   const uploads = inChat ? chatUploads() : [];
 
   const q = query.trim().toLowerCase();
-  const filteredFiles = q ? files.filter((f) => f.toLowerCase().includes(q)) : files;
+  const filteredFiles = q ? files.filter((f) => f.toLowerCase().includes(q) || (f === TRANSPARENT_BG && '透明背景'.includes(q))) : files;
   const visibleFiles = q ? filteredFiles : filteredFiles.slice(0, limit);
   const remain = q ? 0 : Math.max(0, filteredFiles.length - limit);
 
   const bgThumbUrl = (file: string) =>
     ctx().getThumbnailUrl?.('bg', file) ?? `backgrounds/${encodeURIComponent(file)}`;
 
-  const handlePickSystemBg = async (file: string) => {
+  const handlePickSystemBg = async (file: string, follow = false) => {
     if (busy) return;
     setBusy(true);
     try {
       if (scope === 'chat' && inChat) {
-        if (file === TRANSPARENT_BG) {
+        if (follow) {
           await setChatBg(null);
           toast('info', '已解除当前对话背景锁定，恢复跟随全局背景');
         } else {
@@ -230,7 +230,7 @@ export function BackgroundGalleryPanel() {
             <button
               type="button"
               class={`stm-bg-tile stm-bg-tile-blank ${(scope === 'global' ? isTransparentGlobal : !locked) ? 'is-active' : ''}`}
-              onClick={() => { void handlePickSystemBg(TRANSPARENT_BG); }}
+              onClick={() => { void handlePickSystemBg(TRANSPARENT_BG,true); }}
             >
               <span class="stm-bg-tile-preview">
                 <i class="fa-solid fa-ban" aria-hidden="true" />
@@ -284,7 +284,7 @@ export function BackgroundGalleryPanel() {
             const isGlobal = gName === file;
             const isLocked = locked === file;
             const active = scope === 'chat' && inChat ? isLocked : isGlobal;
-            const title = stripExt(file);
+            const title = file === TRANSPARENT_BG ? '透明背景' : stripExt(file);
             return (
               <div
                 key={file}
@@ -302,7 +302,7 @@ export function BackgroundGalleryPanel() {
               >
                 <span class="stm-bg-tile-preview">
                   <img src={bgThumbUrl(file)} alt="" loading="lazy" />
-                  <button
+                  {file !== TRANSPARENT_BG && <button
                     type="button"
                     class="stm-bg-tile-del"
                     title={`删除背景「${title}」`}
@@ -310,7 +310,7 @@ export function BackgroundGalleryPanel() {
                     onClick={(e) => { void handleDeleteSystemBg(e as unknown as MouseEvent, file); }}
                   >
                     <i class="fa-solid fa-trash-can" aria-hidden="true" />
-                  </button>
+                  </button>}
                 </span>
                 <span class="stm-bg-tile-foot">
                   <span class="stm-bg-tile-name">{title}</span>

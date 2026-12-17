@@ -296,7 +296,14 @@ async function cardFile(it: CharItem, format: 'png' | 'json'): Promise<File | nu
 }
 
 /** Save these characters as files (one share sheet / download per batch, see saveFile.ts). */
-export async function exportCharacters(items: CharItem[], format: 'png' | 'json' = 'png'): Promise<void> {
+export async function exportCharacters(items: CharItem[], format: 'png' | 'json' = 'png', zip = false): Promise<void> {
+  if (zip) {
+    const cards = items.map(it => charOf(it));
+    const { exportBatch } = await import('../tools/batchArchive');
+    return exportBatch('角色卡', items.map((it,i) => ({
+      name:it.name, read: () => charOf(it) === cards[i] ? cardFile(it,format) : null,
+    })));
+  }
   const files: File[] = [];
   for (const it of items) { const f = await cardFile(it, format); if (f) files.push(f); }
   await saveFiles(files);

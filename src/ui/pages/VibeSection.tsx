@@ -1,3 +1,4 @@
+import { lukerVibeMode } from '../../tools/illust/lukerVibe';
 import { SearchField } from '../SearchField';
 /**
  * NovelAI Vibe 氛围参考库面板（嵌在「全局 › 生图」NovelAI 模式下）：
@@ -217,6 +218,7 @@ export function VibeSection() {
   void illustTick.value;
   const cfg = getIllustConfig();
   const model = cfg.naiModel || 'nai-diffusion-4-5-full';
+  const deferred = lukerVibeMode(cfg) && !isNaiV3Model(model);
   const modelSupported = naiSupportsVibes(model);
   const curModelKey = vibeModelKey(model);
 
@@ -333,7 +335,7 @@ export function VibeSection() {
             : '';
           toast(
             'success',
-            boundName
+            deferred ? '已添加 Vibe，首次生图时由 Luker 编码。' : boundName
               ? `已编码并启用 Vibe「${item.name}」（已自动识别并绑定画师串「${boundName}」）`
               : `已编码并启用 Vibe「${item.name}」！`,
           );
@@ -416,7 +418,7 @@ export function VibeSection() {
     });
     setVibeStrength(editing.id, nextStrength);
 
-    if (!needV4Reencode) {
+    if (deferred || !needV4Reencode) {
       setEditing(undefined);
       return;
     }
@@ -502,9 +504,9 @@ export function VibeSection() {
             class="stn-btn stn-btn-small"
             disabled={encodingBusy}
             onClick={onPickImageToEncode}
-            title="选择一张参考图片，自动通过当前 NovelAI 接入点编码为 Vibe"
+            title="添加 Vibe 参考图"
           >
-            <i class={`fa-solid ${encodingBusy ? 'fa-spinner fa-spin' : 'fa-image'}`} /> {encodingBusy ? '编码中…' : '+ 图片编码'}
+            <i class={`fa-solid ${encodingBusy ? 'fa-spinner fa-spin' : 'fa-image'}`} /> {encodingBusy ? '处理中…' : deferred ? '+ 添加图片' : '+ 图片编码'}
           </button>
           <button
             type="button"
@@ -528,6 +530,7 @@ export function VibeSection() {
         </span>
       }
     >
+      {deferred && <p class="stn-muted">Luker 代发 · 优先复用已有编码。新图或更改提取度后，首次生图时由酒馆编码并缓存，可能消耗点数。酒馆生成的编码只保存在服务器，导出时仅包含星港已有的原图和编码。使用精准参考时跳过 Vibe。</p>}
       {!modelSupported && (
         <div class="stm-vibe-v5-tip">
           <i class="fa-solid fa-circle-info" />
@@ -537,7 +540,7 @@ export function VibeSection() {
 
       {mobile && <div class="sp-vibe-actions">
         <button class="stn-btn stn-btn-small stn-btn-primary" type="button" disabled={encodingBusy} onClick={onPickImageToEncode}>
-          {encodingBusy ? '编码中…' : '+ 图片编码'}
+          {encodingBusy ? '处理中…' : deferred ? '+ 添加图片' : '+ 图片编码'}
         </button>
         <button class="stn-btn stn-btn-small" type="button" onClick={onImportFiles}>导入 .naiv4vibe</button>
         {vibes.length > 0 && (
@@ -576,7 +579,7 @@ export function VibeSection() {
 
       {vibes.length === 0 && !mobile ? (
         <small class="stn-muted">
-          尚未添加 Vibe 参考图。点右上角「+ 图片编码」上传喜欢的画风参考图，或直接「导入文件」载入 <code>.naiv4vibe</code> / <code>.naiv4vibebundle</code>。
+          尚未添加 Vibe 参考图。点上方的图片按钮上传喜欢的画风参考图，或直接「导入文件」载入 <code>.naiv4vibe</code> / <code>.naiv4vibebundle</code>。
         </small>
       ) : (
         <>
@@ -779,7 +782,8 @@ export function VibeSection() {
                           </button>
                         )}
                         {compat === 'ready' && <Tag tone="ok">适配 {curModelKey}</Tag>}
-                        {compat === 'can-encode' && (
+                        {compat === 'can-encode' && deferred && <Tag>酒馆编码</Tag>}
+                        {compat === 'can-encode' && !deferred && (
                           <button
                             type="button"
                             class="stn-linkbtn"
@@ -844,7 +848,7 @@ export function VibeSection() {
         const origVibe = settings().vibes?.[editing.id];
         const editInfo = clampInfoExtracted(editing.infoExtracted, origVibe?.infoExtracted ?? 1);
         const origInfo = clampInfoExtracted(origVibe?.infoExtracted, 1);
-        const willReencodeV4 = Boolean(editing.hasImage && editInfo !== origInfo && modelSupported && !isNaiV3Model(model));
+        const willReencodeV4 = !deferred && Boolean(editing.hasImage && editInfo !== origInfo && modelSupported && !isNaiV3Model(model));
         return (
           <IllustMobileSheet
             className="sp-vibe-editor"
@@ -1011,7 +1015,7 @@ export function VibeSection() {
                     onInput={e => setEditing({ ...editing, infoExtracted: clampInfoExtracted(e.currentTarget.valueAsNumber, editInfo) })}
                   />
                   <small class="sp-im-hint">
-                    {willReencodeV4
+                    {deferred ? '更改提取度后，首次使用时由 Luker 编码。' : willReencodeV4
                       ? `NAI V4 / V4.5 的提取度在编码时写入；保存时将自动为 ${curModelKey} 重新编码（已缓存过的提取度档位免重扣点数）。`
                       : '越低越只取色调与笔触氛围、减少构图和五官粘连。'}
                   </small>

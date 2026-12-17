@@ -1,3 +1,4 @@
+import { lukerNaiV5 } from '../../core/naiTransport';
 import { hasAstraRelay } from '../../tools/studio/astraRelay';
 import { NaiServiceBinding } from './NaiConnections';
 import { NaiTransportSelect } from '../NaiTransportSelect';
@@ -1523,7 +1524,7 @@ export function IllustGlobalPage() {
                   <div class="stn-switch-row">
                     <div class="stn-switch-text">
                       <span>启用 NAI 4.5 / V5 精准参考垫图 (Precise Reference)</span>
-                      <small>出图时自动把出镜角色的参考立绘或卡面按官方协议裁切垫图锁死五官（V5 首选锁脸方式；会额外扣少量 Anlas，需填 NAI 密钥）</small>
+                      <small>出图时自动把出镜角色的参考立绘或卡面按官方协议裁切垫图锁死五官（V5 首选锁脸方式；会额外扣少量 Anlas，需可用的 NAI 连接）</small>
                     </div>
                     <Toggle
                       checked={Boolean(cfg.naiPreciseRefEnabled)}
@@ -1545,7 +1546,7 @@ export function IllustGlobalPage() {
                           </button>
                         </div>
                       )}
-                      {prCaps.supported && !usesAstraNai(cfg) && !cfg.naiApiRef && !cfg.naiApiKey.trim() && (
+                      {prCaps.supported && !(lukerNaiV5.value && naiOfficial(cfg) && cfg.naiTransport !== 'direct') && !usesAstraNai(cfg) && !cfg.naiApiRef && !cfg.naiApiKey.trim() && (
                         <small class="stn-muted" style={{ display: 'block', color: 'var(--warn, #e5a93c)' }}>
                           使用精准参考时，请先填写当前站点的密钥。
                         </small>

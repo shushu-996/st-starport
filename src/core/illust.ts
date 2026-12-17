@@ -4442,6 +4442,7 @@ export function buildZipArchive(files: ReadonlyArray<{ path: string; data: Uint8
  */
 export async function extractAllEntriesFromZip(
   zipBytes: Uint8Array,
+  budget?: { remaining:number; maxCount:number },
 ): Promise<Array<{ path: string; bytes: Uint8Array }>> {
   const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
   if (zipBytes.byteLength < 22 || view.getUint32(0, true) !== 0x04034b50) {
@@ -4462,9 +4463,15 @@ export async function extractAllEntriesFromZip(
 
   const cdEntries = view.getUint16(eocdOffset + 10, true);
   let cdPos = view.getUint32(eocdOffset + 16, true);
+  if (budget && cdEntries > budget.maxCount) throw Error('ZIP 文件数量超限');
   const entries: Array<{ path: string; bytes: Uint8Array }> = [];
 
-  for (let e = 0; e < cdEntries && cdPos + 46 <= zipBytes.byteLength; e++) {
+  for (let e = 0; e < cdEntries; e++) {
+    if (budget && (cdPos + 46 > eocdOffset || view.getUint32(cdPos,true) !== 0x02014b50)) throw Error('ZIP 目录损坏');
+    if (cdPos + 46 > zipBytes.byteLength) break;
+    const expected = view.getUint32(cdPos+24,true);
+    const crc = view.getUint32(cdPos+16,true);
+    if (budget && ((view.getUint16(cdPos+8,true) & 1) || (budget.remaining -= expected) < 0)) throw Error('ZIP 已加密或超出限制');
     if (view.getUint32(cdPos, true) !== 0x02014b50) break;
     const method = view.getUint16(cdPos + 10, true);
     const compSize = view.getUint32(cdPos + 20, true);
@@ -4477,22 +4484,38 @@ export async function extractAllEntriesFromZip(
 
     const cleanName = rawName.replace(/\\/g, '/').replace(/^\/+/, '');
     if (!cleanName || cleanName.endsWith('/')) continue;
-    if (lOffset + 30 > zipBytes.byteLength || view.getUint32(lOffset, true) !== 0x04034b50) continue;
+    if (lOffset + 30 > zipBytes.byteLength || view.getUint32(lOffset, true) !== 0x04034b50) throw Error('ZIP 文件头损坏');
 
     const localFnLen = view.getUint16(lOffset + 26, true);
     const localExLen = view.getUint16(lOffset + 28, true);
     const dataStart = lOffset + 30 + localFnLen + localExLen;
     const dataEnd = dataStart + compSize;
-    if (dataEnd > zipBytes.byteLength) continue;
+    if (dataEnd > zipBytes.byteLength) throw Error('ZIP 数据损坏');
     const slice = zipBytes.subarray(dataStart, dataEnd);
     let data: Uint8Array;
     if (method === 0) {
+      if (budget && compSize !== expected) throw Error('ZIP 大小异常');
       data = new Uint8Array(slice);
     } else if (method === 8) {
-      data = await inflateRawBytes(slice);
+      if (!budget) data = await inflateRawBytes(slice);
+      else {
+        const reader = new Blob([slice as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        data = new Uint8Array(expected);
+        let offset = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (offset + value.length > expected) { await reader.cancel(); throw Error('ZIP 大小异常'); }
+          data.set(value,offset);
+          offset += value.length;
+        }
+        if (offset !== expected) throw Error('ZIP 数据不完整');
+      }
     } else {
+      if (budget) throw Error('不支持该 ZIP 压缩方式');
       continue;
     }
+    if (budget && (data.length !== expected || computeCrc32(data) !== crc)) throw Error('ZIP 校验失败');
     entries.push({ path: cleanName, bytes: data });
   }
   return entries;
