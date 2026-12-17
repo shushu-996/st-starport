@@ -325,9 +325,6 @@ async function persistScopedRegexes(
       } else if (c.extensionSettings) {
         c.extensionSettings.regex = nativeList;
         persisted = true;
-      }
-      if (persisted) {
-        saveSettings();
         void flushSettingsNow();
       }
     } else if (scope === 'preset') {

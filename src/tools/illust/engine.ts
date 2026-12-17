@@ -243,7 +243,7 @@ import {
   type Chatu8NaiProfileOption,
   type NaiVibeData,
 } from '../../core/vibe';
-import { markDeleted, syncStore } from '../../st/store';
+import { markDeleted } from '../../st/store';
 import {
   APP_NAME,
   askText,
@@ -360,7 +360,6 @@ function ensureLocalIllustHydrated(): void {
       const oldRoot = buildNaiRootUrl(s.illust?.naiApiUrl ?? '');
       s.illust = { ...(s.illust ?? {}), ...parsed };
       if (s.illust.naiApiRef || oldRoot !== buildNaiRootUrl(s.illust.naiApiUrl ?? '')) s.illust.naiApiKey = '';
-      saveSettings();
       void flushSettingsNow();
     }
   } catch { /* ignore */ }
@@ -440,7 +439,6 @@ export function setCardDirectorChoice(avatar: string, choice: string): void {
     s.profiles[avatar] = next;
     delete s.deleted?.profiles?.[avatar];
   }
-  saveSettings();
   void flushSettingsNow();
   illustTick.value++;
 }
@@ -453,6 +451,11 @@ export interface UpdateIllustOptions {
   /** 只更新盲盒最近抽取记录时，通知面板，无需重挂已在聊天里的每张图。 */
   recentThemesOnly?: boolean;
 }
+
+const requestOnlyFields = new Set<string>([
+  'steps', 'cfgScale', 'seed', 'sampler', 'naiApiKey', 'naiApiUrl', 'directorApiKey', 'directorApiUrl',
+  'oaiApiKey', 'oaiApiUrl', 'directorTemperature', 'directorCustomHeaders', 'directorCustomBody',
+] satisfies (keyof IllustConfig)[]);
 
 export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIllustOptions = {}): void {
   const s = settings();
@@ -510,13 +513,13 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
         };
       }
     }
-    saveSettings();
     void flushSettingsNow();
   } else {
     saveSettings();
   }
 
-  if (opts.recentThemesOnly) notifyIllustWrite(null);
+  // 纯请求参数没有改变已展示的插图或楼层控件。
+  if (opts.recentThemesOnly || Object.keys(patch).every(key => requestOnlyFields.has(key))) notifyIllustWrite(null);
   else illustTick.value++;
 }
 
@@ -759,7 +762,7 @@ export function toggleAutoGeneratePaused(opts?: { stopRunning?: boolean; quiet?:
   return next;
 }
 
-/** 立即将当前全局生图设置强制写入酒馆后端与双份防丢存档（供显式「保存设置」按钮使用） */
+/** 本地镜像立即更新，等酒馆写入后返回。独立文件由统一的 afterSave 调度合并备份。 */
 export async function saveIllustSettingsNow(): Promise<void> {
   const s = settings();
   const now = new Date().toISOString();
@@ -770,9 +773,8 @@ export async function saveIllustSettingsNow(): Promise<void> {
     const liveTarget = currentLiveIllustTarget();
     s.baseline.items.illustTarget = { before: liveTarget, after: liveTarget };
   }
-  await flushSettingsNow(true);
-  await syncStore();
-  illustTick.value++;
+  await flushSettingsNow('confirmed');
+  notifyIllustWrite(null);
 }
 
 /** 读取当前归一化的多导演分镜模式与独立绑定思维链配置 */
@@ -903,7 +905,6 @@ export function clearCurrentCardIllustOverride(): void {
   if (s.baseline?.avatar === avatar && s.baseline.items?.illustTarget) {
     delete s.baseline.items.illustTarget;
   }
-  saveSettings();
   void flushSettingsNow();
   illustTick.value++;
 }
@@ -926,7 +927,6 @@ export function syncCurrentCardIllustOverride(): void {
   if (s.baseline?.avatar === avatar && s.baseline.items?.illustTarget) {
     s.baseline.items.illustTarget = { before: live, after: live };
   }
-  saveSettings();
   void flushSettingsNow();
   illustTick.value++;
 }

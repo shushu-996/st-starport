@@ -1190,6 +1190,11 @@ export function IllustGlobalPage() {
   const showOrientSelect = !isGptMode || (cfg.oaiSizeMode && cfg.oaiSizeMode !== 'square');
   const cardOverride = currentCardIllustOverrideInfo();
 
+  const saveTransportSettings = async () => {
+    try { await saveIllustSettingsNow(); return true; }
+    catch { toast('error', '生图配置未能保存，请检查连接后重试'); return false; }
+  };
+
   const onSaveDefaultNow = async () => {
     if (savingNow) return;
     setSavingNow(true);
@@ -3893,7 +3898,7 @@ export function IllustGlobalPage() {
                             title="单流连续槽位 + THINKING_MODE: false 预填闭合 + tool_choice: auto（适合 Gemini / Claude 混合思考反代）"
                             onClick={async () => {
                               applyDirectorTransportPreset('heavy', true);
-                              await saveIllustSettingsNow();
+                              if (!await saveTransportSettings()) return;
                               toast('success', '已切换并启用星港内置「重度强破档」');
                             }}
                           >
@@ -3905,7 +3910,7 @@ export function IllustGlobalPage() {
                             title="把导演协议与剧情归档迁入 tools[0].function.description，消息流只留 4 条纯净管线调度轮次"
                             onClick={async () => {
                               applyDirectorTransportPreset('sandbox', true);
-                              await saveIllustSettingsNow();
+                              if (!await saveTransportSettings()) return;
                               toast('success', '已切换并启用星港内置「沙盒挂载档」');
                             }}
                           >
@@ -3917,7 +3922,7 @@ export function IllustGlobalPage() {
                             title="极简双槽函数包裹，适合 DeepSeek / Grok 等中轻度风控模型，节省输入 Token"
                             onClick={async () => {
                               applyDirectorTransportPreset('light', true);
-                              await saveIllustSettingsNow();
+                              if (!await saveTransportSettings()) return;
                               toast('success', '已切换并启用星港内置「轻量省流档」');
                             }}
                           >
@@ -3981,7 +3986,7 @@ export function IllustGlobalPage() {
                               class="stn-btn stn-btn-small stn-btn-quiet"
                               onClick={async () => {
                                 resetDirectorTransportToDefault(toolTransportActive);
-                                await saveIllustSettingsNow();
+                                if (!await saveTransportSettings()) return;
                                 toast('info', '已恢复为星港默认「重度强破档」');
                               }}
                             >
@@ -4939,7 +4944,7 @@ export function IllustGlobalPage() {
           )}
             {selectedStyle && (() => {
               const closeStyleModal = () => {
-                void saveIllustSettingsNow();
+                void saveIllustSettingsNow().catch(err => toast('error', err.message));
                 setEditingStyleId(null);
               };
               const styleModalNode = (

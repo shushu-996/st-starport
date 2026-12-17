@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.336.js",
-  "css": "dist/style-3.6.0-test.336.css",
+  "js": "dist/entry-3.6.0-test.337.js",
+  "css": "dist/style-3.6.0-test.337.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.336",
+  "version": "3.6.0-test.337",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复导入脚本和正则时的长条选项，收窄人设切换等操作按钮。世界书可预览注入顺序，优化预设保存速度。"
+  "stn_whats_new": "优化双击精修、API 连接和星绘设置的保存响应，减少重复写入和无关页面刷新。"
 }

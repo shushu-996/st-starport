@@ -273,6 +273,8 @@ describe('Luker independent image key',()=>{
     vi.stubGlobal('crypto', {});
     const jobs=await Promise.all([v.resolveNaiAccess(cfg,true),v.resolveNaiAccess(cfg,true)]);
     expect(jobs.map(j=>j.secretId)).toEqual(['key-1','key-1']);
+    // 首次绑定读取一次、写后核对一次，第二个请求只检查已绑定的编号。
+    expect(env.fetcher.mock.calls.filter(([p])=>p.endsWith('/read'))).toHaveLength(3);
     expect(env.secrets.api_key_novel[0]).toEqual(native);
     expect(env.secrets.api_key_novel[1].active).toBe(false);
     expect(JSON.stringify(env.host.extensionSettings)).not.toContain(draft.apiKey);

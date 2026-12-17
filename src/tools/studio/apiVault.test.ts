@@ -109,6 +109,20 @@ describe('V5 connection profiles', () => {
     expect(host.eventSource.emit).toHaveBeenCalledWith('created',expect.objectContaining({id:result.nativeProfileId}));
   });
 
+  it('does not hold the save lock for slow profile listeners, but preserves notification order', async () => {
+    const host = dependency.context;
+    let finish!: () => void;
+    host.eventSource.emit.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    const { saveApiVaultEntry } = await import('./apiVault');
+    const first = await saveApiVaultEntry(draft);
+    await saveApiVaultEntry({...first, name:'新名称'});
+    expect(host.saveSettings).toHaveBeenCalledTimes(2);
+    expect(host.eventSource.emit).toHaveBeenCalledOnce();
+    expect(host.eventSource.emit.mock.calls[0][1].name).toBe(draft.name);
+    finish();
+    await vi.waitFor(() => expect(host.eventSource.emit.mock.calls.map((c: string[]) => c[0])).toEqual(['created','updated']));
+  });
+
   it('refuses a disconnected manager or unsupported provider before any key write', async () => {
     const host = dependency.context;
     const manager = host.extensionSettings.connectionManager;
@@ -232,6 +246,7 @@ describe('V5 connection profiles', () => {
     dependency.context.SlashCommandParser = { commands: { profile: { callback: nativeSwitch } } };
     await expect(switchNativeProfile(entry.nativeProfileId!)).resolves.toBe(true);
     expect(nativeSwitch).toHaveBeenCalledOnce();
+    expect(host.calls.filter(url => url.endsWith('/read'))).toHaveLength(2);
   });
 
   it('preserves unedited Luker provider fields and keeps auxiliary profiles out of chat', async () => {

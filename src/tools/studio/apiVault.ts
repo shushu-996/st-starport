@@ -163,7 +163,10 @@ function profileUrl(profile: NativeProfile, source: string, mode: ApiMode): stri
   return String(proxy?.url ?? '');
 }
 
+let pendingSettingsRefresh: ReturnType<typeof setTimeout> | undefined;
 function syncEntries(): void {
+  clearTimeout(pendingSettingsRefresh);
+  pendingSettingsRefresh = undefined;
   const meta = metadata();
   const legacyByProfile = new Map(Object.entries(meta?.legacyIds ?? {}).map(([id, profile]) => [profile, id]));
   const chat: ApiVaultEntry[] = [];
@@ -229,10 +232,14 @@ export function ensureApiLiveEventsBound(): void {
   for (const name of [
     'CONNECTION_PROFILE_CREATED', 'CONNECTION_PROFILE_UPDATED', 'CONNECTION_PROFILE_DELETED',
     'MAIN_API_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED',
-    'OAI_PRESET_CHANGED_AFTER', 'SETTINGS_UPDATED', 'ONLINE_STATUS_CHANGED',
+    'OAI_PRESET_CHANGED_AFTER', 'ONLINE_STATUS_CHANGED',
   ]) {
     if (c.eventTypes[name]) c.eventSource.on(c.eventTypes[name], refresh);
   }
+  // 酒馆保存连接时会先发 SETTINGS_UPDATED，提交方随后主动刷新，避免重复重建整个列表。
+  if (c.eventTypes.SETTINGS_UPDATED) c.eventSource.on(c.eventTypes.SETTINGS_UPDATED, () => {
+    pendingSettingsRefresh ??= setTimeout(refresh, 0);
+  });
   if (c.eventTypes.CONNECTION_PROFILE_LOADED) c.eventSource.on(c.eventTypes.CONNECTION_PROFILE_LOADED, () => {
     const state = metadata();
     if (state?.detachedLiveList) {
@@ -323,8 +330,11 @@ async function getSecretState(signal?: AbortSignal): Promise<SecretState> {
 }
 
 export async function verifyApiSecretBinding(source: string, id: string, signal?: AbortSignal): Promise<string> {
+  return boundSecretKey(source, id, await getSecretState(signal));
+}
+
+function boundSecretKey(source: string, id: string, state: SecretState): string {
   const key = source === 'novelai' ? 'api_key_novel' : getApiSourceMeta(source).secretKey;
-  const state = await getSecretState(signal);
   if (key && state[key]?.some((item) => item.id === id)) return key;
   if (source === 'vertexai' && state.vertexai_service_account_json?.some((item) => item.id === id)) {
     return 'vertexai_service_account_json';
@@ -418,9 +428,9 @@ export async function currentNativeNaiConnection(signal?:AbortSignal): Promise<A
   return entry;
 }
 
-async function writeNaiSecret(value: string, label: string, check?:()=>void): Promise<string> {
+async function writeNaiSecret(value: string, label: string, check?:()=>void, knownKeys?: SecretState[string]): Promise<string> {
   const key = 'api_key_novel';
-  const previous = (await getSecretState())[key]?.find(item => item.active)?.id;
+  const previous = (knownKeys ?? (await getSecretState())[key])?.find(item => item.active)?.id;
   check?.();
   const result = await secretRequest('write', { key, value, label, activate:false });
   if (!result.ok) throw new Error('酒馆未保存 NAI 密钥，请检查酒馆连接。');
@@ -458,7 +468,7 @@ export function bindIndependentNaiKey(url:string, value:string, assertCurrent:()
     check();
     const known = metadata()?.naiImageSlots?.[hash];
     if (known && keys.some(k=>k.id===known)) return known;
-    const id = await writeNaiSecret(token,'星港 NAI',check);
+    const id = await writeNaiSecret(token,'星港 NAI',check,keys);
     if (owner===ctx().extensionSettings) {
       const state = metadata(true)!;
       (state.naiImageSlots ??= {})[hash]=id;
@@ -557,10 +567,16 @@ function syncNativeOption(profile: NativeProfile): void {
   if (widget?.data?.('select2')) widget.trigger('change.select2');
 }
 
-async function emitProfileEvent(name: string, ...args: NativeProfile[]): Promise<void> {
+// 已确认写入的通知按顺序派发，第三方监听器不占用连接库写锁。
+let profileNotifications = Promise.resolve();
+function queueProfileEvent(name: string, ...args: NativeProfile[]) {
   const c = ctx();
   const event = c.eventTypes?.[name];
-  if (event) await c.eventSource?.emit?.(event, ...args);
+  if (!event) return;
+  const snapshots = args.map(profile => ({ ...profile }));
+  profileNotifications = profileNotifications.then(async () => {
+    if (ctx().extensionSettings === c.extensionSettings) await c.eventSource?.emit?.(event, ...snapshots);
+  }).catch(() => undefined);
 }
 
 function uniqueName(name: string, profiles: NativeProfile[], id: string): string {
@@ -777,9 +793,8 @@ export async function saveApiVaultEntry(input: SaveEntry, options: SaveOptions =
     syncEntries();
     verify(patch);
     syncNativeOption(patch);
-    await (previous
-      ? emitProfileEvent('CONNECTION_PROFILE_UPDATED', previous, old!)
-      : emitProfileEvent('CONNECTION_PROFILE_CREATED', patch)).catch(() => undefined);
+    if (previous) queueProfileEvent('CONNECTION_PROFILE_UPDATED', previous, old!);
+    else queueProfileEvent('CONNECTION_PROFILE_CREATED', patch);
     return [...apiVaultEntries.value, ...auxiliaryApiEntries.value].find((item) => item.nativeProfileId === id)!;
   });
 }
@@ -1018,7 +1033,7 @@ export async function deleteApiVaultEntries(ids: string[]): Promise<void> {
     }
     ctx().saveSettingsDebounced();
     syncEntries();
-    for (const profile of removed) await emitProfileEvent('CONNECTION_PROFILE_DELETED', profile).catch(() => undefined);
+    for (const profile of removed) queueProfileEvent('CONNECTION_PROFILE_DELETED', profile);
   });
 }
 
@@ -1123,7 +1138,7 @@ function stageManagedApiFields(settings: Any, fields: ManagedApiField[], keySele
   return () => { for (const undo of restore.reverse()) undo(); };
 }
 
-export async function switchNativeProfile(profileId: string, suppliedKey = ''): Promise<boolean> {
+export async function switchNativeProfile(profileId: string, suppliedKey = '', expected?: ApiVaultEntry): Promise<boolean> {
   return serializeMutation(() => withoutModelGuard(async () => {
     const profile = manager()?.profiles.find((item) => item.id === profileId);
     const c = ctx();
@@ -1139,18 +1154,22 @@ export async function switchNativeProfile(profileId: string, suppliedKey = ''): 
     try {
       const def = getApiSourceMeta(entry?.source ?? '');
       if (looksLikeServiceAccount(suppliedKey)) throw new Error('请在编辑连接时导入服务账号 JSON');
+      if (suppliedKey && expected && (!entry || entry.source !== expected.source ||
+        entry.secretId !== expected.secretId || entry.url !== expected.url)) {
+        throw new Error('连接已更改，请重新选择。');
+      }
       if (entry && managed && oai) {
-        const key = entry.secretId ? await verifyApiSecretBinding(entry.source, entry.secretId) : '';
-        if (key === vertexAccountKey && entry.url) throw new Error('服务账号请使用官方直连');
         const proxyKey = entry.url && def.urlMode === 'proxy'
           ? suppliedKey || (entry.secretId && sessionKeys.get(entry.secretId)) || await readApiEntryKey(entry)
           : '';
         if (entry.secretId && entry.url && def.urlMode === 'proxy' && !proxyKey) {
           throw new Error('此反代首次使用需填 API Key');
         }
+        const state: SecretState = entry.secretId ? await getSecretState() : {};
+        const key = entry.secretId ? boundSecretKey(entry.source, entry.secretId, state) : '';
+        if (key === vertexAccountKey && entry.url) throw new Error('服务账号请使用官方直连');
         const fields = managedApiFields(entry, proxyKey, key);
         if (key && entry.secretId) {
-          const state = await getSecretState();
           const activeId = state[key]?.find((item) => item.active)?.id ?? '';
           const secrets = await stModule('/scripts/secrets.js');
           refreshKeys = secrets?.readSecretState;
@@ -1216,7 +1235,7 @@ export function canApplyApiEntryWithoutKey(entry: ApiVaultEntry): boolean {
 
 export async function applyApiVaultEntry(entry: ApiVaultEntry, suppliedKey = ''): Promise<boolean> {
   if (entry.mode && entry.mode !== 'cc') return false;
-  return entry.nativeProfileId ? switchNativeProfile(entry.nativeProfileId, suppliedKey) : false;
+  return entry.nativeProfileId ? switchNativeProfile(entry.nativeProfileId, suppliedKey, entry) : false;
 }
 
 const OFFICIAL_TEST_URLS: Record<string, string> = {

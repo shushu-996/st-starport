@@ -13201,7 +13201,18 @@ async function initExtension() {
       subscribe(evtTypes.MESSAGE_SENT, onChatMessageActivity);
       subscribe(evtTypes.MESSAGE_RECEIVED, onChatMessageActivity);
       subscribe(evtTypes.GENERATION_ENDED, onChatMessageActivity);
-      subscribe(evtTypes.SETTINGS_UPDATED, refreshAllViews);
+      // 保存其他模块也会收到此事件。面板重开时会自行读取最新人设。
+      let settingsFrame = 0;
+      subscribe(evtTypes.SETTINGS_UPDATED, () => {
+        if (settingsFrame) return;
+        settingsFrame = requestAnimationFrame(() => {
+          settingsFrame = 0;
+          const visible = ['#stm_pw_wardrobe_modal', '#PersonaManagement', '#st_pw_drawer_active_user']
+            .some(selector => document.querySelector(selector)?.getClientRects().length);
+          if (visible) refreshAllViews();
+        });
+      });
+      state.disposers.push(() => cancelAnimationFrame(settingsFrame));
       subscribe(evtTypes.WORLDINFO_UPDATED, () => {
         state.worldbookCache.clear();
         refreshAllViews();

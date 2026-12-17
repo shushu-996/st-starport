@@ -331,11 +331,14 @@ function openForTextOrBlock(mesEl: HTMLElement, mesText: HTMLElement, blockEl: H
   };
 }
 
-async function applyRawMessageUpdate(mesId: number, nextRaw: string): Promise<void> {
+async function applyRawMessageUpdate(mesId: number, nextRaw: string, onRendered?: () => void): Promise<void> {
   const c = ctx();
   const mes = c.chat?.[mesId];
   if (!mes) throw new Error('未找到对应消息楼层');
 
+  const chatId = c.getCurrentChatId?.();
+  const swipe = mes.swipe_id;
+  if (typeof c.saveChat !== 'function') throw new Error('酒馆暂时无法保存聊天');
   mes.mes = nextRaw;
   if (Array.isArray(mes.swipes) && mes.swipe_id !== undefined && mes.swipe_id >= 0 && mes.swipe_id < mes.swipes.length) {
     mes.swipes[mes.swipe_id] = nextRaw;
@@ -350,8 +353,13 @@ async function applyRawMessageUpdate(mesId: number, nextRaw: string): Promise<vo
   if (c.eventTypes?.MESSAGE_EDITED) {
     await c.eventSource?.emit(c.eventTypes.MESSAGE_EDITED, mesId);
   }
+  if (ctx().getCurrentChatId?.() !== chatId || ctx().chat?.[mesId] !== mes || mes.swipe_id !== swipe) {
+    throw new Error('聊天或消息版本已切换，请回到原对话核对修改');
+  }
   c.updateMessageBlock?.(mesId, mes);
-  await c.saveChat?.();
+  onRendered?.();
+  const result = await c.saveChat();
+  if (result === false || result?.ok === false) throw new Error('酒馆未确认写入');
 }
 
 export async function commitParagraphEdit(mesId: number, located: LocatedParagraph, newText: string): Promise<void> {
@@ -371,16 +379,37 @@ export async function commitParagraphEdit(mesId: number, located: LocatedParagra
     return;
   }
 
-  await applyRawMessageUpdate(mesId, nextRaw);
-  closeParaEditor();
+  const editor = paraEditorState.peek();
+  const chatId = c.getCurrentChatId?.();
+  const swipe = mes.swipe_id;
+  let rendered = false;
+  let committed = nextRaw;
+  const current = () => ctx().getCurrentChatId?.() === chatId && ctx().chat?.[mesId] === mes
+    && mes.swipe_id === swipe && mes.mes === committed;
+  try {
+    await applyRawMessageUpdate(mesId, nextRaw, () => {
+      rendered = true;
+      committed = mes.mes;
+      if (paraEditorState.peek() === editor) closeParaEditor();
+    });
+  } catch (err) {
+    if (!rendered) throw err;
+    toast('error', '正文已更新，但酒馆未确认保存。请回到原对话检查连接并重试。');
+    return;
+  }
+  if (!current()) return;
 
   const isDelete = !newText.trim();
   toast('success', `${isDelete ? '已移除' : '已局部更新'}第 #${mesId + 1} 楼段落。点这里撤销。`, APP_NAME, {
     timeOut: 8000,
     onclick: () => {
+      if (!current()) {
+        toast('warning', '聊天或正文已变化，未撤销。');
+        return;
+      }
       void applyRawMessageUpdate(mesId, prevRaw).then(() => {
         toast('info', `已恢复第 #${mesId + 1} 楼修改前的原文`);
-      });
+      }).catch(() => toast('error', '撤销未能确认保存，请核对原对话。'));
     },
   });
 }

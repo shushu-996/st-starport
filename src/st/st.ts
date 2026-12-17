@@ -877,25 +877,30 @@ let flushTimer: ReturnType<typeof setTimeout> | undefined;
  * 关键配置（如切换生图通道/模型）修改后尽快落盘到酒馆 `settings.json`，
  * 避免用户切换后 1 秒内立刻刷新页面或重启酒馆导致 `saveSettingsDebounced` 尚未发出请求而丢失改动。
  */
-export async function flushSettingsNow(immediate = false): Promise<void> {
+export async function flushSettingsNow(immediate: boolean | 'confirmed' = false): Promise<void> {
+  const requireSave = immediate === 'confirmed';
   clearTimeout(flushTimer);
   const run = async () => {
+    let acknowledged = false;
     try {
       const c = ctx();
-      if (typeof c.saveSettings === 'function') {
-        await c.saveSettings();
-      } else {
-        const mainScript = await stModule('/script.js');
-        if (typeof mainScript?.saveSettings === 'function') {
-          await mainScript.saveSettings();
-        } else {
-          c.saveSettingsDebounced?.();
-        }
+      const host = typeof c.saveSettings === 'function' ? c : await stModule('/script.js');
+      if (typeof host?.saveSettings !== 'function') throw new Error();
+      const result = await host.saveSettings(0, { onSaved: () => { acknowledged = true; } });
+      if (result === false || result?.ok === false ||
+          (requireSave && (globalThis as Any).Luker && !acknowledged && result?.ok !== true)) {
+        acknowledged = false;
+        throw new Error();
       }
     } catch {
-      try { ctx().saveSettingsDebounced?.(); } catch { /* ignore */ }
+      // Luker 确认写入后还会调用其他插件，后续监听器异常不代表写入失败。
+      if (!acknowledged) {
+        if (requireSave) throw new Error('酒馆未确认保存，请检查连接后重试。');
+        try { ctx().saveSettingsDebounced?.(); } catch { /* ignore */ }
+      }
+    } finally {
+      afterSave?.();
     }
-    afterSave?.();
   };
   if (immediate) {
     await run();

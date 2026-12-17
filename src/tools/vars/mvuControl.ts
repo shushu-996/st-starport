@@ -151,7 +151,6 @@ export function updateMvuSettings(
   const current = normalizeMvuSettings(es.mvu_settings);
   const next = mutator(current);
   es.mvu_settings = next;
-  saveSettings();
   void flushSettingsNow(Boolean(opts?.flushImmediate));
 
   for (const store of findLiveMvuPiniaStores()) {

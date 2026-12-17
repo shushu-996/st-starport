@@ -35,7 +35,6 @@ import {
   ctx,
   currentCharacter,
   flushSettingsNow,
-  saveSettings,
   settings,
   toast,
   type Any,
@@ -134,7 +133,6 @@ function ensureLocalTtsHydrated(): void {
     if (parsed.updatedAt > curStamp) {
       const preservedKey = parsed.apiUrl === s.tts?.apiUrl ? s.tts?.apiKey : '';
       s.tts = { ...(s.tts ?? {}), ...parsed, apiKey: preservedKey || '' };
-      saveSettings();
       void flushSettingsNow();
     }
   } catch { /* ignore */ }
@@ -186,7 +184,6 @@ export function updateTtsConfig(
   if ('volume' in patch && sharedAudio) {
     sharedAudio.volume = clampTtsVolume(next.volume);
   }
-  saveSettings();
   void flushSettingsNow();
   ttsTick.value++;
 }
@@ -233,7 +230,6 @@ export function upsertCustomTtsVoice(input: Partial<TtsVoiceEntry> & { name: str
   }
   const s = settings();
   s.ttsVoices[normalized.id] = normalized;
-  saveSettings();
   void flushSettingsNow();
   ttsTick.value++;
   return normalized;
@@ -246,7 +242,6 @@ export function deleteCustomTtsVoice(id: string): void {
   if (!(clean in s.ttsVoices)) return;
   delete s.ttsVoices[clean];
   markDeleted('ttsVoices', clean);
-  saveSettings();
   void flushSettingsNow();
   ttsTick.value++;
 }
@@ -282,7 +277,6 @@ export function setCardTtsCastRules(rules: readonly TtsCastRule[], avatar?: stri
       updatedAt: new Date().toISOString(),
     };
   }
-  saveSettings();
   void flushSettingsNow();
   ttsTick.value++;
 }
@@ -373,7 +367,6 @@ export function importTtsVoicesFromJson(rawText: string, avatar?: string): { voi
   for (const v of parsed.voices) {
     s.ttsVoices[v.id] = { ...v, source: 'custom', updatedAt: new Date().toISOString() };
   }
-  saveSettings();
   if (parsed.castRules.length > 0 && (avatar ?? currentCharacter()?.avatar)) {
     const existing = getCardTtsCastRules(avatar, true);
     const mergedMap = new Map<string, TtsCastRule>();

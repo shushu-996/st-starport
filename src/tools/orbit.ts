@@ -91,8 +91,8 @@ export function updateOrbitGlobalConfig(patch: Partial<OrbitGlobalConfig>): Orbi
   if (getSettings) {
     getSettings().orbit = next;
     try {
-      stBridge.saveSettings?.();
-      void stBridge.flushSettingsNow?.();
+      if (stBridge.flushSettingsNow) void stBridge.flushSettingsNow();
+      else stBridge.saveSettings?.();
     } catch {
       /* ignore */
     }

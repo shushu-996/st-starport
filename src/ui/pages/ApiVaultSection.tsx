@@ -117,9 +117,12 @@ export function ApiVaultSection(props: VaultProps) {
   async function selectConnection(entry: ApiVaultEntry, key = '') {
     if (entry.url && entry.secretId && !entry.apiKey && !key) {
       const def = getApiSourceMeta(entry.source);
-      if (def.urlMode === 'proxy' && !canApplyApiEntryWithoutKey(entry) && !await readApiEntryKey(entry)) {
-        setDialog({ type: 'key', entry });
-        return;
+      if (def.urlMode === 'proxy' && !canApplyApiEntryWithoutKey(entry)) {
+        key = await readApiEntryKey(entry);
+        if (!key) {
+          setDialog({ type: 'key', entry });
+          return;
+        }
       }
     }
     if (await applyApiVaultEntry(entry, key)) close();

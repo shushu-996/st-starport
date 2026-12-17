@@ -14,7 +14,7 @@ import { scanOverlappingPlugins } from '../../core/pluginOverlap';
 import { searchKey } from '../../core/text';
 import { IS_PRIVATE_EDITION } from '../../privateSlot';
 import { openNativeDrawerFromSheet, extButtonHandlers, extDrawers } from '../../shell/drawers';
-import { flushSettingsNow, loaded, settings, toast } from '../../st/st';
+import { loaded, settings, toast } from '../../st/st';
 import { installedExtensions, type ExtInfo } from '../../tools/cards/cards';
 import { installPlugin } from '../../tools/importer';
 import {
@@ -487,7 +487,7 @@ export function PluginsPage() {
         if (want[e.id]) await ext?.enableExtension?.(name, false);
         else await ext?.disableExtension?.(name, false);
       }
-      await flushSettingsNow(true);
+      // 酒馆的启用和停用接口已经逐项等待设置写入。
       location.reload();
     } finally {
       setBusy(false);
