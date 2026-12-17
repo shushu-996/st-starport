@@ -321,7 +321,7 @@ function escapeAttr(val) {
 }
 
 function deepClone(obj) {
-  if (obj === null || obj === undefined) return obj;
+  if (obj === null || typeof obj !== 'object') return obj;
   if (typeof globalThis.structuredClone === 'function') {
     try {
       return globalThis.structuredClone(obj);
@@ -1147,8 +1147,8 @@ function readLivePanelOpenAiPresetIfActive(name) {
   // 始终优先取 PresetManager 最新已保存对象作为基底，避免首次打开或点击刷新后基底为空对象
   const baseStored =
     readStoredOpenAiPresetFromManager(activeName) ||
-    readStoredOpenAiPresetFromManager(target) ||
-    state.loadedHostPresets.get(target) ||
+    (activeName !== target && readStoredOpenAiPresetFromManager(target)) ||
+    deepClone(state.loadedHostPresets.get(target)) ||
     {};
 
   try {
@@ -1161,7 +1161,7 @@ function readLivePanelOpenAiPresetIfActive(name) {
       Array.isArray(liveOai.prompts) &&
       liveOai.prompts.length > 0
     ) {
-      const merged = deepClone(baseStored);
+      const merged = { ...baseStored };
       const bindConn = liveOai.bind_preset_to_connection !== false;
 
       for (const [presetKey, settingsKey, isConnection] of OAI_PRESET_SETTINGS_BINDINGS) {
@@ -1297,15 +1297,15 @@ function readHostOpenAiPreset(name) {
 
   // 2) 直接从 PresetManager 内存列表读取最新已保存预设（绝不因旧缓存而读回刚导入时的初始状态）
   const freshStored = readStoredOpenAiPresetFromManager(target);
-  if (freshStored) {
-    const normalized = ensureValidOpenAiPresetStructure(deepClone(freshStored));
+  if (freshStored && !freshStored._summary) {
+    const normalized = ensureValidOpenAiPresetStructure(freshStored);
     state.loadedHostPresets.set(target, normalized);
     return deepClone(normalized);
   }
 
   // 3) 兜底：异步拉取缓存（如 Luker 按需加载的非当前预设或离线单测注入）
   if (state.loadedHostPresets.has(target)) {
-    return deepClone(state.loadedHostPresets.get(target));
+    return ensureValidOpenAiPresetStructure(deepClone(state.loadedHostPresets.get(target)));
   }
   return null;
 }
@@ -1671,7 +1671,8 @@ async function saveHostOpenAiPreset(
         cleanName;
     state.loadedHostPresets.set(resolvedSavedName, deepClone(payload));
 
-    if (!switchActive && prevSelected && prevSelected.toLowerCase() !== resolvedSavedName.toLowerCase()) {
+    // Luker 支持 select:false。只有旧宿主实际选中了导入项时才恢复，不能重启原预设脚本。
+    if (!activate && prevSelected && getActiveOpenAiPresetName() === resolvedSavedName) {
       try {
         const prevOptionVal = pm.findPreset?.(prevSelected);
         if (prevOptionVal !== undefined && prevOptionVal !== null && prevOptionVal !== '') {
@@ -3810,7 +3811,8 @@ function looksLikeRegexScriptObject(item) {
 }
 
 function normalizeSinglePresetRegexScript(raw, fallbackIdx = 0, usedIdsSet = null) {
-  const r = raw && typeof raw === 'object' ? deepClone(raw) : {};
+  // 下方返回新对象并重建可编辑数组，复用只读字符串，避免逐条复制大段美化代码。
+  const r = raw && typeof raw === 'object' ? raw : {};
   let id = String(r.id || '').trim();
   if (!id || (usedIdsSet && usedIdsSet.has(id))) {
     id = `st_ps_rx_${Date.now().toString(36)}_${fallbackIdx}_${Math.random().toString(36).slice(2, 6)}`;
@@ -4081,9 +4083,8 @@ function reconcilePresetDraftWithLiveHost() {
   const targetName = state.presetTargetName;
   if (!draft || !targetName || draft.baseName !== targetName) return;
 
-  const latestRaw = readHostOpenAiPreset(targetName);
-  if (!latestRaw) return;
-  const latest = ensureValidOpenAiPresetStructure(deepClone(latestRaw));
+  const latest = readHostOpenAiPreset(targetName);
+  if (!latest) return;
 
   const snapPromptsMap = new Map(
     (draft.baseSnapshot?.prompts || []).map((p) => [String(p?.identifier || ''), p])
@@ -4156,7 +4157,7 @@ function resetPresetDraftFromHost(force = false) {
     state.presetTargetFindIdx = 0;
   }
   // readHostOpenAiPreset 已返回独立副本。
-  const normalized = ensureValidOpenAiPresetStructure(hostData);
+  const normalized = hostData;
   state.presetDraft = {
     targetRef: cardPresetTarget(targetName),
     baseName: targetName,
@@ -7560,6 +7561,17 @@ function renderResourcePickerPopoverHtml() {
   `;
 }
 
+// 先让浏览器画出已关闭的选择框，再触发酒馆的同步监听器和脚本加载。
+function paintBeforePresetWork() {
+  return new Promise(resolve => {
+    const fallback = setTimeout(resolve, 100);
+    requestAnimationFrame(() => setTimeout(() => {
+      clearTimeout(fallback);
+      resolve();
+    }, 0));
+  });
+}
+
 let switchingManagedPreset = false;
 let worldbookPickTicket = 0;
 
@@ -7590,6 +7602,7 @@ async function switchManagedPreset(name) {
       if (label) label.textContent = '切换中…';
       if (domain === 'preset') cancelTokenCount(modal);
       const revision = draft?.dirty ? JSON.stringify(draft.data) : null;
+      await paintBeforePresetWork();
       const host = await import(/* @vite-ignore */ '/scripts/openai.js').catch(() => null);
       if (!modal.isConnected || state.presetDraft !== draft || state.workspaceView !== 'manage') return false;
       // 仅限制面板等待时间，不重复触发切换，也不把超时当作已应用。
@@ -11830,6 +11843,23 @@ async function openWorkbenchModal(initialMode = null, refresh = true) {
   if (getOpenAiPresetManager()) {
     state.loadedHostPresets.clear();
   }
+  // 单栏管理只需要目标预设。避免初始化另一套素材和世界书后再次覆盖、重绘当前草稿。
+  if (state.workspaceView === 'manage' && state.manageDomain === 'preset') {
+    const previous = state.presetDraft;
+    syncDefaultSelections();
+    if (state.presetDraft && state.presetDraft === previous) {
+      if (previous.dirty) reconcilePresetDraftWithLiveHost();
+      else resetPresetDraftFromHost(true);
+    }
+    const target = state.presetTargetName;
+    if (target && !state.presetDraft) {
+      await hydrateHostOpenAiPresetIfNeeded(target);
+      if (!modal.isConnected || !state.modalOpen || state.presetTargetName !== target
+        || state.workspaceView !== 'manage' || state.manageDomain !== 'preset') return;
+    }
+    renderWorkbenchModal();
+    return;
+  }
   syncLiveActivePresetFromHostPanel();
   syncDefaultSelections();
   if (!state.presetDraft?.dirty) {
@@ -11932,15 +11962,22 @@ async function handleExternalJsonFilesSelected(fileList, expectedKind) {
 
 async function handleDirectHostImportFilesSelected(fileList, expectedDomain = 'preset') {
   if (!fileList || fileList.length === 0) return;
+  const files = Array.from(fileList);
+  const modal = document.getElementById('stm_ps_workbench_modal');
+  if (modal && state.pickerOpenFor) {
+    state.pickerOpenFor = '';
+    syncResourcePickerOverlay(modal);
+    await paintBeforePresetWork();
+  }
   refreshHostPresetNames();
-  await fetchHostWorldbookListFromApi({ force: false });
+  let checkedWorldbooks = false;
 
   let lastImportedPreset = '';
   let lastImportedWb = '';
   let importedPresetCount = 0;
   let importedWbCount = 0;
 
-  for (const file of Array.from(fileList)) {
+  for (const file of files) {
     try {
       const isPng =
         String(file.name || '').toLowerCase().endsWith('.png') ||
@@ -11951,6 +11988,10 @@ async function handleDirectHostImportFilesSelected(fileList, expectedDomain = 'p
       const info = parseExternalJsonPayload(file.name, text);
 
       if (info.kind === 'worldbook') {
+        if (!checkedWorldbooks) {
+          await fetchHostWorldbookListFromApi({ force: false });
+          checkedWorldbooks = true;
+        }
         const cleanName = sanitizeFileStem(
           info.subKind === 'character_book'
             ? info.sourceTitle.replace(/\s*\(卡内世界书\)\s*$/, '')
@@ -12019,7 +12060,7 @@ async function handleDirectHostImportFilesSelected(fileList, expectedDomain = 'p
     state.manageDomain = 'preset';
     state.manageSelectedPresetIds.clear();
     applySourceTargetDomainPair(isUsingPresetSource() ? 'preset' : 'worldbook', 'preset');
-    await ensureActiveResourcesHydrated({ forceRefreshWorldbooks: false });
+    if (state.workspaceView !== 'manage') await ensureActiveResourcesHydrated({ forceRefreshWorldbooks: false });
     resetPresetDraftFromHost(true);
     const entryCount = (state.presetDraft?.data?.prompts || []).length;
     notifyToast(

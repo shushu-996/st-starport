@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.339.js",
-  "css": "dist/style-3.6.0-test.339.css",
+  "js": "dist/entry-3.6.0-test.340.js",
+  "css": "dist/style-3.6.0-test.340.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.339",
+  "version": "3.6.0-test.340",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "优化管理页切换预设时的响应，减少脚本统计开销，分批统计 Token，避免预设选择框长时间遮挡。"
+  "stn_whats_new": "修复导入新预设时重复切换原预设的问题。减少预设管理页重复加载，提前收起选择框。"
 }
