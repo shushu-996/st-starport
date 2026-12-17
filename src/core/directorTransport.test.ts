@@ -9,6 +9,7 @@ import {
   generateRuntimeToolName,
   isDirectorThinkingTruncatedError,
   isToolTransportUpstreamErrorMessage,
+  directorFloorError,
   parseCustomBodyInput,
   parseCustomHeadersInput,
   parseImportedDirectorTransportJson,
@@ -314,4 +315,13 @@ describe('directorTransport (ToolCall & Tail Messages sandbox protocol)', () => 
     );
     expect(wiredMsgs[1].reasoning_content).toBe(' ');
   });
+});
+
+it('explains a director authentication error without showing the raw response on the floor', () => {
+  const text = directorFloorError('副 API（深夜激荡 · deepseek-v4.1-flash）返回错误：HTTP 401: {"message":"Invalid token (request id: abc)"}');
+  expect(text).toContain('深夜激荡');
+  expect(text).toContain('密钥');
+  expect(text).not.toMatch(/401|request id|Invalid token/);
+  expect(directorFloorError('生图接口返回 HTTP 401')).toBe('生图接口返回 HTTP 401');
+  expect(directorFloorError('副 API（其他）返回 HTTP 429')).toBe('副 API（其他）返回 HTTP 429');
 });

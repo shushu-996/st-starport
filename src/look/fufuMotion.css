@@ -229,3 +229,20 @@ html[data-stm-fufu] body.stn-shell.stn-compact #sheld #chat > .stn-gen{
   align-self:stretch;justify-content:flex-start;text-align:left;
   & > span{min-width:0;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* In the photo layout .ch_name is display:contents. Keep the expanded
+   actions in a real row so their order:99 stays inside the header. */
+@media (max-width: 1440px) {
+  html[data-stm-fufu] body.stn-shell.stn-compact {
+    &.stn-mes-layout #sheld #chat:not([data-stn-portrait]) > .mes > .mes_block:has(> .ch_name > .mesAvatarWrapper):not(:has(> .stn-edit-bar, .edit_textarea)) > .ch_name > .mes_buttons:has(> .extraMesButtons.visible) {
+      display:flex; flex-wrap:wrap; align-self:stretch; min-width:0; max-width:100%;
+      overflow:visible; position:relative; z-index:2;
+      & > .extraMesButtons { flex:1 1 100%; justify-content:flex-start; }
+    }
+    /* Luker sets inline display on the stop control independently of data-generating. */
+    & #form_sheld.isExecutingCommandsFromChatInput #send_form #rightSendForm > #send_but,
+    & #send_form #rightSendForm:has(> #mes_stop:not([hidden]):is([style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) > #send_but {
+      display:none!important;
+    }
+  }
+}

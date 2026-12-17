@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.331.js",
-  "css": "dist/style-3.6.0-test.331.css",
+  "js": "dist/entry-3.6.0-test.333.js",
+  "css": "dist/style-3.6.0-test.333.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.331",
+  "version": "3.6.0-test.333",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复部分 Luker 更新后仍无法使用星绘原生代发的问题。"
+  "stn_whats_new": "修复部分 Luker 更新后星绘仍无法原生代发的问题。芙芙开场白的编辑菜单原地展开，停止和发送按钮不再同时显示。优化星绘报错提示和人设列表操作。"
 }

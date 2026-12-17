@@ -1389,3 +1389,11 @@ export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJson
     syntaxError: fullScan.syntaxError,
   };
 }
+
+// Translate only the director's authentication failure. Preserve unrelated
+// image backend errors and the original message for retry classification.
+export function directorFloorError(message: string): string {
+  if (!/副\s*API/i.test(message) || !/\bHTTP\s*401\b|\binvalid[ _-]+(?:token|api[ _-]?key)\b/i.test(message)) return message;
+  const name = message.match(/副\s*API（([^）\n]{1,100})）/i)?.[1];
+  return '导演副 API' + (name ? '「' + name + '」' : '') + '验证失败，请检查这条连接的密钥，或换一条连接后重试。';
+}

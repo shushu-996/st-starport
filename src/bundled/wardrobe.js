@@ -6028,7 +6028,7 @@ function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, avai
   `;
 }
 
-function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '' } = {}) {
+function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '', rowTools = false } = {}) {
   const isMulti = Boolean(state.multiSelectMode);
   const isMultiChecked = isMulti && state.multiSelectedIds.has(p.avatarId);
   const isSelected = !isMulti && selectedAvatarId === p.avatarId;
@@ -6053,6 +6053,7 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '' } = {
       <div class="st-pw-item-main">
         <div class="st-pw-item-title-line">
           <span class="st-pw-item-name" title="${escapeAttr(p.name)}">${sanitizeHtml(p.name)}</span>
+          ${p.isActive && rowTools ? '<span class="st-pw-row-current" style="display:var(--st-pw-row-tools,none)">使用中</span>' : ''}
           ${p.title ? `<span class="st-pw-tiny-tag" title="人设称号/副标题：${escapeAttr(p.title)}">${sanitizeHtml(p.title)}</span>` : ''}
           ${renderPersonaGroupTagsHtml(p.meta, { excludeGroup: currentGroupName, maxVisible: 1 })}
           ${p.isLukerCharacterOnly ? `<span class="st-pw-tiny-tag" title="Luker 角色卡专属人设 (Character Only)">卡内专属</span>` : ''}
@@ -6080,6 +6081,13 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '' } = {
           }
         </div>
       </div>
+      ${!rowTools ? '' : `<div class="st-pw-row-tools" style="display:var(--st-pw-row-tools,none)">
+        <button type="button" class="st-pw-row-edit" aria-label="编辑人设：${escapeAttr(p.name)}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+        ${renderWardrobeMenu('人设操作：' + p.name, `
+          <button type="button" class="st-pw-row-favorite"><i class="fa-solid fa-star" aria-hidden="true"></i><span>${p.meta.favorite ? '取消收藏' : '收藏人设'}</span></button>
+          <button type="button" class="st-pw-copy-persona-file" data-avatar-id="${escapeAttr(p.avatarId)}"><i class="fa-solid fa-clipboard" aria-hidden="true"></i><span>复制文件名</span></button>
+          <button type="button" class="st-pw-row-edit"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>编辑人设</span></button>`)}
+      </div>`}
       <div class="st-pw-item-actions">
         <button type="button" class="st-pw-fav-btn ${p.meta.favorite ? 'is-fav' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}" title="收藏">
           <i class="fa-${p.meta.favorite ? 'solid' : 'regular'} fa-star"></i>
@@ -6089,7 +6097,7 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '' } = {
             ? `<span class="st-pw-active-label">当前</span>`
             : isMulti
               ? ''
-              : `<button type="button" class="menu_button st-pw-mini-btn st-pw-use-persona-btn" data-avatar-id="${escapeAttr(p.avatarId)}">使用</button>`
+              : `<button type="button" class="menu_button st-pw-mini-btn st-pw-use-persona-btn" data-avatar-id="${escapeAttr(p.avatarId)}"><span style="display:var(--pw-use-original,inline)">使用</span><span style="display:var(--pw-use-switch,none)">切换</span></button>`
         }
       </div>
     </div>
@@ -9541,6 +9549,11 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas, root = mod
 
   root.querySelectorAll('.st-pw-persona-item').forEach((card) => {
     card.addEventListener('click', (e) => {
+      if (e.target.closest('.st-pw-row-tools')) {
+        if (e.target.closest('.st-pw-row-favorite')) card.querySelector('.st-pw-fav-btn')?.click();
+        if (e.target.closest('.st-pw-row-edit')) openPersonaDetail(card.dataset.avatarId);
+        return;
+      }
       if (e.target.closest('.st-pw-fav-btn') || e.target.closest('.st-pw-use-persona-btn')) {
         return;
       }
@@ -10210,7 +10223,10 @@ async function openActivePromptPreviewModal(opener) {
  * - 右栏 (.persona_management_right_column)：在保留原生改名/换头像/复制/删除/描述/位置/连接的前提下，原位嵌入「分组与角色绑定、主/附加世界书（下拉+查看条目+跳转编辑器）、随身设定、生效预览与私密备注」
  */
 function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroups, customGroups, ungroupedMembers, q, compact = false) {
-  const sortBy = getSettings().sortBy || 'default';
+  const { sortBy = 'default', viewMode = 'standard' } = getSettings();
+  // Extra row actions belong to the embedded standard list only. Themes opt in via CSS.
+  const rowTools = compact && !state.multiSelectMode && viewMode === 'standard';
+  const renderRow = (persona, options) => renderPersonaRowHtml(persona, selectedAvatarId, { rowTools, ...options });
   let viewFilter = state.activeFilter;
   const scope = compact ? {
     global: p => !p.isLukerCharacterOnly,
@@ -10242,7 +10258,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     return favList.length
-      ? `<div class="st-pw-flat-list-body">${favList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
+      ? `<div class="st-pw-flat-list-body">${favList.map((p) => renderRow(p)).join('')}</div>`
       : `<div class="st-pw-empty-state">暂无收藏的 User</div>`;
   }
   if (viewFilter === 'global') {
@@ -10251,7 +10267,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     return globalList.length
-      ? `<div class="st-pw-flat-list-body">${globalList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
+      ? `<div class="st-pw-flat-list-body">${globalList.map((p) => renderRow(p)).join('')}</div>`
       : `<div class="st-pw-empty-state">无匹配的全局人设</div>`;
   }
   if (viewFilter === 'dedicated') {
@@ -10260,7 +10276,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     return dedList.length
-      ? `<div class="st-pw-flat-list-body">${dedList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
+      ? `<div class="st-pw-flat-list-body">${dedList.map((p) => renderRow(p)).join('')}</div>`
       : `<div class="st-pw-empty-state">无匹配的卡内专属人设</div>`;
   }
   if (viewFilter === 'chatted') {
@@ -10272,7 +10288,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
       sortBy
     );
     return chattedList.length
-      ? `<div class="st-pw-flat-list-body">${chattedList.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
+      ? `<div class="st-pw-flat-list-body">${chattedList.map((p) => renderRow(p)).join('')}</div>`
       : `<div class="st-pw-empty-state">暂无有聊天记录的 User，可在左侧列表工具点「扫描统计」回溯</div>`;
   }
 
@@ -10330,7 +10346,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
           !isCollapsed
             ? `<div class="st-pw-folder-body">${
                 visibleMembers.length
-                  ? visibleMembers.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')
+                  ? visibleMembers.map((p) => renderRow(p)).join('')
                   : `<div class="st-pw-muted-hint">无匹配项</div>`
               }</div>`
             : ''
@@ -10408,7 +10424,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
           ${
             !isGenCollapsed
               ? `<div class="st-pw-folder-body">${generalMembers
-                  .map((p) => renderPersonaRowHtml(p, selectedAvatarId))
+                  .map((p) => renderRow(p))
                   .join('')}</div>`
               : ''
           }
@@ -10470,6 +10486,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 ? `<button type="button" class="st-pw-link-btn st-pw-multi-select-section" title="全选或取消本组所有可见人设">全选本组</button>`
                 : ''
             }
+            ${compact && !state.multiSelectMode && !isCollapsed ? '<button type="button" class="st-pw-sync-cloud-avatars-btn st-pw-folder-refresh" style="display:var(--st-pw-folder-refresh,none)" title="同步刷新图床或云端头像缓存"><i class="fa-solid fa-rotate" aria-hidden="true"></i>刷新头像</button>' : ''}
             ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
                 <button type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="export" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
                 <button type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="import" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-import"></i><span>导入到本组</span></button>
@@ -10511,7 +10528,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 visibleMembers.length
                   ? visibleMembers
                       .map((p) =>
-                        renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName: grp.name })
+                        renderRow(p, { currentGroupName: grp.name })
                       )
                       .join('')
                   : `<div class="st-pw-muted-hint">组内暂无 User，${compact ? '在分组菜单里添加成员' : '点右上角小人图标可批量勾选加入'}</div>`
@@ -10636,7 +10653,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                   directVisible.length > 0
                     ? `<div class="st-pw-folder-body">${directVisible
                         .map((p) =>
-                          renderPersonaRowHtml(p, selectedAvatarId, {
+                          renderRow(p, {
                             currentGroupName: node.parentName,
                           })
                         )
@@ -10660,7 +10677,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
     );
     if (characterGroups.length === 0 && customGroups.length === 0) {
       return visibleUngrouped.length
-        ? `<div class="st-pw-flat-list-body">${visibleUngrouped.map((p) => renderPersonaRowHtml(p, selectedAvatarId)).join('')}</div>`
+        ? `<div class="st-pw-flat-list-body">${visibleUngrouped.map((p) => renderRow(p)).join('')}</div>`
         : `<div class="st-pw-empty-state">无匹配人设</div>`;
     }
     if (visibleUngrouped.length > 0 || viewFilter === 'ungrouped') {
@@ -10682,7 +10699,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
           ${
             !isCollapsed
               ? `<div class="st-pw-folder-body">${visibleUngrouped
-                  .map((p) => renderPersonaRowHtml(p, selectedAvatarId))
+                  .map((p) => renderRow(p))
                   .join('')}</div>`
               : ''
           }

@@ -6700,3 +6700,14 @@
 }
 .stm-floor-refine-bar > button { flex: 0 0 auto; min-width: max-content; }
 .stm-floor-refine-hint { display: block; margin-top: 6px; line-height: 1.48; }
+
+/* A long provider message or request identifier must fit even in a flex column. */
+.stm-illust-status-mount, .stm-floor-status, .stm-card-regen-status,
+.stm-floor-err-box, .stm-floor-err-main, .stm-floor-err-btns {
+  min-width:0; max-width:100%; box-sizing:border-box;
+}
+.stm-floor-err-main > span, .stm-floor-err-btns > button.stn-btn {
+  min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal; word-break:break-word;
+}
+.stm-floor-err-main > span { flex:1 1 auto; }
+.stm-floor-err-main > i { flex:none; }

@@ -5,6 +5,7 @@ const path = require('node:path');
 // Match Vite's raw imports both in the UI and inside the MVU preview workers.
 const raw = {name:'raw',setup(b){
   b.onLoad({filter:/\.(?:txt|css|js)$/},a=>a.suffix==='?raw'?{contents:fs.readFileSync(a.path,'utf8'),loader:'text'}:undefined);
+  b.onLoad({filter:/\.wasm$/},a=>a.suffix==='?url'?{contents:'',loader:'text'}:undefined);
 }};
 esbuild.build({
   entryPoints: [path.join(__dirname,'scenes.jsx')], bundle:true, write:false,

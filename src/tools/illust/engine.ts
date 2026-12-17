@@ -102,6 +102,7 @@ import {
   resolveSafeDirectorMaxTokens,
   isStoryChatMessage,
   isToolTransportUpstreamErrorMessage,
+  directorFloorError,
   isValidDirectorModeId,
   MAX_MULTI_SELECTION_PASSAGES,
   mergeDirectorPresetsImport,
@@ -7238,7 +7239,7 @@ export async function generateIllustrationForMessage(
     if (!live() || isAbortError(e)) {
       return null;
     }
-    const msg = (e as Error).message || String(e);
+    const msg = directorFloorError((e as Error).message || String(e));
     if (batch) {
       if (!bonusPlansReceived) {
         for (const theme of batch.themes) batch.record(theme.id, 'director');
