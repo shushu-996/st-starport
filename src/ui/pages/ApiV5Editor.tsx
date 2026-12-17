@@ -342,7 +342,14 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
             <button type="button" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
           </div>
           <input id={`${fieldId}-key`} type={visible ? 'text' : 'password'} autocomplete="off" value={entry.apiKey}
-            placeholder={keyHint}
+            placeholder={vertex ? '输入 API Key，或粘贴服务账号 JSON 自动切换模式' : keyHint}
+            onPaste={event => {
+              if (!vertex) return;
+              const text = event.clipboardData?.getData('text/plain') ?? '';
+              if (!looksLikeServiceAccount(text)) return;
+              event.preventDefault();
+              importAccount(text);
+            }}
             onInput={(event) => patch({ apiKey: event.currentTarget.value })} />
           {def.proxyKey && <small>自定义地址密钥随 Luker 配置保存，此处默认掩码显示</small>}
         </div>}

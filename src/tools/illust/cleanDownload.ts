@@ -8,34 +8,23 @@
 
 import { originalImageName, sanitizeDownloadStem } from '../../core/downloadName';
 import { stripPngMetadataChunks, wipeStealthFromRgbaInPlace } from '../../core/naiMeta';
-import { saveSingleBlob, triggerBlobDownload } from '../../st/saveFile';
+import { saveSingleBlob } from '../../st/saveFile';
 import { toast } from '../../st/st';
 
-/** 原图直下（保留完整生图参数与隐写水印；对超长 Data URL 自动转 Blob 防止 Android Chrome >2MB 导航上限报错） */
-export function downloadOriginalImage(url: string, baseName: string): void {
-  const safeFileName = originalImageName(url, baseName);
-  if (url.startsWith('data:')) {
-    void fetch(url)
-      .then((r) => r.blob())
-      .then((blob) => triggerBlobDownload(blob, safeFileName))
-      .catch(() => {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = safeFileName;
-        a.rel = 'noopener';
-        document.body.append(a);
-        a.click();
-        a.remove();
-      });
-    return;
+/** 保存原始字节，避免跨域链接或 WebView 忽略 download 后直接跳走。 */
+export async function downloadOriginalImage(url: string, baseName: string): Promise<void> {
+  try {
+    const blob = await readImageBlob(url);
+    await saveSingleBlob(blob, originalImageName(url, baseName));
+  } catch (err) {
+    toast('error', '原图下载失败：' + (err as Error).message);
   }
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = safeFileName;
-  a.rel = 'noopener';
-  document.body.append(a);
-  a.click();
-  window.setTimeout(() => a.remove(), 1200);
+}
+
+async function readImageBlob(url: string): Promise<Blob> {
+  const resp = await fetch(url, { credentials: 'same-origin' });
+  if (!resp.ok) throw new Error('无法读取原图数据（HTTP ' + resp.status + '）');
+  return resp.blob();
 }
 
 async function loadDrawableImage(source: string | Blob): Promise<{
@@ -44,16 +33,7 @@ async function loadDrawableImage(source: string | Blob): Promise<{
   height: number;
   dispose: () => void;
 }> {
-  let blob: Blob;
-  if (typeof source === 'string') {
-    const resp = await fetch(source, { credentials: 'same-origin' });
-    if (!resp.ok) {
-      throw new Error(`无法读取原图数据（HTTP ${resp.status}）`);
-    }
-    blob = await resp.blob();
-  } else {
-    blob = source;
-  }
+  const blob = typeof source === 'string' ? await readImageBlob(source) : source;
 
   if (typeof createImageBitmap === 'function') {
     const bmp = await createImageBitmap(blob);

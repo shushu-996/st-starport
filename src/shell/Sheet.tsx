@@ -7,8 +7,8 @@ import { HubMastheadSwitcher } from '../ui/HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from '../ui/LazyMount';
 import { SheetDockHost } from '../ui/SheetDock';
 import { TitleBar } from '../ui/TitleBar';
-import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneOrbit, sheetStandaloneVoice, sheetStandaloneWriter } from '../ui/views';
-import { compact } from './Shell';
+import { closeSheet, detailStack, globalTab, sheetOpen, sheetStandaloneIllust, sheetStandaloneMemory, sheetStandaloneOrbit, sheetStandaloneVoice, sheetStandaloneWriter, shellActive } from '../ui/views';
+import { compact, leftCollapsed, navOpen } from './Shell';
 
 const loadSheetBody = () => import('./SheetBody');
 const loadStarMemoryPage = () => import('../ui/pages/StarMemoryPage');
@@ -103,7 +103,21 @@ export function SheetHost() {
   const { Comp: SoloMemory, error: soloMemError, retry: retrySoloMem } = useLazyState(open && isMemorySolo, loadStarMemoryPage);
   const { Comp: SoloOrbit, error: soloOrbitError, retry: retrySoloOrbit } = useLazyState(open && isOrbitSolo, loadOrbitPage);
   const { Comp: SoloWriter, error: soloWriterError, retry: retrySoloWriter } = useLazyState(open && isWriterSolo, loadXingZhuanPage);
-  const { Comp: Body, error, retry } = useLazyState(open && !isMemorySolo && !isOrbitSolo && !isWriterSolo, loadSheetBody);
+  const [warm, setWarm] = useState(false);
+  const visible = shellActive.value && (compact.value ? navOpen.value : !leftCollapsed.value);
+  const needsBody = open && !isMemorySolo && !isOrbitSolo && !isWriterSolo;
+  const { Comp: Body, error, retry } = useLazyState(needsBody || warm, loadSheetBody);
+  useEffect(() => {
+    if (open || !visible || warm || Body || error) return;
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    // 导航可见时只预取代码，不挂载页面或读取玩家数据。
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(() => setWarm(true));
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(() => setWarm(true), 350);
+    return () => window.clearTimeout(id);
+  }, [open, visible, warm, Body, error]);
 
   useEffect(() => {
     document.body.classList.toggle('stn-sheet-open', open);

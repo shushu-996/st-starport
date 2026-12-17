@@ -1,4 +1,4 @@
-import { enterFullscreen, isIosTrt, leaveReadingFullscreen, readingFullscreenLost } from './browserFullscreen';
+import { enterFullscreen, isIosTrt, isTrt, leaveReadingFullscreen, readingFullscreenLost } from './browserFullscreen';
 import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享阅读控制器
@@ -381,10 +381,12 @@ export function installReadingExperience(): void {
   ensurePureReadingCss();
 
   let pendingRead: ReturnType<typeof setTimeout> | undefined;
+  let handledTouch = false;
   let multiTap = false;
   let hadSelection = false;
   let downState: { x: number; y: number; t: number; btn: number } | null = null;
   document.addEventListener('pointerdown', (e) => {
+    handledTouch = false;
     hadSelection = tapPureReadingOn.value && !!window.getSelection()?.toString().trim();
     multiTap = pendingRead !== undefined;
     clearTimeout(pendingRead);
@@ -393,7 +395,7 @@ export function installReadingExperience(): void {
     downState = { x: e.clientX, y: e.clientY, t: Date.now(), btn: e.button ?? 0 };
   }, { capture: true, passive: true });
 
-  document.addEventListener('click', (e) => {
+  const onTap = (e: MouseEvent) => {
     if (!tapPureReadingOn.value || floorCatalogOpen.value || hadSelection || paraEditorOpen()) { downState = null; return; }
     if (document.body.classList.contains('stn-home')) { downState = null; return; }
     const c = ctx();
@@ -419,7 +421,20 @@ export function installReadingExperience(): void {
         }, PARAGRAPH_TAP_MS);
       } else setPureReading(!pureReadingActive.value);
     }
-  });
+  };
+
+  // TRT 的正文可能截住 click，触摸松手时处理一次，忽略随后合成的 click。
+  if (isTrt()) {
+    document.addEventListener('pointercancel', () => { downState = null; handledTouch = true; }, true);
+    document.addEventListener('pointerup', e => {
+      if (e.pointerType !== 'touch' || !downState || !e.isPrimary) return;
+      handledTouch = true;
+      onTap(e);
+    }, true);
+  }
+  document.addEventListener('click', e => {
+    if (!handledTouch) onTap(e);
+  }, isTrt());
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -441,9 +456,9 @@ export function PureReadingHost() {
     <>
       {active && (
         <div class="stm-pure-controls">
-          {isIosTrt() && (readingFullscreenLost.value
+          {readingFullscreenLost.value
             ? <button type="button" class="stm-pure-exit-pill" onClick={() => void enterFullscreen()}>恢复全屏</button>
-            : <button type="button" class="stm-pure-exit-pill" onClick={previousReadingPage}>↑ 上一屏</button>)}
+            : isIosTrt() && <button type="button" class="stm-pure-exit-pill" onClick={previousReadingPage}>↑ 上一屏</button>}
           <button type="button" class="stm-pure-exit-pill" onClick={exitPureReading}
             title="退出纯享阅读（也可轻点正文空白处或按 Esc）">
             ✦ 退出纯享

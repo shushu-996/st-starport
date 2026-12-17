@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('pairs reading taps, coalesces pending requests and respects native fullscreen ownership', async () => {
   const root = { requestFullscreen: vi.fn(async () => { doc.fullscreenElement = root; }) };
   const doc = Object.assign(new EventTarget(), {
-    documentElement: root, fullscreenElement: root as object | null,
+    querySelector: vi.fn(), documentElement: root, fullscreenElement: root as object | null,
     exitFullscreen: vi.fn(async () => {
       doc.fullscreenElement = null;
       doc.dispatchEvent(new Event('fullscreenchange'));
@@ -33,6 +33,11 @@ it('pairs reading taps, coalesces pending requests and respects native fullscree
   await doc.exitFullscreen();
   doc.dispatchEvent(new Event('webkitfullscreenchange'));
   expect(exit).toHaveBeenCalledTimes(1);
+  await enterFullscreen();
+  doc.querySelector.mockReturnValueOnce({});
+  await doc.exitFullscreen();
+  expect(exit).toHaveBeenCalledTimes(1);
+  leaveReadingFullscreen();
   const cancelled = enterFullscreen();
   leaveReadingFullscreen();
   await cancelled;

@@ -11,13 +11,18 @@ let wanted = false;
 // iOS WebKit 将快速下滑识别为原生退出全屏。保留阅读布局，等用户主动恢复全屏。
 export const readingFullscreenLost = signal(false);
 
-export function isIosTrt(): boolean {
+export function isTrt(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window as Window & { __TAURITAVERN__?: unknown; __TAURI_RUNNING__?: boolean };
-  const nav = host.navigator;
+  return Boolean(host.__TAURITAVERN__ || host.__TAURI_RUNNING__ || host.location?.protocol === 'tauri:');
+}
+
+export function isIosTrt(): boolean {
+  if (!isTrt()) return false;
+  const nav = window.navigator;
   const ios = /iPhone|iPad|iPod/.test(nav?.userAgent ?? '') ||
     (nav?.platform === 'MacIntel' && nav.maxTouchPoints > 1);
-  return ios && Boolean(host.__TAURITAVERN__ || host.__TAURI_RUNNING__ || host.location?.protocol === 'tauri:');
+  return ios;
 }
 
 function entered() {
@@ -36,7 +41,8 @@ export function installFullscreenSync(onExit: () => void) {
       const nativeExit = phase === 'reading';
       phase = 'idle';
       wanted = false;
-      if (nativeExit && isIosTrt()) readingFullscreenLost.value = true;
+      // 系统下载面板可能强制退出原生全屏，保留大图下方的阅读布局。
+      if (nativeExit && (isIosTrt() || document.querySelector('.stm-lightbox, .sp-rg-lightbox[open]'))) readingFullscreenLost.value = true;
       else if (nativeExit) onExit();
     }
   };

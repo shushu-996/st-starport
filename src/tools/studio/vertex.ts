@@ -7,7 +7,12 @@ export function looksLikeServiceAccount(text: string): boolean {
 // Never surface JSON.parse diagnostics: they can contain part of the private key.
 export function validateVertexAccount(text: string) {
   let data;
-  try { data = JSON.parse(text.trim()); }
+  // 支持说明文字和 Markdown 围栏中的单份账号，多份拼接仍交给 JSON.parse 拒绝。
+  const raw = text.trim();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  const json = start >= 0 && end > start && !raw.startsWith('[') ? raw.slice(start, end + 1) : raw;
+  try { data = JSON.parse(json); }
   catch { throw new Error('服务账号 JSON 格式有误，请粘贴完整文件内容'); }
   if (data?.type !== 'service_account') throw new Error('请选择 Google 服务账号 JSON 文件');
   const missing = ['project_id', 'private_key', 'client_email', 'client_id']

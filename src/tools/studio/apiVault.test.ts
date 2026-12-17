@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { looksLikeServiceAccount, validateVertexAccount } from './vertex';
 
 const dependency = vi.hoisted(() => ({
   context: {} as Record<string, any>,
@@ -850,6 +851,14 @@ describe('Vertex service accounts and manual models', () => {
   const account = JSON.stringify({
     type: 'service_account', project_id: 'test-project', client_id: '123', client_email: 'example@example.invalid',
     private_key: '-----BEGIN PRIVATE KEY-----\nfake-test-material\n-----END PRIVATE KEY-----',
+  });
+  it('识别单份服务账号文本，不拼接多个账号或暴露错误内容', () => {
+    for (const raw of [account, '服务账号：\n```json\n' + account + '\n```', '\uFEFF' + account]) {
+      expect(looksLikeServiceAccount(raw)).toBe(true);
+      expect(validateVertexAccount(raw)).toBe(account);
+    }
+    expect(() => validateVertexAccount(account + account)).toThrow('服务账号 JSON 格式有误');
+    expect(() => validateVertexAccount(account.slice(0, -1))).toThrow('服务账号 JSON 格式有误');
   });
   const draft = {
     name: 'Vertex', source: 'vertexai', vertexAuth: 'full' as const, vertexRegion: 'global',
