@@ -93,6 +93,8 @@ export function scanBalls(saved:Ball[]) {
 
 // Hit test under a temporary overlay so picking does not activate the plugin.
 export function captureBall(done:(ball:Ball|null)=>void) {
+  const dialog=document.querySelector<HTMLDialogElement>('dialog[open]:has(.stn-composer)');
+  dialog?.close();
   const overlay=document.createElement('div');
   overlay.dataset.stnQrPicker='';
   overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;cursor:crosshair;touch-action:none;text-align:center;padding-top:12px';
@@ -108,6 +110,7 @@ export function captureBall(done:(ball:Ball|null)=>void) {
     window.removeEventListener('keydown',key,true);
     clearTimeout(timer);
     overlay.remove();
+    if(dialog?.isConnected && !dialog.open)dialog.showModal();
   };
   const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopImmediatePropagation();close();}};
   const timer=window.setTimeout(close,30000);

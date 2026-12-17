@@ -25,7 +25,7 @@ export function closeImport(): void {
 /** 「导入文件」: opens the import window on its first step (drop area + file picker). */
 export function ImportButton({ big }: { big?: boolean } = {}) {
   return (
-    <button type="button" class={big ? 'stn-gtool stn-gtool-import' : 'stn-btn stn-btn-small stn-import-btn'} title="导入角色卡、预设、世界书、正则、美化或酒馆助手脚本。可以多选，也可以把文件拖进窗口。" onClick={() => { void openImport(); }}>
+    <button type="button" class={big ? 'stn-gtool stn-gtool-import' : 'stn-btn stn-btn-small stn-import-btn'} title="导入角色卡、User 人设、预设、世界书、正则、美化或酒馆助手脚本。可以多选，也可以把文件拖进窗口。" onClick={() => { void openImport(); }}>
       <i class="fa-solid fa-file-import fa-fw" /> <span>导入文件</span>
     </button>
   );
@@ -98,7 +98,34 @@ export function DropHint({ count = 0, full }: { count?: number; full?: boolean }
     <div class={`stn-drop-hint ${full ? 'full' : ''}`}>
       <i class="fa-solid fa-arrow-up-from-bracket" />
       <b>{count > 0 ? `松开鼠标，导入 ${count} 个文件` : '松开鼠标，开始导入'}</b>
-      <span>工具箱会识别每个文件是角色卡、预设、世界书、正则、美化还是酒馆助手脚本。</span>
+      <span>工具箱会识别每个文件是角色卡、User 人设、预设、世界书、正则、美化还是酒馆助手脚本。</span>
     </div>
   );
+}
+
+/** A folder import never applies unrelated files from a mixed archive. */
+export function importIntoFolder(kind:'preset'|'world'|'theme'|'character',folder:string) {
+  const input=document.createElement('input');
+  input.type='file';
+  input.multiple=true;
+  input.accept='.json,.zip,.rar'+(kind==='character'?',.png,.charx,.yaml,.yml,.byaf':kind==='world'?',.lorebook':'');
+  input.onchange=async()=>{
+    const files=Array.from(input.files??[]);
+    if(!files.length)return;
+    const {toast}=await import('../st/st');
+    try {
+      const [{expandArchives},{detectKind},{attachGroups}]=await Promise.all([
+        import('../tools/batchArchive'),import('../tools/importer'),import('../core/archiveGroups'),
+      ]);
+      const selected:File[]=[];
+      for(const file of await expandArchives(files)){
+        if(await detectKind(file)!==kind)continue;
+        attachGroups(file,[folder]);
+        selected.push(file);
+      }
+      if(!selected.length){toast('warning','所选文件中没有可以导入本组的内容。');return;}
+      await openImport(selected);
+    } catch {toast('warning','读取失败，请检查文件格式，或拆分压缩包后再试。');}
+  };
+  input.click();
 }

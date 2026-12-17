@@ -1,3 +1,8 @@
+import { chooseExport } from '../ui/exportFormat';
+import { expandArchives } from '../tools/batchArchive';
+import { buildZipArchive } from '../core/illust';
+import { saveSingleBlob } from '../st/saveFile';
+import { personaPack } from '../core/personaPack';
 import { bindSearchInput } from '../core/searchInput';
 import './wardrobe.css';
 import { dropWardrobeGroup, rankWardrobeGroups } from '../core/wardrobeGroupOrder';
@@ -4576,7 +4581,12 @@ function pickPersonaShareOptions(bookCount, imageCount) {
 /**
  * 导出单个或多选 User「人设分享包」（含头像图片、原生描述与注入位置、随身设定、状态快照及可选关联世界书）
  */
-export async function exportPersonaSharePack(rawIds) {
+export async function exportPersonaSharePack(rawIds,folders=[]) {
+  try {return await preparePersonaSharePack(rawIds,folders);}
+  catch (err) {toast('error', '人设导出失败，请检查文件大小和头像。');return false;}
+}
+
+async function preparePersonaSharePack(rawIds,folders) {
   const targetIds = (Array.isArray(rawIds) ? rawIds : [rawIds])
     .map((x) => String(x || '').trim())
     .filter(Boolean);
@@ -4593,6 +4603,8 @@ export async function exportPersonaSharePack(rawIds) {
     return false;
   }
 
+  const format = await chooseExport('人设',targets.length);
+  if (!format) return false;
   const referencedBooks = new Set();
   for (const p of targets) {
     if (p.lorebook) referencedBooks.add(p.lorebook);
@@ -4644,6 +4656,7 @@ export async function exportPersonaSharePack(rawIds) {
       }
     }
 
+    const groups=[...new Set([...getProfileGroups(p.meta),...folders.filter(g=>g.members.some(m=>m.avatarId===p.avatarId)).map(g=>g.name)])];
     exportedPersonas.push({
       name: p.name,
       ...(rotation ? { avatarRotation: rotation } : {}),
@@ -4658,8 +4671,8 @@ export async function exportPersonaSharePack(rawIds) {
       title: rawDescObj.title ?? p.title ?? '',
       profile: {
         favorite: Boolean(p.meta?.favorite),
-        group: getProfileGroups(p.meta)[0] || '',
-        groups: [...getProfileGroups(p.meta)],
+        group: groups[0] || '',
+        groups,
         tags: [...(p.meta?.tags || [])],
         note: p.meta?.note || '',
         extraWorldbooks: structuredClone(p.meta?.extraWorldbooks || []),
@@ -4704,7 +4717,14 @@ export async function exportPersonaSharePack(rawIds) {
     filename = `persona-share-${safeSingle}.json`;
   }
 
-  triggerJsonDownload(filename, pack);
+  const data = new TextEncoder().encode(JSON.stringify(pack,null,2));
+  if(format==='zip'){
+    if(data.length>128*1024*1024)throw Error('分享包超过 128 MB，请分批导出。');
+    const bytes=buildZipArchive([{path:filename,data}]);
+    await saveSingleBlob(new Blob([bytes],{type:'application/zip'}),filename.replace(/\.json$/,'.zip'),'zip');
+  } else {
+    await saveSingleBlob(new Blob([data],{type:'application/json'}),filename,'json');
+  }
   globalThis.toastr?.success?.(
     `已导出 ${exportedPersonas.length} 个人设分享包${Object.keys(bundledWorldbooks).length ? `（含 ${Object.keys(bundledWorldbooks).length} 本世界书）` : ''}${rotationWriter?.assets.length ? `（含 ${rotationWriter.assets.length} 张轮换图片）` : ''}`
   );
@@ -4763,7 +4783,8 @@ export async function importPersonaSharePackData(parsed) {
   const readRotation = createRotationPackReader(parsed.rotationImages, restoreRotationImage);
   let skippedRotationImages = 0;
   const createdIds = [];
-  const baseTs = Date.now();
+  let failedAvatars=0;
+  let nextId=Date.now();
 
   for (let idx = 0; idx < parsed.personas.length; idx++) {
     const item = parsed.personas[idx];
@@ -4771,7 +4792,9 @@ export async function importPersonaSharePackData(parsed) {
 
     const cleanName = String(item.name || `导入人设_${idx + 1}`).trim() || `导入人设_${idx + 1}`;
     const asciiSlug = cleanName.replace(/[^a-zA-Z0-9]/g, '').slice(0, 18) || 'persona';
-    const newAvatarId = `${baseTs + idx}-${asciiSlug}.png`;
+    let newAvatarId;
+    do {newAvatarId=String(nextId++)+'-'+asciiSlug+'.png';}
+    while(Object.hasOwn(pu?.personas??{},newAvatarId) || state.diskAvatarSet?.has(newAvatarId));
 
     let avatarBlob = item.avatarDataUri ? dataUriToBlob(item.avatarDataUri) : null;
     let uploadedRealImage = Boolean(avatarBlob && avatarBlob.size > 68);
@@ -4785,31 +4808,32 @@ export async function importPersonaSharePackData(parsed) {
       } catch (_e) {}
     }
 
-    if (avatarBlob) {
-      try {
-        const file = new File([avatarBlob], 'avatar.png', {
-          type: avatarBlob.type || 'image/png',
-        });
-        const formData = new FormData();
-        formData.append('avatar', file);
-        formData.append('overwrite_name', newAvatarId);
+    if(!avatarBlob){failedAvatars++;continue;}
+    try {
+      const file = new File([avatarBlob], 'avatar.png', {
+        type: avatarBlob.type || 'image/png',
+      });
+      const formData = new FormData();
+      formData.append('avatar', file);
+      formData.append('overwrite_name', newAvatarId);
 
-        const headers =
-          typeof context.getRequestHeaders === 'function'
-            ? { ...context.getRequestHeaders({ omitContentType: true }) }
-            : {};
-        delete headers['Content-Type'];
-        delete headers['content-type'];
+      const headers =
+        typeof context.getRequestHeaders === 'function'
+          ? { ...context.getRequestHeaders({ omitContentType: true }) }
+          : {};
+      delete headers['Content-Type'];
+      delete headers['content-type'];
 
-        await fetch('/api/avatars/upload', {
-          method: 'POST',
-          headers,
-          cache: 'no-cache',
-          body: formData,
-        });
-      } catch (err) {
-        console.warn(`[${MODULE_ID}] 导入人设头像上传告警 (${cleanName}):`, err);
-      }
+      const uploaded=await fetch('/api/avatars/upload', {
+        method: 'POST',
+        headers,
+        cache: 'no-cache',
+        body: formData,
+      });
+      if(!uploaded.ok)throw Error('头像上传失败');
+    } catch {
+      failedAvatars++;
+      continue;
     }
 
     const desc = String(item.description ?? '');
@@ -4905,28 +4929,47 @@ export async function importPersonaSharePackData(parsed) {
   globalThis.toastr?.success?.(
     `成功导入 ${createdIds.length} 个人设${importedBookCount ? `（自动补齐 ${importedBookCount} 本世界书）` : ''}`
   );
+  if(failedAvatars)toast('warning','有 '+failedAvatars+' 个人设的头像上传失败，已跳过。');
   if (skippedRotationImages) {
     globalThis.toastr?.warning?.(`有 ${skippedRotationImages} 张轮换图片无法恢复；人设和其他可用图片已导入。`);
   }
   return createdIds;
 }
 
-function triggerImportPersonaSharePack() {
+function triggerImportPersonaSharePack(group = '') {
   let fileInput = document.querySelector('#st_pw_share_pack_file_input');
   if (!fileInput) {
     fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.id = 'st_pw_share_pack_file_input';
-    fileInput.accept = '.json,application/json';
+    fileInput.accept = '.json,.zip,.rar,application/json';
+    fileInput.multiple = true;
     fileInput.style.display = 'none';
     fileInput.addEventListener('click', (e) => e.stopPropagation());
     fileInput.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+      const targetGroup=fileInput.dataset.targetGroup;
+      const files = Array.from(e.target.files ?? []);
+      if (!files.length) return;
       try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        await importPersonaSharePackData(parsed);
+        const packs=[];
+        for(const file of await expandArchives(files)){
+          if (!/\.json$/i.test(file.name)) continue;
+          const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+          const pack=personaPack(raw);
+          if(pack) {
+            if(targetGroup)for(const item of pack.personas){
+              const profile=item.profile && typeof item.profile==='object' ? item.profile : {};
+              setProfileGroups(profile,[...getProfileGroups(profile),targetGroup]);
+              item.profile=profile;
+            }
+            packs.push(pack);
+          }
+          else if(files.length===1 && /\.json$/i.test(files[0].name) && raw?.profiles) packs.push(raw);
+        }
+        if(!packs.length)throw Error('没有找到人设分享包或酒馆人设备份。');
+        const n=packs.reduce((sum,p)=>sum+(p.personas?.length??0),0);
+        if(n && !await confirmUserAction('导入 User 人设', '将新建 '+n+' 个人设，保留分享包里的分组，不覆盖已有同名人设。'))return;
+        for(const pack of packs)await importPersonaSharePackData(pack);
       } catch (err) {
         globalThis.toastr?.error?.(`导入分享包失败：${err.message}`);
       } finally {
@@ -4935,6 +4978,7 @@ function triggerImportPersonaSharePack() {
     });
     document.body.appendChild(fileInput);
   }
+  fileInput.dataset.targetGroup=group;
   fileInput.click();
 }
 
@@ -6493,7 +6537,7 @@ function renderLeftHeaderControlsHtml({
           <button type="button" class="menu_button st-pw-mini-btn ${uploadBtnCls}">用头像新建</button>
         </div>
       </details>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-import-share-pack-btn" title="从分享包新建人设">
+      <button type="button" class="menu_button st-pw-mini-btn st-pw-import-share-pack-btn" title="导入人设分享包或酒馆人设备份，支持多选 JSON、ZIP、RAR">
         <i class="fa-solid fa-file-import" aria-hidden="true"></i> 导入
       </button>
     </div>
@@ -8946,6 +8990,16 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas, root = mod
     });
   });
 
+  root.querySelectorAll('[data-pw-share-group]').forEach(btn=>btn.addEventListener('click',async e=>{
+    e.stopPropagation();
+    const group=btn.dataset.pwShareGroup;
+    if(!group)return;
+    if(btn.dataset.operation==='import'){triggerImportPersonaSharePack(group);return;}
+    const {customGroups}=buildUnifiedPersonaGroups(getHostPersonas());
+    const folders=customGroups.filter(g=>g.name===group || (btn.dataset.parent==='true' && g.name.startsWith(group+'/')));
+    const ids=[...new Set(folders.flatMap(g=>g.members.map(p=>p.avatarId)))];
+    await exportPersonaSharePack(ids,folders);
+  }));
   root.querySelectorAll('.st-pw-import-share-pack-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -10417,6 +10471,8 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 : ''
             }
             ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
+                <button type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="export" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
+                <button type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="import" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-import"></i><span>导入到本组</span></button>
               <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(isSubfolder ? splitGroupPath(grp.name).parent : '')}"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
               <button type="button" class="st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此分组</span></button>
               <button type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-user-plus"></i><span>添加成员</span></button>
@@ -10540,6 +10596,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             </div>
             <div class="st-pw-folder-actions">
               ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
+                <button type="button" data-pw-share-group="${escapeAttr(node.parentName)}" data-operation="export" data-parent="true"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
                 <button type="button" class="st-pw-open-reorder"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
                 <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-list-ol"></i><span>调整子组顺序</span></button>
                 <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此大类</span></button>

@@ -1,10 +1,12 @@
+import { withGroupIndex, type ArchiveEntry } from '../core/archiveGroups';
+import type { ExportFormat } from '../ui/exportFormat';
 import {expandFufu} from '../look/fufuAssets';
 /** Export saved Tavern themes only. No application, overrides, profile metadata or theme previews. */
 import { sanitizeDownloadStem } from '../core/downloadName';
 import { detectJson } from '../core/importKind';
 import { buildZipArchive } from '../core/illust';
 import type { StTheme } from '../look/look';
-import { saveSingleBlob } from '../st/saveFile';
+import { saveFiles, saveSingleBlob } from '../st/saveFile';
 import { ctx, toast } from '../st/st';
 import { currentAccount, directory, supportsNamedThemeQueue } from './lukerThemeBatch';
 
@@ -104,7 +106,7 @@ async function reader() {
 }
 
 let working = false;
-export async function exportThemes(themes: readonly StTheme[]) {
+export async function exportThemes(themes: readonly StTheme[], format?:ExportFormat, group?:(name:string)=>string) {
   const result = { exported: 0, skipped: [] as string[], cancelled: false };
   if (working || !themes.length) {
     result.cancelled = true;
@@ -116,7 +118,7 @@ export async function exportThemes(themes: readonly StTheme[]) {
     const chosen = themes.map(({name, source, builtin, _summary}) => ({name, source, builtin, _summary}));
     if (chosen.length >= 65535) throw new ExportTooLarge();
     const source = await reader();
-    const files: {path: string; data: Uint8Array}[] = [];
+    const files: ArchiveEntry[] = [];
     const names = new Set<string>();
     let cursor = 0;
     let total = 0;
@@ -134,7 +136,7 @@ export async function exportThemes(themes: readonly StTheme[]) {
           if (tooLarge || total + data.byteLength > batchLimit) throw new ExportTooLarge();
           const prefix = chosen.length === 1 ? '' : String(i + 1).padStart(3, '0') + '-';
           const path = prefix + stem(t.name) + '.json';
-          files[i] = { path, data };
+          files[i] = { path, data, groups:group?.(t.name)?[group(t.name)]:[] };
           total += data.byteLength;
         } catch (e) {
           if (e instanceof ExportTooLarge) tooLarge = true;
@@ -150,15 +152,17 @@ export async function exportThemes(themes: readonly StTheme[]) {
       toast('warning', '没有读到完整主题，请检查同名项或刷新后重试。');
       return result;
     }
-    if (chosen.length === 1) {
+    if (format==='json' && chosen.length>1) {
+      await saveFiles(entries.map(e=>new File([e.data as BlobPart],e.path,{type:'application/json'})));
+    } else if (chosen.length === 1 && format!=='zip') {
       await saveSingleBlob(new Blob([entries[0].data as BlobPart], {type:'application/json'}), entries[0].path, 'json');
     } else {
-      const zip = buildZipArchive(entries);
+      const zip = buildZipArchive(withGroupIndex(entries));
       await saveSingleBlob(new Blob([zip as BlobPart], {type:'application/zip'}), '酒馆主题-' + entries.length + '套.zip', 'zip');
     }
     result.exported = entries.length;
     const skipped = result.skipped.length ? '，跳过 ' + result.skipped.length + ' 套（同名、读取失败或内容异常）' : '';
-    toast(skipped ? 'warning' : 'success', '已准备 ' + entries.length + ' 套主题' + skipped + '。' + (chosen.length > 1 ? '可直接导入 ZIP。' : ''));
+    toast(skipped ? 'warning' : 'success', '已准备 ' + entries.length + ' 套主题' + skipped + '。' + (format==='zip' || (!format && chosen.length>1) ? '可直接导入 ZIP。' : ''));
   } catch (e) {
     toast('error', e instanceof ExportTooLarge ? '文件过大，未导出。单套上限 8 MB，总计 64 MB，请减少选择后重试。' : '未能导出主题，请确认账号和连接后重试。');
   } finally {

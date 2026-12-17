@@ -438,6 +438,30 @@ export async function deleteScriptInGroup(g: ThGroup, id: string): Promise<boole
   return deleteScriptsInGroup(g,[id]);
 }
 
+export async function moveScriptsToFolder(g:ThGroup, ids:string[], folder:string) {
+  if(!g.editable || !ids.length)return false;
+  const picked=new Set(ids);
+  return mutateGroupTrees(g, trees=>{
+    const moved:Any[]=[];
+    function keep(script:Any) {
+      if(!picked.has(String(script.id)))return true;
+      moved.push(script);
+      return false;
+    }
+    const next:Any[]=[];
+    for(const node of trees){
+      if(node.type==='folder')next.push({...node,scripts:node.scripts.filter(keep)});
+      else if(keep(node))next.push(node);
+    }
+    if(moved.length!==picked.size)throw Error('脚本列表已变更，请重新选择');
+    if(!folder)return [...next,...moved];
+    const target=next.find(n=>n.type==='folder' && n.name===folder);
+    if(target)target.scripts.push(...moved);
+    else next.push({type:'folder',id:newId(),name:folder,enabled:true,scripts:moved});
+    return next;
+  });
+}
+
 export async function deleteScriptsInGroup(g: ThGroup, ids:string[]): Promise<boolean> {
   const picked = new Set(ids);
   return mutateGroupTrees(g, (trees) =>
@@ -519,12 +543,18 @@ function importedScriptNodes(list: Any[], run: boolean): Any[] {
     : fileScript(x, run)));
 }
 
-export async function appendGroupScripts(g: ThGroup, list: Any[]): Promise<boolean> {
+export async function appendGroupScripts(g: ThGroup, list: Any[], folderName?:string): Promise<boolean> {
   if (!g.editable || !list.length) return false;
   // 新文件夹内所有脚本都关闭，文件夹本身放行，方便直接开启其中一条。
   const nodes = importedScriptNodes(list, false);
   for (const node of nodes) if (node.type === 'folder') node.enabled = true;
-  return mutateGroupTrees(g, trees => [...trees, ...nodes]);
+  return mutateGroupTrees(g, trees => {
+    if(!folderName)return [...trees,...nodes];
+    const index=trees.findIndex(n=>n.type==='folder' && n.name===folderName);
+    if(index<0)throw Error('文件夹已变更，请重新选择。');
+    const scripts=nodes.flatMap(n=>n.type==='folder'?n.scripts:[n]);
+    return trees.map((n,i)=>i===index ? {...n,scripts:[...n.scripts,...scripts]} : n);
+  });
 }
 
 /**

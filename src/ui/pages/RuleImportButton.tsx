@@ -1,3 +1,4 @@
+import { groupsOf } from '../../core/archiveGroups';
 import { expandArchives } from '../../tools/batchArchive';
 import { useRef, useState } from 'preact/hooks';
 import { readRuleFiles } from '../../core/ruleImport';
@@ -64,6 +65,7 @@ export function RuleImportButton({ kind, targets, disabled }: {
         {!target && <small>目标已切换，请重新选择。</small>}
         <p class="stm-rsp-modal-tip">追加到列表末尾，保留原有内容。新{kind}默认关闭，确认来源可信后再开启。</p>
         {rows.map((row, i) => <span key={i}>{String(kind === '正则' ? row.scriptName : row.name || '未命名脚本')}
+          {kind === '正则' && target?.key.startsWith('global') && groupsOf(row).length>0 && ' · 分组 '+groupsOf(row)[0]}
           {kind === '脚本' && row.type === 'folder' && ' · 文件夹内 ' + row.scripts.length + ' 个脚本'}</span>)}
       </div>
     </RspModal>}

@@ -1,3 +1,4 @@
+import { groupsOf, attachGroups } from './archiveGroups';
 import { isThScript } from './importKind';
 
 type Row = Record<string, any>;
@@ -27,6 +28,7 @@ export async function readRuleFiles(files: File[], kind: '正则' | '脚本'): P
         : validScript(row);
     });
     if (!valid) throw new Error(file.name + ' 含有无法识别的' + kind + '，本次未导入');
+    if(kind==='正则')for(const row of list)attachGroups(row,groupsOf(file));
     rows.push(...list);
   }
   return rows;

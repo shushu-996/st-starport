@@ -1,4 +1,4 @@
-/* Only the third-party theme organizer: a square for the group, a circle per theme. */
+/* Shared organizer: a square for a folder, a circle per item. */
 [data-theme-organize] .stm-folder-row { min-height: 48px; gap: 0; }
 [data-theme-organize] .stm-folder-row .stm-folder-trigger { padding: 6px 10px 6px 0; gap: 5px; }
 [data-theme-organize] .stm-folder-row .stm-acc-chev { order: 2; }

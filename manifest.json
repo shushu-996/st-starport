@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.318.js",
-  "css": "dist/style-3.6.0-test.318.css",
+  "js": "dist/entry-3.6.0-test.319.js",
+  "css": "dist/style-3.6.0-test.319.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.318",
+  "version": "3.6.0-test.319",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星绘帮助入口统一更名为「代发说明」，补充本机直连的网络要求，以及何时适合使用酒馆代发。"
+  "stn_whats_new": "导出可选 JSON 或 ZIP，支持分组迁移和 User 人设批量导入。点星港键盘即可扫描、收纳悬浮球，支持单个或全部放回桌面。"
 }

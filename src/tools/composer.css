@@ -13,3 +13,7 @@
 #send_form #stn-composer-entry { display: inline-flex; align-items: center; justify-content: center; flex: none; width: clamp(32px, 9vw, 40px); height: 38px; padding: 0; cursor: pointer; }
 #send_form:has(#stn-composer-entry.stn-collapse-replies) #qr--bar { display: none !important; }
 #stn-composer-bar:empty { display: none; }
+
+.stn-ball-manager { display:grid; gap:6px; min-width:0; }
+.stn-ball-manager .stn-composer-row > span { flex:1; overflow-wrap:anywhere; }
+.stn-ball-manager .stn-composer-row { padding-block:4px; }

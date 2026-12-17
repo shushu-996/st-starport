@@ -16307,3 +16307,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
 .stn-ct-choice small { opacity:.7; margin-left:auto; }
 .stn-ct-choice .stn-ct-list-avatar { width:38px; height:38px; overflow:hidden; border-radius:50%; position:relative; }
 .stn-ct-choice img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+dialog.stn-export-choice.stm-api-v5-dialog { width:min(380px,92vw); height:auto; }
+.stn-export-choice .stm-api-v5-dialog-inner { grid-template-rows:auto; padding:18px; gap:12px; overflow:auto; max-height:85dvh; }
+.stn-export-choice .stn-btn { display:grid; gap:4px; padding:12px; text-align:left; justify-content:stretch; white-space:normal; height:auto; }
+.stn-export-choice small { opacity:.8; line-height:1.5; }

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readRuleFiles } from './ruleImport';
-import { appendGroupScripts, setNodeEnabled, type ThGroup } from '../tools/scripts/th';
+import { moveScriptsToFolder, deleteScriptsInGroup, appendGroupScripts, setNodeEnabled, type ThGroup } from '../tools/scripts/th';
 
 const file = (x: unknown) => ({ name: 'test.json', text: async () => '\uFEFF' + JSON.stringify(x) }) as File;
 const rule = { scriptName: 'A', findRegex: '/test/i', minDepth: 3 };
@@ -43,4 +43,16 @@ it('appends to another preset without touching current trees, refuses read-only 
   expect(await appendGroupScripts(group, [script])).toBe(true);
   expect(pm.writePresetExtensionField).toHaveBeenCalledWith({ name: 'p', path: 'tavern_helper.scripts', value: [script, expect.objectContaining({ enabled: false })] });
   expect(await appendGroupScripts({ ...group, editable: false, kind: 'character' }, [script])).toBe(false);
+});
+
+it('moves, imports and deletes selected scripts without dropping unselected siblings',async()=>{
+  let trees:any[]=[script,{type:'folder',id:'f',name:'保留',scripts:[{...script,id:'other'}]}];
+  vi.stubGlobal('window',{SillyTavern:{getContext:()=>({getPresetManager:()=>({getSelectedPresetName:()=>group.key})})},
+    TavernHelper:{updateScriptTreesWith:async(update:(tree:any[])=>any[])=>{trees=update(trees);}}});
+  expect(await moveScriptsToFolder(group,['old'],'保留')).toBe(true);
+  expect(await appendGroupScripts(group,[script],'保留')).toBe(true);
+  expect(trees[0].scripts).toHaveLength(3);
+  expect(trees[0].scripts[2].enabled).toBe(false);
+  expect(await deleteScriptsInGroup(group,['old',trees[0].scripts[2].id])).toBe(true);
+  expect(trees[0].scripts.map((x:any)=>x.id)).toEqual(['other']);
 });

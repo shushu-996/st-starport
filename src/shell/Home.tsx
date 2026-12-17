@@ -520,7 +520,7 @@ function ManageBar({ picked, total, onAll, onDone }: { picked: CharItem[]; total
         <button type="button" ref={tagButton} class="stn-home-btn stn-tag-btn" disabled={!n} aria-expanded={tagsOpen} onClick={() => { setFoldersOpen(false); setTagsOpen(!tagsOpen); }}><i class="fa-solid fa-tags" /> 原卡标签</button>
         {tagsOpen && n > 0 && <TagMenu anchor={tagButton} picked={picked} onClose={() => setTagsOpen(false)} />}
       </span>
-      <button type="button" class="stn-home-btn" disabled={!n} onClick={() => { void exportAll(); }}><i class="fa-solid fa-download" /> 导出 ZIP</button>
+      <button type="button" class="stn-home-btn" disabled={!n} onClick={() => { void exportAll(); }}><i class="fa-solid fa-download" /> 导出</button>
       <button type="button" class="stn-home-btn danger" disabled={!n} onClick={() => { void deleteCharacters(picked).then((ok) => { if (ok) onDone(); }); }}><i class="fa-solid fa-trash-can" /> 删除…</button>
       <button type="button" class="stn-home-btn primary" onClick={onDone}>完成</button>
     </div>

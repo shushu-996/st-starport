@@ -1,6 +1,7 @@
+import { personaPack } from './personaPack';
 /** 快速导入：从 JSON 的样子认出它是哪种酒馆文件（纯函数，可单测）。 */
 
-export type ImportKind = 'preset' | 'world' | 'regex' | 'character' | 'theme' | 'script' | 'nai_image' | 'bonus_library' | 'unknown';
+export type ImportKind = 'persona' | 'preset' | 'world' | 'regex' | 'character' | 'theme' | 'script' | 'nai_image' | 'bonus_library' | 'unknown';
 
 /** 酒馆助手的一个脚本或一个脚本文件夹（新格式 type: script / folder；旧格式 name + content + buttons）。 */
 export function isThScript(x: unknown): boolean {
@@ -14,6 +15,7 @@ export function isThScript(x: unknown): boolean {
 export function detectJson(j: unknown): ImportKind {
   if (!j || typeof j !== 'object') return 'unknown';
   const o = j as Record<string, unknown>;
+  if (personaPack(o)) return 'persona';
   const first = Array.isArray(j) ? (j[0] as Record<string, unknown> | undefined) : undefined;
   if (first && typeof first === 'object' && 'findRegex' in first) return 'regex';
   if ('findRegex' in o) return 'regex';

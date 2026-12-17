@@ -1,3 +1,6 @@
+import { groupsOf } from '../core/archiveGroups';
+import { setSeries } from '../tools/sources';
+import { setCardsFolderMembership } from '../tools/cards/charFolders';
 import { expandArchives } from '../tools/batchArchive';
 /**
  * 导入窗口。按用户看到它时依次想知道的事情排层级：
@@ -127,7 +130,7 @@ const dropHandlers = {
 };
 
 const KINDS: { label: string; icon: string }[] = [
-  { label: '角色卡', icon: 'fa-user' }, { label: '预设', icon: 'fa-sliders' }, { label: '世界书', icon: 'fa-book' },
+  { label: '角色卡', icon: 'fa-user' }, { label: 'User 人设', icon: 'fa-user-pen' }, { label: '预设', icon: 'fa-sliders' }, { label: '世界书', icon: 'fa-book' },
   { label: '正则', icon: 'fa-code' }, { label: '美化', icon: 'fa-palette' }, { label: '酒馆助手脚本', icon: 'fa-scroll' },
   { label: '番外词库', icon: 'fa-gift' }, { label: 'NAI 原图', icon: 'fa-wand-magic-sparkles' },
 ];
@@ -189,6 +192,7 @@ function AddFiles({ disabled }: { disabled: boolean }) {
 }
 
 const KIND_ICON: Record<ImportItem['kind'], string> = {
+  persona: 'fa-user-pen',
   character: 'fa-user',
   preset: 'fa-sliders',
   world: 'fa-book',
@@ -212,6 +216,8 @@ const ACTIVATE: Partial<Record<ImportItem['kind'], { label: string; detail?: str
 /** 第二层：类型 + 关键事实，一行。 */
 function facts(it: ImportItem): string {
   const k = KIND_LABEL[it.kind];
+  if(it.kind==='persona')return 'User 人设 · 新建 '+it.entries+' 个，保留衣柜分组';
+  if(it.kind==='regex' && groupsOf(it.file).length)return '正则 · 导入全局，默认关闭';
   if (it.kind === 'character' && it.card) return [k, it.card.bookEntries ? `自带世界书 ${it.card.bookEntries} 条` : '', it.card.regexCount ? `自带正则 ${it.card.regexCount} 条` : ''].filter(Boolean).join(' · ');
   if (it.kind === 'nai_image' && it.naiMeta) {
     const m = it.naiMeta;
@@ -276,12 +282,13 @@ function Item({ it, onChange, cardName, nested, children }: {
         <div class="stn-imp-id">
           <div class="stn-imp-title">{unknown ? it.file.name : it.title}</div>
           <div class="stn-imp-facts">{facts(it)}</div>
+          {!!groupsOf(it.file).length && <div class="stn-imp-file">恢复分组 · {groupsOf(it.file).join('、')}</div>}
           {!unknown && it.file.name !== it.title && <div class="stn-imp-file">{it.file.name}</div>}
         </div>
       </div>
 
       {/* 不导入的：原因和「仍然导入」是一件事，放在同一个提醒块里 */}
-      {unknown && <div class="stn-imp-alert"><i class="fa-solid fa-circle-exclamation" /><div><p>{it.note || '认不出是什么文件，会跳过。'}</p>{!it.note && <small>支持预设、世界书、正则、角色卡、美化和酒馆助手脚本。</small>}</div></div>}
+      {unknown && <div class="stn-imp-alert"><i class="fa-solid fa-circle-exclamation" /><div><p>{it.note || '认不出是什么文件，会跳过。'}</p>{!it.note && <small>支持预设、世界书、正则、角色卡、User 人设、美化和酒馆助手脚本。</small>}</div></div>}
       {it.dupOf && (
         <div class={`stn-imp-alert ${it.skip ? '' : 'resolved'}`}>
           <i class="fa-solid fa-circle-exclamation" />
@@ -482,6 +489,13 @@ export function ImportDialog() {
           setRecommendedPreset(avatar, ch?.name ?? avatar, preset);
         },
       });
+      for(const {item,name,failed} of done){
+        if(!name || failed || ['__proto__','prototype','constructor'].includes(name))continue;
+        const groups=groupsOf(item.file);
+        if(!groups.length)continue;
+        if(item.kind==='character')for(const group of groups)setCardsFolderMembership([name],group,true);
+        if(item.kind==='preset'||item.kind==='world'||item.kind==='theme')setSeries(item.kind,[name],groups[0]);
+      }
       const missed = done.filter((d) => !d.name && !d.failed && d.item.kind !== 'regex');
       // 导卡时酒馆不问玩家，等不到多半是列表刷新慢或正在回复；导预设时酒馆会问，可能点了取消
       const names = (kind: (k: string) => boolean) => missed.filter((d) => kind(d.item.kind)).map((d) => `「${d.item.title}」`).join('、');

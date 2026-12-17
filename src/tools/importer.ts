@@ -1,3 +1,5 @@
+import { personaPack } from '../core/personaPack';
+import { groupsOf } from '../core/archiveGroups';
 /**
  * 全局工具箱的快速导入：拖进来或选几个文件，自动认出是预设、世界书、正则还是角色卡，
  * 聊天预设通过酒馆的预设管理器保存，只有勾选启用时才切换。
@@ -20,6 +22,7 @@ import { inspectImageBlob } from './illust/naiInspect';
 export type { ImportKind };
 
 export const KIND_LABEL: Record<ImportKind, string> = {
+  persona: 'User 人设',
   preset: '预设',
   world: '世界书',
   regex: '正则',
@@ -31,7 +34,7 @@ export const KIND_LABEL: Record<ImportKind, string> = {
   unknown: '认不出的文件',
 };
 
-export const KIND_TAB: Partial<Record<ImportKind, GlobalTab>> = { preset: 'presets', world: 'worlds', regex: 'regex', theme: 'looks', script: 'scripts' };
+export const KIND_TAB: Partial<Record<ImportKind, GlobalTab>> = { persona:'personas', preset: 'presets', world: 'worlds', regex: 'regex', theme: 'looks', script: 'scripts' };
 
 /** What a file is, from its extension and (for JSON) its shape. */
 export async function detectKind(file: File): Promise<ImportKind> {
@@ -147,6 +150,11 @@ export async function prepareImport(files: File[]): Promise<ImportItem[]> {
           it.kind = 'unknown';
           it.note = '这张图片里未检测到 NovelAI 生图信息，会跳过。';
         }
+      }
+      if (it.kind === 'persona') {
+        const people=personaPack(JSON.parse(await file.text()))?.personas ?? [];
+        it.entries=people.length;
+        if(people.length===1)it.title=String(people[0].name);
       }
       if (it.kind === 'world') { const j = JSON.parse(await file.text()); it.entries = worldEntryCount(j); it.prints = worldEntryPrints(j); }
       if (it.kind === 'theme') { const j = JSON.parse(await file.text()); it.title = String(j.name ?? it.title); it.code = String(j.custom_css ?? ''); }
@@ -304,7 +312,13 @@ export async function runImport(items: ImportItem[], hooks: {
 
   for (const it of items.filter((i) => i.kind === 'world')) {
     const before = new Set(hooks.worldNames());
-    try { await loaded.worldInfo?.importWorldInfo?.(it.file); } catch (e) { toast('error', `没能导入世界书「${it.file.name}」。这个文件可能坏了，或者不是酒馆的世界书。（${(e as Error).message}）`, '导入'); }
+    try {
+      if(!loaded.worldInfo?.importWorldInfo)throw Error('酒馆世界书接口不可用');
+      if(await loaded.worldInfo.importWorldInfo(it.file)===false){
+        done.push({item:it,name:null,failed:true});
+        continue;
+      }
+    } catch (e) { done.push({item:it,name:null,failed:true}); toast('error', `没能导入世界书「${it.file.name}」。这个文件可能坏了，或者不是酒馆的世界书。（${(e as Error).message}）`, '导入'); continue; }
     const name = await waitForNew(hooks.worldNames, before, baseName(it.file), 3000);
     if (name && hasExtra(it)) hooks.saveSource('world', name, { author: it.author.trim(), links: linksOf(it), notes: it.notes.trim() });
     if (name && it.activate) await hooks.setWorldGlobal(name);
@@ -360,7 +374,36 @@ export async function runImport(items: ImportItem[], hooks: {
     }
     done.push({ item: it, name });
   }
-  const rx = items.filter((i) => i.kind === 'regex');
+  for(const it of items.filter(i=>i.kind==='persona')){
+    try {
+      const pack=personaPack(JSON.parse(await it.file.text()));
+      if(!pack)throw Error();
+      const wardrobe=await import('../bundled/wardrobe');
+      await wardrobe.ensureBundledWardrobeInitialized();
+      const ids=await wardrobe.importPersonaSharePackData(pack);
+      done.push({item:it,name:ids.length?it.title:null,failed:!ids.length});
+    } catch {
+      toast('error','人设导入失败，请检查分享包和头像。');
+      done.push({item:it,name:null,failed:true});
+    }
+  }
+  const grouped = items.filter(i=>i.kind==='regex' && groupsOf(i.file).length);
+  if(grouped.length){
+    try {
+      const {readRuleFiles}=await import('../core/ruleImport');
+      const hub=await import('./studio/regexHub');
+      const rows=await readRuleFiles(grouped.map(it=>it.file),'正则');
+      const added=hub.importedRegexes(rows,'global');
+      const base=(await hub.loadAllScopedRegexes()).filter(x=>x.scope==='global');
+      if(!await hub.saveScopedRegexes('global',[...base,...added],{redraw:false}))throw Error();
+      hub.setRegexGroupsBatch(added.map((it,i)=>({id:it.id,group:groupsOf(rows[i])[0]})));
+      for(const it of grouped)done.push({item:it,name:it.title});
+    }catch{
+      toast('error','分组正则导入失败，请在正则页检查。');
+      for(const it of grouped)done.push({item:it,name:null,failed:true});
+    }
+  }
+  const rx = items.filter((i) => i.kind === 'regex' && !groupsOf(i.file).length);
   if (rx.length) { feed('import_regex_file', rx.map((i) => i.file), 'change'); for (const it of rx) done.push({ item: it, name: baseName(it.file) }); }
   // Character cards one at a time, so each new card can be matched to its file.
   let lastCard: string | null = null;

@@ -1,3 +1,4 @@
+import { FloatingQrSettings, floatingReplies, syncFloatingBalls } from './floatingQr';
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { ctx, settings, saveSettings, toast } from '../st/st';
@@ -60,7 +61,7 @@ function sync() {
   document.removeEventListener('keydown', onKey);
   narrow.removeEventListener('change', sync);
   const p = prefs();
-  if (!p.enabled) return;
+  if (!p.enabled) { syncFloatingBalls(); return; }
   document.addEventListener('keydown', onKey);
   narrow.addEventListener('change', sync);
   const left = p.side === 'left';
@@ -81,6 +82,7 @@ function sync() {
     if (left) slot.append(button);
     else slot.prepend(button);
   }
+  syncFloatingBalls();
   const form = document.getElementById('send_form');
   if (form && !(p.showReplyBar && oldInput()) && (narrow.matches ? p.mobile : p.desktop)) {
     const strip = document.createElement('div');
@@ -117,9 +119,10 @@ function Composer({ initial }: { initial: Tab }) {
   const c = ctx();
   const replies = tab === '输入助手' ? [] : collectReplies(window as Parameters<typeof collectReplies>[0],
     id => c.eventSource.emit(id), c.extensionSettings.LittleWhiteBox);
+  if(tab !== '输入助手') replies.unshift(...floatingReplies.value);
   const groups = [...new Set([...p.order, ...replies.map(r => r.group)])].filter(g => replies.some(r => r.group === g));
   const filtering = onlyStars || !!query.trim();
-  const shown = replies.filter(r => !p.hiddenGroups.includes(r.group) && (!onlyStars || p.favorites.includes(r.id))
+  const shown = replies.filter(r => (r.id.startsWith('ball:') || !p.hiddenGroups.includes(r.group)) && (!onlyStars || p.favorites.includes(r.id))
     && (r.group + ' ' + r.label).toLowerCase().includes(query.trim().toLowerCase()));
   function toggle(list: string[], id: string) {
     if (list.includes(id)) list.splice(list.indexOf(id), 1);
@@ -127,7 +130,7 @@ function Composer({ initial }: { initial: Tab }) {
     save();
   }
   async function run(r: Reply) {
-    if (p.closeAfter || r.id.startsWith('dom:')) close();
+    if (p.closeAfter || r.id.startsWith('dom:') || r.id.startsWith('ball:')) close();
     try { await r.run(); }
     catch (e) { toast('error', r.label + ' 执行失败，' + String(e)); }
   }
@@ -150,6 +153,7 @@ function Composer({ initial }: { initial: Tab }) {
     <div class="stn-composer" data-fold-scope="replies">
       <SegmentChoices label="输入与快捷回复分类" options={tabs} value={tab} onSelect={setTab}/>
       {tab === '快捷回复' && <>
+        <FloatingQrSettings/>
         <div class="stn-composer-line">
           <ApiSearch value={query} onChange={search} placeholder="搜索回复或分组" />
           <button class={'stm-pill' + (onlyStars ? ' active' : '')} data-stn-action="choice" aria-pressed={onlyStars} onClick={() => filterStars(!onlyStars)}>收藏</button>
@@ -160,7 +164,7 @@ function Composer({ initial }: { initial: Tab }) {
         {groups.map(g => {
           const rows = shown.filter(r => r.group === g).sort((a,b) => Number(p.favorites.includes(b.id)) - Number(p.favorites.includes(a.id)));
           return rows.length > 0 && <AppearanceFold key={g} id={'qr:' + g}
-            title={g} summary={rows.length + ' 项'} temporary={filtering}>
+            title={g} summary={rows.length + ' 项'} temporary={filtering || g==='悬浮球'}>
             <div class="stn-composer-grid">{rows.map(r => {
               const star = p.favorites.includes(r.id);
               return <div key={r.id}>
@@ -234,7 +238,7 @@ function Composer({ initial }: { initial: Tab }) {
           <CheckRow label="执行回复时收起面板" detail="打开第三方按钮时始终收起" checked={p.closeAfter} onChange={v => { p.closeAfter = v; save(); }} />
         </Section>
         {groups.length > 0 && <Section title="显示分组">
-          {groups.map((g,i) => <div class="stn-composer-row">
+          {groups.filter(g=>g!=='悬浮球').map((g,i) => <div class="stn-composer-row">
             <CheckRow label={g} checked={!p.hiddenGroups.includes(g)} onChange={() => toggle(p.hiddenGroups, g)} />
             <button class={btn} disabled={!i} onClick={() => { p.order = [g, ...groups.filter(x => x !== g)]; save(); }}>置顶</button>
           </div>)}

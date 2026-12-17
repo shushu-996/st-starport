@@ -21,7 +21,7 @@ import { refreshEnv } from '../../tools/env/env';
 import { currentBookScopes } from '../../tools/flow/capture';
 import { compareVersions, renameSeries, setSeries, setSeriesBatch, sourceFor, sourcesTick, suggestSeries, updateSource, type SourceKind } from '../../tools/sources';
 import { trash, trashOrganizedThemes, TRASH_LABEL, type TrashKind } from '../../tools/trash';
-import { openImport } from '../quickImport';
+import { importIntoFolder, openImport } from '../quickImport';
 import { NavRow, Tag } from '../common';
 import { MoreMenu } from '../Menu';
 import { useOrganize } from './parts';
@@ -1130,7 +1130,7 @@ export function LazyFolderList({
     window.addEventListener('pointercancel', onCancel, true);
   };
 
-  const themeSelection = useMemo(() => managing && kind === 'theme' ? new Set(picked) : null, [managing, kind, picked]);
+  const themeSelection = useMemo(() => managing && onExportSelected ? new Set(picked) : null, [managing, onExportSelected, picked]);
   const deletable = picked.filter((n) => !locked?.(n));
   const togglePick = (n: string) => setPicked((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
   const allPicked = names.length > 0 && names.every((n) => picked.includes(n));
@@ -1140,10 +1140,10 @@ export function LazyFolderList({
     setMoveSheetOpen(false);
   };
 
-  const exportPicked = async () => {
-    if (!onExportSelected || busy || exporting || !picked.length) return;
+  const exportPicked = async (selection = picked) => {
+    if (!onExportSelected || busy || exporting || !selection.length) return;
     setExporting(true);
-    try { await onExportSelected(picked); }
+    try { await onExportSelected(selection); }
     finally { setExporting(false); }
   };
 
@@ -1259,7 +1259,7 @@ export function LazyFolderList({
         const key = `s:${f.series}`;
         const isOpen = Boolean(q) || expandedKeys.has(key);
         const groupState = themeSelection ? themeGroupState(f.items, themeSelection) : false;
-        const groupLabel = `${groupState === true ? '取消全选' : '全选'}「${f.series}」${q ? '的搜索结果' : ''}（${f.items.length} 套）`;
+        const groupLabel = `${groupState === true ? '取消全选' : '全选'}「${f.series}」${q ? '的搜索结果' : ''}（${f.items.length} ${unit}）`;
         return (
           <div key={key} class={`stm-folder-block ${isOpen ? 'is-open' : ''}`} data-org-folder={f.series}>
             <div class="stm-folder-row" data-org-folder-head={f.series}>
@@ -1316,6 +1316,8 @@ export function LazyFolderList({
                 <MoreMenu
                   title={f.series}
                   items={[
+                    {icon:'fa-file-import',text:'导入到本组',onClick:()=>importIntoFolder(kind,f.series)},
+                    ...(onExportSelected && f.items.length ? [{icon:'fa-file-export',text:q?'导出本组搜索结果':'导出本组',onClick:()=>{void exportPicked(f.items);}}] : []),
                     { icon: 'fa-pen', text: '重命名', onClick: () => { void renameFolder(f.series); } },
                     { icon: 'fa-trash-can', text: '删除分组', danger: true, onClick: () => { void removeFolder(f.series, f.items.length); } },
                   ]}
@@ -1466,7 +1468,7 @@ export function LazyFolderList({
           </button>}
           {onExportSelected && <button type="button" class="stn-btn stn-btn-small stn-btn-primary stm-org-export"
             disabled={!picked.length || busy || exporting} onClick={() => void exportPicked()}>
-            {exporting ? '导出中…' : kind !== 'theme' ? '导出 ZIP' : exportOnly && picked.length ? (picked.length > 1 ? '导出 ZIP' : '导出 JSON') : '导出'}
+            {exporting ? '导出中…' : '导出'}
           </button>}
           {!exportOnly && <button type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={!deletable.length || busy || exporting} onClick={() => void deletePicked()}>
             {busy ? '删除中…' : `删除(${deletable.length})`}

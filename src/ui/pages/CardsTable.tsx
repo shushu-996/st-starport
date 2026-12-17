@@ -16,16 +16,16 @@ import { cardLookTick, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } 
 import { getCompatStorage } from '../../core/legacyCompat';
 import { envReport } from '../../tools/env/env';
 import { currentModel, modelLabel, modelsApply, sameModel, stModelList, type ModelChoice } from '../../tools/model';
-import { APP_NAME, ctx, currentCharacter, toast, type Any, type EnvProfile } from '../../st/st';
+import { askText, APP_NAME, ctx, currentCharacter, toast, type Any, type EnvProfile } from '../../st/st';
 import { undoable } from '../undo';
-import { openImport } from '../quickImport';
+import { importIntoFolder, openImport } from '../quickImport';
 import { personaDesc, personaIds, personaLabel, personaName, personaThumb, personaTitle, switchUserAvatarSafely } from '../../st/personas';
 import { LOOK_NAME } from '../copy';
 import { Empty, Tag } from '../common';
 import { isPhone, MoreMenu } from '../Menu';
 import { PickerBack, usePickerListKeyboard, usePickerViewport } from '../PickerSheet';
 import { GLOBAL_TAB_LABELS, openCharFolderManager, openDetail, openStarWriter, setGlobalTab } from '../views';
-import { charFoldersTick, foldersOfCard, listCharFolders } from '../../tools/cards/charFolders';
+import { setCardsFolderMembership, charFoldersTick, foldersOfCard, listCharFolders } from '../../tools/cards/charFolders';
 import { bindPersona, personaTick, unbindPersona, watchPersonas } from './parts';
 import { MenuHead, ModelForm, Popup, type Opt } from './setupParts';
 import { IconPicker } from '../../shell/Home';
@@ -421,11 +421,11 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
   const [picked,setPicked] = useState(new Set<string>());
   const [busy,setBusy] = useState(false);
   const selected = shown.filter(r => picked.has(r.avatar));
-  const runBatch = async (remove:boolean) => {
-    if (busy || !selected.length) return;
-    const keys = new Set(selected.map(r=>'c:'+r.avatar));
+  const runBatch = async (remove:boolean, targets=selected) => {
+    if (busy || !targets.length) return;
+    const keys = new Set(targets.map(r=>'c:'+r.avatar));
     const cards = listCharacters().filter(c=>c.kind==='character' && keys.has(c.key) && ctx().characters?.[Number(c.ref)]?.avatar === c.key.slice(2));
-    if (cards.length !== selected.length) { toast('warning','角色列表有变化，请刷新后重选。'); return; }
+    if (cards.length !== targets.length) { toast('warning','角色列表有变化，请刷新后重选。'); return; }
     setBusy(true);
     try {
       if (!remove) await exportCharacters(cards,'png',true);
@@ -434,11 +434,20 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
   };
   const toggle = <button type="button" class={phone?'stn-ct-trigger':'stm-ghost-pill'} disabled={busy}
     onClick={()=>{setPicking(!picking);setPicked(new Set());}}>{picking?'完成':'多选'}</button>;
+  const folderActions=currentFolder && !picking && <div class="stn-ct-batch">
+    <b>{currentFolder.name}</b>
+    <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={()=>importIntoFolder('character',currentFolder.name)}>导入到本组</button>
+    <button type="button" class="stn-btn stn-btn-small" disabled={busy || !currentFolder.count} onClick={()=>void runBatch(false,rows.filter(r=>currentFolder.avatars.has(r.avatar)))}>导出本组</button>
+  </div>;
   const batchBar = picking && <div class="stn-ct-batch">
     <span>已选 {selected.length} / {shown.length}</span>
     <button class="stn-btn stn-btn-small" disabled={busy} onClick={()=>setPicked(new Set(selected.length===shown.length ? [] : shown.map(r=>r.avatar)))}>
       {selected.length===shown.length?'取消全选':'全选'}</button>
-    <button class="stn-btn stn-btn-small" disabled={busy || !selected.length} onClick={()=>void runBatch(false)}>导出 ZIP</button>
+    <button class="stn-btn stn-btn-small" disabled={busy || !selected.length} onClick={async()=>{
+      const folder=await askText('输入已有或新建分类名称','','加入分类');
+      if(folder)setCardsFolderMembership(selected.map(r=>r.avatar),folder,true);
+    }}>加入分类</button>
+    <button class="stn-btn stn-btn-small" disabled={busy || !selected.length} onClick={()=>void runBatch(false)}>导出</button>
     <button class="stn-btn stn-btn-small stn-btn-danger" disabled={busy || !selected.length} onClick={()=>void runBatch(true)}>删除</button>
   </div>;
   const choices = picking && visible.map(r=><label key={r.avatar} class="stn-ct-choice">
@@ -488,7 +497,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
             <span class="stn-ct-settings">设置 ›</span>
           </button>
           {notice}
-          {batchBar}
+          {folderActions}{batchBar}
           <div class="stn-ct-list" ref={list}>
             {!visible.length && <Empty>没有符合的角色。</Empty>}
             {picking ? choices : visible.map((r) => <MobileCard key={r.avatar} row={r} onOpen={openCard} />)}
@@ -536,7 +545,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
       <Toolbar q={q} setQ={search} sort={sort} setSort={setSort} count={shown.length} />
       {notice}
       {!shown.length && <Empty>没有符合的角色。</Empty>}
-      {batchBar}
+      {folderActions}{batchBar}
       {picking ? choices : visible.length > 0 && <Table key={sort} rows={visible} />}
       {remaining > 0 && (
         <button type="button" class="stn-btn stn-recent-showmore" onClick={() => setLimit((count) => count + TABLE_PAGE * 2)}>

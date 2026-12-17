@@ -1,3 +1,4 @@
+import { groupsOf, attachGroups } from '../../core/archiveGroups';
 import { exportBatch } from '../../tools/batchArchive';
 import { toNativeRegexPayload } from '../../tools/studio/regexHub';
 import { RuleImportButton, type ImportTarget } from './RuleImportButton';
@@ -853,7 +854,9 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         }
         const base = (await loadAllScopedRegexes()).filter(it => it.scope === dest);
         if (owner() !== identity) throw new Error('目标已切换');
-        const ok = await saveScopedRegexes(dest, [...base, ...importedRegexes(rows, dest)], { redraw: false });
+        const added = importedRegexes(rows,dest);
+        const ok = await saveScopedRegexes(dest, [...base, ...added], { redraw: false });
+        if(ok && dest==='global') setRegexGroupsBatch(added.flatMap((it,i)=>groupsOf(rows[i]).slice(0,1).map(group=>({id:it.id,group}))));
         if (ok) {
           setScope(dest);
           setQ('');
@@ -866,6 +869,14 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
     });
   };
   addTarget('global', '全局正则', () => 'global');
+  if (showGroupFilter && groupFilter!=='ALL' && groupFilter!==UNGROUPED_KEY) {
+    const globalTarget=importTargets[0];
+    importTargets.unshift({key:'folder:'+groupFilter,label:'全局 · '+groupFilter,save:rows=>{
+      const copies=rows.map(row=>({...row}));
+      for(const row of copies)attachGroups(row,[groupFilter]);
+      return globalTarget.save(copies);
+    }});
+  }
   if (!globalOnly) {
     const preset = currentPresetName();
     if (preset) addTarget('preset', '预设 · ' + preset, () => JSON.stringify([presetApi(), currentPresetName()]));
@@ -1149,6 +1160,9 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         {batchMode && (
           <div class="stm-rsp-batch-top">
             <span>已选 {pickedItems.length} 条</span>
+            <button type="button" class="stm-rsp-link-btn" disabled={batchBusy || !shown.length} onClick={()=>toggleSectionPick(shown)}>
+              {isSectionAllPicked(shown)?'取消全选':groupFilter==='ALL'?'全选当前':'全选本组'}
+            </button>
             <div class="stm-rsp-head-acts">
               <button type="button" class="stm-rsp-link-btn" onClick={() => setAutoGroupOpen(true)}>
                 ✨ 一键分组
@@ -1235,7 +1249,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         {batchMode && (
           <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作正则">
             <button type="button" class="stm-rsp-btn soft" disabled={batchBusy || !pickedItems.length}
-              onClick={() => void exportBatch('正则', pickedItems.map(it => ({name:it.name, read:()=>toNativeRegexPayload(it)})))}>导出 ZIP</button>
+              onClick={() => void exportBatch('正则', pickedItems.map(it => ({name:it.name, groups:it.scope==='global' && it.group ? [it.group]:[], read:()=>toNativeRegexPayload(it)})))}>导出</button>
             <button type="button" class="stm-rsp-btn soft" disabled={batchBusy} onClick={() => void batchSetEnabled(true)}>
               启用
             </button>
