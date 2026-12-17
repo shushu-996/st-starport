@@ -5,7 +5,7 @@ export const lukerNaiV5 = signal(false);
 export function supportsLukerV5(info:{lukerVersion?:string; gitRevision?:string}) {
   const version = String(info?.lukerVersion || '').replace(/^v/,'');
   if (!/^\d+\.\d+\.\d+/.test(version)) return false;
-  const revision = String(info.gitRevision || '');
+  const revision = String(info.gitRevision || /\.dev\.\d+\.\d+\.g([a-f0-9]{7,40})$/i.exec(version)?.[1] || '');
   // The first two fixed release commits still advertised the unfixed beta.1 version.
   if (/^[a-f0-9]{7,40}$/i.test(revision) && [
     '42533a0c093c5f8ad8e6c528789d0b2e1eeafaf6','f75d9d38b67ae3105f02b1bba518f951b02c1020',
@@ -13,11 +13,25 @@ export function supportsLukerV5(info:{lukerVersion?:string; gitRevision?:string}
   return compareVersion(version.split(/[+-]/)[0],'2.11.0') > 0 || /^2\.11\.0(?:$|\+|-rc\.|-beta\.(?:[2-9]|\d{2,})\b)/.test(version);
 }
 
+type HostCheck = {state:'checking'|'failed'|'other'} | {state:'luker';version:string;revision:string};
+export const naiHostCheck = signal<HostCheck>({state:'checking'});
+let checkId = 0;
 export async function detectLukerNai() {
+  const id = ++checkId;
+  naiHostCheck.value = {state:'checking'};
   try {
     const res = await fetch('/version',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
-    if (res.ok) lukerNaiV5.value = supportsLukerV5(await res.json());
-  } catch { /* Unknown host keeps its existing route. */ }
+    if (!res.ok) throw Error();
+    const info = await res.json();
+    if (id !== checkId) return;
+    const version = typeof info?.lukerVersion === 'string' ? info.lukerVersion.trim().slice(0,64) : '';
+    const revision = typeof info?.gitRevision === 'string' && /^[a-f0-9]{7,40}$/i.test(info.gitRevision) ? info.gitRevision : '';
+    lukerNaiV5.value = supportsLukerV5({lukerVersion:version,gitRevision:revision});
+    naiHostCheck.value = version ? {state:'luker',version,revision:revision.slice(0,9)} : {state:'other'};
+  } catch {
+    if (id === checkId) naiHostCheck.value = {state:'failed'};
+    // A transient retry failure must not change an already verified route.
+  }
 }
 import { astraRelay, hasAstraRelay } from '../tools/studio/astraRelay';
 import { proxyLoginConflict } from './tavernProxyAuth';

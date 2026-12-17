@@ -163,3 +163,28 @@ describe('NAI 发送方式', () => {
     expect(await res.text()).toBe('iVBOR');
   });
 });
+
+it('recognizes the patched build across installation methods and distinguishes missing metadata',async()=>{
+  const {detectLukerNai,naiHostCheck,lukerNaiV5}=await import('./naiTransport');
+  const old=naiHostCheck.peek(),supported=lukerNaiV5.peek();
+  const fetcher=vi.fn();
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    for (const deploymentKind of ['docker','git','packaged','npm']) {
+      fetcher.mockResolvedValueOnce(Response.json({deploymentKind,lukerVersion:'2.11.0-beta.1',gitRevision:'f75d9d38b'}));
+      await detectLukerNai();
+      expect(lukerNaiV5.peek()).toBe(true);
+      expect(naiHostCheck.peek()).toMatchObject({state:'luker',revision:'f75d9d38b'});
+    }
+    fetcher.mockResolvedValueOnce(Response.json({lukerVersion:'2.11.0-beta.1.dev.20261217.24.gf75d9d3'}));
+    await detectLukerNai();
+    expect(lukerNaiV5.peek()).toBe(true);
+    fetcher.mockResolvedValueOnce(Response.json({lukerVersion:'2.11.0-beta.1'}));
+    await detectLukerNai();
+    expect(lukerNaiV5.peek()).toBe(false);
+    fetcher.mockRejectedValueOnce(new Error('offline'));
+    await detectLukerNai();
+    expect(naiHostCheck.peek().state).toBe('failed');
+    expect(fetcher.mock.calls.every(([url])=>url==='/version')).toBe(true);
+  } finally {naiHostCheck.value=old;lukerNaiV5.value=supported;}
+});

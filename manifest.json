@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.314.js",
-  "css": "dist/style-3.6.0-test.314.css",
+  "js": "dist/entry-3.6.0-test.315.js",
+  "css": "dist/style-3.6.0-test.315.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.314",
+  "version": "3.6.0-test.315",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "合入上游 3.6.10，优化全屏原图下载和星航台首次加载，支持粘贴 Vertex AI 服务账号 JSON，修复 TRT 轻触纯享阅读。保留测试版批量管理、悬浮球收纳、三栏美化隔离和 Luker 生图代发。"
+  "stn_whats_new": "更新星绘「NAI 发送方式」帮助，显示当前 Luker 版本、提交号和代发支持状态，补充 Docker 开发版更新、密钥设置及直连说明。"
 }

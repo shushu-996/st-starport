@@ -1,6 +1,5 @@
-import { lukerNaiV5 } from '../core/naiTransport';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { usesAstraNai, naiTransportNames, type NaiTransport } from '../core/naiTransport';
+import { detectLukerNai, naiHostCheck, lukerNaiV5, usesAstraNai, naiTransportNames, type NaiTransport } from '../core/naiTransport';
 import { updateIllustConfig } from '../tools/illust/engine';
 
 function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
@@ -8,22 +7,36 @@ function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
     disabled={mode === value} onClick={() => updateIllustConfig({ naiTransport: mode })}>
     {mode === value ? '已选用' : '使用'}「{naiTransportNames[mode]}」
   </button>;
+  const check = naiHostCheck.value;
+  const supported = check.state === 'luker' && lukerNaiV5.value;
   return <aside class="stm-nai-help" id={id} aria-label="NAI 发送方式说明">
-    <b>1. VPS 代发有什么好处？</b>
-    <p>只要 VPS 能直接访问生图站并成功代发，手机和电脑就不用开梯子也能生图。</p>
-    <b>2. 打开酒馆时，浏览器先弹出账号和密码框怎么办？</b>
-    <p>{lukerNaiV5.value ? '已识别支持 V5 的 Luker。使用酒馆已保存的 NovelAI 密钥，选「仅酒馆代发」即可使用 V5 和精准参考，保留登录弹窗。' : '尚未识别到支持 V5 的 Luker。普通生图可用酒馆原生代发，V5 和精准参考可更新 Luker 后重试，或填入密钥使用浏览器直连。'}</p>
-    <p>支持新版 Luker 代发时，V4.5 可在生图时由酒馆编码并缓存 Vibe。V5 不支持 Vibe。通用代理与弹窗登录冲突时，请保留登录保护，使用浏览器直连。</p>
-    {choose('direct')}
-    {choose('server')}
-    <details>
-      <summary>我用 TRT 或电脑本地酒馆</summary>
-      <p>推荐「仅浏览器直连」。填好密钥，用手机或电脑自己的网络生图。平时用 NAI 要开梯子，生图时也要开。</p>
-      <p>肉身在国外、可以直连 NAI 生图的玩家，也可以按上面的步骤用本地酒馆代发。</p>
+    <b>使用完整的 NAI 原生代发，请先将 Luker 更新到最新开发版。</b>
+    <p aria-live="polite">
+      {check.state === 'checking' ? '正在读取酒馆版本…' : supported
+        ? '已识别支持完整代发的 Luker。' : '暂时无法确认当前酒馆是否支持完整代发。'}
+      {check.state === 'luker' && <><br/>Luker {check.version}{check.revision && <> · 提交 <code>{check.revision}</code></>}</>}
+    </p>
+    {check.state !== 'checking' && <button type="button" class="stn-linkbtn" onClick={()=>void detectLukerNai()}>重新检测版本</button>}
+    <p>版本检测仅供参考。更新后请重启酒馆并刷新页面。Docker 用户请拉取最新 <code>:dev</code> 镜像并重建容器。</p>
+    <details open={supported}>
+      <summary>用 VPS 上的 Luker 代发</summary>
+      <ol>
+        <li>确认 VPS 能访问 NovelAI，在酒馆保存 NovelAI 密钥。</li>
+        <li>在星绘选择酒馆已保存的 NAI 连接，或使用官方地址并留空独立密钥。</li>
+        <li>选择「仅酒馆代发」。手机或电脑只需能访问酒馆。</li>
+      </ol>
+      <p><b>无需开启明文密钥或通用代理。</b>保留登录弹窗即可，<code>allowKeysExposure</code> 和 <code>enableCorsProxy</code> 均可保持关闭。</p>
+      <p>V5 Full / Curated 支持精准参考，Medium 不支持。V5 不支持 Vibe。V4.5 的精准参考和 Vibe 每次只能选一种。新 Vibe 首次编码可能扣点。</p>
+      {choose('server')}
+    </details>
+    <details open={!supported}>
+      <summary>原版酒馆、TRT 或暂时无法代发</summary>
+      <p>推荐「仅浏览器直连」。在星绘填写 NAI 密钥，确保手机或电脑能访问生图站。无需开启酒馆明文密钥。部分酒馆仍可代发普通生图。</p>
+      {choose('direct')}
     </details>
     <details>
-      <summary>我想让星绘自动选</summary>
-      <p>优先由酒馆代发。酒馆没开代发时，星绘会用本机网络生图。两种方式都想用，请在星绘填好密钥。</p>
+      <summary>自动模式什么时候会直连？</summary>
+      <p>酒馆优先。明确无法代发时，若浏览器有可用密钥且能访问生图站，星绘可自动改用直连。只在酒馆保存密钥时，浏览器未必能直连。</p>
       {choose('auto')}
     </details>
   </aside>;
