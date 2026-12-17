@@ -6501,3 +6501,13 @@ html[data-stm-surface="dark"]:not(.stn-look) .st-ps-flat-stitch-window {
 .st-ps-switch-profiles .st-ps-dialog-input { min-width:0; }
 .st-ps-switch-profiles .stm-text-btn { min-height:36px; padding-inline:5px; }
 .st-ps-flat-manage .st-ps-flat-resource .st-ps-flat-actions { flex-wrap:wrap; }
+
+/* Keep the preset name on its own line and make room for the longer action on phones. */
+@media (max-width: 480px) {
+  .st-ps-flat-manage .st-ps-flat-actions:has(> [data-action="preset-switch-profiles"]) {
+    gap: 3px;
+  }
+  .st-ps-flat-manage .st-ps-flat-actions:has(> [data-action="preset-switch-profiles"]) > .st-ps-flat-btn > i {
+    display: none;
+  }
+}

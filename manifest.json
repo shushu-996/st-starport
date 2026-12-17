@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.326.js",
-  "css": "dist/style-3.6.0-test.326.css",
+  "js": "dist/entry-3.6.0-test.327.js",
+  "css": "dist/style-3.6.0-test.327.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.326",
+  "version": "3.6.0-test.327",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "管理预设的更多菜单新增开关方案，可保存和应用多套条目开关，其他草稿保持不变。"
+  "stn_whats_new": "管理预设工具栏新增「开关方案」，可保存和应用多套条目开关。预设刷新移至「⋯」菜单。"
 }

@@ -10045,6 +10045,7 @@ async function handlePresetSwitchProfiles() {
 
 function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasDraft = true, blank = false }) {
   const preset = domain === 'preset';
+  const showProfiles = preset && isHost && hasDraft;
   const kind = preset ? 'preset' : 'wb';
   const noun = preset ? '预设' : '世界书';
   return `<div class="st-ps-flat-resource">
@@ -10052,7 +10053,9 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
     <div class="st-ps-flat-actions">
       ${renderManageAction(`add-draft-${kind}-item`, 'plus', '新条目', '', 'is-accent')}
       ${renderManageAction('import-host-resource', 'file-import', '导入', `data-expect="${domain}"`)}
-      ${renderManageAction('refresh-host-lists', 'rotate', '刷新')}
+      ${showProfiles
+        ? renderManageAction('preset-switch-profiles', 'sliders', '开关方案', state.isSavingPreset ? 'disabled' : '')
+        : renderManageAction('refresh-host-lists', 'rotate', '刷新')}
       <span class="st-ps-subbar-spacer"></span>
       <button type="button" class="st-ps-flat-btn st-ps-mobile-save-btn" data-action="execute-${kind}-stitch"
         data-manage-save data-save-mode="${blank ? 'save_as' : 'overwrite'}" ${dirty && !(preset ? state.isSavingPreset : state.isSavingWb) ? '' : 'disabled'}>
@@ -10064,8 +10067,7 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
         <span>${(preset ? state.isSavingPreset : state.isSavingWb) ? '保存中…' : '保存'}</span>
       </button>
       ${renderManagePopover('resource', `${noun}操作`, 'ellipsis', [
-        preset && isHost && hasDraft ? renderManageAction('preset-switch-profiles', 'sliders', '开关方案',
-          state.isSavingPreset ? 'disabled' : '') : '',
+        showProfiles ? renderManageAction('refresh-host-lists', 'rotate', '刷新') : '',
         renderManageAction(`download-stitched-${kind}`, 'download', `导出${noun}`, hasDraft ? '' : 'disabled', 'st-ps-mobile-only-menu-item'),
         blank ? '' : renderManageAction(`execute-${kind}-stitch`, 'copy', `另存${noun}`, `data-save-mode="save_as" data-manage-save ${dirty ? '' : 'disabled'}`, 'st-ps-mobile-only-menu-item'),
         '<hr class="st-ps-mobile-only-menu-item">',
