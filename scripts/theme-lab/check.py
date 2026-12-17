@@ -180,14 +180,18 @@ def run(args):
                         entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
                         if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
-                        if compact:
-                            entry['longCommands']=tab.locator('.stn-sheet-body, .stm-drawer-sheet, .sp-im-sheet').locator('button:is(.stn-btn-primary,.mem-primary,.stm-solid-btn,.sp-im-btn.primary,[data-stn-action=primary]):visible').evaluate_all('''els=>els.filter(e=>e.offsetWidth>Math.min(240,13*parseFloat(getComputedStyle(e).fontSize))+2).map(e=>[e.className,e.offsetWidth])''')
-                            assert not entry['longCommands'], '触屏操作按钮过宽 '+repr(entry['longCommands'])
+                        roots = '.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal,.sp-im-sheet,.stm-shop,.stn-scope,.stm-mem-root,.mem-window,.stm-api-v5-dialog,.stm-api-v5,.stm-rsp-modal,.stm-para-sheet,.stm-embedded-wardrobe,.stm-embedded-stitcher'
+                        actions = '.stn-btn,.mem-primary,.stm-solid-btn,.sp-im-btn.primary,.stm-rsp-btn.primary,.stm-rsp-more-btn,.st-pw-primary-btn,.st-ps-btn-pri,.stm-api-v5-actions>button,[data-stn-action=primary],[data-stn-action=secondary],.stm-rsp-import-options>button'
+                        exclude = '[role=tab],[role=switch],.stn-navrow,[data-stn-action=paired],[data-stn-part=paired-actions]>button,[data-stn-part=segments]>button'
+                        commands = tab.locator(f':is({roots}) button:is({actions}):not({exclude}):visible, .st-pw-hero-switch>.st-pw-current-pill:visible'
+                                               + ('' if compact else ', .stn-sheet-body button.stn-linkbtn:not([role=tab],[role=switch],.stn-navrow):visible'))
+                        entry['longCommands'] = commands.evaluate_all('''(els, compact)=>els.filter(e=>{
+                            const em = parseFloat(getComputedStyle(e).fontSize);
+                            return e.offsetWidth > (compact ? Math.min(200,12*em) : Math.min(240,13*em))+2;
+                        }).map(e=>[e.className,e.offsetWidth])''', compact)
+                        assert not entry['longCommands'], '操作按钮过宽 '+repr(entry['longCommands'])
+                        assert not tab.locator('.stm-rsp-import-list button.primary:visible').count(), '导入目标不应使用主操作按钮'
                         if not compact and args.mouse:
-                            commands=tab.locator('.stn-sheet-body button:is(.stn-btn,.stn-linkbtn,.stm-solid-btn,[data-stn-action=primary]):visible')
-                            entry['longCommands']=commands.evaluate_all('''els=>els.filter(e=>e.offsetWidth>Math.min(400,18*parseFloat(getComputedStyle(e).fontSize))+2)
-                              .map(e=>[e.className,e.offsetWidth])''')
-                            assert not entry['longCommands'], '操作按钮过宽 '+repr(entry['longCommands'])
                             if page=='voice-system':
                                 assert tab.locator('.stm-voice-audition button').evaluate('e=>e.offsetWidth<220 && e.innerText.trim()==="试听"')
                             if page=='mem-empty':

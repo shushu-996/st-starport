@@ -1,16 +1,19 @@
-/* Keep action labels compact even in a stretching flex/grid row. Navigation,
-   paired actions, switches and search fields own their layout and hit areas. */
-body.stn-shell {
-  --stn-command-limit:min(18em,400px);
-  &.stn-compact{--stn-command-limit:min(13em,240px)}
-  & :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal,.sp-im-sheet,.stm-shop)
-    button:is(.stn-btn,.stm-solid-btn,.stm-rsp-btn.primary,.sp-im-btn.primary,.st-ps-btn-pri,.mem-primary,[data-stn-action=primary]):not([role=tab],[role=switch],.stn-navrow,[data-stn-action=paired],[data-stn-part=paired-actions]>button),
+/* Only Starport commands. Portal dialogs also render outside the three-column shell. */
+body {
+  --stn-command-limit:min(13em,240px);
+  &.stn-compact{--stn-command-limit:min(12em,200px)}
+  & :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal,.sp-im-sheet,.stm-shop,
+        .stn-scope,.stm-mem-root,.mem-window,.stm-api-v5-dialog,.stm-api-v5,.stm-rsp-modal,.stm-para-sheet,.stm-embedded-wardrobe,.stm-embedded-stitcher)
+    button:is(.stn-btn,.stm-solid-btn,.stm-rsp-btn.primary,.stm-rsp-more-btn,.sp-im-btn.primary,.st-ps-btn-pri,
+        .st-pw-primary-btn,.mem-primary,[data-stn-action=primary],[data-stn-action=secondary],
+        .stm-api-v5 button.primary,.stm-api-v5-dialog button.primary,.stm-api-v5-actions>button,.stm-studio-line button.filled):not([role=tab],[role=switch],.stn-navrow,[data-stn-action=paired],[data-stn-action=choice],[data-stn-part=paired-actions]>button,[data-stn-part=segments]>button),
   &:not(.stn-compact) :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal) button.stn-linkbtn:not([role=tab],[role=switch],.stn-navrow){
-    width:fit-content!important;max-width:min(100%,var(--stn-command-limit))!important;flex:0 1 auto!important;
-    box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;line-height:1.4;
+    width:fit-content!important;max-width:min(100%,var(--stn-command-limit))!important;
+    min-width:0!important;flex:0 1 auto!important;box-sizing:border-box;
+    white-space:normal;overflow-wrap:anywhere;line-height:1.4;
     height:auto;min-height:2em;justify-self:start;align-self:center
   }
-  &.stn-compact :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.sp-im-sheet,.stm-shop)
+  &.stn-compact :is(.stn-scope,.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.sp-im-sheet,.stm-shop,.mem-window,.stm-mem-root)
     button:is(.stn-btn-primary,.stm-solid-btn,.sp-im-btn.primary,.mem-primary,[data-stn-action=primary]):not([role=tab],[role=switch]){
     min-height:max(40px,2em)!important;justify-self:center
   }

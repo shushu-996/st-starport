@@ -59,9 +59,16 @@ export function RuleImportButton({ kind, targets, disabled }: {
           onClick={() => void save()}>{busy ? '正在保存…' : '导入 ' + count + ' 条'}</button>
       </div>}>
       <div class="stm-rsp-import-list">
-        <strong>导入到</strong>
-        {targets.map(t => <button type="button" key={t.key} class={'stm-rsp-btn ' + (key === t.key ? 'primary' : 'soft')}
-          aria-pressed={key === t.key} disabled={busy} onClick={() => setKey(t.key)}>{t.label}</button>)}
+        {targets.length === 1 && target
+          ? <div class="stm-rsp-import-destination">导入到 <strong>{target.label}</strong></div>
+          : <div class="stm-rsp-import-options" role="group" aria-label="导入到">
+              <strong>导入到</strong>
+              {targets.map(t => <button type="button" key={t.key} data-stn-action="choice"
+                class={'stm-rsp-btn ' + (key === t.key ? 'accent-soft' : 'soft')}
+                aria-pressed={key === t.key} disabled={busy} onClick={() => setKey(t.key)}>
+                {key === t.key && <span aria-hidden="true">✓ </span>}{t.label}
+              </button>)}
+            </div>}
         {!target && <small>目标已切换，请重新选择。</small>}
         <p class="stm-rsp-modal-tip">追加到列表末尾，保留原有内容。新{kind}默认关闭，确认来源可信后再开启。</p>
         {rows.map((row, i) => <span key={i}>{String(kind === '正则' ? row.scriptName : row.name || '未命名脚本')}

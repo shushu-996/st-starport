@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.333.js",
-  "css": "dist/style-3.6.0-test.333.css",
+  "js": "dist/entry-3.6.0-test.336.js",
+  "css": "dist/style-3.6.0-test.336.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.333",
+  "version": "3.6.0-test.336",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复部分 Luker 更新后星绘仍无法原生代发的问题。芙芙开场白的编辑菜单原地展开，停止和发送按钮不再同时显示。优化星绘报错提示和人设列表操作。"
+  "stn_whats_new": "修复导入脚本和正则时的长条选项，收窄人设切换等操作按钮。世界书可预览注入顺序，优化预设保存速度。"
 }

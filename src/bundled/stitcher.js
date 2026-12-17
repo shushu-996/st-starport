@@ -1,4 +1,5 @@
 import { tokenPanel, mountTokenPanel, refreshTokenRows, watchEditorTokens } from './workbenchTokens';
+import { previewWorldbookOrder } from '../core/worldbookInjectionOrder';
 import { splitWorldKeys } from '../core/worldbookKeys';
 import { bindSearchInput } from '../core/searchInput';
 import { applyPresetSwitches, capturePresetSwitches, presetSwitchProfileKey } from '../core/presetSwitchProfiles';
@@ -124,6 +125,7 @@ const state = {
   manageSelectedWbUids: new Set(),
   manageLastClickedWbUid: null,
   manageBatchTargetRow: '1',
+  wbInjectionPreview: false,
   wbAutoSyncOrderOnMove: true,
   wbOrderSortDir: 'asc', // 'asc' | 'desc'
   wbSourceOrderSortDir: 'asc', // A 的浏览顺序与 B、排序管理互不影响
@@ -1410,7 +1412,7 @@ function updateStoredPresetInManagerMemory(presetName, presetObj) {
   const pm = getOpenAiPresetManager();
   if (!pm) return false;
   try {
-    const { presets, preset_names } = pm.getPresetList?.('openai') || pm.getPresetList?.() || {};
+    const { presets, preset_names } = pm.getPresetListRaw?.('openai') || pm.getPresetList?.('openai') || pm.getPresetList?.() || {};
     if (!Array.isArray(presets) || !preset_names) return false;
     let idx = -1;
     if (Array.isArray(preset_names)) {
@@ -1518,10 +1520,41 @@ async function confirmPresetApplied(name, payload, host) {
   throw new Error('已写入，但酒馆当前条目与提交内容不一致。已保留草稿，请检查当前预设。');
 }
 
+// 只覆盖正在使用的全局预设条目时，避免重新选择预设并触发整套插件切换流程。
+function captureActivePromptEdit(name, base, payload, host) {
+  const ctx = getContext();
+  const live = ctx.chatCompletionSettings;
+  const getManager = context => context.openai?.promptManager ?? context.promptManager ?? host?.promptManager;
+  const manager = getManager(ctx);
+  if (!base || getActiveOpenAiPresetName() !== name || !Array.isArray(live?.prompts)
+    || !Array.isArray(live.prompt_order) || typeof manager?.render !== 'function'
+    || typeof ctx.saveSettingsDebounced !== 'function'
+    || (manager.serviceSettings && manager.serviceSettings !== live)
+    || JSON.stringify(base.extensions) !== JSON.stringify(payload.extensions)) return null;
+
+  const revision = () => JSON.stringify([live.prompts, live.prompt_order]);
+  const before = revision();
+  return async () => {
+    const current = getContext();
+    if (getActiveOpenAiPresetName() !== name || cardPresetTarget(name)
+      || current.chatCompletionSettings !== live || getManager(current) !== manager
+      || revision() !== before) {
+      throw new Error('已写入，但酒馆当前预设或条目有变化。已保留草稿，请核对后再保存。');
+    }
+    live.prompts = deepClone(payload.prompts);
+    live.prompt_order = deepClone(payload.prompt_order);
+    current.saveSettingsDebounced();
+    await manager.render(false);
+    if (cardPresetTarget(name) || !presetApplied(name, payload)) {
+      throw new Error('已写入，酒馆当前条目尚未同步，已保留草稿。');
+    }
+  };
+}
+
 async function saveHostOpenAiPreset(
   targetName,
   presetData,
-  { switchActive = true, silentDiskAndMemoryOnly = false, expectedTarget, normalize = true } = {}
+  { switchActive = true, silentDiskAndMemoryOnly = false, expectedTarget, normalize = true, activeEditBase = null } = {}
 ) {
   const cleanName = state.hostPresetNames.includes(targetName) || targetName === getActiveOpenAiPresetName() ? targetName : sanitizeFileStem(targetName, '缝合预设');
   const payload = deepClone(presetData);
@@ -1589,9 +1622,27 @@ async function saveHostOpenAiPreset(
   }
 
   if (pm && typeof pm.savePreset === 'function') {
-    const existsAlready = Boolean(readStoredOpenAiPresetFromManager(cleanName));
-    const shouldSkipUiTrigger =
-      silentDiskAndMemoryOnly || (!switchActive && !isSameAsPrevActive && existsAlready);
+    const activate = switchActive || isSameAsPrevActive;
+    const editingActive = activeEditBase && prevSelected === cleanName;
+    const host = !silentDiskAndMemoryOnly && activate
+      ? await import(/* @vite-ignore */ '/scripts/openai.js').catch(() => null) : null;
+    assertPresetTarget(cleanName, null);
+    if (editingActive && getActiveOpenAiPresetName() !== cleanName) {
+      throw new Error('当前预设已切换，已保留草稿，请核对后再保存。');
+    }
+    const applyEdit = editingActive && captureActivePromptEdit(cleanName, activeEditBase, payload, host);
+    if (applyEdit && readStoredOpenAiPresetFromManager(cleanName)) {
+      await pm.savePreset(cleanName, payload, { skipUpdate: true });
+      if (!updateStoredPresetInManagerMemory(cleanName, payload)) {
+        throw new Error('已写入，但酒馆预设列表未同步。已保留草稿，请刷新后核对。');
+      }
+      state.loadedHostPresets.set(cleanName, deepClone(payload));
+      await applyEdit();
+      notifyHostResourcesMutated();
+      return cleanName;
+    }
+    const shouldSkipUiTrigger = silentDiskAndMemoryOnly ||
+      (!activate && Boolean(readStoredOpenAiPresetFromManager(cleanName)));
 
     if (shouldSkipUiTrigger) {
       await pm.savePreset(cleanName, payload, { skipUpdate: true });
@@ -1607,9 +1658,6 @@ async function saveHostOpenAiPreset(
       return resolvedSavedName;
     }
 
-    const activate = switchActive || isSameAsPrevActive;
-    const host = activate ? await import(/* @vite-ignore */ '/scripts/openai.js').catch(() => null) : null;
-    assertPresetTarget(cleanName, null);
     await pm.savePreset(cleanName, payload, {
       skipUpdate: false,
       select: activate,
@@ -5603,7 +5651,7 @@ function syncWbDraftOrdersFromUidOrder() {
   if (!state.wbDraft) return;
   // 排序管理里也可能移动同一草稿，不能让旧的缝合预览遮住刚刚的变更。
   state.wbDraft.previewOrderDir = null;
-  if (state.wbAutoSyncOrderOnMove) {
+  if (state.wbAutoSyncOrderOnMove && !inWbInjectionPreview()) {
     renumberWbDraftOrdersFromUidOrder({
       start: 10,
       step: 10,
@@ -5947,6 +5995,13 @@ function updateSingleWbDraftEntryOrder(uid, newOrderValue, { resortList = true }
   if (!entry) return false;
   const parsed = Number(newOrderValue);
   if (!Number.isFinite(parsed)) return false;
+  if (inWbInjectionPreview()) {
+    entry.order = Math.trunc(parsed);
+    // 保持退出预览后的数字列表有序，不用预览顺序重排原书。
+    state.wbDraft.uidOrder = sortedWbUids(state.wbDraft, state.wbOrderSortDir);
+    state.wbDraft.dirty = true;
+    return true;
+  }
   if (resortList) useWbViewForMove();
   entry.order = Math.trunc(parsed);
   if (resortList) {
@@ -9840,6 +9895,7 @@ function renderManagePopover(id, label, icon, contents, { align = 'right', upwar
 }
 
 function renderManageAction(action, icon, label, attrs = '', variant = '') {
+  if (action === 'move-draft-wb-item' && inWbInjectionPreview()) return '';
   const iconTag = ['download', 'copy', 'floppy-disk', 'rotate-left', 'list-ol', 'check', 'ban', 'folder-plus', 'expand'].includes(icon)
     ? 'span' : 'i';
   return `<button type="button" class="st-ps-flat-btn ${variant}" data-action="${action}" ${attrs}>
@@ -10698,12 +10754,31 @@ function renderDesktopManageWbRightPane({ draft, orderedItems, uidIndexMap, save
   `;
 }
 
+function inWbInjectionPreview() {
+  return state.wbInjectionPreview && state.workspaceView === 'manage'
+    && state.manageDomain === 'worldbook' && !state.manageOrganize.worldbook;
+}
+
+function inspectManagedWorldbook(draft) {
+  const rows = inspectNormalizedWorldbook(draft.data, draft.uidOrder);
+  if (!inWbInjectionPreview()) return rows;
+  const ctx = getContext();
+  const order = ctx.mainApi === 'openai' && getPrimaryOrderListFromPreset(ctx.chatCompletionSettings);
+  const note = ctx.extensionPrompts?.['2_floating_prompt'];
+  const meta = ctx.chatMetadata;
+  return previewWorldbookOrder(rows, order || DEFAULT_ORDER_IDENTIFIERS_100001.map(identifier => ({ identifier })), {
+    position: Number(meta?.note_position ?? note?.position),
+    depth: Number(meta?.note_depth ?? note?.depth ?? 4),
+    role: Number(meta?.note_role ?? note?.role ?? 0),
+  });
+}
+
 function connectTokenPanel(modal) {
   if (!modal.querySelector('.st-ps-tokens')) return;
   const world = state.manageDomain === 'worldbook';
   const draft = world ? state.wbDraft : state.presetDraft;
   if (!draft) return;
-  const rows = world ? inspectNormalizedWorldbook(draft.data, draft.uidOrder)
+  const rows = world ? inspectManagedWorldbook(draft)
     : extractPresetInspectItems(draft.data).filter(x => x.inOrder);
   mountTokenPanel(modal, draft, rows, world);
 }
@@ -11229,11 +11304,12 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
   }
 
   // 世界书单独排序管理
+  const preview = inWbInjectionPreview();
   resetWbDraftFromHost(false);
   const draft = state.wbDraft;
   const isBlankBase = state.wbTargetName === '__NEW_BLANK__';
   const orderedItems = draft
-    ? inspectNormalizedWorldbook(draft.data, draft.uidOrder)
+    ? inspectManagedWorldbook(draft)
     : [];
   const visibleItems = getFilteredManageWbItems(orderedItems);
   const uidIndexMap = new Map(orderedItems.map((it, idx) => [it.uid, idx]));
@@ -11288,13 +11364,13 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
 
             return `
               <div class="st-ps-row st-ps-manage-row ${isExpanded ? 'is-expanded' : 'is-collapsed'} ${isDesktopSelected ? 'is-desktop-selected' : ''} ${isSelected ? 'is-checked' : ''} ${isStaged ? 'is-staged' : ''} ${isJustInserted ? 'is-just-inserted' : ''}"
-                   data-drag-kind="wb"
+                   ${preview ? '' : 'data-drag-kind="wb"'}
                    data-target-wb-uid="${item.uid}">
                 <div class="st-ps-row-head" data-action="${organize ? 'toggle-manage-wb-select' : 'toggle-target-wb-expand'}" data-uid="${item.uid}">
                   ${organize ? `<input type="checkbox" class="st-ps-cb st-ps-manage-cb" ${isSelected ? 'checked' : ''} aria-label="选择条目" />
                     <span class="st-ps-drag-handle" title="按住拖动排序" aria-label="拖动排序"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>
                     <input type="number" min="1" max="${orderedItems.length}" class="st-ps-idx-input" value="${idx + 1}" data-row-jump-kind="wb" data-uid="${item.uid}" aria-label="当前第 ${idx + 1} 行，输入目标行号并回车" />`
-                    : `<span class="st-ps-drag-handle" title="按住拖动排序" aria-label="拖动排序"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>
+                    : `${preview ? '' : '<span class="st-ps-drag-handle" title="按住拖动排序" aria-label="拖动排序"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>'}
                       <span class="st-ps-flat-index">${idx + 1}</span>`}
                   <div class="st-ps-row-main">
                     <div class="st-ps-row-title-line">
@@ -11303,7 +11379,7 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
                       <span class="st-ps-row-title" title="${escapeAttr(item.title)}">${escapeHtml(item.title)}</span>
                     </div>
                     <div class="st-ps-row-meta-line">
-                      <span class="st-ps-meta-tag">${escapeHtml(posText)}</span>
+                      <span class="st-ps-meta-tag">${escapeHtml(posText)}${item.placementHint ? ' · ' + item.placementHint : ''}</span>
                       <label class="st-ps-order-chip ${item.constant ? 'is-const' : 'is-key'}" title="输入 Order 后回车归位">
                         <span>Order</span>
                         <input type="number" class="st-ps-order-input" value="${item.order}" data-order-uid="${item.uid}" aria-label="Order" />
@@ -11390,14 +11466,15 @@ function renderStandaloneManagePaneHtml({ searchOnly = false, appendFrom = 0 } =
   const historyDrawerHtml = searchOnly ? '' : renderWorldbookHistoryDrawer(batches, stagedGroups, stagedCount, isBlankBase);
 
   const toolbarHtml = `        ${organize ? '' : renderManagePopover('order',
-          `<b>Order ${state.wbOrderSortDir === 'desc' ? '降序 ↓' : '升序 ↑'}</b>${state.wbAutoSyncOrderOnMove ? '<span class="st-ps-flat-sync">同步</span>' : ''}`,
+          preview ? '<b>注入顺序</b><span class="st-ps-flat-sync">预览</span>' : `<b>Order ${state.wbOrderSortDir === 'desc' ? '降序 ↓' : '升序 ↑'}</b>${state.wbAutoSyncOrderOnMove ? '<span class="st-ps-flat-sync">同步</span>' : ''}`,
           'chevron-down', `
+            ${renderManageAction('toggle-wb-injection-preview', preview ? 'rotate-left' : 'list-ol', preview ? '退出注入预览' : '预览注入顺序')}
             ${renderManageAction('sort-wb-by-order', 'arrow-up', 'Order 升序', 'data-dir="asc"')}
             ${renderManageAction('sort-wb-by-order', 'arrow-down', 'Order 降序', 'data-dir="desc"')}
-            <hr>
+            ${preview ? '' : `<hr>
             <label class="st-ps-flat-sync-option"><input type="checkbox" class="st-ps-cb"
               ${state.wbAutoSyncOrderOnMove ? 'checked' : ''} data-change="toggle-wb-auto-sync-order" /> 移位同步 Order</label>
-            ${renderManageAction('renumber-wb-orders', 'list-ol', '一键顺排（10、20…）', draft ? '' : 'disabled')}
+            ${renderManageAction('renumber-wb-orders', 'list-ol', '一键顺排（10、20…）', draft ? '' : 'disabled')}`}
           `, { align: 'left', wide: true })}
         ${organize ? `<span class="st-ps-flat-count" aria-live="polite">已选 ${selectedCount} 项</span>` : '<span class="st-ps-subbar-spacer"></span>'}
         ${organize ? selectAllButton(visibleItems.length > 0 && visibleItems.every((item) => state.manageSelectedWbUids.has(item.uid))) : ''}
@@ -12787,12 +12864,8 @@ async function resolveFreshBasePresetBeforeSave(basePresetName, draft) {
   const cleanTarget = String(basePresetName || '').trim();
   if (!cleanTarget) return null;
 
-  syncLiveActivePresetFromHostPanel();
-
   const livePanelPreset = readLivePanelOpenAiPresetIfActive(cleanTarget);
-  if (livePanelPreset) {
-    return deepClone(livePanelPreset);
-  }
+  if (livePanelPreset) return livePanelPreset;
 
   const hydratedFresh = await hydrateHostOpenAiPresetIfNeeded(cleanTarget, {
     forceBackendRefresh: true,
@@ -12895,6 +12968,8 @@ async function commitPresetDraftSave({
 
     const savedName = await saveHostOpenAiPreset(desiredName, finalPayload, {
       switchActive: state.presetSwitchActiveAfterSave,
+      activeEditBase: saveMode === 'overwrite' && state.workspaceView === 'manage' && !submitted.targetRef
+        ? latestBase : null,
       expectedTarget: desiredName === prevBaseName ? submitted.targetRef : null,
     });
     if (!sameDraft()) return;
@@ -14609,14 +14684,26 @@ function bindModalDelegatedEvents(modal) {
       }
       return;
     }
+    if (action === 'toggle-wb-injection-preview') {
+      state.wbInjectionPreview = !state.wbInjectionPreview;
+      renderWorkbenchModal();
+      if (state.wbInjectionPreview) {
+        const ctx = getContext();
+        const current = ctx.mainApi === 'openai' && getPrimaryOrderListFromPreset(ctx.chatCompletionSettings);
+        notifyToast('info', current ? '按当前预设预览所有条目，实际发送时还要看是否触发、上下文是否放得下。'
+          : '按默认位置预览，实际顺序可能不同。');
+      }
+      return;
+    }
     if (action === 'sort-wb-by-order') {
+      state.wbInjectionPreview = false;
       const dir = actionEl.getAttribute('data-dir') === 'desc' ? 'desc' : 'asc';
       sortWbDraftByOrderDirection(dir);
       renderWorkbenchModal();
       notifyToast(
         'info',
         dir === 'asc'
-          ? '已按 Order 从小到大排列（与 AI 从上到下阅读顺序一致）'
+          ? '已按 Order 从小到大排列'
           : '已按 Order 从大到小排列'
       );
       return;
@@ -16449,6 +16536,10 @@ function bindModalDelegatedEvents(modal) {
       return;
     }
 
+    if (inWbInjectionPreview() && target.dataset.input === 'edit-draft-wb-depth') {
+      renderWorkbenchModal();
+      return;
+    }
     const changeKey = target.getAttribute('data-change');
     if (!changeKey) return;
 

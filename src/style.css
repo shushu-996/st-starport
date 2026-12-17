@@ -3831,7 +3831,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet,
     align-items: stretch;
   }
   .stm-para-ai-btn {
-    width: 100%;
+    align-self: center; width: fit-content;
   }
 }
 
@@ -7798,13 +7798,15 @@ html.stm-slider-peeking .stn-panel {
 
 .stm-fate-foot {
   display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding-top: 2px;
 }
 
 .stm-fate-btn {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9950,7 +9952,7 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
   display: grid !important; grid-template-columns: auto minmax(0, 1fr); align-items: start !important; gap: 9px !important;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-user-row > :last-child { grid-column: 1 / -1; }
-#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-switch-btn { width: 100%; margin: 0; }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-switch-btn { margin: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line { position: relative; padding-inline-end: 34px; flex-wrap: wrap; gap: 3px; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line > :is(.st-pw-detail-name,.st-pw-mono-id,.st-pw-avatar-rotation-btn) { flex-basis: 100%; min-width: 0; }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-detail-name-line > .st-pw-quiet-menu { position: absolute; inset-inline-end: 0; top: 0; }
@@ -10366,10 +10368,14 @@ html[data-stm-surface="light"]:not(.stn-look) .st-ps-group-picker-dialog :is(.st
   box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 5px 8px;
   border: 1px solid var(--pw-quiet-divider) !important;
 }
+#stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-profile-hero .st-pw-hero-switch {
+  justify-self: start; width: fit-content; max-width: min(100%, var(--stn-command-limit, 240px));
+}
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-wardrobe-dialog .st-pw-hero-switch > .st-pw-detail-switch-btn,
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-switch > .st-pw-current-pill {
-  display: flex; box-sizing: border-box; align-items: center; justify-content: center; width: 100% !important;
-  min-height: 38px; border-radius: 8px; padding: 6px; margin: 0; text-align: center; font-weight: 700;
+  display: flex; box-sizing: border-box; align-items: center; justify-content: center;
+  width: fit-content !important; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  min-height: 38px; border-radius: 8px; padding: 6px 12px; margin: 0; text-align: center; font-weight: 700;
 }
 #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-switch > .st-pw-current-pill {
   background: var(--st-pw-selected-bg); color: var(--st-pw-accent);
@@ -10784,7 +10790,7 @@ input.st-pw-themed-search:focus-visible {
       border: 1px solid var(--pw-quiet-divider); border-radius: 9px;
     }
     .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-switch > :is(.st-pw-current-pill,.st-pw-detail-switch-btn) {
-      min-height: 35px; padding: 5px 11px; white-space: nowrap; font-size: .82rem;
+      min-height: 35px; padding: 5px 11px; font-size: .82rem;
     }
     .stn-sheet #stm_pw_wardrobe_modal.stm-embedded-wardrobe .st-pw-hero-switch > .st-pw-current-pill::before {
       content: ""; display: inline-block; flex: none; width: 6px; height: 6px;
@@ -15787,8 +15793,8 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
 }
 
 .stm-rsp-more-btn {
-  margin-top: 8px;
-  width: 100%;
+  display: block; margin: 8px auto 0;
+  width: fit-content;
 }
 
 /* Portal 弹窗与可搜索限高分组弹层 */
@@ -16057,10 +16063,13 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
   gap: 8px;
   overflow-wrap: anywhere;
 }
-.stm-rsp-import-list .stm-rsp-btn {
-  text-align: left;
-  padding: 10px 12px;
-  white-space: normal;
+.stm-rsp-import-destination strong { margin-inline-start: .35em; }
+.stm-rsp-import-options {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.stm-rsp-import-options .stm-rsp-btn {
+  flex: 0 1 auto; min-width: 0; max-width: min(100%, var(--stn-command-limit, 240px));
+  white-space: normal; overflow-wrap: anywhere; text-align: center; min-height: 36px;
 }
 .stm-rsp-import-actions {
   display: flex;
