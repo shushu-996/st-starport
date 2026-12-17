@@ -1,7 +1,7 @@
 import { lukerNaiV5, usesAstraNai } from '../../core/naiTransport';
 import { buildNaiEndpointUrl, buildNaiRootUrl } from '../../core/illust';
 import { ctx, type IllustConfig } from '../../st/st';
-import { matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
+import { bindIndependentNaiKey, naiConnectionUrl, matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
 import { naiCredentialVersion, resolveSharedApi, sharedEntry, sharedUrl, vaultRef, missingShared } from './sharedApi';
 
 type NaiConfig = Pick<IllustConfig, 'naiApiRef' | 'naiApiUrl' | 'naiApiKey' | 'naiTransport'>;
@@ -50,13 +50,37 @@ export async function resolveNaiQuotaAccess<T extends NaiConfig>(cfg:T, signal:A
   return { cfg:{...cfg, naiApiKey:native ? '' : token}, assertCurrent };
 }
 
-/** Resolve per operation. Astra accepts a slot for all operations, Luker only for standard images. */
-export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, standardImage = false, signal?: AbortSignal) {
+export function canUseLukerImageKey(cfg:Pick<NaiConfig,'naiTransport'|'naiApiUrl'>) {
+  return lukerNaiV5.value && !usesAstraNai(cfg) && cfg.naiTransport !== 'direct'
+    && !!naiConnectionUrl(cfg.naiApiUrl || NAI_OFFICIAL_URL)
+    && buildNaiEndpointUrl(cfg.naiApiUrl) === buildNaiRootUrl(cfg.naiApiUrl) + '/ai/generate-image';
+}
+
+/** Quota checks and standalone Vibe encoding must never create credentials. */
+export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, nativeImage = false, signal?: AbortSignal, check?:()=>void) {
+  if (!cfg.naiApiRef && nativeImage && cfg.naiApiKey.trim() && canUseLukerImageKey(cfg)) {
+    const owner = ctx().extensionSettings;
+    const assertCurrent = () => {
+      signal?.throwIfAborted();
+      if (ctx().extensionSettings !== owner) throw Error('酒馆账号已切换，请重新选择。');
+      check?.();
+    };
+    let secretId = '';
+    try {
+      secretId = await bindIndependentNaiKey(buildNaiRootUrl(cfg.naiApiUrl),cfg.naiApiKey,assertCurrent,signal);
+    } catch (err) {
+      assertCurrent();
+      if (cfg.naiTransport !== 'auto') throw err;
+      // No generation has been submitted. Auto can still use the typed key.
+    }
+    assertCurrent();
+    return {cfg,secretId,assertCurrent};
+  }
   if (!cfg.naiApiRef) return { cfg, secretId:'', assertCurrent:()=>signal?.throwIfAborted() };
   const owner = ctx().extensionSettings;
   const revision = naiCredentialVersion(cfg.naiApiRef);
   const relay = usesAstraNai(cfg);
-  const allowId = standardImage && cfg.naiTransport !== 'direct' && supportsNaiSecretId()
+  const allowId = nativeImage && cfg.naiTransport !== 'direct' && supportsNaiSecretId()
     && buildNaiEndpointUrl(cfg.naiApiUrl) === buildNaiRootUrl(cfg.naiApiUrl) + '/ai/generate-image';
   const { entry, url, apiKey, temporary, stored } = await resolveSharedApi(cfg.naiApiRef, 'nai', relay || allowId, signal);
   if (url !== cfg.naiApiUrl) throw new Error('NAI 连接地址已变化，请重新选择后再试。');

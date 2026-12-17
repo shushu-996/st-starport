@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { looksLikeServiceAccount, validateVertexAccount, vertexAccountKey } from './vertex';
 import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { signal } from '@preact/signals';
@@ -81,6 +83,7 @@ export type NaiVaultProfile = Pick<ApiVaultEntry, 'id' | 'name' | 'url' | 'updat
 interface VaultMetadata {
   // Luker doesn't have a native NAI image profile mode. Keep these out of chat selectors.
   naiProfiles?: NaiVaultProfile[];
+  naiImageSlots?: Record<string,string>;
   modelLists?: ModelListSnapshot[];
   detachedLiveList?: ModelListSnapshot;
   profiles: Record<string, ConnectionMeta>;
@@ -415,9 +418,10 @@ export async function currentNativeNaiConnection(signal?:AbortSignal): Promise<A
   return entry;
 }
 
-async function writeNaiSecret(value: string, label: string): Promise<string> {
+async function writeNaiSecret(value: string, label: string, check?:()=>void): Promise<string> {
   const key = 'api_key_novel';
   const previous = (await getSecretState())[key]?.find(item => item.active)?.id;
+  check?.();
   const result = await secretRequest('write', { key, value, label, activate:false });
   if (!result.ok) throw new Error('酒馆未保存 NAI 密钥，请检查酒馆连接。');
   const id = String((await result.json()).id ?? '');
@@ -432,6 +436,37 @@ async function writeNaiSecret(value: string, label: string): Promise<string> {
     }
   }
   return id;
+}
+
+// An independent image key stays independent of the host's active account.
+// Bind only at generation time. The same URL and key share a slot across
+// simultaneous requests, even when the server returns masked values.
+export function bindIndependentNaiKey(url:string, value:string, assertCurrent:()=>void, signal?:AbortSignal) {
+  const owner = ctx().extensionSettings;
+  const token = value.trim();
+  const check = () => {
+    signal?.throwIfAborted();
+    if (owner !== ctx().extensionSettings) throw Error('酒馆账号已切换，请重新选择。');
+    assertCurrent();
+  };
+  return serializeMutation(async()=>{
+    check();
+    if (!token || !naiConnectionUrl(url)) throw Error('请检查 NAI 地址和密钥。');
+    // Use the same digest in HTTP WebViews without SubtleCrypto.
+    const hash = bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([url,token]))));
+    const keys = (await getSecretState(signal)).api_key_novel ?? [];
+    check();
+    const known = metadata()?.naiImageSlots?.[hash];
+    if (known && keys.some(k=>k.id===known)) return known;
+    const id = await writeNaiSecret(token,'星港 NAI',check);
+    if (owner===ctx().extensionSettings) {
+      const state = metadata(true)!;
+      (state.naiImageSlots ??= {})[hash]=id;
+      ctx().saveSettingsDebounced?.();
+    }
+    check();
+    return id;
+  });
 }
 
 async function persistNaiProfiles(owner: Any, state: VaultMetadata, next: NaiVaultProfile[]) {

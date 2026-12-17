@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "^0.32.0",
+    "@noble/hashes": "^2.0.1",
     "@preact/signals": "^2.0.0",
     "acorn": "^8.19.2",
     "dompurify": "^3.5.1",

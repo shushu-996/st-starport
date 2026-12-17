@@ -1,14 +1,15 @@
+import { canUseLukerImageKey } from '../studio/naiConnection';
 import { ctx, type IllustConfig, type VibeItem } from '../../st/st';
-import { NativeNaiUnavailable, lukerNaiV5, naiOfficial, usesAstraNai } from '../../core/naiTransport';
+import { NativeNaiUnavailable, naiOfficial } from '../../core/naiTransport';
 import { appliedVibeStrengths, clampInfoExtracted, isNaiV3Model, naiSupportsVibes, stripDataUrlPrefix, vibeModelKey, type NaiVibeData } from '../../core/vibe';
 import { uint8ToBase64 } from '../../core/illust';
 import { crc32Bytes, isPngBytes } from '../../core/xingzhuan/pngCardCodec';
 import { sharedEntry } from '../studio/sharedApi';
 
 export function lukerVibeMode(cfg:IllustConfig) {
-  return lukerNaiV5.value && cfg.naiTransport !== 'direct' && !usesAstraNai(cfg)
+  return canUseLukerImageKey(cfg)
     && naiSupportsVibes(cfg.naiModel)
-    && (cfg.naiApiRef ? !!sharedEntry(cfg.naiApiRef,'nai')?.secretId : naiOfficial(cfg) && !cfg.naiApiKey.trim());
+    && (cfg.naiApiRef ? !!sharedEntry(cfg.naiApiRef,'nai')?.secretId : naiOfficial(cfg) || !!cfg.naiApiKey.trim());
 }
 
 // Luker keys its encoding cache by image bytes and model only. Give each

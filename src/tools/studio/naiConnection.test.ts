@@ -261,3 +261,42 @@ it('uses one non-active Astra slot for quota, Vibe and images without requesting
   }
   expect(env.fetcher).not.toHaveBeenCalled();
 });
+
+describe('Luker independent image key',()=>{
+  it('binds once across parallel generations and reloads without rotating or exposing the old secret',async()=>{
+    const v=await modules();
+    (await import('../../core/naiTransport')).lukerNaiV5.value=true;
+    const cfg={...defaultIllustConfig(),naiTransport:'server' as const,naiApiKey:draft.apiKey,naiApiUrl:url};
+    await v.resolveNaiAccess(cfg,false);
+    await v.resolveNaiAccess({...cfg,naiTransport:'direct'},true);
+    expect(env.fetcher).not.toHaveBeenCalled();
+    vi.stubGlobal('crypto', {});
+    const jobs=await Promise.all([v.resolveNaiAccess(cfg,true),v.resolveNaiAccess(cfg,true)]);
+    expect(jobs.map(j=>j.secretId)).toEqual(['key-1','key-1']);
+    expect(env.secrets.api_key_novel[0]).toEqual(native);
+    expect(env.secrets.api_key_novel[1].active).toBe(false);
+    expect(JSON.stringify(env.host.extensionSettings)).not.toContain(draft.apiKey);
+    vi.resetModules();
+    env.host.extensionSettings=structuredClone(env.host.extensionSettings);
+    const reloaded=await modules();
+    (await import('../../core/naiTransport')).lukerNaiV5.value=true;
+    expect((await reloaded.resolveNaiAccess(cfg,true)).secretId).toBe('key-1');
+    expect(env.fetcher.mock.calls.filter(([p])=>p.endsWith('/write'))).toHaveLength(1);
+    expect((await reloaded.resolveNaiAccess({...cfg,naiApiKey:'different'},true)).secretId).toBe('key-2');
+    expect((await reloaded.resolveNaiAccess({...cfg,naiApiUrl:official},true)).secretId).toBe('key-3');
+    expect(env.secrets.api_key_novel[0]).toEqual(native);
+    expect(v.listNaiConnections()).toHaveLength(0);
+  });
+
+  it('leaves saved connections alone and never writes a temporary page override',async()=>{
+    const v=await modules();
+    (await import('../../core/naiTransport')).lukerNaiV5.value=true;
+    const old=await v.saveNaiConnection(draft);
+    const cfg={...defaultIllustConfig(),...v.naiBinding(old)};
+    env.fetcher.mockClear();
+    expect((await v.resolveNaiAccess(cfg,true)).secretId).toBe(old.secretId);
+    v.rememberSharedKey(old,'page-override','nai');
+    expect((await v.resolveNaiAccess(cfg,true)).secretId).toBe('');
+    expect(env.fetcher.mock.calls.some(([p])=>p.endsWith('/write')||p.endsWith('/find'))).toBe(false);
+  });
+});

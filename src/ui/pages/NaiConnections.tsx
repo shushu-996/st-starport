@@ -8,7 +8,7 @@ import {
   apiVaultEntries, currentNativeNaiConnection, deleteNaiConnection, ensureApiVaultLoaded,
   getApiDeletionBlocks, listNaiConnections, naiConnectionUrl, NAI_OFFICIAL_URL, saveNaiConnection, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
-import { naiBinding, supportsNaiSecretId } from '../../tools/studio/naiConnection';
+import { canUseLukerImageKey, naiBinding, supportsNaiSecretId } from '../../tools/studio/naiConnection';
 import { missingShared, naiCredentialVersion, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../../tools/studio/sharedApi';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
 
@@ -134,7 +134,8 @@ export function NaiConnectionLibrary({ onClose, endpoints = [] }: { onClose?:()=
       const candidate = entry ?? await currentNativeNaiConnection();
       checkEntry(candidate);
       const result = await resolveSharedApi(vaultRef(candidate),'nai',true);
-      if (!result.apiKey && !(usesAstraNai(cfg) && result.entry.secretId)) { setPanel({supplement:candidate}); return; }
+      if (!result.apiKey && !(result.entry.secretId && (usesAstraNai(cfg)
+          || canUseLukerImageKey({...cfg,naiApiUrl:result.url})))) { setPanel({supplement:candidate}); return; }
       useInPaint(candidate);
       done();
     });

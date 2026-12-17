@@ -1,6 +1,6 @@
 import { lukerStyles, lukerVibeMode, type VibeBundle } from './lukerVibe';
 import { fetchDirectApi, proxyLoginConflict } from '../../core/tavernProxyAuth';
-import { naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
+import { canUseLukerImageKey, naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
 import { lukerNaiV5, usesAstraNai, NaiImageUnconfirmed, NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNaiImage, requestNativeNai } from '../../core/naiTransport';
 import { resolveScene } from '../../core/sceneRules';
 import { BonusBatch, captureIllustrationTarget, stillOnIllustrationTarget, type BonusResult, type IllustrationTarget } from './bonusRun';
@@ -4546,9 +4546,14 @@ async function generateViaNovelAI(
   }
   const full = (hasActiveVibes && !vibeBundle?.native) || (!lukerNaiV5.peek() && (canUsePreciseRef || isNaiV5(model)));
   const version = naiCredentialVersion(cfg.naiApiRef);
-  const { cfg: connection, secretId, assertCurrent } = await resolveNaiAccess(cfg, !full, signal);
+  const { cfg: connection, secretId, assertCurrent } = await resolveNaiAccess(cfg, !full, signal, () => {
+    const current = getIllustConfig();
+    if (current.naiApiRef || current.naiApiKey !== cfg.naiApiKey || current.naiApiUrl !== cfg.naiApiUrl ||
+        current.naiTransport !== cfg.naiTransport) throw Error('NAI 连接或密钥已变更，请重新选择后再试。');
+  });
   const hasKey = Boolean(connection.naiApiKey.trim());
   const native = naiNativeGeneration(cfg, full)
+    && !(canUseLukerImageKey(cfg) && cfg.naiApiKey.trim())
     && (!(canUsePreciseRef || isNaiV5(model)) || !cfg.naiApiKey.trim());
   if (!usesAstraNai(cfg) && !native && !hasKey && !secretId) throw new Error(naiKeyHint);
   const quotaBefore = await fetchNaiSubscriptionQuota(cfg, { timeoutMs: 2500 });
