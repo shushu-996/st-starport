@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { settings, saveSettings, toast } from '../st/st';
 import { signal } from '@preact/signals';
 import type { Reply } from '../core/composer';
@@ -25,17 +25,24 @@ function hide(el:HTMLElement) {
   return ()=>{el.inert=inert;for(const [key,value,priority] of prev) el.style.setProperty(key,value,priority);};
 }
 
-type ProxyBall = {el:HTMLElement; button:HTMLElement; config:Ball; restore:()=>void; source:string; items:{key:string;label:string}[]};
+type ProxyBall = {el:HTMLElement; button:HTMLElement; config:Ball; restore:()=>void; items:{key:string;label:string}[]};
 const proxies = new Map<string,ProxyBall>();
+
+// Keep the original label intact for selector verification on reload.
+function ballName(b:Ball,el?:HTMLElement,menu?:HTMLElement|null) {
+  const label=b.label.split(/\s+·\s+/)[0].trim();
+  if(b.displayName || b.source)return b.displayName || b.source!;
+  if(!label || /^(悬浮按钮|悬浮球|fab|ball|float(?:ing)?[-_]?(ball|btn|button))$/i.test(label))
+    return (el && owner(el)) || (menu && owner(menu)) || label || '悬浮球';
+  return label;
+}
 
 function replies(b:Ball,p:ProxyBall):Reply[] {
   const menu=findMenu(p.el,b,roots);
-  const source=b.source || owner(p.el) || (menu && owner(menu)) || '';
-  p.source=source;
   if(menu)p.items=menuItems(menu).map(({key,label})=>({key,label}));
   else if(b.menu)p.items=b.menu.items;
-  const label=b.displayName || b.label;
-  const group=['悬浮球',source,label!==source && p.items.length ? label : ''].filter(Boolean).join(' · ');
+  const label=ballName(b,p.el,menu);
+  const group=p.items.length ? '悬浮球 · '+label : '悬浮球';
   const id='ball:'+b.selector;
   function live() {
     return proxies.get(b.selector)===p && p.el.isConnected && p.button.isConnected && p.config===b && available();
@@ -44,7 +51,7 @@ function replies(b:Ball,p:ProxyBall):Reply[] {
     if(live())openBall(b,p);
     else syncFloatingBalls();
   }
-  return [{id,group,label,image:ballImage(p.el),run:open},...p.items.map(({key,label})=>({
+  return [{id,group,label,image:b.icon || ballImage(p.el),run:open},...p.items.map(({key,label})=>({
     id:id+'::'+key,group,label,
     async run(){
       if(!live())return syncFloatingBalls();
@@ -126,7 +133,7 @@ export function syncFloatingBalls() {
     try { el=resolveBall(b,roots); } catch { continue; }
     if (!el)continue;
     const button=trigger(el);
-    proxies.set(b.selector,{el,button,config:b,source:'',items:[],restore:hide(button)});
+    proxies.set(b.selector,{el,button,config:b,items:[],restore:hide(button)});
   }
   const next=desired.flatMap(b=>{
     const p=proxies.get(b.selector);
@@ -143,15 +150,6 @@ export function syncFloatingBalls() {
 export function installFloatingQr() {
   observer=new MutationObserver(schedule);
   syncFloatingBalls();
-}
-
-function preview(b:Ball) {
-  const el=resolveBall(b,new Set());
-  if(!el)return <>暂不可用</>;
-  const menu=findMenu(el,b,new Set());
-  const n=menuItems(menu).length;
-  const image=ballImage(el);
-  return <>{image && <img class="stn-ball-icon" src={image} alt="" referrerPolicy="no-referrer"/>}{(owner(el) || (menu && owner(menu)) || '来源未识别')+(n?' · '+n+' 个菜单项':'')}</>;
 }
 
 export function FloatingQrSettings() {
@@ -191,48 +189,136 @@ export function FloatingQrSettings() {
     },()=>p.button.click());
   }
   const candidates=rows.filter(b=>!selected.some(s=>s.selector===b.selector));
-  const btn='stn-btn stn-btn-small';
-  return <div class="stn-ball-manager">
-    <div class="stn-composer-line">
-      <button type="button" class={btn} onClick={()=>{
-        setNotice('');
-        const list=scanBalls([]);
-        setRows(list);
-        if (!list.length) setNotice('没有发现新的悬浮球，可以试试手动捕获。');
-      }}>扫描悬浮球</button>
-      <button type="button" class={btn} onClick={()=>captureBall(b=>{
-        if(!b){setNotice('未选中可操作的悬浮按钮。跨域内容需要插件提供入口。');return;}
-        collect(b);
-      })}>手动捕获</button>
-      {!!selected.length && <button type="button" class={btn} onClick={()=>{save([]);setRows([]);}}>全部放回</button>}
+  function edit(selector:string) {
+    setNotice('');
+    setEditing(selector);
+  }
+  return <details class="stm-appearance-fold stn-card-section stn-ball-manager" data-stn-part="card">
+    <summary class="stn-card-section-head">
+      <span class="stn-card-section-top">
+        <span class="stn-card-section-title">悬浮球捕获</span>
+        <small>{selected.length ? '已收纳 '+selected.length : '扫描与管理'}</small>
+      </span>
+    </summary>
+    <section class="stm-appearance-content">
+      <div class="stn-ball-actions">
+        <button type="button" class={btn} onClick={()=>{
+          const list=scanBalls([]).filter(b=>!selected.some(s=>s.selector===b.selector));
+          setRows(list);
+          setNotice(list.length ? '' : '没有发现新的悬浮球，可以试试手动捕获。');
+        }}><i class="fa-solid fa-magnifying-glass" aria-hidden="true"/> 扫描悬浮球</button>
+        <button type="button" class={btn} onClick={()=>captureBall(b=>{
+          if(!b){setNotice('未选中可操作的悬浮按钮。跨域内容需要插件提供入口。');return;}
+          collect(b);
+        })}><i class="fa-solid fa-crosshairs" aria-hidden="true"/> 手动捕获</button>
+      </div>
+      {notice && <div class="stn-hint" role="status">{notice}</div>}
+      {!!candidates.length && <div>
+        <small>发现 {candidates.length} 个悬浮球</small>
+        {candidates.map(b=>{
+          const el=resolveBall(b,new Set());
+          const menu=el && findMenu(el,b,new Set());
+          return <div key={b.selector} class="stn-ball-row">
+            <BallIcon image={el ? ballImage(el) : undefined}/>
+            <BallTitle name={ballName(b,el ?? undefined,menu)} count={menuItems(menu).length} missing={!el}/>
+            <button type="button" class={btn} disabled={!el} onClick={()=>collect(b)}>收纳</button>
+          </div>;
+        })}
+      </div>}
+      {!!selected.length && <div>
+        <div class="stn-ball-heading">
+          <small>已收纳 · {selected.length}</small>
+          <button class="stm-text-btn" type="button" data-stn-action="text" onClick={()=>{edit('');save([]);setRows([]);}}>全部放回</button>
+        </div>
+        {selected.map(b=>{
+          const p=proxies.get(b.selector);
+          const reply=active.get('ball:'+b.selector);
+          const name=reply?.label || ballName(b);
+          const expanded=editing===b.selector;
+          return <div key={b.selector} class="stn-ball-entry">
+            <div class="stn-ball-row">
+              <BallIcon image={b.icon || reply?.image}/>
+              <BallTitle name={name} count={p?.items.length} missing={!reply}/>
+              <button type="button" class="stm-text-btn" data-stn-action="text" aria-expanded={expanded}
+                onClick={()=>edit(expanded?'':b.selector)}>{expanded?'取消':'编辑'}</button>
+            </div>
+            {expanded && <BallEditor ball={b} name={name} original={p && ballImage(p.el)}
+              save={(displayName,icon)=>{update(b,{displayName,icon,source:undefined});edit('');}}
+              link={p && !p.items.length ? ()=>link(b,p) : undefined}
+              unlink={()=>update(b,{menu:undefined})}
+              release={()=>{edit('');save(selected.filter(x=>x.selector!==b.selector));}}/>}
+          </div>;
+        })}
+      </div>}
+    </section>
+  </details>;
+}
+
+const btn='stn-btn stn-btn-small';
+function BallIcon({image}:{image?:string}) {
+  return image ? <img class="stn-ball-icon" src={image} alt="" referrerPolicy="no-referrer"/> :
+    <span class="stn-ball-icon stn-ball-placeholder"><i class="fa-regular fa-circle-dot" aria-hidden="true"/></span>;
+}
+
+function BallTitle({name,count,missing}:{name:string;count?:number;missing:boolean}) {
+  return <div class="stn-ball-title"><span title={name}>{name}</span>
+    {missing ? <small>暂不可用</small> : !!count && <small>{count} 个菜单项</small>}</div>;
+}
+
+async function readIcon(file:File) {
+  const url=URL.createObjectURL(file);
+  try {
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,128/Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    if(!ctx || !image.naturalWidth || !image.naturalHeight)throw new Error();
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/webp',0.9);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function BallEditor({ball,name,original,save,link,unlink,release}:{
+  ball:Ball;name:string;original?:string;save:(name:string|undefined,icon:string|undefined)=>void;
+  link?:(()=>void);unlink:()=>void;release:()=>void;
+}) {
+  const file=useRef<HTMLInputElement>(null);
+  const [icon,setIcon]=useState(ball.icon);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function upload(input:HTMLInputElement) {
+    const selected=input.files?.[0];
+    if(!selected)return;
+    input.value='';
+    setBusy(true);
+    setError('');
+    try {setIcon(await readIcon(selected));}
+    catch {setError('无法读取这张图片，请换一张试试。');}
+    finally {setBusy(false);}
+  }
+  return <form class="stn-ball-editor" onSubmit={e=>{
+    e.preventDefault();
+    if(busy)return;
+    const value=String(new FormData(e.currentTarget).get('displayName') || '').trim();
+    save(value===name && !ball.source ? ball.displayName : value || undefined,icon);
+  }}>
+    <label>显示名称<input class="stn-input" name="displayName" placeholder="留空恢复默认名称" defaultValue={name} maxLength={60}/></label>
+    <div class="stn-ball-upload">
+      <BallIcon image={icon || original}/>
+      <input type="file" hidden ref={file} accept="image/*" aria-label="选择图标" onChange={e=>void upload(e.currentTarget)}/>
+      <button type="button" class={btn} disabled={busy} onClick={()=>file.current?.click()}>{busy?'读取中…':icon?'更换图片':'上传图片'}</button>
+      {icon && <button type="button" class="stm-text-btn" data-stn-action="text" disabled={busy} onClick={()=>{setIcon(undefined);setError('');}}>恢复默认</button>}
     </div>
-    {notice && <div class="stn-hint" role="status">{notice}</div>}
-    {selected.map(b=>{
-      const p=proxies.get(b.selector);
-      const image=active.get('ball:'+b.selector)?.image;
-      return <div key={b.selector} class="stn-composer-row">
-        {image && <img class="stn-ball-icon" src={image} alt="" referrerPolicy="no-referrer"/>}
-        <span>{b.displayName || b.label} · {p?.source || b.source || '来源未识别'}{!active.has('ball:'+b.selector) ? ' · 暂未收纳' : p?.items.length ? ' · '+p.items.length+' 个菜单项' : ''}</span>
-        <button type="button" class={btn} onClick={()=>setEditing(editing===b.selector?'':b.selector)}>{editing===b.selector?'取消':'改名'}</button>
-        {editing===b.selector && <form onSubmit={e=>{
-          e.preventDefault();
-          const data=new FormData(e.currentTarget);
-          const name=String(data.get('displayName') || '').trim();
-          update(b,{displayName:name===b.label ? undefined : name || undefined,source:String(data.get('source') || '').trim()});
-          setEditing('');
-        }}>
-          <label>显示名称<input class="stn-input" name="displayName" placeholder={b.label} defaultValue={b.displayName || b.label} maxLength={60}/></label>
-          <label>插件来源<input class="stn-input" name="source" aria-label="插件名称" placeholder="留空恢复自动识别" defaultValue={b.source || ''} maxLength={60}/></label>
-          <button type="submit" class={btn}>保存</button>
-        </form>}
-        {b.menu ? <button type="button" class={btn} onClick={()=>update(b,{menu:undefined})}>解除菜单关联</button>
-          : p && !p.items.length && <button type="button" class={btn} onClick={()=>link(b,p)}>手动关联菜单</button>}
-        <button type="button" class={btn} onClick={()=>save(selected.filter(x=>x.selector!==b.selector))}>放回桌面</button>
-      </div>;
-    })}
-    {candidates.map(b=><div key={b.selector} class="stn-composer-row">
-      <span>{b.label} · {preview(b)}</span>
-      <button type="button" class={btn} onClick={()=>collect(b)}>收进快捷回复</button>
-    </div>)}
-  </div>;
+    {error && <span role="alert" class="stn-hint">{error}</span>}
+    <button type="submit" class="stn-btn stn-btn-primary" disabled={busy}>保存</button>
+    <div class="stn-ball-links">
+      {ball.menu ? <button type="button" class="stm-text-btn" data-stn-action="text" onClick={unlink}>解除菜单关联</button>
+        : link && <button type="button" class="stm-text-btn" data-stn-action="text" onClick={link}>手动关联菜单</button>}
+      <button type="button" class="stm-text-btn" data-stn-action="text" onClick={release}>放回桌面</button>
+    </div>
+  </form>;
 }

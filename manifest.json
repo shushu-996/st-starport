@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.321.js",
-  "css": "dist/style-3.6.0-test.321.css",
+  "js": "dist/entry-3.6.0-test.322.js",
+  "css": "dist/style-3.6.0-test.322.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.321",
+  "version": "3.6.0-test.322",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "悬浮球支持改名和显示原图标，收纳时自动识别菜单。部分菜单会在首次打开时自动关联。捕获提示跟随星港主题。"
+  "stn_whats_new": "悬浮球捕获独立折叠，点编辑即可修改名称、上传图片或恢复默认图标。"
 }

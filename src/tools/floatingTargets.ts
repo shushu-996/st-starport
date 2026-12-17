@@ -1,5 +1,5 @@
 type Root = Document | ShadowRoot;
-export type Ball = {selector:string;label:string;displayName?:string;manual?:boolean; source?:string; menu?:{selector:string; items:{key:string;label:string}[]}};
+export type Ball = {selector:string;label:string;displayName?:string;icon?:string;manual?:boolean; source?:string; menu?:{selector:string; items:{key:string;label:string}[]}};
 const excluded = '#quick-reply-rocket-button,#qr-assistant-settings,#top-bar,#send_form,dialog,[role=dialog],#stn-root,.stn-sheet,.stn-panel,[data-stn-qr-picker]';
 
 function nested(el:Element): Root | null {
