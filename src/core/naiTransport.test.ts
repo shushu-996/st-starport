@@ -188,3 +188,27 @@ it('recognizes the patched build across installation methods and distinguishes m
     expect(fetcher.mock.calls.every(([url])=>url==='/version')).toBe(true);
   } finally {naiHostCheck.value=old;lukerNaiV5.value=supported;}
 });
+
+it('prefers the installed Luker protocol over stale Docker revisions without sending a generation',async()=>{
+  const api=await import('./naiTransport');
+  const caps=await import('./lukerNaiCapabilities');
+  const old=api.naiHostCheck.peek(), supported=api.lukerNaiV5.peek();
+  const probe=vi.spyOn(caps,'readLukerNaiProtocol');
+  const fetcher=vi.fn();
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    for (const [revision,full] of [['25f208909',true],['f75d9d38b',false]] as const) {
+      fetcher.mockResolvedValueOnce(Response.json({lukerVersion:'2.11.0-beta.1',gitRevision:revision}));
+      probe.mockResolvedValueOnce(caps.classifyLukerNai(({model})=>model.includes('4-5')
+        ? {supportsStyleReference:true,maxStyleReferences:full?16:4}
+        : {supportsCharacterReference:full,supportsStyleReference:full,sharedPreciseReferenceSlots:full,maxPreciseReferences:full?16:0}));
+      const checking=api.detectLukerNai();
+      await api.waitForLukerCheck();
+      expect(api.lukerNaiV5.peek()).toBe(full);
+      expect(api.lukerCachedVibeOnly()).toBe(!full);
+      await checking;
+    }
+    expect(caps.classifyLukerNai(()=>({}))).toBe('unknown');
+    expect(fetcher.mock.calls.map(([url])=>url)).toEqual(['/version','/version']);
+  } finally {probe.mockRestore();api.naiHostCheck.value=old;api.lukerNaiV5.value=supported;}
+});

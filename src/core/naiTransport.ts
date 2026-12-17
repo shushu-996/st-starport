@@ -1,3 +1,4 @@
+import { readLukerNaiProtocol, type LukerProtocol } from './lukerNaiCapabilities';
 import { signal } from '@preact/signals';
 import { compareVersion } from './version';
 
@@ -13,17 +14,28 @@ export function supportsLukerV5(info:{lukerVersion?:string; gitRevision?:string}
   return compareVersion(version.split(/[+-]/)[0],'2.11.0') > 0 || /^2\.11\.0(?:$|\+|-rc\.|-beta\.(?:[2-9]|\d{2,})\b)/.test(version);
 }
 
-type HostCheck = {state:'checking'|'failed'|'other'} | {state:'luker';version:string;revision:string};
+type HostCheck = {state:'checking'|'failed'|'other'} | {state:'luker';version:string;revision:string;protocol?:LukerProtocol};
 export const naiHostCheck = signal<HostCheck>({state:'checking'});
 // These builds have import-vibe + secret_id, but only support imagePath references.
 export function lukerCachedVibeOnly() {
   const info=naiHostCheck.value;
-  return !lukerNaiV5.value && info.state==='luker' && /^[a-f0-9]{7,40}$/i.test(info.revision) &&
+  if (lukerNaiV5.value || info.state!=='luker') return false;
+  if (info.protocol==='cached') return true;
+  return /^[a-f0-9]{7,40}$/i.test(info.revision) &&
     ['25f2089092a4d516f1defbe6787b7c562ef77cf2','0ff428e231ce0e11388c441f1d91ab7800215c42']
       .some(hash=>hash.startsWith(info.revision.toLowerCase()));
 }
 let checkId = 0;
-export async function detectLukerNai() {
+let pendingCheck:Promise<void>|undefined;
+export function detectLukerNai() {
+  const check=runLukerCheck();
+  pendingCheck=check;
+  return check.finally(()=>{if (pendingCheck===check) pendingCheck=undefined;});
+}
+export async function waitForLukerCheck() {
+  while (pendingCheck) await pendingCheck;
+}
+async function runLukerCheck() {
   const id = ++checkId;
   naiHostCheck.value = {state:'checking'};
   try {
@@ -33,8 +45,10 @@ export async function detectLukerNai() {
     if (id !== checkId) return;
     const version = typeof info?.lukerVersion === 'string' ? info.lukerVersion.trim().slice(0,64) : '';
     const revision = typeof info?.gitRevision === 'string' && /^[a-f0-9]{7,40}$/i.test(info.gitRevision) ? info.gitRevision : '';
-    lukerNaiV5.value = supportsLukerV5({lukerVersion:version,gitRevision:revision});
-    naiHostCheck.value = version ? {state:'luker',version,revision:revision.slice(0,9)} : {state:'other'};
+    const protocol = version ? await readLukerNaiProtocol() : 'unknown';
+    if (id !== checkId) return;
+    lukerNaiV5.value = protocol==='full' || (protocol==='unknown' && supportsLukerV5({lukerVersion:version,gitRevision:revision}));
+    naiHostCheck.value = version ? {state:'luker',version,revision:revision.slice(0,9),protocol} : {state:'other'};
   } catch {
     if (id === checkId) naiHostCheck.value = {state:'failed'};
     // A transient retry failure must not change an already verified route.
@@ -91,8 +105,8 @@ export class NaiImageUnconfirmed extends IllustHttpError {
 }
 
 function proxyAdvice() {
-  if (lukerCachedVibeOnly()) return '当前 Luker 仅支持部分预编码 Vibe。请更新开发版并重建容器，或将 NAI 发送方式切换为自动。';
-  return '本次使用酒馆通用代理。请核对 Luker 版本和已保存的连接，或将 NAI 发送方式切换为自动。';
+  if (lukerCachedVibeOnly()) return '未检测到完整代发所需的接口。请更新 Luker，或将 NAI 发送方式切换为自动。';
+  return '请检查酒馆里保存的 NAI 连接，或将 NAI 发送方式切换为自动。';
 }
 
 function rejection(res: Response, text: string): string {
@@ -134,8 +148,8 @@ async function request(
     signal?.throwIfAborted();
     if (conflict) {
       if (maySwitch) return request(operation, 'direct', endpoint, init, signal, false, onRoute);
-      if (operation === '额度查询') throw new Error(conflict + '。请查看「NAI 发送方式」旁的问号。');
-      throw new Error(operation + '未发送。' + conflict + '。' + proxyAdvice());
+      const reason = conflict.includes('HTTP 登录') ? '当前酒馆的登录方式不支持这次代发。' : '暂时无法确认酒馆的登录方式。';
+      throw new Error(operation + '未发送。' + reason + proxyAdvice());
     }
   }
   onRoute?.(route);

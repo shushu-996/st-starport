@@ -1,6 +1,6 @@
 import { lukerVibeMode } from './lukerVibe';
 import { resolveNaiAccess } from '../studio/naiConnection';
-import { requestNai, usesAstraNai } from '../../core/naiTransport';
+import { requestNai, usesAstraNai, waitForLukerCheck } from '../../core/naiTransport';
 /**
  * NovelAI Vibe 氛围参考运行时存储、`/ai/encode-vibe` 编码器、`.naiv4vibe` 导入导出，
  * 以及「柏宝绘 (`baibai_image`)」与「智绘姬 (`st-chatu8`)」Vibe 库无损只读迁移。
@@ -663,6 +663,7 @@ export async function createVibeFromImageFile(
   const { imageBase64, thumbnail } = await fileToPngBase64AndThumb(file);
 
   const encodings: NaiVibeEncodings = {};
+  if (cfg.naiTransport !== 'direct' && !usesAstraNai(cfg)) await waitForLukerCheck();
   if (!isNaiV3Model(model) && !lukerVibeMode(cfg)) {
     const key = vibeModelKey(model);
     const enc = await encodeVibeViaNovelAI(cfg, imageBase64, model, infoExtracted);

@@ -19,12 +19,15 @@ function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
       <summary>用 Astra 代发</summary>
       <p>选择「自动」或「仅酒馆代发」时，Astra 会用当前连接代发生图请求。V5 不支持 Vibe，V4.5 可选精准参考或 Vibe。</p>
       {choose('server')}
-    </details> : <details open={check.state === 'luker'}>
+    </details> : <details open={check.state === 'luker' || check.state === 'failed' || value === 'server'}>
       <summary>用 Luker 代发（VPS）</summary>
       <b>使用完整的 NAI 原生代发，请先将 Luker 更新到最新开发版。</b>
       <p aria-live="polite">
-        {check.state === 'checking' ? '正在读取酒馆版本…' : supported
-          ? '已识别支持完整代发的 Luker。' : '暂时无法确认当前酒馆是否支持完整代发。'}
+        {check.state === 'checking' ? '正在读取酒馆版本…'
+          : check.state === 'failed' ? '这次检测失败，请重新检测。'
+          : supported ? '已识别支持完整代发的 Luker。'
+          : check.state === 'luker' && check.protocol === 'unknown' ? '暂时无法确认当前酒馆是否支持完整代发。'
+          : '未检测到所需接口，当前不支持完整代发。'}
         {check.state === 'luker' && <><br/>Luker {check.version}{check.revision && <> · 提交 <code>{check.revision}</code></>}</>}
       </p>
       {check.state !== 'checking' && <button type="button" class="stn-linkbtn" onClick={()=>void detectLukerNai()}>重新检测版本</button>}

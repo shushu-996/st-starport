@@ -1,7 +1,7 @@
 import { canImportCachedVibes, lukerStyles, lukerVibeMode, type VibeBundle } from './lukerVibe';
 import { fetchDirectApi, proxyLoginConflict } from '../../core/tavernProxyAuth';
 import { canUseLukerImageKey, naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
-import { lukerNaiV5, usesAstraNai, NaiImageUnconfirmed, NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNaiImage, requestNativeNai } from '../../core/naiTransport';
+import { waitForLukerCheck, lukerNaiV5, usesAstraNai, NaiImageUnconfirmed, NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNaiImage, requestNativeNai } from '../../core/naiTransport';
 import { resolveScene } from '../../core/sceneRules';
 import { BonusBatch, captureIllustrationTarget, stillOnIllustrationTarget, type BonusResult, type IllustrationTarget } from './bonusRun';
 import { bonusPlanMatches, bonusOutputMatches } from '../../core/bonusScene';
@@ -4333,7 +4333,10 @@ function preferPrecise(cfg:IllustConfig, assembled:AssembledPrompt) {
 }
 
 async function prepareVibes(cfg:IllustConfig, assembled:AssembledPrompt, signal?:AbortSignal):Promise<VibeBundle|undefined> {
-  if (cfg.backend !== 'novelai' || !naiSupportsVibes(cfg.naiModel) || preferPrecise(cfg,assembled)) return;
+  if (cfg.backend !== 'novelai') return;
+  if (cfg.naiTransport !== 'direct' && !usesAstraNai(cfg)) await waitForLukerCheck();
+  signal?.throwIfAborted();
+  if (!naiSupportsVibes(cfg.naiModel) || preferPrecise(cfg,assembled)) return;
   const vibes = activeVibeItems(cfg);
   if (!vibes.length) return;
   const dataById = new Map<string,NaiVibeData>();
@@ -4569,6 +4572,8 @@ async function generateViaNovelAI(
   signal?: AbortSignal,
 ): Promise<{ base64: string; mime: string; model: string; naiHistory: NaiGenerationRecord; naiSpend?: NaiGenerationSpend }> {
   const model = cfg.naiModel || 'nai-diffusion-4-5-full';
+  if (cfg.naiTransport !== 'direct' && !usesAstraNai(cfg)) await waitForLukerCheck();
+  signal?.throwIfAborted();
   const hasActiveVibes = Boolean(vibeBundle && vibeBundle.vibes.length > 0);
   const wantPreciseRef = Boolean(cfg.naiPreciseRefEnabled && assembled.refImages && assembled.refImages.length > 0);
   const canUsePreciseRef = wantPreciseRef && naiSupportsPreciseRef(model);
