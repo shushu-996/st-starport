@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.328.js",
-  "css": "dist/style-3.6.0-test.328.css",
+  "js": "dist/entry-3.6.0-test.329.js",
+  "css": "dist/style-3.6.0-test.329.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.328",
+  "version": "3.6.0-test.329",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星绘显示 NAI 额度查询的实际通道，失败时标明查询阶段和可用的状态码。"
+  "stn_whats_new": "兼容部分旧版 Luker 的 V4.5 预编码 Vibe 代发，明确显示通用代理未发送的原因。"
 }

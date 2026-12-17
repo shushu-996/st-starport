@@ -514,3 +514,38 @@ it('explains opaque native failures without claiming an invalid key or retrying 
   expect(engine.naiQuotaError.value).toContain('酒馆原生代发 · 酒馆只返回了失败标记');
   expect(f).toHaveBeenCalledTimes(1);
 });
+
+it('uses the old Luker V4.5 import path for a compatible cached Vibe without claiming V5 support',async()=>{
+  const {naiHostCheck,lukerNaiV5}=await import('../../core/naiTransport');
+  const {canImportCachedVibes}=await import('./lukerVibe');
+  const old=naiHostCheck.peek();
+  const {fetcher}=libraryAccount();
+  const previous=fetcher.getMockImplementation()!;
+  const model='nai-diffusion-4-5-full';
+  const imagePath='/user/images/_style_references/starport_123456789abc.png';
+  const data={image:'',encodings:{'v4-5full':{encoding:'cached',infoExtracted:1}}};
+  fetcher.mockImplementation(async(url,init)=>{
+    if(url==='/beta-cached.json')return Response.json(data);
+    if(url==='/api/novelai/import-vibe')return Response.json({models:[model],imagePath});
+    return previous(url,init);
+  });
+  settings().vibes={beta:{id:'beta',name:'test',dataPath:'/beta-cached.json',strength:0.7,hasImage:false,modelKeys:['v4-5full'],infoExtracted:1,fingerprint:'beta',updatedAt:'2026-12-18'}};
+  Object.assign(settings().illust!,{naiModel:model,naiTransport:'server',activeVibeIds:['beta']});
+  naiHostCheck.value={state:'luker',version:'2.11.0-beta.1',revision:'25f208909'};
+  try {
+    expect(lukerNaiV5.peek()).toBe(false);
+    await engine.generateRawIllustration({...sample,useActiveStyle:true});
+    expect(fetcher.mock.calls.filter(([u])=>u.startsWith('/api/novelai/')).map(([u])=>u))
+      .toEqual(['/api/novelai/import-vibe','/api/novelai/generate-image']);
+    const call=fetcher.mock.calls.find(([u])=>u.endsWith('/generate-image'))!;
+    expect(JSON.parse(String(call[1].body))).toMatchObject({secret_id:'dedicated',references:[{role:'style',imagePath}]});
+    expect(fetcher.mock.calls.some(([url])=>url.startsWith('/proxy/')||url.startsWith('https:'))).toBe(false);
+    const v=settings().vibes!.beta;
+    const cfg=engine.getIllustConfig();
+    const payloads=new Map([['beta',{...data,thumbnail:''}]]);
+    expect(canImportCachedVibes(cfg,[{...v,infoExtracted:0.5}],payloads)).toBe(false);
+    expect(canImportCachedVibes(cfg,[v,v,v,v,v],payloads)).toBe(false);
+    expect(canImportCachedVibes({...cfg,naiTransport:'direct'},[v],payloads)).toBe(false);
+    expect(canImportCachedVibes(cfg,[v],new Map())).toBe(false);
+  } finally {naiHostCheck.value=old;}
+});

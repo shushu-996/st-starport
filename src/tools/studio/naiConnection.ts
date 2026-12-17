@@ -1,4 +1,4 @@
-import { lukerNaiV5, usesAstraNai } from '../../core/naiTransport';
+import { lukerNaiV5, lukerCachedVibeOnly, usesAstraNai } from '../../core/naiTransport';
 import { buildNaiEndpointUrl, buildNaiRootUrl } from '../../core/illust';
 import { ctx, type IllustConfig } from '../../st/st';
 import { bindIndependentNaiKey, naiConnectionUrl, matchesActiveNaiSecret, NAI_OFFICIAL_URL, isLukerApiHost, verifyApiSecretBinding, type ApiVaultEntry } from './apiVault';
@@ -21,7 +21,7 @@ export function projectNaiConnection<T extends NaiConfig>(cfg: T): T {
 }
 
 export function supportsNaiSecretId(): boolean {
-  return lukerNaiV5.peek() || isLukerApiHost() || Boolean(globalThis.document?.getElementById?.('luker_update_controls')
+  return lukerNaiV5.peek() || lukerCachedVibeOnly() || isLukerApiHost() || Boolean(globalThis.document?.getElementById?.('luker_update_controls')
     || globalThis.document?.querySelector?.('script[src*="luker-toast"],link[href*="luker-"]'));
 }
 
@@ -50,15 +50,15 @@ export async function resolveNaiQuotaAccess<T extends NaiConfig>(cfg:T, signal:A
   return { cfg:{...cfg, naiApiKey:native ? '' : token}, assertCurrent };
 }
 
-export function canUseLukerImageKey(cfg:Pick<NaiConfig,'naiTransport'|'naiApiUrl'>) {
-  return lukerNaiV5.value && !usesAstraNai(cfg) && cfg.naiTransport !== 'direct'
+export function canUseLukerImageKey(cfg:Pick<NaiConfig,'naiTransport'|'naiApiUrl'>, cachedVibe=false) {
+  return (lukerNaiV5.value || (cachedVibe && lukerCachedVibeOnly())) && !usesAstraNai(cfg) && cfg.naiTransport !== 'direct'
     && !!naiConnectionUrl(cfg.naiApiUrl || NAI_OFFICIAL_URL)
     && buildNaiEndpointUrl(cfg.naiApiUrl) === buildNaiRootUrl(cfg.naiApiUrl) + '/ai/generate-image';
 }
 
 /** Quota checks and standalone Vibe encoding must never create credentials. */
-export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, nativeImage = false, signal?: AbortSignal, check?:()=>void) {
-  if (!cfg.naiApiRef && nativeImage && cfg.naiApiKey.trim() && canUseLukerImageKey(cfg)) {
+export async function resolveNaiAccess<T extends NaiConfig>(cfg: T, nativeImage: boolean | 'cachedVibe' = false, signal?: AbortSignal, check?:()=>void) {
+  if (!cfg.naiApiRef && nativeImage && cfg.naiApiKey.trim() && canUseLukerImageKey(cfg,nativeImage==='cachedVibe')) {
     const owner = ctx().extensionSettings;
     const assertCurrent = () => {
       signal?.throwIfAborted();

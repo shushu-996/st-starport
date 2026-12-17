@@ -1,13 +1,13 @@
 import { canUseLukerImageKey } from '../studio/naiConnection';
 import { ctx, type IllustConfig, type VibeItem } from '../../st/st';
-import { NativeNaiUnavailable, naiOfficial } from '../../core/naiTransport';
+import { NativeNaiUnavailable, naiOfficial, lukerCachedVibeOnly } from '../../core/naiTransport';
 import { appliedVibeStrengths, clampInfoExtracted, isNaiV3Model, naiSupportsVibes, stripDataUrlPrefix, vibeModelKey, type NaiVibeData } from '../../core/vibe';
 import { uint8ToBase64 } from '../../core/illust';
 import { crc32Bytes, isPngBytes } from '../../core/xingzhuan/pngCardCodec';
 import { sharedEntry } from '../studio/sharedApi';
 
-export function lukerVibeMode(cfg:IllustConfig) {
-  return canUseLukerImageKey(cfg)
+export function lukerVibeMode(cfg:IllustConfig, cachedVibe=false) {
+  return canUseLukerImageKey(cfg,cachedVibe)
     && naiSupportsVibes(cfg.naiModel)
     && (cfg.naiApiRef ? !!sharedEntry(cfg.naiApiRef,'nai')?.secretId : naiOfficial(cfg) || !!cfg.naiApiKey.trim());
 }
@@ -38,7 +38,19 @@ async function keyedImage(raw:string, info:number) {
   return uint8ToBase64(out);
 }
 
-export type VibeBundle = { vibes:VibeItem[]; dataById:ReadonlyMap<string,NaiVibeData>; native?:boolean };
+export function canImportCachedVibes(cfg:IllustConfig, vibes:VibeItem[], data:ReadonlyMap<string,NaiVibeData>) {
+  if (!lukerCachedVibeOnly() || !lukerVibeMode(cfg,true) || !/^nai-diffusion-4-5-(full|curated)$/.test(cfg.naiModel)
+      || vibes.length<1 || vibes.length>4) return false;
+  const key=vibeModelKey(cfg.naiModel);
+  return vibes.every(v=>{
+    const d=data.get(v.id);
+    if (!d || clampInfoExtracted(v.infoExtracted,1)!==1) return false;
+    const enc=d.encodingsByInfo?.[key+'@1.00'] ?? d.encodings[key];
+    return !!enc?.encoding && (!d.image || enc.extractionUnknown || Math.abs(enc.infoExtracted-1)<0.005);
+  });
+}
+
+export type VibeBundle = { vibes:VibeItem[]; dataById:ReadonlyMap<string,NaiVibeData>; native?:boolean; cachedOnly?:boolean };
 export async function lukerStyles(bundle:VibeBundle, model:string, normalize:boolean, signal?:AbortSignal) {
   if (!naiSupportsVibes(model) || bundle.vibes.length>16) throw Error('当前模型不支持 Vibe 或参考图超过 16 张。');
   const applied = appliedVibeStrengths(bundle.vibes,normalize);
@@ -67,6 +79,7 @@ export async function lukerStyles(bundle:VibeBundle, model:string, normalize:boo
         throw Error('Luker 未确认 Vibe 编码，请检查模型。');
       source = {imagePath:result.imagePath};
     } else {
+      if (bundle.cachedOnly) throw Error('当前 Luker 需要已编码的 Vibe，请更新开发版。');
       if (!d.image) throw Error('所选 Vibe 缺少当前模型编码和原图，请切换模型或补充原图。');
       source = {image:isNaiV3Model(model) ? stripDataUrlPrefix(d.image) : await keyedImage(d.image,informationExtracted)};
     }

@@ -15,6 +15,13 @@ export function supportsLukerV5(info:{lukerVersion?:string; gitRevision?:string}
 
 type HostCheck = {state:'checking'|'failed'|'other'} | {state:'luker';version:string;revision:string};
 export const naiHostCheck = signal<HostCheck>({state:'checking'});
+// These builds have import-vibe + secret_id, but only support imagePath references.
+export function lukerCachedVibeOnly() {
+  const info=naiHostCheck.value;
+  return !lukerNaiV5.value && info.state==='luker' && /^[a-f0-9]{7,40}$/i.test(info.revision) &&
+    ['25f2089092a4d516f1defbe6787b7c562ef77cf2','0ff428e231ce0e11388c441f1d91ab7800215c42']
+      .some(hash=>hash.startsWith(info.revision.toLowerCase()));
+}
 let checkId = 0;
 export async function detectLukerNai() {
   const id = ++checkId;
@@ -83,6 +90,11 @@ export class NaiImageUnconfirmed extends IllustHttpError {
   }
 }
 
+function proxyAdvice() {
+  if (lukerCachedVibeOnly()) return '当前 Luker 仅支持部分预编码 Vibe。请更新开发版并重建容器，或将 NAI 发送方式切换为自动。';
+  return '本次使用酒馆通用代理。请核对 Luker 版本和已保存的连接，或将 NAI 发送方式切换为自动。';
+}
+
 function rejection(res: Response, text: string): string {
   if (res.status === 404 && /(?:^CORS proxy is disabled\b|(?:^|<pre>)Cannot (?:POST|GET) \/proxy\/)/i.test(text)) {
     return '酒馆暂未开启代发';
@@ -123,7 +135,7 @@ async function request(
     if (conflict) {
       if (maySwitch) return request(operation, 'direct', endpoint, init, signal, false, onRoute);
       if (operation === '额度查询') throw new Error(conflict + '。请查看「NAI 发送方式」旁的问号。');
-      throw new Error(operation + '未发送。请查看「NAI 发送方式」旁的问号，检查酒馆设置。');
+      throw new Error(operation + '未发送。' + conflict + '。' + proxyAdvice());
     }
   }
   onRoute?.(route);
@@ -156,7 +168,7 @@ async function request(
     throw new NaiImageUnconfirmed(response.status);
   }
   const hint = reason && response.status !== 413
-    ? reason + '，请查看「NAI 发送方式」旁的问号。'
+    ? reason + '。' + (operation === '额度查询' ? '请查看「NAI 发送方式」旁的问号。' : proxyAdvice())
     : httpHint(response.status, text, operation);
   throw new IllustHttpError(operation + '未完成。' + hint, response.status,
     parseRetryHintMs(response.headers.get('retry-after'), text));

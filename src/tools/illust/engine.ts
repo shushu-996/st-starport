@@ -1,4 +1,4 @@
-import { lukerStyles, lukerVibeMode, type VibeBundle } from './lukerVibe';
+import { canImportCachedVibes, lukerStyles, lukerVibeMode, type VibeBundle } from './lukerVibe';
 import { fetchDirectApi, proxyLoginConflict } from '../../core/tavernProxyAuth';
 import { canUseLukerImageKey, naiKeyHint, projectNaiConnection, resolveNaiAccess, resolveNaiQuotaAccess } from '../studio/naiConnection';
 import { lukerNaiV5, usesAstraNai, NaiImageUnconfirmed, NativeNaiUnavailable, naiGenerationBody, naiNativeGeneration, canQueryNaiQuota, requestNai, requestNaiImage, requestNativeNai } from '../../core/naiTransport';
@@ -4336,16 +4336,25 @@ async function prepareVibes(cfg:IllustConfig, assembled:AssembledPrompt, signal?
   if (cfg.backend !== 'novelai' || !naiSupportsVibes(cfg.naiModel) || preferPrecise(cfg,assembled)) return;
   const vibes = activeVibeItems(cfg);
   if (!vibes.length) return;
-  const native = lukerVibeMode(cfg) && (!cfg.naiApiRef || !!(await resolveNaiAccess(cfg,true,signal)).secretId);
   const dataById = new Map<string,NaiVibeData>();
+  let cachedOnly = false;
+  if (!lukerVibeMode(cfg) && lukerVibeMode(cfg,true)) {
+    for (const v of vibes) {
+      signal?.throwIfAborted();
+      dataById.set(v.id,await loadVibePayload(v));
+    }
+    cachedOnly = canImportCachedVibes(cfg,vibes,dataById);
+  }
+  const native = (cachedOnly || lukerVibeMode(cfg)) && (!cfg.naiApiRef || !!(await resolveNaiAccess(cfg,true,signal)).secretId);
   for (const v of vibes) {
     signal?.throwIfAborted();
+    if (native && dataById.has(v.id)) continue;
     const data = native ? await loadVibePayload(v) : await ensureVibeEncodedForActiveModel(v,cfg,()=>{illustTick.value++;},{signal});
     dataById.set(v.id,data);
   }
   if (!native && applyVibesToNaiParameters({}, {model:cfg.naiModel,vibes,dataById}).skipped.length)
     throw Error('Vibe 缺少当前模型所需的编码或原图，请检查参考图。');
-  return {vibes,dataById,native};
+  return {vibes,dataById,native,cachedOnly:native && cachedOnly};
 }
 
 async function prepareNaiReferences(parameters:Record<string,unknown>, cfg:IllustConfig, assembled:AssembledPrompt, model:string, signal?:AbortSignal) {
@@ -4573,14 +4582,15 @@ async function generateViaNovelAI(
   }
   const full = (hasActiveVibes && !vibeBundle?.native) || (!lukerNaiV5.peek() && (canUsePreciseRef || isNaiV5(model)));
   const version = naiCredentialVersion(cfg.naiApiRef);
-  const { cfg: connection, secretId, assertCurrent } = await resolveNaiAccess(cfg, !full, signal, () => {
+  const cachedVibe = !!vibeBundle?.cachedOnly && !full;
+  const { cfg: connection, secretId, assertCurrent } = await resolveNaiAccess(cfg, cachedVibe ? 'cachedVibe' : !full, signal, () => {
     const current = getIllustConfig();
     if (current.naiApiRef || current.naiApiKey !== cfg.naiApiKey || current.naiApiUrl !== cfg.naiApiUrl ||
         current.naiTransport !== cfg.naiTransport) throw Error('NAI 连接或密钥已变更，请重新选择后再试。');
   });
   const hasKey = Boolean(connection.naiApiKey.trim());
   const native = naiNativeGeneration(cfg, full)
-    && !(canUseLukerImageKey(cfg) && cfg.naiApiKey.trim())
+    && !(canUseLukerImageKey(cfg,cachedVibe) && cfg.naiApiKey.trim())
     && (!(canUsePreciseRef || isNaiV5(model)) || !cfg.naiApiKey.trim());
   if (!usesAstraNai(cfg) && !native && !hasKey && !secretId) throw new Error(naiKeyHint);
   const quotaBefore = await fetchNaiSubscriptionQuota(cfg, { timeoutMs: 2500 });
