@@ -172,6 +172,16 @@ export function currentGroups(only?: ThKind): ThGroup[] {
 
 // ------------------------------------------------------ 某个预设 / 某张卡 ---
 
+// 提示只需数量，优先读取酒馆助手已计算的列表，避免复制脚本正文和变量。
+export function runningPresetScriptCount(name: string): number {
+  if (name === currentPreset()) {
+    const running = store('preset_scripts')?.enabled_scripts;
+    if (Array.isArray(running)) return running.length;
+  }
+  const group = presetGroup(name);
+  return countRunning(group.nodes, group.allowed);
+}
+
 /** 某个预设带的脚本（是当前预设时读酒馆助手里的最新状态）。 */
 export function presetGroup(name: string): ThGroup {
   void thTick.value;

@@ -1,4 +1,4 @@
-import { tokenPanel, mountTokenPanel, refreshTokenRows, watchEditorTokens } from './workbenchTokens';
+import { tokenPanel, cancelTokenCount, mountTokenPanel, refreshTokenRows, watchEditorTokens } from './workbenchTokens';
 import { previewWorldbookOrder } from '../core/worldbookInjectionOrder';
 import { splitWorldKeys } from '../core/worldbookKeys';
 import { bindSearchInput } from '../core/searchInput';
@@ -1292,7 +1292,7 @@ function readHostOpenAiPreset(name) {
   const liveActive = readLivePanelOpenAiPresetIfActive(target);
   if (liveActive) {
     state.loadedHostPresets.set(target, deepClone(liveActive));
-    return deepClone(liveActive);
+    return liveActive;
   }
 
   // 2) 直接从 PresetManager 内存列表读取最新已保存预设（绝不因旧缓存而读回刚导入时的初始状态）
@@ -4155,7 +4155,8 @@ function resetPresetDraftFromHost(force = false) {
     state.presetTargetFind = '';
     state.presetTargetFindIdx = 0;
   }
-  const normalized = ensureValidOpenAiPresetStructure(deepClone(hostData));
+  // readHostOpenAiPreset 已返回独立副本。
+  const normalized = ensureValidOpenAiPresetStructure(hostData);
   state.presetDraft = {
     targetRef: cardPresetTarget(targetName),
     baseName: targetName,
@@ -7568,6 +7569,9 @@ async function switchManagedPreset(name) {
     return false;
   }
   switchingManagedPreset = true;
+  const modal = document.getElementById('stm_ps_workbench_modal');
+  let label, previousLabel, timeout;
+  const domain = state.manageDomain;
   try {
     const draft = state.presetDraft;
     const current = getActiveOpenAiPresetName();
@@ -7577,16 +7581,38 @@ async function switchManagedPreset(name) {
       return false;
     }
     if (draft?.dirty && !await confirmUserAction('切换预设？', '切换会放弃当前未保存的编辑。', { okText: '放弃并切换', danger: true })) return false;
+    if (!modal?.isConnected || state.presetDraft !== draft) return false;
+    state.pickerOpenFor = '';
+    syncResourcePickerOverlay(modal);
     if (name !== current) {
+      label = modal.querySelector('.st-ps-manage-picker-slot .st-ps-trig-name');
+      previousLabel = label?.textContent;
+      if (label) label.textContent = '切换中…';
+      if (domain === 'preset') cancelTokenCount(modal);
+      const revision = draft?.dirty ? JSON.stringify(draft.data) : null;
       const host = await import(/* @vite-ignore */ '/scripts/openai.js').catch(() => null);
-      await activateChatPreset(getContext(), name, host?.getPresetApplicationPromise);
+      if (!modal.isConnected || state.presetDraft !== draft || state.workspaceView !== 'manage') return false;
+      // 仅限制面板等待时间，不重复触发切换，也不把超时当作已应用。
+      await Promise.race([
+        activateChatPreset(getContext(), name, host?.getPresetApplicationPromise),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('酒馆还没确认切换。已保留原编辑内容，请在原生面板核对当前预设。')), 15000);
+        }),
+      ]);
       notifyHostResourcesMutated();
+      if (draft?.dirty && JSON.stringify(draft.data) !== revision) {
+        notifyToast('warning', '切换期间有新修改，已保留原预设草稿。');
+        return false;
+      }
     }
-    return state.presetDraft === draft && state.workspaceView === 'manage';
+    return modal.isConnected && state.presetDraft === draft && state.workspaceView === 'manage'
+      && state.manageDomain === domain;
   } catch (err) {
     notifyToast('warning', err?.message || '预设切换失败');
     return false;
   } finally {
+    clearTimeout(timeout);
+    if (label?.isConnected && label.textContent === '切换中…') label.textContent = previousLabel;
     switchingManagedPreset = false;
   }
 }

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.338.js",
-  "css": "dist/style-3.6.0-test.338.css",
+  "js": "dist/entry-3.6.0-test.339.js",
+  "css": "dist/style-3.6.0-test.339.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.338",
+  "version": "3.6.0-test.339",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "优化双击精修、API 连接和星绘设置的保存响应，减少重复写入和无关页面刷新。"
+  "stn_whats_new": "优化管理页切换预设时的响应，减少脚本统计开销，分批统计 Token，避免预设选择框长时间遮挡。"
 }

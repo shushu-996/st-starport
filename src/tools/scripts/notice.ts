@@ -10,15 +10,14 @@ import { ctx, toast } from '../../st/st';
 import { applyingPreset } from '../env/autoapply';
 import { openGlobal } from '../../ui/views';
 import { showSeg } from '../../ui/pages/scope';
-import { countRunning, oaiPresets, presetGroup, thInstalled } from './th';
+import { oaiPresets, runningPresetScriptCount, thInstalled } from './th';
 
 const told = new Set<string>();
 
 /** 「预设带了 N 个脚本，正在运行」；没有在运行的就返回 null。说过一次后也返回 null。 */
 export function presetScriptLine(name: string): string | null {
   if (!thInstalled() || told.has(name)) return null;
-  const g = presetGroup(name);
-  const n = countRunning(g.nodes, g.allowed);
+  const n = runningPresetScriptCount(name);
   if (!n) return null;
   told.add(name);
   return `预设带了 ${n} 个脚本，正在运行`;
@@ -32,10 +31,12 @@ export function installScriptNotice(): void {
   const c = ctx();
   const ev = c.eventTypes?.OAI_PRESET_CHANGED_AFTER;
   if (!ev) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   c.eventSource.on(ev, () => {
+    clearTimeout(timer);
     if (applyingPreset.value) return; // 换卡时自动换的，那边一起说
     // 等酒馆助手读完新预设的脚本
-    setTimeout(() => {
+    timer = setTimeout(() => {
       let name = '';
       try { name = String(oaiPresets()?.getSelectedPresetName?.() ?? ''); } catch { /* ignore */ }
       if (!name) return;
