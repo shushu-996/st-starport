@@ -1,6 +1,7 @@
 import { tokenPanel, mountTokenPanel, refreshTokenRows, watchEditorTokens } from './workbenchTokens';
 import { splitWorldKeys } from '../core/worldbookKeys';
 import { bindSearchInput } from '../core/searchInput';
+import { applyPresetSwitches, capturePresetSwitches, presetSwitchProfileKey } from '../core/presetSwitchProfiles';
 import { activateChatPreset } from '../st/presetSwitch';
 import { syncWorldInfoSelectElement } from '../st/worldInfoGlobal';
 import './stitcher.css';
@@ -94,6 +95,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   showWandButton: true,
   autoCheckUpdate: true,
   lastWorkspaceView: 'stitch',
+  presetSwitchProfiles: {},
   ledger: {
     presets: {},
     worldbooks: {},
@@ -1216,13 +1218,8 @@ function readLivePanelOpenAiPresetIfActive(name) {
           ...(baseStored.extensions || {}),
           ...(liveSettings.extensions || {}),
         };
-        return ensureValidOpenAiPresetStructure(
-          deepClone({
-            ...baseStored,
-            ...liveSettings,
-            extensions: mergedExt,
-          })
-        );
+        const merged = deepClone({ ...baseStored, ...liveSettings, extensions: mergedExt });
+        return ensureValidOpenAiPresetStructure(merged);
       }
     } catch (err) {
       console.warn(`[${MODULE_ID}] pm.getPresetSettings 读取异常:`, err);
@@ -1395,6 +1392,20 @@ async function hydrateHostOpenAiPresetIfNeeded(name, { forceBackendRefresh = fal
   return readHostOpenAiPreset(target);
 }
 
+async function readPresetForSwitchProfile(name, targetRef) {
+  if (targetRef) {
+    // Do not merge a card's preset with a global preset of the same name.
+    const live = getContext().presets?.getLive?.('openai');
+    return Array.isArray(live?.prompt_order) ? deepClone(live) : null;
+  }
+  const stored = readStoredOpenAiPresetFromManager(name);
+  if (Array.isArray(stored?.prompt_order)) return stored;
+
+  const doc = await getContext().readPresetDocument?.('openai', name);
+  if (doc && Array.isArray(doc.prompt_order)) return deepClone(doc);
+  return null;
+}
+
 function updateStoredPresetInManagerMemory(presetName, presetObj) {
   const pm = getOpenAiPresetManager();
   if (!pm) return false;
@@ -1510,10 +1521,11 @@ async function confirmPresetApplied(name, payload, host) {
 async function saveHostOpenAiPreset(
   targetName,
   presetData,
-  { switchActive = true, silentDiskAndMemoryOnly = false, expectedTarget } = {}
+  { switchActive = true, silentDiskAndMemoryOnly = false, expectedTarget, normalize = true } = {}
 ) {
   const cleanName = state.hostPresetNames.includes(targetName) || targetName === getActiveOpenAiPresetName() ? targetName : sanitizeFileStem(targetName, '缝合预设');
-  const payload = ensureValidOpenAiPresetStructure(deepClone(presetData));
+  const payload = deepClone(presetData);
+  if (normalize) ensureValidOpenAiPresetStructure(payload);
   const pm = getOpenAiPresetManager();
   const prevSelected = getActiveOpenAiPresetName();
   const isSameAsPrevActive =
@@ -1590,7 +1602,7 @@ async function saveHostOpenAiPreset(
         : state.hostPresetNames.find((n) => n.toLowerCase() === cleanName.toLowerCase()) ||
           cleanName;
       state.loadedHostPresets.set(resolvedSavedName, deepClone(payload));
-      syncActiveHostPresetExtensions(resolvedSavedName);
+      if (normalize) syncActiveHostPresetExtensions(resolvedSavedName);
       notifyHostResourcesMutated();
       return resolvedSavedName;
     }
@@ -1619,7 +1631,7 @@ async function saveHostOpenAiPreset(
         }
       } catch (_e) {}
     }
-    syncActiveHostPresetExtensions(resolvedSavedName);
+    if (normalize) syncActiveHostPresetExtensions(resolvedSavedName);
     notifyHostResourcesMutated();
     return resolvedSavedName;
   }
@@ -1641,8 +1653,8 @@ async function saveHostOpenAiPreset(
   updateStoredPresetInManagerMemory(savedName, payload);
   state.loadedHostPresets.set(savedName, deepClone(payload));
   refreshHostPresetNames();
-  if (switchActive || isSameAsPrevActive) await confirmPresetApplied(savedName, payload, null);
-  syncActiveHostPresetExtensions(savedName);
+  if ((normalize || !silentDiskAndMemoryOnly) && (switchActive || isSameAsPrevActive)) await confirmPresetApplied(savedName, payload, null);
+  if (normalize) syncActiveHostPresetExtensions(savedName);
   notifyHostResourcesMutated();
   return savedName;
 }
@@ -2007,6 +2019,7 @@ async function deleteHostOpenAiPreset(targetName, { fallbackPreset = '' } = {}) 
   }
   if (!deleted) return false;
 
+  clearPresetSwitchProfiles(presetSwitchProfileKey(cleanName));
   state.loadedHostPresets.delete(cleanName);
   for (const k of [...state.loadedHostPresets.keys()]) {
     if (k.toLowerCase() === cleanName.toLowerCase()) state.loadedHostPresets.delete(k);
@@ -9834,6 +9847,202 @@ function renderManageAction(action, icon, label, attrs = '', variant = '') {
   </button>`;
 }
 
+function getPresetSwitchProfiles(key) {
+  const profiles = getSettings().presetSwitchProfiles?.[key];
+  return Array.isArray(profiles) ? profiles : [];
+}
+
+function writePresetSwitchProfiles(key, profiles) {
+  const settings = getSettings();
+  if (!settings.presetSwitchProfiles || typeof settings.presetSwitchProfiles !== 'object'
+    || Array.isArray(settings.presetSwitchProfiles)) settings.presetSwitchProfiles = {};
+  if (profiles.length) settings.presetSwitchProfiles[key] = profiles;
+  else delete settings.presetSwitchProfiles[key];
+  saveSettings();
+}
+
+function clearPresetSwitchProfiles(key) {
+  if (getPresetSwitchProfiles(key).length) writePresetSwitchProfiles(key, []);
+}
+
+function choosePresetSwitchProfile(presetName, profiles) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'st-ps-async-dialog';
+    dialog.setAttribute('aria-label', '条目开关方案');
+    const hasProfiles = profiles.length > 0;
+    dialog.classList.add('stn-scope', 'st-ps-switch-profiles');
+    dialog.innerHTML = `
+      <form method="dialog" class="st-ps-dialog-card" data-stn-part="card">
+        <div class="st-ps-switch-heading">
+          <div class="st-ps-dialog-title">条目开关方案</div>
+          <button class="stm-text-btn" data-stn-action="text" value="cancel">关闭</button>
+        </div>
+        <div class="st-ps-dialog-body">${escapeHtml(presetName)} · ${hasProfiles
+          ? '应用后立即保存条目开关，其他草稿保持不变。'
+          : '还没有方案。新建可记住当前条目开关，包括草稿中的更改。'}</div>
+        ${hasProfiles ? `
+          <select class="text_pole st-ps-dialog-input" data-stn-part="field" aria-label="选择方案">
+            ${profiles.map(p => `<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)}</option>`).join('')}
+          </select>
+          <details>
+            <summary>管理所选方案</summary>
+            <div class="st-ps-switch-management">
+              <button class="stm-text-btn" data-stn-action="text" value="rename">重命名</button>
+              <button class="stm-text-btn" data-stn-action="text" value="overwrite">覆盖更新</button>
+              <button class="stm-text-btn stn-danger" data-stn-action="text" value="delete">删除</button>
+            </div>
+          </details>` : ''}
+        <div class="st-ps-dialog-actions">
+          <button class="stn-btn stn-btn-small ${hasProfiles ? '' : 'stn-btn-primary'}" data-stn-action="${hasProfiles ? 'secondary' : 'primary'}" value="new">新建方案</button>
+          ${hasProfiles ? '<button class="stn-btn stn-btn-small stn-btn-primary" data-stn-action="primary" value="apply">应用</button>' : ''}
+        </div>
+      </form>`;
+    dialog.addEventListener('close', () => {
+      const id = dialog.querySelector('select')?.value;
+      dialog.remove();
+      resolve({ action: dialog.returnValue, id });
+    }, { once: true });
+    dialog.addEventListener('click', ev => { if (ev.target === dialog) dialog.close(); });
+    document.body.appendChild(dialog);
+    try {
+      dialog.showModal();
+    } catch {
+      dialog.remove();
+      resolve({ action: 'cancel' });
+    }
+  });
+}
+
+async function handlePresetSwitchProfiles() {
+  if (state.isSavingPreset || switchingManagedPreset) return;
+  const name = state.presetTargetName;
+  // Capture exactly what is on screen. Opening or cancelling must not mutate a draft.
+  const draft = state.presetDraft;
+  if (!name || !draft || draft.baseName !== name) return;
+  const sameTarget = () => state.presetTargetName === name && state.presetDraft === draft;
+  try {
+    const targetRef = assertPresetTarget(name, draft.targetRef);
+    if (targetRef && !targetRef.origin?.avatar) throw new Error('无法确认卡内预设的所属角色。');
+    const key = presetSwitchProfileKey(name, targetRef?.origin?.avatar);
+    const { action, id } = await choosePresetSwitchProfile(name, getPresetSwitchProfiles(key));
+    if (!sameTarget() || !action || action === 'cancel') return;
+    assertPresetTarget(name, targetRef);
+    const profiles = getPresetSwitchProfiles(key);
+    const profile = profiles.find(p => p.id === id);
+    if (action !== 'new' && !profile) return;
+
+    if (action === 'apply') {
+      if (state.isSavingPreset || switchingManagedPreset) return;
+      state.isSavingPreset = true;
+      try {
+        const ctx = getContext();
+        const active = !targetRef && getActiveOpenAiPresetName() === name;
+        // Keep saved and unsaved native settings separate. Reapplying a full active
+        // preset would overwrite unsaved sampler/connection/content edits in the host.
+        const payload = await readPresetForSwitchProfile(name, targetRef);
+        if (!sameTarget()) return;
+        assertPresetTarget(name, targetRef);
+        if (!targetRef && active !== (getActiveOpenAiPresetName() === name)) {
+          throw new Error('当前预设已切换，请重新选择方案。');
+        }
+        if (!Array.isArray(payload?.prompt_order) || !Array.isArray(payload.prompts)) {
+          throw new Error('未能读取完整预设，已取消应用。');
+        }
+        const liveSettings = ctx.chatCompletionSettings;
+        const updateLive = active && Array.isArray(liveSettings?.prompt_order);
+        const changes = applyPresetSwitches(payload, profile.switches);
+        const livePreview = updateLive ? applyPresetSwitches({ prompt_order: deepClone(liveSettings.prompt_order) }, profile.switches) : 0;
+        const draftChanges = draft.dirty
+          ? applyPresetSwitches({ prompt_order: deepClone(draft.data.prompt_order) }, profile.switches) : 0;
+        if (!changes && !livePreview && !draftChanges) {
+          notifyToast('info', '匹配的条目开关已经一致，未修改预设。');
+          return;
+        }
+        if (changes) {
+          await saveHostOpenAiPreset(name, payload, {
+            switchActive: false, expectedTarget: targetRef, normalize: false,
+            silentDiskAndMemoryOnly: !targetRef,
+          });
+        }
+        if (updateLive && getActiveOpenAiPresetName() === name && !cardPresetTarget(name)) {
+          const current = ctx.chatCompletionSettings;
+          const pmSettings = ctx.promptManager?.serviceSettings;
+          applyPresetSwitches(current, profile.switches);
+          if (pmSettings && pmSettings !== current) applyPresetSwitches(pmSettings, profile.switches);
+          await ctx.promptManager?.render?.(false);
+          ctx.saveSettingsDebounced?.();
+        }
+        if (sameTarget()) {
+          assertPresetTarget(name, targetRef);
+          if (draft.dirty) {
+            // Preserve other unsaved draft fields. Only synchronize the switches
+            // that really exist in the saved/live preset, not draft-only slots.
+            const persisted = targetRef ? payload : readHostOpenAiPreset(name);
+            const applied = capturePresetSwitches(persisted || payload);
+            for (const [bucket, switches] of Object.entries(applied)) {
+              for (const id of Object.keys(switches)) {
+                if (typeof profile.switches[bucket]?.[id] !== 'boolean') delete switches[id];
+              }
+            }
+            applyPresetSwitches(draft.data, applied);
+            applyPresetSwitches(draft.baseSnapshot, applied);
+          } else resetPresetDraftFromHost(true);
+        }
+        notifyToast('success', `已应用「${escapeHtml(profile.name)}」。`);
+      } finally {
+        state.isSavingPreset = false;
+        if (state.modalOpen) renderWorkbenchModal();
+      }
+      return;
+    }
+
+    if (action === 'new' || action === 'rename') {
+      const nextName = await promptUserInput(
+        action === 'new' ? '新建开关方案' : '重命名开关方案',
+        action === 'new' ? '记录当前预设中显示的开关状态，包括草稿里的开关。' : '',
+        action === 'rename' ? profile.name : '',
+        { placeholder: '例如：通用剧情、BG 言情、GL 剧情' }
+      );
+      if (!sameTarget() || nextName === null) return;
+      assertPresetTarget(name, targetRef);
+      const label = nextName.trim();
+      if (!label) {
+        notifyToast('warning', '请输入方案名称。');
+        return;
+      }
+      if (profiles.some(p => (action === 'new' || p.id !== id) && p.name.toLowerCase() === label.toLowerCase())) {
+        notifyToast('warning', '已有同名方案。要替换记录，请使用「覆盖更新」。');
+        return;
+      }
+      const next = action === 'new'
+        ? [...profiles, { id: generateUniquePresetIdentifier(new Set(profiles.map(p => p.id))), name: label, switches: capturePresetSwitches(draft.data) }]
+        : profiles.map(p => p.id === id ? { ...p, name: label } : p);
+      writePresetSwitchProfiles(key, next);
+      notifyToast('success', `已保存方案「${escapeHtml(label)}」。`);
+      return;
+    }
+
+    if (action === 'overwrite' || action === 'delete') {
+      const deleting = action === 'delete';
+      const ok = await confirmUserAction(
+        deleting ? '删除开关方案？' : '覆盖开关方案？',
+        deleting ? `只删除「${escapeHtml(profile.name)}」这套方案，不改当前开关。`
+          : `用当前显示的开关覆盖「${escapeHtml(profile.name)}」，包括草稿里的开关。`,
+        { okText: deleting ? '删除' : '覆盖更新', danger: deleting }
+      );
+      if (!ok || !sameTarget()) return;
+      assertPresetTarget(name, targetRef);
+      const next = deleting ? profiles.filter(p => p.id !== id)
+        : profiles.map(p => p.id === id ? { ...p, switches: capturePresetSwitches(draft.data) } : p);
+      writePresetSwitchProfiles(key, next);
+      notifyToast('success', `已${deleting ? '删除' : '更新'}方案「${escapeHtml(profile.name)}」。`);
+    }
+  } catch (err) {
+    notifyToast('error', `开关方案操作失败：${err?.message || err}`);
+  }
+}
+
 function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasDraft = true, blank = false }) {
   const preset = domain === 'preset';
   const kind = preset ? 'preset' : 'wb';
@@ -9855,6 +10064,8 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
         <span>${(preset ? state.isSavingPreset : state.isSavingWb) ? '保存中…' : '保存'}</span>
       </button>
       ${renderManagePopover('resource', `${noun}操作`, 'ellipsis', [
+        preset && isHost && hasDraft ? renderManageAction('preset-switch-profiles', 'sliders', '开关方案',
+          state.isSavingPreset ? 'disabled' : '') : '',
         renderManageAction(`download-stitched-${kind}`, 'download', `导出${noun}`, hasDraft ? '' : 'disabled', 'st-ps-mobile-only-menu-item'),
         blank ? '' : renderManageAction(`execute-${kind}-stitch`, 'copy', `另存${noun}`, `data-save-mode="save_as" data-manage-save ${dirty ? '' : 'disabled'}`, 'st-ps-mobile-only-menu-item'),
         '<hr class="st-ps-mobile-only-menu-item">',
@@ -11768,9 +11979,17 @@ async function handleRenameCurrentHostPreset() {
       : ensureValidOpenAiPresetStructure(deepClone(liveBase));
 
     const wasActive = getActiveOpenAiPresetName().toLowerCase() === oldName.toLowerCase();
+    const profileKey = cardPresetTarget(oldName) ? '' : presetSwitchProfileKey(oldName);
     const savedName = await saveHostOpenAiPreset(newName, payload, { switchActive: wasActive });
-    if (savedName.toLowerCase() !== oldName.toLowerCase()) {
-      await deleteHostOpenAiPreset(oldName, { fallbackPreset: wasActive ? savedName : '' });
+    if (savedName !== oldName) {
+      const profiles = profileKey ? getPresetSwitchProfiles(profileKey) : [];
+      const moved = savedName.toLowerCase() !== oldName.toLowerCase()
+        ? await deleteHostOpenAiPreset(oldName, { fallbackPreset: wasActive ? savedName : '' })
+        : true;
+      if (moved && profiles.length) {
+        clearPresetSwitchProfiles(profileKey);
+        writePresetSwitchProfiles(presetSwitchProfileKey(savedName), profiles);
+      }
     }
     if (state.presetSourceType === 'host' && state.presetSourceKey === oldName) {
       state.presetSourceKey = savedName;
@@ -14025,6 +14244,10 @@ function bindModalDelegatedEvents(modal) {
       return;
     }
     if (clickedPopover) closeManagePopover(modal);
+    if (action === 'preset-switch-profiles') {
+      await handlePresetSwitchProfiles();
+      return;
+    }
     if (action === 'toggle-manage-organize') {
       const domain = state.manageDomain;
       state.manageOrganize[domain] = !state.manageOrganize[domain];
