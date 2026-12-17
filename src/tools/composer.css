@@ -63,3 +63,5 @@ details.stn-ball-manager:not([open]) > summary .stn-card-section-title {
   font-size:13px; font-weight:500;
 }
 details.stn-ball-manager:not([open]) > summary::after { width:6px; height:6px; }
+.stn-ball-method > summary { color:var(--t2); cursor:pointer; padding-block:5px; }
+.stn-ball-method > select { width:100%; min-width:0; }

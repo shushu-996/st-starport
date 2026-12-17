@@ -588,7 +588,7 @@ export interface CardFaceLockPrefs {
 
 export interface StnSettings {
   shellThemePair?: { native:string; shell:string };
-  floatingQrReleased?: Pick<import('../tools/floatingTargets').Ball,'selector'|'label'|'displayName'|'icon'>[];
+  floatingQrReleased?: Pick<import('../tools/floatingTargets').Ball,'selector'|'label'|'displayName'|'icon'|'activation'>[];
   floatingQr?: import('../tools/floatingTargets').Ball[];
   composer?: import('../core/composer').ComposerPrefs;
   toastOnCardSwitch: boolean;

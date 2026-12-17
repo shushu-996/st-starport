@@ -1,3 +1,4 @@
+import { acuPet, acuMenu, petMenu } from './floatingActivation';
 import { installedExtensions } from '../st/installedExtensions';
 import { describe, locate, type Ball } from './floatingTargets';
 
@@ -46,6 +47,7 @@ export function trigger(el:HTMLElement) {
 }
 
 export function findMenu(el:HTMLElement,b:Ball,roots:Set<Root>) {
+  if(el.matches(acuPet))return petMenu(el);
   if(b.menu) {
     try { return locate(b.menu.selector,roots); } catch { return null; }
   }
@@ -81,11 +83,14 @@ export function menuItems(menu:HTMLElement|null) {
   if(!menu || menu.closest(blocked) || menu.matches('body,html,form,dialog') ||
     menu.querySelector('textarea,input[type=password],form'))return [];
   const rows:{key:string;label:string;el:HTMLElement}[]=[];
-  for(const el of menu.querySelectorAll<HTMLElement>(action)) {
+  // Never turn a confirmation or a private recall result into a shortcut.
+  const pet=menu.matches(acuMenu);
+  for(const el of menu.querySelectorAll<HTMLElement>(pet ? 'button.acu-desk-pet-menu__action[role=menuitem]' : action)) {
     const hidden=el.closest('[hidden],[aria-hidden=true]');
     if(typeof el.click!=='function' || el.querySelector(action) || el.matches(':disabled,[aria-disabled=true],a[href^="javascript:" i]') ||
       hidden && hidden!==menu && menu.contains(hidden))continue;
-    const label=(el.ariaLabel || el.title || el.textContent || '').replace(/\s+/g,' ').trim().slice(0,80);
+    const caption=pet && el.querySelector('.acu-desk-pet-menu__label')?.textContent;
+    const label=(caption || el.ariaLabel || el.title || el.textContent || '').replace(/\s+/g,' ').trim().slice(0,80);
     if(!label)continue;
     const key=JSON.stringify([el.id || el.dataset.action || '',label]);
     rows.push({key,label,el});
@@ -127,7 +132,7 @@ export function observeOpening(el:HTMLElement,b:Ball,accept:(menu:NonNullable<Ba
   const timer=window.setInterval(()=>{
     if(!el.isConnected || performance.now()-started>1200){clearInterval(timer);return;}
     const linked=findMenu(el,b,new Set());
-    const candidates=linked ? [linked] : popups().filter(node=>{
+    const candidates=linked ? [linked] : el.matches(acuPet) ? [] : popups().filter(node=>{
       if(before.has(node))return false;
       const rect=node.getBoundingClientRect();
       return rect.left<=anchor.right+100 && rect.right>=anchor.left-100 &&

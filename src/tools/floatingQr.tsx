@@ -1,3 +1,4 @@
+import { acuPet, acuMenu, stablePetPath, activateBall, closeCapturedMenu } from './floatingActivation';
 import { useRef, useState } from 'preact/hooks';
 import { settings, saveSettings, flushSettingsNow, toast } from '../st/st';
 import { signal } from '@preact/signals';
@@ -32,6 +33,7 @@ const proxies = new Map<string,ProxyBall>();
 function ballName(b:Ball,el?:HTMLElement,menu?:HTMLElement|null) {
   const label=b.label.split(/\s+·\s+/)[0].trim();
   if(b.displayName || b.source)return b.displayName || b.source!;
+  if(el?.matches(acuPet) || stablePetPath(b.selector)===acuPet)return '龙血玄黄·数据库';
   if(!label || /^(悬浮按钮|悬浮球|fab|ball|float(?:ing)?[-_]?(ball|btn|button))$/i.test(label))
     return (el && owner(el)) || (menu && owner(menu)) || label || '悬浮球';
   return label;
@@ -39,7 +41,10 @@ function ballName(b:Ball,el?:HTMLElement,menu?:HTMLElement|null) {
 
 function replies(b:Ball,p:ProxyBall):Reply[] {
   const menu=findMenu(p.el,b,roots);
-  if(menu)p.items=menuItems(menu).map(({key,label})=>({key,label}));
+  if(menu) {
+    const items=menuItems(menu).map(({key,label})=>({key,label}));
+    if(items.length || !menu.matches(acuMenu))p.items=items;
+  }
   else if(b.menu)p.items=b.menu.items;
   const label=ballName(b,p.el,menu);
   const group=p.items.length ? '悬浮球 · '+label : '悬浮球';
@@ -83,10 +88,10 @@ function openBall(b:Ball,p:ProxyBall,capturing=false) {
       settings().floatingQr=saved.map(entry=>entry===b ? {...b,menu} : entry);
       saveSettings();
       syncFloatingBalls();
-      if(capturing && p.button.getAttribute('aria-expanded')==='true')p.button.click();
+      if(capturing)closeCapturedMenu(p.button,b.activation);
     });
   }
-  p.button.click();
+  activateBall(p.button,b.activation);
 }
 
 export function syncFloatingBalls() {
@@ -154,11 +159,11 @@ export function installFloatingQr() {
 
 // Released entries keep only personal appearance, never a live menu or an instruction to hide.
 function sameBall(a:Ball,b:Ball) {
-  return a.selector===b.selector && (!a.selector.includes(':nth-of-type') || a.label===b.label);
+  return stablePetPath(a.selector)===stablePetPath(b.selector) && (!a.selector.includes(':nth-of-type') || a.label===b.label);
 }
 function rememberedBall(b:Ball) {
   const saved=settings().floatingQrReleased?.find(x=>sameBall(x,b));
-  return saved ? {...b,displayName:saved.displayName,icon:saved.icon} : b;
+  return saved ? {...b,displayName:saved.displayName,icon:saved.icon,activation:saved.activation} : b;
 }
 
 export function FloatingQrSettings() {
@@ -170,8 +175,8 @@ export function FloatingQrSettings() {
   function release(targets:Ball[]) {
     const prefs=settings();
     const kept=(prefs.floatingQrReleased ?? []).filter(old=>!targets.some(b=>sameBall(old,b)));
-    for(const {selector,label,displayName,source,icon} of targets) {
-      if(displayName || source || icon)kept.push({selector,label,displayName:displayName || source,icon});
+    for(const {selector,label,displayName,source,icon,activation} of targets) {
+      if(displayName || source || icon || activation)kept.push({selector,label,displayName:displayName || source,icon,activation});
     }
     prefs.floatingQrReleased=kept;
     edit('');
@@ -206,11 +211,15 @@ export function FloatingQrSettings() {
     save((settings().floatingQr ?? []).map(entry=>entry.selector===b.selector ? {...entry,...patch} : entry));
   }
   function link(b:Ball,p:ProxyBall) {
+    if(p.button.matches(acuPet)){
+      openBall(b,p,true);
+      return;
+    }
     pickElement('点选菜单中的一项（不会执行）',el=>{
       const menu=pickedMenu(el,p.el);
       if(!menu || proxies.get(b.selector)!==p)return setNotice('没有识别到菜单，请点选菜单内的按钮。');
       update(b,{menu});
-    },()=>p.button.click());
+    },()=>activateBall(p.button,b.activation));
   }
   const candidates=rows.filter(b=>!selected.some(s=>s.selector===b.selector));
   function edit(selector:string) {
@@ -268,7 +277,7 @@ export function FloatingQrSettings() {
                 onClick={()=>edit(expanded?'':b.selector)}>{expanded?'取消':'编辑'}</button>
             </div>
             {expanded && <BallEditor ball={b} name={name} original={p && ballImage(p.el)}
-              save={(displayName,icon)=>{update(b,{displayName,icon,source:undefined});edit('');}}
+              save={(displayName,icon,activation)=>{update(b,{displayName,icon,activation,source:undefined});edit('');}}
               link={p && !p.items.length ? ()=>link(b,p) : undefined}
               unlink={()=>update(b,{menu:undefined})}
               release={()=>release([b])}/>}
@@ -308,11 +317,12 @@ async function readIcon(file:File) {
 }
 
 function BallEditor({ball,name,original,save,link,unlink,release}:{
-  ball:Ball;name:string;original?:string;save:(name:string|undefined,icon:string|undefined)=>void;
+  ball:Ball;name:string;original?:string;save:(name:string|undefined,icon:string|undefined,activation:Ball['activation'])=>void;
   link?:(()=>void);unlink:()=>void;release:()=>void;
 }) {
   const file=useRef<HTMLInputElement>(null);
   const [icon,setIcon]=useState(ball.icon);
+  const [method,setMethod]=useState(ball.activation || 'auto');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   async function upload(input:HTMLInputElement) {
@@ -328,10 +338,21 @@ function BallEditor({ball,name,original,save,link,unlink,release}:{
   return <form class="stn-ball-editor" onSubmit={e=>{
     e.preventDefault();
     if(busy)return;
-    const value=String(new FormData(e.currentTarget).get('displayName') || '').trim();
-    save(value===name && !ball.source ? ball.displayName : value || undefined,icon);
+    const data=new FormData(e.currentTarget);
+    const value=String(data.get('displayName') || '').trim();
+    const mode=data.get('activation');
+    save(value===name && !ball.source ? ball.displayName : value || undefined,icon,mode==='click' || mode==='enter' || mode==='pointer' ? mode : undefined);
   }}>
     <label>显示名称<input class="stn-input" data-stn-part="field" name="displayName" placeholder="留空恢复默认名称" defaultValue={name} maxLength={60}/></label>
+    <details class="stn-ball-method">
+      <summary>打开方式 · {{click:'普通点击',enter:'回车键',pointer:'按下并松开',auto:'自动'}[method]}</summary>
+      <select aria-label="打开方式" name="activation" class="stn-select" data-stn-part="field" value={method} onChange={e=>setMethod(e.currentTarget.value as typeof method)}>
+        <option value="auto">自动识别</option>
+        <option value="click">普通点击</option>
+        <option value="enter">回车键</option>
+        <option value="pointer">按下并松开</option>
+      </select>
+    </details>
     <div class="stn-ball-upload">
       <BallIcon image={icon || original}/>
       <input type="file" hidden ref={file} accept="image/*" aria-label="选择图标" onChange={e=>void upload(e.currentTarget)}/>

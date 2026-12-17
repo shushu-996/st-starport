@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.324.js",
-  "css": "dist/style-3.6.0-test.324.css",
+  "js": "dist/entry-3.6.0-test.325.js",
+  "css": "dist/style-3.6.0-test.325.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.324",
+  "version": "3.6.0-test.325",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "悬浮球捕获收起时只占一行。放回桌面后再收纳，会记住自定义名称和图片。编辑区改用紧凑的保存按钮。"
+  "stn_whats_new": "修复龙血玄黄数据库桌宠收纳后打不开菜单的问题，其他悬浮球可在编辑里选择打开方式。"
 }
