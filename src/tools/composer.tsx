@@ -169,7 +169,7 @@ function Composer({ initial }: { initial: Tab }) {
             <div class="stn-composer-grid">{rows.map(r => {
               const star = p.favorites.includes(r.id);
               return <div key={r.id}>
-                <button class={btn} onClick={() => void run(r)}>{r.label}</button>
+                <button class={btn} onClick={() => void run(r)}>{r.image && <img class="stn-ball-icon" src={r.image} alt="" referrerPolicy="no-referrer"/>}{r.label}</button>
                 <button class="stm-api-v5-icon-button" data-stn-part="icon" aria-label={(star ? '取消收藏' : '收藏') + r.label}
                  aria-pressed={star} onClick={() => toggle(p.favorites, r.id)}>{star ? '★' : '☆'}</button>
               </div>;

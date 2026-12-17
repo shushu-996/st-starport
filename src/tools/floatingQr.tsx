@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { settings, saveSettings, toast } from '../st/st';
 import { signal } from '@preact/signals';
 import type { Reply } from '../core/composer';
-import { findMenu, menuItems, owner, pickedMenu, trigger } from './floatingMenus';
+import { ballImage, observeOpening, findMenu, menuItems, owner, pickedMenu, trigger } from './floatingMenus';
 import { pickElement, scanBalls, captureBall, resolveBall, type Ball } from './floatingTargets';
 
 let watching = false;
@@ -34,16 +34,17 @@ function replies(b:Ball,p:ProxyBall):Reply[] {
   p.source=source;
   if(menu)p.items=menuItems(menu).map(({key,label})=>({key,label}));
   else if(b.menu)p.items=b.menu.items;
-  const group=['悬浮球',source,b.label!==source && p.items.length ? b.label : ''].filter(Boolean).join(' · ');
+  const label=b.displayName || b.label;
+  const group=['悬浮球',source,label!==source && p.items.length ? label : ''].filter(Boolean).join(' · ');
   const id='ball:'+b.selector;
   function live() {
     return proxies.get(b.selector)===p && p.el.isConnected && p.button.isConnected && p.config===b && available();
   }
   function open() {
-    if(live())p.button.click();
+    if(live())openBall(b,p);
     else syncFloatingBalls();
   }
-  return [{id,group,label:b.label,run:open},...p.items.map(({key,label})=>({
+  return [{id,group,label,image:ballImage(p.el),run:open},...p.items.map(({key,label})=>({
     id:id+'::'+key,group,label,
     async run(){
       if(!live())return syncFloatingBalls();
@@ -62,6 +63,23 @@ function replies(b:Ball,p:ProxyBall):Reply[] {
       else toast('info','菜单已变化，请重新打开悬浮球确认。');
     },
   }))];
+}
+
+let cancelOpening:(()=>void)|undefined;
+function openBall(b:Ball,p:ProxyBall,capturing=false) {
+  cancelOpening?.();
+  cancelOpening=undefined;
+  if(!b.menu && !p.items.length) {
+    cancelOpening=observeOpening(p.el,b,menu=>{
+      const saved=settings().floatingQr ?? [];
+      if(proxies.get(b.selector)!==p || !saved.includes(b) || !p.button.isConnected)return;
+      settings().floatingQr=saved.map(entry=>entry===b ? {...b,menu} : entry);
+      saveSettings();
+      syncFloatingBalls();
+      if(capturing && p.button.getAttribute('aria-expanded')==='true')p.button.click();
+    });
+  }
+  p.button.click();
 }
 
 export function syncFloatingBalls() {
@@ -115,7 +133,7 @@ export function syncFloatingBalls() {
     return p ? replies(b,p) : [];
   });
   const prev=floatingReplies.peek();
-  if(changed || prev.length!==next.length || next.some((r,i)=>r.id!==prev[i].id || r.label!==prev[i].label || r.group!==prev[i].group))floatingReplies.value=next;
+  if(changed || prev.length!==next.length || next.some((r,i)=>r.id!==prev[i].id || r.label!==prev[i].label || r.group!==prev[i].group || r.image!==prev[i].image))floatingReplies.value=next;
   if (observer && watching) for(const root of roots) {
     observer.observe(root,{childList:true,subtree:true});
     root.addEventListener('load',schedule,true);
@@ -129,30 +147,37 @@ export function installFloatingQr() {
 
 function preview(b:Ball) {
   const el=resolveBall(b,new Set());
-  if(!el)return '暂不可用';
+  if(!el)return <>暂不可用</>;
   const menu=findMenu(el,b,new Set());
   const n=menuItems(menu).length;
-  return (owner(el) || (menu && owner(menu)) || '来源未识别')+(n?' · '+n+' 个菜单项':'');
+  const image=ballImage(el);
+  return <>{image && <img class="stn-ball-icon" src={image} alt="" referrerPolicy="no-referrer"/>}{(owner(el) || (menu && owner(menu)) || '来源未识别')+(n?' · '+n+' 个菜单项':'')}</>;
 }
 
 export function FloatingQrSettings() {
   const [rows,setRows] = useState<Ball[]>([]);
+  const [notice,setNotice]=useState('');
   const [editing,setEditing] = useState('');
   const selected=settings().floatingQr ?? [];
-  const active = new Set(floatingReplies.value.map(r=>r.id));
+  const active = new Map(floatingReplies.value.map(r=>[r.id,r]));
   function save(next:Ball[]){
+    setNotice('');
     settings().floatingQr=next;
     setRows(old=>[...old]);
     syncFloatingBalls();
     saveSettings();
   }
   function collect(b:Ball){
-    if(!available()){toast('info','请先启用星港的输入与快捷回复键盘。');return;}
+    if(!available()){setNotice('请先启用星港的输入与快捷回复键盘。');return;}
     const prior=settings().floatingQr ?? [];
     save([...prior.filter(s=>s.selector!==b.selector),b]);
-    if(!proxies.has(b.selector)) {
+    const p=proxies.get(b.selector);
+    if(!p) {
       save(prior);
-      toast('info','按钮已变化，请重新扫描。');
+      setNotice('按钮已变化，请重新扫描。');
+    } else if(!p.items.length && p.button.matches('[aria-haspopup="menu"][aria-expanded="false"],[aria-haspopup="true"][aria-expanded="false"]') &&
+      !p.button.matches('a,[type=submit],:disabled') && !p.button.closest('form')) {
+      openBall(b,p,true);
     }
   }
   function update(b:Ball,patch:Partial<Ball>) {
@@ -161,7 +186,7 @@ export function FloatingQrSettings() {
   function link(b:Ball,p:ProxyBall) {
     pickElement('点选菜单中的一项（不会执行）',el=>{
       const menu=pickedMenu(el,p.el);
-      if(!menu || proxies.get(b.selector)!==p)return toast('info','没有识别到菜单，请点选菜单内的按钮。');
+      if(!menu || proxies.get(b.selector)!==p)return setNotice('没有识别到菜单，请点选菜单内的按钮。');
       update(b,{menu});
     },()=>p.button.click());
   }
@@ -170,31 +195,38 @@ export function FloatingQrSettings() {
   return <div class="stn-ball-manager">
     <div class="stn-composer-line">
       <button type="button" class={btn} onClick={()=>{
+        setNotice('');
         const list=scanBalls([]);
         setRows(list);
-        if (!list.length) toast('info','没有发现新的悬浮球，可以试试手动捕获。');
+        if (!list.length) setNotice('没有发现新的悬浮球，可以试试手动捕获。');
       }}>扫描悬浮球</button>
       <button type="button" class={btn} onClick={()=>captureBall(b=>{
-        if(!b){toast('info','未选中可操作的悬浮按钮。跨域内容需要插件提供入口。');return;}
+        if(!b){setNotice('未选中可操作的悬浮按钮。跨域内容需要插件提供入口。');return;}
         collect(b);
       })}>手动捕获</button>
       {!!selected.length && <button type="button" class={btn} onClick={()=>{save([]);setRows([]);}}>全部放回</button>}
     </div>
+    {notice && <div class="stn-hint" role="status">{notice}</div>}
     {selected.map(b=>{
       const p=proxies.get(b.selector);
+      const image=active.get('ball:'+b.selector)?.image;
       return <div key={b.selector} class="stn-composer-row">
-        <span>{b.label} · {p?.source || b.source || '来源未识别'}{!active.has('ball:'+b.selector) ? ' · 暂未收纳' : p?.items.length ? ' · '+p.items.length+' 个菜单项' : ''}</span>
-        <button type="button" class={btn} onClick={()=>setEditing(editing===b.selector?'':b.selector)}>标注来源</button>
+        {image && <img class="stn-ball-icon" src={image} alt="" referrerPolicy="no-referrer"/>}
+        <span>{b.displayName || b.label} · {p?.source || b.source || '来源未识别'}{!active.has('ball:'+b.selector) ? ' · 暂未收纳' : p?.items.length ? ' · '+p.items.length+' 个菜单项' : ''}</span>
+        <button type="button" class={btn} onClick={()=>setEditing(editing===b.selector?'':b.selector)}>{editing===b.selector?'取消':'改名'}</button>
         {editing===b.selector && <form onSubmit={e=>{
           e.preventDefault();
-          update(b,{source:String(new FormData(e.currentTarget).get('source') || '').trim()});
+          const data=new FormData(e.currentTarget);
+          const name=String(data.get('displayName') || '').trim();
+          update(b,{displayName:name===b.label ? undefined : name || undefined,source:String(data.get('source') || '').trim()});
           setEditing('');
         }}>
-          <input name="source" aria-label="插件名称" placeholder="留空恢复自动识别" value={b.source || ''} maxLength={60}/>
+          <label>显示名称<input class="stn-input" name="displayName" placeholder={b.label} defaultValue={b.displayName || b.label} maxLength={60}/></label>
+          <label>插件来源<input class="stn-input" name="source" aria-label="插件名称" placeholder="留空恢复自动识别" defaultValue={b.source || ''} maxLength={60}/></label>
           <button type="submit" class={btn}>保存</button>
         </form>}
-        {b.menu ? <button type="button" class={btn} onClick={()=>update(b,{menu:undefined})}>解除手动关联</button>
-          : p && <button type="button" class={btn} onClick={()=>link(b,p)}>打开并关联菜单</button>}
+        {b.menu ? <button type="button" class={btn} onClick={()=>update(b,{menu:undefined})}>解除菜单关联</button>
+          : p && !p.items.length && <button type="button" class={btn} onClick={()=>link(b,p)}>手动关联菜单</button>}
         <button type="button" class={btn} onClick={()=>save(selected.filter(x=>x.selector!==b.selector))}>放回桌面</button>
       </div>;
     })}

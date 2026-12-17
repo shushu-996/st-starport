@@ -1,5 +1,5 @@
 type Root = Document | ShadowRoot;
-export type Ball = {selector:string;label:string;manual?:boolean; source?:string; menu?:{selector:string; items:{key:string;label:string}[]}};
+export type Ball = {selector:string;label:string;displayName?:string;manual?:boolean; source?:string; menu?:{selector:string; items:{key:string;label:string}[]}};
 const excluded = '#quick-reply-rocket-button,#qr-assistant-settings,#top-bar,#send_form,dialog,[role=dialog],#stn-root,.stn-sheet,.stn-panel,[data-stn-qr-picker]';
 
 function nested(el:Element): Root | null {
@@ -122,9 +122,15 @@ export function pickElement(prompt:string,done:(el:HTMLElement|null)=>void,open?
   style.textContent='.stn-sheet,.stn-sheet-backdrop,.stn-panel,.stn-dock-global{visibility:hidden!important;pointer-events:none!important}';
   const cancel=document.createElement('button');
   cancel.type='button';
-  cancel.style.cssText='padding:10px 16px;border-radius:16px;background:#202b3e;color:white;border:1px solid #fff8';
-  cancel.textContent=prompt+' · 取消捕获 ×';
-  overlay.append(style,cancel);
+  const bar=document.createElement('div');
+  bar.className='stn-scope stm-sel-pill stn-ball-prompt';
+  const message=document.createElement('span');
+  message.setAttribute('role','status');
+  message.textContent=prompt;
+  cancel.className='stn-btn stn-btn-small';
+  cancel.textContent='取消捕获';
+  bar.append(message,cancel);
+  overlay.append(style,bar);
   document.body.append(overlay);
   const close=()=>{
     window.removeEventListener('keydown',key,true);
@@ -138,6 +144,7 @@ export function pickElement(prompt:string,done:(el:HTMLElement|null)=>void,open?
   overlay.onclick=e=>{
     e.preventDefault();e.stopPropagation();
     if(e.target===cancel){close();return;}
+    if(bar.contains(e.target as Node))return;
     overlay.style.pointerEvents='none';
     let x=e.clientX,y=e.clientY;
     let root:Root=document;

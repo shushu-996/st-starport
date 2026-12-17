@@ -103,3 +103,42 @@ export function pickedMenu(el:HTMLElement|null,ball:HTMLElement):Ball['menu'] {
     return;
   }
 }
+
+// Use the live plugin image. Never copy image data or temporary blob URLs to settings.
+export function ballImage(el:HTMLElement) {
+  const button=trigger(el);
+  const img=button.matches('img') ? button as HTMLImageElement : button.querySelector('img');
+  const win=el.ownerDocument.defaultView;
+  const background=(node:Element)=>win?.getComputedStyle(node).backgroundImage.match(/^url\(["']?(.+?)["']?\)$/)?.[1];
+  const url=img?.currentSrc || img?.src || background(button) || (button!==el && background(el));
+  return url && /^(https?:|blob:|data:image\/)/i.test(url) ? url : undefined;
+}
+
+// Only consider popups that appeared during this particular opening.
+export function observeOpening(el:HTMLElement,b:Ball,accept:(menu:NonNullable<Ball['menu']>)=>void) {
+  const root=el.getRootNode() as Root;
+  const selector=menuSelector+',[id$="-popup"],.popup-menu,.dropdown-content,[class$="-popup"]';
+  const visible=(node:HTMLElement)=>node.getClientRects().length && node.ownerDocument.defaultView?.getComputedStyle(node).visibility==='visible';
+  const popups=()=>[...root.querySelectorAll<HTMLElement>(selector)].filter(node=>
+    !node.contains(el) && !node.closest(blocked+',dialog,[role=dialog]') && visible(node));
+  const before=new Set(popups());
+  const anchor=el.getBoundingClientRect();
+  const started=performance.now();
+  const timer=window.setInterval(()=>{
+    if(!el.isConnected || performance.now()-started>1200){clearInterval(timer);return;}
+    const linked=findMenu(el,b,new Set());
+    const candidates=linked ? [linked] : popups().filter(node=>{
+      if(before.has(node))return false;
+      const rect=node.getBoundingClientRect();
+      return rect.left<=anchor.right+100 && rect.right>=anchor.left-100 &&
+        rect.top<=anchor.bottom+100 && rect.bottom>=anchor.top-100;
+    });
+    if(candidates.length!==1)return;
+    const menu=candidates[0];
+    const items=menuItems(menu).map(({key,label})=>({key,label}));
+    if(!items.length)return;
+    clearInterval(timer);
+    accept({selector:describe(menu).selector,items});
+  },80);
+  return ()=>clearInterval(timer);
+}

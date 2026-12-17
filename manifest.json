@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.320.js",
-  "css": "dist/style-3.6.0-test.320.css",
+  "js": "dist/entry-3.6.0-test.321.js",
+  "css": "dist/style-3.6.0-test.321.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.320",
+  "version": "3.6.0-test.321",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星港键盘可识别悬浮球来源，将菜单项收进快捷回复。支持手动标注插件、关联菜单和放回桌面。"
+  "stn_whats_new": "悬浮球支持改名和显示原图标，收纳时自动识别菜单。部分菜单会在首次打开时自动关联。捕获提示跟随星港主题。"
 }

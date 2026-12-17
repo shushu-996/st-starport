@@ -25,7 +25,7 @@ export function insertion(text: string, start: number, end: number, item: KeyIte
   return { start, end, value: item.before + inner + item.after, cursor: start + item.before.length + inner.length };
 }
 
-export type Reply = { id: string; group: string; label: string; run: () => unknown };
+export type Reply = { image?: string; id: string; group: string; label: string; run: () => unknown };
 type Link = { isVisible: boolean; set: { name: string; qrList: { label: string; isHidden?: boolean }[] } };
 type Task = { disabled?: boolean; name: string; buttonActivated: boolean };
 type Sources = {
