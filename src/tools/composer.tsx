@@ -101,6 +101,7 @@ export function installComposer() {
 }
 export function openComposer(tab: Tab = '快捷回复') {
   close();
+  syncFloatingBalls();
   const el = input();
   if (el) selection = { el, text: el.value, start: el.selectionStart, end: el.selectionEnd };
   render(<Composer initial={tab} />, root);
@@ -164,7 +165,7 @@ function Composer({ initial }: { initial: Tab }) {
         {groups.map(g => {
           const rows = shown.filter(r => r.group === g).sort((a,b) => Number(p.favorites.includes(b.id)) - Number(p.favorites.includes(a.id)));
           return rows.length > 0 && <AppearanceFold key={g} id={'qr:' + g}
-            title={g} summary={rows.length + ' 项'} temporary={filtering || g==='悬浮球'}>
+            title={g} summary={rows.length + ' 项'} temporary={filtering || rows.some(r=>r.id.startsWith('ball:'))}>
             <div class="stn-composer-grid">{rows.map(r => {
               const star = p.favorites.includes(r.id);
               return <div key={r.id}>

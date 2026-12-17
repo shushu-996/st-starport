@@ -588,7 +588,7 @@ export interface CardFaceLockPrefs {
 
 export interface StnSettings {
   shellThemePair?: { native:string; shell:string };
-  floatingQr?: { selector:string; label:string; manual?:boolean }[];
+  floatingQr?: import('../tools/floatingTargets').Ball[];
   composer?: import('../core/composer').ComposerPrefs;
   toastOnCardSwitch: boolean;
   /** 三栏外壳（左栏 + 导航条）是否开启。只在宽于 1000px 的屏幕上生效。 */

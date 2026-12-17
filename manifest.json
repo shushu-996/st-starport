@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.319.js",
-  "css": "dist/style-3.6.0-test.319.css",
+  "js": "dist/entry-3.6.0-test.320.js",
+  "css": "dist/style-3.6.0-test.320.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.319",
+  "version": "3.6.0-test.320",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "导出可选 JSON 或 ZIP，支持分组迁移和 User 人设批量导入。点星港键盘即可扫描、收纳悬浮球，支持单个或全部放回桌面。"
+  "stn_whats_new": "星港键盘可识别悬浮球来源，将菜单项收进快捷回复。支持手动标注插件、关联菜单和放回桌面。"
 }

@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { settings, saveSettings, toast } from '../st/st';
 import { signal } from '@preact/signals';
 import type { Reply } from '../core/composer';
-import { scanBalls, captureBall, resolveBall, type Ball } from './floatingTargets';
+import { findMenu, menuItems, owner, pickedMenu, trigger } from './floatingMenus';
+import { pickElement, scanBalls, captureBall, resolveBall, type Ball } from './floatingTargets';
 
 let watching = false;
 export const floatingReplies = signal<Reply[]>([]);
@@ -24,7 +25,45 @@ function hide(el:HTMLElement) {
   return ()=>{el.inert=inert;for(const [key,value,priority] of prev) el.style.setProperty(key,value,priority);};
 }
 
-const proxies = new Map<string,{reply:Reply; el:HTMLElement;restore:()=>void}>();
+type ProxyBall = {el:HTMLElement; button:HTMLElement; config:Ball; restore:()=>void; source:string; items:{key:string;label:string}[]};
+const proxies = new Map<string,ProxyBall>();
+
+function replies(b:Ball,p:ProxyBall):Reply[] {
+  const menu=findMenu(p.el,b,roots);
+  const source=b.source || owner(p.el) || (menu && owner(menu)) || '';
+  p.source=source;
+  if(menu)p.items=menuItems(menu).map(({key,label})=>({key,label}));
+  else if(b.menu)p.items=b.menu.items;
+  const group=['悬浮球',source,b.label!==source && p.items.length ? b.label : ''].filter(Boolean).join(' · ');
+  const id='ball:'+b.selector;
+  function live() {
+    return proxies.get(b.selector)===p && p.el.isConnected && p.button.isConnected && p.config===b && available();
+  }
+  function open() {
+    if(live())p.button.click();
+    else syncFloatingBalls();
+  }
+  return [{id,group,label:b.label,run:open},...p.items.map(({key,label})=>({
+    id:id+'::'+key,group,label,
+    async run(){
+      if(!live())return syncFloatingBalls();
+      let current=findMenu(p.el,b,roots);
+      if(!current) {
+        // A lazy popup may have been destroyed on blur. Only reopen on user action.
+        open();
+        for(let i=0;i<15 && live();i++){
+          await new Promise(resolve=>setTimeout(resolve,50));
+          current=findMenu(p.el,b,roots);
+          if(menuItems(current).some(item=>item.key===key))break;
+        }
+      }
+      const item=menuItems(current).find(item=>item.key===key);
+      if(live() && item?.el.isConnected)item.el.click();
+      else toast('info','菜单已变化，请重新打开悬浮球确认。');
+    },
+  }))];
+}
+
 export function syncFloatingBalls() {
   observer?.disconnect();
   for(const root of roots)root.removeEventListener('load',schedule,true);
@@ -33,6 +72,7 @@ export function syncFloatingBalls() {
   const saved = settings().floatingQr ?? [];
   watching = saved.length > 0;
   const desired = available() ? saved : [];
+  let changed=false;
   for (const [key,p] of proxies) {
     const b=desired.find(b=>b.selector===key);
     if (b && p.el.isConnected) {
@@ -43,8 +83,22 @@ export function syncFloatingBalls() {
         if(!parent?.isConnected)break;
         root=parent.getRootNode() as Document|ShadowRoot;
       }
-      if(root===document)continue;
+      if(root===document) {
+        const button=trigger(p.el);
+        if(button!==p.button) {
+          p.restore();
+          p.button=button;
+          p.restore=hide(button);
+        }
+        if(b!==p.config){
+          p.items=[];
+          p.config=b;
+          changed=true;
+        }
+        continue;
+      }
     }
+    changed=true;
     p.restore();
     proxies.delete(key);
   }
@@ -53,19 +107,15 @@ export function syncFloatingBalls() {
     let el:HTMLElement|null;
     try { el=resolveBall(b,roots); } catch { continue; }
     if (!el)continue;
-    const reply:Reply = {
-      id:'ball:'+b.selector, group:'悬浮球', label:b.label,
-      run:()=>{
-        const target=el.querySelector<HTMLElement>('button,[role=button]') ?? el;
-        if(target.isConnected) target.click();
-        else syncFloatingBalls();
-      },
-    };
-    proxies.set(b.selector,{reply,el,restore:hide(el)});
+    const button=trigger(el);
+    proxies.set(b.selector,{el,button,config:b,source:'',items:[],restore:hide(button)});
   }
-  const next=Array.from(proxies.values(),p=>p.reply);
+  const next=desired.flatMap(b=>{
+    const p=proxies.get(b.selector);
+    return p ? replies(b,p) : [];
+  });
   const prev=floatingReplies.peek();
-  if (prev.length!==next.length || next.some((item,i)=>item!==prev[i])) floatingReplies.value=next;
+  if(changed || prev.length!==next.length || next.some((r,i)=>r.id!==prev[i].id || r.label!==prev[i].label || r.group!==prev[i].group))floatingReplies.value=next;
   if (observer && watching) for(const root of roots) {
     observer.observe(root,{childList:true,subtree:true});
     root.addEventListener('load',schedule,true);
@@ -77,8 +127,17 @@ export function installFloatingQr() {
   syncFloatingBalls();
 }
 
+function preview(b:Ball) {
+  const el=resolveBall(b,new Set());
+  if(!el)return '暂不可用';
+  const menu=findMenu(el,b,new Set());
+  const n=menuItems(menu).length;
+  return (owner(el) || (menu && owner(menu)) || '来源未识别')+(n?' · '+n+' 个菜单项':'');
+}
+
 export function FloatingQrSettings() {
   const [rows,setRows] = useState<Ball[]>([]);
+  const [editing,setEditing] = useState('');
   const selected=settings().floatingQr ?? [];
   const active = new Set(floatingReplies.value.map(r=>r.id));
   function save(next:Ball[]){
@@ -96,6 +155,16 @@ export function FloatingQrSettings() {
       toast('info','按钮已变化，请重新扫描。');
     }
   }
+  function update(b:Ball,patch:Partial<Ball>) {
+    save((settings().floatingQr ?? []).map(entry=>entry.selector===b.selector ? {...entry,...patch} : entry));
+  }
+  function link(b:Ball,p:ProxyBall) {
+    pickElement('点选菜单中的一项（不会执行）',el=>{
+      const menu=pickedMenu(el,p.el);
+      if(!menu || proxies.get(b.selector)!==p)return toast('info','没有识别到菜单，请点选菜单内的按钮。');
+      update(b,{menu});
+    },()=>p.button.click());
+  }
   const candidates=rows.filter(b=>!selected.some(s=>s.selector===b.selector));
   const btn='stn-btn stn-btn-small';
   return <div class="stn-ball-manager">
@@ -111,12 +180,26 @@ export function FloatingQrSettings() {
       })}>手动捕获</button>
       {!!selected.length && <button type="button" class={btn} onClick={()=>{save([]);setRows([]);}}>全部放回</button>}
     </div>
-    {selected.map(b=><div key={b.selector} class="stn-composer-row">
-      <span>{b.label}{!active.has('ball:'+b.selector) && ' · 暂未收纳'}</span>
-      <button type="button" class={btn} onClick={()=>save(selected.filter(x=>x.selector!==b.selector))}>放回桌面</button>
-    </div>)}
+    {selected.map(b=>{
+      const p=proxies.get(b.selector);
+      return <div key={b.selector} class="stn-composer-row">
+        <span>{b.label} · {p?.source || b.source || '来源未识别'}{!active.has('ball:'+b.selector) ? ' · 暂未收纳' : p?.items.length ? ' · '+p.items.length+' 个菜单项' : ''}</span>
+        <button type="button" class={btn} onClick={()=>setEditing(editing===b.selector?'':b.selector)}>标注来源</button>
+        {editing===b.selector && <form onSubmit={e=>{
+          e.preventDefault();
+          update(b,{source:String(new FormData(e.currentTarget).get('source') || '').trim()});
+          setEditing('');
+        }}>
+          <input name="source" aria-label="插件名称" placeholder="留空恢复自动识别" value={b.source || ''} maxLength={60}/>
+          <button type="submit" class={btn}>保存</button>
+        </form>}
+        {b.menu ? <button type="button" class={btn} onClick={()=>update(b,{menu:undefined})}>解除手动关联</button>
+          : p && <button type="button" class={btn} onClick={()=>link(b,p)}>打开并关联菜单</button>}
+        <button type="button" class={btn} onClick={()=>save(selected.filter(x=>x.selector!==b.selector))}>放回桌面</button>
+      </div>;
+    })}
     {candidates.map(b=><div key={b.selector} class="stn-composer-row">
-      <span>{b.label}</span>
+      <span>{b.label} · {preview(b)}</span>
       <button type="button" class={btn} onClick={()=>collect(b)}>收进快捷回复</button>
     </div>)}
   </div>;

@@ -1,5 +1,5 @@
 type Root = Document | ShadowRoot;
-export type Ball = {selector:string;label:string;manual?:boolean};
+export type Ball = {selector:string;label:string;manual?:boolean; source?:string; menu?:{selector:string; items:{key:string;label:string}[]}};
 const excluded = '#quick-reply-rocket-button,#qr-assistant-settings,#top-bar,#send_form,dialog,[role=dialog],#stn-root,.stn-sheet,.stn-panel,[data-stn-qr-picker]';
 
 function nested(el:Element): Root | null {
@@ -29,7 +29,7 @@ function localPath(el:HTMLElement,root:Root) {
   return parts.join(' > ');
 }
 
-function describe(el:HTMLElement, manual=false):Ball {
+export function describe(el:HTMLElement, manual=false):Ball {
   const label=(el.title || el.ariaLabel || el.innerText || el.id || String(el.className) || '悬浮按钮').replace(/[<>&"']/g,'').trim().slice(0,40);
   const path:string[]=[];
   let current:HTMLElement|null=el;
@@ -59,21 +59,24 @@ function candidate(el:HTMLElement, manual=false) {
     !!el.querySelector('button,[role=button]') || /float|ball|fab|悬浮/i.test(el.id+' '+el.className));
 }
 
-export function resolveBall(b:Ball,roots:Set<Root>) {
+export function locate(selector:string,roots:Set<Root>) {
   let root:Root|null=document;
-  const path:string[]=b.selector.startsWith('["') ? JSON.parse(b.selector) : [b.selector];
+  const path:string[]=selector.startsWith('["') ? JSON.parse(selector) : [selector];
   for(let i=0;i<path.length && root;i++){
     roots.add(root);
     const el:HTMLElement|null=unique(root,path[i]);
     if(!el)return null;
-    if(i===path.length-1) {
-      if(!candidate(el,b.manual))return null;
-      if(b.selector.includes(':nth-of-type') && describe(el).label!==b.label)return null;
-      return el;
-    }
+    if(i===path.length-1)return el;
     root=nested(el);
   }
   return null;
+}
+
+export function resolveBall(b:Ball,roots:Set<Root>) {
+  const el=locate(b.selector,roots);
+  if(!el || !candidate(el,b.manual))return null;
+  if(b.selector.includes(':nth-of-type') && describe(el).label!==b.label)return null;
+  return el;
 }
 
 export function scanBalls(saved:Ball[]) {
@@ -93,6 +96,23 @@ export function scanBalls(saved:Ball[]) {
 
 // Hit test under a temporary overlay so picking does not activate the plugin.
 export function captureBall(done:(ball:Ball|null)=>void) {
+  pickElement('点选悬浮球',el=>{
+    let chosen:HTMLElement|null=null;
+    for(let node=el;node;node=node.parentElement) {
+      if(!candidate(node,true))continue;
+      const css=node.ownerDocument.defaultView!.getComputedStyle(node);
+      if(css.position==='fixed'){
+        if(!chosen || node.querySelectorAll('button,a,[role=button]').length<2)chosen=node;
+        break;
+      }
+      if(!chosen && (node.matches('button,[role=button],a') || node.onclick || css.cursor==='pointer' || css.position==='absolute'))chosen=node;
+    }
+    const ball=chosen ? describe(chosen,true) : null;
+    done(ball);
+  });
+}
+
+export function pickElement(prompt:string,done:(el:HTMLElement|null)=>void,open?:()=>void) {
   const dialog=document.querySelector<HTMLDialogElement>('dialog[open]:has(.stn-composer)');
   dialog?.close();
   const overlay=document.createElement('div');
@@ -103,7 +123,7 @@ export function captureBall(done:(ball:Ball|null)=>void) {
   const cancel=document.createElement('button');
   cancel.type='button';
   cancel.style.cssText='padding:10px 16px;border-radius:16px;background:#202b3e;color:white;border:1px solid #fff8';
-  cancel.textContent='点选悬浮球 · 取消捕获 ×';
+  cancel.textContent=prompt+' · 取消捕获 ×';
   overlay.append(style,cancel);
   document.body.append(overlay);
   const close=()=>{
@@ -136,18 +156,9 @@ export function captureBall(done:(ball:Ball|null)=>void) {
       el=next;
     }
     if(el?.localName==='iframe'){close();done(null);return;}
-    let chosen:HTMLElement|null=null;
-    for(let node=el;node;node=node.parentElement) {
-      if(!candidate(node,true))continue;
-      const css=node.ownerDocument.defaultView!.getComputedStyle(node);
-      if(css.position==='fixed'){
-        if(!chosen || node.querySelectorAll('button,a,[role=button]').length<2)chosen=node;
-        break;
-      }
-      if(!chosen && (node.matches('button,[role=button],a') || node.onclick || css.cursor==='pointer' || css.position==='absolute'))chosen=node;
-    }
-    const ball=chosen ? describe(chosen,true) : null;
-    close();
-    done(ball);
+    try { done(el); } finally { close(); }
   };
+  if(open) {
+    try { open(); } catch(e) { close(); throw e; }
+  }
 }
