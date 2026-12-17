@@ -1,5 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
-import { settings, saveSettings, toast } from '../st/st';
+import { settings, saveSettings, flushSettingsNow, toast } from '../st/st';
 import { signal } from '@preact/signals';
 import type { Reply } from '../core/composer';
 import { ballImage, observeOpening, findMenu, menuItems, owner, pickedMenu, trigger } from './floatingMenus';
@@ -152,25 +152,49 @@ export function installFloatingQr() {
   syncFloatingBalls();
 }
 
+// Released entries keep only personal appearance, never a live menu or an instruction to hide.
+function sameBall(a:Ball,b:Ball) {
+  return a.selector===b.selector && (!a.selector.includes(':nth-of-type') || a.label===b.label);
+}
+function rememberedBall(b:Ball) {
+  const saved=settings().floatingQrReleased?.find(x=>sameBall(x,b));
+  return saved ? {...b,displayName:saved.displayName,icon:saved.icon} : b;
+}
+
 export function FloatingQrSettings() {
   const [rows,setRows] = useState<Ball[]>([]);
   const [notice,setNotice]=useState('');
   const [editing,setEditing] = useState('');
   const selected=settings().floatingQr ?? [];
   const active = new Map(floatingReplies.value.map(r=>[r.id,r]));
+  function release(targets:Ball[]) {
+    const prefs=settings();
+    const kept=(prefs.floatingQrReleased ?? []).filter(old=>!targets.some(b=>sameBall(old,b)));
+    for(const {selector,label,displayName,source,icon} of targets) {
+      if(displayName || source || icon)kept.push({selector,label,displayName:displayName || source,icon});
+    }
+    prefs.floatingQrReleased=kept;
+    edit('');
+    save((prefs.floatingQr ?? []).filter(entry=>!targets.includes(entry)));
+  }
   function save(next:Ball[]){
     setNotice('');
     settings().floatingQr=next;
     setRows(old=>[...old]);
     syncFloatingBalls();
-    saveSettings();
+    void flushSettingsNow(true);
   }
-  function collect(b:Ball){
+  function collect(candidate:Ball){
+    const b=rememberedBall(candidate);
     if(!available()){setNotice('请先启用星港的输入与快捷回复键盘。');return;}
     const prior=settings().floatingQr ?? [];
-    save([...prior.filter(s=>s.selector!==b.selector),b]);
+    if(prior.some(s=>s.selector===b.selector))return;
+    const history=settings().floatingQrReleased;
+    if(history)settings().floatingQrReleased=history.filter(x=>!sameBall(x,b));
+    save([...prior,b]);
     const p=proxies.get(b.selector);
     if(!p) {
+      settings().floatingQrReleased=history;
       save(prior);
       setNotice('按钮已变化，请重新扫描。');
     } else if(!p.items.length && p.button.matches('[aria-haspopup="menu"][aria-expanded="false"],[aria-haspopup="true"][aria-expanded="false"]') &&
@@ -197,7 +221,7 @@ export function FloatingQrSettings() {
     <summary class="stn-card-section-head">
       <span class="stn-card-section-top">
         <span class="stn-card-section-title">悬浮球捕获</span>
-        <small>{selected.length ? '已收纳 '+selected.length : '扫描与管理'}</small>
+        <small>{selected.length ? '已收纳 '+selected.length : ''}</small>
       </span>
     </summary>
     <section class="stm-appearance-content">
@@ -215,20 +239,21 @@ export function FloatingQrSettings() {
       {notice && <div class="stn-hint" role="status">{notice}</div>}
       {!!candidates.length && <div>
         <small>发现 {candidates.length} 个悬浮球</small>
-        {candidates.map(b=>{
+        {candidates.map(candidate=>{
+          const b=rememberedBall(candidate);
           const el=resolveBall(b,new Set());
           const menu=el && findMenu(el,b,new Set());
           return <div key={b.selector} class="stn-ball-row">
-            <BallIcon image={el ? ballImage(el) : undefined}/>
+            <BallIcon image={b.icon || (el ? ballImage(el) : undefined)}/>
             <BallTitle name={ballName(b,el ?? undefined,menu)} count={menuItems(menu).length} missing={!el}/>
-            <button type="button" class={btn} disabled={!el} onClick={()=>collect(b)}>收纳</button>
+            <button type="button" class={btn} disabled={!el} onClick={()=>collect(candidate)}>收纳</button>
           </div>;
         })}
       </div>}
       {!!selected.length && <div>
         <div class="stn-ball-heading">
           <small>已收纳 · {selected.length}</small>
-          <button class="stm-text-btn" type="button" data-stn-action="text" onClick={()=>{edit('');save([]);setRows([]);}}>全部放回</button>
+          <button class="stm-text-btn" type="button" data-stn-action="text" onClick={()=>{release(selected);setRows([]);}}>全部放回</button>
         </div>
         {selected.map(b=>{
           const p=proxies.get(b.selector);
@@ -246,7 +271,7 @@ export function FloatingQrSettings() {
               save={(displayName,icon)=>{update(b,{displayName,icon,source:undefined});edit('');}}
               link={p && !p.items.length ? ()=>link(b,p) : undefined}
               unlink={()=>update(b,{menu:undefined})}
-              release={()=>{edit('');save(selected.filter(x=>x.selector!==b.selector));}}/>}
+              release={()=>release([b])}/>}
           </div>;
         })}
       </div>}
@@ -306,15 +331,15 @@ function BallEditor({ball,name,original,save,link,unlink,release}:{
     const value=String(new FormData(e.currentTarget).get('displayName') || '').trim();
     save(value===name && !ball.source ? ball.displayName : value || undefined,icon);
   }}>
-    <label>显示名称<input class="stn-input" name="displayName" placeholder="留空恢复默认名称" defaultValue={name} maxLength={60}/></label>
+    <label>显示名称<input class="stn-input" data-stn-part="field" name="displayName" placeholder="留空恢复默认名称" defaultValue={name} maxLength={60}/></label>
     <div class="stn-ball-upload">
       <BallIcon image={icon || original}/>
       <input type="file" hidden ref={file} accept="image/*" aria-label="选择图标" onChange={e=>void upload(e.currentTarget)}/>
       <button type="button" class={btn} disabled={busy} onClick={()=>file.current?.click()}>{busy?'读取中…':icon?'更换图片':'上传图片'}</button>
       {icon && <button type="button" class="stm-text-btn" data-stn-action="text" disabled={busy} onClick={()=>{setIcon(undefined);setError('');}}>恢复默认</button>}
+      <button type="submit" class="stn-btn stn-btn-small stn-btn-primary" data-stn-action="primary" disabled={busy}>保存</button>
     </div>
     {error && <span role="alert" class="stn-hint">{error}</span>}
-    <button type="submit" class="stn-btn stn-btn-primary" disabled={busy}>保存</button>
     <div class="stn-ball-links">
       {ball.menu ? <button type="button" class="stm-text-btn" data-stn-action="text" onClick={unlink}>解除菜单关联</button>
         : link && <button type="button" class="stm-text-btn" data-stn-action="text" onClick={link}>手动关联菜单</button>}

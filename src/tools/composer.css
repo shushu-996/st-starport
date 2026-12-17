@@ -42,7 +42,24 @@
 .stn-ball-editor label { gap:6px; }
 .stn-ball-editor input.stn-input { width:100%; min-width:0; box-sizing:border-box; }
 .stn-ball-upload { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.stn-ball-editor .stn-ball-upload > button { flex:0 0 auto; width:fit-content; white-space:nowrap; }
+.stn-ball-editor .stn-ball-upload > button[type=submit] { margin-inline-start:auto; min-height:40px; padding-inline:14px; }
 .stn-ball-upload input[hidden] { display:none!important; }
 .stn-ball-upload .stn-ball-icon { width:48px; height:48px; }
 .stn-ball-links { border-top:1px solid var(--hair); padding-top:4px; }
 .stn-ball-links > :last-child { margin-left:auto; }
+
+/* Only the closed capture bar is compact. Keep the shared card layout while editing. */
+details.stn-ball-manager.stm-appearance-fold:not([open]) {
+  padding:0; min-height:0; border-radius:var(--stnd-r-s,8px);
+}
+details.stn-ball-manager:not([open]) > summary.stn-card-section-head {
+  min-height:34px; padding:0 10px; margin:0; gap:6px;
+}
+details.stn-ball-manager:not([open]) > summary .stn-card-section-top {
+  min-height:0; flex-wrap:nowrap;
+}
+details.stn-ball-manager:not([open]) > summary .stn-card-section-title {
+  font-size:13px; font-weight:500;
+}
+details.stn-ball-manager:not([open]) > summary::after { width:6px; height:6px; }
