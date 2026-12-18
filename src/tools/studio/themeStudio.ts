@@ -1086,11 +1086,39 @@ export function resetStudioMaterialLab(): void {
 }
 
 let paletteSaveTimer: number | null = null;
+// A paper owns a different reading palette for each tone. Both editors
+// must read and write the same keys, including when an override is cleared.
+function usesToneInk(name: string) {
+  const c = readingContext.value;
+  return c.paper && c.theme === name && paperProfile.value.followDayInks;
+}
+export function currentPaperSwatches(name: string): PaletteChanges {
+  if (!usesToneInk(name)) return {};
+  const ink = resolvedReading(studioTypo.value);
+  return { mainText: ink.body, italicsText: ink.em, quoteText: ink.quote };
+}
+
 export function updateThemePalette(
   themeName: string,
   patch: PaletteChanges | null,
   replace = false,
 ): void {
+  if (patch && !replace && usesToneInk(themeName)) {
+    const colors: Partial<TypographyConfig> = {};
+    const rest = { ...patch };
+    for (const [field, key] of [
+      ['mainText','customBodyColor'], ['italicsText','customEmColor'], ['quoteText','customQuoteColor'],
+    ] as const) {
+      if (!(field in patch)) continue;
+      colors[key] = patch[field] ?? '';
+      delete rest[field];
+    }
+    if (Object.keys(colors).length) {
+      updateStudioTypo(colors);
+      if (!Object.keys(rest).length) return;
+      patch = rest;
+    }
+  }
   const map = { ...themeModsMap.value };
   const cur = { ...(map[themeName] ?? {}) };
   if (patch === null) {

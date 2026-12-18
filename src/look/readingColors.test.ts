@@ -50,3 +50,27 @@ it('refreshes colors without restoring the saved layout over a temporarily activ
     vi.unstubAllGlobals();
   }
 });
+
+it('follows saved daytime ink without leaking changes to another tone or the night palette', async()=>{
+  const {paperProfile,paperTone,describePaper}=await import('./paperLayout');
+  const {resolvedReading}=await import('./readingColors');
+  const old=paperProfile.peek(), tone=paperTone.peek(), enabled=lookOn.peek();
+  const vars:Record<string,string>={'--stn-paper-reading':'on','--stn-follow-day-inks':'on','--stn-palette-name':'Demo','--stn-paper-id':'demo','--stn-tone-dark-body':'#f2e9db'};
+  const cfg={...DEFAULT_TYPOGRAPHY,readingColors:{
+    'look:sage':{body:'#123456',quote:'#223344'},'paper:demo:sage':{quote:'#335577'},
+    'look:dark':{body:'#abcdef'},
+  }};
+  vi.stubGlobal('window',{SillyTavern:{getContext:()=>({powerUserSettings:{theme:'Demo'}})}});
+  try {
+    lookOn.value=false;
+    paperProfile.value=describePaper({getPropertyValue:k=>vars[k]||''});
+    paperTone.value='sage';
+    expect(resolvedReading(cfg)).toEqual({body:'#123456',em:readingInks.sage.em,quote:'#335577'});
+    paperTone.value='frost';
+    expect(resolvedReading(cfg)).toEqual(readingInks.frost);
+    paperTone.value='dark';
+    expect(resolvedReading(cfg).body).toBe('#f2e9db');
+  }finally{
+    paperProfile.value=old;paperTone.value=tone;lookOn.value=enabled;vi.unstubAllGlobals();
+  }
+});

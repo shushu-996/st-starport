@@ -12,15 +12,16 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 3008924,
-        "installed": 6065051,
-        "sha256": "465a4590a97e0287218a14fb94cb1858ad17364d43151627cd7b2bd4f0b1d003",
-        "cssSha256": "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc",
-        "version": "0.1.1",
+        "bytes": 3009408,
+        "installed": 6066510,
+        "sha256": "0bd5b12d82cc14463004eeae8f77095a537be28ec5fbfa6137790b41ecfe0b1e",
+        "cssSha256": "c89d33117df6f3739c2da30d4451c32aea1f109550b0852fbeb6b5b18451e8e1",
+        "version": "0.1.2",
         "previous": [
-          "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45"
+          "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
+          "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "云月随每条用户消息显示，调整右栏触控、罗盘贴边与星线清晰度，优化底栏小船动画。"
+        "changelog": "日间跟随星港原版阅读色，保留暖黑与深海配色。流式回复、思考正文和输入框跟随自选字体。"
       }
     ],
     "paper": true,

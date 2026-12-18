@@ -25,7 +25,7 @@ export function InkGallery({paper, library = false}: {paper: boolean; library?: 
   return <AppearanceFold id={library ? "libraryGallery" : "inkGallery"} className="stm-ink-fold" title="同段试读" summary="12 套默认配色">
     <div class="stn-ink-gallery">
       <div>{LOOKS.map(l => <div key={l.id}>
-        <strong>{l.label}</strong>
+        <strong>{(paper && mountedPapers.value[l.id]?.label) || l.label}</strong>
         <Sample ink={paper ? mountedPapers.value[l.id]?.reading ?? readingInks[l.id] : readingInks[l.id]} canvas={paper ? (mountedPapers.value[l.id]?.paper || l.preview.canvas) : l.preview.canvas} upright={studioTypo.value.uprightItalics}/>
       </div>)}</div>
     </div>

@@ -124,7 +124,7 @@ import { getBoundScriptsForTheme, getPrunedThemeBindMap, listGlobalScriptOptions
 import { thInstalled, thTick } from '../../tools/scripts/th';
 import { ApiModelsPage } from './ApiModelsPage';
 import { apiLiveTick, apiVaultEntries, apiVaultLoaded, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
-import { studioTick, themeModsMap, updateThemePalette } from '../../tools/studio/themeStudio';
+import { studioTick, themeModsMap, updateThemePalette, currentPaperSwatches, currentTypography } from '../../tools/studio/themeStudio';
 import { RegexHubSection, SubRegexManagerModal } from './RegexHubSection';
 import { PluginsPage as PluginsManageView } from './PluginsPage';
 import { searchKey } from '../../core/text';
@@ -2416,7 +2416,10 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
   const css = t?.custom_css?.trim() ?? '';
   const assetHosts = useMemo(() => previewAssetHosts(t?.custom_css ?? ''), [t?.custom_css]);
   const palMod = themeModsMap.value[name]?.palette;
+  const swatches = currentPaperSwatches(name);
+  const typo = currentTypography.value;
   const hasPalMod = Boolean(
+    (swatches.mainText && (typo.customBodyColor || typo.customEmColor || typo.customQuoteColor)) ||
     palMod && (palMod.blurTint || palMod.chatTint || palMod.mainText || palMod.italicsText || palMod.quoteText),
   );
   const swatchFields: { key: 'blurTint' | 'chatTint' | 'mainText' | 'italicsText' | 'quoteText'; label: string; orig?: string }[] = t
@@ -2509,7 +2512,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
           <div class="stm-swatch-interactive-wrap">
             <div class="stm-swatch-strip">
               {swatchFields.map((sf) => {
-                const activeColor = palMod?.[sf.key] || sf.orig;
+                const activeColor = swatches[sf.key] || palMod?.[sf.key] || sf.orig;
                 if (!activeColor) return null;
                 const hex = toColorPickerHex(activeColor);
                 return (

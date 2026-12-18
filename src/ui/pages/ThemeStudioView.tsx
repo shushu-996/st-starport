@@ -60,7 +60,7 @@ import {
   studioTick,
   studioTypo,
   currentTypography,
-  themeModsMap,
+  themeModsMap, currentPaperSwatches,
   updateStudioBigAvatar,
   updateStudioMaterialLab,
   updateStudioTypo,
@@ -824,7 +824,7 @@ export function PaletteRemapPanel() {
     return <Empty>当前处于星航内置外观模式；请先在「主题库」切到任意一套酒馆第三方美化（如月色书房），即可对其实时改色重映射。</Empty>;
   }
 
-  const pal = themeModsMap.value[tName]?.palette ?? {};
+  const pal = { ...themeModsMap.value[tName]?.palette, ...currentPaperSwatches(tName) };
   const fields: { key: 'blurTint' | 'chatTint' | 'mainText' | 'italicsText' | 'quoteText'; label: string; fallback: string }[] = [
     { key: 'blurTint', label: '面板底色', fallback: String(baseTheme.blur_tint_color || '#f3f1ec') },
     { key: 'chatTint', label: '聊天区底色', fallback: String(baseTheme.chat_tint_color || '#f7f5f0') },

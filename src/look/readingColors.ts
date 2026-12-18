@@ -3,7 +3,7 @@ import { readingInks, validInks, wallpaperInk, type ReadingPatch } from '../core
 import type { TypographyConfig } from '../core/themeCssScan';
 import { quoteColor } from '../core/quote';
 import { hasWallpaper } from './bgShade';
-import { paperReading, paperPalette, paperTone, mountedPapers } from './paperLayout';
+import { paperReading, paperProfile, paperPalette, paperTone, mountedPapers } from './paperLayout';
 import { activePaletteKey, syncThemeColors, currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
 
 export const readingContext = computed(() => {
@@ -15,7 +15,7 @@ export const readingContext = computed(() => {
   const photo = built && hasWallpaper.value;
   const theme = built ? '' : currentStTheme();
   const key = activePaletteKey();
-  const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? paperPalette.value + ' · ' + look.label : theme || '酒馆默认';
+  const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? paperPalette.value + ' · ' + (mountedPapers.value[id]?.label || look.label) : theme || '酒馆默认';
   const canvas = photo ? '#202633' : paper ? (mountedPapers.value[id]?.paper || look.preview.canvas) : look.preview.canvas;
   const defaults = photo && !look.dark ? wallpaperInk : paper ? (mountedPapers.value[id]?.reading ?? readingInks[id]) : readingInks[id];
   return { key, label, theme, built, paper, photo, canvas, defaults, id };
@@ -43,9 +43,13 @@ export function scopedTypography(cfg: TypographyConfig, patch: Partial<Typograph
 
 export function resolvedReading(cfg: TypographyConfig) {
   const c = readingContext.value;
+  // Share only the matching day preset as a baseline. Editing this paper
+  // writes to its own tone key and never mutates the original preset.
+  const follow = c.paper && paperProfile.value.followDayInks && LOOKS.some(l => l.id === c.id && !l.dark);
+  const saved = follow ? validInks(cfg.readingColors?.['look:' + c.id]) : {};
   const override = readingOverrides(cfg, c.key);
   const quote = c.built ? quoteColor(quoteId.value, c.photo ? 'dark' : quoteLookKind(c.id)) : null;
-  return { ...(c.built || c.paper ? c.defaults : {}), ...(quote ? { quote } : {}), ...override };
+  return { ...(c.built || c.paper ? c.defaults : {}), ...saved, ...(quote ? { quote } : {}), ...override };
 }
 
 // Paper, wallpaper and native theme switches can happen without calling applyLook.
