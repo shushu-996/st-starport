@@ -741,7 +741,7 @@ window.lab = {
       render(<SheetHost/>,root);
     } else if(tools){
       setNavOpen(key==='left');
-      render(<><Shell key={key+":"+character}/><PureReadingHost/>{detail==='paragraph-editor'&&<ParagraphEditorDialog/>}{(draw||window.mountLabChat||compare)&&<DrawHost/>}{key==='right'&&<Panel/>}{key==='rail'&&<LabCompass/>}</>,root);
+      render(<><Shell key={key+":"+character}/><PureReadingHost/>{detail==='paragraph-editor'&&<ParagraphEditorDialog/>}{(draw||window.mountLabChat||compare)&&<DrawHost/>}{(key==='right'||key==='chat')&&<Panel/>}{key==='rail'&&<LabCompass/>}</>,root);
       renderAll();
     } else {
       setGlobalTab(key);

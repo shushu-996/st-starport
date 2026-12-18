@@ -201,7 +201,7 @@ export function ToolboxButton() {
       title={issues ? `当前对话面板（有 ${issues} 项需要注意）` : '当前对话面板：本卡配套、剧情生图、花费与变量'}
       aria-label={issues ? `当前对话面板，有 ${issues} 项需要注意` : '当前对话面板'}
       aria-pressed={panelOpen.value}
-      onClick={() => { if (panelOpen.peek()) closePanel(); else openPanel(); }}
+      onClick={e => { e.stopPropagation(); if (panelOpen.peek()) closePanel(); else openPanel(); }}
     >
       <InspectorSidebarIcon open={panelOpen.value} />
       {issues > 0 && <span class="stm-inspector-badge" aria-hidden="true">{issues}</span>}

@@ -194,7 +194,6 @@ export function BottomSheetDrawer({
       }}
     >
       <div data-stn-part="drawer" class="stm-drawer-sheet">
-        <div class="stm-drawer-grab" aria-hidden="true" />
         <div class="stm-drawer-head">
           <strong class="stm-drawer-title">{title}</strong>
           <button data-stn-part="icon" type="button" class="stm-icon-32" aria-label="关闭" onClick={onClose}>

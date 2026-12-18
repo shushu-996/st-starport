@@ -7,7 +7,6 @@ dialog.sp-im-sheet.sp-gr {
   background:var(--im-card); font-size:14px; line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
 }
 .sp-gr .sp-gr-head { padding:9px 10px 11px 18px; flex:none; touch-action:pan-x; }
-.sp-gr .sp-gr-head::before { content:""; display:block; width:38px; height:4px; margin:0 auto 8px; border-radius:8px; background:var(--im-sub); opacity:.35; }
 .sp-gr .sp-gr-head strong { font-size:18px; }
 .sp-gr .sp-gr-head .sp-im-link { color:var(--im-sub); width:38px; height:40px; font-size:16px; }
 .sp-gr .sp-gr-versions { display:flex; align-items:center; white-space:nowrap; font-size:12px; flex:none; }

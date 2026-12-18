@@ -1,5 +1,4 @@
 /* Page switchers in portals, embedded pages and the conversation sidebar. The shell owns scrolling, hiding, and panel changes. */
-@property --stn-dock-x { syntax:"<number>"; initial-value:.5; inherits:false }
 html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) body.stn-shell.stn-compact
  :is(#stn-shell-root,.stn-sheet,.stm-current):is(.stn-sheet,.stm-current):has(.stm-sheet-dock-host,.stm-current-bottom) {
  --dock-h:calc(89px + env(safe-area-inset-bottom,0px));
@@ -39,7 +38,16 @@ html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) b
      inset:calc(14px + var(--stn-dock-curve,0px) * var(--rise)) auto auto calc(var(--stn-dock-x) * 100%)!important;
      width:44px!important;height:38px!important;background:var(--stn-dock-marker,none)!important;
      transform:translateX(-50%)!important;
-     transition:--stn-dock-x var(--stn-dock-trip,420ms ease)!important;
+   }
+   /* Container units resolve to the actual dock, even inside a narrow portal.
+      Move the 44px marker on its own layer. Older engines snap to the inset above. */
+   @supports (width: 1cqw) {
+     container-type:inline-size;
+     &::after {
+       inset:14px auto auto 0!important;
+       transform:translate3d(calc(var(--stn-dock-x) * 100cqw - 50%),calc(var(--stn-dock-curve,0px) * var(--rise)),0)!important;
+       transition:transform var(--stn-dock-trip,420ms ease)!important;
+     }
    }
    &>button{
      position:relative;z-index:1;flex:0 0 var(--dock-cell)!important;min-width:0!important;
@@ -121,4 +129,10 @@ html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) b
    box-shadow:var(--stn-dock-shadow,none)!important;
   }
  }
+}
+
+/* Quiet mode also applies to older floating docks with an inline transition. */
+html[data-stn-quiet][data-stn-dock=floating]:is(html,#stn-shell-root) body.stn-shell.stn-compact
+ :is(.stm-sheet-dock-host,.stm-current-bottom,.stn-page)>:is([data-stn-part=dock],nav,.stm-resource-tabs,.stm-scope-tabs,.stm-studio-dock){
+ --stn-dock-trip:0s!important;
 }

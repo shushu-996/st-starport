@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.353.js",
-  "css": "dist/style-3.6.0-test.353.css",
+  "js": "dist/entry-3.6.0-test.354.js",
+  "css": "dist/style-3.6.0-test.354.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.353",
+  "version": "3.6.0-test.354",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "测试商店已接入芙芙的手账 2.0.1 清晰版和轻量版。旧版更新提醒只跟随对应手账，切换星海来信时不再误报。"
+  "stn_whats_new": "手机顶栏扩大触控区，移除抽屉装饰横杠，优化底栏小船和生成状态动画。请在主题商店更新星海来信至 0.1.1，启用分楼云月、矢量星线和贴边罗盘。"
 }

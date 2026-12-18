@@ -42,6 +42,8 @@
   }
 
   & #chat > .stn-gen{
+    /* No animated background-position on live text. Elapsed time still updates. */
+    & > span{animation:none;background:none;-webkit-text-fill-color:currentColor;font-variant-numeric:tabular-nums}
     --stnd-text1:var(--page-accent);--stnd-accent:var(--page-accent);
     font-family:var(--page-type);text-shadow:none;
     &:not([data-s=stall]){color:var(--page-ink)}
@@ -302,6 +304,14 @@
    & [data-stn-hub] .stm-hub-switch-ico i{visibility:var(--stn-native-hub,visible)}
    & .stm-hub-switch-text small{line-height:1.5}
   }
+  & .stn-nav-phone:has(.stm-chat-id-group) > .stn-nav-actions {
+    position:relative;z-index:2;flex:none;gap:clamp(3px,calc(9vw - 25px),16px)!important;
+    & > button.stn-icon-btn {
+      box-sizing:border-box;flex:none;min-width:44px;min-height:44px;
+      padding:0;touch-action:manipulation;pointer-events:auto;
+      & > * {pointer-events:none!important}
+    }
+  }
   & .sp-compass{
    --sp-paper:var(--stn-paper-color,#fffaf5);--sp-accent:var(--page-accent);--sp-ink:var(--page-ink);
    --sp-quiet:var(--page-sub);--sp-line:var(--page-rule);--sp-shadow:0 2px 8px #16223525;
@@ -512,3 +522,9 @@
   & .st-ps-flat-manage .st-ps-mobile-save-btn:enabled .st-ps-save-svg{display:inline-block}
   & :is(.stm-rsp-row-title,.stm-lib-card-title,.st-pw-item-name,.stm-look-hero-name,.stm-api-v5-info b){color:var(--page-ink)!important}
  }
+
+html[data-stn-quiet][data-stn-template=paper] body.stn-shell :is(#chat,#send_form) :is(.stn-thought-art,.stn-companion-motion i,.stm-fold-bar *),
+html[data-stn-quiet][data-stn-template=paper] body.stn-shell #chat .stn-thought-art::before,
+html[data-stn-quiet][data-stn-template=paper] body.stn-shell #chat .stn-thought-art::after{
+ animation:none!important;
+}
