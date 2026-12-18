@@ -1956,7 +1956,7 @@ function LooksPage() {
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
       {legacyPaperLoaded.value && <div class="stm-legacy-notice">
-        <small role="status">旧版主题缺少字体和插画。可以备份后更新，或手动导入新版。</small>
+        <small role="status">旧版主题缺少字体和插画。可以直接更新，或手动导入新版。</small>
         <button type="button" class="stn-btn stn-btn-small" data-stn-action="secondary"
           onClick={() => { requestedMigration.value = currentMigration(); }}>查看升级提示</button>
       </div>}

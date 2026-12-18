@@ -50,16 +50,16 @@ export function PaperUpgradeDialog({name,onClose,onVisible,onUpdate}: DialogProp
       <small>{name}</small>
       <h2 id="stn-migration-title">{confirmed ? '替换本地改动吗？' : '主题需要更新啦'}</h2>
       <p id="stn-migration-copy" aria-live="polite">{confirmed
-        ? '本机的主题样式和商店记录不一致。继续会先备份，再用商店版替换主题里的 CSS。'
+        ? '本机的主题样式和商店记录不一致。继续会直接覆盖本地 CSS，不保留旧样式。'
         : '新版星港把字体和插画移到了主题包里。更新这份主题，就能恢复完整外观。'}</p>
       <p>{confirmed ? '想保留自己的改动，可以先导出主题，稍后再处理。'
-        : '会先在本机备份旧样式，保留个人设置和角色绑定。也可以稍后去「主题美化 → 主题库」更新。'}</p>
+        : '直接替换旧样式，保留个人设置和角色绑定。选择稍后处理，下次打开酒馆时再提醒。'}</p>
       {error && <p role="alert">{error}</p>}
       <footer aria-busy={busy}>
         <button type="button" data-stn-action="text" class="stn-btn" disabled={busy} onClick={onClose}>稍后处理</button>
         <button type="button" data-stn-action="primary" data-stn-intent="save"
           class="stn-btn stn-btn-primary" disabled={busy} onClick={update}>
-          {busy ? '正在处理…' : confirmed ? '备份并替换' : '备份并立即更新'}
+          {busy ? '正在处理…' : confirmed ? '确认替换' : '立即更新'}
         </button>
       </footer>
     </dialog>,document.body);
@@ -95,7 +95,7 @@ export function PaperUpgradeHost() {
     onUpdate={async confirmation => {
       const result = await migratePaper(request,confirmation);
       if ('updated' in result && request.owner === (ctx().accountStorage ?? ctx().extensionSettings)) {
-        toast('success','主题已更新。旧样式已备份，可在本机的主题商店回退。');
+        toast('success','主题已更新。已保留个人设置和角色绑定。');
       }
       return result;
     }}/>;

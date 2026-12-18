@@ -32,21 +32,17 @@ export function sameTarget(target: MigrationTarget, current = currentMigration()
 // Manual re-entry remains available even after choosing "later".
 export const requestedMigration = signal<MigrationTarget | null>(null);
 const shown = new WeakMap<object,Set<string>>();
-const keyFor = (t: MigrationTarget) => 'stn-paper-upgrade-v2:' + t.name;
 function memory(t: MigrationTarget) {
   if (!t.owner || typeof t.owner !== 'object') return;
   if (!shown.has(t.owner)) shown.set(t.owner,new Set<string>());
   return shown.get(t.owner);
 }
 export function alreadyShown(t: MigrationTarget) {
-  if (memory(t)?.has(t.name)) return true;
-  try { return ctx().accountStorage?.getItem?.(keyFor(t)) === '1'; }
-  catch { return false; }
+  return memory(t)?.has(t.name) ?? false;
 }
 export function recordShown(t: MigrationTarget) {
-  if (!sameTarget(t)) return;
-  memory(t)?.add(t.name);
-  try { ctx().accountStorage?.setItem?.(keyFor(t),'1'); } catch { /* session only */ }
+  // In memory only. A new document must offer an unfinished upgrade again.
+  if (sameTarget(t)) memory(t)?.add(t.name);
 }
 
 async function installedCss(name: string) {
@@ -78,6 +74,6 @@ export async function migratePaper(target: MigrationTarget, confirmed?: string):
   if (hash === variant.cssSha256) throw Error('已安装新版。请重新启用该主题或刷新页面。');
   const pair = hash + ':' + variant.cssSha256;
   if (!variant.previous?.includes(hash) && confirmed !== pair) return {modified:pair};
-  await updateInstalledTheme({theme,variant,expected,backup:true,guard});
+  await updateInstalledTheme({theme,variant,expected,backup:false,guard});
   return {updated:true};
 }

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.350.js",
-  "css": "dist/style-3.6.0-test.350.css",
+  "js": "dist/entry-3.6.0-test.352.js",
+  "css": "dist/style-3.6.0-test.352.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.350",
+  "version": "3.6.0-test.352",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题商店新增「星海来信」手机三栏试用，支持昼夜调色、正文下方统计和同楼回复切换。统一公共弹窗与控件，合入上游 3.6.17 和星绘场景备用线路。"
+  "stn_whats_new": "移除插件内旧版手账插画和重复字体。旧版可直接更新，不额外备份。选择稍后处理，下次打开酒馆时再次提醒。"
 }
